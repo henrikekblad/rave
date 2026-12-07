@@ -186,7 +186,8 @@ export function ContactCard({
         <InitialsAvatar name={contact.name} email={contact.email} size="lg" photo={photoOf(contact)} />
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
+          {/* Name and address over the whole width, the actions below them. */}
+          <div>
             <div className="min-w-0">
               {contact.name ? (
                 <h2 className="line-clamp-2 text-lg font-semibold text-foreground">{contact.name}</h2>
@@ -201,7 +202,7 @@ export function ContactCard({
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="-ml-2 mt-2 flex items-center gap-1">
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -266,7 +267,7 @@ export function ContactCard({
                       initial="initial"
                       animate="animate"
                       exit="exit"
-                      className="absolute right-0 top-full z-20 mt-1 w-52 rounded-lg border border-border bg-background p-3 shadow-lg"
+                      className="absolute left-0 top-full z-20 mt-1 w-52 rounded-lg border border-border bg-background p-3 shadow-lg"
                     >
                       <p className="mb-3 text-sm font-medium text-foreground">{t("card.deleteConfirm")}</p>
                       <div className="flex justify-end gap-2">
@@ -377,23 +378,26 @@ export function ContactCard({
               </div>
             )}
 
-            <div className="flex items-center gap-4 text-xs text-muted-foreground/70">
-              <div className="flex items-center gap-1">
-                <Clock className="size-3" />
-                <span>{t("card.created", { date: formatDate(contact.created_at) })}</span>
+            <div className="space-y-1 text-xs text-muted-foreground/70">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div className="flex items-center gap-1">
+                  <Clock className="size-3" />
+                  <span>{t("card.created", { date: formatDate(contact.created_at) })}</span>
+                </div>
+                {contact.last_contacted && (
+                  <span>{t("card.lastContacted", { date: formatDate(contact.last_contacted) })}</span>
+                )}
+                {contact.contact_count > 0 && (
+                  <span>{t("card.interactions", { count: contact.contact_count })}</span>
+                )}
               </div>
-              {contact.last_contacted && (
-                <span>{t("card.lastContacted", { date: formatDate(contact.last_contacted) })}</span>
-              )}
-              {contact.contact_count > 0 && (
-                <span>{t("card.interactions", { count: contact.contact_count })}</span>
-              )}
-              <span className="flex items-center gap-0.5">
-                <Tag className="size-3" />
-                <span data-testid="contact-source">
+              {/* Where it comes from, on a line of its own. */}
+              <div className="flex items-start gap-1">
+                <Tag className="mt-0.5 size-3 shrink-0" />
+                <span data-testid="contact-source" className="min-w-0 break-words">
                   {book ? t("card.fromBook", { book: book.name, account: book.account }) : t("card.source", { source: contact.source })}
                 </span>
-              </span>
+              </div>
             </div>
           </div>
         </div>
