@@ -27,7 +27,7 @@ import { PhotoFill } from "@/components/shared/PhotoFill";
 /** The kind of a phone number or address, after it (nothing when it has none). */
 function KindTag({ text }: { text: string }) {
   if (!text) return null;
-  return <span className="shrink-0 text-xs text-muted-foreground/70">{text}</span>;
+  return <span className="shrink-0 text-xs leading-5 text-muted-foreground/70">{text}</span>;
 }
 
 function formatDate(dateStr: string): string {
@@ -186,23 +186,14 @@ export function ContactCard({
         <InitialsAvatar name={contact.name} email={contact.email} size="lg" photo={photoOf(contact)} />
 
         <div className="min-w-0 flex-1">
-          {/* Name and address over the whole width, the actions below them. */}
-          <div>
-            <div className="min-w-0">
-              {contact.name ? (
-                <h2 className="line-clamp-2 text-lg font-semibold text-foreground">{contact.name}</h2>
-              ) : (
-                <h2 className="break-all text-lg font-medium text-muted-foreground">{contact.email}</h2>
-              )}
-              {contact.name && (
-                <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-                  <Mail className="mt-0.5 size-3.5 shrink-0" />
-                  <span className="break-all">{contact.email}</span>
-                  <KindTag text={kindText(contact.email_kind, tk)} />
-                </div>
-              )}
-            </div>
-            <div className="-ml-2 mt-2 flex items-center gap-1">
+          {/* The name with the actions beside it, the address below it over the whole width. */}
+          <div className="flex items-start justify-between gap-2">
+            {contact.name ? (
+              <h2 className="line-clamp-2 min-w-0 pt-0.5 text-lg font-semibold text-foreground">{contact.name}</h2>
+            ) : (
+              <h2 className="min-w-0 break-all pt-0.5 text-lg font-medium text-muted-foreground">{contact.email}</h2>
+            )}
+            <div className="-mr-2 flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -267,7 +258,7 @@ export function ContactCard({
                       initial="initial"
                       animate="animate"
                       exit="exit"
-                      className="absolute left-0 top-full z-20 mt-1 w-52 rounded-lg border border-border bg-background p-3 shadow-lg"
+                      className="absolute right-0 top-full z-20 mt-1 w-52 rounded-lg border border-border bg-background p-3 shadow-lg"
                     >
                       <p className="mb-3 text-sm font-medium text-foreground">{t("card.deleteConfirm")}</p>
                       <div className="flex justify-end gap-2">
@@ -289,6 +280,13 @@ export function ContactCard({
               </div>
             </div>
           </div>
+          {contact.name && (
+            <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+              <Mail className="mt-0.5 size-3.5 shrink-0" />
+              <span className="break-all">{contact.email}</span>
+              <KindTag text={kindText(contact.email_kind, tk)} />
+            </div>
+          )}
 
           <div className="mt-4 space-y-2">
             {(contact.emails ?? []).map((e) => (
