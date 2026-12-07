@@ -124,7 +124,7 @@ describe("Contacts in Swedish", () => {
     expect(screen.getByRole("link", { name: "Ring +46 8 3" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ring +46 8 4 (Mormor)" })).toBeTruthy();
     // Each number has the icon of its kind: a mobile, a fax, a phone.
-    const icon = (n: string) => screen.getByRole("link", { name: new RegExp(`^Ring \\${n}`) }).parentElement!.querySelector("svg")!.getAttribute("class");
+    const icon = (n: string) => screen.getByRole("link", { name: new RegExp(`^Ring \\${n}`) }).closest("div")!.querySelector("svg")!.getAttribute("class");
     expect(icon("+46 70 1")).toContain("lucide-smartphone");
     expect(icon("+46 8 2")).toContain("lucide-printer");
     expect(icon("+46 8 3")).toContain("lucide-phone");

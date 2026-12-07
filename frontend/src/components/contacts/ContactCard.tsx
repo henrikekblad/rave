@@ -24,10 +24,11 @@ import { kindText, phoneIcon } from "@/lib/contactKinds";
 import { contactPhotoUrl } from "@/hooks/useContactPhotos";
 import { PhotoFill } from "@/components/shared/PhotoFill";
 
-/** The kind of a phone number or address, after it (nothing when it has none). */
+/** The kind of a phone number or address, in the same line of text after it
+ * (so both share a baseline); nothing when it has none. */
 function KindTag({ text }: { text: string }) {
   if (!text) return null;
-  return <span className="shrink-0 text-xs leading-5 text-muted-foreground/70">{text}</span>;
+  return <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground/70">{text}</span>;
 }
 
 function formatDate(dateStr: string): string {
@@ -282,9 +283,11 @@ export function ContactCard({
           </div>
           {contact.name && (
             <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-              <Mail className="mt-0.5 size-3.5 shrink-0" />
-              <span className="break-all">{contact.email}</span>
-              <KindTag text={kindText(contact.email_kind, tk)} />
+              <Mail className="mt-[3px] size-3.5 shrink-0" />
+              <span className="min-w-0">
+                <span className="break-all">{contact.email}</span>
+                <KindTag text={kindText(contact.email_kind, tk)} />
+              </span>
             </div>
           )}
 
@@ -292,10 +295,12 @@ export function ContactCard({
             {(contact.emails ?? []).map((e) => (
               <div key={e.value} className="flex items-start gap-2 text-sm text-muted-foreground">
                 <Mail className="mt-0.5 size-4 shrink-0" />
-                <a href={`mailto:${e.value}`} className="break-all hover:underline">
-                  {e.value}
-                </a>
-                <KindTag text={kindText(e, tk)} />
+                <span className="min-w-0">
+                  <a href={`mailto:${e.value}`} className="break-all hover:underline">
+                    {e.value}
+                  </a>
+                  <KindTag text={kindText(e, tk)} />
+                </span>
               </div>
             ))}
 
@@ -303,16 +308,18 @@ export function ContactCard({
               const Icon = phoneIcon(p.types);
               const kind = kindText(p, tk);
               return (
-                <div key={p.value} className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
-                  <a
-                    href={`tel:${p.value.replace(/[^+\d]/g, "")}`}
-                    className="hover:underline"
-                    aria-label={kind ? t("card.callKind", { phone: p.value, kind }) : t("card.call", { phone: p.value })}
-                  >
-                    {p.value}
-                  </a>
-                  <KindTag text={kind} />
+                <div key={p.value} className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <a
+                      href={`tel:${p.value.replace(/[^+\d]/g, "")}`}
+                      className="hover:underline"
+                      aria-label={kind ? t("card.callKind", { phone: p.value, kind }) : t("card.call", { phone: p.value })}
+                    >
+                      {p.value}
+                    </a>
+                    <KindTag text={kind} />
+                  </span>
                 </div>
               );
             })}
