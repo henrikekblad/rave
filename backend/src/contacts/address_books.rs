@@ -179,24 +179,35 @@ fn set_fields(c: &mut Contact, f: &Fields, photo: Option<&vcard::Photo>, book: i
     c.updated_at = now.to_string();
 }
 
-/// Photo versions of the account's contacts not read yet (synced before
-/// photos were read), from their stored vCards.
-fn read_photos(conn: &Connection, source: i64) -> Result<(), String> {
+/// What Rave reads of a vCard; one more each time it reads more (kinds,
+/// photos, birthdays, postal addresses...). Contacts made with an older
+/// reading are read again from their stored vCards ([`reread_cards`]).
+pub const CARD_READ: i64 = 1;
+
+/// The account's contacts made with an older reading of their vCards, made
+/// again from the stored vCards (nothing is fetched).
+fn reread_cards(conn: &Connection, source: i64) -> Result<(), String> {
     let mut stmt = conn
         .prepare(
-            "SELECT c.id, o.raw FROM contacts c
+            "SELECT c.book_id, c.card_href, o.raw FROM contacts c
              JOIN card_books b ON b.id = c.book_id
              JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href
-             WHERE b.source_id = ?1 AND c.photo IS NULL",
+             WHERE b.source_id = ?1 AND c.card_read < ?2",
         )
         .map_err(|e| e.to_string())?;
-    let rows: Vec<(String, String)> =
-        stmt.query_map([source], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
-    for (id, raw) in rows {
-        let photo = vcard::parse(&raw).and_then(|c| c.photo).map(|p| p.version()).unwrap_or_default();
-        conn.execute("UPDATE contacts SET photo = ?2 WHERE id = ?1", params![id, photo]).map_err(|e| e.to_string())?;
+    let rows: Vec<(i64, String, String)> = stmt
+        .query_map(params![source, CARD_READ], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string())?;
+    if rows.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    for (book, href, raw) in rows {
+        apply_card(&tx, book, &href, vcard::parse(&raw).as_ref())?;
+    }
+    tx.commit().map_err(|e| e.to_string())
 }
 
 /// The photo of a contact from an address book, from its stored vCard.
@@ -217,6 +228,12 @@ pub fn apply_card(conn: &Connection, book: i64, href: &str, card: Option<&vcard:
     let Some(card) = card.filter(|c| !c.fields.emails.is_empty()) else {
         return drop_card(conn, book, href);
     };
+    contact_from_card(conn, book, href, card)?;
+    conn.execute("UPDATE contacts SET card_read = ?3 WHERE book_id = ?1 AND card_href = ?2", params![book, href, CARD_READ]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn contact_from_card(conn: &Connection, book: i64, href: &str, card: &vcard::Card) -> Result<(), String> {
     let f = &card.fields;
     let primary = f.emails[0].value.clone();
     let now = now_text(conn)?;
@@ -595,7 +612,7 @@ impl CalDavAccounts {
     /// password is the account's failure; anything else is recorded as the
     /// contacts' status and the account's sync goes on.
     pub(crate) async fn sync_contacts(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>) -> Result<(), FetchFail> {
-        let _ = db::pool::with_user_db(&self.pool, user, move |c| read_photos(c, id)).await;
+        let _ = db::pool::with_user_db(&self.pool, user, move |c| reread_cards(c, id)).await;
         let result = self.sync_books(user, id, row, session).await;
         let now = now();
         let fail = result.as_ref().err().cloned();

@@ -48,6 +48,9 @@ version may change configuration or behaviour. Details of each change are in
 - **Address books one by one**: each address book on the account's card has its own switch (off: listed,
   not synced, its contacts leave Rave; on: synced at once).
   `PUT /api/calendar/caldav/{id}/books/{book}`; migration V100.
+- Contacts synced by an earlier version are read again from their stored vCards at the next sync
+  (nothing is fetched), so kinds, photos, birthdays and postal addresses are filled in; migration
+  V101.
 
 ### Changed
 

@@ -449,11 +449,27 @@ async fn photos_from_cards_by_contact_and_address_and_read_for_contacts_synced_b
     let by_address = db::pool::with_user_db(&f.pool, USER, crate::db::contacts::photos_by_address).await.unwrap();
     assert_eq!(by_address, [("bo@example.com".to_string(), "mine-bo".to_string(), bo.photo.clone()), ("bo@home.example".to_string(), "mine-bo".to_string(), bo.photo.clone())]);
 
-    // Synced before photos were read: read from the stored card at the next sync.
-    db::pool::with_user_db(&f.pool, USER, |c| c.execute("UPDATE contacts SET photo = NULL", []).map_err(|e| e.to_string())).await.unwrap();
+    // Synced by an older Rave (no photos, kinds or postal addresses read):
+    // read again from the stored cards at the next sync.
+    let anna = f.contact("anna@work.example").await.unwrap();
+    db::pool::with_user_db(&f.pool, USER, |c| {
+        c.execute("UPDATE contacts SET photo = NULL, phones = '[\"+46 70 1\"]', email_kind = '{}', card_read = 0", []).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    let writes = fake.lock().unwrap().writes.len();
     f.sync().await;
+    assert_eq!(fake.lock().unwrap().writes.len(), writes, "nothing written to the server");
     assert_eq!(f.contact("bo@example.com").await.unwrap().photo, bo.photo);
-    assert_eq!(f.contact("anna@work.example").await.unwrap().photo, "");
+    let again = f.contact("anna@work.example").await.unwrap();
+    assert_eq!((again.id, again.photo.as_str(), again.phones, again.email_kind), (anna.id, "", anna.phones, anna.email_kind));
+    let card_read: Vec<i64> = db::pool::with_user_db(&f.pool, USER, |c| {
+        let mut st = c.prepare("SELECT card_read FROM contacts WHERE book_id IS NOT NULL").map_err(|e| e.to_string())?;
+        st.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    assert!(card_read.iter().all(|r| *r == contacts::CARD_READ), "{card_read:?}");
 
     // Rave's own again: no photo.
     f.svc.set_contacts(USER, f.id, false).await.unwrap();
