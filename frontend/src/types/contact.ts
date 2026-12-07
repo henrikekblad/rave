@@ -9,6 +9,15 @@ export type EntryKind = {
 /** A phone number or an address, with its kind. */
 export type ContactEntry = EntryKind & { value: string };
 
+/** A postal address (its lines in `street`), with its kind. */
+export type PostalAddress = EntryKind & {
+  street: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  country: string;
+};
+
 /** A contact stored in the user's address book. */
 export type Contact = {
   id: string;
@@ -32,6 +41,9 @@ export type Contact = {
   emails?: ContactEntry[];
   /** The version of its photo (from its vCard); absent: none. */
   photo?: string;
+  /** `YYYY-MM-DD`, or `--MM-DD` without the year; absent: none. */
+  birthday?: string;
+  addresses?: PostalAddress[];
 };
 
 /** An address book contacts come from (GET /api/contacts/books). */
@@ -53,6 +65,8 @@ export type ContactInput = {
   email_kind?: EntryKind;
   phones?: ContactEntry[];
   emails?: ContactEntry[];
+  birthday?: string;
+  addresses?: PostalAddress[];
   /** A new contact: the address book to create it in. */
   book_id?: number | null;
 };

@@ -2566,7 +2566,20 @@
       "emailKind": "Soort adres",
       "addPhone": "Telefoonnummer toevoegen",
       "addEmail": "E-mailadres toevoegen",
-      "remove": "{what} verwijderen"
+      "remove": "{what} verwijderen",
+      "birthday": "Verjaardag",
+      "day": "Dag",
+      "month": "Maand",
+      "year": "Jaar",
+      "addresses": "Adressen",
+      "address": "Adres",
+      "street": "Straat",
+      "postalCode": "Postcode",
+      "city": "Plaats",
+      "region": "Provincie/regio",
+      "country": "Land",
+      "addressKind": "Soort postadres",
+      "addAddress": "Adres toevoegen"
     },
     "group": {
       "name": "Groepsnaam",
@@ -2882,7 +2895,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Agenda's",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2941,7 +2954,8 @@
       "calendarsHint": "Uit: alleen de adresboeken worden gebruikt.",
       "calendarsHintOn": "De agenda's van het account verschijnen in de agenda van Rave.",
       "calendarsOff": "Agenda's uit. Hun afspraken zijn uit Rave verwijderd; op de server is niets gewijzigd.",
-      "calendarsNotFound": "Agenda's konden niet worden aangezet: {reason}"
+      "calendarsNotFound": "Agenda's konden niet worden aangezet: {reason}",
+      "renamed": "Naam gewijzigd"
     },
     "microsoft": {
       "calendarOff": "De agenda's van dit Microsoft-account in Rave tonen. Je meldt je nog een keer aan om toegang tot de agenda te geven.",

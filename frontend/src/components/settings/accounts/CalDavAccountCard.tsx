@@ -239,6 +239,49 @@ function PasswordForm({ account }: { account: CalDavAccount }) {
  * calendars (show, colour, events), its address books (the Contacts switch)
  * and how often it syncs.
  */
+/** The account's name, changed where it is shown (saved on leaving the field or Enter). */
+function NameField({ account }: { account: CalDavAccount }) {
+  const t = useTranslations("calendar.caldav");
+  const update = useUpdateCalDav();
+  const [name, setName] = useState(account.name);
+  const save = () => {
+    const next = name.trim();
+    if (!next || next === account.name) {
+      setName(account.name);
+      return;
+    }
+    update.mutate(
+      { id: account.id, name: next },
+      {
+        onSuccess: () => toast.success(t("renamed")),
+        onError: (err) => {
+          setName(account.name);
+          toast.error(errorMessage(err));
+        },
+      },
+    );
+  };
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={`caldav-name-${account.id}`}>{t("name")}</Label>
+      <Input
+        id={`caldav-name-${account.id}`}
+        maxLength={200}
+        value={name}
+        disabled={update.isPending}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 export function CalDavAccountCard({ account, open, onToggle }: { account: CalDavAccount; open: boolean; onToggle: () => void }) {
   const t = useTranslations("calendar.caldav");
   const ts = useTranslations("calendar.subscriptions");
@@ -336,6 +379,7 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
       }
     >
       <div className="space-y-3 border-t border-border p-4">
+        <NameField key={account.name} account={account} />
         <div className="text-sm font-medium">{t("calendars")}</div>
         <CalendarsSwitch account={account} />
         {!account.calendars_enabled ? null : account.calendars.length === 0 ? (

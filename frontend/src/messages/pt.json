@@ -2566,7 +2566,20 @@
       "emailKind": "Tipo de endereço",
       "addPhone": "Adicionar número de telefone",
       "addEmail": "Adicionar endereço de email",
-      "remove": "Remover {what}"
+      "remove": "Remover {what}",
+      "birthday": "Aniversário",
+      "day": "Dia",
+      "month": "Mês",
+      "year": "Ano",
+      "addresses": "Moradas",
+      "address": "Morada",
+      "street": "Rua",
+      "postalCode": "Código postal",
+      "city": "Localidade",
+      "region": "Distrito/região",
+      "country": "País",
+      "addressKind": "Tipo de morada postal",
+      "addAddress": "Adicionar morada"
     },
     "group": {
       "name": "Nome do grupo",
@@ -2882,7 +2895,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Calendários",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2941,7 +2954,8 @@
       "calendarsHint": "Desativado: apenas os catálogos de endereços são usados.",
       "calendarsHintOn": "Os calendários da conta aparecem no calendário do Rave.",
       "calendarsOff": "Calendários desativados. Seus eventos foram removidos do Rave; nada foi alterado no servidor.",
-      "calendarsNotFound": "Não foi possível ativar os calendários: {reason}"
+      "calendarsNotFound": "Não foi possível ativar os calendários: {reason}",
+      "renamed": "Nome alterado"
     },
     "microsoft": {
       "calendarOff": "Mostrar as agendas desta conta Microsoft no Rave. Você entra mais uma vez para permitir o acesso à agenda.",

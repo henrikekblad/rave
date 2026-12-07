@@ -114,6 +114,22 @@ describe("CalDAV account card", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Synced a moment ago; try again in a minute."));
   });
 
+  it("renames the account where its name is shown, on leaving the field", async () => {
+    api.put.mockResolvedValue({ ...account, name: "Contacts" });
+    renderCard(account);
+    const field = screen.getByLabelText("Name") as HTMLInputElement;
+    expect(field.value).toBe(account.name);
+    fireEvent.change(field, { target: { value: "  " } });
+    fireEvent.blur(field);
+    expect(field.value).toBe(account.name);
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: " Contacts " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.blur(field);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4", { name: "Contacts" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Renamed"));
+  });
+
   it("asks for a new password when the server refused it", async () => {
     api.put.mockResolvedValue(account);
     renderCard({ ...account, status: "needs_auth", error: "auth" });

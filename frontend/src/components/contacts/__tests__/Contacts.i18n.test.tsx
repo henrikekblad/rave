@@ -28,6 +28,7 @@ vi.mock("framer-motion", async (importOriginal) => {
 
 const mutation = { mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined };
 
+const bookList = vi.hoisted(() => ({ list: [{ id: 21, name: "Jobbet", account: "Nextcloud", can_write: true }] }));
 vi.mock("@/hooks/useContacts", () => ({
   useContacts: () => ({
     data: { pages: [{ contacts: [contact], total_count: 1 }] },
@@ -41,7 +42,7 @@ vi.mock("@/hooks/useContacts", () => ({
   useDeleteContact: () => mutation,
   useImportContacts: () => mutation,
   useUpdateContact: () => mutation,
-  useContactBooks: () => ({ data: [{ id: 21, name: "Jobbet", account: "Nextcloud", can_write: true }] }),
+  useContactBooks: () => ({ data: bookList.list }),
 }));
 
 vi.mock("@/hooks/useContactGroups", () => ({
@@ -118,7 +119,9 @@ describe("Contacts in Swedish", () => {
       emails: [{ value: "anna@home.example", types: ["home"] }],
     };
     renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
-    expect(screen.getByTestId("contact-source").textContent).toBe("Från adressboken Jobbet (Nextcloud)");
+    // The book alone, the full text as its tooltip.
+    expect(screen.getByTestId("contact-source").textContent).toBe("Jobbet");
+    expect(screen.getByTestId("contact-source").parentElement!.getAttribute("title")).toBe("Från adressboken Jobbet (Nextcloud)");
     expect(screen.getByRole("link", { name: "Ring +46 70 1 (Mobil)" }).getAttribute("href")).toBe("tel:+46701");
     expect(screen.getByRole("link", { name: "Ring +46 8 2 (Fax arbete)" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ring +46 8 3" })).toBeTruthy();
@@ -151,5 +154,26 @@ describe("Contacts in Swedish", () => {
     expect(screen.getByLabelText("Gruppnamn")).toBeTruthy();
     expect(screen.getByPlaceholderText("t.ex. Jobb, Familj, Vänner")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Spara" })).toBeTruthy();
+  });
+
+  it("names the account too when two accounts have a book of that name; shows birthday and postal addresses", () => {
+    bookList.list = [
+      { id: 21, name: "Jobbet", account: "Nextcloud", can_write: true },
+      { id: 31, name: "Jobbet", account: "iCloud", can_write: true },
+    ];
+    const linked: Contact = {
+      ...contact,
+      source: "carddav",
+      book_id: 21,
+      birthday: "--04-12",
+      addresses: [{ street: "Storgatan 1\nLgh 1102", city: "Stockholm", region: "", postal_code: "111 22", country: "Sverige", types: ["home"] }],
+    };
+    renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
+    expect(screen.getByTestId("contact-source").textContent).toBe("Jobbet · Nextcloud");
+    expect(screen.getByTestId("contact-birthday").textContent).toMatch(/^12 april$/i);
+    const address = screen.getByTestId("contact-address");
+    expect(Array.from(address.querySelectorAll("span.block")).map((l) => l.textContent)).toEqual(["Lgh 1102", "111 22 Stockholm", "Sverige"]);
+    expect(address.textContent).toContain("Storgatan 1Hem");
+    bookList.list = [{ id: 21, name: "Jobbet", account: "Nextcloud", can_write: true }];
   });
 });

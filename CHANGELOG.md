@@ -39,12 +39,21 @@ version may change configuration or behaviour. Details of each change are in
   none. Inline photos only (JPEG, PNG, GIF, WebP by their bytes, at most 1 MB), photos at a URL are
   not fetched. `GET /api/contacts/{id}/photo?v=` (kept by the browser, the version changes with the
   photo), `GET /api/contacts/photos` (by address), `photo` on contacts; migration V098.
+- **Birthdays and postal addresses on contacts**: read from and written to the vCard (`BDAY`, with or
+  without the year as vCard 4.0 and Apple write it; `ADR` with its kind and label, kept as written
+  while unchanged), shown on the contact's card and edited in the form (day, month, optional year;
+  street, postal code, city, region, country); in the export too. `birthday`/`addresses` on
+  contacts; migration V099.
+- A calendar & contacts account can be **renamed** on its card.
 
 ### Changed
 
 - Backend: the CardDAV and vCard code is in `src/contacts`, the WebDAV session and what CalDAV
   and CardDAV do alike with a collection in `src/dav`.
 - CalDAV accounts are now called **calendar & contacts accounts** in the interface.
+- A contact from an address book shows the book's name (its account too when two accounts have a
+  book of that name), the full text as its tooltip.
+- The calendar & contacts account's texts are translated into German.
 
 ## [0.8.2] – 2026-12-07
 

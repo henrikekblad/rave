@@ -38,6 +38,42 @@ pub struct Contact {
     /// vCard; empty: none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub photo: String,
+    /// `YYYY-MM-DD`, `--MM-DD` without the year, or empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub birthday: String,
+    /// Postal addresses, with their kinds.
+    pub addresses: Vec<PostalAddress>,
+}
+
+/// A postal address (vCard `ADR`; its post-office box and extended address
+/// are lines of `street`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PostalAddress {
+    #[serde(default)]
+    pub street: String,
+    #[serde(default)]
+    pub city: String,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub postal_code: String,
+    #[serde(default)]
+    pub country: String,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+impl PostalAddress {
+    /// Trimmed (lines of the street too, empty ones dropped), the kind cleaned.
+    pub fn cleaned(self) -> Self {
+        let t = |s: String| s.trim().to_string();
+        let street = self.street.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
+        PostalAddress { street, city: t(self.city), region: t(self.region), postal_code: t(self.postal_code), country: t(self.country), kind: self.kind.cleaned() }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.street.is_empty() && self.city.is_empty() && self.region.is_empty() && self.postal_code.is_empty() && self.country.is_empty()
+    }
 }
 
 /// The kinds Rave knows of phone numbers and addresses (vCard `TYPE`s), in
@@ -47,7 +83,7 @@ const MAX_LABEL_CHARS: usize = 60;
 
 /// What kind of phone number or address an entry is: the [`KINDS`] it has
 /// and a label of the user's own (Apple's `X-ABLABEL`), shown instead.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Kind {
     #[serde(default)]
     pub types: Vec<String>,
@@ -150,12 +186,14 @@ pub(crate) fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contac
         emails: json_list(row.get(14)?),
         email_kind: json_kind(row.get(15)?),
         photo: row.get::<_, Option<String>>(16)?.unwrap_or_default(),
+        birthday: row.get(17)?,
+        addresses: row.get::<_, Option<String>>(18)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
     })
 }
 
 /// The SELECT column list used by all queries that return `Contact`.
 pub(crate) const CONTACT_SELECT_COLS: &str =
-    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo";
+    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo, birthday, addresses";
 
 /// Escape `%` and `_` in a search term to prevent LIKE wildcard injection.
 fn escape_like(term: &str) -> String {
@@ -173,8 +211,8 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
     conn.execute(
         "INSERT OR REPLACE INTO contacts
             (id, email, name, company, notes, is_favorite, last_contacted,
-             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo, birthday, addresses)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             contact.id,
             contact.email,
@@ -193,6 +231,8 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
             serde_json::to_string(&contact.emails).unwrap_or_else(|_| "[]".into()),
             serde_json::to_string(&contact.email_kind).unwrap_or_else(|_| "{}".into()),
             contact.photo,
+            contact.birthday,
+            serde_json::to_string(&contact.addresses).unwrap_or_else(|_| "[]".into()),
         ],
     )
     .map_err(|e| format!("Failed to upsert contact: {e}"))?;

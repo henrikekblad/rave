@@ -3,8 +3,23 @@ import type { EntryKind } from "@/types/contact";
 
 /** The kinds a phone number can be given in the contact form (types, as kept). */
 export const PHONE_KINDS: string[][] = [["cell"], ["home"], ["work"], ["main"], ["home", "fax"], ["work", "fax"], ["fax"], ["pager"], []];
-/** The kinds an address can be given. */
+/** The kinds an address (email or postal) can be given. */
 export const EMAIL_KINDS: string[][] = [["home"], ["work"], []];
+
+/** A birthday (`YYYY-MM-DD`, or `--MM-DD` without the year) as the locale writes it. */
+export function formatBirthday(birthday: string, locale: string): string {
+  const m = birthday.match(/^(\d{4}|-)-(\d{2})-(\d{2})$/);
+  if (!m) return birthday;
+  const noYear = m[1] === "-";
+  const date = new Date(Date.UTC(noYear ? 2000 : Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return date.toLocaleDateString(locale, { day: "numeric", month: "long", ...(noYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+}
+
+/** The lines of a postal address as shown: street lines, postal code and city, region, country. */
+export function postalLines(a: { street: string; city: string; region: string; postal_code: string; country: string }): string[] {
+  const place = [a.postal_code, a.city].filter(Boolean).join(" ");
+  return [...a.street.split("\n"), place, a.region, a.country].map((l) => l.trim()).filter(Boolean);
+}
 
 /** A kind's types as one string (the form's select value). */
 export function kindKey(types: string[]): string {

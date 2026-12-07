@@ -87,4 +87,39 @@ describe("ContactDialog with address books", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(onSubmit.mock.calls[1][0].phones).toEqual([{ value: "456", types: ["pager"] }]);
   });
+
+  it("saves a birthday with or without the year, and postal addresses", () => {
+    const onSubmit = vi.fn();
+    renderWithIntl(
+      <ContactDialog
+        open
+        mode="edit"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        isPending={false}
+        initialEmail="a@example.com"
+        initialBirthday="1985-04-12"
+        initialAddresses={[{ street: "Main St 1", city: "Springfield", region: "", postal_code: "12345", country: "", types: ["work"] }]}
+      />,
+      { locale: "en" },
+    );
+    expect((screen.getByLabelText("Day") as HTMLSelectElement).value).toBe("12");
+    expect((screen.getByLabelText("Month") as HTMLSelectElement).value).toBe("4");
+    expect((screen.getByLabelText("Year") as HTMLInputElement).value).toBe("1985");
+    expect((screen.getByLabelText("Type of postal address") as HTMLSelectElement).value).toBe("work");
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("City"), { target: { value: "Shelbyville" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add address" }));
+    // An empty new address is dropped.
+    expect(screen.getAllByTestId("address-row")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      birthday: "--04-12",
+      addresses: [{ street: "Main St 1", city: "Shelbyville", postal_code: "12345", types: ["work"] }],
+    });
+    // Without a day or month: none.
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit.mock.calls[1][0].birthday).toBe("");
+  });
 });

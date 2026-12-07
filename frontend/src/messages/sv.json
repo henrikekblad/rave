@@ -2566,7 +2566,20 @@
       "emailKind": "Typ av adress",
       "addPhone": "Lägg till telefonnummer",
       "addEmail": "Lägg till e-postadress",
-      "remove": "Ta bort {what}"
+      "remove": "Ta bort {what}",
+      "birthday": "Födelsedag",
+      "day": "Dag",
+      "month": "Månad",
+      "year": "År",
+      "addresses": "Adresser",
+      "address": "Adress",
+      "street": "Gatuadress",
+      "postalCode": "Postnummer",
+      "city": "Ort",
+      "region": "Län/region",
+      "country": "Land",
+      "addressKind": "Typ av postadress",
+      "addAddress": "Lägg till adress"
     },
     "group": {
       "name": "Gruppnamn",
@@ -2941,7 +2954,8 @@
       "calendarsHint": "Av: bara adressböckerna används.",
       "calendarsHintOn": "Kontots kalendrar visas i Raves kalender.",
       "calendarsOff": "Kalendrar av. Deras händelser togs bort från Rave; inget ändrades på servern.",
-      "calendarsNotFound": "Kalendrarna kunde inte slås på: {reason}"
+      "calendarsNotFound": "Kalendrarna kunde inte slås på: {reason}",
+      "renamed": "Namnet ändrat"
     },
     "microsoft": {
       "calendarOff": "Visa det här Microsoft-kontots kalendrar i Rave. Du loggar in en gång till för att ge åtkomst till kalendern.",

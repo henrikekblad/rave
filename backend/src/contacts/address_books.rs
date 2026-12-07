@@ -167,6 +167,8 @@ fn set_fields(c: &mut Contact, f: &Fields, photo: Option<&vcard::Photo>, book: i
     c.phones = f.phones.clone();
     c.company = f.company.clone();
     c.notes = f.notes.clone();
+    c.birthday = f.birthday.clone();
+    c.addresses = f.addresses.clone();
     c.book_id = Some(book);
     c.card_href = Some(href.to_string());
     c.photo = photo.map(vcard::Photo::version).unwrap_or_default();

@@ -13,12 +13,17 @@ import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { useTranslations } from "@/lib/i18n";
 import { useContactBooks } from "@/hooks/useContacts";
 import { EMAIL_KINDS, PHONE_KINDS, kindKey, kindText } from "@/lib/contactKinds";
-import type { ContactBook, ContactEntry, ContactInput, EntryKind } from "@/types/contact";
+import { appLocale } from "@/lib/dateLocale";
+import { cn } from "@/lib/utils";
+import type { ContactBook, ContactEntry, ContactInput, EntryKind, PostalAddress } from "@/types/contact";
 
 /** Entries as saved: trimmed, empty ones dropped. */
 function filled(entries: ContactEntry[]): ContactEntry[] {
   return entries.map((e) => ({ ...e, value: e.value.trim() })).filter((e) => e.value);
 }
+
+const fieldClass =
+  "w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none resize-none dark:bg-input/30";
 
 const OWN = "__own";
 const selectClass =
@@ -45,6 +50,116 @@ function KindSelect({ kind, kinds, onChange, label }: { kind: EntryKind; kinds: 
         </option>
       ))}
     </select>
+  );
+}
+
+/** A birthday's parts from `YYYY-MM-DD` or `--MM-DD`: [year, month, day] ("" when absent). */
+function birthdayParts(b: string): [string, string, string] {
+  const m = b.match(/^(\d{4}|-)-(\d{2})-(\d{2})$/);
+  return m ? [m[1] === "-" ? "" : m[1], String(Number(m[2])), String(Number(m[3]))] : ["", "", ""];
+}
+
+/** A birthday from its parts: none without a day and month, `--MM-DD` without a year. */
+function birthdayOf(year: string, month: string, day: string): string {
+  if (!month || !day) return "";
+  const md = `${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  return /^\d{4}$/.test(year.trim()) ? `${year.trim()}-${md}` : `--${md}`;
+}
+
+/** Day, month and (optional) year of a birthday. */
+function BirthdayField({ value, onChange }: { value: string; onChange: (b: string) => void }) {
+  const t = useTranslations("contacts");
+  const [parts, setParts] = useState(() => birthdayParts(value));
+  const [year, month, day] = parts;
+  const set = (next: [string, string, string]) => {
+    setParts(next);
+    onChange(birthdayOf(...next));
+  };
+  const months = useMemo(
+    () => Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2000, i, 1)).toLocaleDateString(appLocale(), { month: "long", timeZone: "UTC" })),
+    [],
+  );
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="mb-1.5 text-sm font-medium leading-none">{t("dialog.birthday")}</legend>
+      <div className="flex items-center gap-2">
+        <select aria-label={t("dialog.day")} value={day} onChange={(e) => set([year, month, e.target.value])} className={selectClass}>
+          <option value="">{t("dialog.day")}</option>
+          {Array.from({ length: 31 }, (_, i) => (
+            <option key={i} value={String(i + 1)}>
+              {i + 1}
+            </option>
+          ))}
+        </select>
+        <select aria-label={t("dialog.month")} value={month} onChange={(e) => set([year, e.target.value, day])} className={cn(selectClass, "min-w-0 flex-1")}>
+          <option value="">{t("dialog.month")}</option>
+          {months.map((m, i) => (
+            <option key={i} value={String(i + 1)}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <Input
+          aria-label={t("dialog.year")}
+          placeholder={t("dialog.year")}
+          inputMode="numeric"
+          maxLength={4}
+          value={year}
+          onChange={(e) => set([e.target.value.replace(/\D/g, ""), month, day])}
+          className="w-24 shrink-0"
+        />
+      </div>
+    </fieldset>
+  );
+}
+
+const NO_POSTAL: PostalAddress = { street: "", city: "", region: "", postal_code: "", country: "", types: ["home"] };
+
+/** Postal addresses: street, postal code and city, region and country, with a kind. */
+function AddressRows({ addresses, onChange }: { addresses: PostalAddress[]; onChange: (a: PostalAddress[]) => void }) {
+  const t = useTranslations("contacts");
+  const set = (i: number, a: PostalAddress) => onChange(addresses.map((x, j) => (j === i ? a : x)));
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1.5 text-sm font-medium leading-none">{t("dialog.addresses")}</legend>
+      {addresses.map((a, i) => (
+        <div key={i} className="space-y-2 rounded-md border border-border p-2" data-testid="address-row">
+          <div className="flex items-start gap-2">
+            <textarea
+              aria-label={t("dialog.street")}
+              placeholder={t("dialog.street")}
+              value={a.street}
+              rows={1}
+              onChange={(e) => set(i, { ...a, street: e.target.value })}
+              className={cn(fieldClass, "min-h-9")}
+            />
+            <KindSelect kind={a} kinds={EMAIL_KINDS} label={t("dialog.addressKind")} onChange={(k) => set(i, { ...a, ...k, label: k.label })} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="mt-1 shrink-0 text-muted-foreground"
+              aria-label={t("dialog.remove", { what: a.street.split("\n")[0] || t("dialog.address") })}
+              onClick={() => onChange(addresses.filter((_, j) => j !== i))}
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <Input aria-label={t("dialog.postalCode")} placeholder={t("dialog.postalCode")} value={a.postal_code} onChange={(e) => set(i, { ...a, postal_code: e.target.value })} className="w-28 shrink-0" />
+            <Input aria-label={t("dialog.city")} placeholder={t("dialog.city")} value={a.city} onChange={(e) => set(i, { ...a, city: e.target.value })} />
+          </div>
+          <div className="flex gap-2">
+            <Input aria-label={t("dialog.region")} placeholder={t("dialog.region")} value={a.region} onChange={(e) => set(i, { ...a, region: e.target.value })} />
+            <Input aria-label={t("dialog.country")} placeholder={t("dialog.country")} value={a.country} onChange={(e) => set(i, { ...a, country: e.target.value })} />
+          </div>
+        </div>
+      ))}
+      <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onChange([...addresses, { ...NO_POSTAL }])}>
+        <Plus className="size-4" />
+        {t("dialog.addAddress")}
+      </Button>
+    </fieldset>
   );
 }
 
@@ -99,8 +214,6 @@ function EntryRows({
   );
 }
 
-const fieldClass =
-  "w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none resize-none dark:bg-input/30";
 
 /** Props for the ContactDialog component. */
 type ContactDialogProps = {
@@ -117,7 +230,11 @@ type ContactDialogProps = {
   initialPhones?: ContactEntry[];
   /** Addresses after the first. */
   initialEmails?: ContactEntry[];
+  initialBirthday?: string;
+  initialAddresses?: PostalAddress[];
 };
+
+const NO_ADDRESSES: PostalAddress[] = [];
 
 const NONE: ContactEntry[] = [];
 const NO_KIND: EntryKind = { types: [] };
@@ -136,6 +253,8 @@ export function ContactDialog({
   initialEmailKind = NO_KIND,
   initialPhones = NONE,
   initialEmails = NONE,
+  initialBirthday = "",
+  initialAddresses = NO_ADDRESSES,
 }: ContactDialogProps) {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
@@ -146,6 +265,10 @@ export function ContactDialog({
   const [emailKind, setEmailKind] = useState<EntryKind>(initialEmailKind);
   const [phones, setPhones] = useState<ContactEntry[]>(initialPhones);
   const [moreEmails, setMoreEmails] = useState<ContactEntry[]>(initialEmails);
+  const [birthday, setBirthday] = useState(initialBirthday);
+  const [addresses, setAddresses] = useState<PostalAddress[]>(initialAddresses);
+  // A new key per opening resets the birthday's own fields.
+  const [opened, setOpened] = useState(0);
   // New contacts: kept in an address book of an account (the first one
   // offered), or in Rave only ("").
   const allBooks = useContactBooks(open && mode === "create").data;
@@ -167,9 +290,12 @@ export function ContactDialog({
       setEmailKind(initialEmailKind);
       setPhones(initialPhones);
       setMoreEmails(initialEmails);
+      setBirthday(initialBirthday);
+      setAddresses(initialAddresses);
+      setOpened((n) => n + 1);
       setBook(null);
     }
-  }, [open, initialEmail, initialName, initialCompany, initialNotes, initialEmailKind, initialPhones, initialEmails]);
+  }, [open, initialEmail, initialName, initialCompany, initialNotes, initialEmailKind, initialPhones, initialEmails, initialBirthday, initialAddresses]);
 
   // Close on Escape
   useEffect(() => {
@@ -193,10 +319,12 @@ export function ContactDialog({
         email_kind: emailKind,
         phones: filled(phones),
         emails: filled(moreEmails),
+        birthday,
+        addresses: addresses.filter((a) => [a.street, a.city, a.region, a.postal_code, a.country].some((v) => v.trim())),
         ...(mode === "create" && chosenBook ? { book_id: Number(chosenBook) } : {}),
       });
     },
-    [name, email, company, notes, emailKind, phones, moreEmails, mode, chosenBook, onSubmit],
+    [name, email, company, notes, emailKind, phones, moreEmails, birthday, addresses, mode, chosenBook, onSubmit],
   );
 
   if (typeof document === "undefined") return null;
@@ -291,6 +419,10 @@ export function ContactDialog({
             addLabel={t("dialog.addPhone")}
             type="tel"
           />
+
+          <AddressRows addresses={addresses} onChange={setAddresses} />
+
+          <BirthdayField key={opened} value={birthday} onChange={setBirthday} />
 
           <div className="space-y-1.5">
             <Label htmlFor="contact-company">{t("dialog.company")}</Label>

@@ -3,7 +3,9 @@
 //!
 //! - **Reading** ([`parse`]): the first `VCARD` of an object; its name (`FN`,
 //!   else `N`), addresses (`EMAIL`, the preferred one first), phones (`TEL`),
-//!   the first `ORG` component, `NOTE` and `UID`. Folded lines are unfolded,
+//!   postal addresses (`ADR`, with their kinds as phones),
+//!   the first `ORG` component, `NOTE`, `BDAY` (a date, with or without the
+//!   year: vCard 4.0's `--MMDD`, Apple's `X-APPLE-OMIT-YEAR`) and `UID`. Folded lines are unfolded,
 //!   values unescaped. Addresses and phones have their kinds: the `TYPE`s Rave
 //!   knows (`HOME`, `WORK`, `CELL`/`IPHONE`, `MAIN`, `FAX`, `PAGER`; vCard
 //!   2.1's bare `;CELL` too) and their group's `X-ABLABEL` (Apple's own
@@ -17,8 +19,10 @@
 //!   `EMAIL` and `TEL` lines (lines whose value and kind stay are kept as
 //!   written, with their groups and other parameters; new ones and ones of
 //!   another kind are written where the first one was, a label in a new
-//!   `itemN` group; the label of a line not kept goes with it), `ORG`,
-//!   `NOTE`, and `REV`. Everything else (photos, postal
+//!   `itemN` group; the label of a line not kept goes with it), `ADR` lines
+//!   the same way, `ORG`,
+//!   `NOTE`, `BDAY` (without a year: `--MMDD` in vCard 4.0, Apple's
+//!   `X-APPLE-OMIT-YEAR=1604` in 3.0), and `REV`. Everything else (photos, postal
 //!   addresses, birthdays, other apps' X- properties, other cards in the
 //!   object) stays as the server sent it.
 //! - **New cards** ([`new_card`]) are vCard 3.0, which every CardDAV server
@@ -27,7 +31,7 @@
 
 use std::collections::HashSet;
 
-pub use crate::db::contacts::{Entry, Kind};
+pub use crate::db::contacts::{Entry, Kind, PostalAddress};
 
 /// What Rave reads of a vCard.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -104,6 +108,61 @@ pub struct Fields {
     pub phones: Vec<Entry>,
     pub company: String,
     pub notes: String,
+    /// `YYYY-MM-DD`, `--MM-DD` without the year, or empty.
+    pub birthday: String,
+    pub addresses: Vec<PostalAddress>,
+}
+
+/// A postal address from an `ADR` value (post-office box, extended
+/// address, street, locality, region, postal code, country).
+fn postal_of(l: &Line, body: &[Line]) -> PostalAddress {
+    let c = components(&l.value);
+    let part = |i: usize| c.get(i).map(|s| s.trim().to_string()).unwrap_or_default();
+    let street = [part(0), part(1), part(2)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    PostalAddress { street, city: part(3), region: part(4), postal_code: part(5), country: part(6), kind: kind_of(l, body) }.cleaned()
+}
+
+/// The `ADR` value of a postal address.
+fn postal_value(a: &PostalAddress) -> String {
+    [String::new(), String::new(), escape(&a.street), escape(&a.city), escape(&a.region), escape(&a.postal_code), escape(&a.country)].join(";")
+}
+
+/// A birthday as Rave keeps it (`YYYY-MM-DD`, or `--MM-DD` without the year)
+/// from the forms vCards and the contact form write it in (`YYYYMMDD`,
+/// `--MMDD`, a time after the date); empty when it is not a date.
+pub fn normalize_birthday(v: &str) -> String {
+    let v = v.trim();
+    let v = v.split('T').next().unwrap_or_default();
+    let digits: String = v.chars().filter(|c| *c != '-').collect();
+    let (year, rest) = if v.starts_with("--") {
+        (None, digits.as_str())
+    } else if digits.len() == 8 {
+        (digits[..4].parse::<i32>().ok(), &digits[4..])
+    } else {
+        return String::new();
+    };
+    if rest.len() != 4 || !rest.chars().all(|c| c.is_ascii_digit()) || (v.starts_with("--") && v.len() > 7) {
+        return String::new();
+    }
+    let (month, day): (u32, u32) = (rest[..2].parse().unwrap_or(0), rest[2..].parse().unwrap_or(0));
+    // Without a year, 29 February is a date (2000 was a leap year).
+    if chrono::NaiveDate::from_ymd_opt(year.unwrap_or(2000), month, day).is_none() {
+        return String::new();
+    }
+    match year {
+        Some(y) if y > 0 => format!("{y:04}-{month:02}-{day:02}"),
+        Some(_) => String::new(),
+        None => format!("--{month:02}-{day:02}"),
+    }
+}
+
+/// The `BDAY` line for a birthday (none when empty).
+fn birthday_line(birthday: &str, v4: bool) -> Option<String> {
+    if let Some(md) = birthday.strip_prefix("--") {
+        let md = md.replace('-', "");
+        return Some(if v4 { format!("BDAY:--{md}") } else { format!("BDAY;X-APPLE-OMIT-YEAR=1604:1604-{}-{}", &md[..2], &md[2..]) });
+    }
+    (!birthday.is_empty()).then(|| if v4 { format!("BDAY:{}", birthday.replace('-', "")) } else { format!("BDAY:{birthday}") })
 }
 
 impl Fields {
@@ -112,6 +171,9 @@ impl Fields {
         self.name = self.name.trim().to_string();
         self.company = self.company.trim().to_string();
         self.notes = self.notes.trim().to_string();
+        self.birthday = normalize_birthday(&self.birthday);
+        let mut seen = HashSet::new();
+        self.addresses = self.addresses.into_iter().map(PostalAddress::cleaned).filter(|a| !a.is_empty() && seen.insert(a.clone())).collect();
         let tidy = |e: Entry| Entry { value: e.value.trim().to_string(), kind: e.kind.cleaned() };
         let mut seen = HashSet::new();
         self.emails = self.emails.into_iter().map(tidy).filter(|e| !e.value.is_empty() && seen.insert(e.value.to_lowercase())).collect();
@@ -332,6 +394,15 @@ fn read_card(lines: &[Line]) -> Card {
             "ORG" if card.fields.company.is_empty() => card.fields.company = components(&l.value).into_iter().next().unwrap_or_default().trim().to_string(),
             "NOTE" if card.fields.notes.is_empty() => card.fields.notes = unescape(&l.value).trim().to_string(),
             "PHOTO" if card.photo.is_none() => card.photo = photo_of(l),
+            "ADR" => card.fields.addresses.push(postal_of(l, lines)),
+            "BDAY" if card.fields.birthday.is_empty() && !l.params.iter().any(|p| p == "VALUE=TEXT") => {
+                let omit_year = l.params.iter().any(|p| p.starts_with("X-APPLE-OMIT-YEAR"));
+                let date = normalize_birthday(&unescape(l.value.trim()));
+                card.fields.birthday = match date.get(4..) {
+                    Some(md) if omit_year && !date.starts_with("--") => format!("-{md}"),
+                    _ => date,
+                };
+            }
             "UID" if card.uid.is_none() => card.uid = Some(unescape(l.value.trim())).filter(|u| !u.is_empty()),
             _ => {}
         }
@@ -459,25 +530,55 @@ fn entry_lines(prop: &str, e: &Entry, v4: bool, next: &mut usize) -> Vec<String>
 /// whose value and kind stay is kept as written (`keep` may change it), the
 /// others are written new; labels of lines not kept are removed.
 fn set_entries(body: &mut Vec<Line>, prop: &str, want: &[Entry], v4: bool, value_of: fn(&str) -> String, keep: &dyn Fn(&Line) -> String) {
-    let old: Vec<(Line, String, Kind)> =
-        body.iter().filter(|l| l.name == prop).map(|l| (l.clone(), value_of(&l.value), kind_of(l, body))).collect();
-    let same = |a: &str, b: &str| if prop == "EMAIL" { a.eq_ignore_ascii_case(b) } else { a == b };
+    let same = |a: &Entry, b: &Entry| a.kind == b.kind && if prop == "EMAIL" { a.value.eq_ignore_ascii_case(&b.value) } else { a.value == b.value };
+    let read = |l: &Line, body: &[Line]| Entry { value: value_of(&l.value), kind: kind_of(l, body) };
+    set_lines(body, prop, want, &read, &same, &|e, next| entry_lines(prop, e, v4, next), keep);
+}
+
+/// The lines of a new `ADR`: its kind as `TYPE`, a label in group `itemN`.
+fn postal_lines(a: &PostalAddress, v4: bool, next: &mut usize) -> Vec<String> {
+    let types: Vec<String> = a.kind.types.iter().map(|t| if v4 { t.clone() } else { t.to_ascii_uppercase() }).collect();
+    let head = if types.is_empty() { "ADR".to_string() } else { format!("ADR;TYPE={}", types.join(",")) };
+    let line = format!("{head}:{}", postal_value(a));
+    if a.kind.label.is_empty() {
+        return vec![line];
+    }
+    let group = format!("item{next}");
+    *next += 1;
+    vec![format!("{group}.{line}"), format!("{group}.X-ABLABEL:{}", escape(&a.kind.label))]
+}
+
+/// The `prop` lines of `body` changed to `want`: a line read (`read`) the
+/// same (`same`) as a wanted one is kept as written (`keep` may change it),
+/// with its label; the others are written new (`write`); labels of lines not
+/// kept are removed.
+#[allow(clippy::type_complexity)]
+fn set_lines<T>(
+    body: &mut Vec<Line>,
+    prop: &str,
+    want: &[T],
+    read: &dyn Fn(&Line, &[Line]) -> T,
+    same: &dyn Fn(&T, &T) -> bool,
+    write: &dyn Fn(&T, &mut usize) -> Vec<String>,
+    keep: &dyn Fn(&Line) -> String,
+) {
+    let old: Vec<(Line, T)> = body.iter().filter(|l| l.name == prop).map(|l| (l.clone(), read(l, body))).collect();
     let label_of = |group: &str| body.iter().find(|l| !group.is_empty() && l.group == group && l.name == "X-ABLABEL").map(|l| l.text.clone());
     let mut next = free_item(body);
     let mut kept = HashSet::new();
     let mut new = Vec::new();
     for e in want {
-        match old.iter().enumerate().find(|(i, (_, v, k))| !kept.contains(i) && same(v, &e.value) && *k == e.kind) {
-            Some((i, (l, _, _))) => {
+        match old.iter().enumerate().find(|(i, (_, o))| !kept.contains(i) && same(o, e)) {
+            Some((i, (l, _))) => {
                 kept.insert(i);
                 new.push(keep(l));
                 new.extend(label_of(&l.group));
             }
-            None => new.extend(entry_lines(prop, e, v4, &mut next)),
+            None => new.extend(write(e, &mut next)),
         }
     }
     // Labels move with their lines (kept) or go with them.
-    let groups: HashSet<String> = old.iter().map(|(l, _, _)| l.group.clone()).filter(|g| !g.is_empty()).collect();
+    let groups: HashSet<String> = old.iter().map(|(l, _)| l.group.clone()).filter(|g| !g.is_empty()).collect();
     body.retain(|l| !(l.name == "X-ABLABEL" && groups.contains(&l.group)));
     replace_all(body, prop, new);
 }
@@ -530,6 +631,12 @@ pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Opt
         let new = if want.notes.is_empty() { vec![] } else { vec![format!("NOTE:{}", escape(&want.notes))] };
         replace_all(&mut body, "NOTE", new);
     }
+    if have.addresses != want.addresses {
+        set_lines(&mut body, "ADR", &want.addresses, &postal_of, &|a, b| a == b, &|a, next| postal_lines(a, v4, next), &|l| l.text.clone());
+    }
+    if have.birthday != want.birthday {
+        replace_all(&mut body, "BDAY", birthday_line(&want.birthday, v4).into_iter().collect());
+    }
     replace_all(&mut body, "REV", vec![rev(now)]);
 
     let mut out: Vec<String> = lines[..=start].iter().map(|l| l.text.clone()).collect();
@@ -563,6 +670,10 @@ pub fn new_card(uid: &str, fields: &Fields, now: chrono::DateTime<chrono::Utc>) 
     if !f.notes.is_empty() {
         lines.push(format!("NOTE:{}", escape(&f.notes)));
     }
+    for a in &f.addresses {
+        lines.extend(postal_lines(a, false, &mut next));
+    }
+    lines.extend(birthday_line(&f.birthday, false));
     lines.push(rev(now));
     lines.push("END:VCARD".to_string());
     join(&lines)
@@ -639,7 +750,7 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
 
     #[test]
     fn new_cards_read_back() {
-        let f = Fields { name: "Cecilia Dahl".into(), emails: vec!["c@example.com".into(), "C@example.com".into()], phones: vec!["123".into()], company: "Acme; Inc".into(), notes: "a, b".into() };
+        let f = Fields { name: "Cecilia Dahl".into(), emails: vec!["c@example.com".into(), "C@example.com".into()], phones: vec!["123".into()], company: "Acme; Inc".into(), notes: "a, b".into(), ..Default::default() };
         let raw = new_card("u-1", &f, now());
         assert!(raw.starts_with("BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Rave//EN\r\nUID:u-1\r\n"));
         let c = parse(&raw).unwrap();
@@ -730,5 +841,83 @@ item2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nEND:VCARD\r\n";
         }
         // The test card's photo is a JPEG.
         assert_eq!(parse(APPLE).unwrap().photo.map(|p| p.mime), Some("image/jpeg"));
+    }
+
+    #[test]
+    fn birthdays_with_and_without_the_year() {
+        for (raw, want) in [
+            ("1985-04-12", "1985-04-12"),
+            ("19850412", "1985-04-12"),
+            ("1985-04-12T00:00:00Z", "1985-04-12"),
+            ("--0412", "--04-12"),
+            ("--04-12", "--04-12"),
+            ("--0229", "--02-29"),
+            ("1985-02-30", ""),
+            ("April", ""),
+            ("", ""),
+        ] {
+            assert_eq!(normalize_birthday(raw), want, "{raw}");
+        }
+        let card = |v: &str, bday: &str| format!("BEGIN:VCARD\r\nVERSION:{v}\r\nFN:B\r\n{bday}\r\nEND:VCARD\r\n");
+        assert_eq!(parse(&card("3.0", "BDAY;X-APPLE-OMIT-YEAR=1604:1604-04-12")).unwrap().fields.birthday, "--04-12");
+        assert_eq!(parse(&card("3.0", "BDAY;VALUE=date:1985-04-12")).unwrap().fields.birthday, "1985-04-12");
+        assert_eq!(parse(&card("4.0", "BDAY:--0412")).unwrap().fields.birthday, "--04-12");
+        assert_eq!(parse(&card("4.0", "BDAY;VALUE=text:circa 1800")).unwrap().fields.birthday, "");
+
+        // Written as each version reads it; removed when cleared.
+        let v3 = card("3.0", "BDAY:1985-04-12");
+        let mut want = parse(&v3).unwrap().fields;
+        want.birthday = "--04-12".into();
+        let out = edit(&v3, &want, now()).unwrap();
+        assert!(out.contains("BDAY;X-APPLE-OMIT-YEAR=1604:1604-04-12\r\n") && !out.contains("1985"), "{out}");
+        assert_eq!(parse(&out).unwrap().fields.birthday, "--04-12");
+        let v4 = card("4.0", "NOTE:x");
+        let mut want = parse(&v4).unwrap().fields;
+        want.birthday = "1985-04-12".into();
+        assert!(edit(&v4, &want, now()).unwrap().contains("BDAY:19850412\r\n"));
+        want.birthday = "--04-12".into();
+        assert!(edit(&v4, &want, now()).unwrap().contains("BDAY:--0412\r\n"));
+        let mut want = parse(&v3).unwrap().fields;
+        want.birthday = String::new();
+        assert!(!edit(&v3, &want, now()).unwrap().contains("BDAY"));
+        let f = Fields { name: "B".into(), birthday: "2001-12-24".into(), ..Default::default() };
+        assert!(new_card("u", &f, now()).contains("BDAY:2001-12-24\r\n"));
+    }
+
+    #[test]
+    fn postal_addresses_with_kinds_kept_and_written() {
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nitem1.ADR;type=HOME:;Apt 2;Storgatan 1\\nBack door;Stockholm;;111 22;Sweden\r\n\
+item1.X-ABADR:se\r\nADR;TYPE=WORK:PO Box 7;;Kungsgatan 3;Uppsala;Uppland;753 21;\r\nEND:VCARD\r\n";
+        let f = parse(raw).unwrap().fields;
+        assert_eq!(
+            f.addresses,
+            [
+                PostalAddress {
+                    street: "Apt 2\nStorgatan 1\nBack door".into(),
+                    city: "Stockholm".into(),
+                    postal_code: "111 22".into(),
+                    country: "Sweden".into(),
+                    kind: Kind::of(&["home"]),
+                    ..Default::default()
+                },
+                PostalAddress {
+                    street: "PO Box 7\nKungsgatan 3".into(),
+                    city: "Uppsala".into(),
+                    region: "Uppland".into(),
+                    postal_code: "753 21".into(),
+                    kind: Kind::of(&["work"]),
+                    ..Default::default()
+                },
+            ]
+        );
+        // The home address kept as written; the work one changed and rewritten.
+        let mut want = f.clone();
+        want.addresses[1].city = "Gävle".into();
+        want.addresses.push(PostalAddress { street: "Ny väg 5; uppg. B".into(), city: "Lund".into(), ..Default::default() });
+        let out = edit(raw, &want, now()).unwrap();
+        assert!(out.contains("item1.ADR;type=HOME:;Apt 2;Storgatan 1\\nBack door;Stockholm;;111 22;Sweden\r\n"), "{out}");
+        assert!(out.contains("ADR;TYPE=WORK:;;PO Box 7\\nKungsgatan 3;Gävle;Uppland;753 21;\r\nADR:;;Ny väg 5\\; uppg. B;Lund;;;\r\n"), "{out}");
+        assert_eq!(parse(&out).unwrap().fields.addresses, want.clone().cleaned().addresses);
+        assert!(new_card("u", &want, now()).contains("ADR;TYPE=HOME:;;Apt 2\\nStorgatan 1\\nBack door;Stockholm;;111 22;Sweden\r\n"));
     }
 }

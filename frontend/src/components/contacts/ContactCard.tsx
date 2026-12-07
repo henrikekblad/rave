@@ -1,7 +1,7 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star } from "lucide-react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, BookUser } from "lucide-react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -20,7 +20,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
-import { kindText, phoneIcon } from "@/lib/contactKinds";
+import { formatBirthday, kindText, phoneIcon, postalLines } from "@/lib/contactKinds";
 import { contactPhotoUrl } from "@/hooks/useContactPhotos";
 import { PhotoFill } from "@/components/shared/PhotoFill";
 
@@ -324,6 +324,32 @@ export function ContactCard({
               );
             })}
 
+            {(contact.addresses ?? []).map((a, i) => {
+              const lines = postalLines(a);
+              if (lines.length === 0) return null;
+              return (
+                <div key={i} className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="contact-address">
+                  <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    {lines[0]}
+                    <KindTag text={kindText(a, tk)} />
+                    {lines.slice(1).map((l, j) => (
+                      <span key={j} className="block">
+                        {l}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              );
+            })}
+
+            {contact.birthday && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground" title={t("dialog.birthday")}>
+                <Cake className="size-4 shrink-0" aria-hidden="true" />
+                <span data-testid="contact-birthday">{formatBirthday(contact.birthday, appLocale())}</span>
+              </div>
+            )}
+
             {contact.company && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Building2 className="size-4 shrink-0" />
@@ -397,12 +423,22 @@ export function ContactCard({
                 )}
               </div>
               {/* Where it comes from, on a line of its own. */}
-              <div className="flex items-start gap-1">
-                <Tag className="mt-0.5 size-3 shrink-0" />
-                <span data-testid="contact-source" className="min-w-0 break-words">
-                  {book ? t("card.fromBook", { book: book.name, account: book.account }) : t("card.source", { source: contact.source })}
-                </span>
-              </div>
+              {book ? (
+                // The address book alone; its account too when another one has a book of that name.
+                <div className="flex items-start gap-1" title={t("card.fromBook", { book: book.name, account: book.account })}>
+                  <BookUser className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                  <span data-testid="contact-source" className="min-w-0 break-words">
+                    {(books ?? []).filter((b) => b.name === book.name).length > 1 ? `${book.name} · ${book.account}` : book.name}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-start gap-1">
+                  <Tag className="mt-0.5 size-3 shrink-0" />
+                  <span data-testid="contact-source" className="min-w-0 break-words">
+                    {t("card.source", { source: contact.source })}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -426,6 +462,8 @@ export function ContactCard({
         initialEmailKind={contact.email_kind}
         initialPhones={contact.phones}
         initialEmails={contact.emails}
+        initialBirthday={contact.birthday}
+        initialAddresses={contact.addresses}
       />
     </div>
   );

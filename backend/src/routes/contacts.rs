@@ -65,6 +65,12 @@ pub struct CreateContactBody {
     /// What kind of address `email` is.
     #[serde(default)]
     pub email_kind: Kind,
+    /// `YYYY-MM-DD`, or `--MM-DD` without the year; anything else is none.
+    #[serde(default)]
+    pub birthday: String,
+    /// Postal addresses, with their kinds.
+    #[serde(default)]
+    pub addresses: Vec<crate::db::contacts::PostalAddress>,
     /// Phones, and the addresses after `email`, with their kinds (plain
     /// strings are read as entries without one).
     #[serde(default)]
@@ -179,6 +185,8 @@ pub async fn create_contact_handler(
         phones: body.phones.clone(),
         company: body.company.clone(),
         notes: body.notes.clone(),
+        birthday: body.birthday.clone(),
+        addresses: body.addresses.clone(),
     }
     .cleaned();
 
@@ -191,6 +199,8 @@ pub async fn create_contact_handler(
             phones: have.phones.clone(),
             company: have.company.clone(),
             notes: have.notes.clone(),
+            birthday: have.birthday.clone(),
+            addresses: have.addresses.clone(),
         }
         .cleaned();
         let mut contact = if had == wanted {
@@ -242,6 +252,8 @@ pub async fn create_contact_handler(
             phones: wanted.phones,
             emails: wanted.emails,
             photo: String::new(),
+            birthday: wanted.birthday,
+            addresses: wanted.addresses,
         };
 
         db::contacts::upsert_contact(conn, &contact)?;
@@ -561,6 +573,11 @@ fn contact_to_vcard(c: &Contact) -> String {
     }
     if !c.notes.is_empty() {
         lines.push(format!("NOTE:{}", vcard_escape(&c.notes)));
+    }
+    if let Some(md) = c.birthday.strip_prefix("--") {
+        lines.push(format!("BDAY;X-APPLE-OMIT-YEAR=1604:1604-{md}"));
+    } else if !c.birthday.is_empty() {
+        lines.push(format!("BDAY:{}", c.birthday));
     }
 
     lines.push("END:VCARD".to_string());

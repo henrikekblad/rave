@@ -2566,7 +2566,20 @@
       "emailKind": "Adressetype",
       "addPhone": "Tilføj telefonnummer",
       "addEmail": "Tilføj e-mailadresse",
-      "remove": "Fjern {what}"
+      "remove": "Fjern {what}",
+      "birthday": "Fødselsdag",
+      "day": "Dag",
+      "month": "Måned",
+      "year": "År",
+      "addresses": "Adresser",
+      "address": "Adresse",
+      "street": "Gade",
+      "postalCode": "Postnummer",
+      "city": "By",
+      "region": "Region",
+      "country": "Land",
+      "addressKind": "Type af postadresse",
+      "addAddress": "Tilføj adresse"
     },
     "group": {
       "name": "Gruppenavn",
@@ -2882,7 +2895,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Kalendere",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2941,7 +2954,8 @@
       "calendarsHint": "Fra: kun adressebøgerne bruges.",
       "calendarsHintOn": "Kontoens kalendere vises i Raves kalender.",
       "calendarsOff": "Kalendere fra. Deres begivenheder blev fjernet fra Rave; intet blev ændret på serveren.",
-      "calendarsNotFound": "Kalendere kunne ikke slås til: {reason}"
+      "calendarsNotFound": "Kalendere kunne ikke slås til: {reason}",
+      "renamed": "Omdøbt"
     },
     "microsoft": {
       "calendarOff": "Vis denne Microsoft-kontos kalendere i Rave. Du logger ind én gang til for at give adgang til kalenderen.",

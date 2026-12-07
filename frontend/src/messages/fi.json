@@ -2566,7 +2566,20 @@
       "emailKind": "Osoitteen tyyppi",
       "addPhone": "Lisää puhelinnumero",
       "addEmail": "Lisää sähköpostiosoite",
-      "remove": "Poista {what}"
+      "remove": "Poista {what}",
+      "birthday": "Syntymäpäivä",
+      "day": "Päivä",
+      "month": "Kuukausi",
+      "year": "Vuosi",
+      "addresses": "Osoitteet",
+      "address": "Osoite",
+      "street": "Katuosoite",
+      "postalCode": "Postinumero",
+      "city": "Kaupunki",
+      "region": "Alue",
+      "country": "Maa",
+      "addressKind": "Postiosoitteen tyyppi",
+      "addAddress": "Lisää osoite"
     },
     "group": {
       "name": "Ryhmän nimi",
@@ -2882,7 +2895,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Kalenterit",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2941,7 +2954,8 @@
       "calendarsHint": "Pois: vain osoitekirjoja käytetään.",
       "calendarsHintOn": "Tilin kalenterit näkyvät Raven kalenterissa.",
       "calendarsOff": "Kalenterit pois. Niiden tapahtumat poistettiin Ravesta; palvelimella ei muutettu mitään.",
-      "calendarsNotFound": "Kalentereita ei voitu ottaa käyttöön: {reason}"
+      "calendarsNotFound": "Kalentereita ei voitu ottaa käyttöön: {reason}",
+      "renamed": "Nimetty uudelleen"
     },
     "microsoft": {
       "calendarOff": "Näytä tämän Microsoft-tilin kalenterit Ravessa. Kirjaudut vielä kerran sisään salliaksesi kalenterin käytön.",
