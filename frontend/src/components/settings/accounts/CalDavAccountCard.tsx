@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CalendarDays, Loader2, RefreshCw, Trash2, AlertTriangle, Users } from "lucide-react";
+import { BookUser, CalendarDays, Loader2, RefreshCw, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -151,7 +151,7 @@ function ContactsSection({ account }: { account: CalDavAccount }) {
                     )
                   }
                 />
-                <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <BookUser className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{b.name}</span>
               </label>
               {!b.can_write && (
@@ -345,8 +345,18 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
       open={open}
       onToggle={onToggle}
       icon={
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary/10 text-primary">
-          {account.calendars_enabled ? <CalendarDays className="size-5" /> : <Users className="size-5" />}
+        <span
+          aria-hidden
+          data-testid="caldav-icon"
+          className="relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary/10 text-primary"
+        >
+          {/* What the account syncs: calendars, an address book, or both (the calendar with a book on it). */}
+          {account.calendars_enabled ? <CalendarDays className="size-5" /> : <BookUser className="size-5" />}
+          {account.calendars_enabled && account.contacts?.enabled && (
+            <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-border bg-background">
+              <BookUser className="size-3" />
+            </span>
+          )}
         </span>
       }
       title={account.name}

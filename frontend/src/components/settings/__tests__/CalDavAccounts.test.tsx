@@ -186,6 +186,18 @@ describe("Contacts of a calendar & contacts account", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Kontakter av\./)));
   });
 
+  it("shows what the account syncs in its icon: calendars, contacts or both", () => {
+    const icons = (a: CalDavAccount) => {
+      const { unmount } = renderCard(a);
+      const out = Array.from(screen.getByTestId("caldav-icon").querySelectorAll("svg")).map((s) => s.getAttribute("class")?.match(/lucide-[a-z-]+/)?.[0]);
+      unmount();
+      return out;
+    };
+    expect(icons(account)).toEqual(["lucide-calendar-days"]);
+    expect(icons(withContacts)).toEqual(["lucide-calendar-days", "lucide-book-user"]);
+    expect(icons({ ...withContacts, calendars_enabled: false, calendars: [] })).toEqual(["lucide-book-user"]);
+  });
+
   it("turns single address books off and on; an off book is listed without its count", async () => {
     api.put.mockResolvedValue(withContacts);
     renderCard(withContacts);
