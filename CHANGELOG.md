@@ -34,6 +34,11 @@ version may change configuration or behaviour. Details of each change are in
   form, kept for Rave's own contacts too. `phones`/`emails` on contacts are entries
   `{value, types, label}` (plain strings are still accepted), the first address's is
   `email_kind`; migration V097.
+- **Photos from address books**: a vCard's photo is shown for the contact (list and card) and for
+  mail from any of its addresses (phone message list, conversation view), the letter where there is
+  none. Inline photos only (JPEG, PNG, GIF, WebP by their bytes, at most 1 MB), photos at a URL are
+  not fetched. `GET /api/contacts/{id}/photo?v=` (kept by the browser, the version changes with the
+  photo), `GET /api/contacts/photos` (by address), `photo` on contacts; migration V098.
 
 ### Changed
 

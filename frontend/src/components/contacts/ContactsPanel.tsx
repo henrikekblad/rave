@@ -33,7 +33,7 @@ import {
   useUpdateGroup,
   useGroupMembers,
 } from "@/hooks/useContactGroups";
-import { ContactCard, InitialsAvatar } from "@/components/contacts/ContactCard";
+import { ContactCard, InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { GroupDialog } from "@/components/contacts/GroupDialog";
 import { useUiStore } from "@/stores/useUiStore";
@@ -393,6 +393,7 @@ export function ContactsPanel() {
                 name={contact.name}
                 email={contact.email}
                 size="sm"
+                photo={photoOf(contact)}
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">

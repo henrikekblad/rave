@@ -34,6 +34,10 @@ pub struct Contact {
     pub phones: Vec<Entry>,
     /// Addresses after the first (`email`).
     pub emails: Vec<Entry>,
+    /// The version of its photo (`GET /api/contacts/{id}/photo?v=`), from its
+    /// vCard; empty: none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub photo: String,
 }
 
 /// The kinds Rave knows of phone numbers and addresses (vCard `TYPE`s), in
@@ -145,12 +149,13 @@ pub(crate) fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contac
         phones: json_list(row.get(13)?),
         emails: json_list(row.get(14)?),
         email_kind: json_kind(row.get(15)?),
+        photo: row.get::<_, Option<String>>(16)?.unwrap_or_default(),
     })
 }
 
 /// The SELECT column list used by all queries that return `Contact`.
 pub(crate) const CONTACT_SELECT_COLS: &str =
-    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind";
+    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo";
 
 /// Escape `%` and `_` in a search term to prevent LIKE wildcard injection.
 fn escape_like(term: &str) -> String {
@@ -168,8 +173,8 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
     conn.execute(
         "INSERT OR REPLACE INTO contacts
             (id, email, name, company, notes, is_favorite, last_contacted,
-             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             contact.id,
             contact.email,
@@ -187,10 +192,30 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
             serde_json::to_string(&contact.phones).unwrap_or_else(|_| "[]".into()),
             serde_json::to_string(&contact.emails).unwrap_or_else(|_| "[]".into()),
             serde_json::to_string(&contact.email_kind).unwrap_or_else(|_| "{}".into()),
+            contact.photo,
         ],
     )
     .map_err(|e| format!("Failed to upsert contact: {e}"))?;
     Ok(())
+}
+
+/// Every address of a contact with a photo (lower-case; the first address
+/// first), with the contact's id and photo version: senders' photos.
+pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id, email, emails, photo FROM contacts WHERE photo IS NOT NULL AND photo != ''")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json_list(r.get(2)?), r.get::<_, String>(3)?)))
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, email, more, photo) = row.map_err(|e| e.to_string())?;
+        for address in std::iter::once(email).chain(more.into_iter().map(|e| e.value)) {
+            out.push((address.trim().to_lowercase(), id.clone(), photo.clone()));
+        }
+    }
+    Ok(out)
 }
 
 /// Get a contact by its primary key `id`. Returns `None` if not found.

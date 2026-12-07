@@ -140,6 +140,8 @@ vi.mock("@/hooks/useSnooze", () => ({
   useUnsnooze: () => ({ mutate: vi.fn() }),
 }));
 
+vi.mock("@/hooks/useContactPhotos", () => ({ useSenderPhoto: () => undefined }));
+
 vi.mock("@/hooks/useMessages", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useMessages")>("@/hooks/useMessages");
   return {

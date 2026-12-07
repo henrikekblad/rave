@@ -155,12 +155,12 @@ pub fn contact_of_card(conn: &Connection, book: i64, href: &str) -> Result<Optio
 /// was Rave's own before is Rave's own again.
 fn drop_card(conn: &Connection, book: i64, href: &str) -> Result<(), String> {
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND card_href = ?2 AND source = 'carddav'", params![book, href]).map_err(|e| e.to_string())?;
-    conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL WHERE book_id = ?1 AND card_href = ?2", params![book, href])
+    conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL, photo = '' WHERE book_id = ?1 AND card_href = ?2", params![book, href])
         .map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn set_fields(c: &mut Contact, f: &Fields, book: i64, href: &str, now: &str) {
+fn set_fields(c: &mut Contact, f: &Fields, photo: Option<&vcard::Photo>, book: i64, href: &str, now: &str) {
     c.name = f.name.clone();
     c.email_kind = f.emails[0].kind.clone();
     c.emails = f.emails.iter().skip(1).cloned().collect();
@@ -169,7 +169,41 @@ fn set_fields(c: &mut Contact, f: &Fields, book: i64, href: &str, now: &str) {
     c.notes = f.notes.clone();
     c.book_id = Some(book);
     c.card_href = Some(href.to_string());
+    c.photo = photo.map(vcard::Photo::version).unwrap_or_default();
     c.updated_at = now.to_string();
+}
+
+/// Photo versions of the account's contacts not read yet (synced before
+/// photos were read), from their stored vCards.
+fn read_photos(conn: &Connection, source: i64) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT c.id, o.raw FROM contacts c
+             JOIN card_books b ON b.id = c.book_id
+             JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href
+             WHERE b.source_id = ?1 AND c.photo IS NULL",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows: Vec<(String, String)> =
+        stmt.query_map([source], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+    for (id, raw) in rows {
+        let photo = vcard::parse(&raw).and_then(|c| c.photo).map(|p| p.version()).unwrap_or_default();
+        conn.execute("UPDATE contacts SET photo = ?2 WHERE id = ?1", params![id, photo]).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The photo of a contact from an address book, from its stored vCard.
+pub fn contact_photo(conn: &Connection, contact: &str) -> Result<Option<vcard::Photo>, String> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT o.raw FROM contacts c JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href WHERE c.id = ?1",
+            [contact],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    Ok(raw.and_then(|r| vcard::parse(&r)).and_then(|c| c.photo))
 }
 
 /// The contact for a book's vCard as it is now (`None`: gone or unreadable).
@@ -190,30 +224,30 @@ pub fn apply_card(conn: &Connection, book: i64, href: &str, card: Option<&vcard:
                 conn.execute("DELETE FROM contacts WHERE id = ?1", [&mine.id]).map_err(|e| e.to_string())?;
                 let mut c = other;
                 c.email = primary;
-                set_fields(&mut c, f, book, href, &now);
+                set_fields(&mut c, f, card.photo.as_ref(), book, href, &now);
                 crate::db::contacts::upsert_contact(conn, &c)
             } else {
                 // Another card's: everything but the address.
                 let (email, kind) = (mine.email.clone(), mine.email_kind.clone());
-                set_fields(&mut mine, f, book, href, &now);
+                set_fields(&mut mine, f, card.photo.as_ref(), book, href, &now);
                 (mine.email, mine.email_kind) = (email, kind);
                 crate::db::contacts::upsert_contact(conn, &mine)
             }
         }
         (Some(mut mine), _) => {
             mine.email = primary;
-            set_fields(&mut mine, f, book, href, &now);
+            set_fields(&mut mine, f, card.photo.as_ref(), book, href, &now);
             crate::db::contacts::upsert_contact(conn, &mine)
         }
         (None, Some(other)) if other.book_id.is_some() => Ok(()),
         (None, Some(mut other)) => {
             other.email = primary;
-            set_fields(&mut other, f, book, href, &now);
+            set_fields(&mut other, f, card.photo.as_ref(), book, href, &now);
             crate::db::contacts::upsert_contact(conn, &other)
         }
         (None, None) => {
             let mut c = Contact { id: uuid::Uuid::new_v4().to_string(), email: primary, source: "carddav".into(), created_at: now.clone(), ..Contact::default() };
-            set_fields(&mut c, f, book, href, &now);
+            set_fields(&mut c, f, card.photo.as_ref(), book, href, &now);
             crate::db::contacts::upsert_contact(conn, &c)
         }
     }
@@ -238,7 +272,7 @@ fn remove_card(conn: &Connection, book: i64, href: &str) -> Result<(), String> {
 
 fn remove_book(conn: &Connection, book: i64) -> Result<(), String> {
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND source = 'carddav'", [book]).map_err(|e| e.to_string())?;
-    conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
+    conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL, photo = '' WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM card_objects WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM card_books WHERE id = ?1", [book]).map_err(|e| e.to_string())?;
     Ok(())
@@ -522,6 +556,7 @@ impl CalDavAccounts {
     /// password is the account's failure; anything else is recorded as the
     /// contacts' status and the account's sync goes on.
     pub(crate) async fn sync_contacts(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>) -> Result<(), FetchFail> {
+        let _ = db::pool::with_user_db(&self.pool, user, move |c| read_photos(c, id)).await;
         let result = self.sync_books(user, id, row, session).await;
         let now = now();
         let fail = result.as_ref().err().cloned();

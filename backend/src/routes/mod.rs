@@ -732,6 +732,8 @@ pub fn create_router(svc: AppServices) -> Router {
         )
         .route("/contacts/export", get(contacts::export_contacts_handler))
         .route("/contacts/books", get(contacts::books_handler))
+        .route("/contacts/photos", get(contacts::photos_handler))
+        .route("/contacts/{id}/photo", get(contacts::photo_handler))
         .route("/contacts/import", post(contacts::import_contacts_handler))
         .route(
             "/contacts/autocomplete/all",

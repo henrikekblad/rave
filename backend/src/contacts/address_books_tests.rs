@@ -428,3 +428,34 @@ async fn adding_with_both_fails_when_there_are_no_address_books() {
     }
     assert!(db::pool::with_user_db(&pool, USER, list).await.unwrap().is_empty(), "nothing saved");
 }
+
+#[tokio::test]
+async fn photos_from_cards_by_contact_and_address_and_read_for_contacts_synced_before() {
+    use base64::Engine;
+    let png = [&[0x89u8, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], &[7u8; 30][..]].concat();
+    let with_photo = BO.replace("ORG:Berg AB\r\n", &format!("ORG:Berg AB\r\nEMAIL:bo@home.example\r\nPHOTO;ENCODING=b;TYPE=PNG:{}\r\n", base64::engine::general_purpose::STANDARD.encode(&png)));
+    let (base, fake) = serve().await;
+    fake.lock().unwrap().put("bo.vcf", &with_photo);
+    let f = fixture(&base).await;
+    f.save_local(local("mine-bo", "bo@example.com", "Bo")).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+
+    let bo = f.contact("bo@example.com").await.unwrap();
+    assert_eq!(bo.photo.len(), 16);
+    assert_eq!(f.contact("anna@work.example").await.unwrap().photo, "", "not an image: no photo");
+    let photo = db::pool::with_user_db(&f.pool, USER, |c| contacts::contact_photo(c, "mine-bo")).await.unwrap().unwrap();
+    assert_eq!((photo.mime, photo.data), ("image/png", png));
+    let by_address = db::pool::with_user_db(&f.pool, USER, crate::db::contacts::photos_by_address).await.unwrap();
+    assert_eq!(by_address, [("bo@example.com".to_string(), "mine-bo".to_string(), bo.photo.clone()), ("bo@home.example".to_string(), "mine-bo".to_string(), bo.photo.clone())]);
+
+    // Synced before photos were read: read from the stored card at the next sync.
+    db::pool::with_user_db(&f.pool, USER, |c| c.execute("UPDATE contacts SET photo = NULL", []).map_err(|e| e.to_string())).await.unwrap();
+    f.sync().await;
+    assert_eq!(f.contact("bo@example.com").await.unwrap().photo, bo.photo);
+    assert_eq!(f.contact("anna@work.example").await.unwrap().photo, "");
+
+    // Rave's own again: no photo.
+    f.svc.set_contacts(USER, f.id, false).await.unwrap();
+    assert_eq!(f.contact("bo@example.com").await.unwrap().photo, "");
+}

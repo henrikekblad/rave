@@ -8,6 +8,11 @@
 //!   knows (`HOME`, `WORK`, `CELL`/`IPHONE`, `MAIN`, `FAX`, `PAGER`; vCard
 //!   2.1's bare `;CELL` too) and their group's `X-ABLABEL` (Apple's own
 //!   labels, `_$!<Mobile>!$_`, read as types, others kept as the label).
+//! - **Photos** (`PHOTO`, the first one that is an image Rave shows): inline
+//!   base64 (vCard 3.0's `ENCODING=b`, 2.1's `BASE64`, 4.0's `data:` URIs),
+//!   JPEG, PNG, GIF or WebP by their first bytes, at most [`MAX_PHOTO_BYTES`].
+//!   Photos at a URL are not fetched (the server would see when a contact is
+//!   looked at).
 //! - **Edits** ([`edit`]) touch only what changed: `FN` and `N` for the name,
 //!   `EMAIL` and `TEL` lines (lines whose value and kind stay are kept as
 //!   written, with their groups and other parameters; new ones and ones of
@@ -29,6 +34,65 @@ pub use crate::db::contacts::{Entry, Kind};
 pub struct Card {
     pub uid: Option<String>,
     pub fields: Fields,
+    pub photo: Option<Photo>,
+}
+
+/// Largest photo shown.
+pub const MAX_PHOTO_BYTES: usize = 1024 * 1024;
+
+/// A contact's photo, as the card holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Photo {
+    /// `image/jpeg`, `image/png`, `image/gif` or `image/webp`, from its first bytes.
+    pub mime: &'static str,
+    pub data: Vec<u8>,
+}
+
+impl Photo {
+    /// Changes with the photo (part of its URL, so a browser may keep it).
+    pub fn version(&self) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(&self.data).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    }
+}
+
+/// An image type Rave shows, from its first bytes (never SVG).
+fn image_type(data: &[u8]) -> Option<&'static str> {
+    match data {
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// The photo of a `PHOTO` line, when it is inline and an image Rave shows.
+fn photo_of(l: &Line) -> Option<Photo> {
+    use base64::Engine;
+    let value = l.value.trim();
+    let encoded = if let Some(rest) = value.strip_prefix("data:").or_else(|| value.strip_prefix("DATA:")) {
+        let (head, data) = rest.split_once(',')?;
+        if !head.to_ascii_lowercase().ends_with(";base64") {
+            return None;
+        }
+        data
+    } else if l.params.iter().any(|p| p == "ENCODING=B" || p == "ENCODING=BASE64" || p == "BASE64") {
+        value
+    } else {
+        return None;
+    };
+    let clean: String = encoded.chars().filter(|c| !c.is_whitespace()).collect();
+    if clean.len() > MAX_PHOTO_BYTES / 3 * 4 + 4 {
+        return None;
+    }
+    let engine = base64::engine::general_purpose::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::GeneralPurposeConfig::new().with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+    );
+    let data = engine.decode(clean.as_bytes()).ok()?;
+    let mime = image_type(&data)?;
+    (data.len() <= MAX_PHOTO_BYTES).then_some(Photo { mime, data })
 }
 
 /// The parts of a contact Rave shows and changes.
@@ -267,6 +331,7 @@ fn read_card(lines: &[Line]) -> Card {
             }
             "ORG" if card.fields.company.is_empty() => card.fields.company = components(&l.value).into_iter().next().unwrap_or_default().trim().to_string(),
             "NOTE" if card.fields.notes.is_empty() => card.fields.notes = unescape(&l.value).trim().to_string(),
+            "PHOTO" if card.photo.is_none() => card.photo = photo_of(l),
             "UID" if card.uid.is_none() => card.uid = Some(unescape(l.value.trim())).filter(|u| !u.is_empty()),
             _ => {}
         }
@@ -639,5 +704,31 @@ item2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nEND:VCARD\r\n";
         let e: Vec<Entry> = serde_json::from_str(r#"["1", {"value":"2","types":["CELL","voice","cell"]}, {"value":"3","label":" Boat "}]"#).unwrap();
         assert_eq!(e, [Entry::new("1", &[]), Entry::new("2", &["cell"]), Entry { value: "3".into(), kind: Kind { types: vec![], label: "Boat".into() } }]);
         assert_eq!(serde_json::to_string(&e[1]).unwrap(), r#"{"value":"2","types":["cell"]}"#);
+    }
+
+    #[test]
+    fn photos_inline_in_each_version_and_none_at_a_url_or_not_an_image() {
+        use base64::Engine;
+        let png = [&[0x89u8, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A][..], &[0u8; 40][..]].concat();
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
+        let (head, tail) = b64.split_at(20);
+        let v3 = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:P\r\nPHOTO;ENCODING=b;TYPE=PNG:{head}\r\n {tail}\r\nEND:VCARD\r\n");
+        let p = parse(&v3).unwrap().photo.unwrap();
+        assert_eq!((p.mime, p.data.as_slice()), ("image/png", png.as_slice()));
+        assert_eq!(p.version().len(), 16);
+        let v4 = format!("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:P\r\nPHOTO:data:image/png;base64,{}\r\nEND:VCARD\r\n", b64.trim_end_matches('='));
+        assert_eq!(parse(&v4).unwrap().photo, Some(p.clone()));
+        let v21 = format!("BEGIN:VCARD\r\nVERSION:2.1\r\nFN:P\r\nPHOTO;PNG;BASE64:{b64}\r\nEND:VCARD\r\n");
+        assert_eq!(parse(&v21).unwrap().photo, Some(p));
+        for none in [
+            "PHOTO;VALUE=uri:https://example.com/p.jpg".to_string(),
+            format!("PHOTO;ENCODING=b;TYPE=SVG:{}", base64::engine::general_purpose::STANDARD.encode("<svg onload=alert(1)>")),
+            "PHOTO;ENCODING=b:not base64!".to_string(),
+        ] {
+            let raw = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:P\r\n{none}\r\nEND:VCARD\r\n");
+            assert_eq!(parse(&raw).unwrap().photo, None, "{none}");
+        }
+        // The test card's photo is a JPEG.
+        assert_eq!(parse(APPLE).unwrap().photo.map(|p| p.mime), Some("image/jpeg"));
     }
 }

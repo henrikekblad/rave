@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import type { ThreadMessage } from "@/types/message";
 import { useIdentities } from "@/hooks/useIdentities";
+import { photoFor, useContactPhotos } from "@/hooks/useContactPhotos";
+import { PhotoFill } from "@/components/shared/PhotoFill";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { formatFolderName } from "./FolderTree";
 
@@ -109,6 +111,7 @@ export function ThreadView({ thread, currentUid, currentFolder }: ThreadViewProp
   const selectMessage = useUiStore((s) => s.selectMessage);
   const setActiveFolder = useUiStore((s) => s.setActiveFolder);
   const { data: identities } = useIdentities();
+  const { data: photos } = useContactPhotos();
   const accountEmail = useAuthStore((s) => s.activeAccount()?.email);
   const myAddresses = useMemo(() => {
     const set = new Set<string>((identities ?? []).map((i) => i.email.toLowerCase()));
@@ -212,6 +215,7 @@ export function ThreadView({ thread, currentUid, currentFolder }: ThreadViewProp
           const otherFolder = currentFolder && msg.folder_name !== currentFolder ? formatFolderName(msg.folder_name) : null;
           const initials = getInitials(msg.from_name, msg.from_address);
           const color = avatarColor(msg.from_address);
+          const photo = isMine ? undefined : photoFor(photos, msg.from_address);
 
           // Show subject line only when it differs from the thread subject.
           const normalise = (s: string) =>
@@ -245,12 +249,13 @@ export function ThreadView({ thread, currentUid, currentFolder }: ThreadViewProp
               {/* Avatar */}
               <div
                 className={cn(
-                  "flex shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white",
+                  "relative flex shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold text-white",
                   isExpanded ? "size-8" : "size-6",
                   isMine ? "bg-primary" : color,
                 )}
               >
                 {initials}
+                <PhotoFill src={photo} />
               </div>
 
               {/* Content */}

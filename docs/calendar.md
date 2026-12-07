@@ -233,6 +233,9 @@ The same account can bring its **address books** into Rave's contacts, both ways
    *Work fax*, *Fax*, *Pager* (the card's `TYPE`s; Apple's labels too) or a label of your own,
    shown after them, with an icon for mobiles, faxes and pagers. In the form each one has its own
    row with a choice of kind; a label of your own stays until you choose another kind.
+   A card's **photo** is shown for the contact, and for mail from any of its addresses (the
+   message list on the phone, the conversation): photos inside the card (JPEG, PNG, GIF, WebP);
+   a photo that is only a link is not fetched, so the server cannot see when you look at it.
    Cards without an email address stay in the address book but are not shown. A contact you
    already had in Rave with the same address is linked to the card (its favourite mark and
    counts stay); an address that two cards share is shown once.

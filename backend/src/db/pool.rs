@@ -355,6 +355,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (95, include_str!("../../migrations/V095__carddav.sql")),
     (96, include_str!("../../migrations/V096__caldav_calendars_switch.sql")),
     (97, include_str!("../../migrations/V097__contact_entry_kinds.sql")),
+    (98, include_str!("../../migrations/V098__contact_photos.sql")),
 ];
 
 #[cfg(test)]

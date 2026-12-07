@@ -30,6 +30,8 @@ export type Contact = {
   phones?: ContactEntry[];
   /** Addresses after `email`. */
   emails?: ContactEntry[];
+  /** The version of its photo (from its vCard); absent: none. */
+  photo?: string;
 };
 
 /** An address book contacts come from (GET /api/contacts/books). */

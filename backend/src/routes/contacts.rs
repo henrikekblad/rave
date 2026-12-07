@@ -241,6 +241,7 @@ pub async fn create_contact_handler(
             card_href: None,
             phones: wanted.phones,
             emails: wanted.emails,
+            photo: String::new(),
         };
 
         db::contacts::upsert_contact(conn, &contact)?;
@@ -457,6 +458,45 @@ pub async fn get_contact_handler(
         Some(c) => Ok(Json(c).into_response()),
         None => Err(AppError::NotFound(format!("Contact '{id}' not found"))),
     }
+}
+
+/// `GET /api/contacts/photos`: the photo of each address that has one
+/// (senders' photos), `{"photos": {"<address, lower-case>": {"id", "v"}}}`;
+/// an address two contacts share has the first one's.
+pub async fn photos_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+) -> Result<Response, AppError> {
+    let rows = db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::contacts::photos_by_address)
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    let mut photos = serde_json::Map::new();
+    for (address, id, v) in rows {
+        photos.entry(address).or_insert_with(|| serde_json::json!({ "id": id, "v": v }));
+    }
+    Ok(Json(serde_json::json!({ "photos": photos })).into_response())
+}
+
+/// `GET /api/contacts/:id/photo?v=`: the contact's photo from its vCard
+/// (JPEG, PNG, GIF or WebP, never SVG). The version in the URL changes with
+/// the photo, so the browser keeps it.
+pub async fn photo_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    use axum::http::{header, HeaderValue};
+    let photo = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| crate::contacts::address_books::contact_photo(conn, &id))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .ok_or_else(|| AppError::NotFound("No photo".to_string()))?;
+    let mut res = Response::new(axum::body::Body::from(photo.data));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(photo.mime));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+    Ok(res)
 }
 
 /// `DELETE /api/contacts/:id`

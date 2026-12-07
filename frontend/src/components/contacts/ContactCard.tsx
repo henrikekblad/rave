@@ -21,6 +21,8 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
 import { kindText, phoneIcon } from "@/lib/contactKinds";
+import { contactPhotoUrl } from "@/hooks/useContactPhotos";
+import { PhotoFill } from "@/components/shared/PhotoFill";
 
 /** The kind of a phone number or address, after it (nothing when it has none). */
 function KindTag({ text }: { text: string }) {
@@ -40,14 +42,22 @@ function formatDate(dateStr: string): string {
   }
 }
 
+/** A contact's photo URL, if it has one. */
+export function photoOf(contact: Pick<Contact, "id" | "photo">): string | undefined {
+  return contact.photo ? contactPhotoUrl(contact.id, contact.photo) : undefined;
+}
+
 function InitialsAvatar({
   name,
   email,
   size = "lg",
+  photo,
 }: {
   name: string;
   email: string;
   size?: "sm" | "lg";
+  /** Its photo's URL: shown over the letter. */
+  photo?: string;
 }) {
   const letter = (name || email || "?").charAt(0).toUpperCase();
 
@@ -68,11 +78,12 @@ function InitialsAvatar({
 
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full text-white font-semibold ${colors[colorIndex]} ${
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full text-white font-semibold ${colors[colorIndex]} ${
         size === "lg" ? "size-14 text-xl" : "size-9 text-sm"
       }`}
     >
       {letter}
+      <PhotoFill src={photo} />
     </div>
   );
 }
@@ -172,7 +183,7 @@ export function ContactCard({
   return (
     <div className="rounded-lg border border-border bg-card p-6">
       <div className="flex items-start gap-4">
-        <InitialsAvatar name={contact.name} email={contact.email} size="lg" />
+        <InitialsAvatar name={contact.name} email={contact.email} size="lg" photo={photoOf(contact)} />
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
