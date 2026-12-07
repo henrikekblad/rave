@@ -359,6 +359,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (99, include_str!("../../migrations/V099__contact_birthday_addresses.sql")),
     (100, include_str!("../../migrations/V100__card_book_switch.sql")),
     (101, include_str!("../../migrations/V101__contact_card_read.sql")),
+    (102, include_str!("../../migrations/V102__contact_local_fields.sql")),
 ];
 
 #[cfg(test)]

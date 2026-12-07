@@ -159,7 +159,75 @@ pub fn contact_of_card(conn: &Connection, book: i64, href: &str) -> Result<Optio
 /// was Rave's own before is Rave's own again.
 fn drop_card(conn: &Connection, book: i64, href: &str) -> Result<(), String> {
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND card_href = ?2 AND source = 'carddav'", params![book, href]).map_err(|e| e.to_string())?;
-    conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL, photo = '' WHERE book_id = ?1 AND card_href = ?2", params![book, href])
+    release(conn, "book_id = ?1 AND card_href = ?2", params![book, href])
+}
+
+/// A contact of Rave's own as it was before a card took it over
+/// (`contacts.local_fields`).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct OwnFields {
+    name: String,
+    email: String,
+    email_kind: db::contacts::Kind,
+    emails: Vec<db::contacts::Entry>,
+    phones: Vec<db::contacts::Entry>,
+    company: String,
+    notes: String,
+    birthday: String,
+    addresses: Vec<db::contacts::PostalAddress>,
+}
+
+impl OwnFields {
+    fn of(c: &Contact) -> Self {
+        Self {
+            name: c.name.clone(),
+            email: c.email.clone(),
+            email_kind: c.email_kind.clone(),
+            emails: c.emails.clone(),
+            phones: c.phones.clone(),
+            company: c.company.clone(),
+            notes: c.notes.clone(),
+            birthday: c.birthday.clone(),
+            addresses: c.addresses.clone(),
+        }
+    }
+}
+
+/// Contacts of Rave's own that a card took over, linked to it from now on;
+/// their fields are kept to be put back by [`release`].
+fn take_over(conn: &Connection, mut c: Contact, f: &Fields, photo: Option<&vcard::Photo>, book: i64, href: &str, now: &str) -> Result<(), String> {
+    let own = (c.book_id.is_none()).then(|| OwnFields::of(&c));
+    c.email = f.emails[0].value.clone();
+    set_fields(&mut c, f, photo, book, href, now);
+    crate::db::contacts::upsert_contact(conn, &c)?;
+    if let Some(own) = own {
+        let json = serde_json::to_string(&own).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE contacts SET local_fields = ?2 WHERE id = ?1 AND local_fields IS NULL", params![c.id, json]).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The contacts of Rave's own matching `filter` let go of their card: their
+/// own fields back as they were before it took them over (the address too,
+/// unless another contact has it now), no photo.
+fn release(conn: &Connection, filter: &str, p: impl rusqlite::Params + Clone) -> Result<(), String> {
+    let kept: Vec<(String, String)> = {
+        let mut st = conn.prepare(&format!("SELECT id, local_fields FROM contacts WHERE {filter} AND local_fields IS NOT NULL")).map_err(|e| e.to_string())?;
+        st.query_map(p.clone(), |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+    };
+    for (id, json) in kept {
+        let (Some(mut c), Ok(own)) = (db::contacts::get_contact(conn, &id)?, serde_json::from_str::<OwnFields>(&json)) else { continue };
+        let taken: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM contacts WHERE email = ?1 COLLATE NOCASE AND id <> ?2)", params![own.email, id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if !taken {
+            c.email = own.email;
+        }
+        (c.name, c.email_kind, c.emails, c.phones, c.company, c.notes, c.birthday, c.addresses) =
+            (own.name, own.email_kind, own.emails, own.phones, own.company, own.notes, own.birthday, own.addresses);
+        db::contacts::upsert_contact(conn, &c)?;
+    }
+    conn.execute(&format!("UPDATE contacts SET book_id = NULL, card_href = NULL, photo = '', local_fields = NULL WHERE {filter}"), p)
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -239,35 +307,39 @@ fn contact_from_card(conn: &Connection, book: i64, href: &str, card: &vcard::Car
     let now = now_text(conn)?;
     let linked = contact_of_card(conn, book, href)?;
     let holder = contact_where(conn, "email = ?1 COLLATE NOCASE", [&primary])?;
+    // A read-only book does not take over a contact of Rave's own: it would
+    // become one that cannot be changed.
+    let writable: bool = conn
+        .query_row("SELECT can_write FROM card_books WHERE id = ?1", [book], |r| r.get::<_, i64>(0))
+        .optional()
+        .map_err(|e| e.to_string())?
+        .is_some_and(|w| w != 0);
+    let photo = card.photo.as_ref();
     match (linked, holder) {
         // The address belongs to another contact.
-        (Some(mut mine), Some(other)) if other.id != mine.id => {
-            if other.book_id.is_none() {
-                // Rave's own contact with that address takes the card over.
-                conn.execute("DELETE FROM contacts WHERE id = ?1", [&mine.id]).map_err(|e| e.to_string())?;
-                let mut c = other;
-                c.email = primary;
-                set_fields(&mut c, f, card.photo.as_ref(), book, href, &now);
-                crate::db::contacts::upsert_contact(conn, &c)
+        (Some(mine), Some(other)) if other.id != mine.id => {
+            if other.book_id.is_none() && writable {
+                // Rave's own contact with that address takes the card over;
+                // the card's old contact goes (one of Rave's own is let go).
+                release(conn, "id = ?1", [&mine.id])?;
+                conn.execute("DELETE FROM contacts WHERE id = ?1 AND source = 'carddav'", [&mine.id]).map_err(|e| e.to_string())?;
+                take_over(conn, other, f, photo, book, href, &now)
             } else {
-                // Another card's: everything but the address.
+                // Another's: everything but the address.
+                let mut mine = mine;
                 let (email, kind) = (mine.email.clone(), mine.email_kind.clone());
-                set_fields(&mut mine, f, card.photo.as_ref(), book, href, &now);
+                set_fields(&mut mine, f, photo, book, href, &now);
                 (mine.email, mine.email_kind) = (email, kind);
                 crate::db::contacts::upsert_contact(conn, &mine)
             }
         }
         (Some(mut mine), _) => {
             mine.email = primary;
-            set_fields(&mut mine, f, card.photo.as_ref(), book, href, &now);
+            set_fields(&mut mine, f, photo, book, href, &now);
             crate::db::contacts::upsert_contact(conn, &mine)
         }
-        (None, Some(other)) if other.book_id.is_some() => Ok(()),
-        (None, Some(mut other)) => {
-            other.email = primary;
-            set_fields(&mut other, f, card.photo.as_ref(), book, href, &now);
-            crate::db::contacts::upsert_contact(conn, &other)
-        }
+        (None, Some(other)) if other.book_id.is_some() || !writable => Ok(()),
+        (None, Some(other)) => take_over(conn, other, f, photo, book, href, &now),
         (None, None) => {
             let mut c = Contact { id: uuid::Uuid::new_v4().to_string(), email: primary, source: "carddav".into(), created_at: now.clone(), ..Contact::default() };
             set_fields(&mut c, f, card.photo.as_ref(), book, href, &now);
@@ -303,7 +375,7 @@ fn remove_book(conn: &Connection, book: i64) -> Result<(), String> {
 /// were Rave's own before are Rave's own again); the next sync starts over.
 fn forget_cards(conn: &Connection, book: i64) -> Result<(), String> {
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND source = 'carddav'", [book]).map_err(|e| e.to_string())?;
-    conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL, photo = '' WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
+    release(conn, "book_id = ?1", [book])?;
     conn.execute("DELETE FROM card_objects WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
     conn.execute("UPDATE card_books SET sync_token = NULL, ctag = NULL WHERE id = ?1", [book]).map_err(|e| e.to_string())?;
     Ok(())
@@ -439,6 +511,14 @@ struct BookBatch {
 
 fn store_book_batch(conn: &Connection, source: i64, book: i64, b: &BookBatch) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // Switched off (or gone) while it was fetched: what came is not kept.
+    let on = tx
+        .query_row("SELECT enabled FROM card_books WHERE id = ?1 AND source_id = ?2", [book, source], |r| r.get::<_, i64>(0))
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if on != Some(1) {
+        return Ok(());
+    }
     if let Some(keep) = &b.keep_only {
         for href in stored_card_etags(&tx, book)?.into_keys().filter(|h| !keep.contains(h)) {
             remove_card(&tx, book, &href)?;
@@ -755,7 +835,8 @@ impl CalDavAccounts {
         }
         let (source, remote, can_write) = db::pool::with_user_db(&self.pool, user, move |c| {
             c.query_row(
-                "SELECT b.source_id, b.remote_id, b.can_write FROM card_books b JOIN cal_sources s ON s.id = b.source_id WHERE b.id = ?1 AND s.contacts = 1",
+                "SELECT b.source_id, b.remote_id, b.can_write FROM card_books b JOIN cal_sources s ON s.id = b.source_id
+                 WHERE b.id = ?1 AND s.contacts = 1 AND b.enabled = 1",
                 [book],
                 |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)? != 0)),
             )
@@ -808,7 +889,19 @@ impl CalDavAccounts {
         let Located { target: t, raw, etag, .. } = self.locate_contact(user, contact_id).await?;
         let (row, password) = self.edit_session(user, t.source).await?;
         let session = self.session_for(&row, &password);
-        let r = self.write_card(user, &session, &t, raw, etag, |raw| Ok(vcard::edit(raw, &fields, chrono::Utc::now()))).await;
+        // What the user changed is what differs from the card as stored
+        // (what they saw); on a card changed elsewhere meanwhile only that is
+        // written, the rest stays as the server has it now.
+        let had = vcard::parse(&raw).map(|c| c.fields.cleaned());
+        let r = self
+            .write_card(user, &session, &t, raw, etag, |raw| {
+                let target = match (&had, vcard::parse(raw)) {
+                    (Some(had), Some(now)) => fields.changes_onto(had, &now.fields.cleaned()),
+                    _ => fields.clone(),
+                };
+                Ok(vcard::edit(raw, &target, chrono::Utc::now()))
+            })
+            .await;
         if let Err(e) = &r {
             self.note_failure(user, t.source, &row, e).await;
         }

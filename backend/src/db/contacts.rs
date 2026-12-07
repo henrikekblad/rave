@@ -208,11 +208,22 @@ fn escape_like(term: &str) -> String {
 
 /// Insert or replace a contact. All fields are written.
 pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String> {
+    // Another contact with the address gives way (as INSERT OR REPLACE did);
+    // the row itself is updated in place, so columns not in `Contact`
+    // (card_read, local_fields) keep their values.
+    conn.execute("DELETE FROM contacts WHERE email = ?2 AND id <> ?1", params![contact.id, contact.email])
+        .map_err(|e| format!("Failed to upsert contact: {e}"))?;
     conn.execute(
-        "INSERT OR REPLACE INTO contacts
+        "INSERT INTO contacts
             (id, email, name, company, notes, is_favorite, last_contacted,
              contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo, birthday, addresses)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+         ON CONFLICT(id) DO UPDATE SET email = excluded.email, name = excluded.name, company = excluded.company,
+            notes = excluded.notes, is_favorite = excluded.is_favorite, last_contacted = excluded.last_contacted,
+            contact_count = excluded.contact_count, source = excluded.source, created_at = excluded.created_at,
+            updated_at = excluded.updated_at, book_id = excluded.book_id, card_href = excluded.card_href,
+            phones = excluded.phones, emails = excluded.emails, email_kind = excluded.email_kind, photo = excluded.photo,
+            birthday = excluded.birthday, addresses = excluded.addresses",
         params![
             contact.id,
             contact.email,

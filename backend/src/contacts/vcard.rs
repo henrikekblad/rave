@@ -134,6 +134,11 @@ pub fn normalize_birthday(v: &str) -> String {
     let v = v.trim();
     let v = v.split('T').next().unwrap_or_default();
     let digits: String = v.chars().filter(|c| *c != '-').collect();
+    // Digits alone before any slicing ("1.Mär90" is 8 bytes, its 'ä' is
+    // not on a char boundary).
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return String::new();
+    }
     let (year, rest) = if v.starts_with("--") {
         (None, digits.as_str())
     } else if digits.len() == 8 {
@@ -141,7 +146,7 @@ pub fn normalize_birthday(v: &str) -> String {
     } else {
         return String::new();
     };
-    if rest.len() != 4 || !rest.chars().all(|c| c.is_ascii_digit()) || (v.starts_with("--") && v.len() > 7) {
+    if rest.len() != 4 || (v.starts_with("--") && v.len() > 7) {
         return String::new();
     }
     let (month, day): (u32, u32) = (rest[..2].parse().unwrap_or(0), rest[2..].parse().unwrap_or(0));
@@ -165,12 +170,37 @@ fn birthday_line(birthday: &str, v4: bool) -> Option<String> {
     (!birthday.is_empty()).then(|| if v4 { format!("BDAY:{}", birthday.replace('-', "")) } else { format!("BDAY:{birthday}") })
 }
 
+/// Most email addresses, phone numbers and postal addresses of a contact.
+pub const MAX_ENTRIES: usize = 50;
+/// Longest note, and name or company, kept (characters).
+pub const MAX_NOTE_CHARS: usize = 10_000;
+pub const MAX_TEXT_CHARS: usize = 500;
+
 impl Fields {
+    /// `base` with what changed from `had` to `self` (field by field): a
+    /// change written on a card that was changed elsewhere meanwhile keeps
+    /// the other changes there.
+    pub fn changes_onto(&self, had: &Fields, base: &Fields) -> Fields {
+        fn pick<T: Clone + PartialEq>(wanted: &T, had: &T, base: &T) -> T {
+            if wanted != had { wanted.clone() } else { base.clone() }
+        }
+        Fields {
+            name: pick(&self.name, &had.name, &base.name),
+            emails: pick(&self.emails, &had.emails, &base.emails),
+            phones: pick(&self.phones, &had.phones, &base.phones),
+            company: pick(&self.company, &had.company, &base.company),
+            notes: pick(&self.notes, &had.notes, &base.notes),
+            birthday: pick(&self.birthday, &had.birthday, &base.birthday),
+            addresses: pick(&self.addresses, &had.addresses, &base.addresses),
+        }
+    }
+
     /// Trimmed, empty entries and repeated addresses (case-insensitive) dropped.
     pub fn cleaned(mut self) -> Self {
-        self.name = self.name.trim().to_string();
-        self.company = self.company.trim().to_string();
-        self.notes = self.notes.trim().to_string();
+        use crate::calendar::ics::clip_chars;
+        self.name = clip_chars(self.name.trim(), MAX_TEXT_CHARS);
+        self.company = clip_chars(self.company.trim(), MAX_TEXT_CHARS);
+        self.notes = clip_chars(self.notes.trim(), MAX_NOTE_CHARS);
         self.birthday = normalize_birthday(&self.birthday);
         let mut seen = HashSet::new();
         self.addresses = self.addresses.into_iter().map(PostalAddress::cleaned).filter(|a| !a.is_empty() && seen.insert(a.clone())).collect();
@@ -179,6 +209,12 @@ impl Fields {
         self.emails = self.emails.into_iter().map(tidy).filter(|e| !e.value.is_empty() && seen.insert(e.value.to_lowercase())).collect();
         let mut seen = HashSet::new();
         self.phones = self.phones.into_iter().map(tidy).filter(|p| !p.value.is_empty() && seen.insert(p.value.clone())).collect();
+        // A card (or a form) with absurdly many: the first ones. The same
+        // limits apply to what is read and what is wanted, so edit() keeps
+        // what the user did not change.
+        self.emails.truncate(MAX_ENTRIES);
+        self.phones.truncate(MAX_ENTRIES);
+        self.addresses.truncate(MAX_ENTRIES);
         self
     }
 }
@@ -844,6 +880,21 @@ item2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nEND:VCARD\r\n";
     }
 
     #[test]
+    fn absurd_cards_are_read_capped_and_left_as_they_are_where_unchanged() {
+        let mails: String = (0..60).map(|i| format!("EMAIL:u{i}@example.com\r\n")).collect();
+        let note = "n".repeat(20_000);
+        let raw = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Many\r\n{mails}NOTE:{note}\r\nEND:VCARD\r\n");
+        let f = parse(&raw).unwrap().fields;
+        assert_eq!((f.emails.len(), f.notes.chars().count()), (MAX_ENTRIES, MAX_NOTE_CHARS));
+        // Only the name changed: the long note and every address stay on the card.
+        let mut want = f.clone();
+        want.name = "Fewer".into();
+        let out = edit(&raw, &want, now()).unwrap();
+        let unfolded = out.replace("\r\n ", "");
+        assert!(unfolded.contains(&format!("NOTE:{note}\r\n")) && out.contains("EMAIL:u59@example.com") && out.contains("FN:Fewer"));
+    }
+
+    #[test]
     fn birthdays_with_and_without_the_year() {
         for (raw, want) in [
             ("1985-04-12", "1985-04-12"),
@@ -855,6 +906,11 @@ item2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nEND:VCARD\r\n";
             ("1985-02-30", ""),
             ("April", ""),
             ("", ""),
+            // Not digits: nothing (8 bytes with a multibyte char once panicked).
+            ("1.Mär90", ""),
+            ("--Mä12", ""),
+            ("1.2.1990", ""),
+            ("１９８５０４１２", ""),
         ] {
             assert_eq!(normalize_birthday(raw), want, "{raw}");
         }
@@ -863,6 +919,7 @@ item2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nEND:VCARD\r\n";
         assert_eq!(parse(&card("3.0", "BDAY;VALUE=date:1985-04-12")).unwrap().fields.birthday, "1985-04-12");
         assert_eq!(parse(&card("4.0", "BDAY:--0412")).unwrap().fields.birthday, "--04-12");
         assert_eq!(parse(&card("4.0", "BDAY;VALUE=text:circa 1800")).unwrap().fields.birthday, "");
+        assert_eq!(parse(&card("3.0", "BDAY:1.Mär90")).unwrap().fields.birthday, "");
 
         // Written as each version reads it; removed when cleared.
         let v3 = card("3.0", "BDAY:1985-04-12");

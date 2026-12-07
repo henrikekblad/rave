@@ -296,16 +296,24 @@ async fn address_books_become_contacts_both_ways() {
     }
 
     // Changed elsewhere meanwhile: 412, the fresh copy fetched, the change applied to it.
-    fake.lock().unwrap().change_before_put = Some(ANNA.replace("X-CUSTOM:kept", "X-CUSTOM:theirs").replace("FN:Anna Andersson", "FN:Anna Berg"));
+    // Only what the user changed (the note) is written on it: a phone
+    // number and a company added elsewhere stay.
+    {
+        let mut s = fake.lock().unwrap();
+        let theirs = s.cards["anna.vcf"].data.replace("X-CUSTOM:kept", "X-CUSTOM:theirs").replace("END:VCARD", "TEL;TYPE=HOME:+46 8 7\r\nORG:Theirs AB\r\nEND:VCARD");
+        s.change_before_put = Some(theirs);
+    }
     want.notes = "VIP".into();
     let after = f.svc.update_contact(USER, &anna.id, &want).await.unwrap();
-    assert_eq!(after.notes, "VIP");
+    assert_eq!((after.notes.as_str(), after.company.as_str()), ("VIP", "Theirs AB"));
+    assert_eq!(after.phones.len(), 3, "{:?}", after.phones);
     {
         let s = fake.lock().unwrap();
         let puts: Vec<_> = s.writes.iter().filter(|w| w.0 == "PUT").collect();
         assert_eq!(puts.len(), 3, "one refused, one retried");
         let data = &s.cards["anna.vcf"].data;
-        assert!(data.contains("X-CUSTOM:theirs") && data.contains("NOTE:VIP"));
+        assert!(data.contains("X-CUSTOM:theirs") && data.contains("NOTE:VIP"), "{data}");
+        assert!(data.contains("TEL;TYPE=HOME:+46 8 7") && data.contains("ORG:Theirs AB") && data.contains("TEL;TYPE=WORK,FAX:+46 8 2"), "{data}");
     }
 
     // A new contact in the book.
@@ -497,6 +505,19 @@ async fn an_address_book_off_forgets_its_contacts_and_on_brings_them_back() {
     assert_eq!(f.contacts().await.len(), 1, "an off book is not synced");
     assert!(!f.view().await.books[0].enabled, "and stays off");
     assert!(fake.lock().unwrap().writes.is_empty(), "nothing changed on the server");
+    // A new contact cannot go into it, and a batch fetched before it was
+    // switched off is not stored.
+    let want = vcard::Fields { name: "Eve".into(), emails: vec!["eve@example.com".into()], ..Default::default() };
+    assert_eq!(f.svc.create_contact(USER, book, &want).await.unwrap_err(), edit::EditError::NotFound);
+    let batch = BookBatch {
+        upserts: vec![("/addressbooks/alex/contacts/bo.vcf".into(), "/addressbooks/alex/contacts/bo.vcf".into(), Some("\"9\"".into()), BO.into())],
+        deletes: vec![],
+        keep_only: None,
+        sync_token: None,
+        ctag: None,
+    };
+    db::pool::with_user_db(&f.pool, USER, move |c| store_book_batch(c, id, book, &batch)).await.unwrap();
+    assert_eq!(f.contacts().await.len(), 1, "not stored");
 
     assert!(db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, true)).await.unwrap());
     f.sync().await;
@@ -504,4 +525,59 @@ async fn an_address_book_off_forgets_its_contacts_and_on_brings_them_back() {
     assert_eq!(f.contact("bo@example.com").await.unwrap().book_id, Some(book));
     // Another account's book: not found.
     assert!(!db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id + 1, book, false)).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_contact_of_ravens_own_gets_its_fields_back_when_the_card_lets_go() {
+    let (base, fake) = serve().await;
+    let f = fixture(&base).await;
+    let mut own = local("mine-bo", "Bo@example.com", "Bo");
+    own.notes = "Met at the fair".into();
+    own.phones = vec![Entry::new("+46 8 9", &["home"])];
+    own.birthday = "--04-12".into();
+    f.save_local(own).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    let bo = f.contact("bo@example.com").await.unwrap();
+    assert_eq!((bo.id.as_str(), bo.name.as_str(), bo.notes.as_str(), bo.phones.len()), ("mine-bo", "Bo Berg", "", 0), "the card's while linked");
+
+    // The address book switched off: Rave's own fields are back.
+    let (id, book) = (f.id, f.view().await.books[0].id);
+    db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, false)).await.unwrap();
+    let back = f.contact("Bo@example.com").await.unwrap();
+    assert_eq!(
+        (back.id.as_str(), back.name.as_str(), back.notes.as_str(), back.company.as_str(), back.birthday.as_str(), back.book_id, back.is_favorite),
+        ("mine-bo", "Bo", "Met at the fair", "", "--04-12", None, true)
+    );
+    assert_eq!(back.phones, [Entry::new("+46 8 9", &["home"])]);
+
+    // Linked again, then the card deleted on the server: back again.
+    db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, true)).await.unwrap();
+    f.sync().await;
+    assert_eq!(f.contact("bo@example.com").await.unwrap().name, "Bo Berg");
+    fake.lock().unwrap().cards.remove("bo.vcf");
+    fake.lock().unwrap().ctag += 1;
+    f.sync().await;
+    let back = f.contact("Bo@example.com").await.unwrap();
+    assert_eq!((back.name.as_str(), back.notes.as_str(), back.book_id), ("Bo", "Met at the fair", None));
+
+    // And when the account's contacts are turned off.
+    fake.lock().unwrap().put("bo.vcf", BO);
+    f.sync().await;
+    assert_eq!(f.contact("bo@example.com").await.unwrap().name, "Bo Berg");
+    f.svc.set_contacts(USER, f.id, false).await.unwrap();
+    assert_eq!(f.contact("Bo@example.com").await.unwrap().notes, "Met at the fair");
+}
+
+#[tokio::test]
+async fn a_read_only_book_does_not_take_over_a_contact_of_ravens_own() {
+    let (base, fake) = serve().await;
+    fake.lock().unwrap().writable = false;
+    let f = fixture(&base).await;
+    f.save_local(local("mine-bo", "bo@example.com", "Bo")).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    let bo = f.contact("bo@example.com").await.unwrap();
+    assert_eq!((bo.name.as_str(), bo.book_id), ("Bo", None), "stays editable");
+    assert!(f.contact("anna@work.example").await.unwrap().book_id.is_some());
 }
