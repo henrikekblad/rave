@@ -78,6 +78,9 @@ pub async fn create_identity_handler(
         }
         let identity = db::identities::create_identity_with(conn, &data, account_id, &reply_to)?;
         reclassify_for(conn, identity.id)?;
+        if let Some(account) = account_id {
+            inherit_account_route(conn, identity.id, account)?;
+        }
         Ok(Some(identity))
     })
     .await
@@ -90,6 +93,18 @@ pub async fn create_identity_handler(
         Some(identity) => Ok((axum::http::StatusCode::CREATED, Json(identity)).into_response()),
         None => Err(email_exists()),
     }
+}
+
+/// A new address of a connected account that sends (*Send* on) goes out the
+/// same way as the account's other addresses: through the account's own
+/// login, so it needs no settings of its own.
+fn inherit_account_route(conn: &rusqlite::Connection, identity_id: i64, account_id: i64) -> Result<(), String> {
+    let sibling = db::identities::account_identity_routes(conn, account_id)?
+        .into_iter()
+        .find(|(id, _, route)| *id != identity_id && matches!(route, Some((mode, via, _)) if mode == "account" && *via == Some(account_id)));
+    let Some((sibling, _, _)) = sibling else { return Ok(()) };
+    let Some(settings) = crate::smtp::identity::get(conn, sibling)? else { return Ok(()) };
+    crate::smtp::identity::set(conn, identity_id, Some(&crate::smtp::identity::Settings { identity_id, ..settings }))
 }
 
 /// An identity with this address already exists (case-insensitive).

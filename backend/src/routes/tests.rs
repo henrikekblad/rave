@@ -6599,6 +6599,32 @@
             assert_eq!(err["error"]["code"], "IDENTITY_SMTP_ACCOUNT_MISSING");
         }
 
+        /// An address added to a connected account that sends goes out through it too.
+        #[tokio::test]
+        async fn a_new_account_address_sends_like_the_account() {
+            let s = setup(MockSmtpClient::new(), true);
+            let gmail = account(&s, "imap.gmail.com", "password").await;
+            let other = account(&s, "imap.example.org", "password").await;
+            let add = |email: &str, account: i64| format!(r#"{{"email":"{email}","display_name":"Henrik","account_id":{account}}}"#);
+            let (status, own) = call(s.app.clone(), "POST", "/api/identities", a(&s), &add("henrik@example.org", gmail)).await;
+            assert_eq!(status, StatusCode::CREATED, "{own}");
+            let body = format!(r#"{{"mode":"account","account_id":{gmail},"host":"smtp.gmail.com","port":465,"security":"tls"}}"#);
+            let (status, _) = call(s.app.clone(), "PUT", &format!("/api/identities/{}/smtp", own["id"]), a(&s), &body).await;
+            assert_eq!(status, StatusCode::OK);
+            let (status, alias) = call(s.app.clone(), "POST", "/api/identities", a(&s), &add("henrik.alias@example.org", gmail)).await;
+            assert_eq!(status, StatusCode::CREATED, "{alias}");
+            // An account that does not send: the new address gets no route.
+            let (status, plain) = call(s.app.clone(), "POST", "/api/identities", a(&s), &add("h@example.net", other)).await;
+            assert_eq!(status, StatusCode::CREATED, "{plain}");
+            let (_, list) = call(s.app.clone(), "GET", "/api/identities", a(&s), "").await;
+            let find = |id: &serde_json::Value| list["identities"].as_array().unwrap().iter().find(|i| i["id"] == *id).unwrap().clone();
+            let routed = find(&alias["id"]);
+            assert_eq!(routed["account_id"].as_i64(), Some(gmail));
+            assert_eq!((routed["smtp"]["mode"].as_str(), routed["smtp"]["account_id"].as_i64()), (Some("account"), Some(gmail)));
+            assert_eq!(routed["smtp"]["host"].as_str(), Some("smtp.gmail.com"));
+            assert!(find(&plain["id"])["smtp"].is_null());
+        }
+
         async fn account(s: &Setup, host: &str, auth: &str) -> i64 {
             let user = crate::auth::user_data::hash_email("bob@family.example");
             let svc = service(Arc::clone(&s.pool), s.remote.clone(), None);

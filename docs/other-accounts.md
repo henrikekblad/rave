@@ -27,7 +27,9 @@ Settings → My account → **Accounts** is one page:
   - **Mail, send**: the account's login may be used for sending; its own addresses go out
     through the account's SMTP server with the same sign-in.
   - **Addresses**: the account's addresses (made from its address when the account is added),
-    each with its name, signature, Reply-To and route.
+    each with its name, signature, Reply-To and route. *Add address* adds another one (an alias
+    at the provider) under the account; while *Send* is on it goes out through the account like
+    the account's own address, otherwise it gets no route until one is chosen.
   - **Calendar**: for Google accounts, the account's calendars (see
     [google-calendar.md](google-calendar.md)), with the same Google sign-in. Calendars of other
     providers (CalDAV) and contacts are marked *coming later*.

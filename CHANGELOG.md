@@ -6,6 +6,13 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Several addresses per connected account** ([other-accounts.md](docs/other-accounts.md)): a
+  connected account's card gets *Add address* under its addresses, for aliases at the provider.
+  The new address belongs to the account and, while the account's *Send* is on, sends through it
+  like the account's own address (`POST /api/identities` with `account_id` copies that route).
+
 ## [0.8.0] – 2026-12-07
 
 ### Added
