@@ -2942,7 +2942,8 @@
         "turnedOn": "Contactos activados: {count, plural, =0 {ninguna libreta de direcciones} one {# libreta de direcciones} other {# libretas de direcciones}}",
         "turnedOff": "Contactos desactivados. Los contactos de esta cuenta se quitaron de Rave; no se cambió nada en el servidor.",
         "count": "{count, plural, one {# contacto} other {# contactos}}",
-        "readOnly": "Solo lectura: el servidor no te deja cambiar esta libreta de direcciones."
+        "readOnly": "Solo lectura: el servidor no te deja cambiar esta libreta de direcciones.",
+        "syncBook": "Sincronizar {name}"
       },
       "services": "Sincronizar",
       "serviceCalendars": "Calendarios (CalDAV)",

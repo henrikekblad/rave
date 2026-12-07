@@ -459,3 +459,33 @@ async fn photos_from_cards_by_contact_and_address_and_read_for_contacts_synced_b
     f.svc.set_contacts(USER, f.id, false).await.unwrap();
     assert_eq!(f.contact("bo@example.com").await.unwrap().photo, "");
 }
+
+#[tokio::test]
+async fn an_address_book_off_forgets_its_contacts_and_on_brings_them_back() {
+    let (base, fake) = serve().await;
+    let f = fixture(&base).await;
+    f.save_local(local("mine-bo", "bo@example.com", "Bo")).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    let book = f.view().await.books[0].id;
+    assert_eq!(f.contacts().await.len(), 2);
+
+    let id = f.id;
+    assert!(db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, false)).await.unwrap());
+    let v = f.view().await;
+    assert_eq!((v.books.len(), v.books[0].enabled, v.books[0].contacts), (1, false, 0), "listed, off");
+    let left = f.contacts().await;
+    assert_eq!(left.iter().map(|c| (c.id.as_str(), c.book_id)).collect::<Vec<_>>(), [("mine-bo", None)], "Rave's own stays");
+    assert!(db::pool::with_user_db(&f.pool, USER, contacts::contact_books).await.unwrap().is_empty(), "not offered for new contacts");
+    f.sync().await;
+    assert_eq!(f.contacts().await.len(), 1, "an off book is not synced");
+    assert!(!f.view().await.books[0].enabled, "and stays off");
+    assert!(fake.lock().unwrap().writes.is_empty(), "nothing changed on the server");
+
+    assert!(db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, true)).await.unwrap());
+    f.sync().await;
+    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contact("bo@example.com").await.unwrap().book_id, Some(book));
+    // Another account's book: not found.
+    assert!(!db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id + 1, book, false)).await.unwrap());
+}

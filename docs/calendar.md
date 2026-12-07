@@ -226,7 +226,9 @@ The same account can bring its **address books** into Rave's contacts, both ways
    send the password there; others on the account's server, found through
    `/.well-known/carddav` and the account's principal). Nothing is saved if none are found, and
    the message says why. The card lists the address books with their number of contacts; one the
-   server does not let you change is marked *read-only*.
+   server does not let you change is marked *read-only*. Each address book has its own switch: one turned off stays
+   listed but is not synced, and its contacts leave Rave (nothing changes on the server); turned on
+   again, it is synced at once.
 2. Every card with an email address becomes a contact: its name, the preferred address as the
    contact's address and the others as *more email addresses*, phone numbers, company and notes.
    Numbers and addresses keep their kind: *Mobile*, *Home*, *Work*, *Main*, *Home fax*,

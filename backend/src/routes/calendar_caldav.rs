@@ -280,6 +280,28 @@ pub async fn set_contacts(
     view(&pool, svc, &user, id).await
 }
 
+/// `PUT /api/calendar/caldav/{id}/books/{book} {enabled}`: one address book
+/// on (synced now) or off (its contacts forgotten in Rave, nothing changed on
+/// the server).
+pub async fn set_book(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path((id, book)): Path<(i64, i64)>,
+    Json(body): Json<SwitchBody>,
+) -> Result<Response, AppError> {
+    let svc = service()?;
+    let user = session.user_hash.clone();
+    let on = body.enabled;
+    let found = db::pool::with_user_db(&pool, &user, move |c| crate::contacts::address_books::set_book(c, id, book, on))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    if !found {
+        return Err(AppError::NotFound("No such address book".to_string()));
+    }
+    svc.user_changed(&user).await;
+    view(&pool, svc, &user, id).await
+}
+
 /// `PUT /api/calendar/caldav/{id}/calendars {enabled}`: the account's
 /// calendars on (found first) or off (forgotten in Rave, nothing changed on
 /// the server). Contacts or calendars stay on.

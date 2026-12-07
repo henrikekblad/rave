@@ -24,6 +24,8 @@ export interface CardDavBook {
   /** The server lets you change it: contacts are created, changed and deleted from Rave. */
   can_write: boolean;
   contacts: number;
+  /** Synced (off: listed only, its contacts not in Rave). */
+  enabled: boolean;
 }
 
 /** The account's Contacts switch and how its address books last synced. */
@@ -174,6 +176,16 @@ export function useCalDavContacts() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => apiPut<CalDavAccount>(`/calendar/caldav/${id}/contacts`, { enabled }),
+    onSettled: refresh,
+  });
+}
+
+/** Turn one address book of an account on (synced now) or off (its contacts leave Rave). */
+export function useCalDavBook() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, book, enabled }: { id: number; book: number; enabled: boolean }) =>
+      apiPut<CalDavAccount>(`/calendar/caldav/${id}/books/${book}`, { enabled }),
     onSettled: refresh,
   });
 }

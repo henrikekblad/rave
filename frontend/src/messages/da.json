@@ -2942,7 +2942,8 @@
         "turnedOn": "Kontakter til: {count, plural, =0 {ingen adressebøger} one {# adressebog} other {# adressebøger}}",
         "turnedOff": "Kontakter fra. Kontakterne fra denne konto blev fjernet fra Rave; intet blev ændret på serveren.",
         "count": "{count, plural, one {# kontakt} other {# kontakter}}",
-        "readOnly": "Skrivebeskyttet: serveren lader dig ikke ændre denne adressebog."
+        "readOnly": "Skrivebeskyttet: serveren lader dig ikke ændre denne adressebog.",
+        "syncBook": "Synkroniser {name}"
       },
       "services": "Synkroniser",
       "serviceCalendars": "Kalendere (CalDAV)",

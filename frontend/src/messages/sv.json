@@ -2942,7 +2942,8 @@
         "turnedOn": "Kontakter på: {count, plural, =0 {inga adressböcker} one {# adressbok} other {# adressböcker}}",
         "turnedOff": "Kontakter av. Kontakterna från det här kontot togs bort från Rave; inget ändrades på servern.",
         "count": "{count, plural, one {# kontakt} other {# kontakter}}",
-        "readOnly": "Bara läsning: servern låter dig inte ändra den här adressboken."
+        "readOnly": "Bara läsning: servern låter dig inte ändra den här adressboken.",
+        "syncBook": "Synka {name}"
       },
       "services": "Synka",
       "serviceCalendars": "Kalendrar (CalDAV)",

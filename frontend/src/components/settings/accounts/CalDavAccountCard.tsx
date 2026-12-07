@@ -10,6 +10,7 @@ import { EVENT_COLORS, getEventColorClasses } from "@/components/calendar/calend
 import {
   CALDAV_REFRESH_CHOICES,
   useCalDavCalendarsSwitch,
+  useCalDavBook,
   useCalDavContacts,
   useRefreshCalDav,
   useRemoveCalDav,
@@ -86,6 +87,7 @@ export function contactsStatus(t: T, a: CalDavAccount): string | null {
 function ContactsSection({ account }: { account: CalDavAccount }) {
   const t = useTranslations("calendar.caldav");
   const toggle = useCalDavContacts();
+  const book = useCalDavBook();
   const c = account.contacts;
   const on = !!c?.enabled;
   const status = contactsStatus(t, account);
@@ -136,14 +138,28 @@ function ContactsSection({ account }: { account: CalDavAccount }) {
         <ul className="divide-y divide-border rounded-md border border-border bg-background" data-testid="carddav-books">
           {c.books.map((b) => (
             <li key={b.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-              <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              <label className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-2", !b.enabled && "text-muted-foreground")}>
+                <input
+                  type="checkbox"
+                  checked={b.enabled}
+                  disabled={book.isPending}
+                  aria-label={t("contacts.syncBook", { name: b.name })}
+                  onChange={(e) =>
+                    book.mutate(
+                      { id: account.id, book: b.id, enabled: e.target.checked },
+                      { onError: (err) => toast.error(errorMessage(err)) },
+                    )
+                  }
+                />
+                <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              </label>
               {!b.can_write && (
                 <span className="text-[11px] text-muted-foreground" title={t("contacts.readOnly")}>
                   {t("readOnlyCalendar")}
                 </span>
               )}
-              <span className="text-[11px] text-muted-foreground">{t("contacts.count", { count: b.contacts })}</span>
+              {b.enabled && <span className="text-[11px] text-muted-foreground">{t("contacts.count", { count: b.contacts })}</span>}
             </li>
           ))}
         </ul>

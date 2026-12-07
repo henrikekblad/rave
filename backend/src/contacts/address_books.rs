@@ -59,6 +59,8 @@ pub struct BookView {
     pub can_write: bool,
     /// Contacts made from it.
     pub contacts: i64,
+    /// Synced (off: listed only, its contacts not in Rave).
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -95,12 +97,14 @@ pub fn view(conn: &Connection, source: i64) -> Result<ContactsView, String> {
     };
     let mut st = conn
         .prepare(
-            "SELECT b.id, b.name, b.can_write, (SELECT COUNT(*) FROM contacts c WHERE c.book_id = b.id)
+            "SELECT b.id, b.name, b.can_write, (SELECT COUNT(*) FROM contacts c WHERE c.book_id = b.id), b.enabled
              FROM card_books b WHERE b.source_id = ?1 ORDER BY b.name COLLATE NOCASE, b.id",
         )
         .map_err(|e| e.to_string())?;
     v.books = st
-        .query_map([source], |r| Ok(BookView { id: r.get(0)?, name: r.get(1)?, can_write: r.get::<_, i64>(2)? != 0, contacts: r.get(3)? }))
+        .query_map([source], |r| {
+            Ok(BookView { id: r.get(0)?, name: r.get(1)?, can_write: r.get::<_, i64>(2)? != 0, contacts: r.get(3)?, enabled: r.get::<_, i64>(4)? != 0 })
+        })
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
@@ -123,7 +127,7 @@ pub fn contact_books(conn: &Connection) -> Result<Vec<ContactBook>, String> {
     let mut st = conn
         .prepare(
             "SELECT b.id, b.name, s.name, b.can_write FROM card_books b JOIN cal_sources s ON s.id = b.source_id
-             WHERE s.contacts = 1 ORDER BY s.name COLLATE NOCASE, b.name COLLATE NOCASE, b.id",
+             WHERE s.contacts = 1 AND b.enabled = 1 ORDER BY s.name COLLATE NOCASE, b.name COLLATE NOCASE, b.id",
         )
         .map_err(|e| e.to_string())?;
     st.query_map([], |r| Ok(ContactBook { id: r.get(0)?, name: r.get(1)?, account: r.get(2)?, can_write: r.get::<_, i64>(3)? != 0 }))
@@ -273,11 +277,43 @@ fn remove_card(conn: &Connection, book: i64, href: &str) -> Result<(), String> {
 }
 
 fn remove_book(conn: &Connection, book: i64) -> Result<(), String> {
+    forget_cards(conn, book)?;
+    conn.execute("DELETE FROM card_books WHERE id = ?1", [book]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// A book's cards and the contacts made from them forgotten (contacts that
+/// were Rave's own before are Rave's own again); the next sync starts over.
+fn forget_cards(conn: &Connection, book: i64) -> Result<(), String> {
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND source = 'carddav'", [book]).map_err(|e| e.to_string())?;
     conn.execute("UPDATE contacts SET book_id = NULL, card_href = NULL, photo = '' WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM card_objects WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM card_books WHERE id = ?1", [book]).map_err(|e| e.to_string())?;
+    conn.execute("UPDATE card_books SET sync_token = NULL, ctag = NULL WHERE id = ?1", [book]).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// One address book of an account on (synced from the next sync, which is
+/// now) or off (its contacts forgotten in Rave; nothing changes on the
+/// server). Returns whether the account has that book.
+pub fn set_book(conn: &Connection, source: i64, book: i64, on: bool) -> Result<bool, String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let found = tx
+        .execute("UPDATE card_books SET enabled = ?3 WHERE id = ?2 AND source_id = ?1", params![source, book, on as i64])
+        .map_err(|e| e.to_string())?
+        > 0;
+    if found {
+        if on {
+            tx.execute(
+                "UPDATE cal_sources SET next_sync_at = CASE WHEN status = 'needs_auth' THEN next_sync_at ELSE 0 END WHERE id = ?1",
+                [source],
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            forget_cards(&tx, book)?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(found)
 }
 
 /// Forget every address book of an account (its contacts as in [`drop_card`]).
@@ -325,14 +361,15 @@ pub(crate) fn enable(conn: &Connection, source: i64, home: &str, origins: &[Stri
 #[derive(Debug, Clone)]
 struct BookRow {
     id: i64,
+    enabled: bool,
     url: String,
     sync_token: Option<String>,
     ctag: Option<String>,
 }
 
 fn book_rows(conn: &Connection, source: i64) -> Result<Vec<BookRow>, String> {
-    let mut st = conn.prepare("SELECT id, remote_id, sync_token, ctag FROM card_books WHERE source_id = ?1 ORDER BY id").map_err(|e| e.to_string())?;
-    st.query_map([source], |r| Ok(BookRow { id: r.get(0)?, url: r.get(1)?, sync_token: r.get(2)?, ctag: r.get(3)? }))
+    let mut st = conn.prepare("SELECT id, remote_id, sync_token, ctag, enabled FROM card_books WHERE source_id = ?1 ORDER BY id").map_err(|e| e.to_string())?;
+    st.query_map([source], |r| Ok(BookRow { id: r.get(0)?, url: r.get(1)?, sync_token: r.get(2)?, ctag: r.get(3)?, enabled: r.get::<_, i64>(4)? != 0 }))
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())
@@ -577,7 +614,7 @@ impl CalDavAccounts {
         let by_key: HashMap<String, RemoteBook> = listed.iter().map(|b| (calendar_key(b.url.as_str()), b.clone())).collect();
         db::pool::with_user_db(&self.pool, user, move |c| apply_books(c, id, &listed)).await.map_err(internal_fail)?;
         let books = db::pool::with_user_db(&self.pool, user, move |c| book_rows(c, id)).await.map_err(internal_fail)?;
-        for book in books {
+        for book in books.into_iter().filter(|b| b.enabled) {
             let Some(remote) = by_key.get(&calendar_key(&book.url)) else { continue };
             let batch = self.sync_book(user, session, &book, remote).await?;
             let book_id = book.id;

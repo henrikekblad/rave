@@ -46,8 +46,9 @@ const withContacts: CalDavAccount = {
     error_detail: null,
     last_ok_at: now - 60,
     books: [
-      { id: 21, name: "Contacts", can_write: true, contacts: 3 },
-      { id: 22, name: "Shared", can_write: false, contacts: 1 },
+      { id: 21, name: "Contacts", can_write: true, contacts: 3, enabled: true },
+      { id: 22, name: "Shared", can_write: false, contacts: 1, enabled: true },
+      { id: 23, name: "Old", can_write: true, contacts: 0, enabled: false },
     ],
   },
 };
@@ -160,7 +161,7 @@ describe("Contacts of a calendar & contacts account", () => {
     expect(screen.queryByTestId("carddav-books")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /Sync contacts \(CardDAV\)/ }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/contacts", { enabled: true }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Contacts on: 2 address books"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Contacts on: 3 address books"));
   });
 
   it("explains when the account has no address books", async () => {
@@ -183,6 +184,20 @@ describe("Contacts of a calendar & contacts account", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Synka kontakter/ }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/contacts", { enabled: false }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Kontakter av\./)));
+  });
+
+  it("turns single address books off and on; an off book is listed without its count", async () => {
+    api.put.mockResolvedValue(withContacts);
+    renderCard(withContacts);
+    const books = screen.getByTestId("carddav-books");
+    const old = within(books).getByRole("checkbox", { name: "Sync Old" }) as HTMLInputElement;
+    expect(old.checked).toBe(false);
+    expect((within(books).getByRole("checkbox", { name: "Sync Contacts" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(books).queryByText("0 contacts")).toBeNull();
+    fireEvent.click(old);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/books/23", { enabled: true }));
+    fireEvent.click(within(books).getByRole("checkbox", { name: "Sync Shared" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/books/22", { enabled: false }));
   });
 });
 
@@ -218,7 +233,7 @@ describe("Calendars or contacts only", () => {
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Contacts (CardDAV)" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/calendar/caldav", expect.objectContaining({ calendars: false, contacts: true })));
-    expect(toast.success).toHaveBeenCalledWith("Connected: 2 address books found");
+    expect(toast.success).toHaveBeenCalledWith("Connected: 3 address books found");
   });
 });
 

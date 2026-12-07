@@ -45,6 +45,9 @@ version may change configuration or behaviour. Details of each change are in
   street, postal code, city, region, country); in the export too. `birthday`/`addresses` on
   contacts; migration V099.
 - A calendar & contacts account can be **renamed** on its card.
+- **Address books one by one**: each address book on the account's card has its own switch (off: listed,
+  not synced, its contacts leave Rave; on: synced at once).
+  `PUT /api/calendar/caldav/{id}/books/{book}`; migration V100.
 
 ### Changed
 
