@@ -41,6 +41,7 @@ vi.mock("@/hooks/useContacts", () => ({
   useDeleteContact: () => mutation,
   useImportContacts: () => mutation,
   useUpdateContact: () => mutation,
+  useContactBooks: () => ({ data: [] }),
 }));
 
 vi.mock("@/hooks/useContactGroups", () => ({

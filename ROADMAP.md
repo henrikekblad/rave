@@ -18,7 +18,6 @@ is in the [changelog](CHANGELOG.md).
 - **Invitations from CalDAV calendars**: mail invitations and updates to guests for servers that
   do not send them themselves (Radicale, Baïkal), and apply updates and cancellations that arrive
   by mail. (Google and Outlook calendars send them already.)
-- **CardDAV** for contacts beyond Google, on the same plumbing as CalDAV.
 - **Sender trust**: show DKIM/SPF/DMARC results and warn about look-alike or external senders.
 - **Select all matching** a search or folder, not just the loaded rows.
 - **Mute thread**, follow-up reminders.

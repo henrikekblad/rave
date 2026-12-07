@@ -228,3 +228,36 @@ pub async fn refresh(
     }
     view(&pool, svc, &session.user_hash, id).await
 }
+
+#[derive(Deserialize)]
+pub struct ContactsBody {
+    pub enabled: bool,
+}
+
+/// `PUT /api/calendar/caldav/{id}/contacts {enabled}`: the account's address
+/// books on (found first; an error when there are none) or off (its contacts
+/// forgotten in Rave, nothing changed on the server).
+pub async fn set_contacts(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<i64>,
+    Json(body): Json<ContactsBody>,
+) -> Result<Response, AppError> {
+    use crate::calendar::caldav_accounts::contacts::EnableError;
+    let svc = service()?;
+    let user = session.user_hash.clone();
+    svc.set_contacts(&user, id, body.enabled).await.map_err(|e| match e {
+        EnableError::NotFound => not_found(),
+        EnableError::NeedsAuth => AppError::Status {
+            status: StatusCode::CONFLICT,
+            code: api_codes::NEEDS_AUTH,
+            message: "Enter the account's password again first".to_string(),
+        },
+        EnableError::Discovery(f) => AppError::BadRequest("No address books were found for this account".to_string())
+            .with_code(api_codes::CONTACTS)
+            .with_detail(f.code),
+        EnableError::Internal(e) => AppError::InternalError(e),
+    })?;
+    svc.user_changed(&user).await;
+    view(&pool, svc, &user, id).await
+}

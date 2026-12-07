@@ -1,7 +1,7 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star } from "lucide-react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Phone } from "lucide-react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -267,6 +267,24 @@ export function ContactCard({
           </div>
 
           <div className="mt-4 space-y-2">
+            {(contact.emails ?? []).map((e) => (
+              <div key={e} className="flex items-start gap-2 text-sm text-muted-foreground">
+                <Mail className="mt-0.5 size-4 shrink-0" />
+                <a href={`mailto:${e}`} className="break-all hover:underline">
+                  {e}
+                </a>
+              </div>
+            ))}
+
+            {(contact.phones ?? []).map((p) => (
+              <div key={p} className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Phone className="size-4 shrink-0" />
+                <a href={`tel:${p.replace(/[^+\d]/g, "")}`} className="hover:underline" aria-label={t("card.call", { phone: p })}>
+                  {p}
+                </a>
+              </div>
+            ))}
+
             {contact.company && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Building2 className="size-4 shrink-0" />
@@ -361,6 +379,8 @@ export function ContactCard({
         initialName={contact.name}
         initialCompany={contact.company}
         initialNotes={contact.notes}
+        initialPhones={contact.phones}
+        initialEmails={contact.emails}
       />
     </div>
   );

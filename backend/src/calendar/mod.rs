@@ -1,5 +1,6 @@
 pub mod caldav;
 pub mod caldav_accounts;
+pub mod carddav;
 pub mod dav;
 pub mod feed;
 pub mod google;
@@ -13,6 +14,7 @@ pub mod reminders;
 pub mod store;
 pub mod subscriptions;
 pub mod tz;
+pub mod vcard;
 
 /// Longest link kept from an event (meeting URL, conference entry, attachment).
 const MAX_LINK_LEN: usize = 2048;

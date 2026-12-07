@@ -367,7 +367,7 @@ describe("Accounts", () => {
     expect(note?.className).not.toContain("sr-only");
     fireEvent.click(add);
     expect(screen.queryByLabelText("Email address")).toBeNull();
-    for (const name of [/CalDAV/, /Add subscription/]) {
+    for (const name of [/calendar & contacts account/, /Add subscription/]) {
       const b = screen.getAllByRole("button", { name }).find((el) => el.hasAttribute("data-demo-locked"));
       expect(b?.getAttribute("aria-disabled")).toBe("true");
     }

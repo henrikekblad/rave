@@ -1483,7 +1483,7 @@
       "olderMailHint": "Ny e-post hentes etter hvert som den kommer. Her kan du hente inn det som allerede lå i kontoen; det som allerede er her, hoppes over.",
       "olderMailDays": "De siste dagene",
       "olderMailAll": "Hele kontoen",
-      "addCalDav": "Add calendar account (CalDAV)"
+      "addCalDav": "Legg til kalender- og kontaktkonto"
     },
     "admin": {
       "title": "Brukere",
@@ -2304,6 +2304,7 @@
       "calendarNotOrganizer": "Bare arrangøren kan endre denne hendelsen.",
       "calendarConflict": "Hendelsen ble endret et annet sted og er lastet inn på nytt. Sjekk den og prøv igjen.",
       "calendarServerFailed": "Kalenderserveren godtok ikke endringen ({detail}).",
+      "contactConflict": "Kontakten ble endret et annet sted og er lastet inn på nytt. Sjekk den og prøv igjen.",
       "passkeyRequired": "Bekreft med tilgangsnøkkelen din",
       "accountNeedsAdmin": "Denne kontoen kan ikke logge på før en administrator har sett på den.",
       "loginNotAddress": "Logg på med hele e-postadressen din.",
@@ -2539,7 +2540,8 @@
       "created": "Opprettet {date}",
       "lastContacted": "Sist kontaktet {date}",
       "interactions": "{count, plural, one {# kontakt} other {# kontakter}}",
-      "source": "{source, select, manual {Lagt til av deg} imported {Importert} auto {Fra e-post} other {{source}}}"
+      "source": "{source, select, manual {Lagt til av deg} imported {Importert} auto {Fra e-post} carddav {Fra en adressebok} other {{source}}}",
+      "call": "Ring {phone}"
     },
     "dialog": {
       "namePlaceholder": "Ola Nordmann",
@@ -2551,7 +2553,12 @@
       "notesPlaceholder": "Legg til notater …",
       "creating": "Oppretter …",
       "saveChanges": "Lagre endringene",
-      "create": "Opprett kontakt"
+      "create": "Opprett kontakt",
+      "moreEmails": "Flere e-postadresser",
+      "phones": "Telefonnumre",
+      "onePerLine": "Én per linje",
+      "saveIn": "Lagre i",
+      "raveOnly": "Bare i Rave"
     },
     "group": {
       "name": "Gruppenavn",
@@ -2808,9 +2815,9 @@
       "eventLink": "Hendelsesside"
     },
     "caldav": {
-      "add": "Add calendar account (CalDAV)",
-      "dialogTitle": "Add a calendar account (CalDAV)",
-      "dialogDescription": "Rave viser kontoens kalendere og synkroniserer dem i bakgrunnen. I kalendere serveren lar deg endre, kan du også opprette, endre og slette hendelser.",
+      "add": "Legg til kalender- og kontaktkonto",
+      "dialogTitle": "Legg til en kalender- og kontaktkonto (CalDAV/CardDAV)",
+      "dialogDescription": "Rave viser kontoens kalendere og synkroniserer dem i bakgrunnen. I kalendere serveren lar deg endre, kan du også opprette, endre og slette hendelser. Adressebøkene kan slås på etterpå på kontoens kort.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2847,7 +2854,7 @@
       "connecting": "Looking for calendars…",
       "added": "Connected: {count, plural, =0 {no calendars found yet} one {# calendar found} other {# calendars found}}",
       "notAdded": "Not connected: {reason}",
-      "chip": "Calendar (CalDAV)",
+      "chip": "Kalender",
       "synced": "Synced {time}",
       "pending": "Syncing…",
       "refreshing": "Syncing…",
@@ -2864,12 +2871,12 @@
       "readOnly": "Skrivebeskyttet: serveren lar deg ikke endre denne kalenderen.",
       "readOnlyCalendar": "skrivebeskyttet",
       "from": "From {account} · {calendar}",
-      "fromAnAccount": "From a CalDAV account",
+      "fromAnAccount": "Fra en kalender- og kontaktkonto",
       "refreshNow": "Sync now",
       "busy": "Synced a moment ago; try again in a minute.",
       "removeTitle": "Remove {name}",
-      "confirmRemove": "Remove {name}? Its calendars disappear from Rave; nothing is deleted on the server.",
-      "removed": "Calendar account removed",
+      "confirmRemove": "Fjerne {name}? Kalenderne og kontaktene forsvinner fra Rave; ingenting slettes på serveren.",
+      "removed": "Konto fjernet",
       "errors": {
         "auth": "the user name or app password was refused",
         "noCaldav": "no CalDAV calendars were found at this address",
@@ -2889,7 +2896,21 @@
         "redirects": "too many redirects",
         "notCalendar": "the server's calendar data could not be read",
         "tooManyEvents": "the calendars have too many events",
-        "unknown": "something went wrong"
+        "unknown": "something went wrong",
+        "noCarddav": "fant ingen adressebøker for denne kontoen"
+      },
+      "contacts": {
+        "title": "Kontakter",
+        "chip": "Kontakter",
+        "toggle": "Synkroniser kontakter (CardDAV)",
+        "hint": "Vis kontoens adressebøker blant kontaktene dine. Kontakter du endrer eller oppretter i Rave, lagres også der.",
+        "hintOn": "Endringer i Rave skrives til adresseboken; kontakter med samme e-postadresse som du allerede hadde i Rave, knyttes til den.",
+        "notSynced": "Kontakter ikke synkronisert: {reason}",
+        "notFound": "Kontakter kunne ikke slås på: {reason}",
+        "turnedOn": "Kontakter på: {count, plural, =0 {ingen adressebøker} one {# adressebok} other {# adressebøker}}",
+        "turnedOff": "Kontakter av. Kontaktene fra denne kontoen ble fjernet fra Rave; ingenting ble endret på serveren.",
+        "count": "{count, plural, one {# kontakt} other {# kontakter}}",
+        "readOnly": "Skrivebeskyttet: serveren lar deg ikke endre denne adresseboken."
       }
     },
     "microsoft": {

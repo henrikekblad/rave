@@ -69,6 +69,10 @@ pub mod api_codes {
     pub const DISCOVERY: &str = "CALDAV_DISCOVERY";
     pub const LIMIT: &str = "CALDAV_LIMIT";
     pub const BUSY: &str = "CALDAV_BUSY";
+    /// Contacts could not be turned on; `detail` is the fetch code (`no_carddav`, `auth`...).
+    pub const CONTACTS: &str = "CARDDAV_DISCOVERY";
+    /// The account's password is refused: enter a new one before turning Contacts on.
+    pub const NEEDS_AUTH: &str = "CALDAV_NEEDS_AUTH";
 }
 
 /// Palette colours handed out to calendars without one of their own.
@@ -155,6 +159,8 @@ pub struct AccountView {
     pub next_sync_at: i64,
     pub refreshing: bool,
     pub calendars: Vec<CalendarView>,
+    /// The account's address books (`contacts`): the switch, how the last sync went.
+    pub contacts: contacts::ContactsView,
 }
 
 /// What a user can change on an account.
@@ -245,6 +251,7 @@ fn row_to_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<AccountView> {
         next_sync_at: r.get(12)?,
         refreshing: false,
         calendars: Vec::new(),
+        contacts: contacts::ContactsView::default(),
     })
 }
 
@@ -254,6 +261,7 @@ pub fn list(conn: &Connection) -> Result<Vec<AccountView>, String> {
         st.query_map([], row_to_view).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     for a in &mut out {
         a.calendars = calendars_of(conn, a.id)?;
+        a.contacts = contacts::view(conn, a.id)?;
     }
     Ok(out)
 }
@@ -263,6 +271,7 @@ pub fn get(conn: &Connection, id: i64) -> Result<Option<AccountView>, String> {
         return Ok(None);
     };
     a.calendars = calendars_of(conn, id)?;
+    a.contacts = contacts::view(conn, id)?;
     Ok(Some(a))
 }
 
@@ -396,6 +405,7 @@ pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
         return Ok(false);
     }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    contacts::remove_books(&tx, id)?;
     let cals = "SELECT id FROM cal_calendars WHERE source_id = ?1";
     tx.execute(&format!("DELETE FROM cal_events WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
     tx.execute(&format!("DELETE FROM cal_objects WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
@@ -416,12 +426,18 @@ struct Row {
     refresh_minutes: i64,
     failures: i64,
     zone: Option<String>,
+    /// The Contacts switch is on.
+    contacts: bool,
+    /// Where its address books live (found when Contacts was turned on).
+    card_home: Option<String>,
+    preset: Option<String>,
 }
 
 fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
     let row = conn
         .query_row(
-            "SELECT url_enc, secret_enc, COALESCE(login, ''), COALESCE(home_url, ''), COALESCE(origins, '[]'), auth_scheme, refresh_minutes, failures
+            "SELECT url_enc, secret_enc, COALESCE(login, ''), COALESCE(home_url, ''), COALESCE(origins, '[]'), auth_scheme, refresh_minutes, failures,
+                    contacts, card_home_url, preset
              FROM cal_sources WHERE id = ?1 AND kind = 'caldav'",
             [id],
             |r| {
@@ -435,6 +451,9 @@ fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
                     refresh_minutes: r.get(6)?,
                     failures: r.get(7)?,
                     zone: None,
+                    contacts: r.get::<_, i64>(8)? != 0,
+                    card_home: r.get(9)?,
+                    preset: r.get(10)?,
                 })
             },
         )
@@ -880,6 +899,9 @@ impl CalDavAccounts {
                 _ => internal(e),
             })?;
         }
+        if row.contacts {
+            self.sync_contacts(user, id, row, session).await?;
+        }
         if skipped > 0 {
             warnings.push(format!("skipped:{skipped}"));
         }
@@ -997,6 +1019,10 @@ impl CalDavAccounts {
 /// account's session and storage).
 #[path = "caldav_edit.rs"]
 pub mod edit;
+
+/// The account's CardDAV address books and the contacts made from them.
+#[path = "carddav_contacts.rs"]
+pub mod contacts;
 
 #[cfg(test)]
 #[path = "caldav_tests.rs"]

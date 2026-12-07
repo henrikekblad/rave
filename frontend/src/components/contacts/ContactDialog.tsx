@@ -11,24 +11,38 @@ import { useUiStore } from "@/stores/useUiStore";
 import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { useTranslations } from "@/lib/i18n";
+import { useContactBooks } from "@/hooks/useContacts";
+import type { ContactInput } from "@/types/contact";
+
+/** One entry per line, trimmed, empty lines dropped. */
+function lines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+const fieldClass =
+  "w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none resize-none dark:bg-input/30";
 
 /** Props for the ContactDialog component. */
 type ContactDialogProps = {
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: {
-    name: string;
-    email: string;
-    company?: string;
-    notes?: string;
-  }) => void;
+  onSubmit: (data: ContactInput) => void;
   isPending: boolean;
   mode?: "create" | "edit";
   initialEmail?: string;
   initialName?: string;
   initialCompany?: string;
   initialNotes?: string;
+  initialPhones?: string[];
+  /** Addresses after the first. */
+  initialEmails?: string[];
 };
+
+const NONE: string[] = [];
+const NO_BOOKS: never[] = [];
 
 export function ContactDialog({
   open,
@@ -40,6 +54,8 @@ export function ContactDialog({
   initialName = "",
   initialCompany = "",
   initialNotes = "",
+  initialPhones = NONE,
+  initialEmails = NONE,
 }: ContactDialogProps) {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
@@ -47,6 +63,13 @@ export function ContactDialog({
   const [email, setEmail] = useState(initialEmail);
   const [company, setCompany] = useState(initialCompany);
   const [notes, setNotes] = useState(initialNotes);
+  const [phones, setPhones] = useState(initialPhones.join("\n"));
+  const [moreEmails, setMoreEmails] = useState(initialEmails.join("\n"));
+  // New contacts: kept in an address book of an account (the first one
+  // offered), or in Rave only ("").
+  const books = useContactBooks(open && mode === "create").data ?? NO_BOOKS;
+  const [book, setBook] = useState<string | null>(null);
+  const chosenBook = book ?? (books[0] ? String(books[0].id) : "");
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
   const contentMotionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
@@ -59,8 +82,11 @@ export function ContactDialog({
       setEmail(initialEmail);
       setCompany(initialCompany);
       setNotes(initialNotes);
+      setPhones(initialPhones.join("\n"));
+      setMoreEmails(initialEmails.join("\n"));
+      setBook(null);
     }
-  }, [open, initialEmail, initialName, initialCompany, initialNotes]);
+  }, [open, initialEmail, initialName, initialCompany, initialNotes, initialPhones, initialEmails]);
 
   // Close on Escape
   useEffect(() => {
@@ -81,9 +107,12 @@ export function ContactDialog({
         email: email.trim(),
         company: company.trim() || undefined,
         notes: notes.trim() || undefined,
+        phones: lines(phones),
+        emails: lines(moreEmails),
+        ...(mode === "create" && chosenBook ? { book_id: Number(chosenBook) } : {}),
       });
     },
-    [name, email, company, notes, onSubmit],
+    [name, email, company, notes, phones, moreEmails, mode, chosenBook, onSubmit],
   );
 
   if (typeof document === "undefined") return null;
@@ -153,6 +182,30 @@ export function ContactDialog({
           </div>
 
           <div className="space-y-1.5">
+            <Label htmlFor="contact-more-emails">{t("dialog.moreEmails")}</Label>
+            <textarea
+              id="contact-more-emails"
+              value={moreEmails}
+              onChange={(e) => setMoreEmails(e.target.value)}
+              placeholder={t("dialog.onePerLine")}
+              rows={2}
+              className={fieldClass}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="contact-phones">{t("dialog.phones")}</Label>
+            <textarea
+              id="contact-phones"
+              value={phones}
+              onChange={(e) => setPhones(e.target.value)}
+              placeholder={t("dialog.onePerLine")}
+              rows={2}
+              className={fieldClass}
+            />
+          </div>
+
+          <div className="space-y-1.5">
             <Label htmlFor="contact-company">{t("dialog.company")}</Label>
             <Input
               id="contact-company"
@@ -170,9 +223,28 @@ export function ContactDialog({
               onChange={(e) => setNotes(e.target.value)}
               placeholder={t("dialog.notesPlaceholder")}
               rows={3}
-              className="w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none resize-none dark:bg-input/30"
+              className={fieldClass}
             />
           </div>
+
+          {mode === "create" && books.length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="contact-book">{t("dialog.saveIn")}</Label>
+              <select
+                id="contact-book"
+                value={chosenBook}
+                onChange={(e) => setBook(e.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30"
+              >
+                {books.map((b) => (
+                  <option key={b.id} value={String(b.id)}>
+                    {`${b.name} (${b.account})`}
+                  </option>
+                ))}
+                <option value="">{t("dialog.raveOnly")}</option>
+              </select>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button

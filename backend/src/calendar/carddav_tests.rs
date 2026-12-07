@@ -1,0 +1,370 @@
+//! A CalDAV account's address books end to end against an in-process fake
+//! server (calendars and address books, `127.0.0.1/32` allowlisted):
+//! discovery of the address-book home through the principal, contacts made
+//! from vCards (one taken over from Rave's own), changes and deletions on the
+//! server, and writes back (surgical edits with `If-Match`, a 412 retried on
+//! the fresh copy, new cards with `If-None-Match: *`, deletions), and turning
+//! Contacts off.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use base64::Engine;
+
+use super::*;
+use crate::calendar::dav::escape;
+use crate::calendar::http::{CalendarHttp, PrivateHosts};
+use crate::db::contacts::Contact;
+
+const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const LOGIN: &str = "alex@example.com";
+const PASSWORD: &str = "app-password-1";
+
+const ANNA: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:anna\r\nFN:Anna Andersson\r\nN:Andersson;Anna;;;\r\n\
+EMAIL;TYPE=INTERNET;TYPE=WORK:anna@work.example\r\nEMAIL;TYPE=INTERNET:anna@home.example\r\nTEL;TYPE=CELL:+46 70 1\r\n\
+PHOTO;ENCODING=b;TYPE=JPEG:AAAA\r\nX-CUSTOM:kept\r\nEND:VCARD\r\n";
+const BO: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:bo\r\nFN:Bo Berg\r\nEMAIL:bo@example.com\r\nORG:Berg AB\r\nEND:VCARD\r\n";
+const NO_MAIL: &str = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:plumber\r\nFN:The Plumber\r\nTEL:+46 8 555\r\nEND:VCARD\r\n";
+
+struct Card {
+    etag: u64,
+    data: String,
+}
+
+struct Fake {
+    cards: BTreeMap<String, Card>,
+    ctag: u64,
+    writable: bool,
+    /// (method, name, If-Match, If-None-Match) of every write.
+    writes: Vec<(String, String, Option<String>, Option<String>)>,
+    /// The next conditional PUT is refused once with 412 after the card was
+    /// changed "elsewhere" to this.
+    change_before_put: Option<String>,
+}
+
+impl Fake {
+    fn put(&mut self, name: &str, data: &str) {
+        self.ctag += 1;
+        let etag = self.cards.get(name).map_or(1, |c| c.etag + 1);
+        self.cards.insert(name.into(), Card { etag, data: data.into() });
+    }
+}
+
+type Shared = Arc<Mutex<Fake>>;
+
+fn ms(inner: String) -> Response {
+    (
+        StatusCode::MULTI_STATUS,
+        [("content-type", "application/xml; charset=utf-8")],
+        format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:r="urn:ietf:params:xml:ns:carddav" xmlns:cs="http://calendarserver.org/ns/">{inner}</d:multistatus>"#
+        ),
+    )
+        .into_response()
+}
+
+fn resp(href: &str, props: &str) -> String {
+    format!("<d:response><d:href>{href}</d:href><d:propstat><d:prop>{props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>")
+}
+
+fn between<'a>(s: &'a str, a: &str, b: &str) -> Option<&'a str> {
+    let i = s.find(a)? + a.len();
+    let j = s[i..].find(b)? + i;
+    Some(&s[i..j])
+}
+
+const BOOK: &str = "/addressbooks/alex/contacts/";
+
+async fn handle(State(st): State<Shared>, method: Method, uri: Uri, headers: HeaderMap, body: String) -> Response {
+    let mut st = st.lock().unwrap();
+    let path = uri.path().to_string();
+    if path == "/.well-known/caldav" || path == "/.well-known/carddav" {
+        return (StatusCode::MOVED_PERMANENTLY, [("location", "/dav/")]).into_response();
+    }
+    let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+    let want = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{LOGIN}:{PASSWORD}")));
+    if auth != Some(want.as_str()) {
+        return (StatusCode::UNAUTHORIZED, [("www-authenticate", r#"Basic realm="Fake""#)]).into_response();
+    }
+    let m = method.as_str();
+    match (m, path.as_str()) {
+        ("PROPFIND", "/" | "/dav/") => ms(resp(&path, "<d:resourcetype><d:collection/></d:resourcetype><d:current-user-principal><d:href>/principals/alex/</d:href></d:current-user-principal>")),
+        ("PROPFIND", "/principals/alex/") => ms(resp(
+            "/principals/alex/",
+            "<c:calendar-home-set><d:href>/calendars/alex/</d:href></c:calendar-home-set><r:addressbook-home-set><d:href>/addressbooks/alex/</d:href></r:addressbook-home-set>",
+        )),
+        ("PROPFIND", "/calendars/alex/") => ms(resp("/calendars/alex/", "<d:resourcetype><d:collection/></d:resourcetype>")
+            + &resp(
+                "/calendars/alex/work/",
+                r#"<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work</d:displayname><c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set><cs:getctag>c1</cs:getctag>"#,
+            )),
+        ("PROPFIND", "/calendars/alex/work/") => ms(resp("/calendars/alex/work/", "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><cs:getctag>c1</cs:getctag>")),
+        ("PROPFIND", "/addressbooks/alex/") => {
+            let write = if st.writable { "<d:privilege><d:write/></d:privilege>" } else { "" };
+            ms(resp("/addressbooks/alex/", "<d:resourcetype><d:collection/></d:resourcetype>")
+                + &resp(
+                    BOOK,
+                    &format!(
+                        "<d:resourcetype><d:collection/><r:addressbook/></d:resourcetype><d:displayname>Contacts</d:displayname><cs:getctag>b{}</cs:getctag>\
+<d:current-user-privilege-set><d:privilege><d:read/></d:privilege>{write}</d:current-user-privilege-set>",
+                        st.ctag
+                    ),
+                ))
+        }
+        ("PROPFIND", BOOK) => {
+            let mut out = resp(BOOK, "<d:resourcetype><d:collection/><r:addressbook/></d:resourcetype>");
+            for (name, c) in &st.cards {
+                out.push_str(&resp(&format!("{BOOK}{name}"), &format!("<d:getetag>\"{}\"</d:getetag><d:resourcetype/>", c.etag)));
+            }
+            ms(out)
+        }
+        ("REPORT", BOOK) if body.contains("addressbook-multiget") => {
+            let mut out = String::new();
+            let mut rest = body.as_str();
+            while let Some(h) = between(rest, "<d:href>", "</d:href>") {
+                rest = &rest[rest.find("</d:href>").unwrap() + 9..];
+                let name = h.trim_start_matches(BOOK);
+                match st.cards.get(name) {
+                    Some(c) => out.push_str(&resp(h, &format!("<d:getetag>\"{}\"</d:getetag><r:address-data>{}</r:address-data>", c.etag, escape(&c.data)))),
+                    None => out.push_str(&format!("<d:response><d:href>{h}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>")),
+                }
+            }
+            ms(out)
+        }
+        (_, p) if p.starts_with(BOOK) && p.len() > BOOK.len() => {
+            let name = p[BOOK.len()..].to_string();
+            let if_match = headers.get("if-match").and_then(|v| v.to_str().ok()).map(str::to_string);
+            let if_none = headers.get("if-none-match").and_then(|v| v.to_str().ok()).map(str::to_string);
+            if m == "PUT" || m == "DELETE" {
+                st.writes.push((m.to_string(), name.clone(), if_match.clone(), if_none.clone()));
+                if !st.writable {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                if m == "PUT"
+                    && let Some(changed) = st.change_before_put.take()
+                {
+                    st.put(&name, &changed);
+                }
+            }
+            let current = st.cards.get(&name).map(|c| format!("\"{}\"", c.etag));
+            let ok = match (&if_match, &if_none) {
+                (Some(e), _) => current.as_deref() == Some(e.as_str()),
+                (None, Some(_)) => current.is_none(),
+                (None, None) => true,
+            };
+            match m {
+                "GET" => match st.cards.get(&name) {
+                    Some(c) => (StatusCode::OK, [("etag", format!("\"{}\"", c.etag)), ("content-type", "text/vcard".into())], c.data.clone()).into_response(),
+                    None => StatusCode::NOT_FOUND.into_response(),
+                },
+                "PUT" if !ok => StatusCode::PRECONDITION_FAILED.into_response(),
+                "PUT" => {
+                    let created = current.is_none();
+                    st.put(&name, &body);
+                    let etag = format!("\"{}\"", st.cards[&name].etag);
+                    (if created { StatusCode::CREATED } else { StatusCode::NO_CONTENT }, [("etag", etag)]).into_response()
+                }
+                "DELETE" if current.is_none() => StatusCode::NOT_FOUND.into_response(),
+                "DELETE" if !ok => StatusCode::PRECONDITION_FAILED.into_response(),
+                "DELETE" => {
+                    st.cards.remove(&name);
+                    st.ctag += 1;
+                    StatusCode::NO_CONTENT.into_response()
+                }
+                _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+            }
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn serve() -> (String, Shared) {
+    let mut fake = Fake { cards: BTreeMap::new(), ctag: 1, writable: true, writes: Vec::new(), change_before_put: None };
+    fake.put("anna.vcf", ANNA);
+    fake.put("bo.vcf", BO);
+    fake.put("plumber.vcf", NO_MAIL);
+    let shared: Shared = Arc::new(Mutex::new(fake));
+    let app = axum::Router::new().fallback(handle).with_state(Arc::clone(&shared));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (format!("http://{addr}/"), shared)
+}
+
+struct Fixture {
+    _tmp: tempfile::TempDir,
+    pool: Arc<db::pool::DbPoolManager>,
+    svc: Arc<CalDavAccounts>,
+    id: i64,
+}
+
+async fn fixture(base: &str) -> Fixture {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_string_lossy().to_string();
+    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    let pool = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
+    let http = CalendarHttp::new(PrivateHosts::parse("127.0.0.1/32").unwrap()).unwrap();
+    let svc = Arc::new(CalDavAccounts::new(http, SecretBox::derive(&[5u8; 32], "calendar-source-secret", false), Arc::clone(&pool)));
+    let input = AddInput { url: base.into(), username: LOGIN.into(), password: PASSWORD.into(), name: Some("Server".into()), preset: Some("other".into()), refresh_minutes: None };
+    let id = svc.add(USER, input).await.unwrap();
+    Fixture { _tmp: tmp, pool, svc, id }
+}
+
+impl Fixture {
+    async fn sync(&self) {
+        assert!(self.svc.claim(USER, self.id));
+        let r = self.svc.sync_claimed(USER, self.id).await;
+        self.svc.release(USER, self.id);
+        r.unwrap();
+    }
+
+    async fn contacts(&self) -> Vec<Contact> {
+        let mut out = db::pool::with_user_db(&self.pool, USER, |c| crate::db::contacts::list_contacts(c, None, 100, 0)).await.unwrap();
+        out.sort_by(|a, b| a.email.cmp(&b.email));
+        out
+    }
+
+    async fn contact(&self, email: &'static str) -> Option<Contact> {
+        db::pool::with_user_db(&self.pool, USER, move |c| crate::db::contacts::get_contact_by_email(c, email)).await.unwrap()
+    }
+
+    async fn save_local(&self, c: Contact) {
+        db::pool::with_user_db(&self.pool, USER, move |conn| crate::db::contacts::upsert_contact(conn, &c)).await.unwrap();
+    }
+
+    async fn view(&self) -> contacts::ContactsView {
+        let id = self.id;
+        db::pool::with_user_db(&self.pool, USER, move |c| contacts::view(c, id)).await.unwrap()
+    }
+}
+
+fn local(id: &str, email: &str, name: &str) -> Contact {
+    Contact { id: id.into(), email: email.into(), name: name.into(), is_favorite: true, contact_count: 7, source: "manual".into(), ..Contact::default() }
+}
+
+#[tokio::test]
+async fn address_books_become_contacts_both_ways() {
+    let (base, fake) = serve().await;
+    let f = fixture(&base).await;
+    // Rave's own contact with Bo's address: taken over, its favourite mark kept.
+    f.save_local(local("mine-bo", "bo@example.com", "Bo")).await;
+    f.save_local(local("mine-cid", "cid@example.com", "Cid")).await;
+
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    let v = f.view().await;
+    assert!(v.enabled);
+    assert_eq!(v.status.as_deref(), Some("pending"));
+    assert_eq!(v.books.iter().map(|b| (b.name.as_str(), b.can_write)).collect::<Vec<_>>(), [("Contacts", true)]);
+
+    f.sync().await;
+    let v = f.view().await;
+    assert_eq!((v.status.as_deref(), v.books[0].contacts), (Some("ok"), 2), "the card without an address makes no contact");
+    let anna = f.contact("anna@work.example").await.unwrap();
+    assert_eq!((anna.name.as_str(), anna.source.as_str()), ("Anna Andersson", "carddav"));
+    assert_eq!(anna.emails, ["anna@home.example"]);
+    assert_eq!(anna.phones, ["+46 70 1"]);
+    let bo = f.contact("bo@example.com").await.unwrap();
+    assert_eq!((bo.id.as_str(), bo.name.as_str(), bo.company.as_str(), bo.is_favorite, bo.contact_count), ("mine-bo", "Bo Berg", "Berg AB", true, 7));
+    assert!(f.contact("cid@example.com").await.unwrap().book_id.is_none());
+
+    // A change from Rave: only what changed is written, with the card's etag.
+    let mut want = vcard::Fields { name: "Anna Berg".into(), emails: vec!["anna@work.example".into()], phones: vec!["+46 70 1".into(), "+46 8 2".into()], ..Default::default() };
+    let after = f.svc.update_contact(USER, &anna.id, &want).await.unwrap();
+    assert_eq!((after.id.as_str(), after.name.as_str()), (anna.id.as_str(), "Anna Berg"));
+    assert_eq!(after.phones, ["+46 70 1", "+46 8 2"]);
+    {
+        let s = fake.lock().unwrap();
+        assert_eq!(s.writes.last().unwrap(), &("PUT".to_string(), "anna.vcf".to_string(), Some("\"1\"".to_string()), None));
+        let data = &s.cards["anna.vcf"].data;
+        assert!(data.contains("PHOTO;ENCODING=b;TYPE=JPEG:AAAA") && data.contains("X-CUSTOM:kept") && data.contains("FN:Anna Berg"));
+        assert!(!data.contains("anna@home.example"));
+    }
+
+    // Changed elsewhere meanwhile: 412, the fresh copy fetched, the change applied to it.
+    fake.lock().unwrap().change_before_put = Some(ANNA.replace("X-CUSTOM:kept", "X-CUSTOM:theirs").replace("FN:Anna Andersson", "FN:Anna Berg"));
+    want.notes = "VIP".into();
+    let after = f.svc.update_contact(USER, &anna.id, &want).await.unwrap();
+    assert_eq!(after.notes, "VIP");
+    {
+        let s = fake.lock().unwrap();
+        let puts: Vec<_> = s.writes.iter().filter(|w| w.0 == "PUT").collect();
+        assert_eq!(puts.len(), 3, "one refused, one retried");
+        let data = &s.cards["anna.vcf"].data;
+        assert!(data.contains("X-CUSTOM:theirs") && data.contains("NOTE:VIP"));
+    }
+
+    // A new contact in the book.
+    let new = vcard::Fields { name: "Dag Ek".into(), emails: vec!["dag@example.com".into()], ..Default::default() };
+    let book = f.view().await.books[0].id;
+    let dag = f.svc.create_contact(USER, book, &new).await.unwrap();
+    assert_eq!((dag.book_id, dag.email.as_str(), dag.source.as_str()), (Some(book), "dag@example.com", "carddav"));
+    {
+        let s = fake.lock().unwrap();
+        let w = s.writes.last().unwrap();
+        assert!(w.0 == "PUT" && w.1.ends_with(".vcf") && w.3.as_deref() == Some("*"));
+        assert!(s.cards[&w.1].data.contains("FN:Dag Ek"));
+    }
+
+    // Deleted from Rave: gone on the server too.
+    f.svc.delete_contact(USER, &dag.id).await.unwrap();
+    assert!(f.contact("dag@example.com").await.is_none());
+    assert_eq!(fake.lock().unwrap().cards.len(), 3);
+
+    // Deleted on the server: the contact made from it goes, a taken-over one stays Rave's.
+    {
+        let mut s = fake.lock().unwrap();
+        s.cards.remove("anna.vcf");
+        s.cards.remove("bo.vcf");
+        s.ctag += 1;
+    }
+    f.sync().await;
+    assert!(f.contact("anna@work.example").await.is_none());
+    let bo = f.contact("bo@example.com").await.unwrap();
+    assert_eq!((bo.id.as_str(), bo.book_id), ("mine-bo", None));
+    assert_eq!(f.contacts().await.len(), 2);
+}
+
+#[tokio::test]
+async fn turning_contacts_off_forgets_the_books_only() {
+    let (base, fake) = serve().await;
+    let f = fixture(&base).await;
+    f.save_local(local("mine-bo", "bo@example.com", "Bo")).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    assert_eq!(f.contacts().await.len(), 2);
+
+    f.svc.set_contacts(USER, f.id, false).await.unwrap();
+    let v = f.view().await;
+    assert!(!v.enabled && v.books.is_empty() && v.status.is_none());
+    let left = f.contacts().await;
+    assert_eq!(left.iter().map(|c| (c.id.as_str(), c.book_id)).collect::<Vec<_>>(), [("mine-bo", None)]);
+    assert_eq!(fake.lock().unwrap().cards.len(), 3, "nothing changed on the server");
+    assert!(fake.lock().unwrap().writes.is_empty());
+}
+
+#[tokio::test]
+async fn read_only_books_refuse_writes_and_removing_the_account_forgets_its_contacts() {
+    let (base, fake) = serve().await;
+    fake.lock().unwrap().writable = false;
+    let f = fixture(&base).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    let anna = f.contact("anna@work.example").await.unwrap();
+    let want = vcard::Fields { name: "X".into(), emails: vec!["anna@work.example".into()], ..Default::default() };
+    assert_eq!(f.svc.update_contact(USER, &anna.id, &want).await.unwrap_err(), edit::EditError::ReadOnly);
+    let book = f.view().await.books[0].id;
+    assert_eq!(f.svc.create_contact(USER, book, &want).await.unwrap_err(), edit::EditError::ReadOnly);
+    assert!(fake.lock().unwrap().writes.is_empty());
+    let writable = db::pool::with_user_db(&f.pool, USER, contacts::writable_books).await.unwrap();
+    assert!(writable.is_empty());
+
+    let id = f.id;
+    db::pool::with_user_db(&f.pool, USER, move |c| delete(c, id)).await.unwrap();
+    assert!(f.contacts().await.is_empty());
+}

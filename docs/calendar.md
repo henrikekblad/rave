@@ -2,7 +2,7 @@
 
 Rave has a calendar next to the mail, in the same window and on the phone. It shows Rave's own
 events together with the calendars of your connected Google and Microsoft (Outlook.com,
-Microsoft 365) accounts, your CalDAV accounts
+Microsoft 365) accounts, your calendar & contacts (CalDAV) accounts
 (Nextcloud, iCloud, Fastmail, Radicale, Baïkal...) and the calendars you subscribe to, so one view
 holds everything.
 
@@ -28,10 +28,11 @@ holds everything.
   answer goes back to the organizer and the event lands in your calendar.
 - **Reminders** arrive as notifications in the browser, the installed app and the Android app, for
   Rave's own events and for Google events alike (see [Browser, PWA and Android app](apps.md)).
-- **CalDAV accounts** (Nextcloud, iCloud, Fastmail, Radicale, Baïkal and other CalDAV servers):
-  the account's calendars shown next to the others and kept in sync every 15 minutes unless you
-  choose otherwise. Events in calendars the server lets you change are created, edited and
-  deleted from Rave too (two-way). See [CalDAV accounts](#caldav-accounts-nextcloud-icloud-fastmail-radicale).
+- **Calendar & contacts accounts** (CalDAV/CardDAV: Nextcloud, iCloud, Fastmail, Radicale, Baïkal
+  and other servers): the account's calendars shown next to the others and kept in sync every 15
+  minutes unless you choose otherwise. Events in calendars the server lets you change are created,
+  edited and deleted from Rave too (two-way); its address books can sync with your contacts, also
+  two-way. See [Calendar & contacts accounts](#calendar--contacts-accounts-caldavcarddav-nextcloud-icloud-fastmail-radicale).
 - **Outlook.com and Microsoft 365 calendars** of a connected Microsoft account, two-way, with
   Teams links, invitation answers and Outlook's reminders. See
   [Outlook.com and Microsoft 365 calendars](#outlookcom-and-microsoft-365-calendars).
@@ -118,9 +119,9 @@ Good to know:
   does not know are shown in UTC, with a note in the list.
 - Not available in the public demo (it would fetch from other servers).
 
-## CalDAV accounts (Nextcloud, iCloud, Fastmail, Radicale)
+## Calendar & contacts accounts (CalDAV/CardDAV: Nextcloud, iCloud, Fastmail, Radicale)
 
-1. Settings → My account → **Accounts** → *Connected accounts* → **Add calendar account (CalDAV)**.
+1. Settings → My account → **Accounts** → *Connected accounts* → **Add calendar & contacts account**.
 2. Choose the provider, enter your user name and an **app password** (see below), and *Connect*.
    Rave looks up the account's calendars first; nothing is saved if that fails, and the dialog
    says why in words (wrong password, no CalDAV calendars at the address, a certificate the
@@ -213,6 +214,38 @@ Changing events (two-way):
   events over all of a user's subscriptions and accounts. Accounts and subscriptions together:
   50 per user.
 - Not available in the public demo (it would sign in to other servers).
+
+### Contacts (CardDAV)
+
+The same account can bring its **address books** into Rave's contacts, both ways:
+
+1. Open the account's card and turn on **Sync contacts (CardDAV)**. Rave looks for the account's
+   address books with the same user name and app password (iCloud's are on
+   `contacts.icloud.com`, Fastmail's on `carddav.fastmail.com`: the same provider, so Rave may
+   send the password there; others on the account's server, found through
+   `/.well-known/carddav` and the account's principal). Nothing is saved if none are found, and
+   the message says why. The card lists the address books with their number of contacts; one the
+   server does not let you change is marked *read-only*.
+2. Every card with an email address becomes a contact: its name, the preferred address as the
+   contact's address and the others as *more email addresses*, phone numbers, company and notes.
+   Cards without an email address stay in the address book but are not shown. A contact you
+   already had in Rave with the same address is linked to the card (its favourite mark and
+   counts stay); an address that two cards share is shown once.
+3. **Changes** in the contact form are written to the address book at once: only the name,
+   addresses, phones, company or notes you changed; photos, postal addresses, birthdays and other
+   apps' fields stay exactly as they were. Changed elsewhere meanwhile: Rave fetches the card
+   again and makes your change on it; a second clash asks you to check and try again.
+   **New contacts** go into an address book you choose in the form (*Save in*; the first one by
+   default, or *Rave only*). **Deleting** a contact deletes the card on the server. Favourites
+   and groups stay in Rave only.
+4. Address books sync with the account's calendars (only what changed). A card deleted on the
+   server removes its contact from Rave; a contact you had in Rave before goes back to being
+   Rave's own. A refused password stops the whole account as above; other failures are shown on
+   the card under *Contacts* and the calendars sync on.
+5. **Turning Contacts off** (or removing the account) removes the account's contacts from Rave;
+   contacts you had before are kept. Nothing changes on the server.
+
+Limits: 50 address books per account, 20 000 cards per address book, 50 MB of cards per account.
 
 ## Outlook.com and Microsoft 365 calendars
 

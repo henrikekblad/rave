@@ -1483,7 +1483,7 @@
       "olderMailHint": "Ny e-post hämtas när den kommer. Här kan du hämta det som redan fanns i kontot; det som redan finns här hoppas över.",
       "olderMailDays": "De senaste dagarna",
       "olderMailAll": "Hela kontot",
-      "addCalDav": "Lägg till kalenderkonto (CalDAV)"
+      "addCalDav": "Lägg till kalender- och kontaktkonto"
     },
     "admin": {
       "title": "Användare",
@@ -2304,6 +2304,7 @@
       "calendarNotOrganizer": "Bara organisatören kan ändra händelsen.",
       "calendarConflict": "Händelsen ändrades någon annanstans och har laddats om. Kontrollera den och försök igen.",
       "calendarServerFailed": "Kalenderservern tog inte emot ändringen ({detail}).",
+      "contactConflict": "Kontakten ändrades någon annanstans och har lästs in på nytt. Kontrollera den och försök igen.",
       "passkeyRequired": "Bekräfta med din nyckel",
       "accountNeedsAdmin": "Kontot kan inte logga in förrän en administratör har tittat på det.",
       "loginNotAddress": "Logga in med hela din e-postadress.",
@@ -2539,7 +2540,8 @@
       "created": "Skapad {date}",
       "lastContacted": "Senaste kontakt {date}",
       "interactions": "{count, plural, one {# interaktion} other {# interaktioner}}",
-      "source": "{source, select, manual {Tillagd av dig} imported {Importerad} auto {Från e-post} other {{source}}}"
+      "source": "{source, select, manual {Tillagd av dig} imported {Importerad} auto {Från e-post} carddav {Från en adressbok} other {{source}}}",
+      "call": "Ring {phone}"
     },
     "dialog": {
       "namePlaceholder": "Anna Andersson",
@@ -2551,7 +2553,12 @@
       "notesPlaceholder": "Lägg till anteckningar…",
       "creating": "Skapar…",
       "saveChanges": "Spara ändringar",
-      "create": "Skapa kontakt"
+      "create": "Skapa kontakt",
+      "moreEmails": "Fler e-postadresser",
+      "phones": "Telefonnummer",
+      "onePerLine": "En per rad",
+      "saveIn": "Spara i",
+      "raveOnly": "Bara i Rave"
     },
     "group": {
       "name": "Gruppnamn",
@@ -2808,9 +2815,9 @@
       "eventLink": "Händelsens sida"
     },
     "caldav": {
-      "add": "Lägg till kalenderkonto (CalDAV)",
-      "dialogTitle": "Lägg till ett kalenderkonto (CalDAV)",
-      "dialogDescription": "Rave visar kontots kalendrar och synkar dem i bakgrunden. I kalendrar som servern låter dig ändra kan du också skapa, ändra och ta bort händelser.",
+      "add": "Lägg till kalender- och kontaktkonto",
+      "dialogTitle": "Lägg till ett kalender- och kontaktkonto (CalDAV/CardDAV)",
+      "dialogDescription": "Rave visar kontots kalendrar och synkar dem i bakgrunden. I kalendrar som servern låter dig ändra kan du också skapa, ändra och ta bort händelser. Adressböckerna kan slås på efteråt på kontots kort.",
       "provider": "Leverantör",
       "presets": {
         "icloud": "iCloud",
@@ -2847,7 +2854,7 @@
       "connecting": "Letar efter kalendrar…",
       "added": "Ansluten: {count, plural, =0 {inga kalendrar hittades än} one {# kalender hittades} other {# kalendrar hittades}}",
       "notAdded": "Inte ansluten: {reason}",
-      "chip": "Kalender (CalDAV)",
+      "chip": "Kalender",
       "synced": "Synkad {time}",
       "pending": "Synkar…",
       "refreshing": "Synkar…",
@@ -2864,12 +2871,12 @@
       "readOnly": "Bara för läsning: servern låter dig inte ändra den här kalendern.",
       "readOnlyCalendar": "bara läsning",
       "from": "Från {account} · {calendar}",
-      "fromAnAccount": "Från ett CalDAV-konto",
+      "fromAnAccount": "Från ett kalender- och kontaktkonto",
       "refreshNow": "Synka nu",
       "busy": "Synkades nyss; försök igen om en minut.",
       "removeTitle": "Ta bort {name}",
-      "confirmRemove": "Ta bort {name}? Dess kalendrar försvinner från Rave; inget tas bort på servern.",
-      "removed": "Kalenderkontot borttaget",
+      "confirmRemove": "Ta bort {name}? Dess kalendrar och kontakter försvinner från Rave; inget tas bort på servern.",
+      "removed": "Kontot borttaget",
       "errors": {
         "auth": "användarnamnet eller applösenordet godtogs inte",
         "noCaldav": "inga CalDAV-kalendrar hittades på adressen",
@@ -2889,7 +2896,21 @@
         "redirects": "för många omdirigeringar",
         "notCalendar": "serverns kalenderdata gick inte att läsa",
         "tooManyEvents": "kalendrarna har för många händelser",
-        "unknown": "något gick fel"
+        "unknown": "något gick fel",
+        "noCarddav": "inga adressböcker hittades för det här kontot"
+      },
+      "contacts": {
+        "title": "Kontakter",
+        "chip": "Kontakter",
+        "toggle": "Synka kontakter (CardDAV)",
+        "hint": "Visa kontots adressböcker bland dina kontakter. Kontakter du ändrar eller skapar i Rave sparas där också.",
+        "hintOn": "Ändringar i Rave skrivs till adressboken; kontakter med samma e-postadress som du redan hade i Rave kopplas till den.",
+        "notSynced": "Kontakterna synkades inte: {reason}",
+        "notFound": "Kontakter kunde inte slås på: {reason}",
+        "turnedOn": "Kontakter på: {count, plural, =0 {inga adressböcker} one {# adressbok} other {# adressböcker}}",
+        "turnedOff": "Kontakter av. Kontakterna från det här kontot togs bort från Rave; inget ändrades på servern.",
+        "count": "{count, plural, one {# kontakt} other {# kontakter}}",
+        "readOnly": "Bara läsning: servern låter dig inte ändra den här adressboken."
       }
     },
     "microsoft": {

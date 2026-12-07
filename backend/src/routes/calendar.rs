@@ -432,12 +432,12 @@ fn edit_input(body: &CreateEvent, zone: chrono_tz::Tz) -> crate::calendar::calda
 }
 
 /// CalDAV accounts (not in demo mode, where every `cal:` event is read-only).
-fn caldav_service() -> Result<&'static Arc<crate::calendar::caldav_accounts::CalDavAccounts>, AppError> {
+pub(crate) fn caldav_service() -> Result<&'static Arc<crate::calendar::caldav_accounts::CalDavAccounts>, AppError> {
     crate::calendar::caldav_accounts::global().ok_or_else(read_only)
 }
 
 /// A CalDAV write that did not happen, as an API error.
-fn caldav_refusal(e: crate::calendar::caldav_accounts::edit::EditError) -> AppError {
+pub(crate) fn caldav_refusal(e: crate::calendar::caldav_accounts::edit::EditError) -> AppError {
     use crate::calendar::caldav_accounts::edit::EditError;
     use crate::error::codes;
     match e {

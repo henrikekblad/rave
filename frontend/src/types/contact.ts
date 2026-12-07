@@ -8,10 +8,35 @@ export type Contact = {
   is_favorite: boolean;
   last_contacted: string | null;
   contact_count: number;
-  /** How the contact was created: "manual", "import", or "email". */
+  /** How the contact was created: "manual", "import", "email", or "carddav" (from an address book). */
   source: string;
   created_at: string;
   updated_at: string;
+  /** The address book (of a calendar & contacts account) it is kept in; null: in Rave only. */
+  book_id?: number | null;
+  phones?: string[];
+  /** Addresses after `email`. */
+  emails?: string[];
+};
+
+/** An address book new contacts can be created in (GET /api/contacts/books). */
+export type ContactBook = {
+  id: number;
+  name: string;
+  /** The account's name. */
+  account: string;
+};
+
+/** What the contact form saves. */
+export type ContactInput = {
+  name: string;
+  email: string;
+  company?: string;
+  notes?: string;
+  phones?: string[];
+  emails?: string[];
+  /** A new contact: the address book to create it in. */
+  book_id?: number | null;
 };
 
 /** Response from GET /api/contacts. */

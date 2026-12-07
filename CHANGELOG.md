@@ -6,6 +6,28 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Several addresses per connected account** ([other-accounts.md](docs/other-accounts.md)):
+  addresses are added in one place, the Addresses overview on top of Accounts, whose form asks
+  where the mail arrives (*Receives in*: the mailbox or a connected account); editing an address
+  can move it too (`PUT /api/identities/{id}` takes `account_id`; an account's own address stays).
+  The Mailbox card's *Add address* shows only while there is no overview. An address of an account
+  whose *Send* is on goes out through it like the account's own address, unless it has a route of
+  its own.
+- **Contacts from CalDAV accounts (CardDAV), both ways** ([calendar.md](docs/calendar.md)): a
+  *Sync contacts* switch on the account's card finds its address books (iCloud, Fastmail,
+  Nextcloud, Radicale, Baïkal...) with the same app password. Cards with an email address become
+  contacts (name, addresses, phones, company, notes; a contact of Rave's own with the same address
+  is linked); changes, new contacts (*Save in* an address book) and deletions are written back,
+  editing only what changed in the card and retrying once on a concurrent change. Contacts gain
+  phone numbers and more email addresses. `PUT /api/calendar/caldav/{id}/contacts`,
+  `GET /api/contacts/books`, `book_id`/`phones`/`emails` on contacts; migration V095.
+
+### Changed
+
+- CalDAV accounts are now called **calendar & contacts accounts** in the interface.
+
 ## [0.8.2] – 2026-12-07
 
 ### Added

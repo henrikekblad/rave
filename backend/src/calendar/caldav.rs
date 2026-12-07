@@ -196,7 +196,7 @@ pub struct Member {
 /// The members of a calendar under `cal` from a multistatus: same origin
 /// only, the collection itself and sub-collections left out. Returns
 /// (present, deleted keys).
-fn members(cal: &url::Url, ms: &dav::Multistatus) -> (Vec<Member>, Vec<String>) {
+pub(crate) fn members(cal: &url::Url, ms: &dav::Multistatus) -> (Vec<Member>, Vec<String>) {
     let origin = dav::origin_of(cal);
     let own = dav::path_key(cal.path());
     let mut present = Vec::new();
@@ -286,6 +286,19 @@ pub enum Fetched {
 
 /// The bodies of `wanted` members (`calendar-multiget`), keyed like them.
 pub async fn multiget(session: &DavSession<'_>, cal: &url::Url, wanted: &[Member]) -> Result<Vec<(String, Fetched)>, FetchFail> {
+    multiget_data(session, cal, wanted, bodies::multiget, (NS_CALDAV, "calendar-data")).await
+}
+
+/// A multiget REPORT (`body` from the hrefs) whose answers carry each
+/// member's data in the property `data` (CalDAV's `calendar-data`, CardDAV's
+/// `address-data`), in batches halved when an answer is too large.
+pub(crate) async fn multiget_data(
+    session: &DavSession<'_>,
+    cal: &url::Url,
+    wanted: &[Member],
+    body_of: fn(&[String]) -> String,
+    data: (&str, &str),
+) -> Result<Vec<(String, Fetched)>, FetchFail> {
     let mut out = Vec::new();
     let mut rest: &[Member] = wanted;
     let mut batch = MULTIGET_BATCH;
@@ -293,7 +306,7 @@ pub async fn multiget(session: &DavSession<'_>, cal: &url::Url, wanted: &[Member
         let take = batch.min(rest.len());
         let chunk = &rest[..take];
         let hrefs: Vec<String> = chunk.iter().map(|m| m.url.path().to_string()).collect();
-        let body = bodies::multiget(&hrefs);
+        let body = body_of(&hrefs);
         let req = Req { method: "REPORT", url: cal.clone(), depth: None, body: Some(&body), max: dav::MAX_LISTING_BYTES };
         let ms = match session.send(&req).await {
             Ok(answer) => first_207(&answer)?,
@@ -315,7 +328,7 @@ pub async fn multiget(session: &DavSession<'_>, cal: &url::Url, wanted: &[Member
             if dav::origin_of(&url) != dav::origin_of(cal) || !chunk.iter().any(|m| m.key == key) || !answered.insert(key.clone()) {
                 continue;
             }
-            let fetched = match (item.status, item.text(NS_CALDAV, "calendar-data")) {
+            let fetched = match (item.status, item.text(data.0, data.1)) {
                 (Some(404), _) => Fetched::Gone,
                 (_, Some(data)) if data.len() > MAX_OBJECT_BYTES => Fetched::Skipped,
                 (_, Some(data)) => Fetched::Object { etag: item.text(NS_DAV, "getetag").map(str::to_string), data: data.to_string() },
@@ -383,7 +396,12 @@ fn written(answer: &super::http::Answer) -> Result<Written, FetchFail> {
 
 /// `PUT` an iCalendar object.
 pub async fn put(session: &DavSession<'_>, url: &url::Url, body: &str, pre: Precondition<'_>) -> Result<Written, FetchFail> {
-    let mut headers = vec![("content-type", "text/calendar; charset=utf-8".to_string())];
+    put_as(session, url, body, pre, "text/calendar; charset=utf-8").await
+}
+
+/// `PUT` an object of `content_type` (a vCard: `text/vcard`).
+pub(crate) async fn put_as(session: &DavSession<'_>, url: &url::Url, body: &str, pre: Precondition<'_>, content_type: &str) -> Result<Written, FetchFail> {
+    let mut headers = vec![("content-type", content_type.to_string())];
     match pre {
         Precondition::Create => headers.push(("if-none-match", "*".to_string())),
         Precondition::Match(etag) => headers.push(("if-match", etag.to_string())),
@@ -400,15 +418,20 @@ pub async fn delete(session: &DavSession<'_>, url: &url::Url, etag: &str) -> Res
 
 /// `GET` one object as the server has it now.
 pub async fn get(session: &DavSession<'_>, url: &url::Url) -> Result<Fetched, FetchFail> {
+    get_as(session, url, "text/calendar", super::feed::looks_like_calendar).await
+}
+
+/// `GET` one object, accepted when `valid` says it is what it should be.
+pub(crate) async fn get_as(session: &DavSession<'_>, url: &url::Url, accept: &str, valid: fn(&str) -> bool) -> Result<Fetched, FetchFail> {
     let req = Req { method: "GET", url: url.clone(), depth: None, body: None, max: MAX_OBJECT_BYTES };
-    let answer = match session.send_with(&req, &[("accept", "text/calendar".to_string())]).await {
+    let answer = match session.send_with(&req, &[("accept", accept.to_string())]).await {
         Err(f) if f.code == codes::TOO_LARGE => return Ok(Fetched::Skipped),
         other => other?,
     };
     match answer.status {
         200 => {
             let data = String::from_utf8(answer.body).map_err(|_| FetchFail::new(codes::NOT_CALENDAR))?;
-            if !super::feed::looks_like_calendar(&data) {
+            if !valid(&data) {
                 return Err(FetchFail::new(codes::NOT_CALENDAR));
             }
             let etag = answer.headers.get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(|e| e.trim().to_string()).filter(|e| !e.is_empty());

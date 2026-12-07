@@ -33,6 +33,22 @@ const account: CalDavAccount = {
     { id: 11, name: "Family", color: "green", visible: true, reminder_minutes: null, events: 12, can_write: true },
     { id: 12, name: "Work", color: "blue", visible: false, reminder_minutes: null, events: 0, can_write: false },
   ],
+  contacts: { enabled: false, status: null, error: null, error_detail: null, last_ok_at: null, books: [] },
+};
+
+const withContacts: CalDavAccount = {
+  ...account,
+  contacts: {
+    enabled: true,
+    status: "ok",
+    error: null,
+    error_detail: null,
+    last_ok_at: now - 60,
+    books: [
+      { id: 21, name: "Contacts", can_write: true, contacts: 3 },
+      { id: 22, name: "Shared", can_write: false, contacts: 1 },
+    ],
+  },
 };
 
 function client() {
@@ -115,6 +131,41 @@ describe("CalDAV account card", () => {
     expect(confirm.textContent).toMatch(/inget tas bort på servern/);
     fireEvent.click(within(confirm).getByRole("button", { name: "Ta bort" }));
     await waitFor(() => expect(api.del).toHaveBeenCalledWith("/calendar/caldav/4"));
+  });
+});
+
+describe("Contacts of a calendar & contacts account", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("turns contacts on and says how many address books were found", async () => {
+    api.put.mockResolvedValue(withContacts);
+    renderCard(account);
+    expect(screen.queryByTestId("carddav-books")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Sync contacts \(CardDAV\)/ }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/contacts", { enabled: true }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Contacts on: 2 address books"));
+  });
+
+  it("explains when the account has no address books", async () => {
+    api.put.mockRejectedValue(new ApiRequestError({ code: "CARDDAV_DISCOVERY", detail: "no_carddav", message: "x" }, 400));
+    renderCard(account);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Sync contacts/ }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Contacts could not be turned on: no address books were found for this account"),
+    );
+  });
+
+  it("lists the address books with their contacts, and turns them off", async () => {
+    api.put.mockResolvedValue(account);
+    renderCard(withContacts, "sv");
+    expect(screen.getAllByText("Kontakter").length).toBeGreaterThan(0);
+    const books = screen.getByTestId("carddav-books");
+    expect(within(books).getByText("3 kontakter")).toBeDefined();
+    expect(within(books).getAllByText("bara läsning")).toHaveLength(1);
+    expect(screen.getByTestId("carddav-status").textContent).not.toBe("");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Synka kontakter/ }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/contacts", { enabled: false }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Kontakter av\./)));
   });
 });
 

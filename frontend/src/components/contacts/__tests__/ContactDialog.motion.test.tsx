@@ -25,6 +25,8 @@ vi.mock("@/stores/useUiStore", () => ({
   useUiStore: (selector: (state: typeof mockUiState) => unknown) => selector(mockUiState),
 }));
 
+vi.mock("@/hooks/useContacts", () => ({ useContactBooks: () => ({ data: [] }) }));
+
 import { ContactDialog } from "../ContactDialog";
 
 describe("ContactDialog motion transitions", () => {

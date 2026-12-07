@@ -10,7 +10,7 @@ pub struct KnownAddress {
 }
 
 /// A contact record, mirroring the `contacts` table.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Contact {
     pub id: String,
     pub email: String,
@@ -23,10 +23,23 @@ pub struct Contact {
     pub source: String,
     pub created_at: String,
     pub updated_at: String,
+    /// The CardDAV address book (`card_books`) the contact comes from; `None`: Rave's own.
+    pub book_id: Option<i64>,
+    /// Its vCard in that book (`card_objects.href`); not sent to the browser.
+    #[serde(skip)]
+    pub card_href: Option<String>,
+    /// Phone numbers, as written.
+    pub phones: Vec<String>,
+    /// Addresses after the first (`email`).
+    pub emails: Vec<String>,
 }
 
-/// Map a rusqlite row to a Contact struct.
-fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contact> {
+fn json_list(s: Option<String>) -> Vec<String> {
+    s.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+/// Map a rusqlite row ([`CONTACT_SELECT_COLS`], in that order) to a Contact struct.
+pub(crate) fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contact> {
     let is_favorite_int: i32 = row.get(5)?;
     Ok(Contact {
         id: row.get(0)?,
@@ -40,12 +53,16 @@ fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contact> {
         source: row.get(8)?,
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
+        book_id: row.get(11)?,
+        card_href: row.get(12)?,
+        phones: json_list(row.get(13)?),
+        emails: json_list(row.get(14)?),
     })
 }
 
 /// The SELECT column list used by all queries that return `Contact`.
-const CONTACT_SELECT_COLS: &str =
-    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at";
+pub(crate) const CONTACT_SELECT_COLS: &str =
+    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails";
 
 /// Escape `%` and `_` in a search term to prevent LIKE wildcard injection.
 fn escape_like(term: &str) -> String {
@@ -63,8 +80,8 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
     conn.execute(
         "INSERT OR REPLACE INTO contacts
             (id, email, name, company, notes, is_favorite, last_contacted,
-             contact_count, source, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             contact.id,
             contact.email,
@@ -77,6 +94,10 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
             contact.source,
             contact.created_at,
             contact.updated_at,
+            contact.book_id,
+            contact.card_href,
+            serde_json::to_string(&contact.phones).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(&contact.emails).unwrap_or_else(|_| "[]".into()),
         ],
     )
     .map_err(|e| format!("Failed to upsert contact: {e}"))?;
@@ -422,6 +443,7 @@ mod tests {
             source: "manual".to_string(),
             created_at: "2024-01-01 00:00:00".to_string(),
             updated_at: "2024-01-01 00:00:00".to_string(),
+            ..Default::default()
         }
     }
 

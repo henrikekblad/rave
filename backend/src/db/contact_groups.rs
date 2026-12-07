@@ -102,7 +102,8 @@ pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Conta
     let mut stmt = conn
         .prepare(
             "SELECT c.id, c.email, c.name, c.company, c.notes, c.is_favorite,
-                    c.last_contacted, c.contact_count, c.source, c.created_at, c.updated_at
+                    c.last_contacted, c.contact_count, c.source, c.created_at, c.updated_at,
+                    c.book_id, c.card_href, c.phones, c.emails
              FROM contacts c
              JOIN contact_group_members m ON m.contact_id = c.id
              WHERE m.group_id = ?1
@@ -111,22 +112,7 @@ pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Conta
         .map_err(|e| format!("Failed to prepare list_group_members: {e}"))?;
 
     let rows = stmt
-        .query_map(params![group_id], |row| {
-            let is_favorite_int: i32 = row.get(5)?;
-            Ok(Contact {
-                id: row.get(0)?,
-                email: row.get(1)?,
-                name: row.get(2)?,
-                company: row.get(3)?,
-                notes: row.get(4)?,
-                is_favorite: is_favorite_int != 0,
-                last_contacted: row.get(6)?,
-                contact_count: row.get(7)?,
-                source: row.get(8)?,
-                created_at: row.get(9)?,
-                updated_at: row.get(10)?,
-            })
-        })
+        .query_map(params![group_id], crate::db::contacts::row_to_contact)
         .map_err(|e| format!("Failed to query group members: {e}"))?;
 
     let mut contacts = Vec::new();
@@ -188,6 +174,7 @@ mod tests {
             source: "manual".to_string(),
             created_at: "2024-01-01 00:00:00".to_string(),
             updated_at: "2024-01-01 00:00:00".to_string(),
+            ..Default::default()
         }
     }
 

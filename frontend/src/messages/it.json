@@ -1483,7 +1483,7 @@
       "olderMailHint": "La nuova posta viene recuperata appena arriva. Qui puoi importare ciò che era già nell'account; ciò che è già qui viene saltato.",
       "olderMailDays": "Gli ultimi giorni",
       "olderMailAll": "L'intero account",
-      "addCalDav": "Add calendar account (CalDAV)"
+      "addCalDav": "Aggiungi account calendario e contatti"
     },
     "admin": {
       "title": "Utenti",
@@ -2304,6 +2304,7 @@
       "calendarNotOrganizer": "Solo l'organizzatore può modificare questo evento.",
       "calendarConflict": "L'evento è stato modificato altrove ed è stato ricaricato. Controllalo e riprova.",
       "calendarServerFailed": "Il server del calendario non ha accettato la modifica ({detail}).",
+      "contactConflict": "Il contatto è stato modificato altrove ed è stato ricaricato. Controllalo e riprova.",
       "passkeyRequired": "Conferma con la tua passkey",
       "accountNeedsAdmin": "Questo account non può accedere finché un amministratore non lo ha esaminato.",
       "loginNotAddress": "Accedi con il tuo indirizzo email completo.",
@@ -2539,7 +2540,8 @@
       "created": "Creato il {date}",
       "lastContacted": "Ultimo contatto: {date}",
       "interactions": "{count, plural, one {# interazione} other {# interazioni}}",
-      "source": "{source, select, manual {Aggiunto da te} imported {Importato} auto {Dalle email} other {{source}}}"
+      "source": "{source, select, manual {Aggiunto da te} imported {Importato} auto {Dalle email} carddav {Da una rubrica} other {{source}}}",
+      "call": "Chiama {phone}"
     },
     "dialog": {
       "namePlaceholder": "Mario Rossi",
@@ -2551,7 +2553,12 @@
       "notesPlaceholder": "Aggiungi delle note…",
       "creating": "Creazione…",
       "saveChanges": "Salva modifiche",
-      "create": "Crea contatto"
+      "create": "Crea contatto",
+      "moreEmails": "Altri indirizzi email",
+      "phones": "Numeri di telefono",
+      "onePerLine": "Uno per riga",
+      "saveIn": "Salva in",
+      "raveOnly": "Solo in Rave"
     },
     "group": {
       "name": "Nome gruppo",
@@ -2808,9 +2815,9 @@
       "eventLink": "Pagina dell'evento"
     },
     "caldav": {
-      "add": "Add calendar account (CalDAV)",
-      "dialogTitle": "Add a calendar account (CalDAV)",
-      "dialogDescription": "Rave mostra i calendari dell'account e li sincronizza in background. Nei calendari che il server ti consente di modificare puoi anche creare, modificare ed eliminare eventi.",
+      "add": "Aggiungi account calendario e contatti",
+      "dialogTitle": "Aggiungi un account calendario e contatti (CalDAV/CardDAV)",
+      "dialogDescription": "Rave mostra i calendari dell'account e li sincronizza in background. Nei calendari che il server ti permette di modificare puoi anche creare, modificare ed eliminare eventi. Le sue rubriche si possono attivare dopo dalla scheda dell'account.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2847,7 +2854,7 @@
       "connecting": "Looking for calendars…",
       "added": "Connected: {count, plural, =0 {no calendars found yet} one {# calendar found} other {# calendars found}}",
       "notAdded": "Not connected: {reason}",
-      "chip": "Calendar (CalDAV)",
+      "chip": "Calendario",
       "synced": "Synced {time}",
       "pending": "Syncing…",
       "refreshing": "Syncing…",
@@ -2864,12 +2871,12 @@
       "readOnly": "Sola lettura: il server non ti consente di modificare questo calendario.",
       "readOnlyCalendar": "sola lettura",
       "from": "From {account} · {calendar}",
-      "fromAnAccount": "From a CalDAV account",
+      "fromAnAccount": "Da un account calendario e contatti",
       "refreshNow": "Sync now",
       "busy": "Synced a moment ago; try again in a minute.",
       "removeTitle": "Remove {name}",
-      "confirmRemove": "Remove {name}? Its calendars disappear from Rave; nothing is deleted on the server.",
-      "removed": "Calendar account removed",
+      "confirmRemove": "Rimuovere {name}? I suoi calendari e contatti spariscono da Rave; sul server non viene eliminato nulla.",
+      "removed": "Account rimosso",
       "errors": {
         "auth": "the user name or app password was refused",
         "noCaldav": "no CalDAV calendars were found at this address",
@@ -2889,7 +2896,21 @@
         "redirects": "too many redirects",
         "notCalendar": "the server's calendar data could not be read",
         "tooManyEvents": "the calendars have too many events",
-        "unknown": "something went wrong"
+        "unknown": "something went wrong",
+        "noCarddav": "non sono state trovate rubriche per questo account"
+      },
+      "contacts": {
+        "title": "Contatti",
+        "chip": "Contatti",
+        "toggle": "Sincronizza contatti (CardDAV)",
+        "hint": "Mostra le rubriche di questo account tra i tuoi contatti. I contatti che modifichi o crei in Rave vengono salvati anche lì.",
+        "hintOn": "Le modifiche fatte in Rave vengono scritte nella rubrica; i contatti con lo stesso indirizzo email che avevi già in Rave vengono collegati a essa.",
+        "notSynced": "Contatti non sincronizzati: {reason}",
+        "notFound": "Impossibile attivare i contatti: {reason}",
+        "turnedOn": "Contatti attivi: {count, plural, =0 {nessuna rubrica} one {# rubrica} other {# rubriche}}",
+        "turnedOff": "Contatti disattivati. I contatti di questo account sono stati rimossi da Rave; sul server non è cambiato nulla.",
+        "count": "{count, plural, one {# contatto} other {# contatti}}",
+        "readOnly": "Sola lettura: il server non ti permette di modificare questa rubrica."
       }
     },
     "microsoft": {
