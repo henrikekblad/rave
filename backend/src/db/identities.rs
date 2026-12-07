@@ -209,6 +209,16 @@ pub fn update_identity(
     get_identity(conn, id)
 }
 
+/// Where an identity's mail arrives: a connected account, or `None` for the mailbox.
+pub fn set_account(conn: &Connection, id: i64, account_id: Option<i64>) -> Result<(), String> {
+    conn.execute(
+        "UPDATE identities SET account_id = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
+        params![id, account_id],
+    )
+    .map_err(|e| format!("Failed to move identity: {e}"))?;
+    Ok(())
+}
+
 /// Delete an identity by ID. Returns true if a row was deleted.
 pub fn delete_identity(conn: &Connection, id: i64) -> Result<bool, String> {
     let deleted = conn

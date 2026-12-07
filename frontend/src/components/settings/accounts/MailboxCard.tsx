@@ -32,12 +32,15 @@ export function MailboxCard({
   open,
   onToggle,
   smtpDefault,
+  canAdd = true,
   overviewId,
 }: {
   identities: Identity[];
   open: boolean;
   onToggle: () => void;
   smtpDefault: boolean;
+  /** Adding addresses here; off while the overview on top shows (it adds them, with where they arrive). */
+  canAdd?: boolean;
   /** When the overview is not shown, its search target is this card's addresses. */
   overviewId?: string;
 }) {
@@ -101,14 +104,14 @@ export function MailboxCard({
               <h4 className="text-sm font-medium">{t("addresses")}</h4>
               <p className="text-xs text-muted-foreground">{t("addressesDescription")}</p>
             </div>
-            {!adding && (
+            {canAdd && !adding && (
               <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
                 <Plus className="size-4" />
                 {t("addAddress")}
               </Button>
             )}
           </div>
-          {adding && (
+          {canAdd && adding && (
             <div className="p-3">
               <IdentityForm initial={emptyIdentity} saving={saving} onCancel={() => setAdding(false)} onSave={(d) => save(null, d, null, () => setAdding(false))} />
             </div>

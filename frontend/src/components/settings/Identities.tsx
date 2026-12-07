@@ -33,6 +33,15 @@ export interface IdentityFormData {
   signature_html: string;
   is_default: boolean;
   reply_to: string;
+  /** Where its mail arrives (a connected account, null: the mailbox); undefined: not chosen in this form. */
+  account_id?: number | null;
+}
+
+/** A choice for where an address's mail arrives. */
+export interface ReceiveOption {
+  /** A connected account's id; null: the mailbox. */
+  id: number | null;
+  label: string;
 }
 
 export const emptyIdentity: IdentityFormData = { email: "", display_name: "", signature_html: "", is_default: false, reply_to: "" };
@@ -44,6 +53,7 @@ export function identityFormData(i: Identity): IdentityFormData {
     signature_html: i.signature_html,
     is_default: i.is_default,
     reply_to: i.reply_to ?? "",
+    account_id: i.account_id ?? null,
   };
 }
 
@@ -54,6 +64,7 @@ export function IdentityForm({
   onCancel,
   saving,
   fixedEmail = false,
+  receiveOptions,
 }: {
   initial: IdentityFormData;
   onSave: (data: IdentityFormData) => void;
@@ -61,9 +72,12 @@ export function IdentityForm({
   saving: boolean;
   /** The address is the connected account's own: shown, not edited. */
   fixedEmail?: boolean;
+  /** With these, the form asks where the address's mail arrives (its account). */
+  receiveOptions?: ReceiveOption[];
 }) {
   const [form, setForm] = useState<IdentityFormData>(initial);
   const t = useTranslations("settings.identities");
+  const ta = useTranslations("settings.accounts");
   const tc = useTranslations("common");
   const set = (patch: Partial<IdentityFormData>) => setForm((f) => ({ ...f, ...patch }));
 
@@ -97,6 +111,26 @@ export function IdentityForm({
             placeholder={t("emailPlaceholder")}
           />
         </div>
+        {receiveOptions && (
+          <div className="sm:col-span-2">
+            <label htmlFor="identity-receives-in" className={fieldLabelClass}>
+              {ta("colReceives")}
+            </label>
+            <select
+              id="identity-receives-in"
+              value={form.account_id == null ? "" : String(form.account_id)}
+              disabled={fixedEmail}
+              onChange={(e) => set({ account_id: e.target.value === "" ? null : Number(e.target.value) })}
+              className={`${inputClass} ${fixedEmail ? "bg-muted/50 text-muted-foreground" : ""}`}
+            >
+              {receiveOptions.map((o) => (
+                <option key={o.id ?? "mailbox"} value={o.id == null ? "" : String(o.id)}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <label htmlFor="identity-reply-to" className={fieldLabelClass}>
             {t("replyTo")}
@@ -165,7 +199,7 @@ export function useSaveIdentity() {
     };
     if (id == null) {
       create.mutate(
-        { ...body, account_id: accountId },
+        { ...body, account_id: data.account_id !== undefined ? data.account_id : accountId },
         {
           onSuccess: () => {
             toast.success(t("created"));
@@ -176,7 +210,7 @@ export function useSaveIdentity() {
       );
     } else {
       update.mutate(
-        { id, data: body },
+        { id, data: data.account_id !== undefined ? { ...body, account_id: data.account_id } : body },
         {
           onSuccess: () => {
             toast.success(t("updated"));

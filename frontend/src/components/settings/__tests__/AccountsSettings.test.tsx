@@ -735,6 +735,39 @@ describe("Accounts", () => {
       await waitFor(() => expect(api.put).toHaveBeenCalledWith("/identities/2", expect.objectContaining({ reply_to: "help@here.example" })));
     });
 
+    it("adds addresses in one place, the overview, asking where their mail arrives", async () => {
+      api.post.mockResolvedValue({});
+      renderIt();
+      const m = await card("Mailbox");
+      const g = await card("Gmail");
+      // Neither card has its own button while the overview shows.
+      expect(within(m).queryByRole("button", { name: /Add address/ })).toBeNull();
+      expect(within(g).queryByRole("button", { name: /Add address/ })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /Add address/ }));
+      const form = screen.getByTestId("identity-form");
+      const receives = within(form).getByLabelText("Receives in") as HTMLSelectElement;
+      expect(Array.from(receives.options).map((o) => o.textContent)).toEqual(["Mailbox", "Gmail (anna@gmail.com)", "Work (anna@work.example)"]);
+      expect(receives.value).toBe("");
+      fireEvent.change(within(form).getByLabelText("Email address"), { target: { value: "anna.news@gmail.com" } });
+      fireEvent.change(receives, { target: { value: "1" } });
+      fireEvent.click(within(form).getByRole("button", { name: /Save/ }));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith("/identities", expect.objectContaining({ email: "anna.news@gmail.com", account_id: 1 })),
+      );
+    });
+
+    it("moves an address to the account its mail arrives in; an account's own address stays", async () => {
+      api.put.mockResolvedValue({});
+      renderIt();
+      const overview = await screen.findByTestId("accounts-overview");
+      fireEvent.click(within(overview).getByRole("button", { name: "Edit info@here.example" }));
+      fireEvent.change(within(overview).getByLabelText("Receives in"), { target: { value: "1" } });
+      fireEvent.click(within(overview).getByRole("button", { name: /Save/ }));
+      await waitFor(() => expect(api.put).toHaveBeenCalledWith("/identities/2", expect.objectContaining({ account_id: 1 })));
+      fireEvent.click(within(overview).getByRole("button", { name: "Edit anna@gmail.com" }));
+      expect((within(overview).getByLabelText("Receives in") as HTMLSelectElement).disabled).toBe(true);
+    });
+
     it("tells the user an administrator exported the mailbox, at the top, until dismissed", async () => {
       exportedAt = Date.UTC(2026, 11, 3, 12) / 1000;
       api.post.mockResolvedValue({ status: "dismissed" });
@@ -753,7 +786,9 @@ describe("Accounts", () => {
       expect(await screen.findByText(/Din brevlåda exporterades av en administratör den/)).toBeDefined();
       const m = await card("Brevlåda");
       expect(within(m).getByText(/svar till support@here.example/)).toBeDefined();
-      expect(within(m).getByRole("button", { name: /Lägg till adress/ })).toBeDefined();
+      // Addresses are added in the overview on top, not on the card.
+      expect(within(m).queryByRole("button", { name: /Lägg till adress/ })).toBeNull();
+      expect(screen.getByRole("button", { name: /Lägg till adress/ })).toBeDefined();
       expect(screen.getByText("Tas emot i")).toBeDefined();
     });
   });

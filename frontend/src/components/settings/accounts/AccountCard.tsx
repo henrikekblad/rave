@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ComponentType, type ReactNode } from "react";
-import { CalendarDays, Contact, Download, KeyRound, Loader2, Mail, Plus, RefreshCw, Send, Trash2, UserRound } from "lucide-react";
+import { CalendarDays, Contact, Download, KeyRound, Loader2, Mail, RefreshCw, Send, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { EVENT_COLORS, getEventColorClasses } from "@/components/calendar/calendarUtils";
 import { ApiRequestError } from "@/lib/apiErrors";
 import type { Identity } from "@/types/identity";
-import { emptyIdentity, IdentityForm, IdentityRow, useSaveIdentity } from "../Identities";
+import { IdentityRow } from "../Identities";
 import { SendThroughForm } from "../SendThrough";
 import { CheckRow, StatusBadge } from "../SettingsUi";
 import { formatAgo } from "../format";
@@ -426,45 +426,21 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
           </div>
         )}
       </ServiceRow>
-      <AccountAddresses account={account} accountId={mail.id} />
+      <AccountAddresses account={account} />
     </>
   );
 }
 
-/**
- * The account's addresses, and adding another (an alias at the provider):
- * it lives under this account and, while *Send* is on, goes out through it
- * like the account's own address.
- */
-function AccountAddresses({ account, accountId }: { account: ConnectedAccount; accountId: number }) {
+/** The account's addresses (added and moved here from the overview on top, by where their mail arrives). */
+function AccountAddresses({ account }: { account: ConnectedAccount }) {
   const t = useTranslations("settings.accounts");
-  const tm = useTranslations("settings.mailbox");
-  const [adding, setAdding] = useState(false);
-  const { save, saving } = useSaveIdentity();
-  const empty = account.identities.length === 0 && !adding;
   return (
     <ServiceRow
       icon={UserRound}
       title={t("addressesHeading")}
-      description={empty ? t("noAddressesHere") : undefined}
+      description={account.identities.length === 0 ? t("noAddressesHere") : undefined}
       testId="service-addresses"
-      control={
-        !adding && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
-            <Plus className="size-4" />
-            {tm("addAddress")}
-          </Button>
-        )
-      }
     >
-      {adding && (
-        <IdentityForm
-          initial={{ ...emptyIdentity, display_name: account.identities[0]?.display_name ?? "" }}
-          saving={saving}
-          onCancel={() => setAdding(false)}
-          onSave={(d) => save(null, d, accountId, () => setAdding(false))}
-        />
-      )}
       {account.identities.length > 0 && (
         <div className="divide-y divide-border rounded-md border border-border bg-background">
           {account.identities.map((i) => (

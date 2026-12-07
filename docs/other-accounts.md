@@ -16,9 +16,14 @@ Settings → My account → **Accounts** is one page:
   (*Sends via*: `via Gmail`, `via smtp.mailgun.org (user)`, `via this server`, or a red
   `cannot send yet`), the first words of its signature and its Reply-To. The address opens its
   form and the route its *Send through* form, in place. On phones each row takes two lines.
+  **Add address** here is the one place addresses are added while the overview shows; its form
+  (and an address's) asks where the mail arrives (*Receives in*: the mailbox or a connected
+  account), which decides the card it is listed on. A connected account's own address stays with
+  the account.
 - **Mailbox** (the first card): the mailbox you sign in to Rave with, and its addresses and
   aliases (those that belong to no connected account), with links to Sign-in, Security, Filters,
-  Vacation and Server → Status (storage).
+  Vacation and Server → Status (storage). Its *Add address* shows only while there is no overview
+  (one address and no connected account).
 - **Connected accounts**: a card per other account (Gmail, a Google Workspace account,
   Outlook.com, a work account, ...) with its services:
   - **Mail, receive**: Rave fetches new mail from the account into this mailbox, also while no Rave
@@ -27,9 +32,10 @@ Settings → My account → **Accounts** is one page:
   - **Mail, send**: the account's login may be used for sending; its own addresses go out
     through the account's SMTP server with the same sign-in.
   - **Addresses**: the account's addresses (made from its address when the account is added),
-    each with its name, signature, Reply-To and route. *Add address* adds another one (an alias
-    at the provider) under the account; while *Send* is on it goes out through the account like
-    the account's own address, otherwise it gets no route until one is chosen.
+    each with its name, signature, Reply-To and route. Another one (an alias at the provider) is
+    added in the overview with *Receives in* set to the account, or an existing address is moved
+    there; while *Send* is on it goes out through the account like the account's own address
+    (unless it has a route of its own), otherwise it gets no route until one is chosen.
   - **Calendar**: for Google accounts, the account's calendars (see
     [google-calendar.md](google-calendar.md)), with the same Google sign-in. Calendars of other
     providers (CalDAV) and contacts are marked *coming later*.

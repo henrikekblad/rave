@@ -8,10 +8,13 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
-- **Several addresses per connected account** ([other-accounts.md](docs/other-accounts.md)): a
-  connected account's card gets *Add address* under its addresses, for aliases at the provider.
-  The new address belongs to the account and, while the account's *Send* is on, sends through it
-  like the account's own address (`POST /api/identities` with `account_id` copies that route).
+- **Several addresses per connected account** ([other-accounts.md](docs/other-accounts.md)):
+  addresses are added in one place, the Addresses overview on top of Accounts, whose form asks
+  where the mail arrives (*Receives in*: the mailbox or a connected account); editing an address
+  can move it too (`PUT /api/identities/{id}` takes `account_id`; an account's own address stays).
+  The Mailbox card's *Add address* shows only while there is no overview. An address of an account
+  whose *Send* is on goes out through it like the account's own address, unless it has a route of
+  its own.
 
 ## [0.8.0] – 2026-12-07
 

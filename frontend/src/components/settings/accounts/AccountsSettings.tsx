@@ -88,6 +88,7 @@ export function AccountsSettings() {
   // An administrator exported this mailbox: told here until dismissed.
   const exportNotice = useExportNotice();
   const [adding, setAdding] = useState(false);
+  const [addingAddress, setAddingAddress] = useState(false);
   // Back from a provider's sign-in: which one, until its card is opened.
   const oauthReturn = useRef<"mail" | "calendar" | null>(null);
   const refetchCalendars = google.refetch;
@@ -171,6 +172,10 @@ export function AccountsSettings() {
       fixedEmail: owner != null && identity.email.toLowerCase() === owner.email.toLowerCase(),
     };
   });
+  const receiveOptions = [
+    { id: null, label: t("receivesMailbox") },
+    ...accounts.flatMap((a) => (a.mail ? [{ id: a.mail.id, label: `${accountShortName(a.mail)} (${a.email})` }] : [])),
+  ];
   // The default address first, then as listed.
   rows.sort((a, b) => Number(b.identity.is_default) - Number(a.identity.is_default));
 
@@ -218,8 +223,21 @@ export function AccountsSettings() {
       {adding && <AddAccountForm ctx={ctx} onDone={() => setAdding(false)} />}
 
       {showOverview && (
-        <SettingsSection id="setting-accounts-overview" title={t("overview")} description={t("overviewDescription")} card={false}>
-          <AccountsOverview rows={rows} />
+        <SettingsSection
+          id="setting-accounts-overview"
+          title={t("overview")}
+          description={t("overviewDescription")}
+          card={false}
+          actions={
+            !addingAddress && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setAddingAddress(true)}>
+                <Plus className="size-4" />
+                {tm("addAddress")}
+              </Button>
+            )
+          }
+        >
+          <AccountsOverview rows={rows} receiveOptions={receiveOptions} adding={addingAddress} onAddDone={() => setAddingAddress(false)} />
         </SettingsSection>
       )}
 
@@ -229,6 +247,7 @@ export function AccountsSettings() {
           open={cardsOpen.isOpen(MAILBOX_KEY)}
           onToggle={() => cardsOpen.toggle(MAILBOX_KEY)}
           smtpDefault={smtpDefault}
+          canAdd={!showOverview}
           overviewId={showOverview ? undefined : "setting-accounts-overview"}
         />
       </div>

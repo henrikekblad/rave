@@ -48,6 +48,8 @@ export interface CreateIdentityRequest {
 
 export interface UpdateIdentityRequest {
   email?: string;
+  /** Where its mail arrives: a connected account, or null for the mailbox. Missing: unchanged. */
+  account_id?: number | null;
   display_name?: string;
   signature_html?: string;
   is_default?: boolean;
