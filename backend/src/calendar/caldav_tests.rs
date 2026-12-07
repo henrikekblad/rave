@@ -15,7 +15,7 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 
 use super::*;
-use crate::calendar::dav::{auth_params, digest_header, escape, DigestChallenge};
+use crate::dav::{auth_params, digest_header, escape, DigestChallenge};
 use crate::calendar::http::{CalendarHttp, PrivateHosts};
 
 const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

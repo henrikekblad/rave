@@ -37,7 +37,7 @@ use serde::Serialize;
 use tokio::sync::Semaphore;
 
 use super::caldav::{self, Fetched as Got, Member, RemoteCalendar};
-use super::dav::{self, AuthState, DavSession};
+use crate::dav::{self, AuthState, DavSession};
 use super::feed;
 use super::http::{codes, CalendarHttp, FetchFail, PrivateHosts};
 use super::subscriptions::{next_after_failure, next_after_ok, now, MAX_EVENTS_PER_USER, MAX_SOURCES_PER_USER};
@@ -81,9 +81,9 @@ pub mod api_codes {
 const ROTATION: [&str; 8] = ["blue", "green", "purple", "orange", "teal", "pink", "red", "yellow"];
 
 pub struct CalDavAccounts {
-    http: CalendarHttp,
-    secrets: SecretBox,
-    pool: Arc<db::pool::DbPoolManager>,
+    pub(crate) http: CalendarHttp,
+    pub(crate) secrets: SecretBox,
+    pub(crate) pool: Arc<db::pool::DbPoolManager>,
     users: Mutex<HashSet<String>>,
     running: Mutex<HashSet<(String, i64)>>,
     slots: Semaphore,
@@ -109,16 +109,16 @@ pub async fn init(config: &crate::config::AppConfig, pool: Arc<db::pool::DbPoolM
     Ok(())
 }
 
-fn url_aad(user_hash: &str, id: i64) -> String {
+pub(crate) fn url_aad(user_hash: &str, id: i64) -> String {
     format!("calendar-source|{user_hash}|{id}")
 }
 
-fn password_aad(user_hash: &str, id: i64) -> String {
+pub(crate) fn password_aad(user_hash: &str, id: i64) -> String {
     format!("calendar-source-password|{user_hash}|{id}")
 }
 
 /// A calendar's identity across listings: origin and decoded path.
-fn calendar_key(url: &str) -> String {
+pub(crate) fn calendar_key(url: &str) -> String {
     match url::Url::parse(url) {
         Ok(u) => format!("{}{}", dav::origin_of(&u), dav::path_key(u.path())),
         Err(_) => url.to_string(),
@@ -453,26 +453,26 @@ pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
 }
 
 /// What a sync needs of the account.
-struct Row {
-    url_enc: Vec<u8>,
-    secret_enc: Option<Vec<u8>>,
-    login: String,
-    home: String,
-    origins: Vec<String>,
-    auth: Option<String>,
-    refresh_minutes: i64,
-    failures: i64,
-    zone: Option<String>,
+pub(crate) struct Row {
+    pub(crate) url_enc: Vec<u8>,
+    pub(crate) secret_enc: Option<Vec<u8>>,
+    pub(crate) login: String,
+    pub(crate) home: String,
+    pub(crate) origins: Vec<String>,
+    pub(crate) auth: Option<String>,
+    pub(crate) refresh_minutes: i64,
+    pub(crate) failures: i64,
+    pub(crate) zone: Option<String>,
     /// The Calendars switch is on (the calendars are synced).
-    calendars: bool,
+    pub(crate) calendars: bool,
     /// The Contacts switch is on.
-    contacts: bool,
+    pub(crate) contacts: bool,
     /// Where its address books live (found when Contacts was turned on).
-    card_home: Option<String>,
-    preset: Option<String>,
+    pub(crate) card_home: Option<String>,
+    pub(crate) preset: Option<String>,
 }
 
-fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
+pub(crate) fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
     let row = conn
         .query_row(
             "SELECT url_enc, secret_enc, COALESCE(login, ''), COALESCE(home_url, ''), COALESCE(origins, '[]'), auth_scheme, refresh_minutes, failures,
@@ -936,11 +936,11 @@ impl CalDavAccounts {
         }
     }
 
-    fn claim(&self, user: &str, id: i64) -> bool {
+    pub(crate) fn claim(&self, user: &str, id: i64) -> bool {
         self.running.lock().unwrap().insert((user.to_string(), id))
     }
 
-    fn release(&self, user: &str, id: i64) {
+    pub(crate) fn release(&self, user: &str, id: i64) {
         self.running.lock().unwrap().remove(&(user.to_string(), id));
     }
 
@@ -960,14 +960,14 @@ impl CalDavAccounts {
         Ok(r)
     }
 
-    async fn failed(&self, user: &str, id: i64, row: &Row, fail: &FetchFail) {
+    pub(crate) async fn failed(&self, user: &str, id: i64, row: &Row, fail: &FetchFail) {
         let (refresh, failures, fail) = (row.refresh_minutes, row.failures, fail.clone());
         let now = now();
         let _ = db::pool::with_user_db(&self.pool, user, move |c| record_failure(c, id, now, refresh, failures, &fail)).await;
     }
 
     /// Sync one account (claimed by the caller).
-    async fn sync_claimed(&self, user: &str, id: i64) -> Result<(), String> {
+    pub(crate) async fn sync_claimed(&self, user: &str, id: i64) -> Result<(), String> {
         let Some(row) = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await? else {
             return Err("gone".into());
         };
@@ -1146,8 +1146,7 @@ impl CalDavAccounts {
 pub mod edit;
 
 /// The account's CardDAV address books and the contacts made from them.
-#[path = "carddav_contacts.rs"]
-pub mod contacts;
+pub use crate::contacts::address_books as contacts;
 
 #[cfg(test)]
 #[path = "caldav_tests.rs"]

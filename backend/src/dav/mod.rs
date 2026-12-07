@@ -1,5 +1,5 @@
-//! WebDAV for the CalDAV client: requests with the account's credentials,
-//! and the XML that comes back.
+//! WebDAV for the CalDAV and CardDAV clients: requests with the account's
+//! credentials, and the XML that comes back.
 //!
 //! - **Credentials stay with the account's origins.** A [`DavSession`] holds
 //!   the origins (scheme, host, port) the user's server lives at, found when
@@ -17,13 +17,15 @@
 //!   are capped before parsing; elements matched by namespace and local name,
 //!   never by prefix. Request bodies are fixed templates with escaped values.
 
+pub mod collection;
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use base64::Engine;
 use md5::{Digest as _, Md5};
 
-use super::http::{codes, status_fail_of, Answer, CalendarHttp, FetchFail};
+use crate::calendar::http::{codes, status_fail_of, Answer, CalendarHttp, FetchFail};
 
 pub const NS_DAV: &str = "DAV:";
 pub const NS_CALDAV: &str = "urn:ietf:params:xml:ns:caldav";

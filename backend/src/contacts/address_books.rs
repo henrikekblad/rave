@@ -1,5 +1,5 @@
 //! The address books of a CalDAV account (its Contacts switch), two-way:
-//! `card_books` / `card_objects` (V092) and the contacts made from them.
+//! `card_books` / `card_objects` (V095) and the contacts made from them.
 //!
 //! - **Turning Contacts on** finds the account's address-book home with its
 //!   credentials ([`carddav::discover_home`]; iCloud's and Fastmail's contacts
@@ -31,11 +31,15 @@ use std::sync::Arc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
-use super::super::caldav::{self, Fetched, Member, Precondition, Written};
-use super::super::carddav::{self, RemoteBook};
-use super::super::vcard::{self, Fields};
-use super::edit::{internal, EditError};
-use super::*;
+use super::carddav::{self, RemoteBook};
+use super::vcard::{self, Fields};
+use crate::dav::collection::{self as caldav, Fetched, Member, Precondition, Written};
+use crate::calendar::caldav_accounts::edit::{internal, EditError};
+use crate::calendar::caldav_accounts::*;
+use crate::dav::{self, AuthState, DavSession};
+use crate::calendar::http::{codes, FetchFail};
+use crate::calendar::subscriptions::now;
+use crate::db;
 use crate::db::contacts::Contact;
 
 /// vCards kept per address book.
@@ -268,7 +272,7 @@ pub fn disable(conn: &Connection, source: i64) -> Result<bool, String> {
 
 /// Contacts on: where the books live, the origins (with the contacts host),
 /// and the books found.
-pub(super) fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> Result<(), String> {
+pub(crate) fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     tx.execute(
         "UPDATE cal_sources SET contacts = 1, card_home_url = ?2, origins = ?3, card_status = 'pending', card_error = NULL,
@@ -458,7 +462,7 @@ fn locate_card(conn: &Connection, contact_id: &str) -> Result<Option<Located>, S
 
 impl CalDavAccounts {
     /// The account's password and URL, opened.
-    pub(super) async fn credentials(&self, user: &str, id: i64, row: &Row) -> Result<(String, url::Url), EnableError> {
+    pub(crate) async fn credentials(&self, user: &str, id: i64, row: &Row) -> Result<(String, url::Url), EnableError> {
         let status: String = db::pool::with_user_db(&self.pool, user, move |c| {
             c.query_row("SELECT status FROM cal_sources WHERE id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())
         })
@@ -476,7 +480,7 @@ impl CalDavAccounts {
     }
 
     /// The address-book home and books of an account (none found: `no_carddav`).
-    pub(super) async fn find_books(&self, session: &DavSession<'_>, account_url: &url::Url, preset: Option<&str>) -> Result<(url::Url, Vec<RemoteBook>), FetchFail> {
+    pub(crate) async fn find_books(&self, session: &DavSession<'_>, account_url: &url::Url, preset: Option<&str>) -> Result<(url::Url, Vec<RemoteBook>), FetchFail> {
         let candidates = carddav::candidates(account_url, preset);
         let home = carddav::discover_home(session, &candidates).await?;
         let books = carddav::list_books(session, &home).await?;
@@ -516,7 +520,7 @@ impl CalDavAccounts {
     /// Sync the account's address books (in an account's sync). A refused
     /// password is the account's failure; anything else is recorded as the
     /// contacts' status and the account's sync goes on.
-    pub(super) async fn sync_contacts(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>) -> Result<(), FetchFail> {
+    pub(crate) async fn sync_contacts(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>) -> Result<(), FetchFail> {
         let result = self.sync_books(user, id, row, session).await;
         let now = now();
         let fail = result.as_ref().err().cloned();
@@ -801,5 +805,5 @@ impl CalDavAccounts {
 }
 
 #[cfg(test)]
-#[path = "carddav_tests.rs"]
+#[path = "address_books_tests.rs"]
 mod tests;

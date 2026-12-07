@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::auth::session::SessionState;
 use crate::db;
-use crate::calendar::vcard::Fields;
+use crate::contacts::vcard::Fields;
 use crate::db::contacts::Contact;
 use crate::error::AppError;
 

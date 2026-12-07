@@ -1,6 +1,6 @@
 //! CardDAV, the protocol side (RFC 6352, 6578, 6764): finding a CalDAV
 //! account's address books, reading and writing their vCards. Storage and
-//! the contacts made from them are in `caldav_accounts::contacts`.
+//! the contacts made from them are in [`super::address_books`].
 //!
 //! - **Discovery** with the account's credentials and origins: the
 //!   provider's contacts server (iCloud, Fastmail), the URL the account was
@@ -9,15 +9,15 @@
 //!   with name, ctag, sync token and privileges. Another host may join the
 //!   account's origins only as in CalDAV discovery (https, the same
 //!   registrable domain: `contacts.icloud.com` for `caldav.icloud.com`).
-//! - **Changes** as calendars ([`caldav::sync_collection`], or a `getetag`
-//!   listing), bodies by `addressbook-multiget`.
-//! - **Writes** with `text/vcard`, conditional as calendar objects.
+//! - **Changes, bodies and writes** as every WebDAV collection's
+//!   ([`crate::dav::collection`]), bodies by `addressbook-multiget`, writes
+//!   with `text/vcard`.
 
 use std::collections::HashSet;
 
-use super::caldav::{self, Fetched, Member, Precondition, Written};
-use super::dav::{self, bodies, DavSession, Item, Req, NS_CARDDAV, NS_CS, NS_DAV};
-use super::http::{codes, status_fail_of, FetchFail};
+use crate::dav::collection::{self as caldav, Fetched, Member, Precondition, Written};
+use crate::dav::{self, bodies, DavSession, Item, Req, NS_CARDDAV, NS_CS, NS_DAV};
+use crate::calendar::http::{codes, status_fail_of, FetchFail};
 
 /// Address books kept per account.
 pub const MAX_BOOKS: usize = 50;
@@ -33,7 +33,7 @@ pub struct RemoteBook {
     pub can_write: bool,
 }
 
-fn first_207(answer: &super::http::Answer) -> Result<dav::Multistatus, FetchFail> {
+fn first_207(answer: &crate::calendar::http::Answer) -> Result<dav::Multistatus, FetchFail> {
     if answer.status != 207 {
         return Err(status_fail_of(answer.status, &answer.headers));
     }
@@ -144,7 +144,7 @@ fn book_of(item: &Item, url: url::Url) -> Option<RemoteBook> {
     }
     let fallback = url.path_segments().and_then(|mut s| s.rfind(|p| !p.is_empty()).map(|p| p.to_string())).unwrap_or_default();
     let name = item.text(NS_DAV, "displayname").map(str::to_string).unwrap_or_else(|| dav::path_key(&fallback));
-    let name = super::ics::clip_chars(name.trim(), MAX_NAME_CHARS);
+    let name = crate::calendar::ics::clip_chars(name.trim(), MAX_NAME_CHARS);
     let can_write = item
         .prop(NS_DAV, "current-user-privilege-set")
         .is_some_and(|p| p.has(NS_DAV, "write") || p.has(NS_DAV, "write-content") || p.has(NS_DAV, "all"));

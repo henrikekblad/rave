@@ -13,23 +13,16 @@
 //!   provider, DNS SRV `_caldavs._tcp`, or where `https://<domain>/.well-known/caldav`
 //!   points. The result is shown for the user to confirm; nothing is sent
 //!   with credentials to a host the user has not seen.
-//! - **Changes:** `sync-collection` with the stored token (truncated answers
-//!   continued; a refused token starts over), else a `getetag` listing to
-//!   diff when the ctag moved; bodies by `calendar-multiget` in batches,
-//!   halved when an answer is too large. Hrefs on another origin than the
-//!   calendar's are ignored, and compared percent-decoded ([`dav::path_key`]).
+//! - **Changes, bodies and writes** as every WebDAV collection's
+//!   ([`crate::dav::collection`]), bodies by `calendar-multiget`.
 
 use std::collections::HashSet;
 
-use super::dav::{self, bodies, AuthState, DavSession, Item, Req, NS_APPLE, NS_CALDAV, NS_CS, NS_DAV};
+use crate::dav::{self, bodies, AuthState, DavSession, Item, Req, NS_APPLE, NS_CALDAV, NS_CS, NS_DAV};
 use super::http::{codes, status_fail_of, CalendarHttp, FetchFail};
+pub use crate::dav::collection::{delete, list_etags, sync_collection, Fetched, Member, Precondition, Written};
+use crate::dav::collection::{get_as, multiget_data, put_as, MAX_WRITE_ANSWER_BYTES};
 
-/// Largest iCalendar object kept (inline attachments make the big ones).
-pub const MAX_OBJECT_BYTES: usize = 1024 * 1024;
-/// Hrefs per calendar-multiget at first.
-pub const MULTIGET_BATCH: usize = 50;
-/// sync-collection rounds for one sync (a server that truncates its answers).
-const MAX_SYNC_ROUNDS: usize = 50;
 /// Calendars kept per account.
 pub const MAX_CALENDARS: usize = 100;
 /// Longest calendar name.
@@ -184,214 +177,11 @@ fn calendar_of(item: &Item, url: url::Url) -> Option<RemoteCalendar> {
     })
 }
 
-/// A member of a calendar as a listing names it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Member {
-    /// Compared form of the path ([`dav::path_key`]).
-    pub key: String,
-    pub url: url::Url,
-    pub etag: Option<String>,
-}
 
-/// The members of a calendar under `cal` from a multistatus: same origin
-/// only, the collection itself and sub-collections left out. Returns
-/// (present, deleted keys).
-pub(crate) fn members(cal: &url::Url, ms: &dav::Multistatus) -> (Vec<Member>, Vec<String>) {
-    let origin = dav::origin_of(cal);
-    let own = dav::path_key(cal.path());
-    let mut present = Vec::new();
-    let mut deleted = Vec::new();
-    for item in &ms.items {
-        let Some(url) = dav::resolve(cal, &item.href) else { continue };
-        let key = dav::path_key(url.path());
-        let under = own == "/" || key.starts_with(&format!("{own}/"));
-        if dav::origin_of(&url) != origin || key == own || !under {
-            continue;
-        }
-        if item.status == Some(404) {
-            deleted.push(key);
-            continue;
-        }
-        if item.prop(NS_DAV, "resourcetype").is_some_and(|r| r.has(NS_DAV, "collection")) {
-            continue;
-        }
-        present.push(Member { key, url, etag: item.text(NS_DAV, "getetag").map(str::to_string) });
-    }
-    (present, deleted)
-}
-
-/// What changed since a sync token.
-#[derive(Debug, Default)]
-pub struct Changes {
-    pub changed: Vec<Member>,
-    pub deleted: Vec<String>,
-    pub token: Option<String>,
-    /// From the start (no token, or the token was refused): members not
-    /// listed are gone.
-    pub full: bool,
-}
-
-/// `REPORT sync-collection` from `token` (none: everything).
-pub async fn sync_collection(session: &DavSession<'_>, cal: &url::Url, token: Option<&str>) -> Result<Changes, FetchFail> {
-    let mut out = Changes { full: token.is_none(), ..Changes::default() };
-    let mut token = token.map(str::to_string);
-    let mut restarted = false;
-    for _ in 0..MAX_SYNC_ROUNDS {
-        let body = bodies::sync_collection(token.as_deref());
-        let req = Req { method: "REPORT", url: cal.clone(), depth: Some("0"), body: Some(&body), max: dav::MAX_LISTING_BYTES };
-        let answer = session.send(&req).await?;
-        // A token the server no longer knows (403/409 valid-sync-token, or
-        // another 4xx on some servers): from the start, once.
-        if token.is_some() && (400..500).contains(&answer.status) && answer.status != 401 && answer.status != 429 && !restarted {
-            restarted = true;
-            token = None;
-            out = Changes { full: true, ..Changes::default() };
-            continue;
-        }
-        let ms = first_207(&answer)?;
-        let own = dav::path_key(cal.path());
-        let truncated = ms
-            .items
-            .iter()
-            .any(|i| i.status == Some(507) && dav::resolve(cal, &i.href).is_some_and(|u| dav::path_key(u.path()) == own));
-        let (present, deleted) = members(cal, &ms);
-        out.changed.extend(present);
-        out.deleted.extend(deleted);
-        out.token = ms.sync_token.clone().or(token.clone());
-        if !truncated || ms.sync_token.is_none() || ms.sync_token == token {
-            return Ok(out);
-        }
-        token = ms.sync_token;
-    }
-    Ok(out)
-}
-
-/// Every member and its etag (`PROPFIND Depth: 1`), for servers without
-/// sync-collection.
-pub async fn list_etags(session: &DavSession<'_>, cal: &url::Url) -> Result<Vec<Member>, FetchFail> {
-    let req = Req { method: "PROPFIND", url: cal.clone(), depth: Some("1"), body: Some(bodies::ETAGS), max: dav::MAX_LISTING_BYTES };
-    let answer = session.send(&req).await?;
-    Ok(members(cal, &first_207(&answer)?).0)
-}
-
-/// One object as fetched.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Fetched {
-    Object { etag: Option<String>, data: String },
-    /// Not there any more.
-    Gone,
-    /// Over [`MAX_OBJECT_BYTES`], or not readable: left out.
-    Skipped,
-}
 
 /// The bodies of `wanted` members (`calendar-multiget`), keyed like them.
 pub async fn multiget(session: &DavSession<'_>, cal: &url::Url, wanted: &[Member]) -> Result<Vec<(String, Fetched)>, FetchFail> {
     multiget_data(session, cal, wanted, bodies::multiget, (NS_CALDAV, "calendar-data")).await
-}
-
-/// A multiget REPORT (`body` from the hrefs) whose answers carry each
-/// member's data in the property `data` (CalDAV's `calendar-data`, CardDAV's
-/// `address-data`), in batches halved when an answer is too large.
-pub(crate) async fn multiget_data(
-    session: &DavSession<'_>,
-    cal: &url::Url,
-    wanted: &[Member],
-    body_of: fn(&[String]) -> String,
-    data: (&str, &str),
-) -> Result<Vec<(String, Fetched)>, FetchFail> {
-    let mut out = Vec::new();
-    let mut rest: &[Member] = wanted;
-    let mut batch = MULTIGET_BATCH;
-    while !rest.is_empty() {
-        let take = batch.min(rest.len());
-        let chunk = &rest[..take];
-        let hrefs: Vec<String> = chunk.iter().map(|m| m.url.path().to_string()).collect();
-        let body = body_of(&hrefs);
-        let req = Req { method: "REPORT", url: cal.clone(), depth: None, body: Some(&body), max: dav::MAX_LISTING_BYTES };
-        let ms = match session.send(&req).await {
-            Ok(answer) => first_207(&answer)?,
-            Err(f) if f.code == codes::TOO_LARGE && take > 1 => {
-                batch = (take / 2).max(1);
-                continue;
-            }
-            Err(f) if f.code == codes::TOO_LARGE => {
-                out.push((chunk[0].key.clone(), Fetched::Skipped));
-                rest = &rest[1..];
-                continue;
-            }
-            Err(f) => return Err(f),
-        };
-        let mut answered = HashSet::new();
-        for item in &ms.items {
-            let Some(url) = dav::resolve(cal, &item.href) else { continue };
-            let key = dav::path_key(url.path());
-            if dav::origin_of(&url) != dav::origin_of(cal) || !chunk.iter().any(|m| m.key == key) || !answered.insert(key.clone()) {
-                continue;
-            }
-            let fetched = match (item.status, item.text(data.0, data.1)) {
-                (Some(404), _) => Fetched::Gone,
-                (_, Some(data)) if data.len() > MAX_OBJECT_BYTES => Fetched::Skipped,
-                (_, Some(data)) => Fetched::Object { etag: item.text(NS_DAV, "getetag").map(str::to_string), data: data.to_string() },
-                (_, None) => Fetched::Gone,
-            };
-            out.push((key, fetched));
-        }
-        // Not in the answer at all: gone.
-        for m in chunk.iter().filter(|m| !answered.contains(&m.key)) {
-            out.push((m.key.clone(), Fetched::Gone));
-        }
-        rest = &rest[take..];
-    }
-    Ok(out)
-}
-
-// ---------------------------------------------------------------------------
-// Writing (RFC 4791 5.3.2, RFC 7232): conditional PUT and DELETE, never
-// redirected
-// ---------------------------------------------------------------------------
-
-/// Largest answer to a write or a single GET kept.
-const MAX_WRITE_ANSWER_BYTES: usize = 64 * 1024;
-
-/// What a write is conditional on.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Precondition<'a> {
-    /// A new object: `If-None-Match: *` (nothing may exist at the href).
-    Create,
-    /// The copy Rave has: `If-Match: <etag>`.
-    Match(&'a str),
-}
-
-/// How a write went.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Written {
-    /// Stored. With an etag the server holds exactly what was sent
-    /// (RFC 4791 5.3.4); without one it may have changed it: fetch it.
-    Done { etag: Option<String> },
-    /// 412: changed on the server since (or, for a create, already there).
-    Conflict,
-    /// 404/410: the object is not there any more.
-    Gone,
-}
-
-fn written(answer: &super::http::Answer) -> Result<Written, FetchFail> {
-    match answer.status {
-        200..=299 => {
-            let etag = answer
-                .headers
-                .get(reqwest::header::ETAG)
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-                .filter(|e| !e.is_empty() && e.len() <= 256 && !e.starts_with("W/"))
-                .map(str::to_string);
-            Ok(Written::Done { etag })
-        }
-        412 => Ok(Written::Conflict),
-        404 | 410 => Ok(Written::Gone),
-        // A write is never sent on to another address.
-        300..=399 => Err(FetchFail::new(codes::REDIRECTS).detail("write redirected")),
-        s => Err(status_fail_of(s, &answer.headers)),
-    }
 }
 
 /// `PUT` an iCalendar object.
@@ -399,47 +189,9 @@ pub async fn put(session: &DavSession<'_>, url: &url::Url, body: &str, pre: Prec
     put_as(session, url, body, pre, "text/calendar; charset=utf-8").await
 }
 
-/// `PUT` an object of `content_type` (a vCard: `text/vcard`).
-pub(crate) async fn put_as(session: &DavSession<'_>, url: &url::Url, body: &str, pre: Precondition<'_>, content_type: &str) -> Result<Written, FetchFail> {
-    let mut headers = vec![("content-type", content_type.to_string())];
-    match pre {
-        Precondition::Create => headers.push(("if-none-match", "*".to_string())),
-        Precondition::Match(etag) => headers.push(("if-match", etag.to_string())),
-    }
-    let req = Req { method: "PUT", url: url.clone(), depth: None, body: Some(body), max: MAX_WRITE_ANSWER_BYTES };
-    written(&session.send_with(&req, &headers).await?)
-}
-
-/// `DELETE` an object, if it is still the copy with `etag`.
-pub async fn delete(session: &DavSession<'_>, url: &url::Url, etag: &str) -> Result<Written, FetchFail> {
-    let req = Req { method: "DELETE", url: url.clone(), depth: None, body: None, max: MAX_WRITE_ANSWER_BYTES };
-    written(&session.send_with(&req, &[("if-match", etag.to_string())]).await?)
-}
-
 /// `GET` one object as the server has it now.
 pub async fn get(session: &DavSession<'_>, url: &url::Url) -> Result<Fetched, FetchFail> {
     get_as(session, url, "text/calendar", super::feed::looks_like_calendar).await
-}
-
-/// `GET` one object, accepted when `valid` says it is what it should be.
-pub(crate) async fn get_as(session: &DavSession<'_>, url: &url::Url, accept: &str, valid: fn(&str) -> bool) -> Result<Fetched, FetchFail> {
-    let req = Req { method: "GET", url: url.clone(), depth: None, body: None, max: MAX_OBJECT_BYTES };
-    let answer = match session.send_with(&req, &[("accept", accept.to_string())]).await {
-        Err(f) if f.code == codes::TOO_LARGE => return Ok(Fetched::Skipped),
-        other => other?,
-    };
-    match answer.status {
-        200 => {
-            let data = String::from_utf8(answer.body).map_err(|_| FetchFail::new(codes::NOT_CALENDAR))?;
-            if !valid(&data) {
-                return Err(FetchFail::new(codes::NOT_CALENDAR));
-            }
-            let etag = answer.headers.get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(|e| e.trim().to_string()).filter(|e| !e.is_empty());
-            Ok(Fetched::Object { etag, data })
-        }
-        404 | 410 => Ok(Fetched::Gone),
-        s => Err(status_fail_of(s, &answer.headers)),
-    }
 }
 
 /// Whether the server schedules for the user (RFC 6638 `calendar-auto-schedule`
@@ -526,23 +278,6 @@ mod tests {
         assert_eq!((w.name.as_str(), w.color.as_deref(), w.ctag.as_deref(), w.sync_supported, w.can_write), ("Work", Some("#1badf8"), Some("c1"), true, true));
     }
 
-    #[test]
-    fn members_stay_under_the_calendar_and_its_origin() {
-        let cal = url::Url::parse("https://dav.example.com/cal/user/work/").unwrap();
-        let ms = dav::parse_multistatus(
-            br#"<d:multistatus xmlns:d="DAV:">
-<d:response><d:href>/cal/user/work/</d:href><d:propstat><d:prop><d:getetag>"c"</d:getetag></d:prop></d:propstat></d:response>
-<d:response><d:href>/cal/user/work/a%40b.ics</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag></d:prop></d:propstat></d:response>
-<d:response><d:href>https://elsewhere.example.net/cal/user/work/x.ics</d:href><d:propstat><d:prop><d:getetag>"2"</d:getetag></d:prop></d:propstat></d:response>
-<d:response><d:href>/cal/user/other/y.ics</d:href><d:propstat><d:prop><d:getetag>"3"</d:getetag></d:prop></d:propstat></d:response>
-<d:response><d:href>/cal/user/work/gone.ics</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>
-</d:multistatus>"#,
-        )
-        .unwrap();
-        let (present, deleted) = members(&cal, &ms);
-        assert_eq!(present.iter().map(|m| (m.key.as_str(), m.etag.as_deref())).collect::<Vec<_>>(), [("/cal/user/work/a@b.ics", Some("\"1\""))]);
-        assert_eq!(deleted, ["/cal/user/work/gone.ics"]);
-    }
 
     #[test]
     fn known_providers() {

@@ -16,9 +16,10 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 
 use super::*;
-use crate::calendar::dav::escape;
+use crate::dav::escape;
 use crate::calendar::http::{CalendarHttp, PrivateHosts};
 use crate::db::contacts::Contact;
+use crate::secret_box::SecretBox;
 
 const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const LOGIN: &str = "alex@example.com";
