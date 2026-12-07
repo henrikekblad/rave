@@ -41,7 +41,7 @@ vi.mock("@/hooks/useContacts", () => ({
   useDeleteContact: () => mutation,
   useImportContacts: () => mutation,
   useUpdateContact: () => mutation,
-  useContactBooks: () => ({ data: [] }),
+  useContactBooks: () => ({ data: [{ id: 21, name: "Jobbet", account: "Nextcloud", can_write: true }] }),
 }));
 
 vi.mock("@/hooks/useContactGroups", () => ({
@@ -58,6 +58,7 @@ vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/lib/api", () => ({ apiGet: vi.fn(async () => ({ members: [] })), apiDownload: vi.fn() }));
 
 import { ContactsPanel } from "../ContactsPanel";
+import { ContactCard } from "../ContactCard";
 import { ContactDialog } from "../ContactDialog";
 import { GroupDialog } from "../GroupDialog";
 
@@ -100,6 +101,14 @@ describe("Contacts in Swedish", () => {
     fireEvent.click(screen.getByLabelText("Ta bort kontakt"));
     expect(screen.getByText("Vill du ta bort den här kontakten?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ta bort" })).toBeTruthy();
+  });
+
+  it("names the address book and account a contact comes from, with its phones and addresses", () => {
+    const linked: Contact = { ...contact, source: "carddav", book_id: 21, phones: ["+46 70 1"], emails: ["anna@home.example"] };
+    renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
+    expect(screen.getByTestId("contact-source").textContent).toBe("Från adressboken Jobbet (Nextcloud)");
+    expect(screen.getByRole("link", { name: "Ring +46 70 1" }).getAttribute("href")).toBe("tel:+46701");
+    expect(screen.getByText("anna@home.example")).toBeTruthy();
   });
 
   it("shows the new-contact dialog", () => {

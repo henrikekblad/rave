@@ -2541,7 +2541,8 @@
       "lastContacted": "Last contacted {date}",
       "interactions": "{count, plural, one {# interaction} other {# interactions}}",
       "source": "{source, select, manual {Added by you} imported {Imported} auto {From email} carddav {From an address book} other {{source}}}",
-      "call": "Call {phone}"
+      "call": "Call {phone}",
+      "fromBook": "From address book {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "John Doe",

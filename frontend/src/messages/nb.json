@@ -2541,7 +2541,8 @@
       "lastContacted": "Sist kontaktet {date}",
       "interactions": "{count, plural, one {# kontakt} other {# kontakter}}",
       "source": "{source, select, manual {Lagt til av deg} imported {Importert} auto {Fra e-post} carddav {Fra en adressebok} other {{source}}}",
-      "call": "Ring {phone}"
+      "call": "Ring {phone}",
+      "fromBook": "Fra adresseboken {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Ola Nordmann",

@@ -274,12 +274,13 @@ fn contact_refusal(e: crate::calendar::caldav_accounts::edit::EditError) -> AppE
     }
 }
 
-/// `GET /api/contacts/books`: the address books new contacts can be created in.
-pub async fn writable_books_handler(
+/// `GET /api/contacts/books`: the address books contacts come from (those
+/// with `can_write` take new contacts).
+pub async fn books_handler(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    let books = db::pool::with_user_db(&db_pool_manager, &session.user_hash, crate::calendar::caldav_accounts::contacts::writable_books)
+    let books = db::pool::with_user_db(&db_pool_manager, &session.user_hash, crate::calendar::caldav_accounts::contacts::contact_books)
         .await
         .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
     Ok(Json(serde_json::json!({ "books": books })).into_response())

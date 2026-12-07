@@ -2541,7 +2541,8 @@
       "lastContacted": "Último contato em {date}",
       "interactions": "{count, plural, one {# interação} other {# interações}}",
       "source": "{source, select, manual {Adicionado por você} imported {Importado} auto {De e-mails} carddav {De um catálogo de endereços} other {{source}}}",
-      "call": "Ligar para {phone}"
+      "call": "Ligar para {phone}",
+      "fromBook": "Do catálogo de endereços {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "João da Silva",

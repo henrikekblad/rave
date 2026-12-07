@@ -2541,7 +2541,8 @@
       "lastContacted": "Viimeksi yhteydessä {date}",
       "interactions": "{count, plural, one {# yhteydenotto} other {# yhteydenottoa}}",
       "source": "{source, select, manual {Lisätty itse} imported {Tuotu} auto {Sähköpostista} carddav {Osoitekirjasta} other {{source}}}",
-      "call": "Soita numeroon {phone}"
+      "call": "Soita numeroon {phone}",
+      "fromBook": "Osoitekirjasta {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Matti Meikäläinen",

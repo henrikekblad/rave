@@ -2541,7 +2541,8 @@
       "lastContacted": "Dernier contact le {date}",
       "interactions": "{count, plural, one {# échange} other {# échanges}}",
       "source": "{source, select, manual {Ajouté par vous} imported {Importé} auto {Depuis un e-mail} carddav {D'un carnet d'adresses} other {{source}}}",
-      "call": "Appeler le {phone}"
+      "call": "Appeler le {phone}",
+      "fromBook": "Du carnet d'adresses {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Jean Dupont",

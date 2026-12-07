@@ -731,7 +731,7 @@ pub fn create_router(svc: AppServices) -> Router {
             get(contacts::list_contacts_handler).post(contacts::create_contact_handler),
         )
         .route("/contacts/export", get(contacts::export_contacts_handler))
-        .route("/contacts/books", get(contacts::writable_books_handler))
+        .route("/contacts/books", get(contacts::books_handler))
         .route("/contacts/import", post(contacts::import_contacts_handler))
         .route(
             "/contacts/autocomplete/all",

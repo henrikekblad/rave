@@ -103,24 +103,26 @@ pub fn view(conn: &Connection, source: i64) -> Result<ContactsView, String> {
     Ok(v)
 }
 
-/// An address book new contacts can be created in.
+/// An address book of an account with Contacts on, as the contacts list
+/// names it (and the form offers it for new contacts when `can_write`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct WritableBook {
+pub struct ContactBook {
     pub id: i64,
     pub name: String,
     /// The account's name.
     pub account: String,
+    pub can_write: bool,
 }
 
-/// The books of accounts with Contacts on that the server lets the user write to.
-pub fn writable_books(conn: &Connection) -> Result<Vec<WritableBook>, String> {
+/// The address books of accounts with Contacts on.
+pub fn contact_books(conn: &Connection) -> Result<Vec<ContactBook>, String> {
     let mut st = conn
         .prepare(
-            "SELECT b.id, b.name, s.name FROM card_books b JOIN cal_sources s ON s.id = b.source_id
-             WHERE s.contacts = 1 AND b.can_write = 1 ORDER BY s.name COLLATE NOCASE, b.name COLLATE NOCASE, b.id",
+            "SELECT b.id, b.name, s.name, b.can_write FROM card_books b JOIN cal_sources s ON s.id = b.source_id
+             WHERE s.contacts = 1 ORDER BY s.name COLLATE NOCASE, b.name COLLATE NOCASE, b.id",
         )
         .map_err(|e| e.to_string())?;
-    st.query_map([], |r| Ok(WritableBook { id: r.get(0)?, name: r.get(1)?, account: r.get(2)? }))
+    st.query_map([], |r| Ok(ContactBook { id: r.get(0)?, name: r.get(1)?, account: r.get(2)?, can_write: r.get::<_, i64>(3)? != 0 }))
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())

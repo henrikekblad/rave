@@ -19,12 +19,14 @@ export type Contact = {
   emails?: string[];
 };
 
-/** An address book new contacts can be created in (GET /api/contacts/books). */
+/** An address book contacts come from (GET /api/contacts/books). */
 export type ContactBook = {
   id: number;
   name: string;
   /** The account's name. */
   account: string;
+  /** The server lets you change it: new contacts can be created in it. */
+  can_write: boolean;
 };
 
 /** What the contact form saves. */

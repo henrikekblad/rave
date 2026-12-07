@@ -66,7 +66,7 @@ export function useDeleteContact() {
   });
 }
 
-/** Address books new contacts can be created in (none without a calendar & contacts account). */
+/** Address books of calendar & contacts accounts with Contacts on (`can_write`: new contacts can go there). */
 export function useContactBooks(enabled = true) {
   return useQuery({
     queryKey: ["contact-books"],

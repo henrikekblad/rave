@@ -5,7 +5,7 @@ import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pen
 import { useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
-import { useUpdateContact } from "@/hooks/useContacts";
+import { useContactBooks, useUpdateContact } from "@/hooks/useContacts";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/Chip";
@@ -98,6 +98,9 @@ export function ContactCard({
   const [optimisticFavorite, setOptimisticFavorite] = useState<boolean | null>(null);
   const isFavorite = optimisticFavorite ?? contact.is_favorite;
   const updateContact = useUpdateContact();
+  // The address book (and account) a contact is kept in, by name.
+  const { data: books } = useContactBooks(contact.book_id != null);
+  const book = contact.book_id != null ? books?.find((b) => b.id === contact.book_id) : undefined;
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const deletePopoverMotion = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
@@ -357,7 +360,9 @@ export function ContactCard({
               )}
               <span className="flex items-center gap-0.5">
                 <Tag className="size-3" />
-                <span>{t("card.source", { source: contact.source })}</span>
+                <span data-testid="contact-source">
+                  {book ? t("card.fromBook", { book: book.name, account: book.account }) : t("card.source", { source: contact.source })}
+                </span>
               </span>
             </div>
           </div>

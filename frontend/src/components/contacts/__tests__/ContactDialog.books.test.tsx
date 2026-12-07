@@ -4,8 +4,9 @@ import { renderWithIntl } from "@/test/intl";
 
 const books = vi.hoisted(() => ({
   list: [
-    { id: 21, name: "Contacts", account: "Nextcloud" },
-    { id: 22, name: "Family", account: "iCloud" },
+    { id: 21, name: "Contacts", account: "Nextcloud", can_write: true },
+    { id: 20, name: "Shared", account: "Nextcloud", can_write: false },
+    { id: 22, name: "Family", account: "iCloud", can_write: true },
   ],
 }));
 vi.mock("@/hooks/useContacts", () => ({ useContactBooks: () => ({ data: books.list }) }));

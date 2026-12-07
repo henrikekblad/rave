@@ -361,8 +361,8 @@ async fn read_only_books_refuse_writes_and_removing_the_account_forgets_its_cont
     let book = f.view().await.books[0].id;
     assert_eq!(f.svc.create_contact(USER, book, &want).await.unwrap_err(), edit::EditError::ReadOnly);
     assert!(fake.lock().unwrap().writes.is_empty());
-    let writable = db::pool::with_user_db(&f.pool, USER, contacts::writable_books).await.unwrap();
-    assert!(writable.is_empty());
+    let books = db::pool::with_user_db(&f.pool, USER, contacts::contact_books).await.unwrap();
+    assert_eq!(books.iter().map(|b| (b.name.as_str(), b.account.as_str(), b.can_write)).collect::<Vec<_>>(), [("Contacts", "Server", false)]);
 
     let id = f.id;
     db::pool::with_user_db(&f.pool, USER, move |c| delete(c, id)).await.unwrap();

@@ -2541,7 +2541,8 @@
       "lastContacted": "Senaste kontakt {date}",
       "interactions": "{count, plural, one {# interaktion} other {# interaktioner}}",
       "source": "{source, select, manual {Tillagd av dig} imported {Importerad} auto {Från e-post} carddav {Från en adressbok} other {{source}}}",
-      "call": "Ring {phone}"
+      "call": "Ring {phone}",
+      "fromBook": "Från adressboken {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Anna Andersson",

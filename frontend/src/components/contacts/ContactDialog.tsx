@@ -12,7 +12,7 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { useTranslations } from "@/lib/i18n";
 import { useContactBooks } from "@/hooks/useContacts";
-import type { ContactInput } from "@/types/contact";
+import type { ContactBook, ContactInput } from "@/types/contact";
 
 /** One entry per line, trimmed, empty lines dropped. */
 function lines(text: string): string[] {
@@ -42,7 +42,7 @@ type ContactDialogProps = {
 };
 
 const NONE: string[] = [];
-const NO_BOOKS: never[] = [];
+const NO_BOOKS: ContactBook[] = [];
 
 export function ContactDialog({
   open,
@@ -67,7 +67,8 @@ export function ContactDialog({
   const [moreEmails, setMoreEmails] = useState(initialEmails.join("\n"));
   // New contacts: kept in an address book of an account (the first one
   // offered), or in Rave only ("").
-  const books = useContactBooks(open && mode === "create").data ?? NO_BOOKS;
+  const allBooks = useContactBooks(open && mode === "create").data;
+  const books = useMemo(() => (allBooks ?? NO_BOOKS).filter((b) => b.can_write), [allBooks]);
   const [book, setBook] = useState<string | null>(null);
   const chosenBook = book ?? (books[0] ? String(books[0].id) : "");
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);

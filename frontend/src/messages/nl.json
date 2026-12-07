@@ -2541,7 +2541,8 @@
       "lastContacted": "Laatste contact op {date}",
       "interactions": "{count, plural, one {# interactie} other {# interacties}}",
       "source": "{source, select, manual {Door jou toegevoegd} imported {Geïmporteerd} auto {Uit e-mail} carddav {Uit een adresboek} other {{source}}}",
-      "call": "{phone} bellen"
+      "call": "{phone} bellen",
+      "fromBook": "Uit adresboek {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Jan Jansen",

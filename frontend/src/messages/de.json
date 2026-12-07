@@ -2541,7 +2541,8 @@
       "lastContacted": "Zuletzt kontaktiert {date}",
       "interactions": "{count, plural, one {# Interaktion} other {# Interaktionen}}",
       "source": "{source, select, manual {Von dir hinzugefügt} imported {Importiert} auto {Aus E-Mails} carddav {Aus einem Adressbuch} other {{source}}}",
-      "call": "{phone} anrufen"
+      "call": "{phone} anrufen",
+      "fromBook": "Aus Adressbuch {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Max Mustermann",

@@ -2541,7 +2541,8 @@
       "lastContacted": "Ultimo contatto: {date}",
       "interactions": "{count, plural, one {# interazione} other {# interazioni}}",
       "source": "{source, select, manual {Aggiunto da te} imported {Importato} auto {Dalle email} carddav {Da una rubrica} other {{source}}}",
-      "call": "Chiama {phone}"
+      "call": "Chiama {phone}",
+      "fromBook": "Dalla rubrica {book} ({account})"
     },
     "dialog": {
       "namePlaceholder": "Mario Rossi",
