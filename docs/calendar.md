@@ -229,11 +229,15 @@ The same account can bring its **address books** into Rave's contacts, both ways
    server does not let you change is marked *read-only*.
 2. Every card with an email address becomes a contact: its name, the preferred address as the
    contact's address and the others as *more email addresses*, phone numbers, company and notes.
+   Numbers and addresses keep their kind: *Mobile*, *Home*, *Work*, *Main*, *Home fax*,
+   *Work fax*, *Fax*, *Pager* (the card's `TYPE`s; Apple's labels too) or a label of your own,
+   shown after them, with an icon for mobiles, faxes and pagers. In the form each one has its own
+   row with a choice of kind; a label of your own stays until you choose another kind.
    Cards without an email address stay in the address book but are not shown. A contact you
    already had in Rave with the same address is linked to the card (its favourite mark and
    counts stay); an address that two cards share is shown once.
 3. **Changes** in the contact form are written to the address book at once: only the name,
-   addresses, phones, company or notes you changed; photos, postal addresses, birthdays and other
+   addresses, phones, their kinds, company or notes you changed; photos, postal addresses, birthdays and other
    apps' fields stay exactly as they were. Changed elsewhere meanwhile: Rave fetches the card
    again and makes your change on it; a second clash asks you to check and try again.
    **New contacts** go into an address book you choose in the form (*Save in*; the first one by

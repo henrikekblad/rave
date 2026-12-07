@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# kontakt} other {# kontakter}}",
       "source": "{source, select, manual {Lagt til av deg} imported {Importert} auto {Fra e-post} carddav {Fra en adressebok} other {{source}}}",
       "call": "Ring {phone}",
-      "fromBook": "Fra adresseboken {book} ({account})"
+      "fromBook": "Fra adresseboken {book} ({account})",
+      "callKind": "Ring {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Ola Nordmann",
@@ -2557,13 +2558,30 @@
       "create": "Opprett kontakt",
       "moreEmails": "Flere e-postadresser",
       "phones": "Telefonnumre",
-      "onePerLine": "Én per linje",
       "saveIn": "Lagre i",
-      "raveOnly": "Bare i Rave"
+      "raveOnly": "Bare i Rave",
+      "phone": "Telefonnummer",
+      "otherEmail": "Annen e-postadresse",
+      "phoneKind": "Nummertype",
+      "emailKind": "Adressetype",
+      "addPhone": "Legg til telefonnummer",
+      "addEmail": "Legg til e-postadresse",
+      "remove": "Fjern {what}"
     },
     "group": {
       "name": "Gruppenavn",
       "namePlaceholder": "f.eks. Jobb, Familie, Venner"
+    },
+    "kind": {
+      "cell": "Mobil",
+      "home": "Privat",
+      "work": "Jobb",
+      "main": "Hovednummer",
+      "fax": "Faks",
+      "faxHome": "Faks privat",
+      "faxWork": "Faks jobb",
+      "pager": "Personsøker",
+      "none": "Ingen type"
     }
   },
   "auth": {

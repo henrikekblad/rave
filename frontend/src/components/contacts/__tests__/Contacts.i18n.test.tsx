@@ -104,11 +104,33 @@ describe("Contacts in Swedish", () => {
   });
 
   it("names the address book and account a contact comes from, with its phones and addresses", () => {
-    const linked: Contact = { ...contact, source: "carddav", book_id: 21, phones: ["+46 70 1"], emails: ["anna@home.example"] };
+    const linked: Contact = {
+      ...contact,
+      source: "carddav",
+      book_id: 21,
+      email_kind: { types: ["work"] },
+      phones: [
+        { value: "+46 70 1", types: ["cell"] },
+        { value: "+46 8 2", types: ["work", "fax"] },
+        { value: "+46 8 3", types: [] },
+        { value: "+46 8 4", types: [], label: "Mormor" },
+      ],
+      emails: [{ value: "anna@home.example", types: ["home"] }],
+    };
     renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
     expect(screen.getByTestId("contact-source").textContent).toBe("Från adressboken Jobbet (Nextcloud)");
-    expect(screen.getByRole("link", { name: "Ring +46 70 1" }).getAttribute("href")).toBe("tel:+46701");
+    expect(screen.getByRole("link", { name: "Ring +46 70 1 (Mobil)" }).getAttribute("href")).toBe("tel:+46701");
+    expect(screen.getByRole("link", { name: "Ring +46 8 2 (Fax arbete)" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ring +46 8 3" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ring +46 8 4 (Mormor)" })).toBeTruthy();
+    // Each number has the icon of its kind: a mobile, a fax, a phone.
+    const icon = (n: string) => screen.getByRole("link", { name: new RegExp(`^Ring \\${n}`) }).parentElement!.querySelector("svg")!.getAttribute("class");
+    expect(icon("+46 70 1")).toContain("lucide-smartphone");
+    expect(icon("+46 8 2")).toContain("lucide-printer");
+    expect(icon("+46 8 3")).toContain("lucide-phone");
     expect(screen.getByText("anna@home.example")).toBeTruthy();
+    expect(screen.getByText("Hem")).toBeTruthy();
+    expect(screen.getByText("Arbete")).toBeTruthy();
   });
 
   it("shows the new-contact dialog", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Phone } from "lucide-react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star } from "lucide-react";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -20,6 +20,13 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
+import { kindText, phoneIcon } from "@/lib/contactKinds";
+
+/** The kind of a phone number or address, after it (nothing when it has none). */
+function KindTag({ text }: { text: string }) {
+  if (!text) return null;
+  return <span className="shrink-0 text-xs text-muted-foreground/70">{text}</span>;
+}
 
 function formatDate(dateStr: string): string {
   try {
@@ -88,6 +95,7 @@ export function ContactCard({
 }: ContactCardProps) {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
+  const tk = useTranslations("contacts.kind");
   const addMember = useAddGroupMember();
   const removeMember = useRemoveGroupMember();
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
@@ -178,6 +186,7 @@ export function ContactCard({
                 <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
                   <Mail className="mt-0.5 size-3.5 shrink-0" />
                   <span className="break-all">{contact.email}</span>
+                  <KindTag text={kindText(contact.email_kind, tk)} />
                 </div>
               )}
             </div>
@@ -271,22 +280,32 @@ export function ContactCard({
 
           <div className="mt-4 space-y-2">
             {(contact.emails ?? []).map((e) => (
-              <div key={e} className="flex items-start gap-2 text-sm text-muted-foreground">
+              <div key={e.value} className="flex items-start gap-2 text-sm text-muted-foreground">
                 <Mail className="mt-0.5 size-4 shrink-0" />
-                <a href={`mailto:${e}`} className="break-all hover:underline">
-                  {e}
+                <a href={`mailto:${e.value}`} className="break-all hover:underline">
+                  {e.value}
                 </a>
+                <KindTag text={kindText(e, tk)} />
               </div>
             ))}
 
-            {(contact.phones ?? []).map((p) => (
-              <div key={p} className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Phone className="size-4 shrink-0" />
-                <a href={`tel:${p.replace(/[^+\d]/g, "")}`} className="hover:underline" aria-label={t("card.call", { phone: p })}>
-                  {p}
-                </a>
-              </div>
-            ))}
+            {(contact.phones ?? []).map((p) => {
+              const Icon = phoneIcon(p.types);
+              const kind = kindText(p, tk);
+              return (
+                <div key={p.value} className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <a
+                    href={`tel:${p.value.replace(/[^+\d]/g, "")}`}
+                    className="hover:underline"
+                    aria-label={kind ? t("card.callKind", { phone: p.value, kind }) : t("card.call", { phone: p.value })}
+                  >
+                    {p.value}
+                  </a>
+                  <KindTag text={kind} />
+                </div>
+              );
+            })}
 
             {contact.company && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -384,6 +403,7 @@ export function ContactCard({
         initialName={contact.name}
         initialCompany={contact.company}
         initialNotes={contact.notes}
+        initialEmailKind={contact.email_kind}
         initialPhones={contact.phones}
         initialEmails={contact.emails}
       />

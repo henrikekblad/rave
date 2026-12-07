@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interaktion} other {# interaktioner}}",
       "source": "{source, select, manual {Tilføjet af dig} imported {Importeret} auto {Fra mail} carddav {Fra en adressebog} other {{source}}}",
       "call": "Ring til {phone}",
-      "fromBook": "Fra adressebogen {book} ({account})"
+      "fromBook": "Fra adressebogen {book} ({account})",
+      "callKind": "Ring til {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Jens Hansen",
@@ -2557,13 +2558,30 @@
       "create": "Opret kontakt",
       "moreEmails": "Flere e-mailadresser",
       "phones": "Telefonnumre",
-      "onePerLine": "Én pr. linje",
       "saveIn": "Gem i",
-      "raveOnly": "Kun i Rave"
+      "raveOnly": "Kun i Rave",
+      "phone": "Telefonnummer",
+      "otherEmail": "Anden e-mailadresse",
+      "phoneKind": "Nummertype",
+      "emailKind": "Adressetype",
+      "addPhone": "Tilføj telefonnummer",
+      "addEmail": "Tilføj e-mailadresse",
+      "remove": "Fjern {what}"
     },
     "group": {
       "name": "Gruppenavn",
       "namePlaceholder": "f.eks. Arbejde, Familie, Venner"
+    },
+    "kind": {
+      "cell": "Mobil",
+      "home": "Privat",
+      "work": "Arbejde",
+      "main": "Hovednummer",
+      "fax": "Fax",
+      "faxHome": "Fax privat",
+      "faxWork": "Fax arbejde",
+      "pager": "Personsøger",
+      "none": "Ingen type"
     }
   },
   "auth": {

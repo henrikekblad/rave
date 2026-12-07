@@ -1,5 +1,5 @@
 use rusqlite::{params, Connection};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// A known address extracted from message headers (not necessarily a contact).
@@ -28,14 +28,101 @@ pub struct Contact {
     /// Its vCard in that book (`card_objects.href`); not sent to the browser.
     #[serde(skip)]
     pub card_href: Option<String>,
-    /// Phone numbers, as written.
-    pub phones: Vec<String>,
+    /// What kind of address `email` is.
+    pub email_kind: Kind,
+    /// Phone numbers, as written, with their kinds.
+    pub phones: Vec<Entry>,
     /// Addresses after the first (`email`).
-    pub emails: Vec<String>,
+    pub emails: Vec<Entry>,
 }
 
-fn json_list(s: Option<String>) -> Vec<String> {
+/// The kinds Rave knows of phone numbers and addresses (vCard `TYPE`s), in
+/// the order they are kept.
+pub const KINDS: [&str; 6] = ["home", "work", "cell", "main", "fax", "pager"];
+const MAX_LABEL_CHARS: usize = 60;
+
+/// What kind of phone number or address an entry is: the [`KINDS`] it has
+/// and a label of the user's own (Apple's `X-ABLABEL`), shown instead.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kind {
+    #[serde(default)]
+    pub types: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+}
+
+impl Kind {
+    #[cfg(test)]
+    pub fn of(types: &[&str]) -> Self {
+        Kind { types: types.iter().map(|t| t.to_string()).collect(), label: String::new() }.cleaned()
+    }
+
+    /// Known types only, lower-case, each once, in [`KINDS`] order; the label trimmed.
+    pub fn cleaned(self) -> Self {
+        let have: Vec<String> = self.types.iter().map(|t| t.trim().to_ascii_lowercase()).collect();
+        let types = KINDS.iter().filter(|k| have.iter().any(|t| t == *k)).map(|k| k.to_string()).collect();
+        let label: String = self.label.trim().chars().filter(|c| !c.is_control()).take(MAX_LABEL_CHARS).collect();
+        Kind { types, label }
+    }
+}
+
+/// A phone number or address and its kind. Read also from a plain string
+/// (contacts stored before kinds, older clients).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "EntryIn")]
+pub struct Entry {
+    pub value: String,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EntryIn {
+    Plain(String),
+    Full {
+        value: String,
+        #[serde(default)]
+        types: Vec<String>,
+        #[serde(default)]
+        label: String,
+    },
+}
+
+impl From<EntryIn> for Entry {
+    fn from(e: EntryIn) -> Self {
+        match e {
+            EntryIn::Plain(value) => Entry { value, kind: Kind::default() },
+            EntryIn::Full { value, types, label } => Entry { value, kind: Kind { types, label }.cleaned() },
+        }
+    }
+}
+
+#[cfg(test)]
+impl Entry {
+    pub fn new(value: &str, types: &[&str]) -> Self {
+        Entry { value: value.to_string(), kind: Kind::of(types) }
+    }
+}
+
+impl From<&str> for Entry {
+    fn from(value: &str) -> Self {
+        Entry { value: value.to_string(), kind: Kind::default() }
+    }
+}
+
+/// The values of entries.
+#[cfg(test)]
+pub fn values(entries: &[Entry]) -> Vec<&str> {
+    entries.iter().map(|e| e.value.as_str()).collect()
+}
+
+fn json_list(s: Option<String>) -> Vec<Entry> {
     s.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn json_kind(s: Option<String>) -> Kind {
+    s.and_then(|s| serde_json::from_str::<Kind>(&s).ok()).map(Kind::cleaned).unwrap_or_default()
 }
 
 /// Map a rusqlite row ([`CONTACT_SELECT_COLS`], in that order) to a Contact struct.
@@ -57,12 +144,13 @@ pub(crate) fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contac
         card_href: row.get(12)?,
         phones: json_list(row.get(13)?),
         emails: json_list(row.get(14)?),
+        email_kind: json_kind(row.get(15)?),
     })
 }
 
 /// The SELECT column list used by all queries that return `Contact`.
 pub(crate) const CONTACT_SELECT_COLS: &str =
-    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails";
+    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind";
 
 /// Escape `%` and `_` in a search term to prevent LIKE wildcard injection.
 fn escape_like(term: &str) -> String {
@@ -80,8 +168,8 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
     conn.execute(
         "INSERT OR REPLACE INTO contacts
             (id, email, name, company, notes, is_favorite, last_contacted,
-             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             contact.id,
             contact.email,
@@ -98,6 +186,7 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
             contact.card_href,
             serde_json::to_string(&contact.phones).unwrap_or_else(|_| "[]".into()),
             serde_json::to_string(&contact.emails).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(&contact.email_kind).unwrap_or_else(|_| "{}".into()),
         ],
     )
     .map_err(|e| format!("Failed to upsert contact: {e}"))?;

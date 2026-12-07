@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interaktion} other {# interaktioner}}",
       "source": "{source, select, manual {Tillagd av dig} imported {Importerad} auto {Från e-post} carddav {Från en adressbok} other {{source}}}",
       "call": "Ring {phone}",
-      "fromBook": "Från adressboken {book} ({account})"
+      "fromBook": "Från adressboken {book} ({account})",
+      "callKind": "Ring {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Anna Andersson",
@@ -2557,13 +2558,30 @@
       "create": "Skapa kontakt",
       "moreEmails": "Fler e-postadresser",
       "phones": "Telefonnummer",
-      "onePerLine": "En per rad",
       "saveIn": "Spara i",
-      "raveOnly": "Bara i Rave"
+      "raveOnly": "Bara i Rave",
+      "phone": "Telefonnummer",
+      "otherEmail": "Annan e-postadress",
+      "phoneKind": "Typ av nummer",
+      "emailKind": "Typ av adress",
+      "addPhone": "Lägg till telefonnummer",
+      "addEmail": "Lägg till e-postadress",
+      "remove": "Ta bort {what}"
     },
     "group": {
       "name": "Gruppnamn",
       "namePlaceholder": "t.ex. Jobb, Familj, Vänner"
+    },
+    "kind": {
+      "cell": "Mobil",
+      "home": "Hem",
+      "work": "Arbete",
+      "main": "Huvudnummer",
+      "fax": "Fax",
+      "faxHome": "Fax hem",
+      "faxWork": "Fax arbete",
+      "pager": "Personsökare",
+      "none": "Ingen typ"
     }
   },
   "auth": {

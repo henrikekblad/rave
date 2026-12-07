@@ -1,3 +1,14 @@
+/** What kind of phone number or address an entry is: vCard types Rave knows
+ * ("home", "work", "cell", "main", "fax", "pager", in that order) and a label
+ * of the user's own, shown instead. */
+export type EntryKind = {
+  types: string[];
+  label?: string;
+};
+
+/** A phone number or an address, with its kind. */
+export type ContactEntry = EntryKind & { value: string };
+
 /** A contact stored in the user's address book. */
 export type Contact = {
   id: string;
@@ -14,9 +25,11 @@ export type Contact = {
   updated_at: string;
   /** The address book (of a calendar & contacts account) it is kept in; null: in Rave only. */
   book_id?: number | null;
-  phones?: string[];
+  /** What kind of address `email` is. */
+  email_kind?: EntryKind;
+  phones?: ContactEntry[];
   /** Addresses after `email`. */
-  emails?: string[];
+  emails?: ContactEntry[];
 };
 
 /** An address book contacts come from (GET /api/contacts/books). */
@@ -35,8 +48,9 @@ export type ContactInput = {
   email: string;
   company?: string;
   notes?: string;
-  phones?: string[];
-  emails?: string[];
+  email_kind?: EntryKind;
+  phones?: ContactEntry[];
+  emails?: ContactEntry[];
   /** A new contact: the address book to create it in. */
   book_id?: number | null;
 };

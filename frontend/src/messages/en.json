@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interaction} other {# interactions}}",
       "source": "{source, select, manual {Added by you} imported {Imported} auto {From email} carddav {From an address book} other {{source}}}",
       "call": "Call {phone}",
-      "fromBook": "From address book {book} ({account})"
+      "fromBook": "From address book {book} ({account})",
+      "callKind": "Call {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "John Doe",
@@ -2557,13 +2558,30 @@
       "create": "Create contact",
       "moreEmails": "More email addresses",
       "phones": "Phone numbers",
-      "onePerLine": "One per line",
       "saveIn": "Save in",
-      "raveOnly": "Rave only"
+      "raveOnly": "Rave only",
+      "phone": "Phone number",
+      "otherEmail": "Other email address",
+      "phoneKind": "Type of number",
+      "emailKind": "Type of address",
+      "addPhone": "Add phone number",
+      "addEmail": "Add email address",
+      "remove": "Remove {what}"
     },
     "group": {
       "name": "Group name",
       "namePlaceholder": "e.g. Work, Family, Friends"
+    },
+    "kind": {
+      "cell": "Mobile",
+      "home": "Home",
+      "work": "Work",
+      "main": "Main",
+      "fax": "Fax",
+      "faxHome": "Home fax",
+      "faxWork": "Work fax",
+      "pager": "Pager",
+      "none": "No type"
     }
   },
   "auth": {

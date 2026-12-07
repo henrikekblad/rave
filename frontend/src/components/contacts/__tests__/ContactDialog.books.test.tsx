@@ -21,12 +21,34 @@ describe("ContactDialog with address books", () => {
     expect(select.value).toBe("21");
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Contacts (Nextcloud)", "Family (iCloud)", "Rave only"]);
     fireEvent.change(screen.getByLabelText(/Email address/), { target: { value: "dag@example.com" } });
-    fireEvent.change(screen.getByLabelText("More email addresses"), { target: { value: " dag@home.example \n\n" } });
-    fireEvent.change(screen.getByLabelText("Phone numbers"), { target: { value: "+46 70 1\n+46 8 2" } });
+    fireEvent.change(screen.getAllByLabelText("Type of address")[0], { target: { value: "work" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add email address" }));
+    fireEvent.change(screen.getByLabelText("Other email address"), { target: { value: " dag@home.example " } });
+    fireEvent.change(screen.getAllByLabelText("Type of address")[1], { target: { value: "home" } });
+    // A new number is a mobile; the second one a work fax; an empty row is dropped.
+    fireEvent.click(screen.getByRole("button", { name: "Add phone number" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add phone number" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add phone number" }));
+    const numbers = screen.getAllByLabelText("Phone number");
+    fireEvent.change(numbers[0], { target: { value: "+46 70 1" } });
+    fireEvent.change(numbers[1], { target: { value: "+46 8 2" } });
+    const kinds = screen.getAllByLabelText("Type of number") as HTMLSelectElement[];
+    expect(kinds[0].value).toBe("cell");
+    expect(Array.from(kinds[0].options).map((o) => o.textContent)).toEqual(["Mobile", "Home", "Work", "Main", "Home fax", "Work fax", "Fax", "Pager", "No type"]);
+    fireEvent.change(kinds[1], { target: { value: "work fax" } });
     fireEvent.change(select, { target: { value: "22" } });
     fireEvent.click(screen.getByRole("button", { name: "Create contact" }));
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "dag@example.com", emails: ["dag@home.example"], phones: ["+46 70 1", "+46 8 2"], book_id: 22 }),
+      expect.objectContaining({
+        email: "dag@example.com",
+        email_kind: { types: ["work"] },
+        emails: [{ value: "dag@home.example", types: ["home"] }],
+        phones: [
+          { value: "+46 70 1", types: ["cell"] },
+          { value: "+46 8 2", types: ["work", "fax"] },
+        ],
+        book_id: 22,
+      }),
     );
   });
 
@@ -41,10 +63,28 @@ describe("ContactDialog with address books", () => {
     unmount();
 
     renderWithIntl(
-      <ContactDialog open mode="edit" onClose={vi.fn()} onSubmit={onSubmit} isPending={false} initialEmail="a@example.com" initialPhones={["123"]} />,
+      <ContactDialog
+        open
+        mode="edit"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        isPending={false}
+        initialEmail="a@example.com"
+        initialPhones={[
+          { value: "123", types: ["home", "cell"] },
+          { value: "456", types: [], label: "Grandma" },
+        ]}
+      />,
       { locale: "en" },
     );
     expect(screen.queryByLabelText("Save in")).toBeNull();
-    expect((screen.getByLabelText("Phone numbers") as HTMLTextAreaElement).value).toBe("123");
+    expect(screen.getAllByLabelText("Phone number").map((i) => (i as HTMLInputElement).value)).toEqual(["123", "456"]);
+    // Kinds the form does not offer stay as they are until another is chosen.
+    const kinds = screen.getAllByLabelText("Type of number") as HTMLSelectElement[];
+    expect(kinds.map((k) => k.selectedOptions[0].textContent)).toEqual(["Mobile", "Grandma"]);
+    fireEvent.change(kinds[1], { target: { value: "pager" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove 123" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit.mock.calls[1][0].phones).toEqual([{ value: "456", types: ["pager"] }]);
   });
 });

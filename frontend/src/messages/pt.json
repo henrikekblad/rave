@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interação} other {# interações}}",
       "source": "{source, select, manual {Adicionado por você} imported {Importado} auto {De e-mails} carddav {De um catálogo de endereços} other {{source}}}",
       "call": "Ligar para {phone}",
-      "fromBook": "Do catálogo de endereços {book} ({account})"
+      "fromBook": "Do catálogo de endereços {book} ({account})",
+      "callKind": "Ligar para {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "João da Silva",
@@ -2557,13 +2558,30 @@
       "create": "Criar contato",
       "moreEmails": "Mais endereços de e-mail",
       "phones": "Números de telefone",
-      "onePerLine": "Um por linha",
       "saveIn": "Salvar em",
-      "raveOnly": "Somente no Rave"
+      "raveOnly": "Somente no Rave",
+      "phone": "Número de telefone",
+      "otherEmail": "Outro endereço de email",
+      "phoneKind": "Tipo de número",
+      "emailKind": "Tipo de endereço",
+      "addPhone": "Adicionar número de telefone",
+      "addEmail": "Adicionar endereço de email",
+      "remove": "Remover {what}"
     },
     "group": {
       "name": "Nome do grupo",
       "namePlaceholder": "por ex. Trabalho, Família, Amigos"
+    },
+    "kind": {
+      "cell": "Telemóvel",
+      "home": "Casa",
+      "work": "Trabalho",
+      "main": "Principal",
+      "fax": "Fax",
+      "faxHome": "Fax de casa",
+      "faxWork": "Fax do trabalho",
+      "pager": "Pager",
+      "none": "Sem tipo"
     }
   },
   "auth": {

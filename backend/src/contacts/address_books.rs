@@ -162,6 +162,7 @@ fn drop_card(conn: &Connection, book: i64, href: &str) -> Result<(), String> {
 
 fn set_fields(c: &mut Contact, f: &Fields, book: i64, href: &str, now: &str) {
     c.name = f.name.clone();
+    c.email_kind = f.emails[0].kind.clone();
     c.emails = f.emails.iter().skip(1).cloned().collect();
     c.phones = f.phones.clone();
     c.company = f.company.clone();
@@ -177,7 +178,7 @@ pub fn apply_card(conn: &Connection, book: i64, href: &str, card: Option<&vcard:
         return drop_card(conn, book, href);
     };
     let f = &card.fields;
-    let primary = f.emails[0].clone();
+    let primary = f.emails[0].value.clone();
     let now = now_text(conn)?;
     let linked = contact_of_card(conn, book, href)?;
     let holder = contact_where(conn, "email = ?1 COLLATE NOCASE", [&primary])?;
@@ -193,9 +194,9 @@ pub fn apply_card(conn: &Connection, book: i64, href: &str, card: Option<&vcard:
                 crate::db::contacts::upsert_contact(conn, &c)
             } else {
                 // Another card's: everything but the address.
-                let email = mine.email.clone();
+                let (email, kind) = (mine.email.clone(), mine.email_kind.clone());
                 set_fields(&mut mine, f, book, href, &now);
-                mine.email = email;
+                (mine.email, mine.email_kind) = (email, kind);
                 crate::db::contacts::upsert_contact(conn, &mine)
             }
         }

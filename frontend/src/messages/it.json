@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interazione} other {# interazioni}}",
       "source": "{source, select, manual {Aggiunto da te} imported {Importato} auto {Dalle email} carddav {Da una rubrica} other {{source}}}",
       "call": "Chiama {phone}",
-      "fromBook": "Dalla rubrica {book} ({account})"
+      "fromBook": "Dalla rubrica {book} ({account})",
+      "callKind": "Chiama {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Mario Rossi",
@@ -2557,13 +2558,30 @@
       "create": "Crea contatto",
       "moreEmails": "Altri indirizzi email",
       "phones": "Numeri di telefono",
-      "onePerLine": "Uno per riga",
       "saveIn": "Salva in",
-      "raveOnly": "Solo in Rave"
+      "raveOnly": "Solo in Rave",
+      "phone": "Numero di telefono",
+      "otherEmail": "Altro indirizzo email",
+      "phoneKind": "Tipo di numero",
+      "emailKind": "Tipo di indirizzo",
+      "addPhone": "Aggiungi numero di telefono",
+      "addEmail": "Aggiungi indirizzo email",
+      "remove": "Rimuovi {what}"
     },
     "group": {
       "name": "Nome gruppo",
       "namePlaceholder": "ad es. Lavoro, Famiglia, Amici"
+    },
+    "kind": {
+      "cell": "Cellulare",
+      "home": "Casa",
+      "work": "Lavoro",
+      "main": "Principale",
+      "fax": "Fax",
+      "faxHome": "Fax casa",
+      "faxWork": "Fax lavoro",
+      "pager": "Cercapersone",
+      "none": "Nessun tipo"
     }
   },
   "auth": {

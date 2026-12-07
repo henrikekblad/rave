@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,14 +12,91 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { useTranslations } from "@/lib/i18n";
 import { useContactBooks } from "@/hooks/useContacts";
-import type { ContactBook, ContactInput } from "@/types/contact";
+import { EMAIL_KINDS, PHONE_KINDS, kindKey, kindText } from "@/lib/contactKinds";
+import type { ContactBook, ContactEntry, ContactInput, EntryKind } from "@/types/contact";
 
-/** One entry per line, trimmed, empty lines dropped. */
-function lines(text: string): string[] {
-  return text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+/** Entries as saved: trimmed, empty ones dropped. */
+function filled(entries: ContactEntry[]): ContactEntry[] {
+  return entries.map((e) => ({ ...e, value: e.value.trim() })).filter((e) => e.value);
+}
+
+const OWN = "__own";
+const selectClass =
+  "h-9 shrink-0 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30";
+
+/** The kind of an entry: the kinds offered, and the entry's own (a label of
+ * its own, or types the form does not offer) while it keeps it. */
+function KindSelect({ kind, kinds, onChange, label }: { kind: EntryKind; kinds: string[][]; onChange: (k: EntryKind) => void; label: string }) {
+  const tk = useTranslations("contacts.kind");
+  const own = Boolean(kind.label) || !kinds.some((k) => kindKey(k) === kindKey(kind.types));
+  return (
+    <select
+      aria-label={label}
+      value={own ? OWN : kindKey(kind.types)}
+      onChange={(e) => {
+        if (e.target.value !== OWN) onChange({ types: e.target.value.split(" ").filter(Boolean) });
+      }}
+      className={selectClass}
+    >
+      {own && <option value={OWN}>{kindText(kind, tk) || tk("none")}</option>}
+      {kinds.map((k) => (
+        <option key={kindKey(k)} value={kindKey(k)}>
+          {kindText({ types: k }, tk) || tk("none")}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Phone numbers or more addresses, one row each with its kind. */
+function EntryRows({
+  legend,
+  entries,
+  onChange,
+  kinds,
+  fresh,
+  inputLabel,
+  kindLabel,
+  addLabel,
+  type,
+}: {
+  legend: string;
+  entries: ContactEntry[];
+  onChange: (entries: ContactEntry[]) => void;
+  kinds: string[][];
+  fresh: string[];
+  inputLabel: string;
+  kindLabel: string;
+  addLabel: string;
+  type: "tel" | "email";
+}) {
+  const t = useTranslations("contacts");
+  const set = (i: number, e: ContactEntry) => onChange(entries.map((x, j) => (j === i ? e : x)));
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="mb-1.5 text-sm font-medium leading-none">{legend}</legend>
+      {entries.map((e, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <Input type={type} aria-label={inputLabel} value={e.value} onChange={(ev) => set(i, { ...e, value: ev.target.value })} />
+          <KindSelect kind={e} kinds={kinds} label={kindLabel} onChange={(k) => set(i, { value: e.value, ...k })} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground"
+            aria-label={t("dialog.remove", { what: e.value || inputLabel })}
+            onClick={() => onChange(entries.filter((_, j) => j !== i))}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      ))}
+      <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onChange([...entries, { value: "", types: fresh }])}>
+        <Plus className="size-4" />
+        {addLabel}
+      </Button>
+    </fieldset>
+  );
 }
 
 const fieldClass =
@@ -36,12 +113,14 @@ type ContactDialogProps = {
   initialName?: string;
   initialCompany?: string;
   initialNotes?: string;
-  initialPhones?: string[];
+  initialEmailKind?: EntryKind;
+  initialPhones?: ContactEntry[];
   /** Addresses after the first. */
-  initialEmails?: string[];
+  initialEmails?: ContactEntry[];
 };
 
-const NONE: string[] = [];
+const NONE: ContactEntry[] = [];
+const NO_KIND: EntryKind = { types: [] };
 const NO_BOOKS: ContactBook[] = [];
 
 export function ContactDialog({
@@ -54,6 +133,7 @@ export function ContactDialog({
   initialName = "",
   initialCompany = "",
   initialNotes = "",
+  initialEmailKind = NO_KIND,
   initialPhones = NONE,
   initialEmails = NONE,
 }: ContactDialogProps) {
@@ -63,8 +143,9 @@ export function ContactDialog({
   const [email, setEmail] = useState(initialEmail);
   const [company, setCompany] = useState(initialCompany);
   const [notes, setNotes] = useState(initialNotes);
-  const [phones, setPhones] = useState(initialPhones.join("\n"));
-  const [moreEmails, setMoreEmails] = useState(initialEmails.join("\n"));
+  const [emailKind, setEmailKind] = useState<EntryKind>(initialEmailKind);
+  const [phones, setPhones] = useState<ContactEntry[]>(initialPhones);
+  const [moreEmails, setMoreEmails] = useState<ContactEntry[]>(initialEmails);
   // New contacts: kept in an address book of an account (the first one
   // offered), or in Rave only ("").
   const allBooks = useContactBooks(open && mode === "create").data;
@@ -83,11 +164,12 @@ export function ContactDialog({
       setEmail(initialEmail);
       setCompany(initialCompany);
       setNotes(initialNotes);
-      setPhones(initialPhones.join("\n"));
-      setMoreEmails(initialEmails.join("\n"));
+      setEmailKind(initialEmailKind);
+      setPhones(initialPhones);
+      setMoreEmails(initialEmails);
       setBook(null);
     }
-  }, [open, initialEmail, initialName, initialCompany, initialNotes, initialPhones, initialEmails]);
+  }, [open, initialEmail, initialName, initialCompany, initialNotes, initialEmailKind, initialPhones, initialEmails]);
 
   // Close on Escape
   useEffect(() => {
@@ -108,12 +190,13 @@ export function ContactDialog({
         email: email.trim(),
         company: company.trim() || undefined,
         notes: notes.trim() || undefined,
-        phones: lines(phones),
-        emails: lines(moreEmails),
+        email_kind: emailKind,
+        phones: filled(phones),
+        emails: filled(moreEmails),
         ...(mode === "create" && chosenBook ? { book_id: Number(chosenBook) } : {}),
       });
     },
-    [name, email, company, notes, phones, moreEmails, mode, chosenBook, onSubmit],
+    [name, email, company, notes, emailKind, phones, moreEmails, mode, chosenBook, onSubmit],
   );
 
   if (typeof document === "undefined") return null;
@@ -140,7 +223,7 @@ export function ContactDialog({
             initial={contentMotionProps.initial}
             animate={contentMotionProps.animate}
             exit={contentMotionProps.exit}
-            className="relative z-10 w-full max-w-md rounded-lg border border-border bg-background p-6 shadow-xl"
+            className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg border border-border bg-background p-6 shadow-xl"
           >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-foreground">
@@ -172,39 +255,42 @@ export function ContactDialog({
             <Label htmlFor="contact-email">
               {t("dialog.email")} <span className="text-destructive" aria-hidden="true">*</span>
             </Label>
-            <Input
-              id="contact-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t("dialog.emailPlaceholder")}
-              required
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                id="contact-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t("dialog.emailPlaceholder")}
+                required
+              />
+              <KindSelect kind={emailKind} kinds={EMAIL_KINDS} label={t("dialog.emailKind")} onChange={setEmailKind} />
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="contact-more-emails">{t("dialog.moreEmails")}</Label>
-            <textarea
-              id="contact-more-emails"
-              value={moreEmails}
-              onChange={(e) => setMoreEmails(e.target.value)}
-              placeholder={t("dialog.onePerLine")}
-              rows={2}
-              className={fieldClass}
-            />
-          </div>
+          <EntryRows
+            legend={t("dialog.moreEmails")}
+            entries={moreEmails}
+            onChange={setMoreEmails}
+            kinds={EMAIL_KINDS}
+            fresh={[]}
+            inputLabel={t("dialog.otherEmail")}
+            kindLabel={t("dialog.emailKind")}
+            addLabel={t("dialog.addEmail")}
+            type="email"
+          />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="contact-phones">{t("dialog.phones")}</Label>
-            <textarea
-              id="contact-phones"
-              value={phones}
-              onChange={(e) => setPhones(e.target.value)}
-              placeholder={t("dialog.onePerLine")}
-              rows={2}
-              className={fieldClass}
-            />
-          </div>
+          <EntryRows
+            legend={t("dialog.phones")}
+            entries={phones}
+            onChange={setPhones}
+            kinds={PHONE_KINDS}
+            fresh={["cell"]}
+            inputLabel={t("dialog.phone")}
+            kindLabel={t("dialog.phoneKind")}
+            addLabel={t("dialog.addPhone")}
+            type="tel"
+          />
 
           <div className="space-y-1.5">
             <Label htmlFor="contact-company">{t("dialog.company")}</Label>

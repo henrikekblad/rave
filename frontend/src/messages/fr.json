@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# échange} other {# échanges}}",
       "source": "{source, select, manual {Ajouté par vous} imported {Importé} auto {Depuis un e-mail} carddav {D'un carnet d'adresses} other {{source}}}",
       "call": "Appeler le {phone}",
-      "fromBook": "Du carnet d'adresses {book} ({account})"
+      "fromBook": "Du carnet d'adresses {book} ({account})",
+      "callKind": "Appeler {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Jean Dupont",
@@ -2557,13 +2558,30 @@
       "create": "Créer le contact",
       "moreEmails": "Autres adresses e-mail",
       "phones": "Numéros de téléphone",
-      "onePerLine": "Un par ligne",
       "saveIn": "Enregistrer dans",
-      "raveOnly": "Rave uniquement"
+      "raveOnly": "Rave uniquement",
+      "phone": "Numéro de téléphone",
+      "otherEmail": "Autre adresse e-mail",
+      "phoneKind": "Type de numéro",
+      "emailKind": "Type d’adresse",
+      "addPhone": "Ajouter un numéro",
+      "addEmail": "Ajouter une adresse e-mail",
+      "remove": "Supprimer {what}"
     },
     "group": {
       "name": "Nom du groupe",
       "namePlaceholder": "par ex. Travail, Famille, Amis"
+    },
+    "kind": {
+      "cell": "Mobile",
+      "home": "Domicile",
+      "work": "Travail",
+      "main": "Principal",
+      "fax": "Fax",
+      "faxHome": "Fax domicile",
+      "faxWork": "Fax travail",
+      "pager": "Bipeur",
+      "none": "Sans type"
     }
   },
   "auth": {

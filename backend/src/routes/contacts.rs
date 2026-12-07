@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::contacts::vcard::Fields;
+use crate::db::contacts::{Entry, Kind};
 use crate::db::contacts::Contact;
 use crate::error::AppError;
 
@@ -61,11 +62,15 @@ pub struct CreateContactBody {
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
-    /// Phones, and the addresses after `email`.
+    /// What kind of address `email` is.
     #[serde(default)]
-    pub phones: Vec<String>,
+    pub email_kind: Kind,
+    /// Phones, and the addresses after `email`, with their kinds (plain
+    /// strings are read as entries without one).
     #[serde(default)]
-    pub emails: Vec<String>,
+    pub phones: Vec<Entry>,
+    #[serde(default)]
+    pub emails: Vec<Entry>,
     /// A new contact: the address book (of a calendar & contacts account) to
     /// create it in; none keeps it in Rave only.
     pub book_id: Option<i64>,
@@ -170,7 +175,7 @@ pub async fn create_contact_handler(
     };
     let mut wanted = Fields {
         name: body.name.clone(),
-        emails: std::iter::once(body.email.clone()).chain(body.emails.iter().cloned()).collect(),
+        emails: std::iter::once(Entry { value: body.email.clone(), kind: body.email_kind.clone() }).chain(body.emails.iter().cloned()).collect(),
         phones: body.phones.clone(),
         company: body.company.clone(),
         notes: body.notes.clone(),
@@ -182,7 +187,7 @@ pub async fn create_contact_handler(
     if let Some(have) = linked {
         let had = Fields {
             name: have.name.clone(),
-            emails: std::iter::once(have.email.clone()).chain(have.emails.iter().cloned()).collect(),
+            emails: std::iter::once(Entry { value: have.email.clone(), kind: have.email_kind.clone() }).chain(have.emails.iter().cloned()).collect(),
             phones: have.phones.clone(),
             company: have.company.clone(),
             notes: have.notes.clone(),
@@ -204,7 +209,7 @@ pub async fn create_contact_handler(
         return save_local(&db_pool_manager, &session.user_hash, contact).await;
     }
 
-    let email = wanted.emails.remove(0);
+    let first = wanted.emails.remove(0);
     let contact = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let now: String = conn
             .query_row("SELECT datetime('now')", [], |row| row.get(0))
@@ -213,7 +218,8 @@ pub async fn create_contact_handler(
 
         let contact = Contact {
             id,
-            email,
+            email: first.value,
+            email_kind: first.kind,
             name: wanted.name,
             company: wanted.company,
             notes: wanted.notes,

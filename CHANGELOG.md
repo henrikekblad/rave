@@ -28,9 +28,17 @@ version may change configuration or behaviour. Details of each change are in
   (`calendars`/`contacts` on `POST /api/calendar/caldav`), switched on the card
   (`PUT /api/calendar/caldav/{id}/calendars`); an account for contacts only syncs no calendars and
   may be on a server without CalDAV. One of them stays on. Migration V096.
+- **Kinds of phone numbers and addresses** (Mobile, Home, Work, Main, fax, Pager or a label of
+  your own): read from and written to the vCard (`TYPE`, Apple's `X-ABLABEL`), shown on the
+  contact's card with an icon per kind (mobile, fax, pager, phone), chosen per row in the contact
+  form, kept for Rave's own contacts too. `phones`/`emails` on contacts are entries
+  `{value, types, label}` (plain strings are still accepted), the first address's is
+  `email_kind`; migration V097.
 
 ### Changed
 
+- Backend: the CardDAV and vCard code is in `src/contacts`, the WebDAV session and what CalDAV
+  and CardDAV do alike with a collection in `src/dav`.
 - CalDAV accounts are now called **calendar & contacts accounts** in the interface.
 
 ## [0.8.2] – 2026-12-07

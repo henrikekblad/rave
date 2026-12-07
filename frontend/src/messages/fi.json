@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# yhteydenotto} other {# yhteydenottoa}}",
       "source": "{source, select, manual {Lisätty itse} imported {Tuotu} auto {Sähköpostista} carddav {Osoitekirjasta} other {{source}}}",
       "call": "Soita numeroon {phone}",
-      "fromBook": "Osoitekirjasta {book} ({account})"
+      "fromBook": "Osoitekirjasta {book} ({account})",
+      "callKind": "Soita numeroon {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Matti Meikäläinen",
@@ -2557,13 +2558,30 @@
       "create": "Luo yhteystieto",
       "moreEmails": "Muut sähköpostiosoitteet",
       "phones": "Puhelinnumerot",
-      "onePerLine": "Yksi per rivi",
       "saveIn": "Tallenna kohteeseen",
-      "raveOnly": "Vain Raveen"
+      "raveOnly": "Vain Raveen",
+      "phone": "Puhelinnumero",
+      "otherEmail": "Muu sähköpostiosoite",
+      "phoneKind": "Numeron tyyppi",
+      "emailKind": "Osoitteen tyyppi",
+      "addPhone": "Lisää puhelinnumero",
+      "addEmail": "Lisää sähköpostiosoite",
+      "remove": "Poista {what}"
     },
     "group": {
       "name": "Ryhmän nimi",
       "namePlaceholder": "esim. Työ, Perhe, Ystävät"
+    },
+    "kind": {
+      "cell": "Matkapuhelin",
+      "home": "Koti",
+      "work": "Työ",
+      "main": "Päänumero",
+      "fax": "Faksi",
+      "faxHome": "Faksi koti",
+      "faxWork": "Faksi työ",
+      "pager": "Hakulaite",
+      "none": "Ei tyyppiä"
     }
   },
   "auth": {

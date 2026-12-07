@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interactie} other {# interacties}}",
       "source": "{source, select, manual {Door jou toegevoegd} imported {Geïmporteerd} auto {Uit e-mail} carddav {Uit een adresboek} other {{source}}}",
       "call": "{phone} bellen",
-      "fromBook": "Uit adresboek {book} ({account})"
+      "fromBook": "Uit adresboek {book} ({account})",
+      "callKind": "{phone} bellen ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Jan Jansen",
@@ -2557,13 +2558,30 @@
       "create": "Contact maken",
       "moreEmails": "Meer e-mailadressen",
       "phones": "Telefoonnummers",
-      "onePerLine": "Eén per regel",
       "saveIn": "Opslaan in",
-      "raveOnly": "Alleen in Rave"
+      "raveOnly": "Alleen in Rave",
+      "phone": "Telefoonnummer",
+      "otherEmail": "Ander e-mailadres",
+      "phoneKind": "Soort nummer",
+      "emailKind": "Soort adres",
+      "addPhone": "Telefoonnummer toevoegen",
+      "addEmail": "E-mailadres toevoegen",
+      "remove": "{what} verwijderen"
     },
     "group": {
       "name": "Groepsnaam",
       "namePlaceholder": "bijv. Werk, Familie, Vrienden"
+    },
+    "kind": {
+      "cell": "Mobiel",
+      "home": "Thuis",
+      "work": "Werk",
+      "main": "Hoofdnummer",
+      "fax": "Fax",
+      "faxHome": "Fax thuis",
+      "faxWork": "Fax werk",
+      "pager": "Pieper",
+      "none": "Geen type"
     }
   },
   "auth": {

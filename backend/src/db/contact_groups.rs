@@ -103,7 +103,7 @@ pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Conta
         .prepare(
             "SELECT c.id, c.email, c.name, c.company, c.notes, c.is_favorite,
                     c.last_contacted, c.contact_count, c.source, c.created_at, c.updated_at,
-                    c.book_id, c.card_href, c.phones, c.emails
+                    c.book_id, c.card_href, c.phones, c.emails, c.email_kind
              FROM contacts c
              JOIN contact_group_members m ON m.contact_id = c.id
              WHERE m.group_id = ?1

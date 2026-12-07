@@ -4,16 +4,25 @@
 //! - **Reading** ([`parse`]): the first `VCARD` of an object; its name (`FN`,
 //!   else `N`), addresses (`EMAIL`, the preferred one first), phones (`TEL`),
 //!   the first `ORG` component, `NOTE` and `UID`. Folded lines are unfolded,
-//!   values unescaped, property groups (`item1.EMAIL`) and parameters ignored.
+//!   values unescaped. Addresses and phones have their kinds: the `TYPE`s Rave
+//!   knows (`HOME`, `WORK`, `CELL`/`IPHONE`, `MAIN`, `FAX`, `PAGER`; vCard
+//!   2.1's bare `;CELL` too) and their group's `X-ABLABEL` (Apple's own
+//!   labels, `_$!<Mobile>!$_`, read as types, others kept as the label).
 //! - **Edits** ([`edit`]) touch only what changed: `FN` and `N` for the name,
-//!   `EMAIL` and `TEL` lines (lines whose value stays are kept as written,
-//!   with their groups and types; new ones are appended where the first one
-//!   was), `ORG`, `NOTE`, and `REV`. Everything else (photos, postal
+//!   `EMAIL` and `TEL` lines (lines whose value and kind stay are kept as
+//!   written, with their groups and other parameters; new ones and ones of
+//!   another kind are written where the first one was, a label in a new
+//!   `itemN` group; the label of a line not kept goes with it), `ORG`,
+//!   `NOTE`, and `REV`. Everything else (photos, postal
 //!   addresses, birthdays, other apps' X- properties, other cards in the
 //!   object) stays as the server sent it.
 //! - **New cards** ([`new_card`]) are vCard 3.0, which every CardDAV server
 //!   accepts, with `PRODID:-//Rave//EN` and the given `UID`.
 //! - Lines written are folded at 75 octets, on character boundaries, with CRLF.
+
+use std::collections::HashSet;
+
+pub use crate::db::contacts::{Entry, Kind};
 
 /// What Rave reads of a vCard.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -27,8 +36,8 @@ pub struct Card {
 pub struct Fields {
     pub name: String,
     /// The preferred address first.
-    pub emails: Vec<String>,
-    pub phones: Vec<String>,
+    pub emails: Vec<Entry>,
+    pub phones: Vec<Entry>,
     pub company: String,
     pub notes: String,
 }
@@ -39,10 +48,11 @@ impl Fields {
         self.name = self.name.trim().to_string();
         self.company = self.company.trim().to_string();
         self.notes = self.notes.trim().to_string();
-        let mut seen = std::collections::HashSet::new();
-        self.emails = self.emails.into_iter().map(|e| e.trim().to_string()).filter(|e| !e.is_empty() && seen.insert(e.to_lowercase())).collect();
-        let mut seen = std::collections::HashSet::new();
-        self.phones = self.phones.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty() && seen.insert(p.clone())).collect();
+        let tidy = |e: Entry| Entry { value: e.value.trim().to_string(), kind: e.kind.cleaned() };
+        let mut seen = HashSet::new();
+        self.emails = self.emails.into_iter().map(tidy).filter(|e| !e.value.is_empty() && seen.insert(e.value.to_lowercase())).collect();
+        let mut seen = HashSet::new();
+        self.phones = self.phones.into_iter().map(tidy).filter(|p| !p.value.is_empty() && seen.insert(p.value.clone())).collect();
         self
     }
 }
@@ -52,6 +62,8 @@ impl Fields {
 struct Line {
     /// As it came (unfolded), written back unchanged unless replaced.
     text: String,
+    /// Upper-case group (`ITEM1` of `item1.EMAIL`), or empty.
+    group: String,
     /// Upper-case property name without its group.
     name: String,
     /// Upper-case parameters (`TYPE=WORK,PREF`), raw.
@@ -90,12 +102,18 @@ fn split_line(text: &str) -> Option<(&str, &str)> {
 
 fn read_line(text: &str) -> Line {
     let Some((head, value)) = split_line(text) else {
-        return Line { text: text.to_string(), name: String::new(), params: Vec::new(), value: String::new() };
+        return Line { text: text.to_string(), group: String::new(), name: String::new(), params: Vec::new(), value: String::new() };
     };
     let mut parts = head.split(';');
     let full = parts.next().unwrap_or_default();
-    let name = full.rsplit('.').next().unwrap_or(full).to_ascii_uppercase();
-    Line { text: text.to_string(), name, params: parts.map(|p| p.to_ascii_uppercase()).collect(), value: value.to_string() }
+    let (group, name) = full.rsplit_once('.').unwrap_or(("", full));
+    Line {
+        text: text.to_string(),
+        group: group.to_ascii_uppercase(),
+        name: name.to_ascii_uppercase(),
+        params: parts.map(|p| p.to_ascii_uppercase()).collect(),
+        value: value.to_string(),
+    }
 }
 
 /// A text value unescaped (`\n`, `\,`, `\;`, `\\`).
@@ -172,6 +190,50 @@ fn phone(v: &str) -> String {
     v.strip_prefix("tel:").unwrap_or(&v).trim().to_string()
 }
 
+/// Apple's own labels (`_$!<Mobile>!$_`) as types; `None`: not one of them.
+fn apple_label(v: &str) -> Option<&'static [&'static str]> {
+    let inner = v.strip_prefix("_$!<")?.strip_suffix(">!$_")?;
+    Some(match inner.to_ascii_lowercase().as_str() {
+        "mobile" | "iphone" => &["cell"],
+        "home" => &["home"],
+        "work" => &["work"],
+        "main" => &["main"],
+        "homefax" => &["home", "fax"],
+        "workfax" => &["work", "fax"],
+        "otherfax" => &["fax"],
+        "pager" => &["pager"],
+        _ => &[],
+    })
+}
+
+/// The kind of an `EMAIL` or `TEL` line of `body`: its types (`TYPE=a,b`,
+/// repeated, or bare as in vCard 2.1) and its group's label.
+fn kind_of(l: &Line, body: &[Line]) -> Kind {
+    let mut types: Vec<String> = Vec::new();
+    for p in &l.params {
+        let list = match p.split_once('=') {
+            Some(("TYPE", v)) => v,
+            Some(_) => continue,
+            None => p.as_str(),
+        };
+        for t in list.split(',') {
+            match t.trim().trim_matches('"').to_ascii_lowercase().as_str() {
+                "iphone" | "mobile" => types.push("cell".into()),
+                t => types.push(t.to_string()),
+            }
+        }
+    }
+    let mut label = String::new();
+    if let Some(x) = (!l.group.is_empty()).then(|| body.iter().find(|o| o.group == l.group && o.name == "X-ABLABEL")).flatten() {
+        let v = unescape(x.value.trim());
+        match apple_label(&v) {
+            Some(known) => types.extend(known.iter().map(|t| t.to_string())),
+            None => label = v,
+        }
+    }
+    Kind { types, label }.cleaned()
+}
+
 /// The lines of the first VCARD: (start, end) indexes, END excluded.
 fn first_card(lines: &[Line]) -> Option<(usize, usize)> {
     let start = lines.iter().position(|l| l.name == "BEGIN" && l.value.trim().eq_ignore_ascii_case("VCARD"))?;
@@ -182,7 +244,7 @@ fn first_card(lines: &[Line]) -> Option<(usize, usize)> {
 fn read_card(lines: &[Line]) -> Card {
     let mut card = Card::default();
     let mut n_name = String::new();
-    let mut emails: Vec<(bool, String)> = Vec::new();
+    let mut emails: Vec<(bool, Entry)> = Vec::new();
     for l in lines {
         match l.name.as_str() {
             "FN" if card.fields.name.is_empty() => card.fields.name = unescape(l.value.trim()).trim().to_string(),
@@ -194,13 +256,13 @@ fn read_card(lines: &[Line]) -> Card {
             "EMAIL" => {
                 let a = address(&l.value);
                 if !a.is_empty() {
-                    emails.push((is_pref(l), a));
+                    emails.push((is_pref(l), Entry { value: a, kind: kind_of(l, lines) }));
                 }
             }
             "TEL" => {
                 let p = phone(&l.value);
                 if !p.is_empty() {
-                    card.fields.phones.push(p);
+                    card.fields.phones.push(Entry { value: p, kind: kind_of(l, lines) });
                 }
             }
             "ORG" if card.fields.company.is_empty() => card.fields.company = components(&l.value).into_iter().next().unwrap_or_default().trim().to_string(),
@@ -299,6 +361,62 @@ fn without_pref(text: &str) -> String {
     format!("{out}:{value}")
 }
 
+/// The first `itemN` group number not taken in `body`.
+fn free_item(body: &[Line]) -> usize {
+    body.iter().filter_map(|l| l.group.strip_prefix("ITEM")?.parse::<usize>().ok()).max().unwrap_or(0) + 1
+}
+
+/// The lines of a new `EMAIL` or `TEL` entry: its types as `TYPE` (vCard
+/// 3.0 upper-case, addresses `INTERNET` too), a label in group `itemN`
+/// (`next` moves on).
+fn entry_lines(prop: &str, e: &Entry, v4: bool, next: &mut usize) -> Vec<String> {
+    let mut types: Vec<String> = e.kind.types.iter().map(|t| if v4 { t.clone() } else { t.to_ascii_uppercase() }).collect();
+    let mut head = prop.to_string();
+    match (prop, v4) {
+        ("TEL", true) => head.push_str(";VALUE=TEXT"),
+        ("EMAIL", false) => types.insert(0, "INTERNET".into()),
+        _ => {}
+    }
+    if !types.is_empty() {
+        head.push_str(";TYPE=");
+        head.push_str(&types.join(","));
+    }
+    let line = format!("{head}:{}", escape(&e.value));
+    if e.kind.label.is_empty() {
+        return vec![line];
+    }
+    let group = format!("item{next}");
+    *next += 1;
+    vec![format!("{group}.{line}"), format!("{group}.X-ABLABEL:{}", escape(&e.kind.label))]
+}
+
+/// The `prop` lines (`EMAIL`, `TEL`) of `body` changed to `want`: a line
+/// whose value and kind stay is kept as written (`keep` may change it), the
+/// others are written new; labels of lines not kept are removed.
+fn set_entries(body: &mut Vec<Line>, prop: &str, want: &[Entry], v4: bool, value_of: fn(&str) -> String, keep: &dyn Fn(&Line) -> String) {
+    let old: Vec<(Line, String, Kind)> =
+        body.iter().filter(|l| l.name == prop).map(|l| (l.clone(), value_of(&l.value), kind_of(l, body))).collect();
+    let same = |a: &str, b: &str| if prop == "EMAIL" { a.eq_ignore_ascii_case(b) } else { a == b };
+    let label_of = |group: &str| body.iter().find(|l| !group.is_empty() && l.group == group && l.name == "X-ABLABEL").map(|l| l.text.clone());
+    let mut next = free_item(body);
+    let mut kept = HashSet::new();
+    let mut new = Vec::new();
+    for e in want {
+        match old.iter().enumerate().find(|(i, (_, v, k))| !kept.contains(i) && same(v, &e.value) && *k == e.kind) {
+            Some((i, (l, _, _))) => {
+                kept.insert(i);
+                new.push(keep(l));
+                new.extend(label_of(&l.group));
+            }
+            None => new.extend(entry_lines(prop, e, v4, &mut next)),
+        }
+    }
+    // Labels move with their lines (kept) or go with them.
+    let groups: HashSet<String> = old.iter().map(|(l, _, _)| l.group.clone()).filter(|g| !g.is_empty()).collect();
+    body.retain(|l| !(l.name == "X-ABLABEL" && groups.contains(&l.group)));
+    replace_all(body, prop, new);
+}
+
 /// Replace every line named `name` by `new` (in order, at the first one's
 /// place; appended before `END` when there was none).
 fn replace_all(body: &mut Vec<Line>, name: &str, new: Vec<String>) {
@@ -324,40 +442,20 @@ pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Opt
     let v4 = body.iter().any(|l| l.name == "VERSION" && l.value.trim() == "4.0");
 
     if have.name != want.name {
-        let shown = if want.name.is_empty() { want.emails.first().cloned().unwrap_or_default() } else { want.name.clone() };
+        let shown = if want.name.is_empty() { want.emails.first().map(|e| e.value.clone()).unwrap_or_default() } else { want.name.clone() };
         replace_all(&mut body, "FN", vec![format!("FN:{}", escape(&shown))]);
         if !want.name.is_empty() || body.iter().any(|l| l.name == "N") {
             replace_all(&mut body, "N", vec![format!("N:{}", n_value(&want.name))]);
         }
     }
     if have.emails != want.emails {
-        // Lines kept as written (their groups and types), the preference
-        // dropped so the first one is the first read.
-        let old: Vec<Line> = body.iter().filter(|l| l.name == "EMAIL").cloned().collect();
-        let new = want
-            .emails
-            .iter()
-            .map(|a| match old.iter().find(|l| address(&l.value).eq_ignore_ascii_case(a)) {
-                Some(l) if have.emails.len() > 1 || want.emails.len() > 1 => without_pref(&l.text),
-                Some(l) => l.text.clone(),
-                None if v4 => format!("EMAIL:{}", escape(a)),
-                None => format!("EMAIL;TYPE=INTERNET:{}", escape(a)),
-            })
-            .collect();
-        replace_all(&mut body, "EMAIL", new);
+        // Kept lines lose their preference when there are several, so the
+        // first one is the first read.
+        let several = have.emails.len() > 1 || want.emails.len() > 1;
+        set_entries(&mut body, "EMAIL", &want.emails, v4, address, &|l| if several { without_pref(&l.text) } else { l.text.clone() });
     }
     if have.phones != want.phones {
-        let old: Vec<Line> = body.iter().filter(|l| l.name == "TEL").cloned().collect();
-        let new = want
-            .phones
-            .iter()
-            .map(|p| match old.iter().find(|l| phone(&l.value) == *p) {
-                Some(l) => l.text.clone(),
-                None if v4 => format!("TEL;VALUE=TEXT:{}", escape(p)),
-                None => format!("TEL:{}", escape(p)),
-            })
-            .collect();
-        replace_all(&mut body, "TEL", new);
+        set_entries(&mut body, "TEL", &want.phones, v4, phone, &|l| l.text.clone());
     }
     if have.company != want.company {
         let new = if want.company.is_empty() { vec![] } else { vec![format!("ORG:{}", escape(&want.company))] };
@@ -378,7 +476,7 @@ pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Opt
 /// A new vCard 3.0 with `uid` and `fields`.
 pub fn new_card(uid: &str, fields: &Fields, now: chrono::DateTime<chrono::Utc>) -> String {
     let f = fields.clone().cleaned();
-    let shown = if f.name.is_empty() { f.emails.first().cloned().unwrap_or_default() } else { f.name.clone() };
+    let shown = if f.name.is_empty() { f.emails.first().map(|e| e.value.clone()).unwrap_or_default() } else { f.name.clone() };
     let mut lines = vec![
         "BEGIN:VCARD".to_string(),
         "VERSION:3.0".to_string(),
@@ -387,8 +485,13 @@ pub fn new_card(uid: &str, fields: &Fields, now: chrono::DateTime<chrono::Utc>) 
         format!("FN:{}", escape(&shown)),
         format!("N:{}", n_value(&f.name)),
     ];
-    lines.extend(f.emails.iter().map(|a| format!("EMAIL;TYPE=INTERNET:{}", escape(a))));
-    lines.extend(f.phones.iter().map(|p| format!("TEL:{}", escape(p))));
+    let mut next = 1;
+    for e in &f.emails {
+        lines.extend(entry_lines("EMAIL", e, false, &mut next));
+    }
+    for p in &f.phones {
+        lines.extend(entry_lines("TEL", p, false, &mut next));
+    }
     if !f.company.is_empty() {
         lines.push(format!("ORG:{}", escape(&f.company)));
     }
@@ -403,6 +506,7 @@ pub fn new_card(uid: &str, fields: &Fields, now: chrono::DateTime<chrono::Utc>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::contacts::values;
 
     fn now() -> chrono::DateTime<chrono::Utc> {
         chrono::DateTime::parse_from_rfc3339("2027-03-01T12:00:00Z").unwrap().with_timezone(&chrono::Utc)
@@ -419,8 +523,8 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
         let c = parse(APPLE).unwrap();
         assert_eq!(c.uid.as_deref(), Some("ABC-123"));
         assert_eq!(c.fields.name, "Anna Andersson");
-        assert_eq!(c.fields.emails, ["anna@work.example", "anna@home.example"]);
-        assert_eq!(c.fields.phones, ["+46 70 123 45 67"]);
+        assert_eq!(c.fields.emails, [Entry::new("anna@work.example", &["work"]), Entry::new("anna@home.example", &["home"])]);
+        assert_eq!(c.fields.phones, [Entry::new("+46 70 123 45 67", &["cell"])]);
         assert_eq!(c.fields.company, "Example AB");
         assert_eq!(c.fields.notes, "Met at the fair, 2026\nCall in March");
     }
@@ -430,8 +534,8 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
         let raw = "BEGIN:VCARD\nVERSION:4.0\nN:Berg;Bo;;;\nEMAIL;PREF=1:mailto:bo@example.com\nTEL;VALUE=uri:tel:+1-555-0100\nEND:VCARD\n";
         let c = parse(raw).unwrap();
         assert_eq!(c.fields.name, "Bo Berg");
-        assert_eq!(c.fields.emails, ["bo@example.com"]);
-        assert_eq!(c.fields.phones, ["+1-555-0100"]);
+        assert_eq!(values(&c.fields.emails), ["bo@example.com"]);
+        assert_eq!(values(&c.fields.phones), ["+1-555-0100"]);
         assert!(parse("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").is_none());
     }
 
@@ -445,7 +549,7 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
         for kept in ["ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden", "item1.X-ABLABEL:_$!<Home>!$_", "UID:ABC-123", "ORG:Example AB;Sales;", "FN:Anna Andersson"] {
             assert!(out.contains(kept), "{kept} kept in {out}");
         }
-        assert!(parse(&out).unwrap().fields.phones == ["+46 70 123 45 67", "+46 8 123 456"]);
+        assert_eq!(values(&parse(&out).unwrap().fields.phones), ["+46 70 123 45 67", "+46 8 123 456"]);
         assert!(out.contains("TEL;type=CELL;type=VOICE;type=pref:+46 70 123 45 67\r\nTEL:+46 8 123 456\r\n"));
         assert!(out.contains("REV:20270301T120000Z"));
         let photo: String = out.split("\r\n").skip_while(|l| !l.starts_with("PHOTO")).take_while(|l| !l.starts_with("UID")).map(|l| l.trim_start()).collect();
@@ -456,14 +560,14 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
     #[test]
     fn a_new_first_address_loses_the_old_preference_and_keeps_its_group() {
         let mut want = parse(APPLE).unwrap().fields;
-        want.emails = vec!["anna@home.example".into(), "anna@new.example".into()];
+        want.emails = vec![Entry::new("anna@home.example", &["home"]), "anna@new.example".into()];
         want.name = "Anna Berg".into();
         want.company = String::new();
         want.notes = "Moved".into();
         let out = edit(APPLE, &want, now()).unwrap();
         let back = parse(&out).unwrap().fields;
         assert_eq!(back, want.clone().cleaned());
-        assert!(out.contains("item1.EMAIL;type=INTERNET;type=HOME:anna@home.example\r\nEMAIL;TYPE=INTERNET:anna@new.example"));
+        assert!(out.contains("item1.EMAIL;type=INTERNET;type=HOME:anna@home.example\r\nitem1.X-ABLABEL:_$!<Home>!$_\r\nEMAIL;TYPE=INTERNET:anna@new.example"));
         assert!(!out.contains("anna@work.example"));
         assert!(out.contains("N:Berg;Anna;;;") && out.contains("FN:Anna Berg") && !out.contains("ORG:"));
     }
@@ -475,9 +579,65 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
         assert!(raw.starts_with("BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Rave//EN\r\nUID:u-1\r\n"));
         let c = parse(&raw).unwrap();
         assert_eq!(c.uid.as_deref(), Some("u-1"));
-        assert_eq!(c.fields.emails, ["c@example.com"]);
+        assert_eq!(values(&c.fields.emails), ["c@example.com"]);
         assert_eq!(c.fields.company, "Acme; Inc");
         assert_eq!(c.fields.notes, "a, b");
         assert!(raw.contains("N:Dahl;Cecilia;;;"));
+    }
+
+    #[test]
+    fn kinds_from_types_bare_parameters_and_labels() {
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:K\r\nEMAIL;TYPE=INTERNET,WORK:k@work.example\r\n\
+TEL;TYPE=IPHONE;TYPE=VOICE:1\r\nTEL;CELL;HOME:2\r\nitem1.TEL:3\r\nitem1.X-ABLABEL:_$!<WorkFAX>!$_\r\n\
+item2.TEL;TYPE=VOICE:4\r\nitem2.X-ABLABEL:Grandma\r\nTEL;TYPE=\"pager,text\":5\r\nitem3.TEL:6\r\nitem3.X-ABLABEL:_$!<Other>!$_\r\nEND:VCARD\r\n";
+        let f = parse(raw).unwrap().fields;
+        assert_eq!(f.emails, [Entry::new("k@work.example", &["work"])]);
+        let kinds: Vec<(&str, Vec<&str>, &str)> =
+            f.phones.iter().map(|p| (p.value.as_str(), p.kind.types.iter().map(String::as_str).collect(), p.kind.label.as_str())).collect();
+        assert_eq!(
+            kinds,
+            [("1", vec!["cell"], ""), ("2", vec!["home", "cell"], ""), ("3", vec!["work", "fax"], ""), ("4", vec![], "Grandma"), ("5", vec!["pager"], ""), ("6", vec![], "")]
+        );
+    }
+
+    #[test]
+    fn another_kind_rewrites_the_line_and_its_label_goes() {
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:K\r\nEMAIL:k@example.com\r\nitem1.TEL;TYPE=VOICE:1\r\nitem1.X-ABLABEL:Grandma\r\n\
+item2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nEND:VCARD\r\n";
+        let mut want = parse(raw).unwrap().fields;
+        want.phones[0].kind = Kind::of(&["home"]);
+        want.phones.push(Entry { value: "3".into(), kind: Kind { types: vec![], label: "Boat".into() } });
+        let out = edit(raw, &want, now()).unwrap();
+        assert!(out.contains("TEL;TYPE=HOME:1\r\nitem2.TEL:2\r\nitem2.X-ABLABEL:_$!<Mobile>!$_\r\nitem3.TEL:3\r\nitem3.X-ABLABEL:Boat\r\n"), "{out}");
+        assert!(!out.contains("Grandma"));
+        assert_eq!(parse(&out).unwrap().fields, want.cleaned());
+
+        // vCard 4: lower-case types, addresses without INTERNET.
+        let v4 = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:K\r\nEMAIL:k@example.com\r\nEND:VCARD\r\n";
+        let mut want = parse(v4).unwrap().fields;
+        want.emails[0].kind = Kind::of(&["work"]);
+        want.phones = vec![Entry::new("+1 555", &["work", "fax"])];
+        let out = edit(v4, &want, now()).unwrap();
+        assert!(out.contains("EMAIL;TYPE=work:k@example.com\r\nTEL;VALUE=TEXT;TYPE=work,fax:+1 555\r\n"), "{out}");
+    }
+
+    #[test]
+    fn new_cards_have_kinds_and_labels() {
+        let f = Fields {
+            name: "K".into(),
+            emails: vec![Entry::new("k@example.com", &["home"])],
+            phones: vec![Entry::new("1", &["cell"]), Entry { value: "2".into(), kind: Kind { types: vec!["pager".into()], label: "Night".into() } }],
+            ..Default::default()
+        };
+        let raw = new_card("u", &f, now());
+        assert!(raw.contains("EMAIL;TYPE=INTERNET,HOME:k@example.com\r\nTEL;TYPE=CELL:1\r\nitem1.TEL;TYPE=PAGER:2\r\nitem1.X-ABLABEL:Night\r\n"), "{raw}");
+        assert_eq!(parse(&raw).unwrap().fields, f.cleaned());
+    }
+
+    #[test]
+    fn entries_read_from_plain_strings_and_objects() {
+        let e: Vec<Entry> = serde_json::from_str(r#"["1", {"value":"2","types":["CELL","voice","cell"]}, {"value":"3","label":" Boat "}]"#).unwrap();
+        assert_eq!(e, [Entry::new("1", &[]), Entry::new("2", &["cell"]), Entry { value: "3".into(), kind: Kind { types: vec![], label: "Boat".into() } }]);
+        assert_eq!(serde_json::to_string(&e[1]).unwrap(), r#"{"value":"2","types":["cell"]}"#);
     }
 }

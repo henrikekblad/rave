@@ -18,7 +18,7 @@ use base64::Engine;
 use super::*;
 use crate::dav::escape;
 use crate::calendar::http::{CalendarHttp, PrivateHosts};
-use crate::db::contacts::Contact;
+use crate::db::contacts::{Contact, Entry, Kind};
 use crate::secret_box::SecretBox;
 
 const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -274,23 +274,25 @@ async fn address_books_become_contacts_both_ways() {
     assert_eq!((v.status.as_deref(), v.books[0].contacts), (Some("ok"), 2), "the card without an address makes no contact");
     let anna = f.contact("anna@work.example").await.unwrap();
     assert_eq!((anna.name.as_str(), anna.source.as_str()), ("Anna Andersson", "carddav"));
-    assert_eq!(anna.emails, ["anna@home.example"]);
-    assert_eq!(anna.phones, ["+46 70 1"]);
+    assert_eq!(anna.email_kind, Kind::of(&["work"]));
+    assert_eq!(anna.emails, [Entry::new("anna@home.example", &[])]);
+    assert_eq!(anna.phones, [Entry::new("+46 70 1", &["cell"])]);
     let bo = f.contact("bo@example.com").await.unwrap();
     assert_eq!((bo.id.as_str(), bo.name.as_str(), bo.company.as_str(), bo.is_favorite, bo.contact_count), ("mine-bo", "Bo Berg", "Berg AB", true, 7));
     assert!(f.contact("cid@example.com").await.unwrap().book_id.is_none());
 
     // A change from Rave: only what changed is written, with the card's etag.
-    let mut want = vcard::Fields { name: "Anna Berg".into(), emails: vec!["anna@work.example".into()], phones: vec!["+46 70 1".into(), "+46 8 2".into()], ..Default::default() };
+    let mut want = vcard::Fields { name: "Anna Berg".into(), emails: vec![Entry::new("anna@work.example", &["work"])], phones: vec![Entry::new("+46 70 1", &["cell"]), Entry::new("+46 8 2", &["work", "fax"])], ..Default::default() };
     let after = f.svc.update_contact(USER, &anna.id, &want).await.unwrap();
     assert_eq!((after.id.as_str(), after.name.as_str()), (anna.id.as_str(), "Anna Berg"));
-    assert_eq!(after.phones, ["+46 70 1", "+46 8 2"]);
+    assert_eq!(after.phones, want.phones);
     {
         let s = fake.lock().unwrap();
         assert_eq!(s.writes.last().unwrap(), &("PUT".to_string(), "anna.vcf".to_string(), Some("\"1\"".to_string()), None));
         let data = &s.cards["anna.vcf"].data;
         assert!(data.contains("PHOTO;ENCODING=b;TYPE=JPEG:AAAA") && data.contains("X-CUSTOM:kept") && data.contains("FN:Anna Berg"));
         assert!(!data.contains("anna@home.example"));
+        assert!(data.contains("TEL;TYPE=CELL:+46 70 1\r\nTEL;TYPE=WORK,FAX:+46 8 2\r\n"), "{data}");
     }
 
     // Changed elsewhere meanwhile: 412, the fresh copy fetched, the change applied to it.

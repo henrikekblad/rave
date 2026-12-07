@@ -2542,7 +2542,8 @@
       "interactions": "{count, plural, one {# interacción} other {# interacciones}}",
       "source": "{source, select, manual {Añadido por ti} imported {Importado} auto {Desde el correo} carddav {De una libreta de direcciones} other {{source}}}",
       "call": "Llamar al {phone}",
-      "fromBook": "De la libreta de direcciones {book} ({account})"
+      "fromBook": "De la libreta de direcciones {book} ({account})",
+      "callKind": "Llamar a {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Juan Pérez",
@@ -2557,13 +2558,30 @@
       "create": "Crear contacto",
       "moreEmails": "Más direcciones de correo",
       "phones": "Números de teléfono",
-      "onePerLine": "Uno por línea",
       "saveIn": "Guardar en",
-      "raveOnly": "Solo en Rave"
+      "raveOnly": "Solo en Rave",
+      "phone": "Número de teléfono",
+      "otherEmail": "Otra dirección de correo",
+      "phoneKind": "Tipo de número",
+      "emailKind": "Tipo de dirección",
+      "addPhone": "Añadir número de teléfono",
+      "addEmail": "Añadir dirección de correo",
+      "remove": "Quitar {what}"
     },
     "group": {
       "name": "Nombre del grupo",
       "namePlaceholder": "p. ej. Trabajo, Familia, Amigos"
+    },
+    "kind": {
+      "cell": "Móvil",
+      "home": "Casa",
+      "work": "Trabajo",
+      "main": "Principal",
+      "fax": "Fax",
+      "faxHome": "Fax de casa",
+      "faxWork": "Fax del trabajo",
+      "pager": "Busca",
+      "none": "Sin tipo"
     }
   },
   "auth": {
