@@ -233,7 +233,8 @@ The same account can bring its **address books** into Rave's contacts, both ways
    contact's address and the others as *more email addresses*, phone numbers, company and notes.
    Numbers and addresses keep their kind: *Mobile*, *Home*, *Work*, *Main*, *Home fax*,
    *Work fax*, *Fax*, *Pager* (the card's `TYPE`s; Apple's labels too) or a label of your own,
-   shown after them, with an icon for mobiles, faxes and pagers. In the form each one has its own
+   shown after them, with an icon per kind (mobile, main number, fax, pager, work, home; a phone,
+   an envelope or a pin when there is none). In the form each one has its own
    row with a choice of kind; a label of your own stays until you choose another kind.
    **Postal addresses** (with their kind, as numbers) and the **birthday** (with or without the
    year) are read and written too.

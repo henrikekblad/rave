@@ -1,4 +1,4 @@
-import { BellRing, Phone, Printer, Smartphone, type LucideIcon } from "lucide-react";
+import { BellRing, Briefcase, House, PhoneCall, Printer, Smartphone, type LucideIcon } from "lucide-react";
 import type { EntryKind } from "@/types/contact";
 
 /** The kinds a phone number can be given in the contact form (types, as kept). */
@@ -49,10 +49,16 @@ export function kindText(kind: EntryKind | undefined, t: (key: KindName) => stri
   return name ? t(name) : "";
 }
 
-/** The icon of a phone number: a mobile, a fax, a pager or a phone. */
-export function phoneIcon(types: string[] | undefined): LucideIcon {
-  if (types?.includes("fax")) return Printer;
-  if (types?.includes("pager")) return BellRing;
-  if (types?.includes("cell")) return Smartphone;
-  return Phone;
+/** The icon of a kind, the same for phones, email and postal addresses: a
+ * fax, a pager, a mobile, a main number, work, home; `plain` (the entry's
+ * own: a phone, an envelope, a pin) when it has none of them. */
+export function kindIcon(types: string[] | undefined, plain: LucideIcon): LucideIcon {
+  const has = (t: string) => types?.includes(t) ?? false;
+  if (has("fax")) return Printer;
+  if (has("pager")) return BellRing;
+  if (has("cell")) return Smartphone;
+  if (has("main")) return PhoneCall;
+  if (has("work")) return Briefcase;
+  if (has("home")) return House;
+  return plain;
 }

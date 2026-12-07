@@ -1,8 +1,8 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, BookUser } from "lucide-react";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, BookUser, Phone, type LucideIcon } from "lucide-react";
+import { createElement, useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useContactBooks, useUpdateContact } from "@/hooks/useContacts";
@@ -20,9 +20,15 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
-import { formatBirthday, kindText, phoneIcon, postalLines } from "@/lib/contactKinds";
+import { formatBirthday, kindIcon, kindText, postalLines } from "@/lib/contactKinds";
 import { contactPhotoUrl } from "@/hooks/useContactPhotos";
 import { PhotoFill } from "@/components/shared/PhotoFill";
+
+/** The icon of an entry's kind (`plain`, the entry's own, when it has none). */
+function KindIcon({ types, plain, className }: { types: string[] | undefined; plain: LucideIcon; className: string }) {
+  // One of lucide's icons, chosen by kind (not a component made here).
+  return createElement(kindIcon(types, plain), { className, "aria-hidden": true });
+}
 
 /** The kind of a phone number or address, in the same line of text after it
  * (so both share a baseline); nothing when it has none. */
@@ -283,7 +289,7 @@ export function ContactCard({
           </div>
           {contact.name && (
             <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-              <Mail className="mt-[3px] size-3.5 shrink-0" />
+              <KindIcon types={contact.email_kind?.types} plain={Mail} className="mt-[3px] size-3.5 shrink-0" />
               <span className="min-w-0">
                 <span className="break-all">{contact.email}</span>
                 <KindTag text={kindText(contact.email_kind, tk)} />
@@ -294,7 +300,7 @@ export function ContactCard({
           <div className="mt-4 space-y-2">
             {(contact.emails ?? []).map((e) => (
               <div key={e.value} className="flex items-start gap-2 text-sm text-muted-foreground">
-                <Mail className="mt-0.5 size-4 shrink-0" />
+                <KindIcon types={e.types} plain={Mail} className="mt-0.5 size-4 shrink-0" />
                 <span className="min-w-0">
                   <a href={`mailto:${e.value}`} className="break-all hover:underline">
                     {e.value}
@@ -305,11 +311,10 @@ export function ContactCard({
             ))}
 
             {(contact.phones ?? []).map((p) => {
-              const Icon = phoneIcon(p.types);
               const kind = kindText(p, tk);
               return (
                 <div key={p.value} className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <KindIcon types={p.types} plain={Phone} className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0">
                     <a
                       href={`tel:${p.value.replace(/[^+\d]/g, "")}`}
@@ -329,7 +334,7 @@ export function ContactCard({
               if (lines.length === 0) return null;
               return (
                 <div key={i} className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="contact-address">
-                  <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <KindIcon types={a.types} plain={MapPin} className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 break-words">
                     {lines[0]}
                     <KindTag text={kindText(a, tk)} />

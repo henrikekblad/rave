@@ -30,7 +30,8 @@ version may change configuration or behaviour. Details of each change are in
   may be on a server without CalDAV. One of them stays on. Migration V096.
 - **Kinds of phone numbers and addresses** (Mobile, Home, Work, Main, fax, Pager or a label of
   your own): read from and written to the vCard (`TYPE`, Apple's `X-ABLABEL`), shown on the
-  contact's card with an icon per kind (mobile, fax, pager, phone), chosen per row in the contact
+  contact's card with an icon per kind (mobile, main number, fax, pager, work, home; for phones,
+  email and postal addresses alike), chosen per row in the contact
   form, kept for Rave's own contacts too. `phones`/`emails` on contacts are entries
   `{value, types, label}` (plain strings are still accepted), the first address's is
   `email_kind`; migration V097.

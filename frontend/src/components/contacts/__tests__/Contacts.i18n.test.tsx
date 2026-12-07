@@ -131,6 +131,10 @@ describe("Contacts in Swedish", () => {
     expect(icon("+46 70 1")).toContain("lucide-smartphone");
     expect(icon("+46 8 2")).toContain("lucide-printer");
     expect(icon("+46 8 3")).toContain("lucide-phone");
+    // Each kind its own icon: home and work addresses too, a number without a kind a phone.
+    const iconOf = (text: string) => screen.getByText(text).closest("div")!.querySelector("svg")!.getAttribute("class");
+    expect(iconOf("anna@home.example")).toContain("lucide-house");
+    expect(iconOf(contact.email)).toContain("lucide-briefcase");
     expect(screen.getByText("anna@home.example")).toBeTruthy();
     expect(screen.getByText("Hem")).toBeTruthy();
     expect(screen.getByText("Arbete")).toBeTruthy();
