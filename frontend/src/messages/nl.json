@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Agenda- en contactenaccount toevoegen",
       "dialogTitle": "Een agenda- en contactenaccount toevoegen (CalDAV/CardDAV)",
-      "dialogDescription": "Rave toont de agenda's van het account en synchroniseert ze op de achtergrond. In agenda's die de server je laat wijzigen, kun je ook afspraken maken, wijzigen en verwijderen. De adresboeken kun je daarna aanzetten op de kaart van het account.",
+      "dialogDescription": "Rave synchroniseert de agenda's van het account, de adresboeken of beide op de achtergrond. Wat de server je laat wijzigen, kun je ook in Rave maken, wijzigen en verwijderen.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Contacten uit. De contacten van dit account zijn uit Rave verwijderd; op de server is niets gewijzigd.",
         "count": "{count, plural, one {# contact} other {# contacten}}",
         "readOnly": "Alleen-lezen: de server laat je dit adresboek niet wijzigen."
-      }
+      },
+      "services": "Synchroniseren",
+      "serviceCalendars": "Agenda's (CalDAV)",
+      "serviceContacts": "Contacten (CardDAV)",
+      "needOne": "Kies agenda's, contacten of beide.",
+      "addedBooks": "Verbonden: {count, plural, =0 {geen adresboeken gevonden} one {# adresboek gevonden} other {# adresboeken gevonden}}",
+      "lastService": "Agenda's of contacten blijven aan; verwijder het account om beide te stoppen.",
+      "calendarsToggle": "Agenda's synchroniseren (CalDAV)",
+      "calendarsHint": "Uit: alleen de adresboeken worden gebruikt.",
+      "calendarsHintOn": "De agenda's van het account verschijnen in de agenda van Rave.",
+      "calendarsOff": "Agenda's uit. Hun afspraken zijn uit Rave verwijderd; op de server is niets gewijzigd.",
+      "calendarsNotFound": "Agenda's konden niet worden aangezet: {reason}"
     },
     "microsoft": {
       "calendarOff": "De agenda's van dit Microsoft-account in Rave tonen. Je meldt je nog een keer aan om toegang tot de agenda te geven.",

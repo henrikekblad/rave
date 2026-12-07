@@ -41,6 +41,8 @@ struct Fake {
     writable: bool,
     /// (method, name, If-Match, If-None-Match) of every write.
     writes: Vec<(String, String, Option<String>, Option<String>)>,
+    /// The principal names no address-book home.
+    no_books: bool,
     /// The next conditional PUT is refused once with 412 after the card was
     /// changed "elsewhere" to this.
     change_before_put: Option<String>,
@@ -93,10 +95,10 @@ async fn handle(State(st): State<Shared>, method: Method, uri: Uri, headers: Hea
     let m = method.as_str();
     match (m, path.as_str()) {
         ("PROPFIND", "/" | "/dav/") => ms(resp(&path, "<d:resourcetype><d:collection/></d:resourcetype><d:current-user-principal><d:href>/principals/alex/</d:href></d:current-user-principal>")),
-        ("PROPFIND", "/principals/alex/") => ms(resp(
-            "/principals/alex/",
-            "<c:calendar-home-set><d:href>/calendars/alex/</d:href></c:calendar-home-set><r:addressbook-home-set><d:href>/addressbooks/alex/</d:href></r:addressbook-home-set>",
-        )),
+        ("PROPFIND", "/principals/alex/") => {
+            let books = if st.no_books { "" } else { "<r:addressbook-home-set><d:href>/addressbooks/alex/</d:href></r:addressbook-home-set>" };
+            ms(resp("/principals/alex/", &format!("<c:calendar-home-set><d:href>/calendars/alex/</d:href></c:calendar-home-set>{books}")))
+        }
         ("PROPFIND", "/calendars/alex/") => ms(resp("/calendars/alex/", "<d:resourcetype><d:collection/></d:resourcetype>")
             + &resp(
                 "/calendars/alex/work/",
@@ -183,7 +185,7 @@ async fn handle(State(st): State<Shared>, method: Method, uri: Uri, headers: Hea
 }
 
 async fn serve() -> (String, Shared) {
-    let mut fake = Fake { cards: BTreeMap::new(), ctag: 1, writable: true, writes: Vec::new(), change_before_put: None };
+    let mut fake = Fake { cards: BTreeMap::new(), ctag: 1, writable: true, writes: Vec::new(), no_books: false, change_before_put: None };
     fake.put("anna.vcf", ANNA);
     fake.put("bo.vcf", BO);
     fake.put("plumber.vcf", NO_MAIL);
@@ -205,13 +207,17 @@ struct Fixture {
 }
 
 async fn fixture(base: &str) -> Fixture {
+    fixture_with(base, true, false).await
+}
+
+async fn fixture_with(base: &str, calendars: bool, contacts: bool) -> Fixture {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_string_lossy().to_string();
     crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
     let pool = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
     let http = CalendarHttp::new(PrivateHosts::parse("127.0.0.1/32").unwrap()).unwrap();
     let svc = Arc::new(CalDavAccounts::new(http, SecretBox::derive(&[5u8; 32], "calendar-source-secret", false), Arc::clone(&pool)));
-    let input = AddInput { url: base.into(), username: LOGIN.into(), password: PASSWORD.into(), name: Some("Server".into()), preset: Some("other".into()), refresh_minutes: None };
+    let input = AddInput { url: base.into(), username: LOGIN.into(), password: PASSWORD.into(), name: Some("Server".into()), preset: Some("other".into()), refresh_minutes: None, calendars, contacts };
     let id = svc.add(USER, input).await.unwrap();
     Fixture { _tmp: tmp, pool, svc, id }
 }
@@ -367,4 +373,55 @@ async fn read_only_books_refuse_writes_and_removing_the_account_forgets_its_cont
     let id = f.id;
     db::pool::with_user_db(&f.pool, USER, move |c| delete(c, id)).await.unwrap();
     assert!(f.contacts().await.is_empty());
+}
+
+#[tokio::test]
+async fn an_account_for_contacts_only_and_the_calendars_switch() {
+    let (base, fake) = serve().await;
+    let f = fixture_with(&base, false, true).await;
+    let id = f.id;
+    let account = db::pool::with_user_db(&f.pool, USER, move |c| get(c, id)).await.unwrap().unwrap();
+    assert!(!account.calendars_enabled && account.calendars.is_empty() && account.contacts.enabled);
+    // No calendar was looked for.
+    f.sync().await;
+    assert_eq!(f.contacts().await.len(), 2);
+    let account = db::pool::with_user_db(&f.pool, USER, move |c| get(c, id)).await.unwrap().unwrap();
+    assert_eq!((account.status.as_str(), account.contacts.status.as_deref()), ("ok", Some("ok")));
+
+    // The last part on stays on.
+    assert_eq!(f.svc.set_contacts(USER, id, false).await.unwrap_err(), contacts::EnableError::LastService);
+
+    // Calendars on: found then, synced with the contacts.
+    f.svc.set_calendars(USER, id, true).await.unwrap();
+    let account = db::pool::with_user_db(&f.pool, USER, move |c| get(c, id)).await.unwrap().unwrap();
+    assert!(account.calendars_enabled);
+    assert_eq!(account.calendars.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Work"]);
+    f.sync().await;
+
+    // Contacts off, then calendars may not go too; calendars off with contacts on forgets them.
+    f.svc.set_calendars(USER, id, false).await.unwrap();
+    let account = db::pool::with_user_db(&f.pool, USER, move |c| get(c, id)).await.unwrap().unwrap();
+    assert!(!account.calendars_enabled && account.calendars.is_empty());
+    assert_eq!(f.svc.set_contacts(USER, id, false).await.unwrap_err(), contacts::EnableError::LastService);
+    f.sync().await;
+    assert_eq!(f.contacts().await.len(), 2);
+    assert!(fake.lock().unwrap().writes.is_empty());
+}
+
+#[tokio::test]
+async fn adding_with_both_fails_when_there_are_no_address_books() {
+    let (base, fake) = serve().await;
+    fake.lock().unwrap().no_books = true;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_string_lossy().to_string();
+    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    let pool = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
+    let http = CalendarHttp::new(PrivateHosts::parse("127.0.0.1/32").unwrap()).unwrap();
+    let svc = Arc::new(CalDavAccounts::new(http, SecretBox::derive(&[5u8; 32], "calendar-source-secret", false), Arc::clone(&pool)));
+    let input = AddInput { url: base, username: LOGIN.into(), password: PASSWORD.into(), name: None, preset: None, refresh_minutes: None, calendars: true, contacts: true };
+    match svc.add(USER, input).await {
+        Err(AddError::Discovery(f)) => assert_eq!(f.code, codes::NO_CARDDAV),
+        other => panic!("{other:?}"),
+    }
+    assert!(db::pool::with_user_db(&pool, USER, list).await.unwrap().is_empty(), "nothing saved");
 }

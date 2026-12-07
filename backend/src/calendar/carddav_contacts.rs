@@ -268,7 +268,7 @@ pub fn disable(conn: &Connection, source: i64) -> Result<bool, String> {
 
 /// Contacts on: where the books live, the origins (with the contacts host),
 /// and the books found.
-fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> Result<(), String> {
+pub(super) fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     tx.execute(
         "UPDATE cal_sources SET contacts = 1, card_home_url = ?2, origins = ?3, card_status = 'pending', card_error = NULL,
@@ -399,6 +399,9 @@ pub enum EnableError {
     /// The account's password is refused: enter a new one first.
     NeedsAuth,
     Discovery(FetchFail),
+    /// It is the account's last part on: calendars or contacts stay on (to
+    /// stop both, the account is removed).
+    LastService,
     Internal(String),
 }
 
@@ -454,14 +457,8 @@ fn locate_card(conn: &Connection, contact_id: &str) -> Result<Option<Located>, S
 }
 
 impl CalDavAccounts {
-    /// Turn an account's Contacts on (its address books found first; nothing
-    /// saved when that fails) or off. The caller then syncs ([`Self::user_changed`]).
-    pub async fn set_contacts(self: &Arc<Self>, user: &str, id: i64, on: bool) -> Result<(), EnableError> {
-        if !on {
-            let found = db::pool::with_user_db(&self.pool, user, move |c| disable(c, id)).await.map_err(EnableError::Internal)?;
-            return if found { Ok(()) } else { Err(EnableError::NotFound) };
-        }
-        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(EnableError::Internal)?.ok_or(EnableError::NotFound)?;
+    /// The account's password and URL, opened.
+    pub(super) async fn credentials(&self, user: &str, id: i64, row: &Row) -> Result<(String, url::Url), EnableError> {
         let status: String = db::pool::with_user_db(&self.pool, user, move |c| {
             c.query_row("SELECT status FROM cal_sources WHERE id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())
         })
@@ -472,18 +469,37 @@ impl CalDavAccounts {
         }
         let password = row.secret_enc.as_deref().and_then(|s| self.secrets.open(&password_aad(user, id), s)).map(|(p, _)| String::from_utf8_lossy(&p).into_owned());
         let account_url = self.secrets.open(&url_aad(user, id), &row.url_enc).and_then(|(u, _)| url::Url::parse(&String::from_utf8_lossy(&u)).ok());
-        let (Some(password), Some(account_url)) = (password, account_url) else {
-            return Err(EnableError::Discovery(FetchFail::new(codes::AUTH).detail("unreadable")));
-        };
-        let session = DavSession::new(&self.http, &row.login, &password, row.origins.clone(), AuthState::from_stored(row.auth.as_deref()));
-        let candidates = carddav::candidates(&account_url, row.preset.as_deref());
-        let found = async {
-            let home = carddav::discover_home(&session, &candidates).await?;
-            let books = carddav::list_books(&session, &home).await?;
-            Ok::<_, FetchFail>((home, books))
+        match (password, account_url) {
+            (Some(p), Some(u)) => Ok((p, u)),
+            _ => Err(EnableError::Discovery(FetchFail::new(codes::AUTH).detail("unreadable"))),
         }
-        .await;
-        let (home, books) = match found {
+    }
+
+    /// The address-book home and books of an account (none found: `no_carddav`).
+    pub(super) async fn find_books(&self, session: &DavSession<'_>, account_url: &url::Url, preset: Option<&str>) -> Result<(url::Url, Vec<RemoteBook>), FetchFail> {
+        let candidates = carddav::candidates(account_url, preset);
+        let home = carddav::discover_home(session, &candidates).await?;
+        let books = carddav::list_books(session, &home).await?;
+        if books.is_empty() {
+            return Err(FetchFail::new(codes::NO_CARDDAV));
+        }
+        Ok((home, books))
+    }
+
+    /// Turn an account's Contacts on (its address books found first; nothing
+    /// saved when that fails) or off. The caller then syncs ([`Self::user_changed`]).
+    pub async fn set_contacts(self: &Arc<Self>, user: &str, id: i64, on: bool) -> Result<(), EnableError> {
+        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(EnableError::Internal)?.ok_or(EnableError::NotFound)?;
+        if !on {
+            if !row.calendars {
+                return Err(EnableError::LastService);
+            }
+            let found = db::pool::with_user_db(&self.pool, user, move |c| disable(c, id)).await.map_err(EnableError::Internal)?;
+            return if found { Ok(()) } else { Err(EnableError::NotFound) };
+        }
+        let (password, account_url) = self.credentials(user, id, &row).await?;
+        let session = DavSession::new(&self.http, &row.login, &password, row.origins.clone(), AuthState::from_stored(row.auth.as_deref()));
+        let (home, books) = match self.find_books(&session, &account_url, row.preset.as_deref()).await {
             Ok(f) => f,
             Err(f) => {
                 if f.code == codes::AUTH {
@@ -492,9 +508,6 @@ impl CalDavAccounts {
                 return Err(EnableError::Discovery(f));
             }
         };
-        if books.is_empty() {
-            return Err(EnableError::Discovery(FetchFail::new(codes::NO_CARDDAV)));
-        }
         let origins = session.origins();
         let home = home.to_string();
         db::pool::with_user_db(&self.pool, user, move |c| enable(c, id, &home, &origins, &books)).await.map_err(EnableError::Internal)
@@ -509,7 +522,8 @@ impl CalDavAccounts {
         let fail = result.as_ref().err().cloned();
         let _ = db::pool::with_user_db(&self.pool, user, move |c| record_contacts(c, id, now, fail.as_ref())).await;
         match result {
-            Err(f) if f.code == codes::AUTH => Err(f),
+            // Contacts alone: their failure is the account's.
+            Err(f) if f.code == codes::AUTH || !row.calendars => Err(f),
             _ => Ok(()),
         }
     }

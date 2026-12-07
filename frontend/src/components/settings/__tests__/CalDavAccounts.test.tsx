@@ -29,6 +29,7 @@ const account: CalDavAccount = {
   refresh_minutes: 15,
   next_sync_at: now + 900,
   refreshing: false,
+  calendars_enabled: true,
   calendars: [
     { id: 11, name: "Family", color: "green", visible: true, reminder_minutes: null, events: 12, can_write: true },
     { id: 12, name: "Work", color: "blue", visible: false, reminder_minutes: null, events: 0, can_write: false },
@@ -169,6 +170,42 @@ describe("Contacts of a calendar & contacts account", () => {
   });
 });
 
+describe("Calendars or contacts only", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("turns calendars off when contacts are on, and keeps the last part on", async () => {
+    api.put.mockResolvedValue({ ...withContacts, calendars_enabled: false, calendars: [] });
+    renderCard(withContacts);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Sync calendars \(CalDAV\)/ }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/calendar/caldav/4/calendars", { enabled: false }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Calendars off\./)));
+  });
+
+  it("shows a contacts-only account without calendars, the contacts switch locked on", () => {
+    renderCard({ ...withContacts, calendars_enabled: false, calendars: [] });
+    expect(screen.queryByTestId("caldav-calendars")).toBeNull();
+    expect(screen.queryByText("Calendar")).toBeNull();
+    expect((screen.getByRole("checkbox", { name: /Sync contacts/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /Sync calendars/ }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("adds an account for contacts only", async () => {
+    api.post.mockResolvedValue({ ...withContacts, calendars_enabled: false, calendars: [] });
+    renderDialog();
+    const dialog = await screen.findByTestId("caldav-dialog");
+    fireEvent.change(within(dialog).getByLabelText("User name"), { target: { value: "alex@example.com" } });
+    fireEvent.change(within(dialog).getByLabelText("App password"), { target: { value: "pw" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Calendars (CalDAV)" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Contacts (CardDAV)" }));
+    expect(within(dialog).getByText("Choose calendars, contacts or both.")).toBeDefined();
+    expect((within(dialog).getByRole("button", { name: "Connect" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Contacts (CardDAV)" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/calendar/caldav", expect.objectContaining({ calendars: false, contacts: true })));
+    expect(toast.success).toHaveBeenCalledWith("Connected: 2 address books found");
+  });
+});
+
 describe("Add a CalDAV account", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -188,6 +225,8 @@ describe("Add a CalDAV account", () => {
         password: "abcd-efgh-ijkl-mnop",
         preset: "icloud",
         refresh_minutes: 15,
+        calendars: true,
+        contacts: true,
       }),
     );
     expect(toast.success).toHaveBeenCalledWith("Connected: 2 calendars found");

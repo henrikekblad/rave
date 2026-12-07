@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Kalender- & Kontaktkonto hinzufügen",
       "dialogTitle": "Kalender- & Kontaktkonto hinzufügen (CalDAV/CardDAV)",
-      "dialogDescription": "Rave zeigt die Kalender des Kontos und synchronisiert sie im Hintergrund. In Kalendern, die der Server dich ändern lässt, kannst du auch Termine anlegen, ändern und löschen. Die Adressbücher lassen sich danach auf der Karte des Kontos einschalten.",
+      "dialogDescription": "Rave synchronisiert die Kalender des Kontos, seine Adressbücher oder beides im Hintergrund. Was der Server dich ändern lässt, kannst du auch in Rave anlegen, ändern und löschen.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Kontakte aus. Die Kontakte dieses Kontos wurden aus Rave entfernt; auf dem Server wurde nichts geändert.",
         "count": "{count, plural, one {# Kontakt} other {# Kontakte}}",
         "readOnly": "Schreibgeschützt: Der Server lässt dich dieses Adressbuch nicht ändern."
-      }
+      },
+      "services": "Synchronisieren",
+      "serviceCalendars": "Kalender (CalDAV)",
+      "serviceContacts": "Kontakte (CardDAV)",
+      "needOne": "Wähle Kalender, Kontakte oder beides.",
+      "addedBooks": "Verbunden: {count, plural, =0 {keine Adressbücher gefunden} one {# Adressbuch gefunden} other {# Adressbücher gefunden}}",
+      "lastService": "Kalender oder Kontakte bleiben an; um beides zu beenden, entferne das Konto.",
+      "calendarsToggle": "Kalender synchronisieren (CalDAV)",
+      "calendarsHint": "Aus: Es werden nur die Adressbücher genutzt.",
+      "calendarsHintOn": "Die Kalender des Kontos erscheinen im Kalender von Rave.",
+      "calendarsOff": "Kalender aus. Ihre Termine wurden aus Rave entfernt; auf dem Server wurde nichts geändert.",
+      "calendarsNotFound": "Kalender konnten nicht eingeschaltet werden: {reason}"
     },
     "microsoft": {
       "calendarOff": "Die Kalender dieses Microsoft-Kontos in Rave anzeigen. Du meldest dich noch einmal an, um den Kalenderzugriff zu erlauben.",

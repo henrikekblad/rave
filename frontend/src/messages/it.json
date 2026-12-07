@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Aggiungi account calendario e contatti",
       "dialogTitle": "Aggiungi un account calendario e contatti (CalDAV/CardDAV)",
-      "dialogDescription": "Rave mostra i calendari dell'account e li sincronizza in background. Nei calendari che il server ti permette di modificare puoi anche creare, modificare ed eliminare eventi. Le sue rubriche si possono attivare dopo dalla scheda dell'account.",
+      "dialogDescription": "Rave sincronizza in background i calendari dell'account, le sue rubriche o entrambi. Ciò che il server ti permette di modificare si può anche creare, modificare ed eliminare da Rave.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Contatti disattivati. I contatti di questo account sono stati rimossi da Rave; sul server non è cambiato nulla.",
         "count": "{count, plural, one {# contatto} other {# contatti}}",
         "readOnly": "Sola lettura: il server non ti permette di modificare questa rubrica."
-      }
+      },
+      "services": "Sincronizza",
+      "serviceCalendars": "Calendari (CalDAV)",
+      "serviceContacts": "Contatti (CardDAV)",
+      "needOne": "Scegli calendari, contatti o entrambi.",
+      "addedBooks": "Connesso: {count, plural, =0 {nessuna rubrica trovata} one {# rubrica trovata} other {# rubriche trovate}}",
+      "lastService": "Calendari o contatti restano attivi; per fermare entrambi, rimuovi l'account.",
+      "calendarsToggle": "Sincronizza calendari (CalDAV)",
+      "calendarsHint": "Disattivato: si usano solo le rubriche.",
+      "calendarsHintOn": "I calendari dell'account compaiono nel calendario di Rave.",
+      "calendarsOff": "Calendari disattivati. I loro eventi sono stati rimossi da Rave; sul server non è cambiato nulla.",
+      "calendarsNotFound": "Impossibile attivare i calendari: {reason}"
     },
     "microsoft": {
       "calendarOff": "Mostra i calendari di questo account Microsoft in Rave. Accedi ancora una volta per consentire l'accesso al calendario.",

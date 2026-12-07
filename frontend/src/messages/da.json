@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Tilføj kalender- og kontaktkonto",
       "dialogTitle": "Tilføj en kalender- og kontaktkonto (CalDAV/CardDAV)",
-      "dialogDescription": "Rave viser kontoens kalendere og synkroniserer dem i baggrunden. I kalendere, som serveren lader dig ændre, kan du også oprette, ændre og slette begivenheder. Adressebøgerne kan slås til bagefter på kontoens kort.",
+      "dialogDescription": "Rave synkroniserer kontoens kalendere, dens adressebøger eller begge dele i baggrunden. Det, serveren lader dig ændre, kan du også oprette, ændre og slette i Rave.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Kontakter fra. Kontakterne fra denne konto blev fjernet fra Rave; intet blev ændret på serveren.",
         "count": "{count, plural, one {# kontakt} other {# kontakter}}",
         "readOnly": "Skrivebeskyttet: serveren lader dig ikke ændre denne adressebog."
-      }
+      },
+      "services": "Synkroniser",
+      "serviceCalendars": "Kalendere (CalDAV)",
+      "serviceContacts": "Kontakter (CardDAV)",
+      "needOne": "Vælg kalendere, kontakter eller begge.",
+      "addedBooks": "Forbundet: {count, plural, =0 {ingen adressebøger fundet} one {# adressebog fundet} other {# adressebøger fundet}}",
+      "lastService": "Kalendere eller kontakter forbliver slået til; fjern kontoen for at stoppe begge.",
+      "calendarsToggle": "Synkroniser kalendere (CalDAV)",
+      "calendarsHint": "Fra: kun adressebøgerne bruges.",
+      "calendarsHintOn": "Kontoens kalendere vises i Raves kalender.",
+      "calendarsOff": "Kalendere fra. Deres begivenheder blev fjernet fra Rave; intet blev ændret på serveren.",
+      "calendarsNotFound": "Kalendere kunne ikke slås til: {reason}"
     },
     "microsoft": {
       "calendarOff": "Vis denne Microsoft-kontos kalendere i Rave. Du logger ind én gang til for at give adgang til kalenderen.",

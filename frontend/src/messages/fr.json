@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Ajouter un compte agenda et contacts",
       "dialogTitle": "Ajouter un compte agenda et contacts (CalDAV/CardDAV)",
-      "dialogDescription": "Rave affiche les agendas du compte et les synchronise en arrière-plan. Dans les agendas que le serveur vous laisse modifier, vous pouvez aussi créer, modifier et supprimer des événements. Ses carnets d'adresses peuvent être activés ensuite sur la carte du compte.",
+      "dialogDescription": "Rave synchronise en arrière-plan les agendas du compte, ses carnets d'adresses ou les deux. Ce que le serveur vous laisse modifier peut aussi être créé, modifié et supprimé depuis Rave.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Contacts désactivés. Les contacts de ce compte ont été retirés de Rave ; rien n'a été modifié sur le serveur.",
         "count": "{count, plural, one {# contact} other {# contacts}}",
         "readOnly": "Lecture seule : le serveur ne vous laisse pas modifier ce carnet d'adresses."
-      }
+      },
+      "services": "Synchroniser",
+      "serviceCalendars": "Agendas (CalDAV)",
+      "serviceContacts": "Contacts (CardDAV)",
+      "needOne": "Choisissez les agendas, les contacts ou les deux.",
+      "addedBooks": "Connecté : {count, plural, =0 {aucun carnet d'adresses trouvé} one {# carnet d'adresses trouvé} other {# carnets d'adresses trouvés}}",
+      "lastService": "Les agendas ou les contacts restent activés ; pour arrêter les deux, supprimez le compte.",
+      "calendarsToggle": "Synchroniser les agendas (CalDAV)",
+      "calendarsHint": "Désactivé : seuls les carnets d'adresses sont utilisés.",
+      "calendarsHintOn": "Les agendas du compte apparaissent dans l'agenda de Rave.",
+      "calendarsOff": "Agendas désactivés. Leurs événements ont été retirés de Rave ; rien n'a été modifié sur le serveur.",
+      "calendarsNotFound": "Les agendas n'ont pas pu être activés : {reason}"
     },
     "microsoft": {
       "calendarOff": "Afficher les agendas de ce compte Microsoft dans Rave. Vous vous connectez une fois de plus pour autoriser l'accès à l'agenda.",

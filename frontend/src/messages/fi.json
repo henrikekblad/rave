@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Lisää kalenteri- ja yhteystietotili",
       "dialogTitle": "Lisää kalenteri- ja yhteystietotili (CalDAV/CardDAV)",
-      "dialogDescription": "Rave näyttää tilin kalenterit ja synkronoi ne taustalla. Kalentereissa, joita palvelin antaa muuttaa, voit myös luoda, muuttaa ja poistaa tapahtumia. Osoitekirjat voi ottaa käyttöön myöhemmin tilin kortilta.",
+      "dialogDescription": "Rave synkronoi tilin kalenterit, osoitekirjat tai molemmat taustalla. Minkä palvelin antaa muuttaa, voit myös luoda, muuttaa ja poistaa Ravessa.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Yhteystiedot pois. Tämän tilin yhteystiedot poistettiin Ravesta; palvelimella ei muutettu mitään.",
         "count": "{count, plural, one {# yhteystieto} other {# yhteystietoa}}",
         "readOnly": "Vain luku: palvelin ei anna muuttaa tätä osoitekirjaa."
-      }
+      },
+      "services": "Synkronoi",
+      "serviceCalendars": "Kalenterit (CalDAV)",
+      "serviceContacts": "Yhteystiedot (CardDAV)",
+      "needOne": "Valitse kalenterit, yhteystiedot tai molemmat.",
+      "addedBooks": "Yhdistetty: {count, plural, =0 {osoitekirjoja ei löytynyt} one {# osoitekirja löytyi} other {# osoitekirjaa löytyi}}",
+      "lastService": "Kalenterit tai yhteystiedot pysyvät käytössä; poista tili lopettaaksesi molemmat.",
+      "calendarsToggle": "Synkronoi kalenterit (CalDAV)",
+      "calendarsHint": "Pois: vain osoitekirjoja käytetään.",
+      "calendarsHintOn": "Tilin kalenterit näkyvät Raven kalenterissa.",
+      "calendarsOff": "Kalenterit pois. Niiden tapahtumat poistettiin Ravesta; palvelimella ei muutettu mitään.",
+      "calendarsNotFound": "Kalentereita ei voitu ottaa käyttöön: {reason}"
     },
     "microsoft": {
       "calendarOff": "Näytä tämän Microsoft-tilin kalenterit Ravessa. Kirjaudut vielä kerran sisään salliaksesi kalenterin käytön.",

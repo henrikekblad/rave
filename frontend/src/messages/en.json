@@ -2818,7 +2818,7 @@
     "caldav": {
       "add": "Add calendar & contacts account",
       "dialogTitle": "Add a calendar & contacts account (CalDAV/CardDAV)",
-      "dialogDescription": "Rave shows the account's calendars and syncs them in the background. In calendars the server lets you change, you can also create, change and delete events. Its address books can be turned on afterwards on the account's card.",
+      "dialogDescription": "Rave syncs the account's calendars, its address books or both in the background. What the server lets you change can be created, changed and deleted from Rave too.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2912,7 +2912,18 @@
         "turnedOff": "Contacts off. Contacts from this account were removed from Rave; nothing was changed on the server.",
         "count": "{count, plural, one {# contact} other {# contacts}}",
         "readOnly": "Read-only: the server does not let you change this address book."
-      }
+      },
+      "services": "Sync",
+      "serviceCalendars": "Calendars (CalDAV)",
+      "serviceContacts": "Contacts (CardDAV)",
+      "needOne": "Choose calendars, contacts or both.",
+      "addedBooks": "Connected: {count, plural, =0 {no address books found} one {# address book found} other {# address books found}}",
+      "lastService": "Calendars or contacts stay on; to stop both, remove the account.",
+      "calendarsToggle": "Sync calendars (CalDAV)",
+      "calendarsHint": "Off: only the address books are used.",
+      "calendarsHintOn": "The account's calendars appear in Rave's calendar.",
+      "calendarsOff": "Calendars off. Their events were removed from Rave; nothing was changed on the server.",
+      "calendarsNotFound": "Calendars could not be turned on: {reason}"
     },
     "microsoft": {
       "calendarOff": "Show this Microsoft account's calendars in Rave. You sign in once more to allow calendar access.",

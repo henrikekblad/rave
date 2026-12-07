@@ -122,7 +122,8 @@ Good to know:
 ## Calendar & contacts accounts (CalDAV/CardDAV: Nextcloud, iCloud, Fastmail, Radicale)
 
 1. Settings → My account → **Accounts** → *Connected accounts* → **Add calendar & contacts account**.
-2. Choose the provider, enter your user name and an **app password** (see below), and *Connect*.
+2. Choose the provider, enter your user name and an **app password** (see below), choose what to
+   sync (*Calendars*, *Contacts* or both), and *Connect*.
    Rave looks up the account's calendars first; nothing is saved if that fails, and the dialog
    says why in words (wrong password, no CalDAV calendars at the address, a certificate the
    server does not trust, ...).
@@ -246,6 +247,13 @@ The same account can bring its **address books** into Rave's contacts, both ways
    contacts you had before are kept. Nothing changes on the server.
 
 Limits: 50 address books per account, 20 000 cards per address book, 50 MB of cards per account.
+
+**Contacts only.** Leave *Calendars* unchecked when adding (or turn **Sync calendars (CalDAV)**
+off on the card later) to use only the account's address books: its calendars are not looked
+for, synced or kept (turning them off removes their events from Rave; nothing changes on the
+server), and a server with address books but no calendars can be added too. Calendars or contacts
+stay on; to stop both, remove the account. With calendars off, a failure of the contacts sync is
+the account's (the card turns red and retries less often).
 
 ## Outlook.com and Microsoft 365 calendars
 

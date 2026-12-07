@@ -407,6 +407,8 @@ impl Fixture {
             name: Some("Work server".into()),
             preset: Some("other".into()),
             refresh_minutes: None,
+            calendars: true,
+            contacts: false,
         };
         self.svc.add(USER, input).await
     }
@@ -659,7 +661,7 @@ async fn hosts_outside_the_allowlist_are_refused_before_any_request() {
     crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
     let pool = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
     let svc = Arc::new(CalDavAccounts::new(CalendarHttp::new(PrivateHosts::default()).unwrap(), SecretBox::derive(&[5u8; 32], "x", false), pool));
-    let input = AddInput { url: base, username: LOGIN.into(), password: PASSWORD.into(), name: None, preset: None, refresh_minutes: None };
+    let input = AddInput { url: base, username: LOGIN.into(), password: PASSWORD.into(), name: None, preset: None, refresh_minutes: None, calendars: true, contacts: false };
     assert_eq!(svc.add(USER, input).await.unwrap_err(), AddError::Discovery(FetchFail::new(codes::REFUSED)));
     assert!(fake.lock().unwrap().requests.is_empty());
 }

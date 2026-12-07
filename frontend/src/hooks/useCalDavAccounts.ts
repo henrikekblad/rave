@@ -55,6 +55,8 @@ export interface CalDavAccount {
   refresh_minutes: number;
   next_sync_at: number;
   refreshing: boolean;
+  /** The Calendars switch: off, only the address books are used. */
+  calendars_enabled: boolean;
   calendars: CalDavCalendar[];
   contacts: CardDavState;
 }
@@ -74,6 +76,9 @@ export interface CalDavAddInput {
   name?: string;
   preset?: string;
   refresh_minutes?: number;
+  /** Sync the calendars (CalDAV) and/or the address books (CardDAV); at least one. */
+  calendars?: boolean;
+  contacts?: boolean;
 }
 
 /** Providers offered when adding, with what the user has to know. */
@@ -169,6 +174,15 @@ export function useCalDavContacts() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => apiPut<CalDavAccount>(`/calendar/caldav/${id}/contacts`, { enabled }),
+    onSettled: refresh,
+  });
+}
+
+/** Turn an account's calendars on (found first) or off (they leave Rave). */
+export function useCalDavCalendarsSwitch() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => apiPut<CalDavAccount>(`/calendar/caldav/${id}/calendars`, { enabled }),
     onSettled: refresh,
   });
 }

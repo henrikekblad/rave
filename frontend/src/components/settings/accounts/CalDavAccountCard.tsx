@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { EVENT_COLORS, getEventColorClasses } from "@/components/calendar/calendarUtils";
 import {
   CALDAV_REFRESH_CHOICES,
+  useCalDavCalendarsSwitch,
   useCalDavContacts,
   useRefreshCalDav,
   useRemoveCalDav,
@@ -99,6 +100,8 @@ function ContactsSection({ account }: { account: CalDavAccount }) {
             toast.error(t("contacts.notFound", { reason: caldavError(t, err.detail ?? null, null) }));
           } else if (err instanceof ApiRequestError && err.code === "CALDAV_NEEDS_AUTH") {
             toast.error(t("needsAuth"));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_LAST_SERVICE") {
+            toast.error(t("lastService"));
           } else {
             toast.error(errorMessage(err));
           }
@@ -112,7 +115,8 @@ function ContactsSection({ account }: { account: CalDavAccount }) {
           type="checkbox"
           className="mt-0.5"
           checked={on}
-          disabled={toggle.isPending}
+          disabled={toggle.isPending || (on && !account.calendars_enabled)}
+          title={on && !account.calendars_enabled ? t("lastService") : undefined}
           onChange={(e) => flip(e.target.checked)}
         />
         <span className="min-w-0 flex-1">
@@ -145,6 +149,51 @@ function ContactsSection({ account }: { account: CalDavAccount }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** The account's Calendars switch (off: only its address books are used). */
+function CalendarsSwitch({ account }: { account: CalDavAccount }) {
+  const t = useTranslations("calendar.caldav");
+  const toggle = useCalDavCalendarsSwitch();
+  const on = account.calendars_enabled;
+  const last = on && !account.contacts?.enabled;
+  const flip = (enabled: boolean) =>
+    toggle.mutate(
+      { id: account.id, enabled },
+      {
+        onSuccess: (a) => toast.success(enabled ? t("added", { count: a.calendars.length }) : t("calendarsOff")),
+        onError: (err) => {
+          if (err instanceof ApiRequestError && err.code === "CALDAV_DISCOVERY") {
+            toast.error(t("calendarsNotFound", { reason: caldavError(t, err.detail ?? null, null) }));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_LAST_SERVICE") {
+            toast.error(t("lastService"));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_NEEDS_AUTH") {
+            toast.error(t("needsAuth"));
+          } else {
+            toast.error(errorMessage(err));
+          }
+        },
+      },
+    );
+  return (
+    <label className="flex cursor-pointer items-start gap-3 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5"
+        checked={on}
+        disabled={toggle.isPending || last}
+        title={last ? t("lastService") : undefined}
+        onChange={(e) => flip(e.target.checked)}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 font-medium">
+          {t("calendarsToggle")}
+          {toggle.isPending && <Loader2 className="size-3.5 animate-spin" />}
+        </span>
+        <span className="block text-xs text-muted-foreground">{on ? t("calendarsHintOn") : t("calendarsHint")}</span>
+      </span>
+    </label>
   );
 }
 
@@ -212,7 +261,7 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
   const summary = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <ServiceChip tone={failing ? "error" : "ok"}>{t("chip")}</ServiceChip>
+        {account.calendars_enabled && <ServiceChip tone={failing ? "error" : "ok"}>{t("chip")}</ServiceChip>}
         {account.contacts?.enabled && (
           <ServiceChip tone={failing || account.contacts.status === "error" ? "error" : "ok"}>{t("contacts.chip")}</ServiceChip>
         )}
@@ -238,7 +287,7 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
       onToggle={onToggle}
       icon={
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary/10 text-primary">
-          <CalendarDays className="size-5" />
+          {account.calendars_enabled ? <CalendarDays className="size-5" /> : <Users className="size-5" />}
         </span>
       }
       title={account.name}
@@ -288,7 +337,8 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
     >
       <div className="space-y-3 border-t border-border p-4">
         <div className="text-sm font-medium">{t("calendars")}</div>
-        {account.calendars.length === 0 ? (
+        <CalendarsSwitch account={account} />
+        {!account.calendars_enabled ? null : account.calendars.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("noCalendars")}</p>
         ) : (
           <ul className="divide-y divide-border rounded-md border border-border bg-background" data-testid="caldav-calendars">

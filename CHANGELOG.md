@@ -22,7 +22,12 @@ version may change configuration or behaviour. Details of each change are in
   is linked); changes, new contacts (*Save in* an address book) and deletions are written back,
   editing only what changed in the card and retrying once on a concurrent change. Contacts gain
   phone numbers and more email addresses. `PUT /api/calendar/caldav/{id}/contacts`,
-  `GET /api/contacts/books`, `book_id`/`phones`/`emails` on contacts; migration V095.
+  `GET /api/contacts/books`, `book_id`/`phones`/`emails` on contacts; migration V095. A contact
+  from an address book names it and its account on the contact's card.
+- **Calendars, contacts or both** per calendar & contacts account: chosen when adding
+  (`calendars`/`contacts` on `POST /api/calendar/caldav`), switched on the card
+  (`PUT /api/calendar/caldav/{id}/calendars`); an account for contacts only syncs no calendars and
+  may be on a server without CalDAV. One of them stays on. Migration V096.
 
 ### Changed
 
