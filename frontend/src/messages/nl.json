@@ -1363,6 +1363,7 @@
       "mailAddHint": "Kies wat je wilt ophalen en log dan in.",
       "receive": "Ontvangen",
       "receiveDescription": "Nieuwe e-mail naar deze mailbox ophalen, ook als Rave gesloten is.",
+      "receiveOwnMailbox": "Dit is je eigen mailbox: deze server geeft je aanmelding daaraan door, er valt dus niets op te halen. Verzenden werkt nog steeds.",
       "receiveOn": "E-mail wordt van dit account opgehaald",
       "receiveOff": "E-mail wordt niet meer van dit account opgehaald",
       "send": "Verzenden",

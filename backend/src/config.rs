@@ -374,6 +374,13 @@ pub struct AppConfig {
     #[serde(default)]
     pub mail_proxy_login: String,
 
+    /// MAIL_PROXY_USER: the login on the other server MAIL_PROXY_LOGIN is
+    /// handed on to. An other account of MAIL_PROXY_LOGIN with this username
+    /// is that very mailbox: it is never fetched from (it would copy every
+    /// message into itself), its receiving is switched off at start.
+    #[serde(default)]
+    pub mail_proxy_user: String,
+
     /// Let users send mail from an identity through another SMTP server (a
     /// connected other account, or a server they enter) instead of SMTP_HOST.
     #[serde(default = "default_true")]

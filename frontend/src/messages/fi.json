@@ -1363,6 +1363,7 @@
       "mailAddHint": "Valitse, mitä noudetaan, ja kirjaudu sitten.",
       "receive": "Vastaanotto",
       "receiveDescription": "Nouda uusi posti tähän postilaatikkoon, myös kun Rave on suljettu.",
+      "receiveOwnMailbox": "Tämä on itse postilaatikkosi: palvelin välittää kirjautumisesi sinne, joten haettavaa ei ole. Lähettäminen toimii edelleen.",
       "receiveOn": "Postia noudetaan tältä tililtä",
       "receiveOff": "Postia ei enää noudeta tältä tililtä",
       "send": "Lähetys",

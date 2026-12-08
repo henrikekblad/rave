@@ -34,6 +34,8 @@ export interface FetchAccount {
   last_not_delivered: string | null;
   /** "Import the whole account" (Gmail): its progress; null/absent when never asked for. */
   import?: ImportJob | null;
+  /** The signed-in mailbox itself (the server hands this login on to the account): receiving stays off. */
+  own_mailbox?: boolean;
 }
 
 /** What an import has done so far (backend db/fetch_import.rs `Counts`). */

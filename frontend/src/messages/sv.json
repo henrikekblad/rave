@@ -1363,6 +1363,7 @@
       "mailAddHint": "Välj vad som ska hämtas och logga sedan in.",
       "receive": "Ta emot",
       "receiveDescription": "Hämta ny e-post till den här brevlådan, även när Rave är stängt.",
+      "receiveOwnMailbox": "Det här är din egen brevlåda: servern skickar vidare din inloggning dit, så det finns inget att hämta. Att skicka fungerar fortfarande.",
       "receiveOn": "E-post hämtas från kontot",
       "receiveOff": "E-post hämtas inte längre från kontot",
       "send": "Skicka",

@@ -1363,6 +1363,7 @@
       "mailAddHint": "Wähle, was abgerufen werden soll, und melde dich dann an.",
       "receive": "Empfangen",
       "receiveDescription": "Neue E-Mails in dieses Postfach abrufen, auch wenn Rave geschlossen ist.",
+      "receiveOwnMailbox": "Das ist dein Postfach selbst: Dieser Server reicht deine Anmeldung dorthin weiter, abzuholen gibt es nichts. Senden geht weiterhin.",
       "receiveOn": "E-Mails von diesem Konto werden abgerufen",
       "receiveOff": "E-Mails von diesem Konto werden nicht mehr abgerufen",
       "send": "Senden",

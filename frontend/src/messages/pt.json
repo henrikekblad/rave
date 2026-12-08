@@ -1363,6 +1363,7 @@
       "mailAddHint": "Escolha o que buscar e depois faça login.",
       "receive": "Receber",
       "receiveDescription": "Buscar novos e-mails para esta caixa de e-mail, também com o Rave fechado.",
+      "receiveOwnMailbox": "Esta é a sua própria caixa de correio: este servidor encaminha o seu login para ela, então não há nada a buscar. O envio continua funcionando.",
       "receiveOn": "Buscando e-mails desta conta",
       "receiveOff": "Não buscando mais e-mails desta conta",
       "send": "Enviar",

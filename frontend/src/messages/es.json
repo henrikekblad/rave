@@ -1363,6 +1363,7 @@
       "mailAddHint": "Elige qué recoger y después inicia sesión.",
       "receive": "Recibir",
       "receiveDescription": "Recoger el correo nuevo en este buzón, también con Rave cerrado.",
+      "receiveOwnMailbox": "Es tu propio buzón: este servidor reenvía allí tu inicio de sesión, así que no hay nada que recoger. El envío sigue funcionando.",
       "receiveOn": "Recogiendo correo de esta cuenta",
       "receiveOff": "Ya no se recoge correo de esta cuenta",
       "send": "Enviar",

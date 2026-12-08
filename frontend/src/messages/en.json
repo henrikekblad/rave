@@ -1363,6 +1363,7 @@
       "mailAddHint": "Choose what to fetch, then sign in.",
       "receive": "Receive",
       "receiveDescription": "Fetch new mail into this mailbox, also while Rave is closed.",
+      "receiveOwnMailbox": "This is your mailbox itself: this server hands your sign-in on to it, so there is nothing to fetch. Sending still works.",
       "receiveOn": "Fetching mail from this account",
       "receiveOff": "No longer fetching mail from this account",
       "send": "Send",

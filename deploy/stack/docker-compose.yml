@@ -51,7 +51,7 @@ services:
       LMTP_HOST: dovecot
       LMTP_PORT: "24"
       LMTP_RECIPIENT: "{login}"
-      # MAIL_PROXY_LOGIN comes from .env: its fetched mail is stored with
+      # MAIL_PROXY_LOGIN and MAIL_PROXY_USER come from .env: its fetched mail is stored with
       # IMAP APPEND, as its mailbox is on the other server. Only Dovecot
       # needs the password there.
       MAIL_PROXY_PASSWORD: ""

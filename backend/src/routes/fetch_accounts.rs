@@ -87,6 +87,9 @@ pub struct AccountView {
     pub last_not_delivered: Option<String>,
     /// "Import the whole account": its progress (`None`: never asked for).
     pub import: Option<crate::fetch::import::ImportView>,
+    /// The signed-in login's own mailbox (MAIL_PROXY_LOGIN handed on to this
+    /// account's login): receiving stays off, only sending.
+    pub own_mailbox: bool,
 }
 
 /// Start of today, server time (Unix seconds).
@@ -97,7 +100,9 @@ pub fn start_of_today() -> i64 {
 }
 
 pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<String>)) -> AccountView {
+    let own_mailbox = crate::fetch::global().is_some_and(|s| s.is_own_mailbox(&a.local_login, &a.username));
     AccountView {
+        own_mailbox,
         id: a.id,
         name: a.name,
         host: a.host,
@@ -255,6 +260,7 @@ fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result
         return Err(invalid("backfill_days"));
     }
     let deliver_folder = deliver_folder(input.deliver_folder.as_deref()).ok_or_else(|| invalid("deliver_folder"))?;
+    let own_mailbox = svc.is_own_mailbox(local_login, &username);
     Ok(AccountFields {
         name,
         host,
@@ -263,7 +269,8 @@ fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result
         username,
         auth: "password".into(),
         fetch_spam: input.fetch_spam,
-        enabled: input.enabled,
+        // Never for the login's own mailbox (it would fetch into itself).
+        enabled: input.enabled && !own_mailbox,
         apply_filters: input.apply_filters,
         cleanup_days: input.cleanup_days,
         backfill_days: input.backfill_days,
@@ -1037,7 +1044,7 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
         username: email.clone(),
         auth: p.id.to_string(),
         fetch_spam: o.fetch_spam,
-        enabled: o.receive,
+        enabled: o.receive && !svc.is_own_mailbox(&st.login, &email),
         apply_filters: o.apply_filters,
         cleanup_days: o.cleanup_days,
         backfill_days: o.backfill_days,

@@ -400,9 +400,9 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
       <ServiceRow
         icon={Mail}
         title={t("receive")}
-        description={t("receiveDescription")}
+        description={mail.own_mailbox ? t("receiveOwnMailbox") : t("receiveDescription")}
         testId="service-receive"
-        control={<Switch aria-label={t("receive")} checked={mail.enabled} disabled={save.isPending} onChange={toggleReceive} />}
+        control={<Switch aria-label={t("receive")} checked={mail.enabled && !mail.own_mailbox} disabled={save.isPending || !!mail.own_mailbox} onChange={toggleReceive} />}
       >
         {mail.enabled && <ReceiveSettings mail={mail} ctx={ctx} gmail={account.provider === "google"} />}
       </ServiceRow>

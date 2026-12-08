@@ -1363,6 +1363,7 @@
       "mailAddHint": "Velg hva som skal hentes, og logg deretter på.",
       "receive": "Motta",
       "receiveDescription": "Hent ny e-post inn i denne postkassen, også mens Rave er lukket.",
+      "receiveOwnMailbox": "Dette er selve postkassen din: serveren sender innloggingen din videre dit, så det er ingenting å hente. Sending fungerer fortsatt.",
       "receiveOn": "Henter e-post fra denne kontoen",
       "receiveOff": "Henter ikke lenger e-post fra denne kontoen",
       "send": "Send",

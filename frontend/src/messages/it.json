@@ -1363,6 +1363,7 @@
       "mailAddHint": "Scegli cosa recuperare, poi accedi.",
       "receive": "Ricezione",
       "receiveDescription": "Recupera la nuova posta in questa casella di posta, anche quando Rave è chiuso.",
+      "receiveOwnMailbox": "È la tua casella stessa: questo server vi inoltra il tuo accesso, quindi non c'è nulla da scaricare. L'invio funziona ancora.",
       "receiveOn": "Recupero della posta da questo account attivo",
       "receiveOff": "La posta di questo account non viene più recuperata",
       "send": "Invio",

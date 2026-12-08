@@ -308,6 +308,18 @@ describe("Accounts", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/1/send", { enabled: false }));
   });
 
+  it("greys out receiving for the account that is the signed-in mailbox itself", async () => {
+    accounts = [gmail, { ...work, enabled: false, own_mailbox: true }];
+    renderIt();
+    const d = await card("Work");
+    const sw = within(d).getByRole("switch", { name: "Receive" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    expect((sw as HTMLButtonElement).disabled).toBe(true);
+    expect(within(d).getByText(/This is your mailbox itself/)).toBeDefined();
+    // Sending stays available.
+    expect((within(d).getByRole("switch", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("adds mail to a calendar-only account with the chosen options, by Google or an app password", async () => {
     api.post.mockImplementation(async (path: string) => {
       if (path === "/fetch-accounts/oauth/google/start") return new Promise(() => {});

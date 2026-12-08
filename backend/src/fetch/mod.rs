@@ -189,6 +189,9 @@ pub struct FetchService {
     /// any more; its fetched mail is stored with IMAP APPEND (through the
     /// proxy) instead.
     pub lmtp_skip: Option<String>,
+    /// MAIL_PROXY_USER (lower case): with `lmtp_skip`, the other account that
+    /// is the proxied login's own mailbox (see `is_own_mailbox`).
+    pub proxy_user: Option<String>,
     pub allow_plain: bool,
     /// Larger messages are not fetched (FETCH_MAX_MESSAGE_MB).
     pub max_message_bytes: u32,
@@ -238,6 +241,7 @@ pub async fn init(
     let mut svc = FetchService::new(&key, db, connector, local_imap, LmtpTarget::from_config(config), config.fetch_allow_plain_imap);
     svc.oauth = oauth::providers(config);
     svc.lmtp_skip = Some(config.mail_proxy_login.trim().to_lowercase()).filter(|l| !l.is_empty());
+    svc.proxy_user = Some(config.mail_proxy_user.trim().to_lowercase()).filter(|u| !u.is_empty());
     svc.max_message_bytes = max_message_bytes;
     svc.downloads = Arc::new(tokio::sync::Semaphore::new(config.fetch_max_parallel_downloads.max(1) as usize));
     svc.max_accounts = config.fetch_max_accounts;
@@ -257,6 +261,7 @@ pub async fn init(
     if let (Some(login), Some(_)) = (&svc.lmtp_skip, &svc.lmtp) {
         tracing::info!(login = %login, "Other accounts: MAIL_PROXY_LOGIN's mail is stored with IMAP APPEND (its mailbox is behind a proxy)");
     }
+    svc.switch_off_own_mailbox(config).await;
     // Secrets from before purpose keys: store them anew, then stop reading the old form.
     let (migrated, unreadable, failed) = svc.migrate_secrets(&config.data_dir).await;
     if failed == 0 {
@@ -285,6 +290,7 @@ impl FetchService {
             local_imap,
             lmtp,
             lmtp_skip: None,
+            proxy_user: None,
             allow_plain,
             max_message_bytes: 50 * 1024 * 1024,
             max_accounts: 10,
@@ -383,6 +389,45 @@ impl FetchService {
     pub fn lmtp_for(&self, login: &str) -> Option<&LmtpTarget> {
         let skipped = self.lmtp_skip.as_deref().is_some_and(|s| s == login.trim().to_lowercase());
         self.lmtp.as_ref().filter(|_| !skipped)
+    }
+
+    /// Whether the other account `username` of the user `local_login` is that
+    /// user's own mailbox: MAIL_PROXY_LOGIN handed on to MAIL_PROXY_USER.
+    /// Fetching it would copy every message into itself (APPEND goes through
+    /// the proxy into the same mailbox); it can only send.
+    pub fn is_own_mailbox(&self, local_login: &str, username: &str) -> bool {
+        match (&self.lmtp_skip, &self.proxy_user) {
+            (Some(login), Some(user)) => *login == local_login.trim().to_lowercase() && *user == username.trim().to_lowercase(),
+            _ => false,
+        }
+    }
+
+    /// At start: receiving off for MAIL_PROXY_LOGIN's other account that is
+    /// its own mailbox (an account fetched into the local mailbox before the
+    /// login was handed on). Sending and its addresses stay.
+    async fn switch_off_own_mailbox(&self, config: &AppConfig) {
+        let (Some(login), Some(user)) = (self.lmtp_skip.clone(), self.proxy_user.clone()) else {
+            return;
+        };
+        let user_hash = config.user_hash(&login);
+        if !std::path::Path::new(&config.data_dir).join(&user_hash).join("db.sqlite").exists() {
+            return;
+        }
+        let now = now();
+        let result = db::pool::with_user_db(&self.db, &user_hash, move |c| {
+            c.execute(
+                "UPDATE fetch_accounts SET enabled = 0, updated_at = ?3
+                 WHERE enabled = 1 AND lower(trim(username)) = ?1 AND lower(trim(local_login)) = ?2",
+                rusqlite::params![user, login, now],
+            )
+            .map_err(|e| e.to_string())
+        })
+        .await;
+        match result {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(accounts = n, "Other accounts: receiving switched off for the proxied login's own mailbox (MAIL_PROXY_USER)"),
+            Err(e) => tracing::warn!(error = %e, "Other accounts: could not switch off receiving for the proxied login's own mailbox"),
+        }
     }
 
     /// See `user_has_accounts`.
@@ -619,6 +664,50 @@ mod tests {
         assert!(svc.needs_login(&db, "ab12").await, "APPEND needs it");
         let with_lmtp = fake::service(Arc::clone(&db), fake::FakeRemote::new(), Some(LmtpTarget { host: "m".into(), port: 24, recipient: "{login}".into() }));
         assert!(!with_lmtp.needs_login(&db, "ab12").await, "LMTP does not");
+    }
+
+    /// MAIL_PROXY_LOGIN handed on to MAIL_PROXY_USER: the other account for
+    /// that mailbox gets receiving switched off at start; others stay.
+    #[tokio::test]
+    async fn the_proxied_logins_own_mailbox_is_not_received_from() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_str().unwrap().to_string();
+        let login = "anna@own.example";
+        let user = crate::auth::user_data::hash_email(login);
+        crate::auth::user_data::provision_user_data(&dir, &user).unwrap();
+        let db = Arc::new(db::pool::DbPoolManager::new(dir.clone(), 2, std::time::Duration::from_secs(60), 10));
+        db::pool::with_user_db(&db, &user, move |c| {
+            c.execute_batch(
+                "INSERT INTO fetch_accounts (id, name, host, username, password_enc, local_login, enabled, created_at, updated_at)
+                     VALUES (1, 'Provider', 'imap.provider.example', ' Anna@Provider.example', x'00', 'anna@own.example', 1, 1, 1),
+                            (2, 'Elsewhere', 'imap.elsewhere.example', 'anna@elsewhere.example', x'00', 'anna@own.example', 1, 1, 1);",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        let config: AppConfig = figment::Figment::new()
+            .merge(("data_dir", dir.clone()))
+            .merge(("imap_host", "127.0.0.1"))
+            .merge(("mail_proxy_login", "Anna@own.example"))
+            .merge(("mail_proxy_user", "anna@provider.example"))
+            .extract()
+            .unwrap();
+        let mut svc = fake::service(Arc::clone(&db), fake::FakeRemote::new(), None);
+        svc.lmtp_skip = Some("anna@own.example".into());
+        svc.proxy_user = Some("anna@provider.example".into());
+        assert!(svc.is_own_mailbox("Anna@own.example", "anna@PROVIDER.example "));
+        assert!(!svc.is_own_mailbox("bob@own.example", "anna@provider.example"), "another login's account");
+        assert!(!svc.is_own_mailbox(login, "anna@elsewhere.example"));
+        svc.switch_off_own_mailbox(&config).await;
+        let enabled = db::pool::with_user_db(&db, &user, |c| {
+            let mut st = c.prepare("SELECT id, enabled FROM fetch_accounts ORDER BY id").map_err(|e| e.to_string())?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?))).map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        assert_eq!(enabled, vec![(1, false), (2, true)]);
     }
 
     #[test]

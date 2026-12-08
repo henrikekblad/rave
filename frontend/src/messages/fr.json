@@ -1363,6 +1363,7 @@
       "mailAddHint": "Choisissez ce qu’il faut récupérer, puis connectez-vous.",
       "receive": "Réception",
       "receiveDescription": "Récupérer les nouveaux e-mails dans cette boîte aux lettres, même quand Rave est fermé.",
+      "receiveOwnMailbox": "C'est votre boîte aux lettres elle-même : ce serveur y transmet votre connexion, il n'y a donc rien à relever. L'envoi fonctionne toujours.",
       "receiveOn": "Récupération des e-mails de ce compte",
       "receiveOff": "Les e-mails de ce compte ne sont plus récupérés",
       "send": "Envoi",
