@@ -6,6 +6,14 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **`rave-admin update --file <package>`** ([deploy/lxc/README.md](deploy/lxc/README.md#a-package-built-elsewhere)):
+  installs a package built elsewhere (`scripts/package-release.sh`) like a release: its version
+  from the package, checked to run here, databases copied first, rolled back when it does not
+  answer, `rave-admin rollback`, and older versions and copies removed. Refuses a package for
+  another architecture, with files outside `rave-<version>/`, or older than the running version.
+
 ## [0.9.0] – 2026-12-08
 
 Tasks, contacts synced both ways with CardDAV servers and Google, a new Contacts view, and

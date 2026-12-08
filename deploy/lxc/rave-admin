@@ -14,6 +14,8 @@
 #   rave-admin backup <dir>                a consistent copy of mail, users and data
 #   rave-admin update [<version>]          install a release (default: the latest),
 #                                          with its rave-admin and configuration changes
+#   rave-admin update --file <package>     install a package built elsewhere
+#                                          (scripts/package-release.sh), the same way
 #   rave-admin migrate                     apply configuration changes now (update does)
 #   rave-admin rollback                    go back to the version before the update
 #   rave-admin status                      services, version, health
@@ -48,16 +50,24 @@ die() {
 note() { echo "rave-admin: $*" >&2; }
 
 usage() {
-  sed -n '6,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '6,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
 [[ $EUID -eq 0 || -n $ROOT ]] || die "run as root"
 
-YES=0 PASSWORD_STDIN=0 ADMIN=0 RESTART=1 INSTALL_ONLY=0 FIX=0
+YES=0 PASSWORD_STDIN=0 ADMIN=0 RESTART=1 INSTALL_ONLY=0 FIX=0 UPDATE_FILE=
 ARGS=()
+want_file=0
 for a in "$@"; do
+  if ((want_file)); then
+    UPDATE_FILE=$a
+    want_file=0
+    continue
+  fi
   case $a in
+    --file) want_file=1 ;;
+    --file=*) UPDATE_FILE=${a#--file=} ;;
     --yes | -y) YES=1 ;;
     --password-stdin) PASSWORD_STDIN=1 ;;
     --admin) ADMIN=1 ;;
@@ -69,6 +79,8 @@ for a in "$@"; do
     *) ARGS+=("$a") ;;
   esac
 done
+((want_file == 0)) || die "--file needs a package (rave_<version>_linux_<arch>.tar.gz)"
+[[ -z $UPDATE_FILE || ${ARGS[0]:-} == update ]] || die "--file is for rave-admin update"
 set -- "${ARGS[@]+"${ARGS[@]}"}"
 
 # The answers install.sh remembered (RAVE_DOMAIN, RAVE_PORT, RAVE_RELEASE_BASE...).
@@ -561,11 +573,50 @@ fetch_release() {
     rm -rf "$tmp"
     die "$tarball does not match SHA256SUMS: not installed"
   }
+  # unpack_release stops the script on a bad package: the download goes too.
+  trap 'rm -rf "$tmp"' EXIT
+  unpack_release "$ver" "$tmp/$tarball"
+  trap - EXIT
+  rm -rf "$tmp"
+  echo "Checked (SHA-256) and unpacked into $OPT/$ver"
+}
+
+# The version of a package built elsewhere (`update --file`): the name of its
+# one top directory, rave-<version>. Refuses a file that is not such a
+# package (other top entries, `..`) or is for another architecture.
+package_version() {
+  local f=$1 list top ver a
+  [[ -f $f && -r $f ]] || die "no package $f"
+  list=$(mktemp)
+  tar -tzf "$f" >"$list" 2>/dev/null || {
+    rm -f "$list"
+    die "$f is not a .tar.gz package"
+  }
+  top=$(sed -n '1{s|^\./||;s|/.*||;p}' "$list")
+  ver=${top#rave-}
+  if [[ $top != rave-* || ! $ver =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+    rm -f "$list"
+    die "$f is not a Rave package (its files are not in rave-<version>/)"
+  fi
+  if grep -qvE "^(\./)?$top(/|\$)" "$list" || grep -qE '(^|/)\.\.(/|$)' "$list"; then
+    rm -f "$list"
+    die "$f has files outside rave-$ver/: not installed"
+  fi
+  rm -f "$list"
+  a=$(arch)
+  if [[ $(basename "$f") =~ _linux_([a-z0-9]+)\.tar\.gz$ && ${BASH_REMATCH[1]} != "$a" ]]; then
+    die "$f is for ${BASH_REMATCH[1]}, this system is $a"
+  fi
+  echo "$ver"
+}
+
+# Unpack a release's package into /opt/rave/<version>, once it runs here.
+unpack_release() {
+  local ver=$1 package=$2
   local stage="$OPT/.unpack-$ver"
   rm -rf "$stage"
   mkdir -p "$stage"
-  tar -xzf "$tmp/$tarball" -C "$stage" --no-same-owner --no-same-permissions
-  rm -rf "$tmp"
+  tar -xzf "$package" -C "$stage" --no-same-owner --no-same-permissions
   local root="$stage/rave-$ver"
   [[ -x $root/bin/rav-email-server && -f $root/share/rave/web/index.html ]] || {
     rm -rf "$stage"
@@ -583,7 +634,6 @@ fetch_release() {
   rm -rf "${OPT:?}/$ver"
   mv "$root" "$OPT/$ver"
   rm -rf "$stage"
-  echo "Checked (SHA-256) and unpacked into $OPT/$ver"
 }
 
 # Point a symlink at a target atomically.
@@ -884,7 +934,14 @@ cmd_update() {
   local ver=${1:-latest} cur asked
   ver=${ver#v}
   asked=$ver
-  if [[ $ver == latest ]]; then
+  if [[ -n $UPDATE_FILE ]]; then
+    # A package built elsewhere: its version is in it; no download, no
+    # SHA256SUMS and no rave-admin of its own (copy the matching one first).
+    [[ $# -eq 0 ]] || die "update --file takes no version: the package has its own"
+    ver=$(package_version "$UPDATE_FILE")
+    asked=$ver
+    echo "Package $UPDATE_FILE: Rave $ver, SHA-256 $(sha256sum "$UPDATE_FILE" | cut -d' ' -f1)"
+  elif [[ $ver == latest ]]; then
     # After refresh_self: the version the previous rave-admin found.
     ver=${RAVE_ADMIN_REFRESHED:-}
     [[ -n $ver ]] || ver=$(latest_version)
@@ -893,7 +950,7 @@ cmd_update() {
   cur=$(current_version)
   # This release's rave-admin, unless install.sh runs us (it brings its own)
   # or the release is older than what runs.
-  if ((!INSTALL_ONLY)) && [[ -z $cur || $(printf '%s\n%s\n' "$ver" "$cur" | sort -V | tail -n 1) == "$ver" ]]; then
+  if ((!INSTALL_ONLY)) && [[ -z $UPDATE_FILE ]] && [[ -z $cur || $(printf '%s\n%s\n' "$ver" "$cur" | sort -V | tail -n 1) == "$ver" ]]; then
     refresh_self "$ver"
   fi
   if [[ $ver == "$cur" && -x $OPT/$cur/bin/rav-email-server ]]; then
@@ -909,7 +966,12 @@ cmd_update() {
     }
     ((YES)) || die "$ver is older than the running $cur: use rave-admin rollback (it restores the databases), or --yes to install it anyway"
   fi
-  fetch_release "$ver"
+  if [[ -n $UPDATE_FILE ]]; then
+    unpack_release "$ver" "$UPDATE_FILE"
+    echo "Unpacked into $OPT/$ver"
+  else
+    fetch_release "$ver"
+  fi
   if [[ -z $cur ]]; then
     relink "$OPT/current" "$OPT/$ver"
     echo "Installed Rave $ver."

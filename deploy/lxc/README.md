@@ -86,6 +86,7 @@ that unit with a drop-in and says so.
 | `rave-admin restore` / `purge` | Undo, or finish now, a deletion made in the web. |
 | `rave-admin backup /backups` | Stops Rave, copies users, mail, Rave data and settings, starts it again. |
 | `rave-admin update [version]` | Installs a release (default: the latest), with its `rave-admin` and configuration changes. |
+| `rave-admin update --file <package>` | Installs a package built elsewhere (`scripts/package-release.sh`) the same way. |
 | `rave-admin migrate` | Applies configuration changes now (`update` does it by itself). |
 | `rave-admin rollback` | Back to the version before the last update. |
 | `rave-admin status` | Services, versions, health, users, disk use. |
@@ -108,7 +109,24 @@ checks that the server runs on this system. Then it stops Rave, copies its SQLit
 with SQLite's backup API to `/var/backups/rave/pre-update-<time>-<old>-to-<new>/`, points
 `/opt/rave/current` at the new version (`/opt/rave/previous` at the old one) and starts it. If
 the new version does not answer `/api/health` within 90 seconds, the databases and the old
-version are put back and started. The version before the previous one is removed.
+version are put back and started. The version before the previous one is removed, and of the
+database copies the last three are kept.
+
+### A package built elsewhere
+
+```bash
+rave-admin update --file /root/rave_0.9.0-mine_linux_amd64.tar.gz
+```
+
+For a build of your own (`scripts/package-release.sh --version 0.9.0-mine ...`): the version is
+the package's (its files are in `rave-<version>/`), and the rest is as above: it must run here,
+the databases are copied first, a version that does not answer is rolled back, `rave-admin
+rollback` goes back, and older versions and copies are removed. There is no `SHA256SUMS` to
+check it against (its SHA-256 is printed), and it brings no `rave-admin` of its own: copy the
+matching `deploy/lxc/rave-admin` to `/usr/local/sbin/rave-admin` first when it changed. A package
+for another architecture, with files outside `rave-<version>/`, or older than the running version
+(without `--yes`) is refused. Name each build differently: the version that runs is not installed
+again.
 
 Before that, it replaces itself with the `rave-admin` of the release being installed (from
 `deploy/lxc/` at the release's tag on GitHub, or `RAVE_SOURCE`; it must start with the script's

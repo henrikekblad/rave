@@ -265,6 +265,75 @@ rm "$TMP/release/rave-admin"
 check "update, no download: runs on" bash -c "RAVE_SOURCE='file://$TMP/release' RAVE_ADMIN_ROOT='$ROOT' bash '$ROOT/usr/local/sbin/rave-admin' update 9.9.9 >'$TMP/out' 2>&1"
 check "update, no download: rave-admin kept" test "$s6" = "$(sum "$ROOT/usr/local/sbin/rave-admin")"
 
+# --- rave-admin update --file: a package built elsewhere, the same way ---------------
+new_root update-file
+O=$ROOT/opt/rave
+for v in 0.8.0 0.9.0 1.0.0; do
+  mkdir -p "$O/$v/bin"
+  printf '#!/bin/sh\n' >"$O/$v/bin/rav-email-server"
+  chmod +x "$O/$v/bin/rav-email-server"
+done
+ln -s "$O/1.0.0" "$O/current"
+ln -s "$O/0.9.0" "$O/previous"
+mkdir -p "$ROOT/var/backups/rave" "$ROOT/var/lib/rave/abc"
+for d in 20250101-000000-0.5.0-to-0.6.0 20250201-000000-0.6.0-to-0.7.0 20250301-000000-0.7.0-to-0.8.0 20250401-000000-0.8.0-to-0.9.0; do
+  mkdir -p "$ROOT/var/backups/rave/pre-update-$d"
+done
+command -v sqlite3 >/dev/null && sqlite3 "$ROOT/var/lib/rave/abc/db.sqlite" 'CREATE TABLE t (x); INSERT INTO t VALUES (7);'
+ARCH=$(dpkg --print-architecture)
+# make_package <dir name> <file>: a package as scripts/package-release.sh makes it.
+make_package() {
+  local src=$TMP/pkg-src
+  rm -rf "$src"
+  mkdir -p "$src/$1/bin" "$src/$1/share/rave/web"
+  printf '#!/bin/sh\nexit 0\n' >"$src/$1/bin/rav-email-server"
+  chmod +x "$src/$1/bin/rav-email-server"
+  echo '<html></html>' >"$src/$1/share/rave/web/index.html"
+  tar -C "$src" -czf "$2" "$1"
+}
+PKG=$TMP/rave_1.0.1-local_linux_$ARCH.tar.gz
+make_package rave-1.0.1-local "$PKG"
+# Rave answers its health check after the start.
+mkdir -p "$TMP/healthy"
+printf '#!/bin/sh\nexit 0\n' >"$TMP/healthy/curl"
+chmod +x "$TMP/healthy/curl"
+ufile() { PATH="$TMP/healthy:$PATH" RAVE_ADMIN_ROOT=$ROOT bash "$ADMIN" update "$@" >"$TMP/out" 2>&1; }
+check "update --file: runs" ufile --file "$PKG"
+check "update --file: current is the package's version" test "$(readlink "$O/current")" = "$O/1.0.1-local"
+check "update --file: previous is the one that ran" test "$(readlink "$O/previous")" = "$O/1.0.0"
+check "update --file: unpacked" test -x "$O/1.0.1-local/bin/rav-email-server" -a -f "$O/1.0.1-local/share/rave/web/index.html"
+check "update --file: older versions removed" test ! -e "$O/0.9.0" -a ! -e "$O/0.8.0"
+check "update --file: no unpack directory left" bash -c "! ls -d '$O'/.unpack-* 2>/dev/null"
+check "update --file: a database copy before it" test -f "$ROOT/var/backups/rave/pre-update-"*"-1.0.0-to-1.0.1-local/meta"
+if command -v sqlite3 >/dev/null; then
+  check "update --file: the copy has the databases" test "$(sqlite3 "$ROOT/var/backups/rave/pre-update-"*"-1.0.0-to-1.0.1-local/abc/db.sqlite" 'SELECT x FROM t')" = 7
+fi
+check "update --file: the last three copies kept" test "$(find "$ROOT/var/backups/rave" -maxdepth 1 -name 'pre-update-*' | wc -l)" = 3
+check "update --file: Rave restarted" grep -q '^systemctl start rave' "$LOG"
+check "update --file: rave-admin left as it is" bash -c "! grep -qE 'Updated rave-admin|download rave-admin' '$TMP/out'"
+check "update --file: names the SHA-256" grep -q "SHA-256 $(sum "$PKG")" "$TMP/out"
+check "update --file: says how to go back" grep -q 'rave-admin rollback' "$TMP/out"
+# Refused, nothing changed.
+check "update --file: no version beside it" bash -c "! ufile --file '$PKG' 1.2.3"
+check "update --file: no file given" bash -c "! ufile --file"
+check "update --file: a missing file" bash -c "! ufile --file '$TMP/nope.tar.gz'"
+OLD=$TMP/rave_0.9.5_linux_$ARCH.tar.gz
+make_package rave-0.9.5 "$OLD"
+check "update --file: older than current needs --yes" bash -c "! ufile --file '$OLD'"
+check "update --file: says rollback" grep -q 'rave-admin rollback' "$TMP/out"
+OTHER=$TMP/rave_1.0.2_linux_otherarch.tar.gz
+make_package rave-1.0.2 "$OTHER"
+check "update --file: another architecture refused" bash -c "! ufile --file '$OTHER'"
+mkdir -p "$TMP/pkg-src/extra"
+echo x >"$TMP/pkg-src/extra/x"
+BAD=$TMP/rave_1.0.3_linux_$ARCH.tar.gz
+tar -C "$TMP/pkg-src" -czf "$BAD" rave-1.0.2 extra
+check "update --file: files outside rave-<version>/ refused" bash -c "! ufile --file '$BAD'"
+echo junk >"$TMP/junk.tar.gz"
+check "update --file: not a package refused" bash -c "! ufile --file '$TMP/junk.tar.gz'"
+check "update --file: still on the package's version" test "$(readlink "$O/current")" = "$O/1.0.1-local"
+check "update --file: only for update" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' status --file '$PKG' >/dev/null 2>&1"
+
 echo
 echo "$PASS passed, $FAIL failed"
 ((FAIL == 0))
