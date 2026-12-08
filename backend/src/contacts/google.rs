@@ -15,8 +15,9 @@
 //!   (`raw`, the same reading as CardDAV's, so its contact, the takeover of a
 //!   contact of Rave's own with the same address and its release are
 //!   [`address_books`]'), with the person as Google sent it (`person`), so a
-//!   write keeps what Rave does not show. Persons without an address stay in
-//!   `card_objects` only, as vCards without one do.
+//!   write keeps what Rave does not show. A person without an address (a
+//!   phone number, a name or a company is enough) is a contact of its own,
+//!   found by its resource name, as a vCard without one is.
 //! - **Photos:** Google's photo is a URL; it is fetched through the image
 //!   proxy's guarded client (https on Google's photo hosts only, at most
 //!   [`vcard::MAX_PHOTO_BYTES`]) and kept inline in the vCard. Google's
@@ -1250,8 +1251,8 @@ impl<'a> GoogleContacts<'a> {
     /// Create a contact in an account's book. Returns the contact made from it.
     pub async fn create_contact(&self, pool: &db::pool::DbPoolManager, user: &str, book: i64, fields: &Fields) -> Result<Contact, EditError> {
         let fields = fields.clone().cleaned();
-        if fields.emails.is_empty() {
-            return Err(EditError::Invalid("A contact needs an address".into()));
+        if fields.is_blank() {
+            return Err(EditError::Invalid("A contact needs a name, an address, a phone number or a company".into()));
         }
         let account = db::pool::with_user_db(pool, user, move |c| {
             c.query_row(
@@ -1285,8 +1286,8 @@ impl<'a> GoogleContacts<'a> {
     /// [`merge`]. Returns the contact as stored after.
     pub async fn update_contact(&self, pool: &db::pool::DbPoolManager, user: &str, contact_id: &str, wanted: &Fields) -> Result<Contact, EditError> {
         let wanted = wanted.clone().cleaned();
-        if wanted.emails.is_empty() {
-            return Err(EditError::Invalid("A contact needs an address".into()));
+        if wanted.is_blank() {
+            return Err(EditError::Invalid("A contact needs a name, an address, a phone number or a company".into()));
         }
         let id = contact_id.to_string();
         let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;

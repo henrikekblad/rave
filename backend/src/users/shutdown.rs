@@ -252,6 +252,7 @@ pub async fn delete_user_data(ctx: &UserServices, user_hash: &str) -> Result<Shu
         gate.end_delete(user_hash);
     }
     removed?;
+    crate::routes::relay_senders::forget(user_hash);
     tracing::info!("User data deleted");
     Ok(report)
 }

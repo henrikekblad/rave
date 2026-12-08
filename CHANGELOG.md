@@ -23,6 +23,109 @@ version may change configuration or behaviour. Details of each change are in
   is handed on to (`MAIL_PROXY_USER`) would fetch every message into itself: Rave switches its
   receiving off at start and greys the switch out; sending and its addresses stay.
 
+### Fixed
+
+- Open tagged messages and apply bulk actions from their actual folders, including when an
+  imported Gmail label has messages in several folders with the same IMAP UID.
+
+## [0.9.1] – 2026-12-08
+
+Contacts without an email address, AI agents that can work with contacts and change events,
+emptying the trash in one go, and service notifications that show who they are from.
+
+### Upgrading
+
+- Migration V106 runs by itself (contacts may now be without an address). Google Contacts and
+  CardDAV contacts that have only a phone number come in at the next sync.
+- **AI agents (MCP)**: the new scopes (`contacts.read`, `contacts.write`, `settings.read`) are not
+  added to existing tokens. Make a new token in Settings → AI agents to use the new tools.
+- **Proxmox/LXC**: `rave-admin update --file <package>` installs a package you built yourself.
+
+### Added
+
+- **AI agents (MCP): contacts, changing events, deleting tasks, reading settings**
+  ([mcp.md](docs/mcp.md)): new scopes `contacts.read` (`search_contacts` by name, any address,
+  company, postal address or phone digits, also phone-only contacts; `get_contact` with every
+  detail, groups and address book), `contacts.write` (`create_contact`, `update_contact` that
+  changes only the fields given, `delete_contact`; address books written to their server,
+  read-only ones refused) and `settings.read` (`get_vacation`, `list_filters` in readable form,
+  `list_tags` with counts; nothing changes them). `calendar.write` adds `update_event` and
+  `delete_event` (a recurring event needs `scope` this, following or all; events with attendees,
+  invitations and other people's events are refused); `tasks.write` adds `delete_task`. New
+  tokens have `contacts.read` and `settings.read` ticked and `contacts.write` not, in Settings →
+  AI agents in all 11 languages. `lookup_contact` stays under `mail.read`. Delete tools carry
+  MCP's `destructiveHint`.
+
+- **Contacts without an email address** ([features.md](docs/features.md)): phone-only contacts
+  (a name, a phone number or a company is enough) are synced from Google Contacts and CardDAV
+  address books both ways, imported from vCard files (one without an address is the same contact
+  as one with the same name and a shared phone number, else a new one) and exported with their
+  phone numbers, and can be made in the contact form. The Contacts view lists them by name, then
+  company, then phone, with the phone where the address would be and no compose button. They are
+  never matched to, nor take over, another contact (matching stays by address), and compose,
+  recipient suggestions and the MCP `lookup_contact` leave them out. A Google account's first
+  sync counts them among the contacts added. Apple's contact groups (`KIND:group` cards) are not
+  contacts. `POST /api/contacts` takes an empty `email`; a contact needs a name, an address, a
+  phone or a company (400 `CONTACT_EMPTY`). Migration V106 (the address stays unique when there
+  is one; contacts without one have it empty). Contacts without an address that a Google
+  account's switch-off kept in Rave before are not matched when it is switched on again.
+
+- **Relay-sender avatars** ([features.md](docs/features.md#sender-images)): mail a service
+  sends on someone's behalf from one shared address ("Derek Battams
+  <notifications@github.com>", "Peter Meiser via LinkedIn") shows the person's letter and colour
+  with the service's logo as a small badge, instead of a column of identical logos. Known
+  services (GitHub, GitLab, Atlassian, Bitbucket, Slack, Google Docs/Drive/Calendar, Teams and
+  SharePoint, LinkedIn, Facebook, Discord, Figma, Notion, Trello, Asana, Linear) are listed, and
+  the server adds addresses seen in your mail with three or more clearly different names
+  (`GET /api/relay-senders`). The service's own mail ("GitHub", "github-actions[bot]") keeps the
+  big logo.
+
+- **Empty trash / Empty spam**: a button above the list of the trash or spam folder and an entry in
+  that folder's menu delete everything in it for good, after asking (`POST /api/folders/{folder}/empty`;
+  other folders are refused, mail arriving meanwhile stays, fetched mail among it is noted for
+  cleanup at its account like any deletion for good).
+- **`rave-admin update --file <package>`** ([deploy/lxc/README.md](deploy/lxc/README.md#a-package-built-elsewhere)):
+  installs a package built elsewhere (`scripts/package-release.sh`) like a release: its version
+  from the package, checked to run here, databases copied first, rolled back when it does not
+  answer, `rave-admin rollback`, and older versions and copies removed. Refuses a package for
+  another architecture, with files outside `rave-<version>/`, or older than the running version.
+
+### Changed
+
+- **Contacts: clear button, source filter and origin icons**: the search field has a × (Escape
+  clears it too); a source filter (All, Rave, each address book with its account; a menu when
+  there are many) beside the groups, remembered per device; rows and cards show a Google or
+  address-book icon with book and account as tooltip, and the full card names the book under the
+  name, read-only books with a lock.
+
+- **Tasks: search and list origins**: a search above the lists (× and Escape clear it) finds
+  words in the title or notes across all lists, open tasks first, each hit with its list, due
+  date and done state, and opens the task in its list (`GET /api/tasks?q=`, at most 200 hits).
+  Account headings show Google's G or a calendar icon with the account as tooltip; read-only
+  lists show a lock and kept (detached) lists a "kept" badge.
+
+### Fixed
+
+- **Deleting for good** falls back to `EXPUNGE` when a server refuses `UID EXPUNGE` (the refusal
+  was silently ignored and the messages stayed, flagged deleted).
+- **Contacts**: the contact form no longer replaces a contact of an address book that has the
+  address it saves (409 `CONTACT_ADDRESS_TAKEN`; Rave's own still gives way), and refuses a new
+  address with a line break. vCard export escapes addresses; re-importing a file with cards
+  without an address no longer duplicates them, and a nameless contact no longer gets its
+  phone, company or address as its name after an export and import or a CardDAV round trip.
+- Sender names are stored at most 512 characters long.
+
+### Thanks
+
+- Peter Meiser ([@meiser79](https://github.com/meiser79)) for Empty trash / Empty spam (#8) and
+  `rave-admin update --file` (#10).
+- Derek Battams ([@Slugger](https://github.com/Slugger)) for ignoring the stack's local Compose
+  override (#9).
+
+If Rave is useful to you, the best help is telling someone who might need it, or opening an issue
+when something doesn't work for you. Bug reports from setups other than mine are what make it
+better.
+
 ## [0.9.0] – 2026-12-08
 
 Tasks, contacts synced both ways with CardDAV servers and Google, a new Contacts view, and

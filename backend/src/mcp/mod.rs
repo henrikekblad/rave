@@ -380,6 +380,11 @@ pub fn tool_count() -> usize {
 }
 
 #[cfg(test)]
+pub fn tool_scope(name: &str) -> Option<&'static str> {
+    tools::find(name).map(|t| t.scope)
+}
+
+#[cfg(test)]
 pub fn send_delay_secs() -> i64 {
     tools::SEND_DELAY_SECS
 }

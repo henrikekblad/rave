@@ -29,9 +29,34 @@ export function useAllContacts() {
 export const INDEX_LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖ"];
 const RANK = new Map(INDEX_LETTERS.map((l, i) => [l, i]));
 
-/** What a contact is listed under: its name, else its address. */
+/**
+ * What a contact is listed under: its name, else its address, else (a
+ * contact without an address) its company, else its first phone number.
+ */
 export function displayName(c: Contact): string {
-  return (c.name || "").trim() || c.email;
+  return (
+    (c.name || "").trim() ||
+    (c.email || "").trim() ||
+    (c.company || "").trim() ||
+    (c.phones ?? []).map((p) => p.value.trim()).find(Boolean) ||
+    ""
+  );
+}
+
+/** Whether the contact has an address to write to (contacts may have only a phone number). */
+export function hasAddress(c: Pick<Contact, "email">): boolean {
+  return Boolean((c.email || "").trim());
+}
+
+/**
+ * The line under a contact's name in lists: its address, or for a contact
+ * without one its first phone number; none when that is already what it is
+ * listed under.
+ */
+export function secondLine(c: Contact): string {
+  const shown = displayName(c);
+  const line = hasAddress(c) ? c.email.trim() : (c.phones ?? []).map((p) => p.value.trim()).find(Boolean) || "";
+  return line === shown ? "" : line;
 }
 
 /**

@@ -18,6 +18,8 @@ export interface TaskQuery {
   status?: "open" | "completed" | "all";
   due_from?: string;
   due_to?: string;
+  /** Words in the title or notes, across all lists (the server returns at most 200). */
+  q?: string;
 }
 
 function taskQueryString(q: TaskQuery): string {
@@ -26,11 +28,12 @@ function taskQueryString(q: TaskQuery): string {
   if (q.status) p.set("status", q.status);
   if (q.due_from) p.set("due_from", q.due_from);
   if (q.due_to) p.set("due_to", q.due_to);
+  if (q.q) p.set("q", q.q);
   const s = p.toString();
   return s ? `?${s}` : "";
 }
 
-/** Tasks of one list, or those due in a range (the calendar). */
+/** Tasks of one list, those due in a range (the calendar), or those a search finds. */
 export function useTasks(q: TaskQuery, enabled = true) {
   return useQuery({
     queryKey: ["tasks", q],

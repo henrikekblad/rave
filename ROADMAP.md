@@ -7,11 +7,6 @@ is in the [changelog](CHANGELOG.md).
 
 ## Next
 
-- **Contacts without an email address**: phone-only contacts synced from Google and CardDAV and
-  imported from vCards (today only contacts with an address come in).
-- **AI agents (MCP), more of Rave**: full contact details and search by phone (`contacts.read`),
-  creating and changing contacts (`contacts.write`, off by default), changing and deleting
-  events, deleting tasks, and reading the vacation reply, filters and tags.
 - **Your own keyboard shortcuts**: change single keys on top of the Gmail, Outlook or Thunderbird
   set.
 
@@ -30,7 +25,7 @@ is in the [changelog](CHANGELOG.md).
 - **Large attachments as links**.
 - **AI agents (MCP), next steps**: OAuth 2.1 so claude.ai connectors can use Rave's MCP server;
   a filter tool limited to filing and tagging (no forwarding); attachments and HTML in agent
-  drafts; events with attendees and in connected calendars.
+  drafts; events with attendees, and creating events in connected calendars.
 
 ## Recently shipped
 

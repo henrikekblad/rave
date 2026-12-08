@@ -22,10 +22,25 @@ import { cn } from "@/lib/utils";
 import { formatAgo, formatDateTime } from "./format";
 import { CheckRow, SettingsBlock, SettingsLoading, SettingsPage, SettingsRow, SettingsSection } from "./SettingsUi";
 
-/** Ticked when the form opens: reading, drafting, the calendar and tasks (read). Never sending or writing tasks. */
-export const DEFAULT_SCOPES: McpScope[] = ["mail.read", "mail.draft", "calendar.read", "tasks.read"];
+/**
+ * Ticked when the form opens: reading mail, contacts and settings, drafting,
+ * and reading the calendar and tasks. Never sending, nor changing the
+ * calendar, tasks or contacts.
+ */
+export const DEFAULT_SCOPES: McpScope[] = ["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read"];
 
-type ScopeKey = "mailRead" | "mailDraft" | "mailOrganize" | "mailSend" | "calendarRead" | "calendarWrite" | "tasksRead" | "tasksWrite";
+type ScopeKey =
+  | "mailRead"
+  | "mailDraft"
+  | "mailOrganize"
+  | "mailSend"
+  | "calendarRead"
+  | "calendarWrite"
+  | "tasksRead"
+  | "tasksWrite"
+  | "contactsRead"
+  | "contactsWrite"
+  | "settingsRead";
 
 /** Message keys of the scopes (settings.agents.scopes.*). */
 const SCOPE_KEYS: Record<McpScope, ScopeKey> = {
@@ -37,6 +52,9 @@ const SCOPE_KEYS: Record<McpScope, ScopeKey> = {
   "calendar.write": "calendarWrite",
   "tasks.read": "tasksRead",
   "tasks.write": "tasksWrite",
+  "contacts.read": "contactsRead",
+  "contacts.write": "contactsWrite",
+  "settings.read": "settingsRead",
 };
 
 /** Where AI clients reach this server: `<origin><BASE_PATH>/api/mcp`. */

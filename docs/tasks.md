@@ -110,8 +110,8 @@ available there.
 
 ## For agents (MCP)
 
-`list_tasks`, `create_task` (also from a message), `complete_task` and `update_task`, with the
-scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
+`list_tasks`, `create_task` (also from a message), `complete_task`, `update_task` and
+`delete_task`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
 ## API
@@ -120,7 +120,7 @@ and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.
 |---|---|
 | `GET /api/tasks/lists` | the lists shown |
 | `POST /api/tasks/lists`, `PUT`/`DELETE /api/tasks/lists/{id}` | Rave's own lists |
-| `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=` | tasks |
+| `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=` | tasks (`q`: words in the title or notes, any case, all lists unless `list_id`; at most 200 hits) |
 | `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it), delete |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `PUT /api/calendar/caldav/{id}/tasks`, `PUT /api/calendar/caldav/{id}/task-lists/{list}` | `{enabled, keep}` |

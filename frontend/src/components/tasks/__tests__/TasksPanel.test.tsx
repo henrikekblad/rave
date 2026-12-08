@@ -29,6 +29,8 @@ const lists: TaskList[] = [
     detached: false,
     features: { priority: false, due_time: false, reminders: false },
   },
+  { id: 4, name: "Shared", color: "red", kind: "caldav", account_id: 5, account: "Home server", can_write: false, open: 0, detached: false, features: all },
+  { id: 5, name: "Archive (from Office)", color: "gray", kind: "local", account_id: null, account: null, can_write: true, open: 0, detached: true, features: all },
 ];
 
 function task(over: Partial<Task>): Task {
@@ -59,7 +61,7 @@ const tasksOf: Record<number, Task[]> = {
   1: [
     task({ id: "a", title: "Write report", due: "2020-01-01", due_all_day: true, priority: 1 }),
     task({ id: "b", title: "Collect figures", parent_id: "a", position: 1 }),
-    task({ id: "c", title: "Old thing", completed: true, completed_at: "2026-01-01T10:00:00Z" }),
+    task({ id: "c", title: "Old thing", notes: "Some stamps left", completed: true, completed_at: "2026-01-01T10:00:00Z" }),
     task({ id: "d", title: "Answer the invoice", mail: { folder: "INBOX", uid: 42, message_id: "<m@example.com>" } }),
   ],
   2: [task({ id: "e", list_id: 2, title: "Buy stamps" })],
@@ -69,6 +71,15 @@ const tasksOf: Record<number, Task[]> = {
 function setup() {
   api.get.mockImplementation((path: string) => {
     if (path === "/tasks/lists") return Promise.resolve({ lists });
+    const q = /[?&]q=([^&]*)/.exec(path);
+    if (q) {
+      const words = decodeURIComponent(q[1].replace(/\+/g, " ")).toLowerCase().split(/\s+/);
+      const hits = Object.values(tasksOf)
+        .flat()
+        .filter((x) => words.every((w) => `${x.title}\n${x.notes}`.toLowerCase().includes(w)))
+        .sort((a, b) => Number(a.completed) - Number(b.completed));
+      return Promise.resolve({ tasks: hits });
+    }
     const m = /list_id=(\d+)/.exec(path);
     if (m) return Promise.resolve({ tasks: tasksOf[Number(m[1])] ?? [] });
     if (path.endsWith("/mail")) return Promise.resolve({ folder: "INBOX", uid: 42 });
@@ -108,6 +119,78 @@ describe("TasksPanel", () => {
     expect(screen.queryByText("Old thing")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Completed (1)" }));
     expect(within(screen.getByTestId("completed-tasks")).getByText("Old thing")).toBeDefined();
+  });
+
+  it("marks where lists come from: Google's G or a calendar per account, read-only lists with a lock, kept lists", async () => {
+    setup();
+    const nav = await screen.findByTestId("task-lists-nav");
+    const icons = within(nav).getAllByTestId("task-account-icon");
+    expect(icons.map((i) => [i.dataset.kind, i.getAttribute("title")])).toEqual([
+      ["caldav", "CalDAV: Home server"],
+      ["google", "Google Tasks: user@example.com"],
+    ]);
+    expect(icons[1].querySelector("[data-icon=google]")).not.toBeNull();
+    // Rave's own lists have no account icon.
+    expect(within(within(nav).getAllByTestId("task-list-group")[0]).queryByTestId("task-account-icon")).toBeNull();
+    const shared = within(nav).getByRole("button", { name: /Shared/ });
+    expect(within(shared).getByTestId("task-list-read-only").textContent).toBe("read-only");
+    expect(within(nav).getAllByTestId("task-list-read-only")).toHaveLength(1);
+    const kept = within(nav).getByRole("button", { name: /Archive \(from Office\)/ });
+    expect(within(kept).getByTestId("task-list-kept").textContent).toBe("kept");
+    expect(within(nav).getAllByTestId("task-list-kept")).toHaveLength(1);
+  });
+
+  it("searches all lists by title and notes, open first, each hit with its list; × and Escape clear", async () => {
+    setup();
+    await screen.findByText("Write report");
+    const box = screen.getByLabelText("Search tasks");
+    fireEvent.change(box, { target: { value: "STAMPS" } });
+    const results = await screen.findByTestId("task-search-results");
+    expect(api.get).toHaveBeenCalledWith("/tasks?status=all&q=STAMPS");
+    expect(screen.queryByTestId("task-list-view")).toBeNull();
+    const rows = within(results).getAllByTestId("task-row");
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("Buy stamps"), expect.stringContaining("Old thing")]);
+    expect(within(rows[0]).getByTestId("task-hit-list").textContent).toBe("Errands");
+    expect(within(rows[1]).getByTestId("task-hit-list").textContent).toBe("Tasks");
+    expect(within(screen.getByTestId("task-search-done")).getByRole("checkbox", { name: "Mark Old thing as not done" })).toBeDefined();
+    expect(within(results).getByText("2 tasks found")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect((box as HTMLInputElement).value).toBe("");
+    expect(await screen.findByTestId("task-list-view")).toBeDefined();
+    expect(document.activeElement).toBe(box);
+
+    fireEvent.change(box, { target: { value: "milk" } });
+    expect(await within(await screen.findByTestId("task-search-results")).findByText("Milk")).toBeDefined();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect((box as HTMLInputElement).value).toBe("");
+    expect(await screen.findByTestId("task-list-view")).toBeDefined();
+
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    expect(await screen.findByText("No tasks found")).toBeDefined();
+  });
+
+  it("opens a hit in its list", async () => {
+    setup();
+    await screen.findByText("Write report");
+    fireEvent.change(screen.getByLabelText("Search tasks"), { target: { value: "stamps" } });
+    const results = await screen.findByTestId("task-search-results");
+    fireEvent.click(within(results).getByRole("button", { name: /Buy stamps/ }));
+    const detail = await screen.findByTestId("task-detail");
+    expect((within(detail).getByLabelText("Title") as HTMLInputElement).value).toBe("Buy stamps");
+    expect(useUiStore.getState()).toMatchObject({ taskListId: 2, taskId: "e" });
+  });
+
+  it("on a phone the hits replace the lists", async () => {
+    env.mobile = true;
+    setup();
+    const nav = await screen.findByTestId("task-lists-nav");
+    fireEvent.change(within(nav).getByLabelText("Search tasks"), { target: { value: "milk" } });
+    const results = await within(nav).findByTestId("task-search-results");
+    expect(within(nav).queryByRole("button", { name: /Errands/ })).toBeNull();
+    fireEvent.click(within(results).getByRole("button", { name: /Milk/ }));
+    expect(await screen.findByTestId("task-detail")).toBeDefined();
+    expect(useUiStore.getState()).toMatchObject({ taskListId: 3, taskId: "f" });
   });
 
   it("switches lists", async () => {

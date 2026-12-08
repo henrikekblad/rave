@@ -4,6 +4,7 @@ import {
   DIRECTION_LOCK_PX,
   EDGE_GUARD_PX,
   effectiveSwipeAction,
+  emptiableKind,
   findSpecialFolder,
   listNeighbour,
   parseReaderSwipeAction,
@@ -191,5 +192,29 @@ describe("reader swipes", () => {
     expect(swipeSidesFreeOfScrolling([{ scrollLeft: 600, scrollWidth: 900, clientWidth: 300 }])).toEqual({ right: false, left: true });
     // Every box under the finger counts.
     expect(swipeSidesFreeOfScrolling([narrow, { scrollLeft: 600, scrollWidth: 900, clientWidth: 300 }])).toEqual({ right: false, left: true });
+  });
+});
+
+describe("emptiableKind", () => {
+  it("knows the trash and the spam folder by attribute or name, nothing else", () => {
+    expect(emptiableKind({ name: "Gelöscht", attributes: ["\\Trash"] })).toBe("trash");
+    expect(emptiableKind({ name: "Spamverdacht", attributes: ["\\Junk"] })).toBe("spam");
+    expect(emptiableKind({ name: "Trash" })).toBe("trash");
+    expect(emptiableKind({ name: "Junk" })).toBe("spam");
+    expect(emptiableKind({ name: "INBOX" })).toBeNull();
+    expect(emptiableKind({ name: "Archive", attributes: ["\\Archive"] })).toBeNull();
+  });
+
+  it("takes whole names only, not a leaf", () => {
+    expect(emptiableKind({ name: "Work/Trash" })).toBeNull();
+    expect(emptiableKind({ name: "INBOX.Junk" })).toBeNull();
+    expect(emptiableKind({ name: "[Gmail]/Trash" })).toBe("trash");
+  });
+
+  it("leaves a plain Trash alone when another folder is flagged \\Trash", () => {
+    const folders = [{ name: "Trash" }, { name: "Gelöscht", attributes: ["\\Trash"] }, { name: "Spam" }];
+    expect(emptiableKind(folders[0], folders)).toBeNull();
+    expect(emptiableKind(folders[1], folders)).toBe("trash");
+    expect(emptiableKind(folders[2], folders)).toBe("spam");
   });
 });

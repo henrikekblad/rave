@@ -1524,7 +1524,7 @@
         "summary": "Ensimmäinen synkronointi: {linked, plural, one {# yhdistetty yhteystietoihisi} other {# yhdistetty yhteystietoihisi}}, {added, plural, one {# lisätty} other {# lisätty}}.",
         "dismissSummary": "Sulje",
         "book": "{name}: {count, plural, one {# yhteystieto} other {# yhteystietoa}}",
-        "limits": "Vain Omat yhteystiedot synkronoidaan, ei Muita yhteystietoja. Omat yhteystietosi, joilla on sama sähköpostiosoite, yhdistetään Google-yhteystietoon eikä niitä tule kahdesti. Yhteystiedot ilman sähköpostiosoitetta jäävät vain Googleen.",
+        "limits": "Vain Omat yhteystiedot synkronoidaan, ei Muita yhteystietoja. Omat yhteystietosi, joilla on sama sähköpostiosoite, yhdistetään Google-yhteystietoon eikä niitä tule kahdesti. Myös yhteystiedot ilman sähköpostiosoitetta tulevat mukaan puhelinnumeroineen.",
         "detachLegend": "Mitä Raven yhteystiedoille tapahtuu",
         "detachKeep": "Säilytä yhteystiedot Ravessa",
         "detachKeepHint": "Niistä tulee Raven omia yhteystietoja sellaisinaan, kuvineen.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Lukea kalenteria",
         "calendarReadHint": "Näyttää tapahtumia ja etsiä vapaata aikaa",
         "calendarWrite": "Muuttaa kalenteria",
-        "calendarWriteHint": "Lisätä tapahtumia ja vastata kutsuihin; sähköpostilla lähtevä vastaus vaatii myös Lähettää luonnoksia -oikeuden",
+        "calendarWriteHint": "Lisätä tapahtumia, muuttaa ja poistaa omia tapahtumiasi (ei kokouksia, joissa on vieraita) ja vastata kutsuihin; sähköpostilla lähtevä vastaus vaatii myös Lähettää luonnoksia -oikeuden",
         "tasksRead": "Lukea tehtäviä",
         "tasksReadHint": "Listata tehtävälistasi ja tehtäväsi",
         "tasksWrite": "Muuttaa tehtäviä",
-        "tasksWriteHint": "Luoda tehtäviä (myös viestistä), muuttaa niitä ja merkitä ne tehdyiksi"
+        "tasksWriteHint": "Luoda tehtäviä (myös viestistä), muuttaa niitä, merkitä ne tehdyiksi ja poistaa niitä",
+        "contactsRead": "Lukea yhteystietoja",
+        "contactsReadHint": "Hakea yhteystietoja nimen, yrityksen, osoitteen tai puhelinnumeron perusteella ja lukea niiden tiedot",
+        "contactsWrite": "Muuttaa yhteystietoja",
+        "contactsWriteHint": "Luoda, muuttaa ja poistaa yhteystietoja, myös synkronoiduissa osoitekirjoissa (ei vain luku -osoitekirjoissa)",
+        "settingsRead": "Lukea asetuksia",
+        "settingsReadHint": "Nähdä lomavastaajasi, suodattimesi ja tunnisteesi; ei koskaan muuta niitä"
       },
       "sendWarning": "Agentti, joka saa lähettää, voi lähettää postia nimissäsi ilman että luet sitä ensin, ja sen lukema posti voi yrittää huijata sitä. Valitse tämä vain agentille, johon luotat; luonnosten tarkistaminen itse on turvallisempaa.",
       "noScope": "Valitse vähintään yksi oikeus.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Tämä postilaatikko",
     "sourcesSorting": "Lajitellaan vanhempia viestejä tileittäin: {count} jäljellä",
     "otherMail": "Muut",
-    "otherMailTitle": "Postia osoitteeseen {address}, joka ei tullut yhdistetyn tilin kautta"
+    "otherMailTitle": "Postia osoitteeseen {address}, joka ei tullut yhdistetyn tilin kautta",
+    "emptyTrash": "Tyhjennä roskakori",
+    "emptySpam": "Tyhjennä roskaposti",
+    "emptyTitle": "{count, plural, =0 {Poistetaanko kaikki kansiosta {folder} pysyvästi?} one {Poistetaanko # viesti kansiosta {folder} pysyvästi?} other {Poistetaanko kaikki # viestiä kansiosta {folder} pysyvästi?}}",
+    "emptying": "Tyhjennetään…",
+    "emptyDescription": "Kaikki sen viestit poistetaan pysyvästi. Tätä ei voi kumota.",
+    "emptyConfirm": "Poista pysyvästi",
+    "emptied": "{count, plural, =0 {Ei poistettavaa} one {# viesti poistettu pysyvästi} other {# viestiä poistettu pysyvästi}}",
+    "emptyFailed": "Kansiota ei voitu tyhjentää"
   },
   "accounts": {
     "addAccount": "Lisää tili",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "Tapahtumaa muutettiin muualla, ja se ladattiin uudelleen. Tarkista se ja yritä uudelleen.",
       "calendarServerFailed": "Kalenteripalvelin ei hyväksynyt muutosta ({detail}).",
       "contactConflict": "Yhteystietoa muutettiin muualla, ja se ladattiin uudelleen. Tarkista se ja yritä uudelleen.",
+      "contactEmpty": "Yhteystiedolla on oltava nimi, sähköpostiosoite, puhelinnumero tai yritys.",
+      "contactAddressTaken": "Osoitekirjassa on jo yhteystieto tällä osoitteella. Muokkaa sitä sen sijaan.",
       "passkeyRequired": "Vahvista pääsyavaimellasi",
       "accountNeedsAdmin": "Tilille ei voi kirjautua ennen kuin ylläpitäjä on tarkistanut sen.",
       "loginNotAddress": "Kirjaudu sisään koko sähköpostiosoitteellasi.",
@@ -2649,7 +2665,8 @@
       "region": "Alue",
       "country": "Maa",
       "addressKind": "Postiosoitteen tyyppi",
-      "addAddress": "Lisää osoite"
+      "addAddress": "Lisää osoite",
+      "needsOne": "Kirjoita nimi, sähköpostiosoite, puhelinnumero tai yritys."
     },
     "group": {
       "name": "Ryhmän nimi",
@@ -2665,6 +2682,12 @@
       "faxWork": "Faksi työ",
       "pager": "Hakulaite",
       "none": "Ei tyyppiä"
+    },
+    "source": {
+      "label": "Lähde",
+      "raveHint": "Luotu Ravessa, tuotu tai lisätty sähköpostista",
+      "fromGoogle": "Googlesta ({account})",
+      "readOnly": "vain luku"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "Tehtävässä on linkki takaisin tähän viestiin.",
     "created": "Tehtävä tehty",
     "show": "Näytä",
+    "search": "Hae tehtäviä",
+    "searchHeading": "Hakutulokset",
+    "searchEmpty": "Tehtäviä ei löytynyt",
+    "searchCount": "{count, plural, one {# tehtävä löytyi} other {# tehtävää löytyi}}",
+    "searchLimit": "Ensimmäiset {count} löydettyä tehtävää. Lisää sanoja tarkentaaksesi hakua.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "vain luku",
+      "readOnlyHint": "Vain luku: palvelin ei salli tämän listan muuttamista.",
+      "kept": "säilytetty",
+      "keptHint": "Säilytetty Ravessa: ei enää synkronoida tilin kanssa"
+    },
     "detach": {
       "legend": "Mitä tehtäville tapahtuu Ravessa",
       "keep": "Säilytä tehtävät Ravessa",

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
+import { messageSelectionKey, selectedMessageRef } from "@/lib/messageSelection";
 import { toast } from "sonner";
 import { useUiStore } from "@/stores/useUiStore";
 import {
@@ -32,6 +33,7 @@ export type BulkMenuOpeners = {
  */
 export function useBulkActions(openers: BulkMenuOpeners) {
   const t = useTranslations("bulk");
+  const activeTagId = useUiStore((s) => s.activeTagId);
   const selectedUids = useUiStore((s) => s.selectedMessageUids);
   const activeFolder = useUiStore((s) => s.activeFolder);
   const clearBulkSelection = useUiStore((s) => s.clearBulkSelection);
@@ -53,84 +55,83 @@ export function useBulkActions(openers: BulkMenuOpeners) {
 
   const [isBusy, setIsBusy] = useState(false);
 
-  const runBulkAction = useCallback(
-    async (action: () => Promise<BulkMessageOpResponse>) => {
-      setIsBusy(true);
-      try {
-        const result = await action();
-        if (result.failed_uids.length > 0) {
-          toast.warning(t("skipped", { count: result.failed_uids.length }));
-        }
-      } finally {
-        setIsBusy(false);
-        clearBulkSelection();
-      }
-    },
-    [clearBulkSelection, t],
-  );
+  const selectedMessages = selectedUids.map((key) => selectedMessageRef(key, activeFolder));
+  const byFolder = new Map<string, number[]>();
+  for (const { folder, uid } of selectedMessages) {
+    const uids = byFolder.get(folder);
+    if (uids) uids.push(uid);
+    else byFolder.set(folder, [uid]);
+  }
 
-  const setSeen = useCallback(
-    (add: boolean) => {
-      runBulkAction(() =>
-        bulkUpdateFlags.mutateAsync({ folder: activeFolder, uids: selectedUids, flags: ["\\Seen"], add }),
+  const runBulkAction = async (
+    action: (folder: string, uids: number[]) => Promise<BulkMessageOpResponse>,
+  ) => {
+    setIsBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        Array.from(byFolder, ([folder, uids]) => action(folder, uids)),
       );
-    },
-    [runBulkAction, bulkUpdateFlags, activeFolder, selectedUids],
-  );
-  const handleMarkRead = useCallback(() => setSeen(true), [setSeen]);
-  const handleMarkUnread = useCallback(() => setSeen(false), [setSeen]);
+      const skipped = results.reduce((count, result) =>
+        count + (result.status === "fulfilled" ? result.value.failed_uids.length : 0), 0);
+      for (const result of results) {
+        if (result.status === "rejected") toast.error(String(result.reason));
+      }
+      if (skipped > 0) toast.warning(t("skipped", { count: skipped }));
+    } finally {
+      setIsBusy(false);
+      clearBulkSelection();
+    }
+  };
 
-  const handleStar = useCallback(() => {
-    runBulkAction(() =>
-      bulkUpdateFlags.mutateAsync({ folder: activeFolder, uids: selectedUids, flags: ["\\Flagged"], add: true }),
-    );
-  }, [runBulkAction, bulkUpdateFlags, activeFolder, selectedUids]);
+  const setFlag = (flag: string, add: boolean) =>
+    runBulkAction((folder, uids) => bulkUpdateFlags.mutateAsync({ folder, uids, flags: [flag], add }));
+  const handleMarkRead = () => setFlag("\\Seen", true);
+  const handleMarkUnread = () => setFlag("\\Seen", false);
+  const handleStar = () => setFlag("\\Flagged", true);
 
   // If the message open in the reading pane leaves this folder, close it.
-  const closeOpenIfSelected = useCallback(() => {
-    if (selectedMessageUid !== null && selectedUids.includes(selectedMessageUid)) {
-      selectMessage(null);
-    }
-  }, [selectedMessageUid, selectedUids, selectMessage]);
+  const closeOpenIfSelected = (targetFolder?: string) => {
+    if (selectedMessageUid === null || activeFolder === targetFolder) return;
+    const key = messageSelectionKey({ uid: selectedMessageUid, folder_name: activeFolder }, !!activeTagId);
+    if (selectedUids.includes(key)) selectMessage(null);
+  };
 
-  const handleDelete = useCallback(() => {
+  const handleDelete = () => {
     closeOpenIfSelected();
-    runBulkAction(() => bulkDeleteMessages.mutateAsync({ folder: activeFolder, uids: selectedUids }));
-  }, [closeOpenIfSelected, runBulkAction, bulkDeleteMessages, activeFolder, selectedUids]);
+    void runBulkAction((folder, uids) => bulkDeleteMessages.mutateAsync({ folder, uids }));
+  };
 
-  const handleMoveTo = useCallback(
-    (targetFolder: string) => {
-      closeOpenIfSelected();
-      runBulkAction(() =>
-        bulkMoveMessages.mutateAsync({ fromFolder: activeFolder, toFolder: targetFolder, uids: selectedUids }),
-      );
-    },
-    [closeOpenIfSelected, runBulkAction, bulkMoveMessages, activeFolder, selectedUids],
-  );
+  const handleMoveTo = (targetFolder: string) => {
+    closeOpenIfSelected(targetFolder);
+    void runBulkAction((folder, uids) =>
+      folder === targetFolder
+        ? Promise.resolve({ failed_uids: [] })
+        : bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: targetFolder, uids }),
+    );
+  };
 
   const archiveFolder = findSpecialFolder(folders, "archive");
-  const canArchive = !!archiveFolder && activeFolder !== archiveFolder;
-  const handleArchive = useCallback(() => {
-    if (archiveFolder && activeFolder !== archiveFolder) handleMoveTo(archiveFolder);
-  }, [archiveFolder, activeFolder, handleMoveTo]);
+  const canArchive = !!archiveFolder && selectedMessages.some(({ folder }) => folder !== archiveFolder);
+  const handleArchive = () => {
+    if (archiveFolder && canArchive) handleMoveTo(archiveFolder);
+  };
 
-  const handleBulkTag = useCallback(
-    (tagId: string) => {
-      bulkAddTag.mutate({ tagId, messages: selectedUids.map((uid) => ({ uid, folder: activeFolder })) });
-    },
-    [bulkAddTag, selectedUids, activeFolder],
-  );
-
-  const canSnooze = activeFolder !== "Trash";
-  const canUnsnooze = activeFolder === snoozedFolder;
-  const handleSnooze = useCallback(
-    (at: Date) => snoozeWithUndo(activeFolder, selectedUids, at, clearBulkSelection),
-    [snoozeWithUndo, activeFolder, selectedUids, clearBulkSelection],
-  );
-  const handleUnsnooze = useCallback(() => {
-    unsnoozeNow(selectedUids);
+  const handleBulkTag = (tagId: string) => {
+    bulkAddTag.mutate({ tagId, messages: selectedMessages });
     clearBulkSelection();
-  }, [unsnoozeNow, selectedUids, clearBulkSelection]);
+  };
+
+  const canUnsnooze = byFolder.size === 1 && byFolder.has(snoozedFolder);
+  const canSnooze = Array.from(byFolder.keys()).every((folder) => folder !== "Trash");
+  const handleSnooze = (at: Date) => {
+    for (const [folder, uids] of byFolder) {
+      snoozeWithUndo(folder, uids, at, clearBulkSelection);
+    }
+  };
+  const handleUnsnooze = () => {
+    unsnoozeNow(byFolder.get(snoozedFolder) ?? []);
+    clearBulkSelection();
+  };
 
   // The keyboard shortcuts act on the selection while there is one.
   const { openMove, openTags, openSnooze } = openers;
@@ -149,7 +150,7 @@ export function useBulkActions(openers: BulkMenuOpeners) {
 
   return {
     selectedUids,
-    activeFolder,
+    activeFolder: byFolder.size === 1 ? selectedMessages[0].folder : undefined,
     folders,
     allTags,
     isBusy,

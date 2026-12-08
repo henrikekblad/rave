@@ -1524,7 +1524,7 @@
         "summary": "Erste Synchronisierung: {linked, plural, one {# mit deinen Kontakten verknüpft} other {# mit deinen Kontakten verknüpft}}, {added, plural, one {# hinzugefügt} other {# hinzugefügt}}.",
         "dismissSummary": "Schließen",
         "book": "{name}: {count, plural, one {# Kontakt} other {# Kontakte}}",
-        "limits": "Nur Meine Kontakte werden synchronisiert, nicht Weitere Kontakte. Deine eigenen Kontakte mit derselben E-Mail-Adresse werden mit dem Google-Kontakt verknüpft statt verdoppelt. Kontakte ohne E-Mail-Adresse bleiben nur bei Google.",
+        "limits": "Nur Meine Kontakte werden synchronisiert, nicht Weitere Kontakte. Deine eigenen Kontakte mit derselben E-Mail-Adresse werden mit dem Google-Kontakt verknüpft statt verdoppelt. Kontakte ohne E-Mail-Adresse kommen auch mit, mit ihren Telefonnummern.",
         "detachLegend": "Was mit den Kontakten in Rave geschieht",
         "detachKeep": "Kontakte in Rave behalten",
         "detachKeepHint": "Sie werden Raves eigene Kontakte, so wie sie jetzt sind, mit ihren Fotos.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Kalender lesen",
         "calendarReadHint": "Termine auflisten und freie Zeit finden",
         "calendarWrite": "Kalender ändern",
-        "calendarWriteHint": "Termine hinzufügen und Einladungen beantworten; eine Antwort per E-Mail braucht auch „Entwürfe senden“",
+        "calendarWriteHint": "Termine hinzufügen, eigene Termine ändern und löschen (keine Besprechungen mit Gästen) und Einladungen beantworten; eine Antwort per E-Mail braucht auch „Entwürfe senden“",
         "tasksRead": "Aufgaben lesen",
         "tasksReadHint": "Ihre Aufgabenlisten und Aufgaben auflisten",
         "tasksWrite": "Aufgaben ändern",
-        "tasksWriteHint": "Aufgaben erstellen (auch aus einer E-Mail), ändern und abhaken"
+        "tasksWriteHint": "Aufgaben erstellen (auch aus einer E-Mail), ändern, abhaken und löschen",
+        "contactsRead": "Kontakte lesen",
+        "contactsReadHint": "Kontakte nach Name, Firma, Adresse oder Telefon suchen und ihre Angaben lesen",
+        "contactsWrite": "Kontakte ändern",
+        "contactsWriteHint": "Kontakte erstellen, ändern und löschen, auch in synchronisierten Adressbüchern (nicht in schreibgeschützten)",
+        "settingsRead": "Einstellungen lesen",
+        "settingsReadHint": "Abwesenheitsnotiz, Filter und Tags ansehen; ändert sie nie"
       },
       "sendWarning": "Ein Agent, der senden darf, kann in deinem Namen E-Mails senden, ohne dass du sie vorher liest, und E-Mails, die er liest, können versuchen, ihn zu täuschen. Kreuze das nur für einen Agenten an, dem du vertraust; die Entwürfe selbst zu prüfen ist sicherer.",
       "noScope": "Kreuze mindestens eine Berechtigung an.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Dieses Postfach",
     "sourcesSorting": "Ältere E-Mails werden nach Konto sortiert: {count} übrig",
     "otherMail": "Sonstige",
-    "otherMailTitle": "E-Mails an {address}, die nicht über ein verbundenes Konto kamen"
+    "otherMailTitle": "E-Mails an {address}, die nicht über ein verbundenes Konto kamen",
+    "emptyTrash": "Papierkorb leeren",
+    "emptySpam": "Spam leeren",
+    "emptyTitle": "{count, plural, =0 {Alles in {folder} endgültig löschen?} one {# Nachricht in {folder} endgültig löschen?} other {Alle # Nachrichten in {folder} endgültig löschen?}}",
+    "emptying": "Wird geleert…",
+    "emptyDescription": "Alle Nachrichten darin werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "emptyConfirm": "Endgültig löschen",
+    "emptied": "{count, plural, =0 {Nichts zu löschen} one {# Nachricht endgültig gelöscht} other {# Nachrichten endgültig gelöscht}}",
+    "emptyFailed": "Der Ordner konnte nicht geleert werden"
   },
   "accounts": {
     "addAccount": "Konto hinzufügen",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "Der Termin wurde anderswo geändert und neu geladen. Prüfe ihn und versuche es erneut.",
       "calendarServerFailed": "Der Kalenderserver hat die Änderung nicht angenommen ({detail}).",
       "contactConflict": "Der Kontakt wurde anderswo geändert und neu geladen. Prüfe ihn und versuche es erneut.",
+      "contactEmpty": "Ein Kontakt braucht einen Namen, eine E-Mail-Adresse, eine Telefonnummer oder eine Firma.",
+      "contactAddressTaken": "Ein Kontakt mit dieser Adresse existiert bereits in einem Adressbuch. Ändere stattdessen diesen.",
       "passkeyRequired": "Mit deinem Passkey bestätigen",
       "accountNeedsAdmin": "Dieses Konto kann sich erst anmelden, wenn ein Administrator es sich angesehen hat.",
       "loginNotAddress": "Melden Sie sich mit Ihrer vollständigen E-Mail-Adresse an.",
@@ -2649,7 +2665,8 @@
       "region": "Bundesland/Region",
       "country": "Land",
       "addressKind": "Art der Postanschrift",
-      "addAddress": "Adresse hinzufügen"
+      "addAddress": "Adresse hinzufügen",
+      "needsOne": "Gib einen Namen, eine E-Mail-Adresse, eine Telefonnummer oder eine Firma ein."
     },
     "group": {
       "name": "Gruppenname",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax Arbeit",
       "pager": "Pager",
       "none": "Ohne Angabe"
+    },
+    "source": {
+      "label": "Quelle",
+      "raveHint": "In Rave erstellt, importiert oder aus E-Mails hinzugefügt",
+      "fromGoogle": "Von Google ({account})",
+      "readOnly": "schreibgeschützt"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "Die Aufgabe verweist zurück auf diese E-Mail.",
     "created": "Aufgabe erstellt",
     "show": "Anzeigen",
+    "search": "Aufgaben durchsuchen",
+    "searchHeading": "Suchergebnisse",
+    "searchEmpty": "Keine Aufgaben gefunden",
+    "searchCount": "{count, plural, one {# Aufgabe gefunden} other {# Aufgaben gefunden}}",
+    "searchLimit": "Die ersten {count} gefundenen Aufgaben. Weitere Wörter grenzen die Suche ein.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "schreibgeschützt",
+      "readOnlyHint": "Schreibgeschützt: Der Server erlaubt keine Änderungen an dieser Liste.",
+      "kept": "behalten",
+      "keptHint": "In Rave behalten: wird nicht mehr mit dem Konto synchronisiert"
+    },
     "detach": {
       "legend": "Was mit den Aufgaben in Rave geschieht",
       "keep": "Aufgaben in Rave behalten",

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import type { Contact, ContactGroup } from "@/types/contact";
+import type { Contact, ContactBook, ContactGroup } from "@/types/contact";
 
 function contact(id: string, name: string, extra: Partial<Contact> = {}): Contact {
   return {
@@ -24,6 +24,7 @@ function contact(id: string, name: string, extra: Partial<Contact> = {}): Contac
 const state = vi.hoisted(() => ({
   contacts: [] as Contact[],
   groups: [] as ContactGroup[],
+  books: [] as ContactBook[],
   members: undefined as { members: { id: string }[] } | undefined,
   mobile: false,
 }));
@@ -46,7 +47,7 @@ vi.mock("@/hooks/useContacts", () => ({
   useDeleteContact: () => ({ ...mutation, mutate: deleteMutate }),
   useImportContacts: () => mutation,
   useUpdateContact: () => mutation,
-  useContactBooks: () => ({ data: [] }),
+  useContactBooks: () => ({ data: state.books }),
 }));
 
 vi.mock("@/hooks/useContactGroups", () => ({
@@ -108,7 +109,9 @@ const people = [
 beforeEach(() => {
   state.contacts = people;
   state.groups = [];
+  state.books = [];
   state.members = undefined;
+  localStorage.clear();
   state.mobile = false;
   deleteMutate.mockClear();
 });
@@ -190,6 +193,22 @@ describe("ContactsPanel", () => {
     expect(screen.queryByRole("button", { name: "Show Bertil Berg" })).toBeNull();
   });
 
+  it("lists contacts without an address by name or phone, their card without a compose button", () => {
+    state.contacts = [
+      ...people,
+      contact("p", "Plumber", { email: "", phones: [{ value: "+46 8 555", types: ["work"] }] }),
+      contact("x", "", { email: "", phones: [{ value: "070-2", types: [] }] }),
+    ];
+    render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toEqual(["42@example.com", "070-2", "Anna Andersson", "Bertil Berg", "Cecilia Carlsson", "Plumber", "Örjan Ek"]);
+    expect(screen.getByTestId("contacts-list").textContent).toContain("+46 8 555");
+    fireEvent.click(screen.getByRole("button", { name: "Show Plumber" }));
+    const full = screen.getByTestId("contact-selected-card");
+    expect(within(full).getByTestId("contact-lead-phone").textContent).toContain("+46 8 555");
+    expect(within(full).queryByLabelText("Compose email")).toBeNull();
+    expect(within(full).getAllByRole("link").filter((a) => a.getAttribute("href") === "tel:+468555")).toHaveLength(1);
+  });
+
   it("keeps the selection while a search hides it", () => {
     render(<ContactsPanel />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: "Show Anna Andersson" }));
@@ -235,6 +254,131 @@ describe("ContactsPanel", () => {
       expect(screen.queryByTestId("contacts-detail-transition")).toBeNull();
       expect(listNames()).not.toContain("Cecilia Carlsson");
     });
+  });
+});
+
+describe("ContactsPanel search", () => {
+  it("clears the search with the × button and with Escape", () => {
+    render(<ContactsPanel />, { wrapper });
+    const search = screen.getByRole("textbox", { name: "Search contacts…" }) as HTMLInputElement;
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    fireEvent.change(search, { target: { value: "acme" } });
+    expect(listNames()).toEqual(["Bertil Berg"]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search.value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect(listNames()).toHaveLength(5);
+    fireEvent.change(search, { target: { value: "anna" } });
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => {
+      search.dispatchEvent(escape);
+    });
+    expect(escape.defaultPrevented).toBe(true);
+    expect(search.value).toBe("");
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+  });
+});
+
+describe("ContactsPanel sources", () => {
+  const work: ContactBook = { id: 1, name: "Work", account: "Nextcloud", can_write: true, kind: "carddav" };
+  const google: ContactBook = { id: 2, name: "Contacts", account: "me@example.com", can_write: false, kind: "google" };
+  const linked = [
+    contact("o", "Örjan Ek", { book_id: 1, source: "carddav" }),
+    contact("b", "Bertil Berg", { company: "Acme", book_id: 2, source: "google" }),
+    contact("a", "Anna Andersson"),
+    contact("c", "Cecilia Carlsson", { book_id: 1, source: "carddav", company: "Acme" }),
+  ];
+
+  beforeEach(() => {
+    state.contacts = linked;
+    state.books = [work, google];
+  });
+
+  it("is hidden without address books", () => {
+    state.books = [];
+    state.contacts = people;
+    render(<ContactsPanel />, { wrapper });
+    expect(screen.queryByTestId("contacts-source-filter")).toBeNull();
+    expect(screen.queryAllByTestId("contact-source-icon")).toHaveLength(0);
+  });
+
+  it("filters by Rave or a book, with the group and the search, and remembers the choice", () => {
+    state.groups = [{ id: "g1", name: "Team", member_count: 3, created_at: "", updated_at: "" }];
+    state.members = { members: [{ id: "a" }, { id: "c" }, { id: "o" }] };
+    const { unmount } = render(<ContactsPanel />, { wrapper });
+    const filter = screen.getByRole("group", { name: "Source" });
+    expect(within(filter).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "All",
+      "Rave(1)",
+      "Work · Nextcloud(2)",
+      "Google · me@example.com(1)",
+    ]);
+    fireEvent.click(within(filter).getByRole("button", { name: /Rave/ }));
+    expect(listNames()).toEqual(["Anna Andersson"]);
+    fireEvent.click(within(filter).getByRole("button", { name: /Work · Nextcloud/ }));
+    expect(listNames()).toEqual(["Cecilia Carlsson", "Örjan Ek"]);
+    // With the group: its members in that book.
+    fireEvent.click(screen.getByText("Team"));
+    expect(listNames()).toEqual(["Cecilia Carlsson", "Örjan Ek"]);
+    // With the search too.
+    fireEvent.change(screen.getByRole("textbox", { name: "Search contacts…" }), { target: { value: "acme" } });
+    expect(listNames()).toEqual(["Cecilia Carlsson"]);
+    expect(localStorage.getItem("rave-contacts-source")).toBe("book:1");
+    unmount();
+    render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toEqual(["Cecilia Carlsson", "Örjan Ek"]);
+    fireEvent.click(within(screen.getByRole("group", { name: "Source" })).getByRole("button", { name: "All" }));
+    expect(listNames()).toHaveLength(4);
+    expect(localStorage.getItem("rave-contacts-source")).toBeNull();
+  });
+
+  it("shows everyone when the remembered book is gone", () => {
+    localStorage.setItem("rave-contacts-source", "book:99");
+    render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toHaveLength(4);
+  });
+
+  it("uses a menu with more than four sources", () => {
+    state.books = [
+      work,
+      google,
+      { id: 3, name: "Family", account: "iCloud", can_write: true, kind: "carddav" },
+      { id: 4, name: "Club", account: "Nextcloud", can_write: true, kind: "carddav" },
+    ];
+    render(<ContactsPanel />, { wrapper });
+    const menu = screen.getByRole("combobox", { name: "Source" }) as HTMLSelectElement;
+    expect(Array.from(menu.options).map((o) => o.textContent)).toEqual([
+      "All",
+      "Rave (1)",
+      "Work · Nextcloud (2)",
+      "Google · me@example.com (1)",
+      "Family · iCloud (0)",
+      "Club · Nextcloud (0)",
+    ]);
+    fireEvent.change(menu, { target: { value: "book:2" } });
+    expect(listNames()).toEqual(["Bertil Berg"]);
+    fireEvent.change(menu, { target: { value: "rave" } });
+    expect(listNames()).toEqual(["Anna Andersson"]);
+  });
+
+  it("marks where each contact is kept, in the list and on the cards", () => {
+    render(<ContactsPanel />, { wrapper });
+    const list = screen.getByTestId("contacts-list");
+    const row = (name: string) => within(list).getByText(name).closest("button")!;
+    expect(row("Anna Andersson").querySelector("[data-testid='contact-source-icon']")).toBeNull();
+    const g = within(row("Bertil Berg")).getByRole("img", { name: "From Google (me@example.com) · read-only" });
+    expect(g.getAttribute("title")).toBe("From Google (me@example.com) · read-only");
+    expect(g.querySelector("svg[data-icon='google']")).toBeTruthy();
+    const book = within(row("Örjan Ek")).getByRole("img", { name: "From address book Work (Nextcloud)" });
+    expect(book.querySelector("svg")!.getAttribute("class")).toContain("lucide-book-user");
+    const mini = screen.getByRole("button", { name: "Show Bertil Berg" });
+    expect(within(mini).getByTestId("contact-source-icon").getAttribute("data-kind")).toBe("google");
+    expect(within(screen.getByRole("button", { name: "Show Anna Andersson" })).queryByTestId("contact-source-icon")).toBeNull();
+    // The full card: the book under the name; a read-only one says so.
+    fireEvent.click(mini);
+    const full = screen.getByTestId("contact-selected-card");
+    expect(within(full).getByTestId("contact-source").textContent).toBe("Google · me@example.com");
+    expect(within(full).getByTestId("contact-source-readonly").textContent).toBe("read-only");
   });
 });
 

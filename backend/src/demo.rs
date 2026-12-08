@@ -933,6 +933,9 @@ mod tests {
         assert_eq!(write_class(&Method::POST, &seg("tags/t1/merge")), None);
         assert_eq!(write_class(&Method::POST, &seg("tags/t1/restore")), None);
         assert_eq!(write_class(&Method::POST, &seg("folders/f1/archive-as-tags")), None);
+        // Emptying the trash or spam would leave the shared demo mailbox bare.
+        assert_eq!(write_class(&Method::POST, &seg("folders/f1/empty")), None);
+        assert_eq!(write_class(&Method::POST, &seg("folders/f1/mark-all-read")), Some(Class::Write));
         assert_eq!(write_class(&Method::POST, &seg("tag-jobs/j1/resume")), None);
         // Stopping or dismissing a job is still fine.
         assert_eq!(write_class(&Method::POST, &seg("tag-jobs/j1/cancel")), Some(Class::Write));

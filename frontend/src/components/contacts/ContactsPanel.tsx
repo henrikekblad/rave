@@ -13,10 +13,11 @@ import {
   Trash2,
   ChevronLeft,
   Star,
+  X,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { INDEX_LETTERS, displayName, filterContacts, indexContacts, useAllContacts } from "@/hooks/useAllContacts";
+import { INDEX_LETTERS, displayName, filterContacts, indexContacts, secondLine, useAllContacts } from "@/hooks/useAllContacts";
 import { LetterBubble, LetterRail } from "@/components/contacts/LetterRail";
 import { ContactMasonry } from "@/components/contacts/ContactMasonry";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
@@ -27,7 +28,9 @@ import {
   useCreateContact,
   useDeleteContact,
   useImportContacts,
+  useContactBooks,
 } from "@/hooks/useContacts";
+import { BookIcon, SourceBadge, bookLabel, inSource, readSourceFilter, storeSourceFilter, useBookTitle, type SourceFilter } from "@/components/contacts/ContactSource";
 import {
   useContactGroups,
   useCreateGroup,
@@ -41,14 +44,16 @@ import { GroupDialog } from "@/components/contacts/GroupDialog";
 import { useUiStore } from "@/stores/useUiStore";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
-import type { Contact } from "@/types/contact";
+import type { Contact, ContactBook } from "@/types/contact";
 import { useTranslations } from "@/lib/i18n";
 import { useServerCapability } from "@/hooks/usePgp";
 
 export function ContactsPanel() {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
+  const ts = useTranslations("search");
   const [search, setSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<{
@@ -74,19 +79,42 @@ export function ContactsPanel() {
   const deleteGroup = useDeleteGroup();
   const { data: groupMembersData } = useGroupMembers(activeGroupId);
 
+  // Where contacts are kept: Rave itself or an address book. The choice is
+  // remembered on this device; a book that is gone shows everyone.
+  const { data: booksData } = useContactBooks();
+  const books = useMemo(() => booksData ?? [], [booksData]);
+  const bookById = useMemo(() => new Map<number, ContactBook>(books.map((b) => [b.id, b])), [books]);
+  const bookTitle = useBookTitle();
+  const [storedSource, setStoredSource] = useState<SourceFilter>(readSourceFilter);
+  const source: SourceFilter =
+    booksData && (books.length === 0 || (typeof storedSource === "number" && !bookById.has(storedSource))) ? "all" : storedSource;
+  const chooseSource = useCallback((next: SourceFilter) => {
+    setStoredSource(next);
+    storeSourceFilter(next);
+  }, []);
+
   // Sorted and indexed once per load; the search and the group only filter.
   const indexed = useMemo(() => indexContacts(everyone ?? []), [everyone]);
   const totalCount = indexed.length;
   const byId = useMemo(() => new Map(indexed.map((r) => [r.contact.id, r.contact])), [indexed]);
+  // Contacts per source: Rave's own under "rave", each book under its id.
+  const sourceCounts = useMemo(() => {
+    const m = new Map<number | "rave", number>();
+    for (const r of indexed) {
+      const k = r.contact.book_id ?? "rave";
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  }, [indexed]);
   const rows = useMemo(() => {
-    const found = filterContacts(indexed, search);
+    const found = filterContacts(indexed, search).filter((r) => inSource(r.contact.book_id, source));
     // When a group is selected, only its members.
     if (activeGroupId && groupMembersData) {
       const memberIds = new Set(groupMembersData.members.map((m) => m.id));
       return found.filter((r) => memberIds.has(r.contact.id));
     }
     return found;
-  }, [indexed, search, activeGroupId, groupMembersData]);
+  }, [indexed, search, source, activeGroupId, groupMembersData]);
   const contacts = useMemo(() => rows.map((r) => r.contact), [rows]);
   const letterOf = useMemo(() => rows.map((r) => r.letter), [rows]);
 
@@ -116,7 +144,7 @@ export function ContactsPanel() {
   // A new search or group starts at the top of its list.
   useEffect(() => {
     listRef.current?.scrollTo?.({ top: 0 });
-  }, [search, activeGroupId]);
+  }, [search, source, activeGroupId]);
   const [bubble, setBubble] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flash = useCallback((l: string) => {
@@ -316,6 +344,53 @@ export function ContactsPanel() {
           </div>
         )}
 
+        {/* Source filter: chips for a few, a menu for more; only with address books. */}
+        {books.length > 0 && (
+          <div role="group" aria-label={t("source.label")} data-testid="contacts-source-filter" className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
+            {books.length + 1 <= 4 ? (
+              <>
+                <Chip variant="muted" onClick={() => chooseSource("all")} active={source === "all"}>
+                  {tc("all")}
+                </Chip>
+                <Chip variant="muted" onClick={() => chooseSource(source === "rave" ? "all" : "rave")} active={source === "rave"}>
+                  <span title={t("source.raveHint")}>Rave</span>
+                  <span className="opacity-60 shrink-0">({sourceCounts.get("rave") ?? 0})</span>
+                </Chip>
+                {books.map((b) => (
+                  <Chip
+                    key={b.id}
+                    variant="muted"
+                    onClick={() => chooseSource(source === b.id ? "all" : b.id)}
+                    active={source === b.id}
+                    icon={<BookIcon book={b} className="size-3 text-current" />}
+                  >
+                    <span className="max-w-[160px] truncate" title={bookTitle(b)}>{bookLabel(b)}</span>
+                    <span className="opacity-60 shrink-0">({sourceCounts.get(b.id) ?? 0})</span>
+                  </Chip>
+                ))}
+              </>
+            ) : (
+              <select
+                aria-label={t("source.label")}
+                value={typeof source === "number" ? `book:${source}` : source}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  chooseSource(v === "all" || v === "rave" ? v : Number(v.slice(5)));
+                }}
+                className="h-7 max-w-full rounded-md border border-input bg-transparent px-2 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+              >
+                <option value="all">{tc("all")}</option>
+                <option value="rave">{`Rave (${sourceCounts.get("rave") ?? 0})`}</option>
+                {books.map((b) => (
+                  <option key={b.id} value={`book:${b.id}`}>
+                    {`${bookLabel(b)} (${sourceCounts.get(b.id) ?? 0})`}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
         {/* Group filter tabs */}
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
@@ -375,13 +450,36 @@ export function ContactsPanel() {
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
+              ref={searchRef}
               type="text"
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-3 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none dark:bg-input/30"
+              onKeyDown={(e) => {
+                // Escape clears the search; handled here so the app's Escape shortcut does not run too.
+                if (e.key === "Escape" && search) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSearch("");
+                }
+              }}
+              className="h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-8 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none dark:bg-input/30"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  searchRef.current?.focus();
+                }}
+                aria-label={ts("clear")}
+                title={ts("clear")}
+                className="touch-expand absolute right-2.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -411,13 +509,13 @@ export function ContactsPanel() {
             <div className="flex flex-col items-center justify-center gap-2 px-4 py-12">
               <Users className="size-10 text-muted-foreground/40" />
               <p className="text-sm text-muted-foreground">
-                {search
+                {search || source !== "all"
                   ? t("noResults")
                   : activeGroupId
                     ? t("emptyGroup")
                     : t("empty")}
               </p>
-              {!search && !activeGroupId && (
+              {!search && !activeGroupId && source === "all" && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -454,14 +552,15 @@ export function ContactsPanel() {
                       liveSelectedContact?.id === contact.id ? "bg-primary/15 shadow-[inset_3px_0_0_var(--primary)]" : ""
                     }`}
                   >
-                    <InitialsAvatar name={contact.name} email={contact.email} size="sm" photo={photoOf(contact)} />
+                    <InitialsAvatar name={displayName(contact)} email={contact.email} size="sm" photo={photoOf(contact)} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-sm font-medium text-foreground">{displayName(contact)}</span>
                         {contact.is_favorite && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />}
                       </div>
-                      {contact.name && <div className="truncate text-xs text-muted-foreground">{contact.email}</div>}
+                      {secondLine(contact) && <div className="truncate text-xs text-muted-foreground">{secondLine(contact)}</div>}
                     </div>
+                    {contact.book_id != null && bookById.has(contact.book_id) && <SourceBadge book={bookById.get(contact.book_id)!} />}
                   </button>
                 </div>
               );
@@ -501,6 +600,7 @@ export function ContactsPanel() {
               onDelete={handleDelete}
               isDeleting={deleteContact.isPending}
               groups={groups}
+              books={bookById}
               animationMode={effectiveAnimationMode}
             />
           </div>

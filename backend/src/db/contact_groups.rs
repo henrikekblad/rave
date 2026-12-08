@@ -123,7 +123,6 @@ pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Conta
 }
 
 /// List all groups a given contact belongs to.
-#[allow(dead_code)]
 pub fn list_contact_groups(conn: &Connection, contact_id: &str) -> Result<Vec<ContactGroup>, String> {
     let mut stmt = conn
         .prepare(

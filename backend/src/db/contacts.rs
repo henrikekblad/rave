@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -209,10 +209,22 @@ fn escape_like(term: &str) -> String {
 /// Insert or update a contact. All fields are written; the row is updated in
 /// place, so columns not in `Contact` (card_read, local_fields) keep their
 /// values. Never removes another contact: when another one has this very
-/// address, it fails (the unique address). Atomic, in a transaction or not
+/// address, it fails (the unique address). A contact without an address
+/// has `email` empty (any number of them). Atomic, in a transaction or not
 /// (a savepoint of its own).
 pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String> {
     upsert_in_savepoint(conn, contact, false)
+}
+
+/// Another contact than `id` whose main address is exactly `email`: whether
+/// it is in an address book. `None` when there is none (or `email` is empty).
+pub fn address_holder(conn: &Connection, email: &str, id: &str) -> Result<Option<bool>, String> {
+    if email.is_empty() {
+        return Ok(None);
+    }
+    conn.query_row("SELECT book_id IS NOT NULL FROM contacts WHERE email = ?1 AND id <> ?2 LIMIT 1", params![email, id], |r| r.get::<_, bool>(0))
+        .optional()
+        .map_err(|e| format!("Failed to read contacts: {e}"))
 }
 
 /// [`upsert_contact`] for the contact form (and older clients that relied on
@@ -232,7 +244,10 @@ fn upsert_in_savepoint(conn: &Connection, contact: &Contact, replace: bool) -> R
 
 fn upsert_contact_rows(conn: &Connection, contact: &Contact, replace: bool) -> Result<(), String> {
     if replace {
-        conn.execute("DELETE FROM contacts WHERE email = ?2 AND id <> ?1", params![contact.id, contact.email])
+        // Only another contact with this very address: contacts without one
+        // never give way to each other, nor one of an address book (the
+        // insert then fails on the unique address).
+        conn.execute("DELETE FROM contacts WHERE email = ?2 AND email <> '' AND id <> ?1 AND book_id IS NULL", params![contact.id, contact.email])
             .map_err(|e| format!("Failed to upsert contact: {e}"))?;
     }
     conn.execute(
@@ -285,6 +300,10 @@ pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, Strin
     for row in rows {
         let (id, email, more, photo) = row.map_err(|e| e.to_string())?;
         for address in std::iter::once(email).chain(more.into_iter().map(|e| e.value)) {
+            // A contact without an address (only a phone) has no sender photo.
+            if address.trim().is_empty() {
+                continue;
+            }
             out.push((address.trim().to_lowercase(), id.clone(), photo.clone()));
         }
     }
@@ -303,8 +322,12 @@ pub fn get_contact(conn: &Connection, id: &str) -> Result<Option<Contact>, Strin
     }
 }
 
-/// Get a contact by email address. Returns `None` if not found.
+/// Get a contact by email address. Returns `None` if not found, and for an
+/// empty address (contacts without one are not found by it).
 pub fn get_contact_by_email(conn: &Connection, email: &str) -> Result<Option<Contact>, String> {
+    if email.trim().is_empty() {
+        return Ok(None);
+    }
     let sql = format!("SELECT {CONTACT_SELECT_COLS} FROM contacts WHERE email = ?1");
     let result = conn.query_row(&sql, params![email], row_to_contact);
 
@@ -315,7 +338,12 @@ pub fn get_contact_by_email(conn: &Connection, email: &str) -> Result<Option<Con
     }
 }
 
-/// List contacts with optional search filter on name/email.
+/// What the contacts list's search matches: the name, the address, the
+/// company and the phone numbers (a contact without an address is found by
+/// its name, company or phone).
+const LIST_SEARCH: &str = "name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR phones LIKE ?1 ESCAPE '\\'";
+
+/// List contacts with optional search filter on name, address, company and phones.
 /// Results are ordered by name ascending, with LIMIT/OFFSET pagination.
 pub fn list_contacts(
     conn: &Connection,
@@ -329,7 +357,7 @@ pub fn list_contacts(
             let pattern = format!("%{escaped}%");
             let sql = format!(
                 "SELECT {CONTACT_SELECT_COLS} FROM contacts
-                 WHERE name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\'
+                 WHERE {LIST_SEARCH}
                  ORDER BY name ASC
                  LIMIT ?2 OFFSET ?3"
             );
@@ -386,7 +414,7 @@ pub fn count_contacts(conn: &Connection, search: Option<&str>) -> Result<usize, 
             let escaped = escape_like(q);
             let pattern = format!("%{escaped}%");
             conn.query_row(
-                "SELECT COUNT(*) FROM contacts WHERE name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\'",
+                &format!("SELECT COUNT(*) FROM contacts WHERE {LIST_SEARCH}"),
                 params![pattern],
                 |row| row.get::<_, usize>(0),
             )
@@ -408,7 +436,8 @@ pub fn delete_contact(conn: &Connection, id: &str) -> Result<bool, String> {
     Ok(deleted > 0)
 }
 
-/// Search contacts by name or email using LIKE with escaped wildcards.
+/// Search contacts by name or email using LIKE with escaped wildcards, for
+/// suggesting recipients: only contacts with an address.
 /// Results are ordered by name ascending.
 pub fn search_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<Contact>, String> {
     let escaped = escape_like(query);
@@ -416,7 +445,7 @@ pub fn search_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec
 
     let sql = format!(
         "SELECT {CONTACT_SELECT_COLS} FROM contacts
-         WHERE name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\'
+         WHERE email <> '' AND (name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
          ORDER BY name ASC
          LIMIT ?2"
     );
@@ -433,6 +462,81 @@ pub fn search_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec
         contacts.push(row.map_err(|e| format!("Failed to read contact row: {e}"))?);
     }
     Ok(contacts)
+}
+
+/// The digits of a query typed as a phone number; `None` when the text is
+/// not phone-like (anything but digits, `+`, spaces, `-`, `.`, `/` and
+/// brackets) or has fewer than three digits.
+pub fn phone_query_digits(query: &str) -> Option<String> {
+    let q = query.trim();
+    if !q.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | ' ' | '-' | '.' | '/' | '(' | ')')) {
+        return None;
+    }
+    let digits: String = q.chars().filter(char::is_ascii_digit).collect();
+    (digits.len() >= 3).then_some(digits)
+}
+
+/// Whether a phone number holds the digits of a query, however either is
+/// written: "070-483" matches "+46 70 483 12 34" (a leading trunk `0` or
+/// international `00` of the query may stand for a country code).
+pub fn phone_matches(phone: &str, query_digits: &str) -> bool {
+    let p: String = phone.chars().filter(char::is_ascii_digit).collect();
+    if p.contains(query_digits) {
+        return true;
+    }
+    let national = query_digits.strip_prefix("00").or_else(|| query_digits.strip_prefix('0'));
+    national.is_some_and(|n| n.len() >= 2 && p.contains(n))
+}
+
+/// Contacts matching a search by an AI agent (`search_contacts`): the
+/// name, any email address, the company, a postal address or a phone
+/// number (as written, or by its digits when the query looks like one).
+/// Contacts without an email address are included. By name, at most `limit`.
+pub fn find_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<Contact>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pattern = format!("%{}%", escape_like(q));
+    let sql = format!(
+        "SELECT {CONTACT_SELECT_COLS} FROM contacts
+         WHERE {LIST_SEARCH} OR emails LIKE ?1 ESCAPE '\\' OR addresses LIKE ?1 ESCAPE '\\'
+         ORDER BY name COLLATE NOCASE ASC, id
+         LIMIT ?2"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare find_contacts: {e}"))?;
+    let mut found: Vec<Contact> = stmt
+        .query_map(params![pattern, limit], row_to_contact)
+        .map_err(|e| format!("Failed to query contacts: {e}"))?
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("Failed to read contact row: {e}"))?;
+    if let Some(digits) = phone_query_digits(q) {
+        // Only the names and phones of every contact are read; the hits that
+        // make the limit in full after.
+        let mut stmt = conn
+            .prepare("SELECT id, name, phones FROM contacts WHERE phones IS NOT NULL AND phones <> '[]'")
+            .map_err(|e| format!("Failed to prepare find_contacts: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json_list(r.get(2)?))))
+            .map_err(|e| format!("Failed to query contacts: {e}"))?;
+        // (lower-case name, id, the contact when already read)
+        let mut all: Vec<(String, String, Option<Contact>)> = found.drain(..).map(|c| (c.name.to_lowercase(), c.id.clone(), Some(c))).collect();
+        for row in rows {
+            let (id, name, phones) = row.map_err(|e| format!("Failed to read contact row: {e}"))?;
+            if !all.iter().any(|(_, f, _)| *f == id) && phones.iter().any(|p| phone_matches(&p.value, &digits)) {
+                all.push((name.to_lowercase(), id, None));
+            }
+        }
+        all.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        all.truncate(limit as usize);
+        for (_, id, have) in all {
+            match have {
+                Some(c) => found.push(c),
+                None => found.extend(get_contact(conn, &id)?),
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// Search known addresses from the denormalized `known_addresses` table.
@@ -589,7 +693,7 @@ pub fn increment_contact_count(conn: &Connection, email: &str) -> Result<(), Str
          SET contact_count = contact_count + 1,
              last_contacted = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
              updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         WHERE email = ?1",
+         WHERE email = ?1 AND email <> ''",
         params![email],
     )
     .map_err(|e| format!("Failed to increment contact count: {e}"))?;
@@ -601,6 +705,9 @@ pub fn increment_contact_count(conn: &Connection, email: &str) -> Result<(), Str
 /// Source is set to 'auto'.
 #[allow(dead_code)]
 pub fn auto_add_contact(conn: &Connection, email: &str, name: &str) -> Result<(), String> {
+    if email.trim().is_empty() {
+        return Ok(());
+    }
     let id = Uuid::new_v4().to_string();
     conn.execute(
         "INSERT OR IGNORE INTO contacts (id, email, name, source)
@@ -635,6 +742,40 @@ mod tests {
     }
 
     #[test]
+    fn phone_numbers_match_by_their_digits() {
+        assert_eq!(phone_query_digits("070-483").as_deref(), Some("070483"));
+        assert_eq!(phone_query_digits("+46 (70) 483"), Some("4670483".into()));
+        assert!(phone_query_digits("anna").is_none());
+        assert!(phone_query_digits("12").is_none(), "too short");
+        assert!(phone_matches("+46 70 483 12 34", "070483"), "the trunk 0 stands for the country code");
+        assert!(phone_matches("+4670483123", "4670483"));
+        assert!(phone_matches("070-483 12 34", "070483"));
+        assert!(phone_matches("+46 70 483 12 34", "004670483"));
+        assert!(!phone_matches("+46 8 555 12", "070483"));
+    }
+
+    #[test]
+    fn find_contacts_reaches_postal_addresses_other_emails_and_phones() {
+        let conn = open_test_db();
+        let mut a = sample_contact("a", "", "Anna Phone");
+        a.phones = vec![Entry::new("+46 70 483 12 34", &["cell"])];
+        a.addresses = vec![PostalAddress { street: "Storgatan 1".into(), city: "Lund".into(), ..Default::default() }];
+        upsert_contact(&conn, &a).unwrap();
+        let mut b = sample_contact("b", "bob@example.com", "Bob");
+        b.emails = vec![Entry::new("bob@work.example", &["work"])];
+        b.company = "Acme".into();
+        upsert_contact(&conn, &b).unwrap();
+        let ids = |q: &str| find_contacts(&conn, q, 10).unwrap().into_iter().map(|c| c.id).collect::<Vec<_>>();
+        assert_eq!(ids("070-483"), ["a"]);
+        assert_eq!(ids("storgatan"), ["a"]);
+        assert_eq!(ids("Lund"), ["a"]);
+        assert_eq!(ids("work.example"), ["b"]);
+        assert_eq!(ids("acme"), ["b"]);
+        assert_eq!(ids("a"), ["a", "b"], "by name");
+        assert!(ids("   ").is_empty());
+    }
+
+    #[test]
     fn an_upsert_keeps_the_columns_it_does_not_write_and_is_all_or_nothing() {
         let conn = open_test_db();
         upsert_contact(&conn, &sample_contact("c1", "alice@example.com", "Alice")).unwrap();
@@ -661,6 +802,32 @@ mod tests {
         conn.execute_batch("COMMIT").unwrap();
         assert_eq!(get_contact_by_email(&conn, "alice@example.com").unwrap().unwrap().id, "c1");
         assert!(get_contact(&conn, "c3").unwrap().is_some());
+    }
+
+    #[test]
+    fn contacts_without_an_address_are_many_never_replaced_and_not_suggested() {
+        let conn = open_test_db();
+        let phone_only = |id: &str, name: &str, phone: &str| Contact { phones: vec![phone.into()], ..sample_contact(id, "", name) };
+        upsert_contact(&conn, &phone_only("p1", "Plumber", "+46 8 555")).unwrap();
+        upsert_contact(&conn, &phone_only("p2", "Painter", "+46 8 666")).unwrap();
+        // The form's save of one never removes another without an address.
+        upsert_contact_replacing(&conn, &phone_only("p3", "Plasterer", "+46 8 777")).unwrap();
+        upsert_contact(&conn, &sample_contact("c1", "pia@example.com", "Pia")).unwrap();
+        assert_eq!(count_contacts(&conn, None).unwrap(), 4);
+        assert!(get_contact_by_email(&conn, "").unwrap().is_none());
+        // Found in the list by name or phone; not suggested as a recipient.
+        assert_eq!(list_contacts(&conn, Some("8 666"), 10, 0).unwrap().iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["p2"]);
+        assert_eq!(count_contacts(&conn, Some("P")).unwrap(), 4);
+        assert_eq!(search_contacts(&conn, "P", 10).unwrap().iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c1"]);
+        // No sender photo by an empty address.
+        conn.execute("UPDATE contacts SET photo = 'v1'", []).unwrap();
+        let photos = photos_by_address(&conn).unwrap();
+        assert_eq!(photos.iter().map(|(a, ..)| a.as_str()).collect::<Vec<_>>(), ["pia@example.com"]);
+        // Counting and auto-adding by an empty address do nothing.
+        increment_contact_count(&conn, "").unwrap();
+        auto_add_contact(&conn, "", "Nobody").unwrap();
+        assert_eq!(count_contacts(&conn, None).unwrap(), 4);
+        assert!(list_contacts(&conn, None, 10, 0).unwrap().iter().all(|c| c.contact_count == 0));
     }
 
     #[test]

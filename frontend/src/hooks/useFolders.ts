@@ -93,6 +93,23 @@ export function useDeleteFolder() {
   });
 }
 
+/** Key of the mutation emptying `folder` (to show it pending elsewhere, `useIsMutating`). */
+export const emptyFolderKey = (folder: string) => ["emptyFolder", folder];
+
+/** Delete everything in the trash or spam folder for good (`POST /folders/{id}/empty`). */
+export function useEmptyFolder(folder: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: emptyFolderKey(folder),
+    mutationFn: () =>
+      apiPost<{ deleted: number }>(`/folders/${encodeURIComponent(resolveFolderId(queryClient, folder))}/empty`, {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["messages", folder] });
+      queryClient.invalidateQueries({ queryKey: ["folders"] });
+    },
+  });
+}
+
 export function useMarkAllRead() {
   const queryClient = useQueryClient();
   return useMutation({

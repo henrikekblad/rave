@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, ListTodo, Loader2, Mail, Pencil, Plus, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, ListTodo, Loader2, Mail, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   rememberTaskList,
@@ -20,6 +21,7 @@ import { getEventColorClasses } from "@/components/calendar/calendarUtils";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
+import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource";
 import { TaskDetail } from "./TaskDetail";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 
@@ -62,7 +64,8 @@ function PriorityMark({ priority }: { priority: number }) {
   return <Flag className={cn("size-3.5 shrink-0", color)} aria-label={t(level)} />;
 }
 
-function TaskRow({ task, depth, active, onOpen }: { task: Task; depth: 0 | 1; active: boolean; onOpen: () => void }) {
+/** A task in a list; a search hit also names its list (`list`). */
+function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 | 1; active: boolean; onOpen: () => void; list?: TaskList }) {
   const t = useTranslations("tasks");
   const update = useUpdateTask();
   return (
@@ -78,7 +81,15 @@ function TaskRow({ task, depth, active, onOpen }: { task: Task; depth: 0 | 1; ac
         onChange={(e) => update.mutate({ id: task.id, patch: { completed: e.target.checked } })}
       />
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <span className={cn("min-w-0 flex-1 truncate", task.completed && "text-muted-foreground line-through")}>{task.title || t("untitled")}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cn("truncate", task.completed && "text-muted-foreground line-through")}>{task.title || t("untitled")}</span>
+          {list && (
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-testid="task-hit-list">
+              <span className={cn("size-2 shrink-0 rounded-full", getEventColorClasses(list.color).dot)} aria-hidden />
+              <span className="truncate">{list.name}</span>
+            </span>
+          )}
+        </span>
         {task.mail && <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("fromEmail")} />}
         <PriorityMark priority={task.priority} />
         <DueChip task={task} />
@@ -87,14 +98,111 @@ function TaskRow({ task, depth, active, onOpen }: { task: Task; depth: 0 | 1; ac
   );
 }
 
+/** The search over all lists: an × and Escape clear it. */
+function TaskSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useTranslations("tasks");
+  const ts = useTranslations("search");
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div className="relative border-b border-border p-2">
+      <Search className="pointer-events-none absolute left-4.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        ref={ref}
+        type="text"
+        placeholder={t("search")}
+        aria-label={t("search")}
+        value={value}
+        maxLength={200}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          // Escape clears the search; handled here so the app's Escape shortcut does not run too.
+          if (e.key === "Escape" && value) {
+            e.preventDefault();
+            e.stopPropagation();
+            onChange("");
+          }
+        }}
+        className="h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange("");
+            ref.current?.focus();
+          }}
+          aria-label={ts("clear")}
+          title={ts("clear")}
+          className="touch-expand absolute right-4.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What a search finds in all lists: open tasks first, then done ones, each with its list. */
+function SearchResults({
+  query,
+  lists,
+  activeId,
+  onOpen,
+}: {
+  query: string;
+  lists: TaskList[];
+  activeId: string | null;
+  onOpen: (task: Task) => void;
+}) {
+  const t = useTranslations("tasks");
+  const { data, isLoading } = useTasks({ status: "all", q: query });
+  const hits = useMemo(() => data?.tasks ?? [], [data]);
+  const byId = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
+  const open = hits.filter((x) => !x.completed);
+  const done = hits.filter((x) => x.completed);
+  if (isLoading) {
+    return (
+      <div className="flex justify-center p-6">
+        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (hits.length === 0) return <p className="p-6 text-center text-sm text-muted-foreground">{t("searchEmpty")}</p>;
+  const rows = (xs: Task[]) =>
+    xs.map((x) => <TaskRow key={x.id} task={x} depth={0} active={x.id === activeId} list={byId.get(x.list_id)} onOpen={() => onOpen(x)} />);
+  return (
+    <div data-testid="task-search-results">
+      <p className="px-3 py-2 text-xs text-muted-foreground" aria-live="polite">
+        {hits.length >= SEARCH_LIMIT ? t("searchLimit", { count: SEARCH_LIMIT }) : t("searchCount", { count: hits.length })}
+      </p>
+      {open.length > 0 && <ul className="divide-y divide-border border-t border-border">{rows(open)}</ul>}
+      {done.length > 0 && (
+        <>
+          <div className="border-t border-border px-3 py-2 text-xs font-medium text-muted-foreground">{t("completed")}</div>
+          <ul className="divide-y divide-border border-t border-border" data-testid="task-search-done">
+            {rows(done)}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ListsNav({
   lists,
   selected,
   onSelect,
+  search,
+  onSearch,
+  results,
 }: {
   lists: TaskList[];
   selected: number | null;
   onSelect: (id: number) => void;
+  search: string;
+  onSearch: (v: string) => void;
+  /** Shown in place of the lists (a phone's search results). */
+  results?: ReactNode;
 }) {
   const t = useTranslations("tasks");
   const create = useCreateTaskList();
@@ -130,29 +238,39 @@ function ListsNav({
           </Button>
         </form>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto py-1">
-        {groupLists(lists).map((g) => (
-          <div key={g.account ?? "rave"} className="py-1">
-            <div className="px-4 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{g.account ?? t("raveLists")}</div>
-            <ul>
-              {g.lists.map((l) => (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(l.id)}
-                    aria-current={selected === l.id ? "true" : undefined}
-                    className={cn("flex w-full items-center gap-2 px-4 py-1.5 text-left text-sm hover:bg-accent/50", selected === l.id && "bg-accent font-medium")}
-                  >
-                    <span className={cn("size-2.5 shrink-0 rounded-full", getEventColorClasses(l.color).dot)} aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{l.name}</span>
-                    {l.open > 0 && <span className="text-xs text-muted-foreground">{l.open}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
+      <TaskSearch value={search} onChange={onSearch} />
+      {results ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">{results}</div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+          {groupLists(lists).map((g) => (
+            <div key={g.account ?? "rave"} className="py-1">
+              <div className="flex items-center gap-1.5 px-4 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground" data-testid="task-list-group">
+                {g.account !== null && <AccountIcon kind={g.lists[0].kind} account={g.account} />}
+                <span className="min-w-0 truncate">{g.account ?? t("raveLists")}</span>
+              </div>
+              <ul>
+                {g.lists.map((l) => (
+                  <li key={l.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect(l.id)}
+                      aria-current={selected === l.id ? "true" : undefined}
+                      className={cn("flex w-full items-center gap-2 px-4 py-1.5 text-left text-sm hover:bg-accent/50", selected === l.id && "bg-accent font-medium")}
+                    >
+                      <span className={cn("size-2.5 shrink-0 rounded-full", getEventColorClasses(l.color).dot)} aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{l.name}</span>
+                      {l.detached && <KeptBadge />}
+                      {!l.can_write && <ReadOnlyMark />}
+                      {l.open > 0 && <span className="text-xs text-muted-foreground">{l.open}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }
@@ -231,6 +349,10 @@ export function TasksPanel() {
   const done = useMemo(() => taskRows(tasks.filter((t) => t.completed)), [tasks]);
   const [showDone, setShowDone] = useState(false);
   const [title, setTitle] = useState("");
+  // A search over all lists replaces the open list's tasks (on a phone: the lists).
+  const [search, setSearch] = useState("");
+  const query = useDebouncedValue(search.trim(), 250);
+  const searching = search.trim() !== "" && query !== "";
   const create = useCreateTask();
   const task = tasks.find((x) => x.id === taskId);
 
@@ -242,7 +364,12 @@ export function TasksPanel() {
   };
 
   const showLists = !isMobile || listId === null;
-  const showTasks = listId !== null && (!isMobile || !task);
+  // Wide screens show a search's hits in place of the list; a phone shows them under the search, in place of the lists.
+  const showResults = searching && !isMobile;
+  const showTasks = !showResults && listId !== null && (!isMobile || !task);
+  const results = searching ? (
+    <SearchResults query={query} lists={lists} activeId={taskId} onOpen={(x) => setSelection(x.list_id, x.id)} />
+  ) : null;
   const showDetail = !!task;
 
   return (
@@ -254,9 +381,25 @@ export function TasksPanel() {
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <ListsNav lists={lists} selected={listId} onSelect={(id) => setSelection(id, null)} />
+            <ListsNav
+              lists={lists}
+              selected={listId}
+              onSelect={(id) => setSelection(id, null)}
+              search={search}
+              onSearch={setSearch}
+              results={isMobile ? (results ?? undefined) : undefined}
+            />
           )}
         </div>
+      )}
+      {showResults && (
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("searchHeading")} data-testid="task-search-view">
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{t("searchHeading")}</h1>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">{results}</div>
+        </section>
       )}
       {showTasks && (
         <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={list?.name ?? t("heading")} data-testid="task-list-view">

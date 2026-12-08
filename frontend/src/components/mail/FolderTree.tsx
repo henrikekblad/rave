@@ -41,7 +41,7 @@ import type { Folder as FolderType } from "@/types/folder";
 import { translate, useTranslations } from "@/lib/i18n";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
-import { findSpecialFolder } from "@/lib/swipe";
+import { emptiableKind, findSpecialFolder } from "@/lib/swipe";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useFolderYears } from "@/hooks/useFolderYears";
 import { useFolderSources } from "@/hooks/useFolderSources";
@@ -332,6 +332,7 @@ function FolderItem({
   isRenaming,
   onStartRename,
   onEndRename,
+  emptyKind,
 }: {
   folder: FolderType;
   /** Last path segment to display in the sidebar. */
@@ -344,6 +345,8 @@ function FolderItem({
   isRenaming: boolean;
   onStartRename: () => void;
   onEndRename: () => void;
+  /** The trash or the spam folder (its menu offers to empty it), else null. */
+  emptyKind: "trash" | "spam" | null;
 }) {
   const t = useTranslations("folderTree");
   // Re-render once the server has said which folder is the Snoozed one (its label).
@@ -538,6 +541,9 @@ function FolderItem({
   return (
     <FolderContextMenu
       folderName={folder.name}
+      emptyKind={emptyKind}
+      folderLabel={formatFolderName(folder.name)}
+      folderTotal={folder.total_count}
       onRename={onStartRename}
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}
@@ -566,6 +572,7 @@ function FolderTreeNodeItem({
   sourcesFolder,
   sourcesOpen,
   onToggleSources,
+  emptyKinds,
 }: {
   node: TreeNode;
   renamingFolder: string | null;
@@ -580,6 +587,8 @@ function FolderTreeNodeItem({
   sourcesFolder: string | null;
   sourcesOpen: boolean;
   onToggleSources: () => void;
+  /** The trash and the spam folder by name (see `emptiableKind`). */
+  emptyKinds: ReadonlyMap<string, "trash" | "spam">;
 }) {
   const withYears = node.folder.name === yearsFolder;
   const withSources = !withYears && node.folder.name === sourcesFolder;
@@ -623,6 +632,7 @@ function FolderTreeNodeItem({
         isRenaming={renamingFolder === node.folder.name}
         onStartRename={() => setRenamingFolder(node.folder.name)}
         onEndRename={() => setRenamingFolder(null)}
+        emptyKind={emptyKinds.get(node.folder.name) ?? null}
       />
       {!isCollapsed && withYears && <ArchiveYears folder={node.folder.name} depth={node.depth + 1} />}
       {!isCollapsed && withSources && <InboxSources folder={node.folder.name} depth={node.depth + 1} />}
@@ -641,6 +651,7 @@ function FolderTreeNodeItem({
             sourcesFolder={sourcesFolder}
             sourcesOpen={sourcesOpen}
             onToggleSources={onToggleSources}
+            emptyKinds={emptyKinds}
           />
         ))}
     </>
@@ -951,6 +962,15 @@ export function FolderTree() {
       return !open;
     });
   }, []);
+  // The trash and the spam folder, which their menus offer to empty.
+  const emptyKinds = useMemo(() => {
+    const kinds = new Map<string, "trash" | "spam">();
+    for (const f of data?.folders ?? []) {
+      const kind = emptiableKind(f, data?.folders);
+      if (kind) kinds.set(f.name, kind);
+    }
+    return kinds;
+  }, [data]);
   const yearsFolder = useMemo(
     () => (data && prefs?.archive_by_year !== false ? findSpecialFolder(data.folders, "archive") : null),
     [data, prefs?.archive_by_year],
@@ -1024,6 +1044,7 @@ export function FolderTree() {
                 sourcesFolder={sourcesFolder}
                 sourcesOpen={sourcesOpen}
                 onToggleSources={toggleSourcesOpen}
+                emptyKinds={emptyKinds}
               />
             ))}
           </div>

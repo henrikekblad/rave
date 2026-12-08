@@ -468,8 +468,25 @@ pub(crate) fn caldav_refusal(e: crate::calendar::caldav_accounts::edit::EditErro
 /// and to organize meetings as.
 pub(crate) async fn my_addresses(pool: &db::pool::DbPoolManager, session: &SessionState) -> Vec<String> {
     let mut out: Vec<String> = vec![session.email.clone()];
-    if let Ok(ids) = db::pool::with_user_db(pool, &session.user_hash, db::identities::list_identities).await {
-        out.extend(ids.into_iter().map(|i| i.email));
+    let found = db::pool::with_user_db(pool, &session.user_hash, |c| {
+        let mut all: Vec<String> = db::identities::list_identities(c)?.into_iter().map(|i| i.email).collect();
+        // Connected accounts (mail, Microsoft) and Google accounts: their
+        // addresses are the user's too.
+        let mut st = c
+            .prepare("SELECT username FROM fetch_accounts UNION SELECT email FROM google_accounts")
+            .map_err(|e| e.to_string())?;
+        let more = st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        for a in more {
+            let a = a.map_err(|e| e.to_string())?;
+            if a.contains('@') {
+                all.push(a);
+            }
+        }
+        Ok(all)
+    })
+    .await;
+    if let Ok(found) = found {
+        out.extend(found);
     }
     out
 }

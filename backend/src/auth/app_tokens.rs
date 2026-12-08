@@ -30,6 +30,11 @@ pub const SCOPE_CALENDAR_READ: &str = "calendar.read";
 pub const SCOPE_CALENDAR_WRITE: &str = "calendar.write";
 pub const SCOPE_TASKS_READ: &str = "tasks.read";
 pub const SCOPE_TASKS_WRITE: &str = "tasks.write";
+pub const SCOPE_CONTACTS_READ: &str = "contacts.read";
+pub const SCOPE_CONTACTS_WRITE: &str = "contacts.write";
+/// Reading the user's own settings (vacation reply, filters, tags); there is
+/// no scope that changes them.
+pub const SCOPE_SETTINGS_READ: &str = "settings.read";
 pub const MCP_SCOPES: &[&str] = &[
     SCOPE_MAIL_READ,
     SCOPE_MAIL_DRAFT,
@@ -39,6 +44,9 @@ pub const MCP_SCOPES: &[&str] = &[
     SCOPE_CALENDAR_WRITE,
     SCOPE_TASKS_READ,
     SCOPE_TASKS_WRITE,
+    SCOPE_CONTACTS_READ,
+    SCOPE_CONTACTS_WRITE,
+    SCOPE_SETTINGS_READ,
 ];
 
 /// Whether a token's scope list makes it an MCP token.
@@ -280,6 +288,8 @@ mod tests {
     #[test]
     fn mcp_scopes_are_kept_apart_from_the_badge_scope() {
         assert!(!is_mcp(SCOPE_UNREAD));
+        // Tokens with only the newer scopes are agent tokens too (revoked on a password change).
+        assert!(is_mcp(SCOPE_CONTACTS_READ) && is_mcp(SCOPE_CONTACTS_WRITE) && is_mcp(SCOPE_SETTINGS_READ));
         assert!(is_mcp("mail.read calendar.read"));
         assert_eq!(mcp_scope_list(&["calendar.read".into(), "mail.read".into(), "mail.read".into()]).unwrap(), "mail.read calendar.read");
         assert!(mcp_scope_list(&[]).is_err());

@@ -52,8 +52,9 @@ enabled, the account's card says so in words and links to the console page that 
   Google by that.
 - Synced with the calendars (and when the Contacts view opens, at most once a minute), with
   Google's sync tokens; at most 20,000 contacts and 50 MB per account, stored in batches.
-- **Contacts without an email address** (phone numbers only) are not synced yet; they stay at
-  Google untouched. Planned for the next release.
+- **Contacts without an email address** (a phone number, a name or a company is enough) are
+  synced both ways like the others, each as a contact of its own (found by the Google contact,
+  never matched to another contact); they are not offered as recipients.
 
 ## Good to know
 

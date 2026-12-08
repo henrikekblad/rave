@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterContacts, indexContacts, indexLetter, sortContacts } from "@/hooks/useAllContacts";
+import { displayName, filterContacts, hasAddress, indexContacts, indexLetter, secondLine, sortContacts } from "@/hooks/useAllContacts";
 import type { Contact } from "@/types/contact";
 
 function contact(id: string, name: string, extra: Partial<Contact> = {}): Contact {
@@ -86,5 +86,30 @@ describe("filterContacts", () => {
   it("is everyone for an empty search and no one for no match", () => {
     expect(ids("  ")).toEqual(["a", "b", "c"]);
     expect(ids("nobody")).toEqual([]);
+  });
+});
+
+describe("contacts without an address", () => {
+  const phone = (value: string) => ({ value, types: [] });
+  const plumber = contact("p", "The Plumber", { email: "", phones: [phone("+46 8 555")] });
+  const firm = contact("f", "", { email: "", company: "Rör AB", phones: [phone("070-1")] });
+  const number = contact("x", "", { email: "", phones: [phone(" 070-2 ")] });
+
+  it("are listed by name, then company, then their first phone", () => {
+    expect([plumber, firm, number].map(displayName)).toEqual(["The Plumber", "Rör AB", "070-2"]);
+    expect(displayName(contact("e", "", { email: "e@example.com", company: "Acme" }))).toBe("e@example.com");
+  });
+
+  it("show the phone under the name instead of an address, never twice", () => {
+    expect([plumber, firm, number].map(secondLine)).toEqual(["+46 8 555", "070-1", ""]);
+    expect(secondLine(contact("a", "Anna"))).toBe("a@example.com");
+    expect(secondLine(contact("n", ""))).toBe("");
+    expect([plumber, contact("a", "Anna")].map(hasAddress)).toEqual([false, true]);
+  });
+
+  it("are sorted and found with the others", () => {
+    expect(sortContacts([plumber, number, firm, contact("a", "Anna")]).map((c) => c.id)).toEqual(["x", "a", "f", "p"]);
+    expect(indexContacts([firm])[0].letter).toBe("R");
+    expect(filterContacts(indexContacts([plumber, firm]), "8 555").map((r) => r.contact.id)).toEqual(["p"]);
   });
 });

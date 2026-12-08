@@ -1,12 +1,13 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, BookUser, Phone, type LucideIcon } from "lucide-react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, Phone, Lock, type LucideIcon } from "lucide-react";
 import { createElement, useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { useContactBooks, useUpdateContact } from "@/hooks/useContacts";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
+import { BookIcon, bookLabel, useBookTitle } from "@/components/contacts/ContactSource";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/Chip";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
@@ -21,6 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
 import { formatBirthday, kindIcon, kindText, postalLines } from "@/lib/contactKinds";
+import { displayName, hasAddress } from "@/hooks/useAllContacts";
 import { contactPhotoUrl } from "@/hooks/useContactPhotos";
 import { PhotoFill } from "@/components/shared/PhotoFill";
 import { SenderImageFill } from "@/components/mail/SenderAvatar";
@@ -82,7 +84,7 @@ function InitialsAvatar({
     "bg-orange-500",
     "bg-indigo-500",
   ];
-  const colorIndex = (name || email).charCodeAt(0) % colors.length;
+  const colorIndex = (name || email || "?").charCodeAt(0) % colors.length;
 
   return (
     <div
@@ -92,7 +94,8 @@ function InitialsAvatar({
     >
       {letter}
       {/* The contact's own photo, else the sender image (BIMI, Gravatar, site icon) as in the mail list. */}
-      {photo ? <PhotoFill src={photo} /> : <SenderImageFill address={email} />}
+      {/* A contact without an address has no sender image. */}
+      {photo ? <PhotoFill src={photo} /> : email ? <SenderImageFill address={email} /> : null}
     </div>
   );
 }
@@ -129,6 +132,7 @@ export function ContactCard({
   // The address book (and account) a contact is kept in, by name.
   const { data: books } = useContactBooks(contact.book_id != null);
   const book = contact.book_id != null ? books?.find((b) => b.id === contact.book_id) : undefined;
+  const bookTitle = useBookTitle();
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const deletePopoverMotion = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
@@ -187,12 +191,18 @@ export function ContactCard({
   );
 
   const memberGroups = groups.filter((g) => memberGroupIds.has(g.id));
+  const shown = displayName(contact);
+  const canWrite = hasAddress(contact);
+  // Without an address the first phone number goes where the address would
+  // be, under the name (unless the name shown is that number).
+  const leadPhone = !canWrite && contact.phones?.[0] && contact.phones[0].value.trim() !== shown ? contact.phones[0] : undefined;
+  const phonesBelow = leadPhone ? (contact.phones ?? []).slice(1) : (contact.phones ?? []);
   const nonMemberGroups = groups.filter((g) => !memberGroupIds.has(g.id));
 
   return (
     <div className="rounded-lg border border-border bg-card p-6">
       <div className="flex items-start gap-4">
-        <InitialsAvatar name={contact.name} email={contact.email} size="lg" photo={photoOf(contact)} />
+        <InitialsAvatar name={shown} email={contact.email} size="lg" photo={photoOf(contact)} />
 
         <div className="min-w-0 flex-1">
           {/* The name with the actions beside it, the address below it over the whole width. */}
@@ -201,7 +211,7 @@ export function ContactCard({
             {contact.name ? (
               <h2 className="line-clamp-2 min-w-0 flex-1 basis-40 pt-0.5 text-lg font-semibold text-foreground">{contact.name}</h2>
             ) : (
-              <h2 className="min-w-0 flex-1 basis-40 break-all pt-0.5 text-lg font-medium text-muted-foreground">{contact.email}</h2>
+              <h2 className="min-w-0 flex-1 basis-40 break-all pt-0.5 text-lg font-medium text-muted-foreground">{shown}</h2>
             )}
             <div className="-mr-2 flex shrink-0 items-center gap-1">
               <Button
@@ -237,19 +247,22 @@ export function ContactCard({
               >
                 <Pencil className="size-4" />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => {
-                  useComposeStore.getState().openCompose();
-                  useComposeStore.setState({ to: contact.name ? `${contact.name} <${contact.email}>` : contact.email });
-                }}
-                className="text-muted-foreground"
-                title={t("card.compose")}
-                aria-label={t("card.compose")}
-              >
-                <Send className="size-4" />
-              </Button>
+              {/* Nothing to write to without an address. */}
+              {canWrite && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => {
+                    useComposeStore.getState().openCompose();
+                    useComposeStore.setState({ to: contact.name ? `${contact.name} <${contact.email}>` : contact.email });
+                  }}
+                  className="text-muted-foreground"
+                  title={t("card.compose")}
+                  aria-label={t("card.compose")}
+                >
+                  <Send className="size-4" />
+                </Button>
+              )}
               <div ref={deletePopoverRef} className="relative">
                 <Button
                   variant="ghost"
@@ -290,13 +303,43 @@ export function ContactCard({
               </div>
             </div>
           </div>
-          {contact.name && (
+          {leadPhone && (
+            <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground" data-testid="contact-lead-phone">
+              <KindIcon types={leadPhone.types} plain={Phone} className="mt-[3px] size-3.5 shrink-0" />
+              <span className="min-w-0">
+                <a
+                  href={`tel:${leadPhone.value.replace(/[^+\d]/g, "")}`}
+                  className="font-medium text-foreground hover:underline"
+                  aria-label={kindText(leadPhone, tk) ? t("card.callKind", { phone: leadPhone.value, kind: kindText(leadPhone, tk) }) : t("card.call", { phone: leadPhone.value })}
+                >
+                  {leadPhone.value}
+                </a>
+                <KindTag text={kindText(leadPhone, tk)} />
+              </span>
+            </div>
+          )}
+          {contact.name && canWrite && (
             <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
               <KindIcon types={contact.email_kind?.types} plain={Mail} className="mt-[3px] size-3.5 shrink-0" />
               <span className="min-w-0">
                 <span className="break-all">{contact.email}</span>
                 <KindTag text={kindText(contact.email_kind, tk)} />
               </span>
+            </div>
+          )}
+          {/* The address book (and account) it is kept in, near the top. */}
+          {book && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs" title={bookTitle(book)}>
+              <BookIcon book={book} className="size-3.5 shrink-0" />
+              <span data-testid="contact-source" className="min-w-0 break-words font-medium text-foreground/80">
+                {bookLabel(book)}
+              </span>
+              {!book.can_write && (
+                <span data-testid="contact-source-readonly" className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-px text-muted-foreground">
+                  <Lock className="size-2.5" aria-hidden="true" />
+                  {t("source.readOnly")}
+                </span>
+              )}
             </div>
           )}
 
@@ -313,7 +356,7 @@ export function ContactCard({
               </div>
             ))}
 
-            {(contact.phones ?? []).map((p) => {
+            {phonesBelow.map((p) => {
               const kind = kindText(p, tk);
               return (
                 <div key={p.value} className="flex items-start gap-2 text-sm text-muted-foreground">
@@ -430,16 +473,8 @@ export function ContactCard({
                   <span>{t("card.interactions", { count: contact.contact_count })}</span>
                 )}
               </div>
-              {/* Where it comes from, on a line of its own. */}
-              {book ? (
-                // The address book alone; its account too when another one has a book of that name.
-                <div className="flex items-start gap-1" title={t("card.fromBook", { book: book.name, account: book.account })}>
-                  <BookUser className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-                  <span data-testid="contact-source" className="min-w-0 break-words">
-                    {(books ?? []).filter((b) => b.name === book.name).length > 1 ? `${book.name} · ${book.account}` : book.name}
-                  </span>
-                </div>
-              ) : (
+              {/* How Rave's own contacts came (a book's is shown under the name). */}
+              {!book && (
                 <div className="flex items-start gap-1">
                   <Tag className="mt-0.5 size-3 shrink-0" />
                   <span data-testid="contact-source" className="min-w-0 break-words">

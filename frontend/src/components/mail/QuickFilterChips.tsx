@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Mail, Paperclip, Star, X } from "lucide-react";
 
@@ -23,6 +23,8 @@ interface ChipRowProps {
   active: readonly QuickFilter[];
   onToggle: (filter: QuickFilter) => void;
   onClear: () => void;
+  /** Shown at the row's right end (e.g. "Empty trash"); keeps the row when no chip is shown. */
+  trailing?: ReactNode;
 }
 
 /**
@@ -31,13 +33,13 @@ interface ChipRowProps {
  * narrow screen it scrolls sideways instead of wrapping. Each chip's hint
  * names the search operator it stands for.
  */
-function QuickFilterChipRow({ active, onToggle, onClear }: ChipRowProps) {
+function QuickFilterChipRow({ active, onToggle, onClear, trailing }: ChipRowProps) {
   const t = useTranslations("mailList");
   const shown = useShownQuickFilters();
   const hintId = useId();
   const [hint, setHint] = useState<{ filter: QuickFilter; left: number; top: number } | null>(null);
   const visible = QUICK_FILTERS.filter((f) => shown.includes(f) || active.includes(f));
-  if (visible.length === 0) return null;
+  if (visible.length === 0 && !trailing) return null;
 
   const showHint = (filter: QuickFilter, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
@@ -91,6 +93,7 @@ function QuickFilterChipRow({ active, onToggle, onClear }: ChipRowProps) {
           <X className="size-3.5" aria-hidden />
         </button>
       )}
+      {trailing && <div className="ml-auto flex shrink-0 items-center pl-2">{trailing}</div>}
       {hint &&
         typeof document !== "undefined" &&
         createPortal(<ChipHint {...hint} label={t("filterHint", { operator: OPERATOR_SLOT })} />, document.body)}
@@ -126,11 +129,11 @@ function ChipHint({ filter, left, top, label }: { filter: QuickFilter; left: num
  * is a toggle; they combine, and apply to the folder, year or account shown
  * (filtered by the server, so paging and counts follow).
  */
-export function QuickFilterChips() {
+export function QuickFilterChips({ trailing }: { trailing?: ReactNode } = {}) {
   const filters = useUiStore((s) => s.listFilters);
   const toggle = useUiStore((s) => s.toggleListFilter);
   const setFilters = useUiStore((s) => s.setListFilters);
-  return <QuickFilterChipRow active={filters} onToggle={toggle} onClear={() => setFilters([])} />;
+  return <QuickFilterChipRow active={filters} onToggle={toggle} onClear={() => setFilters([])} trailing={trailing} />;
 }
 
 /**

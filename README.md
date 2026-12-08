@@ -93,7 +93,11 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 ## Support Rave
 
 - **Report a problem or suggest something.** [Open an issue](https://github.com/henrikekblad/rave/issues/new).
-  Leave out mail content and addresses; describe what you did and what you expected.
+  Leave out mail content and addresses; describe what you did and what you expected. Reports from
+  setups other than the ones Rave is tested on (other mail servers, proxies, distributions) help most.
+- **Tell someone who needs it.** If Rave works for you, a word to a friend or in a forum where people
+  are looking for a way off Gmail's "Check mail from other accounts" (gone in January 2027) is the
+  best way for it to find its next testers.
 - **Contribute.** Pull requests are welcome, for code as well as [translations](docs/translating.md); see
   [Development](docs/development.md).
 - ⭐ **Star the repository.** Stars help other people leaving Gmail find Rave.

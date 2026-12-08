@@ -217,3 +217,15 @@ describe("selecting messages on a wide screen", () => {
   });
 });
 
+
+
+it("marks tagged messages unread in their own folders when they share a UID", async () => {
+  useUiStore.getState().setActiveTag("imported-label");
+  useUiStore.getState().selectAllMessages(["1:INBOX", "1:Archive"]);
+  render(<Column />);
+
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Mark as unread" })));
+  expect(flags).toHaveBeenCalledTimes(2);
+  expect(flags).toHaveBeenCalledWith({ folder: "INBOX", uids: [1], flags: ["\\Seen"], add: false });
+  expect(flags).toHaveBeenCalledWith({ folder: "Archive", uids: [1], flags: ["\\Seen"], add: false });
+});

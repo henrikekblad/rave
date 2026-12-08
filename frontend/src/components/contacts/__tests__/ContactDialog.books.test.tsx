@@ -52,6 +52,21 @@ describe("ContactDialog with address books", () => {
     );
   });
 
+  it("saves a contact without an address when it has a phone number, and nothing without anything", () => {
+    const onSubmit = vi.fn();
+    renderWithIntl(<ContactDialog open onClose={vi.fn()} onSubmit={onSubmit} isPending={false} />, { locale: "en" });
+    const create = screen.getByRole("button", { name: "Create contact" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    expect(screen.getByTestId("contact-needs-one").textContent).toBe("Enter a name, an email address, a phone number or a company.");
+    expect((screen.getByLabelText(/Email address/) as HTMLInputElement).required).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Add phone number" }));
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+46 8 555" } });
+    expect(create.disabled).toBe(false);
+    expect(screen.queryByTestId("contact-needs-one")).toBeNull();
+    fireEvent.click(create);
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ email: "", phones: [{ value: "+46 8 555", types: ["cell"] }] }));
+  });
+
   it("keeps a new contact in Rave only when chosen, and offers no book when editing", () => {
     const onSubmit = vi.fn();
     const { unmount } = renderWithIntl(<ContactDialog open onClose={vi.fn()} onSubmit={onSubmit} isPending={false} initialEmail="a@example.com" />, {

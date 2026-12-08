@@ -18,6 +18,7 @@ import { extractHeader, buildReplyQuoteHtml, buildReplyQuoteText } from "@/lib/e
 import { createFadeSlideVariants, type MotionVariants } from "@/lib/motion/variants";
 import type { AnimationMode } from "@/lib/motion/config";
 import { ANIMATION_MODES } from "@/lib/motion/config";
+import { messageSelectionKey, type MessageSelectionKey } from "@/lib/messageSelection";
 import { useUiStore } from "@/stores/useUiStore";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useLayoutPrefs } from "@/hooks/useLayoutPrefs";
@@ -26,10 +27,13 @@ import { MessageListItem } from "./MessageListItem";
 import type { MessageHeader } from "@/types/message";
 import { SnoozeSheet } from "./SnoozeSheet";
 import { useRowSwipe } from "@/hooks/useSwipeActions";
-import { isDraftsFolder } from "./FolderTree";
+import { formatFolderName, isDraftsFolder } from "./FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
 import { BulkActionBar } from "./BulkActionBar";
+import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
+import { useFolders } from "@/hooks/useFolders";
+import { emptiableKind } from "@/lib/swipe";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
@@ -115,12 +119,18 @@ export function MessageList() {
   const scope = useListScope();
   const listTitle = useListTitle();
   const snoozedFolder = useSnoozedFolder();
-  const inSnoozed = activeFolder === snoozedFolder;
   const snoozeTimes = useSnoozeTimes();
   // Drafts scheduled with "Send later": shown as scheduled and not opened for
   // editing, so the message can't be sent a second time from Drafts.
   const { data: outboxData } = useOutboxList();
   const inDrafts = isDraftsFolder(activeFolder);
+  // The trash and the spam folder can be emptied in one go. The count is the
+  // whole folder's, from the folder list: emptying takes all of it.
+  const { data: foldersData } = useFolders();
+  const activeFolderEntry = foldersData?.folders.find((f) => f.name === activeFolder);
+  const emptyKind = activeFolderEntry ? emptiableKind(activeFolderEntry, foldersData?.folders) : null;
+  const folderTotal = activeFolderEntry?.total_count ?? 0;
+  const [emptyOpen, setEmptyOpen] = useState(false);
   const scheduledDrafts = useMemo(() => {
     const out = new Map<number, Date>();
     if (!inDrafts) return out;
@@ -352,9 +362,10 @@ export function MessageList() {
   // Another folder or tag starts at its newest message: the list element stays
   // mounted (the previous list is shown until the new one arrives), so it kept
   // the scroll position of the folder before.
+  const listLocation = activeTagId ?? activeFolder;
   useLayoutEffect(() => {
     if (parentRef.current) parentRef.current.scrollTop = 0;
-  }, [activeFolder, activeYear, activeSource, listFilters, activeTagId]);
+  }, [listLocation, activeYear, activeSource, listFilters]);
 
   // Scroll the virtualizer to keep the open message (or the cursor's row once
   // it is closed) visible with a 3-row buffer so the user can preview upcoming
@@ -363,11 +374,11 @@ export function MessageList() {
   // loaded yet (a search result further down the folder) is scrolled to when
   // its page arrives.
   const scrollTargetUid = selectedMessageUid ?? listCursorUid;
-  const scrollKey = `${selectedMessageUid ?? ""}|${listCursorUid ?? ""}`;
+  const scrollKey = `${activeFolder}|${selectedMessageUid ?? ""}|${listCursorUid ?? ""}`;
   useEffect(() => {
     if (scrollTargetUid == null || scrollKey === scrolledToRef.current) return;
 
-    const idx = messages.findIndex((m) => m.uid === scrollTargetUid);
+    const idx = messages.findIndex((m) => m.uid === scrollTargetUid && m.folder_name === activeFolder);
     if (idx < 0) return;
 
     const scrollEl = parentRef.current;
@@ -385,38 +396,39 @@ export function MessageList() {
     } else if (itemBottom > viewBottom - buffer) {
       scrollEl.scrollTop = itemBottom - scrollEl.clientHeight + buffer;
     }
-  }, [scrollTargetUid, scrollKey, messages, rowHeight]);
+  }, [scrollTargetUid, scrollKey, messages, rowHeight, activeFolder]);
 
   // Fetch next page when scrolling near the bottom.
   const virtualItems = virtualizer.getVirtualItems();
   const rowMotionVariants = ROW_MOTION_VARIANTS_BY_MODE[effectiveAnimationMode];
-  const prevVisibleUidsRef = useRef<Set<number>>(new Set());
+  const prevVisibleUidsRef = useRef<Set<MessageSelectionKey>>(new Set());
 
-  const changedVisibleDelays = new Map<number, number>();
+  const changedVisibleDelays = new Map<MessageSelectionKey, number>();
   if (shouldAnimateRows) {
     const previous = prevVisibleUidsRef.current;
     let changedVisibleIndex = 0;
     for (const item of virtualItems) {
       const message = messages[item.index];
       if (!message) continue;
-      if (!previous.has(message.uid)) {
+      const key = messageSelectionKey(message, isTagView);
+      if (!previous.has(key)) {
         const boundedIndex = Math.min(changedVisibleIndex, 6);
-        changedVisibleDelays.set(message.uid, boundedIndex * 0.03);
+        changedVisibleDelays.set(key, boundedIndex * 0.03);
         changedVisibleIndex += 1;
       }
     }
   }
 
   useEffect(() => {
-    const nextVisible = new Set<number>();
+    const nextVisible = new Set<MessageSelectionKey>();
     for (const item of virtualItems) {
       const message = messages[item.index];
       if (message) {
-        nextVisible.add(message.uid);
+        nextVisible.add(messageSelectionKey(message, isTagView));
       }
     }
     prevVisibleUidsRef.current = nextVisible;
-  }, [messages, virtualItems]);
+  }, [messages, virtualItems, isTagView]);
 
   const lastItem = virtualItems[virtualItems.length - 1];
   const lastItemIndex = lastItem?.index;
@@ -429,30 +441,33 @@ export function MessageList() {
   }, [lastItemIndex, messages.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Anchor UID for shift-click range selection.
-  const anchorUidRef = useRef<number | null>(null);
+  const anchorUidRef = useRef<MessageSelectionKey | null>(null);
 
   const handleClick = useCallback(
-    (uid: number, e: React.MouseEvent) => {
+    (message: MessageHeader, e: React.MouseEvent) => {
+      if (showingPrevious) return;
+      const key = messageSelectionKey(message, isTagView);
+      const openKey = selectedMessageUid === null ? null : messageSelectionKey({ uid: selectedMessageUid, folder_name: activeFolder }, isTagView);
       const isMod = e.metaKey || e.ctrlKey;
       const isShift = e.shiftKey;
 
       if (isMod) {
         // Cmd/Ctrl+click: toggle this message in bulk selection.
         // If entering bulk mode while reading a message, include the read message too.
-        if (selectedMessageUids.length === 0 && selectedMessageUid != null && selectedMessageUid !== uid) {
-          selectAllMessages([selectedMessageUid, uid]);
+        if (selectedMessageUids.length === 0 && openKey != null && openKey !== key) {
+          selectAllMessages([openKey, key]);
         } else {
-          toggleBulkSelect(uid);
+          toggleBulkSelect(key);
         }
-        anchorUidRef.current = uid;
+        anchorUidRef.current = key;
         return;
       }
 
       if (isShift && anchorUidRef.current != null) {
         // Shift+click: select range from anchor to clicked message.
-        const uids = messages.map((m) => m.uid);
+        const uids = messages.map((m) => messageSelectionKey(m, isTagView));
         const anchorIdx = uids.indexOf(anchorUidRef.current);
-        const clickedIdx = uids.indexOf(uid);
+        const clickedIdx = uids.indexOf(key);
         if (anchorIdx !== -1 && clickedIdx !== -1) {
           const start = Math.min(anchorIdx, clickedIdx);
           const end = Math.max(anchorIdx, clickedIdx);
@@ -463,10 +478,11 @@ export function MessageList() {
 
       // Plain click: open the message. A selection stays (and selection mode with it),
       // so one can read a selected message to check it and go back to the list.
-      selectMessage(uid);
-      anchorUidRef.current = uid;
+      if (isTagView) selectMessage(message.uid, message.folder_name);
+      else selectMessage(message.uid);
+      anchorUidRef.current = key;
     },
-    [selectMessage, toggleBulkSelect, selectAllMessages, messages, selectedMessageUid, selectedMessageUids],
+    [selectMessage, toggleBulkSelect, selectAllMessages, messages, selectedMessageUid, selectedMessageUids, activeFolder, isTagView, showingPrevious],
   );
 
   // The row's checkbox or circle: toggles it, or with Shift adds the range from
@@ -477,13 +493,15 @@ export function MessageList() {
     messagesRef.current = messages;
   });
   const handleBulkToggle = useCallback(
-    (uid: number, shift: boolean) => {
+    (message: MessageHeader, shift: boolean) => {
+      if (showingPrevious) return;
+      const key = messageSelectionKey(message, isTagView);
       const anchor = anchorUidRef.current;
-      anchorUidRef.current = uid;
-      if (shift && anchor != null && anchor !== uid) {
-        const uids = messagesRef.current.map((m) => m.uid);
+      anchorUidRef.current = key;
+      if (shift && anchor != null && anchor !== key) {
+        const uids = messagesRef.current.map((m) => messageSelectionKey(m, isTagView));
         const a = uids.indexOf(anchor);
-        const b = uids.indexOf(uid);
+        const b = uids.indexOf(key);
         if (a !== -1 && b !== -1) {
           const range = uids.slice(Math.min(a, b), Math.max(a, b) + 1);
           const current = useUiStore.getState().selectedMessageUids;
@@ -491,16 +509,17 @@ export function MessageList() {
           return;
         }
       }
-      toggleBulkSelect(uid);
+      toggleBulkSelect(key);
     },
-    [selectAllMessages, toggleBulkSelect],
+    [selectAllMessages, toggleBulkSelect, showingPrevious, isTagView],
   );
 
   // A row's click: one function per message for as long as the list is shown,
   // so the memoized rows are not all drawn again on every scroll step.
   const openRow = (message: MessageHeader, e: React.MouseEvent) => {
+    if (showingPrevious) return;
     const isDraftMessage = message.flags.includes("\\Draft");
-    const scheduledFor = scheduledDrafts.get(message.uid);
+    const scheduledFor = message.folder_name === activeFolder ? scheduledDrafts.get(message.uid) : undefined;
     if (isDraftMessage && scheduledFor) {
       toast.info(t("scheduledInOutbox"));
       if (isMobile) useUiStore.getState().setMobilePanelView("sidebar");
@@ -508,7 +527,7 @@ export function MessageList() {
     } else if (isDraftMessage) {
       setPendingDraft({ folder: message.folder_name, uid: message.uid });
     } else {
-      handleClick(message.uid, e);
+      handleClick(message, e);
     }
   };
   const openRowRef = useRef(openRow);
@@ -525,9 +544,9 @@ export function MessageList() {
     return click;
   };
 
-  const allUids = messages.map((m) => m.uid);
+  const allUids = messages.map((m) => messageSelectionKey(m, isTagView));
   const allSelected =
-    messages.length > 0 && selectedMessageUids.length === messages.length;
+    allUids.length > 0 && allUids.every((key) => selectedMessageUids.includes(key));
   const someSelected = selectedMessageUids.length > 0 && !allSelected;
   // Wider layouts: the header row turns into the selection bar in place (phones
   // use the top app bar), so nothing below it moves.
@@ -561,7 +580,7 @@ export function MessageList() {
               role="checkbox"
               aria-checked={allSelected ? true : someSelected ? "mixed" : false}
               aria-label={allSelected ? t("deselectAll") : t("selectAll")}
-              disabled={messages.length === 0}
+              disabled={messages.length === 0 || showingPrevious}
               onClick={handleSelectAllToggle}
               className={cn(
                 "flex size-4 shrink-0 items-center justify-center rounded border transition-colors transition-opacity",
@@ -619,7 +638,28 @@ export function MessageList() {
       </div>
 
       {/* Quick filters (not on a tag's list) */}
-      {!isTagView && <QuickFilterChips />}
+      {!isTagView && (
+        <QuickFilterChips
+          trailing={
+            // Not while a year, an account or a quick filter narrows the list:
+            // the button would empty more than is shown (the folder's menu still can).
+            emptyKind && folderTotal > 0 && activeYear === null && activeSource === null && listFilters.length === 0 ? (
+              <EmptyFolderButton folder={activeFolder} kind={emptyKind} onOpen={() => setEmptyOpen(true)} />
+            ) : undefined
+          }
+        />
+      )}
+
+      {/* Empty trash / spam: its button is at the end of the quick filter row */}
+      {!isTagView && emptyKind && (
+        <EmptyFolderDialog
+          folder={activeFolder}
+          label={formatFolderName(activeFolder)}
+          total={folderTotal}
+          open={emptyOpen}
+          onOpenChange={setEmptyOpen}
+        />
+      )}
 
       {/* Non-blocking refetch indicator */}
       <div className="relative h-0">
@@ -703,7 +743,9 @@ export function MessageList() {
                 if (!message) return null;
 
                 const isDraftMessage = message.flags.includes("\\Draft");
-                const staggerDelay = changedVisibleDelays.get(message.uid) ?? 0;
+                const key = messageSelectionKey(message, isTagView);
+                const isActiveFolder = message.folder_name === activeFolder;
+                const staggerDelay = changedVisibleDelays.get(key) ?? 0;
                 const animateValue = {
                   ...rowMotionVariants.animate,
                   transition: {
@@ -714,12 +756,12 @@ export function MessageList() {
 
                 return (
                   <AnimatedDiv
-                    key={message.uid}
+                    key={key}
                     data-testid="message-list-row-transition"
                     data-row-uid={String(message.uid)}
-                    data-row-cursor={listCursorUid === message.uid ? "true" : undefined}
-                    className={listCursorUid === message.uid ? "ring-2 ring-inset ring-primary/50" : undefined}
-                    data-row-changed={changedVisibleDelays.has(message.uid) ? "true" : "false"}
+                    data-row-cursor={isActiveFolder && listCursorUid === message.uid ? "true" : undefined}
+                    className={isActiveFolder && listCursorUid === message.uid ? "ring-2 ring-inset ring-primary/50" : undefined}
+                    data-row-changed={changedVisibleDelays.has(key) ? "true" : "false"}
                     data-row-stagger-delay={String(staggerDelay)}
                     variants={rowMotionVariants}
                     initial={rowMotionVariants.initial}
@@ -741,14 +783,14 @@ export function MessageList() {
                   >
                     <MessageListItem
                       message={message}
-                      isSelected={selectedMessageUid === message.uid}
+                      isSelected={isActiveFolder && selectedMessageUid === message.uid}
                       density={density}
                       onClick={rowClick(message)}
                       mobile={isMobile}
-                      snoozedUntil={inSnoozed ? snoozeTimes.get(message.uid) : undefined}
-                      scheduledFor={isDraftMessage ? scheduledDrafts.get(message.uid) : undefined}
+                      snoozedUntil={message.folder_name === snoozedFolder ? snoozeTimes.get(message.uid) : undefined}
+                      scheduledFor={isDraftMessage && isActiveFolder ? scheduledDrafts.get(message.uid) : undefined}
                       bulkSelectMode={isMobile ? phoneSelecting : bulkSelectMode}
-                      isBulkSelected={selectedMessageUids.includes(message.uid)}
+                      isBulkSelected={selectedMessageUids.includes(key)}
                       onBulkToggle={handleBulkToggle}
                       suppressHover={keyboardNav}
                       effectiveAnimationMode={effectiveAnimationMode}

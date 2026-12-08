@@ -5,10 +5,11 @@ import { motion } from "framer-motion";
 import { Building2, Phone, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ContactCard, InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
-import { displayName } from "@/hooks/useAllContacts";
+import { displayName, hasAddress, secondLine } from "@/hooks/useAllContacts";
 import { getMotionTokens, type AnimationMode } from "@/lib/motion/config";
 import { useTranslations } from "@/lib/i18n";
-import type { Contact, ContactGroup } from "@/types/contact";
+import { SourceBadge } from "@/components/contacts/ContactSource";
+import type { Contact, ContactBook, ContactGroup } from "@/types/contact";
 
 /** About one small card plus the gap (px), to fill the pane. */
 const CARD_W = 272 + 12;
@@ -28,6 +29,7 @@ export function ContactMasonry({
   onDelete,
   isDeleting,
   groups,
+  books,
   animationMode,
 }: {
   contacts: Contact[];
@@ -37,6 +39,8 @@ export function ContactMasonry({
   onDelete: (id: string) => void;
   isDeleting: boolean;
   groups: ContactGroup[];
+  /** Address books by id, for the source icon on each card. */
+  books?: Map<number, ContactBook>;
   animationMode: AnimationMode;
 }) {
   const paneRef = useRef<HTMLDivElement>(null);
@@ -106,7 +110,7 @@ export function ContactMasonry({
             </motion.div>
           ) : (
             <div key={c.id} data-testid="contact-mini-card" className="mb-3 break-inside-avoid">
-              <MiniCard contact={c} onClick={() => onSelect(c)} />
+              <MiniCard contact={c} book={c.book_id != null ? books?.get(c.book_id) : undefined} onClick={() => onSelect(c)} />
             </div>
           ),
         )}
@@ -115,10 +119,12 @@ export function ContactMasonry({
   );
 }
 
-function MiniCard({ contact, onClick }: { contact: Contact; onClick: () => void }) {
+function MiniCard({ contact, book, onClick }: { contact: Contact; book?: ContactBook; onClick: () => void }) {
   const t = useTranslations("contacts");
   const name = displayName(contact);
-  const phone = contact.phones?.[0]?.value;
+  const sub = secondLine(contact);
+  // Without an address the phone number is the line under the name (not repeated below).
+  const phone = hasAddress(contact) ? contact.phones?.[0]?.value : undefined;
   return (
     <button
       type="button"
@@ -129,13 +135,19 @@ function MiniCard({ contact, onClick }: { contact: Contact; onClick: () => void 
       )}
     >
       <div className="flex items-center gap-3">
-        <InitialsAvatar name={contact.name} email={contact.email} size="sm" photo={photoOf(contact)} />
+        <InitialsAvatar name={name} email={contact.email} size="sm" photo={photoOf(contact)} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
             <span className="truncate text-sm font-medium">{name}</span>
             {contact.is_favorite && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />}
+            {book && <SourceBadge book={book} className="ml-auto" />}
           </div>
-          {contact.name && <div className="truncate text-xs text-muted-foreground">{contact.email}</div>}
+          {sub && (
+            <div className="flex items-center gap-1 truncate text-xs text-muted-foreground" data-testid="contact-mini-second-line">
+              {!hasAddress(contact) && <Phone className="size-3 shrink-0" aria-hidden="true" />}
+              <span className="truncate">{sub}</span>
+            </div>
+          )}
         </div>
       </div>
       {(contact.company || phone) && (

@@ -366,6 +366,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (103, include_str!("../../migrations/V103__tasks.sql")),
     (104, include_str!("../../migrations/V104__google_contacts.sql")),
     (105, include_str!("../../migrations/V105__card_book_ids_and_photo_retries.sql")),
+    (106, include_str!("../../migrations/V106__contacts_without_address.sql")),
 ];
 
 #[cfg(test)]
@@ -614,6 +615,60 @@ mod tests {
         assert_eq!(conn.last_insert_rowid(), 10, "after the largest id a contact named");
         let tries: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_table_info('card_objects') WHERE name IN ('photo_tries', 'photo_retry_at')", [], |r| r.get(0)).unwrap();
         assert_eq!(tries, 2);
+    }
+
+    /// V106 lets contacts be without an address ('') while addresses stay
+    /// unique, keeping every contact, its id, groups, photo and book link.
+    #[test]
+    fn contacts_without_address_migration_keeps_everything() {
+        const ROW: &str = "SELECT id, email || '|' || name || '|' || company || '|' || is_favorite || '|' || contact_count || '|' || source || '|' || COALESCE(book_id, '') || '|' \
+                           || COALESCE(card_href, '') || '|' || phones || '|' || emails || '|' || COALESCE(local_fields, '') || '|' || COALESCE(photo, '') FROM contacts ORDER BY id";
+        let rows = |conn: &Connection| -> Vec<(String, String)> {
+            let mut st = conn.prepare(ROW).unwrap();
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        for &(version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v < 106) {
+            conn.execute_batch(sql).unwrap();
+            conn.execute_batch(&format!("PRAGMA user_version = {version};")).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO cal_sources (id, kind, name, url_enc) VALUES (4, 'caldav', 'Server', x'01');
+             INSERT INTO card_books (id, source_id, remote_id, name, can_write) VALUES (3, 4, 'https://dav.example.com/ab/', 'Friends', 1);
+             INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (3, '/ab/a.vcf', '/ab/a.vcf', 'BEGIN:VCARD');
+             INSERT INTO contacts (id, email, name, company, is_favorite, contact_count, source, book_id, card_href, phones, emails, local_fields, photo)
+                 VALUES ('anna', 'anna@example.com', 'Anna', 'Acme', 1, 12, 'carddav', 3, '/ab/a.vcf', '[{\"value\":\"+46 70 1\",\"types\":[\"cell\"]}]', '[{\"value\":\"a2@example.com\"}]', '{}', 'v1');
+             INSERT INTO contacts (id, email, name, source, photo) VALUES ('bo', 'Bo@Example.com', 'Bo', 'manual', 'p1');
+             INSERT INTO contacts (id, email, name, source) VALUES ('empty', '', 'Old empty', 'manual');
+             INSERT INTO contact_groups (id, name) VALUES ('g1', 'Friends');
+             INSERT INTO contact_group_members (group_id, contact_id) VALUES ('g1', 'anna'), ('g1', 'bo');
+             INSERT INTO contact_photos (contact_id, mime, data, version) VALUES ('bo', 'image/png', x'89504E47', 'p1');",
+        )
+        .unwrap();
+        let before = rows(&conn);
+        let (_, v106) = MIGRATIONS.iter().find(|(v, _)| *v == 106).unwrap();
+        // As refinery runs it: in a transaction, foreign keys on.
+        conn.execute_batch(&format!("BEGIN; {v106} COMMIT;")).unwrap();
+        assert_eq!(rows(&conn), before, "every contact as it was");
+        let members: i64 = conn.query_row("SELECT COUNT(*) FROM contact_group_members", [], |r| r.get(0)).unwrap();
+        let photos: i64 = conn.query_row("SELECT COUNT(*) FROM contact_photos", [], |r| r.get(0)).unwrap();
+        assert_eq!((members, photos), (2, 1), "groups and photos kept");
+        // Any number without an address; an address stays unique.
+        conn.execute("INSERT INTO contacts (id, email, name) VALUES ('p1', '', 'Plumber')", []).unwrap();
+        conn.execute("INSERT INTO contacts (id, email, name) VALUES ('p2', '', 'Painter')", []).unwrap();
+        assert!(conn.execute("INSERT INTO contacts (id, email) VALUES ('dup', 'anna@example.com')", []).is_err());
+        let indexes: Vec<String> = {
+            let mut st = conn.prepare("SELECT name FROM pragma_index_list('contacts') WHERE origin = 'c' ORDER BY name").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        assert_eq!(indexes, ["idx_contacts_card", "idx_contacts_contact_count", "idx_contacts_email", "idx_contacts_email_nocase", "idx_contacts_last_contacted", "idx_contacts_name"]);
+        let partial: i64 = conn.query_row("SELECT \"partial\" FROM pragma_index_list('contacts') WHERE name = 'idx_contacts_email'", [], |r| r.get(0)).unwrap();
+        assert_eq!(partial, 1);
+        // The foreign keys still hold.
+        conn.execute("DELETE FROM contacts WHERE id = 'bo'", []).unwrap();
+        let left: i64 = conn.query_row("SELECT COUNT(*) FROM contact_group_members WHERE contact_id = 'bo'", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
     }
 
     /// V069 links what belongs to one account in databases from before it:

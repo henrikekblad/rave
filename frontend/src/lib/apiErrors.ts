@@ -115,6 +115,8 @@ export const SERVER_ERROR_KEYS = {
   CALENDAR_CONFLICT: "calendarConflict",
   CALENDAR_SERVER_FAILED: "calendarServerFailed",
   CONTACT_CONFLICT: "contactConflict",
+  CONTACT_EMPTY: "contactEmpty",
+  CONTACT_ADDRESS_TAKEN: "contactAddressTaken",
 } as const;
 
 type ServerErrorCode = keyof typeof SERVER_ERROR_KEYS;

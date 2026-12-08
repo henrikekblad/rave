@@ -1524,7 +1524,7 @@
         "summary": "Første synkronisering: {linked, plural, one {# knyttet til dine kontakter} other {# knyttet til dine kontakter}}, {added, plural, one {# tilføjet} other {# tilføjet}}.",
         "dismissSummary": "Luk",
         "book": "{name}: {count, plural, one {# kontakt} other {# kontakter}}",
-        "limits": "Kun Mine kontakter synkroniseres, ikke Andre kontakter. Dine egne kontakter med samme e-mailadresse knyttes til Google-kontakten i stedet for at blive dobbelte. Kontakter uden e-mailadresse bliver kun hos Google.",
+        "limits": "Kun Mine kontakter synkroniseres, ikke Andre kontakter. Dine egne kontakter med samme e-mailadresse knyttes til Google-kontakten i stedet for at blive dobbelte. Kontakter uden e-mailadresse kommer også med, med deres telefonnumre.",
         "detachLegend": "Hvad der sker med kontakterne i Rave",
         "detachKeep": "Behold kontakterne i Rave",
         "detachKeepHint": "De bliver Raves egne kontakter, som de er nu, med deres billeder.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Læse kalenderen",
         "calendarReadHint": "Vise begivenheder og finde ledig tid",
         "calendarWrite": "Ændre kalenderen",
-        "calendarWriteHint": "Tilføje begivenheder og besvare invitationer; et svar, der går med mail, kræver også Sende kladder",
+        "calendarWriteHint": "Tilføje begivenheder, ændre og slette dine egne begivenheder (ikke møder med gæster) og besvare invitationer; et svar, der går med mail, kræver også Sende kladder",
         "tasksRead": "Læse opgaver",
         "tasksReadHint": "Vise dine opgavelister og opgaver",
         "tasksWrite": "Ændre opgaver",
-        "tasksWriteHint": "Oprette opgaver (også fra en e-mail), ændre dem og markere dem som udført"
+        "tasksWriteHint": "Oprette opgaver (også fra en e-mail), ændre dem, markere dem som udført og slette dem",
+        "contactsRead": "Læse kontakter",
+        "contactsReadHint": "Søge kontakter efter navn, firma, adresse eller telefon og læse deres oplysninger",
+        "contactsWrite": "Ændre kontakter",
+        "contactsWriteHint": "Oprette, ændre og slette kontakter, også i dine synkroniserede adressebøger (ikke skrivebeskyttede)",
+        "settingsRead": "Læse indstillinger",
+        "settingsReadHint": "Se dit fraværssvar, dine filtre og etiketter; ændrer dem aldrig"
       },
       "sendWarning": "En agent, der må sende, kan sende post i dit navn, uden at du har læst den først, og post, den læser, kan forsøge at narre den. Sæt kun flueben for en agent, du stoler på; det er mere sikkert selv at gennemse kladderne.",
       "noScope": "Sæt flueben ved mindst én tilladelse.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Denne postkasse",
     "sourcesSorting": "Sorterer ældre post efter konto: {count} tilbage",
     "otherMail": "Andet",
-    "otherMailTitle": "Mail til {address}, der ikke kom via en tilknyttet konto"
+    "otherMailTitle": "Mail til {address}, der ikke kom via en tilknyttet konto",
+    "emptyTrash": "Tøm papirkurv",
+    "emptySpam": "Tøm spam",
+    "emptyTitle": "{count, plural, =0 {Slet alt i {folder} permanent?} one {Slet # besked i {folder} permanent?} other {Slet alle # beskeder i {folder} permanent?}}",
+    "emptying": "Tømmer…",
+    "emptyDescription": "Alle beskeder i den slettes permanent. Det kan ikke fortrydes.",
+    "emptyConfirm": "Slet permanent",
+    "emptied": "{count, plural, =0 {Intet at slette} one {# besked slettet permanent} other {# beskeder slettet permanent}}",
+    "emptyFailed": "Mappen kunne ikke tømmes"
   },
   "accounts": {
     "addAccount": "Tilføj konto",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "Begivenheden blev ændret et andet sted og er genindlæst. Tjek den, og prøv igen.",
       "calendarServerFailed": "Kalenderserveren accepterede ikke ændringen ({detail}).",
       "contactConflict": "Kontakten blev ændret et andet sted og er indlæst igen. Tjek den, og prøv igen.",
+      "contactEmpty": "En kontakt skal have et navn, en e-mailadresse, et telefonnummer eller en virksomhed.",
+      "contactAddressTaken": "En kontakt med den adresse findes allerede i en adressebog. Ret den i stedet.",
       "passkeyRequired": "Bekræft med din adgangsnøgle",
       "accountNeedsAdmin": "Kontoen kan ikke logge ind, før en administrator har kigget på den.",
       "loginNotAddress": "Log ind med hele din e-mailadresse.",
@@ -2649,7 +2665,8 @@
       "region": "Region",
       "country": "Land",
       "addressKind": "Type af postadresse",
-      "addAddress": "Tilføj adresse"
+      "addAddress": "Tilføj adresse",
+      "needsOne": "Udfyld et navn, en e-mailadresse, et telefonnummer eller en virksomhed."
     },
     "group": {
       "name": "Gruppenavn",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax arbejde",
       "pager": "Personsøger",
       "none": "Ingen type"
+    },
+    "source": {
+      "label": "Kilde",
+      "raveHint": "Oprettet i Rave, importeret eller tilføjet fra e-mail",
+      "fromGoogle": "Fra Google ({account})",
+      "readOnly": "skrivebeskyttet"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "Opgaven linker tilbage til e-mailen.",
     "created": "Opgaven er oprettet",
     "show": "Vis",
+    "search": "Søg i opgaver",
+    "searchHeading": "Søgeresultater",
+    "searchEmpty": "Ingen opgaver fundet",
+    "searchCount": "{count, plural, one {# opgave fundet} other {# opgaver fundet}}",
+    "searchLimit": "De første {count} opgaver fundet. Tilføj ord for at indsnævre søgningen.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "skrivebeskyttet",
+      "readOnlyHint": "Skrivebeskyttet: serveren lader dig ikke ændre listen.",
+      "kept": "beholdt",
+      "keptHint": "Beholdt i Rave: synkroniseres ikke længere med kontoen"
+    },
     "detach": {
       "legend": "Hvad der sker med opgaverne i Rave",
       "keep": "Behold opgaverne i Rave",

@@ -1524,7 +1524,7 @@
         "summary": "Primera sincronización: {linked, plural, one {# vinculado a tus contactos} other {# vinculados a tus contactos}}, {added, plural, one {# añadido} other {# añadidos}}.",
         "dismissSummary": "Cerrar",
         "book": "{name}: {count, plural, one {# contacto} other {# contactos}}",
-        "limits": "Solo se sincronizan Mis contactos, no Otros contactos. Tus propios contactos con la misma dirección de correo se vinculan al contacto de Google en lugar de duplicarse. Los contactos sin dirección de correo se quedan solo en Google.",
+        "limits": "Solo se sincronizan Mis contactos, no Otros contactos. Tus propios contactos con la misma dirección de correo se vinculan al contacto de Google en lugar de duplicarse. Los contactos sin dirección de correo también se incluyen, con sus teléfonos.",
         "detachLegend": "Qué pasa con los contactos en Rave",
         "detachKeep": "Conservar los contactos en Rave",
         "detachKeepHint": "Pasan a ser contactos propios de Rave, tal como están ahora, con sus fotos.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Leer el calendario",
         "calendarReadHint": "Listar eventos y buscar tiempo libre",
         "calendarWrite": "Cambiar el calendario",
-        "calendarWriteHint": "Añadir eventos y responder a invitaciones; una respuesta que va por correo también necesita Enviar borradores",
+        "calendarWriteHint": "Añadir eventos, cambiar y eliminar tus propios eventos (no reuniones con invitados) y responder a invitaciones; una respuesta que va por correo también necesita Enviar borradores",
         "tasksRead": "Leer tareas",
         "tasksReadHint": "Listar tus listas de tareas y tareas",
         "tasksWrite": "Cambiar tareas",
-        "tasksWriteHint": "Crear tareas (también desde un correo), cambiarlas y completarlas"
+        "tasksWriteHint": "Crear tareas (también desde un correo), cambiarlas, completarlas y eliminarlas",
+        "contactsRead": "Leer contactos",
+        "contactsReadHint": "Buscar contactos por nombre, empresa, dirección o teléfono y leer sus datos",
+        "contactsWrite": "Cambiar contactos",
+        "contactsWriteHint": "Crear, cambiar y eliminar contactos, también en tus libretas de direcciones sincronizadas (no en las de solo lectura)",
+        "settingsRead": "Leer ajustes",
+        "settingsReadHint": "Ver tu respuesta automática de vacaciones, tus filtros y etiquetas; nunca los cambia"
       },
       "sendWarning": "Un agente que puede enviar puede mandar correo en tu nombre sin que lo leas antes, y el correo que lee puede intentar engañarlo. Marca esto solo para un agente de confianza; revisar tú mismo sus borradores es más seguro.",
       "noScope": "Marca al menos un permiso.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Este buzón",
     "sourcesSorting": "Ordenando el correo antiguo por cuenta: quedan {count}",
     "otherMail": "Otros",
-    "otherMailTitle": "Correo a {address} que no llegó por una cuenta conectada"
+    "otherMailTitle": "Correo a {address} que no llegó por una cuenta conectada",
+    "emptyTrash": "Vaciar papelera",
+    "emptySpam": "Vaciar spam",
+    "emptyTitle": "{count, plural, =0 {¿Eliminar todo lo de {folder} para siempre?} one {¿Eliminar # mensaje de {folder} para siempre?} other {¿Eliminar los # mensajes de {folder} para siempre?}}",
+    "emptying": "Vaciando…",
+    "emptyDescription": "Todos sus mensajes se eliminarán de forma permanente. No se puede deshacer.",
+    "emptyConfirm": "Eliminar para siempre",
+    "emptied": "{count, plural, =0 {Nada que eliminar} one {# mensaje eliminado para siempre} other {# mensajes eliminados para siempre}}",
+    "emptyFailed": "No se pudo vaciar la carpeta"
   },
   "accounts": {
     "addAccount": "Añadir cuenta",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "El evento se cambió en otro lugar y se ha vuelto a cargar. Revísalo e inténtalo de nuevo.",
       "calendarServerFailed": "El servidor de calendario no aceptó el cambio ({detail}).",
       "contactConflict": "El contacto se cambió en otro lugar y se ha vuelto a cargar. Revísalo e inténtalo de nuevo.",
+      "contactEmpty": "Un contacto necesita un nombre, una dirección de correo, un teléfono o una empresa.",
+      "contactAddressTaken": "Ya existe un contacto con esa dirección en una libreta de direcciones. Modifica ese en su lugar.",
       "passkeyRequired": "Confirma con tu llave de acceso",
       "accountNeedsAdmin": "Esta cuenta no puede iniciar sesión hasta que un administrador la haya revisado.",
       "loginNotAddress": "Inicia sesión con tu dirección de correo electrónico completa.",
@@ -2649,7 +2665,8 @@
       "region": "Provincia/región",
       "country": "País",
       "addressKind": "Tipo de dirección postal",
-      "addAddress": "Añadir dirección"
+      "addAddress": "Añadir dirección",
+      "needsOne": "Escribe un nombre, una dirección de correo, un teléfono o una empresa."
     },
     "group": {
       "name": "Nombre del grupo",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax del trabajo",
       "pager": "Busca",
       "none": "Sin tipo"
+    },
+    "source": {
+      "label": "Origen",
+      "raveHint": "Creados en Rave, importados o añadidos desde el correo",
+      "fromGoogle": "De Google ({account})",
+      "readOnly": "solo lectura"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "La tarea enlaza a este correo.",
     "created": "Tarea creada",
     "show": "Ver",
+    "search": "Buscar tareas",
+    "searchHeading": "Resultados de la búsqueda",
+    "searchEmpty": "No se encontraron tareas",
+    "searchCount": "{count, plural, one {# tarea encontrada} other {# tareas encontradas}}",
+    "searchLimit": "Las primeras {count} tareas encontradas. Añade palabras para acotar la búsqueda.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "solo lectura",
+      "readOnlyHint": "Solo lectura: el servidor no permite cambiar esta lista.",
+      "kept": "conservada",
+      "keptHint": "Conservada en Rave: ya no se sincroniza con la cuenta"
+    },
     "detach": {
       "legend": "Qué pasa con las tareas en Rave",
       "keep": "Conservar las tareas en Rave",

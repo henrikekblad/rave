@@ -18,8 +18,12 @@
 //!   address is taken over (its favourite mark and counts kept; its own
 //!   fields come back when the card goes, with the changes made in Rave
 //!   meanwhile, and at once when the card's first address changes); an
-//!   address another vCard already has is left to that one. vCards without
-//!   an address are kept on the server and in `card_objects` only.
+//!   address another vCard already has is left to that one. A vCard without
+//!   an address (a phone number, a name or a company is enough) is a contact
+//!   of its own, found by its card (`book_id`, `card_href`), with `email`
+//!   empty: it never takes over a contact of Rave's own nor is matched to
+//!   one ([`contact_without_address`]). Groups (`KIND:group`) and cards
+//!   with nothing to know a contact by are kept in `card_objects` only.
 //! - **Writes** from the contact form: a new contact `PUT <book>/<uuid>.vcf`
 //!   with `If-None-Match: *`, a change [`vcard::edit`] (only what changed)
 //!   with `If-Match`, a deletion `DELETE` with `If-Match`. A 412 fetches the
@@ -318,7 +322,11 @@ fn release(conn: &Connection, filter: &str, p: impl rusqlite::Params + Clone) ->
     let mut displaced: Vec<(i64, String)> = Vec::new();
     for (id, json) in kept {
         let (Some(mut c), Ok(own)) = (db::contacts::get_contact(conn, &id)?, serde_json::from_str::<OwnFields>(&json)) else { continue };
-        let holders: Vec<Holder> = {
+        // Without an address of its own nothing is matched by it (an empty
+        // address would be every contact without one).
+        let holders: Vec<Holder> = if own.email.trim().is_empty() {
+            Vec::new()
+        } else {
             let mut st = conn
                 .prepare("SELECT id, source = 'carddav', book_id, card_href, email = ?1 FROM contacts WHERE email = ?1 COLLATE NOCASE AND id <> ?2")
                 .map_err(|e| e.to_string())?;
@@ -463,7 +471,7 @@ pub(crate) fn keep_edit(conn: &Connection, id: &str, had: &Fields, wanted: &Fiel
 
 fn set_fields(c: &mut Contact, f: &Fields, photo: Option<&vcard::Photo>, book: i64, href: &str, now: &str) {
     c.name = f.name.clone();
-    c.email_kind = f.emails[0].kind.clone();
+    c.email_kind = f.emails.first().map(|e| e.kind.clone()).unwrap_or_default();
     c.emails = f.emails.iter().skip(1).cloned().collect();
     c.phones = f.phones.clone();
     c.company = f.company.clone();
@@ -508,14 +516,57 @@ fn reread_where(conn: &Connection, filter: &str, id: i64) -> Result<(), String> 
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
-    if rows.is_empty() {
-        return Ok(());
+    if !rows.is_empty() {
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        for (book, href, raw) in rows {
+            apply_card(&tx, book, &href, vcard::parse(&raw).as_ref())?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
     }
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    for (book, href, raw) in rows {
-        apply_card(&tx, book, &href, vcard::parse(&raw).as_ref())?;
+    apply_cards_without_contact(conn, filter, id)
+}
+
+/// `user_meta` key (with the book's id) set once a book's stored cards
+/// without a contact were applied ([`apply_cards_without_contact`]).
+const CARDS_APPLIED_KEY: &str = "card_book_applied_v106:";
+
+/// Cards stored before contacts without an address were read (V106) made
+/// no contact, and an incremental sync does not bring them again: each
+/// book's stored cards that have no contact are applied once, at its next
+/// sync. Those that still make none (groups, blank cards, an address
+/// another card has) are not applied again: the book is marked in
+/// `user_meta`.
+fn apply_cards_without_contact(conn: &Connection, filter: &str, id: i64) -> Result<(), String> {
+    let books: Vec<i64> = {
+        let mut st = conn
+            .prepare(&format!(
+                "SELECT b.id FROM card_books b WHERE {filter}
+                   AND NOT EXISTS (SELECT 1 FROM user_meta m WHERE m.key = ?2 || b.id)"
+            ))
+            .map_err(|e| e.to_string())?;
+        st.query_map(params![id, CARDS_APPLIED_KEY], |r| r.get(0)).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+    };
+    for book in books {
+        let cards: Vec<(String, String)> = {
+            let mut st = conn
+                .prepare(
+                    "SELECT o.href, o.raw FROM card_objects o
+                     WHERE o.book_id = ?1 AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.book_id = o.book_id AND c.card_href = o.href)",
+                )
+                .map_err(|e| e.to_string())?;
+            st.query_map([book], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+        };
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        for (href, raw) in &cards {
+            apply_card(&tx, book, href, vcard::parse(raw).as_ref())?;
+        }
+        tx.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1 || ?2, '1')", params![CARDS_APPLIED_KEY, book]).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        if !cards.is_empty() {
+            tracing::info!(book, cards = cards.len(), "Stored cards without a contact applied once");
+        }
     }
-    tx.commit().map_err(|e| e.to_string())
+    Ok(())
 }
 
 /// The photo of a contact: from its stored vCard (a contact from an address
@@ -538,10 +589,14 @@ pub fn contact_photo(conn: &Connection, contact: &str) -> Result<Option<vcard::P
 
 /// The contact for a book's vCard as it is now (`None`: gone or unreadable).
 pub fn apply_card(conn: &Connection, book: i64, href: &str, card: Option<&vcard::Card>) -> Result<(), String> {
-    let Some(card) = card.filter(|c| !c.fields.emails.is_empty()) else {
+    let Some(card) = card.filter(|c| !c.is_group && !c.fields.is_blank()) else {
         return drop_card(conn, book, href);
     };
-    contact_from_card(conn, book, href, card)?;
+    if card.fields.emails.is_empty() {
+        contact_without_address(conn, book, href, card)?;
+    } else {
+        contact_from_card(conn, book, href, card)?;
+    }
     conn.execute("UPDATE contacts SET card_read = ?3 WHERE book_id = ?1 AND card_href = ?2", params![book, href, CARD_READ]).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -600,7 +655,12 @@ fn free_address(conn: &Connection, emails: &[vcard::Entry]) -> Result<Option<Str
 /// before it is written to the server, so a refusal leaves nothing there): a
 /// CardDAV card's first address, any of a Google card's addresses, must not
 /// be another address-book contact's.
+///
+/// A card without an address always gets a contact of its own.
 pub(crate) fn would_get_contact(conn: &Connection, book: i64, fields: &Fields) -> Result<bool, String> {
+    if fields.emails.is_empty() {
+        return Ok(!fields.is_blank());
+    }
     let all = matches_all_addresses(conn, book)?;
     let scope: &[vcard::Entry] = if all { &fields.emails } else { &fields.emails[..fields.emails.len().min(1)] };
     for e in scope {
@@ -713,6 +773,28 @@ fn contact_from_card(conn: &Connection, book: i64, href: &str, card: &vcard::Car
             crate::db::contacts::upsert_contact(conn, &c)
         }
     }
+}
+
+/// The contact for a card without an address (only a phone number, a name
+/// or a company): always one of its own, found by its card (`book_id`,
+/// `card_href`; a Google person's resource name), never by matching. Matching
+/// is by address only, so it neither takes over a contact of Rave's own nor
+/// is taken over. A contact of Rave's own the card took over while it had an
+/// address is let go of first ([`release`]: it gets its own fields back), as
+/// when a card's first address changes.
+fn contact_without_address(conn: &Connection, book: i64, href: &str, card: &vcard::Card) -> Result<(), String> {
+    let now = now_text(conn)?;
+    let mut linked = contact_of_card(conn, book, href)?;
+    if let Some(mine) = &linked
+        && OwnFields::of_contact(conn, &mine.id)?.is_some()
+    {
+        release(conn, "id = ?1", [&mine.id])?;
+        linked = None;
+    }
+    let mut c = linked.unwrap_or_else(|| Contact { id: uuid::Uuid::new_v4().to_string(), source: "carddav".into(), created_at: now.clone(), ..Contact::default() });
+    c.email = String::new();
+    set_fields(&mut c, &card.fields, card.photo.as_ref(), book, href, &now);
+    crate::db::contacts::upsert_contact(conn, &c)
 }
 
 /// Store a vCard and its contact.
@@ -1249,8 +1331,8 @@ impl CalDavAccounts {
     /// Create a contact in an address book. Returns the contact made from it.
     pub async fn create_contact(&self, user: &str, book: i64, fields: &Fields) -> Result<Contact, EditError> {
         let fields = fields.clone().cleaned();
-        if fields.emails.is_empty() {
-            return Err(EditError::Invalid("A contact needs an address".into()));
+        if fields.is_blank() {
+            return Err(EditError::Invalid("A contact needs a name, an address, a phone number or a company".into()));
         }
         let (source, remote, can_write) = db::pool::with_user_db(&self.pool, user, move |c| {
             c.query_row(
@@ -1308,8 +1390,8 @@ impl CalDavAccounts {
     /// differs, written back. Returns the contact as stored after.
     pub async fn update_contact(&self, user: &str, contact_id: &str, fields: &Fields) -> Result<Contact, EditError> {
         let fields = fields.clone().cleaned();
-        if fields.emails.is_empty() {
-            return Err(EditError::Invalid("A contact needs an address".into()));
+        if fields.is_blank() {
+            return Err(EditError::Invalid("A contact needs a name, an address, a phone number or a company".into()));
         }
         let Located { target: t, raw, etag, .. } = self.locate_contact(user, contact_id).await?;
         let (row, password) = self.edit_session(user, t.source).await?;

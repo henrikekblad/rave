@@ -1524,7 +1524,7 @@
         "summary": "Première synchronisation : {linked, plural, one {# lié à vos contacts} other {# liés à vos contacts}}, {added, plural, one {# ajouté} other {# ajoutés}}.",
         "dismissSummary": "Fermer",
         "book": "{name} : {count, plural, one {# contact} other {# contacts}}",
-        "limits": "Seuls Mes contacts sont synchronisés, pas les Autres contacts. Vos propres contacts ayant la même adresse e-mail sont liés au contact Google au lieu d'être en double. Les contacts sans adresse e-mail restent uniquement chez Google.",
+        "limits": "Seuls Mes contacts sont synchronisés, pas les Autres contacts. Vos propres contacts ayant la même adresse e-mail sont liés au contact Google au lieu d'être en double. Les contacts sans adresse e-mail sont aussi repris, avec leurs numéros de téléphone.",
         "detachLegend": "Ce qu'il advient des contacts dans Rave",
         "detachKeep": "Garder les contacts dans Rave",
         "detachKeepHint": "Ils deviennent des contacts propres à Rave, tels qu'ils sont maintenant, avec leurs photos.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Lire l’agenda",
         "calendarReadHint": "Lister les événements et trouver des créneaux libres",
         "calendarWrite": "Modifier l’agenda",
-        "calendarWriteHint": "Ajouter des événements et répondre aux invitations ; une réponse envoyée par e-mail demande aussi Envoyer des brouillons",
+        "calendarWriteHint": "Ajouter des événements, modifier et supprimer vos propres événements (pas les réunions avec des invités) et répondre aux invitations ; une réponse envoyée par e-mail demande aussi Envoyer des brouillons",
         "tasksRead": "Lire les tâches",
         "tasksReadHint": "Lister vos listes de tâches et vos tâches",
         "tasksWrite": "Modifier les tâches",
-        "tasksWriteHint": "Créer des tâches (aussi depuis un e-mail), les modifier et les terminer"
+        "tasksWriteHint": "Créer des tâches (aussi depuis un e-mail), les modifier, les terminer et les supprimer",
+        "contactsRead": "Lire les contacts",
+        "contactsReadHint": "Chercher des contacts par nom, entreprise, adresse ou téléphone, et lire leurs détails",
+        "contactsWrite": "Modifier les contacts",
+        "contactsWriteHint": "Créer, modifier et supprimer des contacts, aussi dans vos carnets d’adresses synchronisés (pas ceux en lecture seule)",
+        "settingsRead": "Lire les réglages",
+        "settingsReadHint": "Voir votre réponse d’absence, vos filtres et vos étiquettes ; ne les modifie jamais"
       },
       "sendWarning": "Un agent autorisé à envoyer peut envoyer des e-mails en votre nom sans que vous les lisiez d’abord, et les e-mails qu’il lit peuvent tenter de le tromper. Ne cochez ceci que pour un agent de confiance ; relire vous-même ses brouillons est plus sûr.",
       "noScope": "Cochez au moins une autorisation.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Cette boîte aux lettres",
     "sourcesSorting": "Tri du courrier ancien par compte : {count} restants",
     "otherMail": "Autres",
-    "otherMailTitle": "Courrier adressé à {address} qui n’est pas arrivé par un compte connecté"
+    "otherMailTitle": "Courrier adressé à {address} qui n’est pas arrivé par un compte connecté",
+    "emptyTrash": "Vider la corbeille",
+    "emptySpam": "Vider les indésirables",
+    "emptyTitle": "{count, plural, =0 {Supprimer définitivement tout le contenu de {folder} ?} one {Supprimer définitivement # message de {folder} ?} other {Supprimer définitivement les # messages de {folder} ?}}",
+    "emptying": "Vidage…",
+    "emptyDescription": "Tous les messages qu'il contient seront supprimés définitivement. Cette action est irréversible.",
+    "emptyConfirm": "Supprimer définitivement",
+    "emptied": "{count, plural, =0 {Rien à supprimer} one {# message supprimé définitivement} other {# messages supprimés définitivement}}",
+    "emptyFailed": "Impossible de vider le dossier"
   },
   "accounts": {
     "addAccount": "Ajouter un compte",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "L’événement a été modifié ailleurs et a été rechargé. Vérifiez-le et réessayez.",
       "calendarServerFailed": "Le serveur d’agenda n’a pas accepté la modification ({detail}).",
       "contactConflict": "Le contact a été modifié ailleurs et a été rechargé. Vérifiez-le et réessayez.",
+      "contactEmpty": "Un contact a besoin d'un nom, d'une adresse e-mail, d'un numéro de téléphone ou d'une entreprise.",
+      "contactAddressTaken": "Un contact avec cette adresse existe déjà dans un carnet d'adresses. Modifiez plutôt celui-ci.",
       "passkeyRequired": "Confirmez avec votre clé d’accès",
       "accountNeedsAdmin": "Ce compte ne peut pas se connecter tant qu’un administrateur ne l’a pas examiné.",
       "loginNotAddress": "Connectez-vous avec votre adresse e-mail complète.",
@@ -2649,7 +2665,8 @@
       "region": "Région",
       "country": "Pays",
       "addressKind": "Type d’adresse postale",
-      "addAddress": "Ajouter une adresse"
+      "addAddress": "Ajouter une adresse",
+      "needsOne": "Saisissez un nom, une adresse e-mail, un numéro de téléphone ou une entreprise."
     },
     "group": {
       "name": "Nom du groupe",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax travail",
       "pager": "Bipeur",
       "none": "Sans type"
+    },
+    "source": {
+      "label": "Source",
+      "raveHint": "Créés dans Rave, importés ou ajoutés depuis un e-mail",
+      "fromGoogle": "De Google ({account})",
+      "readOnly": "lecture seule"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "La tâche renvoie à cet e-mail.",
     "created": "Tâche créée",
     "show": "Afficher",
+    "search": "Rechercher des tâches",
+    "searchHeading": "Résultats de la recherche",
+    "searchEmpty": "Aucune tâche trouvée",
+    "searchCount": "{count, plural, one {# tâche trouvée} other {# tâches trouvées}}",
+    "searchLimit": "Les {count} premières tâches trouvées. Ajoutez des mots pour affiner la recherche.",
+    "source": {
+      "google": "Google Tasks : {account}",
+      "caldav": "CalDAV : {account}",
+      "readOnly": "lecture seule",
+      "readOnlyHint": "Lecture seule : le serveur ne permet pas de modifier cette liste.",
+      "kept": "conservée",
+      "keptHint": "Conservée dans Rave : n'est plus synchronisée avec le compte"
+    },
     "detach": {
       "legend": "Ce que deviennent les tâches dans Rave",
       "keep": "Garder les tâches dans Rave",

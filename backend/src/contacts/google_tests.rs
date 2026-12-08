@@ -315,14 +315,14 @@ async fn without_the_contacts_scope_the_switch_waits_for_approval() {
     // Approved at Google: the next sync reads them.
     f.db(|c| c.execute("UPDATE google_accounts SET scopes = ?1", [ALL_SCOPES]).map(|_| ()).map_err(sql)).await;
     f.sync().await.unwrap();
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     let books = f.db(address_books::contact_books).await;
     assert_eq!((books[0].name.as_str(), books[0].account.as_str(), books[0].kind, books[0].can_write), ("My Contacts", "me@example.com", "google", true));
     // Google says the grant lacks it after all: needs_scope again, nothing removed.
     mock.lock().unwrap().no_scope = true;
     assert!(f.sync().await.is_err());
     assert_eq!(f.view().await.status.as_deref(), Some("needs_scope"));
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
 }
 
 #[tokio::test]
@@ -371,10 +371,10 @@ async fn a_full_sync_reads_what_google_carries_page_by_page() {
     assert_eq!((photo.mime, photo.data.as_slice()), ("image/png", PNG));
     // Google's placeholder is not a photo; a person without an address is no contact.
     assert!(f.contact("bo@example.com").await.unwrap().photo.is_empty());
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     let v = f.view().await;
-    assert_eq!((v.status.as_deref(), v.book.as_ref().map(|b| b.contacts)), (Some("ok"), Some(2)));
-    assert_eq!(v.summary, Some(Summary { linked: 0, added: 2 }));
+    assert_eq!((v.status.as_deref(), v.book.as_ref().map(|b| b.contacts)), (Some("ok"), Some(3)));
+    assert_eq!(v.summary, Some(Summary { linked: 0, added: 3 }));
 }
 
 #[tokio::test]
@@ -398,7 +398,7 @@ async fn later_syncs_ask_for_changes_and_start_over_when_the_token_expires() {
     assert!(f.contact("anna@work.example").await.is_none(), "deleted at Google");
     assert!(f.contact("cy@example.com").await.is_some());
     // The summary is the first sync's only.
-    assert_eq!(f.view().await.summary, Some(Summary { linked: 0, added: 2 }));
+    assert_eq!(f.view().await.summary, Some(Summary { linked: 0, added: 3 }));
     assert!(f.db(|c| dismiss_summary(c, 1)).await);
     assert_eq!(f.view().await.summary, None);
 
@@ -552,7 +552,7 @@ async fn contacts_of_raves_own_are_taken_over_by_any_of_the_persons_addresses() 
     assert!(f.contact("anna@work.example").await.is_none(), "no second contact for Anna");
     let bo = f.db(|c| db::contacts::get_contact(c, "own-bo")).await.unwrap();
     assert_eq!((bo.book_id.is_some(), bo.email.as_str()), (true, "BO@example.com"), "in any case");
-    assert_eq!(f.view().await.summary, Some(Summary { linked: 2, added: 0 }));
+    assert_eq!(f.view().await.summary, Some(Summary { linked: 2, added: 1 }));
     // Synced again: the same.
     f.sync().await.unwrap();
     f.db(|c| c.execute("UPDATE card_books SET synced_at = 1", []).map(|_| ()).map_err(sql)).await;
@@ -604,13 +604,15 @@ async fn switching_off_keeps_the_contacts_as_raves_own_or_removes_them_from_rave
     assert_eq!(f.contact("anna@work.example").await.unwrap().photo, photo);
 
     // On again: the kept ones are taken over (same address), not doubled.
+    // The person without an address kept as Rave's own is not matched (nothing to
+    // match it by): it comes again as a contact of its own.
     f.on().await;
-    assert_eq!(f.contacts().await.len(), 2);
-    assert_eq!(f.view().await.summary, Some(Summary { linked: 2, added: 0 }));
+    assert_eq!(f.contacts().await.len(), 4);
+    assert_eq!(f.view().await.summary, Some(Summary { linked: 2, added: 1 }));
     // Removed from Rave: Google's own go; taken-over ones are Rave's own again.
     f.people().set_enabled(&f.pool, USER, 1, false, false).await.unwrap();
     let left = f.contacts().await;
-    assert_eq!(left.len(), 2, "both were Rave's own before");
+    assert_eq!(left.len(), 3, "all three were Rave's own before");
     assert!(left.iter().all(|c| c.book_id.is_none()));
     assert!(mock.lock().unwrap().calls.iter().all(|c| c.0 != "DELETE"), "nothing deleted at Google");
 }
@@ -624,7 +626,7 @@ async fn disconnecting_the_account_keeps_or_removes_its_contacts() {
     let (f, _) = fixture(standard(), Some(ALL_SCOPES)).await;
     f.on().await;
     f.g.disconnect_keeping(&f.pool, USER, 1, 0, crate::calendar::google::Keep::default()).await.unwrap();
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     assert!(f.contacts().await.iter().all(|c| c.book_id.is_none() && c.source == "google"));
     assert!(mock.lock().unwrap().calls.iter().all(|c| c.0 != "DELETE"));
 }
@@ -651,7 +653,7 @@ async fn too_many_contacts_or_too_large_ones_are_refused_or_skipped() {
     let (f, _) = fixture(m, Some(ALL_SCOPES)).await;
     f.on().await;
     assert!(f.contact("big@example.com").await.is_none(), "too large to keep: skipped");
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     // A book at its row limit takes no more.
     let book = f.book().await;
     f.db(move |c| {
@@ -676,13 +678,13 @@ async fn googles_quota_is_waited_for_then_reported() {
     f.people().set_enabled(&f.pool, USER, 1, true, true).await.unwrap();
     mock.lock().unwrap().rate_limited = 2;
     f.sync().await.unwrap();
-    assert_eq!(f.contacts().await.len(), 2, "backed off and tried again");
+    assert_eq!(f.contacts().await.len(), 3, "backed off and tried again");
     mock.lock().unwrap().rate_limited = 100;
     assert!(f.sync().await.is_err());
     let v = f.view().await;
     assert_eq!(v.status.as_deref(), Some("error"));
     assert!(v.error.unwrap().contains("quota"));
-    assert_eq!(f.contacts().await.len(), 2, "nothing removed");
+    assert_eq!(f.contacts().await.len(), 3, "nothing removed");
 }
 
 #[test]
@@ -832,4 +834,67 @@ async fn a_new_contact_is_refused_before_it_is_written_and_syncs_do_not_overlap(
     f.g.release_contact_sync(USER, 1);
     f.sync().await.unwrap();
     assert!(!mock.lock().unwrap().calls.is_empty());
+}
+
+#[tokio::test]
+async fn persons_without_an_address_are_synced_created_changed_and_deleted() {
+    let (f, mock) = fixture(standard(), Some(ALL_SCOPES)).await;
+    // Rave's own without an address, the very name and phone of the person:
+    // not taken over (nothing to match it by).
+    f.own("own-no-address", "", "No Address", &["123"]).await;
+    f.on().await;
+    let book = f.book().await;
+    let synced = f.contacts().await.into_iter().find(|c| c.book_id == Some(book) && c.name == "No Address").expect("synced");
+    assert_eq!((synced.email.as_str(), synced.phones.as_slice()), ("", &[Entry::from("123")][..]));
+    let own = f.db(|c| db::contacts::get_contact(c, "own-no-address")).await.unwrap();
+    assert_eq!((own.book_id, own.is_favorite), (None, true));
+    assert_eq!(f.view().await.summary, Some(Summary { linked: 0, added: 3 }));
+    let href = f.db(move |c| c.query_row("SELECT card_href FROM contacts WHERE book_id = ?1 AND email = ''", [book], |r| r.get::<_, String>(0)).map_err(sql)).await;
+    assert_eq!(href, "people/c3", "found by its resource name");
+
+    // Changed in Rave: only what changed goes to Google.
+    let mut want = fields(&synced);
+    assert!(want.emails.is_empty());
+    want.company = "Rör AB".into();
+    let after = f.people().update_contact(&f.pool, USER, &synced.id, &want).await.unwrap();
+    assert_eq!((after.id.as_str(), after.email.as_str(), after.company.as_str()), (synced.id.as_str(), "", "Rör AB"));
+    {
+        let m = mock.lock().unwrap();
+        let (path, q, body) = m.calls_of("PATCH").pop().unwrap();
+        assert_eq!((path.as_str(), q["updatePersonFields"].as_str()), ("/people/c3:updateContact", "organizations"));
+        assert!(body.get("emailAddresses").is_none());
+    }
+
+    // Created without an address; another one is its own contact too.
+    let new = Fields { name: "Painter".into(), phones: vec![Entry::from("+46 8 666")], ..Fields::default() };
+    let made = f.people().create_contact(&f.pool, USER, book, &new).await.unwrap();
+    let made2 = f.people().create_contact(&f.pool, USER, book, &new).await.unwrap();
+    assert_ne!(made.id, made2.id);
+    assert_eq!((made.email.as_str(), made.name.as_str(), made.book_id), ("", "Painter", Some(book)));
+    {
+        let m = mock.lock().unwrap();
+        let (_, _, body) = &m.calls_of("POST")[0];
+        assert_eq!(body["phoneNumbers"], json!([{ "value": "+46 8 666", "type": "other" }]));
+        assert!(body.get("emailAddresses").is_none());
+    }
+    // Nothing to know it by: refused before anything is written.
+    let posts = mock.lock().unwrap().calls_of("POST").len();
+    let blank = Fields { notes: "only a note".into(), ..Fields::default() };
+    assert!(matches!(f.people().create_contact(&f.pool, USER, book, &blank).await, Err(EditError::Invalid(_))));
+    assert_eq!(mock.lock().unwrap().calls_of("POST").len(), posts);
+
+    // Deleted: at Google too; the other contacts without an address stay.
+    f.people().delete_contact(&f.pool, USER, &made.id).await.unwrap();
+    let id = made.id.clone();
+    assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_none());
+    let id = made2.id.clone();
+    assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_some());
+    assert!(f.db(|c| db::contacts::get_contact(c, "own-no-address")).await.is_some());
+    assert_eq!(mock.lock().unwrap().calls_of("DELETE").len(), 1);
+
+    // Deleted at Google: gone at the next sync.
+    mock.lock().unwrap().remove("c3");
+    f.sync().await.unwrap();
+    let id = synced.id.clone();
+    assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_none());
 }

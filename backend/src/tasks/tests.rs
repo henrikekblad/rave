@@ -64,6 +64,34 @@ async fn local_tasks_are_created_changed_completed_and_deleted() {
 }
 
 #[tokio::test]
+async fn search_finds_words_in_title_or_notes_across_lists() {
+    let (_tmp, pool) = pool();
+    let a = db::pool::with_user_db(&pool, USER, store::ensure_default_list).await.unwrap();
+    let b = db::pool::with_user_db(&pool, USER, |c| store::create_local_list(c, "Home", "green")).await.unwrap().unwrap();
+    let be = none();
+    let mk = |title: &str, notes: &str| Patch { title: Some(title.into()), notes: Some(notes.into()), ..Patch::default() };
+    create_with(&be, &pool, USER, a, &mk("Ring Åsa", "")).await.unwrap();
+    let done = create_with(&be, &pool, USER, b, &mk("Pay rent", "ring the bank first")).await.unwrap();
+    update_with(&be, &pool, USER, &done.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
+    create_with(&be, &pool, USER, b, &mk("Buy milk", "")).await.unwrap();
+    let find = |q: &'static str| {
+        let pool = pool.clone();
+        async move {
+            db::pool::with_user_db(&pool, USER, move |c| store::tasks(c, &store::Filter { q: Some(q.into()), ..Default::default() }))
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|t| t.title)
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(find("RING").await, ["Ring Åsa", "Pay rent"], "title or notes, open first");
+    assert_eq!(find("åsa").await, ["Ring Åsa"], "beyond ASCII");
+    assert_eq!(find("bank ring").await, ["Pay rent"], "every word");
+    assert!(find("nothing").await.is_empty());
+}
+
+#[tokio::test]
 async fn lists_of_raves_own() {
     let (_tmp, pool) = pool();
     let ls = db::pool::with_user_db(&pool, USER, store::lists).await.unwrap();

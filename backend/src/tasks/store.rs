@@ -230,7 +230,14 @@ pub struct Filter {
     /// Due on or after / before or on these days (`YYYY-MM-DD`).
     pub due_from: Option<String>,
     pub due_to: Option<String>,
+    /// Words in the title or notes (case-insensitive, Unicode); every word must match.
+    pub q: Option<String>,
     pub limit: Option<i64>,
+}
+
+/// The search's words, lowercased; none for a blank search.
+fn search_words(q: Option<&str>) -> Vec<String> {
+    q.map(|q| q.split_whitespace().map(str::to_lowercase).collect()).unwrap_or_default()
 }
 
 /// Tasks of the shown lists (or one list), due ones first by due date.
@@ -259,11 +266,23 @@ pub fn tasks(conn: &Connection, f: &Filter) -> Result<Vec<TaskView>, String> {
         sql_text.push_str(&format!(" AND t.due IS NOT NULL AND substr(t.due, 1, 10) <= ?{}", args.len()));
     }
     sql_text.push_str(" ORDER BY t.completed, t.due IS NULL, t.due, t.position, t.created_at, t.id");
-    if let Some(n) = f.limit {
-        sql_text.push_str(&format!(" LIMIT {}", n.clamp(1, 100_000)));
+    let words = search_words(f.q.as_deref());
+    let limit = f.limit.map(|n| n.clamp(1, 100_000) as usize);
+    // SQLite's LIKE and lower() fold ASCII only, so the search filters here (å matches Å).
+    if let (Some(n), true) = (limit, words.is_empty()) {
+        sql_text.push_str(&format!(" LIMIT {n}"));
     }
     let mut st = conn.prepare(&sql_text).map_err(sql)?;
-    let rows: Vec<RawRow> = st.query_map(rusqlite::params_from_iter(args.iter()), row_to_task).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?;
+    let mut rows: Vec<RawRow> = st.query_map(rusqlite::params_from_iter(args.iter()), row_to_task).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?;
+    if !words.is_empty() {
+        rows.retain(|r| {
+            let text = format!("{}\n{}", r.view.title, r.view.notes).to_lowercase();
+            words.iter().all(|w| text.contains(w.as_str()))
+        });
+        if let Some(n) = limit {
+            rows.truncate(n);
+        }
+    }
     let parents = parent_ids(conn, &rows)?;
     Ok(rows
         .into_iter()

@@ -271,7 +271,7 @@ async fn address_books_become_contacts_both_ways() {
 
     f.sync().await;
     let v = f.view().await;
-    assert_eq!((v.status.as_deref(), v.books[0].contacts), (Some("ok"), 2), "the card without an address makes no contact");
+    assert_eq!((v.status.as_deref(), v.books[0].contacts), (Some("ok"), 3), "the card without an address is a contact too");
     let anna = f.contact("anna@work.example").await.unwrap();
     assert_eq!((anna.name.as_str(), anna.source.as_str()), ("Anna Andersson", "carddav"));
     assert_eq!(anna.email_kind, Kind::of(&["work"]));
@@ -344,7 +344,7 @@ async fn address_books_become_contacts_both_ways() {
     assert!(f.contact("anna@work.example").await.is_none());
     let bo = f.contact("bo@example.com").await.unwrap();
     assert_eq!((bo.id.as_str(), bo.book_id), ("mine-bo", None));
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
 }
 
 #[tokio::test]
@@ -354,7 +354,7 @@ async fn turning_contacts_off_forgets_the_books_only() {
     f.save_local(local("mine-bo", "bo@example.com", "Bo")).await;
     f.svc.set_contacts(USER, f.id, true).await.unwrap();
     f.sync().await;
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
 
     f.svc.set_contacts(USER, f.id, false).await.unwrap();
     let v = f.view().await;
@@ -395,7 +395,7 @@ async fn an_account_for_contacts_only_and_the_calendars_switch() {
     assert!(!account.calendars_enabled && account.calendars.is_empty() && account.contacts.enabled);
     // No calendar was looked for.
     f.sync().await;
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     let account = db::pool::with_user_db(&f.pool, USER, move |c| get(c, id)).await.unwrap().unwrap();
     assert_eq!((account.status.as_str(), account.contacts.status.as_deref()), ("ok", Some("ok")));
 
@@ -415,7 +415,7 @@ async fn an_account_for_contacts_only_and_the_calendars_switch() {
     assert!(!account.calendars_enabled && account.calendars.is_empty());
     assert_eq!(f.svc.set_contacts(USER, id, false).await.unwrap_err(), contacts::EnableError::LastService);
     f.sync().await;
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     assert!(fake.lock().unwrap().writes.is_empty());
 }
 
@@ -492,7 +492,7 @@ async fn an_address_book_off_forgets_its_contacts_and_on_brings_them_back() {
     f.svc.set_contacts(USER, f.id, true).await.unwrap();
     f.sync().await;
     let book = f.view().await.books[0].id;
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
 
     let id = f.id;
     assert!(db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, false)).await.unwrap());
@@ -526,7 +526,7 @@ async fn an_address_book_off_forgets_its_contacts_and_on_brings_them_back() {
 
     assert!(db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id, book, true)).await.unwrap());
     f.sync().await;
-    assert_eq!(f.contacts().await.len(), 2);
+    assert_eq!(f.contacts().await.len(), 3);
     assert_eq!(f.contact("bo@example.com").await.unwrap().book_id, Some(book));
     // Another account's book: not found.
     assert!(!db::pool::with_user_db(&f.pool, USER, move |c| contacts::set_book(c, id + 1, book, false)).await.unwrap());
@@ -640,7 +640,7 @@ async fn a_card_that_changes_its_address_lets_go_of_a_contact_of_raves_own_at_on
     f.sync().await;
     assert_eq!(own_view(&f.contact("bo@example.com").await.unwrap()), before);
     assert!(f.contact("evil@elsewhere.example").await.is_none());
-    assert_eq!(f.contacts().await.iter().map(|c| c.email.as_str()).collect::<Vec<_>>(), ["anna@work.example", "bo@example.com"]);
+    assert_eq!(f.contacts().await.iter().map(|c| c.email.as_str()).collect::<Vec<_>>(), ["", "anna@work.example", "bo@example.com"]);
 }
 
 #[tokio::test]
@@ -879,4 +879,164 @@ fn a_google_person_whose_first_address_another_person_has_goes_by_its_next_one()
     assert!(!would_get_contact(&conn, book, &f(&["shared@example.com", "third@example.com"])).unwrap());
     crate::db::contacts::upsert_contact(&conn, &own_at("own", "mine@example.com", "2020-01-01 00:00:00")).unwrap();
     assert!(would_get_contact(&conn, book, &f(&["Mine@example.com"])).unwrap(), "a contact of Rave's own is taken over");
+}
+
+// ---------------------------------------------------------------------------
+// Cards without an address
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_card_without_an_address_is_a_contact_written_back_both_ways() {
+    let (base, fake) = serve().await;
+    let f = fixture(&base).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    let book = f.view().await.books[0].id;
+    let plumber = f.contacts().await.into_iter().find(|c| c.name == "The Plumber").expect("a contact of its own");
+    assert_eq!((plumber.email.as_str(), plumber.book_id, plumber.source.as_str()), ("", Some(book), "carddav"));
+    assert_eq!(plumber.phones, [Entry::new("+46 8 555", &[])]);
+
+    // Changed in Rave: written to its card, still without an address.
+    let want = vcard::Fields { name: "The Plumber".into(), phones: vec![Entry::new("+46 8 555", &[]), Entry::new("+46 70 9", &["cell"])], company: "Rör AB".into(), ..Default::default() };
+    let after = f.svc.update_contact(USER, &plumber.id, &want).await.unwrap();
+    assert_eq!((after.id.as_str(), after.email.as_str(), after.company.as_str(), after.phones.len()), (plumber.id.as_str(), "", "Rör AB", 2));
+    {
+        let s = fake.lock().unwrap();
+        let data = &s.cards["plumber.vcf"].data;
+        assert!(data.contains("TEL;TYPE=CELL:+46 70 9") && data.contains("ORG:Rör AB") && !data.contains("EMAIL"), "{data}");
+    }
+
+    // A new contact without an address in the book, and another one: each its own.
+    let painter = vcard::Fields { name: "Painter".into(), phones: vec!["+46 8 666".into()], ..Default::default() };
+    let made = f.svc.create_contact(USER, book, &painter).await.unwrap();
+    assert_eq!((made.email.as_str(), made.name.as_str(), made.book_id), ("", "Painter", Some(book)));
+    let made2 = f.svc.create_contact(USER, book, &painter).await.unwrap();
+    assert_ne!(made.id, made2.id);
+    assert!(fake.lock().unwrap().cards.values().any(|c| c.data.contains("FN:Painter") && c.data.contains("TEL:+46 8 666")));
+    // Nothing to know it by: refused before anything is written.
+    let writes = fake.lock().unwrap().writes.len();
+    assert!(matches!(f.svc.create_contact(USER, book, &vcard::Fields { notes: "x".into(), ..Default::default() }).await, Err(edit::EditError::Invalid(_))));
+    assert_eq!(fake.lock().unwrap().writes.len(), writes);
+
+    // Deleted from Rave: gone on the server too; the other stays.
+    f.svc.delete_contact(USER, &made.id).await.unwrap();
+    let left: Vec<String> = f.contacts().await.into_iter().filter(|c| c.email.is_empty()).map(|c| c.id).collect();
+    assert_eq!(left.len(), 2);
+    assert!(!left.contains(&made.id));
+
+    // Deleted on the server: its contact goes at the next sync.
+    {
+        let mut s = fake.lock().unwrap();
+        s.cards.remove("plumber.vcf");
+        s.ctag += 1;
+    }
+    f.sync().await;
+    assert!(f.contacts().await.iter().all(|c| c.name != "The Plumber"));
+}
+
+fn phone_card(uid: &str, name: &str, emails: &[&str], phone: &str) -> String {
+    let mails: String = emails.iter().map(|e| format!("EMAIL:{e}\r\n")).collect();
+    format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{name}\r\n{mails}TEL:{phone}\r\nEND:VCARD\r\n")
+}
+
+fn apply_raw(conn: &rusqlite::Connection, book: i64, uid: &str, raw: &str) {
+    conn.execute(
+        "INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, ?2, ?2, ?3) ON CONFLICT (book_id, href) DO UPDATE SET raw = excluded.raw",
+        rusqlite::params![book, uid, raw],
+    )
+    .unwrap();
+    apply_card(conn, book, uid, vcard::parse(raw).as_ref()).unwrap();
+}
+
+#[test]
+fn a_card_without_an_address_never_takes_over_or_removes_a_contact() {
+    for google in [false, true] {
+        let (conn, book) = book_db(google, false);
+        // Rave's own without an address, with the very name and phone of the card.
+        let own = Contact { phones: vec!["+46 8 555".into()], ..local("own-plumber", "", "The Plumber") };
+        crate::db::contacts::upsert_contact(&conn, &own).unwrap();
+        crate::db::contacts::upsert_contact(&conn, &local("own-anna", "anna@example.com", "Anna")).unwrap();
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber", &[], "+46 8 555"));
+        apply_raw(&conn, book, "p2", &phone_card("p2", "Painter", &[], "+46 8 666"));
+        let mine = by_id(&conn, "own-plumber").unwrap();
+        assert_eq!((mine.book_id, mine.is_favorite), (None, true), "not taken over");
+        let card = contact_of_card(&conn, book, "p1").unwrap().unwrap();
+        assert_ne!(card.id, "own-plumber");
+        assert_eq!((card.email.as_str(), card.name.as_str()), ("", "The Plumber"));
+        assert!(OwnFields::of_contact(&conn, &card.id).unwrap().is_none());
+        // Read again: the same contact (found by its card), nothing doubled.
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber", &[], "+46 8 555"));
+        assert_eq!(contact_of_card(&conn, book, "p1").unwrap().unwrap().id, card.id);
+        assert_eq!(crate::db::contacts::count_contacts(&conn, None).unwrap(), 4);
+
+        // A card that took over a contact of Rave's own and loses its
+        // addresses lets go of it (its own fields back) and is a contact of its own.
+        apply_raw(&conn, book, "a1", &phone_card("a1", "Anna Card", &["anna@example.com"], "070-1"));
+        assert_eq!(by_id(&conn, "own-anna").unwrap().book_id, Some(book));
+        apply_raw(&conn, book, "a1", &phone_card("a1", "Anna Card", &[], "070-1"));
+        let anna = by_id(&conn, "own-anna").unwrap();
+        assert_eq!((anna.book_id, anna.email.as_str(), anna.name.as_str()), (None, "anna@example.com", "Anna"));
+        let card = contact_of_card(&conn, book, "a1").unwrap().unwrap();
+        assert_eq!((card.email.as_str(), card.name.as_str()), ("", "Anna Card"));
+        // The card gone: its contact goes; every other contact without an address stays.
+        remove_card(&conn, book, "a1").unwrap();
+        remove_card(&conn, book, "p2").unwrap();
+        assert!(by_id(&conn, "own-plumber").is_some() && contact_of_card(&conn, book, "p1").unwrap().is_some());
+        assert_eq!(crate::db::contacts::count_contacts(&conn, None).unwrap(), 3, "{google}");
+    }
+}
+
+#[test]
+fn groups_and_cards_with_nothing_to_know_them_by_are_no_contacts() {
+    let (conn, book) = book_db(false, false);
+    apply_raw(&conn, book, "g", "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Family\r\nX-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:p1\r\nEND:VCARD\r\n");
+    apply_raw(&conn, book, "n", "BEGIN:VCARD\r\nVERSION:3.0\r\nNOTE:only a note\r\nEND:VCARD\r\n");
+    assert_eq!(crate::db::contacts::count_contacts(&conn, None).unwrap(), 0);
+}
+
+#[tokio::test]
+async fn cards_stored_without_a_contact_before_the_upgrade_get_one_at_the_next_sync_once() {
+    let (base, _fake) = serve().await;
+    let f = fixture(&base).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    // As before V106: the card without an address stored, no contact made,
+    // and the book not marked yet. Nothing changed on the server since.
+    let gone = |f: &Fixture| {
+        let pool = Arc::clone(&f.pool);
+        async move {
+            db::pool::with_user_db(&pool, USER, |c| {
+                c.execute("DELETE FROM contacts WHERE email = ''", []).map_err(|e| e.to_string())?;
+                Ok(())
+            })
+            .await
+            .unwrap()
+        }
+    };
+    gone(&f).await;
+    db::pool::with_user_db(&f.pool, USER, |c| c.execute("DELETE FROM user_meta WHERE key LIKE 'card_book_applied_v106:%'", []).map(|_| ()).map_err(|e| e.to_string())).await.unwrap();
+    assert!(f.contacts().await.iter().all(|c| c.name != "The Plumber"));
+    f.sync().await;
+    assert!(f.contacts().await.iter().any(|c| c.name == "The Plumber" && c.email.is_empty()), "applied from the stored card");
+    // Once only: a card still without a contact is not applied at every sync.
+    gone(&f).await;
+    f.sync().await;
+    assert!(f.contacts().await.iter().all(|c| c.name != "The Plumber"));
+}
+
+#[test]
+fn stored_cards_without_a_contact_are_applied_once_per_book_google_too() {
+    for google in [false, true] {
+        let (conn, book) = book_db(google, false);
+        for (href, raw) in [("p1", phone_card("p1", "The Plumber", &[], "+46 8 555")), ("g", "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Family\r\nKIND:group\r\nEND:VCARD\r\n".to_string())] {
+            conn.execute("INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, ?2, ?2, ?3)", rusqlite::params![book, href, raw]).unwrap();
+        }
+        reread_book(&conn, book).unwrap();
+        let c = contact_of_card(&conn, book, "p1").unwrap().expect("applied");
+        assert_eq!((c.email.as_str(), c.name.as_str()), ("", "The Plumber"));
+        assert!(contact_of_card(&conn, book, "g").unwrap().is_none());
+        conn.execute("DELETE FROM contacts", []).unwrap();
+        reread_book(&conn, book).unwrap();
+        assert_eq!(crate::db::contacts::count_contacts(&conn, None).unwrap(), 0, "not applied again ({google})");
+    }
 }

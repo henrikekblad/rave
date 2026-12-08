@@ -106,9 +106,22 @@ pub struct UpsertMessageParams<'a> {
     pub reaction: Option<&'a str>,
 }
 
+/// The longest sender display name kept in the cache (a header can carry
+/// one of any length; the list, the search and relay detection need far less).
+pub const MAX_FROM_NAME_CHARS: usize = 512;
+
+/// `s` cut to at most `max` characters.
+fn cap_chars(s: &str, max: usize) -> &str {
+    match s.char_indices().nth(max) {
+        Some((i, _)) => &s[..i],
+        None => s,
+    }
+}
+
 /// Insert or replace a message header row. A replaced row starts over: no
 /// cached body, not indexed (`indexed` defaults to 1 for rows from before
 /// V070, so it is set here).
+/// The sender's display name is kept to [`MAX_FROM_NAME_CHARS`].
 pub fn upsert_message(
     conn: &Connection,
     folder: &str,
@@ -116,6 +129,7 @@ pub fn upsert_message(
     p: UpsertMessageParams,
 ) -> Result<(), String> {
     let thread_id = compute_thread_id(p.message_id, p.in_reply_to, p.references_header);
+    let from_name = cap_chars(p.from_name, MAX_FROM_NAME_CHARS);
     conn.execute(
         "INSERT OR REPLACE INTO messages
             (uid, folder, message_id, in_reply_to, references_header,
@@ -130,7 +144,7 @@ pub fn upsert_message(
             p.references_header,
             p.subject,
             p.from_address,
-            p.from_name,
+            from_name,
             p.to_json,
             p.cc_json,
             p.date,
@@ -1602,6 +1616,18 @@ mod tests {
     use super::*;
     use crate::db::folders::upsert_folder;
     use crate::db::pool::open_test_db;
+
+    #[test]
+    fn a_huge_sender_name_is_kept_short() {
+        let conn = open_test_db();
+        ensure_folder(&conn, "INBOX");
+        let name = format!("Å{}", " x".repeat(50_000));
+        upsert_message(&conn, "INBOX", 1, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "S", from_address: "a@example.com", from_name: &name, to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })
+            .unwrap();
+        let kept: String = conn.query_row("SELECT from_name FROM messages", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept.chars().count(), MAX_FROM_NAME_CHARS);
+        assert!(kept.starts_with("Å x x"));
+    }
 
     /// Helper: insert a folder so that the foreign key constraint is satisfied.
     fn ensure_folder(conn: &Connection, name: &str) {

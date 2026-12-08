@@ -1524,7 +1524,7 @@
         "summary": "Eerste synchronisatie: {linked, plural, one {# gekoppeld aan je contacten} other {# gekoppeld aan je contacten}}, {added, plural, one {# toegevoegd} other {# toegevoegd}}.",
         "dismissSummary": "Sluiten",
         "book": "{name}: {count, plural, one {# contact} other {# contacten}}",
-        "limits": "Alleen Mijn contacten worden gesynchroniseerd, niet Andere contacten. Je eigen contacten met hetzelfde e-mailadres worden aan het Google-contact gekoppeld in plaats van verdubbeld. Contacten zonder e-mailadres blijven alleen bij Google.",
+        "limits": "Alleen Mijn contacten worden gesynchroniseerd, niet Andere contacten. Je eigen contacten met hetzelfde e-mailadres worden aan het Google-contact gekoppeld in plaats van verdubbeld. Contacten zonder e-mailadres komen ook mee, met hun telefoonnummers.",
         "detachLegend": "Wat er met de contacten in Rave gebeurt",
         "detachKeep": "De contacten in Rave houden",
         "detachKeepHint": "Ze worden eigen contacten van Rave, zoals ze nu zijn, met hun foto's.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Agenda lezen",
         "calendarReadHint": "Afspraken tonen en vrije tijd vinden",
         "calendarWrite": "Agenda wijzigen",
-        "calendarWriteHint": "Afspraken toevoegen en uitnodigingen beantwoorden; een antwoord per e-mail vraagt ook Concepten versturen",
+        "calendarWriteHint": "Afspraken toevoegen, je eigen afspraken wijzigen en verwijderen (geen vergaderingen met gasten) en uitnodigingen beantwoorden; een antwoord per e-mail vraagt ook Concepten versturen",
         "tasksRead": "Taken lezen",
         "tasksReadHint": "Je takenlijsten en taken opvragen",
         "tasksWrite": "Taken wijzigen",
-        "tasksWriteHint": "Taken maken (ook vanuit een e-mail), wijzigen en afvinken"
+        "tasksWriteHint": "Taken maken (ook vanuit een e-mail), wijzigen, afvinken en verwijderen",
+        "contactsRead": "Contacten lezen",
+        "contactsReadHint": "Contacten zoeken op naam, bedrijf, adres of telefoon en hun gegevens lezen",
+        "contactsWrite": "Contacten wijzigen",
+        "contactsWriteHint": "Contacten maken, wijzigen en verwijderen, ook in gesynchroniseerde adresboeken (niet in alleen-lezen)",
+        "settingsRead": "Instellingen lezen",
+        "settingsReadHint": "Je afwezigheidsbericht, filters en labels bekijken; wijzigt ze nooit"
       },
       "sendWarning": "Een agent die mag versturen, kan mail versturen uit jouw naam zonder dat je die eerst leest, en mail die hij leest kan proberen hem te misleiden. Vink dit alleen aan voor een agent die je vertrouwt; zelf de concepten nakijken is veiliger.",
       "noScope": "Vink minstens één recht aan.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Deze mailbox",
     "sourcesSorting": "Oudere mail wordt per account gesorteerd: nog {count}",
     "otherMail": "Overig",
-    "otherMailTitle": "Mail aan {address} die niet via een gekoppeld account binnenkwam"
+    "otherMailTitle": "Mail aan {address} die niet via een gekoppeld account binnenkwam",
+    "emptyTrash": "Prullenbak legen",
+    "emptySpam": "Spam legen",
+    "emptyTitle": "{count, plural, =0 {Alles in {folder} definitief verwijderen?} one {# bericht in {folder} definitief verwijderen?} other {Alle # berichten in {folder} definitief verwijderen?}}",
+    "emptying": "Legen…",
+    "emptyDescription": "Alle berichten erin worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "emptyConfirm": "Definitief verwijderen",
+    "emptied": "{count, plural, =0 {Niets te verwijderen} one {# bericht definitief verwijderd} other {# berichten definitief verwijderd}}",
+    "emptyFailed": "De map kon niet worden geleegd"
   },
   "accounts": {
     "addAccount": "Account toevoegen",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "De afspraak is elders gewijzigd en opnieuw geladen. Controleer hem en probeer het opnieuw.",
       "calendarServerFailed": "De agendaserver heeft de wijziging niet geaccepteerd ({detail}).",
       "contactConflict": "Het contact is elders gewijzigd en opnieuw geladen. Controleer het en probeer het opnieuw.",
+      "contactEmpty": "Een contact heeft een naam, een e-mailadres, een telefoonnummer of een bedrijf nodig.",
+      "contactAddressTaken": "Er bestaat al een contact met dit adres in een adresboek. Wijzig dat contact in plaats daarvan.",
       "passkeyRequired": "Bevestig met je toegangssleutel",
       "accountNeedsAdmin": "Dit account kan pas inloggen nadat een beheerder ernaar heeft gekeken.",
       "loginNotAddress": "Log in met je volledige e-mailadres.",
@@ -2649,7 +2665,8 @@
       "region": "Provincie/regio",
       "country": "Land",
       "addressKind": "Soort postadres",
-      "addAddress": "Adres toevoegen"
+      "addAddress": "Adres toevoegen",
+      "needsOne": "Vul een naam, een e-mailadres, een telefoonnummer of een bedrijf in."
     },
     "group": {
       "name": "Groepsnaam",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax werk",
       "pager": "Pieper",
       "none": "Geen type"
+    },
+    "source": {
+      "label": "Bron",
+      "raveHint": "Gemaakt in Rave, geïmporteerd of toegevoegd vanuit e-mail",
+      "fromGoogle": "Van Google ({account})",
+      "readOnly": "alleen-lezen"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "De taak linkt terug naar deze e-mail.",
     "created": "Taak gemaakt",
     "show": "Tonen",
+    "search": "Taken zoeken",
+    "searchHeading": "Zoekresultaten",
+    "searchEmpty": "Geen taken gevonden",
+    "searchCount": "{count, plural, one {# taak gevonden} other {# taken gevonden}}",
+    "searchLimit": "De eerste {count} gevonden taken. Voeg woorden toe om de zoekopdracht te verfijnen.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "alleen-lezen",
+      "readOnlyHint": "Alleen-lezen: de server staat geen wijzigingen aan deze lijst toe.",
+      "kept": "bewaard",
+      "keptHint": "Bewaard in Rave: wordt niet meer met het account gesynchroniseerd"
+    },
     "detach": {
       "legend": "Wat er met de taken in Rave gebeurt",
       "keep": "De taken in Rave houden",

@@ -242,8 +242,9 @@ The same account can bring its **address books** into Rave's contacts, both ways
    A card's **photo** is shown for the contact, and for mail from any of its addresses (the
    message list on the phone, the conversation): photos inside the card (JPEG, PNG, GIF, WebP);
    a photo that is only a link is not fetched, so the server cannot see when you look at it.
-   Cards without an email address (phone numbers only) stay in the address book untouched but
-   are not synced into Rave yet; that is planned for the next release. A contact you
+   A card without an email address (a phone number, a name or a company is enough) is a contact
+   of its own, found again by its card, never matched to another contact; groups (Apple's
+   `KIND:group` cards) are not contacts. A contact you
    already had in Rave with the same address is linked to the card (its favourite mark and
    counts stay); an address that two cards share is shown once.
 3. **Changes** in the contact form are written to the address book at once: only the name,

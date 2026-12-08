@@ -81,7 +81,9 @@ describe("Contacts in Swedish", () => {
     expect(screen.getByPlaceholderText("Sök kontakter…")).toBeTruthy();
     expect(screen.getByLabelText("Importera kontakter (.vcf)")).toBeTruthy();
     expect(screen.getByLabelText("Ny grupp")).toBeTruthy();
-    expect(screen.getByText("Alla")).toBeTruthy();
+    // "All" sources (there is an address book) and all groups.
+    expect(screen.getAllByText("Alla")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: "Källa" }).textContent).toContain("Jobbet · Nextcloud");
     const rail = screen.getByRole("toolbar", { name: "Alfabetiskt register" });
     expect(rail.querySelector("[aria-label='Gå till bokstaven Å']")).toBeTruthy();
     expect(rail.querySelector("[aria-label='Gå till siffror och symboler']")).toBeTruthy();
@@ -117,7 +119,8 @@ describe("Contacts in Swedish", () => {
     };
     renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
     // The book alone, the full text as its tooltip.
-    expect(screen.getByTestId("contact-source").textContent).toBe("Jobbet");
+    expect(screen.getByTestId("contact-source").textContent).toBe("Jobbet · Nextcloud");
+    expect(screen.queryByTestId("contact-source-readonly")).toBeNull();
     expect(screen.getByTestId("contact-source").parentElement!.getAttribute("title")).toBe("Från adressboken Jobbet (Nextcloud)");
     expect(screen.getByRole("link", { name: "Ring +46 70 1 (Mobil)" }).getAttribute("href")).toBe("tel:+46701");
     expect(screen.getByRole("link", { name: "Ring +46 8 2 (Fax arbete)" })).toBeTruthy();

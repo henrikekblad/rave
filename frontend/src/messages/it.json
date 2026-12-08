@@ -1524,7 +1524,7 @@
         "summary": "Prima sincronizzazione: {linked, plural, one {# collegato ai tuoi contatti} other {# collegati ai tuoi contatti}}, {added, plural, one {# aggiunto} other {# aggiunti}}.",
         "dismissSummary": "Chiudi",
         "book": "{name}: {count, plural, one {# contatto} other {# contatti}}",
-        "limits": "Vengono sincronizzati solo I miei contatti, non Altri contatti. I tuoi contatti con lo stesso indirizzo email vengono collegati al contatto Google invece di essere duplicati. I contatti senza indirizzo email restano solo su Google.",
+        "limits": "Vengono sincronizzati solo I miei contatti, non Altri contatti. I tuoi contatti con lo stesso indirizzo email vengono collegati al contatto Google invece di essere duplicati. Anche i contatti senza indirizzo email vengono inclusi, con i loro numeri di telefono.",
         "detachLegend": "Cosa succede ai contatti in Rave",
         "detachKeep": "Mantieni i contatti in Rave",
         "detachKeepHint": "Diventano contatti propri di Rave, così come sono ora, con le loro foto.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Leggere il calendario",
         "calendarReadHint": "Elencare eventi e trovare tempo libero",
         "calendarWrite": "Modificare il calendario",
-        "calendarWriteHint": "Aggiungere eventi e rispondere agli inviti; una risposta inviata per e-mail richiede anche Inviare bozze",
+        "calendarWriteHint": "Aggiungere eventi, modificare ed eliminare i tuoi eventi (non le riunioni con ospiti) e rispondere agli inviti; una risposta inviata per e-mail richiede anche Inviare bozze",
         "tasksRead": "Leggere le attività",
         "tasksReadHint": "Elencare le tue liste e attività",
         "tasksWrite": "Modificare le attività",
-        "tasksWriteHint": "Creare attività (anche da un'email), modificarle e completarle"
+        "tasksWriteHint": "Creare attività (anche da un'email), modificarle, completarle ed eliminarle",
+        "contactsRead": "Leggere i contatti",
+        "contactsReadHint": "Cercare contatti per nome, azienda, indirizzo o telefono e leggerne i dettagli",
+        "contactsWrite": "Modificare i contatti",
+        "contactsWriteHint": "Creare, modificare ed eliminare contatti, anche nelle rubriche sincronizzate (non in quelle di sola lettura)",
+        "settingsRead": "Leggere le impostazioni",
+        "settingsReadHint": "Vedere la risposta automatica per le ferie, i filtri e le etichette; non li modifica mai"
       },
       "sendWarning": "Un agente che può inviare può spedire posta a tuo nome senza che tu la legga prima, e la posta che legge può cercare di ingannarlo. Spunta questa voce solo per un agente di cui ti fidi; rivedere tu stesso le bozze è più sicuro.",
       "noScope": "Spunta almeno un permesso.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Questa casella",
     "sourcesSorting": "Ordinamento della posta meno recente per account: {count} rimanenti",
     "otherMail": "Altro",
-    "otherMailTitle": "Posta per {address} non arrivata tramite un account collegato"
+    "otherMailTitle": "Posta per {address} non arrivata tramite un account collegato",
+    "emptyTrash": "Svuota cestino",
+    "emptySpam": "Svuota spam",
+    "emptyTitle": "{count, plural, =0 {Eliminare definitivamente tutto in {folder}?} one {Eliminare definitivamente # messaggio in {folder}?} other {Eliminare definitivamente tutti i # messaggi in {folder}?}}",
+    "emptying": "Svuotamento…",
+    "emptyDescription": "Tutti i messaggi al suo interno verranno eliminati definitivamente. L'operazione non può essere annullata.",
+    "emptyConfirm": "Elimina definitivamente",
+    "emptied": "{count, plural, =0 {Niente da eliminare} one {# messaggio eliminato definitivamente} other {# messaggi eliminati definitivamente}}",
+    "emptyFailed": "Impossibile svuotare la cartella"
   },
   "accounts": {
     "addAccount": "Aggiungi account",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "L'evento è stato modificato altrove ed è stato ricaricato. Controllalo e riprova.",
       "calendarServerFailed": "Il server del calendario non ha accettato la modifica ({detail}).",
       "contactConflict": "Il contatto è stato modificato altrove ed è stato ricaricato. Controllalo e riprova.",
+      "contactEmpty": "Un contatto ha bisogno di un nome, un indirizzo email, un numero di telefono o un'azienda.",
+      "contactAddressTaken": "Esiste già un contatto con questo indirizzo in una rubrica. Modifica quello.",
       "passkeyRequired": "Conferma con la tua passkey",
       "accountNeedsAdmin": "Questo account non può accedere finché un amministratore non lo ha esaminato.",
       "loginNotAddress": "Accedi con il tuo indirizzo email completo.",
@@ -2649,7 +2665,8 @@
       "region": "Provincia/regione",
       "country": "Paese",
       "addressKind": "Tipo di indirizzo postale",
-      "addAddress": "Aggiungi indirizzo"
+      "addAddress": "Aggiungi indirizzo",
+      "needsOne": "Inserisci un nome, un indirizzo email, un numero di telefono o un'azienda."
     },
     "group": {
       "name": "Nome gruppo",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax lavoro",
       "pager": "Cercapersone",
       "none": "Nessun tipo"
+    },
+    "source": {
+      "label": "Origine",
+      "raveHint": "Creati in Rave, importati o aggiunti dalla posta",
+      "fromGoogle": "Da Google ({account})",
+      "readOnly": "sola lettura"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "L'attività rimanda a questa email.",
     "created": "Attività creata",
     "show": "Mostra",
+    "search": "Cerca attività",
+    "searchHeading": "Risultati della ricerca",
+    "searchEmpty": "Nessuna attività trovata",
+    "searchCount": "{count, plural, one {# attività trovata} other {# attività trovate}}",
+    "searchLimit": "Le prime {count} attività trovate. Aggiungi parole per restringere la ricerca.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "sola lettura",
+      "readOnlyHint": "Sola lettura: il server non consente di modificare questo elenco.",
+      "kept": "conservato",
+      "keptHint": "Conservato in Rave: non più sincronizzato con l'account"
+    },
     "detach": {
       "legend": "Cosa succede alle attività in Rave",
       "keep": "Mantieni le attività in Rave",

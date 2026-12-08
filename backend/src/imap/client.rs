@@ -7,7 +7,7 @@ use super::connection::map_imap_error;
 use super::parse::{
     decode_rfc2047, flag_to_string, has_attachments, imap_address_to_email, name_attribute_to_string,
 };
-use super::session_cache::SessionCache;
+use super::session_cache::{ImapSession, SessionCache};
 use crate::mail_transport::MailTransport;
 
 pub use super::error::ImapError;
@@ -242,6 +242,17 @@ pub trait ImapClient: Send + Sync {
         creds: &ImapCredentials,
         folder: &str,
         uids: &[u32],
+    ) -> Result<(), ImapError>;
+
+    /// Delete for good every message in the folder with a UID up to
+    /// `last_uid` (emptying the trash or spam folder). The commands name the
+    /// range `1:last_uid`, so they stay short however fragmented the folder
+    /// is; mail that arrives meanwhile gets a higher UID and stays.
+    async fn expunge_through(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        last_uid: u32,
     ) -> Result<(), ImapError>;
 
     /// Append a raw RFC822 message to a folder.
@@ -491,6 +502,15 @@ pub struct RealImapClient {
 }
 
 impl RealImapClient {
+    /// Put the session back after a command, also when the server refused it
+    /// (`NO`/`BAD`: the connection is fine); drop it on any other error.
+    fn finish<R>(&self, creds: &ImapCredentials, session: ImapSession, result: Result<R, async_imap::error::Error>) -> Result<R, ImapError> {
+        if result.as_ref().is_ok() || result.as_ref().is_err_and(refused) {
+            self.cache.release(creds, session);
+        }
+        result.map_err(map_imap_error)
+    }
+
     /// `UID MOVE`, or COPY + `\Deleted` + EXPUNGE on a server without MOVE.
     /// Returns the (source, destination) UID pairs the server reported.
     async fn move_uids(
@@ -1209,42 +1229,8 @@ impl ImapClient for RealImapClient {
 
         session.select(folder).await.map_err(map_imap_error)?;
 
-        let uid_str = uid.to_string();
-
-        // Mark the message as \Deleted.
-        {
-            let mut store_stream = session
-                .uid_store(&uid_str, "+FLAGS (\\Deleted)")
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(r) = store_stream.next().await {
-                r.map_err(map_imap_error)?;
-            }
-        }
-
-        // Try UID EXPUNGE for precision; fall back to EXPUNGE.
-        let uid_expunge_ok = {
-            match session.uid_expunge(&uid_str).await {
-                Ok(stream) => {
-                    let mut stream = std::pin::pin!(stream);
-                    while let Some(r) = stream.next().await {
-                        r.map_err(map_imap_error)?;
-                    }
-                    true
-                }
-                Err(_) => false,
-            }
-        };
-        if !uid_expunge_ok {
-            let stream = session.expunge().await.map_err(map_imap_error)?;
-            let mut stream = std::pin::pin!(stream);
-            while let Some(r) = stream.next().await {
-                r.map_err(map_imap_error)?;
-            }
-        }
-
-        self.cache.release(creds, session);
-        Ok(())
+        let result = delete_uids(&mut session, &uid.to_string()).await;
+        self.finish(creds, session, result)
     }
 
     async fn add_flags_bulk(
@@ -1365,42 +1351,25 @@ impl ImapClient for RealImapClient {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
         session.select(folder).await.map_err(map_imap_error)?;
 
-        let uid_set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        // Runs as ranges (1:500,502): a whole folder's UIDs stay one short command.
+        let uid_set = crate::fetch::remote::uid_set(uids);
+        let result = delete_uids(&mut session, &uid_set).await;
+        self.finish(creds, session, result)
+    }
 
-        // Mark the messages as \Deleted.
-        {
-            let mut store_stream = session
-                .uid_store(&uid_set, "+FLAGS (\\Deleted)")
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(r) = store_stream.next().await {
-                r.map_err(map_imap_error)?;
-            }
+    async fn expunge_through(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        last_uid: u32,
+    ) -> Result<(), ImapError> {
+        if last_uid == 0 {
+            return Ok(());
         }
-
-        // Try UID EXPUNGE for precision; fall back to EXPUNGE.
-        let uid_expunge_ok = {
-            match session.uid_expunge(&uid_set).await {
-                Ok(stream) => {
-                    let mut stream = std::pin::pin!(stream);
-                    while let Some(r) = stream.next().await {
-                        r.map_err(map_imap_error)?;
-                    }
-                    true
-                }
-                Err(_) => false,
-            }
-        };
-        if !uid_expunge_ok {
-            let stream = session.expunge().await.map_err(map_imap_error)?;
-            let mut stream = std::pin::pin!(stream);
-            while let Some(r) = stream.next().await {
-                r.map_err(map_imap_error)?;
-            }
-        }
-
-        self.cache.release(creds, session);
-        Ok(())
+        let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
+        session.select(folder).await.map_err(map_imap_error)?;
+        let result = delete_uids(&mut session, &format!("1:{last_uid}")).await;
+        self.finish(creds, session, result)
     }
 
     async fn append_message(
@@ -1986,6 +1955,27 @@ fn find_part_content(
     None
 }
 
+/// Whether the server refused a command (`NO` or `BAD`): the connection
+/// itself is fine and can be used again.
+fn refused(err: &async_imap::error::Error) -> bool {
+    matches!(err, async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_))
+}
+
+/// Mark `uid_set` `\Deleted`, then `UID EXPUNGE` it, or plain `EXPUNGE` when
+/// the server refuses that (no UIDPLUS). Each command's tagged status is
+/// checked: async-imap's `uid_store`/`uid_expunge` streams end quietly on a
+/// `NO` or `BAD`, so a refusal there looked like success and the fallback
+/// never ran.
+async fn delete_uids<T>(session: &mut async_imap::Session<T>, uid_set: &str) -> Result<(), async_imap::error::Error>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    session.run_command_and_check_ok(format!("UID STORE {uid_set} +FLAGS.SILENT (\\Deleted)")).await?;
+    match session.run_command_and_check_ok(format!("UID EXPUNGE {uid_set}")).await {
+        Err(e) if refused(&e) => session.run_command_and_check_ok("EXPUNGE").await,
+        other => other,
+    }
+}
 
 /// Run `UID MOVE` or `UID COPY` and collect the UIDs the messages got in the
 /// destination from the server's `COPYUID` response codes (UIDPLUS). async-imap's
@@ -2251,5 +2241,68 @@ mod uid_transfer_tests {
         assert!(matches!(uid_transfer(&mut s, "UID MOVE", "1", "Archive").await, Err(async_imap::error::Error::Bad(_))));
         let (mut s, _) = session("{tag} NO [TRYCREATE] No such mailbox\r\n").await;
         assert!(matches!(uid_transfer(&mut s, "UID MOVE", "1", "Nope").await, Err(async_imap::error::Error::No(_))));
+    }
+}
+
+#[cfg(test)]
+mod delete_uids_tests {
+    use super::delete_uids;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    /// Runs `delete_uids` against a scripted server: LOGIN succeeds, a command
+    /// containing `refuse` is answered `NO`, any other `OK`. Returns the result
+    /// and the commands the server got (without tags).
+    async fn delete_against(uid_set: &str, refuse: &'static str) -> (Result<(), async_imap::error::Error>, Vec<String>) {
+        let (client_end, server_end) = tokio::io::duplex(4096);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen2 = seen.clone();
+        tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server_end);
+            write.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut lines = BufReader::new(read).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+                let reply = if command.starts_with("LOGIN") {
+                    format!("{tag} OK logged in\r\n")
+                } else {
+                    seen2.lock().unwrap().push(command.to_string());
+                    if !refuse.is_empty() && command.starts_with(refuse) {
+                        format!("{tag} NO Not supported\r\n")
+                    } else if command.contains("EXPUNGE") {
+                        format!("* 1 EXPUNGE\r\n{tag} OK Expunged\r\n")
+                    } else {
+                        format!("{tag} OK Done\r\n")
+                    }
+                };
+                write.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        let mut client = async_imap::Client::new(client_end);
+        client.read_response().await.unwrap();
+        let mut session = client.login("u", "p").await.map_err(|(e, _)| e).unwrap();
+        let r = delete_uids(&mut session, uid_set).await;
+        let lines = seen.lock().unwrap().clone();
+        (r, lines)
+    }
+
+    #[tokio::test]
+    async fn uid_expunge_when_the_server_takes_it() {
+        let (r, lines) = delete_against("1:523", "").await;
+        r.unwrap();
+        assert_eq!(lines, ["UID STORE 1:523 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1:523"]);
+    }
+
+    #[tokio::test]
+    async fn a_refused_uid_expunge_falls_back_to_expunge() {
+        let (r, lines) = delete_against("1:523", "UID EXPUNGE").await;
+        r.unwrap();
+        assert_eq!(lines, ["UID STORE 1:523 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1:523", "EXPUNGE"]);
+    }
+
+    #[tokio::test]
+    async fn a_refused_store_is_an_error_and_nothing_is_expunged() {
+        let (r, lines) = delete_against("7", "UID STORE").await;
+        assert!(matches!(r, Err(async_imap::error::Error::No(_))));
+        assert_eq!(lines, ["UID STORE 7 +FLAGS.SILENT (\\Deleted)"]);
     }
 }

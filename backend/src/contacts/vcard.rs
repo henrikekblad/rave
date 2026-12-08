@@ -5,7 +5,8 @@
 //!   else `N`), addresses (`EMAIL`, the preferred one first), phones (`TEL`),
 //!   postal addresses (`ADR`, with their kinds as phones),
 //!   the first `ORG` component, `NOTE`, `BDAY` (a date, with or without the
-//!   year: vCard 4.0's `--MMDD`, Apple's `X-APPLE-OMIT-YEAR`) and `UID`. Folded lines are unfolded,
+//!   year: vCard 4.0's `--MMDD`, Apple's `X-APPLE-OMIT-YEAR`), `UID` and whether it is a group
+//!   (`KIND:group`, Apple's `X-ADDRESSBOOKSERVER-KIND`). Folded lines are unfolded,
 //!   values unescaped. Addresses and phones have their kinds: the `TYPE`s Rave
 //!   knows (`HOME`, `WORK`, `CELL`/`IPHONE`, `MAIN`, `FAX`, `PAGER`; vCard
 //!   2.1's bare `;CELL` too) and their group's `X-ABLABEL` (Apple's own
@@ -40,6 +41,9 @@ pub struct Card {
     pub uid: Option<String>,
     pub fields: Fields,
     pub photo: Option<Photo>,
+    /// A contact group, not a person (`KIND:group`, Apple's
+    /// `X-ADDRESSBOOKSERVER-KIND:group`): no contact is made from it.
+    pub is_group: bool,
 }
 
 /// Largest photo shown.
@@ -222,6 +226,24 @@ fn card_phone(v: &str) -> String {
 }
 
 impl Fields {
+    /// Whether there is nothing to know the contact by: no name, address,
+    /// phone number or company. A contact needs one of them (an address is
+    /// not required: a phone number or a name is enough).
+    pub fn is_blank(&self) -> bool {
+        self.name.trim().is_empty() && self.company.trim().is_empty() && self.emails.iter().all(|e| e.value.trim().is_empty()) && self.phones.iter().all(|p| p.value.trim().is_empty())
+    }
+
+    /// What a card's `FN` shows: the name, else the first address, the
+    /// company or the first phone number (a contact without an address).
+    pub fn shown_name(&self) -> String {
+        [Some(&self.name), self.emails.first().map(|e| &e.value), Some(&self.company), self.phones.first().map(|p| &p.value)]
+            .into_iter()
+            .flatten()
+            .find(|s| !s.trim().is_empty())
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// `base` with what changed from `had` to `self` (field by field): a
     /// change written on a card that was changed elsewhere meanwhile keeps
     /// the other changes there.
@@ -505,16 +527,23 @@ fn read_card(lines: &[Line]) -> Card {
                 };
             }
             "UID" if card.uid.is_none() => card.uid = Some(unescape(l.value.trim())).filter(|u| !u.is_empty()),
+            "KIND" | "X-ADDRESSBOOKSERVER-KIND" if unescape(l.value.trim()).eq_ignore_ascii_case("group") => card.is_group = true,
             _ => {}
         }
     }
+    let from_fn = !card.fields.name.is_empty();
     if card.fields.name.is_empty() {
-        card.fields.name = n_name;
+        card.fields.name = n_name.clone();
     }
     // The preferred address first, the others in their order.
     emails.sort_by_key(|(pref, _)| !*pref);
     card.fields.emails = emails.into_iter().map(|(_, a)| a).collect();
     let mut f = std::mem::take(&mut card.fields).cleaned();
+    // A card without a name has its address, company or phone as `FN` (as
+    // Rave writes one): that is no name.
+    if from_fn && n_name.is_empty() && f.name == (Fields { name: String::new(), ..f.clone() }).shown_name().trim() {
+        f.name.clear();
+    }
     // A card with absurdly many: the first ones ([`edit`] keeps the rest).
     f.emails.truncate(MAX_ENTRIES);
     f.phones.truncate(MAX_ENTRIES);
@@ -723,8 +752,7 @@ pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Opt
     let v4 = body.iter().any(|l| l.name == "VERSION" && l.value.trim() == "4.0");
 
     if have.name != want.name {
-        let shown = if want.name.is_empty() { want.emails.first().map(|e| e.value.clone()).unwrap_or_default() } else { want.name.clone() };
-        replace_all(&mut body, "FN", vec![format!("FN:{}", escape(&shown))]);
+        replace_all(&mut body, "FN", vec![format!("FN:{}", escape(&want.shown_name()))]);
         if !want.name.is_empty() || body.iter().any(|l| l.name == "N") {
             replace_all(&mut body, "N", vec![format!("N:{}", n_value(&want.name))]);
         }
@@ -763,7 +791,7 @@ pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Opt
 /// A new vCard 3.0 with `uid` and `fields`.
 pub fn new_card(uid: &str, fields: &Fields, now: chrono::DateTime<chrono::Utc>) -> String {
     let f = fields.clone().cleaned();
-    let shown = if f.name.is_empty() { f.emails.first().map(|e| e.value.clone()).unwrap_or_default() } else { f.name.clone() };
+    let shown = f.shown_name();
     let mut lines = vec![
         "BEGIN:VCARD".to_string(),
         "VERSION:3.0".to_string(),
@@ -874,6 +902,37 @@ ADR;type=HOME:;;Storgatan 1;Stockholm;;111 22;Sweden\r\nNOTE:Met at the fair\\, 
         assert_eq!(c.fields.company, "Acme; Inc");
         assert_eq!(c.fields.notes, "a, b");
         assert!(raw.contains("N:Dahl;Cecilia;;;"));
+    }
+
+    #[test]
+    fn cards_without_an_address_are_read_and_written_and_groups_are_known() {
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:p\r\nFN:The Plumber\r\nTEL;TYPE=WORK:+46 8 555\r\nEND:VCARD\r\n";
+        let c = parse(raw).unwrap();
+        assert!(c.fields.emails.is_empty() && !c.fields.is_blank() && !c.is_group);
+        assert_eq!(values(&c.fields.phones), ["+46 8 555"]);
+        // FN falls back to the company, then the first phone.
+        let f = Fields { phones: vec!["+46 8 555".into()], ..Default::default() };
+        let out = new_card("u", &f, now());
+        assert!(out.contains("FN:+46 8 555\r\n") && !out.contains("EMAIL"), "{out}");
+        assert_eq!(parse(&out).unwrap().fields.phones, f.phones);
+        assert_eq!(parse(&out).unwrap().fields.name, "", "the phone in FN is no name");
+        let f = Fields { company: "Rör AB".into(), phones: vec!["1".into()], ..Default::default() };
+        assert!(new_card("u", &f, now()).contains("FN:Rör AB\r\n"));
+        assert_eq!(parse(&new_card("u", &f, now())).unwrap().fields, f.clone().cleaned(), "read back the same, without a name");
+        let f = Fields { emails: vec!["x@example.com".into()], ..Default::default() };
+        assert_eq!(parse(&new_card("u", &f, now())).unwrap().fields.name, "");
+        // A card's own FN that is not the fallback, or one with a name in N, stays.
+        let named = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:AB;Rör;;;\r\nFN:Rör AB\r\nORG:Rör AB\r\nEND:VCARD\r\n";
+        assert_eq!(parse(named).unwrap().fields.name, "Rör AB");
+        // Its name cleared in an edit: FN shows the phone.
+        let mut want = parse(raw).unwrap().fields;
+        want.name = String::new();
+        assert!(edit(raw, &want, now()).unwrap().contains("FN:+46 8 555\r\n"));
+        assert!(Fields { notes: "only a note".into(), ..Default::default() }.is_blank());
+        for group in ["X-ADDRESSBOOKSERVER-KIND:group", "KIND:group"] {
+            let g = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Family\r\n{group}\r\nEND:VCARD\r\n");
+            assert!(parse(&g).unwrap().is_group, "{group}");
+        }
     }
 
     #[test]

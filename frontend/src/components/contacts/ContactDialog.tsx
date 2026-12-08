@@ -307,10 +307,13 @@ export function ContactDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
+  // A name, an address, a phone number or a company is enough (no address is needed).
+  const canSave = Boolean(name.trim() || email.trim() || company.trim() || phones.some((p) => p.value.trim()));
+
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
-      if (!email.trim()) return;
+      if (!canSave) return;
       onSubmit({
         name: name.trim(),
         email: email.trim(),
@@ -324,7 +327,7 @@ export function ContactDialog({
         ...(mode === "create" && chosenBook ? { book_id: Number(chosenBook) } : {}),
       });
     },
-    [name, email, company, notes, emailKind, phones, moreEmails, birthday, addresses, mode, chosenBook, onSubmit],
+    [canSave, name, email, company, notes, emailKind, phones, moreEmails, birthday, addresses, mode, chosenBook, onSubmit],
   );
 
   if (typeof document === "undefined") return null;
@@ -380,9 +383,7 @@ export function ContactDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="contact-email">
-              {t("dialog.email")} <span className="text-destructive" aria-hidden="true">*</span>
-            </Label>
+            <Label htmlFor="contact-email">{t("dialog.email")}</Label>
             <div className="flex items-center gap-2">
               <Input
                 id="contact-email"
@@ -390,7 +391,6 @@ export function ContactDialog({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t("dialog.emailPlaceholder")}
-                required
               />
               <KindSelect kind={emailKind} kinds={EMAIL_KINDS} label={t("dialog.emailKind")} onChange={setEmailKind} />
             </div>
@@ -465,6 +465,12 @@ export function ContactDialog({
             </div>
           )}
 
+          {!canSave && (
+            <p className="text-xs text-muted-foreground" data-testid="contact-needs-one">
+              {t("dialog.needsOne")}
+            </p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
@@ -474,7 +480,7 @@ export function ContactDialog({
             >
               {tc("cancel")}
             </Button>
-            <Button type="submit" disabled={isPending || !email.trim()}>
+            <Button type="submit" disabled={isPending || !canSave}>
               {isPending
                 ? mode === "edit" ? tc("saving") : t("dialog.creating")
                 : mode === "edit" ? t("dialog.saveChanges") : t("dialog.create")}

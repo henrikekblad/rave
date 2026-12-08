@@ -4,7 +4,8 @@
 //! - `POST   /api/tasks/lists`                       a list of Rave's own: `name`, `color`
 //! - `PUT    /api/tasks/lists/{id}`                  `name` (Rave's own lists), `color`
 //! - `DELETE /api/tasks/lists/{id}`                  a list of Rave's own and its tasks
-//! - `GET    /api/tasks?list_id=&status=&due_from=&due_to=`  tasks (`status`: open, completed or all)
+//! - `GET    /api/tasks?list_id=&status=&due_from=&due_to=&q=`  tasks (`status`: open, completed or all; `q`: words
+//!   in the title or notes, case-insensitive, at most 200 hits)
 //! - `POST   /api/tasks`                             create: `list_id`, `title`, `notes`, `due`, `due_all_day`,
 //!   `due_zone`, `priority`, `parent_id`, `reminder_minutes`, `mail: {folder_id, uid}` (the mail it is made from)
 //! - `PATCH  /api/tasks/{id}`                        change the fields given (`null` clears `due`, `parent_id`,
@@ -187,7 +188,11 @@ pub struct TasksQuery {
     pub status: Option<String>,
     pub due_from: Option<String>,
     pub due_to: Option<String>,
+    pub q: Option<String>,
 }
+
+/// Hits a search returns at most.
+const SEARCH_LIMIT: i64 = 200;
 
 fn check_day(d: &Option<String>, field: &'static str) -> Result<(), AppError> {
     match d {
@@ -206,7 +211,12 @@ pub async fn list_tasks(
     if q.status.as_deref().is_some_and(|s| !matches!(s, "open" | "completed" | "all")) {
         return Err(invalid("status"));
     }
-    let f = Filter { list_id: q.list_id, status: q.status, due_from: q.due_from, due_to: q.due_to, limit: None };
+    let search = q.q.filter(|s| !s.trim().is_empty());
+    if search.as_ref().is_some_and(|s| s.chars().count() > 200) {
+        return Err(invalid("q"));
+    }
+    let limit = search.is_some().then_some(SEARCH_LIMIT);
+    let f = Filter { list_id: q.list_id, status: q.status, due_from: q.due_from, due_to: q.due_to, q: search, limit };
     let tasks = db::pool::with_user_db(&pool, &session.user_hash, move |c| store::tasks(c, &f)).await.map_err(db_err)?;
     Ok(Json(serde_json::json!({ "tasks": tasks })).into_response())
 }

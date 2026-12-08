@@ -1583,6 +1583,72 @@ pub async fn bulk_delete_messages(
     Ok(Json(BulkMessageOpResponse { failed_uids }).into_response())
 }
 
+/// `POST /api/folders/{folder}/empty`
+///
+/// Deletes every message of the trash or the spam folder for good (only
+/// those: anything else is refused), on the server and in the cache. Mail
+/// arriving meanwhile (a higher UID) stays. Like deleting for good one by one,
+/// fetched mail among it is noted for cleanup at the other account. Returns
+/// how many messages the server had.
+pub async fn empty_folder(
+    Extension(session): Extension<SessionState>,
+    Extension(imap_client): Extension<Arc<dyn ImapClient>>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(folder_id): Path<FolderId>,
+) -> Result<Response, AppError> {
+    let folder = cipher_for(&session).decrypt(&folder_id)?;
+    // Only the trash or spam folder: by its special-use flag, or by its whole
+    // name when no folder has that flag (as the web app decides).
+    let folders: Vec<(String, String)> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
+        let mut stmt = conn.prepare("SELECT name, flags FROM folders").map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    if crate::folder_kind::emptiable(&folder, &folders).is_none() {
+        return Err(AppError::BadRequest("Only the trash and the spam folder can be emptied".into()));
+    }
+    let creds = build_creds(&session);
+    let uids = imap_client
+        .fetch_uids_and_flags(&creds, &folder)
+        .await
+        .map_err(|e| AppError::ServiceUnavailable(format!("IMAP error: {e}")))?;
+    let deleted = uids.len();
+    let last = uids.iter().map(|(uid, _)| *uid).max();
+    // Every UID up to the last one listed, as the range `1:last`: a short
+    // command however fragmented the folder is, and mail arriving meanwhile
+    // (a higher UID) stays.
+    if let Some(last) = last {
+        imap_client
+            .expunge_through(&creds, &folder, last)
+            .await
+            .map_err(|e| AppError::ServiceUnavailable(format!("IMAP error: {e}")))?;
+    }
+    // Trash and spam are not in the search index; the cache up to the last
+    // UID listed goes (also rows the server no longer had).
+    db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+        let tx = conn.unchecked_transaction().map_err(|e| format!("Transaction error: {e}"))?;
+        let cached: Vec<u32> = db::messages::get_all_uids_and_flags(&tx, &folder)?
+            .into_iter()
+            .map(|(uid, _)| uid)
+            .filter(|uid| last.is_none_or(|last| *uid <= last))
+            .collect();
+        db::snooze::cancel_for_uids(&tx, &folder, &cached)?;
+        db::fetch_accounts::record_deleted(&tx, &folder, Some(&cached), db::fetch_accounts::origin::USER, crate::body_cache::now())?;
+        for uid in &cached {
+            db::messages::delete_message(&tx, &folder, *uid)?;
+        }
+        db::folders::refresh_unread_count(&tx, &folder)?;
+        tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    Ok(Json(serde_json::json!({ "deleted": deleted })).into_response())
+}
+
 /// `POST /api/folders/{folder}/mark-all-read`
 ///
 /// Marks every message in the folder as read via IMAP UID STORE 1:* +FLAGS (\Seen),

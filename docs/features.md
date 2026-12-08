@@ -110,7 +110,8 @@ More in [attachment search](attachment-search.md).
 ### Tags and the archive
 
 - Tags are IMAP keywords, so other mail programs see them. They sit as a tree in the folder list
-  ("/" in a name makes a branch), with a colour and a count each.
+  ("/" in a name makes a branch), with a colour and a count each. A tag can show messages from
+  several folders. Open messages or select them and use bulk actions directly from the tag list.
 - Settings → Tags renames, recolours, merges and hides them in the sidebar.
 - A folder tree can be archived as tags: the messages are tagged with the folder's path, moved
   to the archive folder and the empty folders deleted; each tag can be restored as a folder.
@@ -133,8 +134,9 @@ More in [calendar](calendar.md).
   ...): their calendars, their address books or both, with one app password; each calendar and
   each address book can be switched on or off. Contacts from an address book are synced both
   ways, with phone numbers, email addresses and postal addresses by kind, birthdays and photos.
-  Contacts without an email address (phone numbers only) are not synced from address books or
-  Google, nor imported from vCards, yet; that is planned for the next release.
+  Contacts without an email address (a phone number, a name or a company is enough) come in from
+  address books, Google and vCard files too; they are never matched to another contact, and
+  are not offered as recipients.
 - Google Contacts (*Sync contacts* on a Google account): its My Contacts as an address book, both
   ways, with photos; your own contacts with the same address are linked, not doubled, and stay
   yours if you switch it off ([google-calendar.md](google-calendar.md)).
@@ -175,8 +177,9 @@ More in [browser, PWA and app](apps.md).
   [contrib/linux-badge](../contrib/linux-badge), through a read-only app token and the
   [badge API](badge-api.md)).
 - AI agents: Claude Desktop, Claude Code and other MCP clients can search your mail, read
-  threads, write drafts for you to review, organise mail and use the calendar, with a token whose
-  permissions you choose and an activity log ([MCP](mcp.md)).
+  threads, write drafts for you to review, organise mail, use the calendar, tasks and contacts, and
+  read your vacation reply, filters and tags, with a token whose permissions you choose and an
+  activity log ([MCP](mcp.md)).
 - English and Swedish, following the browser ([translations welcome](translating.md)).
 
 <p align="center">
@@ -229,6 +232,19 @@ reading pane show a picture for each sender, from the first of these sources tha
    it), then the icon the home page declares, on the address's domain and then its registrable
    domain; never for freemail domains.
 5. Otherwise the coloured letter, as before.
+
+**Relay senders.** Services that mail on someone's behalf from one shared address, with the
+person's name as the display name ("Derek Battams <notifications@github.com>", "Peter Meiser via
+LinkedIn", "Y. Vos (Jira)"), show the person's coloured letter (the colour from the name, the
+suffixes "(via ...)", "(Google Docs)", "via ..." taken off) with the service's image, whatever the
+address finds above, as a small badge in the corner. An address is a relay when it is one of the
+known services (GitHub, GitLab, Atlassian, Bitbucket, Slack, Google Docs, Drive and Calendar,
+Microsoft Teams and SharePoint, LinkedIn, Facebook, Discord, Figma, Notion, Trello, Asana, Linear;
+`frontend/src/lib/relaySenders.ts`), or when your own mail has it with three or more clearly
+different display names (no word in common; worked out on the server from the message index
+and kept an hour, `GET /api/relay-senders`). Mail whose name is the service's own ("GitHub",
+"github-actions[bot]", "LinkedIn Messages", the address) keeps the big logo. No contact photo is
+looked for, as there is no address of the person's to match.
 
 **When lookups happen, and what the outside learns.** Your browser only ever loads these images
 from Rave. Rave's server does the lookups (through the same guarded client as the image proxy:

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useSenderImageSettings } from "@/hooks/useSenderImage";
+import { useRelaySenderSettings } from "@/hooks/useRelaySenders";
 import { resolveMotionConfig } from "@/lib/motion/config";
 import { clearThemeTransitionArtifacts } from "@/lib/motion/theme-spread";
 import { useUiStore } from "@/stores/useUiStore";
@@ -39,6 +40,8 @@ export function PreferencesLoader() {
   const queryClient = useQueryClient();
   // Sender images: the sources and the server's part, once for every circle.
   useSenderImageSettings();
+  // Relay senders the server found in the mail (a person's letter, the service as a badge).
+  useRelaySenderSettings();
 
   useEffect(() => {
     clearThemeTransitionArtifacts();

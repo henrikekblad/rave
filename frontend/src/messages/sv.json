@@ -1524,7 +1524,7 @@
         "summary": "Första synkningen: {linked, plural, one {# kopplad till dina kontakter} other {# kopplade till dina kontakter}}, {added, plural, one {# tillagd} other {# tillagda}}.",
         "dismissSummary": "Stäng",
         "book": "{name}: {count, plural, one {# kontakt} other {# kontakter}}",
-        "limits": "Bara Mina kontakter synkas, inte Andra kontakter. Dina egna kontakter med samma e-postadress kopplas till Google-kontakten i stället för att dubbleras. Kontakter utan e-postadress finns bara kvar hos Google.",
+        "limits": "Bara Mina kontakter synkas, inte Andra kontakter. Dina egna kontakter med samma e-postadress kopplas till Google-kontakten i stället för att dubbleras. Kontakter utan e-postadress följer också med, med sina telefonnummer.",
         "detachLegend": "Vad som händer med kontakterna i Rave",
         "detachKeep": "Behåll kontakterna i Rave",
         "detachKeepHint": "De blir Raves egna kontakter, som de är nu, med sina foton.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Läsa kalendern",
         "calendarReadHint": "Lista händelser och hitta lediga tider",
         "calendarWrite": "Ändra kalendern",
-        "calendarWriteHint": "Lägga till händelser och svara på inbjudningar; ett svar som går med e-post kräver också Skicka utkast",
+        "calendarWriteHint": "Lägga till händelser, ändra och ta bort dina egna händelser (inte möten med gäster) och svara på inbjudningar; ett svar som går med e-post kräver också Skicka utkast",
         "tasksRead": "Läsa uppgifter",
         "tasksReadHint": "Lista dina uppgiftslistor och uppgifter",
         "tasksWrite": "Ändra uppgifter",
-        "tasksWriteHint": "Skapa uppgifter (även från ett mejl), ändra dem och bocka av dem"
+        "tasksWriteHint": "Skapa uppgifter (även från ett mejl), ändra dem, bocka av dem och ta bort dem",
+        "contactsRead": "Läsa kontakter",
+        "contactsReadHint": "Söka kontakter på namn, företag, adress eller telefon och läsa deras uppgifter",
+        "contactsWrite": "Ändra kontakter",
+        "contactsWriteHint": "Skapa, ändra och ta bort kontakter, även i dina synkade adressböcker (inte skrivskyddade)",
+        "settingsRead": "Läsa inställningar",
+        "settingsReadHint": "Se ditt frånvarosvar, dina filter och taggar; ändrar dem aldrig"
       },
       "sendWarning": "En agent som får skicka kan skicka post i ditt namn utan att du läst den först, och post den läser kan försöka lura den. Kryssa bara i detta för en agent du litar på; att själv granska utkasten är säkrare.",
       "noScope": "Kryssa i minst en behörighet.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "Den här brevlådan",
     "sourcesSorting": "Sorterar äldre post per konto: {count} kvar",
     "otherMail": "Övrigt",
-    "otherMailTitle": "E-post till {address} som inte kom via ett anslutet konto"
+    "otherMailTitle": "E-post till {address} som inte kom via ett anslutet konto",
+    "emptyTrash": "Töm papperskorgen",
+    "emptySpam": "Töm skräppost",
+    "emptyTitle": "{count, plural, =0 {Radera allt i {folder} permanent?} one {Radera # meddelande i {folder} permanent?} other {Radera alla # meddelanden i {folder} permanent?}}",
+    "emptying": "Tömmer…",
+    "emptyDescription": "Alla meddelanden i den raderas permanent. Det går inte att ångra.",
+    "emptyConfirm": "Radera permanent",
+    "emptied": "{count, plural, =0 {Inget att radera} one {# meddelande raderat permanent} other {# meddelanden raderade permanent}}",
+    "emptyFailed": "Mappen kunde inte tömmas"
   },
   "accounts": {
     "addAccount": "Lägg till konto",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "Händelsen ändrades någon annanstans och har laddats om. Kontrollera den och försök igen.",
       "calendarServerFailed": "Kalenderservern tog inte emot ändringen ({detail}).",
       "contactConflict": "Kontakten ändrades någon annanstans och har lästs in på nytt. Kontrollera den och försök igen.",
+      "contactEmpty": "En kontakt behöver ett namn, en e-postadress, ett telefonnummer eller ett företag.",
+      "contactAddressTaken": "En kontakt med den adressen finns redan i en adressbok. Ändra den i stället.",
       "passkeyRequired": "Bekräfta med din nyckel",
       "accountNeedsAdmin": "Kontot kan inte logga in förrän en administratör har tittat på det.",
       "loginNotAddress": "Logga in med hela din e-postadress.",
@@ -2649,7 +2665,8 @@
       "region": "Län/region",
       "country": "Land",
       "addressKind": "Typ av postadress",
-      "addAddress": "Lägg till adress"
+      "addAddress": "Lägg till adress",
+      "needsOne": "Fyll i ett namn, en e-postadress, ett telefonnummer eller ett företag."
     },
     "group": {
       "name": "Gruppnamn",
@@ -2665,6 +2682,12 @@
       "faxWork": "Fax arbete",
       "pager": "Personsökare",
       "none": "Ingen typ"
+    },
+    "source": {
+      "label": "Källa",
+      "raveHint": "Skapade i Rave, importerade eller tillagda från e-post",
+      "fromGoogle": "Från Google ({account})",
+      "readOnly": "skrivskyddad"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "Uppgiften länkar tillbaka till mejlet.",
     "created": "Uppgiften skapad",
     "show": "Visa",
+    "search": "Sök uppgifter",
+    "searchHeading": "Sökresultat",
+    "searchEmpty": "Inga uppgifter hittades",
+    "searchCount": "{count, plural, one {# uppgift hittades} other {# uppgifter hittades}}",
+    "searchLimit": "De första {count} uppgifterna som hittades. Lägg till ord för att smalna av sökningen.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "skrivskyddad",
+      "readOnlyHint": "Skrivskyddad: servern låter dig inte ändra listan.",
+      "kept": "sparad",
+      "keptHint": "Sparad i Rave: synkas inte längre med kontot"
+    },
     "detach": {
       "legend": "Vad som händer med uppgifterna i Rave",
       "keep": "Behåll uppgifterna i Rave",

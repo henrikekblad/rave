@@ -31,6 +31,9 @@ export const MCP_SCOPES = [
   "calendar.write",
   "tasks.read",
   "tasks.write",
+  "contacts.read",
+  "contacts.write",
+  "settings.read",
 ] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 

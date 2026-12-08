@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { avatarColor, avatarInitial } from "@/lib/avatar";
 import { useSenderImage } from "@/hooks/useSenderImage";
+import { useRelayPerson } from "@/hooks/useRelaySenders";
 import { flipDurationMs, type AnimationMode } from "@/lib/motion/config";
 import { useTranslations } from "@/lib/i18n";
 
@@ -34,6 +35,51 @@ export function SenderImageFill({ address }: { address: string | undefined }) {
   );
 }
 
+/**
+ * The service's image as a small badge in the bottom-right corner of a relay
+ * sender's circle (about 40 % of it, ringed in the background colour), over
+ * the person's letter. Nothing while there is no image or it does not load.
+ * The circle it sits in must not clip (no `overflow-hidden`).
+ */
+export function SenderBadge({ address }: { address: string | undefined }) {
+  const src = useSenderImage(address);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!src || failed === src) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -bottom-[6%] -right-[6%] size-[42%] overflow-hidden rounded-full bg-white ring-2 ring-background dark:bg-zinc-700"
+      data-testid="sender-badge"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- an API image, not a static asset */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(src)}
+        className="absolute inset-0 size-full object-cover"
+        data-testid="sender-badge-image"
+      />
+    </span>
+  );
+}
+
+/**
+ * What a sender's circle shows: for a relay sender whose display name is a
+ * person (lib/relaySenders.ts), that person's letter and colour with the
+ * service's image as a badge; for everyone else the sender's letter and
+ * colour under the sender's image.
+ */
+function useSenderFace(name: string, address: string) {
+  const person = useRelayPerson(name, address);
+  return person
+    ? { person, letter: avatarInitial(person, ""), color: avatarColor(person) }
+    : { person, letter: avatarInitial(name, address), color: avatarColor(address || name) };
+}
+
 interface SenderAvatarProps {
   name: string;
   address: string;
@@ -45,21 +91,28 @@ interface SenderAvatarProps {
   colorClassName?: string;
 }
 
-/** A round sender avatar: the sender's image, else a coloured letter circle. */
+/**
+ * A round sender avatar: the sender's image, else a coloured letter circle;
+ * for a relay sender (a person's mail through GitHub, LinkedIn, ...) the
+ * person's letter with the service's image as a badge.
+ */
 export function SenderAvatar({ name, address, className, initials, colorClassName }: SenderAvatarProps) {
+  const face = useSenderFace(name, address);
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-medium text-white",
+        "relative flex shrink-0 select-none items-center justify-center rounded-full font-medium text-white",
+        !face.person && "overflow-hidden",
         colorClassName,
         className,
       )}
-      style={colorClassName ? undefined : { backgroundColor: avatarColor(address || name) }}
+      style={colorClassName ? undefined : { backgroundColor: face.color }}
       data-testid="sender-avatar"
+      data-relay={face.person ? "true" : undefined}
     >
-      {initials ?? avatarInitial(name, address)}
-      <SenderImageFill address={address} />
+      {initials ?? face.letter}
+      {face.person ? <SenderBadge address={address} /> : <SenderImageFill address={address} />}
     </span>
   );
 }
@@ -86,7 +139,8 @@ interface AvatarSelectToggleProps {
  * reduced motion. A click or Enter/Space here never reaches the row, so it
  * does not open the message. Where there is a pointer that hovers, hovering
  * the row (a `group/row` parent) or the circle shows a faint check over the
- * letter or image, so the circle reads as something to click.
+ * letter or image, so the circle reads as something to click. A relay
+ * sender's front face is the person's letter with the service's badge.
  */
 export function AvatarSelectToggle({
   name,
@@ -115,6 +169,7 @@ export function AvatarSelectToggle({
     return () => clearTimeout(timer);
   }, [unflipping, ms]);
   const threeD = selected || unflipping;
+  const face = useSenderFace(name, address);
   return (
     <button
       type="button"
@@ -150,14 +205,16 @@ export function AvatarSelectToggle({
       >
         <span
           className={cn(
-            "absolute inset-0 flex select-none items-center justify-center overflow-hidden rounded-full font-medium text-white",
+            "absolute inset-0 flex select-none items-center justify-center rounded-full font-medium text-white",
+            !face.person && "overflow-hidden",
             threeD && "[backface-visibility:hidden]",
           )}
-          style={{ backgroundColor: avatarColor(address || name) }}
+          style={{ backgroundColor: face.color }}
           data-testid="sender-avatar"
+          data-relay={face.person ? "true" : undefined}
         >
-          {avatarInitial(name, address)}
-          <SenderImageFill address={address} />
+          {face.letter}
+          {!face.person && <SenderImageFill address={address} />}
           {/* The hover hint: a faint check over the face (group-hover only applies
               where the pointer can hover, so not on touch screens). */}
           <span
@@ -169,6 +226,7 @@ export function AvatarSelectToggle({
               <path d="M2.5 6l2.5 2.5 4.5-5" />
             </svg>
           </span>
+          {face.person && <SenderBadge address={address} />}
         </span>
         {threeD && (
         <span

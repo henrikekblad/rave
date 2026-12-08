@@ -43,6 +43,46 @@ pub fn is_trash(folder: &str, flags_csv: &str) -> bool {
     flags_csv.split([',', ' ']).any(|f| f.eq_ignore_ascii_case("\\Trash")) || TRASH_NAMES.contains(&leaf.as_str())
 }
 
+/// The trash or the spam folder, the only folders that can be emptied in one go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emptiable {
+    Trash,
+    Spam,
+}
+
+/// Whole names (lower case) the trash and the spam folder go by on servers
+/// without special-use, the same as the web app's `emptiableKind`.
+const EMPTIABLE_TRASH_NAMES: &[&str] = &["trash", "[gmail]/trash", "deleted items", "deleted messages"];
+const EMPTIABLE_SPAM_NAMES: &[&str] = &["spam", "junk", "[gmail]/spam", "junk e-mail"];
+
+fn has_flag(flags_csv: &str, flag: &str) -> bool {
+    flags_csv.split([',', ' ']).any(|f| f.eq_ignore_ascii_case(flag))
+}
+
+/// Whether `folder` may be emptied, and as which: it carries `\Trash` or
+/// `\Junk`, or else its whole name is one of a few common ones and no folder
+/// in the account's list (`folders`: name and flags) carries that flag. Unlike
+/// [`is_junk_or_trash_name`], a leaf name is not enough (`Work/Trash`), so the
+/// server takes exactly the folders the web app offers to empty.
+pub fn emptiable(folder: &str, folders: &[(String, String)]) -> Option<Emptiable> {
+    let flags = folders.iter().find(|(name, _)| name == folder).map_or("", |(_, f)| f.as_str());
+    if has_flag(flags, "\\Trash") {
+        return Some(Emptiable::Trash);
+    }
+    if has_flag(flags, "\\Junk") {
+        return Some(Emptiable::Spam);
+    }
+    let name = folder.to_lowercase();
+    let (kind, flag) = if EMPTIABLE_TRASH_NAMES.contains(&name.as_str()) {
+        (Emptiable::Trash, "\\Trash")
+    } else if EMPTIABLE_SPAM_NAMES.contains(&name.as_str()) {
+        (Emptiable::Spam, "\\Junk")
+    } else {
+        return None;
+    };
+    (!folders.iter().any(|(_, f)| has_flag(f, flag))).then_some(kind)
+}
+
 /// Whether a `\`-flag list marks a junk or trash folder.
 pub fn flags_mark_junk_or_trash(flags_csv: &str) -> bool {
     flags_csv
@@ -121,6 +161,22 @@ mod tests {
         for f in ["INBOX", "Nyhetsbrev", "Archive", "Projects/Spamfilter"] {
             assert!(!is_junk_or_trash_name(f), "{f}");
         }
+    }
+
+    #[test]
+    fn emptiable_by_flag_or_whole_name() {
+        let list = |items: &[(&str, &str)]| items.iter().map(|(n, f)| (n.to_string(), f.to_string())).collect::<Vec<_>>();
+        let plain = list(&[("INBOX", ""), ("Trash", ""), ("Junk", ""), ("Work/Trash", ""), ("firmware.bin", "")]);
+        assert_eq!(emptiable("Trash", &plain), Some(Emptiable::Trash));
+        assert_eq!(emptiable("junk", &plain), Some(Emptiable::Spam));
+        assert_eq!(emptiable("[Gmail]/Trash", &plain), Some(Emptiable::Trash));
+        for f in ["INBOX", "Work/Trash", "Clients/Spam", "Projekt/Borttaget", "firmware.bin", "INBOX.Junk"] {
+            assert_eq!(emptiable(f, &plain), None, "{f}");
+        }
+        let flagged = list(&[("Trash", ""), ("Gelöscht", "\\HasNoChildren,\\Trash"), ("Spam", "")]);
+        assert_eq!(emptiable("Gelöscht", &flagged), Some(Emptiable::Trash));
+        assert_eq!(emptiable("Trash", &flagged), None, "a leftover Trash beside the flagged one");
+        assert_eq!(emptiable("Spam", &flagged), Some(Emptiable::Spam), "no folder is flagged \\Junk");
     }
 
     #[test]

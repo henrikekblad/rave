@@ -31,6 +31,12 @@ const { mockUiState } = vi.hoisted(() => ({
   },
 }));
 
+// The folder list (for "Empty trash") is not part of these tests.
+vi.mock("@/hooks/useFolders", () => ({
+  useFolders: () => ({ data: undefined }),
+  useEmptyFolder: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/hooks/useLayoutPrefs", () => ({
   useLayoutPrefs: () => ({ setReadingPane: vi.fn(), setConversationView: vi.fn(), setMarkReadDelay: vi.fn() }),
 }));
@@ -90,7 +96,7 @@ vi.mock("../BulkActionBar", () => ({
 
 const draftMessage = {
   uid: 1,
-  folder: "Drafts",
+  folder_name: "Drafts",
   subject: "Draft subject",
   from_address: "me@example.com",
   from_name: "Me",
@@ -109,7 +115,7 @@ const draftMessage = {
 
 const mockMessageDetail = {
   uid: 1,
-  folder: "Drafts",
+  folder_name: "Drafts",
   subject: "Draft subject",
   from_address: "me@example.com",
   from_name: "Me",

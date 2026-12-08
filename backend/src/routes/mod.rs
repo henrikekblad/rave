@@ -34,6 +34,7 @@ pub mod notification_preferences;
 pub mod oauth_bounce;
 pub mod outbox;
 pub mod quota;
+pub mod relay_senders;
 pub mod search;
 pub mod pgp;
 pub mod push;
@@ -597,6 +598,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/folders/{folder}/years", get(messages::list_folder_years))
         .route("/folders/{folder}/sources", get(messages::list_folder_sources))
         .route("/folders/{folder}/mark-all-read", post(messages::mark_all_read))
+        .route("/folders/{folder}/empty", post(messages::empty_folder))
         .route("/messages/by-message-id", post(messages::get_message_by_message_id))
         .route("/messages/{folder}/{uid}/report-spam", post(spam::report_spam_handler))
         .route("/messages/{folder}/{uid}/report-ham", post(spam::report_ham_handler))
@@ -772,6 +774,7 @@ pub fn create_router(svc: AppServices) -> Router {
         )
         .route("/avatars", get(avatars::lookup))
         .route("/avatars/img/{key}", get(avatars::image))
+        .route("/relay-senders", get(relay_senders::list))
         .route(
             "/settings/display",
             get(display_preferences::get_display_preferences)

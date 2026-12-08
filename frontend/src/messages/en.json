@@ -1524,7 +1524,7 @@
         "summary": "First sync: {linked, plural, one {# linked to your contacts} other {# linked to your contacts}}, {added, plural, one {# added} other {# added}}.",
         "dismissSummary": "Dismiss",
         "book": "{name}: {count, plural, one {# contact} other {# contacts}}",
-        "limits": "Only My Contacts are synced, not Other contacts. Your own contacts with the same email address are linked to the Google contact, not doubled. Contacts without an email address stay at Google only.",
+        "limits": "Only My Contacts are synced, not Other contacts. Your own contacts with the same email address are linked to the Google contact, not doubled. Contacts without an email address come along too, with their phone numbers.",
         "detachLegend": "What happens to the contacts in Rave",
         "detachKeep": "Keep the contacts in Rave",
         "detachKeepHint": "They become Rave's own contacts, as they are now, with their photos.",
@@ -1666,11 +1666,17 @@
         "calendarRead": "Read calendar",
         "calendarReadHint": "List events and find free time",
         "calendarWrite": "Change calendar",
-        "calendarWriteHint": "Add events and answer invitations; an answer that goes by mail also needs the permission to send",
+        "calendarWriteHint": "Add events, change and delete your own events (not meetings with guests), and answer invitations; an answer that goes by mail also needs the permission to send",
         "tasksRead": "Read tasks",
         "tasksReadHint": "List your task lists and tasks",
         "tasksWrite": "Change tasks",
-        "tasksWriteHint": "Create tasks (also from an email), change them and mark them done"
+        "tasksWriteHint": "Create tasks (also from an email), change them, mark them done and delete them",
+        "contactsRead": "Read contacts",
+        "contactsReadHint": "Search contacts by name, company, address or phone, and read their details",
+        "contactsWrite": "Change contacts",
+        "contactsWriteHint": "Create, change and delete contacts, also in your synced address books (not read-only ones)",
+        "settingsRead": "Read settings",
+        "settingsReadHint": "See your vacation reply, filters and tags; never changes them"
       },
       "sendWarning": "An agent that may send can send mail in your name without you reading it first, and mail it reads may try to trick it. Only tick this for an agent you trust; reviewing its drafts yourself is safer.",
       "noScope": "Tick at least one permission.",
@@ -2256,7 +2262,15 @@
     "thisMailbox": "This mailbox",
     "sourcesSorting": "Sorting older mail by account: {count} left",
     "otherMail": "Other",
-    "otherMailTitle": "Mail to {address} that did not come through a connected account"
+    "otherMailTitle": "Mail to {address} that did not come through a connected account",
+    "emptyTrash": "Empty trash",
+    "emptySpam": "Empty spam",
+    "emptyTitle": "{count, plural, =0 {Delete everything in {folder} for good?} one {Delete # message in {folder} for good?} other {Delete all # messages in {folder} for good?}}",
+    "emptying": "Emptying…",
+    "emptyDescription": "Every message in it is deleted for good. This cannot be undone.",
+    "emptyConfirm": "Delete for good",
+    "emptied": "{count, plural, =0 {Nothing to delete} one {# message deleted for good} other {# messages deleted for good}}",
+    "emptyFailed": "Could not empty the folder"
   },
   "accounts": {
     "addAccount": "Add account",
@@ -2370,6 +2384,8 @@
       "calendarConflict": "The event was changed elsewhere and has been reloaded. Check it and try again.",
       "calendarServerFailed": "The calendar server did not accept the change ({detail}).",
       "contactConflict": "The contact was changed elsewhere and has been reloaded. Check it and try again.",
+      "contactEmpty": "A contact needs a name, an email address, a phone number or a company.",
+      "contactAddressTaken": "A contact with that address already exists in an address book. Change that one instead.",
       "passkeyRequired": "Confirm with your passkey",
       "accountNeedsAdmin": "This account cannot sign in until an administrator has looked at it.",
       "loginNotAddress": "Sign in with your full email address.",
@@ -2649,7 +2665,8 @@
       "region": "Region",
       "country": "Country",
       "addressKind": "Type of postal address",
-      "addAddress": "Add address"
+      "addAddress": "Add address",
+      "needsOne": "Enter a name, an email address, a phone number or a company."
     },
     "group": {
       "name": "Group name",
@@ -2665,6 +2682,12 @@
       "faxWork": "Work fax",
       "pager": "Pager",
       "none": "No type"
+    },
+    "source": {
+      "label": "Source",
+      "raveHint": "Made in Rave, imported or added from mail",
+      "fromGoogle": "From Google ({account})",
+      "readOnly": "read-only"
     }
   },
   "auth": {
@@ -3171,6 +3194,19 @@
     "linksBack": "The task links back to this email.",
     "created": "Task made",
     "show": "Show",
+    "search": "Search tasks",
+    "searchHeading": "Search results",
+    "searchEmpty": "No tasks found",
+    "searchCount": "{count, plural, one {# task found} other {# tasks found}}",
+    "searchLimit": "The first {count} tasks found. Add words to narrow the search.",
+    "source": {
+      "google": "Google Tasks: {account}",
+      "caldav": "CalDAV: {account}",
+      "readOnly": "read-only",
+      "readOnlyHint": "Read-only: the server does not let you change this list.",
+      "kept": "kept",
+      "keptHint": "Kept in Rave: no longer synced with the account"
+    },
     "detach": {
       "legend": "What happens to the tasks in Rave",
       "keep": "Keep the tasks in Rave",

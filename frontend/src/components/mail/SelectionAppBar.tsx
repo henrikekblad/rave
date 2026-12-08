@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { messageSelectionKey } from "@/lib/messageSelection";
 import { useUiStore } from "@/stores/useUiStore";
 import { useMessages } from "@/hooks/useMessages";
 import { useTagMessages } from "@/hooks/useTags";
@@ -63,18 +64,19 @@ export function SelectionAppBar() {
   // The loaded list: for Select all and to offer Mark read or Mark unread.
   const activeTagId = useUiStore((s) => s.activeTagId);
   const scope = useListScope();
-  const { data: folderData } = useMessages(activeFolder, scope);
+  const listFolder = useUiStore((s) => s.activeFolder);
+  const { data: folderData, isPlaceholderData } = useMessages(listFolder, scope);
   const { data: tagData } = useTagMessages(activeTagId);
   const listMessages = useMemo(
-    () => (activeTagId ? (tagData?.messages ?? []) : (folderData?.pages.flatMap((p) => p.messages) ?? [])),
-    [activeTagId, tagData, folderData],
+    () => activeTagId ? (tagData?.messages ?? []) : isPlaceholderData ? [] : (folderData?.pages.flatMap((p) => p.messages) ?? []),
+    [activeTagId, tagData, folderData, isPlaceholderData],
   );
   const selectAllMessages = useUiStore((s) => s.selectAllMessages);
   const allSelected = listMessages.length > 0 && selectedUids.length >= listMessages.length;
   const anyUnread = useMemo(() => {
     const selected = new Set(selectedUids);
-    return listMessages.some((m) => selected.has(m.uid) && !m.flags.includes("\\Seen"));
-  }, [listMessages, selectedUids]);
+    return listMessages.some((m) => selected.has(messageSelectionKey(m, !!activeTagId)) && !m.flags.includes("\\Seen"));
+  }, [listMessages, selectedUids, activeTagId]);
 
   const mode = useUiStore((s) => s.effectiveAnimationMode);
   const fade = useMemo<MotionVariants>(() => {
@@ -203,7 +205,7 @@ export function SelectionAppBar() {
                   role="menuitem"
                   data-menu-item
                   onClick={run(() =>
-                    allSelected ? actions.clearBulkSelection() : selectAllMessages(listMessages.map((m) => m.uid)),
+                    allSelected ? actions.clearBulkSelection() : selectAllMessages(listMessages.map((m) => messageSelectionKey(m, !!activeTagId))),
                   )}
                   className={itemClass}
                 >
