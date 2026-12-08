@@ -2255,7 +2255,15 @@
     "thisMailbox": "Dieses Postfach",
     "sourcesSorting": "Ältere E-Mails werden nach Konto sortiert: {count} übrig",
     "otherMail": "Sonstige",
-    "otherMailTitle": "E-Mails an {address}, die nicht über ein verbundenes Konto kamen"
+    "otherMailTitle": "E-Mails an {address}, die nicht über ein verbundenes Konto kamen",
+    "emptyTrash": "Papierkorb leeren",
+    "emptySpam": "Spam leeren",
+    "emptyTrashTitle": "Papierkorb leeren?",
+    "emptySpamTitle": "Spam-Ordner leeren?",
+    "emptyDescription": "Alle Nachrichten darin werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "emptyConfirm": "Endgültig löschen",
+    "emptied": "{count, plural, =0 {Nichts zu löschen} one {# Nachricht endgültig gelöscht} other {# Nachrichten endgültig gelöscht}}",
+    "emptyFailed": "Der Ordner konnte nicht geleert werden"
   },
   "accounts": {
     "addAccount": "Konto hinzufügen",

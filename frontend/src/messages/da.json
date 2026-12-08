@@ -2255,7 +2255,15 @@
     "thisMailbox": "Denne postkasse",
     "sourcesSorting": "Sorterer ældre post efter konto: {count} tilbage",
     "otherMail": "Andet",
-    "otherMailTitle": "Mail til {address}, der ikke kom via en tilknyttet konto"
+    "otherMailTitle": "Mail til {address}, der ikke kom via en tilknyttet konto",
+    "emptyTrash": "Tøm papirkurv",
+    "emptySpam": "Tøm spam",
+    "emptyTrashTitle": "Tøm papirkurven?",
+    "emptySpamTitle": "Tøm spammappen?",
+    "emptyDescription": "Alle beskeder i den slettes permanent. Det kan ikke fortrydes.",
+    "emptyConfirm": "Slet permanent",
+    "emptied": "{count, plural, =0 {Intet at slette} one {# besked slettet permanent} other {# beskeder slettet permanent}}",
+    "emptyFailed": "Mappen kunne ikke tømmes"
   },
   "accounts": {
     "addAccount": "Tilføj konto",

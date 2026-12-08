@@ -2255,7 +2255,15 @@
     "thisMailbox": "Este buzón",
     "sourcesSorting": "Ordenando el correo antiguo por cuenta: quedan {count}",
     "otherMail": "Otros",
-    "otherMailTitle": "Correo a {address} que no llegó por una cuenta conectada"
+    "otherMailTitle": "Correo a {address} que no llegó por una cuenta conectada",
+    "emptyTrash": "Vaciar papelera",
+    "emptySpam": "Vaciar spam",
+    "emptyTrashTitle": "¿Vaciar la papelera?",
+    "emptySpamTitle": "¿Vaciar la carpeta de spam?",
+    "emptyDescription": "Todos sus mensajes se eliminarán de forma permanente. No se puede deshacer.",
+    "emptyConfirm": "Eliminar para siempre",
+    "emptied": "{count, plural, =0 {Nada que eliminar} one {# mensaje eliminado para siempre} other {# mensajes eliminados para siempre}}",
+    "emptyFailed": "No se pudo vaciar la carpeta"
   },
   "accounts": {
     "addAccount": "Añadir cuenta",

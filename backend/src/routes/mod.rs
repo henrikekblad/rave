@@ -597,6 +597,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/folders/{folder}/years", get(messages::list_folder_years))
         .route("/folders/{folder}/sources", get(messages::list_folder_sources))
         .route("/folders/{folder}/mark-all-read", post(messages::mark_all_read))
+        .route("/folders/{folder}/empty", post(messages::empty_folder))
         .route("/messages/by-message-id", post(messages::get_message_by_message_id))
         .route("/messages/{folder}/{uid}/report-spam", post(spam::report_spam_handler))
         .route("/messages/{folder}/{uid}/report-ham", post(spam::report_ham_handler))

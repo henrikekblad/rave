@@ -14,6 +14,7 @@ import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import { useTranslations } from "@/lib/i18n";
 import { useArchiveTagsStore } from "@/stores/useArchiveTagsStore";
+import { EmptyFolderDialog } from "./EmptyFolderDialog";
 
 /** System folders that cannot be renamed or deleted. */
 const SYSTEM_FOLDERS = new Set([
@@ -37,6 +38,8 @@ function canArchiveAsTags(name: string): boolean {
 
 interface FolderContextMenuProps {
   folderName: string;
+  /** The trash or the spam folder: offers to empty it. */
+  emptyKind?: "trash" | "spam" | null;
   onRename: () => void;
   children: ReactNode;
   onDragOver?: (e: React.DragEvent) => void;
@@ -49,6 +52,7 @@ interface FolderContextMenuProps {
 
 export function FolderContextMenu({
   folderName,
+  emptyKind,
   onRename,
   children,
   onDragOver,
@@ -63,6 +67,7 @@ export function FolderContextMenu({
     null,
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [emptyOpen, setEmptyOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const deleteFolder = useDeleteFolder();
   const openArchiveAsTags = useArchiveTagsStore((s) => s.open);
@@ -196,6 +201,19 @@ export function FolderContextMenu({
             <MailOpen className="size-3.5" />
             {markAllRead.isPending ? t("marking") : t("markAllRead")}
           </button>
+          {emptyKind && (
+          <button
+            type="button"
+            onClick={() => {
+              closeMenu();
+              setEmptyOpen(true);
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-destructive transition-colors hover:bg-accent active:bg-accent/70"
+          >
+            <Trash2 className="size-3.5" />
+            {emptyKind === "trash" ? t("emptyTrash") : t("emptySpam")}
+          </button>
+          )}
           {!isSystem && (
           <button
             type="button"
@@ -248,6 +266,9 @@ export function FolderContextMenu({
         )}
       </AnimatePresence>,
       document.body,
+      )}
+      {emptyKind && (
+        <EmptyFolderDialog folder={folderName} kind={emptyKind} open={emptyOpen} onOpenChange={setEmptyOpen} />
       )}
     </div>
   );

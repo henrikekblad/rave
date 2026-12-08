@@ -1365,7 +1365,8 @@ impl ImapClient for RealImapClient {
         let mut session = self.cache.acquire(creds, self.transport.imap_connect_host_for(&creds.host), &self.transport.imap_connector).await?;
         session.select(folder).await.map_err(map_imap_error)?;
 
-        let uid_set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        // Runs as ranges (1:500,502): a whole folder's UIDs stay one short command.
+        let uid_set = crate::fetch::remote::uid_set(uids);
 
         // Mark the messages as \Deleted.
         {

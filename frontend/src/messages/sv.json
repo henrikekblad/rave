@@ -2255,7 +2255,15 @@
     "thisMailbox": "Den här brevlådan",
     "sourcesSorting": "Sorterar äldre post per konto: {count} kvar",
     "otherMail": "Övrigt",
-    "otherMailTitle": "E-post till {address} som inte kom via ett anslutet konto"
+    "otherMailTitle": "E-post till {address} som inte kom via ett anslutet konto",
+    "emptyTrash": "Töm papperskorgen",
+    "emptySpam": "Töm skräppost",
+    "emptyTrashTitle": "Töm papperskorgen?",
+    "emptySpamTitle": "Töm skräppostmappen?",
+    "emptyDescription": "Alla meddelanden i den raderas permanent. Det går inte att ångra.",
+    "emptyConfirm": "Radera permanent",
+    "emptied": "{count, plural, =0 {Inget att radera} one {# meddelande raderat permanent} other {# meddelanden raderade permanent}}",
+    "emptyFailed": "Mappen kunde inte tömmas"
   },
   "accounts": {
     "addAccount": "Lägg till konto",

@@ -2255,7 +2255,15 @@
     "thisMailbox": "Esta caixa de correio",
     "sourcesSorting": "A ordenar o correio antigo por conta: faltam {count}",
     "otherMail": "Outros",
-    "otherMailTitle": "E-mails para {address} que não vieram por uma conta conectada"
+    "otherMailTitle": "E-mails para {address} que não vieram por uma conta conectada",
+    "emptyTrash": "Esvaziar lixeira",
+    "emptySpam": "Esvaziar spam",
+    "emptyTrashTitle": "Esvaziar a lixeira?",
+    "emptySpamTitle": "Esvaziar a pasta de spam?",
+    "emptyDescription": "Todas as mensagens nela serão excluídas permanentemente. Isso não pode ser desfeito.",
+    "emptyConfirm": "Excluir permanentemente",
+    "emptied": "{count, plural, =0 {Nada a excluir} one {# mensagem excluída permanentemente} other {# mensagens excluídas permanentemente}}",
+    "emptyFailed": "Não foi possível esvaziar a pasta"
   },
   "accounts": {
     "addAccount": "Adicionar conta",

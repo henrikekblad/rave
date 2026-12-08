@@ -2255,7 +2255,15 @@
     "thisMailbox": "Cette boîte aux lettres",
     "sourcesSorting": "Tri du courrier ancien par compte : {count} restants",
     "otherMail": "Autres",
-    "otherMailTitle": "Courrier adressé à {address} qui n’est pas arrivé par un compte connecté"
+    "otherMailTitle": "Courrier adressé à {address} qui n’est pas arrivé par un compte connecté",
+    "emptyTrash": "Vider la corbeille",
+    "emptySpam": "Vider les indésirables",
+    "emptyTrashTitle": "Vider la corbeille ?",
+    "emptySpamTitle": "Vider le dossier des indésirables ?",
+    "emptyDescription": "Tous les messages qu'il contient seront supprimés définitivement. Cette action est irréversible.",
+    "emptyConfirm": "Supprimer définitivement",
+    "emptied": "{count, plural, =0 {Rien à supprimer} one {# message supprimé définitivement} other {# messages supprimés définitivement}}",
+    "emptyFailed": "Impossible de vider le dossier"
   },
   "accounts": {
     "addAccount": "Ajouter un compte",

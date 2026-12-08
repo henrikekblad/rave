@@ -41,7 +41,7 @@ import type { Folder as FolderType } from "@/types/folder";
 import { translate, useTranslations } from "@/lib/i18n";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
-import { findSpecialFolder } from "@/lib/swipe";
+import { emptiableKind, findSpecialFolder } from "@/lib/swipe";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useFolderYears } from "@/hooks/useFolderYears";
 import { useFolderSources } from "@/hooks/useFolderSources";
@@ -538,6 +538,7 @@ function FolderItem({
   return (
     <FolderContextMenu
       folderName={folder.name}
+      emptyKind={emptiableKind(folder)}
       onRename={onStartRename}
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}

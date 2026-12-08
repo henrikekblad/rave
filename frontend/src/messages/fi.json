@@ -2255,7 +2255,15 @@
     "thisMailbox": "Tämä postilaatikko",
     "sourcesSorting": "Lajitellaan vanhempia viestejä tileittäin: {count} jäljellä",
     "otherMail": "Muut",
-    "otherMailTitle": "Postia osoitteeseen {address}, joka ei tullut yhdistetyn tilin kautta"
+    "otherMailTitle": "Postia osoitteeseen {address}, joka ei tullut yhdistetyn tilin kautta",
+    "emptyTrash": "Tyhjennä roskakori",
+    "emptySpam": "Tyhjennä roskaposti",
+    "emptyTrashTitle": "Tyhjennetäänkö roskakori?",
+    "emptySpamTitle": "Tyhjennetäänkö roskapostikansio?",
+    "emptyDescription": "Kaikki sen viestit poistetaan pysyvästi. Tätä ei voi kumota.",
+    "emptyConfirm": "Poista pysyvästi",
+    "emptied": "{count, plural, =0 {Ei poistettavaa} one {# viesti poistettu pysyvästi} other {# viestiä poistettu pysyvästi}}",
+    "emptyFailed": "Kansiota ei voitu tyhjentää"
   },
   "accounts": {
     "addAccount": "Lisää tili",

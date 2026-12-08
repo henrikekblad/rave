@@ -2870,6 +2870,54 @@
         assert_eq!(json["failed_uids"], serde_json::json!([]));
     }
 
+    /// Emptying the trash: all of it for good, on the server and in the cache;
+    /// another folder is refused.
+    #[tokio::test]
+    async fn empty_folder_empties_the_trash_and_refuses_other_folders() {
+        let data_dir = TempDir::new().unwrap();
+        let (_, _, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "Trash");
+        let static_dir = setup_static_dir();
+        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
+        let mock = Arc::new(MockImapClient::new().with_mailbox(&[("Trash", 2), ("INBOX", 1)]));
+        let store = test_store();
+        let (browser_id2, account_id2, token2) = setup_test_account(&store, "alice@example.com");
+        let _ = (browser_id, account_id, token);
+        let app = create_router(AppServices {
+            config,
+            store,
+            imap_client: mock.clone() as Arc<dyn ImapClient>,
+            search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
+            db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
+            ..test_services("/tmp")
+        });
+        let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token2);
+        let post = |folder: &str| {
+            let mut req = Request::builder()
+                .method("POST")
+                .uri(format!("/api/folders/{}/empty", cipher.encrypt(folder)))
+                .header("x-requested-with", "XMLHttpRequest")
+                .header("content-type", "application/json");
+            for (name, value) in auth_headers(&browser_id2, &account_id2, &token2) {
+                req = req.header(name, value);
+            }
+            req.body(Body::from("{}")).unwrap()
+        };
+
+        let response = app.clone().oneshot(post("INBOX")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(mock.mailbox()["INBOX"].len(), 1, "the inbox is never emptied");
+
+        let response = app.oneshot(post("Trash")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["deleted"], 2);
+        assert!(mock.mailbox()["Trash"].is_empty(), "deleted on the server");
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let left: i64 = conn.query_row("SELECT COUNT(*) FROM messages WHERE folder='Trash'", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "and in the cache");
+    }
+
     #[tokio::test]
     async fn bulk_delete_messages_deletes_all_valid_uids() {
         let data_dir = TempDir::new().unwrap();

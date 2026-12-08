@@ -6,6 +6,13 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Empty trash / Empty spam**: a button above the list of the trash or spam folder and an entry in
+  that folder's menu delete everything in it for good, after asking (`POST /api/folders/{folder}/empty`;
+  other folders are refused, mail arriving meanwhile stays, fetched mail among it is noted for
+  cleanup at its account like any deletion for good).
+
 ## [0.9.0] – 2026-12-08
 
 Tasks, contacts synced both ways with CardDAV servers and Google, a new Contacts view, and

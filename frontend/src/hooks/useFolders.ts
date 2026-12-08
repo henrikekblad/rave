@@ -93,6 +93,19 @@ export function useDeleteFolder() {
   });
 }
 
+/** Delete everything in the trash or spam folder for good (`POST /folders/{id}/empty`). */
+export function useEmptyFolder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ folder }: { folder: string }) =>
+      apiPost<{ deleted: number }>(`/folders/${encodeURIComponent(resolveFolderId(queryClient, folder))}/empty`, {}),
+    onSuccess: (_data, { folder }) => {
+      queryClient.invalidateQueries({ queryKey: ["messages", folder] });
+      queryClient.invalidateQueries({ queryKey: ["folders"] });
+    },
+  });
+}
+
 export function useMarkAllRead() {
   const queryClient = useQueryClient();
   return useMutation({
