@@ -146,6 +146,8 @@
       "conversationViewDescription": "Berichten uit hetzelfde gesprek in één rij groeperen",
       "archiveByYear": "Archief per jaar tonen",
       "archiveByYearDescription": "De jaren van de map Archief eronder in de mappenlijst tonen, elk met het aantal berichten. Een jaar opent de berichten uit het archief van dat jaar.",
+      "inboxByAccount": "Postvak IN per account tonen",
+      "inboxByAccountDescription": "De gekoppelde accounts die in Postvak IN bezorgen, staan eronder in de mappenlijst, elk met zijn ongelezen berichten. Een account opent de mail in Postvak IN die erlangs binnenkwam. Uitgeschakeld toont elk bericht in plaats daarvan via welk account het binnenkwam.",
       "markRead": "Markeren als gelezen",
       "markReadDescription": "Wanneer een geopend bericht als gelezen wordt gemarkeerd. Ga je eerder verder, dan blijft het ongelezen.",
       "markReadOnOpen": "Bij openen",
@@ -999,6 +1001,11 @@
         "description": "De jaren van het archief in de mappenlijst",
         "keywords": "archief, jaar, jaren, mappen, datum"
       },
+      "inboxByAccount": {
+        "label": "Postvak IN per account tonen",
+        "description": "De mail in Postvak IN per gekoppeld account in de mappenlijst",
+        "keywords": "postvak in, accounts, bronnen, mappen"
+      },
       "markRead": {
         "label": "Markeren als gelezen",
         "description": "Wanneer een geopend bericht als gelezen wordt gemarkeerd",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Bijlagen",
     "filterHint": "Hetzelfde als {operator} bij zoeken",
     "emptyFiltered": "Geen berichten voldoen aan de filters",
-    "clearFilters": "Filters wissen"
+    "clearFilters": "Filters wissen",
+    "cameThrough": "Binnengekomen via {account}"
   },
   "bulk": {
     "addTag": "Label toevoegen",
@@ -1896,6 +1904,7 @@
       "from": "Van:",
       "to": "Aan:",
       "cc": "Cc:",
+      "via": "via",
       "undisclosed": "verborgen ontvangers"
     },
     "view": {

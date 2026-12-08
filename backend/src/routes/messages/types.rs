@@ -281,6 +281,9 @@ pub struct MessageSummary {
     pub thread_count: u32,
     /// Number of unread messages in this thread.
     pub unread_count: u32,
+    /// The connected account the message came through (its name as
+    /// `X-Rave-Fetched-From` carries it); `None`: directly, or not known yet.
+    pub fetched_from: Option<String>,
 }
 
 /// An email address entry for the detail response.
@@ -338,6 +341,8 @@ pub(crate) struct MessageDetailResponse {
     pub(crate) thread: Vec<ThreadMessage>,
     pub(crate) email_theme: Option<EmailTheme>,
     pub(crate) pgp_status: Option<PgpMessageStatus>,
+    /// See `MessageSummary::fetched_from`.
+    pub(crate) fetched_from: Option<String>,
 }
 
 /// A message summary within a thread.

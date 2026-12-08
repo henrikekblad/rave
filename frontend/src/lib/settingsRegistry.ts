@@ -182,6 +182,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "reading", id: "setting-reading-pane", key: "readingPane" },
   { tab: "reading", id: "setting-conversation-view", key: "conversationView" },
   { tab: "reading", id: "setting-archive-by-year", key: "archiveByYear" },
+  { tab: "reading", id: "setting-inbox-by-account", key: "inboxByAccount" },
   { tab: "reading", id: "setting-darken-light-emails", key: "darkenLightEmails" },
   { tab: "reading", id: "setting-mark-read", key: "markRead" },
   { tab: "reading", id: "setting-quick-filters", key: "quickFilters" },

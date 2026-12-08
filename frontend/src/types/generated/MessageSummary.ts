@@ -26,4 +26,9 @@ thread_count: number,
 /**
  * Number of unread messages in this thread.
  */
-unread_count: number, };
+unread_count: number, 
+/**
+ * The connected account the message came through (its name as
+ * `X-Rave-Fetched-From` carries it); `None`: directly, or not known yet.
+ */
+fetched_from: string | null, };

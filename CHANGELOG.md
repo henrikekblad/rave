@@ -23,6 +23,12 @@ version may change configuration or behaviour. Details of each change are in
   is handed on to (`MAIL_PROXY_USER`) would fetch every message into itself: Rave switches its
   receiving off at start and greys the switch out; sending and its addresses stay.
 
+- **Settings → Reading → Show the inbox by account** (on by default) switches the per-account
+  entries under the Inbox off (`inbox_by_account` in the display settings, 11 languages). Then
+  each message shows the account it came through instead, in the message list (the account's
+  icon beside the date, its name in the tooltip) and in the reading pane (*via* and the account at the right end of the From line), by the same rule as those entries, so also for mail forwarded to this mailbox.
+  `fetched_from` on messages in lists and on `GET /api/messages/{folder}/{uid}`.
+
 ### Fixed
 
 - Open tagged messages and apply bulk actions from their actual folders, including when an

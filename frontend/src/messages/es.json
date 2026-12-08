@@ -146,6 +146,8 @@
       "conversationViewDescription": "Agrupar los mensajes de una misma conversación en una sola fila",
       "archiveByYear": "Mostrar el archivo por años",
       "archiveByYearDescription": "Muestra los años de la carpeta Archivo debajo de ella en la lista de carpetas, cada uno con su número de mensajes. Un año abre los mensajes archivados de ese año.",
+      "inboxByAccount": "Mostrar la bandeja de entrada por cuenta",
+      "inboxByAccountDescription": "Las cuentas conectadas que entregan en la bandeja de entrada aparecen debajo de ella en la lista de carpetas, cada una con sus mensajes no leídos. Una cuenta abre el correo de la bandeja de entrada que llegó a través de ella. Desactivado, cada mensaje muestra en su lugar la cuenta por la que llegó.",
       "markRead": "Marcar como leído",
       "markReadDescription": "Cuándo se marca como leído un mensaje abierto. Si pasas a otro antes, sigue sin leer.",
       "markReadOnOpen": "Al abrir",
@@ -999,6 +1001,11 @@
         "description": "Los años del archivo en la lista de carpetas",
         "keywords": "archivo, año, años, carpetas, fecha"
       },
+      "inboxByAccount": {
+        "label": "Mostrar la bandeja de entrada por cuenta",
+        "description": "El correo de la bandeja de entrada por cuenta conectada en la lista de carpetas",
+        "keywords": "bandeja de entrada, cuentas, orígenes, carpetas"
+      },
       "markRead": {
         "label": "Marcar como leído",
         "description": "Cuándo se marca como leído un mensaje abierto",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Adjuntos",
     "filterHint": "Igual que {operator} en la búsqueda",
     "emptyFiltered": "Ningún mensaje coincide con los filtros",
-    "clearFilters": "Quitar filtros"
+    "clearFilters": "Quitar filtros",
+    "cameThrough": "Llegó a través de {account}"
   },
   "bulk": {
     "addTag": "Añadir etiqueta",
@@ -1896,6 +1904,7 @@
       "from": "De:",
       "to": "Para:",
       "cc": "CC:",
+      "via": "vía",
       "undisclosed": "destinatarios ocultos"
     },
     "view": {

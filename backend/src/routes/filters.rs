@@ -692,6 +692,7 @@ mod tests {
             snippet: "Hi".into(),
             reaction: None,
             date_epoch: 0,
+            fetched_from: None,
         };
         let fwd = forward_message("alex@example.com", "kim@example.net", &msg);
         assert!(fwd.filter_forward && fwd.subject == "Fwd: Hello");

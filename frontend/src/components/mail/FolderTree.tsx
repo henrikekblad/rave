@@ -953,8 +953,10 @@ export function FolderTree() {
   }, []);
   // Per-account inbox: only when other accounts deliver into the inbox; collapsed by default.
   const inboxName = useMemo(() => data?.folders.find((f) => f.name.toLowerCase() === "inbox")?.name ?? null, [data]);
-  const { data: inboxSources } = useFolderSources(inboxName, true);
-  const sourcesFolder = inboxSources && inboxSources.accounts.length > 0 ? inboxName : null;
+  // Switched off in Settings → Reading: no entries, and nothing asked for.
+  const inboxByAccount = prefs?.inbox_by_account !== false;
+  const { data: inboxSources } = useFolderSources(inboxName, inboxByAccount);
+  const sourcesFolder = inboxByAccount && inboxSources && inboxSources.accounts.length > 0 ? inboxName : null;
   const [sourcesOpen, setSourcesOpen] = useState<boolean>(() => loadOpen(INBOX_ACCOUNTS_OPEN_KEY));
   const toggleSourcesOpen = useCallback(() => {
     setSourcesOpen((open) => {
@@ -982,6 +984,12 @@ export function FolderTree() {
     const { activeYear, activeFolder, setActiveFolder } = useUiStore.getState();
     if (activeYear !== null) setActiveFolder(activeFolder);
   }, [archiveByYearOff]);
+  // The same for an account's mail in the inbox.
+  useEffect(() => {
+    if (inboxByAccount) return;
+    const { activeSource, activeFolder, setActiveSource } = useUiStore.getState();
+    if (activeSource !== null) setActiveSource(activeFolder, null);
+  }, [inboxByAccount]);
 
   const toggleCollapsed = useCallback((name: string) => {
     setCollapsed((prev) => {

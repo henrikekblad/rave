@@ -43,7 +43,12 @@ More in [other accounts](other-accounts.md).
   `X-Original-To` (Bcc, lists); when the account that fetched it is among them, that one. So mail a
   work address forwards to Gmail counts as the work account's. Without a matching address it is the
   fetching account's, and the rest is your own address's (case-insensitive; Gmail addresses also
-  without dots and `+suffix`).
+  without dots and `+suffix`). *Settings → Reading → Show the inbox by account* switches the
+  entries off.
+- With those entries switched off, each message shows the account it belongs to instead (by the
+  same rule): its icon beside the date in the message list, with the account's name in the
+  tooltip, and *via* and the account at the right end of the From line in the reading pane. Mail of your own
+  address shows none.
 - Each address sends through its own account's SMTP server, or one you choose.
 - Import a whole Gmail account once: All Mail with labels as tags, in the background within
   Gmail's daily limit, with an estimate first, progress on the card, Stop and Resume.

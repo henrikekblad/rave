@@ -146,6 +146,8 @@
       "conversationViewDescription": "Regrouper les messages d’une même conversation sur une seule ligne",
       "archiveByYear": "Afficher les archives par année",
       "archiveByYearDescription": "Lister les années du dossier Archives sous celui-ci dans la liste des dossiers, chacune avec son nombre de messages. Une année ouvre les messages archivés de cette année.",
+      "inboxByAccount": "Afficher la boîte de réception par compte",
+      "inboxByAccountDescription": "Les comptes connectés qui distribuent dans la boîte de réception figurent sous celle-ci dans la liste des dossiers, chacun avec ses messages non lus. Un compte ouvre les messages de la boîte de réception arrivés par lui. Désactivé, chaque message indique à la place le compte par lequel il est arrivé.",
       "markRead": "Marquer comme lu",
       "markReadDescription": "Quand un message ouvert est marqué comme lu. Passer à un autre avant ce délai le laisse non lu.",
       "markReadOnOpen": "À l’ouverture",
@@ -999,6 +1001,11 @@
         "description": "Les années des archives dans la liste des dossiers",
         "keywords": "archives, année, années, dossiers, date"
       },
+      "inboxByAccount": {
+        "label": "Afficher la boîte de réception par compte",
+        "description": "Les messages de la boîte de réception par compte connecté dans la liste des dossiers",
+        "keywords": "boîte de réception, comptes, sources, dossiers"
+      },
       "markRead": {
         "label": "Marquer comme lu",
         "description": "Quand un message ouvert est marqué comme lu",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Pièces jointes",
     "filterHint": "Comme {operator} dans la recherche",
     "emptyFiltered": "Aucun message ne correspond aux filtres",
-    "clearFilters": "Effacer les filtres"
+    "clearFilters": "Effacer les filtres",
+    "cameThrough": "Arrivé via {account}"
   },
   "bulk": {
     "addTag": "Ajouter une étiquette",
@@ -1896,6 +1904,7 @@
       "from": "De :",
       "to": "À :",
       "cc": "Cc :",
+      "via": "via",
       "undisclosed": "destinataires non divulgués"
     },
     "view": {

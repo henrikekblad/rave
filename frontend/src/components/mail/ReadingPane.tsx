@@ -1,5 +1,6 @@
 "use client";
 
+import { MailSourceLine } from "./MailSource";
 import { SenderAvatar } from "./SenderAvatar";
 import { LinkifiedText } from "@/components/mail/LinkifiedText";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
@@ -513,22 +514,30 @@ export function ReadingPane() {
               />
               <span className="text-muted-foreground"> · {humanizeDate(data.date)}</span>
             </div>
-            <UnsubscribeButton message={data} />
-            {mobileHeaderControls}
+            <div className="flex min-w-0 max-w-[50%] items-center gap-1">
+              <UnsubscribeButton message={data} />
+              <MailSourceLine fetchedFrom={data.fetched_from} />
+              {mobileHeaderControls}
+            </div>
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-1 text-sm text-foreground">
+            {/* Top-aligned: when the address wraps, what is on the right stays at the
+                height of "From:" (the first 32px of each side centred on the avatar). */}
+            <div className="flex items-start gap-1 text-sm text-foreground">
               <SenderAvatar name={data.from_name} address={data.from_address} className="mr-1 size-8 text-sm" />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 py-1.5">
                 <span className="font-medium text-muted-foreground">{t("headers.from")} </span>
                 <AddressChip
                   address={data.from_address}
                   name={data.from_name || null}
                 />
               </div>
-              <UnsubscribeButton message={data} />
-              {mobileHeaderControls}
+              <div className="flex h-8 min-w-0 max-w-[50%] items-center gap-1">
+                <UnsubscribeButton message={data} />
+                <MailSourceLine fetchedFrom={data.fetched_from} />
+                {mobileHeaderControls}
+              </div>
             </div>
 
             <div className="text-sm text-foreground">

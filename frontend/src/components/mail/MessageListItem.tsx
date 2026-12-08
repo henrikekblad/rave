@@ -9,6 +9,7 @@ import { usePrefetchMessage, useUpdateFlags } from "@/hooks/useMessages";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import type { AnimationMode } from "@/lib/motion/config";
 import { TagDots } from "./TagDots";
+import { MailSourceIcon } from "./MailSource";
 import type { MessageHeader } from "@/types/message";
 import { AvatarSelectToggle } from "./SenderAvatar";
 import { formatSnoozeTime } from "@/lib/snooze";
@@ -318,6 +319,9 @@ export const MessageListItem = memo(function MessageListItem({
           </span>
         )}
 
+        {/* The account it came through */}
+        <MailSourceIcon fetchedFrom={message.fetched_from} />
+
         {/* Attachment icon */}
         {message.has_attachments && (
           <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
@@ -405,6 +409,7 @@ export const MessageListItem = memo(function MessageListItem({
                 {message.thread_count}
               </span>
             )}
+            <MailSourceIcon fetchedFrom={message.fetched_from} />
             {message.has_attachments && <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />}
             {isUnread && (
               <button type="button" aria-label={t("markAsRead")} onClick={toggleRead} className="flex size-4 shrink-0 items-center justify-center">
@@ -562,6 +567,9 @@ export const MessageListItem = memo(function MessageListItem({
             {message.reaction}
           </span>
         )}
+
+        {/* The account it came through */}
+        <MailSourceIcon fetchedFrom={message.fetched_from} />
 
         {/* Attachment icon */}
         {message.has_attachments && (

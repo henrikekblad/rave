@@ -48,6 +48,7 @@ function row(over: Partial<MessageHeader> = {}): MessageHeader {
     tags: [],
     thread_count: 1,
     unread_count: 1,
+    fetched_from: null,
     ...over,
   };
 }

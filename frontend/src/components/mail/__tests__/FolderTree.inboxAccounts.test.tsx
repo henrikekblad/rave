@@ -54,10 +54,10 @@ const SOURCES: FolderSourcesResponse = {
 
 let sources: FolderSourcesResponse = SOURCES;
 
-function renderTree() {
+function renderTree(prefs: Record<string, unknown> = { archive_by_year: true }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(["folders"], FOLDERS);
-  queryClient.setQueryData(["display-preferences"], { archive_by_year: true });
+  queryClient.setQueryData(["display-preferences"], prefs);
   render(createElement(QueryClientProvider, { client: queryClient }, createElement(FolderTree)));
   return queryClient;
 }
@@ -162,6 +162,16 @@ describe("FolderTree: per-account inbox", () => {
     renderTree();
     const group = await screen.findByRole("group", { name: "Inbox by account" });
     expect(within(group).getByRole("button", { name: "work.example" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("shows no accounts when switched off in the settings, and leaves an open one for the whole inbox", async () => {
+    useUiStore.getState().setActiveSource("INBOX", "3");
+    renderTree({ archive_by_year: true, inbox_by_account: false });
+    await waitFor(() => expect(useUiStore.getState().activeSource).toBeNull());
+    expect(useUiStore.getState().activeFolder).toBe("INBOX");
+    expect(screen.queryByRole("button", { name: "Expand folder" })).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(mockApiGet).not.toHaveBeenCalledWith("/folders/id-INBOX/sources");
   });
 
   it("has no expander without connected accounts delivering into the inbox", async () => {

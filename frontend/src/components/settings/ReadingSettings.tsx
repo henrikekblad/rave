@@ -53,6 +53,7 @@ export function ReadingSettings() {
     layout.setConversationView(true);
     layout.setMarkReadDelay(0);
     if (prefs?.archive_by_year === false) updatePrefs.mutate({ archive_by_year: true });
+    if (prefs?.inbox_by_account === false) updatePrefs.mutate({ inbox_by_account: true });
     if (prefs?.light_emails_dark && prefs.light_emails_dark !== "dim") updatePrefs.mutate({ light_emails_dark: "dim" });
     setEmailDim(DEFAULT_EMAIL_DIM);
     if (prefs?.quick_filters != null) updatePrefs.mutate({ quick_filters: null });
@@ -111,6 +112,13 @@ export function ReadingSettings() {
             aria-label={t("archiveByYear")}
             checked={prefs.archive_by_year !== false}
             onChange={(on) => updatePrefs.mutate({ archive_by_year: on })}
+          />
+        </SettingsRow>
+        <SettingsRow id="setting-inbox-by-account" label={t("inboxByAccount")} description={t("inboxByAccountDescription")}>
+          <Switch
+            aria-label={t("inboxByAccount")}
+            checked={prefs.inbox_by_account !== false}
+            onChange={(on) => updatePrefs.mutate({ inbox_by_account: on })}
           />
         </SettingsRow>
         <SettingsRow id="setting-darken-light-emails" label={t("darkenLightEmails")} description={t("darkenLightEmailsDescription")}>

@@ -52,6 +52,7 @@ const mockMessage = {
   tags: [],
   thread_count: 1,
   unread_count: 1,
+  fetched_from: null,
 };
 
 describe("useFolders", () => {
@@ -69,6 +70,7 @@ describe("useFolders", () => {
           is_subscribed: true,
           total_count: 1,
           unread_count: 1,
+          fetched_from: null,
           recent_messages: [mockMessage],
         },
       ],
@@ -95,6 +97,7 @@ describe("useFolders", () => {
           is_subscribed: true,
           total_count: 5,
           unread_count: 2,
+          fetched_from: null,
           recent_messages: [{ ...mockMessage, subject: "Newer from folders" }],
         },
       ],
@@ -129,6 +132,7 @@ describe("useFolders", () => {
           is_subscribed: true,
           total_count: 5,
           unread_count: 2,
+          fetched_from: null,
           recent_messages: [{ ...mockMessage, subject: "Newer from folders" }],
         },
       ],
@@ -167,6 +171,7 @@ describe("useFolders", () => {
           is_subscribed: true,
           total_count: 0,
           unread_count: 0,
+          fetched_from: null,
           recent_messages: [],
         },
       ],

@@ -146,6 +146,8 @@
       "conversationViewDescription": "Samla meddelanden i samma konversation på en rad",
       "archiveByYear": "Visa arkivet per år",
       "archiveByYearDescription": "Visa arkivmappens år under den i mapplistan, vart och ett med antal meddelanden. Ett år öppnar arkivets meddelanden från det året.",
+      "inboxByAccount": "Dela upp inkorgen efter källa",
+      "inboxByAccountDescription": "Lista de anslutna konton som levererar till Inkorgen under den i mapplistan, vart och ett med sina olästa meddelanden. Ett konto öppnar inkorgens e-post som kom via det. Avstängt visar i stället varje meddelande vilket konto det kom via.",
       "markRead": "Markera som läst",
       "markReadDescription": "När ett öppnat meddelande markeras som läst. Går du vidare innan dess förblir det oläst.",
       "markReadOnOpen": "När det öppnas",
@@ -999,6 +1001,11 @@
         "description": "Arkivets år i mapplistan",
         "keywords": "arkiv, år, mappar, datum"
       },
+      "inboxByAccount": {
+        "label": "Dela upp inkorgen efter källa",
+        "description": "Inkorgens e-post per anslutet konto i mapplistan",
+        "keywords": "inkorg, konton, källor, mappar"
+      },
       "markRead": {
         "label": "Markera som läst",
         "description": "När ett öppnat meddelande markeras som läst",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Bilagor",
     "filterHint": "Samma som {operator} i sökningen",
     "emptyFiltered": "Inga meddelanden matchar filtren",
-    "clearFilters": "Rensa filter"
+    "clearFilters": "Rensa filter",
+    "cameThrough": "Kom via {account}"
   },
   "bulk": {
     "addTag": "Lägg till etikett",
@@ -1896,6 +1904,7 @@
       "from": "Från:",
       "to": "Till:",
       "cc": "Kopia:",
+      "via": "via",
       "undisclosed": "dolda mottagare"
     },
     "view": {

@@ -146,6 +146,8 @@
       "conversationViewDescription": "Saml beskeder fra samme samtale i én række",
       "archiveByYear": "Vis arkivet efter år",
       "archiveByYearDescription": "Vis årene i mappen Arkiv under den i mappelisten, hver med sit antal beskeder. Et år åbner arkivets beskeder fra det år.",
+      "inboxByAccount": "Vis indbakken efter konto",
+      "inboxByAccountDescription": "Vis de forbundne konti, der leverer til indbakken, under den i mappelisten, hver med sine ulæste beskeder. En konto åbner indbakkens mail, der kom via den. Slået fra viser hver besked i stedet, hvilken konto den kom via.",
       "markRead": "Markér som læst",
       "markReadDescription": "Hvornår en åbnet besked markeres som læst. Går du videre før da, forbliver den ulæst.",
       "markReadOnOpen": "Ved åbning",
@@ -999,6 +1001,11 @@
         "description": "Arkivets år i mappelisten",
         "keywords": "arkiv, år, mapper, dato"
       },
+      "inboxByAccount": {
+        "label": "Vis indbakken efter konto",
+        "description": "Indbakkens mail pr. forbundet konto i mappelisten",
+        "keywords": "indbakke, konti, kilder, mapper"
+      },
       "markRead": {
         "label": "Markér som læst",
         "description": "Hvornår en åbnet besked markeres som læst",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Vedhæftede filer",
     "filterHint": "Det samme som {operator} i søgning",
     "emptyFiltered": "Ingen beskeder matcher filtrene",
-    "clearFilters": "Ryd filtre"
+    "clearFilters": "Ryd filtre",
+    "cameThrough": "Kom via {account}"
   },
   "bulk": {
     "addTag": "Tilføj etiket",
@@ -1896,6 +1904,7 @@
       "from": "Fra:",
       "to": "Til:",
       "cc": "Cc:",
+      "via": "via",
       "undisclosed": "skjulte modtagere"
     },
     "view": {

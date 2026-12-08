@@ -1868,6 +1868,12 @@
         assert_eq!(uids(&json), vec![1]);
         let (_, json) = call(format!("/api/folders/{inbox_id}/messages?source=direct&threads=false")).await;
         assert_eq!((json["total_count"].as_u64(), uids(&json)), (Some(4), vec![8, 7, 6, 5]));
+        // Each message says which account it came through: none for direct mail.
+        assert!(json["messages"].as_array().unwrap().iter().all(|m| m["fetched_from"].is_null()));
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?threads=false")).await;
+        let from: Vec<(u64, serde_json::Value)> = json["messages"].as_array().unwrap().iter().map(|m| (m["uid"].as_u64().unwrap(), m["fetched_from"].clone())).collect();
+        assert_eq!(from[..2], [(9, serde_json::Value::Null), (8, serde_json::Value::Null)], "not known yet, direct");
+        assert!(from.iter().filter(|(uid, _)| *uid <= 4).all(|(_, f)| f == "Work"));
 
         // Quick filters, alone, together, and with an account.
         let (_, json) = call(format!("/api/folders/{inbox_id}/messages?unread=1&per_page=2&page=1")).await;

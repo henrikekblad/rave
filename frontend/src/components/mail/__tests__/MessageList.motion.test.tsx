@@ -184,6 +184,7 @@ function buildMessage(uid: number) {
     tags: [],
     thread_count: 1,
     unread_count: 0,
+    fetched_from: null,
   };
 }
 

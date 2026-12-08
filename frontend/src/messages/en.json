@@ -146,6 +146,8 @@
       "conversationViewDescription": "Group messages of the same conversation into one row",
       "archiveByYear": "Show the archive by year",
       "archiveByYearDescription": "List the years of the Archive folder under it in the folder list, each with its number of messages. A year opens the archive's messages from that year.",
+      "inboxByAccount": "Show the inbox by account",
+      "inboxByAccountDescription": "List the connected accounts that deliver into the Inbox under it in the folder list, each with its unread messages. An account opens the Inbox's mail that came through it. Switched off, each message shows the account it came through instead.",
       "markRead": "Mark as read",
       "markReadDescription": "When an opened message is marked as read. Moving on before then leaves it unread.",
       "markReadOnOpen": "On open",
@@ -999,6 +1001,11 @@
         "description": "The archive's years in the folder list",
         "keywords": "archive, year, years, folders, date"
       },
+      "inboxByAccount": {
+        "label": "Show the inbox by account",
+        "description": "The Inbox's mail per connected account in the folder list",
+        "keywords": "inbox, accounts, sources, folders"
+      },
       "markRead": {
         "label": "Mark as read",
         "description": "When an opened message is marked as read",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Attachments",
     "filterHint": "Same as {operator} in search",
     "emptyFiltered": "No messages match the filters",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "cameThrough": "Came through {account}"
   },
   "bulk": {
     "addTag": "Add tag",
@@ -1896,6 +1904,7 @@
       "from": "From:",
       "to": "To:",
       "cc": "Cc:",
+      "via": "via",
       "undisclosed": "undisclosed recipients"
     },
     "view": {

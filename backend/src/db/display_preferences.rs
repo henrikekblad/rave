@@ -27,6 +27,7 @@ pub const DEFAULT_SENDER_IMAGES: &str = "contacts,bimi";
 const META_SENDER_IMAGES: &str = "display.sender_images";
 const META_LIST_AVATARS_PHONE: &str = "display.list_avatars_phone";
 const META_LIST_AVATARS_WIDE: &str = "display.list_avatars_wide";
+const META_INBOX_BY_ACCOUNT: &str = "display.inbox_by_account";
 
 /// Checks a sender image source list ("" = none) and returns it in canonical order.
 fn normalize_sender_images(value: &str) -> Result<String, String> {
@@ -61,6 +62,7 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
         .unwrap_or_else(|| DEFAULT_SENDER_IMAGES.to_string());
     prefs.list_avatars_phone = meta_get(conn, META_LIST_AVATARS_PHONE)?.is_none_or(|v| v != "0");
     prefs.list_avatars_wide = meta_get(conn, META_LIST_AVATARS_WIDE)?.is_some_and(|v| v == "1");
+    prefs.inbox_by_account = meta_get(conn, META_INBOX_BY_ACCOUNT)?.is_none_or(|v| v != "0");
     Ok(prefs)
 }
 
@@ -136,6 +138,9 @@ pub struct DisplayPreferences {
     /// layouts (default off).
     pub list_avatars_phone: bool,
     pub list_avatars_wide: bool,
+    /// The inbox's mail per connected account, as entries under it in the
+    /// folder tree (default on).
+    pub inbox_by_account: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -187,6 +192,8 @@ pub struct UpdateDisplayPreferences {
     pub list_avatars_phone: Option<bool>,
     #[serde(default)]
     pub list_avatars_wide: Option<bool>,
+    #[serde(default)]
+    pub inbox_by_account: Option<bool>,
 }
 
 fn deserialize_animation_mode_field<'de, D>(
@@ -272,6 +279,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
                 sender_images: String::new(),
                 list_avatars_phone: true,
                 list_avatars_wide: false,
+                inbox_by_account: true,
             })
         },
     );
@@ -310,6 +318,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
             sender_images: String::new(),
             list_avatars_phone: true,
             list_avatars_wide: false,
+            inbox_by_account: true,
         }),
         Err(e) => Err(format!("Failed to get display preferences: {e}")),
     }?;
@@ -514,7 +523,11 @@ pub fn update_preferences(
     if let Some(v) = &sender_images {
         meta_set(conn, META_SENDER_IMAGES, v)?;
     }
-    for (key, value) in [(META_LIST_AVATARS_PHONE, data.list_avatars_phone), (META_LIST_AVATARS_WIDE, data.list_avatars_wide)] {
+    for (key, value) in [
+        (META_LIST_AVATARS_PHONE, data.list_avatars_phone),
+        (META_LIST_AVATARS_WIDE, data.list_avatars_wide),
+        (META_INBOX_BY_ACCOUNT, data.inbox_by_account),
+    ] {
         if let Some(on) = value {
             meta_set(conn, key, if on { "1" } else { "0" })?;
         }
@@ -1286,6 +1299,16 @@ mod tests {
         assert_eq!(get_preferences(&conn).unwrap().quick_filters.as_deref(), Some("unread,attachments"), "a rejected value changes nothing");
         assert_eq!(set(None).unwrap().quick_filters, None, "null goes back to the default");
     }
+    #[test]
+    fn inbox_by_account_defaults_on_and_round_trips() {
+        let conn = crate::db::pool::open_test_db();
+        assert!(get_preferences(&conn).unwrap().inbox_by_account, "on by default, as before");
+        let set = |u: UpdateDisplayPreferences| update_preferences(&conn, &u).unwrap();
+        assert!(!set(UpdateDisplayPreferences { inbox_by_account: Some(false), ..Default::default() }).inbox_by_account);
+        assert!(!set(UpdateDisplayPreferences { theme: Some("dark".into()), ..Default::default() }).inbox_by_account, "other updates leave it alone");
+        assert!(set(UpdateDisplayPreferences { inbox_by_account: Some(true), ..Default::default() }).inbox_by_account);
+    }
+
     #[test]
     fn sender_images_and_list_circles_are_kept_in_user_meta() {
         let conn = crate::db::pool::open_test_db();

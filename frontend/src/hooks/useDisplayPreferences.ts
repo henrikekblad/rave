@@ -40,6 +40,8 @@ export interface DisplayPreferences {
   mark_read_delay?: number;
   /** The archive folder's years in the folder tree (on unless switched off). */
   archive_by_year?: boolean;
+  /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
+  inbox_by_account?: boolean;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
   light_emails_dark?: "dim" | "invert" | "show";
   /** Keyboard shortcut set: gmail (default), outlook, thunderbird or off. */
@@ -77,6 +79,8 @@ interface UpdateDisplayPreferences {
   mark_read_delay?: number;
   /** The archive folder's years in the folder tree (on unless switched off). */
   archive_by_year?: boolean;
+  /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
+  inbox_by_account?: boolean;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
   light_emails_dark?: "dim" | "invert" | "show";
   keyboard_shortcuts?: ShortcutPresetId;

@@ -146,6 +146,8 @@
       "conversationViewDescription": "Raggruppa i messaggi della stessa conversazione in una sola riga",
       "archiveByYear": "Mostra l'archivio per anno",
       "archiveByYearDescription": "Elenca gli anni della cartella Archivio sotto di essa nell'elenco delle cartelle, ognuno con il numero di messaggi. Un anno apre i messaggi dell'archivio di quell'anno.",
+      "inboxByAccount": "Mostra la posta in arrivo per account",
+      "inboxByAccountDescription": "Gli account collegati che consegnano nella posta in arrivo compaiono sotto di essa nell'elenco delle cartelle, ciascuno con i suoi messaggi non letti. Un account apre la posta in arrivo giunta tramite esso. Disattivato, ogni messaggio mostra invece l'account tramite cui è arrivato.",
       "markRead": "Segna come letto",
       "markReadDescription": "Quando un messaggio aperto viene segnato come letto. Se passi oltre prima, resta da leggere.",
       "markReadOnOpen": "All'apertura",
@@ -999,6 +1001,11 @@
         "description": "Gli anni dell'archivio nell'elenco delle cartelle",
         "keywords": "archivio, anno, anni, cartelle, data"
       },
+      "inboxByAccount": {
+        "label": "Mostra la posta in arrivo per account",
+        "description": "La posta in arrivo per account collegato nell'elenco delle cartelle",
+        "keywords": "posta in arrivo, account, origini, cartelle"
+      },
       "markRead": {
         "label": "Segna come letto",
         "description": "Quando un messaggio aperto viene segnato come letto",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Allegati",
     "filterHint": "Come {operator} nella ricerca",
     "emptyFiltered": "Nessun messaggio corrisponde ai filtri",
-    "clearFilters": "Cancella filtri"
+    "clearFilters": "Cancella filtri",
+    "cameThrough": "Arrivato tramite {account}"
   },
   "bulk": {
     "addTag": "Aggiungi etichetta",
@@ -1896,6 +1904,7 @@
       "from": "Da:",
       "to": "A:",
       "cc": "Cc:",
+      "via": "tramite",
       "undisclosed": "destinatari nascosti"
     },
     "view": {

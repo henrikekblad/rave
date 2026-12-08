@@ -27,6 +27,10 @@ pub struct CachedMessage {
     pub snippet: String,
     pub reaction: Option<String>,
     pub date_epoch: i64,
+    /// The connected account the message came through (`messages.fetched_from`:
+    /// its name as `X-Rave-Fetched-From` carries it); `None` when it came
+    /// directly or is not known yet.
+    pub fetched_from: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -53,6 +57,7 @@ fn row_to_cached_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<CachedMess
         snippet: row.get(14)?,
         reaction: row.get(15)?,
         date_epoch: row.get(16)?,
+        fetched_from: row.get::<_, Option<String>>(17)?.filter(|s| !s.is_empty()),
     })
 }
 
@@ -60,7 +65,7 @@ fn row_to_cached_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<CachedMess
 const MSG_SELECT_COLS: &str =
     "uid, folder, message_id, in_reply_to, references_header,
      subject, from_address, from_name, to_addresses, cc_addresses,
-     date, flags, has_attachments, size, snippet, reaction, date_epoch";
+     date, flags, has_attachments, size, snippet, reaction, date_epoch, fetched_from";
 
 /// Compute the canonical thread_id for a message.
 ///

@@ -706,7 +706,7 @@ pub fn get_messages_by_tag(
     let sql = format!(
         "SELECT uid, folder, message_id, in_reply_to, references_header,
                 subject, from_address, from_name, to_addresses, cc_addresses,
-                date, flags, has_attachments, size, snippet, reaction, date_epoch
+                date, flags, has_attachments, size, snippet, reaction, date_epoch, fetched_from
          FROM messages
          WHERE {}
          ORDER BY date_epoch DESC
@@ -738,6 +738,7 @@ pub fn get_messages_by_tag(
                 snippet: row.get(14)?,
                 reaction: row.get(15)?,
                 date_epoch: row.get(16)?,
+                fetched_from: row.get::<_, Option<String>>(17)?.filter(|s| !s.is_empty()),
             })
         })
         .map_err(|e| format!("Failed to query messages by tag: {e}"))?;

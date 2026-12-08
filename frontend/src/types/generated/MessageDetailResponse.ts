@@ -23,4 +23,8 @@ folder_name: string, subject: string, from_address: string, from_name: string, t
  * Mailing-list unsubscribe options from `List-Unsubscribe`; `None` when
  * the message has none or is in Junk/Trash.
  */
-unsubscribe: UnsubscribeInfo | null, attachments: Array<AttachmentMeta>, thread: Array<ThreadMessage>, email_theme: EmailTheme | null, pgp_status: PgpMessageStatus | null, };
+unsubscribe: UnsubscribeInfo | null, attachments: Array<AttachmentMeta>, thread: Array<ThreadMessage>, email_theme: EmailTheme | null, pgp_status: PgpMessageStatus | null, 
+/**
+ * See `MessageSummary::fetched_from`.
+ */
+fetched_from: string | null, };

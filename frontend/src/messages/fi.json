@@ -146,6 +146,8 @@
       "conversationViewDescription": "Ryhmittele saman keskustelun viestit yhdelle riville",
       "archiveByYear": "Näytä arkisto vuosittain",
       "archiveByYearDescription": "Näytä Arkisto-kansion vuodet sen alla kansioluettelossa, kunkin viestimäärän kanssa. Vuosi avaa arkiston viestit kyseiseltä vuodelta.",
+      "inboxByAccount": "Näytä saapuneet tileittäin",
+      "inboxByAccountDescription": "Saapuneisiin toimittavat yhdistetyt tilit näkyvät kansioluettelossa sen alla, kukin lukemattomine viesteineen. Tili avaa saapuneiden viestit, jotka tulivat sen kautta. Pois päältä jokainen viesti näyttää sen sijaan tilin, jonka kautta se tuli.",
       "markRead": "Merkitse luetuksi",
       "markReadDescription": "Milloin avattu viesti merkitään luetuksi. Jos siirryt eteenpäin ennen sitä, viesti jää lukemattomaksi.",
       "markReadOnOpen": "Avattaessa",
@@ -999,6 +1001,11 @@
         "description": "Arkiston vuodet kansioluettelossa",
         "keywords": "arkisto, vuosi, vuodet, kansiot, päivämäärä"
       },
+      "inboxByAccount": {
+        "label": "Näytä saapuneet tileittäin",
+        "description": "Saapuneiden viestit yhdistetyn tilin mukaan kansioluettelossa",
+        "keywords": "saapuneet, tilit, lähteet, kansiot"
+      },
       "markRead": {
         "label": "Merkitse luetuksi",
         "description": "Milloin avattu viesti merkitään luetuksi",
@@ -1841,7 +1848,8 @@
     "filterAttachments": "Liitteet",
     "filterHint": "Sama kuin {operator} haussa",
     "emptyFiltered": "Mikään viesti ei vastaa suodattimia",
-    "clearFilters": "Tyhjennä suodattimet"
+    "clearFilters": "Tyhjennä suodattimet",
+    "cameThrough": "Tuli tilin {account} kautta"
   },
   "bulk": {
     "addTag": "Lisää tunniste",
@@ -1896,6 +1904,7 @@
       "from": "Lähettäjä:",
       "to": "Vastaanottaja:",
       "cc": "Kopio:",
+      "via": "kautta",
       "undisclosed": "piilotetut vastaanottajat"
     },
     "view": {

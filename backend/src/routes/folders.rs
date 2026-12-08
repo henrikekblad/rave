@@ -186,6 +186,7 @@ pub async fn list_folders(
                         tags: msg_tags,
                         thread_count: t.thread_count,
                         unread_count: t.unread_count,
+                        fetched_from: t.msg.fetched_from,
                     }
                 })
                 .collect();

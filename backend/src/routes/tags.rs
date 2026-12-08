@@ -216,6 +216,7 @@ fn build_summary(
         tags,
         thread_count: 1,
         unread_count: unread,
+        fetched_from: m.fetched_from,
     }
 }
 
