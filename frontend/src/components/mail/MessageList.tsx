@@ -30,7 +30,7 @@ import { isDraftsFolder } from "./FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
 import { BulkActionBar } from "./BulkActionBar";
-import { EmptyFolderBar, EmptyFolderDialog } from "./EmptyFolderDialog";
+import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
 import { useFolders } from "@/hooks/useFolders";
 import { emptiableKind } from "@/lib/swipe";
 import { Button } from "@/components/ui/button";
@@ -627,12 +627,17 @@ export function MessageList() {
       </div>
 
       {/* Quick filters (not on a tag's list) */}
-      {!isTagView && <QuickFilterChips />}
-
-      {/* Empty trash / spam */}
-      {!isTagView && emptyKind && totalCount > 0 && (
-        <EmptyFolderBar folder={activeFolder} kind={emptyKind} onOpen={() => setEmptyOpen(true)} />
+      {!isTagView && (
+        <QuickFilterChips
+          trailing={
+            emptyKind && totalCount > 0 ? (
+              <EmptyFolderButton folder={activeFolder} kind={emptyKind} onOpen={() => setEmptyOpen(true)} />
+            ) : undefined
+          }
+        />
       )}
+
+      {/* Empty trash / spam: its button is at the end of the quick filter row */}
       {!isTagView && emptyKind && (
         <EmptyFolderDialog folder={activeFolder} kind={emptyKind} open={emptyOpen} onOpenChange={setEmptyOpen} />
       )}

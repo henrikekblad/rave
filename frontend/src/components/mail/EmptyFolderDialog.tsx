@@ -95,8 +95,8 @@ export function EmptyFolderDialog({ folder, kind, open, onOpenChange }: EmptyFol
   );
 }
 
-/** "Empty trash" / "Empty spam" above the list of that folder. */
-export function EmptyFolderBar({
+/** "Empty trash" / "Empty spam", at the end of the quick filter row of that folder. */
+export function EmptyFolderButton({
   folder,
   kind,
   onOpen,
@@ -109,16 +109,15 @@ export function EmptyFolderBar({
 }) {
   const t = useTranslations("folderTree");
   return (
-    <div className="flex shrink-0 items-center justify-end border-b border-border px-4 py-1.5" data-folder={folder}>
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={pending}
-        className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-      >
-        <Trash2 className="size-3.5" />
-        {kind === "trash" ? t("emptyTrash") : t("emptySpam")}
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={onOpen}
+      disabled={pending}
+      data-folder={folder}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/40 px-2.5 py-0.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+    >
+      <Trash2 className="size-3" aria-hidden />
+      {kind === "trash" ? t("emptyTrash") : t("emptySpam")}
+    </button>
   );
 }
