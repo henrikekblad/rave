@@ -5,3 +5,6 @@
 /*.new
 /dovecot/*.new
 /tika/*.new
+
+# Local Docker Compose override
+/compose.local.yml
