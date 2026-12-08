@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Borttaget permanent",
       "archived": "Arkiverat",
       "movedToSpam": "Flyttat till skräppost",
+      "junkFolderMissing": "Ingen skräppostmapp hittades på den här servern.",
       "fromSender": "Från {sender}",
       "alwaysJunkSender": "Alltid skräppost från avsändaren",
       "senderJunked": "E-post från {sender} hamnar i skräpposten",

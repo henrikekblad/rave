@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Eliminato definitivamente",
       "archived": "Archiviato",
       "movedToSpam": "Spostato nello Spam",
+      "junkFolderMissing": "Nessuna cartella di posta indesiderata trovata su questo server.",
       "fromSender": "Da {sender}",
       "alwaysJunkSender": "Sempre spam da questo mittente",
       "senderJunked": "La posta di {sender} finirà nello Spam",

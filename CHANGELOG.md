@@ -6,6 +6,11 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **Junk in the reading pane** now uses the server's detected junk folder, including folders named
+  `Junk`, and reports a move failure instead of displaying a premature success message.
+
 ## [0.8.2] – 2026-12-07
 
 ### Added

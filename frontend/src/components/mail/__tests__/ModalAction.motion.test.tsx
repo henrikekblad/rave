@@ -112,7 +112,7 @@ const {
     reset: vi.fn(),
   },
   mockUseMessage: vi.fn(),
-  mockMove: vi.fn(async (_args: unknown) => ({})),
+  mockMove: vi.fn(async (args: unknown) => { void args; return {}; }),
   mockBulkUids: [101, 102] as number[],
 }));
 

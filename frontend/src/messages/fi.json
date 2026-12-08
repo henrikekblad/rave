@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Poistettu pysyvästi",
       "archived": "Arkistoitu",
       "movedToSpam": "Siirretty roskapostiin",
+      "junkFolderMissing": "Tältä palvelimelta ei löytynyt roskapostikansiota.",
       "fromSender": "Lähettäjä: {sender}",
       "alwaysJunkSender": "Lähettäjä aina roskapostiin",
       "senderJunked": "Posti lähettäjältä {sender} menee jatkossa roskapostiin",

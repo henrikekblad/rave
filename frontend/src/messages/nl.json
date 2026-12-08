@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Definitief verwijderd",
       "archived": "Gearchiveerd",
       "movedToSpam": "Naar Spam verplaatst",
+      "junkFolderMissing": "Er is geen spammap gevonden op deze server.",
       "fromSender": "Van {sender}",
       "alwaysJunkSender": "Afzender altijd als spam",
       "senderJunked": "E-mail van {sender} gaat naar Spam",

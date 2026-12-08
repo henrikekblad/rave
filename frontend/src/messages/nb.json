@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Slettet permanent",
       "archived": "Arkivert",
       "movedToSpam": "Flyttet til Søppelpost",
+      "junkFolderMissing": "Fant ingen søppelpostmappe på denne serveren.",
       "fromSender": "Fra {sender}",
       "alwaysJunkSender": "Send alltid avsenderen til søppelpost",
       "senderJunked": "E-post fra {sender} havner i Søppelpost",

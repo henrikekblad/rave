@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Supprimé définitivement",
       "archived": "Archivé",
       "movedToSpam": "Placé dans le spam",
+      "junkFolderMissing": "Aucun dossier de courrier indésirable n’a été trouvé sur ce serveur.",
       "fromSender": "De {sender}",
       "alwaysJunkSender": "Toujours considérer cet expéditeur comme spam",
       "senderJunked": "Les e-mails de {sender} iront dans le spam",

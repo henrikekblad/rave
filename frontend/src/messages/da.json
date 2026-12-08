@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Slettet permanent",
       "archived": "Arkiveret",
       "movedToSpam": "Flyttet til Spam",
+      "junkFolderMissing": "Der blev ikke fundet en spammappe på denne server.",
       "fromSender": "Fra {sender}",
       "alwaysJunkSender": "Send altid afsenderen til spam",
       "senderJunked": "Mail fra {sender} går til Spam",
