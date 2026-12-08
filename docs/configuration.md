@@ -366,6 +366,11 @@ rave-admin mail-backup off      # no more copies; the last one stays
   created on the other server.
 - The settings for the other server are written to a root-only file for each
   copy and removed after it. Failures are in `journalctl -u rave-mail-backup`.
+- **In Rave:** Settings → Status shows that login a section *Copy on this
+  server*: whether it is on, the last copy (when, how many messages), a
+  failure since, and *Out of date* when the last copy is over three hours old.
+  `rave-admin mail-backup` writes it to `DATA_DIR/mail-backup.json` (readable
+  by Rave, for the login it names only).
 
 When the other server is gone, the login uses the copy:
 

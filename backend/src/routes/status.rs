@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::auth::session::SessionState;
 use crate::config::AppConfig;
@@ -32,6 +32,46 @@ pub struct StatusResponse {
     /// Other accounts mail is fetched from; `None` when the feature is off.
     pub other_accounts: Option<Vec<OtherAccountStatus>>,
     pub search: SearchStatus,
+    /// The server's copy of this login's mailbox from the server it is handed
+    /// on to (`rave-admin mail-backup`); `None` when there is none for it.
+    pub mail_backup: Option<MailBackupStatus>,
+}
+
+/// `DATA_DIR/mail-backup.json`, written by `rave-admin mail-backup` (as root)
+/// after every copy and when it is switched on or off. Read only for the
+/// login it names.
+pub const MAIL_BACKUP_FILE: &str = "mail-backup.json";
+
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct MailBackupStatus {
+    /// The hourly copy is switched on.
+    pub enabled: bool,
+    /// The last copy that worked (Unix seconds) and the messages in it.
+    pub last_ok_at: Option<i64>,
+    pub messages: Option<u64>,
+    /// The last failure since that copy, if any.
+    pub last_error: Option<String>,
+    pub last_error_at: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct MailBackupFile {
+    login: String,
+    #[serde(flatten)]
+    status: MailBackupStatus,
+}
+
+/// The mail backup status in `data_dir` for `login`, if the file is there,
+/// readable and for that login.
+pub fn read_mail_backup(data_dir: &Path, login: &str) -> Option<MailBackupStatus> {
+    let path = data_dir.join(MAIL_BACKUP_FILE);
+    // A small file written by rave-admin; anything larger is not it.
+    if std::fs::metadata(&path).ok()?.len() > 64 * 1024 {
+        return None;
+    }
+    let file: MailBackupFile = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+    let login = login.trim();
+    (!login.is_empty() && file.login.trim().eq_ignore_ascii_case(login)).then_some(file.status)
 }
 
 #[derive(Debug, Serialize)]
@@ -251,6 +291,11 @@ pub async fn get_status(
         index_complete: crate::routes::search::rave_index_complete(&db_pool_manager, &user).await,
     };
 
+    let mail_backup = {
+        let (dir, login) = (std::path::PathBuf::from(&config.data_dir), session.email.clone());
+        tokio::task::spawn_blocking(move || read_mail_backup(&dir, &login)).await.unwrap_or(None)
+    };
+
     let status = StatusResponse {
         version: env!("CARGO_PKG_VERSION"),
         sync: SyncStatus {
@@ -290,6 +335,7 @@ pub async fn get_status(
         },
         other_accounts,
         search,
+        mail_backup,
     };
     Ok(Json(status).into_response())
 }
@@ -325,5 +371,49 @@ pub async fn reclaim_space(
             .into_response()),
         Err(ReclaimRefused::Running) => Ok((axum::http::StatusCode::CONFLICT, Json(serde_json::json!({ "status": "running" }))).into_response()),
         Err(ReclaimRefused::NoRoom(e)) => Err(AppError::ServiceUnavailable(e)),
+    }
+}
+
+#[cfg(test)]
+mod mail_backup_tests {
+    use super::*;
+
+    fn write(dir: &Path, body: &str) {
+        std::fs::write(dir.join(MAIL_BACKUP_FILE), body).unwrap();
+    }
+
+    #[test]
+    fn only_for_the_login_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(read_mail_backup(dir.path(), "anna@own.example"), None);
+        write(
+            dir.path(),
+            r#"{"login":"Anna@Own.example","enabled":true,"last_ok_at":1700000000,"messages":1234,"last_error":"no answer","last_error_at":1700003600,"extra":1}"#,
+        );
+        let s = read_mail_backup(dir.path(), "anna@own.example").unwrap();
+        assert_eq!(
+            s,
+            MailBackupStatus {
+                enabled: true,
+                last_ok_at: Some(1_700_000_000),
+                messages: Some(1234),
+                last_error: Some("no answer".into()),
+                last_error_at: Some(1_700_003_600),
+            }
+        );
+        assert_eq!(read_mail_backup(dir.path(), "bob@own.example"), None);
+        assert_eq!(read_mail_backup(dir.path(), ""), None);
+    }
+
+    #[test]
+    fn nothing_yet_and_broken_files() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), r#"{"login":"anna@own.example","enabled":true,"last_ok_at":null,"messages":null,"last_error":null,"last_error_at":null}"#);
+        let s = read_mail_backup(dir.path(), "anna@own.example").unwrap();
+        assert!(s.enabled && s.last_ok_at.is_none() && s.last_error.is_none());
+        write(dir.path(), "not json");
+        assert_eq!(read_mail_backup(dir.path(), "anna@own.example"), None);
+        write(dir.path(), &format!(r#"{{"login":"anna@own.example","enabled":true,"last_error":"{}"}}"#, "x".repeat(70_000)));
+        assert_eq!(read_mail_backup(dir.path(), "anna@own.example"), None);
     }
 }

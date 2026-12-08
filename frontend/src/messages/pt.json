@@ -622,7 +622,19 @@
       "serverSearchOff": "Não usada (SERVER_SEARCH=off)",
       "serverSearchSkippedBadge": "Não necessária",
       "serverSearchUsedBadge": "Em uso",
-      "serverSearchOffBadge": "Desativada"
+      "serverSearchOffBadge": "Desativada",
+      "mailBackup": "Cópia neste servidor",
+      "mailBackupRow": "Cópia da sua caixa de correio",
+      "mailBackupAbout": "O seu correio está noutro servidor; este servidor faz uma cópia dele a cada hora, para o caso de esse servidor se perder.",
+      "mailBackupOffDetail": "Desativada no servidor (rave-admin mail-backup on).",
+      "mailBackupLast": "{count, plural, one {# mensagem} other {# mensagens}}, última cópia {ago}.",
+      "mailBackupNone": "Ainda não foi feita nenhuma cópia.",
+      "mailBackupFailed": "A última cópia falhou {ago}: {error}",
+      "mailBackupOk": "Atualizada",
+      "mailBackupStale": "Desatualizada",
+      "mailBackupError": "Falhou",
+      "mailBackupWaiting": "Ainda não",
+      "mailBackupOff": "Desativada"
     },
     "sessions": {
       "title": "Sessões",

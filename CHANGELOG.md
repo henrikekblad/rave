@@ -272,7 +272,9 @@ emptying the trash, downloading a message, subfolders, and a fix for bulk Delete
   `rave-admin mail-proxy`, `rave-admin reset-mail`). A mirror: what goes there goes here. No copy
   while the login is not handed on, when the other server cannot be read, or when it suddenly has
   much less mail than the copy (`--force`). The first copy starts in an empty mailbox; one with
-  mail from before is deleted only after asking.
+  mail from before is deleted only after asking. Settings → Status shows that login the copy: on or off, the
+  last one, a failure since, out of date after three hours (`DATA_DIR/mail-backup.json`;
+  `mail_backup` in `GET /api/status`).
 
 ### Fixed
 

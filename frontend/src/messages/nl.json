@@ -622,7 +622,19 @@
       "serverSearchOff": "Niet gebruikt (SERVER_SEARCH=off)",
       "serverSearchSkippedBadge": "Niet nodig",
       "serverSearchUsedBadge": "In gebruik",
-      "serverSearchOffBadge": "Uit"
+      "serverSearchOffBadge": "Uit",
+      "mailBackup": "Kopie op deze server",
+      "mailBackupRow": "Kopie van je postvak",
+      "mailBackupAbout": "Je mail staat op een andere server; deze server maakt er elk uur een kopie van, voor als die server verloren gaat.",
+      "mailBackupOffDetail": "Uitgeschakeld op de server (rave-admin mail-backup on).",
+      "mailBackupLast": "{count, plural, one {# bericht} other {# berichten}}, laatst gekopieerd {ago}.",
+      "mailBackupNone": "Nog geen kopie gemaakt.",
+      "mailBackupFailed": "De laatste kopie is {ago} mislukt: {error}",
+      "mailBackupOk": "Bijgewerkt",
+      "mailBackupStale": "Verouderd",
+      "mailBackupError": "Mislukt",
+      "mailBackupWaiting": "Nog niet",
+      "mailBackupOff": "Uit"
     },
     "sessions": {
       "title": "Sessies",

@@ -622,7 +622,19 @@
       "serverSearchOff": "Ei käytössä (SERVER_SEARCH=off)",
       "serverSearchSkippedBadge": "Ei tarvita",
       "serverSearchUsedBadge": "Käytössä",
-      "serverSearchOffBadge": "Pois"
+      "serverSearchOffBadge": "Pois",
+      "mailBackup": "Kopio tällä palvelimella",
+      "mailBackupRow": "Postilaatikkosi kopio",
+      "mailBackupAbout": "Postisi on toisella palvelimella; tämä palvelin tekee siitä kopion tunnin välein siltä varalta, että se palvelin menetetään.",
+      "mailBackupOffDetail": "Poistettu käytöstä palvelimella (rave-admin mail-backup on).",
+      "mailBackupLast": "{count, plural, one {# viesti} other {# viestiä}}, kopioitu viimeksi {ago}.",
+      "mailBackupNone": "Kopiota ei ole vielä tehty.",
+      "mailBackupFailed": "Viimeisin kopio epäonnistui {ago}: {error}",
+      "mailBackupOk": "Ajan tasalla",
+      "mailBackupStale": "Vanhentunut",
+      "mailBackupError": "Epäonnistui",
+      "mailBackupWaiting": "Ei vielä",
+      "mailBackupOff": "Pois"
     },
     "sessions": {
       "title": "Istunnot",

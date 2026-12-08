@@ -453,7 +453,7 @@ check "proxy, own dovecot.conf: says what to add" grep -q '!include_try /etc/dov
 
 # --- rave-admin mail-backup: a copy of MAIL_PROXY_LOGIN's mailbox here -------------------
 new_root backup
-mkdir -p "$ROOT/etc/dovecot/auth" "$ROOT/etc/dovecot/rave-proxy"
+mkdir -p "$ROOT/etc/dovecot/auth" "$ROOT/etc/dovecot/rave-proxy" "$ROOT/var/lib/rave"
 sed -i '1a dovecot_config_version = 2.4.9' "$CONF"
 echo 'anna@own.example:{ARGON2ID}x::::::' >"$ROOT/etc/dovecot/auth/passwd"
 cat >"$ROOT/etc/rave/rave.env" <<'ENV'
@@ -482,6 +482,9 @@ check "backup: Dovecot's own settings first" bash -c "head -n 2 '$TMP/doveadm.co
 check "backup: the other server over TLS" bash -c "grep -qx 'imapc_host = imap.provider.example' '$TMP/doveadm.conf' && grep -qx 'imapc_port = 993' '$TMP/doveadm.conf' && grep -qx 'imapc_ssl = imaps' '$TMP/doveadm.conf' && grep -qx '  ca_file = /etc/ssl/certs/ca-certificates.crt' '$TMP/doveadm.conf'"
 check "backup: user and password escaped" bash -c "grep -qx 'imapc_user = \"anna@provider.example\"' '$TMP/doveadm.conf' && grep -qxF 'imapc_password = \"p%%{x} \\\"q\\\" \\\\b\"' '$TMP/doveadm.conf'"
 check "backup: recorded" grep -qE '^ok [0-9T:+-]+ anna@own.example 0 7$' "$STATE"
+JSON=$ROOT/var/lib/rave/mail-backup.json
+check "backup: for Rave's status page" bash -c "jq -e '.login == \"anna@own.example\" and .enabled == false and (.last_ok_at | type) == \"number\" and .messages == 0 and .last_error == null' '$JSON' >/dev/null"
+check "backup: status page file readable by Rave" test "$(stat -c %a "$JSON")" = 644
 : >"$LOG"
 check "backup: next copy" run_mb FAKE_HERE=7 FAKE_THERE=8
 check "backup: next copy made" grep -q ' backup -R ' "$LOG"
@@ -491,9 +494,10 @@ check "backup: all gone there: not copied" bash -c "! grep -q ' backup -R ' '$LO
 check "backup: all gone there: says how to go on" grep -q 'mail-backup run --force' "$TMP/out"
 check "backup: all gone there: status shows it" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup status | grep -q '^Failed: .*has 0 messages'"
 check "backup: all gone there: the last copy kept in the record" grep -q '^ok .* anna@own.example 7 8$' "$STATE"
+check "backup: all gone there: on the status page" bash -c "jq -e '.messages == 7 and (.last_error | test(\"has 0 messages\")) and (.last_error_at | type) == \"number\"' '$JSON' >/dev/null"
 check "backup: less than half of 100: refused" bash -c "! FAKE_HERE=100 FAKE_THERE=49 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >/dev/null 2>&1"
 check "backup: half of 100: copied" run_mb FAKE_HERE=100 FAKE_THERE=50
-check "backup: a copy clears the failure" bash -c "! grep -q '^error ' '$STATE'"
+check "backup: a copy clears the failure" bash -c "! grep -q '^error ' '$STATE' && jq -e '.last_error == null' '$JSON' >/dev/null"
 check "backup: less than half of 40: copied" run_mb FAKE_HERE=40 FAKE_THERE=10
 MB_FORCE=--force
 check "backup: --force copies all gone there" run_mb FAKE_HERE=10 FAKE_THERE=0
@@ -526,6 +530,7 @@ check "backup: on --yes" bash -c "FAKE_HERE=3 RAVE_ADMIN_ROOT='$ROOT' bash '$ADM
 check "backup, on: says the mail here is deleted" grep -q 'has 3 messages (from before' "$TMP/out"
 check "backup, on: only the mailbox deleted" bash -c "test ! -e '$BOB/Maildir' && test -d '$BOB/sieve'"
 check "backup, on: the timer and the service" bash -c "grep -qx 'OnCalendar=hourly' '$UNIT.timer' && grep -qx 'ExecStart=/usr/local/sbin/rave-admin mail-backup run' '$UNIT.service'"
+check "backup, on: on for the status page" jq -e '.enabled == true and .login == "bob@own.example"' "$JSON"
 check "backup, on: enabled, first copy started" bash -c "grep -q '^systemctl daemon-reload' '$LOG' && grep -q '^systemctl enable --now rave-mail-backup.timer' '$LOG' && grep -q '^systemctl start --no-block rave-mail-backup.service' '$LOG'"
 # The first copy failed halfway: the next goes on in the mailbox it began.
 mkdir -p "$BOB/Maildir/cur" && touch "$BOB/Maildir/cur/half"
@@ -543,6 +548,7 @@ check "backup: status" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backu
 : >"$LOG"
 check "backup: off" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup off >/dev/null 2>&1"
 check "backup, off: timer stopped and gone" bash -c "grep -q '^systemctl disable --now rave-mail-backup.timer' '$LOG' && test ! -e '$UNIT.timer' && test ! -e '$UNIT.service'"
+check "backup, off: off for the status page" jq -e '.enabled == false' "$JSON"
 check "backup, off: status" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup status | grep -q '^Mail backup: off'"
 
 # --- rave-admin update brings the release's rave-admin and runs the migrations ------

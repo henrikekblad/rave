@@ -622,7 +622,19 @@
       "serverSearchOff": "Används inte (SERVER_SEARCH=off)",
       "serverSearchSkippedBadge": "Behövs inte",
       "serverSearchUsedBadge": "Används",
-      "serverSearchOffBadge": "Av"
+      "serverSearchOffBadge": "Av",
+      "mailBackup": "Kopia på den här servern",
+      "mailBackupRow": "Kopia av din brevlåda",
+      "mailBackupAbout": "Din e-post ligger på en annan server; den här servern gör en kopia av den varje timme, ifall den servern går förlorad.",
+      "mailBackupOffDetail": "Avstängd på servern (rave-admin mail-backup on).",
+      "mailBackupLast": "{count, plural, one {# meddelande} other {# meddelanden}}, senast kopierat {ago}.",
+      "mailBackupNone": "Ingen kopia gjord än.",
+      "mailBackupFailed": "Den senaste kopian misslyckades {ago}: {error}",
+      "mailBackupOk": "Aktuell",
+      "mailBackupStale": "Inaktuell",
+      "mailBackupError": "Misslyckades",
+      "mailBackupWaiting": "Inte än",
+      "mailBackupOff": "Av"
     },
     "sessions": {
       "title": "Sessioner",

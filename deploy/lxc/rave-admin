@@ -1214,6 +1214,41 @@ mail_backup_last() {
   sed -n "s/^$1 //p" "$MAIL_BACKUP_STATE/last" | tail -n 1
 }
 
+# DATA_DIR/mail-backup.json, for Rave's Settings → Status (backend
+# routes/status.rs, shown to that login only): whether the copy is on, the
+# last one and a failure since. Rave runs as rave: readable, written by root.
+mail_backup_publish() {
+  local login ok err d l h t ok_at="" messages="" err_at="" err_msg="" enabled=false tmp
+  [[ -d $DATA_DIR ]] || return 0
+  login=${MAIL_PROXY_LOGIN:-$(env_value MAIL_PROXY_LOGIN)}
+  login=${login,,}
+  [[ -f $MAIL_BACKUP_UNIT.timer ]] && enabled=true
+  ok=$(mail_backup_last ok)
+  if [[ -n $ok ]]; then
+    read -r d l h t <<<"$ok"
+    if [[ $l == "$login" ]]; then
+      ok_at=$(date -d "$d" +%s)
+      [[ $h =~ ^[0-9]+$ ]] && messages=$h
+    fi
+  fi
+  err=$(mail_backup_last error)
+  if [[ -n $err ]]; then
+    err_at=$(date -d "${err%% *}" +%s)
+    err_msg=${err#* }
+  fi
+  tmp=$(mktemp "$DATA_DIR/.mail-backup.json.XXXXXX")
+  jq -n --arg login "$login" --argjson enabled "$enabled" --arg ok_at "$ok_at" --arg messages "$messages" \
+    --arg err "$err_msg" --arg err_at "$err_at" '
+    def num: if . == "" then null else tonumber end;
+    { login: $login, enabled: $enabled, last_ok_at: ($ok_at | num), messages: ($messages | num),
+      last_error: (if $err == "" then null else $err end), last_error_at: ($err_at | num) }' >"$tmp" || {
+    rm -f "$tmp"
+    return 1
+  }
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$DATA_DIR/mail-backup.json"
+}
+
 mail_backup_failed() {
   mkdir -p "$MAIL_BACKUP_STATE"
   {
@@ -1221,6 +1256,7 @@ mail_backup_failed() {
     echo "error $(date -Is) $*"
   } >"$MAIL_BACKUP_STATE/last.new"
   mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
+  mail_backup_publish || note "could not write $DATA_DIR/mail-backup.json for Rave's status page"
   die "$*"
 }
 
@@ -1286,6 +1322,7 @@ cmd_mail_backup_run() {
   here=$(mail_backup_here) || here='?'
   echo "ok $(date -Is) $MAIL_PROXY_LOGIN $here $there" >"$MAIL_BACKUP_STATE/last.new"
   mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
+  mail_backup_publish || note "could not write $DATA_DIR/mail-backup.json for Rave's status page"
   echo "Done: $here messages here."
 }
 
@@ -1337,6 +1374,7 @@ mail_backup_on() {
   mail_backup_units
   systemctl daemon-reload
   systemctl enable --now rave-mail-backup.timer
+  mail_backup_publish || note "could not write $DATA_DIR/mail-backup.json for Rave's status page"
   systemctl start --no-block rave-mail-backup.service
   echo "The first copy of $MAIL_PROXY_LOGIN's mailbox from $MAIL_PROXY_HOST is being made now"
   echo "(it may take a while: journalctl -fu rave-mail-backup), then one every hour."
@@ -1346,6 +1384,7 @@ mail_backup_off() {
   systemctl disable --now rave-mail-backup.timer 2>/dev/null || true
   rm -f "$MAIL_BACKUP_UNIT.service" "$MAIL_BACKUP_UNIT.timer"
   systemctl daemon-reload
+  mail_backup_publish || note "could not write $DATA_DIR/mail-backup.json for Rave's status page"
   echo "No more copies are made. The last one stays in the login's mailbox here."
 }
 

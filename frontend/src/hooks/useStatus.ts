@@ -68,6 +68,21 @@ export interface ServerStatus {
     server_search: "auto" | "always" | "off";
     index_complete: boolean;
   };
+  /**
+   * The server's hourly copy of this login's mailbox from the server it is
+   * handed on to (rave-admin mail-backup); null when there is none for it.
+   */
+  mail_backup?: MailBackupStatus | null;
+}
+
+export interface MailBackupStatus {
+  enabled: boolean;
+  /** The last copy that worked (Unix seconds) and the messages in it. */
+  last_ok_at: number | null;
+  messages: number | null;
+  /** A failure since that copy. */
+  last_error: string | null;
+  last_error_at: number | null;
 }
 
 export interface BodyCacheStatus {

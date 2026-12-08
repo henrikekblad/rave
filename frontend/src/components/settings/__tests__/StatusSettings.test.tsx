@@ -176,6 +176,44 @@ describe("StatusSettings", () => {
     expect((screen.getByRole("button", { name: "Nothing to reclaim" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("shows the copy on this server only when there is one for the login", () => {
+    renderIt();
+    expect(screen.queryByText("Copy on this server")).toBeNull();
+  });
+
+  it("the copy on this server: up to date, out of date, failed, off", () => {
+    const backup = { enabled: true, last_ok_at: now - 600, messages: 1234, last_error: null, last_error_at: null };
+    h.status = { ...status(), mail_backup: backup };
+    const { unmount } = renderIt();
+    expect(screen.getByText("Copy on this server")).toBeDefined();
+    expect(screen.getByText("Up to date")).toBeDefined();
+    expect(screen.getByText(/1,234 messages, last copied 10 min ago\./)).toBeDefined();
+    expect(screen.getByText(/makes a copy of it every hour/)).toBeDefined();
+    unmount();
+
+    h.status = { ...status(), mail_backup: { ...backup, last_ok_at: now - 4 * 3600 } };
+    const stale = renderIt();
+    expect(screen.getByText("Out of date")).toBeDefined();
+    stale.unmount();
+
+    h.status = { ...status(), mail_backup: { ...backup, last_error: "no answer from imap.provider.example", last_error_at: now - 60 } };
+    const failed = renderIt();
+    expect(screen.getByText("Failed")).toBeDefined();
+    expect(screen.getByText(/The last copy failed 1 min ago: no answer from imap\.provider\.example/)).toBeDefined();
+    failed.unmount();
+
+    h.status = { ...status(), mail_backup: { ...backup, enabled: false } };
+    const off = renderIt();
+    expect(screen.getByText("Off")).toBeDefined();
+    expect(screen.getByText(/Switched off on the server/)).toBeDefined();
+    off.unmount();
+
+    h.status = { ...status(), mail_backup: { enabled: true, last_ok_at: null, messages: null, last_error: null, last_error_at: null } };
+    renderIt();
+    expect(screen.getByText("Not yet")).toBeDefined();
+    expect(screen.getByText(/No copy made yet/)).toBeDefined();
+  });
+
   it("names a failing live connection", () => {
     h.status = { ...status(), sync: { ...status().sync, idle: "error", idle_error: "connection refused", idle_since: now } };
     renderIt();

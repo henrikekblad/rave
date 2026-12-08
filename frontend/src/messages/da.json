@@ -622,7 +622,19 @@
       "serverSearchOff": "Bruges ikke (SERVER_SEARCH=off)",
       "serverSearchSkippedBadge": "Ikke nødvendig",
       "serverSearchUsedBadge": "I brug",
-      "serverSearchOffBadge": "Fra"
+      "serverSearchOffBadge": "Fra",
+      "mailBackup": "Kopi på denne server",
+      "mailBackupRow": "Kopi af din postkasse",
+      "mailBackupAbout": "Din post ligger på en anden server; denne server laver en kopi af den hver time, til hvis den server går tabt.",
+      "mailBackupOffDetail": "Slået fra på serveren (rave-admin mail-backup on).",
+      "mailBackupLast": "{count, plural, one {# besked} other {# beskeder}}, sidst kopieret {ago}.",
+      "mailBackupNone": "Ingen kopi lavet endnu.",
+      "mailBackupFailed": "Den seneste kopi mislykkedes {ago}: {error}",
+      "mailBackupOk": "Opdateret",
+      "mailBackupStale": "Forældet",
+      "mailBackupError": "Mislykkedes",
+      "mailBackupWaiting": "Ikke endnu",
+      "mailBackupOff": "Fra"
     },
     "sessions": {
       "title": "Sessioner",

@@ -622,7 +622,19 @@
       "serverSearchOff": "Nicht verwendet (SERVER_SEARCH=off)",
       "serverSearchSkippedBadge": "Nicht nötig",
       "serverSearchUsedBadge": "In Verwendung",
-      "serverSearchOffBadge": "Aus"
+      "serverSearchOffBadge": "Aus",
+      "mailBackup": "Kopie auf diesem Server",
+      "mailBackupRow": "Kopie deines Postfachs",
+      "mailBackupAbout": "Deine Mails liegen auf einem anderen Server; dieser Server macht stündlich eine Kopie davon, für den Fall, dass jener ausfällt.",
+      "mailBackupOffDetail": "Auf dem Server ausgeschaltet (rave-admin mail-backup on).",
+      "mailBackupLast": "{count, plural, one {# Nachricht} other {# Nachrichten}}, zuletzt kopiert {ago}.",
+      "mailBackupNone": "Noch keine Kopie gemacht.",
+      "mailBackupFailed": "Die letzte Kopie ist {ago} fehlgeschlagen: {error}",
+      "mailBackupOk": "Aktuell",
+      "mailBackupStale": "Veraltet",
+      "mailBackupError": "Fehlgeschlagen",
+      "mailBackupWaiting": "Noch nicht",
+      "mailBackupOff": "Aus"
     },
     "sessions": {
       "title": "Sitzungen",
