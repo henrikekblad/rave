@@ -37,6 +37,19 @@ describe("quick filter chips, as chosen in the settings", () => {
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
+  it("ends with what the list puts there (Empty trash), kept when no chips are chosen", () => {
+    setting.value = "flagged";
+    const { unmount } = render(<QuickFilterChips trailing={<button>Empty trash</button>} />);
+    const row = screen.getByRole("toolbar");
+    expect(row.lastElementChild?.textContent).toBe("Empty trash");
+    expect(chipNames()).toEqual(["flagged"]);
+    unmount();
+    setting.value = "";
+    render(<QuickFilterChips trailing={<button>Empty trash</button>} />);
+    expect(chipNames()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Empty trash" })).toBeDefined();
+  });
+
   it("only the chosen chips", () => {
     setting.value = "flagged,attachments";
     render(createElement(QuickFilterChips));

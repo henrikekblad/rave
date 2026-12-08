@@ -8,6 +8,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
+- **Empty trash / Empty spam**: a button above the list of the trash or spam folder and an entry in
+  that folder's menu delete everything in it for good, after asking (`POST /api/folders/{folder}/empty`;
+  other folders are refused, mail arriving meanwhile stays, fetched mail among it is noted for
+  cleanup at its account like any deletion for good).
 - **`rave-admin update --file <package>`** ([deploy/lxc/README.md](deploy/lxc/README.md#a-package-built-elsewhere)):
   installs a package built elsewhere (`scripts/package-release.sh`) like a release: its version
   from the package, checked to run here, databases copied first, rolled back when it does not

@@ -2255,7 +2255,15 @@
     "thisMailbox": "This mailbox",
     "sourcesSorting": "Sorting older mail by account: {count} left",
     "otherMail": "Other",
-    "otherMailTitle": "Mail to {address} that did not come through a connected account"
+    "otherMailTitle": "Mail to {address} that did not come through a connected account",
+    "emptyTrash": "Empty trash",
+    "emptySpam": "Empty spam",
+    "emptyTrashTitle": "Empty the trash?",
+    "emptySpamTitle": "Empty the spam folder?",
+    "emptyDescription": "Every message in it is deleted for good. This cannot be undone.",
+    "emptyConfirm": "Delete for good",
+    "emptied": "{count, plural, =0 {Nothing to delete} one {# message deleted for good} other {# messages deleted for good}}",
+    "emptyFailed": "Could not empty the folder"
   },
   "accounts": {
     "addAccount": "Add account",

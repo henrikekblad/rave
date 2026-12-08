@@ -30,6 +30,9 @@ import { isDraftsFolder } from "./FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
 import { BulkActionBar } from "./BulkActionBar";
+import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
+import { useFolders } from "@/hooks/useFolders";
+import { emptiableKind } from "@/lib/swipe";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
@@ -121,6 +124,11 @@ export function MessageList() {
   // editing, so the message can't be sent a second time from Drafts.
   const { data: outboxData } = useOutboxList();
   const inDrafts = isDraftsFolder(activeFolder);
+  // The trash and the spam folder can be emptied in one go.
+  const { data: foldersData } = useFolders();
+  const activeFolderEntry = foldersData?.folders.find((f) => f.name === activeFolder);
+  const emptyKind = activeFolderEntry ? emptiableKind(activeFolderEntry) : null;
+  const [emptyOpen, setEmptyOpen] = useState(false);
   const scheduledDrafts = useMemo(() => {
     const out = new Map<number, Date>();
     if (!inDrafts) return out;
@@ -619,7 +627,20 @@ export function MessageList() {
       </div>
 
       {/* Quick filters (not on a tag's list) */}
-      {!isTagView && <QuickFilterChips />}
+      {!isTagView && (
+        <QuickFilterChips
+          trailing={
+            emptyKind && totalCount > 0 ? (
+              <EmptyFolderButton folder={activeFolder} kind={emptyKind} onOpen={() => setEmptyOpen(true)} />
+            ) : undefined
+          }
+        />
+      )}
+
+      {/* Empty trash / spam: its button is at the end of the quick filter row */}
+      {!isTagView && emptyKind && (
+        <EmptyFolderDialog folder={activeFolder} kind={emptyKind} open={emptyOpen} onOpenChange={setEmptyOpen} />
+      )}
 
       {/* Non-blocking refetch indicator */}
       <div className="relative h-0">

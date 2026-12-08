@@ -131,6 +131,11 @@ vi.mock("@/hooks/useSwipeActions", () => ({
   useRowSwipe: () => ({ swipe: undefined, snoozeTarget: null, closeSnooze: () => {}, pickSnooze: () => {} }),
 }));
 
+// The folder list (for "Empty trash") is not part of these tests.
+vi.mock("@/hooks/useFolders", () => ({
+  useFolders: () => ({ data: undefined }),
+  useEmptyFolder: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("../BulkActionBar", () => ({
   BulkActionBar: () => <div data-testid="bulk-action-bar" />,
 }));

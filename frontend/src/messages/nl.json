@@ -2255,7 +2255,15 @@
     "thisMailbox": "Deze mailbox",
     "sourcesSorting": "Oudere mail wordt per account gesorteerd: nog {count}",
     "otherMail": "Overig",
-    "otherMailTitle": "Mail aan {address} die niet via een gekoppeld account binnenkwam"
+    "otherMailTitle": "Mail aan {address} die niet via een gekoppeld account binnenkwam",
+    "emptyTrash": "Prullenbak legen",
+    "emptySpam": "Spam legen",
+    "emptyTrashTitle": "Prullenbak legen?",
+    "emptySpamTitle": "Spammap legen?",
+    "emptyDescription": "Alle berichten erin worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "emptyConfirm": "Definitief verwijderen",
+    "emptied": "{count, plural, =0 {Niets te verwijderen} one {# bericht definitief verwijderd} other {# berichten definitief verwijderd}}",
+    "emptyFailed": "De map kon niet worden geleegd"
   },
   "accounts": {
     "addAccount": "Account toevoegen",

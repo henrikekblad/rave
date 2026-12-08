@@ -110,6 +110,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   byte for byte, CRLF included); Roundcube's `# rule:[name]` and `if false #` conventions are used;
   anything the editor cannot show is kept and edited as Sieve text. New "domain contains/is"
   conditions (`address :domain`). ManageSieve now uses STARTTLS.
+- **Empty trash / Empty spam**: a button above the trash or spam folder's list, and an entry in
+  its folder menu, delete everything in it for good after asking (`POST /api/folders/{folder}/empty`,
+  refused for any other folder; mail arriving meanwhile stays).
 - **Junk from the reading pane** uses the server's detected junk folder and reports a missing folder
   or a failed move. The success confirmation appears after the move succeeds.
 - **"Always junk from this sender"**: after *Mark as Junk* the confirmation offers to block the

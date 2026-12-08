@@ -129,6 +129,20 @@ export function findSpecialFolder(folders: FolderLike[], kind: SpecialKind): str
   return byName?.name ?? null;
 }
 
+/**
+ * Whether `folder` is the trash or the spam folder, which can be emptied in
+ * one go: its special-use attribute, or a common name. Null for any other.
+ */
+export function emptiableKind(folder: FolderLike): "trash" | "spam" | null {
+  const attrs = (folder.attributes ?? []).map((a) => a.toLowerCase());
+  if (attrs.includes(SPECIAL_USE.trash)) return "trash";
+  if (attrs.includes(SPECIAL_USE.spam)) return "spam";
+  const name = folder.name.toLowerCase();
+  if (SPECIAL_NAMES.trash.includes(name)) return "trash";
+  if (SPECIAL_NAMES.spam.includes(name)) return "spam";
+  return null;
+}
+
 export interface SwipeFolders {
   archive: string | null;
   trash: string | null;
