@@ -163,30 +163,27 @@ export function useSnoozeWithUndo(): (folder: string, uids: number[], until: Dat
   const unsnooze = useUnsnooze();
   return useCallback(
     (folder, uids, until, onDone) => {
-      snooze.mutate(
-        { folder, uids, until },
-        {
-          onSuccess: (res) => {
-            onDone?.();
-            const t = translate("snooze");
-            const undo = () =>
-              unsnooze.mutate(
-                { messageIds: res.message_ids },
-                { onError: (e) => toast.error(translate("snooze")("undoFailed", { error: e.message })) },
-              );
-            if (res.message_ids.length) rememberUndo(undo);
-            toast(t("snoozedUntil", { time: formatSnoozeTime(until) }), {
-              duration: 5000,
-              action: res.message_ids.length ? { label: translate("common")("undo"), onClick: undo } : undefined,
-            });
-          },
-          onError: (e) => toast.error(translate("snooze")("snoozeFailed", { error: e.message })),
+      void snooze.mutateAsync({ folder, uids, until }).then(
+        (res) => {
+          onDone?.();
+          const t = translate("snooze");
+          const undo = () =>
+            unsnooze.mutate(
+              { messageIds: res.message_ids },
+              { onError: (e) => toast.error(translate("snooze")("undoFailed", { error: e.message })) },
+            );
+          if (res.message_ids.length) rememberUndo(undo);
+          toast(t("snoozedUntil", { time: formatSnoozeTime(until) }), {
+            duration: 5000,
+            action: res.message_ids.length ? { label: translate("common")("undo"), onClick: undo } : undefined,
+          });
         },
+        (e: Error) => toast.error(translate("snooze")("snoozeFailed", { error: e.message })),
       );
     },
     // The mutation objects change every render; their mutate functions do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [snooze.mutate, unsnooze.mutate],
+    [snooze.mutateAsync, unsnooze.mutate],
   );
 }
 

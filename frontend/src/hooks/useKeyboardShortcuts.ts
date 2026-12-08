@@ -3,6 +3,8 @@
 import { useEffect, useCallback, useMemo, useRef } from "react";
 import { useUiStore } from "@/stores/useUiStore";
 import { useUpdateFlags, useMessages } from "@/hooks/useMessages";
+import { messageSelectionKey } from "@/lib/messageSelection";
+import { useTagMessages } from "@/hooks/useTags";
 import { useSearch } from "@/hooks/useSearch";
 import { useListScope } from "@/hooks/useFolderSources";
 import { useReplyToOpenMessage } from "@/hooks/useReplyToOpenMessage";
@@ -58,6 +60,8 @@ export function useKeyboardShortcuts() {
   const preset = useUiStore((s) => s.shortcutPreset);
   const activeFolder = useUiStore((s) => s.activeFolder);
   const scope = useListScope();
+  const activeTagId = useUiStore((s) => s.activeTagId);
+  const { data: tagData } = useTagMessages(activeTagId);
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
   const listCursorUid = useUiStore((s) => s.listCursorUid);
   const selectMessage = useUiStore((s) => s.selectMessage);
@@ -67,14 +71,17 @@ export function useKeyboardShortcuts() {
   const searchSortOrder = useUiStore((s) => s.searchSortOrder);
 
   const updateFlags = useUpdateFlags();
-  const { data } = useMessages(activeFolder, scope);
+  const { data, isPlaceholderData } = useMessages(activeFolder, scope);
   const reply = useReplyToOpenMessage();
 
   const hasActiveSearch = searchActive && isValidCommittedSearch(normalizeSearchQuery(searchQuery));
 
   const { data: searchData } = useSearch(hasActiveSearch ? searchQuery : "", undefined, searchSortOrder);
   const searchResults = useMemo(() => searchData?.pages.flatMap((p) => p.results) ?? [], [searchData?.pages]);
-  const folderMessages = useMemo(() => data?.pages.flatMap((page) => page.messages) ?? [], [data?.pages]);
+  const folderMessages = useMemo(() => {
+    if (activeTagId) return tagData?.messages ?? [];
+    return isPlaceholderData ? [] : (data?.pages.flatMap((page) => page.messages) ?? []);
+  }, [activeTagId, tagData, data?.pages, isPlaceholderData]);
 
   const selectSearchResult = useCallback(
     (result: SearchResultItem) => {
@@ -110,10 +117,10 @@ export function useKeyboardShortcuts() {
         return r ? { folder: r.folder_name, uid: r.uid } : null;
       }
       if (folderMessages.length === 0) return null;
-      const i = anchor === null ? -1 : folderMessages.findIndex((m) => m.uid === anchor);
-      if (i === -1) return { folder: activeFolder, uid: folderMessages[0].uid };
+      const i = anchor === null ? -1 : folderMessages.findIndex((m) => m.uid === anchor && m.folder_name === activeFolder);
+      if (i === -1) return { folder: folderMessages[0].folder_name, uid: folderMessages[0].uid };
       const m = folderMessages[direction === "next" ? i + 1 : i - 1];
-      return m ? { folder: activeFolder, uid: m.uid } : null;
+      return m ? { folder: m.folder_name, uid: m.uid } : null;
     },
     [hasActiveSearch, searchResults, folderMessages, selectedMessageUid, listCursorUid, activeFolder],
   );
@@ -126,11 +133,12 @@ export function useKeyboardShortcuts() {
         if (r) selectSearchResult(r);
         return;
       }
-      selectMessage(target.uid);
+      if (activeTagId) selectMessage(target.uid, target.folder);
+      else selectMessage(target.uid);
       (document.activeElement as HTMLElement)?.blur?.();
       useUiStore.getState().setKeyboardNav(true);
     },
-    [hasActiveSearch, searchResults, selectSearchResult, selectMessage],
+    [hasActiveSearch, searchResults, selectSearchResult, selectMessage, activeTagId],
   );
 
   // What the handler reads, current when the key is pressed.
@@ -158,8 +166,8 @@ export function useKeyboardShortcuts() {
     }
 
     function selectWhere(pred: (m: MessageHeader) => boolean) {
-      const uids = state.current.folderMessages.filter(pred).map((m) => m.uid);
       const ui = useUiStore.getState();
+      const uids = state.current.folderMessages.filter(pred).map((m) => messageSelectionKey(m, !!ui.activeTagId));
       if (uids.length) ui.selectAllMessages(uids);
       else ui.clearBulkSelection();
     }
@@ -242,7 +250,7 @@ export function useKeyboardShortcuts() {
             const onScreen = (u: number) =>
               hasActiveSearch
                 ? searchResults.some((r) => r.folder_name === activeFolder && r.uid === u)
-                : folderMessages.some((m) => m.uid === u);
+                : folderMessages.some((m) => m.uid === u && m.folder_name === activeFolder);
             if (cursor !== null && onScreen(cursor)) {
               goTo({ folder: activeFolder, uid: cursor });
               return true;
@@ -289,7 +297,7 @@ export function useKeyboardShortcuts() {
 
       // The rest act on the open message.
       if (uid === null) return false;
-      const row = folderMessages.find((m) => m.uid === uid);
+      const row = folderMessages.find((m) => m.uid === uid && m.folder_name === activeFolder);
 
       switch (action) {
         case "reply":
@@ -338,7 +346,7 @@ export function useKeyboardShortcuts() {
           ui.setSnoozeMenuOpen(true);
           return true;
         case "select":
-          ui.toggleBulkSelect(uid);
+          ui.toggleBulkSelect(messageSelectionKey({ uid, folder_name: activeFolder }, !!ui.activeTagId));
           return true;
         default:
           return false;

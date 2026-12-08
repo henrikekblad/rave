@@ -26,7 +26,7 @@ interface MessageListItemProps {
   bulkSelectMode: boolean;
   isBulkSelected: boolean;
   /** Select or deselect this row; `shift` asks for the range from the last one. */
-  onBulkToggle: (uid: number, shift: boolean) => void;
+  onBulkToggle: (message: MessageHeader, shift: boolean) => void;
   suppressHover?: boolean;
   effectiveAnimationMode: AnimationMode;
   /** Phone layout: letter avatar and three lines (sender, subject, preview). */
@@ -153,7 +153,7 @@ export const MessageListItem = memo(function MessageListItem({
     });
   };
 
-  const toggleBulk = useCallback((shift: boolean) => onBulkToggle(message.uid, shift), [onBulkToggle, message.uid]);
+  const toggleBulk = useCallback((shift: boolean) => onBulkToggle(message, shift), [onBulkToggle, message]);
   // Without circles every row has a checkbox at its left edge; with circles the
   // circle is the selection toggle.
   const showCheckbox = !showAvatar;
@@ -376,7 +376,7 @@ export const MessageListItem = memo(function MessageListItem({
           <button
             type="button"
             aria-label={isBulkSelected ? t("deselect") : t("select")}
-            onClick={(e) => { e.stopPropagation(); onBulkToggle(message.uid, e.shiftKey); }}
+            onClick={(e) => { e.stopPropagation(); onBulkToggle(message, e.shiftKey); }}
             className="-ml-1 flex size-7 shrink-0 items-center justify-center"
           >
             <span

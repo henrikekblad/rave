@@ -2,6 +2,7 @@
 
 import { create, type UseBoundStore, type StoreApi } from "zustand";
 
+import type { MessageSelectionKey } from "@/lib/messageSelection";
 import type { AnimationMode } from "@/lib/motion/config";
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import { DEFAULT_SHORTCUT_PRESET, type ShortcutPresetId } from "@/lib/shortcuts/presets";
@@ -128,7 +129,7 @@ export interface UiState {
   /** Active tab of the settings view (mirrored in the URL); "" is the list of
    *  tabs on a phone (a wide screen shows the first tab). */
   settingsTab: string;
-  selectedMessageUids: number[];
+  selectedMessageUids: MessageSelectionKey[];
   bulkSelectMode: boolean;
   activeTagId: string | null;
   shortcutsOpen: boolean;
@@ -165,7 +166,7 @@ export interface UiState {
   /** Switch a quick filter on or off. */
   toggleListFilter: (filter: QuickFilter) => void;
   setListFilters: (filters: readonly QuickFilter[]) => void;
-  selectMessage: (uid: number | null) => void;
+  selectMessage: (uid: number | null, folder?: string) => void;
   /** Close the open message and leave the list's cursor on its row. */
   closeMessage: () => void;
   /** Show a message without the user picking it; it is not marked read until they do. */
@@ -188,8 +189,8 @@ export interface UiState {
   /** Open a list (and a task in it) in the Tasks view. */
   setTaskSelection: (listId: number | null, taskId: string | null) => void;
   setMakeTaskFor: (target: MakeTaskTarget | null) => void;
-  toggleBulkSelect: (uid: number) => void;
-  selectAllMessages: (uids: number[]) => void;
+  toggleBulkSelect: (uid: MessageSelectionKey) => void;
+  selectAllMessages: (uids: MessageSelectionKey[]) => void;
   clearBulkSelection: () => void;
   setBulkSelectMode: (mode: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
@@ -273,7 +274,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
     }),
   setListFilters: (filters) =>
     set({ listFilters: QUICK_FILTERS.filter((f) => filters.includes(f)), selectedMessageUids: [], bulkSelectMode: false }),
-  selectMessage: (uid) => set({ selectedMessageUid: uid, listCursorUid: null, selectedAutoOpened: false, mobilePanelView: uid !== null ? "reading" : "list", readingShowHeaders: false, moveMenuOpen: false, tagMenuOpen: false }),
+  selectMessage: (uid, folder) => set({ ...(folder === undefined ? {} : { activeFolder: folder }), selectedMessageUid: uid, listCursorUid: null, selectedAutoOpened: false, mobilePanelView: uid !== null ? "reading" : "list", readingShowHeaders: false, moveMenuOpen: false, tagMenuOpen: false }),
   closeMessage: () =>
     set((s) => ({
       selectedMessageUid: null,

@@ -58,7 +58,7 @@ describe("sender circles in the message list", () => {
     row({ mobile: true, showAvatar: false, onBulkToggle: toggle });
     expect(screen.queryByTestId("avatar-flipper")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
-    expect(toggle).toHaveBeenCalledWith(7, false);
+    expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ uid: 7 }), false);
   });
 
   it("wider layouts show none by default, and the avatar when switched on (both densities)", () => {
@@ -225,7 +225,7 @@ describe("wider layouts: the circle selects", () => {
     const button = screen.getByRole("button", { name: "Select" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
-    expect(toggle).toHaveBeenCalledWith(7, false);
+    expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ uid: 7 }), false);
     expect(open).not.toHaveBeenCalled();
 
     // Keyboard: Enter and Space on the circle stay with it (the row would open the message).
@@ -264,7 +264,7 @@ describe("wider layouts: the circle selects", () => {
     const toggle = vi.fn();
     row({ showAvatar: true, onBulkToggle: toggle });
     fireEvent.click(screen.getByRole("button", { name: "Select" }), { shiftKey: true });
-    expect(toggle).toHaveBeenCalledWith(7, true);
+    expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ uid: 7 }), true);
   });
 });
 
@@ -282,9 +282,9 @@ describe("wider layouts without circles: a checkbox on every row", () => {
     expect(screen.getByRole("button", { name: "Mark as unread" })).toBeTruthy();
 
     fireEvent.click(box);
-    expect(toggle).toHaveBeenLastCalledWith(7, false);
+    expect(toggle).toHaveBeenLastCalledWith(expect.objectContaining({ uid: 7 }), false);
     fireEvent.click(box, { shiftKey: true });
-    expect(toggle).toHaveBeenLastCalledWith(7, true);
+    expect(toggle).toHaveBeenLastCalledWith(expect.objectContaining({ uid: 7 }), true);
     fireEvent.keyDown(box, { key: "Enter" });
     expect(open).not.toHaveBeenCalled();
   });

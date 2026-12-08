@@ -79,9 +79,9 @@ export function useSnooze() {
       const snoozed = queryClient.getQueryData<SnoozeList>(["snoozes"])?.folder ?? DEFAULT_SNOOZED_FOLDER;
       if (folder === snoozed) return { prev: undefined };
       // Like a move: the rows leave the list at once, and the next one opens.
-      const { selectedMessageUid, selectMessage } = useUiStore.getState();
+      const { activeFolder, selectedMessageUid, selectMessage } = useUiStore.getState();
       const shown = queryClient.getQueryData<InfiniteData<MessagesResponse>>(shownListKey(folder));
-      if (selectedMessageUid !== null && uids.includes(selectedMessageUid)) {
+      if (activeFolder === folder && selectedMessageUid !== null && uids.includes(selectedMessageUid)) {
         const all = shown?.pages.flatMap((p) => p.messages) ?? [];
         const idx = all.findIndex((m) => m.uid === selectedMessageUid);
         const rest = all.filter((m) => !uids.includes(m.uid));
@@ -107,6 +107,7 @@ export function useSnooze() {
     onSettled: (data, _err, { folder }) => {
       void queryClient.invalidateQueries({ queryKey: ["messages", folder] });
       if (data?.folder) void queryClient.invalidateQueries({ queryKey: ["messages", data.folder] });
+      void queryClient.invalidateQueries({ queryKey: ["tag-messages"] });
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
       void queryClient.invalidateQueries({ queryKey: ["snoozes"] });
     },
@@ -124,6 +125,7 @@ export function useUnsnooze() {
       }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["messages"] });
+      void queryClient.invalidateQueries({ queryKey: ["tag-messages"] });
       void queryClient.invalidateQueries({ queryKey: ["folders"] });
       void queryClient.invalidateQueries({ queryKey: ["snoozes"] });
     },

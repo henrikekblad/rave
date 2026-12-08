@@ -310,10 +310,10 @@ export function ReadingPane() {
   const toggleBodyMode = useUiStore((s) => s.toggleReadingBodyMode);
   const toggleShowHeaders = useUiStore((s) => s.toggleReadingShowHeaders);
   const [emailThemeState, setEmailThemeState] = useState<{
-    uid: number | null;
+    key: string | null;
     theme: "auto" | "light" | "dark";
   }>({
-    uid: null,
+    key: null,
     theme: "auto",
   });
   const allowedRemote = useRemoteContentStore((s) => s.allowed);
@@ -349,19 +349,22 @@ export function ReadingPane() {
   });
 
   const paneVariants = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "x"), [effectiveAnimationMode]);
-  const emailTheme = emailThemeState.uid === data?.uid ? emailThemeState.theme : "auto";
+  const messageKey = data ? remoteContentKey(data.folder_name, data.uid) : "";
+  const emailTheme = emailThemeState.key === messageKey ? emailThemeState.theme : "auto";
 
   // When a message is not found on the server (stale cache), deselect it and
   // refresh the message list and search results so the ghost entry disappears.
-  const handledStaleRef = useRef<number | null>(null);
+  const handledStaleRef = useRef<string | null>(null);
   useEffect(() => {
     if (!isError || !error?.message?.includes("not found")) return;
-    if (handledStaleRef.current === selectedMessageUid) return;
-    handledStaleRef.current = selectedMessageUid;
+    const messageKey = `${selectedMessageUid}:${activeFolder}`;
+    if (handledStaleRef.current === messageKey) return;
+    handledStaleRef.current = messageKey;
     selectMessage(null);
     queryClient.invalidateQueries({ queryKey: ["messages", activeFolder] });
     queryClient.invalidateQueries({ queryKey: ["folders"] });
     queryClient.invalidateQueries({ queryKey: ["search"] });
+    queryClient.invalidateQueries({ queryKey: ["tag-messages"] });
   }, [isError, error, selectedMessageUid, activeFolder, selectMessage, queryClient]);
 
   // Auto-switch to plain text mode for plaintext-only emails
@@ -453,16 +456,14 @@ export function ReadingPane() {
   }
 
   const attachmentBaseUrl = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/messages/${encodeURIComponent(data.folder_id)}/${data.uid}/attachments`;
-  const messageKey = remoteContentKey(data.folder_name, data.uid);
   const remoteAllowed = allowedRemote.has(messageKey);
   const showRemoteBanner = !remoteAllowed && hasRemoteResources(data.html);
 
   const cycleEmailTheme = () => {
     setEmailThemeState((prev) => {
-      const baseUid = data.uid;
-      const current = prev.uid === baseUid ? prev.theme : "auto";
+      const current = prev.key === messageKey ? prev.theme : "auto";
       const next = current === "auto" ? "light" : current === "light" ? "dark" : "auto";
-      return { uid: baseUid, theme: next };
+      return { key: messageKey, theme: next };
     });
   };
 
@@ -713,7 +714,7 @@ export function ReadingPane() {
 
       {/* Body area — fills remaining space */}
       {/* Scrolls plain-text bodies; HTML bodies fill it and scroll themselves. */}
-      <div className="min-h-0 flex-1 overflow-y-auto" key={data.uid}>
+      <div className="min-h-0 flex-1 overflow-y-auto" key={messageKey}>
         {showHeaders ? (
           <pre className="h-full overflow-auto whitespace-pre-wrap break-words p-4 text-xs leading-relaxed text-foreground">
             {data.raw_headers || t("view.noHeaders")}
@@ -736,7 +737,7 @@ export function ReadingPane() {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <AnimatedDiv
-        key={`reading-pane-${data.uid}`}
+        key={messageKey}
         data-testid="reading-pane-message-transition"
         variants={paneVariants}
         initial={paneVariants.initial}

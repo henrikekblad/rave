@@ -32,12 +32,14 @@ const { mockUiState, mockSearchData, mockMessages, updateFlags } = vi.hoisted(()
     setTagMenuOpen: vi.fn(),
     setSnoozeMenuOpen: vi.fn(),
   },
-  mockMessages: [] as { uid: number; flags: string }[],
+  mockMessages: [] as { uid: number; folder_name: string; flags: string }[],
   updateFlags: vi.fn(),
   mockSearchData: {
     results: [],
   },
 }));
+
+vi.mock("@/hooks/useTags", () => ({ useTagMessages: () => ({ data: undefined }) }));
 
 vi.mock("@/stores/useUiStore", () => {
   const useUiStore = (selector: (state: typeof mockUiState) => unknown) => selector(mockUiState);
@@ -216,7 +218,7 @@ describe("useKeyboardShortcuts", () => {
       mockUiState.shortcutPreset = "gmail";
       mockUiState.selectedMessageUid = 7;
       mockUiState.selectedMessageUids = [];
-      mockMessages.splice(0, mockMessages.length, { uid: 7, flags: "\\Seen" }, { uid: 8, flags: "" }, { uid: 9, flags: "\\Flagged" });
+      mockMessages.splice(0, mockMessages.length, { uid: 7, folder_name: "INBOX", flags: "\\Seen" }, { uid: 8, folder_name: "INBOX", flags: "" }, { uid: 9, folder_name: "INBOX", flags: "\\Flagged" });
       for (const fn of Object.values(mockUiState)) if (typeof fn === "function" && "mockClear" in fn) fn.mockClear();
       updateFlags.mockClear();
     });
@@ -331,7 +333,7 @@ describe("useKeyboardShortcuts", () => {
   describe("other sets", () => {
     beforeEach(() => {
       mockUiState.selectedMessageUid = 7;
-      mockMessages.splice(0, mockMessages.length, { uid: 7, flags: "" });
+      mockMessages.splice(0, mockMessages.length, { uid: 7, folder_name: "INBOX", flags: "" });
       updateFlags.mockClear();
       mockUiState.selectMessage.mockClear();
     });

@@ -46,7 +46,7 @@ vi.mock("framer-motion", async () => {
   };
 });
 
-const { mockUiState, mockUseMessages } = vi.hoisted(() => ({
+const { mockUiState, mockUseMessages, mockUseTagMessages } = vi.hoisted(() => ({
   mockUiState: {
     activeFolder: "INBOX",
     activeSource: null as string | null,
@@ -69,6 +69,7 @@ const { mockUiState, mockUseMessages } = vi.hoisted(() => ({
     setKeyboardNav: vi.fn(),
   },
   mockUseMessages: vi.fn(),
+  mockUseTagMessages: vi.fn(),
 }));
 
 const mobile = vi.hoisted(() => ({ value: true }));
@@ -112,7 +113,7 @@ vi.mock("@/stores/useUiStore", () => {
 
 vi.mock("@/hooks/useTags", () => ({
   useTags: () => ({ data: { tags: [] } }),
-  useTagMessages: () => ({ data: { messages: [], total_count: 0 }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() }),
+  useTagMessages: mockUseTagMessages,
 }));
 
 vi.mock("@/hooks/useCompose", () => ({
@@ -204,6 +205,8 @@ function setMessages(uids: number[]) {
 }
 
 beforeEach(() => {
+  mockUiState.activeTagId = null;
+  mockUseTagMessages.mockReturnValue({ data: { messages: [], total_count: 0 } });
   mockUiState.selectedMessageUid = null;
   mockUiState.selectedMessageUids = [];
   mockUiState.bulkSelectMode = false;
@@ -331,4 +334,25 @@ describe("selecting on a wide screen", () => {
       mockUiState.listAvatarsWide = false;
     }
   });
+});
+
+
+it("opens and selects tagged messages by folder when their UIDs match", () => {
+  mobile.value = false;
+  mockUiState.activeTagId = "imported-label";
+  mockUseTagMessages.mockReturnValue({
+    data: {
+      messages: [
+        buildMessage(1),
+        { ...buildMessage(1), folder_name: "Archive", subject: "Imported message" },
+      ],
+      total_count: 2,
+    },
+  });
+  render(<MessageList />);
+
+  fireEvent.click(screen.getByText("Imported message"));
+  expect(mockUiState.selectMessage).toHaveBeenCalledWith(1, "Archive");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+  expect(mockUiState.selectAllMessages).toHaveBeenCalledWith(["1:INBOX", "1:Archive"]);
 });
