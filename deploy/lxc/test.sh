@@ -80,12 +80,17 @@ conf=
 for ((i = 1; i <= $#; i++)); do [[ ${!i} == -c ]] && { j=$((i + 1)); conf=${!j}; }; done
 # The configuration for the other server: kept for the checks, with its mode.
 [[ -n $conf ]] && { cp "$conf" "$FAKE_DIR/doveadm.conf"; stat -c %a "$conf" >"$FAKE_DIR/doveadm.conf.mode"; }
+login=${!#}
 case " $* " in
+  # The login's mail below $FAKE_DIR/vmail/<login>; a copy makes it.
+  *" user -f mail_path "*) echo "${FAKE_MAIL_PATH:-$FAKE_DIR/vmail/$login/Maildir}" ;;
+  *" user -f home "*) echo "$FAKE_DIR/vmail/$login" ;;
   *" search "*) [[ ${FAKE_HERE_FAIL:-0} == 1 ]] && exit 68
     for ((n = 0; n < ${FAKE_HERE:-0}; n++)); do echo "guid$n $n"; done ;;
   *" mailbox status "*) [[ ${FAKE_THERE_FAIL:-0} == 1 ]] && { echo "Authentication failed" >&2; exit 77; }
     printf 'messages\n%s\n' "${FAKE_THERE:-0}" ;;
-  *" backup "*) exit "${FAKE_BACKUP_RC:-0}" ;;
+  *" backup "*) [[ ${FAKE_BACKUP_RC:-0} == 0 ]] && mkdir -p "$FAKE_DIR/vmail/${*: -2:1}/Maildir"
+    exit "${FAKE_BACKUP_RC:-0}" ;;
 esac
 exit 0
 EOF2
@@ -502,23 +507,39 @@ sed -i '$a MAIL_PROXY_TLS=starttls' "$ROOT/etc/rave/rave.env"
 check "backup, STARTTLS: copied" run_mb FAKE_HERE=5 FAKE_THERE=5
 check "backup, STARTTLS: port 143" bash -c "grep -qx 'imapc_ssl = starttls' '$TMP/doveadm.conf' && grep -qx 'imapc_port = 143' '$TMP/doveadm.conf'"
 
-# Another login handed on: its mail here is not a copy.
+# Another login handed on: its mailbox here goes before its first copy
+# (Dovecot cannot take over an INBOX it did not make).
 echo 'bob@own.example:{ARGON2ID}x::::::' >>"$ROOT/etc/dovecot/auth/passwd"
 sed -i '$a MAIL_PROXY_LOGIN=bob@own.example' "$ROOT/etc/rave/rave.env"
 echo 'bob@own.example::::::' >"$ROOT/etc/dovecot/rave-proxy/proxy-imap"
+BOB=$TMP/vmail/bob@own.example
+mkdir -p "$BOB/Maildir/cur" "$BOB/sieve"
+touch "$BOB/Maildir/cur/old"
 : >"$LOG"
-check "backup, another login with mail here: refused" bash -c "! FAKE_HERE=3 FAKE_THERE=9 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q 'bob@own.example has 3 messages here that are not a copy' '$TMP/out'"
-check "backup, another login with mail here: not copied" bash -c "! grep -q ' backup -R ' '$LOG'"
+check "backup, mail here not a copy: refused" bash -c "! FAKE_HERE=3 FAKE_THERE=9 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >'$TMP/out' 2>&1 && grep -q 'has 3 messages that are not a copy' '$TMP/out'"
+check "backup, mail here not a copy: kept, not copied" bash -c "test -e '$BOB/Maildir/cur/old' && ! grep -q ' backup -R ' '$LOG'"
 check "backup, on without a terminal: asks for --yes" bash -c "! FAKE_HERE=3 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup on </dev/null >'$TMP/out' 2>&1 && grep -q 'use --yes' '$TMP/out'"
-check "backup, on without a terminal: no timer" test ! -e "$UNIT.timer"
+check "backup, on without a terminal: kept, no timer" bash -c "test -e '$BOB/Maildir/cur/old' && test ! -e '$UNIT.timer'"
+check "backup, a mail path outside the home: not deleted" bash -c "! FAKE_MAIL_PATH='$TMP/vmail' FAKE_HERE=3 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run --force >'$TMP/out' 2>&1 && test -e '$BOB/Maildir/cur/old' && grep -q 'not below' '$TMP/out'"
 : >"$LOG"
 check "backup: on --yes" bash -c "FAKE_HERE=3 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup on --yes >'$TMP/out' 2>&1"
-check "backup, on: says it replaces the mail here" grep -q 'has 3 messages (from before' "$TMP/out"
+check "backup, on: says the mail here is deleted" grep -q 'has 3 messages (from before' "$TMP/out"
+check "backup, on: only the mailbox deleted" bash -c "test ! -e '$BOB/Maildir' && test -d '$BOB/sieve'"
 check "backup, on: the timer and the service" bash -c "grep -qx 'OnCalendar=hourly' '$UNIT.timer' && grep -qx 'ExecStart=/usr/local/sbin/rave-admin mail-backup run' '$UNIT.service'"
 check "backup, on: enabled, first copy started" bash -c "grep -q '^systemctl daemon-reload' '$LOG' && grep -q '^systemctl enable --now rave-mail-backup.timer' '$LOG' && grep -q '^systemctl start --no-block rave-mail-backup.service' '$LOG'"
-check "backup, on: the first copy may replace it" run_mb FAKE_HERE=3 FAKE_THERE=9
-check "backup, on: only once" test ! -e "$ROOT/var/lib/rave-mail-backup/replace-confirmed"
-check "backup: status" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup status >'$TMP/out' && grep -q '^Mail backup: on' '$TMP/out' && grep -q '^Last copy: .*bob@own.example: 3 messages here (9 there)' '$TMP/out'"
+# The first copy failed halfway: the next goes on in the mailbox it began.
+mkdir -p "$BOB/Maildir/cur" && touch "$BOB/Maildir/cur/half"
+check "backup, first copy failed: fails" bash -c "! FAKE_BACKUP_RC=65 FAKE_HERE=2 FAKE_THERE=9 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup run >/dev/null 2>&1"
+check "backup, first copy again: goes on" run_mb FAKE_HERE=3 FAKE_THERE=9
+check "backup, first copy again: not deleted again" test -e "$BOB/Maildir/cur/half"
+# An empty mailbox here (an INBOX made at a sign-in): deleted without asking.
+echo 'carl@own.example:{ARGON2ID}x::::::' >>"$ROOT/etc/dovecot/auth/passwd"
+sed -i '$a MAIL_PROXY_LOGIN=carl@own.example' "$ROOT/etc/rave/rave.env"
+echo 'carl@own.example::::::' >"$ROOT/etc/dovecot/rave-proxy/proxy-imap"
+mkdir -p "$TMP/vmail/carl@own.example/Maildir/.INBOX"
+check "backup, an empty mailbox here: copied" run_mb FAKE_HERE=0 FAKE_THERE=4
+check "backup, an empty mailbox here: deleted first" bash -c "grep -q 'Deleted carl@own.example.s mailbox here (0 messages)' '$TMP/out' && test ! -e '$TMP/vmail/carl@own.example/Maildir/.INBOX'"
+check "backup: status" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup status >'$TMP/out' && grep -q '^Mail backup: on' '$TMP/out' && grep -q '^Last copy: .*carl@own.example: 0 messages here (4 there)' '$TMP/out'"
 : >"$LOG"
 check "backup: off" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-backup off >/dev/null 2>&1"
 check "backup, off: timer stopped and gone" bash -c "grep -q '^systemctl disable --now rave-mail-backup.timer' '$LOG' && test ! -e '$UNIT.timer' && test ! -e '$UNIT.service'"

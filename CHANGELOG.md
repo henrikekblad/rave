@@ -271,7 +271,8 @@ emptying the trash, downloading a message, subfolders, and a fix for bulk Delete
   starred states), which the login uses when that server is lost (`MAIL_PROXY_LOGIN=`,
   `rave-admin mail-proxy`, `rave-admin reset-mail`). A mirror: what goes there goes here. No copy
   while the login is not handed on, when the other server cannot be read, or when it suddenly has
-  much less mail than the copy (`--force`); mail here from before is replaced only after asking.
+  much less mail than the copy (`--force`). The first copy starts in an empty mailbox; one with
+  mail from before is deleted only after asking.
 
 ### Fixed
 
