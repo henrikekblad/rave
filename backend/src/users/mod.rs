@@ -9,6 +9,7 @@ pub mod flags;
 pub mod gate;
 pub mod listing;
 pub mod login_case;
+pub mod mail_reset;
 pub mod shutdown;
 
 use crate::db::pool::DbPoolManager;

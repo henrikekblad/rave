@@ -85,6 +85,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.check_login_case()?;
         std::process::exit(users::server_db_cli(&config, &args[2..]).await);
     }
+    // `rav-email-server user-reset-mail <login>`: forget the cached mail and
+    // search index when the login's mailbox behind the server changed.
+    if args.get(1).map(String::as_str) == Some("user-reset-mail") {
+        let config = AppConfig::load()?;
+        config.check_login_case()?;
+        std::process::exit(users::mail_reset::reset_mail_cli(&config, &args[2..]).await);
+    }
     if args.get(1).map(String::as_str) == Some("user-dir") {
         let Some(login) = args.get(2).filter(|l| !l.is_empty()) else {
             eprintln!("usage: rav-email-server user-dir <login>");

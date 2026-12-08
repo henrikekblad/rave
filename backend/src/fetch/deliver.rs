@@ -222,7 +222,7 @@ impl FetchService {
         message.splice(0..0, fetched_from_header(t.account_name));
 
         let spam_by_append = role == Role::Spam && t.local_creds.is_some();
-        if let Some(lmtp) = self.lmtp.as_ref().filter(|_| t.apply_filters && !spam_by_append) {
+        if let Some(lmtp) = self.lmtp_for(t.local_login).filter(|_| t.apply_filters && !spam_by_append) {
             let recipient = lmtp.recipient_for(t.local_login);
             // The remote flags, for the server's sieve_before script; never a
             // copy the message came with.

@@ -45,6 +45,11 @@ cat >"$BIN/systemctl" <<'EOF'
 echo "systemctl $*" >>"$FAKE_LOG"
 exit 0
 EOF
+cat >"$BIN/systemd-run" <<'EOF'
+#!/usr/bin/env bash
+echo "systemd-run $*" >>"$FAKE_LOG"
+exit "${FAKE_SYSTEMD_RUN_RC:-0}"
+EOF
 cat >"$BIN/caddy" <<'EOF'
 #!/usr/bin/env bash
 echo "caddy $*" >>"$FAKE_LOG"
@@ -110,7 +115,9 @@ before=$(cat "$CONF")
 check "migrate: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
 check "migrate: the block is added once" test "$(count_block)" = 1
 # Expected: the old file with the block right after the personal script's '}'.
-expected=$(awk -v b="$(fn_output rave_flags_block)" '{ print } /^sieve_script personal/ { s = 1 } s && /^}$/ { print b; s = 0 }' <<<"$before")
+expected=$(awk -v b="$(fn_output rave_flags_block)" '{ print } /^sieve_script personal/ { s = 1 } s && /^}$/ { print b; s = 0 }' <<<"$before"
+  echo
+  fn_output rave_proxy_include)
 check "migrate: nothing else in dovecot.conf changes" diff <(echo "$expected") "$CONF"
 check "migrate: the old file is kept beside it" cmp -s <(echo "$before") "$(echo "$CONF".before-rave-flags-*)"
 check "migrate: the script is written" diff <(fn_output rave_flags_sieve) "$SCRIPT"
@@ -146,6 +153,7 @@ check "removed by the admin: not added again" test "$s2" = "$(sum "$CONF")"
 # A block of the administrator's own (another path): left alone.
 new_root own
 awk 'BEGIN{n=0} {print} /^  active_path/ {a=1} a && /^}$/ && !n { print "sieve_script rave_flags {\n  type = before\n  driver = file\n  path = /srv/my-flags.sieve\n}"; n=1 }' "$CONF" >"$CONF.x" && mv "$CONF.x" "$CONF"
+echo '!include_try /etc/dovecot/rave-proxy.conf' >>"$CONF"
 s3=$(sum "$CONF")
 check "own block: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >/dev/null 2>&1"
 check "own block: dovecot.conf unchanged" test "$s3" = "$(sum "$CONF")"
@@ -237,6 +245,91 @@ check "caddy, own file: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mig
 check "caddy, own file: unchanged" test "$s9" = "$(sum "$CADDY")"
 check "caddy, own file: says what to add" grep -q 'header_up X-Real-IP' "$TMP/out"
 check "caddy, own file: not recorded" bash -c "! grep -q '^caddy-real-ip ' '$ROOT/etc/rave/config-migrations' 2>/dev/null"
+
+# --- MAIL_PROXY_*: one login handed on to another IMAP server ---------------------------
+proxy_fn() { # the generator as it is in a file: rave_mail_proxy and rave_proxy_quote
+  awk '/^# --- MAIL_PROXY_\*: one login handed on/ { on = 1 } on { print } on && /^rave_proxy_quote\(\) \{/ { q = 1 } q && /^}$/ { exit }' "$1"
+}
+check "rave-admin and the stack's start.sh: the same proxy generator" \
+  diff <(proxy_fn "$ADMIN") <(proxy_fn "$HERE/../stack/dovecot/start.sh")
+check "the generator is not empty" test "$(proxy_fn "$ADMIN" | wc -l)" -ge 40
+check "install.sh and rave-admin: the same rave-proxy.conf include" \
+  bash -c "diff <(echo \"\$1\") <(awk '/^# MAIL_PROXY_\\* in rave.env, written by/ { on = 1 } on { print } on && /^!include_try/ { exit }' \"\$2\")" \
+  _ "$(fn_output rave_proxy_include)" "$HERE/install.sh"
+check "the stack includes rave-proxy.conf" grep -q '^!include /etc/dovecot/rave-proxy.conf$' "$HERE/../stack/dovecot/dovecot.conf"
+
+new_root proxy
+: >"$ROOT/etc/rave/rave.env"
+check "proxy: mail-proxy before the migration is refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >'$TMP/out' 2>&1 && grep -q 'rave-admin migrate' '$TMP/out'"
+check "proxy: migrate" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >/dev/null 2>&1"
+check "proxy: the include is added once" test "$(grep -c '^!include_try /etc/dovecot/rave-proxy.conf$' "$CONF")" = 1
+check "proxy: recorded" grep -q '^dovecot-rave-proxy ' "$ROOT/etc/rave/config-migrations"
+mkdir -p "$ROOT/etc/dovecot/auth"
+echo 'anna@own.example:{ARGON2ID}x::::::' >"$ROOT/etc/dovecot/auth/passwd"
+cat >"$ROOT/etc/rave/rave.env" <<'EOF'
+MAIL_PROXY_LOGIN=old@own.example
+# Later lines win.
+MAIL_PROXY_LOGIN=Anna@Own.example
+MAIL_PROXY_HOST=imap.provider.example
+MAIL_PROXY_USER="anna@provider.example"
+MAIL_PROXY_PASSWORD='p%{x} "q" \b'
+EOF
+PROXY=$ROOT/etc/dovecot/rave-proxy.conf
+: >"$LOG"
+check "proxy: mail-proxy runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >'$TMP/out' 2>&1"
+check "proxy: the login list" test "$(cat "$ROOT/etc/dovecot/rave-proxy/proxy-imap")" = 'anna@own.example::::::'
+check "proxy: host, port and TLS" bash -c "grep -qx '    host = imap.provider.example' '$PROXY' && grep -qx '    port = 993' '$PROXY' && grep -qx '    ssl = yes' '$PROXY'"
+check "proxy: the user without its quotes" grep -qx '    destuser = "anna@provider.example"' "$PROXY"
+check "proxy: the password escaped for Dovecot" grep -qxF '    pass = "p%%{x} \"q\" \\b"' "$PROXY"
+check "proxy: the list per protocol" grep -qx "  passwd_file_path = $ROOT/etc/dovecot/rave-proxy/proxy-%{protocol}" "$PROXY"
+check "proxy: root-only" test "$(stat -c %a "$PROXY")" = 600
+check "proxy: validated and reloaded" bash -c "grep -q '^doveconf -c $CONF -n' '$LOG' && grep -q '^systemctl reload dovecot' '$LOG'"
+check "proxy: says what to do about the cache" grep -q 'rave-admin reset-mail anna@own.example' "$TMP/out"
+
+s10=$(sum "$PROXY")
+echo 'MAIL_PROXY_TLS=plain' >>"$ROOT/etc/rave/rave.env"
+check "proxy, bad value: refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >'$TMP/out' 2>&1 && grep -q 'MAIL_PROXY_TLS is ssl' '$TMP/out'"
+check "proxy, bad value: nothing changed" test "$s10" = "$(sum "$PROXY")"
+check "proxy, bad value: the list kept" test -s "$ROOT/etc/dovecot/rave-proxy/proxy-imap"
+sed -i 's/^MAIL_PROXY_TLS=plain$/MAIL_PROXY_TLS=starttls/' "$ROOT/etc/rave/rave.env"
+check "proxy, STARTTLS: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >/dev/null 2>&1"
+check "proxy, STARTTLS: port 143" bash -c "grep -qx '    port = 143' '$PROXY' && grep -qx '    starttls = yes' '$PROXY'"
+
+echo 'MAIL_PROXY_PASSWORD=x' >>"$ROOT/etc/rave/rave.env"
+check "proxy, refused by Dovecot: fails" bash -c "! FAKE_DOVECONF_FAIL=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >/dev/null 2>&1"
+check "proxy, refused by Dovecot: the previous file is back" grep -q 'starttls = yes' "$PROXY"
+check "proxy, refused by Dovecot: no leftovers" bash -c "! ls '$ROOT'/etc/dovecot/.rave-proxy* 2>/dev/null"
+
+s12=$(sum "$PROXY")
+echo 'MAIL_PROXY_LOGIN=anna@provider.example' >>"$ROOT/etc/rave/rave.env"
+check "proxy, not a login here: refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >'$TMP/out' 2>&1"
+check "proxy, not a login here: says which is which" grep -q 'the login on the other server is MAIL_PROXY_USER' "$TMP/out"
+check "proxy, not a login here: nothing changed" test "$s12" = "$(sum "$PROXY")"
+
+echo 'MAIL_PROXY_LOGIN=' >>"$ROOT/etc/rave/rave.env"
+check "proxy off: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >/dev/null 2>&1"
+check "proxy off: only the comment" test "$(grep -vc '^#' "$PROXY")" = 0
+check "proxy off: the list is gone" bash -c "! ls '$ROOT'/etc/dovecot/rave-proxy/proxy-* 2>/dev/null"
+
+# reset-mail: Rave's tool as the service runs it, Rave stopped meanwhile.
+mkdir -p "$ROOT/opt/rave/current/bin"
+printf '#!/bin/sh\n' >"$ROOT/opt/rave/current/bin/rav-email-server"
+chmod +x "$ROOT/opt/rave/current/bin/rav-email-server"
+: >"$LOG"
+check "reset-mail: an unknown login is refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes nobody@own.example >/dev/null 2>&1"
+check "reset-mail: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes anna@own.example >'$TMP/out' 2>&1"
+check "reset-mail: as rave with rave.env" grep -q "^systemd-run .*-p User=rave -p EnvironmentFile=$ROOT/etc/rave/rave.env $ROOT/opt/rave/current/bin/rav-email-server user-reset-mail anna@own.example$" "$LOG"
+check "reset-mail: Rave stopped before, started after" bash -c "grep -E '^systemctl (stop|start) rave|^systemd-run' '$LOG' | cut -d' ' -f1-2 | paste -sd' ' | grep -qx 'systemctl stop systemd-run --wait systemctl start'"
+check "reset-mail: a failure is reported" bash -c "! FAKE_SYSTEMD_RUN_RC=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes anna@own.example >/dev/null 2>&1"
+check "reset-mail: without a terminal it asks for --yes" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail anna@own.example </dev/null >/dev/null 2>&1"
+
+# An own dovecot.conf: the line to add is shown, nothing written.
+new_root proxy-own
+sed -i 's/^# Written by Rave.s install.sh.*$/# mine/' "$CONF"
+s11=$(sum "$CONF")
+check "proxy, own dovecot.conf: migrate runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' migrate >'$TMP/out' 2>&1"
+check "proxy, own dovecot.conf: unchanged" test "$s11" = "$(sum "$CONF")"
+check "proxy, own dovecot.conf: says what to add" grep -q '!include_try /etc/dovecot/rave-proxy.conf' "$TMP/out"
 
 # --- rave-admin update brings the release's rave-admin and runs the migrations ------
 new_root update

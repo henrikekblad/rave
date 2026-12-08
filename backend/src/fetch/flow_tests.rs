@@ -266,6 +266,30 @@ async fn with_lmtp_and_filters_sieve_decides_over_the_chosen_folder() {
     assert!(local.appended_dated.lock().unwrap().is_empty());
 }
 
+/// MAIL_PROXY_LOGIN: the mail server hands the login on to another IMAP
+/// server; LMTP would put the mail in the local mailbox nobody reads, so it
+/// is stored with APPEND (through the proxy), filters or not.
+#[tokio::test]
+async fn the_proxied_login_is_stored_by_append_not_lmtp() {
+    let e = env();
+    let (port, mut rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let remote = FakeRemote::gmail();
+    let local = Arc::new(MockImapClient::new());
+    let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() };
+    let mut svc = service_with(Arc::clone(&e.db), remote.clone(), Some(lmtp), local.clone());
+    svc.lmtp_skip = Some("anna@here".into());
+    assert!(svc.lmtp_for(" Anna@Here ").is_none() && svc.lmtp_for("bob@here").is_some());
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, fields(true, None)).await;
+    run_account(&svc, USER, &account).await.unwrap();
+    remote.add("INBOX", Some("<one@x>"), "One", 0, &[]);
+    assert_eq!(run_account(&svc, USER, &account).await.unwrap().fetched, 1);
+    assert_eq!(local.appended_dated.lock().unwrap().len(), 1, "stored by APPEND");
+    assert!(rx.try_recv().is_err(), "nothing over LMTP");
+    // The login is kept for it, as without LMTP.
+    assert!(svc.needs_login(&e.db, USER).await);
+}
+
 #[tokio::test]
 async fn delivers_over_lmtp_and_spam_by_append_to_junk() {
     let e = env();

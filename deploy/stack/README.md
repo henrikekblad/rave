@@ -508,6 +508,13 @@ zfs destroy tank/mail@rave-test
 The clone has its own copy of Dovecot's index files, so the old server can keep running on the
 real dataset meanwhile. Do not point the test at the live dataset itself.
 
+## Keeping one login's mail on another server
+
+`MAIL_PROXY_*` in `.env` lets Dovecot hand one login on to another IMAP server: the person
+signs in with this stack's login and password, and Rave, native apps and the search see the
+mailbox there. Fetched mail for that login is stored there too. See `.env.example` and
+[configuration.md](../../docs/configuration.md#keeping-one-logins-mail-on-another-server-mail_proxy_).
+
 ## Native mail apps (IMAPS)
 
 Rave is the intended way in, but Thunderbird, Apple Mail or a phone's mail app can use the same

@@ -69,6 +69,95 @@ case $MAIL_INBOX_DIR in */* | .*) fail "MAIL_INBOX_DIR is one directory name bel
   fi
 } > /etc/dovecot/stack.conf
 
+# --- MAIL_PROXY_*: one login handed on to another IMAP server -----------------
+# (docs/configuration.md, "Keeping one login's mail on another server"). Its own
+# password is still checked here (the passwd-file); then Dovecot logs in to
+# MAIL_PROXY_HOST as MAIL_PROXY_USER with MAIL_PROXY_PASSWORD, over TLS with
+# the certificate checked. IMAP only: ManageSieve and LMTP stay local (Rave
+# stores the login's fetched mail with APPEND, never over LMTP). Prints the
+# Dovecot settings and, once every value is checked, writes the per-protocol
+# login lists into the directory $1; nothing when MAIL_PROXY_LOGIN is empty.
+# The same function is in deploy/stack/dovecot/start.sh and
+# deploy/lxc/rave-admin (deploy/lxc/test.sh compares them).
+rave_mail_proxy() {
+  _dir=$1
+  if [ -z "${MAIL_PROXY_LOGIN:-}" ]; then
+    rm -f "$_dir"/proxy-*
+    return 0
+  fi
+  _login=$(printf '%s' "$MAIL_PROXY_LOGIN" | tr 'A-Z' 'a-z')
+  _host=${MAIL_PROXY_HOST:-}
+  _tls=${MAIL_PROXY_TLS:-ssl}
+  _port=${MAIL_PROXY_PORT:-}
+  _user=${MAIL_PROXY_USER:-}
+  _pass=${MAIL_PROXY_PASSWORD:-}
+  _nl='
+'
+  case $_login in *[!a-z0-9.@_+-]*)
+    echo "MAIL_PROXY_LOGIN is a login of this server (letters, digits, . @ _ + -), not '$MAIL_PROXY_LOGIN'" >&2; return 1 ;;
+  esac
+  case $_host in '' | *[!A-Za-z0-9.-]*)
+    echo "MAIL_PROXY_HOST is the other server's host name, e.g. imap.example.com" >&2; return 1 ;;
+  esac
+  case $_tls in
+    ssl) _port=${_port:-993} _tlsline='ssl = yes' ;;
+    starttls) _port=${_port:-143} _tlsline='starttls = yes' ;;
+    *) echo "MAIL_PROXY_TLS is ssl (TLS from the start, port 993) or starttls (port 143), not '$_tls'" >&2; return 1 ;;
+  esac
+  case $_port in '' | *[!0-9]*) echo "MAIL_PROXY_PORT must be a number, not '$_port'" >&2; return 1 ;; esac
+  case $_user in '' | *[[:space:]]*) echo "MAIL_PROXY_USER is the login on the other server (no spaces)" >&2; return 1 ;; esac
+  case $_pass in '' | *"$_nl"* | *"$(printf '\r')"*) echo "MAIL_PROXY_PASSWORD is the password on the other server (one line)" >&2; return 1 ;; esac
+  mkdir -p "$_dir"
+  rm -f "$_dir"/proxy-*
+  # Only IMAP has a list: a protocol without one (ManageSieve, LMTP, doveadm)
+  # finds no one to hand on.
+  printf '%s::::::\n' "$_login" > "$_dir/proxy-imap"
+  chmod 0600 "$_dir/proxy-imap"
+  cat <<CONF
+# MAIL_PROXY_LOGIN ($_login) is handed on to $_host:$_port as its user there.
+passdb passwd-file {
+  result_success = continue-ok
+  result_failure = return-fail
+}
+passdb rave_proxy {
+  driver = passwd-file
+  passwd_file_path = $_dir/proxy-%{protocol}
+  skip = unauthenticated
+  fields {
+    nopassword = yes
+    proxy = y
+    host = $_host
+    port = $_port
+    $_tlsline
+    destuser = "$(rave_proxy_quote "$_user")"
+    pass = "$(rave_proxy_quote "$_pass")"
+  }
+}
+ssl_client {
+  ca_file = /etc/ssl/certs/ca-certificates.crt
+}
+CONF
+}
+
+# A value inside "..." in Dovecot's configuration: \ and " escaped, and %{
+# written %%{ (Dovecot would expand it as a variable).
+rave_proxy_quote() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/%{/%%{/g'
+}
+
+umask 077
+rave_mail_proxy /etc/dovecot/rave-proxy > /etc/dovecot/rave-proxy.conf.new || fail "MAIL_PROXY_* in .env (above)"
+mv /etc/dovecot/rave-proxy.conf.new /etc/dovecot/rave-proxy.conf
+if [ -n "${MAIL_PROXY_LOGIN:-}" ]; then
+  echo "rave-stack dovecot: IMAP logins of $MAIL_PROXY_LOGIN are handed on to $MAIL_PROXY_HOST" >&2
+  # The login on this server, not the one there (MAIL_PROXY_USER). Not fatal:
+  # on a first start the user list is still empty.
+  if ! cut -d: -f1 /etc/dovecot/auth/passwd 2>/dev/null | grep -qixF -- "$MAIL_PROXY_LOGIN"; then
+    echo "rave-stack dovecot: WARNING: MAIL_PROXY_LOGIN=$MAIL_PROXY_LOGIN is not a user here (./rave-stack list); it is the login on this server, the one on the other server is MAIL_PROXY_USER" >&2
+  fi
+fi
+umask 022
+
 # The user list (./rave-stack adduser). Created empty on the first start;
 # readable by root only (Dovecot's auth process runs as root).
 umask 077

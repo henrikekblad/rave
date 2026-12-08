@@ -19,6 +19,10 @@
 #   rave-admin status                      services, version, health
 #   rave-admin mailhomes [--fix]           prepare new users' mail homes
 #                                          (--fix: make existing ones group-readable)
+#   rave-admin mail-proxy                  apply MAIL_PROXY_* from rave.env: one login
+#                                          whose mailbox is on another IMAP server
+#   rave-admin reset-mail <login>          forget Rave's copy of the login's mail and its
+#                                          search index (its mailbox changed); read again
 #
 # A login is the user's e-mail address in lower case (anna@example.com).
 # Options: --yes skips confirmations; --password-stdin reads the password
@@ -48,7 +52,7 @@ die() {
 note() { echo "rave-admin: $*" >&2; }
 
 usage() {
-  sed -n '6,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '6,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -86,6 +90,14 @@ RAVE_PORT=${RAVE_PORT:-3001}
 rave_cli() {
   [[ -x $BIN ]] || die "Rave is not installed ($BIN missing): rave-admin update"
   runuser -u rave -- env DATA_DIR="$DATA_DIR" "$BIN" "$@"
+}
+
+# Rave's command-line tools that need all of Rave's settings (IMAP_HOST,
+# LOGIN_CASE, ...): run like the service, as rave with rave.env.
+rave_cli_env() {
+  [[ -x $BIN ]] || die "Rave is not installed ($BIN missing): rave-admin update"
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  systemd-run --wait --pipe --quiet --collect -p User=rave -p EnvironmentFile="$RAVE_ENV" "$BIN" "$@"
 }
 
 # Rave's user directory helper: one JSON request on stdin. It hashes with
@@ -643,7 +655,7 @@ prune() {
 #     not apply here (nothing recorded; it is looked at again next time), and
 #     anything else when it failed.
 MIGRATIONS_STATE=$CONF_DIR/config-migrations
-MIGRATIONS=(dovecot-rave-flags caddy-real-ip)
+MIGRATIONS=(dovecot-rave-flags caddy-real-ip dovecot-rave-proxy)
 CADDYFILE=$ROOT/etc/caddy/Caddyfile
 
 # The text install.sh writes too (in its dovecot.conf and rave-flags.sieve
@@ -819,6 +831,195 @@ migrate_caddy_real_ip() {
       return 1
     fi
   fi
+  return 0
+}
+
+# --- MAIL_PROXY_*: one login handed on to another IMAP server -----------------
+# (docs/configuration.md, "Keeping one login's mail on another server"). Its own
+# password is still checked here (the passwd-file); then Dovecot logs in to
+# MAIL_PROXY_HOST as MAIL_PROXY_USER with MAIL_PROXY_PASSWORD, over TLS with
+# the certificate checked. IMAP only: ManageSieve and LMTP stay local (Rave
+# stores the login's fetched mail with APPEND, never over LMTP). Prints the
+# Dovecot settings and, once every value is checked, writes the per-protocol
+# login lists into the directory $1; nothing when MAIL_PROXY_LOGIN is empty.
+# The same function is in deploy/stack/dovecot/start.sh and
+# deploy/lxc/rave-admin (deploy/lxc/test.sh compares them).
+rave_mail_proxy() {
+  _dir=$1
+  if [ -z "${MAIL_PROXY_LOGIN:-}" ]; then
+    rm -f "$_dir"/proxy-*
+    return 0
+  fi
+  _login=$(printf '%s' "$MAIL_PROXY_LOGIN" | tr 'A-Z' 'a-z')
+  _host=${MAIL_PROXY_HOST:-}
+  _tls=${MAIL_PROXY_TLS:-ssl}
+  _port=${MAIL_PROXY_PORT:-}
+  _user=${MAIL_PROXY_USER:-}
+  _pass=${MAIL_PROXY_PASSWORD:-}
+  _nl='
+'
+  case $_login in *[!a-z0-9.@_+-]*)
+    echo "MAIL_PROXY_LOGIN is a login of this server (letters, digits, . @ _ + -), not '$MAIL_PROXY_LOGIN'" >&2; return 1 ;;
+  esac
+  case $_host in '' | *[!A-Za-z0-9.-]*)
+    echo "MAIL_PROXY_HOST is the other server's host name, e.g. imap.example.com" >&2; return 1 ;;
+  esac
+  case $_tls in
+    ssl) _port=${_port:-993} _tlsline='ssl = yes' ;;
+    starttls) _port=${_port:-143} _tlsline='starttls = yes' ;;
+    *) echo "MAIL_PROXY_TLS is ssl (TLS from the start, port 993) or starttls (port 143), not '$_tls'" >&2; return 1 ;;
+  esac
+  case $_port in '' | *[!0-9]*) echo "MAIL_PROXY_PORT must be a number, not '$_port'" >&2; return 1 ;; esac
+  case $_user in '' | *[[:space:]]*) echo "MAIL_PROXY_USER is the login on the other server (no spaces)" >&2; return 1 ;; esac
+  case $_pass in '' | *"$_nl"* | *"$(printf '\r')"*) echo "MAIL_PROXY_PASSWORD is the password on the other server (one line)" >&2; return 1 ;; esac
+  mkdir -p "$_dir"
+  rm -f "$_dir"/proxy-*
+  # Only IMAP has a list: a protocol without one (ManageSieve, LMTP, doveadm)
+  # finds no one to hand on.
+  printf '%s::::::\n' "$_login" > "$_dir/proxy-imap"
+  chmod 0600 "$_dir/proxy-imap"
+  cat <<CONF
+# MAIL_PROXY_LOGIN ($_login) is handed on to $_host:$_port as its user there.
+passdb passwd-file {
+  result_success = continue-ok
+  result_failure = return-fail
+}
+passdb rave_proxy {
+  driver = passwd-file
+  passwd_file_path = $_dir/proxy-%{protocol}
+  skip = unauthenticated
+  fields {
+    nopassword = yes
+    proxy = y
+    host = $_host
+    port = $_port
+    $_tlsline
+    destuser = "$(rave_proxy_quote "$_user")"
+    pass = "$(rave_proxy_quote "$_pass")"
+  }
+}
+ssl_client {
+  ca_file = /etc/ssl/certs/ca-certificates.crt
+}
+CONF
+}
+
+# A value inside "..." in Dovecot's configuration: \ and " escaped, and %{
+# written %%{ (Dovecot would expand it as a variable).
+rave_proxy_quote() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/%{/%%{/g'
+}
+
+# A setting from rave.env as systemd reads the simple cases: the last
+# KEY=value line, one pair of surrounding quotes removed.
+env_value() {
+  [[ -f $RAVE_ENV ]] || return 0
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=//p" "$RAVE_ENV" | tail -n 1 | sed -e 's/\r$//' \
+    -e 's/^[[:space:]]*"\(.*\)"[[:space:]]*$/\1/' -e "s/^[[:space:]]*'\(.*\)'[[:space:]]*$/\1/"
+}
+
+# rave-admin mail-proxy: write $DOVECOT_DIR/rave-proxy.conf from MAIL_PROXY_*
+# in rave.env (only a comment without MAIL_PROXY_LOGIN), check it, reload
+# Dovecot and restart Rave (which reads MAIL_PROXY_LOGIN too).
+cmd_mail_proxy() {
+  local conf=$DOVECOT_DIR/rave-proxy.conf main=$DOVECOT_DIR/dovecot.conf tmp backup="" v
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  grep -Eq '^[[:space:]]*!include_try[[:space:]]+/etc/dovecot/rave-proxy.conf' "$main" 2>/dev/null ||
+    die "$main does not include rave-proxy.conf yet: rave-admin migrate"
+  for v in MAIL_PROXY_LOGIN MAIL_PROXY_HOST MAIL_PROXY_PORT MAIL_PROXY_TLS MAIL_PROXY_USER MAIL_PROXY_PASSWORD; do
+    export "$v=$(env_value "$v")"
+  done
+  # The login here, not the one on the other server (that is MAIL_PROXY_USER).
+  if [[ -n $MAIL_PROXY_LOGIN ]] && ! cut -d: -f1 "$PASSWD" 2>/dev/null | grep -qixF -- "$MAIL_PROXY_LOGIN"; then
+    die "MAIL_PROXY_LOGIN=$MAIL_PROXY_LOGIN is not a user here (rave-admin list). It is the login on this server; the login on the other server is MAIL_PROXY_USER. Nothing changed."
+  fi
+  tmp=$(mktemp "$DOVECOT_DIR/.rave-proxy.conf.XXXXXX")
+  chmod 0600 "$tmp"
+  if ! {
+    echo "# Written by rave-admin mail-proxy from MAIL_PROXY_* in $RAVE_ENV; edit that file and run it again."
+    rave_mail_proxy "$DOVECOT_DIR/rave-proxy"
+  } >"$tmp"; then
+    rm -f "$tmp"
+    die "MAIL_PROXY_* in $RAVE_ENV (above); nothing changed"
+  fi
+  if [[ -f $conf ]]; then
+    backup=$(mktemp "$DOVECOT_DIR/.rave-proxy.conf.before.XXXXXX")
+    cp -p "$conf" "$backup"
+  fi
+  mv -f "$tmp" "$conf"
+  if ! doveconf -c "$main" -n >/dev/null; then
+    if [[ -n $backup ]]; then mv -f "$backup" "$conf"; else rm -f "$conf"; fi
+    die "Dovecot does not accept the proxy settings (doveconf -n); the previous ones are back"
+  fi
+  [[ -n $backup ]] && rm -f "$backup"
+  reload_dovecot || die "Dovecot did not take the new settings"
+  if [[ -n $MAIL_PROXY_LOGIN ]]; then
+    echo "IMAP logins of ${MAIL_PROXY_LOGIN,,} are handed on to $MAIL_PROXY_HOST as $MAIL_PROXY_USER."
+    echo "If Rave has the local mailbox cached for that login, once: rave-admin reset-mail ${MAIL_PROXY_LOGIN,,}"
+  else
+    echo "No login is handed on to another server (MAIL_PROXY_LOGIN is empty)."
+  fi
+  restart_rave
+}
+
+# rave-admin reset-mail <login>: Rave forgets its copy of the login's mail and
+# the search index (the mailbox behind the login changed, e.g. MAIL_PROXY_*);
+# settings, contacts, calendars, accounts and two-step verification stay. Rave
+# is stopped meanwhile and started again if it ran.
+cmd_reset_mail() {
+  local login=${1:-} answer was_active=0
+  check_login "$login"
+  user_exists "$login" || die "no user $login (rave-admin list)"
+  if ((!YES)); then
+    [[ -t 0 ]] || die "no terminal to confirm; use --yes"
+    echo "Rave forgets the mail it has cached for $login and its search index, and reads"
+    echo "the mailbox again at the next sign-in. Rave stops for a moment."
+    read -r -p "Go on? [y/N] " answer
+    [[ ${answer,,} == y* ]] || die "nothing changed"
+  fi
+  if systemctl is-active -q rave; then
+    was_active=1
+    systemctl stop rave
+  fi
+  local rc=0
+  rave_cli_env user-reset-mail "$login" || rc=$?
+  if ((was_active)); then
+    systemctl start rave
+    wait_healthy 60 || note "Rave did not answer after the start (journalctl -u rave)"
+  fi
+  ((rc == 0)) || die "user-reset-mail failed (above)"
+}
+
+# The end of install.sh's dovecot.conf (deploy/lxc/test.sh checks the two are the same).
+rave_proxy_include() {
+  cat <<'EOF'
+# MAIL_PROXY_* in rave.env, written by rave-admin mail-proxy: one login whose
+# mailbox is on another IMAP server.
+!include_try /etc/dovecot/rave-proxy.conf
+EOF
+}
+
+# After 0.8.2: dovecot.conf includes rave-proxy.conf (rave-admin mail-proxy).
+migrate_dovecot_rave_proxy() {
+  local conf=$DOVECOT_DIR/dovecot.conf backup
+  [[ -f $conf ]] || return 3
+  grep -Eq '^[[:space:]]*!include_try[[:space:]]+/etc/dovecot/rave-proxy.conf' "$conf" && return 0
+  if ! grep -q 'Written by Rave' "$conf"; then
+    note "config: $conf is not the one install.sh wrote; for MAIL_PROXY_* add at its end: $(rave_proxy_include | tail -n 1)"
+    return 3
+  fi
+  backup=$conf.before-rave-proxy-$(date +%Y%m%d-%H%M%S)
+  cp -p "$conf" "$backup"
+  {
+    echo
+    rave_proxy_include
+  } >>"$conf"
+  if ! doveconf -c "$conf" -n >/dev/null; then
+    note "config: Dovecot does not accept $conf with the include; putting the previous file back"
+    cp -p "$backup" "$conf"
+    return 1
+  fi
+  mlog "$conf includes rave-proxy.conf (MAIL_PROXY_*, rave-admin mail-proxy; the file before: $backup)"
   return 0
 }
 
@@ -1018,6 +1219,8 @@ case $cmd in
   rollback) cmd_rollback ;;
   status) cmd_status ;;
   mailhomes) cmd_mailhomes ;;
+  mail-proxy) cmd_mail_proxy ;;
+  reset-mail) cmd_reset_mail "$@" ;;
   "" | help) usage ;;
   *)
     echo "rave-admin: unknown command $cmd" >&2

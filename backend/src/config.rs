@@ -367,6 +367,13 @@ pub struct AppConfig {
     #[serde(default = "default_lmtp_recipient")]
     pub lmtp_recipient: String,
 
+    /// MAIL_PROXY_LOGIN: a login the mail server (Dovecot, set up by the
+    /// stack or the LXC install from MAIL_PROXY_*) hands on to another IMAP
+    /// server. Its fetched mail is stored with IMAP APPEND through the proxy,
+    /// never over LMTP into the local mailbox nobody reads any more.
+    #[serde(default)]
+    pub mail_proxy_login: String,
+
     /// Let users send mail from an identity through another SMTP server (a
     /// connected other account, or a server they enter) instead of SMTP_HOST.
     #[serde(default = "default_true")]

@@ -51,6 +51,10 @@ services:
       LMTP_HOST: dovecot
       LMTP_PORT: "24"
       LMTP_RECIPIENT: "{login}"
+      # MAIL_PROXY_LOGIN comes from .env: its fetched mail is stored with
+      # IMAP APPEND, as its mailbox is on the other server. Only Dovecot
+      # needs the password there.
+      MAIL_PROXY_PASSWORD: ""
       # --- Attachment search -----------------------------------------------
       TIKA_URL: http://tika:9998
       # Dovecot has no full-text index here; asking it for body matches would
@@ -143,6 +147,14 @@ services:
       MAIL_INBOX_DIR: ${MAIL_INBOX_DIR:-}
       MAIL_FOLDERS_AUTO: ${MAIL_FOLDERS_AUTO:-}
       MAIL_QUOTA: ${MAIL_QUOTA:-}
+      # One login handed on to another IMAP server (.env.example, "Keeping
+      # the mail on another server").
+      MAIL_PROXY_LOGIN: ${MAIL_PROXY_LOGIN:-}
+      MAIL_PROXY_HOST: ${MAIL_PROXY_HOST:-}
+      MAIL_PROXY_PORT: ${MAIL_PROXY_PORT:-}
+      MAIL_PROXY_TLS: ${MAIL_PROXY_TLS:-}
+      MAIL_PROXY_USER: ${MAIL_PROXY_USER:-}
+      MAIL_PROXY_PASSWORD: ${MAIL_PROXY_PASSWORD:-}
     volumes:
       - ./dovecot/dovecot.conf:/etc/dovecot/dovecot.conf:ro
       - ./dovecot/start.sh:/stack/start.sh:ro

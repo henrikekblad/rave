@@ -184,6 +184,11 @@ pub struct FetchService {
     /// The local mail server (APPEND, Message-ID lookups).
     pub local_imap: Arc<dyn ImapClient>,
     pub lmtp: Option<LmtpTarget>,
+    /// MAIL_PROXY_LOGIN (lower case): the mail server hands this login on to
+    /// another IMAP server, so LMTP would deliver to a mailbox nobody reads
+    /// any more; its fetched mail is stored with IMAP APPEND (through the
+    /// proxy) instead.
+    pub lmtp_skip: Option<String>,
     pub allow_plain: bool,
     /// Larger messages are not fetched (FETCH_MAX_MESSAGE_MB).
     pub max_message_bytes: u32,
@@ -232,6 +237,7 @@ pub async fn init(
     });
     let mut svc = FetchService::new(&key, db, connector, local_imap, LmtpTarget::from_config(config), config.fetch_allow_plain_imap);
     svc.oauth = oauth::providers(config);
+    svc.lmtp_skip = Some(config.mail_proxy_login.trim().to_lowercase()).filter(|l| !l.is_empty());
     svc.max_message_bytes = max_message_bytes;
     svc.downloads = Arc::new(tokio::sync::Semaphore::new(config.fetch_max_parallel_downloads.max(1) as usize));
     svc.max_accounts = config.fetch_max_accounts;
@@ -247,6 +253,9 @@ pub async fn init(
     match &svc.lmtp {
         Some(l) => tracing::info!(host = %l.host, port = l.port, "Other accounts: delivering over LMTP"),
         None => tracing::info!("Other accounts: delivering with IMAP APPEND (no LMTP_HOST)"),
+    }
+    if let (Some(login), Some(_)) = (&svc.lmtp_skip, &svc.lmtp) {
+        tracing::info!(login = %login, "Other accounts: MAIL_PROXY_LOGIN's mail is stored with IMAP APPEND (its mailbox is behind a proxy)");
     }
     // Secrets from before purpose keys: store them anew, then stop reading the old form.
     let (migrated, unreadable, failed) = svc.migrate_secrets(&config.data_dir).await;
@@ -275,6 +284,7 @@ impl FetchService {
             connector,
             local_imap,
             lmtp,
+            lmtp_skip: None,
             allow_plain,
             max_message_bytes: 50 * 1024 * 1024,
             max_accounts: 10,
@@ -368,12 +378,29 @@ impl FetchService {
             .or_else(|| self.session_logins.lock().unwrap().get(user_hash).cloned())
     }
 
+    /// LMTP for the user whose login here is `login`, unless that login is
+    /// MAIL_PROXY_LOGIN (stored with APPEND then).
+    pub fn lmtp_for(&self, login: &str) -> Option<&LmtpTarget> {
+        let skipped = self.lmtp_skip.as_deref().is_some_and(|s| s == login.trim().to_lowercase());
+        self.lmtp.as_ref().filter(|_| !skipped)
+    }
+
     /// See `user_has_accounts`.
     pub async fn needs_login(&self, db: &db::pool::DbPoolManager, user_hash: &str) -> bool {
-        self.lmtp.is_none()
-            && db::pool::with_user_db(db, user_hash, |c| Ok(db::fetch_accounts::has_enabled(c)))
-                .await
-                .unwrap_or(false)
+        if self.lmtp.is_some() && self.lmtp_skip.is_none() {
+            return false;
+        }
+        let logins = db::pool::with_user_db(db, user_hash, |c| {
+            if !db::fetch_accounts::has_enabled(c) {
+                return Ok(Vec::new());
+            }
+            let mut st = c.prepare("SELECT DISTINCT local_login FROM fetch_accounts WHERE enabled = 1").map_err(|e| e.to_string())?;
+            let rows = st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap_or_default();
+        logins.iter().any(|l| self.lmtp_for(l).is_none())
     }
 
     /// Drop the logins of users without a live session (signed out, or timed

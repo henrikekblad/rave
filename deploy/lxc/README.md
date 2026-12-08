@@ -90,6 +90,8 @@ that unit with a drop-in and says so.
 | `rave-admin rollback` | Back to the version before the last update. |
 | `rave-admin status` | Services, versions, health, users, disk use. |
 | `rave-admin mailhomes --fix` | Makes existing homes group-readable (after copying mail in by hand). |
+| `rave-admin reset-mail <login>` | Rave forgets its copy of the login's mail and the search index (after its mailbox changed, e.g. with `MAIL_PROXY_*`); read again at the next sign-in. |
+| `rave-admin mail-proxy` | Applies `MAIL_PROXY_*` from `rave.env`: one login whose mailbox stays on another IMAP server ([configuration.md](../../docs/configuration.md#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
 
 Passwords go through Rave's own user directory helper (`rav-email-server user-directory
 passwd-file`, run as `rave`): the same ARGON2ID parameters as `doveadm pw`, and the same lock

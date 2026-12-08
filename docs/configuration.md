@@ -78,6 +78,7 @@ The essentials:
 | `LMTP_HOST` | none | Deliver fetched mail over LMTP (Dovecot runs Sieve, quota, dedup); without it, IMAP APPEND. |
 | `LMTP_PORT` | `24` | LMTP port. |
 | `LMTP_RECIPIENT` | `{login}` | LMTP recipient template: `{login}` or `{local}` (before the @), e.g. `{local}@example.com`. |
+| `MAIL_PROXY_LOGIN` | — | A login the mail server hands on to another IMAP server: its fetched mail is stored with IMAP APPEND, never over LMTP ([Moving to another mail server](#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
 | `IDENTITY_SMTP_ENABLED` | `true` | Settings → My account: *Send* on a connected account, *Send through* on an address: send an identity's mail through a connected account or another SMTP server. |
 | `MICROSOFT_CLIENT_ID` | none | Azure app for *Sign in with Microsoft* (Outlook.com/Hotmail need it) and Outlook calendars (with the delegated Graph permission `Calendars.ReadWrite`, see [Other accounts](other-accounts.md#sign-in-with-google--microsoft-oauth-20)); all three must be set. |
 | `MICROSOFT_CLIENT_SECRET` | none | Its secret. |
@@ -193,6 +194,64 @@ user-dirs <login>` lists them). A directory still there after a login was
 removed (left by an older script, or a failed removal) is recorded and never
 given to a new user of the same login: sign-in to that login is refused
 (`ACCOUNT_NEEDS_ADMIN`) until it is removed from `DATA_DIR`.
+
+## Keeping one login's mail on another server (`MAIL_PROXY_*`)
+
+The Docker stack and the LXC install can hand one login on to another IMAP
+server: the person keeps signing in with the login and password of this
+server, and Dovecot logs in to the other server with the login there. Rave,
+native apps on IMAPS and the search then see the other server's mailbox.
+
+| Variable | Default | Description |
+|---|---|---|
+| `MAIL_PROXY_LOGIN` | — | The login **on this server** whose mailbox is elsewhere (a user here: its password is checked here), not the login on the other server. Empty: nothing is handed on. Rave reads it too. |
+| `MAIL_PROXY_HOST` | — | The other IMAP server, e.g. `imap.provider.example`. |
+| `MAIL_PROXY_TLS` | `ssl` | `ssl` (TLS from the start) or `starttls`. The certificate is checked against the system's CA bundle. |
+| `MAIL_PROXY_PORT` | `993` / `143` | By `MAIL_PROXY_TLS`. |
+| `MAIL_PROXY_USER` | — | The login on the other server. |
+| `MAIL_PROXY_PASSWORD` | — | The password there (an app password where the provider has them). Written to a root-only Dovecot file; any characters. |
+
+- **Docker stack:** in `.env` (single quotes around a password with `$`, `#`
+  or spaces), then `docker compose up -d` (Dovecot's `start.sh` writes
+  `/etc/dovecot/rave-proxy.conf` and stops with a message on a wrong value).
+- **LXC:** in `/etc/rave/rave.env` under your settings, then
+  `rave-admin mail-proxy`: it writes `/etc/dovecot/rave-proxy.conf`, checks it
+  with `doveconf`, reloads Dovecot and restarts Rave. It refuses a
+  `MAIL_PROXY_LOGIN` that is not a user here. Installs from before
+  this include the file after `rave-admin migrate` (or the next update).
+
+When the login stays the same but the mailbox behind it changes, Rave's copy
+of the old mailbox would be taken for the new one: its UIDs are reused there,
+so tags and snoozes could land on other messages and old mail would stay in
+search results. `rav-email-server user-reset-mail <login>`, with Rave
+stopped, forgets that copy and the search index and keeps everything else
+(settings, contacts, calendars, accounts, two-step verification, sessions);
+the mailbox is read and indexed again at the next sign-in.
+
+Before switching a login that already has mail here, copy that mail to the
+other server, then run `rave-admin reset-mail <login>` (LXC; it stops Rave
+for a moment and runs `rav-email-server user-reset-mail` as the service runs
+it) or, with the stack, `docker compose stop rave && docker compose run --rm --no-deps
+rave /app/rav-email-server user-reset-mail <login> && docker compose start rave`.
+
+What changes for that login:
+
+- Fetched mail of its other accounts is stored on the other server with IMAP
+  APPEND through the proxy, not over LMTP into the local mailbox (Rave skips
+  LMTP for `MAIL_PROXY_LOGIN`). Its filters (Sieve) therefore do not run on
+  fetched mail, and Rave keeps the login while fetching, as without LMTP.
+- Only IMAP is handed on: ManageSieve stays here, so the filter editor edits
+  scripts that no mail passes through.
+- `nologin` in the passwd-file (a disabled user) does not stop the proxied
+  IMAP login in native apps; Rave itself still refuses it, and
+  `rave-admin deluser` / `./rave-stack deluser` remove it.
+
+Under the hood: the main passdb continues to a second one (`rave_proxy`)
+for the logins in `/etc/dovecot/rave-proxy/proxy-imap`, which adds `proxy=y`,
+`host`, `port`, `ssl`/`starttls`, `destuser` and `pass`, with `ssl_client {
+ca_file = /etc/ssl/certs/ca-certificates.crt }`. For several such logins or
+another Dovecot, the same can be written by hand with extra fields on the
+passwd-file line (`proxy=y host=... destuser=... pass=...`).
 
 ## Custom mail servers
 

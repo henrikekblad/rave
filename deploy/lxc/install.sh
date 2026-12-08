@@ -432,6 +432,10 @@ service doveadm {
 
 # The API key (from $KEY_FILE), root-only.
 !include /etc/dovecot/rave-secrets.conf
+
+# MAIL_PROXY_* in rave.env, written by rave-admin mail-proxy: one login whose
+# mailbox is on another IMAP server.
+!include_try /etc/dovecot/rave-proxy.conf
 EOF
 (umask 077 && printf 'doveadm_api_key = %s\n' "$DOVEADM_KEY" >/etc/dovecot/rave-secrets.conf)
 chmod 0600 /etc/dovecot/rave-secrets.conf
