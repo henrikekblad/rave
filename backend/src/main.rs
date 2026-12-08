@@ -2,6 +2,8 @@
 
 mod calendar;
 mod config;
+mod contacts;
+mod dav;
 mod csp;
 mod demo;
 mod error;

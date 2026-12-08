@@ -4101,6 +4101,7 @@
             source: "manual".to_string(),
             created_at: "2024-01-01 00:00:00".to_string(),
             updated_at: "2024-01-01 00:00:00".to_string(),
+            ..Default::default()
         };
         crate::db::contacts::upsert_contact(&conn, &contact).unwrap();
         drop(conn);

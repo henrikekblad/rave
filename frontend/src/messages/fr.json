@@ -1483,7 +1483,7 @@
       "olderMailHint": "Les nouveaux e-mails sont récupérés dès leur arrivée. Ici, vous pouvez importer ce qui se trouvait déjà dans le compte ; ce qui est déjà présent ici est ignoré.",
       "olderMailDays": "Les derniers jours",
       "olderMailAll": "Tout le compte",
-      "addCalDav": "Add calendar account (CalDAV)"
+      "addCalDav": "Ajouter un compte agenda et contacts"
     },
     "admin": {
       "title": "Utilisateurs",
@@ -2305,6 +2305,7 @@
       "calendarNotOrganizer": "Seul l’organisateur peut modifier cet événement.",
       "calendarConflict": "L’événement a été modifié ailleurs et a été rechargé. Vérifiez-le et réessayez.",
       "calendarServerFailed": "Le serveur d’agenda n’a pas accepté la modification ({detail}).",
+      "contactConflict": "Le contact a été modifié ailleurs et a été rechargé. Vérifiez-le et réessayez.",
       "passkeyRequired": "Confirmez avec votre clé d’accès",
       "accountNeedsAdmin": "Ce compte ne peut pas se connecter tant qu’un administrateur ne l’a pas examiné.",
       "loginNotAddress": "Connectez-vous avec votre adresse e-mail complète.",
@@ -2540,7 +2541,10 @@
       "created": "Créé le {date}",
       "lastContacted": "Dernier contact le {date}",
       "interactions": "{count, plural, one {# échange} other {# échanges}}",
-      "source": "{source, select, manual {Ajouté par vous} imported {Importé} auto {Depuis un e-mail} other {{source}}}"
+      "source": "{source, select, manual {Ajouté par vous} imported {Importé} auto {Depuis un e-mail} carddav {D'un carnet d'adresses} other {{source}}}",
+      "call": "Appeler le {phone}",
+      "fromBook": "Du carnet d'adresses {book} ({account})",
+      "callKind": "Appeler {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Jean Dupont",
@@ -2552,11 +2556,46 @@
       "notesPlaceholder": "Ajoutez des notes…",
       "creating": "Création…",
       "saveChanges": "Enregistrer les modifications",
-      "create": "Créer le contact"
+      "create": "Créer le contact",
+      "moreEmails": "Autres adresses e-mail",
+      "phones": "Numéros de téléphone",
+      "saveIn": "Enregistrer dans",
+      "raveOnly": "Rave uniquement",
+      "phone": "Numéro de téléphone",
+      "otherEmail": "Autre adresse e-mail",
+      "phoneKind": "Type de numéro",
+      "emailKind": "Type d’adresse",
+      "addPhone": "Ajouter un numéro",
+      "addEmail": "Ajouter une adresse e-mail",
+      "remove": "Supprimer {what}",
+      "birthday": "Anniversaire",
+      "day": "Jour",
+      "month": "Mois",
+      "year": "Année",
+      "addresses": "Adresses",
+      "address": "Adresse",
+      "street": "Rue",
+      "postalCode": "Code postal",
+      "city": "Ville",
+      "region": "Région",
+      "country": "Pays",
+      "addressKind": "Type d’adresse postale",
+      "addAddress": "Ajouter une adresse"
     },
     "group": {
       "name": "Nom du groupe",
       "namePlaceholder": "par ex. Travail, Famille, Amis"
+    },
+    "kind": {
+      "cell": "Mobile",
+      "home": "Domicile",
+      "work": "Travail",
+      "main": "Principal",
+      "fax": "Fax",
+      "faxHome": "Fax domicile",
+      "faxWork": "Fax travail",
+      "pager": "Bipeur",
+      "none": "Sans type"
     }
   },
   "auth": {
@@ -2809,9 +2848,9 @@
       "eventLink": "Page de l’événement"
     },
     "caldav": {
-      "add": "Add calendar account (CalDAV)",
-      "dialogTitle": "Add a calendar account (CalDAV)",
-      "dialogDescription": "Rave affiche les agendas du compte et les synchronise en arrière-plan. Dans les agendas que le serveur vous laisse modifier, vous pouvez aussi créer, modifier et supprimer des événements.",
+      "add": "Ajouter un compte agenda et contacts",
+      "dialogTitle": "Ajouter un compte agenda et contacts (CalDAV/CardDAV)",
+      "dialogDescription": "Rave synchronise en arrière-plan les agendas du compte, ses carnets d'adresses ou les deux. Ce que le serveur vous laisse modifier peut aussi être créé, modifié et supprimé depuis Rave.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2848,7 +2887,7 @@
       "connecting": "Looking for calendars…",
       "added": "Connected: {count, plural, =0 {no calendars found yet} one {# calendar found} other {# calendars found}}",
       "notAdded": "Not connected: {reason}",
-      "chip": "Calendar (CalDAV)",
+      "chip": "Agenda",
       "synced": "Synced {time}",
       "pending": "Syncing…",
       "refreshing": "Syncing…",
@@ -2857,7 +2896,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Calendriers",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2865,12 +2904,12 @@
       "readOnly": "Lecture seule : le serveur ne vous permet pas de modifier cet agenda.",
       "readOnlyCalendar": "lecture seule",
       "from": "From {account} · {calendar}",
-      "fromAnAccount": "From a CalDAV account",
+      "fromAnAccount": "D'un compte agenda et contacts",
       "refreshNow": "Sync now",
       "busy": "Synced a moment ago; try again in a minute.",
       "removeTitle": "Remove {name}",
-      "confirmRemove": "Remove {name}? Its calendars disappear from Rave; nothing is deleted on the server.",
-      "removed": "Calendar account removed",
+      "confirmRemove": "Supprimer {name} ? Ses agendas et contacts disparaissent de Rave ; rien n'est supprimé sur le serveur.",
+      "removed": "Compte supprimé",
       "errors": {
         "auth": "the user name or app password was refused",
         "noCaldav": "no CalDAV calendars were found at this address",
@@ -2890,8 +2929,35 @@
         "redirects": "too many redirects",
         "notCalendar": "the server's calendar data could not be read",
         "tooManyEvents": "the calendars have too many events",
-        "unknown": "something went wrong"
-      }
+        "unknown": "something went wrong",
+        "noCarddav": "aucun carnet d'adresses n'a été trouvé pour ce compte"
+      },
+      "contacts": {
+        "title": "Contacts",
+        "chip": "Contacts",
+        "toggle": "Synchroniser les contacts (CardDAV)",
+        "hint": "Afficher les carnets d'adresses de ce compte parmi vos contacts. Les contacts que vous modifiez ou créez dans Rave y sont aussi enregistrés.",
+        "hintOn": "Les modifications faites dans Rave sont écrites dans le carnet d'adresses ; les contacts ayant la même adresse e-mail que ceux déjà dans Rave y sont liés.",
+        "notSynced": "Contacts non synchronisés : {reason}",
+        "notFound": "Les contacts n'ont pas pu être activés : {reason}",
+        "turnedOn": "Contacts activés : {count, plural, =0 {aucun carnet d'adresses} one {# carnet d'adresses} other {# carnets d'adresses}}",
+        "turnedOff": "Contacts désactivés. Les contacts de ce compte ont été retirés de Rave ; rien n'a été modifié sur le serveur.",
+        "count": "{count, plural, one {# contact} other {# contacts}}",
+        "readOnly": "Lecture seule : le serveur ne vous laisse pas modifier ce carnet d'adresses.",
+        "syncBook": "Synchroniser {name}"
+      },
+      "services": "Synchroniser",
+      "serviceCalendars": "Agendas (CalDAV)",
+      "serviceContacts": "Contacts (CardDAV)",
+      "needOne": "Choisissez les agendas, les contacts ou les deux.",
+      "addedBooks": "Connecté : {count, plural, =0 {aucun carnet d'adresses trouvé} one {# carnet d'adresses trouvé} other {# carnets d'adresses trouvés}}",
+      "lastService": "Les agendas ou les contacts restent activés ; pour arrêter les deux, supprimez le compte.",
+      "calendarsToggle": "Synchroniser les agendas (CalDAV)",
+      "calendarsHint": "Désactivé : seuls les carnets d'adresses sont utilisés.",
+      "calendarsHintOn": "Les agendas du compte apparaissent dans l'agenda de Rave.",
+      "calendarsOff": "Agendas désactivés. Leurs événements ont été retirés de Rave ; rien n'a été modifié sur le serveur.",
+      "calendarsNotFound": "Les agendas n'ont pas pu être activés : {reason}",
+      "renamed": "Renommé"
     },
     "microsoft": {
       "calendarOff": "Afficher les agendas de ce compte Microsoft dans Rave. Vous vous connectez une fois de plus pour autoriser l'accès à l'agenda.",

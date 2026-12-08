@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CalendarDays, Loader2, RefreshCw, Trash2, AlertTriangle } from "lucide-react";
+import { BookUser, CalendarDays, Loader2, RefreshCw, Trash2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,9 @@ import { Label } from "@/components/ui/label";
 import { EVENT_COLORS, getEventColorClasses } from "@/components/calendar/calendarUtils";
 import {
   CALDAV_REFRESH_CHOICES,
+  useCalDavCalendarsSwitch,
+  useCalDavBook,
+  useCalDavContacts,
   useRefreshCalDav,
   useRemoveCalDav,
   useUpdateCalDav,
@@ -46,6 +49,7 @@ const ERROR_KEYS: Record<string, string> = {
   redirects: "redirects",
   not_calendar: "notCalendar",
   too_many_events: "tooManyEvents",
+  no_carddav: "noCarddav",
 };
 
 /** A CalDAV error code in words. */
@@ -65,6 +69,148 @@ export function caldavStatus(t: T, a: CalDavAccount): string {
     return a.last_ok_at ? `${reason}; ${t("lastGood", { time: formatAgo(a.last_ok_at) })}` : reason;
   }
   return a.last_ok_at ? t("synced", { time: formatAgo(a.last_ok_at) }) : t("pending");
+}
+
+/** How the address books last synced, in words (null: nothing to say). */
+export function contactsStatus(t: T, a: CalDavAccount): string | null {
+  const c = a.contacts;
+  if (!c?.enabled) return null;
+  if (c.status === "pending") return t("pending");
+  if (c.status === "error") {
+    const reason = t("contacts.notSynced", { reason: caldavError(t, c.error, c.error_detail) });
+    return c.last_ok_at ? `${reason}; ${t("lastGood", { time: formatAgo(c.last_ok_at) })}` : reason;
+  }
+  return c.last_ok_at ? t("synced", { time: formatAgo(c.last_ok_at) }) : t("pending");
+}
+
+/** The account's address books: the switch, how they synced, each book with its contacts. */
+function ContactsSection({ account }: { account: CalDavAccount }) {
+  const t = useTranslations("calendar.caldav");
+  const toggle = useCalDavContacts();
+  const book = useCalDavBook();
+  const c = account.contacts;
+  const on = !!c?.enabled;
+  const status = contactsStatus(t, account);
+  const flip = (enabled: boolean) =>
+    toggle.mutate(
+      { id: account.id, enabled },
+      {
+        onSuccess: (a) =>
+          toast.success(enabled ? t("contacts.turnedOn", { count: a.contacts?.books.length ?? 0 }) : t("contacts.turnedOff")),
+        onError: (err) => {
+          if (err instanceof ApiRequestError && err.code === "CARDDAV_DISCOVERY") {
+            toast.error(t("contacts.notFound", { reason: caldavError(t, err.detail ?? null, null) }));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_NEEDS_AUTH") {
+            toast.error(t("needsAuth"));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_LAST_SERVICE") {
+            toast.error(t("lastService"));
+          } else {
+            toast.error(errorMessage(err));
+          }
+        },
+      },
+    );
+  return (
+    <div className="space-y-2" data-testid="carddav-section">
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={on}
+          disabled={toggle.isPending || (on && !account.calendars_enabled)}
+          title={on && !account.calendars_enabled ? t("lastService") : undefined}
+          onChange={(e) => flip(e.target.checked)}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 font-medium">
+            {t("contacts.toggle")}
+            {toggle.isPending && <Loader2 className="size-3.5 animate-spin" />}
+          </span>
+          <span className="block text-xs text-muted-foreground">{on ? t("contacts.hintOn") : t("contacts.hint")}</span>
+        </span>
+      </label>
+      {status && (
+        <p className={cn("text-xs", c?.status === "error" ? "text-destructive" : "text-muted-foreground")} role="status" data-testid="carddav-status">
+          {status}
+        </p>
+      )}
+      {on && c.books.length > 0 && (
+        <ul className="divide-y divide-border rounded-md border border-border bg-background" data-testid="carddav-books">
+          {c.books.map((b) => (
+            <li key={b.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <label className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-2", !b.enabled && "text-muted-foreground")}>
+                <input
+                  type="checkbox"
+                  checked={b.enabled}
+                  disabled={book.isPending}
+                  aria-label={t("contacts.syncBook", { name: b.name })}
+                  onChange={(e) =>
+                    book.mutate(
+                      { id: account.id, book: b.id, enabled: e.target.checked },
+                      { onError: (err) => toast.error(errorMessage(err)) },
+                    )
+                  }
+                />
+                <BookUser className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              </label>
+              {!b.can_write && (
+                <span className="text-[11px] text-muted-foreground" title={t("contacts.readOnly")}>
+                  {t("readOnlyCalendar")}
+                </span>
+              )}
+              {b.enabled && <span className="text-[11px] text-muted-foreground">{t("contacts.count", { count: b.contacts })}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The account's Calendars switch (off: only its address books are used). */
+function CalendarsSwitch({ account }: { account: CalDavAccount }) {
+  const t = useTranslations("calendar.caldav");
+  const toggle = useCalDavCalendarsSwitch();
+  const on = account.calendars_enabled;
+  const last = on && !account.contacts?.enabled;
+  const flip = (enabled: boolean) =>
+    toggle.mutate(
+      { id: account.id, enabled },
+      {
+        onSuccess: (a) => toast.success(enabled ? t("added", { count: a.calendars.length }) : t("calendarsOff")),
+        onError: (err) => {
+          if (err instanceof ApiRequestError && err.code === "CALDAV_DISCOVERY") {
+            toast.error(t("calendarsNotFound", { reason: caldavError(t, err.detail ?? null, null) }));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_LAST_SERVICE") {
+            toast.error(t("lastService"));
+          } else if (err instanceof ApiRequestError && err.code === "CALDAV_NEEDS_AUTH") {
+            toast.error(t("needsAuth"));
+          } else {
+            toast.error(errorMessage(err));
+          }
+        },
+      },
+    );
+  return (
+    <label className="flex cursor-pointer items-start gap-3 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5"
+        checked={on}
+        disabled={toggle.isPending || last}
+        title={last ? t("lastService") : undefined}
+        onChange={(e) => flip(e.target.checked)}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 font-medium">
+          {t("calendarsToggle")}
+          {toggle.isPending && <Loader2 className="size-3.5 animate-spin" />}
+        </span>
+        <span className="block text-xs text-muted-foreground">{on ? t("calendarsHintOn") : t("calendarsHint")}</span>
+      </span>
+    </label>
+  );
 }
 
 /** Enter a new app password after the server refused the stored one. */
@@ -103,11 +249,55 @@ function PasswordForm({ account }: { account: CalDavAccount }) {
 }
 
 /**
- * A CalDAV account (Nextcloud, iCloud, Fastmail, Radicale...) as a card among
- * the connected accounts: its status in words, a password form when the
- * server refuses the stored one, and when open its calendars (show, colour,
- * events) and how often it syncs. Read-only for now.
+ * A calendar & contacts account (CalDAV/CardDAV: Nextcloud, iCloud, Fastmail,
+ * Radicale...) as a card among the connected accounts: its status in words, a
+ * password form when the server refuses the stored one, and when open its
+ * calendars (show, colour, events), its address books (the Contacts switch)
+ * and how often it syncs.
  */
+/** The account's name, changed where it is shown (saved on leaving the field or Enter). */
+function NameField({ account }: { account: CalDavAccount }) {
+  const t = useTranslations("calendar.caldav");
+  const update = useUpdateCalDav();
+  const [name, setName] = useState(account.name);
+  const save = () => {
+    const next = name.trim();
+    if (!next || next === account.name) {
+      setName(account.name);
+      return;
+    }
+    update.mutate(
+      { id: account.id, name: next },
+      {
+        onSuccess: () => toast.success(t("renamed")),
+        onError: (err) => {
+          setName(account.name);
+          toast.error(errorMessage(err));
+        },
+      },
+    );
+  };
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={`caldav-name-${account.id}`}>{t("name")}</Label>
+      <Input
+        id={`caldav-name-${account.id}`}
+        maxLength={200}
+        value={name}
+        disabled={update.isPending}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 export function CalDavAccountCard({ account, open, onToggle }: { account: CalDavAccount; open: boolean; onToggle: () => void }) {
   const t = useTranslations("calendar.caldav");
   const ts = useTranslations("calendar.subscriptions");
@@ -130,7 +320,10 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
   const summary = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <ServiceChip tone={failing ? "error" : "ok"}>{t("chip")}</ServiceChip>
+        {account.calendars_enabled && <ServiceChip tone={failing ? "error" : "ok"}>{t("chip")}</ServiceChip>}
+        {account.contacts?.enabled && (
+          <ServiceChip tone={failing || account.contacts.status === "error" ? "error" : "ok"}>{t("contacts.chip")}</ServiceChip>
+        )}
       </div>
       <p className={cn("text-xs", failing ? "text-destructive" : "text-muted-foreground")} role="status" data-testid="caldav-status">
         {caldavStatus(t, account)}
@@ -152,8 +345,18 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
       open={open}
       onToggle={onToggle}
       icon={
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary/10 text-primary">
-          <CalendarDays className="size-5" />
+        <span
+          aria-hidden
+          data-testid="caldav-icon"
+          className="relative flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-primary/10 text-primary"
+        >
+          {/* What the account syncs: calendars, an address book, or both (the calendar with a book on it). */}
+          {account.calendars_enabled ? <CalendarDays className="size-5" /> : <BookUser className="size-5" />}
+          {account.calendars_enabled && account.contacts?.enabled && (
+            <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-border bg-background">
+              <BookUser className="size-3" />
+            </span>
+          )}
         </span>
       }
       title={account.name}
@@ -202,8 +405,10 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
       }
     >
       <div className="space-y-3 border-t border-border p-4">
+        <NameField key={account.name} account={account} />
         <div className="text-sm font-medium">{t("calendars")}</div>
-        {account.calendars.length === 0 ? (
+        <CalendarsSwitch account={account} />
+        {!account.calendars_enabled ? null : account.calendars.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("noCalendars")}</p>
         ) : (
           <ul className="divide-y divide-border rounded-md border border-border bg-background" data-testid="caldav-calendars">
@@ -238,6 +443,8 @@ export function CalDavAccountCard({ account, open, onToggle }: { account: CalDav
             ))}
           </ul>
         )}
+        <div className="text-sm font-medium">{t("contacts.title")}</div>
+        <ContactsSection account={account} />
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor={`caldav-refresh-${account.id}`} className="text-xs">
             {t("refresh")}

@@ -1,11 +1,11 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star } from "lucide-react";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, BookUser, Phone, type LucideIcon } from "lucide-react";
+import { createElement, useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
-import { useUpdateContact } from "@/hooks/useContacts";
+import { useContactBooks, useUpdateContact } from "@/hooks/useContacts";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/Chip";
@@ -20,6 +20,22 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
+import { formatBirthday, kindIcon, kindText, postalLines } from "@/lib/contactKinds";
+import { contactPhotoUrl } from "@/hooks/useContactPhotos";
+import { PhotoFill } from "@/components/shared/PhotoFill";
+
+/** The icon of an entry's kind (`plain`, the entry's own, when it has none). */
+function KindIcon({ types, plain, className }: { types: string[] | undefined; plain: LucideIcon; className: string }) {
+  // One of lucide's icons, chosen by kind (not a component made here).
+  return createElement(kindIcon(types, plain), { className, "aria-hidden": true });
+}
+
+/** The kind of a phone number or address, in the same line of text after it
+ * (so both share a baseline); nothing when it has none. */
+function KindTag({ text }: { text: string }) {
+  if (!text) return null;
+  return <span className="ml-1.5 whitespace-nowrap text-xs text-muted-foreground/70">{text}</span>;
+}
 
 function formatDate(dateStr: string): string {
   try {
@@ -33,14 +49,22 @@ function formatDate(dateStr: string): string {
   }
 }
 
+/** A contact's photo URL, if it has one. */
+export function photoOf(contact: Pick<Contact, "id" | "photo">): string | undefined {
+  return contact.photo ? contactPhotoUrl(contact.id, contact.photo) : undefined;
+}
+
 function InitialsAvatar({
   name,
   email,
   size = "lg",
+  photo,
 }: {
   name: string;
   email: string;
   size?: "sm" | "lg";
+  /** Its photo's URL: shown over the letter. */
+  photo?: string;
 }) {
   const letter = (name || email || "?").charAt(0).toUpperCase();
 
@@ -61,11 +85,12 @@ function InitialsAvatar({
 
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full text-white font-semibold ${colors[colorIndex]} ${
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full text-white font-semibold ${colors[colorIndex]} ${
         size === "lg" ? "size-14 text-xl" : "size-9 text-sm"
       }`}
     >
       {letter}
+      <PhotoFill src={photo} />
     </div>
   );
 }
@@ -88,6 +113,7 @@ export function ContactCard({
 }: ContactCardProps) {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
+  const tk = useTranslations("contacts.kind");
   const addMember = useAddGroupMember();
   const removeMember = useRemoveGroupMember();
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
@@ -98,6 +124,9 @@ export function ContactCard({
   const [optimisticFavorite, setOptimisticFavorite] = useState<boolean | null>(null);
   const isFavorite = optimisticFavorite ?? contact.is_favorite;
   const updateContact = useUpdateContact();
+  // The address book (and account) a contact is kept in, by name.
+  const { data: books } = useContactBooks(contact.book_id != null);
+  const book = contact.book_id != null ? books?.find((b) => b.id === contact.book_id) : undefined;
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const deletePopoverMotion = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 
@@ -161,24 +190,17 @@ export function ContactCard({
   return (
     <div className="rounded-lg border border-border bg-card p-6">
       <div className="flex items-start gap-4">
-        <InitialsAvatar name={contact.name} email={contact.email} size="lg" />
+        <InitialsAvatar name={contact.name} email={contact.email} size="lg" photo={photoOf(contact)} />
 
         <div className="min-w-0 flex-1">
+          {/* The name with the actions beside it, the address below it over the whole width. */}
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              {contact.name ? (
-                <h2 className="line-clamp-2 text-lg font-semibold text-foreground">{contact.name}</h2>
-              ) : (
-                <h2 className="break-all text-lg font-medium text-muted-foreground">{contact.email}</h2>
-              )}
-              {contact.name && (
-                <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
-                  <Mail className="mt-0.5 size-3.5 shrink-0" />
-                  <span className="break-all">{contact.email}</span>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-1">
+            {contact.name ? (
+              <h2 className="line-clamp-2 min-w-0 pt-0.5 text-lg font-semibold text-foreground">{contact.name}</h2>
+            ) : (
+              <h2 className="min-w-0 break-all pt-0.5 text-lg font-medium text-muted-foreground">{contact.email}</h2>
+            )}
+            <div className="-mr-2 flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -265,8 +287,74 @@ export function ContactCard({
               </div>
             </div>
           </div>
+          {contact.name && (
+            <div className="mt-0.5 flex items-start gap-1.5 text-sm text-muted-foreground">
+              <KindIcon types={contact.email_kind?.types} plain={Mail} className="mt-[3px] size-3.5 shrink-0" />
+              <span className="min-w-0">
+                <span className="break-all">{contact.email}</span>
+                <KindTag text={kindText(contact.email_kind, tk)} />
+              </span>
+            </div>
+          )}
 
           <div className="mt-4 space-y-2">
+            {(contact.emails ?? []).map((e) => (
+              <div key={e.value} className="flex items-start gap-2 text-sm text-muted-foreground">
+                <KindIcon types={e.types} plain={Mail} className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0">
+                  <a href={`mailto:${e.value}`} className="break-all hover:underline">
+                    {e.value}
+                  </a>
+                  <KindTag text={kindText(e, tk)} />
+                </span>
+              </div>
+            ))}
+
+            {(contact.phones ?? []).map((p) => {
+              const kind = kindText(p, tk);
+              return (
+                <div key={p.value} className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <KindIcon types={p.types} plain={Phone} className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0">
+                    <a
+                      href={`tel:${p.value.replace(/[^+\d]/g, "")}`}
+                      className="hover:underline"
+                      aria-label={kind ? t("card.callKind", { phone: p.value, kind }) : t("card.call", { phone: p.value })}
+                    >
+                      {p.value}
+                    </a>
+                    <KindTag text={kind} />
+                  </span>
+                </div>
+              );
+            })}
+
+            {(contact.addresses ?? []).map((a, i) => {
+              const lines = postalLines(a);
+              if (lines.length === 0) return null;
+              return (
+                <div key={i} className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="contact-address">
+                  <KindIcon types={a.types} plain={MapPin} className="mt-0.5 size-4 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    {lines[0]}
+                    <KindTag text={kindText(a, tk)} />
+                    {lines.slice(1).map((l, j) => (
+                      <span key={j} className="block">
+                        {l}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              );
+            })}
+
+            {contact.birthday && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground" title={t("dialog.birthday")}>
+                <Cake className="size-4 shrink-0" aria-hidden="true" />
+                <span data-testid="contact-birthday">{formatBirthday(contact.birthday, appLocale())}</span>
+              </div>
+            )}
+
             {contact.company && (
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Building2 className="size-4 shrink-0" />
@@ -326,21 +414,36 @@ export function ContactCard({
               </div>
             )}
 
-            <div className="flex items-center gap-4 text-xs text-muted-foreground/70">
-              <div className="flex items-center gap-1">
-                <Clock className="size-3" />
-                <span>{t("card.created", { date: formatDate(contact.created_at) })}</span>
+            <div className="space-y-1 text-xs text-muted-foreground/70">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div className="flex items-center gap-1">
+                  <Clock className="size-3" />
+                  <span>{t("card.created", { date: formatDate(contact.created_at) })}</span>
+                </div>
+                {contact.last_contacted && (
+                  <span>{t("card.lastContacted", { date: formatDate(contact.last_contacted) })}</span>
+                )}
+                {contact.contact_count > 0 && (
+                  <span>{t("card.interactions", { count: contact.contact_count })}</span>
+                )}
               </div>
-              {contact.last_contacted && (
-                <span>{t("card.lastContacted", { date: formatDate(contact.last_contacted) })}</span>
+              {/* Where it comes from, on a line of its own. */}
+              {book ? (
+                // The address book alone; its account too when another one has a book of that name.
+                <div className="flex items-start gap-1" title={t("card.fromBook", { book: book.name, account: book.account })}>
+                  <BookUser className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                  <span data-testid="contact-source" className="min-w-0 break-words">
+                    {(books ?? []).filter((b) => b.name === book.name).length > 1 ? `${book.name} · ${book.account}` : book.name}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-start gap-1">
+                  <Tag className="mt-0.5 size-3 shrink-0" />
+                  <span data-testid="contact-source" className="min-w-0 break-words">
+                    {t("card.source", { source: contact.source })}
+                  </span>
+                </div>
               )}
-              {contact.contact_count > 0 && (
-                <span>{t("card.interactions", { count: contact.contact_count })}</span>
-              )}
-              <span className="flex items-center gap-0.5">
-                <Tag className="size-3" />
-                <span>{t("card.source", { source: contact.source })}</span>
-              </span>
             </div>
           </div>
         </div>
@@ -361,6 +464,11 @@ export function ContactCard({
         initialName={contact.name}
         initialCompany={contact.company}
         initialNotes={contact.notes}
+        initialEmailKind={contact.email_kind}
+        initialPhones={contact.phones}
+        initialEmails={contact.emails}
+        initialBirthday={contact.birthday}
+        initialAddresses={contact.addresses}
       />
     </div>
   );

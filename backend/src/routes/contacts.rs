@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 use crate::auth::session::SessionState;
 use crate::db;
+use crate::contacts::vcard::Fields;
+use crate::db::contacts::{Entry, Kind};
 use crate::db::contacts::Contact;
 use crate::error::AppError;
 
@@ -60,6 +62,24 @@ pub struct CreateContactBody {
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
+    /// What kind of address `email` is.
+    #[serde(default)]
+    pub email_kind: Kind,
+    /// `YYYY-MM-DD`, or `--MM-DD` without the year; anything else is none.
+    #[serde(default)]
+    pub birthday: String,
+    /// Postal addresses, with their kinds.
+    #[serde(default)]
+    pub addresses: Vec<crate::db::contacts::PostalAddress>,
+    /// Phones, and the addresses after `email`, with their kinds (plain
+    /// strings are read as entries without one).
+    #[serde(default)]
+    pub phones: Vec<Entry>,
+    #[serde(default)]
+    pub emails: Vec<Entry>,
+    /// A new contact: the address book (of a calendar & contacts account) to
+    /// create it in; none keeps it in Rave only.
+    pub book_id: Option<i64>,
 }
 
 fn default_limit() -> u32 {
@@ -153,6 +173,53 @@ pub async fn create_contact_handler(
         return Err(AppError::BadRequest("Email is required".to_string()).with_code(crate::error::codes::EMAIL_REQUIRED));
     }
 
+    let existing = match body.id.clone() {
+        Some(id) => db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::contacts::get_contact(conn, &id))
+            .await
+            .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?,
+        None => None,
+    };
+    let mut wanted = Fields {
+        name: body.name.clone(),
+        emails: std::iter::once(Entry { value: body.email.clone(), kind: body.email_kind.clone() }).chain(body.emails.iter().cloned()).collect(),
+        phones: body.phones.clone(),
+        company: body.company.clone(),
+        notes: body.notes.clone(),
+        birthday: body.birthday.clone(),
+        addresses: body.addresses.clone(),
+    }
+    .cleaned();
+
+    // A contact of an address book: the change goes to the server first.
+    let linked = existing.as_ref().filter(|c| c.book_id.is_some());
+    if let Some(have) = linked {
+        let had = Fields {
+            name: have.name.clone(),
+            emails: std::iter::once(Entry { value: have.email.clone(), kind: have.email_kind.clone() }).chain(have.emails.iter().cloned()).collect(),
+            phones: have.phones.clone(),
+            company: have.company.clone(),
+            notes: have.notes.clone(),
+            birthday: have.birthday.clone(),
+            addresses: have.addresses.clone(),
+        }
+        .cleaned();
+        let mut contact = if had == wanted {
+            have.clone()
+        } else {
+            let service = crate::routes::calendar::caldav_service()?;
+            service.update_contact(&session.user_hash, &have.id, &wanted).await.map_err(contact_refusal)?
+        };
+        contact.is_favorite = body.is_favorite;
+        return save_local(&db_pool_manager, &session.user_hash, contact).await;
+    }
+    if let (None, Some(book)) = (&existing, body.book_id) {
+        let service = crate::routes::calendar::caldav_service()?;
+        let mut contact = service.create_contact(&session.user_hash, book, &wanted).await.map_err(contact_refusal)?;
+        contact.is_favorite = body.is_favorite;
+        return save_local(&db_pool_manager, &session.user_hash, contact).await;
+    }
+
+    let first = wanted.emails.remove(0);
     let contact = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let now: String = conn
             .query_row("SELECT datetime('now')", [], |row| row.get(0))
@@ -161,10 +228,11 @@ pub async fn create_contact_handler(
 
         let contact = Contact {
             id,
-            email: body.email,
-            name: body.name,
-            company: body.company,
-            notes: body.notes,
+            email: first.value,
+            email_kind: first.kind,
+            name: wanted.name,
+            company: wanted.company,
+            notes: wanted.notes,
             is_favorite: body.is_favorite,
             last_contacted: body.last_contacted,
             contact_count: body.contact_count,
@@ -179,6 +247,13 @@ pub async fn create_contact_handler(
             } else {
                 body.updated_at
             },
+            book_id: None,
+            card_href: None,
+            phones: wanted.phones,
+            emails: wanted.emails,
+            photo: String::new(),
+            birthday: wanted.birthday,
+            addresses: wanted.addresses,
         };
 
         db::contacts::upsert_contact(conn, &contact)?;
@@ -189,6 +264,45 @@ pub async fn create_contact_handler(
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(Json(contact).into_response())
+}
+
+/// Store what stays in Rave only (the favourite mark) of a contact the
+/// address book's server has written.
+async fn save_local(pool: &db::pool::DbPoolManager, user: &str, contact: Contact) -> Result<Response, AppError> {
+    let contact = db::pool::with_user_db(pool, user, move |conn| {
+        conn.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", rusqlite::params![contact.id, contact.is_favorite])
+            .map_err(|e| e.to_string())?;
+        Ok(contact)
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    Ok(Json(contact).into_response())
+}
+
+/// A write to an address book that did not happen, as an API error.
+fn contact_refusal(e: crate::calendar::caldav_accounts::edit::EditError) -> AppError {
+    use crate::calendar::caldav_accounts::edit::EditError;
+    match e {
+        EditError::NotFound => AppError::NotFound("Contact or address book not found".to_string()),
+        EditError::Conflict => AppError::Status {
+            status: axum::http::StatusCode::CONFLICT,
+            code: crate::error::codes::CONTACT_CONFLICT,
+            message: "The contact was changed elsewhere and has been reloaded".to_string(),
+        },
+        other => crate::routes::calendar::caldav_refusal(other),
+    }
+}
+
+/// `GET /api/contacts/books`: the address books contacts come from (those
+/// with `can_write` take new contacts).
+pub async fn books_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+) -> Result<Response, AppError> {
+    let books = db::pool::with_user_db(&db_pool_manager, &session.user_hash, crate::calendar::caldav_accounts::contacts::contact_books)
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    Ok(Json(serde_json::json!({ "books": books })).into_response())
 }
 
 /// `GET /api/contacts/autocomplete?q=al&limit=10`
@@ -358,6 +472,45 @@ pub async fn get_contact_handler(
     }
 }
 
+/// `GET /api/contacts/photos`: the photo of each address that has one
+/// (senders' photos), `{"photos": {"<address, lower-case>": {"id", "v"}}}`;
+/// an address two contacts share has the first one's.
+pub async fn photos_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+) -> Result<Response, AppError> {
+    let rows = db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::contacts::photos_by_address)
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    let mut photos = serde_json::Map::new();
+    for (address, id, v) in rows {
+        photos.entry(address).or_insert_with(|| serde_json::json!({ "id": id, "v": v }));
+    }
+    Ok(Json(serde_json::json!({ "photos": photos })).into_response())
+}
+
+/// `GET /api/contacts/:id/photo?v=`: the contact's photo from its vCard
+/// (JPEG, PNG, GIF or WebP, never SVG). The version in the URL changes with
+/// the photo, so the browser keeps it.
+pub async fn photo_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    use axum::http::{header, HeaderValue};
+    let photo = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| crate::contacts::address_books::contact_photo(conn, &id))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .ok_or_else(|| AppError::NotFound("No photo".to_string()))?;
+    let mut res = Response::new(axum::body::Body::from(photo.data));
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(photo.mime));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+    Ok(res)
+}
+
 /// `DELETE /api/contacts/:id`
 ///
 /// Deletes a contact by id. Returns 404 if the contact does not exist.
@@ -366,6 +519,18 @@ pub async fn delete_contact_handler(
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
+    let linked = db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
+        let id = id.clone();
+        move |conn| db::contacts::get_contact(conn, &id)
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+    .is_some_and(|c| c.book_id.is_some());
+    if linked {
+        let service = crate::routes::calendar::caldav_service()?;
+        service.delete_contact(&session.user_hash, &id).await.map_err(contact_refusal)?;
+        return Ok(Json(serde_json::json!({ "status": "deleted" })).into_response());
+    }
     let deleted = db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
         let id = id.clone();
         move |conn| db::contacts::delete_contact(conn, &id)
@@ -408,6 +573,11 @@ fn contact_to_vcard(c: &Contact) -> String {
     }
     if !c.notes.is_empty() {
         lines.push(format!("NOTE:{}", vcard_escape(&c.notes)));
+    }
+    if let Some(md) = c.birthday.strip_prefix("--") {
+        lines.push(format!("BDAY;X-APPLE-OMIT-YEAR=1604:1604-{md}"));
+    } else if !c.birthday.is_empty() {
+        lines.push(format!("BDAY:{}", c.birthday));
     }
 
     lines.push("END:VCARD".to_string());
@@ -697,6 +867,7 @@ pub async fn import_contacts_handler(
                         source: "imported".to_string(),
                         created_at: now.clone(),
                         updated_at: now.clone(),
+                        ..Contact::default()
                     };
                     db::contacts::upsert_contact(conn, &contact)?;
                     created += 1;

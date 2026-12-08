@@ -11,6 +11,8 @@ import type { AnimationMode } from "@/lib/motion/config";
 import { TagDots } from "./TagDots";
 import type { MessageHeader } from "@/types/message";
 import { avatarColor, avatarInitial } from "@/lib/avatar";
+import { useSenderPhoto } from "@/hooks/useContactPhotos";
+import { PhotoFill } from "@/components/shared/PhotoFill";
 import { formatSnoozeTime } from "@/lib/snooze";
 import { formatSendTime } from "@/lib/sendLater";
 import { effectiveSwipeAction, type RowSwipe, type SwipeAction } from "@/lib/swipe";
@@ -68,6 +70,7 @@ export const MessageListItem = memo(function MessageListItem({
   const subject = message.subject || t("noSubject");
   const updateFlags = useUpdateFlags();
   const prefetch = usePrefetchMessage();
+  const senderPhoto = useSenderPhoto(message.from_address);
   // Hovering for a moment (or touching the row) loads the message ahead of the click.
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefetchHandlers = {
@@ -296,7 +299,7 @@ export const MessageListItem = memo(function MessageListItem({
           type="button"
           aria-label={isBulkSelected ? t("deselect") : t("select")}
           onClick={(e) => { e.stopPropagation(); onBulkToggle(message.uid); }}
-          className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full text-base font-medium text-white"
+          className="relative mt-0.5 flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-medium text-white"
           style={{ backgroundColor: isBulkSelected ? "var(--primary)" : avatarColor(message.from_address || sender) }}
         >
           {isBulkSelected ? (
@@ -304,7 +307,10 @@ export const MessageListItem = memo(function MessageListItem({
               <path d="M2.5 6l2.5 2.5 4.5-5" />
             </svg>
           ) : (
-            avatarInitial(message.from_name, message.from_address)
+            <>
+              {avatarInitial(message.from_name, message.from_address)}
+              <PhotoFill src={senderPhoto} />
+            </>
           )}
         </button>
 

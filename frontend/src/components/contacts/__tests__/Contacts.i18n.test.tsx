@@ -28,6 +28,7 @@ vi.mock("framer-motion", async (importOriginal) => {
 
 const mutation = { mutate: vi.fn(), isPending: false, isSuccess: false, data: undefined };
 
+const bookList = vi.hoisted(() => ({ list: [{ id: 21, name: "Jobbet", account: "Nextcloud", can_write: true }] }));
 vi.mock("@/hooks/useContacts", () => ({
   useContacts: () => ({
     data: { pages: [{ contacts: [contact], total_count: 1 }] },
@@ -41,6 +42,7 @@ vi.mock("@/hooks/useContacts", () => ({
   useDeleteContact: () => mutation,
   useImportContacts: () => mutation,
   useUpdateContact: () => mutation,
+  useContactBooks: () => ({ data: bookList.list }),
 }));
 
 vi.mock("@/hooks/useContactGroups", () => ({
@@ -57,6 +59,7 @@ vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/lib/api", () => ({ apiGet: vi.fn(async () => ({ members: [] })), apiDownload: vi.fn() }));
 
 import { ContactsPanel } from "../ContactsPanel";
+import { ContactCard } from "../ContactCard";
 import { ContactDialog } from "../ContactDialog";
 import { GroupDialog } from "../GroupDialog";
 
@@ -101,6 +104,42 @@ describe("Contacts in Swedish", () => {
     expect(screen.getByRole("button", { name: "Ta bort" })).toBeTruthy();
   });
 
+  it("names the address book and account a contact comes from, with its phones and addresses", () => {
+    const linked: Contact = {
+      ...contact,
+      source: "carddav",
+      book_id: 21,
+      email_kind: { types: ["work"] },
+      phones: [
+        { value: "+46 70 1", types: ["cell"] },
+        { value: "+46 8 2", types: ["work", "fax"] },
+        { value: "+46 8 3", types: [] },
+        { value: "+46 8 4", types: [], label: "Mormor" },
+      ],
+      emails: [{ value: "anna@home.example", types: ["home"] }],
+    };
+    renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
+    // The book alone, the full text as its tooltip.
+    expect(screen.getByTestId("contact-source").textContent).toBe("Jobbet");
+    expect(screen.getByTestId("contact-source").parentElement!.getAttribute("title")).toBe("Från adressboken Jobbet (Nextcloud)");
+    expect(screen.getByRole("link", { name: "Ring +46 70 1 (Mobil)" }).getAttribute("href")).toBe("tel:+46701");
+    expect(screen.getByRole("link", { name: "Ring +46 8 2 (Fax arbete)" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ring +46 8 3" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ring +46 8 4 (Mormor)" })).toBeTruthy();
+    // Each number has the icon of its kind: a mobile, a fax, a phone.
+    const icon = (n: string) => screen.getByRole("link", { name: new RegExp(`^Ring \\${n}`) }).closest("div")!.querySelector("svg")!.getAttribute("class");
+    expect(icon("+46 70 1")).toContain("lucide-smartphone");
+    expect(icon("+46 8 2")).toContain("lucide-printer");
+    expect(icon("+46 8 3")).toContain("lucide-phone");
+    // Each kind its own icon: home and work addresses too, a number without a kind a phone.
+    const iconOf = (text: string) => screen.getByText(text).closest("div")!.querySelector("svg")!.getAttribute("class");
+    expect(iconOf("anna@home.example")).toContain("lucide-house");
+    expect(iconOf(contact.email)).toContain("lucide-briefcase");
+    expect(screen.getByText("anna@home.example")).toBeTruthy();
+    expect(screen.getByText("Hem")).toBeTruthy();
+    expect(screen.getByText("Arbete")).toBeTruthy();
+  });
+
   it("shows the new-contact dialog", () => {
     renderWithIntl(<ContactDialog open onClose={vi.fn()} onSubmit={vi.fn()} isPending={false} />, { locale: "sv" });
     expect(screen.getByRole("heading", { name: "Ny kontakt" })).toBeTruthy();
@@ -119,5 +158,26 @@ describe("Contacts in Swedish", () => {
     expect(screen.getByLabelText("Gruppnamn")).toBeTruthy();
     expect(screen.getByPlaceholderText("t.ex. Jobb, Familj, Vänner")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Spara" })).toBeTruthy();
+  });
+
+  it("names the account too when two accounts have a book of that name; shows birthday and postal addresses", () => {
+    bookList.list = [
+      { id: 21, name: "Jobbet", account: "Nextcloud", can_write: true },
+      { id: 31, name: "Jobbet", account: "iCloud", can_write: true },
+    ];
+    const linked: Contact = {
+      ...contact,
+      source: "carddav",
+      book_id: 21,
+      birthday: "--04-12",
+      addresses: [{ street: "Storgatan 1\nLgh 1102", city: "Stockholm", region: "", postal_code: "111 22", country: "Sverige", types: ["home"] }],
+    };
+    renderWithIntl(<ContactCard contact={linked} onDelete={vi.fn()} isDeleting={false} />, { locale: "sv", wrapper });
+    expect(screen.getByTestId("contact-source").textContent).toBe("Jobbet · Nextcloud");
+    expect(screen.getByTestId("contact-birthday").textContent).toMatch(/^12 april$/i);
+    const address = screen.getByTestId("contact-address");
+    expect(Array.from(address.querySelectorAll("span.block")).map((l) => l.textContent)).toEqual(["Lgh 1102", "111 22 Stockholm", "Sverige"]);
+    expect(address.textContent).toContain("Storgatan 1Hem");
+    bookList.list = [{ id: 21, name: "Jobbet", account: "Nextcloud", can_write: true }];
   });
 });

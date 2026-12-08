@@ -1483,7 +1483,7 @@
       "olderMailHint": "Nieuwe e-mail wordt opgehaald zodra hij binnenkomt. Hier kun je ophalen wat al in het account stond; wat hier al is, wordt overgeslagen.",
       "olderMailDays": "De laatste paar dagen",
       "olderMailAll": "Het hele account",
-      "addCalDav": "Add calendar account (CalDAV)"
+      "addCalDav": "Agenda- en contactenaccount toevoegen"
     },
     "admin": {
       "title": "Gebruikers",
@@ -2305,6 +2305,7 @@
       "calendarNotOrganizer": "Alleen de organisator kan deze afspraak wijzigen.",
       "calendarConflict": "De afspraak is elders gewijzigd en opnieuw geladen. Controleer hem en probeer het opnieuw.",
       "calendarServerFailed": "De agendaserver heeft de wijziging niet geaccepteerd ({detail}).",
+      "contactConflict": "Het contact is elders gewijzigd en opnieuw geladen. Controleer het en probeer het opnieuw.",
       "passkeyRequired": "Bevestig met je toegangssleutel",
       "accountNeedsAdmin": "Dit account kan pas inloggen nadat een beheerder ernaar heeft gekeken.",
       "loginNotAddress": "Log in met je volledige e-mailadres.",
@@ -2540,7 +2541,10 @@
       "created": "Gemaakt op {date}",
       "lastContacted": "Laatste contact op {date}",
       "interactions": "{count, plural, one {# interactie} other {# interacties}}",
-      "source": "{source, select, manual {Door jou toegevoegd} imported {Geïmporteerd} auto {Uit e-mail} other {{source}}}"
+      "source": "{source, select, manual {Door jou toegevoegd} imported {Geïmporteerd} auto {Uit e-mail} carddav {Uit een adresboek} other {{source}}}",
+      "call": "{phone} bellen",
+      "fromBook": "Uit adresboek {book} ({account})",
+      "callKind": "{phone} bellen ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Jan Jansen",
@@ -2552,11 +2556,46 @@
       "notesPlaceholder": "Voeg notities toe…",
       "creating": "Maken…",
       "saveChanges": "Wijzigingen opslaan",
-      "create": "Contact maken"
+      "create": "Contact maken",
+      "moreEmails": "Meer e-mailadressen",
+      "phones": "Telefoonnummers",
+      "saveIn": "Opslaan in",
+      "raveOnly": "Alleen in Rave",
+      "phone": "Telefoonnummer",
+      "otherEmail": "Ander e-mailadres",
+      "phoneKind": "Soort nummer",
+      "emailKind": "Soort adres",
+      "addPhone": "Telefoonnummer toevoegen",
+      "addEmail": "E-mailadres toevoegen",
+      "remove": "{what} verwijderen",
+      "birthday": "Verjaardag",
+      "day": "Dag",
+      "month": "Maand",
+      "year": "Jaar",
+      "addresses": "Adressen",
+      "address": "Adres",
+      "street": "Straat",
+      "postalCode": "Postcode",
+      "city": "Plaats",
+      "region": "Provincie/regio",
+      "country": "Land",
+      "addressKind": "Soort postadres",
+      "addAddress": "Adres toevoegen"
     },
     "group": {
       "name": "Groepsnaam",
       "namePlaceholder": "bijv. Werk, Familie, Vrienden"
+    },
+    "kind": {
+      "cell": "Mobiel",
+      "home": "Thuis",
+      "work": "Werk",
+      "main": "Hoofdnummer",
+      "fax": "Fax",
+      "faxHome": "Fax thuis",
+      "faxWork": "Fax werk",
+      "pager": "Pieper",
+      "none": "Geen type"
     }
   },
   "auth": {
@@ -2809,9 +2848,9 @@
       "eventLink": "Afspraakpagina"
     },
     "caldav": {
-      "add": "Add calendar account (CalDAV)",
-      "dialogTitle": "Add a calendar account (CalDAV)",
-      "dialogDescription": "Rave toont de agenda's van het account en synchroniseert ze op de achtergrond. In agenda's die de server je laat wijzigen, kun je ook afspraken maken, wijzigen en verwijderen.",
+      "add": "Agenda- en contactenaccount toevoegen",
+      "dialogTitle": "Een agenda- en contactenaccount toevoegen (CalDAV/CardDAV)",
+      "dialogDescription": "Rave synchroniseert de agenda's van het account, de adresboeken of beide op de achtergrond. Wat de server je laat wijzigen, kun je ook in Rave maken, wijzigen en verwijderen.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2848,7 +2887,7 @@
       "connecting": "Looking for calendars…",
       "added": "Connected: {count, plural, =0 {no calendars found yet} one {# calendar found} other {# calendars found}}",
       "notAdded": "Not connected: {reason}",
-      "chip": "Calendar (CalDAV)",
+      "chip": "Agenda",
       "synced": "Synced {time}",
       "pending": "Syncing…",
       "refreshing": "Syncing…",
@@ -2857,7 +2896,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Agenda's",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2865,12 +2904,12 @@
       "readOnly": "Alleen-lezen: de server staat niet toe dat je deze agenda wijzigt.",
       "readOnlyCalendar": "alleen-lezen",
       "from": "From {account} · {calendar}",
-      "fromAnAccount": "From a CalDAV account",
+      "fromAnAccount": "Uit een agenda- en contactenaccount",
       "refreshNow": "Sync now",
       "busy": "Synced a moment ago; try again in a minute.",
       "removeTitle": "Remove {name}",
-      "confirmRemove": "Remove {name}? Its calendars disappear from Rave; nothing is deleted on the server.",
-      "removed": "Calendar account removed",
+      "confirmRemove": "{name} verwijderen? De agenda's en contacten verdwijnen uit Rave; op de server wordt niets verwijderd.",
+      "removed": "Account verwijderd",
       "errors": {
         "auth": "the user name or app password was refused",
         "noCaldav": "no CalDAV calendars were found at this address",
@@ -2890,8 +2929,35 @@
         "redirects": "too many redirects",
         "notCalendar": "the server's calendar data could not be read",
         "tooManyEvents": "the calendars have too many events",
-        "unknown": "something went wrong"
-      }
+        "unknown": "something went wrong",
+        "noCarddav": "er zijn geen adresboeken gevonden voor dit account"
+      },
+      "contacts": {
+        "title": "Contacten",
+        "chip": "Contacten",
+        "toggle": "Contacten synchroniseren (CardDAV)",
+        "hint": "Toon de adresboeken van dit account bij je contacten. Contacten die je in Rave wijzigt of maakt, worden daar ook opgeslagen.",
+        "hintOn": "Wijzigingen in Rave worden naar het adresboek geschreven; contacten met hetzelfde e-mailadres die je al in Rave had, worden eraan gekoppeld.",
+        "notSynced": "Contacten niet gesynchroniseerd: {reason}",
+        "notFound": "Contacten konden niet worden aangezet: {reason}",
+        "turnedOn": "Contacten aan: {count, plural, =0 {geen adresboeken} one {# adresboek} other {# adresboeken}}",
+        "turnedOff": "Contacten uit. De contacten van dit account zijn uit Rave verwijderd; op de server is niets gewijzigd.",
+        "count": "{count, plural, one {# contact} other {# contacten}}",
+        "readOnly": "Alleen-lezen: de server laat je dit adresboek niet wijzigen.",
+        "syncBook": "{name} synchroniseren"
+      },
+      "services": "Synchroniseren",
+      "serviceCalendars": "Agenda's (CalDAV)",
+      "serviceContacts": "Contacten (CardDAV)",
+      "needOne": "Kies agenda's, contacten of beide.",
+      "addedBooks": "Verbonden: {count, plural, =0 {geen adresboeken gevonden} one {# adresboek gevonden} other {# adresboeken gevonden}}",
+      "lastService": "Agenda's of contacten blijven aan; verwijder het account om beide te stoppen.",
+      "calendarsToggle": "Agenda's synchroniseren (CalDAV)",
+      "calendarsHint": "Uit: alleen de adresboeken worden gebruikt.",
+      "calendarsHintOn": "De agenda's van het account verschijnen in de agenda van Rave.",
+      "calendarsOff": "Agenda's uit. Hun afspraken zijn uit Rave verwijderd; op de server is niets gewijzigd.",
+      "calendarsNotFound": "Agenda's konden niet worden aangezet: {reason}",
+      "renamed": "Naam gewijzigd"
     },
     "microsoft": {
       "calendarOff": "De agenda's van dit Microsoft-account in Rave tonen. Je meldt je nog een keer aan om toegang tot de agenda te geven.",

@@ -37,7 +37,7 @@ use serde::Serialize;
 use tokio::sync::Semaphore;
 
 use super::caldav::{self, Fetched as Got, Member, RemoteCalendar};
-use super::dav::{self, AuthState, DavSession};
+use crate::dav::{self, AuthState, DavSession};
 use super::feed;
 use super::http::{codes, CalendarHttp, FetchFail, PrivateHosts};
 use super::subscriptions::{next_after_failure, next_after_ok, now, MAX_EVENTS_PER_USER, MAX_SOURCES_PER_USER};
@@ -69,15 +69,21 @@ pub mod api_codes {
     pub const DISCOVERY: &str = "CALDAV_DISCOVERY";
     pub const LIMIT: &str = "CALDAV_LIMIT";
     pub const BUSY: &str = "CALDAV_BUSY";
+    /// Contacts could not be turned on; `detail` is the fetch code (`no_carddav`, `auth`...).
+    pub const CONTACTS: &str = "CARDDAV_DISCOVERY";
+    /// The account's password is refused: enter a new one before turning Contacts on.
+    pub const NEEDS_AUTH: &str = "CALDAV_NEEDS_AUTH";
+    /// Turning off the last of calendars and contacts.
+    pub const LAST_SERVICE: &str = "CALDAV_LAST_SERVICE";
 }
 
 /// Palette colours handed out to calendars without one of their own.
 const ROTATION: [&str; 8] = ["blue", "green", "purple", "orange", "teal", "pink", "red", "yellow"];
 
 pub struct CalDavAccounts {
-    http: CalendarHttp,
-    secrets: SecretBox,
-    pool: Arc<db::pool::DbPoolManager>,
+    pub(crate) http: CalendarHttp,
+    pub(crate) secrets: SecretBox,
+    pub(crate) pool: Arc<db::pool::DbPoolManager>,
     users: Mutex<HashSet<String>>,
     running: Mutex<HashSet<(String, i64)>>,
     slots: Semaphore,
@@ -103,16 +109,16 @@ pub async fn init(config: &crate::config::AppConfig, pool: Arc<db::pool::DbPoolM
     Ok(())
 }
 
-fn url_aad(user_hash: &str, id: i64) -> String {
+pub(crate) fn url_aad(user_hash: &str, id: i64) -> String {
     format!("calendar-source|{user_hash}|{id}")
 }
 
-fn password_aad(user_hash: &str, id: i64) -> String {
+pub(crate) fn password_aad(user_hash: &str, id: i64) -> String {
     format!("calendar-source-password|{user_hash}|{id}")
 }
 
 /// A calendar's identity across listings: origin and decoded path.
-fn calendar_key(url: &str) -> String {
+pub(crate) fn calendar_key(url: &str) -> String {
     match url::Url::parse(url) {
         Ok(u) => format!("{}{}", dav::origin_of(&u), dav::path_key(u.path())),
         Err(_) => url.to_string(),
@@ -154,7 +160,11 @@ pub struct AccountView {
     pub refresh_minutes: i64,
     pub next_sync_at: i64,
     pub refreshing: bool,
+    /// The Calendars switch: off, only the address books are used.
+    pub calendars_enabled: bool,
     pub calendars: Vec<CalendarView>,
+    /// The account's address books (`contacts`): the switch, how the last sync went.
+    pub contacts: contacts::ContactsView,
 }
 
 /// What a user can change on an account.
@@ -226,7 +236,7 @@ fn calendars_of(conn: &Connection, source: i64) -> Result<Vec<CalendarView>, Str
 }
 
 const VIEW_SQL: &str = "SELECT id, name, COALESCE(login, ''), host, preset, status, last_ok_at, last_attempt_at, last_error, last_error_detail,
-        last_warning, refresh_minutes, next_sync_at FROM cal_sources WHERE kind = 'caldav'";
+        last_warning, refresh_minutes, next_sync_at, calendars FROM cal_sources WHERE kind = 'caldav'";
 
 fn row_to_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<AccountView> {
     Ok(AccountView {
@@ -244,7 +254,9 @@ fn row_to_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<AccountView> {
         refresh_minutes: r.get(11)?,
         next_sync_at: r.get(12)?,
         refreshing: false,
+        calendars_enabled: r.get::<_, i64>(13)? != 0,
         calendars: Vec::new(),
+        contacts: contacts::ContactsView::default(),
     })
 }
 
@@ -254,6 +266,7 @@ pub fn list(conn: &Connection) -> Result<Vec<AccountView>, String> {
         st.query_map([], row_to_view).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     for a in &mut out {
         a.calendars = calendars_of(conn, a.id)?;
+        a.contacts = contacts::view(conn, a.id)?;
     }
     Ok(out)
 }
@@ -263,6 +276,7 @@ pub fn get(conn: &Connection, id: i64) -> Result<Option<AccountView>, String> {
         return Ok(None);
     };
     a.calendars = calendars_of(conn, id)?;
+    a.contacts = contacts::view(conn, id)?;
     Ok(Some(a))
 }
 
@@ -391,37 +405,78 @@ pub fn update_calendar(conn: &Connection, source: i64, cal: i64, c: &CalendarCha
 }
 
 /// Remove an account and everything Rave keeps of it (nothing changes on the server).
+/// Forget an account's calendars and their events (nothing changes on the server).
+fn remove_calendars(conn: &Connection, id: i64) -> Result<(), String> {
+    let cals = "SELECT id FROM cal_calendars WHERE source_id = ?1";
+    conn.execute(&format!("DELETE FROM cal_events WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
+    conn.execute(&format!("DELETE FROM cal_objects WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Calendars off: forgotten in Rave, the switch off.
+fn disable_calendars(conn: &Connection, id: i64) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    remove_calendars(&tx, id)?;
+    tx.execute("UPDATE cal_sources SET calendars = 0, last_warning = NULL WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+/// Calendars on: where they live (found again when it was not known), the
+/// origins, the calendars listed; synced at once.
+fn enable_calendars(conn: &Connection, id: i64, home: &str, origins: &[String], calendars: &[RemoteCalendar]) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute(
+        "UPDATE cal_sources SET calendars = 1, home_url = ?2, origins = ?3,
+                next_sync_at = CASE WHEN status = 'needs_auth' THEN next_sync_at ELSE 0 END
+         WHERE id = ?1",
+        params![id, home, serde_json::to_string(origins).unwrap_or_else(|_| "[]".into())],
+    )
+    .map_err(|e| e.to_string())?;
+    let n: usize = tx.query_row("SELECT COUNT(*) FROM cal_calendars WHERE source_id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    for (i, c) in calendars.iter().enumerate() {
+        insert_calendar(&tx, id, c, n + i)?;
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
 pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
     if get(conn, id)?.is_none() {
         return Ok(false);
     }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let cals = "SELECT id FROM cal_calendars WHERE source_id = ?1";
-    tx.execute(&format!("DELETE FROM cal_events WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
-    tx.execute(&format!("DELETE FROM cal_objects WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id]).map_err(|e| e.to_string())?;
+    contacts::remove_books(&tx, id)?;
+    remove_calendars(&tx, id)?;
     tx.execute("DELETE FROM cal_sources WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(true)
 }
 
 /// What a sync needs of the account.
-struct Row {
-    url_enc: Vec<u8>,
-    secret_enc: Option<Vec<u8>>,
-    login: String,
-    home: String,
-    origins: Vec<String>,
-    auth: Option<String>,
-    refresh_minutes: i64,
-    failures: i64,
-    zone: Option<String>,
+pub(crate) struct Row {
+    pub(crate) url_enc: Vec<u8>,
+    pub(crate) secret_enc: Option<Vec<u8>>,
+    pub(crate) login: String,
+    pub(crate) home: String,
+    pub(crate) origins: Vec<String>,
+    pub(crate) auth: Option<String>,
+    pub(crate) refresh_minutes: i64,
+    pub(crate) failures: i64,
+    pub(crate) zone: Option<String>,
+    /// The Calendars switch is on (the calendars are synced).
+    pub(crate) calendars: bool,
+    /// The Contacts switch is on.
+    pub(crate) contacts: bool,
+    /// Where its address books live (found when Contacts was turned on).
+    pub(crate) card_home: Option<String>,
+    pub(crate) preset: Option<String>,
 }
 
-fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
+pub(crate) fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
     let row = conn
         .query_row(
-            "SELECT url_enc, secret_enc, COALESCE(login, ''), COALESCE(home_url, ''), COALESCE(origins, '[]'), auth_scheme, refresh_minutes, failures
+            "SELECT url_enc, secret_enc, COALESCE(login, ''), COALESCE(home_url, ''), COALESCE(origins, '[]'), auth_scheme, refresh_minutes, failures,
+                    contacts, card_home_url, preset, calendars
              FROM cal_sources WHERE id = ?1 AND kind = 'caldav'",
             [id],
             |r| {
@@ -435,6 +490,10 @@ fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
                     refresh_minutes: r.get(6)?,
                     failures: r.get(7)?,
                     zone: None,
+                    contacts: r.get::<_, i64>(8)? != 0,
+                    card_home: r.get(9)?,
+                    preset: r.get(10)?,
+                    calendars: r.get::<_, i64>(11)? != 0,
                 })
             },
         )
@@ -666,6 +725,10 @@ pub struct AddInput {
     pub name: Option<String>,
     pub preset: Option<String>,
     pub refresh_minutes: Option<i64>,
+    /// Sync the account's calendars (CalDAV).
+    pub calendars: bool,
+    /// Sync its address books (CardDAV).
+    pub contacts: bool,
 }
 
 /// Why adding failed.
@@ -703,11 +766,29 @@ impl CalDavAccounts {
         caldav::probe(&self.http, email).await
     }
 
-    /// Find the account's calendars and save it (the caller then starts the
-    /// first sync with [`Self::user_changed`]).
+    /// Find the account's calendars, its address books or both (as asked),
+    /// and save it; nothing is saved when one of them is not found. The
+    /// caller then starts the first sync with [`Self::user_changed`].
     pub async fn add(self: &Arc<Self>, user: &str, input: AddInput) -> Result<i64, AddError> {
         let url = self.http.check_url(&input.url).map_err(AddError::Discovery)?;
-        let found = caldav::discover(&self.http, url.as_str(), &input.username, &input.password).await.map_err(AddError::Discovery)?;
+        if !input.calendars && !input.contacts {
+            return Err(AddError::Discovery(FetchFail::new(codes::BAD_URL).detail("nothing to sync")));
+        }
+        let (home, mut origins, mut auth, calendars) = if input.calendars {
+            let found = caldav::discover(&self.http, url.as_str(), &input.username, &input.password).await.map_err(AddError::Discovery)?;
+            (found.home.to_string(), found.origins, found.auth, found.calendars)
+        } else {
+            (String::new(), vec![dav::origin_of(&url)], AuthState::Unknown, Vec::new())
+        };
+        let books = if input.contacts {
+            let session = DavSession::new(&self.http, &input.username, &input.password, origins.clone(), auth);
+            let (card_home, books) = self.find_books(&session, &url, input.preset.as_deref()).await.map_err(AddError::Discovery)?;
+            origins = session.origins();
+            auth = session.auth();
+            Some((card_home.to_string(), books))
+        } else {
+            None
+        };
         let host = url.host_str().unwrap_or_default().to_string();
         let account = NewAccount {
             name: input.name.filter(|n| !n.is_empty()).unwrap_or_else(|| host.clone()),
@@ -715,19 +796,73 @@ impl CalDavAccounts {
             login: input.username.clone(),
             preset: input.preset,
             refresh_minutes: input.refresh_minutes.unwrap_or(DEFAULT_REFRESH_MINUTES),
-            home: found.home.to_string(),
-            origins: found.origins,
-            auth: found.auth.stored(),
-            calendars: found.calendars,
+            home,
+            origins: origins.clone(),
+            auth: auth.stored(),
+            calendars,
         };
         let svc = Arc::clone(self);
-        let (u, url_s, pass) = (user.to_string(), url.to_string(), input.password);
+        let (u, url_s, pass, with_calendars) = (user.to_string(), url.to_string(), input.password, input.calendars);
         let id = db::pool::with_user_db(&self.pool, user, move |c| {
-            insert(c, &account, |id| (svc.secrets.seal(&url_aad(&u, id), url_s.as_bytes()), svc.seal_password(&u, id, &pass)))
+            let id = insert(c, &account, |id| (svc.secrets.seal(&url_aad(&u, id), url_s.as_bytes()), svc.seal_password(&u, id, &pass)))?;
+            if !with_calendars {
+                c.execute("UPDATE cal_sources SET calendars = 0 WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
+            }
+            if let Some((card_home, books)) = &books {
+                contacts::enable(c, id, card_home, &origins, books)?;
+            }
+            Ok(id)
         })
         .await
         .map_err(|e| if e == api_codes::LIMIT { AddError::Limit } else { AddError::Internal(e) })?;
         Ok(id)
+    }
+
+    /// Turn an account's Calendars on (found again when not known; nothing
+    /// saved when that fails) or off (its calendars forgotten in Rave). An
+    /// account keeps its calendars or its contacts: both off is refused.
+    pub async fn set_calendars(self: &Arc<Self>, user: &str, id: i64, on: bool) -> Result<(), contacts::EnableError> {
+        use contacts::EnableError;
+        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(EnableError::Internal)?.ok_or(EnableError::NotFound)?;
+        if !on {
+            if !row.contacts {
+                return Err(EnableError::LastService);
+            }
+            return db::pool::with_user_db(&self.pool, user, move |c| disable_calendars(c, id)).await.map_err(EnableError::Internal);
+        }
+        let (password, account_url) = self.credentials(user, id, &row).await?;
+        let session = DavSession::new(&self.http, &row.login, &password, row.origins.clone(), AuthState::from_stored(row.auth.as_deref()));
+        let (home, calendars, origins) = match url::Url::parse(&row.home) {
+            Ok(home) => {
+                let listed = caldav::list_calendars(&session, &home, false).await.map_err(|f| self.discovery_failed(user, id, &row, f))?;
+                (home.to_string(), listed, session.origins())
+            }
+            Err(_) => {
+                let found =
+                    caldav::discover(&self.http, account_url.as_str(), &row.login, &password).await.map_err(|f| self.discovery_failed(user, id, &row, f))?;
+                let mut origins = row.origins.clone();
+                for o in found.origins {
+                    if !origins.contains(&o) {
+                        origins.push(o);
+                    }
+                }
+                (found.home.to_string(), found.calendars, origins)
+            }
+        };
+        db::pool::with_user_db(&self.pool, user, move |c| enable_calendars(c, id, &home, &origins, &calendars)).await.map_err(EnableError::Internal)
+    }
+
+    /// A discovery that failed: a refused password stops the account, as in a sync.
+    fn discovery_failed(self: &Arc<Self>, user: &str, id: i64, row: &Row, f: FetchFail) -> contacts::EnableError {
+        if f.code == codes::AUTH {
+            let (this, user, fail) = (Arc::clone(self), user.to_string(), f.clone());
+            let (refresh, failures) = (row.refresh_minutes, row.failures);
+            tokio::spawn(async move {
+                let now = now();
+                let _ = db::pool::with_user_db(&this.pool, &user, move |c| record_failure(c, id, now, refresh, failures, &fail)).await;
+            });
+        }
+        contacts::EnableError::Discovery(f)
     }
 
     async fn start(self: &Arc<Self>, data_dir: &str) {
@@ -801,11 +936,11 @@ impl CalDavAccounts {
         }
     }
 
-    fn claim(&self, user: &str, id: i64) -> bool {
+    pub(crate) fn claim(&self, user: &str, id: i64) -> bool {
         self.running.lock().unwrap().insert((user.to_string(), id))
     }
 
-    fn release(&self, user: &str, id: i64) {
+    pub(crate) fn release(&self, user: &str, id: i64) {
         self.running.lock().unwrap().remove(&(user.to_string(), id));
     }
 
@@ -825,27 +960,28 @@ impl CalDavAccounts {
         Ok(r)
     }
 
-    async fn failed(&self, user: &str, id: i64, row: &Row, fail: &FetchFail) {
+    pub(crate) async fn failed(&self, user: &str, id: i64, row: &Row, fail: &FetchFail) {
         let (refresh, failures, fail) = (row.refresh_minutes, row.failures, fail.clone());
         let now = now();
         let _ = db::pool::with_user_db(&self.pool, user, move |c| record_failure(c, id, now, refresh, failures, &fail)).await;
     }
 
     /// Sync one account (claimed by the caller).
-    async fn sync_claimed(&self, user: &str, id: i64) -> Result<(), String> {
+    pub(crate) async fn sync_claimed(&self, user: &str, id: i64) -> Result<(), String> {
         let Some(row) = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await? else {
             return Err("gone".into());
         };
         let password = row.secret_enc.as_deref().and_then(|s| self.secrets.open(&password_aad(user, id), s)).map(|(p, _)| p);
         let url_ok = self.secrets.open(&url_aad(user, id), &row.url_enc).is_some();
-        let (Some(password), true, Ok(home)) = (password, url_ok, url::Url::parse(&row.home)) else {
+        let home = url::Url::parse(&row.home).ok();
+        let (Some(password), true, true) = (password, url_ok, home.is_some() || !row.calendars) else {
             let fail = FetchFail::new(codes::AUTH).detail("unreadable");
             self.failed(user, id, &row, &fail).await;
             return Err(fail.to_string());
         };
         let password = String::from_utf8_lossy(&password).into_owned();
         let session = DavSession::new(&self.http, &row.login, &password, row.origins.clone(), AuthState::from_stored(row.auth.as_deref()));
-        match self.sync_session(user, id, &row, &session, &home).await {
+        match self.sync_session(user, id, &row, &session, home.as_ref()).await {
             Ok(warning) => {
                 let (refresh, auth) = (row.refresh_minutes, session.auth().stored());
                 let now = now();
@@ -859,18 +995,31 @@ impl CalDavAccounts {
     }
 
     /// List the calendars, then sync each shown one. Returns the warning.
-    async fn sync_session(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>, home: &url::Url) -> Result<String, FetchFail> {
+    async fn sync_session(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>, home: Option<&url::Url>) -> Result<String, FetchFail> {
+        let mut warnings: Vec<String> = Vec::new();
+        if let (true, Some(home)) = (row.calendars, home) {
+            self.sync_calendars(user, id, row, session, home, &mut warnings).await?;
+        }
+        if row.contacts {
+            self.sync_contacts(user, id, row, session).await?;
+        }
+        warnings.sort();
+        warnings.dedup();
+        Ok(warnings.join(","))
+    }
+
+    /// The account's calendars listed, then each shown one synced.
+    async fn sync_calendars(&self, user: &str, id: i64, row: &Row, session: &DavSession<'_>, home: &url::Url, warnings: &mut Vec<String>) -> Result<(), FetchFail> {
         let internal = |e: String| FetchFail::new(codes::HTTP_STATUS).detail(e);
         let listed = caldav::list_calendars(session, home, false).await?;
         let listed_by_key: HashMap<String, RemoteCalendar> = listed.iter().map(|c| (calendar_key(c.url.as_str()), c.clone())).collect();
         db::pool::with_user_db(&self.pool, user, move |c| apply_listing(c, id, &listed)).await.map_err(internal)?;
         let cals = db::pool::with_user_db(&self.pool, user, move |c| cal_rows(c, id)).await.map_err(internal)?;
         let prefer = row.zone.as_deref().and_then(|z| z.parse::<chrono_tz::Tz>().ok());
-        let mut warnings: Vec<String> = Vec::new();
         let mut skipped = 0;
         for cal in cals.into_iter().filter(|c| c.visible) {
             let Some(remote) = listed_by_key.get(&calendar_key(&cal.url)) else { continue };
-            let batch = self.sync_calendar(user, session, &cal, remote, prefer, &mut warnings).await?;
+            let batch = self.sync_calendar(user, session, &cal, remote, prefer, warnings).await?;
             skipped += batch.skipped;
             let now = now();
             let cal_id = cal.id;
@@ -883,9 +1032,7 @@ impl CalDavAccounts {
         if skipped > 0 {
             warnings.push(format!("skipped:{skipped}"));
         }
-        warnings.sort();
-        warnings.dedup();
-        Ok(warnings.join(","))
+        Ok(())
     }
 
     /// What changed in one calendar, fetched and expanded (not stored yet).
@@ -997,6 +1144,9 @@ impl CalDavAccounts {
 /// account's session and storage).
 #[path = "caldav_edit.rs"]
 pub mod edit;
+
+/// The account's CardDAV address books and the contacts made from them.
+pub use crate::contacts::address_books as contacts;
 
 #[cfg(test)]
 #[path = "caldav_tests.rs"]

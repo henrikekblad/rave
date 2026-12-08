@@ -1,5 +1,5 @@
-//! WebDAV for the CalDAV client: requests with the account's credentials,
-//! and the XML that comes back.
+//! WebDAV for the CalDAV and CardDAV clients: requests with the account's
+//! credentials, and the XML that comes back.
 //!
 //! - **Credentials stay with the account's origins.** A [`DavSession`] holds
 //!   the origins (scheme, host, port) the user's server lives at, found when
@@ -17,18 +17,21 @@
 //!   are capped before parsing; elements matched by namespace and local name,
 //!   never by prefix. Request bodies are fixed templates with escaped values.
 
+pub mod collection;
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use base64::Engine;
 use md5::{Digest as _, Md5};
 
-use super::http::{codes, status_fail_of, Answer, CalendarHttp, FetchFail};
+use crate::calendar::http::{codes, status_fail_of, Answer, CalendarHttp, FetchFail};
 
 pub const NS_DAV: &str = "DAV:";
 pub const NS_CALDAV: &str = "urn:ietf:params:xml:ns:caldav";
 pub const NS_CS: &str = "http://calendarserver.org/ns/";
 pub const NS_APPLE: &str = "http://apple.com/ns/ical/";
+pub const NS_CARDDAV: &str = "urn:ietf:params:xml:ns:carddav";
 
 /// Largest answer to a discovery request.
 pub const MAX_DISCOVERY_BYTES: usize = 2 * 1024 * 1024;
@@ -206,6 +209,29 @@ pub mod bodies {
 <d:sync-collection xmlns:d="DAV:"><d:sync-token>{}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"#,
             escape(token.unwrap_or_default())
         )
+    }
+
+    pub const CARD_PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:r="urn:ietf:params:xml:ns:carddav"><d:prop><d:current-user-principal/><d:resourcetype/><r:addressbook-home-set/></d:prop></d:propfind>"#;
+
+    pub const CARD_HOME_SET: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:r="urn:ietf:params:xml:ns:carddav"><d:prop><r:addressbook-home-set/></d:prop></d:propfind>"#;
+
+    pub const BOOKS: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/"><d:prop><d:resourcetype/><d:displayname/><cs:getctag/><d:sync-token/><d:current-user-privilege-set/></d:prop></d:propfind>"#;
+
+    pub fn card_multiget(hrefs: &[String]) -> String {
+        let mut s = String::from(
+            r#"<?xml version="1.0" encoding="utf-8"?>
+<r:addressbook-multiget xmlns:d="DAV:" xmlns:r="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><r:address-data/></d:prop>"#,
+        );
+        for h in hrefs {
+            s.push_str("<d:href>");
+            s.push_str(&escape(h));
+            s.push_str("</d:href>");
+        }
+        s.push_str("</r:addressbook-multiget>");
+        s
     }
 
     pub fn multiget(hrefs: &[String]) -> String {

@@ -124,6 +124,10 @@ More in [calendar](calendar.md).
   day view, editable both ways.
 - Invitations in mail with *Accept*, *Maybe* and *Decline*.
 - Reminders as notifications in the browser, the installed app and the Android app.
+- Calendar & contacts accounts (CalDAV and CardDAV: iCloud, Fastmail, Nextcloud, Radicale, Baïkal
+  ...): their calendars, their address books or both, with one app password; each calendar and
+  each address book can be switched on or off. Contacts from an address book are synced both
+  ways, with phone numbers, email addresses and postal addresses by kind, birthdays and photos.
 
 <p align="center">
   <img src="screenshots/desktop-calendar-week.webp" alt="The calendar's week view with the week's events" width="100%">

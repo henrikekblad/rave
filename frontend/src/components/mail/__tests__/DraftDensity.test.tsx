@@ -134,6 +134,8 @@ vi.mock("@/hooks/useSnooze", () => ({
   useUnsnooze: () => ({ mutate: vi.fn() }),
 }));
 
+vi.mock("@/hooks/useContactPhotos", () => ({ useSenderPhoto: () => undefined }));
+
 vi.mock("@/hooks/useMessages", () => ({
   useRefreshFolder: () => vi.fn(),
   usePrefetchMessage: () => () => {},

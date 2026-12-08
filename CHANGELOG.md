@@ -6,6 +6,62 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Contacts from CalDAV accounts (CardDAV), both ways** ([calendar.md](docs/calendar.md)): a
+  *Sync contacts* switch on the account's card finds its address books (iCloud, Fastmail,
+  Nextcloud, Radicale, Baïkal...) with the same app password. Cards with an email address become
+  contacts (name, addresses, phones, company, notes; a contact of Rave's own with the same address
+  is linked); changes, new contacts (*Save in* an address book) and deletions are written back,
+  editing only what changed in the card and retrying once on a concurrent change. Contacts gain
+  phone numbers and more email addresses. `PUT /api/calendar/caldav/{id}/contacts`,
+  `GET /api/contacts/books`, `book_id`/`phones`/`emails` on contacts; migration V095. A contact
+  from an address book names it and its account on the contact's card.
+- **Calendars, contacts or both** per calendar & contacts account: chosen when adding
+  (`calendars`/`contacts` on `POST /api/calendar/caldav`), switched on the card
+  (`PUT /api/calendar/caldav/{id}/calendars`); an account for contacts only syncs no calendars and
+  may be on a server without CalDAV. One of them stays on. Migration V096.
+- **Kinds of phone numbers and addresses** (Mobile, Home, Work, Main, fax, Pager or a label of
+  your own): read from and written to the vCard (`TYPE`, Apple's `X-ABLABEL`), shown on the
+  contact's card with an icon per kind (mobile, main number, fax, pager, work, home; for phones,
+  email and postal addresses alike), chosen per row in the contact
+  form, kept for Rave's own contacts too. `phones`/`emails` on contacts are entries
+  `{value, types, label}` (plain strings are still accepted), the first address's is
+  `email_kind`; migration V097.
+- **Photos from address books**: a vCard's photo is shown for the contact (list and card) and for
+  mail from any of its addresses (phone message list, conversation view), the letter where there is
+  none. Inline photos only (JPEG, PNG, GIF, WebP by their bytes, at most 1 MB), photos at a URL are
+  not fetched. `GET /api/contacts/{id}/photo?v=` (kept by the browser, the version changes with the
+  photo), `GET /api/contacts/photos` (by address), `photo` on contacts; migration V098.
+- **Birthdays and postal addresses on contacts**: read from and written to the vCard (`BDAY`, with or
+  without the year as vCard 4.0 and Apple write it; `ADR` with its kind and label, kept as written
+  while unchanged), shown on the contact's card and edited in the form (day, month, optional year;
+  street, postal code, city, region, country); in the export too. `birthday`/`addresses` on
+  contacts; migration V099.
+- A calendar & contacts account can be **renamed** on its card.
+- **Address books one by one**: each address book on the account's card has its own switch (off: listed,
+  not synced, its contacts leave Rave; on: synced at once).
+  `PUT /api/calendar/caldav/{id}/books/{book}`; migration V100.
+- A contact of Rave's own that a card takes over (same address) gets its own fields back when the
+  card goes away, its address book is switched off or the account's contacts are turned off; a
+  read-only address book does not take one over (it would no longer be editable). Migration V102.
+- A change to a contact whose card was changed elsewhere meanwhile writes only the fields changed
+  in Rave on the fresh card, so the other changes stay.
+- Cards are read with at most 50 email addresses, phone numbers and postal addresses each and a
+  note of at most 10,000 characters; what is not changed in Rave stays on the card as it is.
+- Contacts synced by an earlier version are read again from their stored vCards at the next sync
+  (nothing is fetched), so kinds, photos, birthdays and postal addresses are filled in; migration
+  V101.
+
+### Changed
+
+- Backend: the CardDAV and vCard code is in `src/contacts`, the WebDAV session and what CalDAV
+  and CardDAV do alike with a collection in `src/dav`.
+- CalDAV accounts are now called **calendar & contacts accounts** in the interface.
+- A contact from an address book shows the book's name (its account too when two accounts have a
+  book of that name), the full text as its tooltip.
+- The calendar & contacts account's texts are translated into German.
+
 ### Fixed
 
 - **Junk in the reading pane** now uses the server's detected junk folder, including folders named

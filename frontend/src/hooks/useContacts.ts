@@ -1,8 +1,10 @@
 "use client";
 
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { apiGet, apiPost, apiPostFormData, apiDelete } from "@/lib/api";
-import type { Contact, ContactsResponse } from "@/types/contact";
+import { errorMessage } from "@/lib/apiErrors";
+import type { Contact, ContactBook, ContactInput, ContactsResponse } from "@/types/contact";
 
 const PAGE_SIZE = 30;
 
@@ -24,50 +26,53 @@ export function useContacts(search?: string) {
   });
 }
 
-export function useCreateContact() {
+/** Reload the lists after a write; a refused write (an address book's
+ * server said no, or the contact changed there) shown, and the lists
+ * reloaded too, since the server's copy may have been fetched. */
+function useContactWrite() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: {
-      email: string;
-      name: string;
-      company?: string;
-      notes?: string;
-      is_favorite?: boolean;
-    }) => apiPost<Contact>("/contacts", body as Record<string, unknown>),
-    onSuccess: () => {
+  return {
+    onError: (err: unknown) => toast.error(errorMessage(err)),
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["contacts"] });
       queryClient.invalidateQueries({ queryKey: ["contacts-all-for-autocomplete"] });
+      queryClient.invalidateQueries({ queryKey: ["calendar-caldav"] });
     },
+  };
+}
+
+export function useCreateContact() {
+  const write = useContactWrite();
+  return useMutation({
+    mutationFn: (body: ContactInput & { is_favorite?: boolean }) => apiPost<Contact>("/contacts", body as Record<string, unknown>),
+    ...write,
   });
 }
 
 export function useUpdateContact() {
-  const queryClient = useQueryClient();
+  const write = useContactWrite();
   return useMutation({
-    mutationFn: (body: {
-      id: string;
-      email: string;
-      name: string;
-      company?: string;
-      notes?: string;
-      is_favorite?: boolean;
-      source?: string;
-    }) => apiPost<Contact>("/contacts", body as Record<string, unknown>),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["contacts"] });
-      queryClient.invalidateQueries({ queryKey: ["contacts-all-for-autocomplete"] });
-    },
+    mutationFn: (body: ContactInput & { id: string; is_favorite?: boolean; source?: string }) =>
+      apiPost<Contact>("/contacts", body as Record<string, unknown>),
+    ...write,
   });
 }
 
 export function useDeleteContact() {
-  const queryClient = useQueryClient();
+  const write = useContactWrite();
   return useMutation({
     mutationFn: (id: string) => apiDelete(`/contacts/${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["contacts"] });
-      queryClient.invalidateQueries({ queryKey: ["contacts-all-for-autocomplete"] });
-    },
+    ...write,
+  });
+}
+
+/** Address books of calendar & contacts accounts with Contacts on (`can_write`: new contacts can go there). */
+export function useContactBooks(enabled = true) {
+  return useQuery({
+    queryKey: ["contact-books"],
+    queryFn: async () => (await apiGet<{ books: ContactBook[] }>("/contacts/books")).books,
+    enabled,
+    staleTime: 60 * 1000,
   });
 }
 

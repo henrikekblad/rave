@@ -53,6 +53,15 @@ pub struct AddBody {
     name: Option<String>,
     preset: Option<String>,
     refresh_minutes: Option<i64>,
+    /// Sync its calendars (default) and/or its address books.
+    #[serde(default = "yes")]
+    calendars: bool,
+    #[serde(default)]
+    contacts: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -112,6 +121,9 @@ pub async fn create(
     let svc = service()?;
     accounts::check_credentials(&body.username, &body.password).map_err(invalid)?;
     accounts::check_refresh(body.refresh_minutes).map_err(invalid)?;
+    if !body.calendars && !body.contacts {
+        return Err(invalid("calendars"));
+    }
     if body.preset.as_deref().is_some_and(|p| !PRESETS.contains(&p)) {
         return Err(invalid("preset"));
     }
@@ -122,6 +134,8 @@ pub async fn create(
         name: clean_name(body.name),
         preset: body.preset,
         refresh_minutes: body.refresh_minutes,
+        calendars: body.calendars,
+        contacts: body.contacts,
     };
     let user = session.user_hash.clone();
     let id = svc.add(&user, input).await.map_err(|e| match e {
@@ -227,4 +241,84 @@ pub async fn refresh(
         });
     }
     view(&pool, svc, &session.user_hash, id).await
+}
+
+#[derive(Deserialize)]
+pub struct SwitchBody {
+    pub enabled: bool,
+}
+
+fn switch_refusal(e: crate::calendar::caldav_accounts::contacts::EnableError) -> AppError {
+    use crate::calendar::caldav_accounts::contacts::EnableError;
+    match e {
+        EnableError::NotFound => not_found(),
+        EnableError::NeedsAuth => AppError::Status {
+            status: StatusCode::CONFLICT,
+            code: api_codes::NEEDS_AUTH,
+            message: "Enter the account's password again first".to_string(),
+        },
+        EnableError::LastService => AppError::BadRequest("Calendars or contacts stay on; remove the account to stop both".to_string())
+            .with_code(api_codes::LAST_SERVICE),
+        EnableError::Discovery(f) => AppError::BadRequest("Nothing was found for this account".to_string()).with_code(api_codes::CONTACTS).with_detail(f.code),
+        EnableError::Internal(e) => AppError::InternalError(e),
+    }
+}
+
+/// `PUT /api/calendar/caldav/{id}/contacts {enabled}`: the account's address
+/// books on (found first; an error when there are none) or off (its contacts
+/// forgotten in Rave, nothing changed on the server).
+pub async fn set_contacts(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<i64>,
+    Json(body): Json<SwitchBody>,
+) -> Result<Response, AppError> {
+    let svc = service()?;
+    let user = session.user_hash.clone();
+    svc.set_contacts(&user, id, body.enabled).await.map_err(switch_refusal)?;
+    svc.user_changed(&user).await;
+    view(&pool, svc, &user, id).await
+}
+
+/// `PUT /api/calendar/caldav/{id}/books/{book} {enabled}`: one address book
+/// on (synced now) or off (its contacts forgotten in Rave, nothing changed on
+/// the server).
+pub async fn set_book(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path((id, book)): Path<(i64, i64)>,
+    Json(body): Json<SwitchBody>,
+) -> Result<Response, AppError> {
+    let svc = service()?;
+    let user = session.user_hash.clone();
+    let on = body.enabled;
+    let found = db::pool::with_user_db(&pool, &user, move |c| crate::contacts::address_books::set_book(c, id, book, on))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    if !found {
+        return Err(AppError::NotFound("No such address book".to_string()));
+    }
+    svc.user_changed(&user).await;
+    view(&pool, svc, &user, id).await
+}
+
+/// `PUT /api/calendar/caldav/{id}/calendars {enabled}`: the account's
+/// calendars on (found first) or off (forgotten in Rave, nothing changed on
+/// the server). Contacts or calendars stay on.
+pub async fn set_calendars(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<i64>,
+    Json(body): Json<SwitchBody>,
+) -> Result<Response, AppError> {
+    let svc = service()?;
+    let user = session.user_hash.clone();
+    svc.set_calendars(&user, id, body.enabled).await.map_err(|e| match e {
+        crate::calendar::caldav_accounts::contacts::EnableError::Discovery(f) => AppError::BadRequest("No calendars were found for this account".to_string())
+            .with_code(api_codes::DISCOVERY)
+            .with_detail(f.code),
+        other => switch_refusal(other),
+    })?;
+    svc.user_changed(&user).await;
+    view(&pool, svc, &user, id).await
 }

@@ -66,7 +66,7 @@ impl From<FetchFail> for EditError {
     }
 }
 
-fn internal(e: String) -> EditError {
+pub(crate) fn internal(e: String) -> EditError {
     EditError::Internal(e)
 }
 
@@ -1055,7 +1055,7 @@ fn my_addresses(me: &[String], login: &str) -> Vec<String> {
 
 impl CalDavAccounts {
     /// The account's session (refused while its password is refused).
-    async fn edit_session(&self, user: &str, source: i64) -> Result<(Row, String), EditError> {
+    pub(crate) async fn edit_session(&self, user: &str, source: i64) -> Result<(Row, String), EditError> {
         let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, source)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
         let status: String = db::pool::with_user_db(&self.pool, user, move |c| {
             c.query_row("SELECT status FROM cal_sources WHERE id = ?1", [source], |r| r.get(0)).map_err(|e| e.to_string())
@@ -1075,7 +1075,7 @@ impl CalDavAccounts {
     }
 
     /// A refused password stops the account, as a sync does.
-    async fn note_failure(&self, user: &str, source: i64, row: &Row, e: &EditError) {
+    pub(crate) async fn note_failure(&self, user: &str, source: i64, row: &Row, e: &EditError) {
         if let EditError::Server(f) = e
             && f.code == codes::AUTH
         {

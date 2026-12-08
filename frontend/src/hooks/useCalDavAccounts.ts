@@ -17,7 +17,28 @@ export interface CalDavCalendar {
   can_write: boolean;
 }
 
-/** A CalDAV account (backend calendar/caldav_accounts.rs). */
+/** An address book of an account (CardDAV). */
+export interface CardDavBook {
+  id: number;
+  name: string;
+  /** The server lets you change it: contacts are created, changed and deleted from Rave. */
+  can_write: boolean;
+  contacts: number;
+  /** Synced (off: listed only, its contacts not in Rave). */
+  enabled: boolean;
+}
+
+/** The account's Contacts switch and how its address books last synced. */
+export interface CardDavState {
+  enabled: boolean;
+  status: "ok" | "error" | "pending" | null;
+  error: string | null;
+  error_detail: string | null;
+  last_ok_at: number | null;
+  books: CardDavBook[];
+}
+
+/** A calendar & contacts account (CalDAV/CardDAV; backend calendar/caldav_accounts.rs). */
 export interface CalDavAccount {
   id: number;
   name: string;
@@ -36,7 +57,10 @@ export interface CalDavAccount {
   refresh_minutes: number;
   next_sync_at: number;
   refreshing: boolean;
+  /** The Calendars switch: off, only the address books are used. */
+  calendars_enabled: boolean;
   calendars: CalDavCalendar[];
+  contacts: CardDavState;
 }
 
 export interface CalDavResponse {
@@ -54,6 +78,9 @@ export interface CalDavAddInput {
   name?: string;
   preset?: string;
   refresh_minutes?: number;
+  /** Sync the calendars (CalDAV) and/or the address books (CardDAV); at least one. */
+  calendars?: boolean;
+  contacts?: boolean;
 }
 
 /** Providers offered when adding, with what the user has to know. */
@@ -87,7 +114,8 @@ export function useCalDavAccounts() {
     queryKey: KEY,
     queryFn: () => apiGet<CalDavResponse>("/calendar/caldav"),
     enabled,
-    refetchInterval: (q) => (q.state.data?.accounts.some((a) => a.status === "pending" || a.refreshing) ? 3000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.accounts.some((a) => a.status === "pending" || a.refreshing || a.contacts?.status === "pending") ? 3000 : false,
   });
 }
 
@@ -96,6 +124,9 @@ function useRefresh() {
   return () => {
     void qc.invalidateQueries({ queryKey: KEY });
     void qc.invalidateQueries({ queryKey: ["calendar-events"] });
+    void qc.invalidateQueries({ queryKey: ["contacts"] });
+    void qc.invalidateQueries({ queryKey: ["contact-books"] });
+    void qc.invalidateQueries({ queryKey: ["contacts-all-for-autocomplete"] });
   };
 }
 
@@ -137,6 +168,34 @@ export function useUpdateCalDavCalendar() {
       reminder_minutes?: number | null;
     }) => apiPut<CalDavAccount>(`/calendar/caldav/${account}/calendars/${calendar}`, { ...body }),
     onSuccess: refresh,
+  });
+}
+
+/** Turn an account's address books on (found first) or off (its contacts leave Rave). */
+export function useCalDavContacts() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => apiPut<CalDavAccount>(`/calendar/caldav/${id}/contacts`, { enabled }),
+    onSettled: refresh,
+  });
+}
+
+/** Turn one address book of an account on (synced now) or off (its contacts leave Rave). */
+export function useCalDavBook() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, book, enabled }: { id: number; book: number; enabled: boolean }) =>
+      apiPut<CalDavAccount>(`/calendar/caldav/${id}/books/${book}`, { enabled }),
+    onSettled: refresh,
+  });
+}
+
+/** Turn an account's calendars on (found first) or off (they leave Rave). */
+export function useCalDavCalendarsSwitch() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => apiPut<CalDavAccount>(`/calendar/caldav/${id}/calendars`, { enabled }),
+    onSettled: refresh,
   });
 }
 

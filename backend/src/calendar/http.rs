@@ -196,6 +196,8 @@ pub mod codes {
     pub const AUTH: &str = "auth";
     /// CalDAV: no calendar service found at the address.
     pub const NO_CALDAV: &str = "no_caldav";
+    /// CardDAV: the account's server has no address books.
+    pub const NO_CARDDAV: &str = "no_carddav";
     /// CalDAV: the server pointed at another host than the account's.
     pub const CROSS_ORIGIN: &str = "cross_origin";
     /// CalDAV: an answer that is not the XML it should be.
@@ -224,6 +226,7 @@ impl FetchFail {
                 | codes::NOT_CALENDAR
                 | codes::AUTH
                 | codes::NO_CALDAV
+                | codes::NO_CARDDAV
                 | codes::CROSS_ORIGIN
         )
     }

@@ -1483,7 +1483,7 @@
       "olderMailHint": "New mail is fetched as it arrives. Here you can bring in what was already in the account; what is here already is skipped.",
       "olderMailDays": "The last few days",
       "olderMailAll": "The whole account",
-      "addCalDav": "Add calendar account (CalDAV)"
+      "addCalDav": "Add calendar & contacts account"
     },
     "admin": {
       "title": "Users",
@@ -2305,6 +2305,7 @@
       "calendarNotOrganizer": "Only the organizer can change this event.",
       "calendarConflict": "The event was changed elsewhere and has been reloaded. Check it and try again.",
       "calendarServerFailed": "The calendar server did not accept the change ({detail}).",
+      "contactConflict": "The contact was changed elsewhere and has been reloaded. Check it and try again.",
       "passkeyRequired": "Confirm with your passkey",
       "accountNeedsAdmin": "This account cannot sign in until an administrator has looked at it.",
       "loginNotAddress": "Sign in with your full email address.",
@@ -2540,7 +2541,10 @@
       "created": "Created {date}",
       "lastContacted": "Last contacted {date}",
       "interactions": "{count, plural, one {# interaction} other {# interactions}}",
-      "source": "{source, select, manual {Added by you} imported {Imported} auto {From email} other {{source}}}"
+      "source": "{source, select, manual {Added by you} imported {Imported} auto {From email} carddav {From an address book} other {{source}}}",
+      "call": "Call {phone}",
+      "fromBook": "From address book {book} ({account})",
+      "callKind": "Call {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "John Doe",
@@ -2552,11 +2556,46 @@
       "notesPlaceholder": "Add any notes…",
       "creating": "Creating…",
       "saveChanges": "Save changes",
-      "create": "Create contact"
+      "create": "Create contact",
+      "moreEmails": "More email addresses",
+      "phones": "Phone numbers",
+      "saveIn": "Save in",
+      "raveOnly": "Rave only",
+      "phone": "Phone number",
+      "otherEmail": "Other email address",
+      "phoneKind": "Type of number",
+      "emailKind": "Type of address",
+      "addPhone": "Add phone number",
+      "addEmail": "Add email address",
+      "remove": "Remove {what}",
+      "birthday": "Birthday",
+      "day": "Day",
+      "month": "Month",
+      "year": "Year",
+      "addresses": "Addresses",
+      "address": "Address",
+      "street": "Street",
+      "postalCode": "Postal code",
+      "city": "City",
+      "region": "Region",
+      "country": "Country",
+      "addressKind": "Type of postal address",
+      "addAddress": "Add address"
     },
     "group": {
       "name": "Group name",
       "namePlaceholder": "e.g. Work, Family, Friends"
+    },
+    "kind": {
+      "cell": "Mobile",
+      "home": "Home",
+      "work": "Work",
+      "main": "Main",
+      "fax": "Fax",
+      "faxHome": "Home fax",
+      "faxWork": "Work fax",
+      "pager": "Pager",
+      "none": "No type"
     }
   },
   "auth": {
@@ -2809,9 +2848,9 @@
       "eventLink": "Event page"
     },
     "caldav": {
-      "add": "Add calendar account (CalDAV)",
-      "dialogTitle": "Add a calendar account (CalDAV)",
-      "dialogDescription": "Rave shows the account's calendars and syncs them in the background. In calendars the server lets you change, you can also create, change and delete events.",
+      "add": "Add calendar & contacts account",
+      "dialogTitle": "Add a calendar & contacts account (CalDAV/CardDAV)",
+      "dialogDescription": "Rave syncs the account's calendars, its address books or both in the background. What the server lets you change can be created, changed and deleted from Rave too.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2848,7 +2887,7 @@
       "connecting": "Looking for calendars…",
       "added": "Connected: {count, plural, =0 {no calendars found yet} one {# calendar found} other {# calendars found}}",
       "notAdded": "Not connected: {reason}",
-      "chip": "Calendar (CalDAV)",
+      "chip": "Calendar",
       "synced": "Synced {time}",
       "pending": "Syncing…",
       "refreshing": "Syncing…",
@@ -2865,12 +2904,12 @@
       "readOnly": "Read-only: the server does not let you change this calendar.",
       "readOnlyCalendar": "read-only",
       "from": "From {account} · {calendar}",
-      "fromAnAccount": "From a CalDAV account",
+      "fromAnAccount": "From a calendar & contacts account",
       "refreshNow": "Sync now",
       "busy": "Synced a moment ago; try again in a minute.",
       "removeTitle": "Remove {name}",
-      "confirmRemove": "Remove {name}? Its calendars disappear from Rave; nothing is deleted on the server.",
-      "removed": "Calendar account removed",
+      "confirmRemove": "Remove {name}? Its calendars and contacts disappear from Rave; nothing is deleted on the server.",
+      "removed": "Account removed",
       "errors": {
         "auth": "the user name or app password was refused",
         "noCaldav": "no CalDAV calendars were found at this address",
@@ -2890,8 +2929,35 @@
         "redirects": "too many redirects",
         "notCalendar": "the server's calendar data could not be read",
         "tooManyEvents": "the calendars have too many events",
-        "unknown": "something went wrong"
-      }
+        "unknown": "something went wrong",
+        "noCarddav": "no address books were found for this account"
+      },
+      "contacts": {
+        "title": "Contacts",
+        "chip": "Contacts",
+        "toggle": "Sync contacts (CardDAV)",
+        "hint": "Show this account's address books among your contacts. Contacts you change or create in Rave are saved there too.",
+        "hintOn": "Changes in Rave are written to the address book; contacts with the same email address that you had in Rave are linked to it.",
+        "notSynced": "Contacts not synced: {reason}",
+        "notFound": "Contacts could not be turned on: {reason}",
+        "turnedOn": "Contacts on: {count, plural, =0 {no address books} one {# address book} other {# address books}}",
+        "turnedOff": "Contacts off. Contacts from this account were removed from Rave; nothing was changed on the server.",
+        "count": "{count, plural, one {# contact} other {# contacts}}",
+        "readOnly": "Read-only: the server does not let you change this address book.",
+        "syncBook": "Sync {name}"
+      },
+      "services": "Sync",
+      "serviceCalendars": "Calendars (CalDAV)",
+      "serviceContacts": "Contacts (CardDAV)",
+      "needOne": "Choose calendars, contacts or both.",
+      "addedBooks": "Connected: {count, plural, =0 {no address books found} one {# address book found} other {# address books found}}",
+      "lastService": "Calendars or contacts stay on; to stop both, remove the account.",
+      "calendarsToggle": "Sync calendars (CalDAV)",
+      "calendarsHint": "Off: only the address books are used.",
+      "calendarsHintOn": "The account's calendars appear in Rave's calendar.",
+      "calendarsOff": "Calendars off. Their events were removed from Rave; nothing was changed on the server.",
+      "calendarsNotFound": "Calendars could not be turned on: {reason}",
+      "renamed": "Renamed"
     },
     "microsoft": {
       "calendarOff": "Show this Microsoft account's calendars in Rave. You sign in once more to allow calendar access.",

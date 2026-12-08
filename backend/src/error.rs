@@ -232,6 +232,8 @@ pub mod codes {
     /// A CalDAV server refused or failed a change; `detail` is the fetch code
     /// (`auth`, `denied`, `connect`...).
     pub const CALENDAR_SERVER_FAILED: &str = "CALENDAR_SERVER_FAILED";
+    /// A CardDAV contact changed on its server meanwhile; Rave has reloaded it.
+    pub const CONTACT_CONFLICT: &str = "CONTACT_CONFLICT";
 }
 
 /// Whether a mail server's reply says the mailbox is over its quota (IMAP

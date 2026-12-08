@@ -221,16 +221,24 @@ export async function apiPut<T>(
 }
 
 /**
+ * The URL of a GET resource for the browser to load itself (an image's
+ * `src`): no headers, so the account goes in the query.
+ */
+export function apiLinkUrl(path: string): string {
+  const activeId = useAuthStore.getState().activeAccountId;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${API_BASE}${path}${activeId ? `${sep}account_id=${encodeURIComponent(activeId)}` : ""}`;
+}
+
+/**
  * Download a GET resource by following a link, so the browser saves it to
  * disk as it arrives (no copy in memory, unlike `apiDownload`). A link sends
  * no headers: the account goes in the query, and the route must not need
  * the CSRF header (the admin export takes a one-time ticket instead).
  */
 export function downloadViaLink(path: string, filename: string): void {
-  const activeId = useAuthStore.getState().activeAccountId;
-  const sep = path.includes("?") ? "&" : "?";
   const a = document.createElement("a");
-  a.href = `${API_BASE}${path}${activeId ? `${sep}account_id=${encodeURIComponent(activeId)}` : ""}`;
+  a.href = apiLinkUrl(path);
   a.download = filename;
   a.rel = "noopener";
   document.body.appendChild(a);

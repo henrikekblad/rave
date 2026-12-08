@@ -731,6 +731,9 @@ pub fn create_router(svc: AppServices) -> Router {
             get(contacts::list_contacts_handler).post(contacts::create_contact_handler),
         )
         .route("/contacts/export", get(contacts::export_contacts_handler))
+        .route("/contacts/books", get(contacts::books_handler))
+        .route("/contacts/photos", get(contacts::photos_handler))
+        .route("/contacts/{id}/photo", get(contacts::photo_handler))
         .route("/contacts/import", post(contacts::import_contacts_handler))
         .route(
             "/contacts/autocomplete/all",
@@ -807,6 +810,9 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/calendar/caldav/probe", post(calendar_caldav::probe))
         .route("/calendar/caldav/{id}", put(calendar_caldav::update).delete(calendar_caldav::remove))
         .route("/calendar/caldav/{id}/refresh", post(calendar_caldav::refresh))
+        .route("/calendar/caldav/{id}/contacts", put(calendar_caldav::set_contacts))
+        .route("/calendar/caldav/{id}/books/{book}", put(calendar_caldav::set_book))
+        .route("/calendar/caldav/{id}/calendars", put(calendar_caldav::set_calendars))
         .route("/calendar/caldav/{id}/calendars/{cal}", put(calendar_caldav::update_calendar))
         .route("/calendar/microsoft", get(calendar_graph::list))
         .route("/calendar/microsoft/{id}", delete(calendar_graph::remove))

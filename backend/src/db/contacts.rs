@@ -1,5 +1,5 @@
 use rusqlite::{params, Connection};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// A known address extracted from message headers (not necessarily a contact).
@@ -10,7 +10,7 @@ pub struct KnownAddress {
 }
 
 /// A contact record, mirroring the `contacts` table.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Contact {
     pub id: String,
     pub email: String,
@@ -23,10 +23,150 @@ pub struct Contact {
     pub source: String,
     pub created_at: String,
     pub updated_at: String,
+    /// The CardDAV address book (`card_books`) the contact comes from; `None`: Rave's own.
+    pub book_id: Option<i64>,
+    /// Its vCard in that book (`card_objects.href`); not sent to the browser.
+    #[serde(skip)]
+    pub card_href: Option<String>,
+    /// What kind of address `email` is.
+    pub email_kind: Kind,
+    /// Phone numbers, as written, with their kinds.
+    pub phones: Vec<Entry>,
+    /// Addresses after the first (`email`).
+    pub emails: Vec<Entry>,
+    /// The version of its photo (`GET /api/contacts/{id}/photo?v=`), from its
+    /// vCard; empty: none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub photo: String,
+    /// `YYYY-MM-DD`, `--MM-DD` without the year, or empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub birthday: String,
+    /// Postal addresses, with their kinds.
+    pub addresses: Vec<PostalAddress>,
 }
 
-/// Map a rusqlite row to a Contact struct.
-fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contact> {
+/// A postal address (vCard `ADR`; its post-office box and extended address
+/// are lines of `street`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PostalAddress {
+    #[serde(default)]
+    pub street: String,
+    #[serde(default)]
+    pub city: String,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub postal_code: String,
+    #[serde(default)]
+    pub country: String,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+impl PostalAddress {
+    /// Trimmed (lines of the street too, empty ones dropped), the kind cleaned.
+    pub fn cleaned(self) -> Self {
+        let t = |s: String| s.trim().to_string();
+        let street = self.street.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
+        PostalAddress { street, city: t(self.city), region: t(self.region), postal_code: t(self.postal_code), country: t(self.country), kind: self.kind.cleaned() }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.street.is_empty() && self.city.is_empty() && self.region.is_empty() && self.postal_code.is_empty() && self.country.is_empty()
+    }
+}
+
+/// The kinds Rave knows of phone numbers and addresses (vCard `TYPE`s), in
+/// the order they are kept.
+pub const KINDS: [&str; 6] = ["home", "work", "cell", "main", "fax", "pager"];
+const MAX_LABEL_CHARS: usize = 60;
+
+/// What kind of phone number or address an entry is: the [`KINDS`] it has
+/// and a label of the user's own (Apple's `X-ABLABEL`), shown instead.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Kind {
+    #[serde(default)]
+    pub types: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+}
+
+impl Kind {
+    #[cfg(test)]
+    pub fn of(types: &[&str]) -> Self {
+        Kind { types: types.iter().map(|t| t.to_string()).collect(), label: String::new() }.cleaned()
+    }
+
+    /// Known types only, lower-case, each once, in [`KINDS`] order; the label trimmed.
+    pub fn cleaned(self) -> Self {
+        let have: Vec<String> = self.types.iter().map(|t| t.trim().to_ascii_lowercase()).collect();
+        let types = KINDS.iter().filter(|k| have.iter().any(|t| t == *k)).map(|k| k.to_string()).collect();
+        let label: String = self.label.trim().chars().filter(|c| !c.is_control()).take(MAX_LABEL_CHARS).collect();
+        Kind { types, label }
+    }
+}
+
+/// A phone number or address and its kind. Read also from a plain string
+/// (contacts stored before kinds, older clients).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "EntryIn")]
+pub struct Entry {
+    pub value: String,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EntryIn {
+    Plain(String),
+    Full {
+        value: String,
+        #[serde(default)]
+        types: Vec<String>,
+        #[serde(default)]
+        label: String,
+    },
+}
+
+impl From<EntryIn> for Entry {
+    fn from(e: EntryIn) -> Self {
+        match e {
+            EntryIn::Plain(value) => Entry { value, kind: Kind::default() },
+            EntryIn::Full { value, types, label } => Entry { value, kind: Kind { types, label }.cleaned() },
+        }
+    }
+}
+
+#[cfg(test)]
+impl Entry {
+    pub fn new(value: &str, types: &[&str]) -> Self {
+        Entry { value: value.to_string(), kind: Kind::of(types) }
+    }
+}
+
+impl From<&str> for Entry {
+    fn from(value: &str) -> Self {
+        Entry { value: value.to_string(), kind: Kind::default() }
+    }
+}
+
+/// The values of entries.
+#[cfg(test)]
+pub fn values(entries: &[Entry]) -> Vec<&str> {
+    entries.iter().map(|e| e.value.as_str()).collect()
+}
+
+fn json_list(s: Option<String>) -> Vec<Entry> {
+    s.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn json_kind(s: Option<String>) -> Kind {
+    s.and_then(|s| serde_json::from_str::<Kind>(&s).ok()).map(Kind::cleaned).unwrap_or_default()
+}
+
+/// Map a rusqlite row ([`CONTACT_SELECT_COLS`], in that order) to a Contact struct.
+pub(crate) fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contact> {
     let is_favorite_int: i32 = row.get(5)?;
     Ok(Contact {
         id: row.get(0)?,
@@ -40,12 +180,20 @@ fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contact> {
         source: row.get(8)?,
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
+        book_id: row.get(11)?,
+        card_href: row.get(12)?,
+        phones: json_list(row.get(13)?),
+        emails: json_list(row.get(14)?),
+        email_kind: json_kind(row.get(15)?),
+        photo: row.get::<_, Option<String>>(16)?.unwrap_or_default(),
+        birthday: row.get(17)?,
+        addresses: row.get::<_, Option<String>>(18)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
     })
 }
 
 /// The SELECT column list used by all queries that return `Contact`.
-const CONTACT_SELECT_COLS: &str =
-    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at";
+pub(crate) const CONTACT_SELECT_COLS: &str =
+    "id, email, name, company, notes, is_favorite, last_contacted, contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo, birthday, addresses";
 
 /// Escape `%` and `_` in a search term to prevent LIKE wildcard injection.
 fn escape_like(term: &str) -> String {
@@ -60,11 +208,22 @@ fn escape_like(term: &str) -> String {
 
 /// Insert or replace a contact. All fields are written.
 pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String> {
+    // Another contact with the address gives way (as INSERT OR REPLACE did);
+    // the row itself is updated in place, so columns not in `Contact`
+    // (card_read, local_fields) keep their values.
+    conn.execute("DELETE FROM contacts WHERE email = ?2 AND id <> ?1", params![contact.id, contact.email])
+        .map_err(|e| format!("Failed to upsert contact: {e}"))?;
     conn.execute(
-        "INSERT OR REPLACE INTO contacts
+        "INSERT INTO contacts
             (id, email, name, company, notes, is_favorite, last_contacted,
-             contact_count, source, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             contact_count, source, created_at, updated_at, book_id, card_href, phones, emails, email_kind, photo, birthday, addresses)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+         ON CONFLICT(id) DO UPDATE SET email = excluded.email, name = excluded.name, company = excluded.company,
+            notes = excluded.notes, is_favorite = excluded.is_favorite, last_contacted = excluded.last_contacted,
+            contact_count = excluded.contact_count, source = excluded.source, created_at = excluded.created_at,
+            updated_at = excluded.updated_at, book_id = excluded.book_id, card_href = excluded.card_href,
+            phones = excluded.phones, emails = excluded.emails, email_kind = excluded.email_kind, photo = excluded.photo,
+            birthday = excluded.birthday, addresses = excluded.addresses",
         params![
             contact.id,
             contact.email,
@@ -77,10 +236,37 @@ pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String
             contact.source,
             contact.created_at,
             contact.updated_at,
+            contact.book_id,
+            contact.card_href,
+            serde_json::to_string(&contact.phones).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(&contact.emails).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(&contact.email_kind).unwrap_or_else(|_| "{}".into()),
+            contact.photo,
+            contact.birthday,
+            serde_json::to_string(&contact.addresses).unwrap_or_else(|_| "[]".into()),
         ],
     )
     .map_err(|e| format!("Failed to upsert contact: {e}"))?;
     Ok(())
+}
+
+/// Every address of a contact with a photo (lower-case; the first address
+/// first), with the contact's id and photo version: senders' photos.
+pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id, email, emails, photo FROM contacts WHERE photo IS NOT NULL AND photo != ''")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json_list(r.get(2)?), r.get::<_, String>(3)?)))
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, email, more, photo) = row.map_err(|e| e.to_string())?;
+        for address in std::iter::once(email).chain(more.into_iter().map(|e| e.value)) {
+            out.push((address.trim().to_lowercase(), id.clone(), photo.clone()));
+        }
+    }
+    Ok(out)
 }
 
 /// Get a contact by its primary key `id`. Returns `None` if not found.
@@ -422,6 +608,7 @@ mod tests {
             source: "manual".to_string(),
             created_at: "2024-01-01 00:00:00".to_string(),
             updated_at: "2024-01-01 00:00:00".to_string(),
+            ..Default::default()
         }
     }
 

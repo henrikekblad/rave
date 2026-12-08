@@ -1,6 +1,5 @@
 pub mod caldav;
 pub mod caldav_accounts;
-pub mod dav;
 pub mod feed;
 pub mod google;
 pub mod graph;

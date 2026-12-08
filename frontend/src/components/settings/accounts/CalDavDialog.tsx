@@ -53,6 +53,8 @@ function CalDavForm({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [refresh, setRefresh] = useState(15);
+  const [calendars, setCalendars] = useState(true);
+  const [contacts, setContacts] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const firstRef = useRef<HTMLSelectElement>(null);
 
@@ -79,7 +81,7 @@ function CalDavForm({ onClose }: { onClose: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!url || !username.trim() || !password) return;
+    if (!url || !username.trim() || !password || (!calendars && !contacts)) return;
     add.mutate(
       {
         url,
@@ -87,15 +89,19 @@ function CalDavForm({ onClose }: { onClose: () => void }) {
         password,
         preset,
         refresh_minutes: refresh,
+        calendars,
+        contacts,
         ...(name.trim() ? { name: name.trim() } : {}),
       },
       {
         onSuccess: (a) => {
-          toast.success(t("added", { count: a.calendars.length }));
+          toast.success(
+            calendars ? t("added", { count: a.calendars.length }) : t("addedBooks", { count: a.contacts?.books.length ?? 0 }),
+          );
           onClose();
         },
         onError: (err) => {
-          if (err instanceof ApiRequestError && err.code === "CALDAV_DISCOVERY") {
+          if (err instanceof ApiRequestError && (err.code === "CALDAV_DISCOVERY" || err.code === "CARDDAV_DISCOVERY")) {
             setError(t("notAdded", { reason: caldavError(t, err.detail ?? null, null) }));
           } else {
             setError(errorMessage(err));
@@ -267,11 +273,24 @@ function CalDavForm({ onClose }: { onClose: () => void }) {
               </div>
             </div>
 
+            <fieldset className="space-y-1.5">
+              <legend className="mb-1.5 text-sm font-medium">{t("services")}</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={calendars} onChange={(e) => setCalendars(e.target.checked)} />
+                {t("serviceCalendars")}
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={contacts} onChange={(e) => setContacts(e.target.checked)} />
+                {t("serviceContacts")}
+              </label>
+              {!calendars && !contacts && <p className="text-xs text-destructive">{t("needOne")}</p>}
+            </fieldset>
+
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={onClose}>
                 {tc("cancel")}
               </Button>
-              <Button type="submit" disabled={add.isPending || !url}>
+              <Button type="submit" disabled={add.isPending || !url || (!calendars && !contacts)}>
                 {add.isPending && <Loader2 className="size-4 animate-spin" />}
                 {add.isPending ? t("connecting") : t("connect")}
               </Button>

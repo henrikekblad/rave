@@ -1483,7 +1483,7 @@
       "olderMailHint": "Uusi posti noudetaan sen saapuessa. Täällä voit tuoda sen, mitä tilillä oli jo ennestään; täällä jo oleva ohitetaan.",
       "olderMailDays": "Muutama viime päivä",
       "olderMailAll": "Koko tili",
-      "addCalDav": "Add calendar account (CalDAV)"
+      "addCalDav": "Lisää kalenteri- ja yhteystietotili"
     },
     "admin": {
       "title": "Käyttäjät",
@@ -2305,6 +2305,7 @@
       "calendarNotOrganizer": "Vain järjestäjä voi muuttaa tätä tapahtumaa.",
       "calendarConflict": "Tapahtumaa muutettiin muualla, ja se ladattiin uudelleen. Tarkista se ja yritä uudelleen.",
       "calendarServerFailed": "Kalenteripalvelin ei hyväksynyt muutosta ({detail}).",
+      "contactConflict": "Yhteystietoa muutettiin muualla, ja se ladattiin uudelleen. Tarkista se ja yritä uudelleen.",
       "passkeyRequired": "Vahvista pääsyavaimellasi",
       "accountNeedsAdmin": "Tilille ei voi kirjautua ennen kuin ylläpitäjä on tarkistanut sen.",
       "loginNotAddress": "Kirjaudu sisään koko sähköpostiosoitteellasi.",
@@ -2540,7 +2541,10 @@
       "created": "Luotu {date}",
       "lastContacted": "Viimeksi yhteydessä {date}",
       "interactions": "{count, plural, one {# yhteydenotto} other {# yhteydenottoa}}",
-      "source": "{source, select, manual {Lisätty itse} imported {Tuotu} auto {Sähköpostista} other {{source}}}"
+      "source": "{source, select, manual {Lisätty itse} imported {Tuotu} auto {Sähköpostista} carddav {Osoitekirjasta} other {{source}}}",
+      "call": "Soita numeroon {phone}",
+      "fromBook": "Osoitekirjasta {book} ({account})",
+      "callKind": "Soita numeroon {phone} ({kind})"
     },
     "dialog": {
       "namePlaceholder": "Matti Meikäläinen",
@@ -2552,11 +2556,46 @@
       "notesPlaceholder": "Lisää muistiinpanoja…",
       "creating": "Luodaan…",
       "saveChanges": "Tallenna muutokset",
-      "create": "Luo yhteystieto"
+      "create": "Luo yhteystieto",
+      "moreEmails": "Muut sähköpostiosoitteet",
+      "phones": "Puhelinnumerot",
+      "saveIn": "Tallenna kohteeseen",
+      "raveOnly": "Vain Raveen",
+      "phone": "Puhelinnumero",
+      "otherEmail": "Muu sähköpostiosoite",
+      "phoneKind": "Numeron tyyppi",
+      "emailKind": "Osoitteen tyyppi",
+      "addPhone": "Lisää puhelinnumero",
+      "addEmail": "Lisää sähköpostiosoite",
+      "remove": "Poista {what}",
+      "birthday": "Syntymäpäivä",
+      "day": "Päivä",
+      "month": "Kuukausi",
+      "year": "Vuosi",
+      "addresses": "Osoitteet",
+      "address": "Osoite",
+      "street": "Katuosoite",
+      "postalCode": "Postinumero",
+      "city": "Kaupunki",
+      "region": "Alue",
+      "country": "Maa",
+      "addressKind": "Postiosoitteen tyyppi",
+      "addAddress": "Lisää osoite"
     },
     "group": {
       "name": "Ryhmän nimi",
       "namePlaceholder": "esim. Työ, Perhe, Ystävät"
+    },
+    "kind": {
+      "cell": "Matkapuhelin",
+      "home": "Koti",
+      "work": "Työ",
+      "main": "Päänumero",
+      "fax": "Faksi",
+      "faxHome": "Faksi koti",
+      "faxWork": "Faksi työ",
+      "pager": "Hakulaite",
+      "none": "Ei tyyppiä"
     }
   },
   "auth": {
@@ -2809,9 +2848,9 @@
       "eventLink": "Tapahtumasivu"
     },
     "caldav": {
-      "add": "Add calendar account (CalDAV)",
-      "dialogTitle": "Add a calendar account (CalDAV)",
-      "dialogDescription": "Rave näyttää tilin kalenterit ja synkronoi ne taustalla. Kalentereissa, joita palvelin antaa muuttaa, voit myös luoda, muuttaa ja poistaa tapahtumia.",
+      "add": "Lisää kalenteri- ja yhteystietotili",
+      "dialogTitle": "Lisää kalenteri- ja yhteystietotili (CalDAV/CardDAV)",
+      "dialogDescription": "Rave synkronoi tilin kalenterit, osoitekirjat tai molemmat taustalla. Minkä palvelin antaa muuttaa, voit myös luoda, muuttaa ja poistaa Ravessa.",
       "provider": "Provider",
       "presets": {
         "icloud": "iCloud",
@@ -2848,7 +2887,7 @@
       "connecting": "Looking for calendars…",
       "added": "Connected: {count, plural, =0 {no calendars found yet} one {# calendar found} other {# calendars found}}",
       "notAdded": "Not connected: {reason}",
-      "chip": "Calendar (CalDAV)",
+      "chip": "Kalenteri",
       "synced": "Synced {time}",
       "pending": "Syncing…",
       "refreshing": "Syncing…",
@@ -2857,7 +2896,7 @@
       "needsAuth": "The server refused the password. Enter a new app password to sync again.",
       "newPassword": "New app password",
       "savePassword": "Save and sync",
-      "calendars": "Calendars",
+      "calendars": "Kalenterit",
       "noCalendars": "No event calendars were found in this account.",
       "events": "{count, plural, one {# event} other {# events}}",
       "showCalendar": "Show {name} in the calendar",
@@ -2865,12 +2904,12 @@
       "readOnly": "Vain luku: palvelin ei salli tämän kalenterin muuttamista.",
       "readOnlyCalendar": "vain luku",
       "from": "From {account} · {calendar}",
-      "fromAnAccount": "From a CalDAV account",
+      "fromAnAccount": "Kalenteri- ja yhteystietotililtä",
       "refreshNow": "Sync now",
       "busy": "Synced a moment ago; try again in a minute.",
       "removeTitle": "Remove {name}",
-      "confirmRemove": "Remove {name}? Its calendars disappear from Rave; nothing is deleted on the server.",
-      "removed": "Calendar account removed",
+      "confirmRemove": "Poistetaanko {name}? Sen kalenterit ja yhteystiedot katoavat Ravesta; palvelimelta ei poisteta mitään.",
+      "removed": "Tili poistettu",
       "errors": {
         "auth": "the user name or app password was refused",
         "noCaldav": "no CalDAV calendars were found at this address",
@@ -2890,8 +2929,35 @@
         "redirects": "too many redirects",
         "notCalendar": "the server's calendar data could not be read",
         "tooManyEvents": "the calendars have too many events",
-        "unknown": "something went wrong"
-      }
+        "unknown": "something went wrong",
+        "noCarddav": "tälle tilille ei löytynyt osoitekirjoja"
+      },
+      "contacts": {
+        "title": "Yhteystiedot",
+        "chip": "Yhteystiedot",
+        "toggle": "Synkronoi yhteystiedot (CardDAV)",
+        "hint": "Näytä tilin osoitekirjat yhteystiedoissasi. Ravessa muuttamasi tai luomasi yhteystiedot tallennetaan myös sinne.",
+        "hintOn": "Ravessa tehdyt muutokset kirjoitetaan osoitekirjaan; yhteystiedot, joilla on sama sähköpostiosoite kuin Ravessa jo olleilla, yhdistetään siihen.",
+        "notSynced": "Yhteystietoja ei synkronoitu: {reason}",
+        "notFound": "Yhteystietoja ei voitu ottaa käyttöön: {reason}",
+        "turnedOn": "Yhteystiedot käytössä: {count, plural, =0 {ei osoitekirjoja} one {# osoitekirja} other {# osoitekirjaa}}",
+        "turnedOff": "Yhteystiedot pois. Tämän tilin yhteystiedot poistettiin Ravesta; palvelimella ei muutettu mitään.",
+        "count": "{count, plural, one {# yhteystieto} other {# yhteystietoa}}",
+        "readOnly": "Vain luku: palvelin ei anna muuttaa tätä osoitekirjaa.",
+        "syncBook": "Synkronoi {name}"
+      },
+      "services": "Synkronoi",
+      "serviceCalendars": "Kalenterit (CalDAV)",
+      "serviceContacts": "Yhteystiedot (CardDAV)",
+      "needOne": "Valitse kalenterit, yhteystiedot tai molemmat.",
+      "addedBooks": "Yhdistetty: {count, plural, =0 {osoitekirjoja ei löytynyt} one {# osoitekirja löytyi} other {# osoitekirjaa löytyi}}",
+      "lastService": "Kalenterit tai yhteystiedot pysyvät käytössä; poista tili lopettaaksesi molemmat.",
+      "calendarsToggle": "Synkronoi kalenterit (CalDAV)",
+      "calendarsHint": "Pois: vain osoitekirjoja käytetään.",
+      "calendarsHintOn": "Tilin kalenterit näkyvät Raven kalenterissa.",
+      "calendarsOff": "Kalenterit pois. Niiden tapahtumat poistettiin Ravesta; palvelimella ei muutettu mitään.",
+      "calendarsNotFound": "Kalentereita ei voitu ottaa käyttöön: {reason}",
+      "renamed": "Nimetty uudelleen"
     },
     "microsoft": {
       "calendarOff": "Näytä tämän Microsoft-tilin kalenterit Ravessa. Kirjaudut vielä kerran sisään salliaksesi kalenterin käytön.",
