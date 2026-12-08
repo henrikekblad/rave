@@ -6,6 +6,11 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- Open tagged messages and apply bulk actions from their actual folders, including when an
+  imported Gmail label has messages in several folders with the same IMAP UID.
+
 ## [0.9.1] – 2026-12-08
 
 Contacts without an email address, AI agents that can work with contacts and change events,

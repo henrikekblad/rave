@@ -96,7 +96,7 @@ vi.mock("../BulkActionBar", () => ({
 
 const draftMessage = {
   uid: 1,
-  folder: "Drafts",
+  folder_name: "Drafts",
   subject: "Draft subject",
   from_address: "me@example.com",
   from_name: "Me",
@@ -115,7 +115,7 @@ const draftMessage = {
 
 const mockMessageDetail = {
   uid: 1,
-  folder: "Drafts",
+  folder_name: "Drafts",
   subject: "Draft subject",
   from_address: "me@example.com",
   from_name: "Me",
