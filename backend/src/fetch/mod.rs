@@ -101,6 +101,10 @@ pub mod codes {
     pub const IMPORT_NO_ALL_MAIL: &str = "FETCH_IMPORT_NO_ALL_MAIL";
     /// Another account of the user is being imported (one at a time).
     pub const IMPORT_BUSY: &str = "FETCH_IMPORT_BUSY";
+    /// The account is the login's own mailbox (MAIL_PROXY_USER): nothing is
+    /// fetched, cleaned up or imported from it, as that would act on the very
+    /// mail shown here.
+    pub const OWN_MAILBOX: &str = "FETCH_OWN_MAILBOX";
 }
 
 /// A failure with a code for the frontend and an English message.
@@ -512,10 +516,21 @@ impl FetchService {
     pub async fn fetch_now(&self, user_hash: &str, id: i64) -> Result<cycle::Report, FetchError> {
         let lock = self.account_lock(user_hash, id);
         let _one = lock.lock().await;
-        let account = self.load(user_hash, id).await?;
+        let account = self.load_fetchable(user_hash, id).await?;
         let result = cycle::run_account(self, user_hash, &account).await;
         self.record(user_hash, id, result.as_ref().map(|_| ()).map_err(Clone::clone)).await;
         result
+    }
+
+    /// `load`, refusing the login's own mailbox (`is_own_mailbox`): for what
+    /// reads or changes the account's mail (fetch, cleanup, import), which
+    /// would act on the very mail it shows. Sending stays.
+    pub async fn load_fetchable(&self, user_hash: &str, id: i64) -> Result<FetchAccount, FetchError> {
+        let account = self.load(user_hash, id).await?;
+        if self.is_own_mailbox(&account.local_login, &account.username) {
+            return Err(FetchError::new(codes::OWN_MAILBOX, "This account is your mailbox itself: there is nothing to fetch, clean up or import"));
+        }
+        Ok(account)
     }
 
     pub async fn load(&self, user_hash: &str, id: i64) -> Result<FetchAccount, FetchError> {
@@ -708,6 +723,18 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(enabled, vec![(1, false), (2, true)]);
+
+        // Asked for directly, not through the switch: refused before anything
+        // connects (a cleanup would move the mailbox's own older mail away).
+        let svc = Arc::new(svc);
+        assert_eq!(svc.fetch_now(&user, 1).await.unwrap_err().code, codes::OWN_MAILBOX);
+        for execute in [false, true] {
+            assert_eq!(svc.cleanup_now(&user, 1, 7, execute).await.unwrap_err().code, codes::OWN_MAILBOX);
+        }
+        assert_eq!(svc.import_start(&user, 1).await.unwrap_err().code, codes::OWN_MAILBOX);
+        assert_eq!(svc.load_fetchable(&user, 2).await.map(|a| a.id), Ok(2), "another account of the login");
+        let job = db::pool::with_user_db(&db, &user, |c| db::fetch_import::get_job(c, 1)).await.unwrap();
+        assert!(job.is_none(), "no import job");
     }
 
     #[test]

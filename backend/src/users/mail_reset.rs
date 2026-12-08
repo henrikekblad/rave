@@ -8,7 +8,11 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
 
-/// The copy of the mail server's mail (and what is keyed by its UIDs).
+/// The copy of the mail server's mail (and what is keyed by its UIDs). Not
+/// drafts and the outbox (`draft_staging`, `draft_attachments`, `outbox`:
+/// queued mail keeps its attachments; only the drafts' UIDs are forgotten), and
+/// not an import from another account (`import_jobs`, `import_folders` go with
+/// its ledger, `import_bytes` is that account's daily download budget).
 const MAIL_CACHE: &[&str] = &[
     "messages",
     "folders",
@@ -20,10 +24,6 @@ const MAIL_CACHE: &[&str] = &[
     "invite_messages",
     "invite_answers",
     "tag_jobs",
-    "draft_staging",
-    "import_jobs",
-    "import_folders",
-    "import_bytes",
     "import_quiet",
 ];
 
@@ -61,6 +61,11 @@ pub fn reset_mail(data_dir: &str, user_hash: &str) -> Result<i64, String> {
     let tx = conn.transaction().map_err(|e| format!("The database is in use (is Rave stopped?): {e}"))?;
     let dropped: i64 = tx.query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     empty_tables(&tx, MAIL_CACHE)?;
+    // A draft's UID was the old mailbox's: saving it again, or sending it from
+    // the outbox, would replace or delete another message by that UID.
+    if has_table(&tx, "draft_staging")? {
+        tx.execute("UPDATE draft_staging SET imap_uid = NULL", []).map_err(|e| format!("draft_staging: {e}"))?;
+    }
     tx.commit().map_err(|e| format!("The database is in use (is Rave stopped?): {e}"))?;
     drop(conn);
     // The search index: an empty one, filled as the new mailbox is read.

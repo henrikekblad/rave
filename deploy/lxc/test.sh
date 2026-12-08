@@ -37,12 +37,15 @@ EOF
 cat >"$BIN/doveconf" <<'EOF'
 #!/usr/bin/env bash
 echo "doveconf $*" >>"$FAKE_LOG"
+# The proxy's login lists while Dovecot checks the settings.
+[[ -n ${FAKE_LIST_DIR:-} ]] && echo "lists while checking: $(ls "$FAKE_LIST_DIR" 2>/dev/null | tr '\n' ' ')" >>"$FAKE_LOG"
 [[ ${FAKE_DOVECONF_FAIL:-0} == 1 ]] && exit 1
 exit 0
 EOF
 cat >"$BIN/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
+[[ ${FAKE_RELOAD_FAIL:-0} == 1 && ( $1 == reload || $1 == restart ) ]] && exit 1
 exit 0
 EOF
 cat >"$BIN/systemd-run" <<'EOF'
@@ -300,6 +303,28 @@ check "proxy, refused by Dovecot: fails" bash -c "! FAKE_DOVECONF_FAIL=1 RAVE_AD
 check "proxy, refused by Dovecot: the previous file is back" grep -q 'starttls = yes' "$PROXY"
 check "proxy, refused by Dovecot: no leftovers" bash -c "! ls '$ROOT'/etc/dovecot/.rave-proxy* 2>/dev/null"
 
+# Another login: never handed on with the settings made for the previous one.
+LISTS=$ROOT/etc/dovecot/rave-proxy
+echo 'bob@own.example:{ARGON2ID}x::::::' >>"$ROOT/etc/dovecot/auth/passwd"
+sed -i '/^MAIL_PROXY_PASSWORD=x$/d' "$ROOT/etc/rave/rave.env"
+echo 'MAIL_PROXY_LOGIN=bob@own.example' >>"$ROOT/etc/rave/rave.env"
+s11=$(sum "$PROXY")
+: >"$LOG"
+check "proxy, another login refused by Dovecot: fails" bash -c "! FAKE_LIST_DIR='$LISTS' FAKE_DOVECONF_FAIL=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >/dev/null 2>&1"
+check "proxy, another login refused by Dovecot: no list while checking" grep -qx 'lists while checking: ' "$LOG"
+check "proxy, another login refused by Dovecot: the previous login's list is back" test "$(cat "$LISTS/proxy-imap")" = 'anna@own.example::::::'
+check "proxy, another login refused by Dovecot: its settings too" test "$s11" = "$(sum "$PROXY")"
+check "proxy, reload fails: fails" bash -c "! FAKE_RELOAD_FAIL=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >'$TMP/out' 2>&1"
+check "proxy, reload fails: says so" grep -q 'did not take the new settings; the previous ones are back' "$TMP/out"
+check "proxy, reload fails: the previous login's list is back" test "$(cat "$LISTS/proxy-imap")" = 'anna@own.example::::::'
+check "proxy, reload fails: its settings too" test "$s11" = "$(sum "$PROXY")"
+check "proxy, reload fails: no leftovers" bash -c "! ls -d '$ROOT'/etc/dovecot/.rave-proxy* 2>/dev/null"
+: >"$LOG"
+check "proxy, another login: runs" bash -c "FAKE_LIST_DIR='$LISTS' RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >/dev/null 2>&1"
+check "proxy, another login: no list while checking" grep -qx 'lists while checking: ' "$LOG"
+check "proxy, another login: the new list after the reload" bash -c "grep -q '^systemctl reload dovecot' '$LOG' && test \"\$(cat '$LISTS/proxy-imap')\" = 'bob@own.example::::::'"
+check "proxy, another login: its list root-only" test "$(stat -c %a "$LISTS/proxy-imap")" = 600
+
 s12=$(sum "$PROXY")
 echo 'MAIL_PROXY_LOGIN=anna@provider.example' >>"$ROOT/etc/rave/rave.env"
 check "proxy, not a login here: refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' mail-proxy --no-restart >'$TMP/out' 2>&1"
@@ -318,7 +343,7 @@ chmod +x "$ROOT/opt/rave/current/bin/rav-email-server"
 : >"$LOG"
 check "reset-mail: an unknown login is refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes nobody@own.example >/dev/null 2>&1"
 check "reset-mail: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes anna@own.example >'$TMP/out' 2>&1"
-check "reset-mail: as rave with rave.env" grep -q "^systemd-run .*-p User=rave -p EnvironmentFile=$ROOT/etc/rave/rave.env $ROOT/opt/rave/current/bin/rav-email-server user-reset-mail anna@own.example$" "$LOG"
+check "reset-mail: as rave with rave.env, without the proxy password" grep -q "^systemd-run .*-p User=rave -p EnvironmentFile=$ROOT/etc/rave/rave.env -p UnsetEnvironment=MAIL_PROXY_PASSWORD $ROOT/opt/rave/current/bin/rav-email-server user-reset-mail anna@own.example$" "$LOG"
 check "reset-mail: Rave stopped before, started after" bash -c "grep -E '^systemctl (stop|start) rave|^systemd-run' '$LOG' | cut -d' ' -f1-2 | paste -sd' ' | grep -qx 'systemctl stop systemd-run --wait systemctl start'"
 check "reset-mail: a failure is reported" bash -c "! FAKE_SYSTEMD_RUN_RC=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes anna@own.example >/dev/null 2>&1"
 check "reset-mail: without a terminal it asks for --yes" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail anna@own.example </dev/null >/dev/null 2>&1"
@@ -358,6 +383,8 @@ rm "$TMP/release/rave-admin"
 check "update, no download: runs on" bash -c "RAVE_SOURCE='file://$TMP/release' RAVE_ADMIN_ROOT='$ROOT' bash '$ROOT/usr/local/sbin/rave-admin' update 9.9.9 >'$TMP/out' 2>&1"
 check "update, no download: rave-admin kept" test "$s6" = "$(sum "$ROOT/usr/local/sbin/rave-admin")"
 
+# --- Rave does not get MAIL_PROXY_PASSWORD (Dovecot's) ---------------------------------
+check "install.sh: rave.service unsets MAIL_PROXY_PASSWORD" grep -qx 'UnsetEnvironment=MAIL_PROXY_PASSWORD' "$HERE/install.sh"
 echo
 echo "$PASS passed, $FAIL failed"
 ((FAIL == 0))

@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "La importación de toda la cuenta solo funciona con Gmail; para otros servidores, consulta imapsync",
       "fetchImportNoAllMail": "Gmail no muestra Todos por IMAP: activa «Mostrar en IMAP» para Todos en la configuración de Gmail (Etiquetas)",
       "fetchImportBusy": "Se está importando otra cuenta; de una en una",
+      "fetchOwnMailbox": "Esta cuenta es tu propio buzón: no hay nada que recoger, limpiar ni importar",
       "identityEmailExists": "Ya tienes esta dirección: cada dirección se puede añadir una sola vez.",
       "tagExists": "Ya existe una etiqueta llamada «{detail}»",
       "tagJobBusy": "Todavía hay otra tarea de etiquetas en curso. Espera o cancélala en Configuración → Etiquetas.",

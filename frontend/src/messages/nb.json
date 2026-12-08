@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Import av hele kontoen fungerer bare med Gmail; for andre servere, se imapsync",
       "fetchImportNoAllMail": "Gmail viser ikke All e-post via IMAP: slå på «Vis i IMAP» for All e-post i Gmail-innstillingene (Etiketter)",
       "fetchImportBusy": "En annen konto importeres; én om gangen",
+      "fetchOwnMailbox": "Denne kontoen er selve postkassen din: det er ingenting å hente, rydde opp i eller importere",
       "identityEmailExists": "En adresse du allerede har: hver adresse kan legges til én gang.",
       "tagExists": "Det finnes allerede en etikett med navnet «{detail}»",
       "tagJobBusy": "En annen etikettjobb kjører fortsatt. Vent på den eller avbryt den i Innstillinger → Etiketter.",

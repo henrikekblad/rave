@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Importar a conta inteira só funciona com o Gmail; para outros servidores, veja o imapsync",
       "fetchImportNoAllMail": "O Gmail não mostra Todos os e-mails via IMAP: ative \"Mostrar no IMAP\" para Todos os e-mails nas configurações do Gmail (Marcadores)",
       "fetchImportBusy": "Outra conta está sendo importada; uma de cada vez",
+      "fetchOwnMailbox": "Esta conta é a sua própria caixa de correio: não há nada a buscar, limpar ou importar",
       "identityEmailExists": "Um endereço que você já tem: cada endereço pode ser adicionado uma vez.",
       "tagExists": "Já existe um marcador chamado “{detail}”",
       "tagJobBusy": "Outra tarefa de marcadores ainda está em andamento. Aguarde ou cancele em Configurações → Marcadores.",

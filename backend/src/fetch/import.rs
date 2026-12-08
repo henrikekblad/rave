@@ -138,7 +138,7 @@ pub fn is_lockout(e: &FetchError) -> bool {
 
 /// Errors after which the import cannot go on by itself.
 fn is_fatal(e: &FetchError) -> bool {
-    [codes::IMPORT_NOT_GMAIL, codes::IMPORT_NO_ALL_MAIL, crate::error::codes::QUOTA_EXCEEDED].contains(&e.code)
+    [codes::IMPORT_NOT_GMAIL, codes::IMPORT_NO_ALL_MAIL, codes::OWN_MAILBOX, crate::error::codes::QUOTA_EXCEEDED].contains(&e.code)
 }
 
 /// When `need` more bytes fit into the budget of the rolling day, given the
@@ -228,7 +228,7 @@ const SAMPLE: usize = 500;
 
 /// Look at the account and estimate the import (kept on the job).
 pub async fn estimate(svc: &FetchService, user: &str, id: i64) -> Result<Estimate, FetchError> {
-    let account = svc.load(user, id).await?;
+    let account = svc.load_fetchable(user, id).await?;
     let (mut s, folder, sel) = open_gmail(svc, user, &account).await?;
     let sizes = async {
         let latest = s.uids_latest(SAMPLE).await?;
@@ -304,7 +304,7 @@ async fn run(svc: &FetchService, user: &str, id: i64, clock: &dyn Clock, rs: &mu
     if job.is_none_or(|j| j.state != state::RUNNING) || stop.load(Ordering::Relaxed) {
         return Ok(Outcome::Stopped);
     }
-    let account = svc.load(user, id).await?;
+    let account = svc.load_fetchable(user, id).await?;
     let now = clock.now();
     if let Some(until) = budget_wait(svc, user, id, now, 1).await? {
         return Ok(Outcome::Wait { until, reason: "budget" });

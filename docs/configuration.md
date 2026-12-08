@@ -79,7 +79,7 @@ The essentials:
 | `LMTP_PORT` | `24` | LMTP port. |
 | `LMTP_RECIPIENT` | `{login}` | LMTP recipient template: `{login}` or `{local}` (before the @), e.g. `{local}@example.com`. |
 | `MAIL_PROXY_USER` | — | With `MAIL_PROXY_LOGIN`: that login's other account with this username is its own mailbox, never fetched from (receiving switched off at start). |
-| `MAIL_PROXY_LOGIN` | — | A login the mail server hands on to another IMAP server: its fetched mail is stored with IMAP APPEND, never over LMTP ([Moving to another mail server](#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
+| `MAIL_PROXY_LOGIN` | — | A login the mail server hands on to another IMAP server: its fetched mail is stored with IMAP APPEND, never over LMTP ([Keeping one login's mail on another server](#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
 | `IDENTITY_SMTP_ENABLED` | `true` | Settings → My account: *Send* on a connected account, *Send through* on an address: send an identity's mail through a connected account or another SMTP server. |
 | `MICROSOFT_CLIENT_ID` | none | Azure app for *Sign in with Microsoft* (Outlook.com/Hotmail need it) and Outlook calendars (with the delegated Graph permission `Calendars.ReadWrite`, see [Other accounts](other-accounts.md#sign-in-with-google--microsoft-oauth-20)); all three must be set. |
 | `MICROSOFT_CLIENT_SECRET` | none | Its secret. |
@@ -210,7 +210,7 @@ native apps on IMAPS and the search then see the other server's mailbox.
 | `MAIL_PROXY_TLS` | `ssl` | `ssl` (TLS from the start) or `starttls`. The certificate is checked against the system's CA bundle. |
 | `MAIL_PROXY_PORT` | `993` / `143` | By `MAIL_PROXY_TLS`. |
 | `MAIL_PROXY_USER` | — | The login on the other server. Rave reads it too: an other account of `MAIL_PROXY_LOGIN` with this login is that very mailbox, so its receiving is switched off at start and cannot be switched on (sending and its addresses stay). |
-| `MAIL_PROXY_PASSWORD` | — | The password there (an app password where the provider has them). Written to a root-only Dovecot file; any characters. |
+| `MAIL_PROXY_PASSWORD` | — | The password there (an app password where the provider has them). Written to a root-only Dovecot file; any characters. Rave itself does not get it (the stack blanks it for Rave's container; on LXC, `rave.service` has `UnsetEnvironment=MAIL_PROXY_PASSWORD`). |
 
 - **Docker stack:** in `.env` (single quotes around a password with `$`, `#`
   or spaces), then `docker compose up -d` (Dovecot's `start.sh` writes

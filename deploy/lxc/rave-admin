@@ -97,7 +97,8 @@ rave_cli() {
 rave_cli_env() {
   [[ -x $BIN ]] || die "Rave is not installed ($BIN missing): rave-admin update"
   [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
-  systemd-run --wait --pipe --quiet --collect -p User=rave -p EnvironmentFile="$RAVE_ENV" "$BIN" "$@"
+  systemd-run --wait --pipe --quiet --collect -p User=rave -p EnvironmentFile="$RAVE_ENV" \
+    -p UnsetEnvironment=MAIL_PROXY_PASSWORD "$BIN" "$@"
 }
 
 # Rave's user directory helper: one JSON request on stdin. It hashes with
@@ -840,16 +841,14 @@ migrate_caddy_real_ip() {
 # MAIL_PROXY_HOST as MAIL_PROXY_USER with MAIL_PROXY_PASSWORD, over TLS with
 # the certificate checked. IMAP only: ManageSieve and LMTP stay local (Rave
 # stores the login's fetched mail with APPEND, never over LMTP). Prints the
-# Dovecot settings and, once every value is checked, writes the per-protocol
-# login lists into the directory $1; nothing when MAIL_PROXY_LOGIN is empty.
+# Dovecot settings, reading the per-protocol login lists in the directory $1,
+# once every value is checked; nothing when MAIL_PROXY_LOGIN is empty. The
+# lists are written by rave_mail_proxy_list, after the settings are in place.
 # The same function is in deploy/stack/dovecot/start.sh and
 # deploy/lxc/rave-admin (deploy/lxc/test.sh compares them).
 rave_mail_proxy() {
   _dir=$1
-  if [ -z "${MAIL_PROXY_LOGIN:-}" ]; then
-    rm -f "$_dir"/proxy-*
-    return 0
-  fi
+  [ -n "${MAIL_PROXY_LOGIN:-}" ] || return 0
   _login=$(printf '%s' "$MAIL_PROXY_LOGIN" | tr 'A-Z' 'a-z')
   _host=${MAIL_PROXY_HOST:-}
   _tls=${MAIL_PROXY_TLS:-ssl}
@@ -872,12 +871,6 @@ rave_mail_proxy() {
   case $_port in '' | *[!0-9]*) echo "MAIL_PROXY_PORT must be a number, not '$_port'" >&2; return 1 ;; esac
   case $_user in '' | *[[:space:]]*) echo "MAIL_PROXY_USER is the login on the other server (no spaces)" >&2; return 1 ;; esac
   case $_pass in '' | *"$_nl"* | *"$(printf '\r')"*) echo "MAIL_PROXY_PASSWORD is the password on the other server (one line)" >&2; return 1 ;; esac
-  mkdir -p "$_dir"
-  rm -f "$_dir"/proxy-*
-  # Only IMAP has a list: a protocol without one (ManageSieve, LMTP, doveadm)
-  # finds no one to hand on.
-  printf '%s::::::\n' "$_login" > "$_dir/proxy-imap"
-  chmod 0600 "$_dir/proxy-imap"
   cat <<CONF
 # MAIL_PROXY_LOGIN ($_login) is handed on to $_host:$_port as its user there.
 passdb passwd-file {
@@ -902,6 +895,19 @@ ssl_client {
   ca_file = /etc/ssl/certs/ca-certificates.crt
 }
 CONF
+}
+
+# The logins handed on, in the directory $1: MAIL_PROXY_LOGIN in the IMAP list
+# (a protocol without a list, ManageSieve, LMTP, doveadm, finds no one to hand
+# on); none when it is empty. Written last: the list is what makes Dovecot
+# hand the login on, with the settings rave_mail_proxy wrote.
+rave_mail_proxy_list() {
+  rm -f "$1"/proxy-*
+  [ -n "${MAIL_PROXY_LOGIN:-}" ] || return 0
+  mkdir -p "$1"
+  printf '%s::::::\n' "$(printf '%s' "$MAIL_PROXY_LOGIN" | tr 'A-Z' 'a-z')" > "$1/proxy-imap.new"
+  chmod 0600 "$1/proxy-imap.new"
+  mv -f "$1/proxy-imap.new" "$1/proxy-imap"
 }
 
 # A value inside "..." in Dovecot's configuration: \ and " escaped, and %{
@@ -930,7 +936,7 @@ cmd_mail_proxy() {
     export "$v=$(env_value "$v")"
   done
   # The login here, not the one on the other server (that is MAIL_PROXY_USER).
-  if [[ -n $MAIL_PROXY_LOGIN ]] && ! cut -d: -f1 "$PASSWD" 2>/dev/null | grep -qixF -- "$MAIL_PROXY_LOGIN"; then
+  if [[ -n $MAIL_PROXY_LOGIN ]] && ! grep -qixF -- "$MAIL_PROXY_LOGIN" < <(cut -d: -f1 "$PASSWD" 2>/dev/null); then
     die "MAIL_PROXY_LOGIN=$MAIL_PROXY_LOGIN is not a user here (rave-admin list). It is the login on this server; the login on the other server is MAIL_PROXY_USER. Nothing changed."
   fi
   tmp=$(mktemp "$DOVECOT_DIR/.rave-proxy.conf.XXXXXX")
@@ -942,17 +948,38 @@ cmd_mail_proxy() {
     rm -f "$tmp"
     die "MAIL_PROXY_* in $RAVE_ENV (above); nothing changed"
   fi
+  # In this order, so a login is never handed on with settings made for
+  # another one: the old list goes first (no one is handed on meanwhile),
+  # then the settings are written, checked and loaded, and the new list comes
+  # last. A refusal puts the settings and the old list back.
+  local lists=$DOVECOT_DIR/rave-proxy old_lists
+  old_lists=$(mktemp -d "$DOVECOT_DIR/.rave-proxy.lists.XXXXXX")
+  cp -p "$lists"/proxy-* "$old_lists"/ 2>/dev/null || true
   if [[ -f $conf ]]; then
     backup=$(mktemp "$DOVECOT_DIR/.rave-proxy.conf.before.XXXXXX")
     cp -p "$conf" "$backup"
   fi
+  rm -f "$lists"/proxy-*
   mv -f "$tmp" "$conf"
+  local refused=""
   if ! doveconf -c "$main" -n >/dev/null; then
-    if [[ -n $backup ]]; then mv -f "$backup" "$conf"; else rm -f "$conf"; fi
-    die "Dovecot does not accept the proxy settings (doveconf -n); the previous ones are back"
+    refused="Dovecot does not accept the proxy settings (doveconf -n)"
+  elif ! reload_dovecot; then
+    refused="Dovecot did not take the new settings"
   fi
+  if [[ -n $refused ]]; then
+    if [[ -n $backup ]]; then mv -f "$backup" "$conf"; else rm -f "$conf"; fi
+    if compgen -G "$old_lists/proxy-*" >/dev/null; then
+      mkdir -p "$lists"
+      cp -p "$old_lists"/proxy-* "$lists"/
+    fi
+    rm -rf "$old_lists"
+    reload_dovecot >/dev/null 2>&1 || true
+    die "$refused; the previous ones are back"
+  fi
+  rm -rf "$old_lists"
   [[ -n $backup ]] && rm -f "$backup"
-  reload_dovecot || die "Dovecot did not take the new settings"
+  rave_mail_proxy_list "$lists"
   if [[ -n $MAIL_PROXY_LOGIN ]]; then
     echo "IMAP logins of ${MAIL_PROXY_LOGIN,,} are handed on to $MAIL_PROXY_HOST as $MAIL_PROXY_USER."
     echo "If Rave has the local mailbox cached for that login, once: rave-admin reset-mail ${MAIL_PROXY_LOGIN,,}"

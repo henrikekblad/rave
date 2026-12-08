@@ -739,6 +739,8 @@ User=rave
 Group=rave
 SupplementaryGroups=vmail
 EnvironmentFile=$RAVE_ENV
+# Dovecot's (rave-admin mail-proxy), not Rave's.
+UnsetEnvironment=MAIL_PROXY_PASSWORD
 ExecStart=/opt/rave/current/bin/rav-email-server
 WorkingDirectory=$DATA_DIR
 Restart=on-failure

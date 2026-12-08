@@ -75,16 +75,14 @@ case $MAIL_INBOX_DIR in */* | .*) fail "MAIL_INBOX_DIR is one directory name bel
 # MAIL_PROXY_HOST as MAIL_PROXY_USER with MAIL_PROXY_PASSWORD, over TLS with
 # the certificate checked. IMAP only: ManageSieve and LMTP stay local (Rave
 # stores the login's fetched mail with APPEND, never over LMTP). Prints the
-# Dovecot settings and, once every value is checked, writes the per-protocol
-# login lists into the directory $1; nothing when MAIL_PROXY_LOGIN is empty.
+# Dovecot settings, reading the per-protocol login lists in the directory $1,
+# once every value is checked; nothing when MAIL_PROXY_LOGIN is empty. The
+# lists are written by rave_mail_proxy_list, after the settings are in place.
 # The same function is in deploy/stack/dovecot/start.sh and
 # deploy/lxc/rave-admin (deploy/lxc/test.sh compares them).
 rave_mail_proxy() {
   _dir=$1
-  if [ -z "${MAIL_PROXY_LOGIN:-}" ]; then
-    rm -f "$_dir"/proxy-*
-    return 0
-  fi
+  [ -n "${MAIL_PROXY_LOGIN:-}" ] || return 0
   _login=$(printf '%s' "$MAIL_PROXY_LOGIN" | tr 'A-Z' 'a-z')
   _host=${MAIL_PROXY_HOST:-}
   _tls=${MAIL_PROXY_TLS:-ssl}
@@ -107,12 +105,6 @@ rave_mail_proxy() {
   case $_port in '' | *[!0-9]*) echo "MAIL_PROXY_PORT must be a number, not '$_port'" >&2; return 1 ;; esac
   case $_user in '' | *[[:space:]]*) echo "MAIL_PROXY_USER is the login on the other server (no spaces)" >&2; return 1 ;; esac
   case $_pass in '' | *"$_nl"* | *"$(printf '\r')"*) echo "MAIL_PROXY_PASSWORD is the password on the other server (one line)" >&2; return 1 ;; esac
-  mkdir -p "$_dir"
-  rm -f "$_dir"/proxy-*
-  # Only IMAP has a list: a protocol without one (ManageSieve, LMTP, doveadm)
-  # finds no one to hand on.
-  printf '%s::::::\n' "$_login" > "$_dir/proxy-imap"
-  chmod 0600 "$_dir/proxy-imap"
   cat <<CONF
 # MAIL_PROXY_LOGIN ($_login) is handed on to $_host:$_port as its user there.
 passdb passwd-file {
@@ -139,6 +131,19 @@ ssl_client {
 CONF
 }
 
+# The logins handed on, in the directory $1: MAIL_PROXY_LOGIN in the IMAP list
+# (a protocol without a list, ManageSieve, LMTP, doveadm, finds no one to hand
+# on); none when it is empty. Written last: the list is what makes Dovecot
+# hand the login on, with the settings rave_mail_proxy wrote.
+rave_mail_proxy_list() {
+  rm -f "$1"/proxy-*
+  [ -n "${MAIL_PROXY_LOGIN:-}" ] || return 0
+  mkdir -p "$1"
+  printf '%s::::::\n' "$(printf '%s' "$MAIL_PROXY_LOGIN" | tr 'A-Z' 'a-z')" > "$1/proxy-imap.new"
+  chmod 0600 "$1/proxy-imap.new"
+  mv -f "$1/proxy-imap.new" "$1/proxy-imap"
+}
+
 # A value inside "..." in Dovecot's configuration: \ and " escaped, and %{
 # written %%{ (Dovecot would expand it as a variable).
 rave_proxy_quote() {
@@ -148,6 +153,7 @@ rave_proxy_quote() {
 umask 077
 rave_mail_proxy /etc/dovecot/rave-proxy > /etc/dovecot/rave-proxy.conf.new || fail "MAIL_PROXY_* in .env (above)"
 mv /etc/dovecot/rave-proxy.conf.new /etc/dovecot/rave-proxy.conf
+rave_mail_proxy_list /etc/dovecot/rave-proxy
 if [ -n "${MAIL_PROXY_LOGIN:-}" ]; then
   echo "rave-stack dovecot: IMAP logins of $MAIL_PROXY_LOGIN are handed on to $MAIL_PROXY_HOST" >&2
   # The login on this server, not the one there (MAIL_PROXY_USER). Not fatal:

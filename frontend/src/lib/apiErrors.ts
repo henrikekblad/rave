@@ -74,6 +74,7 @@ export const SERVER_ERROR_KEYS = {
   FETCH_IMPORT_NOT_GMAIL: "fetchImportNotGmail",
   FETCH_IMPORT_NO_ALL_MAIL: "fetchImportNoAllMail",
   FETCH_IMPORT_BUSY: "fetchImportBusy",
+  FETCH_OWN_MAILBOX: "fetchOwnMailbox",
   IDENTITY_SMTP_DISABLED: "identitySmtpDisabled",
   IDENTITY_SMTP_INVALID: "identitySmtpInvalid",
   IDENTITY_SMTP_ACCOUNT_MISSING: "identitySmtpAccountMissing",

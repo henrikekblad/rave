@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Het hele account importeren werkt alleen met Gmail; zie imapsync voor andere servers",
       "fetchImportNoAllMail": "Gmail toont Alle e-mail niet via IMAP: zet \"Weergeven in IMAP\" aan voor Alle e-mail in de instellingen van Gmail (Labels)",
       "fetchImportBusy": "Er wordt al een ander account geïmporteerd; één tegelijk",
+      "fetchOwnMailbox": "Dit account is je eigen mailbox: er valt niets op te halen, op te ruimen of te importeren",
       "identityEmailExists": "Dit adres heb je al: elk adres kan één keer worden toegevoegd.",
       "tagExists": "Er bestaat al een label met de naam “{detail}”",
       "tagJobBusy": "Er loopt nog een andere labeltaak. Wacht erop of annuleer hem in Instellingen → Labels.",

@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "L’importation de tout le compte ne fonctionne qu’avec Gmail ; pour les autres serveurs, voir imapsync",
       "fetchImportNoAllMail": "Gmail n’affiche pas Tous les messages via IMAP : activez « Afficher dans IMAP » pour Tous les messages dans les paramètres de Gmail (Libellés)",
       "fetchImportBusy": "Un autre compte est en cours d’importation ; un seul à la fois",
+      "fetchOwnMailbox": "Ce compte est votre boîte aux lettres elle-même : il n'y a rien à relever, nettoyer ou importer",
       "identityEmailExists": "Vous avez déjà cette adresse : chaque adresse ne peut être ajoutée qu’une fois.",
       "tagExists": "Une étiquette nommée « {detail} » existe déjà",
       "tagJobBusy": "Une autre tâche sur les étiquettes est encore en cours. Attendez-la ou annulez-la dans Paramètres → Étiquettes.",

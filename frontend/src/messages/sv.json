@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Att importera hela kontot fungerar bara med Gmail; för andra servrar, se imapsync",
       "fetchImportNoAllMail": "Gmail visar inte Alla mail via IMAP: slå på ”Visa i IMAP” för Alla mail i Gmails inställningar (Etiketter)",
       "fetchImportBusy": "Ett annat konto importeras redan; ett i taget",
+      "fetchOwnMailbox": "Det här kontot är din egen brevlåda: det finns inget att hämta, rensa eller importera",
       "identityEmailExists": "Den adressen finns redan: varje adress kan bara läggas till en gång.",
       "tagExists": "Det finns redan en tagg som heter ”{detail}”",
       "tagJobBusy": "Ett annat taggjobb pågår fortfarande. Vänta på det eller avbryt det under Inställningar → Taggar.",

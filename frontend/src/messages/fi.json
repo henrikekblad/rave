@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Koko tilin tuonti toimii vain Gmailin kanssa; muille palvelimille katso imapsync",
       "fetchImportNoAllMail": "Gmail ei näytä Kaikki viestit -kansiota IMAPin kautta: ota Gmailin asetuksissa (Tunnisteet) käyttöön ”Näytä IMAPissa” Kaikki viestit -kohdalle",
       "fetchImportBusy": "Toista tiliä tuodaan parhaillaan; yksi kerrallaan",
+      "fetchOwnMailbox": "Tämä tili on itse postilaatikkosi: haettavaa, siivottavaa tai tuotavaa ei ole",
       "identityEmailExists": "Tämä osoite on jo sinulla: kunkin osoitteen voi lisätä vain kerran.",
       "tagExists": "Tunniste ”{detail}” on jo olemassa",
       "tagJobBusy": "Toinen tunnistetyö on vielä käynnissä. Odota sen valmistumista tai peruuta se kohdassa Asetukset → Tunnisteet.",

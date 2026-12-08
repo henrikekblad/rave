@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Import af hele kontoen virker kun med Gmail; for andre servere, se imapsync",
       "fetchImportNoAllMail": "Gmail viser ikke Alle mails via IMAP: slå \"Vis i IMAP\" til for Alle mails i Gmails indstillinger (Etiketter)",
       "fetchImportBusy": "En anden konto er ved at blive importeret; én ad gangen",
+      "fetchOwnMailbox": "Denne konto er selve din postkasse: der er intet at hente, rydde op i eller importere",
       "identityEmailExists": "En adresse, du allerede har: hver adresse kan kun tilføjes én gang.",
       "tagExists": "Der findes allerede en etiket med navnet “{detail}”",
       "tagJobBusy": "Et andet etiketjob kører stadig. Vent på det, eller annuller det i Indstillinger → Etiketter.",

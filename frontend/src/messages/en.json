@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Importing the whole account works with Gmail only; for other servers see imapsync",
       "fetchImportNoAllMail": "Gmail does not show All Mail over IMAP: turn on \"Show in IMAP\" for All Mail in Gmail's settings (Labels)",
       "fetchImportBusy": "Another account is being imported; one at a time",
+      "fetchOwnMailbox": "This account is your mailbox itself: there is nothing to fetch, clean up or import",
       "identityEmailExists": "An address you already have: each address can be added once.",
       "tagExists": "A tag named “{detail}” exists already",
       "tagJobBusy": "Another tag job is still running. Wait for it or cancel it in Settings → Tags.",

@@ -223,7 +223,7 @@ impl FetchService {
     /// Start an account's import (or resume it): a stopped or finished one
     /// runs from where it stood. One per user.
     pub async fn import_start(self: &Arc<Self>, user_hash: &str, id: i64) -> Result<(), FetchError> {
-        self.load(user_hash, id).await?;
+        self.load_fetchable(user_hash, id).await?;
         let now = super::now();
         let started = db::pool::with_user_db(&self.db, user_hash, move |c| {
             if db::fetch_import::running(c)?.is_some_and(|other| other != id) {

@@ -2359,6 +2359,7 @@
       "fetchImportNotGmail": "Der Import des ganzen Kontos funktioniert nur mit Gmail; für andere Server siehe imapsync",
       "fetchImportNoAllMail": "Gmail zeigt „Alle Nachrichten“ nicht über IMAP: Schalte in den Gmail-Einstellungen (Labels) „In IMAP anzeigen“ für „Alle Nachrichten“ ein",
       "fetchImportBusy": "Ein anderes Konto wird gerade importiert; immer nur eines gleichzeitig",
+      "fetchOwnMailbox": "Dieses Konto ist dein Postfach selbst: Es gibt nichts abzuholen, aufzuräumen oder zu importieren",
       "identityEmailExists": "Eine Adresse, die du bereits hast: Jede Adresse kann nur einmal hinzugefügt werden.",
       "tagExists": "Ein Tag namens „{detail}“ existiert bereits",
       "tagJobBusy": "Ein anderer Tag-Vorgang läuft noch. Warte darauf oder brich ihn unter Einstellungen → Tags ab.",

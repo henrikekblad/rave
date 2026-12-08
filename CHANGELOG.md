@@ -18,7 +18,8 @@ version may change configuration or behaviour. Details of each change are in
   here. Rave stores that login's fetched mail with IMAP APPEND instead of LMTP. LXC: `rave-admin
   migrate` adds the include to an existing `dovecot.conf`; `rave-admin mail-proxy` refuses a
   `MAIL_PROXY_LOGIN` that is not a user here; `rave-admin reset-mail <login>` runs
-  `user-reset-mail` as the service runs it. An other account of that login for the very mailbox it
+  `user-reset-mail` as the service runs it. Rave itself does not get `MAIL_PROXY_PASSWORD` (LXC:
+  `UnsetEnvironment=` in `rave.service`). An other account of that login for the very mailbox it
   is handed on to (`MAIL_PROXY_USER`) would fetch every message into itself: Rave switches its
   receiving off at start and greys the switch out; sending and its addresses stay.
 

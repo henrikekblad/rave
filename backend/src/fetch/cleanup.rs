@@ -312,7 +312,7 @@ impl FetchService {
     pub async fn cleanup_now(&self, user_hash: &str, id: i64, days: u32, execute: bool) -> Result<Plan, FetchError> {
         let lock = self.account_lock(user_hash, id);
         let _one = lock.lock().await;
-        let account = self.load(user_hash, id).await?;
+        let account = self.load_fetchable(user_hash, id).await?;
         let login = self.login_for(user_hash, &account).await?;
         let mut session = self.connector.connect(&login).await?;
         let result = if execute {
