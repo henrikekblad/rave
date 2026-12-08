@@ -73,6 +73,8 @@ export function MessageActionBar() {
   const moveMessage = useMoveMessage();
   const { folders: specialFolders, archiveOpen } = useSwipeActions();
   const archiveFolder = specialFolders.archive;
+  const spamFolder = specialFolders.spam;
+  const inSpam = spamFolder !== null && activeFolder === spamFolder;
   const deleteMessage = useDeleteMessage();
   const reportSpam = useReportSpam();
   const junkSender = useJunkSender();
@@ -289,13 +291,22 @@ export function MessageActionBar() {
     void archiveOpen(data, activeFolder).finally(() => setActionFeedback(null));
   };
 
-  const handleJunk = () => {
+  const handleJunk = async () => {
     if (!data) return;
+    if (!spamFolder) {
+      toast.error(tt("junkFolderMissing"));
+      return;
+    }
     const uid = data.uid;
     const folder = activeFolder;
     const sender = data.from_address;
     reportSpam.mutate({ folder, uid });
-    moveMessage.mutate({ fromFolder: folder, toFolder: "Spam", uid });
+    try {
+      await moveMessage.mutateAsync({ fromFolder: folder, toFolder: spamFolder, uid });
+    } catch (error) {
+      toast.error(tt("failed", { error: error instanceof Error ? error.message : String(error) }));
+      return;
+    }
     toast(tt("movedToSpam"), {
       duration: 8000,
       description: sender ? tt("fromSender", { sender }) : undefined,
@@ -315,12 +326,21 @@ export function MessageActionBar() {
     });
   };
 
-  const handleNotJunk = () => {
+  const handleNotJunk = async () => {
     if (!data) return;
+    if (!spamFolder) {
+      toast.error(tt("junkFolderMissing"));
+      return;
+    }
     const uid = data.uid;
     const sender = data.from_address;
-    reportHam.mutate({ folder: "Spam", uid });
-    moveMessage.mutate({ fromFolder: "Spam", toFolder: "INBOX", uid });
+    reportHam.mutate({ folder: spamFolder, uid });
+    try {
+      await moveMessage.mutateAsync({ fromFolder: spamFolder, toFolder: "INBOX", uid });
+    } catch (error) {
+      toast.error(tt("failed", { error: error instanceof Error ? error.message : String(error) }));
+      return;
+    }
     // Stop filing this sender as junk if they were blocked (no-op otherwise).
     if (sender) {
       junkSender.mutate(
@@ -364,7 +384,7 @@ export function MessageActionBar() {
     },
     delete: handleDelete,
     spam: () => {
-      if (activeFolder !== "Spam") handleJunk();
+      if (!inSpam) void handleJunk();
     },
     star: handleToggleStar,
   });
@@ -536,7 +556,7 @@ export function MessageActionBar() {
       )}
 
       {/* Junk / Not Junk */}
-      {activeFolder === "Spam" ? (
+      {inSpam ? (
         <ActionTooltip label={t("notJunkHint")}>
           <Button aria-label={t("notJunk")} variant="ghost" size="sm" className="shrink-0 gap-1.5" disabled={disabled} onClick={handleNotJunk}>
             <ShieldCheck className="size-4" />

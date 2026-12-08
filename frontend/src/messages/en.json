@@ -1922,6 +1922,7 @@
       "permanentlyDeleted": "Permanently deleted",
       "archived": "Archived",
       "movedToSpam": "Moved to Spam",
+      "junkFolderMissing": "No junk folder was found on this server.",
       "fromSender": "From {sender}",
       "alwaysJunkSender": "Always junk sender",
       "senderJunked": "Mail from {sender} will go to Spam",

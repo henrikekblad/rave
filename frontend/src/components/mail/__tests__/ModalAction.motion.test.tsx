@@ -1,5 +1,5 @@
 /* eslint-disable react/display-name */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Children, isValidElement, useRef, type Key, type ReactNode } from "react";
 
@@ -55,6 +55,7 @@ const {
   mockCreateFolder,
   mockUseMessage,
   mockBulkUids,
+  mockMove,
 } = vi.hoisted(() => ({
   mockUiState: {
     effectiveAnimationMode: "medium" as "rich" | "medium" | "subtle" | "off",
@@ -111,6 +112,7 @@ const {
     reset: vi.fn(),
   },
   mockUseMessage: vi.fn(),
+  mockMove: vi.fn(async (_args: unknown) => ({})),
   mockBulkUids: [101, 102] as number[],
 }));
 
@@ -195,6 +197,7 @@ vi.mock("@/hooks/useFolders", () => ({
       folders: [
         { name: "INBOX", recent_messages: [] },
         { name: "Archive", recent_messages: [] },
+        { name: "Junk", recent_messages: [] },
       ],
     },
   }),
@@ -218,7 +221,7 @@ vi.mock("@/hooks/useSnooze", () => ({
 vi.mock("@/hooks/useMessages", () => ({
   useMessage: mockUseMessage,
   useUpdateFlags: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => ({})) }),
-  useMoveMessage: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => ({})) }),
+  useMoveMessage: () => ({ mutate: vi.fn(), mutateAsync: mockMove }),
   useDeleteMessage: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => ({})) }),
   useBulkUpdateFlags: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => ({ failed_uids: [] })) }),
   useBulkMoveMessages: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(async () => ({ failed_uids: [] })) }),
@@ -321,6 +324,19 @@ function setMessage(flags: string[] = ["\\Seen"]) {
 }
 
 describe("Modal and action motion transitions", () => {
+  it("moves messages to and from the server's Junk folder", async () => {
+    mockMove.mockClear();
+    mockUiState.activeFolder = "INBOX";
+    setMessage();
+    const { rerender } = render(<MessageActionBar />);
+    fireEvent.click(screen.getByRole("button", { name: /mark as junk/i }));
+    await waitFor(() => expect(mockMove).toHaveBeenCalledWith({ fromFolder: "INBOX", toFolder: "Junk", uid: 1 }));
+    mockUiState.activeFolder = "Junk";
+    rerender(<MessageActionBar />);
+    fireEvent.click(screen.getByRole("button", { name: /^not junk$/i }));
+    await waitFor(() => expect(mockMove).toHaveBeenCalledWith({ fromFolder: "Junk", toFolder: "INBOX", uid: 1 }));
+    mockUiState.activeFolder = "INBOX";
+  });
   it("applies ComposeDialog modal transitions and send-state feedback for non-off modes", () => {
     mockUiState.effectiveAnimationMode = "medium";
     mockComposeState.isOpen = true;
