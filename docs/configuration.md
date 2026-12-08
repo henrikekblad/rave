@@ -329,6 +329,52 @@ What changes for that login:
   IMAP login in native apps; Rave itself still refuses it, and
   `rave-admin deluser` / `./rave-stack deluser` remove it.
 
+### A copy here, in case the other server is lost (LXC)
+
+While the login is handed on, its own mailbox here is unused.
+`rave-admin mail-backup on` has Dovecot keep it as a copy of the mailbox on
+the other server, made every hour by a systemd timer
+(`rave-mail-backup.timer`): every folder, with the read, starred and
+answered states, only what changed since the last copy. It uses
+`MAIL_PROXY_HOST`, `MAIL_PROXY_USER` and `MAIL_PROXY_PASSWORD`, so nothing
+else is set up.
+
+```sh
+rave-admin mail-backup on       # the first copy now (it may take a while), then hourly
+rave-admin mail-backup status   # the last copy, a failure since, the next one
+rave-admin mail-backup run      # a copy now
+rave-admin mail-backup off      # no more copies; the last one stays
+```
+
+- **It is a mirror, not an archive:** what is deleted or moved on the other
+  server is deleted or moved here at the next copy. Older states are in your
+  backups of the container (`vzdump`, `rave-admin backup`), which hold the copy
+  like any mailbox here.
+- **It stops rather than lose the copy:** no copy is made while the login is
+  not handed on (its mailbox here is then the one in use), when the other
+  server cannot be read, or when it suddenly has much less mail than the copy
+  (none, or less than half of 50 or more messages). `rave-admin mail-backup run
+  --force` makes it anyway, e.g. after clearing out mail there on purpose.
+- **Mail here from before:** if the login's mailbox here still holds mail
+  from before it was handed on, `on` says how many messages and asks before
+  the copy replaces them (`rave-admin export <login>` keeps them).
+- Folders keep the other server's names (e.g. *Gesendet*); Dovecot's own
+  Sent, Drafts, Junk, Trash and Archive are there too, empty. Nothing is
+  created on the other server.
+- The settings for the other server are written to a root-only file for each
+  copy and removed after it. Failures are in `journalctl -u rave-mail-backup`.
+
+When the other server is gone, the login uses the copy:
+
+1. `rave-admin mail-backup off`
+2. In `/etc/rave/rave.env`: `MAIL_PROXY_LOGIN=` (empty), then
+   `rave-admin mail-proxy` (Dovecot no longer hands the login on; Rave restarts).
+3. `rave-admin reset-mail <login>`: Rave reads the mailbox here at the next
+   sign-in.
+
+New mail reaches it only when something delivers it here, for example other
+accounts Rave fetches into it.
+
 Under the hood: the main passdb continues to a second one (`rave_proxy`)
 for the logins in `/etc/dovecot/rave-proxy/proxy-imap`, which adds `proxy=y`,
 `host`, `port`, `ssl`/`starttls`, `destuser` and `pass`, with `ssl_client {

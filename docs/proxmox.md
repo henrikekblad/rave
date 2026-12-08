@@ -99,6 +99,9 @@ It also brings the release's `rave-admin` and applies the configuration changes 
 - **Inside the container:** `rave-admin backup /path` writes the mail, the user list, Rave's
   data and settings as `.tar.gz` files (Rave is stopped while it copies).
 - `rave-admin export anna@example.com` makes one user's archive.
+- A login whose mailbox is on another server (`MAIL_PROXY_*`): `rave-admin mail-backup on` keeps
+  an hourly copy of it here, which the login can use when that server is lost (see
+  [configuration.md](configuration.md#a-copy-here-in-case-the-other-server-is-lost-lxc)).
 
 Keep backups as private as the mail: Rave's data holds the keys that decrypt the users' stored
 account logins.

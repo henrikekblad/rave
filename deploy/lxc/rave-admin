@@ -25,10 +25,14 @@
 #                                          whose mailbox is on another IMAP server
 #   rave-admin reset-mail <login>          forget Rave's copy of the login's mail and its
 #                                          search index (its mailbox changed); read again
+#   rave-admin mail-backup [on|off|status] keep a copy of MAIL_PROXY_LOGIN's mailbox from
+#                                          the other server here, made every hour
+#   rave-admin mail-backup run [--force]   make that copy now
 #
 # A login is the user's e-mail address in lower case (anna@example.com).
 # Options: --yes skips confirmations; --password-stdin reads the password
-# from standard input; --no-restart leaves Rave running as it is.
+# from standard input; --no-restart leaves Rave running as it is; --force
+# makes the mail backup's copy though the other server lost much mail.
 set -euo pipefail
 
 REPO=henrikekblad/rave
@@ -54,13 +58,13 @@ die() {
 note() { echo "rave-admin: $*" >&2; }
 
 usage() {
-  sed -n '6,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '6,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
 [[ $EUID -eq 0 || -n $ROOT ]] || die "run as root"
 
-YES=0 PASSWORD_STDIN=0 ADMIN=0 RESTART=1 INSTALL_ONLY=0 FIX=0 UPDATE_FILE=
+YES=0 PASSWORD_STDIN=0 ADMIN=0 RESTART=1 INSTALL_ONLY=0 FIX=0 FORCE=0 UPDATE_FILE=
 ARGS=()
 want_file=0
 for a in "$@"; do
@@ -78,6 +82,7 @@ for a in "$@"; do
     --no-restart) RESTART=0 ;;
     --install-only) INSTALL_ONLY=1 ;;
     --fix) FIX=1 ;;
+    --force) FORCE=1 ;;
     -h | --help) usage ;;
     -*) die "unknown option $a" ;;
     *) ARGS+=("$a") ;;
@@ -1126,6 +1131,220 @@ cmd_reset_mail() {
   ((rc == 0)) || die "user-reset-mail failed (above)"
 }
 
+# --- rave-admin mail-backup: a copy of MAIL_PROXY_LOGIN's mailbox here -------------
+# While Dovecot hands the login on to the other server, its own mailbox here
+# is unused. Every hour, a systemd timer has Dovecot make it an exact copy of
+# the mailbox there (doveadm backup over imapc: every folder, the read and
+# starred states; what is gone there goes here too). When the other server
+# is lost: rave-admin mail-backup off, MAIL_PROXY_LOGIN= and rave-admin
+# mail-proxy, then rave-admin reset-mail <login>: the login has the copy.
+MAIL_BACKUP_UNIT=$ROOT/etc/systemd/system/rave-mail-backup
+MAIL_BACKUP_STATE=$ROOT/var/lib/rave-mail-backup
+MAIL_BACKUP_LOCK=$ROOT/run/rave-mail-backup.lock
+
+# MAIL_PROXY_* from rave.env, checked as rave-admin mail-proxy checks them.
+mail_backup_env() {
+  local v
+  [[ -f $RAVE_ENV ]] || die "no $RAVE_ENV (run install.sh)"
+  for v in MAIL_PROXY_LOGIN MAIL_PROXY_HOST MAIL_PROXY_PORT MAIL_PROXY_TLS MAIL_PROXY_USER MAIL_PROXY_PASSWORD; do
+    export "$v=$(env_value "$v")"
+  done
+  [[ -n $MAIL_PROXY_LOGIN ]] || die "MAIL_PROXY_LOGIN is empty in $RAVE_ENV: no login is handed on, so there is nothing to copy"
+  MAIL_PROXY_LOGIN=${MAIL_PROXY_LOGIN,,}
+  rave_mail_proxy "$DOVECOT_DIR/rave-proxy" >/dev/null || die "MAIL_PROXY_* in $RAVE_ENV (above)"
+  # Only while Dovecot hands the login on: else its mailbox here is the one
+  # in use, and the copy would replace it.
+  grep -qxF -- "$MAIL_PROXY_LOGIN::::::" "$DOVECOT_DIR/rave-proxy/proxy-imap" 2>/dev/null ||
+    die "$MAIL_PROXY_LOGIN is not handed on to $MAIL_PROXY_HOST now (rave-admin mail-proxy): its mailbox here is the one in use, so no copy is made into it"
+}
+
+# doveadm's configuration for one copy: Dovecot's own, and the other server
+# for imapc. Root-only, as it holds the password.
+mail_backup_conf() {
+  local version tls port
+  version=$(sed -n 's/^[[:space:]]*dovecot_config_version[[:space:]]*=[[:space:]]*//p' "$DOVECOT_DIR/dovecot.conf" | head -n 1)
+  case ${MAIL_PROXY_TLS:-ssl} in
+    starttls) tls=starttls port=${MAIL_PROXY_PORT:-143} ;;
+    *) tls=imaps port=${MAIL_PROXY_PORT:-993} ;;
+  esac
+  cat <<CONF
+dovecot_config_version = ${version:-2.4.0}
+!include $DOVECOT_DIR/dovecot.conf
+# Written by rave-admin mail-backup for one copy, from MAIL_PROXY_* in $RAVE_ENV.
+imapc_host = $MAIL_PROXY_HOST
+imapc_port = $port
+imapc_ssl = $tls
+imapc_user = "$(rave_proxy_quote "$MAIL_PROXY_USER")"
+imapc_password = "$(rave_proxy_quote "$MAIL_PROXY_PASSWORD")"
+ssl_client {
+  ca_file = /etc/ssl/certs/ca-certificates.crt
+}
+CONF
+}
+
+# The messages in the login's mailbox here, and on the other server (with the
+# configuration $1; Dovecot creates no folders there for this).
+mail_backup_here() {
+  local out
+  out=$(doveadm search -u "$MAIL_PROXY_LOGIN" ALL) || return 1
+  if [[ -z $out ]]; then echo 0; else wc -l <<<"$out"; fi
+}
+mail_backup_there() {
+  local n
+  n=$(doveadm -f tab -c "$1" -o mail_driver=imapc -o mail_path= -o mailbox_list_layout=imapc \
+    mailbox status -u "$MAIL_PROXY_LOGIN" -t messages '*' | tail -n 1) || return 1
+  [[ $n =~ ^[0-9]+$ ]] || return 1
+  echo "$n"
+}
+
+# $MAIL_BACKUP_STATE/last: "ok <date> <login> <messages here> <messages there>"
+# for the last copy, "error <date> <why>" for a failure since.
+mail_backup_last() {
+  [[ -f $MAIL_BACKUP_STATE/last ]] || return 0
+  sed -n "s/^$1 //p" "$MAIL_BACKUP_STATE/last" | tail -n 1
+}
+
+mail_backup_failed() {
+  mkdir -p "$MAIL_BACKUP_STATE"
+  {
+    grep '^ok ' "$MAIL_BACKUP_STATE/last" 2>/dev/null || true
+    echo "error $(date -Is) $*"
+  } >"$MAIL_BACKUP_STATE/last.new"
+  mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
+  die "$*"
+}
+
+# rave-admin mail-backup run: one copy (the timer's job). Refused, so the
+# copy stays as it is, when the login's mailbox here holds mail that is not
+# a copy (the first one, unless confirmed by mail-backup on), or the other
+# server suddenly has much less (none, or under half of 50 or more): --force.
+cmd_mail_backup_run() {
+  mail_backup_env
+  mkdir -p "$MAIL_BACKUP_STATE" "$(dirname "$MAIL_BACKUP_LOCK")"
+  exec 9>"$MAIL_BACKUP_LOCK"
+  flock -n 9 || die "a copy is being made already"
+  local conf here there copied_for confirmed rc=0
+  conf=$(mktemp "$DOVECOT_DIR/.rave-mail-backup.XXXXXX")
+  chmod 0600 "$conf"
+  # shellcheck disable=SC2064 # the name is fixed now
+  trap "rm -f '$conf'" EXIT
+  mail_backup_conf >"$conf"
+  there=$(mail_backup_there "$conf") ||
+    mail_backup_failed "no answer from $MAIL_PROXY_HOST as $MAIL_PROXY_USER (doveadm, above): the copy stays as it was"
+  here=$(mail_backup_here) || mail_backup_failed "cannot read $MAIL_PROXY_LOGIN's mailbox here (doveadm, above)"
+  copied_for=$(mail_backup_last ok | awk '{ print $2 }')
+  confirmed=$(cat "$MAIL_BACKUP_STATE/replace-confirmed" 2>/dev/null || true)
+  if ((!FORCE)); then
+    if ((here > 0)) && [[ $copied_for != "$MAIL_PROXY_LOGIN" && $confirmed != "$MAIL_PROXY_LOGIN" ]]; then
+      mail_backup_failed "$MAIL_PROXY_LOGIN has $here messages here that are not a copy from $MAIL_PROXY_HOST, and the copy would replace them (rave-admin export $MAIL_PROXY_LOGIN keeps them). Then: rave-admin mail-backup run --force"
+    fi
+    if [[ $copied_for == "$MAIL_PROXY_LOGIN" ]] && { ((here > 0 && there == 0)) || ((here >= 50 && there * 2 < here)); }; then
+      mail_backup_failed "$MAIL_PROXY_HOST has $there messages, the copy here $here: not copied, so the copy stays. If the mail there was removed on purpose: rave-admin mail-backup run --force"
+    fi
+  fi
+  echo "Copying $MAIL_PROXY_LOGIN's mailbox from $MAIL_PROXY_HOST ($there messages there, $here here)..."
+  doveadm -c "$conf" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+  ((rc == 0)) || mail_backup_failed "doveadm backup failed (exit $rc, above); the next copy goes on from there"
+  here=$(mail_backup_here) || here='?'
+  echo "ok $(date -Is) $MAIL_PROXY_LOGIN $here $there" >"$MAIL_BACKUP_STATE/last.new"
+  mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
+  rm -f "$MAIL_BACKUP_STATE/replace-confirmed"
+  echo "Done: $here messages here."
+}
+
+mail_backup_units() {
+  mkdir -p "$(dirname "$MAIL_BACKUP_UNIT")"
+  cat >"$MAIL_BACKUP_UNIT.service" <<'EOF'
+# Written by rave-admin mail-backup on.
+[Unit]
+Description=Rave: copy MAIL_PROXY_LOGIN's mailbox from the other server (rave-admin mail-backup)
+After=dovecot.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/rave-admin mail-backup run
+Nice=10
+IOSchedulingClass=idle
+EOF
+  cat >"$MAIL_BACKUP_UNIT.timer" <<'EOF'
+# Written by rave-admin mail-backup on. Another schedule: systemctl edit rave-mail-backup.timer
+[Unit]
+Description=Rave: copy MAIL_PROXY_LOGIN's mailbox every hour (rave-admin mail-backup)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
+mail_backup_on() {
+  local here answer copied_for
+  mail_backup_env
+  here=$(mail_backup_here) || die "cannot read $MAIL_PROXY_LOGIN's mailbox here (doveadm, above)"
+  copied_for=$(mail_backup_last ok | awk '{ print $2 }')
+  mkdir -p "$MAIL_BACKUP_STATE"
+  if ((here > 0)) && [[ $copied_for != "$MAIL_PROXY_LOGIN" ]]; then
+    echo "$MAIL_PROXY_LOGIN's mailbox here has $here messages (from before it was handed on)."
+    echo "The copy replaces them. To keep them, first: rave-admin export $MAIL_PROXY_LOGIN"
+    if ((!YES)); then
+      [[ -t 0 ]] || die "no terminal to confirm; use --yes"
+      read -r -p "Replace them with the copy? [y/N] " answer
+      [[ ${answer,,} == y* ]] || die "nothing changed"
+    fi
+    echo "$MAIL_PROXY_LOGIN" >"$MAIL_BACKUP_STATE/replace-confirmed"
+  fi
+  mail_backup_units
+  systemctl daemon-reload
+  systemctl enable --now rave-mail-backup.timer
+  systemctl start --no-block rave-mail-backup.service
+  echo "The first copy of $MAIL_PROXY_LOGIN's mailbox from $MAIL_PROXY_HOST is being made now"
+  echo "(it may take a while: journalctl -fu rave-mail-backup), then one every hour."
+}
+
+mail_backup_off() {
+  systemctl disable --now rave-mail-backup.timer 2>/dev/null || true
+  rm -f "$MAIL_BACKUP_UNIT.service" "$MAIL_BACKUP_UNIT.timer" "$MAIL_BACKUP_STATE/replace-confirmed"
+  systemctl daemon-reload
+  echo "No more copies are made. The last one stays in the login's mailbox here."
+}
+
+mail_backup_status() {
+  local ok err next date login here there
+  if [[ -f $MAIL_BACKUP_UNIT.timer ]]; then
+    printf 'Mail backup: on (%s)\n' "$(systemctl is-active rave-mail-backup.timer 2>/dev/null || true)"
+    next=$(systemctl show rave-mail-backup.timer -p NextElapseUSecRealtime --value 2>/dev/null || true)
+    [[ -n $next ]] && printf 'Next copy:   %s\n' "$next"
+  else
+    echo "Mail backup: off (rave-admin mail-backup on)"
+  fi
+  ok=$(mail_backup_last ok)
+  if [[ -n $ok ]]; then
+    read -r date login here there <<<"$ok"
+    printf 'Last copy:   %s, %s: %s messages here (%s there)\n' "$date" "$login" "$here" "$there"
+  else
+    echo "Last copy:   none yet"
+  fi
+  err=$(mail_backup_last error)
+  [[ -n $err ]] && printf 'Failed:      %s\n' "$err"
+  return 0
+}
+
+# rave-admin mail-backup on|off|status|run
+cmd_mail_backup() {
+  case ${1:-status} in
+    on) mail_backup_on ;;
+    off) mail_backup_off ;;
+    status) mail_backup_status ;;
+    run) cmd_mail_backup_run ;;
+    *) die "rave-admin mail-backup on|off|status|run [--force]" ;;
+  esac
+}
+
 # The end of install.sh's dovecot.conf (deploy/lxc/test.sh checks the two are the same).
 rave_proxy_include() {
   cat <<'EOF'
@@ -1373,6 +1592,7 @@ cmd_status() {
   printf 'Users:     %s\n' "$(logins | wc -l)"
   printf 'Admins:    %s\n' "$(current_admins | paste -sd, - || true)"
   printf 'Address:   %s (%s)\n' "${RAVE_DOMAIN:-?}" "${RAVE_HTTPS:-?}"
+  [[ -f $MAIL_BACKUP_UNIT.timer ]] && printf 'Mail copy: %s\n' "$(mail_backup_last ok | awk '{ print $1 ", " $3 " messages" }')"
   printf 'Disk:      mail %s, Rave data %s\n' "$(du -sh "$MAIL_ROOT" 2>/dev/null | cut -f1)" "$(du -sh "$DATA_DIR" 2>/dev/null | cut -f1)"
 }
 
@@ -1396,6 +1616,7 @@ case $cmd in
   mailhomes) cmd_mailhomes ;;
   mail-proxy) cmd_mail_proxy ;;
   reset-mail) cmd_reset_mail "$@" ;;
+  mail-backup) cmd_mail_backup "$@" ;;
   "" | help) usage ;;
   *)
     echo "rave-admin: unknown command $cmd" >&2

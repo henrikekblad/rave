@@ -264,6 +264,15 @@ emptying the trash, downloading a message, subfolders, and a fix for bulk Delete
   folders' sources, and inbox sources naming no account, unknown again for the background
   classification to fill in.
 
+- **`rave-admin mail-backup on|off|status|run`** (LXC,
+  [configuration.md](docs/configuration.md#a-copy-here-in-case-the-other-server-is-lost-lxc)):
+  keeps the login handed on to another server (`MAIL_PROXY_*`) as an hourly copy in its own,
+  otherwise unused mailbox here (Dovecot's `doveadm backup` over imapc: every folder, the read and
+  starred states), which the login uses when that server is lost (`MAIL_PROXY_LOGIN=`,
+  `rave-admin mail-proxy`, `rave-admin reset-mail`). A mirror: what goes there goes here. No copy
+  while the login is not handed on, when the other server cannot be read, or when it suddenly has
+  much less mail than the copy (`--force`); mail here from before is replaced only after asking.
+
 ### Fixed
 
 - **Bulk Delete** moves the selection to the trash; only mail already in the trash (or an account
