@@ -143,6 +143,7 @@ export function ComposeDialog() {
     showCc,
     showBcc,
     attachments,
+    attachmentsLoading,
     fromIdentityId,
     isHtml,
     signatureHtml,
@@ -179,6 +180,8 @@ export function ComposeDialog() {
   const saveDraftMutation = useSaveDraft();
   const queryClient = useQueryClient();
   const uploadMutation = useUploadAttachment();
+  // Files still going on the message: Send waits, the attach button spins.
+  const attachmentsBusy = uploadMutation.isPending || attachmentsLoading > 0;
   const deleteMutation = useDeleteAttachment();
   const deleteDraftMutation = useDeleteDraft();
   const { data: identities } = useIdentities();
@@ -701,13 +704,15 @@ export function ComposeDialog() {
 
   const handleSend = useCallback((sendAt: Date | null = null) => {
     if (!to.trim() && !cc.trim() && !bcc.trim()) return;
+    // Not without the files still going on it (a forward's, or ones picked).
+    if (useComposeStore.getState().attachmentsLoading > 0 || uploadMutation.isPending) return;
 
     if (needsAttachmentReminder(body, isHtml, attachments.length)) {
       setAttachmentReminder({ sendAt });
       return;
     }
     proceedSend(sendAt);
-  }, [to, cc, bcc, body, isHtml, attachments.length, proceedSend]);
+  }, [to, cc, bcc, body, isHtml, attachments.length, proceedSend, uploadMutation.isPending]);
 
   const handleDiscard = useCallback(() => {
     if (hasContent()) {
@@ -782,18 +787,21 @@ export function ComposeDialog() {
       }
 
       uploadMutation.mutate(
-        { draftId: currentDraftId, files: Array.from(files) },
         {
-          onSuccess: (data) => {
+          draftId: currentDraftId,
+          files: Array.from(files),
+          // Each file as it is on the server, also when a later one fails.
+          onUploaded: (atts) =>
             addAttachments(
-              data.attachments.map((a) => ({
+              atts.map((a) => ({
                 id: a.id,
                 filename: a.filename,
                 contentType: a.content_type,
                 size: a.size,
               }))
-            );
-          },
+            ),
+        },
+        {
           onError: (error) => {
             toast.error(translate("compose.toast")("uploadFailed", { error: error.message }));
           },
@@ -1389,6 +1397,7 @@ export function ComposeDialog() {
                   onClick={() => handleSend()}
                   disabled={
                     enqueueMutation.isPending ||
+                    attachmentsBusy ||
                     (!to.trim() && !cc.trim() && !bcc.trim())
                   }
                   className={cn(
@@ -1437,6 +1446,7 @@ export function ComposeDialog() {
                 <SendLaterMenu
                   disabled={
                     enqueueMutation.isPending ||
+                    attachmentsBusy ||
                     (!to.trim() && !cc.trim() && !bcc.trim())
                   }
                   onPick={(at) => handleSend(at)}
@@ -1458,11 +1468,11 @@ export function ComposeDialog() {
                 ) : (
                 <button
                   onClick={handleAttachFiles}
-                  disabled={uploadMutation.isPending}
+                  disabled={attachmentsBusy}
                   className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
                   title={t("attachFiles")}
                 >
-                  {uploadMutation.isPending ? (
+                  {attachmentsBusy ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
                     <Paperclip className="size-4" />

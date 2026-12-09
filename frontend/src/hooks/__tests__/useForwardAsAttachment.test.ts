@@ -88,6 +88,69 @@ describe("forward as attachment", () => {
     expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["report.pdf"]);
   });
 
+  it("the files go on the forward that fetched them, not one opened meanwhile", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: A", body: "<p></p>", isHtml: true });
+    let resolve: (f: File) => void = () => {};
+    apiFile.mockReturnValueOnce(new Promise<File>((r) => (resolve = r)));
+    const done = attachForwardedFiles({
+      ...message,
+      attachments: [{ id: "2", filename: "a.pdf", content_type: "application/pdf", size: 3, content_id: null, inline: false }],
+    } as MessageDetail);
+    const first = useComposeStore.getState().draftId;
+    expect(useComposeStore.getState().attachmentsLoading).toBe(1);
+    // Message B forwarded before A's file came.
+    useComposeStore.getState().openForward({ subject: "Fwd: B", body: "<p></p>", isHtml: true });
+    resolve(new File(["pdf"], "a.pdf"));
+    await done;
+    expect(first).toBeTruthy();
+    expect(useComposeStore.getState().draftId).not.toBe(first);
+    expect(apiPostFormData).not.toHaveBeenCalled();
+    expect(useComposeStore.getState().attachments).toEqual([]);
+  });
+
+  it("puts each file up in a request of its own, Send waiting until all are there", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: Quarterly report", body: "<p></p>", isHtml: true });
+    apiFile.mockImplementation(async (path: string) => new File(["x"], path));
+    apiPostFormData.mockImplementation(async (_: string, form: FormData) => {
+      expect(useComposeStore.getState().attachmentsLoading).toBe(1);
+      const f = form.getAll("file") as File[];
+      return { attachments: f.map((x) => ({ id: x.name, filename: x.name, content_type: x.type, size: 1 })) };
+    });
+    await attachForwardedFiles({
+      ...message,
+      attachments: [
+        { id: "2", filename: "a.pdf", content_type: "application/pdf", size: 1, content_id: null, inline: false },
+        { id: "3", filename: "b.pdf", content_type: "application/pdf", size: 1, content_id: null, inline: false },
+      ],
+    } as MessageDetail);
+    expect(apiPostFormData.mock.calls.map((c) => (c[1] as FormData).getAll("file").length)).toEqual([1, 1]);
+    expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["a.pdf", "b.pdf"]);
+    expect(useComposeStore.getState().attachmentsLoading).toBe(0);
+  });
+
+  it("leaves out a PGP/MIME signature, which would not verify on the new message", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: Signed", body: "<p></p>", isHtml: true });
+    apiFile.mockImplementation(async () => new File(["x"], "download"));
+    apiPostFormData.mockResolvedValue({ attachments: [{ id: "n1", filename: "report.pdf", content_type: "application/pdf", size: 1 }] });
+    await attachForwardedFiles({
+      ...message,
+      attachments: [
+        { id: "2", filename: "report.pdf", content_type: "application/pdf", size: 1, content_id: null, inline: false },
+        { id: "3", filename: "signature.asc", content_type: "application/pgp-signature", size: 9, content_id: null, inline: false },
+      ],
+    } as MessageDetail);
+    expect(apiFile.mock.calls.map((c) => c[0])).toEqual(["/messages/f%2F1/42/attachments/2"]);
+  });
+
+  it("names a message over 25 MB, and puts nothing up", async () => {
+    apiFile.mockResolvedValue(new File([new Uint8Array(25 * 1024 * 1024 + 1)], "Quarterly report.eml", { type: "message/rfc822" }));
+    const { result } = renderHook(() => useForwardAsAttachment());
+    await act(() => result.current(message));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Quarterly report.eml"));
+    expect(apiPostFormData).not.toHaveBeenCalled();
+    expect(useComposeStore.getState().attachmentsLoading).toBe(0);
+  });
+
   it("a forward without attachments fetches nothing", async () => {
     await attachForwardedFiles({ ...message, attachments: [] } as MessageDetail);
     expect(apiFile).not.toHaveBeenCalled();

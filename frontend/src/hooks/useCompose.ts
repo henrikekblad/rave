@@ -9,7 +9,8 @@ import type { SendResponse } from "@/types/generated/SendResponse";
 import type { EnqueueResponse } from "@/types/generated/EnqueueResponse";
 import type { ListResponse } from "@/types/generated/ListResponse";
 import type { StatusResponse } from "@/types/generated/StatusResponse";
-import { apiPost, apiGet, apiPostFormData, apiDelete } from "@/lib/api";
+import { apiPost, apiGet, apiDelete } from "@/lib/api";
+import { uploadDraftFiles } from "@/lib/draftUpload";
 
 export type { OutboxEntry } from "@/types/generated/OutboxEntry";
 
@@ -170,22 +171,16 @@ export function useSendNowOutbox() {
 export function useUploadAttachment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
+    // One request a file (lib/draftUpload); each is shown as it arrives.
+    mutationFn: async ({
       draftId,
       files,
+      onUploaded,
     }: {
       draftId: string;
       files: File[];
-    }) => {
-      const formData = new FormData();
-      for (const file of files) {
-        formData.append("file", file);
-      }
-      return apiPostFormData<UploadResponse>(
-        `/drafts/${draftId}/attachments`,
-        formData,
-      );
-    },
+      onUploaded?: (attachments: UploadResponse["attachments"]) => void;
+    }): Promise<UploadResponse> => ({ attachments: await uploadDraftFiles(draftId, files, { onUploaded }) }),
     // Reopening the draft must fetch its attachment list again, not reuse an old one.
     onSuccess: (_, { draftId }) => queryClient.removeQueries({ queryKey: ["draft-attachments", draftId] }),
   });

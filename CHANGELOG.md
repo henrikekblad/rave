@@ -6,6 +6,14 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Forward as attachment** (the arrow next to Forward, and the phone's menu): a new message with
+  "Fwd:" and the subject, and the message attached unchanged as a `.eml` file, with its headers
+  and attachments. Sent as `message/rfc822` in 7bit or 8bit, so mail programs open it as a
+  message; one that cannot go so (lines over 998 characters, 8-bit text that is not UTF-8) goes as
+  a plain `.eml` file.
+
 ### Changed
 
 - The SQLite built into the server is 3.54.1 (was 3.49.1; rusqlite 0.41, refinery 0.10). Existing
@@ -19,6 +27,17 @@ version may change configuration or behaviour. Details of each change are in
   still in its headers. Small clock differences and older mail copied or imported later keep
   their own date. Messages already cached with a date in the future are corrected on the next
   sync, without loading the folder again (migration V109, runs by itself).
+- **A forwarded HTML message has no line under its header** (From, Date, Subject, To): a rule
+  across the whole width sat between the header and the message, which the message itself does
+  not have.
+- **Forward takes the attachments along**: a forward had the text and the images in it, but not
+  the message's attachments; they are now put on the new message (shown there, removable), and
+  on that one only, also when another is forwarded meanwhile. Send waits until they are there. A
+  PGP/MIME signature is left out, as it would not verify on the new message.
+- **Attachments over 2 MB** can be added to a message: uploads were held to axum's default of
+  2 MB, far below the 25 MB per file Rave allows (`POST /api/drafts/{uuid}/attachments` now takes
+  one file of up to 25 MB a request). The app puts files up one a request, so several large ones
+  fit a proxy's limit in front (50 MB in the shipped nginx), and a file over 25 MB is named.
 
 ## [0.10.5] – 2026-12-09
 
@@ -168,21 +187,6 @@ better.
 If Rave is useful to you, the best help is telling someone who might need it, or opening an issue
 when something doesn't work for you. Bug reports from setups other than mine are what make it
 better.
-
-- **Forward as attachment** (reader's More menu, and the phone's menu): a new message with
-
-- **Forward as attachment** (the arrow next to Forward, and the phone's menu): a new message with
-  "Fwd:" and the subject, and the message attached unchanged as a `.eml` file, with its headers
-  and attachments. Sent as `message/rfc822` in 7bit or 8bit (base64 only for lines over 998
-  characters), so mail programs open it as a message.
-
-### Fixed
-
-- **Forward takes the attachments along**: a forward had the text and the images in it, but not
-  the message's attachments; they are now put on the new message (shown there, removable).
-- **Attachments over 2 MB** can be added to a message: uploads were held to axum's default of
-  2 MB, far below the 25 MB per file Rave allows (`POST /api/drafts/{uuid}/attachments` now takes
-  up to 101 MB per request).
 
 ## [0.10.2] – 2026-12-09
 

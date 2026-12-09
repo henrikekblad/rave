@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { apiPostFormData, fetchAccounts } from "@/lib/api";
+import { fetchAccounts } from "@/lib/api";
+import { uploadDraftFiles } from "@/lib/draftUpload";
 import { translate } from "@/lib/i18n";
 import { textToHtml } from "@/lib/mailto";
 import {
@@ -20,19 +21,18 @@ import {
 import { useComposeStore } from "@/stores/useComposeStore";
 import { randomUUID } from "@/lib/uuid";
 
-type UploadResponse = { attachments: { id: string; filename: string; content_type: string; size: number }[] };
-
 /** Put a share's files on the open message as draft attachments (like dropping them on it). */
 export async function attachSharedFiles(files: File[]): Promise<void> {
   const store = useComposeStore.getState();
   const draftId = store.draftId ?? randomUUID();
   if (!store.draftId) store.setDraftId(draftId);
-  const form = new FormData();
-  for (const file of files) form.append("file", file);
-  const data = await apiPostFormData<UploadResponse>(`/drafts/${draftId}/attachments`, form);
-  useComposeStore.getState().addAttachments(
-    data.attachments.map((a) => ({ id: a.id, filename: a.filename, contentType: a.content_type, size: a.size })),
-  );
+  await uploadDraftFiles(draftId, files, {
+    keep: () => useComposeStore.getState().draftId === draftId,
+    onUploaded: (atts) =>
+      useComposeStore.getState().addAttachments(
+        atts.map((a) => ({ id: a.id, filename: a.filename, contentType: a.content_type, size: a.size })),
+      ),
+  });
 }
 
 function openShared(content: SharedContent): void {

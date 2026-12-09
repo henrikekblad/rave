@@ -98,9 +98,14 @@ describe("opening Rave from the share sheet", () => {
     const s = useComposeStore.getState();
     expect(s.isOpen).toBe(true);
     expect(s.draftId).toBeTruthy();
-    const [path, form] = apiPostFormData.mock.calls[0] as [string, FormData];
-    expect(path).toBe(`/drafts/${s.draftId}/attachments`);
-    expect((form.getAll("file") as File[]).map((f) => f.name)).toEqual(["photo.jpg", "doc.pdf"]);
+    // One request a file (a proxy in front takes each).
+    expect(apiPostFormData.mock.calls.map(([path]) => path)).toEqual([
+      `/drafts/${s.draftId}/attachments`,
+      `/drafts/${s.draftId}/attachments`,
+    ]);
+    expect(
+      apiPostFormData.mock.calls.map(([, form]) => (form as FormData).getAll("file").map((f) => (f as File).name)),
+    ).toEqual([["photo.jpg"], ["doc.pdf"]]);
     expect(s.attachments.map((a) => [a.filename, a.contentType, a.size])).toEqual([
       ["photo.jpg", "image/jpeg", 3],
       ["doc.pdf", "application/pdf", 2],

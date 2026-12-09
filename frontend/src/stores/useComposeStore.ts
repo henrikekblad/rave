@@ -73,6 +73,8 @@ interface ComposeState {
   inReplyTo: string | null;
   references: string | null;
   draftId: string | null;
+  /** Files a forward is still fetching and putting on this message: Send waits for them. */
+  attachmentsLoading: number;
   showCc: boolean;
   showBcc: boolean;
   attachments: ComposeAttachment[];
@@ -197,6 +199,7 @@ const initialState = {
   inReplyTo: null as string | null,
   references: null as string | null,
   draftId: null as string | null,
+  attachmentsLoading: 0,
   showCc: false,
   showBcc: false,
   attachments: [] as ComposeAttachment[],

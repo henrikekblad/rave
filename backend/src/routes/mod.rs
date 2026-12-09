@@ -787,7 +787,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/drafts/{uuid}", delete(drafts::delete_draft_handler))
         .route(
             "/drafts/{uuid}/attachments",
-            // axum takes 2 MB by default; files up to MAX_ATTACHMENT_SIZE each.
+            // axum takes 2 MB by default; one file up to MAX_ATTACHMENT_SIZE a request.
             post(attachments::upload_attachment)
                 .layer(axum::extract::DefaultBodyLimit::max(attachments::MAX_UPLOAD_BODY))
                 .get(attachments::list_attachments),
