@@ -32,6 +32,12 @@ import { officeKind } from "@/lib/officeTypes";
 const PdfPreview = lazy(() => import("./PdfPreview"));
 const MessagePreview = lazy(() => import("./MessagePreview"));
 
+/**
+ * The previews open now, the latest last: one opened from inside another (a
+ * file of an attached message) takes the keys while it is open.
+ */
+const openPreviews: symbol[] = [];
+
 function isMessageType(ct: string): boolean {
   return ct.toLowerCase() === "message/rfc822";
 }
@@ -163,15 +169,24 @@ export function AttachmentPreviewer({
     [attachments.length, setIndex],
   );
 
+  const [layer] = useState(() => Symbol("preview"));
+  useEffect(() => {
+    openPreviews.push(layer);
+    return () => {
+      openPreviews.splice(openPreviews.indexOf(layer), 1);
+    };
+  }, [layer]);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      if (openPreviews[openPreviews.length - 1] !== layer) return;
       if (e.key === "ArrowLeft") goPrev();
       else if (e.key === "ArrowRight") goNext();
       else if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [goPrev, goNext, onClose]);
+  }, [goPrev, goNext, onClose, layer]);
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>

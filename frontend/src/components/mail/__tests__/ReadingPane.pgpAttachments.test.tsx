@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithIntl } from "@/test/intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,46 @@ describe("the files of a decrypted message", () => {
     expect(preview.textContent).toContain("Grüße aus Köln");
     // Its two files to page through.
     expect(screen.getByText(/1 of 2/)).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
+const EML_WITH_FILE = [
+  "From: anna@provider.example",
+  "Subject: Bericht",
+  'Content-Type: multipart/mixed; boundary="M"',
+  "",
+  "--M",
+  "Content-Type: text/plain",
+  "",
+  "Anbei",
+  "--M",
+  'Content-Disposition: attachment; filename="notiz.txt"',
+  "Content-Type: text/plain",
+  "",
+  "Inhalt der Notiz",
+  "--M--",
+].join("\r\n");
+
+describe("a file of an attached message", () => {
+  it("opens in a preview over the message's, which stays when it closes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(url === "blob:test/1" ? EML_WITH_FILE : "Inhalt der Notiz", { status: 200 })),
+    );
+    renderWithIntl(
+      <QueryClientProvider client={new QueryClient()}>
+        <DecryptedAttachments files={[{ filename: "Bericht.eml", contentType: "message/rfc822", data: new TextEncoder().encode(EML_WITH_FILE) }]} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Bericht\.eml/ }));
+    const preview = await screen.findByTestId("message-preview");
+    fireEvent.click(within(preview).getByRole("button", { name: /notiz\.txt/ }));
+    expect(await screen.findByText("Inhalt der Notiz", { selector: "pre" })).toBeTruthy();
+    // Escape closes the file's preview only.
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText("Inhalt der Notiz", { selector: "pre" })).toBeNull());
+    expect(screen.getByTestId("message-preview")).toBeTruthy();
     vi.unstubAllGlobals();
   });
 });

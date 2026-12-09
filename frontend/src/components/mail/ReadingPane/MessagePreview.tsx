@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/lib/i18n";
-import { readMessage, type MimeFile } from "@/lib/mime";
+import { readMessage } from "@/lib/mime";
 import { EmailRenderer } from "../EmailRenderer";
-import { formatFileSize } from "./utils";
+import { LocalFiles } from "./LocalFiles";
 
 type Message = ReturnType<typeof readMessage>;
 
 /**
  * An attached message (.eml, message/rfc822) in the attachment preview: its
  * From, To, Cc, Date and Subject, its text or HTML as a message is shown
- * (remote images held back, no scripts), and its own files to save. Read in
+ * (remote images held back, no scripts), and its own files, each opening
+ * a preview of its own. Read in
  * the browser, so it works for the files of a decrypted message too.
  */
 export default function MessagePreview({ url, fallback }: { url: string; fallback: ReactNode }) {
@@ -60,35 +60,10 @@ function MessageView({ message }: { message: Message }) {
             </div>
           ))}
       </dl>
-      {message.attachments.length > 0 && <MessageFiles files={message.attachments} />}
+      {message.attachments.length > 0 && <LocalFiles files={message.attachments} />}
       <div className="min-h-0 flex-1 overflow-auto">
         <EmailRenderer html={message.html} text={message.text} blockRemoteResources />
       </div>
-    </div>
-  );
-}
-
-/** The attached message's own files, to save. */
-function MessageFiles({ files }: { files: MimeFile[] }) {
-  const urls = useMemo(
-    () => files.map((f) => URL.createObjectURL(new Blob([f.data as BlobPart], { type: f.contentType }))),
-    [files],
-  );
-  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
-  return (
-    <div className="flex shrink-0 flex-wrap gap-2 border-b border-border px-4 py-2">
-      {files.map((f, i) => (
-        <a
-          key={urls[i]}
-          href={urls[i]}
-          download={f.filename}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground hover:bg-accent"
-        >
-          <Download className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="max-w-[200px] truncate">{f.filename}</span>
-          <span className="text-muted-foreground">({formatFileSize(f.data.length)})</span>
-        </a>
-      ))}
     </div>
   );
 }
