@@ -2038,6 +2038,7 @@
       "forward": "Reenviar",
       "forwardAsAttachment": "Reenviar como adjunto",
       "forwardAsAttachmentFailed": "No se pudo adjuntar el mensaje: {error}",
+      "forwardOptions": "Más formas de reenviar",
       "deletePermanently": "Eliminar definitivamente",
       "moveToTrash": "Mover a la Papelera",
       "archive": "Archivar",

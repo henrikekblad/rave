@@ -2038,6 +2038,7 @@
       "forward": "Videresend",
       "forwardAsAttachment": "Videresend som vedhæftet fil",
       "forwardAsAttachmentFailed": "Beskeden kunne ikke vedhæftes: {error}",
+      "forwardOptions": "Flere måder at videresende",
       "deletePermanently": "Slet permanent",
       "moveToTrash": "Flyt til papirkurven",
       "archive": "Arkivér",

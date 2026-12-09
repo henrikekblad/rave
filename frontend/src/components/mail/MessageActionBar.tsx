@@ -6,7 +6,6 @@ import { useMemo, useRef, useState } from "react";
 import {
   Reply,
   ReplyAll,
-  Forward,
   Trash2,
   Archive,
   Star,
@@ -54,6 +53,7 @@ import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
 import { useForwardAsAttachment } from "@/hooks/useForwardAsAttachment";
+import { ForwardMenu } from "./ForwardMenu";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useJunkSender } from "@/hooks/useFilters";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
@@ -496,13 +496,17 @@ export function MessageActionBar() {
         </Button>
       </ActionTooltip>
 
-      {/* Forward */}
-      <ActionTooltip label={tip(t("forward"), "forward")}>
-        <Button aria-label={t("forward")} variant="ghost" size={buttonSize(primaryText)} className="shrink-0 gap-1.5" disabled={disabled} onClick={handleForward}>
-          <Forward className="size-4" />
-          {primaryText && <span>{t("forward")}</span>}
-        </Button>
-      </ActionTooltip>
+      {/* Forward, with Forward as attachment under its arrow */}
+      <ForwardMenu
+        disabled={disabled}
+        showLabel={primaryText}
+        size={buttonSize(primaryText)}
+        tooltip={tip(t("forward"), "forward")}
+        onForward={handleForward}
+        onForwardAsAttachment={() => {
+          if (data) void forwardAsAttachment(data);
+        }}
+      />
 
       <div className="mx-0.5 h-5 w-px shrink-0 bg-border" />
 
@@ -714,9 +718,6 @@ export function MessageActionBar() {
         }}
         onDownloadEml={() => {
           if (data) downloadEml(data);
-        }}
-        onForwardAsAttachment={() => {
-          if (data) void forwardAsAttachment(data);
         }}
         onMakeTask={handleMakeTask}
         extraItems={

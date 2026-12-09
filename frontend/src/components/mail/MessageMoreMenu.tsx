@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Download, ListTodo, MoreHorizontal, Paperclip, Printer } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Download, ListTodo, MoreHorizontal, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
 import { SnoozePicker } from "./SnoozeMenu";
@@ -38,7 +38,6 @@ export function MessageMoreMenu({
   onUnsnooze,
   onPrint,
   onDownloadEml,
-  onForwardAsAttachment,
   onMakeTask,
   extraItems = [],
 }: {
@@ -53,8 +52,6 @@ export function MessageMoreMenu({
   onPrint: () => void;
   /** Save the message's source as a .eml file. */
   onDownloadEml: () => void;
-  /** A new message with this one attached as a .eml file. */
-  onForwardAsAttachment: () => void;
   onMakeTask: () => void;
   /** Bar buttons that did not fit, shown first. */
   extraItems?: MoreMenuExtraItem[];
@@ -170,10 +167,6 @@ export function MessageMoreMenu({
               <span className="flex-1">{t("unsnooze")}</span>
             </button>
           )}
-          <button type="button" role="menuitem" data-menu-item onClick={() => run(onForwardAsAttachment)} className={ITEM_CLASS}>
-            <Paperclip className="size-3.5" />
-            <span className="flex-1">{t("forwardAsAttachment")}</span>
-          </button>
           <button type="button" role="menuitem" data-menu-item onClick={() => run(onPrint)} className={ITEM_CLASS}>
             <Printer className="size-3.5" />
             <span className="flex-1">{t("print")}</span>

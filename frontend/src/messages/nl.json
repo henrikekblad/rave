@@ -2038,6 +2038,7 @@
       "forward": "Doorsturen",
       "forwardAsAttachment": "Doorsturen als bijlage",
       "forwardAsAttachmentFailed": "Het bericht kon niet worden bijgevoegd: {error}",
+      "forwardOptions": "Meer manieren om door te sturen",
       "deletePermanently": "Definitief verwijderen",
       "moveToTrash": "Naar prullenbak verplaatsen",
       "archive": "Archiveren",

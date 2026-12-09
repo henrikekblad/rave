@@ -65,6 +65,7 @@ vi.mock("@/hooks/useTags", () => ({
 
 import { MessageActionBar, NARROW_ACTION_BAR_PX, TIGHT_ACTION_BAR_PX } from "../MessageActionBar";
 import { useUiStore } from "@/stores/useUiStore";
+import { useComposeStore } from "@/stores/useComposeStore";
 import { runShortcutHandler } from "@/lib/shortcuts/handlers";
 
 /** ResizeObserver stand-in: the test says how wide the bar is. */
@@ -215,7 +216,7 @@ describe("MessageActionBar buttons", () => {
     expect(more.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByRole("menu", { name: "More actions" });
     const items = within(menu).getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toEqual([expect.stringMatching(/^Snooze/), "Forward as attachment", "Print", "Download (.eml)", expect.stringMatching(/^Make task/)]);
+    expect(items).toEqual([expect.stringMatching(/^Snooze/), "Print", "Download (.eml)", expect.stringMatching(/^Make task/)]);
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Print" }));
     expect(printMessage).toHaveBeenCalledWith(message);
@@ -231,11 +232,21 @@ describe("MessageActionBar buttons", () => {
     expect(screen.getByRole("menu", { name: "Snooze until" })).toBeTruthy();
   });
 
-  it("Forward as attachment in the More menu forwards the message as a .eml file", () => {
+  it("Forward forwards; its arrow also offers Forward as attachment", () => {
+    useComposeStore.getState().reset();
     render(<MessageActionBar />);
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Forward as attachment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+    expect(useComposeStore.getState().mode).toBe("forward");
+    expect(forwardAsAttachment).not.toHaveBeenCalled();
+
+    const arrow = screen.getByRole("button", { name: "More ways to forward" });
+    expect(arrow.getAttribute("aria-haspopup")).toBe("menu");
+    fireEvent.click(arrow);
+    const menu = screen.getByRole("menu", { name: "More ways to forward" });
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Forward", "Forward as attachment"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Forward as attachment" }));
     expect(forwardAsAttachment).toHaveBeenCalledWith(message);
+    expect(screen.queryByRole("menu", { name: "More ways to forward" })).toBeNull();
   });
 
   it("Download (.eml) in the More menu saves the message's source", () => {

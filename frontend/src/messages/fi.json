@@ -2038,6 +2038,7 @@
       "forward": "Välitä",
       "forwardAsAttachment": "Välitä liitteenä",
       "forwardAsAttachmentFailed": "Viestiä ei voitu liittää: {error}",
+      "forwardOptions": "Muita tapoja välittää",
       "deletePermanently": "Poista pysyvästi",
       "moveToTrash": "Siirrä roskakoriin",
       "archive": "Arkistoi",
