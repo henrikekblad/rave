@@ -357,9 +357,16 @@ rave-admin mail-backup off      # no more copies; the last one stays
   --force` makes it anyway, e.g. after clearing out mail there on purpose.
 - **Mail must not be delivered here meanwhile:** the copy would delete what
   is not on the other server. Mail for the login goes to the other server
-  (its MX), and Rave stores fetched mail there too. When the mailbox here
-  has more messages than the last copy left, the copy stops and says so
-  (`rave-admin export <login>` keeps them, then `run --force`).
+  (its MX), and Rave stores fetched mail there too. When messages were saved
+  in the mailbox here since the last copy (`doveadm search SAVEDSINCE`), or
+  it has more than the last copy left, the copy stops and says so
+  (`rave-admin export <login>` keeps them, then `run --force` deletes them
+  here).
+- **A copy that no longer fits starts over:** when the copy here and the
+  mailbox there no longer go together (a new UIDVALIDITY there, mail
+  delivered here and forced over), `doveadm backup` fails with exit 65
+  (*INBOX can't be deleted*) every time. The copy then starts over in an
+  emptied mailbox, once per run, after the checks above have passed.
 - **The first copy starts in an empty mailbox:** Dovecot cannot take over
   folders it did not make (an INBOX of the mailbox's own cannot be replaced),
   so the login's mailbox here is deleted first. When it still holds mail from
@@ -370,8 +377,9 @@ rave-admin mail-backup off      # no more copies; the last one stays
   steps below), what was recorded about its copies goes: handed on again,
   its next copy is a first one, and `on` asks before it deletes the mail
   here.
-- One at a time: `on` is refused while a copy is being made; `off` stops a
-  copy the timer started and waits for one started by hand.
+- One at a time: `on` is refused while a copy is being made; `off`, and
+  `rave-admin mail-proxy` when it takes the login off the list, stop a copy
+  the timer started and wait for one started by hand.
 - Folders keep the other server's names (e.g. *Gesendet*); Dovecot's own
   Sent, Drafts, Junk, Trash and Archive are there too, empty. Nothing is
   created on the other server.
@@ -381,7 +389,7 @@ rave-admin mail-backup off      # no more copies; the last one stays
   server*: whether it is on, the last copy (when, how many messages), a
   failure since, and *Out of date* when the last copy is over three hours old.
   `rave-admin mail-backup` writes it to `DATA_DIR/mail-backup.json` (readable
-  by Rave, for the login it names only).
+  by Rave, for the login it names only), from the first `on`.
 
 When the other server is gone, the login uses the copy:
 
@@ -393,6 +401,17 @@ When the other server is gone, the login uses the copy:
 
 New mail reaches it only when something delivers it here, for example other
 accounts Rave fetches into it.
+
+Switching back, once the other server is there again:
+
+1. Move the mail that arrived here meanwhile to the other server (in a mail
+   program with both accounts), or keep it with `rave-admin export <login>`.
+2. In `/etc/rave/rave.env`: `MAIL_PROXY_LOGIN=<login>`, then
+   `rave-admin mail-proxy` (the login is handed on again).
+3. `rave-admin reset-mail <login>`: Rave reads the mailbox there at the next
+   sign-in.
+4. `rave-admin mail-backup on`: the copy starts again in an empty mailbox,
+   and `on` asks before it deletes the mail here.
 
 Under the hood: the main passdb continues to a second one (`rave_proxy`)
 for the logins in `/etc/dovecot/rave-proxy/proxy-imap`, which adds `proxy=y`,

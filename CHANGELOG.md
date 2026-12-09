@@ -12,14 +12,16 @@ version may change configuration or behaviour. Details of each change are in
   [configuration.md](docs/configuration.md#a-copy-here-in-case-the-other-server-is-lost-lxc)): keeps
   the login handed on to another server (`MAIL_PROXY_*`) as an hourly copy in its own, otherwise
   unused mailbox here (Dovecot's `doveadm backup` over imapc: every folder, the read and starred
-  states), which the login uses when that server is lost (`MAIL_PROXY_LOGIN=`, `rave-admin
-  mail-proxy`, `rave-admin reset-mail`). A mirror: what goes there goes here. No copy while the
-  login is not handed on, when the other server cannot be read, or when it suddenly has much less
-  mail than the copy, or when mail was delivered to the mailbox here since the last copy
-  (`--force`). The first copy starts in an empty mailbox; one with mail from before is deleted only
-  after asking, also after the login was used here and is handed on again. One at a time: `on` is
-  refused while a copy is made, `off` stops it. Settings → Status shows that login the copy: on or
-  off, the last one, a failure since, out of date after three hours (`DATA_DIR/mail-backup.json`;
+  states), which the login uses when that server is lost (`MAIL_PROXY_LOGIN=`,
+  `rave-admin mail-proxy`, `rave-admin reset-mail`), with steps for switching back. A mirror: what
+  goes there goes here. No copy while the login is not handed on, when the other server cannot be
+  read, when it suddenly has much less mail than the copy, or when mail was saved in the mailbox
+  here since the last copy (`doveadm search SAVEDSINCE`; `--force`). The first copy starts in an
+  empty mailbox; one with mail from before is deleted only after asking, also after the login was
+  used here and is handed on again. A copy that no longer fits the mailbox there (doveadm exit 65,
+  e.g. a new UIDVALIDITY) starts over. One at a time: `on` is refused while a copy is made; `off`
+  and `mail-proxy` stop it. Settings → Status shows that login the copy, once it was on: on or off,
+  the last one, a failure since, out of date after three hours (`DATA_DIR/mail-backup.json`;
   `mail_backup` in `GET /api/status`).
 
 ## [0.10.3] – 2026-12-09

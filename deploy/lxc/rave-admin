@@ -1057,6 +1057,14 @@ cmd_mail_proxy() {
   new_login=${MAIL_PROXY_LOGIN,,}
   [[ $old_login == "$new_login" ]] || switch=1
   systemctl is-active -q dovecot 2>/dev/null && was_active=1
+  # A copy being made for the login going off the list would go on writing
+  # into its mailbox here, now in use, and record itself after the forget
+  # below: the timer's one stops, one started by hand is waited for (the
+  # lock is held until the forget).
+  if ((switch)) && [[ -n $old_login ]]; then
+    systemctl stop rave-mail-backup.service 2>/dev/null || true
+    mail_backup_lock wait
+  fi
   if ((switch)) && compgen -G "$lists/proxy-*" >/dev/null; then
     old_lists=$(mktemp -d "$DOVECOT_DIR/.rave-proxy.lists.XXXXXX")
     MAIL_PROXY_LEFTOVERS+=("$old_lists")
@@ -1094,6 +1102,7 @@ cmd_mail_proxy() {
   if ((switch)); then rave_mail_proxy_list "$lists"; fi
   mail_backup_forget_others "$MAIL_PROXY_LOGIN"
   mail_backup_publish || true
+  exec 9>&-
   remove_mail_proxy_leftovers
   trap - EXIT
   if [[ -n $MAIL_PROXY_LOGIN ]]; then
@@ -1232,6 +1241,24 @@ mail_backup_forget_others() {
   fi
 }
 
+# The copy here is not one to go on from (exit 65 below): what is recorded
+# about it goes, so the next copy is a first one, in an emptied mailbox.
+mail_backup_forget_copy() {
+  [[ -f $MAIL_BACKUP_STATE/last ]] || return 0
+  awk -v l="$MAIL_PROXY_LOGIN" '!($1 == "ok" && $3 == l || $1 == "fresh" && $2 == l)' \
+    "$MAIL_BACKUP_STATE/last" >"$MAIL_BACKUP_STATE/last.new"
+  mv -f "$MAIL_BACKUP_STATE/last.new" "$MAIL_BACKUP_STATE/last"
+}
+
+# Messages saved in the login's mailbox here since $1 (a date): only copies
+# save there, and none since the last one, so these were delivered here.
+mail_backup_saved_since() {
+  local since out
+  since=$(date -d "$1" +%s 2>/dev/null) || return 1
+  out=$(doveadm search -u "$MAIL_PROXY_LOGIN" SAVEDSINCE "$since") || return 1
+  if [[ -z $out ]]; then echo 0; else wc -l <<<"$out"; fi
+}
+
 # One at a time: a copy, emptying the mailbox for the first one, switching
 # copies off. $1: wait for one being made (else refused).
 mail_backup_lock() {
@@ -1249,6 +1276,11 @@ mail_backup_lock() {
 mail_backup_publish() {
   local login ok err d l h t ok_at="" messages="" err_at="" err_msg="" enabled=false tmp
   [[ -d $DATA_DIR ]] || return 0
+  # Never on (or forgotten since and off): no section on the status page.
+  if [[ ! -f $MAIL_BACKUP_UNIT.timer && ! -s $MAIL_BACKUP_STATE/last ]]; then
+    rm -f "$DATA_DIR/mail-backup.json"
+    return 0
+  fi
   login=${MAIL_PROXY_LOGIN:-$(env_value MAIL_PROXY_LOGIN)}
   login=${login,,}
   [[ -f $MAIL_BACKUP_UNIT.timer ]] && enabled=true
@@ -1329,10 +1361,12 @@ mail_backup_fresh() {
 # copy stays as it is, when the other server suddenly has much less mail
 # than the copy (none, or under half of 50 or more): --force.
 cmd_mail_backup_run() {
+  # The lock first: rave-admin mail-proxy holds it while it takes the login
+  # off the list, so this sees the list as it is after.
+  mail_backup_lock
   mail_backup_env
   mkdir -p "$MAIL_BACKUP_STATE"
-  mail_backup_lock
-  local conf here there copied_for copied_here rc=0
+  local conf here there copied_at copied_for copied_here delivered=0 emptied=0 rc=0
   conf=$(mktemp "$DOVECOT_DIR/.rave-mail-backup.XXXXXX")
   chmod 0600 "$conf"
   # shellcheck disable=SC2064 # the name is fixed now
@@ -1341,19 +1375,39 @@ cmd_mail_backup_run() {
   there=$(mail_backup_there "$conf") ||
     mail_backup_failed "no answer from $MAIL_PROXY_HOST as $MAIL_PROXY_USER (doveadm, above): the copy stays as it was"
   here=$(mail_backup_here) || mail_backup_failed "cannot read $MAIL_PROXY_LOGIN's mailbox here (doveadm, above)"
-  read -r _ copied_for copied_here _ <<<"$(mail_backup_last ok)"
+  read -r copied_at copied_for copied_here _ <<<"$(mail_backup_last ok)"
+  if [[ $copied_for == "$MAIL_PROXY_LOGIN" ]] && ((here > 0)); then
+    # Only copies save in the mailbox here: a message saved since the last
+    # one was delivered to it (LMTP, Sieve), and the copy would delete it.
+    # Also more messages than the last copy left (should the search fail).
+    delivered=$(mail_backup_saved_since "$copied_at") || delivered=0
+    if [[ $copied_here =~ ^[0-9]+$ ]] && ((here - copied_here > delivered)); then
+      delivered=$((here - copied_here))
+    fi
+  fi
   if [[ $copied_for != "$MAIL_PROXY_LOGIN" ]]; then
+    [[ $(mail_backup_last fresh) == "$MAIL_PROXY_LOGIN" ]] || emptied=1
     mail_backup_fresh "$FORCE" || mail_backup_failed "no first copy: $MAIL_PROXY_LOGIN's mailbox here was not emptied (above)"
     here=$(mail_backup_here) || here=0
-  elif ((!FORCE)) && [[ $copied_here =~ ^[0-9]+$ ]] && ((here > copied_here)); then
-    # Only copies change the mailbox here; more in it means mail was
-    # delivered to it (LMTP, Sieve), and the copy would delete that.
-    mail_backup_failed "$MAIL_PROXY_LOGIN's mailbox here has $here messages, the last copy left $copied_here: mail was delivered here that is not on $MAIL_PROXY_HOST, and the copy would delete it. Not copied. To keep it: rave-admin export $MAIL_PROXY_LOGIN; then: rave-admin mail-backup run --force"
+  elif ((!FORCE && delivered > 0)); then
+    mail_backup_failed "$delivered messages in $MAIL_PROXY_LOGIN's mailbox here came after the last copy: mail was delivered here that is not on $MAIL_PROXY_HOST, and the copy would delete it. Not copied. To keep it: rave-admin export $MAIL_PROXY_LOGIN; then rave-admin mail-backup run --force, which deletes it here"
   elif ((!FORCE)) && { ((here > 0 && there == 0)) || ((here >= 50 && there * 2 < here)); }; then
     mail_backup_failed "$MAIL_PROXY_HOST has $there messages, the copy here $here: not copied, so the copy stays. If the mail there was removed on purpose: rave-admin mail-backup run --force"
   fi
   echo "Copying $MAIL_PROXY_LOGIN's mailbox from $MAIL_PROXY_HOST ($there messages there, $here here)..."
   doveadm -c "$conf" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+  if ((rc == 65 && !emptied)); then
+    # The copy here and the mailbox there no longer fit together (a new
+    # UIDVALIDITY there, a message delivered here: "INBOX can't be
+    # deleted"); going on fails every time. The other server was just read
+    # and the checks above passed, so it starts over in an emptied mailbox.
+    echo "The copy here cannot go on from the last one (doveadm exit 65, above): starting over in an empty mailbox..."
+    mail_backup_forget_copy
+    mail_backup_fresh 1 || mail_backup_failed "doveadm backup could not go on from the last copy (exit 65), and $MAIL_PROXY_LOGIN's mailbox here was not emptied to start over (above)"
+    rc=0
+    doveadm -c "$conf" backup -R -u "$MAIL_PROXY_LOGIN" imapc: || rc=$?
+    ((rc == 0)) || mail_backup_failed "doveadm backup failed (exit $rc, above), also after starting over in an empty mailbox; the next copy tries again"
+  fi
   ((rc == 0)) || mail_backup_failed "doveadm backup failed (exit $rc, above); the next copy goes on from there"
   here=$(mail_backup_here) || here='?'
   echo "ok $(date -Is) $MAIL_PROXY_LOGIN $here $there" >"$MAIL_BACKUP_STATE/last.new"
@@ -1394,8 +1448,8 @@ EOF
 
 mail_backup_on() {
   local here answer
-  mail_backup_env
   mail_backup_lock
+  mail_backup_env
   here=$(mail_backup_here) || die "cannot read $MAIL_PROXY_LOGIN's mailbox here (doveadm, above)"
   if ((here > 0)) && [[ $(mail_backup_last ok | awk '{ print $2 }') != "$MAIL_PROXY_LOGIN" && $(mail_backup_last fresh) != "$MAIL_PROXY_LOGIN" ]]; then
     echo "$MAIL_PROXY_LOGIN's mailbox here has $here messages (from before it was handed on)."
