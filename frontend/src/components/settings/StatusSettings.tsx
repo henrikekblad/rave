@@ -16,7 +16,7 @@ import {
 } from "@/hooks/useStatus";
 import { clearLocalCache } from "@/lib/clearLocalCache";
 import { cn } from "@/lib/utils";
-import { formatAgo, formatDateTime, formatSize } from "./format";
+import { formatAgo, formatDateTime, formatSize, oneFullStop } from "./format";
 import { useTranslations } from "@/lib/i18n";
 import { formatNumber } from "@/lib/i18n/format";
 import { SettingsLoading, SettingsPage, SettingsRow, SettingsSection, StatusBadge } from "./SettingsUi";
@@ -122,7 +122,7 @@ function BodyCacheRow({ cache }: { cache: BodyCacheStatus }) {
     cache.reclaim?.error
       ? t("reclaimFailed", { error: cache.reclaim.error })
       : cache.reclaim?.freed_bytes != null && cache.reclaim.finished_at
-        ? t("reclaimDone", { size: formatSize(cache.reclaim.freed_bytes), ago: formatAgo(cache.reclaim.finished_at).toLocaleLowerCase() })
+        ? oneFullStop(t("reclaimDone", { size: formatSize(cache.reclaim.freed_bytes), ago: formatAgo(cache.reclaim.finished_at).toLocaleLowerCase() }))
         : "",
   ];
   const start = () => {
@@ -173,7 +173,7 @@ function MailBackupSection({ backup }: { backup: MailBackupStatus }) {
   const description = [
     backup.enabled ? t("mailBackupAbout") : t("mailBackupOffDetail"),
     backup.last_ok_at
-      ? t("mailBackupLast", { count: backup.messages ?? 0, ago: ago(backup.last_ok_at) })
+      ? oneFullStop(t("mailBackupLast", { count: backup.messages ?? 0, ago: ago(backup.last_ok_at) }))
       : t("mailBackupNone"),
     !failing
       ? ""

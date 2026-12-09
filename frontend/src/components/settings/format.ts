@@ -19,3 +19,8 @@ export function formatDate(unix: number): string {
 export function formatAgo(unix: number, now: number = Date.now() / 1000): string {
   return formatRelative(unix * 1000, { now: new Date(now * 1000), style: "short" });
 }
+
+/** A sentence ending in a short time ("vor 33 Min.") keeps one full stop. */
+export function oneFullStop(sentence: string): string {
+  return sentence.replace(/\.\.$/, ".");
+}
