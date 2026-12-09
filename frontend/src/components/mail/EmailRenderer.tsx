@@ -646,7 +646,7 @@ export function EmailRenderer({
             </button>
           </div>
         )}
-        <div ref={scrollerRef} className="min-h-0 w-full flex-1 overflow-auto">
+        <div ref={scrollerRef} data-preview-scroll="" className="min-h-0 w-full flex-1 overflow-auto">
           {/*
            * SECURITY: iframe sandbox attribute rationale
            *

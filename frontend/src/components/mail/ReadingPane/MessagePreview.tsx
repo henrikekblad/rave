@@ -61,7 +61,7 @@ function MessageView({ message }: { message: Message }) {
           ))}
       </dl>
       {message.attachments.length > 0 && <LocalFiles files={message.attachments} />}
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div data-preview-scroll="" className="min-h-0 flex-1 overflow-auto">
         <EmailRenderer html={message.html} text={message.text} blockRemoteResources />
       </div>
     </div>

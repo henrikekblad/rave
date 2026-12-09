@@ -344,7 +344,7 @@ function PdfPages({ doc, numPages, firstAspect }: { doc: PDFDocumentProxy; numPa
 
   return (
     <div className="relative h-full w-full" data-testid="pdf-preview">
-      <div ref={scrollRef} className="h-full w-full overflow-auto" style={{ touchAction: "pan-x pan-y" }}>
+      <div ref={scrollRef} data-preview-scroll="" className="h-full w-full overflow-auto" style={{ touchAction: "pan-x pan-y" }}>
         <div
           className="relative flex w-max min-w-full flex-col items-center"
           style={{ gap: PAGE_GAP, padding: `${PADDING}px ${PADDING}px 64px` }}

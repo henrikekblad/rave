@@ -102,6 +102,39 @@ describe("a file of an attached message", () => {
   });
 });
 
+describe("keys in a preview", () => {
+  it("scroll what it shows (a file of an attached message), not the list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(url === "blob:test/1" ? EML_WITH_FILE : "Inhalt der Notiz", { status: 200 })),
+    );
+    renderWithIntl(
+      <QueryClientProvider client={new QueryClient()}>
+        <DecryptedAttachments files={[{ filename: "Bericht.eml", contentType: "message/rfc822", data: new TextEncoder().encode(EML_WITH_FILE) }]} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Bericht\.eml/ }));
+    fireEvent.click(within(await screen.findByTestId("message-preview")).getByRole("button", { name: /notiz\.txt/ }));
+    const text = await screen.findByText("Inhalt der Notiz", { selector: "pre" });
+    // A long text: 1000 px of it, 200 shown.
+    Object.defineProperty(text, "scrollHeight", { value: 1000 });
+    Object.defineProperty(text, "clientHeight", { value: 200 });
+    const scrollTo = vi.fn();
+    text.scrollTo = scrollTo as typeof text.scrollTo;
+    const down = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(down);
+    });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 40 });
+    expect(down.defaultPrevented).toBe(true);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+    });
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000 });
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("whether a decrypted message has a body to show", () => {
   it("not for empty HTML (forwarded as attachment, no text of its own)", () => {
     expect(hasDecryptedBody({ text: "", html: "" })).toBe(false);

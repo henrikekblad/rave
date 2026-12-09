@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
+import { isTypingTarget } from "@/lib/shortcuts/engine";
 import { Dialog } from "radix-ui";
 import { AnimatePresence } from "framer-motion";
 import {
@@ -37,6 +38,32 @@ const MessagePreview = lazy(() => import("./MessagePreview"));
  * file of an attached message) takes the keys while it is open.
  */
 const openPreviews: symbol[] = [];
+
+/** Keys that scroll the preview (the focus is rarely in what scrolls). */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+/** What scrolls in a preview: the marked area (data-preview-scroll) with the most to scroll. */
+function scrollerIn(root: HTMLElement | null): HTMLElement | null {
+  if (!root) return null;
+  let best: HTMLElement | null = null;
+  for (const el of root.querySelectorAll<HTMLElement>("[data-preview-scroll]")) {
+    if (el.scrollHeight - el.clientHeight <= 1) continue;
+    if (!best || el.scrollHeight - el.clientHeight > best.scrollHeight - best.clientHeight) best = el;
+  }
+  return best;
+}
+
+function scrollByKey(el: HTMLElement, key: string, shift: boolean) {
+  const page = Math.max(40, el.clientHeight * 0.9);
+  const top =
+    key === "ArrowDown" ? el.scrollTop + 40
+    : key === "ArrowUp" ? el.scrollTop - 40
+    : key === "PageDown" || (key === " " && !shift) ? el.scrollTop + page
+    : key === "PageUp" || key === " " ? el.scrollTop - page
+    : key === "Home" ? 0
+    : el.scrollHeight;
+  el.scrollTo({ top });
+}
 
 function isMessageType(ct: string): boolean {
   return ct.toLowerCase() === "message/rfc822";
@@ -96,7 +123,7 @@ function TextPreview({ url }: { url: string }) {
 
   // React renders {text} as a text node - no HTML escaping needed, no XSS risk.
   return (
-    <pre className="h-full w-full overflow-auto rounded-md bg-muted p-4 font-mono text-xs leading-relaxed text-foreground">
+    <pre data-preview-scroll="" className="h-full w-full overflow-auto rounded-md bg-muted p-4 font-mono text-xs leading-relaxed text-foreground">
       {text}
     </pre>
   );
@@ -170,6 +197,7 @@ export function AttachmentPreviewer({
   );
 
   const [layer] = useState(() => Symbol("preview"));
+  const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     openPreviews.push(layer);
     return () => {
@@ -182,6 +210,17 @@ export function AttachmentPreviewer({
       if (openPreviews[openPreviews.length - 1] !== layer) return;
       if (e.key === "ArrowLeft") goPrev();
       else if (e.key === "ArrowRight") goNext();
+      else if (SCROLL_KEYS.has(e.key) && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // Scrolls what the preview shows (a PDF's pages, a text, an attached
+        // message), unless the focus is in it (the browser scrolls then), in
+        // a field, or on a button Space presses.
+        const active = document.activeElement;
+        const scroller = scrollerIn(contentRef.current);
+        if (!scroller || scroller.contains(active) || isTypingTarget(active)) return;
+        if (e.key === " " && active?.closest("button, a[href], [role=button]")) return;
+        e.preventDefault();
+        scrollByKey(scroller, e.key, e.shiftKey);
+      }
       // Escape is the dialog's (onOpenChange), the topmost one's only: here
       // too, a preview opened over another closed both (the browser renders
       // between the two listeners, so the other was the top one by then).
@@ -209,6 +248,7 @@ export function AttachmentPreviewer({
               data-testid="reading-pane-attachment-content-transition"
               // The app's shortcuts (useKeyboardShortcuts) leave the keys alone while open.
               data-attachment-preview=""
+              ref={contentRef}
               variants={contentMotionProps}
               initial="initial"
               animate="animate"
