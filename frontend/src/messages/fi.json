@@ -630,6 +630,7 @@
       "mailBackupLast": "{count, plural, one {# viesti} other {# viestiä}}, kopioitu viimeksi {ago}.",
       "mailBackupNone": "Kopiota ei ole vielä tehty.",
       "mailBackupFailed": "Viimeisin kopio epäonnistui {ago}: {error}",
+      "mailBackupFailedNoTime": "Viimeisin kopio epäonnistui: {error}",
       "mailBackupOk": "Ajan tasalla",
       "mailBackupStale": "Vanhentunut",
       "mailBackupError": "Epäonnistui",

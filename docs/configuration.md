@@ -355,12 +355,23 @@ rave-admin mail-backup off      # no more copies; the last one stays
   server cannot be read, or when it suddenly has much less mail than the copy
   (none, or less than half of 50 or more messages). `rave-admin mail-backup run
   --force` makes it anyway, e.g. after clearing out mail there on purpose.
+- **Mail must not be delivered here meanwhile:** the copy would delete what
+  is not on the other server. Mail for the login goes to the other server
+  (its MX), and Rave stores fetched mail there too. When the mailbox here
+  has more messages than the last copy left, the copy stops and says so
+  (`rave-admin export <login>` keeps them, then `run --force`).
 - **The first copy starts in an empty mailbox:** Dovecot cannot take over
   folders it did not make (an INBOX of the mailbox's own cannot be replaced),
   so the login's mailbox here is deleted first. When it still holds mail from
   before the login was handed on, `on` says how many messages and asks first
   (`rave-admin export <login>` keeps them); `run` then deletes it only with
   `--force`. An empty one (an INBOX made at a sign-in) goes without asking.
+  When `rave-admin mail-proxy` no longer hands the login on (e.g. after the
+  steps below), what was recorded about its copies goes: handed on again,
+  its next copy is a first one, and `on` asks before it deletes the mail
+  here.
+- One at a time: `on` is refused while a copy is being made; `off` stops a
+  copy the timer started and waits for one started by hand.
 - Folders keep the other server's names (e.g. *Gesendet*); Dovecot's own
   Sent, Drafts, Junk, Trash and Archive are there too, empty. Nothing is
   created on the other server.

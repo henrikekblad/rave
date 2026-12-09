@@ -630,6 +630,7 @@
       "mailBackupLast": "{count, plural, one {# meddelande} other {# meddelanden}}, senast kopierat {ago}.",
       "mailBackupNone": "Ingen kopia gjord än.",
       "mailBackupFailed": "Den senaste kopian misslyckades {ago}: {error}",
+      "mailBackupFailedNoTime": "Den senaste kopian misslyckades: {error}",
       "mailBackupOk": "Aktuell",
       "mailBackupStale": "Inaktuell",
       "mailBackupError": "Misslyckades",

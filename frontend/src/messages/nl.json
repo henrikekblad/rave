@@ -630,6 +630,7 @@
       "mailBackupLast": "{count, plural, one {# bericht} other {# berichten}}, laatst gekopieerd {ago}.",
       "mailBackupNone": "Nog geen kopie gemaakt.",
       "mailBackupFailed": "De laatste kopie is {ago} mislukt: {error}",
+      "mailBackupFailedNoTime": "De laatste kopie is mislukt: {error}",
       "mailBackupOk": "Bijgewerkt",
       "mailBackupStale": "Verouderd",
       "mailBackupError": "Mislukt",

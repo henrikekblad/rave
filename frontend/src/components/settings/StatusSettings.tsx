@@ -175,7 +175,11 @@ function MailBackupSection({ backup }: { backup: MailBackupStatus }) {
     backup.last_ok_at
       ? t("mailBackupLast", { count: backup.messages ?? 0, ago: ago(backup.last_ok_at) })
       : t("mailBackupNone"),
-    failing ? t("mailBackupFailed", { ago: ago(backup.last_error_at ?? 0), error: backup.last_error ?? "" }) : "",
+    !failing
+      ? ""
+      : backup.last_error_at
+        ? t("mailBackupFailed", { ago: ago(backup.last_error_at), error: backup.last_error ?? "" })
+        : t("mailBackupFailedNoTime", { error: backup.last_error ?? "" }),
   ]
     .filter(Boolean)
     .join(" ");

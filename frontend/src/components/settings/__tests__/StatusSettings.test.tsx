@@ -202,6 +202,13 @@ describe("StatusSettings", () => {
     expect(screen.getByText(/The last copy failed 1 min ago: no answer from imap\.provider\.example/)).toBeDefined();
     failed.unmount();
 
+    // A failure without its time: no date from 1970.
+    h.status = { ...status(), mail_backup: { ...backup, last_ok_at: null, last_error: "no answer", last_error_at: null } };
+    const untimed = renderIt();
+    expect(screen.getByText(/The last copy failed: no answer/)).toBeDefined();
+    expect(screen.queryByText(/years ago/)).toBeNull();
+    untimed.unmount();
+
     h.status = { ...status(), mail_backup: { ...backup, enabled: false } };
     const off = renderIt();
     expect(screen.getByText("Off")).toBeDefined();

@@ -630,6 +630,7 @@
       "mailBackupLast": "{count, plural, one {# messaggio} other {# messaggi}}, ultima copia {ago}.",
       "mailBackupNone": "Nessuna copia ancora.",
       "mailBackupFailed": "L’ultima copia non è riuscita {ago}: {error}",
+      "mailBackupFailedNoTime": "L’ultima copia non è riuscita: {error}",
       "mailBackupOk": "Aggiornata",
       "mailBackupStale": "Non aggiornata",
       "mailBackupError": "Non riuscita",

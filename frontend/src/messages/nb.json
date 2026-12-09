@@ -630,6 +630,7 @@
       "mailBackupLast": "{count, plural, one {# melding} other {# meldinger}}, sist kopiert {ago}.",
       "mailBackupNone": "Ingen kopi laget ennå.",
       "mailBackupFailed": "Den siste kopien mislyktes {ago}: {error}",
+      "mailBackupFailedNoTime": "Den siste kopien mislyktes: {error}",
       "mailBackupOk": "Oppdatert",
       "mailBackupStale": "Utdatert",
       "mailBackupError": "Mislyktes",
