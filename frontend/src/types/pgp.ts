@@ -63,6 +63,8 @@ export type WkdLookupResponse = {
 export type DecryptResult = {
   text: string;
   html: string | null;
+  /** Files in the message (attachments, a forwarded message), decrypted. */
+  attachments: import("@/lib/pgp/mime").DecryptedAttachment[];
   verified: 'valid' | 'invalid' | 'unsigned' | 'no_key';
 };
 

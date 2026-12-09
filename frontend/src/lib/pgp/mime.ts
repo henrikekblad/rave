@@ -22,16 +22,16 @@ function param(value: string, name: string): string | null {
   return m ? (m[1] ?? m[2] ?? null) : null;
 }
 
-/** A leaf part's text: quoted-printable or base64 decoded, in its charset. */
-function decodeText(body: string, encoding: string, charset: string): string {
-  let bytes: Uint8Array;
+/** A leaf part's bytes: quoted-printable or base64 decoded (else as they are). */
+function decodeBytes(body: string, encoding: string): Uint8Array {
   if (encoding === "base64") {
     const bin = atob(body.replace(/[^A-Za-z0-9+/=]/g, ""));
-    bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  } else if (encoding === "quoted-printable") {
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  }
+  const enc = new TextEncoder();
+  if (encoding === "quoted-printable") {
     const qp = body.replace(/=\r?\n/g, "");
     const out: number[] = [];
-    const enc = new TextEncoder();
     for (let i = 0; i < qp.length; i++) {
       const hex = qp[i] === "=" ? qp.slice(i + 1, i + 3) : "";
       if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
@@ -39,10 +39,12 @@ function decodeText(body: string, encoding: string, charset: string): string {
         i += 2;
       } else out.push(...enc.encode(qp[i]));
     }
-    bytes = new Uint8Array(out);
-  } else {
-    return body;
+    return new Uint8Array(out);
   }
+  return enc.encode(body);
+}
+
+function decodeText(bytes: Uint8Array, charset: string): string {
   try {
     return new TextDecoder(charset || "utf-8").decode(bytes);
   } catch {
@@ -50,15 +52,67 @@ function decodeText(body: string, encoding: string, charset: string): string {
   }
 }
 
+/** A header word in RFC 2047 form (=?utf-8?B?...?= or ?Q?), decoded. */
+function decodeWords(value: string): string {
+  // Space between two encoded words is not part of the text.
+  return value
+    .replace(/(\?=)\s+(?==\?)/g, "$1")
+    .replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (_, charset: string, kind: string, text: string) =>
+      decodeText(
+        kind.toUpperCase() === "B" ? decodeBytes(text, "base64") : decodeBytes(text.replace(/_/g, " "), "quoted-printable"),
+        charset,
+      ),
+    );
+}
+
+/** A file name: `filename*` (RFC 2231, also split in pieces), `filename`, or `name`. */
+function fileName(disposition: string, contentType: string): string | null {
+  for (const header of [disposition, contentType]) {
+    const key = header === disposition ? "filename" : "name";
+    // name*=charset''text, name*0=..., name*1*=...: with a star (else plain).
+    const pieces = [
+      ...header.matchAll(new RegExp(`(?:^|;)\\s*${key}(?:\\*(\\d+))?(\\*)?\\s*=\\s*(?:"([^"]*)"|([^;\\s]*))`, "gi")),
+    ].filter((m) => m[1] !== undefined || m[2] !== undefined);
+    if (pieces.length > 0) {
+      pieces.sort((a, b) => Number(a[1] ?? 0) - Number(b[1] ?? 0));
+      let charset = "utf-8";
+      const bytes: number[] = [];
+      for (const [, , encoded, quoted, plain] of pieces) {
+        let v = quoted ?? plain ?? "";
+        const head = /^([^']*)'[^']*'/.exec(v);
+        if (encoded && head) {
+          charset = head[1] || charset;
+          v = v.slice(head[0].length);
+        }
+        const raw = encoded ? decodeBytes(v.replace(/%([0-9A-Fa-f]{2})/g, "=$1"), "quoted-printable") : new TextEncoder().encode(v);
+        bytes.push(...raw);
+      }
+      return decodeText(new Uint8Array(bytes), charset);
+    }
+    const v = param(header, key);
+    if (v) return decodeWords(v);
+  }
+  return null;
+}
+
+/** A file in a decrypted message: an attachment, an inline image, a forwarded message. */
+export type DecryptedAttachment = {
+  filename: string;
+  contentType: string;
+  data: Uint8Array;
+};
+
 /**
- * The text and HTML of a decrypted OpenPGP/MIME message: the MIME entity
- * inside the encryption, as Rave and other mail programs send it (a text
- * part, or multipart with text, HTML and attachments; quoted-printable and
- * base64 decoded). Attachments are not shown. Without MIME headers, the
- * whole content is the text.
+ * A decrypted OpenPGP/MIME message: the MIME entity inside the encryption,
+ * as Rave and other mail programs send it (a text part, or multipart with
+ * text, HTML and files; quoted-printable and base64 decoded). Images the
+ * HTML shows (cid:) are put in as data: URLs; other files, a forwarded
+ * message too, come as attachments. Without MIME headers, the whole content
+ * is the text.
  */
-export function readDecryptedBody(raw: string): { text: string; html: string | null } {
+export function readDecryptedBody(raw: string): { text: string; html: string | null; attachments: DecryptedAttachment[] } {
   const found: { text: string | null; html: string | null } = { text: null, html: null };
+  const files: (DecryptedAttachment & { contentId: string | null })[] = [];
   const walk = (entity: string, depth: number) => {
     const { headers, body } = splitEntity(entity);
     const ct = headers.get("content-type") ?? "text/plain";
@@ -80,15 +134,49 @@ export function readDecryptedBody(raw: string): { text: string; html: string | n
       for (const part of parts) walk(part.join("\r\n"), depth + 1);
       return;
     }
-    if (/^attachment/i.test(headers.get("content-disposition") ?? "")) return;
+    const disposition = headers.get("content-disposition") ?? "";
     const encoding = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase();
-    const text = decodeText(body, encoding, param(ct, "charset") ?? "utf-8");
-    if (type === "text/plain" && found.text === null) found.text = text;
-    if (type === "text/html" && found.html === null) found.html = text;
+    const bytes = decodeBytes(body, encoding);
+    const isAttachment = /^attachment/i.test(disposition);
+    if (!isAttachment && type === "text/plain" && found.text === null) {
+      found.text = decodeText(bytes, param(ct, "charset") ?? "utf-8");
+      return;
+    }
+    if (!isAttachment && type === "text/html" && found.html === null) {
+      found.html = decodeText(bytes, param(ct, "charset") ?? "utf-8");
+      return;
+    }
+    let filename = fileName(disposition, ct);
+    if (!filename && type === "message/rfc822") {
+      // A forwarded message: named after its subject.
+      const subject = splitEntity(decodeText(bytes, "utf-8")).headers.get("subject");
+      filename = `${(subject ? decodeWords(subject) : "message").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").slice(0, 100)}.eml`;
+    }
+    const cid = headers.get("content-id")?.replace(/^<|>$/g, "") ?? null;
+    files.push({ filename: filename ?? "attachment", contentType: type, data: bytes, contentId: cid });
   };
-  if (!/^[\w-]+:/.test(raw)) return { text: raw, html: null };
+  if (!/^[\w-]+:/.test(raw)) return { text: raw, html: null, attachments: [] };
   walk(raw, 0);
-  return { text: found.text ?? "", html: found.html };
+
+  // Images the HTML shows by cid: in it, as data: URLs; not listed again.
+  let html = found.html;
+  const shown = new Set<(typeof files)[number]>();
+  if (html !== null) {
+    for (const f of files) {
+      if (!f.contentId || !f.contentType.startsWith("image/")) continue;
+      const ref = `cid:${f.contentId}`;
+      if (!html.includes(ref)) continue;
+      let bin = "";
+      for (let i = 0; i < f.data.length; i += 0x8000) bin += String.fromCharCode(...f.data.subarray(i, i + 0x8000));
+      html = html.split(ref).join(`data:${f.contentType};base64,${btoa(bin)}`);
+      shown.add(f);
+    }
+  }
+  return {
+    text: found.text ?? "",
+    html,
+    attachments: files.filter((f) => !shown.has(f)).map(({ filename, contentType, data }) => ({ filename, contentType, data })),
+  };
 }
 
 /** micalg for multipart/signed: the hash the signature was made with. */

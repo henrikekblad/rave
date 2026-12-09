@@ -46,19 +46,84 @@ async function keys() {
 }
 
 describe("reading a decrypted OpenPGP/MIME message", () => {
-  it("takes the text and the HTML, decoded, and leaves the attachment", () => {
-    expect(readDecryptedBody(BODY)).toEqual({
-      text: "Grüße aus Köln, ein langer Satz, der umbrochen werden muss, damit er passt.",
-      html: "<p>Grüße <b>aus</b> Köln</p>",
-    });
+  it("takes the text and the HTML, decoded, and the file as an attachment", () => {
+    const { text, html, attachments } = readDecryptedBody(BODY);
+    expect(text).toBe("Grüße aus Köln, ein langer Satz, der umbrochen werden muss, damit er passt.");
+    expect(html).toBe("<p>Grüße <b>aus</b> Köln</p>");
+    expect(attachments.map((a) => [a.filename, a.contentType, new TextDecoder().decode(a.data)])).toEqual([
+      ["Bericht.pdf", "application/pdf", "%PDF-1.4\n"],
+    ]);
+  });
+
+  it("a message forwarded as attachment is a file, named after its subject, as it is", () => {
+    const forwarded = [
+      "From: anna@provider.example",
+      "Subject: =?utf-8?Q?Gr=C3=BC=C3=9Fe?= aus Köln",
+      'Content-Type: multipart/mixed; boundary="INNER"',
+      "",
+      "--INNER",
+      "Content-Type: text/plain",
+      "",
+      "Hallo Bob",
+      "--INNER--",
+    ].join("\r\n");
+    const raw = [
+      'Content-Type: multipart/mixed; boundary="OUTER"',
+      "",
+      "--OUTER",
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      "",
+      "--OUTER",
+      "Content-Type: message/rfc822",
+      "Content-Disposition: attachment",
+      "Content-Transfer-Encoding: 7bit",
+      "",
+      forwarded,
+      "--OUTER--",
+    ].join("\r\n");
+    const { text, attachments } = readDecryptedBody(raw);
+    expect(text).toBe("");
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0].filename).toBe("Grüße aus Köln.eml");
+    expect(attachments[0].contentType).toBe("message/rfc822");
+    expect(new TextDecoder().decode(attachments[0].data)).toBe(forwarded);
+  });
+
+  it("an image the HTML shows (cid:) goes in as a data: URL, not in the list", () => {
+    const raw = [
+      'Content-Type: multipart/related; boundary="REL"',
+      "",
+      "--REL",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      '<img src="cid:logo@x">',
+      "--REL",
+      "Content-Type: image/png",
+      "Content-ID: <logo@x>",
+      "Content-Transfer-Encoding: base64",
+      "",
+      "iVBORw0K",
+      "--REL",
+      "Content-Type: application/octet-stream",
+      "Content-Disposition: attachment; filename*=utf-8''Pr%C3%BCfung%201.bin",
+      "Content-Transfer-Encoding: base64",
+      "",
+      "AAE=",
+      "--REL--",
+    ].join("\r\n");
+    const { html, attachments } = readDecryptedBody(raw);
+    expect(html).toBe('<img src="data:image/png;base64,iVBORw0K">');
+    expect(attachments.map((a) => [a.filename, Array.from(a.data)])).toEqual([["Prüfung 1.bin", [0, 1]]]);
   });
 
   it("reads a single text part, and content without MIME headers as the text", () => {
     expect(readDecryptedBody("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nHallo Bob")).toEqual({
       text: "Hallo Bob",
       html: null,
+      attachments: [],
     });
-    expect(readDecryptedBody("Hallo Bob\nbis bald")).toEqual({ text: "Hallo Bob\nbis bald", html: null });
+    expect(readDecryptedBody("Hallo Bob\nbis bald")).toEqual({ text: "Hallo Bob\nbis bald", html: null, attachments: [] });
   });
 });
 
