@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DecryptedAttachments } from "../ReadingPane";
+import { DecryptedAttachments, hasDecryptedBody } from "../ReadingPane";
 
 let made: Blob[] = [];
 beforeEach(() => {
@@ -32,5 +32,18 @@ describe("the files of a decrypted message", () => {
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test/1");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test/2");
+  });
+});
+
+describe("whether a decrypted message has a body to show", () => {
+  it("not for empty HTML (forwarded as attachment, no text of its own)", () => {
+    expect(hasDecryptedBody({ text: "", html: "" })).toBe(false);
+    expect(hasDecryptedBody({ text: " \r\n", html: "<p></p><p>&nbsp;</p>" })).toBe(false);
+    expect(hasDecryptedBody({ text: "", html: null })).toBe(false);
+  });
+  it("for text, words in the HTML, or an image alone", () => {
+    expect(hasDecryptedBody({ text: "Hallo", html: null })).toBe(true);
+    expect(hasDecryptedBody({ text: "", html: "<p>Hallo</p>" })).toBe(true);
+    expect(hasDecryptedBody({ text: "", html: '<img src="data:image/png;base64,AA">' })).toBe(true);
   });
 });

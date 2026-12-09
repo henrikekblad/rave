@@ -97,6 +97,14 @@ type PgpBodyViewProps = {
   lightEmailsDark: LightEmailsDark;
 };
 
+/** Whether a decrypted message has text or HTML that shows something. */
+export function hasDecryptedBody({ text, html }: { text: string; html: string | null }): boolean {
+  if (text.trim() !== "") return true;
+  if (html === null) return false;
+  if (/<(img|video|table|hr|iframe|svg)\b/i.test(html)) return true;
+  return html.replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, "").replace(/<[^>]*>|&nbsp;/g, "").trim() !== "";
+}
+
 /**
  * The files of a decrypted message, to save: decrypted in the browser, so
  * they are links to the bytes here (the server only has them encrypted).
@@ -135,6 +143,7 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
   const [pgpDecrypting, setPgpDecrypting] = useState(false);
   const [pgpVerifyStatus, setPgpVerifyStatus] = useState<"idle" | "valid" | "invalid" | "no_key">("idle");
   const { data: pgpKeys } = usePgpKeys();
+  const decryptedFiles = pgpDecrypted?.attachments ?? [];
 
   useEffect(() => {
     if (!message.pgp_status || message.pgp_status.kind !== "signed") return;
@@ -303,11 +312,12 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
         </div>
       )}
 
-      {pgpDecrypted && pgpDecrypted.attachments.length > 0 && <DecryptedAttachments files={pgpDecrypted.attachments} />}
+      {decryptedFiles.length > 0 && <DecryptedAttachments files={decryptedFiles} />}
 
       {pgpDecrypted ? (
-        // Only files (a message forwarded as attachment): no empty-body notice.
-        pgpDecrypted.html !== null || pgpDecrypted.text.trim() !== "" || pgpDecrypted.attachments.length === 0 ? (
+        // Only files (a message forwarded as attachment, its text empty): no
+        // "No content" notice under them.
+        hasDecryptedBody(pgpDecrypted) || decryptedFiles.length === 0 ? (
           <EmailRenderer
             html={pgpDecrypted.html}
             text={pgpDecrypted.text}
