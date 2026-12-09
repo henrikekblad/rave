@@ -269,6 +269,20 @@ export function dispositionFilename(header: string | null): string | null {
  * named `filename`, or what the server's `Content-Disposition` names it.
  */
 export async function apiDownload(path: string, filename?: string): Promise<void> {
+  const file = await apiFile(path);
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename ?? file.name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Fetch a binary resource with auth headers as a `File`, named what the
+ * server's `Content-Disposition` names it, of the type it says.
+ */
+export async function apiFile(path: string): Promise<File> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
       "X-Requested-With": "XMLHttpRequest",
@@ -282,12 +296,8 @@ export async function apiDownload(path: string, filename?: string): Promise<void
   }
 
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename ?? dispositionFilename(res.headers.get("Content-Disposition")) ?? "download";
-  a.click();
-  URL.revokeObjectURL(url);
+  const name = dispositionFilename(res.headers.get("Content-Disposition")) ?? "download";
+  return new File([blob], name, { type: blob.type || res.headers.get("Content-Type") || "" });
 }
 
 export async function apiDelete<T>(

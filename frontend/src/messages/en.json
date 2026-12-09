@@ -2036,6 +2036,8 @@
       "reply": "Reply",
       "replyAll": "Reply all",
       "forward": "Forward",
+      "forwardAsAttachment": "Forward as attachment",
+      "forwardAsAttachmentFailed": "The message could not be attached: {error}",
       "deletePermanently": "Delete permanently",
       "moveToTrash": "Move to Trash",
       "archive": "Archive",

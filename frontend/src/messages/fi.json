@@ -2036,6 +2036,8 @@
       "reply": "Vastaa",
       "replyAll": "Vastaa kaikille",
       "forward": "Välitä",
+      "forwardAsAttachment": "Välitä liitteenä",
+      "forwardAsAttachmentFailed": "Viestiä ei voitu liittää: {error}",
       "deletePermanently": "Poista pysyvästi",
       "moveToTrash": "Siirrä roskakoriin",
       "archive": "Arkistoi",

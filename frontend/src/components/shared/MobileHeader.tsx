@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download } from "lucide-react";
+import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip } from "lucide-react";
 import { SnoozePicker, useSnoozeWithUndo, useUnsnoozeNow } from "@/components/mail/SnoozeMenu";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { SearchBar } from "@/components/mail/SearchBar";
@@ -16,6 +16,7 @@ import { useReplyToOpenMessage } from "@/hooks/useReplyToOpenMessage";
 import { useSwipeActions } from "@/hooks/useSwipeActions";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
+import { useForwardAsAttachment } from "@/hooks/useForwardAsAttachment";
 import { formatFolderName } from "@/components/mail/FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import {
@@ -123,6 +124,7 @@ function ReadingHeader() {
   const unsnoozeNow = useUnsnoozeNow();
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
+  const forwardAsAttachment = useForwardAsAttachment();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -306,6 +308,18 @@ function ReadingHeader() {
             >
               <Forward className="size-3.5" />
               {ta("forward")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                if (data) void forwardAsAttachment(data);
+              }}
+              disabled={!data}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Paperclip className="size-3.5" />
+              {ta("forwardAsAttachment")}
             </button>
             <button
               type="button"

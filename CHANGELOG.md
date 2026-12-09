@@ -169,6 +169,11 @@ If Rave is useful to you, the best help is telling someone who might need it, or
 when something doesn't work for you. Bug reports from setups other than mine are what make it
 better.
 
+- **Forward as attachment** (reader's More menu, and the phone's menu): a new message with
+  "Fwd:" and the subject, and the message attached unchanged as a `.eml` file, with its headers
+  and attachments. Sent as `message/rfc822` in 7bit or 8bit (base64 only for lines over 998
+  characters), so mail programs open it as a message.
+
 ## [0.10.2] – 2026-12-09
 
 ### Upgrading

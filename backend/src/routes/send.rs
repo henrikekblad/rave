@@ -680,9 +680,7 @@ pub(crate) fn build_rfc822_bytes(message: &SendableMessage, message_id: &str) ->
     } else {
         let mut mixed = MultiPart::mixed().multipart(body_part);
         for att in &file_atts {
-            let ct: ContentType = att.content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
-            let attachment = Attachment::new(att.filename.clone()).body(att.data.clone(), ct);
-            mixed = mixed.singlepart(attachment);
+            mixed = mixed.singlepart(crate::smtp::client::attachment_part(&att.filename, &att.data, &att.content_type));
         }
         builder.multipart(mixed).map_err(|e| e.to_string())?
     };

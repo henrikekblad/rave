@@ -2036,6 +2036,8 @@
       "reply": "Svar",
       "replyAll": "Svar alle",
       "forward": "Videresend",
+      "forwardAsAttachment": "Videresend som vedhæftet fil",
+      "forwardAsAttachmentFailed": "Beskeden kunne ikke vedhæftes: {error}",
       "deletePermanently": "Slet permanent",
       "moveToTrash": "Flyt til papirkurven",
       "archive": "Arkivér",

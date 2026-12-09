@@ -2036,6 +2036,8 @@
       "reply": "Antworten",
       "replyAll": "Allen antworten",
       "forward": "Weiterleiten",
+      "forwardAsAttachment": "Als Anhang weiterleiten",
+      "forwardAsAttachmentFailed": "Die E-Mail konnte nicht angehängt werden: {error}",
       "deletePermanently": "Endgültig löschen",
       "moveToTrash": "In den Papierkorb",
       "archive": "Archivieren",

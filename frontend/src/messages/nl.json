@@ -2036,6 +2036,8 @@
       "reply": "Beantwoorden",
       "replyAll": "Allen beantwoorden",
       "forward": "Doorsturen",
+      "forwardAsAttachment": "Doorsturen als bijlage",
+      "forwardAsAttachmentFailed": "Het bericht kon niet worden bijgevoegd: {error}",
       "deletePermanently": "Definitief verwijderen",
       "moveToTrash": "Naar prullenbak verplaatsen",
       "archive": "Archiveren",

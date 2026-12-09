@@ -2036,6 +2036,8 @@
       "reply": "Répondre",
       "replyAll": "Répondre à tous",
       "forward": "Transférer",
+      "forwardAsAttachment": "Transférer en pièce jointe",
+      "forwardAsAttachmentFailed": "Le message n’a pas pu être joint : {error}",
       "deletePermanently": "Supprimer définitivement",
       "moveToTrash": "Placer dans la corbeille",
       "archive": "Archiver",

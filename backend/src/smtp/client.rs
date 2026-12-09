@@ -121,6 +121,28 @@ fn map_send_error(e: lettre::transport::smtp::Error, host: &str) -> SmtpError {
 /// Domain for a generated Message-ID: the sender's domain, or the SMTP host when the
 /// sender has none (should not happen for a parsed mailbox, but never emit `<...@>`).
 /// The `text/calendar` part for an iCalendar object, with `method=` from its METHOD.
+/// A file attachment. A forwarded message (`message/rfc822`) keeps its own
+/// bytes as 7bit or 8bit, as RFC 2046 asks (no base64 or quoted-printable
+/// around a message), so mail programs open it as a message; only when its
+/// lines are too long for that does it fall back to the usual encoding.
+pub(crate) fn attachment_part(filename: &str, data: &[u8], content_type: &str) -> lettre::message::SinglePart {
+    use lettre::message::{header::ContentTransferEncoding, header::ContentType, Attachment, Body};
+    let ct: ContentType = content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
+    let attachment = Attachment::new(filename.to_string());
+    if content_type.trim().to_ascii_lowercase().starts_with("message/rfc822") {
+        // 8bit only as text: lettre keeps raw bytes off it.
+        let body = Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::SevenBit).or_else(|data| {
+            String::from_utf8(data)
+                .map_err(|e| e.into_bytes())
+                .and_then(|text| Body::new_with_encoding(text, ContentTransferEncoding::EightBit))
+        });
+        if let Ok(body) = body {
+            return attachment.body(body, ct);
+        }
+    }
+    attachment.body(data.to_vec(), ct)
+}
+
 pub(crate) fn calendar_part(ics: &str) -> lettre::message::SinglePart {
     let method = ics
         .lines()
@@ -446,13 +468,7 @@ impl SmtpClient for RealSmtpClient {
         } else {
             let mut mixed = MultiPart::mixed().multipart(body_part);
             for att in &file_atts {
-                let ct: ContentType = att
-                    .content_type
-                    .parse()
-                    .unwrap_or(ContentType::TEXT_PLAIN);
-                let attachment =
-                    Attachment::new(att.filename.clone()).body(att.data.clone(), ct);
-                mixed = mixed.singlepart(attachment);
+                mixed = mixed.singlepart(attachment_part(&att.filename, &att.data, &att.content_type));
             }
             builder
                 .multipart(mixed)
@@ -665,5 +681,47 @@ mod auth_tests {
         let (port, mut seen) = fake_smtp().await;
         RealSmtpClient.test_login(&creds(port, "token", true)).await.unwrap();
         assert!(seen.recv().await.unwrap().starts_with("AUTH XOAUTH2"));
+    }
+}
+
+#[cfg(test)]
+mod attachment_part_tests {
+    use super::attachment_part;
+
+    fn formatted(filename: &str, data: &[u8], ct: &str) -> String {
+        String::from_utf8_lossy(&attachment_part(filename, data, ct).formatted()).into_owned()
+    }
+
+    #[test]
+    fn a_forwarded_message_keeps_its_bytes() {
+        let eml = b"From: anna@provider.example\r\nSubject: Hello\r\n\r\nSee you.\r\n";
+        let part = formatted("Hello.eml", eml, "message/rfc822");
+        assert!(part.contains("Content-Type: message/rfc822"), "{part}");
+        assert!(part.contains("Content-Transfer-Encoding: 7bit"), "{part}");
+        assert!(part.contains("Subject: Hello\r\n\r\nSee you."), "{part}");
+        assert!(part.contains("filename=\"Hello.eml\""), "{part}");
+    }
+
+    #[test]
+    fn a_forwarded_message_with_8bit_text_is_8bit() {
+        let eml = "Subject: Grüße\r\n\r\nBis bald – Anna\r\n".as_bytes();
+        let part = formatted("Gruesse.eml", eml, "message/rfc822");
+        assert!(part.contains("Content-Transfer-Encoding: 8bit"), "{part}");
+        assert!(part.contains("Bis bald – Anna"), "{part}");
+    }
+
+    #[test]
+    fn a_forwarded_message_with_overlong_lines_falls_back() {
+        let mut eml = b"Subject: Long\r\n\r\n".to_vec();
+        eml.extend(std::iter::repeat_n(b'x', 1200));
+        let part = formatted("Long.eml", &eml, "message/rfc822");
+        assert!(!part.contains("Content-Transfer-Encoding: 7bit"), "{part}");
+        assert!(!part.contains("Content-Transfer-Encoding: 8bit"), "{part}");
+    }
+
+    #[test]
+    fn other_files_are_encoded_as_before() {
+        let part = formatted("photo.jpg", &[0xff, 0xd8, 0xff, 0x00, 0x10], "image/jpeg");
+        assert!(part.contains("Content-Transfer-Encoding: base64"), "{part}");
     }
 }

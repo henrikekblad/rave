@@ -2036,6 +2036,8 @@
       "reply": "Svara",
       "replyAll": "Svara alla",
       "forward": "Vidarebefordra",
+      "forwardAsAttachment": "Vidarebefordra som bilaga",
+      "forwardAsAttachmentFailed": "Meddelandet kunde inte bifogas: {error}",
       "deletePermanently": "Ta bort permanent",
       "moveToTrash": "Flytta till papperskorgen",
       "archive": "Arkivera",

@@ -2036,6 +2036,8 @@
       "reply": "Responder",
       "replyAll": "Responder a todos",
       "forward": "Encaminhar",
+      "forwardAsAttachment": "Reencaminhar como anexo",
+      "forwardAsAttachmentFailed": "Não foi possível anexar a mensagem: {error}",
       "deletePermanently": "Excluir permanentemente",
       "moveToTrash": "Mover para a Lixeira",
       "archive": "Arquivar",

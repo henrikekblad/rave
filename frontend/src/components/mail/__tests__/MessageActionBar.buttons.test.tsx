@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { prefs, printMessage, unsnoozeNow, apiDownload } = vi.hoisted(() => ({
+const { prefs, printMessage, forwardAsAttachment, unsnoozeNow, apiDownload } = vi.hoisted(() => ({
   prefs: { reading_pane_buttons: undefined as "auto" | "text" | "icons" | undefined },
   printMessage: vi.fn(),
+  forwardAsAttachment: vi.fn(),
   unsnoozeNow: vi.fn(),
   apiDownload: vi.fn(async () => {}),
 }));
@@ -43,6 +44,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   apiDownload,
 }));
 vi.mock("@/hooks/usePrintMessage", () => ({ usePrintMessage: () => printMessage }));
+vi.mock("@/hooks/useForwardAsAttachment", () => ({ useForwardAsAttachment: () => forwardAsAttachment }));
 vi.mock("@/hooks/useSnooze", () => ({
   useSnoozedFolder: () => "Snoozed",
   useSnooze: () => ({ mutateAsync: vi.fn(async () => ({ message_ids: [] })) }),
@@ -213,7 +215,7 @@ describe("MessageActionBar buttons", () => {
     expect(more.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByRole("menu", { name: "More actions" });
     const items = within(menu).getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toEqual([expect.stringMatching(/^Snooze/), "Print", "Download (.eml)", expect.stringMatching(/^Make task/)]);
+    expect(items).toEqual([expect.stringMatching(/^Snooze/), "Forward as attachment", "Print", "Download (.eml)", expect.stringMatching(/^Make task/)]);
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Print" }));
     expect(printMessage).toHaveBeenCalledWith(message);
@@ -227,6 +229,13 @@ describe("MessageActionBar buttons", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /snooze/i }));
     expect(useUiStore.getState().snoozeMenuOpen).toBe(true);
     expect(screen.getByRole("menu", { name: "Snooze until" })).toBeTruthy();
+  });
+
+  it("Forward as attachment in the More menu forwards the message as a .eml file", () => {
+    render(<MessageActionBar />);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Forward as attachment" }));
+    expect(forwardAsAttachment).toHaveBeenCalledWith(message);
   });
 
   it("Download (.eml) in the More menu saves the message's source", () => {

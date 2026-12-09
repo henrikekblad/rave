@@ -2036,6 +2036,8 @@
       "reply": "Rispondi",
       "replyAll": "Rispondi a tutti",
       "forward": "Inoltra",
+      "forwardAsAttachment": "Inoltra come allegato",
+      "forwardAsAttachmentFailed": "Impossibile allegare il messaggio: {error}",
       "deletePermanently": "Elimina definitivamente",
       "moveToTrash": "Sposta nel Cestino",
       "archive": "Archivia",

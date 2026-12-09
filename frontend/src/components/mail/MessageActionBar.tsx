@@ -53,6 +53,7 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
+import { useForwardAsAttachment } from "@/hooks/useForwardAsAttachment";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useJunkSender } from "@/hooks/useFilters";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
@@ -123,6 +124,7 @@ export function MessageActionBar() {
   const unsnoozeNow = useUnsnoozeNow();
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
+  const forwardAsAttachment = useForwardAsAttachment();
 
   // Settings → Appearance → Reading pane buttons: which buttons show their text.
   const { data: prefs } = useDisplayPreferences();
@@ -712,6 +714,9 @@ export function MessageActionBar() {
         }}
         onDownloadEml={() => {
           if (data) downloadEml(data);
+        }}
+        onForwardAsAttachment={() => {
+          if (data) void forwardAsAttachment(data);
         }}
         onMakeTask={handleMakeTask}
         extraItems={
