@@ -26,7 +26,8 @@ is in the [changelog](CHANGELOG.md).
 - **Sender trust**: show DKIM/SPF/DMARC results and warn about look-alike or external senders.
 - **Select all matching** a search or folder, not just the loaded rows.
 - **Mute thread**, follow-up reminders.
-- **Export** a thread as mbox (a single message downloads as `.eml` from ⋯ More); forward as attachment.
+- **Export** a thread as mbox (a single message downloads as `.eml` from ⋯ More, or is forwarded
+  as an attachment).
 - **Offline reading** beyond the cached recent mail: a chosen folder kept on the device.
 - **Large attachments as links**.
 - **AI agents (MCP), next steps**: OAuth 2.1 so claude.ai connectors can use Rave's MCP server;
