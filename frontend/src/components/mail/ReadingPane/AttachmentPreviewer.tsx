@@ -207,6 +207,8 @@ export function AttachmentPreviewer({
           <Dialog.Content key="content" asChild>
             <AnimatedDiv
               data-testid="reading-pane-attachment-content-transition"
+              // The app's shortcuts (useKeyboardShortcuts) leave the keys alone while open.
+              data-attachment-preview=""
               variants={contentMotionProps}
               initial="initial"
               animate="animate"

@@ -409,8 +409,12 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // The shortcut list and the command palette take the keys while open.
+      // The shortcut list and the command palette take the keys while open,
+      // and an attachment preview: arrows page through it or scroll a PDF,
+      // not the list behind it (also with the focus out of it, after a click
+      // into a PDF).
       if (ui.shortcutsOpen || ui.commandPaletteOpen) return;
+      if (document.querySelector("[data-attachment-preview]")) return;
       // Enter and Space on a focused button or link press it.
       if ((e.key === "Enter" || e.key === " ") && isPressable(document.activeElement)) return;
 

@@ -169,6 +169,27 @@ describe("useKeyboardShortcuts", () => {
     document.body.removeChild(searchInput);
   });
 
+  it("leaves the keys alone while an attachment preview is open (also an attached message's)", () => {
+    mockMessages.splice(0, mockMessages.length, { uid: 1, folder_name: "INBOX", flags: "" }, { uid: 2, folder_name: "INBOX", flags: "" });
+    mockUiState.selectedMessageUid = 1;
+    renderHook(() => useKeyboardShortcuts());
+    const down = () => {
+      const e = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+      act(() => {
+        document.dispatchEvent(e);
+      });
+      return e.defaultPrevented;
+    };
+    expect(down()).toBe(true);
+    const preview = document.createElement("div");
+    preview.setAttribute("data-attachment-preview", "");
+    document.body.appendChild(preview);
+    expect(down()).toBe(false);
+    preview.remove();
+    mockMessages.splice(0);
+    mockUiState.selectedMessageUid = null;
+  });
+
   it("Escape without a reading pane goes back from the open message to the search results", () => {
     mockUiState.readingPane = "off";
     mockUiState.selectedMessageUid = 7;
