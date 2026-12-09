@@ -261,6 +261,8 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
         PgpMode::Sign => {
             let sig = pgp.signature.as_deref()
                 .ok_or_else(|| "PGP sign mode requires a signature".to_string())?;
+            // Armor from openpgp.js ends its lines in LF alone; SMTP needs CRLF.
+            let sig = to_crlf(sig);
 
             // Part 1 is the MIME part the client signed, byte for byte (RFC
             // 3156: headers included). Older clients signed only the text,
@@ -290,6 +292,9 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
         PgpMode::Encrypt => {
             let ct = pgp.ciphertext.as_deref()
                 .ok_or_else(|| "PGP encrypt mode requires ciphertext".to_string())?;
+            // Armor from openpgp.js ends its lines in LF alone: SMTP servers
+            // read that as one line and refuse it past 1000 characters.
+            let ct = to_crlf(ct);
 
             format!(
                 "{envelope_headers}\r\n\
@@ -649,6 +654,42 @@ mod wrap_tests {
         assert!(text.contains("Version: 1"), "must include RFC 3156 version header");
         assert!(text.contains("Content-Type: application/octet-stream"), "must have ciphertext part");
         assert!(text.contains("CIPHER"), "must include ciphertext body");
+    }
+
+    /// Every line ends in CRLF and stays within SMTP's 998 characters.
+    fn assert_smtp_lines(text: &str) {
+        assert!(!text.replace("\r\n", "").contains('\n'), "bare LF in the message");
+        assert!(!text.replace("\r\n", "").contains('\r'), "bare CR in the message");
+        assert!(text.split("\r\n").all(|l| l.len() <= 998), "a line over 998 characters");
+    }
+
+    #[test]
+    fn armor_with_lf_line_ends_goes_out_in_crlf_lines() {
+        // openpgp.js armors in 64-character lines ending in LF alone; a large
+        // message (attachments) was one 1000+ character line to the server.
+        let armor = |kind: &str| {
+            let body = vec!["A".repeat(64); 200].join("\n");
+            format!("-----BEGIN PGP {kind}-----\n\n{body}\n=ABCD\n-----END PGP {kind}-----\n")
+        };
+        let encrypt = PgpSendParams {
+            mode: PgpMode::Encrypt,
+            signature: None,
+            ciphertext: Some(armor("MESSAGE")),
+            micalg: "pgp-sha256".into(),
+            signed_part: None,
+        };
+        let out = wrap_pgp_mime(&inner_message("Secret"), &encrypt).unwrap();
+        assert_smtp_lines(std::str::from_utf8(&out).unwrap());
+
+        let sign = PgpSendParams {
+            mode: PgpMode::Sign,
+            signature: Some(armor("SIGNATURE")),
+            ciphertext: None,
+            micalg: "pgp-sha256".into(),
+            signed_part: Some("Content-Type: text/plain; charset=us-ascii\r\n\r\nHello\r\n".into()),
+        };
+        let out = wrap_pgp_mime(&inner_message("Hello"), &sign).unwrap();
+        assert_smtp_lines(std::str::from_utf8(&out).unwrap());
     }
 
     #[test]
