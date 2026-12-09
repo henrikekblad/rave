@@ -207,7 +207,20 @@ fn message_id_domain<'a>(from_domain: &'a str, smtp_host: &'a str) -> &'a str {
 
 /// Normalize line endings to CRLF.
 fn to_crlf(s: &str) -> String {
-    s.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n")
+    // One pass (an armored message can be large): a lone CR or LF becomes CRLF.
+    let mut out = String::with_capacity(s.len() + s.len() / 60 + 2);
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' => {
+                chars.next_if_eq(&'\n');
+                out.push_str("\r\n");
+            }
+            '\n' => out.push_str("\r\n"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Extract envelope headers from formatted RFC 822 bytes, stripping MIME-specific
@@ -267,9 +280,9 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
             // Part 1 is the MIME part the client signed, byte for byte (RFC
             // 3156: headers included). Older clients signed only the text,
             // which this rebuilds (receivers could not verify that).
-            let part = match pgp.signed_part.as_deref() {
-                Some(part) => part.to_string(),
-                None => format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{}", to_crlf(&extract_text_body(raw))),
+            let part: std::borrow::Cow<str> = match pgp.signed_part.as_deref() {
+                Some(part) => part.into(),
+                None => format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{}", to_crlf(&extract_text_body(raw))).into(),
             };
 
             format!(
@@ -664,7 +677,13 @@ mod wrap_tests {
     }
 
     #[test]
-    fn armor_with_lf_line_ends_goes_out_in_crlf_lines() {
+    fn to_crlf_ends_every_line_in_crlf_once() {
+        assert_eq!(to_crlf("a\nb\r\nc\rd\r\n\re"), "a\r\nb\r\nc\r\nd\r\n\r\ne");
+        assert_eq!(to_crlf("Grüße\n"), "Grüße\r\n");
+    }
+
+    #[test]
+        fn armor_with_lf_line_ends_goes_out_in_crlf_lines() {
         // openpgp.js armors in 64-character lines ending in LF alone; a large
         // message (attachments) was one 1000+ character line to the server.
         let armor = |kind: &str| {
@@ -870,6 +889,17 @@ mod attachment_part_tests {
         assert!(part.contains("Content-Type: application/octet-stream"), "{part}");
         assert!(part.contains("Content-Transfer-Encoding: base64"), "{part}");
         assert!(part.contains("filename=\"Gruesse.eml\""), "{part}");
+    }
+
+    #[test]
+    fn inside_openpgp_an_8bit_message_goes_as_a_file() {
+        // 7-bit only there: not 8bit, and not base64 under message/rfc822.
+        let eml = "Subject: Grüße\r\n\r\nBis bald\r\n".as_bytes();
+        let part = String::from_utf8_lossy(&attachment_part("Gruesse.eml", eml, "message/rfc822", true).formatted()).into_owned();
+        assert!(part.contains("Content-Type: application/octet-stream"), "{part}");
+        assert!(part.contains("Content-Transfer-Encoding: base64"), "{part}");
+        let ascii = attachment_part("Hello.eml", b"Subject: Hello\r\n\r\nHi\r\n", "message/rfc822", true).formatted();
+        assert!(String::from_utf8_lossy(&ascii).contains("Content-Transfer-Encoding: 7bit"));
     }
 
     #[test]

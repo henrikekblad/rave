@@ -18,8 +18,14 @@ pub struct OutboxEntry {
     pub in_reply_to: Option<String>,
     pub references_hdr: Option<String>,
     pub from_identity_id: Option<i64>,
-    /// JSON-encoded `PgpSendRequest`, if the message was queued with PGP params.
+    /// JSON-encoded `PgpSendRequest`, if the message was queued with PGP
+    /// params: with a signed or encrypted body, its attachments too, so only
+    /// the worker has it (`get`, `list_due`); never in the API's list.
+    #[serde(skip_serializing)]
+    #[cfg_attr(feature = "ts-export", ts(skip))]
     pub pgp_json: Option<String>,
+    /// Queued signed or encrypted (OpenPGP).
+    pub pgp: bool,
     pub state: String,
     pub fail_reason: Option<String>,
     pub attempt_count: i64,
@@ -55,7 +61,13 @@ pub struct NewOutboxEntry<'a> {
 
 const SELECT_COLUMNS: &str = "id, draft_id, to_addrs, cc_addrs, bcc_addrs, subject, text_body, \
      html_body, in_reply_to, references_hdr, from_identity_id, pgp_json, state, fail_reason, \
-     attempt_count, created_at, send_after, scheduled";
+     attempt_count, created_at, send_after, scheduled, pgp_json IS NOT NULL";
+
+/// The same without the PGP body (up to 128 MB with attachments): for the
+/// Outbox list, refreshed on every change.
+const LIST_COLUMNS: &str = "id, draft_id, to_addrs, cc_addrs, bcc_addrs, subject, text_body, \
+     html_body, in_reply_to, references_hdr, from_identity_id, NULL, state, fail_reason, \
+     attempt_count, created_at, send_after, scheduled, pgp_json IS NOT NULL";
 
 fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<OutboxEntry> {
     let to_json: String = row.get(2)?;
@@ -80,6 +92,7 @@ fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<OutboxEntry> {
         created_at: row.get(15)?,
         send_after: row.get(16)?,
         scheduled: row.get(17)?,
+        pgp: row.get(18)?,
         draft_uid: None,
     })
 }
@@ -133,7 +146,7 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<OutboxEntry>, String> {
 pub fn list_visible(conn: &Connection) -> Result<Vec<OutboxEntry>, String> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {SELECT_COLUMNS} FROM outbox WHERE state IN ('scheduled', 'sending', 'failed') \
+            "SELECT {LIST_COLUMNS} FROM outbox WHERE state IN ('scheduled', 'sending', 'failed') \
              ORDER BY scheduled ASC, send_after ASC, created_at ASC"
         ))
         .map_err(|e| format!("Failed to prepare outbox list query: {e}"))?;
@@ -318,6 +331,29 @@ mod tests {
 
         let fetched = get(&conn, "id-1").unwrap().unwrap();
         assert_eq!(fetched.subject, "Hello");
+    }
+
+    #[test]
+    fn the_list_leaves_the_pgp_body_out_and_the_worker_has_it() {
+        let conn = open_test_db();
+        let to = vec!["bob@example.com".to_string()];
+        let body = r#"{"mode":"sign","signed_part":"Content-Type: text/plain\r\n\r\nHi\r\n"}"#;
+        enqueue(&conn, &NewOutboxEntry { pgp_json: Some(body), ..sample_entry("pgp", &to) }).unwrap();
+        enqueue(&conn, &sample_entry("plain", &to)).unwrap();
+
+        let listed = list_visible(&conn).unwrap();
+        let pgp = listed.iter().find(|e| e.id == "pgp").unwrap();
+        assert!(pgp.pgp);
+        assert_eq!(pgp.pgp_json, None);
+        assert!(!listed.iter().find(|e| e.id == "plain").unwrap().pgp);
+        // Not in what the API sends either.
+        let json = serde_json::to_value(pgp).unwrap();
+        assert!(json.get("pgp_json").is_none(), "{json}");
+        assert_eq!(json["pgp"], true);
+
+        assert_eq!(get(&conn, "pgp").unwrap().unwrap().pgp_json.as_deref(), Some(body));
+        let due = list_due(&conn, "2026-01-01T00:00:10Z").unwrap();
+        assert_eq!(due.iter().find(|e| e.id == "pgp").unwrap().pgp_json.as_deref(), Some(body));
     }
 
     #[test]

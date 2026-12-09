@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FileText, File, FileImage, Mail } from "lucide-react";
-import type { MimeFile } from "@/lib/mime";
+import { toBase64, type MimeFile } from "@/lib/mime";
 import { AttachmentPreviewer } from "./AttachmentPreviewer";
 import { formatFileSize } from "./utils";
 
@@ -14,16 +14,26 @@ function iconOf(contentType: string) {
 }
 
 /**
+ * A file's URL. A blob: URL has this app's origin, so a type that runs script
+ * when opened as a page (HTML, XML, SVG) never gets its own type there: it is
+ * a download. An SVG is shown from a data: URL, which no browser opens as a
+ * page.
+ */
+function urlOf(f: MimeFile): string {
+  const type = f.contentType.split(";")[0].trim().toLowerCase();
+  if (type === "image/svg+xml") return `data:image/svg+xml;base64,${toBase64(f.data)}`;
+  const active = type === "text/html" || type.endsWith("/xml") || type.endsWith("+xml");
+  return URL.createObjectURL(new Blob([f.data as BlobPart], { type: active ? "application/octet-stream" : f.contentType }));
+}
+
+/**
  * Files only this browser has (a decrypted message's, an attached message's):
  * a bar of them, each opening the attachment preview, paged through like a
  * message's attachments. Their blob: URLs are freed when the bar goes.
  */
 export function LocalFiles({ files, testId }: { files: MimeFile[]; testId?: string }) {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
-  const urls = useMemo(
-    () => files.map((f) => URL.createObjectURL(new Blob([f.data as BlobPart], { type: f.contentType }))),
-    [files],
-  );
+  const urls = useMemo(() => files.map(urlOf), [files]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   // As the previewer lists a message's attachments: the id is the position.
   const metas = useMemo(

@@ -82,7 +82,9 @@ pub(crate) struct SendJob {
 /// validating the micalg against the allow-list. Shared by the immediate-send
 /// handler and the outbox enqueue route, both of which take this shape from
 /// the client and need the same validation before it's trusted.
-pub(crate) fn resolve_pgp_params(pgp_req: &PgpSendRequest) -> Result<PgpSendParams, AppError> {
+/// Takes the request by value: a signed part (attachments and all, up to
+/// `PGP_REQUEST_LIMIT`) is moved on, not copied.
+pub(crate) fn resolve_pgp_params(pgp_req: PgpSendRequest) -> Result<PgpSendParams, AppError> {
     let mode = match pgp_req.mode.as_str() {
         "sign" => PgpMode::Sign,
         "encrypt" => PgpMode::Encrypt,
@@ -90,54 +92,69 @@ pub(crate) fn resolve_pgp_params(pgp_req: &PgpSendRequest) -> Result<PgpSendPara
     };
     const ALLOWED_MICALG: &[&str] = &[
         "pgp-sha256", "pgp-sha384", "pgp-sha512", "pgp-sha224",
-        "pgp-sha1", "pgp-ripemd160",
+        "pgp-sha1", "pgp-ripemd160", "pgp-sha3-256", "pgp-sha3-512",
     ];
-    let micalg = pgp_req.micalg.clone().unwrap_or_else(|| "pgp-sha256".to_string());
+    let micalg = pgp_req.micalg.unwrap_or_else(|| "pgp-sha256".to_string());
     if !ALLOWED_MICALG.contains(&micalg.as_str()) {
         return Err(AppError::BadRequest(format!("Invalid micalg: {micalg}")));
     }
-    let signed_part = match (&mode, &pgp_req.signed_part) {
+    let signed_part = match (&mode, pgp_req.signed_part) {
         (PgpMode::Sign, Some(part)) => {
-            check_signed_part(part).map_err(|e| AppError::BadRequest(format!("Invalid signed part: {e}")))?;
-            Some(part.clone())
+            check_signed_part(&part).map_err(|e| AppError::BadRequest(format!("Invalid signed part: {e}")))?;
+            Some(part)
         }
         _ => None,
     };
     Ok(PgpSendParams {
         mode,
-        signature: pgp_req.signature.clone(),
-        ciphertext: pgp_req.ciphertext.clone(),
+        signature: pgp_req.signature,
+        ciphertext: pgp_req.ciphertext,
         micalg,
         signed_part,
     })
 }
 
-/// The signed first part goes into the message byte for byte, so it must be a
-/// MIME entity that fits there as it is: headers (a Content-Type first), a
-/// blank line and a body, 7-bit ASCII with CRLF line ends and no line over 998
-/// octets. Its own parts may have boundaries; the signed message's boundary
-/// is chosen not to occur in it.
 /// A send request with a signed or encrypted body: the message's
 /// attachments are in it, base64 (25 MB files, a few of them).
 pub(crate) const PGP_REQUEST_LIMIT: usize = 128 * 1024 * 1024;
 
+/// The signed first part goes into the message byte for byte, so it must be a
+/// MIME entity that fits there as it is: headers (a Content-Type first), a
+/// blank line and a body, 7-bit ASCII with CRLF line ends and no line over 998
+/// octets. Its own header block has `Content-*` fields only, as the server
+/// builds it (`pgp-body`): no Subject, From or protected headers inside the
+/// signature. Its own parts may have boundaries; the signed message's
+/// boundary is chosen not to occur in it. Checked in place (it can be large).
 fn check_signed_part(part: &str) -> Result<(), &'static str> {
-    const MAX: usize = PGP_REQUEST_LIMIT;
-    if part.len() > MAX {
+    if part.len() > PGP_REQUEST_LIMIT {
         return Err("too large");
     }
     if !part.is_ascii() || part.contains('\0') {
         return Err("not 7-bit ASCII");
     }
-    if !part.to_ascii_lowercase().starts_with("content-type:") || !part.contains("\r\n\r\n") {
+    let content_type = part.get(..13).is_some_and(|p| p.eq_ignore_ascii_case("content-type:"));
+    let Some(header_end) = part.find("\r\n\r\n").filter(|_| content_type) else {
         return Err("not a MIME part with headers");
+    };
+    let headers = &part[..header_end];
+    for line in headers.split("\r\n") {
+        if line.starts_with([' ', '\t']) {
+            continue; // a header folded onto this line
+        }
+        if !line.get(..8).is_some_and(|n| n.eq_ignore_ascii_case("content-")) || !line.contains(':') {
+            return Err("a header other than Content-*");
+        }
     }
-    let lines: Vec<&str> = part.split("\r\n").collect();
-    if lines.iter().any(|l| l.contains('\r') || l.contains('\n')) {
-        return Err("line ends other than CRLF");
+    if headers.to_ascii_lowercase().contains("protected-headers") {
+        return Err("a header other than Content-*");
     }
-    if lines.iter().any(|l| l.len() > 998) {
-        return Err("a line over 998 characters");
+    for line in part.split("\r\n") {
+        if line.contains(['\r', '\n']) {
+            return Err("line ends other than CRLF");
+        }
+        if line.len() > 998 {
+            return Err("a line over 998 characters");
+        }
     }
     Ok(())
 }
@@ -373,7 +390,7 @@ pub async fn send_message_handler(
     validate_send_request(&req)?;
     let draft_id = normalize_optional_draft_id(req.draft_id.as_deref())?;
 
-    let pgp = req.pgp.as_ref().map(resolve_pgp_params).transpose()?;
+    let pgp = req.pgp.take().map(resolve_pgp_params).transpose()?;
 
     // A draft also queued in the Outbox ("Send later") goes only once.
     if let Some(d) = draft_id.clone() {
@@ -686,6 +703,7 @@ pub(crate) fn body_part(message: &SendableMessage, seven_bit: bool) -> lettre::m
         if seven_bit
             && let Ok(b) = Body::new_with_encoding(body.to_string(), ContentTransferEncoding::QuotedPrintable)
         {
+            let b = Body::dangerous_pre_encoded(escape_from_lines(b.into_vec()), ContentTransferEncoding::QuotedPrintable);
             return SinglePart::builder().content_type(ct).body(b);
         }
         SinglePart::builder().content_type(ct).body(body.to_string())
@@ -735,6 +753,34 @@ pub(crate) fn body_part(message: &SendableMessage, seven_bit: bool) -> lettre::m
         mixed = mixed.singlepart(attachment_part(&att.filename, &att.data, &att.content_type, seven_bit));
     }
     mixed
+}
+
+/// A quoted-printable body with no line starting "From ": that is written as
+/// `=46rom ` (RFC 3156 §3), as an mbox-style relay would put ">" before it and
+/// break the signature. Still at most 76 characters a line (a soft break after
+/// it when the line would be longer).
+fn escape_from_lines(qp: Vec<u8>) -> Vec<u8> {
+    if !qp.starts_with(b"From ") && !qp.windows(6).any(|w| w == b"\nFrom ") {
+        return qp;
+    }
+    let mut out = Vec::with_capacity(qp.len() + 64);
+    for (i, line) in qp.split(|&b| b == b'\n').enumerate() {
+        if i > 0 {
+            out.push(b'\n');
+        }
+        match line.strip_prefix(b"From ") {
+            Some(rest) => {
+                out.extend_from_slice(b"=46rom ");
+                let text_len = rest.strip_suffix(b"\r").unwrap_or(rest).len();
+                if text_len + 7 > 76 {
+                    out.extend_from_slice(b"=\r\n");
+                }
+                out.extend_from_slice(rest);
+            }
+            None => out.extend_from_slice(line),
+        }
+    }
+    out
 }
 
 /// Build RFC822 bytes from a SendableMessage for IMAP APPEND.
@@ -812,7 +858,7 @@ mod signed_part_tests {
                 AttachmentData { filename: "logo.png".into(), content_type: "image/png".into(), data: vec![0x89, b'P', b'N', b'G', 0, 1], content_id: Some("logo".into()) },
                 AttachmentData { filename: "Bericht.pdf".into(), content_type: "application/pdf".into(), data: vec![b'%', b'P', b'D', b'F', 0xff, 0], content_id: Some("a1".into()) },
                 AttachmentData { filename: "notes.txt".into(), content_type: "text/plain".into(), data: "Größe\n".as_bytes().to_vec(), content_id: Some("a2".into()) },
-                AttachmentData { filename: "Weiter.eml".into(), content_type: "message/rfc822".into(), data: "Subject: Hallo\r\n\r\nTschüss\r\n".as_bytes().to_vec(), content_id: Some("a3".into()) },
+                AttachmentData { filename: "Weiter.eml".into(), content_type: "message/rfc822".into(), data: "Subject: Hallo\r\n\r\nBis bald\r\n".as_bytes().to_vec(), content_id: Some("a3".into()) },
             ],
             auto_submitted: false,
             filter_forward: false,
@@ -840,8 +886,15 @@ mod signed_part_tests {
 
     #[test]
     fn the_body_as_sent_otherwise_is_unchanged_in_kind() {
-        let part = String::from_utf8_lossy(&body_part(&message_with_everything(), false).formatted()).into_owned();
-        assert!(part.contains("Content-Transfer-Encoding: 8bit"), "8bit text as before: {part}");
+        let mut message = message_with_everything();
+        message.attachments.push(AttachmentData {
+            filename: "Gruss.eml".into(),
+            content_type: "message/rfc822".into(),
+            data: "Subject: Hallo\r\n\r\nTschüss\r\n".as_bytes().to_vec(),
+            content_id: Some("a4".into()),
+        });
+        let part = String::from_utf8_lossy(&body_part(&message, false).formatted()).into_owned();
+        assert!(part.contains("Content-Transfer-Encoding: 8bit"), "8bit as before: {part}");
     }
 
     #[test]
@@ -856,7 +909,7 @@ mod signed_part_tests {
     }
 
     fn sign(part: Option<&str>) -> Result<PgpSendParams, AppError> {
-        resolve_pgp_params(&PgpSendRequest {
+        resolve_pgp_params(PgpSendRequest {
             mode: "sign".into(),
             signature: Some("sig".into()),
             ciphertext: None,
@@ -887,8 +940,41 @@ mod signed_part_tests {
     }
 
     #[test]
+    fn a_signed_part_has_content_headers_only() {
+        // As pgp-body builds it: Content-*, folded lines too.
+        let ok = "Content-Type: multipart/mixed;\r\n boundary=\"MIX\"\r\nContent-Transfer-Encoding: 7bit\r\n\r\n--MIX--\r\n";
+        assert!(sign(Some(ok)).is_ok());
+        // Nothing else inside the signature: no Subject, From, protected headers.
+        for bad in [
+            "Content-Type: text/plain\r\nSubject: Not what it says\r\n\r\nHello",
+            "Content-Type: text/plain\r\nFrom: anna@example.com\r\n\r\nHello",
+            "Content-Type: multipart/mixed; protected-headers=\"v1\"; boundary=\"MIX\"\r\n\r\n--MIX--",
+        ] {
+            assert!(sign(Some(bad)).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_starting_from_is_written_as_46rom() {
+        let message = SendableMessage {
+            text_body: "Hi,\nFrom here on it is mine.\nFrom".into(),
+            html_body: None,
+            attachments: vec![],
+            ..message_with_everything()
+        };
+        let part = String::from_utf8(body_part(&message, true).formatted()).unwrap();
+        assert!(part.contains("\r\n=46rom here on it is mine."), "{part}");
+        assert!(!part.contains("\nFrom "), "{part}");
+        // Still at most 76 characters a line, the text unchanged.
+        let long = format!("From {}", "x".repeat(70));
+        let escaped = String::from_utf8(escape_from_lines(format!("Hi\r\n{long}\r\n").into_bytes())).unwrap();
+        assert!(escaped.lines().all(|l| l.len() <= 76), "{escaped}");
+        assert_eq!(escaped, format!("Hi\r\n=46rom =\r\n{}\r\n", "x".repeat(70)));
+    }
+
+    #[test]
     fn encrypt_ignores_a_signed_part() {
-        let p = resolve_pgp_params(&PgpSendRequest {
+        let p = resolve_pgp_params(PgpSendRequest {
             mode: "encrypt".into(),
             signature: None,
             ciphertext: Some("ct".into()),

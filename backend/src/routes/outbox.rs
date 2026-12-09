@@ -113,7 +113,7 @@ pub async fn enqueue_handler(
 
     let pgp_json = req
         .pgp
-        .as_ref()
+        .take()
         .map(send::resolve_pgp_params)
         .transpose()?
         .map(|p| serde_json::to_string(&p).map_err(|e| AppError::InternalError(e.to_string())))

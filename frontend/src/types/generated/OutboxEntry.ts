@@ -6,9 +6,9 @@
  */
 export type OutboxEntry = { id: string, draft_id: string | null, to_addrs: Array<string>, cc_addrs: Array<string>, bcc_addrs: Array<string>, subject: string, text_body: string, html_body: string | null, in_reply_to: string | null, references_hdr: string | null, from_identity_id: number | null, 
 /**
- * JSON-encoded `PgpSendRequest`, if the message was queued with PGP params.
+ * Queued signed or encrypted (OpenPGP).
  */
-pgp_json: string | null, state: string, fail_reason: string | null, attempt_count: number, created_at: string, send_after: string, 
+pgp: boolean, state: string, fail_reason: string | null, attempt_count: number, created_at: string, send_after: string, 
 /**
  * Scheduled by the user for a chosen time ("Send later"), not just
  * waiting out the undo-send delay.

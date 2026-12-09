@@ -111,6 +111,13 @@ export type MimeFile = {
  * message too, come as attachments. Without MIME headers, the whole content
  * is the text.
  */
+/** Bytes as base64. */
+export function toBase64(data: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 export function readMimeBody(raw: string): { text: string; html: string | null; attachments: MimeFile[] } {
   const found: { text: string | null; html: string | null } = { text: null, html: null };
   const files: (MimeFile & { contentId: string | null })[] = [];
@@ -165,11 +172,12 @@ export function readMimeBody(raw: string): { text: string; html: string | null; 
   if (html !== null) {
     for (const f of files) {
       if (!f.contentId || !f.contentType.startsWith("image/")) continue;
-      const ref = `cid:${f.contentId}`;
-      if (!html.includes(ref)) continue;
-      let bin = "";
-      for (let i = 0; i < f.data.length; i += 0x8000) bin += String.fromCharCode(...f.data.subarray(i, i + 0x8000));
-      html = html.split(ref).join(`data:${f.contentType};base64,${btoa(bin)}`);
+      // The whole id: cid:logo is not in cid:logo2.
+      const id = f.contentId.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+      const ref = new RegExp(`cid:${id}(?=["'\\s)>]|$)`, "g");
+      if (!ref.test(html)) continue;
+      const dataUrl = `data:${f.contentType};base64,${toBase64(f.data)}`;
+      html = html.replace(ref, () => dataUrl);
       shown.add(f);
     }
   }

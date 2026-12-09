@@ -90,6 +90,32 @@ describe("reading a decrypted OpenPGP/MIME message", () => {
     expect(new TextDecoder().decode(attachments[0].data)).toBe(forwarded);
   });
 
+  it("cid:logo is not taken for the start of cid:logo2", () => {
+    const raw = [
+      'Content-Type: multipart/related; boundary="REL"',
+      "",
+      "--REL",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      '<img src="cid:logo2"><img src="cid:logo">',
+      "--REL",
+      "Content-Type: image/png",
+      "Content-ID: <logo>",
+      "Content-Transfer-Encoding: base64",
+      "",
+      "AAE=",
+      "--REL",
+      "Content-Type: image/gif",
+      "Content-ID: <logo2>",
+      "Content-Transfer-Encoding: base64",
+      "",
+      "AgM=",
+      "--REL--",
+    ].join("\r\n");
+    const { html } = readDecryptedBody(raw);
+    expect(html).toBe('<img src="data:image/gif;base64,AgM="><img src="data:image/png;base64,AAE=">');
+  });
+
   it("an image the HTML shows (cid:) goes in as a data: URL, not in the list", () => {
     const raw = [
       'Content-Type: multipart/related; boundary="REL"',
@@ -145,6 +171,24 @@ describe("OpenPGP over the body the server sends", () => {
     await expect(result.signatures[0].verified).resolves.toBe(true);
     // micalg names the hash the key chose, as multipart/signed must.
     expect(await micalgOf(String(signature))).toMatch(/^pgp-sha(256|384|512|224)$/);
+  });
+
+  it("micalg names a SHA-3 hash too, not sha256 in its place", async () => {
+    const { privateKey } = await openpgp.generateKey({
+      // A key that prefers SHA-3 (OpenPGP v6, RFC 9580).
+      type: "curve25519",
+      userIDs: [{ email: "anna@provider.example" }],
+      config: { v6Keys: true, preferredHashAlgorithm: openpgp.enums.hash.sha3_256 },
+      format: "armored",
+    });
+    const signature = await openpgp.sign({
+      message: await openpgp.createMessage({ binary: new TextEncoder().encode(BODY) }),
+      signingKeys: await openpgp.readPrivateKey({ armoredKey: privateKey }),
+      detached: true,
+      format: "armored",
+      config: { preferredHashAlgorithm: openpgp.enums.hash.sha3_256 },
+    });
+    expect(await micalgOf(String(signature))).toBe("pgp-sha3-256");
   });
 
   it("an encrypted body decrypts to the text and HTML", async () => {

@@ -13,6 +13,8 @@ export async function micalgOf(armoredSignature: string): Promise<string> {
     [hash.sha256]: "sha256",
     [hash.sha384]: "sha384",
     [hash.sha512]: "sha512",
+    [hash.sha3_256]: "sha3-256",
+    [hash.sha3_512]: "sha3-512",
   };
   const algo = sig.packets[0]?.hashAlgorithm;
   return `pgp-${(algo != null && names[algo]) || "sha256"}`;

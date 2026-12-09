@@ -35,6 +35,26 @@ describe("the files of a decrypted message", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test/2");
   });
 
+  it("that run script as a page (HTML, XML) are downloads in this origin, an SVG shown from a data: URL", () => {
+    const bytes = (t: string) => new TextEncoder().encode(t);
+    renderWithIntl(
+      <DecryptedAttachments
+        files={[
+          { filename: "page.html", contentType: "text/html; charset=utf-8", data: bytes("<script>1</script>") },
+          { filename: "feed.xml", contentType: "application/atom+xml", data: bytes("<feed/>") },
+          { filename: "logo.svg", contentType: "image/svg+xml", data: bytes("<svg/>") },
+          { filename: "notes.txt", contentType: "text/plain", data: bytes("hi") },
+        ]}
+      />,
+    );
+    expect(made.map((b) => b.type)).toEqual(["application/octet-stream", "application/octet-stream", "text/plain"]);
+    fireEvent.click(screen.getByRole("button", { name: /logo\.svg/ }));
+    // The preview and its thumbnail.
+    const imgs = screen.getAllByRole("img", { name: "logo.svg" }) as HTMLImageElement[];
+    expect(imgs.length).toBeGreaterThan(0);
+    for (const img of imgs) expect(img.src).toBe(`data:image/svg+xml;base64,${btoa("<svg/>")}`);
+  });
+
   it("open in the attachment preview; a forwarded message shows its headers and text", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(url === "blob:test/1" ? EML : "", { status: 200 })));
     renderWithIntl(

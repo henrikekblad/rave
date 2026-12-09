@@ -28,7 +28,7 @@ const failed: OutboxEntry = {
   in_reply_to: null,
   references_hdr: null,
   from_identity_id: 3,
-  pgp_json: null,
+  pgp: false,
   state: "failed",
   fail_reason: "Not a valid address: mailto:anna@example.com",
   attempt_count: 1,

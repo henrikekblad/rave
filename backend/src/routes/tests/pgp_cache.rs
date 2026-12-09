@@ -6,7 +6,7 @@
 use super::*;
 use crate::imap::types::{ImapMessageBody, PgpMessageStatus, PgpStatusKind};
 
-const HEADERS: &str = "From: a@b.com\r\nContent-Type: multipart/encrypted;\r\n protocol=\"application/pgp-encrypted\"; boundary=\"b\"";
+const HEADERS: &str = "From: anna@example.com\r\nContent-Type: multipart/encrypted;\r\n protocol=\"application/pgp-encrypted\"; boundary=\"b\"";
 
 fn encrypted() -> MockImapClient {
     MockImapClient::new().with_bodies(vec![ImapMessageBody {
