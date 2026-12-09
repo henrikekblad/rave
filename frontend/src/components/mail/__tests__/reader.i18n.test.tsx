@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { renderWithIntl, setTestLocale } from "@/test/intl";
 import { UnsubscribeButton } from "../ReadingPane/UnsubscribeButton";
 import { AddressList } from "../ReadingPane/AddressComponents";
-import { buildForwardBody, buildReplyQuoteText } from "@/lib/email-utils";
+import { buildForwardBody, buildForwardBodyHtml, buildReplyQuoteText } from "@/lib/email-utils";
 import type { MessageDetail } from "@/types/message";
 
 const listMail = {
@@ -63,5 +63,11 @@ describe("reader in Swedish", () => {
     const fwd = buildForwardBody("text", "anna@example.com", date, "Möte", "bo@example.com");
     expect(fwd).toContain("---------- Vidarebefordrat meddelande ----------");
     expect(fwd).toContain("Från: anna@example.com\nDatum: 3 dec. 2026 14:05\nÄmne: Möte\nTill: bo@example.com");
+  });
+
+  it("forwards HTML with the header and the message, no rule between them", () => {
+    const fwd = buildForwardBodyHtml("<p>Hallo</p>", "anna@example.com", "2026-12-03T14:05:00", "Möte", "bo@example.com");
+    expect(fwd).not.toContain("<hr");
+    expect(fwd.endsWith("Till: bo@example.com</p><p>Hallo</p>") || fwd.endsWith("To: bo@example.com</p><p>Hallo</p>")).toBe(true);
   });
 });

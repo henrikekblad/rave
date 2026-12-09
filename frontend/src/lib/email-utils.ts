@@ -152,7 +152,7 @@ export function buildForwardBodyHtml(
     `${t("date", { date: formattedDate })}<br>`,
     `${t("subject", { subject })}<br>`,
     `${t("to", { to })}</p>`,
-    '<hr>',
+    // No rule under the header: the forwarded message has none of its own.
     html,
   ].join("");
 }
