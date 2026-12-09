@@ -608,7 +608,7 @@ export function ComposeDialog() {
       privateKeyArmored: keyRecord.private_key_enc,
       passphrase,
     });
-    const pgpParams: PgpSendRequest = { mode: "encrypt", signature: null, ciphertext, micalg: "pgp-sha256" };
+    const pgpParams: PgpSendRequest = { mode: "encrypt", signature: null, ciphertext, micalg: "pgp-sha256", signed_part: null };
     closeCompose();
     doSend(pgpParams);
   }, [body, quotedText, closeCompose, doSend]);
@@ -640,12 +640,12 @@ export function ComposeDialog() {
 
       if (pgpMode === "sign") {
         const textContent = stripHtml(body) + (quotedText ? "\n" + quotedText : "");
-        const { signature, micalg } = await signContent({
+        const { signature, micalg, signedPart } = await signContent({
           privateKeyArmored: keyRecord.private_key_enc,
           passphrase,
           content: textContent,
         });
-        pgpParams = { mode: "sign", signature, ciphertext: null, micalg };
+        pgpParams = { mode: "sign", signature, ciphertext: null, micalg, signed_part: signedPart };
 
         closeCompose();
         doSend(pgpParams);

@@ -59,6 +59,11 @@ pub struct PgpSendParams {
     pub ciphertext: Option<String>,
     /// micalg value for multipart/signed (e.g. "pgp-sha256").
     pub micalg: String,
+    /// Sign mode: the first MIME part exactly as the client signed it
+    /// (RFC 3156), sent as it is. None from clients before it (and queued
+    /// sends from then): the part is rebuilt from the text body.
+    #[serde(default)]
+    pub signed_part: Option<String>,
 }
 
 /// A message ready to be sent via SMTP.

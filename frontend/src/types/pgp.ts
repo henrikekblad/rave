@@ -48,6 +48,8 @@ export type PgpSendRequest = {
   signature: string | null;
   ciphertext: string | null;
   micalg: string;
+  /** Sign: the signed first MIME part, sent byte for byte (RFC 3156). */
+  signed_part: string | null;
 };
 
 /** WKD key discovery response from the backend proxy. */
@@ -68,4 +70,6 @@ export type DecryptResult = {
 export type SignResult = {
   signature: string;
   micalg: string;
+  /** The MIME part the signature covers, to be sent as it is. */
+  signedPart: string;
 };

@@ -1,5 +1,6 @@
 import * as openpgp from 'openpgp';
 import type { DecryptResult, SignResult } from '@/types/pgp';
+import { micalgOf, signedTextPart } from './mime';
 
 type WorkerRequest =
   | { type: 'generate'; name: string; email: string; passphrase: string }
@@ -79,8 +80,10 @@ self.onmessage = async (event: MessageEvent<{ id: string } & WorkerRequest>) => 
         privateKey: await openpgp.readPrivateKey({ armoredKey: req.privateKeyArmored }),
         passphrase: req.passphrase,
       });
-      const canonical = toCanonical(req.content);
-      const message = await openpgp.createMessage({ text: canonical });
+      // RFC 3156: the signature covers the first MIME part, headers and all,
+      // byte for byte; the server sends this part as it is.
+      const signedPart = signedTextPart(req.content);
+      const message = await openpgp.createMessage({ binary: new TextEncoder().encode(signedPart) });
       const signature = await openpgp.sign({
         message,
         signingKeys: privKey,
@@ -89,7 +92,8 @@ self.onmessage = async (event: MessageEvent<{ id: string } & WorkerRequest>) => 
       });
       const signResult: SignResult = {
         signature: String(signature),
-        micalg: 'pgp-sha256',
+        micalg: await micalgOf(String(signature)),
+        signedPart,
       };
       result = signResult;
     } else if (req.type === 'verify') {

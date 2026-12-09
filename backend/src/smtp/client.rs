@@ -252,10 +252,13 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
             let sig = pgp.signature.as_deref()
                 .ok_or_else(|| "PGP sign mode requires a signature".to_string())?;
 
-            // Part 1 is the canonical plain text body that the client signed.
-            // The client signed toCanonical(content), so we reproduce that here.
-            let body_text = extract_text_body(raw);
-            let canonical = to_crlf(&body_text);
+            // Part 1 is the MIME part the client signed, byte for byte (RFC
+            // 3156: headers included). Older clients signed only the text,
+            // which this rebuilds (receivers could not verify that).
+            let part = match pgp.signed_part.as_deref() {
+                Some(part) => part.to_string(),
+                None => format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{}", to_crlf(&extract_text_body(raw))),
+            };
 
             format!(
                 "{envelope_headers}\r\n\
@@ -264,9 +267,7 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
                  micalg={micalg}; boundary=\"{boundary}\"\r\n\
                  \r\n\
                  --{boundary}\r\n\
-                 Content-Type: text/plain; charset=utf-8\r\n\
-                 \r\n\
-                 {canonical}\r\n\
+                 {part}\r\n\
                  --{boundary}\r\n\
                  Content-Type: application/pgp-signature\r\n\
                  Content-Description: OpenPGP digital signature\r\n\
@@ -584,6 +585,7 @@ mod wrap_tests {
             signature: Some("-----BEGIN PGP SIGNATURE-----\nSIGDATA\n-----END PGP SIGNATURE-----".into()),
             ciphertext: None,
             micalg: "pgp-sha256".into(),
+            signed_part: None,
         };
         let output = wrap_pgp_mime(&inner_message("Hello"), &params).unwrap();
         let text = std::str::from_utf8(&output).unwrap();
@@ -599,12 +601,34 @@ mod wrap_tests {
     }
 
     #[test]
+    fn sign_sends_the_signed_part_byte_for_byte() {
+        let part = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nGr=C3=BC=C3=9Fe\r\n=46rom here";
+        let params = PgpSendParams {
+            mode: PgpMode::Sign,
+            signature: Some("-----BEGIN PGP SIGNATURE-----\nSIGDATA\n-----END PGP SIGNATURE-----".into()),
+            ciphertext: None,
+            micalg: "pgp-sha512".into(),
+            signed_part: Some(part.into()),
+        };
+        let output = wrap_pgp_mime(&inner_message("something else"), &params).unwrap();
+        let text = std::str::from_utf8(&output).unwrap();
+        let boundary = text.split("boundary=\"").nth(1).unwrap().split('"').next().unwrap();
+        // What the receiver verifies: between the first boundary line and the CRLF before the next.
+        let first = text.split(&format!("--{boundary}\r\n")).nth(1).unwrap();
+        let signed = first.strip_suffix("\r\n").unwrap_or(first);
+        assert_eq!(signed, part);
+        assert!(text.contains("micalg=pgp-sha512"));
+        assert!(!text.contains("something else"));
+    }
+
+    #[test]
     fn encrypt_produces_multipart_encrypted_structure() {
         let params = PgpSendParams {
             mode: PgpMode::Encrypt,
             signature: None,
             ciphertext: Some("-----BEGIN PGP MESSAGE-----\nCIPHER\n-----END PGP MESSAGE-----".into()),
             micalg: "pgp-sha256".into(),
+            signed_part: None,
         };
         let output = wrap_pgp_mime(&inner_message("Secret"), &params).unwrap();
         let text = std::str::from_utf8(&output).unwrap();
@@ -624,6 +648,7 @@ mod wrap_tests {
             signature: None,
             ciphertext: None,
             micalg: "pgp-sha256".into(),
+            signed_part: None,
         };
         assert!(wrap_pgp_mime(&inner_message("Hi"), &params).is_err());
     }
@@ -635,6 +660,7 @@ mod wrap_tests {
             signature: None,
             ciphertext: None,
             micalg: "pgp-sha256".into(),
+            signed_part: None,
         };
         assert!(wrap_pgp_mime(&inner_message("Hi"), &params).is_err());
     }
@@ -646,6 +672,7 @@ mod wrap_tests {
             signature: Some("SIG".into()),
             ciphertext: None,
             micalg: "pgp-sha256".into(),
+            signed_part: None,
         };
         // 0xFF is not valid UTF-8.
         assert!(wrap_pgp_mime(&[0xFF, 0xFE], &params).is_err());

@@ -96,12 +96,48 @@ pub(crate) fn resolve_pgp_params(pgp_req: &PgpSendRequest) -> Result<PgpSendPara
     if !ALLOWED_MICALG.contains(&micalg.as_str()) {
         return Err(AppError::BadRequest(format!("Invalid micalg: {micalg}")));
     }
+    let signed_part = match (&mode, &pgp_req.signed_part) {
+        (PgpMode::Sign, Some(part)) => {
+            check_signed_part(part).map_err(|e| AppError::BadRequest(format!("Invalid signed part: {e}")))?;
+            Some(part.clone())
+        }
+        _ => None,
+    };
     Ok(PgpSendParams {
         mode,
         signature: pgp_req.signature.clone(),
         ciphertext: pgp_req.ciphertext.clone(),
         micalg,
+        signed_part,
     })
+}
+
+/// The signed first part goes into the message byte for byte, so it must be a
+/// MIME entity that fits there as it is: headers (a Content-Type first), a
+/// blank line and a body, 7-bit ASCII with CRLF line ends and no line over 998
+/// octets, and no line that could end the multipart (one starting with "--").
+fn check_signed_part(part: &str) -> Result<(), &'static str> {
+    const MAX: usize = 10 * 1024 * 1024;
+    if part.len() > MAX {
+        return Err("too large");
+    }
+    if !part.is_ascii() || part.contains('\0') {
+        return Err("not 7-bit ASCII");
+    }
+    if !part.to_ascii_lowercase().starts_with("content-type:") || !part.contains("\r\n\r\n") {
+        return Err("not a MIME part with headers");
+    }
+    let lines: Vec<&str> = part.split("\r\n").collect();
+    if lines.iter().any(|l| l.contains('\r') || l.contains('\n')) {
+        return Err("line ends other than CRLF");
+    }
+    if lines.iter().any(|l| l.len() > 998) {
+        return Err("a line over 998 characters");
+    }
+    if lines.iter().any(|l| l.starts_with("--")) {
+        return Err("a line starting with --");
+    }
+    Ok(())
 }
 
 /// Build the message, send it over SMTP, best-effort append a copy to the
@@ -298,6 +334,9 @@ pub struct PgpSendRequest {
     pub signature: Option<String>,
     pub ciphertext: Option<String>,
     pub micalg: Option<String>,
+    /// Sign: the first MIME part exactly as signed (RFC 3156), sent as it is.
+    #[serde(default)]
+    pub signed_part: Option<String>,
 }
 
 /// Shared request body for both `POST /api/messages/send` (immediate) and
@@ -693,6 +732,56 @@ pub(crate) fn build_rfc822_bytes(message: &SendableMessage, message_id: &str) ->
     }
 
     Ok(email.formatted())
+}
+
+#[cfg(test)]
+mod signed_part_tests {
+    use super::*;
+
+    fn sign(part: Option<&str>) -> Result<PgpSendParams, AppError> {
+        resolve_pgp_params(&PgpSendRequest {
+            mode: "sign".into(),
+            signature: Some("sig".into()),
+            ciphertext: None,
+            micalg: Some("pgp-sha512".into()),
+            signed_part: part.map(str::to_string),
+        })
+    }
+
+    const PART: &str = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nHello=20\r\nworld";
+
+    #[test]
+    fn a_signed_part_is_kept_as_it_is() {
+        assert_eq!(sign(Some(PART)).unwrap().signed_part.as_deref(), Some(PART));
+        assert_eq!(sign(None).unwrap().signed_part, None);
+    }
+
+    #[test]
+    fn a_signed_part_that_does_not_fit_is_refused() {
+        for bad in [
+            "Hello",                                              // no headers
+            "Content-Type: text/plain\r\n\r\nGrüße",               // 8bit
+            "Content-Type: text/plain\n\nHello",                    // LF only
+            "Content-Type: text/plain\r\n\r\n--boundary--\r\nX",  // could end the multipart
+        ] {
+            assert!(sign(Some(bad)).is_err(), "{bad:?}");
+        }
+        let long = format!("Content-Type: text/plain\r\n\r\n{}", "x".repeat(999));
+        assert!(sign(Some(&long)).is_err());
+    }
+
+    #[test]
+    fn encrypt_ignores_a_signed_part() {
+        let p = resolve_pgp_params(&PgpSendRequest {
+            mode: "encrypt".into(),
+            signature: None,
+            ciphertext: Some("ct".into()),
+            micalg: None,
+            signed_part: Some("anything".into()),
+        })
+        .unwrap();
+        assert_eq!(p.signed_part, None);
+    }
 }
 
 #[cfg(test)]
