@@ -115,9 +115,14 @@ pub(crate) fn resolve_pgp_params(pgp_req: &PgpSendRequest) -> Result<PgpSendPara
 /// The signed first part goes into the message byte for byte, so it must be a
 /// MIME entity that fits there as it is: headers (a Content-Type first), a
 /// blank line and a body, 7-bit ASCII with CRLF line ends and no line over 998
-/// octets, and no line that could end the multipart (one starting with "--").
+/// octets. Its own parts may have boundaries; the signed message's boundary
+/// is chosen not to occur in it.
+/// A send request with a signed or encrypted body: the message's
+/// attachments are in it, base64 (25 MB files, a few of them).
+pub(crate) const PGP_REQUEST_LIMIT: usize = 128 * 1024 * 1024;
+
 fn check_signed_part(part: &str) -> Result<(), &'static str> {
-    const MAX: usize = 10 * 1024 * 1024;
+    const MAX: usize = PGP_REQUEST_LIMIT;
     if part.len() > MAX {
         return Err("too large");
     }
@@ -133,9 +138,6 @@ fn check_signed_part(part: &str) -> Result<(), &'static str> {
     }
     if lines.iter().any(|l| l.len() > 998) {
         return Err("a line over 998 characters");
-    }
-    if lines.iter().any(|l| l.starts_with("--")) {
-        return Err("a line starting with --");
     }
     Ok(())
 }
@@ -192,34 +194,8 @@ pub(crate) async fn perform_send(
         creds.email.clone()
     };
 
-    // Load attachments from draft if draft_id is provided.
-    let mut attachments = if let Some(ref draft_id) = job.draft_id {
-        load_draft_attachments(db_pool_manager, &creds.user_hash, draft_id).await?
-    } else {
-        vec![]
-    };
-
-    // A quoted reply or a forward shows the original's inline images from
-    // /api/inline/...; send them as cid: parts of this message instead.
-    let html_body = match job.html_body {
-        Some(html) if html.contains("/api/inline/") => {
-            let (html, parts) = db::pool::with_user_db(db_pool_manager, &creds.user_hash, move |conn| {
-                Ok(crate::inline_parts::resolve_for_send(&html, |key, part| {
-                    db::inline_parts::get(conn, key, part).ok().flatten()
-                }))
-            })
-            .await
-            .map_err(AppError::InternalError)?;
-            attachments.extend(parts.into_iter().map(|p| AttachmentData {
-                filename: crate::inline_parts::display_name(p.filename.as_deref(), &p.content_type, p.part),
-                content_type: p.content_type,
-                data: p.data,
-                content_id: Some(p.content_id),
-            }));
-            Some(html)
-        }
-        other => other,
-    };
+    let (html_body, attachments) =
+        load_body_parts(db_pool_manager, &creds.user_hash, job.draft_id.as_deref(), job.html_body).await?;
 
     let message = SendableMessage {
         from: from_address,
@@ -508,6 +484,86 @@ pub(crate) fn normalize_optional_draft_id(
         .map(|id| id.map(|uuid| uuid.to_string()))
 }
 
+/// The HTML and the attachments a message goes with: the draft's files, and
+/// the original's inline images a quoted reply or a forward shows from
+/// /api/inline/..., which go as cid: parts of this message instead.
+async fn load_body_parts(
+    db_pool_manager: &db::pool::DbPoolManager,
+    user_hash: &str,
+    draft_id: Option<&str>,
+    html_body: Option<String>,
+) -> Result<(Option<String>, Vec<AttachmentData>), AppError> {
+    let mut attachments = match draft_id {
+        Some(draft_id) => load_draft_attachments(db_pool_manager, user_hash, draft_id).await?,
+        None => vec![],
+    };
+    let html_body = match html_body {
+        Some(html) if html.contains("/api/inline/") => {
+            let (html, parts) = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+                Ok(crate::inline_parts::resolve_for_send(&html, |key, part| {
+                    db::inline_parts::get(conn, key, part).ok().flatten()
+                }))
+            })
+            .await
+            .map_err(AppError::InternalError)?;
+            attachments.extend(parts.into_iter().map(|p| AttachmentData {
+                filename: crate::inline_parts::display_name(p.filename.as_deref(), &p.content_type, p.part),
+                content_type: p.content_type,
+                data: p.data,
+                content_id: Some(p.content_id),
+            }));
+            Some(html)
+        }
+        other => other,
+    };
+    Ok((html_body, attachments))
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct PgpBodyResponse {
+    /// The message's MIME body (text, HTML, inline images, attachments) in
+    /// 7-bit form with CRLF line ends: what the client signs and sends back
+    /// as `pgp.signed_part`, or encrypts as the message's content.
+    pub part: String,
+}
+
+/// Handler for `POST /api/messages/pgp-body`: the body the message of this
+/// send request would have, for the client to sign or encrypt (OpenPGP/MIME,
+/// RFC 3156: the signature covers these bytes as they are sent).
+pub async fn pgp_body_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(mut req): Json<SendRequest>,
+) -> Result<Response, AppError> {
+    clean_recipients(&mut req);
+    validate_send_request(&req)?;
+    let draft_id = normalize_optional_draft_id(req.draft_id.as_deref())?;
+    let (html_body, attachments) =
+        load_body_parts(&db_pool_manager, &session.user_hash, draft_id.as_deref(), req.html_body).await?;
+    let message = SendableMessage {
+        from: session.email.clone(),
+        to: vec![],
+        cc: vec![],
+        bcc: vec![],
+        subject: String::new(),
+        text_body: req.text_body.unwrap_or_default(),
+        html_body,
+        in_reply_to: None,
+        reply_to: None,
+        references: None,
+        attachments,
+        auto_submitted: false,
+        filter_forward: false,
+        pgp: None,
+        calendar: None,
+    };
+    let part = String::from_utf8(body_part(&message, true).formatted())
+        .map_err(|_| AppError::InternalError("the message body is not 7-bit".to_string()))?;
+    Ok(Json(PgpBodyResponse { part }).into_response())
+}
+
 /// Load attachment data from disk for a given draft.
 async fn load_draft_attachments(
     db_pool_manager: &db::pool::DbPoolManager,
@@ -617,10 +673,74 @@ async fn cleanup_draft(
     }
 }
 
+/// The message's MIME body: text and HTML (with its inline images), the
+/// calendar invitation, and the attachments. `seven_bit` (OpenPGP, RFC 3156:
+/// the signed or encrypted part must survive any mail server unchanged):
+/// text as quoted-printable, files as base64, a forwarded message as it is
+/// only when it is 7-bit.
+pub(crate) fn body_part(message: &SendableMessage, seven_bit: bool) -> lettre::message::MultiPart {
+    use lettre::message::{header::ContentTransferEncoding, header::ContentType, Attachment, Body, MultiPart, SinglePart};
+    use crate::smtp::client::attachment_part;
+
+    let text = |ct: ContentType, body: &str| -> SinglePart {
+        if seven_bit
+            && let Ok(b) = Body::new_with_encoding(body.to_string(), ContentTransferEncoding::QuotedPrintable)
+        {
+            return SinglePart::builder().content_type(ct).body(b);
+        }
+        SinglePart::builder().content_type(ct).body(body.to_string())
+    };
+    let file = |data: &[u8]| -> Body {
+        if seven_bit
+            && let Ok(b) = Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::Base64)
+        {
+            return b;
+        }
+        Body::new(data.to_vec())
+    };
+
+    let html_body = message.html_body.as_deref().unwrap_or("");
+    let (inline_atts, file_atts): (Vec<_>, Vec<_>) = message.attachments.iter().partition(|att| {
+        att.content_id
+            .as_ref()
+            .is_some_and(|cid| html_body.contains(&format!("cid:{cid}")))
+    });
+
+    let plain = text(ContentType::TEXT_PLAIN, &message.text_body);
+    let body = match message.html_body {
+        Some(ref html) if inline_atts.is_empty() => {
+            MultiPart::alternative().singlepart(plain).singlepart(text(ContentType::TEXT_HTML, html))
+        }
+        Some(ref html) => {
+            let mut related = MultiPart::related().singlepart(text(ContentType::TEXT_HTML, html));
+            for att in &inline_atts {
+                let ct: ContentType = att.content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
+                let cid = att.content_id.as_deref().unwrap_or("unknown");
+                related = related.singlepart(Attachment::new_inline(cid.to_string()).body(file(&att.data), ct));
+            }
+            MultiPart::alternative().singlepart(plain).multipart(related)
+        }
+        None => MultiPart::alternative().singlepart(plain),
+    };
+    let body = match &message.calendar {
+        Some(ics) => body.singlepart(crate::smtp::client::calendar_part(ics)),
+        None => body,
+    };
+
+    if file_atts.is_empty() {
+        return body;
+    }
+    let mut mixed = MultiPart::mixed().multipart(body);
+    for att in &file_atts {
+        mixed = mixed.singlepart(attachment_part(&att.filename, &att.data, &att.content_type, seven_bit));
+    }
+    mixed
+}
+
 /// Build RFC822 bytes from a SendableMessage for IMAP APPEND.
 /// If the message has PGP params set, produces a PGP/MIME-wrapped RFC 822 message.
 pub(crate) fn build_rfc822_bytes(message: &SendableMessage, message_id: &str) -> Result<Vec<u8>, String> {
-    use lettre::message::{header::ContentType, Attachment, Mailbox, MultiPart, SinglePart};
+    use lettre::message::Mailbox;
 
     let from_mailbox: Mailbox = message
         .from
@@ -660,69 +780,7 @@ pub(crate) fn build_rfc822_bytes(message: &SendableMessage, message_id: &str) ->
         builder = builder.raw_header(HeaderValue::new(name, "yes".to_string()));
     }
 
-    let html_body = message.html_body.as_deref().unwrap_or("");
-    let (inline_atts, file_atts): (Vec<_>, Vec<_>) =
-        message.attachments.iter().partition(|att| {
-            att.content_id
-                .as_ref()
-                .is_some_and(|cid| html_body.contains(&format!("cid:{cid}")))
-        });
-
-    let body_part = if let Some(ref html) = message.html_body {
-        if inline_atts.is_empty() {
-            MultiPart::alternative()
-                .singlepart(
-                    SinglePart::builder()
-                        .content_type(ContentType::TEXT_PLAIN)
-                        .body(message.text_body.clone()),
-                )
-                .singlepart(
-                    SinglePart::builder()
-                        .content_type(ContentType::TEXT_HTML)
-                        .body(html.clone()),
-                )
-        } else {
-            let mut related = MultiPart::related().singlepart(
-                SinglePart::builder()
-                    .content_type(ContentType::TEXT_HTML)
-                    .body(html.clone()),
-            );
-            for att in &inline_atts {
-                let ct: ContentType = att.content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
-                let cid = att.content_id.as_deref().unwrap_or("unknown");
-                let inline_part = Attachment::new_inline(cid.to_string()).body(att.data.clone(), ct);
-                related = related.singlepart(inline_part);
-            }
-            MultiPart::alternative()
-                .singlepart(
-                    SinglePart::builder()
-                        .content_type(ContentType::TEXT_PLAIN)
-                        .body(message.text_body.clone()),
-                )
-                .multipart(related)
-        }
-    } else {
-        MultiPart::alternative().singlepart(
-            SinglePart::builder()
-                .content_type(ContentType::TEXT_PLAIN)
-                .body(message.text_body.clone()),
-        )
-    };
-
-    let body_part = match &message.calendar {
-        Some(ics) => body_part.singlepart(crate::smtp::client::calendar_part(ics)),
-        None => body_part,
-    };
-
-    let email = if file_atts.is_empty() {
-        builder.multipart(body_part).map_err(|e| e.to_string())?
-    } else {
-        let mut mixed = MultiPart::mixed().multipart(body_part);
-        for att in &file_atts {
-            mixed = mixed.singlepart(crate::smtp::client::attachment_part(&att.filename, &att.data, &att.content_type));
-        }
-        builder.multipart(mixed).map_err(|e| e.to_string())?
-    };
+    let email = builder.multipart(body_part(message, false)).map_err(|e| e.to_string())?;
 
     // If PGP params are set, wrap the formatted message in PGP/MIME.
     if let Some(ref pgp) = message.pgp {
@@ -737,6 +795,65 @@ pub(crate) fn build_rfc822_bytes(message: &SendableMessage, message_id: &str) ->
 #[cfg(test)]
 mod signed_part_tests {
     use super::*;
+
+    fn message_with_everything() -> SendableMessage {
+        SendableMessage {
+            from: "anna@provider.example".into(),
+            to: vec![],
+            cc: vec![],
+            bcc: vec![],
+            subject: String::new(),
+            text_body: format!("Grüße aus Köln – {}", "ein langer Satz ".repeat(20)),
+            html_body: Some("<p>Grüße <b>aus</b> Köln</p><img src=\"cid:logo\">".into()),
+            in_reply_to: None,
+            reply_to: None,
+            references: None,
+            attachments: vec![
+                AttachmentData { filename: "logo.png".into(), content_type: "image/png".into(), data: vec![0x89, b'P', b'N', b'G', 0, 1], content_id: Some("logo".into()) },
+                AttachmentData { filename: "Bericht.pdf".into(), content_type: "application/pdf".into(), data: vec![b'%', b'P', b'D', b'F', 0xff, 0], content_id: Some("a1".into()) },
+                AttachmentData { filename: "notes.txt".into(), content_type: "text/plain".into(), data: "Größe\n".as_bytes().to_vec(), content_id: Some("a2".into()) },
+                AttachmentData { filename: "Weiter.eml".into(), content_type: "message/rfc822".into(), data: "Subject: Hallo\r\n\r\nTschüss\r\n".as_bytes().to_vec(), content_id: Some("a3".into()) },
+            ],
+            auto_submitted: false,
+            filter_forward: false,
+            pgp: None,
+            calendar: None,
+        }
+    }
+
+    #[test]
+    fn the_body_for_openpgp_is_7bit_with_everything_in_it() {
+        let part = String::from_utf8(body_part(&message_with_everything(), true).formatted()).unwrap();
+        assert!(part.is_ascii(), "{part}");
+        assert!(!part.replace("\r\n", "").contains('\n'), "CRLF only");
+        assert!(part.split("\r\n").all(|l| l.len() <= 998));
+        assert!(part.starts_with("Content-Type: multipart/mixed;"), "{part}");
+        for needle in ["multipart/alternative", "multipart/related", "text/plain", "text/html", "image/png", "application/pdf", "message/rfc822", "filename=\"Bericht.pdf\""] {
+            assert!(part.contains(needle), "{needle}: {part}");
+        }
+        for cte in part.lines().filter(|l| l.starts_with("Content-Transfer-Encoding:")) {
+            assert!(cte.ends_with("quoted-printable") || cte.ends_with("base64") || cte.ends_with("7bit"), "{cte}");
+        }
+        // And the same with check_signed_part, as the send request is checked.
+        assert_eq!(check_signed_part(&part), Ok(()));
+    }
+
+    #[test]
+    fn the_body_as_sent_otherwise_is_unchanged_in_kind() {
+        let part = String::from_utf8_lossy(&body_part(&message_with_everything(), false).formatted()).into_owned();
+        assert!(part.contains("Content-Transfer-Encoding: 8bit"), "8bit text as before: {part}");
+    }
+
+    #[test]
+    fn a_signed_part_with_its_own_parts_is_taken_and_sent_as_it_is() {
+        let part = String::from_utf8(body_part(&message_with_everything(), true).formatted()).unwrap();
+        let params = sign(Some(&part)).unwrap();
+        let out = crate::smtp::client::wrap_pgp_mime(b"From: anna@provider.example\r\nSubject: Hi\r\n\r\nx", &params).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        let boundary = out.split("boundary=\"").nth(1).unwrap().split('"').next().unwrap();
+        let first = out.split(&format!("--{boundary}\r\n")).nth(1).unwrap();
+        assert_eq!(first.strip_suffix("\r\n").unwrap(), part);
+    }
 
     fn sign(part: Option<&str>) -> Result<PgpSendParams, AppError> {
         resolve_pgp_params(&PgpSendRequest {
@@ -762,7 +879,6 @@ mod signed_part_tests {
             "Hello",                                              // no headers
             "Content-Type: text/plain\r\n\r\nGrüße",               // 8bit
             "Content-Type: text/plain\n\nHello",                    // LF only
-            "Content-Type: text/plain\r\n\r\n--boundary--\r\nX",  // could end the multipart
         ] {
             assert!(sign(Some(bad)).is_err(), "{bad:?}");
         }

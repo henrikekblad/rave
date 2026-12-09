@@ -40,6 +40,8 @@ import {
   useUploadAttachment,
   useDeleteAttachment,
   useDeleteDraft,
+  fetchPgpBody,
+  type SendParams,
 } from "@/hooks/useCompose";
 import { useIdentities } from "@/hooks/useIdentities";
 import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
@@ -455,7 +457,12 @@ export function ComposeDialog() {
 
   // Compose fields aren't cleared until the undo window passes, so
   // clicking Undo reopens the dialog with the original content intact.
-  const doSend = useCallback((pgpParams?: PgpSendRequest | null) => {
+  /**
+   * Send through the Outbox. `pgp` (OpenPGP) signs or encrypts the message's
+   * body once the draft is saved: the server builds it (text, HTML, inline
+   * images, attachments) and the browser signs or encrypts exactly that.
+   */
+  const doSend = useCallback((pgp?: ((params: SendParams) => Promise<PgpSendRequest>) | null) => {
     const sendAt = sendAtRef.current;
     sendAtRef.current = null;
     let plainText: string;
@@ -495,8 +502,8 @@ export function ComposeDialog() {
       return id;
     };
     // Removed inline images must not go along as attachments.
-    void pruneRemovedInlineImages().then(saveForLater).then((sendDraftId) => enqueueMutation.mutate(
-      {
+    void pruneRemovedInlineImages().then(saveForLater).then(async (sendDraftId) => {
+      const params: SendParams = {
         to,
         cc,
         bcc,
@@ -507,10 +514,20 @@ export function ComposeDialog() {
         references,
         draftId: sendDraftId,
         fromIdentityId,
-        pgp: pgpParams ?? undefined,
         sendAt,
-      },
-      {
+      };
+      let pgpParams: PgpSendRequest | null = null;
+      if (pgp) {
+        try {
+          pgpParams = await pgp(params);
+        } catch (e) {
+          // Nothing was queued: back to the message.
+          toast.error(e instanceof Error ? e.message : translate("compose.pgp")("failed"));
+          useComposeStore.setState({ isOpen: true });
+          return;
+        }
+      }
+      enqueueMutation.mutate({ ...params, pgp: pgpParams }, {
         onSuccess: (data) => {
           const tt = translate("compose.toast");
           const undoLabel = translate("common")("undo");
@@ -567,8 +584,8 @@ export function ComposeDialog() {
           // Nothing was queued (e.g. an address that is not one): back to the message.
           useComposeStore.setState({ isOpen: true });
         },
-      }
-    )).catch((error: unknown) => {
+      });
+    }).catch((error: unknown) => {
       // Saving the draft for a later send failed: nothing was queued.
       toast.error(translate("compose.toast")("saveForLaterFailed", { error: error instanceof Error ? error.message : String(error) }));
       useComposeStore.setState({ isOpen: true });
@@ -601,17 +618,19 @@ export function ComposeDialog() {
     keyRecord: PgpKeyRecord,
     passphrase: string,
   ) => {
-    const textContent = stripHtml(body) + (quotedText ? "\n" + quotedText : "");
-    const { ciphertext } = await encryptMessage({
-      publicKeyArmoreds: pubKeys,
-      content: textContent,
-      privateKeyArmored: keyRecord.private_key_enc,
-      passphrase,
-    });
-    const pgpParams: PgpSendRequest = { mode: "encrypt", signature: null, ciphertext, micalg: "pgp-sha256", signed_part: null };
     closeCompose();
-    doSend(pgpParams);
-  }, [body, quotedText, closeCompose, doSend]);
+    doSend(async (params) => {
+      // The whole body (text, HTML, attachments) encrypted, signed inside.
+      const { part } = await fetchPgpBody(params);
+      const { ciphertext } = await encryptMessage({
+        publicKeyArmoreds: pubKeys,
+        content: part,
+        privateKeyArmored: keyRecord.private_key_enc,
+        passphrase,
+      });
+      return { mode: "encrypt", signature: null, ciphertext, micalg: "pgp-sha256", signed_part: null };
+    });
+  }, [closeCompose, doSend]);
 
   const handleMissingKeysConfirm = useCallback(async () => {
     if (!missingKeysPending) return;
@@ -636,19 +655,18 @@ export function ComposeDialog() {
     try {
       const key = pgpKeys[0];
       const keyRecord = await (await import("@/lib/api")).apiGet<PgpKeyRecord>(`/pgp/keys/${key.id}`);
-      let pgpParams: PgpSendRequest;
-
       if (pgpMode === "sign") {
-        const textContent = stripHtml(body) + (quotedText ? "\n" + quotedText : "");
-        const { signature, micalg, signedPart } = await signContent({
-          privateKeyArmored: keyRecord.private_key_enc,
-          passphrase,
-          content: textContent,
-        });
-        pgpParams = { mode: "sign", signature, ciphertext: null, micalg, signed_part: signedPart };
-
         closeCompose();
-        doSend(pgpParams);
+        doSend(async (params) => {
+          // RFC 3156: the signature covers the body exactly as it is sent.
+          const { part } = await fetchPgpBody(params);
+          const { signature, micalg } = await signContent({
+            privateKeyArmored: keyRecord.private_key_enc,
+            passphrase,
+            part,
+          });
+          return { mode: "sign", signature, ciphertext: null, micalg, signed_part: part };
+        });
       } else {
         // Encrypt: look up recipient public keys via WKD.
         const senderEmail = identities?.find((i) => i.id === fromIdentityId)?.email ?? "";
@@ -686,7 +704,7 @@ export function ComposeDialog() {
       setPgpSending(false);
       setPgpPassphrase("");
     }
-  }, [pgpMode, pgpKeys, body, quotedText, to, cc, bcc, closeCompose, doSend, doEncryptAndSend, fromIdentityId, identities]);
+  }, [pgpMode, pgpKeys, to, cc, bcc, closeCompose, doSend, doEncryptAndSend, fromIdentityId, identities]);
 
   // Send now (sendAt null) or later, once the attachment reminder is past.
   const proceedSend = useCallback((sendAt: Date | null) => {

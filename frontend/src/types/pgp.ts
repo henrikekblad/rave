@@ -70,6 +70,4 @@ export type DecryptResult = {
 export type SignResult = {
   signature: string;
   micalg: string;
-  /** The MIME part the signature covers, to be sent as it is. */
-  signedPart: string;
 };

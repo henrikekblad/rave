@@ -9,12 +9,13 @@ import type { SendResponse } from "@/types/generated/SendResponse";
 import type { EnqueueResponse } from "@/types/generated/EnqueueResponse";
 import type { ListResponse } from "@/types/generated/ListResponse";
 import type { StatusResponse } from "@/types/generated/StatusResponse";
+import type { PgpBodyResponse } from "@/types/generated/PgpBodyResponse";
 import { apiPost, apiGet, apiDelete } from "@/lib/api";
 import { uploadDraftFiles } from "@/lib/draftUpload";
 
 export type { OutboxEntry } from "@/types/generated/OutboxEntry";
 
-type SendParams = {
+export type SendParams = {
   to: string;
   cc: string;
   bcc: string;
@@ -30,6 +31,14 @@ type SendParams = {
   /** "Send later": when to send (sent to the server as a UTC instant). */
   sendAt?: Date | null;
 };
+
+/**
+ * OpenPGP: the body this message would be sent with (text, HTML, inline
+ * images, attachments), 7-bit, for the browser to sign or encrypt as it is.
+ */
+export function fetchPgpBody(params: SendParams): Promise<PgpBodyResponse> {
+  return apiPost<PgpBodyResponse>("/messages/pgp-body", toSendRequest({ ...params, pgp: null }));
+}
 
 function toSendRequest(params: SendParams): SendRequest {
   return {

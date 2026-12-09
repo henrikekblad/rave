@@ -769,8 +769,18 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/messages/move/bulk", post(messages::bulk_move_messages))
         .route("/snooze", get(snooze::list_snoozes).post(snooze::snooze_messages))
         .route("/snooze/unsnooze", post(snooze::unsnooze_messages))
-        .route("/messages/send", post(send::send_message_handler))
-        .route("/outbox", get(outbox::list_handler).post(outbox::enqueue_handler))
+        // A signed or encrypted message carries its attachments in the request.
+        .route(
+            "/messages/send",
+            post(send::send_message_handler).layer(axum::extract::DefaultBodyLimit::max(send::PGP_REQUEST_LIMIT)),
+        )
+        .route("/messages/pgp-body", post(send::pgp_body_handler))
+        .route(
+            "/outbox",
+            get(outbox::list_handler)
+                .post(outbox::enqueue_handler)
+                .layer(axum::extract::DefaultBodyLimit::max(send::PGP_REQUEST_LIMIT)),
+        )
         .route("/outbox/{id}", delete(outbox::delete_handler))
         .route("/outbox/{id}/retry", post(outbox::retry_handler))
         .route("/outbox/{id}/send-now", post(outbox::send_now_handler))

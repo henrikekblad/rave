@@ -80,7 +80,8 @@ export function decryptMessage(params: {
 export function signContent(params: {
   privateKeyArmored: string;
   passphrase: string;
-  content: string;
+  /** The MIME body to sign as it is (POST /api/messages/pgp-body). */
+  part: string;
 }): Promise<SignResult> {
   return call({ type: 'sign', ...params });
 }

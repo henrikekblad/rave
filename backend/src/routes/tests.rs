@@ -4165,6 +4165,56 @@
     }
 
     #[tokio::test]
+    async fn pgp_body_and_a_large_signed_send_are_taken() {
+        let static_dir = setup_static_dir();
+        let data_dir = TempDir::new().unwrap();
+        let config = test_config_with_smtp(
+            static_dir.path().to_str().unwrap(),
+            data_dir.path().to_str().unwrap(),
+        );
+        let store = test_store();
+        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+
+        let post = |uri: &str, body: String| {
+            let mut req = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("x-requested-with", "XMLHttpRequest")
+                .header("content-type", "application/json");
+            for (name, value) in auth_headers(&browser_id, &account_id, &token) {
+                req = req.header(name, value);
+            }
+            req.body(Body::from(body)).unwrap()
+        };
+
+        // The body to sign: 7-bit, with the HTML.
+        let response = app
+            .clone()
+            .oneshot(post(
+                "/api/messages/pgp-body",
+                r#"{"to":["bob@example.com"],"subject":"Hello","text_body":"Grüße","html_body":"<p>Grüße</p>"}"#.to_string(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let json: serde_json::Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        let part = json["part"].as_str().unwrap().to_string();
+        assert!(part.is_ascii() && part.contains("text/html") && part.contains("Gr=C3=BC=C3=9Fe"), "{part}");
+
+        // Queued with it signed, attachments and all: far over axum's 2 MB default.
+        let big = format!("{part}\r\n{}", "QUJD\r\n".repeat(1_000_000));
+        let request = serde_json::json!({
+            "to": ["bob@example.com"], "subject": "Hello", "text_body": "Grüße",
+            "pgp": { "mode": "sign", "signature": "sig", "ciphertext": null, "micalg": "pgp-sha256", "signed_part": big },
+        });
+        let response = app.oneshot(post("/api/outbox", request.to_string())).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn outbox_enqueue_returns_400_without_recipients() {
         let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();

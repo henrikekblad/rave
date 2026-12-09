@@ -122,11 +122,12 @@ fn map_send_error(e: lettre::transport::smtp::Error, host: &str) -> SmtpError {
 /// bytes as 7bit or 8bit, as RFC 2046 asks (mail programs do not decode
 /// quoted-printable or base64 around a message: Thunderbird then loses its
 /// parts), with CRLF line ends. One that cannot go so (a line over 998
-/// octets or a NUL byte, which no mail may have, or 8-bit text that is not
-/// UTF-8, which a PGP/MIME body cannot hold) goes as a plain file, base64
-/// `application/octet-stream` under its .eml name: RFC 2046 allows no other
-/// encoding for `message/rfc822`.
-pub(crate) fn attachment_part(filename: &str, data: &[u8], content_type: &str) -> lettre::message::SinglePart {
+/// octets or a NUL byte, which no mail may have, 8-bit text that is not
+/// UTF-8, or any 8-bit text inside OpenPGP, `seven_bit`) goes as a plain
+/// file, base64 `application/octet-stream` under its .eml name: RFC 2046
+/// allows no other encoding for `message/rfc822`. Inside OpenPGP every other
+/// file is base64 too.
+pub(crate) fn attachment_part(filename: &str, data: &[u8], content_type: &str, seven_bit: bool) -> lettre::message::SinglePart {
     use lettre::message::{header::ContentTransferEncoding, header::ContentType, Attachment, Body};
     let ct: ContentType = content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
     let attachment = Attachment::new(filename.to_string());
@@ -136,17 +137,20 @@ pub(crate) fn attachment_part(filename: &str, data: &[u8], content_type: &str) -
         // message with base64 parts (76 and CRLF) would become quoted-printable.
         let encoding = match message_encoding(&crlf) {
             Some(true) => Some(ContentTransferEncoding::SevenBit),
-            Some(false) if std::str::from_utf8(&crlf).is_ok() => Some(ContentTransferEncoding::EightBit),
+            Some(false) if !seven_bit && std::str::from_utf8(&crlf).is_ok() => Some(ContentTransferEncoding::EightBit),
             _ => None,
         };
         if let Some(encoding) = encoding {
             return attachment.body(Body::dangerous_pre_encoded(crlf, encoding), ct);
         }
         let file = ContentType::parse("application/octet-stream").unwrap_or(ContentType::TEXT_PLAIN);
-        if let Ok(body) = Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::Base64) {
-            return attachment.body(body, file);
-        }
-        return attachment.body(data.to_vec(), file);
+        return match Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::Base64) {
+            Ok(body) => attachment.body(body, file),
+            Err(_) => attachment.body(data.to_vec(), file),
+        };
+    }
+    if seven_bit && let Ok(body) = Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::Base64) {
+        return attachment.body(body, ct);
     }
     attachment.body(data.to_vec(), ct)
 }
@@ -245,7 +249,13 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
         .map_err(|e| format!("Message bytes are not valid UTF-8: {e}"))?;
 
     let envelope_headers = filter_envelope_headers(raw);
-    let boundary = format!("----pgpboundary{}", uuid::Uuid::new_v4().simple());
+    // Not a line of the signed part's own (its parts have boundaries too).
+    let boundary = loop {
+        let b = format!("----pgpboundary{}", uuid::Uuid::new_v4().simple());
+        if !pgp.signed_part.as_deref().is_some_and(|p| p.contains(&b)) {
+            break b;
+        }
+    };
 
     let wrapped = match pgp.mode {
         PgpMode::Sign => {
@@ -511,7 +521,7 @@ impl SmtpClient for RealSmtpClient {
         } else {
             let mut mixed = MultiPart::mixed().multipart(body_part);
             for att in &file_atts {
-                mixed = mixed.singlepart(attachment_part(&att.filename, &att.data, &att.content_type));
+                mixed = mixed.singlepart(attachment_part(&att.filename, &att.data, &att.content_type, false));
             }
             builder
                 .multipart(mixed)
@@ -758,7 +768,7 @@ mod attachment_part_tests {
     use super::attachment_part;
 
     fn formatted(filename: &str, data: &[u8], ct: &str) -> String {
-        String::from_utf8_lossy(&attachment_part(filename, data, ct).formatted()).into_owned()
+        String::from_utf8_lossy(&attachment_part(filename, data, ct, false).formatted()).into_owned()
     }
 
     #[test]

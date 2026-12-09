@@ -1,63 +1,101 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import * as openpgp from "openpgp";
-import { micalgOf, signedTextPart } from "../mime";
+import { micalgOf, readDecryptedBody } from "../mime";
 
-/** Quoted-printable back to text, as a receiver decodes it. */
-function decode(part: string): string {
-  const body = part.slice(part.indexOf("\r\n\r\n") + 4).replace(/=\r\n/g, "");
-  const bytes: number[] = [];
-  for (let i = 0; i < body.length; i++) {
-    if (body[i] === "=") {
-      bytes.push(parseInt(body.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else bytes.push(body.charCodeAt(i));
-  }
-  return new TextDecoder().decode(new Uint8Array(bytes));
+/** A body as POST /api/messages/pgp-body gives it: 7-bit, CRLF, text, HTML and a file. */
+const BODY = [
+  'Content-Type: multipart/mixed; boundary="MIX"',
+  "",
+  "--MIX",
+  'Content-Type: multipart/alternative; boundary="ALT"',
+  "",
+  "--ALT",
+  "Content-Type: text/plain; charset=utf-8",
+  "Content-Transfer-Encoding: quoted-printable",
+  "",
+  "Gr=C3=BC=C3=9Fe aus K=C3=B6ln, ein langer Satz, der umbrochen werden muss, d=",
+  "amit er passt.",
+  "--ALT",
+  "Content-Type: text/html; charset=utf-8",
+  "Content-Transfer-Encoding: base64",
+  "",
+  btoa(String.fromCharCode(...new TextEncoder().encode("<p>Grüße <b>aus</b> Köln</p>"))),
+  "--ALT--",
+  "--MIX",
+  'Content-Disposition: attachment; filename="Bericht.pdf"',
+  "Content-Type: application/pdf",
+  "Content-Transfer-Encoding: base64",
+  "",
+  "JVBERi0xLjQK",
+  "--MIX--",
+  "",
+].join("\r\n");
+
+async function keys() {
+  const { privateKey, publicKey } = await openpgp.generateKey({
+    type: "ecc",
+    curve: "curve25519Legacy",
+    userIDs: [{ email: "anna@provider.example" }],
+    format: "armored",
+  });
+  return {
+    priv: await openpgp.readPrivateKey({ armoredKey: privateKey }),
+    pub: await openpgp.readKey({ armoredKey: publicKey }),
+  };
 }
 
-describe("the signed first part (RFC 3156)", () => {
-  const text = "Grüße aus Köln\n\nFrom here on: = and trailing space \n.\n" + "Ein langer Satz, ".repeat(12) + "Ende.";
-  const part = signedTextPart(text);
-
-  it("is a quoted-printable text part with CRLF line ends that fits any mail server", () => {
-    expect(part.startsWith("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")).toBe(true);
-    expect(/[^\x00-\x7f]/.test(part)).toBe(false);
-    expect(part.replace(/\r\n/g, "").includes("\n")).toBe(false);
-    for (const line of part.split("\r\n")) {
-      expect(line.length).toBeLessThanOrEqual(76);
-      expect(/[ \t]$/.test(line)).toBe(false);
-      expect(line.startsWith("From ")).toBe(false);
-      expect(line.startsWith(".")).toBe(false);
-      expect(line.startsWith("--")).toBe(false);
-    }
-  });
-
-  it("decodes back to the text, with CRLF line ends", () => {
-    expect(decode(part)).toBe(text.replace(/\n/g, "\r\n"));
-  });
-
-  it("verifies against the signature made over it, as a receiver checks it", async () => {
-    const { privateKey, publicKey } = await openpgp.generateKey({
-      type: "ecc",
-      curve: "curve25519Legacy",
-      userIDs: [{ email: "anna@provider.example" }],
-      format: "armored",
+describe("reading a decrypted OpenPGP/MIME message", () => {
+  it("takes the text and the HTML, decoded, and leaves the attachment", () => {
+    expect(readDecryptedBody(BODY)).toEqual({
+      text: "Grüße aus Köln, ein langer Satz, der umbrochen werden muss, damit er passt.",
+      html: "<p>Grüße <b>aus</b> Köln</p>",
     });
-    const signingKey = await openpgp.readPrivateKey({ armoredKey: privateKey });
+  });
+
+  it("reads a single text part, and content without MIME headers as the text", () => {
+    expect(readDecryptedBody("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nHallo Bob")).toEqual({
+      text: "Hallo Bob",
+      html: null,
+    });
+    expect(readDecryptedBody("Hallo Bob\nbis bald")).toEqual({ text: "Hallo Bob\nbis bald", html: null });
+  });
+});
+
+describe("OpenPGP over the body the server sends", () => {
+  it("a signature over the body verifies over those bytes, as a receiver checks it", async () => {
+    const { priv, pub } = await keys();
+    const bytes = () => new TextEncoder().encode(BODY);
     const signature = await openpgp.sign({
-      message: await openpgp.createMessage({ binary: new TextEncoder().encode(part) }),
-      signingKeys: signingKey,
+      message: await openpgp.createMessage({ binary: bytes() }),
+      signingKeys: priv,
       detached: true,
       format: "armored",
     });
     const result = await openpgp.verify({
-      message: await openpgp.createMessage({ binary: new TextEncoder().encode(part) }),
+      message: await openpgp.createMessage({ binary: bytes() }),
       signature: await openpgp.readSignature({ armoredSignature: String(signature) }),
-      verificationKeys: await openpgp.readKey({ armoredKey: publicKey }),
+      verificationKeys: pub,
     });
     await expect(result.signatures[0].verified).resolves.toBe(true);
     // micalg names the hash the key chose, as multipart/signed must.
     expect(await micalgOf(String(signature))).toMatch(/^pgp-sha(256|384|512|224)$/);
+  });
+
+  it("an encrypted body decrypts to the text and HTML", async () => {
+    const { priv, pub } = await keys();
+    const ciphertext = await openpgp.encrypt({
+      message: await openpgp.createMessage({ text: BODY }),
+      encryptionKeys: pub,
+      signingKeys: priv,
+      format: "armored",
+    });
+    const { data, signatures } = await openpgp.decrypt({
+      message: await openpgp.readMessage({ armoredMessage: String(ciphertext) }),
+      decryptionKeys: priv,
+      verificationKeys: pub,
+    });
+    await expect(signatures[0].verified).resolves.toBe(true);
+    expect(readDecryptedBody(String(data)).html).toBe("<p>Grüße <b>aus</b> Köln</p>");
   });
 });

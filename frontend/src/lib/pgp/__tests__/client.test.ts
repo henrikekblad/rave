@@ -90,7 +90,7 @@ describe('worker error handling', () => {
     const promise = signContent({
       privateKeyArmored: 'key',
       passphrase: 'pass',
-      content: 'hello',
+      part: 'hello',
     });
     rejectWorkerCall('Bad passphrase');
     await expect(promise).rejects.toThrow('Bad passphrase');

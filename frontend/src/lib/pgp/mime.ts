@@ -1,49 +1,94 @@
 import * as openpgp from "openpgp";
 
-/**
- * The first part of an OpenPGP/MIME signed message (RFC 3156): the MIME
- * entity whose exact bytes the signature covers, headers included. Built
- * here, signed as it is and sent as it is, so nothing on the way can make it
- * differ from what was signed: CRLF line ends, and quoted-printable (7bit, no
- * line over 76 characters, no trailing white space, "From " and a leading
- * dot escaped), as RFC 3156 asks of signed parts.
- */
-export function signedTextPart(text: string): string {
-  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-  const body = lines.map(quotedPrintableLine).join("\r\n");
-  return `Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
+/** A MIME entity: its headers (lower-case names, unfolded) and its body. */
+function splitEntity(raw: string): { headers: Map<string, string>; body: string } {
+  const m = /\r?\n\r?\n/.exec(raw);
+  const head = m ? raw.slice(0, m.index) : raw;
+  const body = m ? raw.slice(m.index + m[0].length) : "";
+  const headers = new Map<string, string>();
+  for (const line of head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
+    const colon = line.indexOf(":");
+    if (colon > 0) {
+      const name = line.slice(0, colon).trim().toLowerCase();
+      if (!headers.has(name)) headers.set(name, line.slice(colon + 1).trim());
+    }
+  }
+  return { headers, body };
 }
 
-const hex = (b: number) => "=" + b.toString(16).toUpperCase().padStart(2, "0");
+/** A header parameter (`boundary`, `charset`), quoted or not. */
+function param(value: string, name: string): string | null {
+  const m = new RegExp(`(?:^|;)\\s*${name}\\s*=\\s*(?:"([^"]*)"|([^;\\s]*))`, "i").exec(value);
+  return m ? (m[1] ?? m[2] ?? null) : null;
+}
 
-/** One line of text as quoted-printable, wrapped with soft line breaks. */
-function quotedPrintableLine(line: string): string {
-  const bytes = new TextEncoder().encode(line);
-  const tokens: string[] = [];
-  bytes.forEach((b, i) => {
-    const last = i === bytes.length - 1;
-    const literal =
-      (b >= 33 && b <= 126 && b !== 61) ||
-      // Space and tab, but not at the end of the line.
-      ((b === 32 || b === 9) && !last);
-    tokens.push(literal ? String.fromCharCode(b) : hex(b));
-  });
-  // "From " at the start of a line is changed by some mail servers, a lone dot ends SMTP data.
-  if (line.startsWith("From ")) tokens[0] = hex(0x46);
-  if (line.startsWith(".")) tokens[0] = hex(0x2e);
-
-  const out: string[] = [];
-  let current = "";
-  for (const token of tokens) {
-    // 75 characters and the "=" of a soft line break.
-    if (current.length + token.length > 75) {
-      out.push(current + "=");
-      current = "";
+/** A leaf part's text: quoted-printable or base64 decoded, in its charset. */
+function decodeText(body: string, encoding: string, charset: string): string {
+  let bytes: Uint8Array;
+  if (encoding === "base64") {
+    const bin = atob(body.replace(/[^A-Za-z0-9+/=]/g, ""));
+    bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  } else if (encoding === "quoted-printable") {
+    const qp = body.replace(/=\r?\n/g, "");
+    const out: number[] = [];
+    const enc = new TextEncoder();
+    for (let i = 0; i < qp.length; i++) {
+      const hex = qp[i] === "=" ? qp.slice(i + 1, i + 3) : "";
+      if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
+        out.push(parseInt(hex, 16));
+        i += 2;
+      } else out.push(...enc.encode(qp[i]));
     }
-    current += token;
+    bytes = new Uint8Array(out);
+  } else {
+    return body;
   }
-  out.push(current);
-  return out.join("\r\n");
+  try {
+    return new TextDecoder(charset || "utf-8").decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+
+/**
+ * The text and HTML of a decrypted OpenPGP/MIME message: the MIME entity
+ * inside the encryption, as Rave and other mail programs send it (a text
+ * part, or multipart with text, HTML and attachments; quoted-printable and
+ * base64 decoded). Attachments are not shown. Without MIME headers, the
+ * whole content is the text.
+ */
+export function readDecryptedBody(raw: string): { text: string; html: string | null } {
+  const found: { text: string | null; html: string | null } = { text: null, html: null };
+  const walk = (entity: string, depth: number) => {
+    const { headers, body } = splitEntity(entity);
+    const ct = headers.get("content-type") ?? "text/plain";
+    const type = ct.split(";")[0].trim().toLowerCase();
+    if (type.startsWith("multipart/")) {
+      const boundary = param(ct, "boundary");
+      if (!boundary || depth > 8) return;
+      // The parts between "--boundary" lines, up to "--boundary--".
+      const parts: string[][] = [];
+      let current: string[] | null = null;
+      for (const line of body.split(/\r?\n/)) {
+        const t = line.trimEnd();
+        if (t === `--${boundary}--`) break;
+        if (t === `--${boundary}`) {
+          current = [];
+          parts.push(current);
+        } else current?.push(line);
+      }
+      for (const part of parts) walk(part.join("\r\n"), depth + 1);
+      return;
+    }
+    if (/^attachment/i.test(headers.get("content-disposition") ?? "")) return;
+    const encoding = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase();
+    const text = decodeText(body, encoding, param(ct, "charset") ?? "utf-8");
+    if (type === "text/plain" && found.text === null) found.text = text;
+    if (type === "text/html" && found.html === null) found.html = text;
+  };
+  if (!/^[\w-]+:/.test(raw)) return { text: raw, html: null };
+  walk(raw, 0);
+  return { text: found.text ?? "", html: found.html };
 }
 
 /** micalg for multipart/signed: the hash the signature was made with. */
