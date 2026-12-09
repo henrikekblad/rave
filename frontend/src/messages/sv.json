@@ -2039,6 +2039,7 @@
       "forwardAsAttachment": "Vidarebefordra som bilaga",
       "forwardAsAttachmentFailed": "Meddelandet kunde inte bifogas: {error}",
       "forwardAttachmentsFailed": "Bilagorna kunde inte läggas till: {error}",
+      "forwardAttachmentsTooLarge": "Inte bifogat (större än 25 MB): {files}",
       "forwardOptions": "Fler sätt att vidarebefordra",
       "deletePermanently": "Ta bort permanent",
       "moveToTrash": "Flytta till papperskorgen",

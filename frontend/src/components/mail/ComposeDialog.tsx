@@ -922,17 +922,22 @@ export function ComposeDialog() {
       }
 
       uploadMutation.mutate(
-        { draftId: currentDraftId, files },
         {
-          onSuccess: (data) => {
+          draftId: currentDraftId,
+          files,
+          // Each file as it is on the server, also when a later one fails.
+          onUploaded: (atts) =>
             addAttachments(
-              data.attachments.map((a) => ({
+              atts.map((a) => ({
                 id: a.id,
                 filename: a.filename,
                 contentType: a.content_type,
                 size: a.size,
               }))
-            );
+            ),
+        },
+        {
+          onSuccess: (data) => {
             toast.success(translate("compose.toast")("filesAttached", { count: data.attachments.length }));
           },
           onError: (error) => {

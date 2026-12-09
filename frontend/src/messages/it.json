@@ -2039,6 +2039,7 @@
       "forwardAsAttachment": "Inoltra come allegato",
       "forwardAsAttachmentFailed": "Impossibile allegare il messaggio: {error}",
       "forwardAttachmentsFailed": "Impossibile aggiungere gli allegati: {error}",
+      "forwardAttachmentsTooLarge": "Non allegato (oltre 25 MB): {files}",
       "forwardOptions": "Altri modi per inoltrare",
       "deletePermanently": "Elimina definitivamente",
       "moveToTrash": "Sposta nel Cestino",

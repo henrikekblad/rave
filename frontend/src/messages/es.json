@@ -2039,6 +2039,7 @@
       "forwardAsAttachment": "Reenviar como adjunto",
       "forwardAsAttachmentFailed": "No se pudo adjuntar el mensaje: {error}",
       "forwardAttachmentsFailed": "No se pudieron añadir los adjuntos: {error}",
+      "forwardAttachmentsTooLarge": "No adjuntado (más de 25 MB): {files}",
       "forwardOptions": "Más formas de reenviar",
       "deletePermanently": "Eliminar definitivamente",
       "moveToTrash": "Mover a la Papelera",

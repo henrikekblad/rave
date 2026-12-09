@@ -33,7 +33,8 @@ version may change configuration or behaviour. Details of each change are in
 - **Forward takes the attachments along**: a forward had the text and the images in it, but not
   the message's attachments; they are now put on the new message (shown there, removable), and
   on that one only, also when another is forwarded meanwhile. Send waits until they are there. A
-  PGP/MIME signature is left out, as it would not verify on the new message.
+  PGP/MIME signature is left out, as it would not verify on the new message, and a file over
+  25 MB, which is named (the others still come).
 - **Attachments over 2 MB** can be added to a message: uploads were held to axum's default of
   2 MB, far below the 25 MB per file Rave allows (`POST /api/drafts/{uuid}/attachments` now takes
   one file of up to 25 MB a request). The app puts files up one a request, so several large ones

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { apiFile } from "@/lib/api";
 import { buildForwardSubject } from "@/lib/email-utils";
 import { useTranslations } from "@/lib/i18n";
-import { uploadDraftFiles, type UploadedAttachment } from "@/lib/draftUpload";
+import { MAX_ATTACHMENT_BYTES, uploadDraftFiles, type UploadedAttachment } from "@/lib/draftUpload";
 import { randomUUID } from "@/lib/uuid";
 import { rawMessagePath } from "@/hooks/useDownloadEml";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -45,19 +45,22 @@ function addUploaded(atts: UploadedAttachment[]) {
  * do: each fetched from the server and put on the new message like a dropped
  * file (images shown in the text come along with the HTML). Call it right
  * after opening the forward. A PGP/MIME signature is left out: it would not
- * verify on the new message.
+ * verify on the new message. A file over the 25 MB a draft takes is left
+ * out too, the others still come; the names left out are returned.
  */
-export async function attachForwardedFiles(message: MessageDetail): Promise<void> {
-  const listed = message.attachments.filter(
+export async function attachForwardedFiles(message: MessageDetail): Promise<string[]> {
+  const files = message.attachments.filter(
     (a) => !a.inline && a.content_type.toLowerCase() !== "application/pgp-signature",
   );
-  if (listed.length === 0) return;
+  const tooLarge = files.filter((a) => a.size > MAX_ATTACHMENT_BYTES).map((a) => a.filename || a.id);
+  const listed = files.filter((a) => a.size <= MAX_ATTACHMENT_BYTES);
+  if (listed.length === 0) return tooLarge;
   const forward = claimForward();
-  if (!forward) return;
+  if (!forward) return tooLarge;
   try {
     const base = `/messages/${encodeURIComponent(message.folder_id)}/${message.uid}/attachments`;
     for (const a of listed) {
-      if (!forward.mine()) return;
+      if (!forward.mine()) return tooLarge;
       const fetched = await apiFile(`${base}/${encodeURIComponent(a.id)}`);
       const file = new File([fetched], a.filename || fetched.name, { type: a.content_type || fetched.type });
       await uploadDraftFiles(forward.draftId, [file], { keep: forward.mine, onUploaded: addUploaded });
@@ -65,6 +68,7 @@ export async function attachForwardedFiles(message: MessageDetail): Promise<void
   } finally {
     forward.done();
   }
+  return tooLarge;
 }
 
 /** Forward with the message's attachments; a failure to fetch them is said, the message stays open. */
@@ -72,9 +76,13 @@ export function useForwardAttachments(): (message: MessageDetail) => void {
   const t = useTranslations("reader.actions");
   return useCallback(
     (message: MessageDetail) => {
-      attachForwardedFiles(message).catch((e: unknown) =>
-        toast.error(t("forwardAttachmentsFailed", { error: e instanceof Error ? e.message : String(e) })),
-      );
+      attachForwardedFiles(message)
+        .then((tooLarge) => {
+          if (tooLarge.length > 0) toast.warning(t("forwardAttachmentsTooLarge", { files: tooLarge.join(", ") }));
+        })
+        .catch((e: unknown) =>
+          toast.error(t("forwardAttachmentsFailed", { error: e instanceof Error ? e.message : String(e) })),
+        );
     },
     [t],
   );

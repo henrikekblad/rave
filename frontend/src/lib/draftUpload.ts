@@ -34,6 +34,8 @@ export async function uploadDraftFiles(draftId: string, files: File[], options: 
       const message = e instanceof Error ? e.message : String(e);
       throw new Error(message.includes(file.name) ? message : `${file.name}: ${message}`);
     }
+    // The message may have gone while this one went up: then not shown on another.
+    if (options.keep && !options.keep()) break;
     uploaded.push(...data.attachments);
     options.onUploaded?.(data.attachments);
   }

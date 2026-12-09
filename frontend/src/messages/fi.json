@@ -2039,6 +2039,7 @@
       "forwardAsAttachment": "Välitä liitteenä",
       "forwardAsAttachmentFailed": "Viestiä ei voitu liittää: {error}",
       "forwardAttachmentsFailed": "Liitteitä ei voitu lisätä: {error}",
+      "forwardAttachmentsTooLarge": "Ei liitetty (yli 25 Mt): {files}",
       "forwardOptions": "Muita tapoja välittää",
       "deletePermanently": "Poista pysyvästi",
       "moveToTrash": "Siirrä roskakoriin",

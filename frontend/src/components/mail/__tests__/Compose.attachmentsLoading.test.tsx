@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
 
@@ -45,5 +45,19 @@ describe("Send while a forward's files are still coming", () => {
     expect((send as HTMLButtonElement).disabled).toBe(true);
     act(() => useComposeStore.setState({ attachmentsLoading: 0 }));
     expect((send as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("files dropped on compose", () => {
+  it("each shows once it is on the server, also when a later one fails", () => {
+    open();
+    const files = [new File(["a"], "a.pdf"), new File(["b"], "b.pdf")];
+    fireEvent.drop(screen.getByRole("dialog"), { dataTransfer: { files, types: ["Files"] } });
+    expect(h.upload).toHaveBeenCalledTimes(1);
+    const [vars] = h.upload.mock.calls[0] as [{ files: File[]; onUploaded?: (a: unknown[]) => void }];
+    expect(vars.files).toEqual(files);
+    // The first is up; the second then fails (the mutation's onError).
+    act(() => vars.onUploaded?.([{ id: "u1", filename: "a.pdf", content_type: "application/pdf", size: 1 }]));
+    expect(useComposeStore.getState().attachments).toEqual([{ id: "u1", filename: "a.pdf", contentType: "application/pdf", size: 1 }]);
   });
 });

@@ -151,6 +151,40 @@ describe("forward as attachment", () => {
     expect(useComposeStore.getState().attachmentsLoading).toBe(0);
   });
 
+  it("a file still going up when another message is forwarded is not shown on that one", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: A", body: "<p></p>", isHtml: true });
+    apiFile.mockResolvedValue(new File(["pdf"], "a.pdf"));
+    let respond: () => void = () => {};
+    apiPostFormData.mockReturnValue(
+      new Promise((r) => (respond = () => r({ attachments: [{ id: "n1", filename: "a.pdf", content_type: "application/pdf", size: 3 }] }))),
+    );
+    const done = attachForwardedFiles({
+      ...message,
+      attachments: [{ id: "2", filename: "a.pdf", content_type: "application/pdf", size: 3, content_id: null, inline: false }],
+    } as MessageDetail);
+    await vi.waitFor(() => expect(apiPostFormData).toHaveBeenCalled());
+    useComposeStore.getState().openForward({ subject: "Fwd: B", body: "<p></p>", isHtml: true });
+    respond();
+    await done;
+    expect(useComposeStore.getState().attachments).toEqual([]);
+  });
+
+  it("leaves out a file over 25 MB and attaches the others, naming it", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: Big", body: "<p></p>", isHtml: true });
+    apiFile.mockImplementation(async () => new File(["x"], "download"));
+    apiPostFormData.mockResolvedValue({ attachments: [{ id: "n1", filename: "small.pdf", content_type: "application/pdf", size: 1 }] });
+    const skipped = await attachForwardedFiles({
+      ...message,
+      attachments: [
+        { id: "2", filename: "video.mp4", content_type: "video/mp4", size: 30 * 1024 * 1024, content_id: null, inline: false },
+        { id: "3", filename: "small.pdf", content_type: "application/pdf", size: 1, content_id: null, inline: false },
+      ],
+    } as MessageDetail);
+    expect(skipped).toEqual(["video.mp4"]);
+    expect(apiFile.mock.calls.map((c) => c[0])).toEqual(["/messages/f%2F1/42/attachments/3"]);
+    expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["small.pdf"]);
+  });
+
   it("a forward without attachments fetches nothing", async () => {
     await attachForwardedFiles({ ...message, attachments: [] } as MessageDetail);
     expect(apiFile).not.toHaveBeenCalled();
