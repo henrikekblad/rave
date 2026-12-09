@@ -122,25 +122,58 @@ fn map_send_error(e: lettre::transport::smtp::Error, host: &str) -> SmtpError {
 /// sender has none (should not happen for a parsed mailbox, but never emit `<...@>`).
 /// The `text/calendar` part for an iCalendar object, with `method=` from its METHOD.
 /// A file attachment. A forwarded message (`message/rfc822`) keeps its own
-/// bytes as 7bit or 8bit, as RFC 2046 asks (no base64 or quoted-printable
-/// around a message), so mail programs open it as a message; only when its
-/// lines are too long for that does it fall back to the usual encoding.
+/// bytes as 7bit or 8bit, as RFC 2046 asks (mail programs do not decode
+/// quoted-printable or base64 around a message: Thunderbird then loses its
+/// parts), with CRLF line ends. Only lines over 998 octets or NUL bytes,
+/// which no mail may have, fall back to base64.
 pub(crate) fn attachment_part(filename: &str, data: &[u8], content_type: &str) -> lettre::message::SinglePart {
     use lettre::message::{header::ContentTransferEncoding, header::ContentType, Attachment, Body};
     let ct: ContentType = content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
     let attachment = Attachment::new(filename.to_string());
     if content_type.trim().to_ascii_lowercase().starts_with("message/rfc822") {
-        // 8bit only as text: lettre keeps raw bytes off it.
-        let body = Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::SevenBit).or_else(|data| {
-            String::from_utf8(data)
-                .map_err(|e| e.into_bytes())
-                .and_then(|text| Body::new_with_encoding(text, ContentTransferEncoding::EightBit))
-        });
-        if let Ok(body) = body {
+        let crlf = crlf_line_ends(data);
+        // lettre's own choice wants lines under 76 characters for 7bit, so a
+        // message with base64 parts (76 and CRLF) would become quoted-printable.
+        if let Some(encoding) = message_encoding(&crlf) {
+            let encoding = if encoding { ContentTransferEncoding::SevenBit } else { ContentTransferEncoding::EightBit };
+            return attachment.body(Body::dangerous_pre_encoded(crlf, encoding), ct);
+        }
+        if let Ok(body) = Body::new_with_encoding(data.to_vec(), ContentTransferEncoding::Base64) {
             return attachment.body(body, ct);
         }
     }
     attachment.body(data.to_vec(), ct)
+}
+
+/// The bytes with every line ending in CRLF (a lone LF or CR becomes one).
+fn crlf_line_ends(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + data.len() / 50);
+    let mut i = 0;
+    while i < data.len() {
+        match data[i] {
+            b'\r' if data.get(i + 1) == Some(&b'\n') => {
+                out.extend_from_slice(b"\r\n");
+                i += 2;
+                continue;
+            }
+            b'\r' | b'\n' => out.extend_from_slice(b"\r\n"),
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    if !out.ends_with(b"\r\n") {
+        out.extend_from_slice(b"\r\n");
+    }
+    out
+}
+
+/// Whether CRLF-ended bytes may go as they are: `Some(true)` for 7bit (ASCII),
+/// `Some(false)` for 8bit, `None` with a NUL byte or a line over 998 octets.
+fn message_encoding(crlf: &[u8]) -> Option<bool> {
+    if crlf.contains(&0) || crlf.split(|&b| b == b'\n').any(|line| line.len() > 999) {
+        return None;
+    }
+    Some(crlf.is_ascii())
 }
 
 pub(crate) fn calendar_part(ics: &str) -> lettre::message::SinglePart {
@@ -703,6 +736,25 @@ mod attachment_part_tests {
     }
 
     #[test]
+    fn a_forwarded_message_with_a_base64_attachment_stays_7bit() {
+        // 76-character base64 lines, as every mail program writes them.
+        let line = "A".repeat(76);
+        let eml = format!(
+            "Subject: Report\r\nContent-Type: multipart/mixed; boundary=\"XYZ\"\r\n\r\n--XYZ\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n{line}\r\n{line}\r\n--XYZ--\r\n"
+        );
+        let part = formatted("Report.eml", eml.as_bytes(), "message/rfc822");
+        assert!(part.contains("Content-Transfer-Encoding: 7bit"), "{part}");
+        assert!(part.contains("boundary=\"XYZ\"\r\n"), "{part}");
+        assert!(part.contains(&format!("{line}\r\n{line}\r\n--XYZ--")), "{part}");
+    }
+
+    #[test]
+    fn a_forwarded_message_gets_crlf_line_ends() {
+        let part = formatted("Lf.eml", b"Subject: Lf\n\nOne\nTwo\n", "message/rfc822");
+        assert!(part.contains("Subject: Lf\r\n\r\nOne\r\nTwo\r\n"), "{part}");
+    }
+
+    #[test]
     fn a_forwarded_message_with_8bit_text_is_8bit() {
         let eml = "Subject: Grüße\r\n\r\nBis bald – Anna\r\n".as_bytes();
         let part = formatted("Gruesse.eml", eml, "message/rfc822");
@@ -717,6 +769,7 @@ mod attachment_part_tests {
         let part = formatted("Long.eml", &eml, "message/rfc822");
         assert!(!part.contains("Content-Transfer-Encoding: 7bit"), "{part}");
         assert!(!part.contains("Content-Transfer-Encoding: 8bit"), "{part}");
+        assert!(part.contains("Content-Transfer-Encoding: base64"), "{part}");
     }
 
     #[test]
@@ -725,3 +778,4 @@ mod attachment_part_tests {
         assert!(part.contains("Content-Transfer-Encoding: base64"), "{part}");
     }
 }
+
