@@ -110,29 +110,55 @@ export function hasDecryptedBody({ text, html }: { text: string; html: string | 
  * they are links to the bytes here (the server only has them encrypted).
  */
 export function DecryptedAttachments({ files }: { files: import("@/lib/pgp/mime").DecryptedAttachment[] }) {
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const urls = useMemo(
     () => files.map((f) => URL.createObjectURL(new Blob([f.data as BlobPart], { type: f.contentType }))),
     [files],
   );
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  // As the previewer lists a message's attachments: the id is the position.
+  const metas = useMemo(
+    () =>
+      files.map((f, i) => ({
+        id: String(i),
+        filename: f.filename,
+        content_type: f.contentType,
+        size: f.data.length,
+        content_id: null,
+        inline: false,
+      })),
+    [files],
+  );
   return (
-    <div className="flex shrink-0 flex-wrap gap-2 border-b border-border px-4 py-2" data-testid="pgp-attachments">
-      {files.map((f, i) => {
-        const Icon = f.contentType === "message/rfc822" ? Mail : attachmentIcon(f.contentType, f.filename);
-        return (
-          <a
-            key={urls[i]}
-            href={urls[i]}
-            download={f.filename}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent active:bg-accent/70"
-          >
-            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="max-w-[200px] truncate">{f.filename}</span>
-            <span className="text-muted-foreground">({formatFileSize(f.data.length)})</span>
-          </a>
-        );
-      })}
-    </div>
+    <>
+      <div className="flex shrink-0 flex-wrap gap-2 border-b border-border px-4 py-2" data-testid="pgp-attachments">
+        {files.map((f, i) => {
+          const Icon = f.contentType === "message/rfc822" ? Mail : attachmentIcon(f.contentType, f.filename);
+          return (
+            <button
+              key={urls[i]}
+              type="button"
+              onClick={() => setPreviewIndex(i)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent active:bg-accent/70"
+            >
+              <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="max-w-[200px] truncate">{f.filename}</span>
+              <span className="text-muted-foreground">({formatFileSize(f.data.length)})</span>
+            </button>
+          );
+        })}
+      </div>
+      {previewIndex !== null && (
+        <AttachmentPreviewer
+          attachments={metas}
+          baseUrl=""
+          accountId={null}
+          initialIndex={previewIndex}
+          onClose={() => setPreviewIndex(null)}
+          urlOf={(a) => urls[Number(a.id)]}
+        />
+      )}
+    </>
   );
 }
 

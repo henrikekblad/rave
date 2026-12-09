@@ -1967,7 +1967,9 @@
       "to": "Aan:",
       "cc": "Cc:",
       "via": "via <name>{account}</name>",
-      "undisclosed": "verborgen ontvangers"
+      "undisclosed": "verborgen ontvangers",
+      "date": "Datum:",
+      "subject": "Onderwerp:"
     },
     "view": {
       "collapseHeader": "Header samenvouwen",

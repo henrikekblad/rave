@@ -1967,7 +1967,9 @@
       "to": "Para:",
       "cc": "Cc:",
       "via": "via <name>{account}</name>",
-      "undisclosed": "destinatários ocultos"
+      "undisclosed": "destinatários ocultos",
+      "date": "Data:",
+      "subject": "Assunto:"
     },
     "view": {
       "collapseHeader": "Recolher cabeçalho",

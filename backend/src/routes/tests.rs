@@ -6142,7 +6142,7 @@
         let app = create_router(AppServices { config: test_config(dir.path().to_str().unwrap()), store: test_store(), ..test_services("/tmp") });
         let csp = get(app.clone(), "/").await.expect("CSP on the start page");
         assert!(csp.contains(&format!("script-src 'self' 'wasm-unsafe-eval' {hash};")), "{csp}");
-        assert!(csp.contains("connect-src 'self' ws://mail.example.com wss://mail.example.com;"), "{csp}");
+        assert!(csp.contains("connect-src 'self' blob: ws://mail.example.com wss://mail.example.com;"), "{csp}");
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(get(app.clone(), "/mail").await.is_some(), "and on the app page");
         assert!(get(app, "/api/health").await.is_none(), "not on the API");

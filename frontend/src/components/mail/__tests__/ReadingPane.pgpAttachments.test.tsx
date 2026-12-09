@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderWithIntl } from "@/test/intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DecryptedAttachments, hasDecryptedBody } from "../ReadingPane";
 
@@ -13,25 +15,41 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+const EML = "From: anna@provider.example\r\nTo: bob@own.example\r\nSubject: =?utf-8?Q?Gr=C3=BC=C3=9Fe?= aus K\u00f6ln\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHallo Bob";
+
 describe("the files of a decrypted message", () => {
-  it("are links to save them, with their names and types, freed when gone", () => {
-    const files = [
-      { filename: "Grüße aus Köln.eml", contentType: "message/rfc822", data: new TextEncoder().encode("Subject: x\r\n\r\nHi") },
-      { filename: "Bericht.pdf", contentType: "application/pdf", data: new Uint8Array([37, 80, 68, 70]) },
-    ];
-    const { unmount } = render(<DecryptedAttachments files={files} />);
-    const links = screen.getAllByRole("link");
-    expect(links.map((a) => [a.getAttribute("download"), a.getAttribute("href")])).toEqual([
-      ["Grüße aus Köln.eml", "blob:test/1"],
-      ["Bericht.pdf", "blob:test/2"],
+  const files = () => [
+    { filename: "Grüße aus Köln.eml", contentType: "message/rfc822", data: new TextEncoder().encode(EML) },
+    { filename: "Bericht.pdf", contentType: "application/pdf", data: new Uint8Array([37, 80, 68, 70]) },
+  ];
+
+  it("are listed with their names and sizes, in this browser only, freed when gone", () => {
+    const { unmount } = renderWithIntl(<DecryptedAttachments files={files()} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      `Grüße aus Köln.eml(${new TextEncoder().encode(EML).length} B)`,
+      "Bericht.pdf(4 B)",
     ]);
-    expect(made.map((b) => [b.type, b.size])).toEqual([
-      ["message/rfc822", 16],
-      ["application/pdf", 4],
-    ]);
+    expect(made.map((b) => b.type)).toEqual(["message/rfc822", "application/pdf"]);
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test/1");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test/2");
+  });
+
+  it("open in the attachment preview; a forwarded message shows its headers and text", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(url === "blob:test/1" ? EML : "", { status: 200 })));
+    renderWithIntl(
+      <QueryClientProvider client={new QueryClient()}>
+        <DecryptedAttachments files={files()} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Grüße aus Köln\.eml/ }));
+    const preview = await screen.findByTestId("message-preview");
+    expect(fetch).toHaveBeenCalledWith("blob:test/1", expect.anything());
+    expect(preview.textContent).toContain("anna@provider.example");
+    expect(preview.textContent).toContain("Grüße aus Köln");
+    // Its two files to page through.
+    expect(screen.getByText(/1 of 2/)).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });
 

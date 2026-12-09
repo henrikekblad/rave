@@ -1967,7 +1967,9 @@
       "to": "To:",
       "cc": "Cc:",
       "via": "via <name>{account}</name>",
-      "undisclosed": "undisclosed recipients"
+      "undisclosed": "undisclosed recipients",
+      "date": "Date:",
+      "subject": "Subject:"
     },
     "view": {
       "collapseHeader": "Collapse header",

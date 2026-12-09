@@ -1967,7 +1967,9 @@
       "to": "À :",
       "cc": "Cc :",
       "via": "via <name>{account}</name>",
-      "undisclosed": "destinataires non divulgués"
+      "undisclosed": "destinataires non divulgués",
+      "date": "Date :",
+      "subject": "Objet :"
     },
     "view": {
       "collapseHeader": "Réduire l’en-tête",

@@ -1967,7 +1967,9 @@
       "to": "Till:",
       "cc": "Kopia:",
       "via": "via <name>{account}</name>",
-      "undisclosed": "dolda mottagare"
+      "undisclosed": "dolda mottagare",
+      "date": "Datum:",
+      "subject": "Ämne:"
     },
     "view": {
       "collapseHeader": "Dölj detaljer",

@@ -1967,7 +1967,9 @@
       "to": "Til:",
       "cc": "Cc:",
       "via": "via <name>{account}</name>",
-      "undisclosed": "skjulte modtagere"
+      "undisclosed": "skjulte modtagere",
+      "date": "Dato:",
+      "subject": "Emne:"
     },
     "view": {
       "collapseHeader": "Skjul header",

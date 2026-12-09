@@ -1967,7 +1967,9 @@
       "to": "An:",
       "cc": "Cc:",
       "via": "über <name>{account}</name>",
-      "undisclosed": "nicht genannte Empfänger"
+      "undisclosed": "nicht genannte Empfänger",
+      "date": "Datum:",
+      "subject": "Betreff:"
     },
     "view": {
       "collapseHeader": "Kopfzeile einklappen",

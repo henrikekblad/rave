@@ -16,6 +16,7 @@ import {
   FileVideo,
   File,
   CalendarDays,
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
@@ -29,6 +30,11 @@ import { officeKind } from "@/lib/officeTypes";
 
 // pdf.js is large: its chunk is only fetched when a PDF is opened.
 const PdfPreview = lazy(() => import("./PdfPreview"));
+const MessagePreview = lazy(() => import("./MessagePreview"));
+
+function isMessageType(ct: string): boolean {
+  return ct.toLowerCase() === "message/rfc822";
+}
 
 function isCalendarType(ct: string): boolean {
   return ct === "text/calendar" || ct === "application/ics";
@@ -60,6 +66,7 @@ function ThumbnailIcon({ contentType, filename }: { contentType: string; filenam
   if (office === "presentation") return <Presentation className="size-6 text-muted-foreground" />;
   if (office === "document") return <FileText className="size-6 text-muted-foreground" />;
   if (isCalendarType(contentType)) return <CalendarDays className="size-6 text-muted-foreground" />;
+  if (isMessageType(contentType)) return <Mail className="size-6 text-muted-foreground" />;
   if (isPdfType(contentType) || isTextType(contentType) || isPgpType(contentType)) return <FileText className="size-6 text-muted-foreground" />;
   if (isVideoType(contentType)) return <FileVideo className="size-6 text-muted-foreground" />;
   if (isAudioType(contentType)) return <FileAudio className="size-6 text-muted-foreground" />;
@@ -115,6 +122,11 @@ interface AttachmentPreviewerProps {
   onClose: () => void;
   /** The server converts office files to PDF (capability `office_preview`). */
   officePreview?: boolean;
+  /**
+   * Where a file is, instead of `baseUrl`/id: the files of a decrypted
+   * message are in this browser only (blob: URLs).
+   */
+  urlOf?: (att: Attachment) => string;
 }
 
 export function AttachmentPreviewer({
@@ -124,6 +136,7 @@ export function AttachmentPreviewer({
   initialIndex,
   onClose,
   officePreview = false,
+  urlOf,
 }: AttachmentPreviewerProps) {
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const overlayMotionProps = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "y"), [effectiveAnimationMode]);
@@ -133,12 +146,15 @@ export function AttachmentPreviewer({
   const tc = useTranslations("common");
   const att = attachments[index];
   const buildUrl = (attId: string, suffix = "") => {
+    const local = urlOf && attachments.find((a) => a.id === attId);
+    if (local) return urlOf(local);
     const path = `${baseUrl}/${attId}${suffix}`;
     return accountId ? `${path}?account_id=${encodeURIComponent(accountId)}` : path;
   };
   const url = buildUrl(att.id);
-  // Office files are converted to PDF by the server and shown like PDFs.
-  const asOffice = officePreview && officeKind(att.content_type, att.filename) !== null;
+  // Office files are converted to PDF by the server and shown like PDFs
+  // (not files only this browser has).
+  const asOffice = !urlOf && officePreview && officeKind(att.content_type, att.filename) !== null;
   const asPdf = asOffice || isPdfType(att.content_type);
 
   const goPrev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), [setIndex]);
@@ -274,7 +290,7 @@ export function AttachmentPreviewer({
           <div
             className={cn(
               "flex min-h-0 flex-1 items-center justify-center overflow-auto",
-              asPdf ? "p-0" : "p-4",
+              asPdf || isMessageType(att.content_type) ? "p-0" : "p-4",
             )}
           >
             {att.content_type.startsWith("image/") ? (
@@ -301,6 +317,14 @@ export function AttachmentPreviewer({
                   url={url}
                   fallback={<DownloadFallback url={url} filename={att.filename} message={t("pdfUnavailable")} />}
                   tooLong={(pages) => <DownloadFallback url={url} filename={att.filename} message={t("pdfTooLong", { pages })} />}
+                />
+              </Suspense>
+            ) : isMessageType(att.content_type) ? (
+              <Suspense fallback={<p className="text-sm text-muted-foreground">{t("loading")}</p>}>
+                <MessagePreview
+                  key={url}
+                  url={url}
+                  fallback={<DownloadFallback url={url} filename={att.filename} message={t("previewFailed")} />}
                 />
               </Suspense>
             ) : isCalendarType(att.content_type) ? (

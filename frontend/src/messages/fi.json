@@ -1967,7 +1967,9 @@
       "to": "Vastaanottaja:",
       "cc": "Kopio:",
       "via": "<name>{account}</name> kautta",
-      "undisclosed": "piilotetut vastaanottajat"
+      "undisclosed": "piilotetut vastaanottajat",
+      "date": "Päivämäärä:",
+      "subject": "Aihe:"
     },
     "view": {
       "collapseHeader": "Pienennä otsikkotiedot",

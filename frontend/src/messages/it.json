@@ -1967,7 +1967,9 @@
       "to": "A:",
       "cc": "Cc:",
       "via": "tramite <name>{account}</name>",
-      "undisclosed": "destinatari nascosti"
+      "undisclosed": "destinatari nascosti",
+      "date": "Data:",
+      "subject": "Oggetto:"
     },
     "view": {
       "collapseHeader": "Comprimi intestazione",

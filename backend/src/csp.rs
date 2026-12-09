@@ -86,7 +86,9 @@ impl AppCsp {
 
     /// The header value for a request to `host` (the Host header).
     pub fn header_value(&self, host: Option<&str>) -> HeaderValue {
-        let mut connect = String::from("connect-src 'self'");
+        // blob: for files only this browser has, read by the attachment
+        // preview (a decrypted message's); only Rave's own code makes them.
+        let mut connect = String::from("connect-src 'self' blob:");
         if let Some(h) = host.filter(|h| is_host(h)) {
             connect.push_str(&format!(" ws://{h} wss://{h}"));
         }
@@ -131,7 +133,7 @@ mod tests {
         let v = v.to_str().unwrap();
         assert!(v.starts_with("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-2H6X"), "{v}");
         assert!(v.contains("; img-src 'self' data: blob:;"));
-        assert!(v.contains("; connect-src 'self' ws://mail.example.com:8443 wss://mail.example.com:8443;"));
+        assert!(v.contains("; connect-src 'self' blob: ws://mail.example.com:8443 wss://mail.example.com:8443;"));
         for d in ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "style-src 'self' 'unsafe-inline'"] {
             assert!(v.contains(d), "{d} missing: {v}");
         }
@@ -143,7 +145,7 @@ mod tests {
     fn remote_images_only_without_the_image_proxy() {
         let v = AppCsp::new(&[], true).header_value(None);
         assert!(v.to_str().unwrap().contains("img-src 'self' data: blob: https: http:;"));
-        assert!(v.to_str().unwrap().contains("; connect-src 'self';"));
+        assert!(v.to_str().unwrap().contains("; connect-src 'self' blob:;"));
     }
 
     #[test]
