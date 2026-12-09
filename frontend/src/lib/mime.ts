@@ -102,6 +102,13 @@ export type MimeFile = {
   data: Uint8Array;
 };
 
+/** Bytes as base64. */
+export function toBase64(data: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 /**
  * A MIME body: a decrypted OpenPGP/MIME message (the entity inside the
  * encryption) or an attached message, as Rave and other mail programs send
@@ -111,13 +118,6 @@ export type MimeFile = {
  * message too, come as attachments. Without MIME headers, the whole content
  * is the text.
  */
-/** Bytes as base64. */
-export function toBase64(data: Uint8Array): string {
-  let bin = "";
-  for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
 export function readMimeBody(raw: string): { text: string; html: string | null; attachments: MimeFile[] } {
   const found: { text: string | null; html: string | null } = { text: null, html: null };
   const files: (MimeFile & { contentId: string | null })[] = [];
