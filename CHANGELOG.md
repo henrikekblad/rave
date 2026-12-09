@@ -176,6 +176,14 @@ better.
   and attachments. Sent as `message/rfc822` in 7bit or 8bit (base64 only for lines over 998
   characters), so mail programs open it as a message.
 
+### Fixed
+
+- **Forward takes the attachments along**: a forward had the text and the images in it, but not
+  the message's attachments; they are now put on the new message (shown there, removable).
+- **Attachments over 2 MB** can be added to a message: uploads were held to axum's default of
+  2 MB, far below the 25 MB per file Rave allows (`POST /api/drafts/{uuid}/attachments` now takes
+  up to 101 MB per request).
+
 ## [0.10.2] – 2026-12-09
 
 ### Upgrading

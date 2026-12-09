@@ -2038,6 +2038,7 @@
       "forward": "Vidarebefordra",
       "forwardAsAttachment": "Vidarebefordra som bilaga",
       "forwardAsAttachmentFailed": "Meddelandet kunde inte bifogas: {error}",
+      "forwardAttachmentsFailed": "Bilagorna kunde inte läggas till: {error}",
       "forwardOptions": "Fler sätt att vidarebefordra",
       "deletePermanently": "Ta bort permanent",
       "moveToTrash": "Flytta till papperskorgen",

@@ -2038,6 +2038,7 @@
       "forward": "Forward",
       "forwardAsAttachment": "Forward as attachment",
       "forwardAsAttachmentFailed": "The message could not be attached: {error}",
+      "forwardAttachmentsFailed": "The attachments could not be added: {error}",
       "forwardOptions": "More ways to forward",
       "deletePermanently": "Delete permanently",
       "moveToTrash": "Move to Trash",

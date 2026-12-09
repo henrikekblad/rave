@@ -15,6 +15,8 @@ use super::draft_paths;
 
 /// Maximum attachment file size: 25 MB.
 const MAX_ATTACHMENT_SIZE: usize = 25 * 1024 * 1024;
+/// One upload request: a few files at the most size, with the multipart framing.
+pub(crate) const MAX_UPLOAD_BODY: usize = 4 * MAX_ATTACHMENT_SIZE + 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 struct UploadResponse {

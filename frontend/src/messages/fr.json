@@ -2038,6 +2038,7 @@
       "forward": "Transférer",
       "forwardAsAttachment": "Transférer en pièce jointe",
       "forwardAsAttachmentFailed": "Le message n’a pas pu être joint : {error}",
+      "forwardAttachmentsFailed": "Les pièces jointes n’ont pas pu être ajoutées : {error}",
       "forwardOptions": "Autres façons de transférer",
       "deletePermanently": "Supprimer définitivement",
       "moveToTrash": "Placer dans la corbeille",

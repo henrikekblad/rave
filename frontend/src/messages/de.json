@@ -2038,6 +2038,7 @@
       "forward": "Weiterleiten",
       "forwardAsAttachment": "Als Anhang weiterleiten",
       "forwardAsAttachmentFailed": "Die E-Mail konnte nicht angehängt werden: {error}",
+      "forwardAttachmentsFailed": "Die Anhänge konnten nicht übernommen werden: {error}",
       "forwardOptions": "Weitere Arten weiterzuleiten",
       "deletePermanently": "Endgültig löschen",
       "moveToTrash": "In den Papierkorb",

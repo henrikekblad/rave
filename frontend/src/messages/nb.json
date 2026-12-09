@@ -2038,6 +2038,7 @@
       "forward": "Videresend",
       "forwardAsAttachment": "Videresend som vedlegg",
       "forwardAsAttachmentFailed": "Meldingen kunne ikke legges ved: {error}",
+      "forwardAttachmentsFailed": "Vedleggene kunne ikke legges til: {error}",
       "forwardOptions": "Flere måter å videresende på",
       "deletePermanently": "Slett permanent",
       "moveToTrash": "Flytt til papirkurven",

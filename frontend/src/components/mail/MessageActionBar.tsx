@@ -52,7 +52,7 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
-import { useForwardAsAttachment } from "@/hooks/useForwardAsAttachment";
+import { useForwardAsAttachment, useForwardAttachments } from "@/hooks/useForwardAsAttachment";
 import { ForwardMenu } from "./ForwardMenu";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useJunkSender } from "@/hooks/useFilters";
@@ -125,6 +125,7 @@ export function MessageActionBar() {
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
   const forwardAsAttachment = useForwardAsAttachment();
+  const forwardAttachments = useForwardAttachments();
 
   // Settings → Appearance → Reading pane buttons: which buttons show their text.
   const { data: prefs } = useDisplayPreferences();
@@ -268,6 +269,7 @@ export function MessageActionBar() {
         : buildForwardBody(data.text, data.from_address, data.date, data.subject, toList),
       isHtml: hasHtml,
     });
+    forwardAttachments(data);
   };
 
   /**

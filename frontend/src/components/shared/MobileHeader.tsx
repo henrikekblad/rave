@@ -16,7 +16,7 @@ import { useReplyToOpenMessage } from "@/hooks/useReplyToOpenMessage";
 import { useSwipeActions } from "@/hooks/useSwipeActions";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
-import { useForwardAsAttachment } from "@/hooks/useForwardAsAttachment";
+import { useForwardAsAttachment, useForwardAttachments } from "@/hooks/useForwardAsAttachment";
 import { formatFolderName } from "@/components/mail/FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import {
@@ -125,6 +125,7 @@ function ReadingHeader() {
   const printMessage = usePrintMessage();
   const downloadEml = useDownloadEml();
   const forwardAsAttachment = useForwardAsAttachment();
+  const forwardAttachments = useForwardAttachments();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -198,6 +199,7 @@ function ReadingHeader() {
         : buildForwardBody(data.text, data.from_address, data.date, data.subject, toList),
       isHtml: hasHtml,
     });
+    forwardAttachments(data);
     setMenuOpen(false);
   };
 

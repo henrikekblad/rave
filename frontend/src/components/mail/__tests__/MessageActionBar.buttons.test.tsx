@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { prefs, printMessage, forwardAsAttachment, unsnoozeNow, apiDownload } = vi.hoisted(() => ({
+const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNow, apiDownload } = vi.hoisted(() => ({
   prefs: { reading_pane_buttons: undefined as "auto" | "text" | "icons" | undefined },
   printMessage: vi.fn(),
   forwardAsAttachment: vi.fn(),
+  forwardAttachments: vi.fn(),
   unsnoozeNow: vi.fn(),
   apiDownload: vi.fn(async () => {}),
 }));
@@ -44,7 +45,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   apiDownload,
 }));
 vi.mock("@/hooks/usePrintMessage", () => ({ usePrintMessage: () => printMessage }));
-vi.mock("@/hooks/useForwardAsAttachment", () => ({ useForwardAsAttachment: () => forwardAsAttachment }));
+vi.mock("@/hooks/useForwardAsAttachment", () => ({ useForwardAsAttachment: () => forwardAsAttachment, useForwardAttachments: () => forwardAttachments }));
 vi.mock("@/hooks/useSnooze", () => ({
   useSnoozedFolder: () => "Snoozed",
   useSnooze: () => ({ mutateAsync: vi.fn(async () => ({ message_ids: [] })) }),
@@ -237,6 +238,8 @@ describe("MessageActionBar buttons", () => {
     render(<MessageActionBar />);
     fireEvent.click(screen.getByRole("button", { name: "Forward" }));
     expect(useComposeStore.getState().mode).toBe("forward");
+    // A plain forward takes the attachments along.
+    expect(forwardAttachments).toHaveBeenCalledWith(message);
     expect(forwardAsAttachment).not.toHaveBeenCalled();
 
     const arrow = screen.getByRole("button", { name: "More ways to forward" });

@@ -4088,6 +4088,39 @@
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
+    #[tokio::test]
+    async fn a_draft_attachment_over_axums_2_mb_default_is_taken() {
+        let static_dir = setup_static_dir();
+        let data_dir = TempDir::new().unwrap();
+        let config = test_config_with_imap(
+            static_dir.path().to_str().unwrap(),
+            data_dir.path().to_str().unwrap(),
+        );
+        let store = test_store();
+        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+
+        let boundary = "XyZboundary";
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"report.pdf\"\r\nContent-Type: application/pdf\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend(std::iter::repeat_n(b'x', 3 * 1024 * 1024));
+        body.extend(format!("\r\n--{boundary}--\r\n").into_bytes());
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/drafts/0b7c3c1e-1111-4222-8333-444455556666/attachments")
+            .header("x-requested-with", "XMLHttpRequest")
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"));
+        for (name, value) in auth_headers(&browser_id, &account_id, &token) {
+            req = req.header(name, value);
+        }
+        let response = app.oneshot(req.body(Body::from(body)).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
     // -----------------------------------------------------------------------
     // Outbox endpoint tests
     // -----------------------------------------------------------------------

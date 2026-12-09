@@ -12,7 +12,7 @@ vi.mock("@/lib/api", () => ({
 const toast = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-import { useForwardAsAttachment } from "../useForwardAsAttachment";
+import { attachForwardedFiles, useForwardAsAttachment } from "../useForwardAsAttachment";
 import { useComposeStore } from "@/stores/useComposeStore";
 
 const message = { folder_id: "f/1", uid: 42, subject: "Quarterly report" } as MessageDetail;
@@ -69,5 +69,27 @@ describe("forward as attachment", () => {
     resolve(new File(["x"], "Quarterly report.eml", { type: "message/rfc822" }));
     await act(() => done);
     expect(apiPostFormData).not.toHaveBeenCalled();
+  });
+
+  it("a plain forward takes the listed attachments along, not the images in the text", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: Quarterly report", body: "<p></p>", isHtml: true });
+    apiFile.mockImplementation(async () => new File(["pdf"], "download", { type: "application/octet-stream" }));
+    apiPostFormData.mockResolvedValue({ attachments: [{ id: "n1", filename: "report.pdf", content_type: "application/pdf", size: 3 }] });
+    await attachForwardedFiles({
+      ...message,
+      attachments: [
+        { id: "2", filename: "report.pdf", content_type: "application/pdf", size: 3, content_id: null, inline: false },
+        { id: "3", filename: "logo.png", content_type: "image/png", size: 9, content_id: "logo", inline: true },
+      ],
+    } as MessageDetail);
+    expect(apiFile.mock.calls.map((c) => c[0])).toEqual(["/messages/f%2F1/42/attachments/2"]);
+    const sent = (apiPostFormData.mock.calls[0][1] as FormData).getAll("file") as File[];
+    expect(sent.map((f) => [f.name, f.type])).toEqual([["report.pdf", "application/pdf"]]);
+    expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["report.pdf"]);
+  });
+
+  it("a forward without attachments fetches nothing", async () => {
+    await attachForwardedFiles({ ...message, attachments: [] } as MessageDetail);
+    expect(apiFile).not.toHaveBeenCalled();
   });
 });
