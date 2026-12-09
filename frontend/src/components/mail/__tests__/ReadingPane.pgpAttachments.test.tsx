@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderWithIntl } from "@/test/intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,10 +85,19 @@ describe("a file of an attached message", () => {
     const preview = await screen.findByTestId("message-preview");
     fireEvent.click(within(preview).getByRole("button", { name: /notiz\.txt/ }));
     expect(await screen.findByText("Inhalt der Notiz", { selector: "pre" })).toBeTruthy();
-    // Escape closes the file's preview only.
-    fireEvent.keyDown(window, { key: "Escape" });
+    // Escape closes the file's preview only. As a browser has it: the
+    // dialog's own listener (on the document) first, the page rendered, then
+    // the same key on the window.
+    const atDocument = (e: KeyboardEvent) => e.stopPropagation();
+    document.addEventListener("keydown", atDocument, { capture: true, once: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByText("Inhalt der Notiz", { selector: "pre" })).toBeNull());
+    fireEvent.keyDown(window, { key: "Escape" });
+    await act(async () => {});
     expect(screen.getByTestId("message-preview")).toBeTruthy();
+    // The next Escape closes the message's preview.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("message-preview")).toBeNull());
     vi.unstubAllGlobals();
   });
 });

@@ -182,11 +182,13 @@ export function AttachmentPreviewer({
       if (openPreviews[openPreviews.length - 1] !== layer) return;
       if (e.key === "ArrowLeft") goPrev();
       else if (e.key === "ArrowRight") goNext();
-      else if (e.key === "Escape") onClose();
+      // Escape is the dialog's (onOpenChange), the topmost one's only: here
+      // too, a preview opened over another closed both (the browser renders
+      // between the two listeners, so the other was the top one by then).
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [goPrev, goNext, onClose, layer]);
+  }, [goPrev, goNext, layer]);
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
