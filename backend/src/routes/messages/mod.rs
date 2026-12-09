@@ -570,6 +570,25 @@ struct BodyData {
 /// Builds a fallback `CachedMessage` by parsing `raw_headers` directly, used
 /// when the message header hasn't been synced into the messages table yet
 /// (e.g. DB was cleared and sync is still running).
+/// Whether a message with these headers is OpenPGP/MIME (RFC 3156):
+/// multipart/encrypted or multipart/signed with the PGP protocol.
+fn is_pgp_mime(raw_headers: &str) -> bool {
+    use mail_parser::MimeHeaders;
+    let raw = format!("{}\r\n\r\n", raw_headers.trim_end());
+    let Some(parsed) = mail_parser::MessageParser::default().parse(raw.as_bytes()) else {
+        return false;
+    };
+    let Some(ct) = parsed.content_type() else { return false };
+    ct.ctype().eq_ignore_ascii_case("multipart")
+        && match (ct.subtype(), ct.attribute("protocol")) {
+            (Some(sub), Some(protocol)) => {
+                (sub.eq_ignore_ascii_case("encrypted") && protocol.eq_ignore_ascii_case("application/pgp-encrypted"))
+                    || (sub.eq_ignore_ascii_case("signed") && protocol.eq_ignore_ascii_case("application/pgp-signature"))
+            }
+            _ => false,
+        }
+}
+
 fn build_synthetic_message(uid: u32, folder: &str, raw_headers: &str, attachments_len: usize) -> db::messages::CachedMessage {
     let parsed = mail_parser::MessageParser::default().parse(raw_headers.as_bytes());
     let subject = parsed.as_ref().and_then(|p| p.subject().map(|s| s.to_string())).unwrap_or_default();
@@ -737,10 +756,14 @@ pub async fn get_message(
             // properly resolved. The same for a cache the deep indexer wrote
             // before it shared `prepare_body_for_cache` (raw attachment data
             // instead of metadata, cid: images unresolved).
+            // An OpenPGP/MIME message is fetched each time: its status (the
+            // ciphertext, the signed bytes) is not in the cache, and without it
+            // an encrypted message showed as an empty one.
             let usable_cache = cached_body.filter(|c| {
                 c.attachments_json
                     .as_deref()
                     .is_some_and(|j| serde_json::from_str::<Vec<AttachmentMeta>>(j).is_ok())
+                    && !c.raw_headers.as_deref().is_some_and(is_pgp_mime)
             });
 
             let Some(cached) = usable_cache else {
@@ -1791,5 +1814,28 @@ mod attachment_content_type_tests {
     #[test]
     fn leaves_other_types_alone() {
         assert_eq!(attachment_content_type("image/png", Some("a.pdf"), b"%PDF-"), "image/png");
+    }
+}
+
+#[cfg(test)]
+mod pgp_mime_cache_tests {
+    use super::is_pgp_mime;
+
+    #[test]
+    fn openpgp_mime_is_known_by_its_headers() {
+        assert!(is_pgp_mime(
+            "From: anna@provider.example\r\nContent-Type: multipart/encrypted;\r\n protocol=\"application/pgp-encrypted\";\r\n boundary=\"b\""
+        ));
+        assert!(is_pgp_mime(
+            "Subject: Hi\r\nContent-Type: multipart/signed; micalg=pgp-sha512; protocol=\"application/pgp-signature\"; boundary=\"b\"\r\n"
+        ));
+    }
+
+    #[test]
+    fn other_messages_are_not() {
+        assert!(!is_pgp_mime("Subject: Hi\r\nContent-Type: multipart/mixed; boundary=\"b\""));
+        assert!(!is_pgp_mime("Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=\"b\""));
+        assert!(!is_pgp_mime("Subject: Hi"));
+        assert!(!is_pgp_mime(""));
     }
 }

@@ -5729,6 +5729,11 @@
     impl TagTestApp {
         /// INBOX uid 1 and 2, Archive uid 5 (a folder that refuses new keywords).
         fn new() -> Self {
+            Self::with_mock(MockImapClient::new())
+        }
+
+        /// The same, the IMAP server being `mock` (e.g. with bodies).
+        fn with_mock(mock: MockImapClient) -> Self {
             let data_dir = TempDir::new().unwrap();
             let static_dir = setup_static_dir();
             let config = test_config_with_imap(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
@@ -5750,7 +5755,7 @@
                 attributes: attrs.iter().map(|a| a.to_string()).collect(),
             };
             let mock = Arc::new(
-                MockImapClient::new()
+                mock
                     .with_keywordless_folders(&["Archive"])
                     .with_folders(vec![folder("INBOX", &[]), folder("Archive", &[]), folder("Lists", &["\\Noselect"])])
                     // Tagged by another program, never cached by Rav.
@@ -9004,3 +9009,5 @@ mod sign_in_sync;
 mod contacts;
 
 mod remote_images;
+
+mod pgp_cache;
