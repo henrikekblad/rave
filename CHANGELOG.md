@@ -9,8 +9,9 @@ version may change configuration or behaviour. Details of each change are in
 ### Changed
 
 - **Sending signed or encrypted mail with large attachments takes less memory on the server:**
-  the attachments are in the body the browser signed or encrypted, so the server no longer builds
-  the whole message once more just for its headers (when sending, and for the copy in Sent).
+  the attachments are in the body the browser signed or encrypted, so the server no longer reads
+  them from disk once more or builds the whole message again just for its headers (when sending,
+  and for the copy in Sent).
 
 ## [0.11.0] – 2026-12-09
 

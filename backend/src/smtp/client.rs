@@ -930,8 +930,9 @@ mod pgp_send_tests {
     use super::*;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-    /// A fake SMTP server (no TLS, any login) that hands back the message it got.
-    async fn capturing_smtp() -> (u16, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    /// A fake SMTP server (no TLS, any login) that hands back the envelope
+    /// recipients (`RCPT TO`) and the message it got.
+    async fn capturing_smtp() -> (u16, tokio::sync::mpsc::UnboundedReceiver<(Vec<String>, String)>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
@@ -939,9 +940,13 @@ mod pgp_send_tests {
             let (sock, _) = listener.accept().await.unwrap();
             let (r, mut w) = tokio::io::split(sock);
             let mut lines = BufReader::new(r).lines();
+            let mut rcpts = Vec::new();
             w.write_all(b"220 fake ESMTP\r\n").await.unwrap();
             while let Ok(Some(line)) = lines.next_line().await {
                 let upper = line.to_ascii_uppercase();
+                if upper.starts_with("RCPT TO:") {
+                    rcpts.push(line[8..].trim().to_string());
+                }
                 if upper.starts_with("EHLO") {
                     w.write_all(b"250-fake\r\n250-8BITMIME\r\n250 AUTH PLAIN\r\n").await.unwrap();
                 } else if upper.starts_with("AUTH") {
@@ -956,7 +961,7 @@ mod pgp_send_tests {
                         data.push_str(&l);
                         data.push('\n');
                     }
-                    let _ = tx.send(data);
+                    let _ = tx.send((std::mem::take(&mut rcpts), data));
                     w.write_all(b"250 queued\r\n").await.unwrap();
                 } else if upper.starts_with("QUIT") {
                     let _ = w.write_all(b"221 bye\r\n").await;
@@ -969,10 +974,8 @@ mod pgp_send_tests {
         (port, rx)
     }
 
-    #[tokio::test]
-    async fn an_encrypted_message_goes_out_with_its_headers_and_the_ciphertext_only() {
-        let (port, mut got) = capturing_smtp().await;
-        let creds = SmtpCredentials {
+    fn creds(port: u16) -> SmtpCredentials {
+        SmtpCredentials {
             host: "127.0.0.1".into(),
             connect_host: "127.0.0.1".into(),
             port,
@@ -982,10 +985,13 @@ mod pgp_send_tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
-        };
-        let message = SendableMessage {
-            from: "anna@provider.example".into(),
-            to: vec!["bob@own.example".into()],
+        }
+    }
+
+    fn message(pgp: PgpSendParams) -> SendableMessage {
+        SendableMessage {
+            from: "alice@example.com".into(),
+            to: vec!["bob@example.com".into()],
             cc: vec![],
             bcc: vec![],
             subject: "Bericht".into(),
@@ -1002,20 +1008,59 @@ mod pgp_send_tests {
             }],
             auto_submitted: false,
             filter_forward: false,
-            pgp: Some(PgpSendParams {
-                mode: PgpMode::Encrypt,
-                signature: None,
-                ciphertext: Some("-----BEGIN PGP MESSAGE-----\nabc\n-----END PGP MESSAGE-----\n".into()),
-                micalg: "pgp-sha256".into(),
-                signed_part: None,
-            }),
+            pgp: Some(pgp),
             calendar: None,
-        };
-        RealSmtpClient.send_message(&creds, &message).await.unwrap();
-        let data = got.recv().await.unwrap();
-        for needle in ["From: anna@provider.example", "To: bob@own.example", "Subject: Bericht", "Message-ID: <", "multipart/encrypted", "-----BEGIN PGP MESSAGE-----"] {
+        }
+    }
+
+    fn encrypt() -> PgpSendParams {
+        PgpSendParams {
+            mode: PgpMode::Encrypt,
+            signature: None,
+            ciphertext: Some("-----BEGIN PGP MESSAGE-----\nabc\n-----END PGP MESSAGE-----\n".into()),
+            micalg: "pgp-sha256".into(),
+            signed_part: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_message_goes_out_with_its_headers_and_the_ciphertext_only() {
+        let (port, mut got) = capturing_smtp().await;
+        RealSmtpClient.send_message(&creds(port), &message(encrypt())).await.unwrap();
+        let (_, data) = got.recv().await.unwrap();
+        for needle in ["From: alice@example.com", "To: bob@example.com", "Subject: Bericht", "Message-ID: <", "multipart/encrypted", "-----BEGIN PGP MESSAGE-----"] {
             assert!(data.contains(needle), "{needle}: {data}");
         }
+        assert!(!data.contains("Bericht.pdf") && !data.contains("<p>Hallo</p>"), "{data}");
+    }
+
+    #[tokio::test]
+    async fn a_bcc_recipient_gets_the_message_but_no_bcc_header_goes_out() {
+        let (port, mut got) = capturing_smtp().await;
+        let message = SendableMessage { bcc: vec!["carol@example.com".into()], ..message(encrypt()) };
+        RealSmtpClient.send_message(&creds(port), &message).await.unwrap();
+        let (rcpts, data) = got.recv().await.unwrap();
+        assert!(rcpts.iter().any(|r| r.contains("carol@example.com")), "{rcpts:?}");
+        assert!(rcpts.iter().any(|r| r.contains("bob@example.com")), "{rcpts:?}");
+        assert!(!data.to_ascii_lowercase().contains("bcc:") && !data.contains("carol@example.com"), "{data}");
+    }
+
+    #[tokio::test]
+    async fn a_signature_of_an_older_client_goes_out_over_the_text() {
+        let (port, mut got) = capturing_smtp().await;
+        let sign = PgpSendParams {
+            mode: PgpMode::Sign,
+            signature: Some("-----BEGIN PGP SIGNATURE-----\nsig\n-----END PGP SIGNATURE-----\n".into()),
+            ciphertext: None,
+            micalg: "pgp-sha256".into(),
+            signed_part: None,
+        };
+        RealSmtpClient.send_message(&creds(port), &message(sign)).await.unwrap();
+        let (_, data) = got.recv().await.unwrap();
+        let boundary = data.split("boundary=\"").nth(1).unwrap().split('"').next().unwrap();
+        let first = data.split(&format!("--{boundary}\n")).nth(1).unwrap();
+        assert!(first.starts_with("Content-Type: text/plain") && first.contains("Hallo"), "{data}");
+        assert!(data.contains("-----BEGIN PGP SIGNATURE-----"), "{data}");
         assert!(!data.contains("Bericht.pdf") && !data.contains("<p>Hallo</p>"), "{data}");
     }
 }

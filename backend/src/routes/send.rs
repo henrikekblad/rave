@@ -211,8 +211,13 @@ pub(crate) async fn perform_send(
         creds.email.clone()
     };
 
-    let (html_body, attachments) =
-        load_body_parts(db_pool_manager, &creds.user_hash, job.draft_id.as_deref(), job.html_body).await?;
+    // OpenPGP: the client's signed or encrypted body already holds the HTML,
+    // inline images and attachments, so they are not read into memory again.
+    let (html_body, attachments) = if job.pgp.is_some() {
+        (None, vec![])
+    } else {
+        load_body_parts(db_pool_manager, &creds.user_hash, job.draft_id.as_deref(), job.html_body).await?
+    };
 
     let message = SendableMessage {
         from: from_address,
