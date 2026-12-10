@@ -12,6 +12,14 @@ version may change configuration or behaviour. Details of each change are in
   the attachments are in the body the browser signed or encrypted, so the server no longer builds
   the whole message once more just for its headers (when sending, and for the copy in Sent).
 
+### Fixed
+
+- **Signed mail from an older browser tab with umlauts or long lines:** the recipient saw the
+  text still encoded (`Gr=C3=BC=C3=9Fe`) instead of "Grüße". The text now goes out with its
+  encoding named, so mail programs show it as written.
+- **A queued encrypted or signed mail whose OpenPGP settings cannot be read** (for example after
+  an update in between) no longer goes out without encryption: it stays in the outbox as failed.
+
 ## [0.11.0] – 2026-12-09
 
 ### Upgrading

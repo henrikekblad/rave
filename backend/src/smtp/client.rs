@@ -290,10 +290,15 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
 
             // Part 1 is the MIME part the client signed, byte for byte (RFC
             // 3156: headers included). Older clients signed only the text,
-            // which this rebuilds (receivers could not verify that).
+            // which this rebuilds (receivers could not verify that) with the
+            // transfer encoding it has, so they read it decoded.
             let part: std::borrow::Cow<str> = match pgp.signed_part.as_deref() {
                 Some(part) => part.into(),
-                None => format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{}", to_crlf(&extract_text_body(raw))).into(),
+                None => {
+                    let (encoding, text) = extract_text_body(raw);
+                    let encoding = encoding.map(|e| format!("Content-Transfer-Encoding: {e}\r\n")).unwrap_or_default();
+                    format!("Content-Type: text/plain; charset=utf-8\r\n{encoding}\r\n{}", to_crlf(&text)).into()
+                }
             };
 
             format!(
@@ -347,31 +352,28 @@ pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<V
 }
 
 /// Extract the plain-text body from raw RFC 822 bytes for use as Part 1 of
-/// a multipart/signed message. Falls back to empty string if not found.
-fn extract_text_body(raw: &str) -> String {
-    // Split on the first blank line to get the body.
-    let body = raw
-        .split_once("\r\n\r\n")
-        .or_else(|| raw.split_once("\n\n"))
-        .map(|(_, b)| b)
-        .unwrap_or("");
-
-    // For multipart bodies, find the first text/plain part.
-    // For simple single-part, the body IS the text.
-    if body.contains("Content-Type: text/plain") {
-        // Walk parts: find the text/plain part body.
-        if let Some(start) = body.find("Content-Type: text/plain") {
-            let after_header = &body[start..];
-            if let Some(part_body_start) = after_header.find("\r\n\r\n").or_else(|| after_header.find("\n\n")) {
-                let part_body = &after_header[part_body_start..].trim_start_matches("\r\n").trim_start_matches('\n');
-                // Cut at the next boundary if present.
-                let end = part_body.find("\r\n--").or_else(|| part_body.find("\n--")).unwrap_or(part_body.len());
-                return part_body[..end].to_string();
-            }
-        }
+/// a multipart/signed message, as it is encoded there, and its
+/// Content-Transfer-Encoding (None: 7bit). Empty if not found.
+fn extract_text_body(raw: &str) -> (Option<String>, String) {
+    fn split_head(s: &str) -> (&str, &str) {
+        s.split_once("\r\n\r\n").or_else(|| s.split_once("\n\n")).unwrap_or((s, ""))
     }
+    fn encoding(head: &str) -> Option<String> {
+        head.lines()
+            .find_map(|l| l.split_once(':').filter(|(n, _)| n.trim().eq_ignore_ascii_case("content-transfer-encoding")))
+            .map(|(_, v)| v.trim().to_ascii_lowercase())
+            .filter(|v| !v.is_empty())
+    }
+    let (head, body) = split_head(raw);
 
-    body.to_string()
+    // For multipart bodies, the first text/plain part (to the next boundary).
+    // For simple single-part, the body IS the text.
+    if let Some(start) = body.find("Content-Type: text/plain") {
+        let (part_head, part_body) = split_head(&body[start..]);
+        let end = part_body.find("\r\n--").or_else(|| part_body.find("\n--")).unwrap_or(part_body.len());
+        return (encoding(part_head), part_body[..end].to_string());
+    }
+    (encoding(head), body.to_string())
 }
 
 // ---------------------------------------------------------------------------

@@ -952,9 +952,12 @@ mod signed_part_tests {
 
     #[test]
     fn a_signature_of_an_older_client_still_covers_the_text() {
-        let out = String::from_utf8(build_rfc822_bytes(&with_recipients(sign(None).unwrap()), "<id@provider.example>").unwrap()).unwrap();
-        assert!(out.contains("multipart/signed"), "{out}");
-        assert!(out.contains("ein langer Satz") || out.contains("ein langer=20Satz") || out.contains("Gr=C3=BC"), "{out}");
+        let message = with_recipients(sign(None).unwrap());
+        let out = build_rfc822_bytes(&message, "<id@provider.example>").unwrap();
+        let parsed = mail_parser::MessageParser::default().parse(&out).unwrap();
+        assert!(String::from_utf8_lossy(&out).contains("multipart/signed"));
+        // The receiver reads the text decoded, not as quoted-printable.
+        assert_eq!(parsed.body_text(0).unwrap().trim_end(), message.text_body.trim_end());
     }
 
     const PART: &str = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nHello=20\r\nworld";

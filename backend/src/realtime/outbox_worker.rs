@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 use crate::config::AppConfig;
 use crate::db;
 use crate::db::outbox::OutboxEntry;
+use crate::error::AppError;
 use crate::imap::client::ImapClient;
 use crate::mail_transport::MailTransport;
 use crate::realtime::events::{EventBus, MailEvent};
@@ -272,28 +273,38 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
         })
         .await;
 
-    let pgp: Option<PgpSendParams> = match &entry.pgp_json {
-        Some(json) => serde_json::from_str(json).ok(),
-        None => None,
+    // OpenPGP settings that no longer parse fail the send: without them the
+    // message would go out unencrypted and unsigned.
+    let pgp: Result<Option<PgpSendParams>, AppError> = match &entry.pgp_json {
+        Some(json) => serde_json::from_str(json)
+            .map(Some)
+            .map_err(|_| AppError::BadRequest("The OpenPGP settings of this message cannot be read".to_string())),
+        None => Ok(None),
     };
 
-    let job = SendJob {
-        // Entries queued before recipients were cleaned at enqueue time.
-        to: entry.to_addrs.iter().map(|a| crate::routes::send::clean_recipient(a)).collect(),
-        cc: entry.cc_addrs.iter().map(|a| crate::routes::send::clean_recipient(a)).collect(),
-        bcc: entry.bcc_addrs.iter().map(|a| crate::routes::send::clean_recipient(a)).collect(),
-        subject: entry.subject.clone(),
-        text_body: entry.text_body.clone(),
-        html_body: entry.html_body.clone(),
-        in_reply_to: entry.in_reply_to.clone(),
-        references: entry.references_hdr.clone(),
-        draft_id: entry.draft_id.clone(),
-        from_identity_id: entry.from_identity_id,
-        pgp,
-        calendar: None,
+    let result = match pgp {
+        Ok(pgp) => {
+            let job = SendJob {
+                // Entries queued before recipients were cleaned at enqueue time.
+                to: entry.to_addrs.iter().map(|a| crate::routes::send::clean_recipient(a)).collect(),
+                cc: entry.cc_addrs.iter().map(|a| crate::routes::send::clean_recipient(a)).collect(),
+                bcc: entry.bcc_addrs.iter().map(|a| crate::routes::send::clean_recipient(a)).collect(),
+                subject: entry.subject.clone(),
+                text_body: entry.text_body.clone(),
+                html_body: entry.html_body.clone(),
+                in_reply_to: entry.in_reply_to.clone(),
+                references: entry.references_hdr.clone(),
+                draft_id: entry.draft_id.clone(),
+                from_identity_id: entry.from_identity_id,
+                pgp,
+                calendar: None,
+            };
+            send::perform_send(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await
+        }
+        Err(e) => Err(e),
     };
 
-    match send::perform_send(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await {
+    match result {
         Ok(_message_id) => {
             let _ = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let id = entry.id.clone();
@@ -476,5 +487,26 @@ mod identity_transport_tests {
         process_entry(&entry, &creds(), &e.deps).await;
         let left = db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::get(c, &entry.id)).await.unwrap().unwrap();
         assert_eq!(left.state, "failed");
+    }
+
+    #[tokio::test]
+    async fn openpgp_settings_that_cannot_be_read_fail_the_entry_and_nothing_goes_out() {
+        let e = env();
+        let mut entry = scheduled(&e, None).await;
+        entry.pgp_json = Some(r#"{"mode":"seal","micalg":"pgp-sha256"}"#.into());
+        process_entry(&entry, &creds(), &e.deps).await;
+        assert!(e.smtp.last_sent().is_none(), "not sent without OpenPGP");
+        let left = db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::get(c, &entry.id)).await.unwrap().unwrap();
+        assert_eq!(left.state, "failed");
+    }
+
+    #[tokio::test]
+    async fn openpgp_settings_queued_before_signed_part_still_go_out_with_them() {
+        let e = env();
+        let mut entry = scheduled(&e, None).await;
+        entry.pgp_json = Some(r#"{"mode":"encrypt","signature":null,"ciphertext":"-----BEGIN PGP MESSAGE-----","micalg":"pgp-sha256"}"#.into());
+        process_entry(&entry, &creds(), &e.deps).await;
+        let pgp = e.smtp.last_sent().unwrap().pgp.expect("sent with its OpenPGP settings");
+        assert_eq!(pgp.mode, crate::smtp::types::PgpMode::Encrypt);
     }
 }
