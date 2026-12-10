@@ -826,15 +826,15 @@ pub(crate) fn build_rfc822_bytes(message: &SendableMessage, message_id: &str) ->
         builder = builder.raw_header(HeaderValue::new(name, "yes".to_string()));
     }
 
-    let email = builder.multipart(body_part(message, false)).map_err(|e| e.to_string())?;
-
-    // If PGP params are set, wrap the formatted message in PGP/MIME.
+    // OpenPGP: the headers only, under the signed or encrypted body (the
+    // attachments are in that already).
     if let Some(ref pgp) = message.pgp {
-        use crate::smtp::client::wrap_pgp_mime;
-        let inner = email.formatted();
-        return wrap_pgp_mime(&inner, pgp);
+        use crate::smtp::client::{pgp_headers_only, wrap_pgp_mime};
+        let email = builder.multipart(pgp_headers_only(pgp, &message.text_body)).map_err(|e| e.to_string())?;
+        return wrap_pgp_mime(&email.formatted(), pgp);
     }
 
+    let email = builder.multipart(body_part(message, false)).map_err(|e| e.to_string())?;
     Ok(email.formatted())
 }
 
@@ -916,6 +916,45 @@ mod signed_part_tests {
             micalg: Some("pgp-sha512".into()),
             signed_part: part.map(str::to_string),
         })
+    }
+
+    fn with_recipients(pgp: PgpSendParams) -> SendableMessage {
+        SendableMessage {
+            to: vec!["bob@own.example".into()],
+            subject: "Bericht".into(),
+            in_reply_to: Some("<earlier@provider.example>".into()),
+            pgp: Some(pgp),
+            ..message_with_everything()
+        }
+    }
+
+    #[test]
+    fn with_openpgp_only_the_headers_are_built_under_the_body_from_the_client() {
+        let encrypt = resolve_pgp_params(PgpSendRequest {
+            mode: "encrypt".into(),
+            signature: None,
+            ciphertext: Some("-----BEGIN PGP MESSAGE-----\nabc\n-----END PGP MESSAGE-----\n".into()),
+            micalg: None,
+            signed_part: None,
+        })
+        .unwrap();
+        for pgp in [encrypt, sign(Some(PART)).unwrap()] {
+            let out = String::from_utf8(build_rfc822_bytes(&with_recipients(pgp), "<id@provider.example>").unwrap()).unwrap();
+            for header in ["From: anna@provider.example", "To: bob@own.example", "Subject: Bericht", "In-Reply-To: <earlier@provider.example>", "Message-ID: <id@provider.example>"] {
+                assert!(out.contains(header), "{header}: {out}");
+            }
+            // The files are in what the client signed or encrypted, not built again.
+            for not_built in ["Bericht.pdf", "logo.png", "multipart/alternative", "multipart/mixed"] {
+                assert!(!out.contains(not_built), "{not_built}: {out}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_signature_of_an_older_client_still_covers_the_text() {
+        let out = String::from_utf8(build_rfc822_bytes(&with_recipients(sign(None).unwrap()), "<id@provider.example>").unwrap()).unwrap();
+        assert!(out.contains("multipart/signed"), "{out}");
+        assert!(out.contains("ein langer Satz") || out.contains("ein langer=20Satz") || out.contains("Gr=C3=BC"), "{out}");
     }
 
     const PART: &str = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nHello=20\r\nworld";
