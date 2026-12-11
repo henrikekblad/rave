@@ -1,11 +1,11 @@
 # Rave on Unraid
 
-Rave runs on Unraid as one container: the [all-in-one image](../deploy/aio/README.md), with Rave
-and its mailbox store (Dovecot) inside and all data in one folder. Every setting is a field in the
-container's template. It answers over plain http on your LAN, on port **3011**.
+Rave runs on Unraid as one container: the [all-in-one image](../deploy/aio/README.md), with Rave,
+its mailbox store (Dovecot) and its chat inside and all data in one folder. Every setting is a
+field in the container's template. It answers over plain http on your LAN, on port **3011**.
 
-You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (2 GB with attachment
-search).
+You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more with the chat, 2 GB
+with attachment search).
 
 ## Installing
 
@@ -22,7 +22,8 @@ search).
    ```
 
 2. *Docker* tab → *Add Container* → *Template*: pick **Rave** under *User templates*.
-3. Check the fields (below) and press *Apply*. The first start pulls one image (about 300 MB).
+3. Check the fields (below) and press *Apply*. The first start pulls one image (about 700 MB;
+   1.9 GB for the `full` image, [below](#attachment-search)).
 
 The fields shown by default:
 
@@ -31,6 +32,8 @@ The fields shown by default:
 | Web UI port | `3011`, the port on the server |
 | Data | `/mnt/user/appdata/rave`: everything Rave keeps. A pool path (`/mnt/cache/appdata/rave`) or an exclusive share is faster for the databases and Dovecot's index files than a path through the user-share layer |
 | Tika URL | Empty, or the address of an `apache/tika` container for attachment search ([below](#attachment-search)) |
+| Chat | `off`; `on` for WhatsApp, Signal and other networks in Rave ([below](#chat)) |
+| Chat bridges | `whatsapp,signal`: the networks, with the chat on |
 | Administrators | Empty: the login made on the first-run page is the administrator |
 | Trusted proxies | Empty, unless an HTTPS reverse proxy is in front ([below](#https-and-use-from-outside)) |
 | Built-in mail server | `auto`: Rave keeps the mailboxes itself. See [Your own mail server](#your-own-mail-server) |
@@ -64,10 +67,9 @@ browser.
 *Docker* tab → the Rave icon → *Edit*, change a field, *Apply*. Unraid recreates the container
 with the new settings; the data folder stays.
 
-**Chat (beta):** *Chat: own Matrix account* (advanced view; `MATRIX_EXTERNAL`) `on` means users can
-connect their own Matrix account (matrix.org or another homeserver) under Settings → Chat. A
-container set up before the field existed has it off until you add it. The internal homeserver and
-the bridges (WhatsApp, Signal, ...) need the Docker stack or the LXC install ([docs/chat.md](chat.md)).
+**Own Matrix accounts:** *Chat: own Matrix account* (advanced view; `MATRIX_EXTERNAL`) `on` means
+users can connect their own Matrix account (matrix.org or another homeserver) under Settings →
+Chat. A container set up before the field existed has it off until you add it.
 
 Updates: Unraid marks the container when a new image is out (*Check for Updates* on the *Docker*
 tab). *Apply update* pulls it and recreates the container; database migrations run at start. Read
@@ -75,10 +77,30 @@ the [changelog](../CHANGELOG.md) first. The `latest` tag is the newest release a
 every week with Debian's and Dovecot's security fixes. To stay on one release, set *Repository* to
 a version, for example `ghcr.io/henrikekblad/rave-aio:0.11`.
 
+## Chat
+
+*Chat* `on` (and *Apply*) runs the chat (beta) inside the container: a small Matrix server that only
+Rave and the bridges reach, and a bridge for each network in *Chat bridges*: `whatsapp`, `signal`,
+`telegram`, `gmessages` (Google Messages: SMS and RCS through your Android phone), and with the
+`full` image also `facebook`, `instagram`, `slack`, `linkedin`, `bluesky` and `twitter`. Each user
+then turns chat on under Settings → Chat and signs in to their networks there
+([docs/chat.md](chat.md)). Telegram needs *Telegram API id* and *Telegram API hash* (advanced
+view) from [my.telegram.org/apps](https://my.telegram.org/apps).
+
+It needs about 110 MB more memory with two bridges, more as chats sync
+([memory](../deploy/aio/README.md#chat-beta)). Its data is in the `chat` folder of *Data*; `off`
+keeps it, so `on` again brings back everyone's chats and sign-ins.
+
 ## Attachment search
 
-Rave reads the text inside PDF and Office attachments through Apache Tika, which runs as its own
-container (Java, a few hundred MB idle and up to 1.5 GB while it reads a file):
+The simplest way: set *Repository* to `ghcr.io/henrikekblad/rave-aio:full` and *Apply*. That image
+has Apache Tika inside, and Office previews (Word, Excel, PowerPoint attachments open in the
+preview) and every chat bridge too; leave *Tika URL* empty. It is about 1.9 GB instead of 700 MB,
+and Tika takes a few hundred MB of memory idle and up to 1.5 GB while it reads a file. What it
+gives up against separate containers is in the
+[image's README](../deploy/aio/README.md#office-previews).
+
+Or keep the default image and run Apache Tika as its own container:
 
 1. *Docker* tab → *Add Container*. *Name* `rave-tika`, *Repository* `apache/tika:3.4.0.0`, add a
    *Port* 9998 → 9998, and under *Extra Parameters* `--memory=1536m --restart=unless-stopped`.
