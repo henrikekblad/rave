@@ -206,6 +206,13 @@ async fn board(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<
     Ok((c, room, r))
 }
 
+/// The room's members as the server has them now (the SDK's list can miss
+/// a leave that the sliding sync did not bring).
+async fn members_now(room: &Room, which: RoomMemberships) -> Result<Vec<matrix_sdk::room::RoomMember>, AppError> {
+    room.mark_members_missing();
+    room.members(which).await.map_err(failed)
+}
+
 fn not_allowed() -> AppError {
     refused(StatusCode::FORBIDDEN, NOT_ALLOWED, "Your role on this board does not allow this")
 }
@@ -218,7 +225,7 @@ pub async fn members(
 ) -> Result<Response, AppError> {
     let (c, room, _) = board(&pool, &session.user_hash, list).await?;
     let (levels, _) = boards::levels(&room).await.unwrap_or_default();
-    let people = room.members(RoomMemberships::JOIN | RoomMemberships::INVITE).await.map_err(failed)?;
+    let people = members_now(&room, RoomMemberships::JOIN | RoomMemberships::INVITE).await?;
     let mut out: Vec<Value> = people
         .iter()
         .map(|m| {
@@ -356,7 +363,7 @@ pub async fn leave(
     let mode = b.mode;
     let (c, room, r) = board(&pool, &user, list).await?;
     let me = c.client.user_id().map(|u| u.to_owned());
-    let joined = room.members(RoomMemberships::JOIN).await.map_err(failed)?;
+    let joined = members_now(&room, RoomMemberships::JOIN).await?;
     let others: Vec<OwnedUserId> = joined.iter().map(|m| m.user_id().to_owned()).filter(|u| Some(u) != me.as_ref()).collect();
     let owner_left = joined.iter().any(|m| Some(m.user_id()) != me.as_deref() && {
         match m.power_level() {
