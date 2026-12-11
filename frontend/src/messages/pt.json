@@ -3902,6 +3902,7 @@
       "removedCards": "Os cartões de uma coluna removida vão para a coluna do seu estado. Nenhuma tarefa muda.",
       "columnLabel": "{name}, {count, plural, one {# cartão} other {# cartões}}",
       "moveTo": "Mover para…",
+      "archiveCard": "Arquivar {title}",
       "moveCard": "Mover {title}",
       "archive": "Arquivar",
       "archived": "Arquivados ({count})",

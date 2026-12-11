@@ -3902,6 +3902,7 @@
       "removedCards": "Las tarjetas de una columna quitada pasan a la columna de su estado. Ninguna tarea cambia.",
       "columnLabel": "{name}, {count, plural, one {# tarjeta} other {# tarjetas}}",
       "moveTo": "Mover a…",
+      "archiveCard": "Archivar {title}",
       "moveCard": "Mover {title}",
       "archive": "Archivar",
       "archived": "Archivadas ({count})",

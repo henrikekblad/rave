@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { Board, BoardCard, BoardColumn, TaskList } from "@/types/task";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
 import { PendingMark } from "./SharedBoard";
-import { cardsByColumn, checklist, neighbourColumn, ROLE_KEYS, spotAt } from "./boardUtils";
+import { cardsByColumn, checklist, neighbourColumn, notesExcerpt, ROLE_KEYS, spotAt } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
 
 /** Cards a column shows before "Show more" (a Done column can hold years of tasks). */
@@ -86,6 +86,7 @@ function CardView({
   const ref = useRef<HTMLDivElement>(null);
   const list = checklist(card.notes);
   const level = priorityLevel(card.priority);
+  const excerpt = notesExcerpt(card.notes);
   useEffect(() => {
     // A card moved by keyboard is a new element in its new column: focus follows it.
     if (focus) ref.current?.focus();
@@ -106,7 +107,7 @@ function CardView({
         onDragOverCard(e.clientY > r.top + r.height / 2 ? index + 1 : index);
       }}
       className={cn(
-        "group rounded-md border border-border bg-card text-sm shadow-xs",
+        "group relative rounded-md border border-border bg-card text-sm shadow-xs",
         active && "ring-2 ring-ring",
         dragging && "opacity-40",
         canMove && "cursor-grab",
@@ -129,19 +130,26 @@ function CardView({
         aria-describedby="board-keys"
         className="flex w-full flex-col gap-1.5 rounded-md p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className={cn("break-words", card.completed && "text-muted-foreground line-through")} data-testid="card-title">{card.title || t("untitled")}</span>
-        {(card.due || level || list || card.mail || card.pending) && (
+        <span className="flex items-start gap-1.5">
+          <span className={cn("min-w-0 flex-1 break-words", card.completed && "text-muted-foreground line-through")} data-testid="card-title">{card.title || t("untitled")}</span>
+          {level && (
+            <Flag
+              className={cn(
+                "mt-0.5 size-3.5 shrink-0",
+                level === "high" ? "text-red-600 dark:text-red-400" : level === "medium" ? "text-amber-600 dark:text-amber-400" : "text-sky-600 dark:text-sky-400",
+              )}
+              aria-label={tp(level)}
+            />
+          )}
+        </span>
+        {excerpt && (
+          <span className="line-clamp-2 break-words text-xs text-muted-foreground" data-testid="card-notes">
+            {excerpt}
+          </span>
+        )}
+        {(card.due || list || card.mail || card.pending) && (
           <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
             <CardDue card={card} />
-            {level && (
-              <Flag
-                className={cn(
-                  "size-3.5",
-                  level === "high" ? "text-red-600 dark:text-red-400" : level === "medium" ? "text-amber-600 dark:text-amber-400" : "text-sky-600 dark:text-sky-400",
-                )}
-                aria-label={tp(level)}
-              />
-            )}
             {list && (
               <span className="inline-flex items-center gap-0.5 text-[11px]" title={tb("checklist", { done: list.done, total: list.total })} data-testid="card-checklist">
                 <CheckSquare className="size-3" aria-hidden />
@@ -153,8 +161,20 @@ function CardView({
           </span>
         )}
       </div>
-      {canMove && (
-        <div className={cn("px-2 pb-2", !showMenu && "hidden group-focus-within:block group-hover:block")}>
+      {canMove && !showMenu && (
+        // On a wide screen cards move by dragging or [ ] (see the board's keys); archiving is this button.
+        <button
+          type="button"
+          onClick={onArchive}
+          aria-label={tb("archiveCard", { title: card.title || t("untitled") })}
+          title={tb("archive")}
+          className="absolute bottom-1.5 right-1.5 hidden rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground group-focus-within:block group-hover:block"
+        >
+          <Archive className="size-3.5" />
+        </button>
+      )}
+      {canMove && showMenu && (
+        <div className="px-2 pb-2">
           <select
             aria-label={tb("moveCard", { title: card.title || t("untitled") })}
             value=""

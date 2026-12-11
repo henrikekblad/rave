@@ -3902,6 +3902,7 @@
       "removedCards": "Poistetun sarakkeen kortit siirtyvät tilansa sarakkeeseen. Mikään tehtävä ei muutu.",
       "columnLabel": "{name}, {count, plural, one {# kortti} other {# korttia}}",
       "moveTo": "Siirrä …",
+      "archiveCard": "Arkistoi {title}",
       "moveCard": "Siirrä {title}",
       "archive": "Arkistoi",
       "archived": "Arkistoidut ({count})",

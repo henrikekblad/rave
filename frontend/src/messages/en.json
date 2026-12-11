@@ -3902,6 +3902,7 @@
       "removedCards": "The cards of a removed column go to the column of their status. No task changes.",
       "columnLabel": "{name}, {count, plural, one {# card} other {# cards}}",
       "moveTo": "Move to…",
+      "archiveCard": "Archive {title}",
       "moveCard": "Move {title}",
       "archive": "Archive",
       "archived": "Archived ({count})",

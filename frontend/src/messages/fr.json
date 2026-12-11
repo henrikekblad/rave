@@ -3902,6 +3902,7 @@
       "removedCards": "Les cartes d’une colonne retirée vont dans la colonne de leur statut. Aucune tâche ne change.",
       "columnLabel": "{name}, {count, plural, one {# carte} other {# cartes}}",
       "moveTo": "Déplacer vers…",
+      "archiveCard": "Archiver {title}",
       "moveCard": "Déplacer {title}",
       "archive": "Archiver",
       "archived": "Archivées ({count})",

@@ -3902,6 +3902,7 @@
       "removedCards": "De kaarten van een verwijderde kolom gaan naar de kolom van hun status. Er verandert geen taak.",
       "columnLabel": "{name}, {count, plural, one {# kaart} other {# kaarten}}",
       "moveTo": "Verplaatsen naar …",
+      "archiveCard": "{title} archiveren",
       "moveCard": "{title} verplaatsen",
       "archive": "Archiveren",
       "archived": "Gearchiveerd ({count})",

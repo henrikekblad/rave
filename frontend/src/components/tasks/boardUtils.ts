@@ -72,6 +72,33 @@ export function checklist(notes: string): { done: number; total: number } | null
   return total > 0 ? { done, total } : null;
 }
 
+/**
+ * The start of a card's notes as plain text, for the card: Markdown marks
+ * taken off, checklist items and code blocks left out (the checklist has its
+ * own count). Empty when there is nothing else.
+ */
+export function notesExcerpt(notes: string | null | undefined, max = 240): string {
+  if (!notes) return "";
+  const out: string[] = [];
+  let fence = false;
+  for (const raw of notes.split(/\r?\n/)) {
+    if (/^\s{0,3}(`{3,}|~{3,})/.test(raw)) {
+      fence = !fence;
+      continue;
+    }
+    if (fence || /^\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]/.test(raw)) continue;
+    const line = raw
+      .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+)/, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/(\*\*|__|\*|_|~~|`)(?=\S)([^]*?\S)\1/g, "$2")
+      .trim();
+    if (line) out.push(line);
+    if (out.join(" ").length >= max) break;
+  }
+  const text = out.join(" ");
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
 /** The message key of a role's default column name. */
 export const ROLE_KEYS = { todo: "todo", in_progress: "inProgress", done: "done", cancelled: "cancelled" } as const;
 

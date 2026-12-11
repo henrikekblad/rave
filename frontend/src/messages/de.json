@@ -3902,6 +3902,7 @@
       "removedCards": "Die Karten einer entfernten Spalte kommen in die Spalte ihres Status. Keine Aufgabe ändert sich.",
       "columnLabel": "{name}, {count, plural, one {# Karte} other {# Karten}}",
       "moveTo": "Verschieben nach …",
+      "archiveCard": "{title} archivieren",
       "moveCard": "{title} verschieben",
       "archive": "Archivieren",
       "archived": "Archiviert ({count})",

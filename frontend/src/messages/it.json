@@ -3902,6 +3902,7 @@
       "removedCards": "Le schede di una colonna rimossa vanno nella colonna del loro stato. Nessuna attività cambia.",
       "columnLabel": "{name}, {count, plural, one {# scheda} other {# schede}}",
       "moveTo": "Sposta in…",
+      "archiveCard": "Archivia {title}",
       "moveCard": "Sposta {title}",
       "archive": "Archivia",
       "archived": "Archiviate ({count})",

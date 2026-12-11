@@ -97,9 +97,11 @@ remembers per list which one it opens as.
   needs a name.
 - **Moving cards.** Drag a card to another column or to another place in its column. With the
   keyboard: focus a card, then **[** or **]** moves it to the top of the column before or after,
-  **Alt+Up** / **Alt+Down** within its column. Each card also has a **Move to…** menu (on a phone
-  always shown; there the board shows one column at a time, picked above it). Read-only lists
-  show a board but its cards cannot be moved.
+  **Alt+Up** / **Alt+Down** within its column. On a phone each card has a **Move to…** menu
+  instead (the board shows one column at a time there, picked above it). Read-only lists show a
+  board but its cards cannot be moved.
+- **On a card:** its title with the priority flag beside it, the first two lines of its notes,
+  the due date, a checklist count ("2/5") and a mark for a task made from a mail.
 - **What a move changes in the task.** A card moved into a column with a status gets that status
   (iCalendar `STATUS`: `NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED` with the time it was done,
   `CANCELLED`); into *Done* means ticked off. A column without a status keeps the task open and
@@ -116,7 +118,7 @@ remembers per list which one it opens as.
   are not shown on it.
 - **Order** within a column is kept in Rave only. Cards never moved follow the list's own order
   (by due date) below the ones that were.
-- **Archive** (in a card's *Move to…* menu) takes a card off the board; it stays in the list, the
+- **Archive** (the button on a card when the pointer is over it; on a phone in its *Move to…* menu) takes a card off the board; it stays in the list, the
   calendar and search. *Archived* above the board lists them with *Restore*; moving a card brings
   it back too.
 

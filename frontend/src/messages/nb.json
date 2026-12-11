@@ -3902,6 +3902,7 @@
       "removedCards": "Kortene i en fjernet kolonne havner i kolonnen for statusen sin. Ingen oppgave endres.",
       "columnLabel": "{name}, {count, plural, one {# kort} other {# kort}}",
       "moveTo": "Flytt til …",
+      "archiveCard": "Arkiver {title}",
       "moveCard": "Flytt {title}",
       "archive": "Arkiver",
       "archived": "Arkiverte ({count})",

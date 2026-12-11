@@ -24,6 +24,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- Board cards show the start of the notes (two lines) and the priority flag beside the title; on a wide screen the *Move to…* menu gives way to an archive button on hover (cards move by dragging or with [ and ]; phones keep the menu).
 - Settings → Chat lists the networks Rave supports also when chat is off, on a server without bridges and in the demo, and its intro names them all (not only WhatsApp, Signal and Matrix).
 - **On a phone, the chat filters are one row** that scrolls sideways instead of wrapping over several rows.
 - Chat: the thread panel's width can be dragged (or moved with the arrow keys on its edge), and is remembered in the browser.

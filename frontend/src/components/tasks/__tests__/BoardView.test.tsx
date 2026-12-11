@@ -5,7 +5,7 @@ import { renderWithIntl } from "@/test/intl";
 import { useUiStore } from "@/stores/useUiStore";
 import type { Board, BoardCard, Task, TaskList } from "@/types/task";
 import { TasksPanel } from "../TasksPanel";
-import { checklist, moveLocally, spotAt } from "../boardUtils";
+import { checklist, moveLocally, notesExcerpt, spotAt } from "../boardUtils";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
@@ -153,6 +153,15 @@ describe("board view", () => {
     expect(await screen.findByText("Old idea")).toBeTruthy();
   });
 
+  it("on a wide screen archives a card with its own button, no Move to… menu", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    const c = cardEl("Book a room");
+    expect(within(c).queryByRole("combobox")).toBeNull();
+    fireEvent.click(within(c).getByRole("button", { name: "Archive Book a room" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.stringMatching(/\/place$/), { archived: true }));
+  });
+
   it("drops a dragged card into another column and within one", async () => {
     setup();
     await screen.findByTestId("task-board");
@@ -293,6 +302,12 @@ describe("board helpers", () => {
     ]);
     expect(moveLocally(moved, { id: "d", column: "todo", after: "a", before: null }).cards.find((c) => c.id === "d")?.completed).toBe(false);
     expect(moveLocally(b, { id: "nope", column: "done", after: null, before: null })).toBe(b);
+  });
+
+  it("shows the start of the notes as plain text, without checklists and code", () => {
+    expect(notesExcerpt("# Plan\n- [ ] one\n**Bold** and [a link](https://example.com)\n```\ncode\n```\n- item")).toBe("Plan Bold and a link item");
+    expect(notesExcerpt("- [ ] only a checklist")).toBe("");
+    expect(notesExcerpt("x".repeat(300), 20)).toBe(`${"x".repeat(19)}…`);
   });
 
   it("counts Markdown checklists in notes", () => {

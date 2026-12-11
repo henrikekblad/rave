@@ -3902,6 +3902,7 @@
       "removedCards": "Korten i en borttagen kolumn hamnar i kolumnen för sin status. Ingen uppgift ändras.",
       "columnLabel": "{name}, {count, plural, one {# kort} other {# kort}}",
       "moveTo": "Flytta till …",
+      "archiveCard": "Arkivera {title}",
       "moveCard": "Flytta {title}",
       "archive": "Arkivera",
       "archived": "Arkiverade ({count})",
