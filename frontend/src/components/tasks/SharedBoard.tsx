@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Check, Clock, Loader2, LogOut, UserPlus, Users, X } from "lucide-react";
+import { Check, Clock, Loader2, LogOut, Share2, UserPlus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -11,7 +11,17 @@ import { cn } from "@/lib/utils";
 import { useChatState, chatIsOn } from "@/hooks/useChat";
 import { useChatPeople, type ChatPerson } from "@/hooks/useChatNew";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { useAnswerInvite, useBoardInvites, useBoardMembers, useChangeMembers, useCreateBoard, useLeaveBoard, useSetBoardNotices } from "@/hooks/useBoards";
+import {
+  boardErrorMessage,
+  useAnswerInvite,
+  useBoardInvites,
+  useBoardMembers,
+  useChangeMembers,
+  useCreateBoard,
+  useLeaveBoard,
+  useSetBoardNotices,
+  useShareList,
+} from "@/hooks/useBoards";
 import type { ChatAccount } from "@/types/chat";
 import type { BoardMemberRole, TaskList } from "@/types/task";
 
@@ -202,6 +212,132 @@ export function NewBoardDialog({ from, onClose, onCreated }: { from?: TaskList; 
         </form>
       )}
     </Modal>
+  );
+}
+
+/** Whether the open list can be shared as a board: one the user can change, not shared yet, with chat on. */
+export function canShareList(list: TaskList, accounts: number): boolean {
+  return accounts > 0 && list.kind !== "matrix" && list.can_write;
+}
+
+/** Share… in an open list's header. */
+export function ShareListButton({ list, onShared }: { list: TaskList; onShared: (id: number) => void }) {
+  const t = useTranslations("tasks.shared");
+  const accounts = useBoardAccounts();
+  const [open, setOpen] = useState(false);
+  if (!canShareList(list, accounts.length)) return null;
+  return (
+    <>
+      <Button variant="ghost" size="icon" aria-label={t("share")} title={t("share")} onClick={() => setOpen(true)} data-testid="share-list">
+        <Share2 className="size-4" />
+      </Button>
+      {open && (
+        <ShareListDialog
+          list={list}
+          onClose={() => setOpen(false)}
+          onShared={(id) => {
+            setOpen(false);
+            onShared(id);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Share an existing list as a board: the chat account, people, the board's
+ * name, whether done tasks go along. A list of Rave's own becomes the board;
+ * a CalDAV or Google list is copied and stays as it is.
+ */
+export function ShareListDialog({ list, onClose, onShared }: { list: TaskList; onClose: () => void; onShared: (id: number) => void }) {
+  const t = useTranslations("tasks.shared");
+  const tc = useTranslations("common");
+  const accounts = useBoardAccounts();
+  const share = useShareList(list.id);
+  const [name, setName] = useState(list.name);
+  const [account, setAccount] = useState<ChatAccount>(accounts[0]?.account ?? "main");
+  const [people, setPeople] = useState<string[]>([]);
+  const [done, setDone] = useState(false);
+  const chosen = accounts.find((a) => a.account === account) ?? accounts[0];
+  const copied = list.kind !== "local";
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !chosen) return;
+    share.mutate({ name: name.trim(), account: chosen.account, people, include_done: done }, { onSuccess: (r) => onShared(r.list.id) });
+  };
+  return (
+    <Modal title={t("shareTitle", { list: list.name })} onClose={onClose} testId="share-list-dialog">
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">{copied ? t("shareCopy", { account: list.account ?? "" }) : t("shareMove")}</p>
+        <Input autoFocus aria-label={t("boardName")} placeholder={t("boardName")} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
+        {accounts.length > 1 && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs text-muted-foreground">{t("account")}</span>
+            <select
+              className={fieldClass}
+              value={account}
+              onChange={(e) => {
+                setAccount(e.target.value as ChatAccount);
+                setPeople([]);
+              }}
+            >
+              {accounts.map((a) => (
+                <option key={a.account} value={a.account}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {chosen && <PeoplePicker key={chosen.account} account={chosen.account} picked={people} onPick={(id) => setPeople((p) => [...p, id])} />}
+        {people.length > 0 && (
+          <ul className="flex flex-wrap gap-1" aria-label={t("invited")}>
+            {people.map((p) => (
+              <li key={p} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">
+                {p}
+                <button type="button" aria-label={t("unpick", { person: p })} onClick={() => setPeople((xs) => xs.filter((x) => x !== p))}>
+                  <X className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} data-testid="share-include-done" />
+          {t("includeDone")}
+        </label>
+        {!copied && !done && <p className="text-xs text-muted-foreground">{t("doneStay", { list: list.name })}</p>}
+        <PrivacyNote internal={!!chosen?.internal} />
+        {share.error && (
+          <p className="text-sm text-destructive" role="alert" data-testid="share-error">
+            {boardErrorMessage(share.error)}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" disabled={!name.trim() || !chosen || share.isPending}>
+            {share.isPending && <Loader2 className="size-4 animate-spin" />}
+            {t("shareConfirm")}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** How far sharing a list as this board has come ("Sharing… 12 of 23"). */
+export function ShareProgress({ list }: { list: TaskList }) {
+  const t = useTranslations("tasks.shared");
+  const p = list.shared?.sharing;
+  if (!p) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" role="status" data-testid="share-progress">
+      <Loader2 className="size-3 animate-spin" aria-hidden />
+      {t("shareProgress", { sent: p.sent, total: p.total })}
+    </span>
   );
 }
 

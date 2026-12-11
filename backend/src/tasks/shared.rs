@@ -70,6 +70,9 @@ pub const MAX_SHARED_BOARDS: i64 = 50;
 pub const NOTICE_GAP_MS: i64 = 60_000;
 /// A change waits this long for others to join its notice.
 pub const NOTICE_WAIT_MS: i64 = 5_000;
+/// State events one look at a board's outbox sends at most (a shared list's
+/// cards go out over several, so the room's echoes are read in between).
+pub const SEND_BATCH: i64 = 100;
 /// A change the homeserver kept refusing for this long is dropped.
 pub const GIVE_UP_MS: i64 = 24 * 3600 * 1000;
 /// A sent change whose echo has not come this long after: the state is read
@@ -477,17 +480,23 @@ pub fn create_list(conn: &Connection, account: &str, room_id: &str, user_id: &st
         return Ok(None);
     }
     let tx = conn.unchecked_transaction().map_err(sql)?;
+    let id = insert_list(&tx, account, room_id, user_id, name)?;
+    tx.commit().map_err(sql)?;
+    Ok(Some(id))
+}
+
+/// A board list and its room row (the caller's transaction).
+fn insert_list(conn: &Connection, account: &str, room_id: &str, user_id: &str, name: &str) -> Result<i64, String> {
     let name = store::clean_list_name(name).unwrap_or_else(|| "Board".to_string());
-    let pos: i64 = tx.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM task_lists WHERE kind = 'matrix'", [], |r| r.get(0)).map_err(sql)?;
-    tx.execute(
+    let pos: i64 = conn.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM task_lists WHERE kind = 'matrix'", [], |r| r.get(0)).map_err(sql)?;
+    conn.execute(
         "INSERT INTO task_lists (kind, remote_id, name, color, position, view_mode, can_write) VALUES ('matrix', ?1, ?2, 'teal', ?3, 'board', 0)",
         params![room_id, name, pos],
     )
     .map_err(sql)?;
-    let id = tx.last_insert_rowid();
-    tx.execute("INSERT INTO board_rooms (list_id, account, room_id, user_id) VALUES (?1, ?2, ?3, ?4)", params![id, account, room_id, user_id]).map_err(sql)?;
-    tx.commit().map_err(sql)?;
-    Ok(Some(id))
+    let id = conn.last_insert_rowid();
+    conn.execute("INSERT INTO board_rooms (list_id, account, room_id, user_id) VALUES (?1, ?2, ?3, ?4)", params![id, account, room_id, user_id]).map_err(sql)?;
+    Ok(id)
 }
 
 /// The room's power levels as read now, and its member count.
@@ -531,6 +540,16 @@ pub struct SharedView {
     pub pending: i64,
     /// The whole state has been read at least once.
     pub loaded: bool,
+    /// A list shared as this board whose cards are still going out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sharing: Option<ShareProgress>,
+}
+
+/// How far sharing a list has come: cards sent of all.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+pub struct ShareProgress {
+    pub sent: i64,
+    pub total: i64,
 }
 
 pub fn shared_view(conn: &Connection, list_id: i64) -> Result<Option<SharedView>, String> {
@@ -551,6 +570,7 @@ pub fn shared_view(conn: &Connection, list_id: i64) -> Result<Option<SharedView>
         newer_format: b.get("format").and_then(Value::as_u64).is_some_and(|f| f > u64::from(board::FORMAT)),
         pending,
         loaded: r.state_synced_at.is_some(),
+        sharing: share_progress(conn, list_id)?,
     }))
 }
 
@@ -1417,10 +1437,10 @@ pub fn due_jobs(conn: &Connection, list_id: i64, now: i64) -> Result<(Vec<Job>, 
                                    AND f.sent_event IS NOT NULL)
                    AND o.id = (SELECT MIN(x.id) FROM board_outbox x WHERE x.list_id = o.list_id AND x.kind = o.kind AND x.card_id = o.card_id
                                AND x.sent_event IS NULL)
-                 ORDER BY o.id",
+                 ORDER BY o.id LIMIT ?3",
             )
             .map_err(sql)?;
-        st.query_map(params![list_id, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
+        st.query_map(params![list_id, now, SEND_BATCH], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
             .map_err(sql)?
             .collect::<Result<_, _>>()
             .map_err(sql)?
@@ -1530,6 +1550,13 @@ pub fn send_failed(conn: &Connection, list_id: i64, entries: &[i64], retry_at: O
             render_card(conn, list_id, &card)?;
         }
     }
+    Ok(())
+}
+
+/// Rate limited or unreachable: nothing more of the board's goes out before
+/// `at` (a shared list's cards wait their turn instead of each trying).
+pub fn hold_back(conn: &Connection, list_id: i64, at: i64) -> Result<(), String> {
+    conn.execute("UPDATE board_outbox SET next_at = MAX(next_at, ?2) WHERE list_id = ?1 AND sent_event IS NULL AND kind != 'notice'", params![list_id, at]).map_err(sql)?;
     Ok(())
 }
 
@@ -1650,6 +1677,192 @@ fn upper_first(s: &str) -> String {
         Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
         None => String::new(),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Sharing a list
+// ---------------------------------------------------------------------------
+
+/// The base event of a shared list's card content in the outbox (a new card
+/// has none), so how far the sharing has come can be told.
+const SHARE_MARK: &str = "share";
+
+/// A task of a list being shared, as its card.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShareCard {
+    pub task_id: String,
+    pub content: Map<String, Value>,
+    pub column: String,
+    pub order: String,
+    pub archived: bool,
+}
+
+/// Why a list is not shared.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ShareRefused {
+    NotFound,
+    /// A shared board already, or a list the user cannot change.
+    NotShareable,
+    /// At [`MAX_SHARED_BOARDS`].
+    Boards,
+    /// More cards than a board holds (how many there would be).
+    TooMany(usize),
+    /// Tasks over a card's limits: how many, and the first one's title.
+    TooLong(usize, String),
+}
+
+fn created_ms(created_at: Option<&str>) -> Option<i64> {
+    created_at.and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok()).map(|d| d.timestamp_millis()).filter(|t| *t > 0)
+}
+
+/// What sharing list `list_id` takes along: every open task, and the done
+/// ones when `include_done` (archived, in the done column), as cards in the
+/// columns and order the list's board shows (its own columns, or the default
+/// ones), with fresh order keys. `user` is the Matrix ID the cards are made
+/// by. Refused up front when the list is over a shared board's limits.
+pub fn share_plan(conn: &Connection, list_id: i64, include_done: bool, user: &str) -> Result<Result<(Board, Vec<ShareCard>), ShareRefused>, String> {
+    let Some(l) = store::list_target(conn, list_id)? else { return Ok(Err(ShareRefused::NotFound)) };
+    if l.kind == "matrix" || !l.can_write {
+        return Ok(Err(ShareRefused::NotShareable));
+    }
+    let google = l.kind == "google";
+    let layout = Board::read(board::stored_layout(conn, list_id)?.flatten().as_deref());
+    let facts = board::facts(conn, list_id, google)?;
+    let mut cols = board::arrange(&layout, &facts, google);
+    // A done task on a board without a done column: archived in the column
+    // done ones would go to, else the first.
+    let placed: HashSet<usize> = cols.iter().flatten().copied().collect();
+    let fallback = layout.column_for(Held::Completed, None, google).unwrap_or(0);
+    for i in (0..facts.len()).filter(|i| !placed.contains(i)) {
+        cols[fallback].push(i);
+    }
+    let mut st = conn.prepare("SELECT title, notes, due, due_all_day, due_zone, priority, created_at FROM tasks WHERE id = ?1").map_err(sql)?;
+    let mut cards = Vec::new();
+    let (mut too_long, mut first_long) = (0usize, None::<String>);
+    for (ci, col) in cols.iter().enumerate() {
+        let taken: Vec<&board::Fact> = col.iter().map(|&i| &facts[i]).filter(|f| include_done || f.held != Held::Completed).collect();
+        let keys = order::keys_between(None, None, taken.len()).unwrap_or_default();
+        for (n, f) in taken.into_iter().enumerate() {
+            type Row = (String, String, Option<String>, bool, Option<String>, i64, Option<String>);
+            let (title, notes, due, all_day, zone, priority, created): Row =
+                st.query_row([&f.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0, r.get(4)?, r.get(5)?, r.get(6)?))).map_err(sql)?;
+            // A due date a card cannot carry is left off rather than refused.
+            let due = due.map(|value| DueInput { value, all_day, zone }).filter(|d| read_due(&due_json(d)).is_some());
+            let mut c = content_patch(&Patch { title: Some(title.clone()), notes: Some(notes), due: Some(due), priority: Some(priority.clamp(0, 9)), ..Patch::default() });
+            c.retain(|_, v| !v.is_null());
+            if !user.is_empty() {
+                c.insert("created_by".into(), Value::String(user.to_string()));
+            }
+            if let Some(t) = created_ms(created.as_deref()) {
+                c.insert("created_ts".into(), json!(t));
+            }
+            if !matches!(read_card(&Value::Object(c.clone())), CardRead::Card(_)) {
+                too_long += 1;
+                first_long.get_or_insert(title);
+                continue;
+            }
+            let archived = f.archived || f.held == Held::Completed;
+            cards.push(ShareCard { task_id: f.id.clone(), content: c, column: layout.columns[ci].id.clone(), order: keys.get(n).cloned().unwrap_or_default(), archived });
+        }
+    }
+    if cards.len() + too_long > MAX_LIVE_CARDS as usize {
+        return Ok(Err(ShareRefused::TooMany(cards.len() + too_long)));
+    }
+    if too_long > 0 {
+        return Ok(Err(ShareRefused::TooLong(too_long, first_long.unwrap_or_default())));
+    }
+    Ok(Ok((layout, cards)))
+}
+
+/// Share list `list_id` as the board of the room just made (`board`: the
+/// board event it was made with). A list of Rave's own becomes the board,
+/// the same list with the same tasks (their reminders and mail links stay
+/// the user's); done tasks left out move to a list of Rave's own,
+/// "<name> (done)". A CalDAV or Google list is copied: a new board list with
+/// new tasks, the list itself unchanged. The cards go out through the
+/// outbox (no change notices: the room is new). Returns the board's list.
+pub fn share_list(conn: &Connection, list_id: i64, include_done: bool, room: (&str, &str, &str), name: &str, board: &Value) -> Result<Result<i64, ShareRefused>, String> {
+    let (account, room_id, user) = room;
+    let (_, cards) = match share_plan(conn, list_id, include_done, user)? {
+        Ok(p) => p,
+        Err(e) => return Ok(Err(e)),
+    };
+    let kind = store::list_kind(conn, list_id)?.unwrap_or_default();
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let target = if kind == "local" {
+        // The worker may have found the new room first and made a list of
+        // its own for it: this one is the board.
+        if let Some(other) = list_for_room(&tx, account, room_id)?.filter(|o| *o != list_id) {
+            tx.execute("DELETE FROM task_lists WHERE id = ?1", [other]).map_err(sql)?;
+        }
+        if count(&tx)? >= MAX_SHARED_BOARDS {
+            return Ok(Err(ShareRefused::Boards));
+        }
+        let (old_name, color): (String, String) = tx.query_row("SELECT name, color FROM task_lists WHERE id = ?1", [list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
+        let pos: i64 = tx.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM task_lists WHERE kind = 'matrix'", [], |r| r.get(0)).map_err(sql)?;
+        tx.execute(
+            "UPDATE task_lists SET kind = 'matrix', source_id = NULL, remote_id = ?2, name = ?3, position = ?4, view_mode = 'board', can_write = 0, detached = 0,
+                 sync_token = NULL, ctag = NULL WHERE id = ?1",
+            params![list_id, room_id, name, pos],
+        )
+        .map_err(sql)?;
+        tx.execute("INSERT INTO board_rooms (list_id, account, room_id, user_id) VALUES (?1, ?2, ?3, ?4)", params![list_id, account, room_id, user]).map_err(sql)?;
+        let shared: HashSet<&str> = cards.iter().map(|c| c.task_id.as_str()).collect();
+        let left: Vec<String> = {
+            let mut st = tx.prepare("SELECT id FROM tasks WHERE list_id = ?1").map_err(sql)?;
+            st.query_map([list_id], |r| r.get::<_, String>(0)).map_err(sql)?.collect::<Result<Vec<_>, _>>().map_err(sql)?.into_iter().filter(|t| !shared.contains(t.as_str())).collect()
+        };
+        if !left.is_empty() {
+            // Room for it: the shared list is no longer one of Rave's own.
+            let done_name = crate::calendar::ics::clip_chars(&format!("{old_name} (done)"), store::MAX_LIST_NAME_CHARS);
+            let Some(into) = store::create_local_list(&tx, &done_name, &color)? else { return Err("no room for the done tasks".to_string()) };
+            for t in &left {
+                tx.execute("UPDATE tasks SET list_id = ?2 WHERE id = ?1", params![t, into]).map_err(sql)?;
+            }
+        }
+        list_id
+    } else if let Some(id) = list_for_room(&tx, account, room_id)? {
+        id
+    } else if count(&tx)? >= MAX_SHARED_BOARDS {
+        return Ok(Err(ShareRefused::Boards));
+    } else {
+        insert_list(&tx, account, room_id, user, name)?
+    };
+    tx.execute("UPDATE board_rooms SET board_json = ?2 WHERE list_id = ?1 AND board_event IS NULL", params![target, board.to_string()]).map_err(sql)?;
+    let now = now_ms();
+    for c in &cards {
+        let card = loop {
+            let id = new_card_id();
+            let taken: bool = tx.query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![target, id], |x| x.get::<_, i64>(0)).map_err(sql)? > 0;
+            if !taken {
+                break id;
+            }
+        };
+        let task = (kind == "local").then_some(c.task_id.as_str());
+        tx.execute("INSERT INTO board_cards (list_id, card_id, task_id, updated_ts) VALUES (?1, ?2, ?3, ?4)", params![target, card, task, now]).map_err(sql)?;
+        queue(&tx, (target, &card, "content"), (Some(SHARE_MARK.to_string()), Some("{}".into())), &Value::Object(Map::new()), Some(&Value::Object(c.content.clone())), now)?;
+        queue_place(&tx, target, &card, &Place { column: c.column.clone(), order: c.order.clone(), archived: c.archived, extra: Map::new() })?;
+    }
+    render_board(&tx, target)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(target))
+}
+
+/// How far sharing a list as this board has come, while its cards are
+/// still going out.
+fn share_progress(conn: &Connection, list_id: i64) -> Result<Option<ShareProgress>, String> {
+    let waiting: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM board_outbox WHERE list_id = ?1 AND kind = 'content' AND base_event = ?2 AND sent_event IS NULL",
+            params![list_id, SHARE_MARK],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if waiting == 0 {
+        return Ok(None);
+    }
+    let total: i64 = conn.query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1", [list_id], |r| r.get(0)).map_err(sql)?;
+    Ok(Some(ShareProgress { sent: (total - waiting).max(0), total: total.max(waiting) }))
 }
 
 // ---------------------------------------------------------------------------

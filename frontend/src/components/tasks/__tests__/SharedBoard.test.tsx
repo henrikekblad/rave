@@ -98,11 +98,17 @@ const members: BoardMembers = {
   can_set_roles: true,
 };
 
-function setup(s: TaskListShared, can_write = true, invites: unknown[] = []) {
+const errands: TaskList = { ...own, id: 3, name: "Errands", kind: "caldav", account_id: 2, account: "Nextcloud", can_write: false };
+
+function setup(s: TaskListShared, can_write = true, invites: unknown[] = [], chat = true) {
   api.get.mockImplementation((path: string) => {
-    if (path === "/tasks/lists") return Promise.resolve({ lists: [own, boardList(s, can_write)] });
+    if (path === "/tasks/lists") return Promise.resolve({ lists: [own, errands, boardList(s, can_write)] });
     if (path === "/chat/state")
-      return Promise.resolve({ mode: "internal", server_name: "chat.example.com", connected: true, user_id: "@ann:chat.example.com", bridges_available: false });
+      return Promise.resolve(
+        chat
+          ? { mode: "internal", server_name: "chat.example.com", connected: true, user_id: "@ann:chat.example.com", bridges_available: false }
+          : { mode: null, connected: false, bridges_available: false },
+      );
     if (path === "/tasks/boards/invites") return Promise.resolve({ invites });
     if (path === "/tasks/lists/9/board") return Promise.resolve(board(s, can_write));
     if (path === "/tasks/lists/9/members") return Promise.resolve(members);
@@ -190,6 +196,63 @@ describe("shared boards", () => {
     fireEvent.click(within(ask).getByRole("button", { name: "Leave without owner" }));
     await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/tasks/lists/9/leave", { mode: "leave" }));
     await waitFor(() => expect(useUiStore.getState().taskListId).toBeNull());
+  });
+});
+
+describe("sharing a list", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    act(() => useUiStore.setState({ taskListId: 1, taskId: null, viewMode: "tasks" }));
+  });
+
+  it("offers Share… on a list of Rave's own and shares it with its done tasks, staying on it", async () => {
+    setup(shared());
+    api.post.mockResolvedValue({ list: { ...boardList(shared({ sharing: { sent: 0, total: 3 } })), id: 1 }, copied: false });
+    fireEvent.click(await screen.findByTestId("share-list"));
+    const dialog = await screen.findByTestId("share-list-dialog");
+    expect((within(dialog).getByRole("textbox", { name: "Board name" }) as HTMLInputElement).value).toBe("Tasks");
+    expect(within(dialog).getByText(/The list becomes a shared board/)).toBeDefined();
+    expect(within(dialog).getByText("Done tasks left out move to a list of your own, “Tasks (done)”.")).toBeDefined();
+    expect(within(dialog).getByTestId("board-privacy").textContent).toBe("Shared with people on this Rave server.");
+    fireEvent.click(within(dialog).getByTestId("share-include-done"));
+    expect(within(dialog).queryByText(/Done tasks left out/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/1/share", { name: "Tasks", account: "main", people: [], include_done: true }));
+    await waitFor(() => expect(screen.queryByTestId("share-list-dialog")).toBeNull());
+    expect(useUiStore.getState().taskListId).toBe(1);
+  });
+
+  it("says why a list is refused", async () => {
+    setup(shared());
+    api.post.mockRejectedValue(new ApiRequestError({ code: "BOARD_TOO_LONG", message: "too long", detail: "2" }, 422));
+    fireEvent.click(await screen.findByTestId("share-list"));
+    const dialog = await screen.findByTestId("share-list-dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    expect((await within(dialog).findByTestId("share-error")).textContent).toMatch(/^2 tasks are too long for a shared board/);
+  });
+
+  it("has no Share… on a shared board, a read-only list, or without chat", async () => {
+    setup(shared());
+    expect(await screen.findByTestId("share-list")).toBeDefined();
+    act(() => useUiStore.setState({ taskListId: 9 }));
+    await screen.findByTestId("board-card");
+    expect(screen.queryByTestId("share-list")).toBeNull();
+    act(() => useUiStore.setState({ taskListId: 3 }));
+    await screen.findByRole("heading", { name: "Errands" });
+    expect(screen.queryByTestId("share-list")).toBeNull();
+  });
+
+  it("has no Share… when chat is off", async () => {
+    setup(shared(), true, [], false);
+    await screen.findByRole("heading", { name: "Tasks" });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/chat/state"));
+    expect(screen.queryByTestId("share-list")).toBeNull();
+  });
+
+  it("shows how far a list being shared has come", async () => {
+    act(() => useUiStore.setState({ taskListId: 9 }));
+    setup(shared({ sharing: { sent: 12, total: 23 } }));
+    expect((await screen.findByTestId("share-progress")).textContent).toBe("Sharing… 12 of 23");
   });
 });
 

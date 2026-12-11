@@ -25,6 +25,8 @@ export interface TaskListShared {
   pending: number;
   /** The whole board has been read at least once. */
   loaded: boolean;
+  /** A list shared as this board whose cards are still going out: how many of all are sent. */
+  sharing?: { sent: number; total: number } | null;
 }
 
 export interface TaskListFeatures {

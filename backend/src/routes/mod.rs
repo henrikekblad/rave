@@ -1216,6 +1216,7 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/tasks/lists/{id}/members/{user}", put(boards::set_role).delete(boards::remove))
             .route("/tasks/lists/{id}/sharing", put(boards::sharing))
             .route("/tasks/lists/{id}/leave", post(boards::leave))
+            .route("/tasks/lists/{id}/share", post(boards::share))
             .layer(middleware::from_fn(auth_guard))
             .layer(middleware::from_fn(csrf_protection)),
     );

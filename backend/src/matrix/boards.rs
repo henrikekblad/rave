@@ -13,8 +13,9 @@
 //!   found, at start (one board after another), after a gap, and every six
 //!   hours.
 //! - **Sending** the outbox: state events at most [`SENDS_PER_SECOND`] per
-//!   board, notices (encrypted in an encrypted room) when due; rate limits
-//!   and network trouble wait, a refusal undoes the change.
+//!   board, [`shared::SEND_BATCH`] at a time, notices (encrypted in an
+//!   encrypted room) when due; rate limits and network trouble hold the
+//!   board's changes back, a refusal undoes the change.
 //! - **Sweeping**: board rooms joined elsewhere get a list, lists of rooms
 //!   left (or that the user was removed from) carry on as lists of Rave's
 //!   own, and the board rooms are the sliding sync's room subscriptions
@@ -518,7 +519,12 @@ impl Worker {
                             let retry = retry_at(&e);
                             tracing::info!(user = %short(&self.user), error = %e, retry = retry.is_some(), "Boards: change not sent");
                             let now = now_ms();
-                            let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::send_failed(c, list, &[entry], retry, now)).await;
+                            let _ = db::pool::with_user_db(&self.db, &self.user, move |c| {
+                                shared::send_failed(c, list, &[entry], retry, now)?;
+                                // The rest of the board's waits too (a shared list's cards).
+                                retry.map_or(Ok(()), |at| shared::hold_back(c, list, at))
+                            })
+                            .await;
                             changed = true;
                             if retry.is_some() {
                                 break;
