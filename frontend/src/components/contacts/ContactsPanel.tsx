@@ -260,7 +260,7 @@ export function ContactsPanel() {
   // Contacts → Duplicates: shown in place of the list and the cards.
   const [showDuplicates, setShowDuplicates] = useState(false);
   const { data: dupCount } = useDuplicateCount();
-  const duplicates = (dupCount?.likely ?? 0) + (dupCount?.possible ?? 0);
+  const duplicates = (dupCount?.likely ?? 0) + (dupCount?.possible ?? 0) + (dupCount?.chat ?? 0);
 
   const showList = !isMobile || !liveSelectedContact;
   const showDetail = !isMobile || !!liveSelectedContact;

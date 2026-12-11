@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import type { Contact, DuplicateGroup, DuplicatesView as View, MergeFields } from "@/types/contact";
+import type { ChatSuggestionsView, Contact, DuplicateGroup, DuplicatesView as View, MergeFields } from "@/types/contact";
 
 function contact(id: string, name: string, extra: Partial<Contact> = {}): Contact {
   return {
@@ -39,7 +39,7 @@ function group(members: Contact[], extra: Partial<DuplicateGroup> = {}): Duplica
   };
 }
 
-const state = vi.hoisted(() => ({ view: null as unknown as View, merges: [] as unknown[] }));
+const state = vi.hoisted(() => ({ view: null as unknown as View, merges: [] as unknown[], chat: null as unknown as ChatSuggestionsView }));
 const api = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn<(path: string, body: unknown) => Promise<unknown>>(async () => ({})),
@@ -74,12 +74,14 @@ beforeEach(() => {
     dismissed: [{ members: [contact("e1", "Eva Nord"), contact("e2", "Erik Nord")], created_at: 1 }],
     phone_country: { chosen: null, guessed: "46" },
   };
+  state.chat = { available: true, suggestions: [], dismissed: [], links: [] };
   state.merges = [
     { id: 7, created_at: 1, batch: null, state: "done", survivor: { id: "f1", name: "Filip Vik", email: "" }, removed: [{ id: "f2", name: "Vik, Filip", email: "" }], can_undo: true },
   ];
   api.apiGet.mockImplementation(async (path: string) => {
     if (path === "/contacts/duplicates") return state.view;
     if (path === "/contacts/merges") return { merges: state.merges };
+    if (path === "/contacts/chat-suggestions") return state.chat;
     if (path === "/contacts/books") return { books: [] };
     return {};
   });
@@ -159,6 +161,23 @@ describe("DuplicatesView", () => {
     expect(await screen.findByText("Filip Vik was changed after the merge.")).toBeTruthy();
     fireEvent.click(screen.getByText("Keep the changes"));
     await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/merges/7/undo", { mode: "keep" }));
+  });
+});
+
+describe("DuplicatesView with chat people", () => {
+  it("shows people in chats who look like a contact, also without duplicates", async () => {
+    state.view = { ...state.view, groups: [], dismissed: [] };
+    state.chat = {
+      available: true,
+      suggestions: [
+        { person: { user_id: "@slack_t1-u1:chat.example.com", name: "Sara Holm", network: "slack" }, contact: { id: "s", name: "Sara Holm", email: "" }, score: 50, certain: false, reasons: ["same_name"] },
+      ],
+      dismissed: [],
+      links: [],
+    };
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    expect(await screen.findByText("People in chats who look like a contact (1)")).toBeTruthy();
+    expect(screen.queryByText("No duplicates found.")).toBeNull();
   });
 });
 

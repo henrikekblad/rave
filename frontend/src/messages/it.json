@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Questi contatti differiscono in un campo. Rivedili.",
       "contactMergeGone": "Questa unione è già stata annullata o è troppo vecchia per annullarla.",
       "contactMergeChanged": "Il contatto è stato modificato dopo l’unione.",
-      "contactMergeLater": "Il contatto è stato unito di nuovo o eliminato. Annulla prima quello."
+      "contactMergeLater": "Il contatto è stato unito di nuovo o eliminato. Annulla prima quello.",
+      "chatLinkLinked": "Questa persona è già collegata a un contatto.",
+      "chatLinkChanged": "La persona è stata poi collegata a un altro contatto."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Nessuna foto",
         "merge": "Unisci",
         "merging": "Unione…"
+      },
+      "chat": {
+        "title": "Persone nelle chat che somigliano a un contatto ({count})",
+        "hint": "Una volta collegate, la chat mostra il nome del contatto.",
+        "linkAll": "Collega tutte le certe ({count})",
+        "linkedAll": "{count, plural, one {# persona collegata} other {# persone collegate}}",
+        "link": "Collega",
+        "linked": "{person} collegata a {contact}",
+        "linkedSince": "Già collegata a un contatto.",
+        "failed": "Impossibile collegare.",
+        "notSame": "Non è la stessa",
+        "certain": "Certa",
+        "mayBe": "potrebbe essere",
+        "dismissedTitle": "Non è la stessa ({count})",
+        "recentTitle": "Collegamenti recenti ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "un contatto eliminato",
+        "undone": "Collegamento annullato"
       }
     }
   },

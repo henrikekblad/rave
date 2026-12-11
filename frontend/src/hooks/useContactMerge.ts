@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { CHAT_LINKS_KEY } from "@/hooks/useChatLinks";
-import type { Contact, ContactMerge, DuplicatesView, MergeFields, PhoneCountry } from "@/types/contact";
+import type { ChatSuggestionsView, Contact, ContactMerge, DuplicatesView, MergeFields, PhoneCountry } from "@/types/contact";
 
 /** The duplicates (Contacts → Duplicates), with the dismissed pairs. */
 export function useDuplicates(enabled = true) {
@@ -14,13 +14,25 @@ export function useDuplicates(enabled = true) {
   });
 }
 
-/** How many groups look like duplicates (the Duplicates button's badge). */
+/**
+ * How many groups look like duplicates, and how many chat people look like a
+ * contact (the Duplicates button's badge).
+ */
 export function useDuplicateCount() {
   return useQuery({
     queryKey: ["contact-duplicates", "count"],
-    queryFn: () => apiGet<{ likely?: number; possible?: number }>("/contacts/duplicates?count=1"),
+    queryFn: () => apiGet<{ likely?: number; possible?: number; chat?: number }>("/contacts/duplicates?count=1"),
     staleTime: 60 * 1000,
-    select: (d) => ({ likely: d.likely ?? 0, possible: d.possible ?? 0 }),
+    select: (d) => ({ likely: d.likely ?? 0, possible: d.possible ?? 0, chat: d.chat ?? 0 }),
+  });
+}
+
+/** People in chats who look like a contact, the pairs said not to be, the recent links. */
+export function useChatSuggestions(enabled = true) {
+  return useQuery({
+    queryKey: ["contact-duplicates", "chat"],
+    queryFn: () => apiGet<ChatSuggestionsView>("/contacts/chat-suggestions"),
+    enabled,
   });
 }
 
@@ -87,6 +99,40 @@ export function useUndoMerge() {
   return useMutation({
     mutationFn: ({ id, mode }: { id: number; mode?: "keep" | "restore" }) =>
       apiPost<{ survivor: Contact | null; restored: string[] }>(`/contacts/merges/${id}/undo`, mode ? { mode } : {}),
+    onSettled: reload,
+  });
+}
+
+export type ChatPair = { user_id: string; contact_id: string; name?: string };
+export type ChatLinkResult = {
+  batch: string | null;
+  results: { user_id: string; contact_id: string; id?: number; error?: string }[];
+};
+
+/** Link chat people to contacts (Link, Link all certain): each logged on its own. */
+export function useLinkChatPeople() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: (links: ChatPair[]) => apiPost<ChatLinkResult>("/contacts/chat-suggestions/link", { links }),
+    onSettled: reload,
+  });
+}
+
+/** Not the same person (`on`), or that undone. */
+export function useDismissChatSuggestion() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: ({ pair, on }: { pair: ChatPair; on: boolean }) =>
+      on ? apiPost("/contacts/chat-suggestions/dismiss", pair) : apiDelete("/contacts/chat-suggestions/dismiss", pair),
+    onSettled: reload,
+  });
+}
+
+/** Undo a link made from a suggestion. */
+export function useUndoChatLink() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: (id: number) => apiPost(`/contacts/chat-links/${id}/undo`, {}),
     onSettled: reload,
   });
 }

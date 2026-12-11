@@ -141,3 +141,47 @@ export type ContactMerge = {
   removed: { id: string; name: string; email: string }[];
   can_undo: boolean;
 };
+
+/** A person of a direct chat (Contacts → Duplicates, people in chats). */
+export type ChatPerson = {
+  user_id: string;
+  /** Their name in chat (the network's). */
+  name: string;
+  /** `whatsapp`, `signal`, `telegram`, `slack`, ... or `matrix`. */
+  network: string;
+  /** `/chat/avatar?…` under /api. */
+  avatar?: string;
+};
+
+export type ChatContactRef = { id: string; name: string; email: string; photo?: string };
+
+/** A chat person and a contact they may be. */
+export type ChatSuggestion = {
+  person: ChatPerson;
+  contact: ChatContactRef;
+  score: number;
+  /** Linked by *Link all certain*. */
+  certain: boolean;
+  reasons: DuplicateReason[];
+};
+
+/** A chat link made from a suggestion (Recent links, Undo). */
+export type ChatLinkLog = {
+  id: number;
+  created_at: number;
+  batch: string | null;
+  user_id: string;
+  name: string;
+  contact: ChatContactRef | null;
+  state: "done" | "undone";
+  can_undo: boolean;
+};
+
+/** GET /api/contacts/chat-suggestions. */
+export type ChatSuggestionsView = {
+  /** Chat is on and an account is connected. */
+  available: boolean;
+  suggestions: ChatSuggestion[];
+  dismissed: { user_id: string; name: string; contact_id: string; contact: ChatContactRef | null; created_at: number }[];
+  links: ChatLinkLog[];
+};

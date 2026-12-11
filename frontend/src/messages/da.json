@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Kontakterne er uenige om et felt. Gennemgå dem.",
       "contactMergeGone": "Fletningen er allerede fortrudt eller for gammel til at fortryde.",
       "contactMergeChanged": "Kontakten er ændret efter fletningen.",
-      "contactMergeLater": "Kontakten er flettet igen eller slettet. Fortryd det først."
+      "contactMergeLater": "Kontakten er flettet igen eller slettet. Fortryd det først.",
+      "chatLinkLinked": "Personen er allerede linket til en kontakt.",
+      "chatLinkChanged": "Personen er siden linket til en anden kontakt."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Intet billede",
         "merge": "Flet",
         "merging": "Fletter…"
+      },
+      "chat": {
+        "title": "Personer i chats, der ligner en kontakt ({count})",
+        "hint": "Når de er linket, viser chatten kontaktens navn for dem.",
+        "linkAll": "Link alle sikre ({count})",
+        "linkedAll": "{count, plural, one {# person linket} other {# personer linket}}",
+        "link": "Link",
+        "linked": "{person} linket til {contact}",
+        "linkedSince": "Allerede linket til en kontakt.",
+        "failed": "Kunne ikke linke.",
+        "notSame": "Ikke den samme",
+        "certain": "Sikker",
+        "mayBe": "kan være",
+        "dismissedTitle": "Ikke den samme ({count})",
+        "recentTitle": "Seneste links ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "en slettet kontakt",
+        "undone": "Link fortrudt"
       }
     }
   },

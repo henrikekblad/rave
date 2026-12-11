@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Kontaktene er uenige om et felt. Se gjennom dem.",
       "contactMergeGone": "Sammenslåingen er allerede angret eller for gammel til å angres.",
       "contactMergeChanged": "Kontakten er endret etter sammenslåingen.",
-      "contactMergeLater": "Kontakten er slått sammen igjen eller slettet. Angre det først."
+      "contactMergeLater": "Kontakten er slått sammen igjen eller slettet. Angre det først.",
+      "chatLinkLinked": "Personen er allerede lenket til en kontakt.",
+      "chatLinkChanged": "Personen er siden lenket til en annen kontakt."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Ikke noe bilde",
         "merge": "Slå sammen",
         "merging": "Slår sammen…"
+      },
+      "chat": {
+        "title": "Personer i chatter som ligner en kontakt ({count})",
+        "hint": "Når de er lenket, viser chatten kontaktens navn for dem.",
+        "linkAll": "Lenk alle sikre ({count})",
+        "linkedAll": "{count, plural, one {# person lenket} other {# personer lenket}}",
+        "link": "Lenk",
+        "linked": "{person} lenket til {contact}",
+        "linkedSince": "Allerede lenket til en kontakt.",
+        "failed": "Kunne ikke lenke.",
+        "notSame": "Ikke samme",
+        "certain": "Sikker",
+        "mayBe": "kan være",
+        "dismissedTitle": "Ikke samme ({count})",
+        "recentTitle": "Siste lenker ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "en slettet kontakt",
+        "undone": "Lenken ble angret"
       }
     }
   },

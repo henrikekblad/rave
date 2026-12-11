@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Ces contacts diffèrent sur un champ. Examinez-les.",
       "contactMergeGone": "Cette fusion a déjà été annulée ou est trop ancienne pour l’être.",
       "contactMergeChanged": "Le contact a été modifié après la fusion.",
-      "contactMergeLater": "Le contact a été fusionné à nouveau ou supprimé. Annulez cela d’abord."
+      "contactMergeLater": "Le contact a été fusionné à nouveau ou supprimé. Annulez cela d’abord.",
+      "chatLinkLinked": "Cette personne est déjà liée à un contact.",
+      "chatLinkChanged": "La personne a depuis été liée à un autre contact."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Pas de photo",
         "merge": "Fusionner",
         "merging": "Fusion…"
+      },
+      "chat": {
+        "title": "Personnes des discussions qui ressemblent à un contact ({count})",
+        "hint": "Une fois liées, la discussion affiche le nom du contact pour elles.",
+        "linkAll": "Lier toutes les certaines ({count})",
+        "linkedAll": "{count, plural, one {# personne liée} other {# personnes liées}}",
+        "link": "Lier",
+        "linked": "{person} liée à {contact}",
+        "linkedSince": "Déjà liée à un contact.",
+        "failed": "Impossible de lier.",
+        "notSame": "Pas la même",
+        "certain": "Certaine",
+        "mayBe": "est peut-être",
+        "dismissedTitle": "Pas la même ({count})",
+        "recentTitle": "Liens récents ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "un contact supprimé",
+        "undone": "Lien annulé"
       }
     }
   },

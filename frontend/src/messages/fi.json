@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Yhteystiedot eroavat jonkin kentän osalta. Tarkista ne.",
       "contactMergeGone": "Yhdistäminen on jo peruttu tai liian vanha peruttavaksi.",
       "contactMergeChanged": "Yhteystietoa on muutettu yhdistämisen jälkeen.",
-      "contactMergeLater": "Yhteystieto on yhdistetty uudelleen tai poistettu. Peru se ensin."
+      "contactMergeLater": "Yhteystieto on yhdistetty uudelleen tai poistettu. Peru se ensin.",
+      "chatLinkLinked": "Henkilö on jo linkitetty yhteystietoon.",
+      "chatLinkChanged": "Henkilö on sittemmin linkitetty toiseen yhteystietoon."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Ei kuvaa",
         "merge": "Yhdistä",
         "merging": "Yhdistetään…"
+      },
+      "chat": {
+        "title": "Keskustelujen henkilöt, jotka muistuttavat yhteystietoa ({count})",
+        "hint": "Linkitetyille keskustelu näyttää yhteystiedon nimen.",
+        "linkAll": "Linkitä kaikki varmat ({count})",
+        "linkedAll": "{count, plural, one {# henkilö linkitetty} other {# henkilöä linkitetty}}",
+        "link": "Linkitä",
+        "linked": "{person} linkitetty: {contact}",
+        "linkedSince": "Linkitetty jo yhteystietoon.",
+        "failed": "Linkitys epäonnistui.",
+        "notSame": "Ei sama",
+        "certain": "Varma",
+        "mayBe": "voi olla",
+        "dismissedTitle": "Ei sama ({count})",
+        "recentTitle": "Viimeisimmät linkit ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "poistettu yhteystieto",
+        "undone": "Linkitys kumottu"
       }
     }
   },

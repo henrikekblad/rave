@@ -8,9 +8,10 @@ import { Chip } from "@/components/ui/Chip";
 import { InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
 import { SourceBadge } from "@/components/contacts/ContactSource";
 import { MergeDialog, type MergeChoice } from "@/components/contacts/MergeDialog";
+import { ChatSuggestions } from "@/components/contacts/ChatSuggestions";
 import { displayName } from "@/hooks/useAllContacts";
 import { useContactBooks } from "@/hooks/useContacts";
-import { useContactMerges, useDismissDuplicates, useDuplicates, useMergeAll, useMergeContacts, useUndoMerge } from "@/hooks/useContactMerge";
+import { useChatSuggestions, useContactMerges, useDismissDuplicates, useDuplicates, useMergeAll, useMergeContacts, useUndoMerge } from "@/hooks/useContactMerge";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import type { Contact, ContactBook, DuplicateGroup } from "@/types/contact";
@@ -57,13 +58,15 @@ function Member({ contact, book, differs }: { contact: Contact; book?: ContactBo
 /**
  * Contacts → Duplicates: contacts that look like one person, likely ones
  * first, each with why; Review and merge, Not duplicates, Merge all likely;
- * the pairs said not to be duplicates and the recent merges, each with Undo.
+ * the pairs said not to be duplicates and the recent merges, each with Undo;
+ * then people in chats who look like a contact ([`ChatSuggestions`]).
  */
 export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const t = useTranslations("contacts.duplicates");
   const tc = useTranslations("common");
   const { data, isLoading, error } = useDuplicates();
   const { data: merges = [] } = useContactMerges();
+  const { data: chat } = useChatSuggestions();
   const { data: books = [] } = useContactBooks();
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
   const dismiss = useDismissDuplicates();
@@ -209,7 +212,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
           </div>
         )}
         {error && <p className="py-8 text-center text-sm text-destructive">{errorMessage(error)}</p>}
-        {data && groups.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("none")}</p>}
+        {data && groups.length === 0 && (chat?.suggestions.length ?? 0) === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("none")}</p>}
         {likely.length > 0 && (
           <section className="mt-4 flex flex-col gap-3">
             <h2 className="text-sm font-semibold text-foreground">{t("likely", { count: likely.length })}</h2>
@@ -221,6 +224,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
             {possible.map(card)}
           </Section>
         )}
+        {chat && <ChatSuggestions view={chat} />}
         {dismissed.length > 0 && (
           <Section title={t("dismissedTitle", { count: dismissed.length })} open={open.dismissed} onToggle={() => setOpen((o) => ({ ...o, dismissed: !o.dismissed }))}>
             {dismissed.map((p) => (

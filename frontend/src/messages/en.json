@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "These contacts disagree on a field. Review them.",
       "contactMergeGone": "This merge was undone already or is too old to undo.",
       "contactMergeChanged": "The contact was changed after the merge.",
-      "contactMergeLater": "The contact was merged again or deleted. Undo that first."
+      "contactMergeLater": "The contact was merged again or deleted. Undo that first.",
+      "chatLinkLinked": "This person is linked to a contact already.",
+      "chatLinkChanged": "The person was linked to another contact since."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "No photo",
         "merge": "Merge",
         "merging": "Merging…"
+      },
+      "chat": {
+        "title": "People in chats who look like a contact ({count})",
+        "hint": "Once linked, chat shows them by the contact's name.",
+        "linkAll": "Link all certain ({count})",
+        "linkedAll": "{count, plural, one {Linked # person} other {Linked # people}}",
+        "link": "Link",
+        "linked": "{person} linked to {contact}",
+        "linkedSince": "Linked to a contact already.",
+        "failed": "Could not link.",
+        "notSame": "Not the same",
+        "certain": "Certain",
+        "mayBe": "may be",
+        "dismissedTitle": "Not the same ({count})",
+        "recentTitle": "Recent links ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "a deleted contact",
+        "undone": "Link undone"
       }
     }
   },

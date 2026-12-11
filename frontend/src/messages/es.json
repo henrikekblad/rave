@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Estos contactos difieren en un campo. Revísalos.",
       "contactMergeGone": "Esta combinación ya se deshizo o es demasiado antigua para deshacerla.",
       "contactMergeChanged": "El contacto se modificó después de la combinación.",
-      "contactMergeLater": "El contacto se combinó de nuevo o se eliminó. Deshaz eso primero."
+      "contactMergeLater": "El contacto se combinó de nuevo o se eliminó. Deshaz eso primero.",
+      "chatLinkLinked": "Esta persona ya está vinculada a un contacto.",
+      "chatLinkChanged": "La persona se ha vinculado a otro contacto desde entonces."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Sin foto",
         "merge": "Combinar",
         "merging": "Combinando…"
+      },
+      "chat": {
+        "title": "Personas en chats que parecen un contacto ({count})",
+        "hint": "Una vez vinculadas, el chat muestra el nombre del contacto.",
+        "linkAll": "Vincular todas las seguras ({count})",
+        "linkedAll": "{count, plural, one {# persona vinculada} other {# personas vinculadas}}",
+        "link": "Vincular",
+        "linked": "{person} vinculada a {contact}",
+        "linkedSince": "Ya está vinculada a un contacto.",
+        "failed": "No se pudo vincular.",
+        "notSame": "No es la misma",
+        "certain": "Segura",
+        "mayBe": "puede ser",
+        "dismissedTitle": "No es la misma ({count})",
+        "recentTitle": "Vínculos recientes ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "un contacto eliminado",
+        "undone": "Vínculo deshecho"
       }
     }
   },

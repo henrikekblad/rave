@@ -2892,7 +2892,9 @@
       "contactMergeConflict": "Kontakterna skiljer sig i något fält. Granska dem.",
       "contactMergeGone": "Sammanslagningen är redan ångrad eller för gammal för att ångras.",
       "contactMergeChanged": "Kontakten har ändrats efter sammanslagningen.",
-      "contactMergeLater": "Kontakten har slagits ihop igen eller tagits bort. Ångra det först."
+      "contactMergeLater": "Kontakten har slagits ihop igen eller tagits bort. Ångra det först.",
+      "chatLinkLinked": "Personen är redan länkad till en kontakt.",
+      "chatLinkChanged": "Personen har länkats till en annan kontakt sedan dess."
     }
   },
   "compose": {
@@ -3237,6 +3239,24 @@
         "noPhoto": "Ingen bild",
         "merge": "Slå ihop",
         "merging": "Slår ihop…"
+      },
+      "chat": {
+        "title": "Personer i chattar som liknar en kontakt ({count})",
+        "hint": "Länkade visar chatten kontaktens namn för dem.",
+        "linkAll": "Länka alla säkra ({count})",
+        "linkedAll": "{count, plural, one {# person länkad} other {# personer länkade}}",
+        "link": "Länka",
+        "linked": "{person} länkad till {contact}",
+        "linkedSince": "Redan länkad till en kontakt.",
+        "failed": "Kunde inte länka.",
+        "notSame": "Inte samma",
+        "certain": "Säker",
+        "mayBe": "kan vara",
+        "dismissedTitle": "Inte samma ({count})",
+        "recentTitle": "Senaste länkar ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "en borttagen kontakt",
+        "undone": "Länken ångrades"
       }
     }
   },

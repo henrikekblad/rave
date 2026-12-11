@@ -126,7 +126,7 @@ describe("ContactsPanel", () => {
   it("offers the duplicates only when there are some, with how many", async () => {
     const { apiGet } = await import("@/lib/api");
     vi.mocked(apiGet).mockImplementation(async (path: string) =>
-      path === "/contacts/duplicates?count=1" ? { likely: 2, possible: 1 } : path === "/contacts/duplicates" ? { groups: [], dismissed: [], phone_country: { chosen: null, guessed: null } } : path === "/health" ? { capabilities: [] } : { groups: [] },
+      path === "/contacts/duplicates?count=1" ? { likely: 2, possible: 1 } : path === "/contacts/duplicates" ? { groups: [], dismissed: [], phone_country: { chosen: null, guessed: null } } : path === "/health" ? { capabilities: [] } : path === "/contacts/chat-suggestions" ? { available: false, suggestions: [], dismissed: [], links: [] } : { groups: [] },
     );
     render(<ContactsPanel />, { wrapper });
     const button = await screen.findByRole("button", { name: "3 possible duplicates" });
