@@ -1,5 +1,7 @@
 # Development
 
+See the [Rave architecture overview](architecture.md) for the system diagram, mail flow and deployment layouts.
+
 ```bash
 cd frontend && bun install && bun run build      # or: bun run dev (hot reload)
 cd backend && cargo build --release

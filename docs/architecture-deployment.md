@@ -1,0 +1,38 @@
+# Rave deployment and storage
+
+[Architecture overview](architecture.md)
+
+| Deployment | Services | Entry points |
+| --- | --- | --- |
+| Docker stack | Separate Rave, Dovecot and Tika containers. Optional Caddy, Office previews and chat services. | Rave binds to host loopback by default. Use your proxy or enable Caddy for HTTPS. Dovecot and Tika stay on the internal network by default. Publishing IMAPS is opt-in. |
+| Existing mail server | Rave runs independently and connects to the configured IMAP and SMTP services. Tika can run separately. | The root Compose file publishes Rave on loopback by default. Mail server exposure is managed separately. |
+| Debian / Proxmox LXC | Rave, Dovecot and, by default, Tika run as services on the same Debian system. | Rave can sit behind an existing proxy or local Caddy. The local Dovecot service endpoints use loopback, with IMAPS available by opt-in. |
+| All-in-one image | Rave and built-in Dovecot run in one container. Tika is a separate optional service. | The platform's port mapping or proxy controls web access. Publish the IMAPS port separately if needed. |
+
+The bundled Dovecot is a mailbox store. The Docker stack ships without a
+default SMTP service, so sending requires a connected account or a configured
+outgoing server.
+
+## Persistent data
+
+- **Mailbox data.** Bundled Dovecot owns the Maildir. Docker Compose mounts it
+  separately from Rave's data and keeps Dovecot authentication data in its own
+  volume. The all-in-one image puts these under `/data/mail` and `/data/auth`.
+  With an existing mail server, back up the mailbox on that server.
+- **Rave data.** `DATA_DIR` holds server-wide state, per-user SQLite databases,
+  search indexes and encryption keys for stored credentials. The all-in-one
+  image sets it to `/data/rave`. Settings and keys are persistent application
+  state. Cached message bodies and the Tantivy index can be repopulated from
+  the mailbox. Reindexing uncached bodies requires
+  [deep indexing](body-cache.md#the-search-index).
+- **Chat data.** Rave stores its Matrix client sessions and keys. Where the
+  internal homeserver and bridges are deployed, they keep their own state.
+  In the Docker stack this includes separate Matrix and per-bridge volumes.
+
+Use the backup procedure for the deployment to capture its persistent state
+together. Backups can contain mail and the keys used to decrypt credentials.
+
+- [Docker stack backup and restore](../deploy/stack/README.md#backup-and-restore)
+- [Existing mail server setup and Rave data backups](getting-started.md#running-it)
+- [Debian and Proxmox backups](../deploy/lxc/README.md#backups)
+- [All-in-one setup and data folder](../deploy/aio/README.md#the-data-folder)

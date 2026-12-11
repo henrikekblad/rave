@@ -116,7 +116,7 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 - [Other accounts and sending](docs/other-accounts.md) · [Calendar](docs/calendar.md) · [Chat](docs/chat.md)
 - [Reverse proxy](docs/reverse-proxy.md) · [Existing mail server](docs/mail-server.md) · [Virtualmin with Podman](docs/virtualmin.md)
 - [Attachment search and OCR](docs/attachment-search.md) · [Message bodies on the server](docs/body-cache.md)
-- [AI agents (MCP)](docs/mcp.md) · [Webhooks](docs/webhooks.md) · [Unread badge API](docs/badge-api.md) · [Translating](docs/translating.md) · [Development](docs/development.md)
+- [AI agents (MCP)](docs/mcp.md) · [Webhooks](docs/webhooks.md) · [Unread badge API](docs/badge-api.md) · [Translating](docs/translating.md) · [Development](docs/development.md) · [Architecture](docs/architecture.md)
 - [Changelog](CHANGELOG.md) · [What Rave adds to Rav](docs/changes.md) · [Roadmap](ROADMAP.md)
 
 ## Support Rave
