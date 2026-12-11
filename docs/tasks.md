@@ -187,15 +187,16 @@ lists and shared boards are not available there.
 
 ## For agents (MCP)
 
-`list_tasks`, `create_task` (also from a message), `complete_task`, `update_task` and
-`delete_task`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
+`list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
+`delete_task` and `set_board_columns`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
 Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
 they set) and each card's column and position in it, or that it is archived. `create_task` and
 `update_task` take a `column` (its id or name) and a `position` (`top` or `bottom`) and move the
 card as dragging it does, so the status, `X-RAVE-COLUMN` and the list's server change the same
-way. This works on shared boards too.
+way. `set_board_columns` adds, renames, reorders and removes columns as *Edit columns* does
+(on a shared board, managers only). This works on shared boards too.
 
 ## API
 

@@ -1396,6 +1396,50 @@ async fn listed(e: &Env, id: &str) -> Value {
 }
 
 #[tokio::test]
+async fn an_agent_sets_a_boards_columns_as_edit_columns_does() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let (_, text) = tool(&e, "create_task", json!({ "title": "Write the notes" })).await;
+    let id = data_of(&text)["id"].as_str().unwrap().to_string();
+    let (_, text) = tool(&e, "list_tasks", json!({})).await;
+    let list = data_of(&text)["lists"][0]["id"].as_i64().unwrap();
+    // A list never shown as a board gets its first columns: renamed To do, two of its own, Done.
+    let cols = json!([
+        { "name": "Next", "status": "NEEDS-ACTION" },
+        { "name": "Later" },
+        { "name": "Maybe", "status": null },
+        { "name": "", "status": "done" }
+    ]);
+    let (err, text) = tool(&e, "set_board_columns", json!({ "list_id": list, "columns": cols })).await;
+    assert!(!err, "{text}");
+    let got = data_of(&text)["columns"].clone();
+    let names: Vec<&str> = got.as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Next", "Later", "Maybe", "Done"]);
+    assert_eq!((got[0]["status"].as_str(), got[1]["status"].as_str(), got[3]["status"].as_str()), (Some("NEEDS-ACTION"), None, Some("COMPLETED")));
+    let later = got[1]["id"].as_str().unwrap().to_string();
+    // The card can go to a column just made, by name.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": id, "column": "later" })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["column"], later.as_str());
+    // Keep by id and rename, drop Maybe: the card in Later stays where it is.
+    let keep: Vec<Value> = got.as_array().unwrap().iter().filter(|c| c["name"] != "Maybe").map(|c| json!({ "id": c["id"], "name": if c["id"] == later.as_str() { json!("Someday") } else { c["name"].clone() }, "status": c["status"] })).collect();
+    let (err, text) = tool(&e, "set_board_columns", json!({ "list_id": list, "columns": keep })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["columns"].as_array().unwrap().len(), 3);
+    assert_eq!(listed(&e, &id).await["column"], later.as_str());
+    // Two columns for one status, a nameless column of its own, a bad status: refused, nothing changed.
+    for bad in [
+        json!([{ "name": "A", "status": "NEEDS-ACTION" }, { "name": "B", "status": "NEEDS-ACTION" }]),
+        json!([{ "name": "" }]),
+        json!([{ "name": "A", "status": "WAITING" }]),
+    ] {
+        let (err, text) = tool(&e, "set_board_columns", json!({ "list_id": list, "columns": bad })).await;
+        assert!(err, "{text}");
+    }
+    let (_, text) = tool(&e, "list_tasks", json!({})).await;
+    assert_eq!(data_of(&text)["lists"][0]["columns"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test]
 async fn board_columns_are_listed_and_cards_moved_as_the_web_does() {
     let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
     let mut ids = Vec::new();
@@ -1533,6 +1577,7 @@ const NEW_TOOLS: &[(&str, &str)] = &[
     ("update_event", "calendar.write"),
     ("delete_event", "calendar.write"),
     ("delete_task", "tasks.write"),
+    ("set_board_columns", "tasks.write"),
     ("get_vacation", "settings.read"),
     ("list_filters", "settings.read"),
     ("list_tags", "settings.read"),

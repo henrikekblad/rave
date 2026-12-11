@@ -500,6 +500,28 @@ status (done ticks it off), a column of its own keeps it open; an archived card 
         },
     },
     ToolDef {
+        name: "set_board_columns",
+        title: "Set a board's columns",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Set the columns of a task list's board, as Edit columns in Rave does: give all of them, in order. \
+Keep an existing column by its id (from list_tasks), rename it with a new name; a column without an id is new. A column \
+left out is removed: its cards go to the column of their status, nothing in the tasks changes. status: what a card moved \
+there gets (NEEDS-ACTION, IN-PROCESS, COMPLETED, CANCELLED), at most one column each; null for a column of its own, which \
+then needs a name. At most 30 columns. Any list can have a board; on a shared board only its managers can change columns.",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "list_id": { "type": "integer" },
+                "columns": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": {
+                    "id": { "type": "string", "description": "An existing column's id; omit for a new column" },
+                    "name": { "type": "string" },
+                    "status": { "type": ["string", "null"], "enum": ["NEEDS-ACTION", "IN-PROCESS", "COMPLETED", "CANCELLED", null] }
+                } } }
+            }, "required": ["list_id", "columns"] })
+        },
+    },
+    ToolDef {
         name: "delete_task",
         title: "Delete a task",
         scope: SCOPE_TASKS_WRITE,
@@ -782,6 +804,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "complete_task" => complete_task(ctx, parse(args)?).await,
         "update_task" => update_task(ctx, parse(args)?).await,
         "delete_task" => delete_task(ctx, parse(args)?).await,
+        "set_board_columns" => set_board_columns(ctx, parse(args)?).await,
         "update_event" => update_event(ctx, parse(args)?).await,
         "delete_event" => delete_event(ctx, parse(args)?).await,
         "search_contacts" => search_contacts(ctx, parse(args)?).await,
@@ -2215,6 +2238,17 @@ async fn complete_task(ctx: &ToolCtx, a: CompleteArgs) -> Result<ToolOutput, Too
         count: Some(1),
         detail: Some(json!({ "task_id": a.task_id, "completed": done })),
     })
+}
+
+#[derive(Deserialize)]
+struct SetColumnsArgs {
+    list_id: i64,
+    columns: Vec<board::ColumnArg>,
+}
+
+async fn set_board_columns(ctx: &ToolCtx, a: SetColumnsArgs) -> Result<ToolOutput, ToolError> {
+    let data = board::set_columns(ctx, a.list_id, a.columns).await?;
+    Ok(ToolOutput { text: untrusted("The board's columns now:", &data), count: Some(1), detail: Some(json!({ "list_id": a.list_id })) })
 }
 
 #[derive(Deserialize)]

@@ -199,3 +199,46 @@ pub(super) async fn place(ctx: &ToolCtx, task_id: &str, column: Option<String>, 
     }
     Ok(row)
 }
+
+/// A column as an agent sets it: `id` keeps an existing one (and its cards),
+/// none makes a new one; `status` what a card there gets.
+#[derive(serde::Deserialize)]
+pub(super) struct ColumnArg {
+    id: Option<String>,
+    #[serde(default)]
+    name: String,
+    status: Option<String>,
+}
+
+/// The board's role for a status as agents give it: the iCalendar status or
+/// the web's role name, in any case (`None`: a column of its own).
+fn role_of(status: Option<&str>) -> Result<Option<&'static str>, ToolError> {
+    let Some(s) = status.map(str::trim).filter(|s| !s.is_empty()) else { return Ok(None) };
+    match s.to_ascii_uppercase().replace('_', "-").as_str() {
+        "NEEDS-ACTION" | "TODO" => Ok(Some("todo")),
+        "IN-PROCESS" | "IN-PROGRESS" => Ok(Some("in_progress")),
+        "COMPLETED" | "DONE" => Ok(Some("done")),
+        "CANCELLED" | "CANCELED" => Ok(Some("cancelled")),
+        _ => Err("status must be NEEDS-ACTION, IN-PROCESS, COMPLETED, CANCELLED or null".into()),
+    }
+}
+
+/// Set a list's board columns, as *Edit columns* in the web does (the same
+/// route, so a shared board's columns go to its room, for managers): the
+/// columns in order; one left out is removed and its cards go to their
+/// status's column. Returns the board's columns as `list_tasks` shows them.
+pub(super) async fn set_columns(ctx: &ToolCtx, list_id: i64, columns: Vec<ColumnArg>) -> Result<Value, ToolError> {
+    let mut input = Vec::with_capacity(columns.len());
+    for c in &columns {
+        input.push(json!({ "id": c.id.as_deref().map(str::trim).filter(|i| !i.is_empty()), "name": c.name, "role": role_of(c.status.as_deref())? }));
+    }
+    let body = serde_json::from_value(json!({ "columns": input })).map_err(|e| ToolError::from(e.to_string()))?;
+    answer(routes::tasks::put_board(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Path(list_id), Json(body)).await)
+        .await
+        .map_err(|e| ToolError {
+            message: format!("{} (at most {} columns; one per status; a column without a status needs a name)", e.message, board::MAX_COLUMNS),
+            ..e
+        })?;
+    let p = board_of(ctx, list_id).await?;
+    Ok(json!({ "list_id": list_id, "columns": p.columns_json() }))
+}

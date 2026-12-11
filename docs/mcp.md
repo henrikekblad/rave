@@ -85,7 +85,7 @@ agents, so your password is never sent to another server.
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
 | `tasks.read` | Read tasks | `list_tasks` |
-| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `delete_task` |
+| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `delete_task`, `set_board_columns` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
@@ -220,6 +220,11 @@ UID.
   name, or one that several columns have, is refused with the board's columns, before anything is
   written. Moves work on [shared boards](tasks.md#shared-boards) too, with the same scopes.
 - **`delete_task`**: deletes a task (and its subtasks), on its server too.
+- **`set_board_columns`**: sets a list's board columns as *Edit columns* does: all of them, in
+  order. A column given by its id is kept (and renamed if the name differs), one without an id is
+  new, one left out is removed (its cards go to their status's column; the tasks do not change).
+  Each column's `status` (`NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED`, `CANCELLED`, at most one
+  column each) or none, then with a name. On a shared board only its managers can.
 
 - **`search_contacts`**: your contacts (Rave's own and those of connected address books) by
   name, any email address, company, postal address or phone number, also contacts with only a
