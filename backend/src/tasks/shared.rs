@@ -60,7 +60,6 @@ pub const MAX_TITLE_CHARS: usize = 200;
 pub const MAX_NOTES_CHARS: usize = 8_000;
 /// Assignees and labels per card.
 pub const MAX_CARD_ITEMS: usize = 20;
-pub const MAX_BOARD_LABELS: usize = 50;
 /// Cards on a board: live ones, and every card id ever used (a state key
 /// cannot be removed).
 pub const MAX_LIVE_CARDS: i64 = 2_000;
@@ -618,8 +617,11 @@ pub fn effective_board(conn: &Connection, list_id: i64) -> Result<Map<String, Va
     Ok(b)
 }
 
-/// Pending patches of a card or the board, oldest first: (patch, exact).
-fn pending_patches(conn: &Connection, list_id: i64, kind: &str, card: &str) -> Result<Vec<(Map<String, Value>, Option<Map<String, Value>>)>, String> {
+/// A queued change: its patch, and the exact content when it replaces all.
+type Pending = (Map<String, Value>, Option<Map<String, Value>>);
+
+/// Pending patches of a card or the board, oldest first.
+fn pending_patches(conn: &Connection, list_id: i64, kind: &str, card: &str) -> Result<Vec<Pending>, String> {
     let mut st = conn.prepare_cached("SELECT patch_json, exact_json FROM board_outbox WHERE list_id = ?1 AND kind = ?2 AND card_id = ?3 ORDER BY id").map_err(sql)?;
     let rows = st
         .query_map(params![list_id, kind, card], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
@@ -656,8 +658,6 @@ fn render_board(conn: &Connection, list_id: i64) -> Result<(), String> {
 
 struct CardRow {
     task_id: Option<String>,
-    content_event: Option<String>,
-    place_event: Option<String>,
     content: Map<String, Value>,
     place: Value,
     updated_ts: Option<i64>,
@@ -665,18 +665,16 @@ struct CardRow {
 
 fn card_row(conn: &Connection, list_id: i64, card: &str) -> Result<Option<CardRow>, String> {
     conn.query_row(
-        "SELECT task_id, content_event, place_event, content_json, place_json, updated_ts FROM board_cards WHERE list_id = ?1 AND card_id = ?2",
+        "SELECT task_id, content_json, place_json, updated_ts FROM board_cards WHERE list_id = ?1 AND card_id = ?2",
         params![list_id, card],
         |r| {
-            let c: String = r.get(3)?;
-            let p: String = r.get(4)?;
+            let c: String = r.get(1)?;
+            let p: String = r.get(2)?;
             Ok(CardRow {
                 task_id: r.get(0)?,
-                content_event: r.get(1)?,
-                place_event: r.get(2)?,
                 content: serde_json::from_str(&c).unwrap_or_default(),
                 place: serde_json::from_str(&p).unwrap_or(Value::Null),
-                updated_ts: r.get(5)?,
+                updated_ts: r.get(3)?,
             })
         },
     )
@@ -725,7 +723,8 @@ fn render_with(conn: &Connection, list_id: i64, card: &str, layout: &Board) -> R
     let col = layout.columns.iter().find(|c| c.id == place.column);
     let held = col.map_or(Held::NeedsAction, |c| c.held(false));
     // What stays on the user's row: the reminder and the mail.
-    let local: Option<(Option<i64>, Option<String>, Option<String>, Option<u32>)> = match &row.task_id {
+    type Local = (Option<i64>, Option<String>, Option<String>, Option<u32>);
+    let local: Option<Local> = match &row.task_id {
         Some(t) => conn
             .query_row("SELECT reminder_minutes, mail_message_id, mail_folder, mail_uid FROM tasks WHERE id = ?1", [t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
             .optional()
@@ -976,7 +975,9 @@ pub struct Change {
     pub to_name: Option<String>,
 }
 
-fn queue(conn: &Connection, list_id: i64, card: &str, kind: &str, base: (Option<String>, Option<String>), patch: &Value, exact: Option<&Value>, next_at: i64) -> Result<(), String> {
+/// `at` is the entry's (list, card, kind).
+fn queue(conn: &Connection, at: (i64, &str, &str), base: (Option<String>, Option<String>), patch: &Value, exact: Option<&Value>, next_at: i64) -> Result<(), String> {
+    let (list_id, card, kind) = at;
     let now = now_ms();
     conn.execute(
         "INSERT INTO board_outbox (list_id, card_id, kind, base_event, base_json, patch_json, exact_json, next_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -1032,7 +1033,7 @@ fn queue_fields(conn: &Connection, list_id: i64, kind: &str, card: &str, patch: 
         }
         None => (held, Some(Value::Object(held_json).to_string())),
     };
-    queue(conn, list_id, card, kind, base, &Value::Object(patch), None, now_ms())
+    queue(conn, (list_id, card, kind), base, &Value::Object(patch), None, now_ms())
 }
 
 fn visible_content(conn: &Connection, list_id: i64, card: &str) -> Result<Map<String, Value>, String> {
@@ -1046,7 +1047,7 @@ fn visible_content(conn: &Connection, list_id: i64, card: &str) -> Result<Map<St
 fn queue_place(conn: &Connection, list_id: i64, card: &str, place: &Place) -> Result<(), String> {
     conn.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND kind = 'place' AND card_id = ?2 AND sent_event IS NULL", params![list_id, card]).map_err(sql)?;
     let v = place.to_json();
-    queue(conn, list_id, card, "place", (None, None), &v, None, now_ms())
+    queue(conn, (list_id, card, "place"), (None, None), &v, None, now_ms())
 }
 
 /// Queue a notice line when the board posts that kind of change.
@@ -1067,7 +1068,7 @@ fn queue_notice(conn: &Connection, list_id: i64, change: &Change) -> Result<(), 
     // Joined to one waiting already, so the group goes out together.
     let waiting: Option<i64> = conn.query_row("SELECT MIN(next_at) FROM board_outbox WHERE list_id = ?1 AND kind = 'notice'", [list_id], |r| r.get(0)).map_err(sql)?;
     let next = waiting.unwrap_or(next);
-    queue(conn, list_id, "", "notice", (None, None), &serde_json::to_value(change).map_err(|e| e.to_string())?, None, next)
+    queue(conn, (list_id, "", "notice"), (None, None), &serde_json::to_value(change).map_err(|e| e.to_string())?, None, next)
 }
 
 /// A card on a shared board as a write needs it.
@@ -1156,7 +1157,7 @@ pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Optio
     let key = bottom_key(&tx, list_id, &b, &col, "")?;
     tx.execute("INSERT INTO board_cards (list_id, card_id, updated_ts) VALUES (?1, ?2, ?3)", params![list_id, card, now_ms()]).map_err(sql)?;
     let content = Value::Object(c);
-    queue(&tx, list_id, &card, "content", (None, Some("{}".into())), &Value::Object(Map::new()), Some(&content), now_ms())?;
+    queue(&tx, (list_id, &card, "content"), (None, Some("{}".into())), &Value::Object(Map::new()), Some(&content), now_ms())?;
     queue_place(&tx, list_id, &card, &Place { column: col.clone(), order: key, archived: false, extra: Map::new() })?;
     queue_notice(&tx, list_id, &Change { card: card.clone(), action: "created".into(), from: None, to: Some(col.clone()), title, from_name: None, to_name: column_name(&b, &col) })?;
     render_with(&tx, list_id, &card, &b)?;
@@ -1219,7 +1220,7 @@ pub fn update_card(conn: &Connection, task_id: &str, patch: &Patch) -> Result<Re
         _ => None,
     };
     if let Some(to) = want {
-        move_in(&tx, t.list_id, &t.card, task_id, &title, &b, &to, &Spot::default(), true)?;
+        move_in(&tx, &Moving { list_id: t.list_id, card: &t.card, task_id, title: &title }, &b, &to, &Spot::default(), true)?;
     }
     render_with(&tx, t.list_id, &t.card, &b)?;
     set_local(&tx, task_id, patch)?;
@@ -1238,7 +1239,7 @@ pub fn delete_card(conn: &Connection, task_id: &str) -> Result<Result<(), TaskEr
     // Unsent changes of the card go; the delete goes out whatever else
     // changed it meanwhile.
     tx.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND card_id = ?2 AND kind = 'content' AND sent_event IS NULL", params![t.list_id, t.card]).map_err(sql)?;
-    queue(&tx, t.list_id, &t.card, "content", (None, None), &Value::Object(Map::new()), Some(&json!({})), now_ms())?;
+    queue(&tx, (t.list_id, &t.card, "content"), (None, None), &Value::Object(Map::new()), Some(&json!({})), now_ms())?;
     queue_notice(&tx, t.list_id, &Change { card: t.card.clone(), action: "deleted".into(), from: None, to: None, title, from_name: None, to_name: None })?;
     render_card(&tx, t.list_id, &t.card)?;
     tx.commit().map_err(sql)?;
@@ -1247,8 +1248,16 @@ pub fn delete_card(conn: &Connection, task_id: &str) -> Result<Result<(), TaskEr
 
 /// Move a card in the projection and queue the place events (the card's,
 /// and its neighbours' when the gap had to be respaced).
-#[allow(clippy::too_many_arguments)]
-fn move_in(conn: &Connection, list_id: i64, card: &str, task_id: &str, title: &str, b: &Board, to: &str, spot: &Spot, bottom_only: bool) -> Result<(), String> {
+/// The card being moved: its list, card id, task id and title.
+struct Moving<'a> {
+    list_id: i64,
+    card: &'a str,
+    task_id: &'a str,
+    title: &'a str,
+}
+
+fn move_in(conn: &Connection, m: &Moving, b: &Board, to: &str, spot: &Spot, bottom_only: bool) -> Result<(), String> {
+    let Moving { list_id, card, task_id, title } = *m;
     let Some(to_idx) = b.columns.iter().position(|c| c.id == to) else { return Ok(()) };
     let facts = board::facts(conn, list_id, false)?;
     let cols = board::arrange(b, &facts, false);
@@ -1313,7 +1322,7 @@ pub fn move_card(conn: &Connection, task_id: &str, to: &str, spot: &Spot) -> Res
         return Ok(Err(TaskError::Invalid("Invalid column".into())));
     }
     let title = visible_content(&tx, t.list_id, &t.card)?.get("title").and_then(Value::as_str).unwrap_or("").to_string();
-    move_in(&tx, t.list_id, &t.card, task_id, &title, &b, to, spot, false)?;
+    move_in(&tx, &Moving { list_id: t.list_id, card: &t.card, task_id, title: &title }, &b, to, spot, false)?;
     render_with(&tx, t.list_id, &t.card, &b)?;
     tx.commit().map_err(sql)?;
     Ok(Ok(t.list_id))

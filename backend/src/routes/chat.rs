@@ -599,9 +599,10 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
     }
     let (mut rooms, mut invite_list) = (Vec::new(), Vec::new());
     for c in &clients {
-        let joined = c.client.joined_rooms();
+        // Shared task boards are in Tasks, not here.
+        let joined: Vec<Room> = c.client.joined_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)).collect();
         rooms.extend(futures::future::join_all(joined.iter().map(|r| c.meta.summary(r))).await);
-        for r in c.client.invited_rooms() {
+        for r in c.client.invited_rooms().into_iter().filter(|r| !crate::matrix::boards::is_board(r)) {
             invite_list.push(invite_json(c, &r).await);
         }
     }
@@ -953,6 +954,7 @@ pub async fn read_all(Extension(session): Extension<SessionState>) -> Result<Res
     let rooms: Vec<Room> = clients
         .iter()
         .flat_map(|c| c.client.joined_rooms())
+        .filter(|r| !crate::matrix::boards::is_board(r))
         .filter(|r| r.num_unread_messages() > 0 || r.num_unread_notifications() > 0)
         .collect();
     let results: Vec<bool> = futures::stream::iter(rooms)

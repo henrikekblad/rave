@@ -28,6 +28,8 @@ pub mod chat_typing;
 pub mod chat_kept;
 pub mod auth;
 pub mod avatars;
+#[cfg(feature = "matrix")]
+pub mod boards;
 pub mod mfa;
 pub mod calendar;
 pub mod calendar_caldav;
@@ -1189,6 +1191,15 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/bridges/{id}/capabilities", get(chat_new::bridge_capabilities))
             .route("/chat/bridges/{id}/people", post(chat_new::bridge_people))
             .route("/chat/bridges/{id}/chats", post(chat_new::bridge_chat))
+            // Shared task boards (rooms of their own type).
+            .route("/tasks/boards", post(boards::create))
+            .route("/tasks/boards/invites", get(boards::invites))
+            .route("/tasks/boards/invites/{room}/join", post(boards::join))
+            .route("/tasks/boards/invites/{room}/decline", post(boards::decline))
+            .route("/tasks/lists/{id}/members", get(boards::members).post(boards::invite))
+            .route("/tasks/lists/{id}/members/{user}", put(boards::set_role).delete(boards::remove))
+            .route("/tasks/lists/{id}/sharing", put(boards::sharing))
+            .route("/tasks/lists/{id}/leave", post(boards::leave))
             .layer(middleware::from_fn(auth_guard))
             .layer(middleware::from_fn(csrf_protection)),
     );

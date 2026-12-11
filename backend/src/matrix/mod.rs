@@ -32,7 +32,11 @@
 //!   their gate is closed, also at boot; signing in starts them again. A
 //!   deleted user's bridge logins are logged out, the internal account
 //!   deactivated and the devices logged out.
+//! - Shared task boards are rooms of their own type ([`boards`]): looked
+//!   after by a worker per client, and left out of the chat list, its
+//!   badge, push and search.
 
+pub mod boards;
 pub mod bridges;
 pub mod external;
 pub mod gone;
@@ -496,7 +500,7 @@ impl MatrixManager {
     pub async fn badge_unread(&self, user: &str, muted_networks: &[String], muted_logins: &[String]) -> u64 {
         let mut n = 0;
         for c in self.all(user).await {
-            for room in c.client.joined_rooms() {
+            for room in c.client.joined_rooms().into_iter().filter(|r| !boards::is_board(r)) {
                 let (unread, notifications) = (room.num_unread_messages(), room.num_unread_notifications());
                 if crate::unread_badge::chat_room_unread(unread, notifications) == 0 || room.is_low_priority() {
                     continue;
@@ -692,7 +696,7 @@ impl MatrixManager {
                 let (bus, user, stats, meta) = (bus.clone(), user.clone(), stats.clone(), meta.clone());
                 async move {
                     stats.lock().unwrap().messages_seen += 1;
-                    if ev.origin_server_ts < connected_at {
+                    if ev.origin_server_ts < connected_at || boards::is_board(&room) {
                         return;
                     }
                     let latency = now_ms().saturating_sub(u64::from(ev.origin_server_ts.0));
@@ -835,6 +839,9 @@ impl MatrixManager {
         );
         sync.start().await;
 
+        // Shared task boards of this account.
+        tasks.extend(boards::spawn(&client, sync.clone(), self.db.clone(), self.event_bus.clone(), user, account));
+
         // Sync errors: start again with backoff; a sync that keeps failing
         // against a homeserver that answers gets new sessions, then a new
         // client (see [`supervise`]).
@@ -913,7 +920,7 @@ impl MatrixManager {
                         _ = tick.tick() => {
                             for id in throttle.due(Instant::now()) {
                                 let Some(room) = client.get_room(&id) else { continue };
-                                if room.state() != RoomState::Joined {
+                                if room.state() != RoomState::Joined || boards::is_board(&room) {
                                     continue;
                                 }
                                 let summary = meta.summary(&room).await;
@@ -1432,7 +1439,7 @@ async fn notify(
     connected_at: MilliSecondsSinceUnixEpoch,
     stats: Arc<std::sync::Mutex<SyncStats>>,
 ) {
-    if !n.actions.iter().any(|a| a.should_notify()) {
+    if !n.actions.iter().any(|a| a.should_notify()) || boards::is_board(&room) {
         return;
     }
     let matrix_sdk::deserialized_responses::RawAnySyncOrStrippedTimelineEvent::Sync(raw) = &n.event else { return };
@@ -1461,6 +1468,9 @@ async fn notify_mentions_mode(
     connected_at: MilliSecondsSinceUnixEpoch,
     stats: Arc<std::sync::Mutex<SyncStats>>,
 ) {
+    if boards::is_board(&room) {
+        return;
+    }
     let Ok(v) = serde_json::from_str::<serde_json::Value>(raw.get()) else { return };
     let sender = v["sender"].as_str().unwrap_or_default();
     meta.learn_own(sender).await;
@@ -1507,7 +1517,7 @@ async fn webhook_event(
     connected_at: MilliSecondsSinceUnixEpoch,
 ) {
     let Some(hooks) = crate::webhooks::global() else { return };
-    if ev.origin_server_ts < connected_at || !hooks.wants_chat(user).await {
+    if ev.origin_server_ts < connected_at || boards::is_board(&room) || !hooks.wants_chat(user).await {
         return;
     }
     let sender = ev.sender.to_string();

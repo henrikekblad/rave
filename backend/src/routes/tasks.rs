@@ -157,7 +157,18 @@ pub async fn update_list(
     if b.view.as_deref().is_some_and(|v| !matches!(v, "list" | "board")) {
         return Err(invalid("view"));
     }
+    let user = session.user_hash.clone();
     let list = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
+        // A shared board's name is its title in the room (managers).
+        if let Some(n) = name.as_deref()
+            && store::list_kind(c, id)?.as_deref() == Some("matrix")
+        {
+            let mut p = serde_json::Map::new();
+            p.insert("title".into(), serde_json::json!(n));
+            if crate::tasks::shared::set_board_fields(c, id, p)?.is_ok() {
+                crate::tasks::shared::wake(&user);
+            }
+        }
         if !store::update_list(c, id, name.as_deref(), b.color.as_deref(), b.view.as_deref())? {
             return Ok(None);
         }
@@ -215,20 +226,30 @@ pub async fn put_board(
     if b.columns.len() > board::MAX_COLUMNS {
         return Err(invalid("columns"));
     }
+    let user = session.user_hash.clone();
     let saved = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
         let Some(stored) = board::stored_layout(c, id)? else { return Ok(None) };
         let layout = match board::with_columns(stored.as_deref(), &b.columns) {
             Ok(l) => l,
-            Err(field) => return Ok(Some(Err(field))),
+            Err(field) => return Ok(Some(Err(Err(field)))),
         };
-        board::save_layout(c, id, &layout)?;
+        // A shared board's columns go to the room (managers).
+        if store::list_kind(c, id)?.as_deref() == Some("matrix") {
+            if let Err(e) = crate::tasks::shared::set_layout(c, id, &layout)? {
+                return Ok(Some(Err(Ok(e))));
+            }
+            crate::tasks::shared::wake(&user);
+        } else {
+            board::save_layout(c, id, &layout)?;
+        }
         Ok(Some(Ok(board::load(c, id)?)))
     })
     .await
     .map_err(db_err)?;
     match saved {
         None | Some(Ok(None)) => Err(task_error(TaskError::NotFound)),
-        Some(Err(field)) => Err(invalid(field)),
+        Some(Err(Err(field))) => Err(invalid(field)),
+        Some(Err(Ok(e))) => Err(task_error(e)),
         Some(Ok(Some(view))) => Ok(Json(view).into_response()),
     }
 }
@@ -257,13 +278,25 @@ pub async fn place_task(
         }
     }
     let Some(archived) = b.archived else { return Err(invalid("column")) };
+    let u = user.clone();
     let view = db::pool::with_user_db(&pool, &user, move |c| {
-        let Some(list) = board::set_archived(c, &id, archived)? else { return Ok(None) };
-        board::load(c, list)
+        let list = if crate::tasks::shared::is_card(c, &id)? {
+            match crate::tasks::shared::set_archived(c, &id, archived)? {
+                Ok(list) => {
+                    crate::tasks::shared::wake(&u);
+                    list
+                }
+                Err(e) => return Ok(Err(e)),
+            }
+        } else {
+            let Some(list) = board::set_archived(c, &id, archived)? else { return Ok(Err(TaskError::NotFound)) };
+            list
+        };
+        Ok(board::load(c, list)?.ok_or(TaskError::NotFound))
     })
     .await
     .map_err(db_err)?
-    .ok_or_else(|| task_error(TaskError::NotFound))?;
+    .map_err(task_error)?;
     Ok(Json(view).into_response())
 }
 

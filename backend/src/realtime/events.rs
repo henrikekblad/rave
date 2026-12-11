@@ -50,6 +50,18 @@ pub enum MailEvent {
         state: String,
         fail_reason: Option<String>,
     },
+    /// A shared task board changed (crate::matrix::boards): `kind` `changed`
+    /// (cards or settings; `cards` the card ids when known), `conflict`
+    /// (the user's change to `cards` lost to someone else's at the same
+    /// time), `added` (a board joined), `gone` (the user left or was removed;
+    /// `cards` holds the id of the list its cards were kept in, if any) or
+    /// `invite` (`list_id` 0: a new board invite). Lists and boards load
+    /// again; nothing is notified.
+    BoardUpdate {
+        list_id: i64,
+        kind: String,
+        cards: Vec<String>,
+    },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]
     ChatMessage {
