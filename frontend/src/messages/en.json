@@ -3258,6 +3258,15 @@
         "contactGone": "a deleted contact",
         "undone": "Link undone"
       }
+    },
+    "mergeWith": {
+      "action": "Merge with…",
+      "title": "Merge {name} with…",
+      "hint": "Pick the contact to merge into. You choose what to keep next; it can be undone.",
+      "search": "Search contacts",
+      "results": "Contacts",
+      "none": "No contacts found.",
+      "notOwn": "Contacts of address books cannot be merged in Rave yet."
     }
   },
   "auth": {

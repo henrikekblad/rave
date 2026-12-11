@@ -3258,6 +3258,15 @@
         "contactGone": "en borttagen kontakt",
         "undone": "Länken ångrades"
       }
+    },
+    "mergeWith": {
+      "action": "Slå ihop med…",
+      "title": "Slå ihop {name} med…",
+      "hint": "Välj kontakten att slå ihop med. Du väljer sedan vad som ska behållas, och det kan ångras.",
+      "search": "Sök kontakter",
+      "results": "Kontakter",
+      "none": "Inga kontakter hittades.",
+      "notOwn": "Kontakter i adressböcker kan inte slås ihop i Rave än."
     }
   },
   "auth": {

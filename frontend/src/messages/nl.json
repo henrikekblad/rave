@@ -3258,6 +3258,15 @@
         "contactGone": "een verwijderd contact",
         "undone": "Koppeling ongedaan gemaakt"
       }
+    },
+    "mergeWith": {
+      "action": "Samenvoegen met…",
+      "title": "{name} samenvoegen met…",
+      "hint": "Kies het contact om mee samen te voegen. Daarna kiest u wat blijft; het kan ongedaan worden gemaakt.",
+      "search": "Contacten zoeken",
+      "results": "Contacten",
+      "none": "Geen contacten gevonden.",
+      "notOwn": "Contacten uit adresboeken kunnen nog niet in Rave worden samengevoegd."
     }
   },
   "auth": {

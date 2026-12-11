@@ -3258,6 +3258,15 @@
         "contactGone": "en slettet kontakt",
         "undone": "Link fortrudt"
       }
+    },
+    "mergeWith": {
+      "action": "Flet med…",
+      "title": "Flet {name} med…",
+      "hint": "Vælg kontakten, der skal flettes med. Du vælger derefter, hvad der beholdes, og det kan fortrydes.",
+      "search": "Søg i kontakter",
+      "results": "Kontakter",
+      "none": "Ingen kontakter fundet.",
+      "notOwn": "Kontakter i adressebøger kan endnu ikke flettes i Rave."
     }
   },
   "auth": {

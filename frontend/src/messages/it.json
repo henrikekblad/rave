@@ -3258,6 +3258,15 @@
         "contactGone": "un contatto eliminato",
         "undone": "Collegamento annullato"
       }
+    },
+    "mergeWith": {
+      "action": "Unisci con…",
+      "title": "Unisci {name} con…",
+      "hint": "Scegli il contatto con cui unire. Poi scegli cosa tenere; si può annullare.",
+      "search": "Cerca contatti",
+      "results": "Contatti",
+      "none": "Nessun contatto trovato.",
+      "notOwn": "I contatti delle rubriche non si possono ancora unire in Rave."
     }
   },
   "auth": {

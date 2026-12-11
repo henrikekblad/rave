@@ -1,7 +1,7 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, Phone, Lock, type LucideIcon } from "lucide-react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, Phone, Lock, GitMerge, type LucideIcon } from "lucide-react";
 import { createElement, useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -109,6 +109,8 @@ type ContactCardProps = {
   onDelete: (id: string) => void;
   isDeleting: boolean;
   groups?: ContactGroup[];
+  /** Merge with… (pick the contact to merge this one into). */
+  onMergeWith?: (contact: Contact) => void;
 };
 
 export function ContactCard({
@@ -116,6 +118,7 @@ export function ContactCard({
   onDelete,
   isDeleting,
   groups = [],
+  onMergeWith,
 }: ContactCardProps) {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
@@ -249,6 +252,20 @@ export function ContactCard({
                 <Pencil className="size-4" />
               </Button>
               <ContactChatButton contactId={contact.id} />
+              {/* Only Rave's own contacts are merged for now: an address book's card says why not. */}
+              {onMergeWith && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => onMergeWith(contact)}
+                  disabled={contact.book_id != null}
+                  className="text-muted-foreground"
+                  title={contact.book_id != null ? t("mergeWith.notOwn") : t("mergeWith.action")}
+                  aria-label={t("mergeWith.action")}
+                >
+                  <GitMerge className="size-4" />
+                </Button>
+              )}
               {/* Nothing to write to without an address. */}
               {canWrite && (
                 <Button

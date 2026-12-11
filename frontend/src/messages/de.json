@@ -3258,6 +3258,15 @@
         "contactGone": "ein gelöschter Kontakt",
         "undone": "Verknüpfung rückgängig gemacht"
       }
+    },
+    "mergeWith": {
+      "action": "Zusammenführen mit…",
+      "title": "{name} zusammenführen mit…",
+      "hint": "Wählen Sie den Kontakt, mit dem zusammengeführt wird. Danach wählen Sie, was bleibt; es lässt sich rückgängig machen.",
+      "search": "Kontakte durchsuchen",
+      "results": "Kontakte",
+      "none": "Keine Kontakte gefunden.",
+      "notOwn": "Kontakte aus Adressbüchern können in Rave noch nicht zusammengeführt werden."
     }
   },
   "auth": {

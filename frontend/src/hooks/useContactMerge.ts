@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { CHAT_LINKS_KEY } from "@/hooks/useChatLinks";
-import type { ChatSuggestionsView, Contact, ContactMerge, DuplicatesView, MergeFields, PhoneCountry } from "@/types/contact";
+import type { ChatSuggestionsView, Contact, ContactMerge, DuplicateGroup, DuplicatesView, MergeFields, PhoneCountry } from "@/types/contact";
 
 /** The duplicates (Contacts → Duplicates), with the dismissed pairs. */
 export function useDuplicates(enabled = true) {
@@ -33,6 +33,19 @@ export function useChatSuggestions(enabled = true) {
     queryKey: ["contact-duplicates", "chat"],
     queryFn: () => apiGet<ChatSuggestionsView>("/contacts/chat-suggestions"),
     enabled,
+  });
+}
+
+/**
+ * Two contacts the user chose to merge (one dragged onto the other, or Merge
+ * with…), as a group for the merge dialog, `survivor` first.
+ */
+export function useMergePreview(survivor: string, other: string) {
+  return useQuery({
+    queryKey: ["contact-duplicates", "preview", survivor, other],
+    queryFn: () => apiGet<DuplicateGroup>(`/contacts/merge/preview?survivor=${encodeURIComponent(survivor)}&other=${encodeURIComponent(other)}`),
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 

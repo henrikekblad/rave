@@ -3258,6 +3258,15 @@
         "contactGone": "un contacto eliminado",
         "undone": "Vínculo deshecho"
       }
+    },
+    "mergeWith": {
+      "action": "Combinar con…",
+      "title": "Combinar {name} con…",
+      "hint": "Elige el contacto con el que combinar. Después eliges qué se conserva; se puede deshacer.",
+      "search": "Buscar contactos",
+      "results": "Contactos",
+      "none": "No se encontraron contactos.",
+      "notOwn": "Los contactos de libretas de direcciones aún no se pueden combinar en Rave."
     }
   },
   "auth": {

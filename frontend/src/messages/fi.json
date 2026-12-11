@@ -3258,6 +3258,15 @@
         "contactGone": "poistettu yhteystieto",
         "undone": "Linkitys kumottu"
       }
+    },
+    "mergeWith": {
+      "action": "Yhdistä…",
+      "title": "Yhdistä {name} yhteystietoon…",
+      "hint": "Valitse yhteystieto, johon yhdistetään. Valitset seuraavaksi, mitä säilytetään, ja yhdistämisen voi kumota.",
+      "search": "Hae yhteystietoja",
+      "results": "Yhteystiedot",
+      "none": "Yhteystietoja ei löytynyt.",
+      "notOwn": "Osoitekirjojen yhteystietoja ei voi vielä yhdistää Ravessa."
     }
   },
   "auth": {

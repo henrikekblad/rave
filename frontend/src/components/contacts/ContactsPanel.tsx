@@ -43,6 +43,7 @@ import { ContactCard, InitialsAvatar, photoOf } from "@/components/contacts/Cont
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { GroupDialog } from "@/components/contacts/GroupDialog";
 import { DuplicatesView } from "@/components/contacts/DuplicatesView";
+import { ContactMenu, ManualMerge, MergeWithPicker, canMerge } from "@/components/contacts/ManualMerge";
 import { useDuplicateCount } from "@/hooks/useContactMerge";
 import { useUiStore } from "@/stores/useUiStore";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
@@ -259,6 +260,36 @@ export function ContactsPanel() {
 
   // Contacts → Duplicates: shown in place of the list and the cards.
   const [showDuplicates, setShowDuplicates] = useState(false);
+
+  // Merging two contacts the user chose: one dragged onto another in the
+  // list (that one kept), or Merge with… in a contact's menu (right-click,
+  // press and hold, the card's button) and the contact picked.
+  const [mergePair, setMergePair] = useState<{ survivor: string; other: string } | null>(null);
+  const [pickFor, setPickFor] = useState<Contact | null>(null);
+  const [menu, setMenu] = useState<{ contact: Contact; x: number; y: number } | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressed = useRef(false);
+  const endDrag = useCallback(() => {
+    setDragId(null);
+    setDropId(null);
+  }, []);
+  const cancelPress = useCallback(() => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  }, []);
+  useEffect(() => {
+    if (!dragId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") endDrag();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dragId, endDrag]);
+  const closeMerge = useCallback(() => setMergePair(null), []);
+  const closePicker = useCallback(() => setPickFor(null), []);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const { data: dupCount } = useDuplicateCount();
   const duplicates = (dupCount?.likely ?? 0) + (dupCount?.possible ?? 0) + (dupCount?.chat ?? 0);
 
@@ -275,6 +306,19 @@ export function ContactsPanel() {
       className="flex h-full min-w-0 flex-1"
     >
       {showDuplicates && <DuplicatesView onBack={() => setShowDuplicates(false)} />}
+      {mergePair && <ManualMerge key={`${mergePair.survivor}|${mergePair.other}`} survivor={mergePair.survivor} other={mergePair.other} onClose={closeMerge} />}
+      {pickFor && (
+        <MergeWithPicker
+          contact={pickFor}
+          onPick={(other) => {
+            setPickFor(null);
+            // The contact whose menu it was goes into the one picked (as if dragged onto it).
+            setMergePair({ survivor: other.id, other: pickFor.id });
+          }}
+          onClose={closePicker}
+        />
+      )}
+      {menu && <ContactMenu contact={menu.contact} x={menu.x} y={menu.y} onMergeWith={() => setPickFor(menu.contact)} onClose={closeMenu} />}
 
       {/* Contact list */}
       {!showDuplicates && showList && <div className="flex w-full shrink-0 flex-col border-r border-border md:w-[360px] md:shrink-0">
@@ -575,10 +619,57 @@ export function ContactsPanel() {
                   )}
                   <button
                     type="button"
-                    onClick={() => setSelectedContact(contact)}
+                    data-testid="contact-row"
+                    onClick={() => {
+                      // A press and hold opened the menu: not a selection.
+                      if (pressed.current) {
+                        pressed.current = false;
+                        return;
+                      }
+                      setSelectedContact(contact);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      cancelPress();
+                      setMenu({ contact, x: e.clientX, y: e.clientY });
+                    }}
+                    onTouchStart={(e) => {
+                      pressed.current = false;
+                      const { clientX: x, clientY: y } = e.touches[0];
+                      pressTimer.current = setTimeout(() => {
+                        pressed.current = true;
+                        setMenu({ contact, x, y });
+                      }, 500);
+                    }}
+                    onTouchMove={cancelPress}
+                    onTouchEnd={cancelPress}
+                    // Drag one of Rave's own contacts onto another to merge them.
+                    draggable={canMerge(contact)}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("application/x-rave-contact", contact.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragId(contact.id);
+                    }}
+                    onDragEnd={endDrag}
+                    onDragOver={(e) => {
+                      if (!dragId || dragId === contact.id || !canMerge(contact)) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dropId !== contact.id) setDropId(contact.id);
+                    }}
+                    onDragLeave={(e) => {
+                      if (dropId === contact.id && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDropId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const from = dragId;
+                      endDrag();
+                      if (from && from !== contact.id && canMerge(contact)) setMergePair({ survivor: contact.id, other: from });
+                    }}
+                    aria-dropeffect={dragId && dragId !== contact.id && canMerge(contact) ? "move" : undefined}
                     className={`flex w-full items-center gap-3 py-2.5 pl-4 pr-7 text-left transition-colors hover:bg-accent ${
                       liveSelectedContact?.id === contact.id ? "bg-primary/15 shadow-[inset_3px_0_0_var(--primary)]" : ""
-                    }`}
+                    } ${dropId === contact.id ? "bg-primary/10 ring-2 ring-inset ring-primary" : ""} ${dragId === contact.id ? "opacity-50" : ""}`}
                   >
                     <InitialsAvatar name={displayName(contact)} email={contact.email} size="sm" photo={photoOf(contact)} />
                     <div className="min-w-0 flex-1">
@@ -628,6 +719,7 @@ export function ContactsPanel() {
               onDelete={handleDelete}
               isDeleting={deleteContact.isPending}
               groups={groups}
+              onMergeWith={setPickFor}
               books={bookById}
               animationMode={effectiveAnimationMode}
             />
@@ -650,6 +742,7 @@ export function ContactsPanel() {
                 onDelete={handleDelete}
                 isDeleting={deleteContact.isPending}
                 groups={groups}
+                onMergeWith={setPickFor}
               />
             </AnimatedDiv>
           )}

@@ -3258,6 +3258,15 @@
         "contactGone": "um contacto eliminado",
         "undone": "Ligação anulada"
       }
+    },
+    "mergeWith": {
+      "action": "Juntar com…",
+      "title": "Juntar {name} com…",
+      "hint": "Escolha o contacto com que juntar. Depois escolhe o que manter; pode ser anulado.",
+      "search": "Pesquisar contactos",
+      "results": "Contactos",
+      "none": "Nenhum contacto encontrado.",
+      "notOwn": "Os contactos de livros de endereços ainda não podem ser juntados no Rave."
     }
   },
   "auth": {

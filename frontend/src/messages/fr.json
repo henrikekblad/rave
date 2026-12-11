@@ -3258,6 +3258,15 @@
         "contactGone": "un contact supprimé",
         "undone": "Lien annulé"
       }
+    },
+    "mergeWith": {
+      "action": "Fusionner avec…",
+      "title": "Fusionner {name} avec…",
+      "hint": "Choisissez le contact avec lequel fusionner. Vous choisirez ensuite ce qui est conservé ; c'est annulable.",
+      "search": "Rechercher des contacts",
+      "results": "Contacts",
+      "none": "Aucun contact trouvé.",
+      "notOwn": "Les contacts des carnets d'adresses ne peuvent pas encore être fusionnés dans Rave."
     }
   },
   "auth": {
