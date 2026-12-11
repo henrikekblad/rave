@@ -273,7 +273,8 @@ describe("DuplicatesView with chat people", () => {
 
 describe("DuplicatesView: a chat person matching duplicate contacts", () => {
   it("shows one hint to merge them first instead of each as a suggestion, after the duplicates", async () => {
-    state.view = { ...state.view, groups: [group(cecilia, { likely: true })], dismissed: [] };
+    state.view = { ...state.view, groups: [group(cecilia, { likely: true }), group(anna)], dismissed: [] };
+    api.apiPost.mockResolvedValueOnce({ id: 4, survivor: cecilia[0], removed: [cecilia[1].id] });
     const person = { user_id: "@slack_t1-u2:chat.example.com", name: "Cecilia Holm", network: "slack" };
     state.chat = {
       available: true,
@@ -290,11 +291,16 @@ describe("DuplicatesView: a chat person matching duplicate contacts", () => {
     const suggestion = screen.getByTestId("chat-suggestion");
     expect(within(suggestion).queryByText("Link")).toBeNull();
     // The duplicates come first in the view.
-    const dupGroup = screen.getByTestId("duplicate-group");
+    const dupGroup = screen.getAllByTestId("duplicate-group")[0];
     expect(dupGroup.compareDocumentPosition(suggestion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Review and merge from the hint opens the merge dialog for that group.
     fireEvent.click(within(hint).getByText("Review and merge"));
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    // Opened from the hint: that group only, no walk through the others.
+    expect(within(dialog).queryByText("Skip")).toBeNull();
+    expect(within(dialog).queryByText(/of \d+/)).toBeNull();
+    fireEvent.click(within(dialog).getByText("Merge"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 

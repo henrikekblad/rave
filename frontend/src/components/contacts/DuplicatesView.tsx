@@ -83,8 +83,9 @@ function Member({ contact, book, differs }: { contact: Contact; book?: ContactBo
   );
 }
 
-type Walk = { stepped: number; skipped: Set<string>; removed: Set<string> };
-const newWalk = (): Walk => ({ stepped: 0, skipped: new Set(), removed: new Set() });
+// `single`: one group opened on its own (from the chat hint), not a walk through the list.
+type Walk = { stepped: number; skipped: Set<string>; removed: Set<string>; single?: boolean };
+const newWalk = (single = false): Walk => ({ stepped: 0, skipped: new Set(), removed: new Set(), single });
 
 /**
  * Contacts → Duplicates: contacts that look like one person, likely ones
@@ -165,13 +166,13 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const queue = (w: Walk) => groups.filter((g) => g.mergeable && !w.skipped.has(g.token) && !g.members.some((m) => w.removed.has(m.id)));
   const step = (from: DuplicateGroup, w: Walk) => {
     setWalk(w);
-    setReviewing(queue(w).find((g) => g.token !== from.token) ?? null);
+    setReviewing(w.single ? null : (queue(w).find((g) => g.token !== from.token) ?? null));
   };
-  const review = (g: DuplicateGroup) => {
-    setWalk(newWalk());
+  const review = (g: DuplicateGroup, single = false) => {
+    setWalk(newWalk(single));
     setReviewing(g);
   };
-  const left = reviewing ? queue(walk).filter((g) => g.token !== reviewing.token).length : 0;
+  const left = reviewing && !walk.single ? queue(walk).filter((g) => g.token !== reviewing.token).length : 0;
 
   const onMergeAll = () =>
     mergeAll.mutate(
@@ -320,7 +321,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
           </Section>
         )}
         {/* After the contacts' duplicates: a person suggested once per duplicate contact is merged first. */}
-        {chat && <ChatSuggestions view={chat} groups={groups} onReview={review} />}
+        {chat && <ChatSuggestions view={chat} groups={groups} onReview={(g) => review(g, true)} />}
         {dismissed.length > 0 && (
           <Section title={t("dismissedTitle", { count: dismissed.length })} open={open.dismissed} onToggle={() => setOpen((o) => ({ ...o, dismissed: !o.dismissed }))}>
             {dismissed.map((p) => (
