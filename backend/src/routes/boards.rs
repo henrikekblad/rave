@@ -7,6 +7,14 @@
 //!   (Matrix IDs) invited and the columns of list `columns_from` (else the
 //!   default columns). The main account of an internal homeserver reaches
 //!   only people of this server (422 `CHAT_ADDRESS_REMOTE`).
+//! - `POST /lists/{id}/share` `{name?, account?, people?, include_done?}` →
+//!   201 `{list, copied}`: an existing list as a new board room. A list of
+//!   Rave's own becomes the board (the same id; done tasks left out move to
+//!   a list of their own); a CalDAV or Google list is copied (`copied`). The
+//!   cards go out through the outbox; `list.shared.sharing` tells how far.
+//!   Refused up front past a board's limits: 422 `BOARD_TOO_MANY` (detail:
+//!   how many) or `BOARD_TOO_LONG` (detail: how many; the message names the
+//!   first).
 //! - `GET /boards/invites` → `{invites: [{room, name, inviter, inviter_name,
 //!   account, homeserver}]}`; `POST /boards/invites/{room}/join` → `{list}`;
 //!   `POST /boards/invites/{room}/decline`.
@@ -52,6 +60,8 @@ pub const LAST_OWNER: &str = "BOARD_LAST_OWNER";
 pub const NOT_ALLOWED: &str = "BOARD_NOT_ALLOWED";
 pub const LIMIT: &str = "BOARD_LIMIT";
 pub const FAILED: &str = "BOARD_FAILED";
+pub const TOO_MANY: &str = "BOARD_TOO_MANY";
+pub const TOO_LONG: &str = "BOARD_TOO_LONG";
 const REMOTE: &str = "CHAT_ADDRESS_REMOTE";
 /// People invited with a new board at most.
 const MAX_PEOPLE: usize = 50;
@@ -82,6 +92,21 @@ fn person(c: &UserClient, s: &str) -> Result<OwnedUserId, AppError> {
     Ok(uid)
 }
 
+/// The people a new board's room invites (checked, without the user).
+fn invitees(c: &UserClient, people: &[String]) -> Result<Vec<OwnedUserId>, AppError> {
+    if people.len() > MAX_PEOPLE {
+        return Err(AppError::BadRequest("at most 50 people".to_string()));
+    }
+    let mut invite: Vec<OwnedUserId> = Vec::new();
+    for p in people {
+        let uid = person(c, p)?;
+        if !c.meta.is_own(uid.as_str()) && !invite.contains(&uid) {
+            invite.push(uid);
+        }
+    }
+    Ok(invite)
+}
+
 async fn list_json(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<Value, AppError> {
     let l = db::pool::with_user_db(pool, user, move |c| store::list(c, list)).await.map_err(db_err)?;
     Ok(json!(l))
@@ -107,16 +132,7 @@ pub async fn create(
     let user = session.user_hash.clone();
     let name = store::clean_list_name(&b.name).ok_or_else(|| AppError::BadRequest("Invalid name".to_string()))?;
     let c = account_client(&user, b.account.unwrap_or_default()).await?;
-    if b.people.len() > MAX_PEOPLE {
-        return Err(AppError::BadRequest("at most 50 people".to_string()));
-    }
-    let mut invite: Vec<OwnedUserId> = Vec::new();
-    for p in &b.people {
-        let uid = person(&c, p)?;
-        if !c.meta.is_own(uid.as_str()) && !invite.contains(&uid) {
-            invite.push(uid);
-        }
-    }
+    let invite = invitees(&c, &b.people)?;
     let from = b.columns_from;
     let (count, layout) = db::pool::with_user_db(&pool, &user, move |conn| {
         let layout = match from {
@@ -135,6 +151,99 @@ pub async fn create(
     let list = boards::read_state(&c.client, &room, &pool, &user, c.account).await.map_err(AppError::InternalError)?;
     boards::wake(&user);
     Ok((StatusCode::CREATED, Json(json!({ "list": list_json(&pool, &user, list).await? }))).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct ShareBody {
+    /// The board's name (default: the list's).
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub account: Option<Account>,
+    #[serde(default)]
+    pub people: Vec<String>,
+    /// Done tasks go along as archived cards.
+    #[serde(default)]
+    pub include_done: bool,
+}
+
+fn share_refused(e: shared::ShareRefused) -> AppError {
+    use shared::ShareRefused as R;
+    match e {
+        R::NotFound => AppError::NotFound("No such list".to_string()),
+        R::NotShareable => refused(StatusCode::CONFLICT, NOT_ALLOWED, "This list cannot be shared"),
+        R::Boards => refused(StatusCode::FORBIDDEN, LIMIT, "You are on as many shared boards as Rave allows"),
+        R::TooMany(n) => AppError::Status {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: TOO_MANY,
+            message: format!("The list has {n} tasks to share; a shared board holds at most {}", shared::MAX_LIVE_CARDS),
+        }
+        .with_code(TOO_MANY)
+        .with_detail(n.to_string()),
+        R::TooLong(n, first) => AppError::Status {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: TOO_LONG,
+            message: format!(
+                "{n} tasks are too long for a shared board (titles up to {} characters, notes up to {}), the first: {}",
+                shared::MAX_TITLE_CHARS,
+                shared::MAX_NOTES_CHARS,
+                crate::calendar::ics::clip_chars(&first, 80)
+            ),
+        }
+        .with_code(TOO_LONG)
+        .with_detail(n.to_string()),
+    }
+}
+
+/// `POST /api/tasks/lists/{id}/share`: share an existing list as a board.
+pub async fn share(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(list): Path<i64>,
+    Json(b): Json<ShareBody>,
+) -> Result<Response, AppError> {
+    let user = session.user_hash.clone();
+    let c = account_client(&user, b.account.unwrap_or_default()).await?;
+    let invite = invitees(&c, &b.people)?;
+    let me = c.client.user_id().map(|u| u.to_string()).unwrap_or_default();
+    let include_done = b.include_done;
+    let asked = b.name.clone();
+    let me2 = me.clone();
+    // Checked before the room is made: the list, its size, the boards limit.
+    let (plan, kind, name, count) = db::pool::with_user_db(&pool, &user, move |conn| {
+        let plan = shared::share_plan(conn, list, include_done, &me2)?;
+        let kind = store::list_kind(conn, list)?.unwrap_or_default();
+        let own = store::list(conn, list)?.map(|l| l.name).unwrap_or_default();
+        let name = asked.as_deref().and_then(store::clean_list_name).or_else(|| store::clean_list_name(&own)).unwrap_or_else(|| "Board".to_string());
+        Ok((plan, kind, name, shared::count(conn)?))
+    })
+    .await
+    .map_err(db_err)?;
+    let (layout, _) = plan.map_err(share_refused)?;
+    if count >= shared::MAX_SHARED_BOARDS {
+        return Err(share_refused(shared::ShareRefused::Boards));
+    }
+    let board = shared::initial_board(&name, Some(&layout));
+    let room = boards::create_room(&c.client, &name, board.clone(), invite).await.map_err(failed)?;
+    let (acc, rid) = (c.account.as_str(), room.room_id().to_string());
+    let n2 = name.clone();
+    let shared_list = db::pool::with_user_db(&pool, &user, move |conn| shared::share_list(conn, list, include_done, (acc, &rid, &me), &n2, &board)).await.map_err(db_err)?;
+    let id = match shared_list {
+        Ok(id) => id,
+        Err(e) => {
+            // The list changed meanwhile: the empty room goes again.
+            if let Err(err) = room.leave().await {
+                tracing::info!(error = %err, "Boards: an unused board room not left");
+            }
+            return Err(share_refused(e));
+        }
+    };
+    if let Err(e) = boards::read_state(&c.client, &room, &pool, &user, c.account).await {
+        // The worker reads it later; the cards are queued already.
+        tracing::info!(error = %e, "Boards: a shared list's room not read yet");
+    }
+    boards::wake(&user);
+    Ok((StatusCode::CREATED, Json(json!({ "list": list_json(&pool, &user, id).await?, "copied": kind != "local" }))).into_response())
 }
 
 /// `GET /api/tasks/boards/invites`: board invites on all the user's accounts.

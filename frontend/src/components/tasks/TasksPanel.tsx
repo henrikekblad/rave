@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
 import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource";
 import { BoardView } from "./BoardView";
-import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, useBoardAccounts } from "./SharedBoard";
+import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
 import { TaskDetail } from "./TaskDetail";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
@@ -508,7 +508,9 @@ export function TasksPanel() {
             <ListTodo className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{list?.name ?? ""}</h1>
             {list?.account && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{list.account}</span>}
+            {list && <ShareProgress list={list} />}
             {list && <ViewToggle list={list} />}
+            {list && <ShareListButton list={list} onShared={(id) => setSelection(id, null)} />}
             {list && <ListActions key={list.id} list={list} onDeleted={() => setSelection(null, null)} />}
           </div>
           {list?.can_write !== false && (

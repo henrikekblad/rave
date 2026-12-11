@@ -405,3 +405,178 @@ fn limits_hold() {
     assert_eq!(create_list(&anna.conn, "main", ROOM, ANNA, "B").unwrap(), Some(anna.list), "the same room is the same list");
     assert!(is_card_id(&new_card_id()) && !is_card_id("ABCDEFGHIJKLMNOP"));
 }
+
+/// A task in a list as the tasks code stores it (`done`: completed).
+fn put(conn: &rusqlite::Connection, list: i64, p: &Patch, done: bool) -> String {
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = chrono::Utc::now();
+    let mut raw = vtodo::new_object(&format!("{id}@example.com"), p, now).unwrap();
+    if done {
+        raw = vtodo::apply(&raw, &Patch { completed: Some(true), ..Patch::default() }, now).unwrap();
+    }
+    let todo = vtodo::parse(&raw, vtodo::zone_or_utc(None)).unwrap();
+    store::put_task(conn, &id, list, &store::RemoteRef::default(), &raw, &todo, "").unwrap();
+    id
+}
+
+fn with_review() -> Board {
+    let mut b = Board::default();
+    b.columns.insert(2, board::Column { id: "review".into(), name: "Review".into(), role: None, extra: Map::new() });
+    b
+}
+
+/// Garden, a list of Rave's own shown as a board with a Review column:
+/// Weed and Seed in To do (Seed moved to the top), Mow in progress, Prune
+/// in Review, Rake done. Returns the list and the ids by title.
+fn garden(conn: &rusqlite::Connection) -> (i64, HashMap<&'static str, String>) {
+    let list = store::create_local_list(conn, "Garden", "green").unwrap().unwrap();
+    board::save_layout(conn, list, &with_review()).unwrap();
+    let due = Some(Some(DueInput { value: "2027-04-01".into(), all_day: true, zone: None }));
+    let mut ids = HashMap::new();
+    ids.insert("Weed", put(conn, list, &Patch { due, reminder_minutes: Some(Some(60)), notes: Some("Beds by the fence".into()), ..title("Weed") }, false));
+    ids.insert("Seed", put(conn, list, &title("Seed"), false));
+    ids.insert("Mow", put(conn, list, &Patch { status: Some("IN-PROCESS".into()), priority: Some(1), ..title("Mow") }, false));
+    ids.insert("Prune", put(conn, list, &Patch { column: Some(Some("review".into())), ..title("Prune") }, false));
+    ids.insert("Rake", put(conn, list, &title("Rake"), true));
+    board::place(conn, list, &ids["Seed"], "todo", &Spot { before: Some(ids["Weed"].clone()), after: None }).unwrap();
+    (list, ids)
+}
+
+fn state_jobs(conn: &rusqlite::Connection, list: i64) -> usize {
+    due_jobs(conn, list, FAR).unwrap().0.iter().filter(|j| matches!(j, Job::State { .. })).count()
+}
+
+#[test]
+fn a_list_of_raves_own_becomes_the_shared_board() {
+    let conn = open_test_db();
+    let (list, ids) = garden(&conn);
+    let made = initial_board("Garden 2027", Some(&with_review()));
+    let id = share_list(&conn, list, false, ("main", ROOM, ANNA), "Garden 2027", &made).unwrap().unwrap();
+    assert_eq!(id, list, "the same list, now the board");
+    set_levels(&conn, list, &Levels { me: 100, ..Levels::default() }, Some(1)).unwrap();
+    let anna = User { conn, list, me: ANNA };
+    let l = store::list(&anna.conn, list).unwrap().unwrap();
+    assert_eq!((l.kind.as_str(), l.name.as_str(), l.view.as_str(), l.can_write), ("matrix", "Garden 2027", "board", true));
+    assert_eq!(l.shared.unwrap().sharing, Some(ShareProgress { sent: 0, total: 4 }));
+
+    // The open tasks are the cards, with their ids, columns and order; the
+    // reminder stays Anna's. The done one went to a list of her own.
+    let b = anna.board();
+    let at = |col: &str| b.cards.iter().filter(|c| c.column == col && !c.archived).map(|c| c.task.title.as_str()).collect::<Vec<_>>();
+    assert_eq!((at("todo"), at("doing"), at("review"), at("done")), (vec!["Seed", "Weed"], vec!["Mow"], vec!["Prune"], vec![]));
+    assert_eq!(anna.card("Weed").task.id, ids["Weed"]);
+    assert_eq!((anna.card("Weed").task.reminder_minutes, anna.card("Weed").task.notes.as_str()), (Some(60), "Beds by the fence"));
+    assert!(anna.card("Mow").pending);
+    let rake = store::task(&anna.conn, &ids["Rake"]).unwrap().unwrap();
+    let kept = store::list(&anna.conn, rake.list_id).unwrap().unwrap();
+    assert_eq!((kept.kind.as_str(), kept.name.as_str(), rake.completed), ("local", "Garden (done)", true));
+
+    // Out through the outbox: content then place per card, column by column.
+    let mut room = Room::default();
+    let board_ev = room.put(ANNA, BOARD_EVENT, "", made);
+    anna.see(&[board_ev]);
+    let (evs, notices, _) = room.flush(&anna);
+    assert!(notices.is_empty(), "no notice per shared card");
+    assert_eq!(evs.len(), 8);
+    let cards: Vec<&Value> = evs.iter().filter(|e| e.kind == CARD_EVENT).map(|e| &e.content).collect();
+    assert_eq!(cards.iter().map(|c| c["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Seed", "Weed", "Mow", "Prune"]);
+    assert_eq!(cards[1]["due"], json!({"date": "2027-04-01"}));
+    assert_eq!(cards[2]["priority"], json!(1));
+    assert!(cards.iter().all(|c| c["created_by"] == ANNA && c.get("reminder").is_none()), "nothing personal goes out");
+    assert_eq!(shared_view(&anna.conn, list).unwrap().unwrap().sharing, None, "all sent");
+    anna.see(&evs);
+    assert_eq!(anna.outbox(), 0);
+    assert!(!anna.card("Mow").pending);
+    assert_eq!(anna.card("Weed").task.reminder_minutes, Some(60));
+
+    // Bo, on the board, sees the same.
+    let bo = User::new(BO, 0);
+    apply_full(&bo.conn, bo.list, &room.full(), 5).unwrap();
+    let b = bo.board();
+    let titles = |col: &str| b.cards.iter().filter(|c| c.column == col).map(|c| c.task.title.as_str()).collect::<Vec<_>>();
+    assert_eq!((titles("todo"), titles("doing"), titles("review")), (vec!["Seed", "Weed"], vec!["Mow"], vec!["Prune"]));
+    assert_eq!(bo.card("Weed").task.reminder_minutes, None);
+}
+
+#[test]
+fn done_tasks_go_along_archived_only_when_asked() {
+    let conn = open_test_db();
+    let (list, ids) = garden(&conn);
+    share_list(&conn, list, true, ("main", ROOM, ANNA), "Garden", &initial_board("Garden", Some(&with_review()))).unwrap().unwrap();
+    let local: i64 = conn.query_row("SELECT COUNT(*) FROM task_lists WHERE kind = 'local'", [], |r| r.get(0)).unwrap();
+    assert_eq!(local, 0, "no list for done tasks");
+    let anna = User { conn, list, me: ANNA };
+    let rake = anna.board().cards.into_iter().find(|c| c.task.id == ids["Rake"]).unwrap();
+    assert!(rake.archived && rake.column == "done" && rake.task.completed);
+    assert_eq!(shared_view(&anna.conn, list).unwrap().unwrap().sharing, Some(ShareProgress { sent: 0, total: 5 }));
+    let mut room = Room::default();
+    let (evs, _, _) = room.flush(&anna);
+    let place = evs.iter().find(|e| e.kind == PLACE_EVENT && e.content["column"] == "done").unwrap();
+    assert_eq!(place.content["archived"], json!(true));
+}
+
+#[test]
+fn caldav_and_google_lists_are_copied() {
+    for kind in ["caldav", "google"] {
+        let conn = open_test_db();
+        conn.execute("INSERT INTO task_lists (kind, source_id, remote_id, name) VALUES (?1, 1, 'https://dav.example.com/tasks/', 'Errands')", [kind]).unwrap();
+        let list = conn.last_insert_rowid();
+        let due = Some(Some(DueInput { value: "2027-04-01".into(), all_day: true, zone: None }));
+        let buy = put(&conn, list, &Patch { due, reminder_minutes: Some(Some(30)), ..title("Buy bulbs") }, false);
+        put(&conn, list, &title("Return ladder"), true);
+        let made = initial_board("Errands", None);
+        let id = share_list(&conn, list, false, ("external", ROOM, ANNA), "Errands", &made).unwrap().unwrap();
+        assert_ne!(id, list, "{kind}: a new list");
+        let orig = store::list_target(&conn, list).unwrap().unwrap();
+        assert_eq!(orig.kind, kind, "the list stays on its server");
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM tasks WHERE list_id = ?1", [list], |r| r.get(0)).unwrap();
+        assert_eq!(n, 2, "its tasks too");
+        assert_eq!(store::task(&conn, &buy).unwrap().unwrap().list_id, list);
+        set_levels(&conn, id, &Levels { me: 100, ..Levels::default() }, Some(1)).unwrap();
+        let anna = User { conn, list: id, me: ANNA };
+        let cards = anna.board().cards;
+        assert_eq!(cards.iter().map(|c| c.task.title.as_str()).collect::<Vec<_>>(), ["Buy bulbs"]);
+        assert_ne!(cards[0].task.id, buy);
+        assert_eq!((cards[0].task.due.as_deref(), cards[0].task.reminder_minutes), (Some("2027-04-01"), None), "{kind}: the reminder is not copied");
+        assert_eq!(super::room(&anna.conn, id).unwrap().unwrap().account, "external");
+    }
+}
+
+#[test]
+fn sharing_is_refused_past_the_limits_and_goes_out_in_batches() {
+    let conn = open_test_db();
+    let list = store::create_local_list(&conn, "Big", "blue").unwrap().unwrap();
+    let long = "x".repeat(MAX_TITLE_CHARS + 1);
+    put(&conn, list, &title(&long), false);
+    put(&conn, list, &title("Fine"), false);
+    assert_eq!(share_plan(&conn, list, false, ANNA).unwrap().unwrap_err(), ShareRefused::TooLong(1, long.clone()));
+    let made = initial_board("Big", None);
+    assert_eq!(share_list(&conn, list, false, ("main", ROOM, ANNA), "Big", &made).unwrap(), Err(ShareRefused::TooLong(1, long)));
+    assert_eq!(store::list_kind(&conn, list).unwrap().as_deref(), Some("local"), "nothing changed");
+    // A long done task left out is no reason to refuse.
+    conn.execute("DELETE FROM tasks WHERE list_id = ?1", [list]).unwrap();
+    put(&conn, list, &title(&"y".repeat(MAX_TITLE_CHARS + 1)), true);
+    let tx = conn.unchecked_transaction().unwrap();
+    for i in 0..MAX_LIVE_CARDS {
+        put(&tx, list, &title(&format!("Task {i}")), false);
+    }
+    tx.commit().unwrap();
+    assert_eq!(share_plan(&conn, list, false, ANNA).unwrap().unwrap().1.len(), MAX_LIVE_CARDS as usize);
+    put(&conn, list, &title("One too many"), false);
+    assert_eq!(share_plan(&conn, list, false, ANNA).unwrap().unwrap_err(), ShareRefused::TooMany(MAX_LIVE_CARDS as usize + 1));
+
+    // Shared boards and the lists that are not shared again.
+    let shared_list = create_list(&conn, "main", "!other:example.com", ANNA, "B").unwrap().unwrap();
+    assert_eq!(share_plan(&conn, shared_list, false, ANNA).unwrap().unwrap_err(), ShareRefused::NotShareable);
+    assert_eq!(share_plan(&conn, 9_999, false, ANNA).unwrap().unwrap_err(), ShareRefused::NotFound);
+
+    // A list of 60: the writer takes 100 events at a time; held back, none.
+    let small = store::create_local_list(&conn, "Small", "blue").unwrap().unwrap();
+    for i in 0..60 {
+        put(&conn, small, &title(&format!("Card {i}")), false);
+    }
+    let id = share_list(&conn, small, false, ("main", ROOM, ANNA), "Small", &initial_board("Small", None)).unwrap().unwrap();
+    assert_eq!(state_jobs(&conn, id), SEND_BATCH as usize);
+    hold_back(&conn, id, FAR + 1).unwrap();
+    assert_eq!(state_jobs(&conn, id), 0);
+}

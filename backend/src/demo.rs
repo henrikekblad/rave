@@ -1066,6 +1066,7 @@ mod tests {
         assert_eq!(write_class(&Method::DELETE, &seg("tasks/lists/1/members/u")), None);
         assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/sharing")), None);
         assert_eq!(write_class(&Method::POST, &seg("tasks/lists/1/leave")), None);
+        assert_eq!(write_class(&Method::POST, &seg("tasks/lists/1/share")), None);
         // Google Contacts would reach Google: the switch is refused, its summary too.
         assert_eq!(write_class(&Method::PUT, &seg("contacts/google/1")), None);
         assert_eq!(write_class(&Method::DELETE, &seg("contacts/google/1/summary")), None);

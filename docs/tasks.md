@@ -123,6 +123,19 @@ columns and order.
   it goes on (when you have both), and the people to invite (search, or type a Matrix ID). The
   columns of the board open at the time can be taken along. On this server's chat you can only
   invite people of this server; your own Matrix account reaches anyone.
+- **Sharing a list you have.** *Share…* above an open list you can change: the chat account, the
+  people, and the board's name (the list's by default). Its open tasks become the cards, in the
+  columns and order its board shows (the default columns if it was never shown as a board). Done
+  tasks go along only when you tick *Include done tasks*, as archived cards.
+  - **A list of Rave's own** becomes the shared board: the same list, the same tasks. Done tasks
+    left out move to a list of your own, "*list* (done)".
+  - **A CalDAV or Google list** is copied: the board is new, and the list stays on its server as
+    it is.
+  - The cards go out at the chat server's pace (a busy server takes a while for a long list);
+    *Sharing… 12 of 23* shows above the board until they are all there, and carries on after a
+    reload or a restart. A card the server cannot take yet is tried again, as any change is.
+  - A list with more than 2 000 tasks to share, or with a task over a card's limits (below), is
+    refused before anything is made; shorten those tasks first.
 - **Invitations** show above the lists, with *Join* and *Decline*. Joining adds the board to your
   lists, under the chat account. Board rooms never show in the chat list.
 - **Working on it** is the same as on any board: add, change, move, archive and delete cards,
@@ -201,6 +214,7 @@ and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.
 | `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it), delete |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `POST /api/tasks/boards` | a new shared board: `{name, account?: main\|external, people?: [Matrix IDs], columns_from?: list id}` → `{list}` |
+| `POST /api/tasks/lists/{id}/share` | share a list as a board: `{name?, account?, people?, include_done?}` → `{list, copied}` (`copied`: a CalDAV or Google list, copied); `list.shared.sharing: {sent, total}` while its cards go out; 422 `BOARD_TOO_MANY` or `BOARD_TOO_LONG` past the limits |
 | `GET /api/tasks/boards/invites`, `POST /api/tasks/boards/invites/{room}/join\|decline` | board invitations |
 | `GET`/`POST /api/tasks/lists/{id}/members`, `PUT`/`DELETE /api/tasks/lists/{id}/members/{user}` | who is on a shared board; invite `{user}`; set `{role: owner\|manager\|member\|viewer}`; remove |
 | `PUT /api/tasks/lists/{id}/sharing` | `{notices: bool}` |

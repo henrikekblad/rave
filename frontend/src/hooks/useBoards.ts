@@ -27,6 +27,8 @@ export function boardErrorMessage(err: unknown): string {
     if (err.code === "BOARD_LIMIT") return t("limit");
     if (err.code === "BOARD_FAILED") return t("failed");
     if (err.code === "CHAT_ADDRESS_REMOTE") return t("remote");
+    if (err.code === "BOARD_TOO_MANY") return t("tooMany", { count: Number(err.detail ?? 0) });
+    if (err.code === "BOARD_TOO_LONG") return t("tooLong", { count: Number(err.detail ?? 0) });
   }
   return errorMessage(err);
 }
@@ -45,6 +47,28 @@ export function useCreateBoard() {
   return useMutation({
     mutationFn: (b: NewBoard) => apiPost<{ list: TaskList }>("/tasks/boards", { ...b }),
     onError: (err) => toast.error(boardErrorMessage(err)),
+    onSettled: () => reload(qc),
+  });
+}
+
+export interface ShareList {
+  /** The board's name (default: the list's). */
+  name?: string;
+  account?: ChatAccount;
+  /** Matrix IDs. */
+  people?: string[];
+  /** Done tasks go along as archived cards. */
+  include_done?: boolean;
+}
+
+/**
+ * Share an existing list as a board: a list of Rave's own becomes the board
+ * (the same list), a CalDAV or Google list is copied (`copied`).
+ */
+export function useShareList(listId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (b: ShareList) => apiPost<{ list: TaskList; copied: boolean }>(`/tasks/lists/${listId}/share`, { ...b }),
     onSettled: () => reload(qc),
   });
 }
