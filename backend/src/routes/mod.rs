@@ -926,6 +926,13 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/contacts/merges", get(contact_merge::merges_handler))
         .route("/contacts/merges/{id}/undo", post(contact_merge::undo_handler))
         .route("/contacts/settings", get(contact_merge::settings_handler).put(contact_merge::put_settings_handler))
+        .route("/contacts/chat-suggestions", get(contact_merge::chat_suggestions_handler))
+        .route("/contacts/chat-suggestions/link", post(contact_merge::chat_link_handler))
+        .route(
+            "/contacts/chat-suggestions/dismiss",
+            post(contact_merge::chat_dismiss_handler).delete(contact_merge::chat_undismiss_handler),
+        )
+        .route("/contacts/chat-links/{id}/undo", post(contact_merge::chat_link_undo_handler))
         .route(
             "/contacts/autocomplete/all",
             get(contacts::autocomplete_all_handler),

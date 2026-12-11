@@ -29,7 +29,7 @@ pub const LIKELY: i32 = 80;
 /// A group larger than this is a shared value the guards missed: shown as its pairs.
 const MAX_GROUP: usize = 6;
 /// A blocking key held by more contacts is not used to make pairs.
-const MAX_BUCKET: usize = 20;
+pub(crate) const MAX_BUCKET: usize = 20;
 /// Digits two numbers must share at their end when one has no country code.
 const MIN_PHONE_SUFFIX: usize = 8;
 
@@ -113,7 +113,7 @@ pub(crate) fn same_phone(a: &Phone, b: &Phone) -> bool {
     short.len() >= MIN_PHONE_SUFFIX && long.ends_with(short)
 }
 
-fn phone_key(p: &Phone) -> String {
+pub(crate) fn phone_key(p: &Phone) -> String {
     p.digits[p.digits.len().saturating_sub(MIN_PHONE_SUFFIX)..].to_string()
 }
 
@@ -342,8 +342,30 @@ pub(crate) fn prepare(c: &Contact, country: Option<&str>) -> Prepared {
     Prepared { addresses, phones, photo: c.photo.clone(), name, company, birthday: c.birthday.clone(), company_card }
 }
 
+/// A person in a chat as compared with contacts: their name there and the
+/// phone numbers they are known by.
+pub(crate) fn prepare_person(shown: &str, phones: Vec<Phone>) -> Prepared {
+    Prepared { addresses: Vec::new(), phones, photo: String::new(), name: name(shown), company: String::new(), birthday: String::new(), company_card: false }
+}
+
+impl Prepared {
+    pub(crate) fn phones(&self) -> &[Phone] {
+        &self.phones
+    }
+
+    /// Their given names differ (see [`given_names_differ`]).
+    pub(crate) fn given_names_differ(&self, other: &Prepared) -> bool {
+        given_names_differ(&self.name, &other.name)
+    }
+
+    /// How their names agree, if they do.
+    pub(crate) fn name_reason(&self, other: &Prepared) -> Option<Reason> {
+        name_points(&self.name, &other.name).1
+    }
+}
+
 /// The blocking keys of a contact: pairs are made only of contacts that share one.
-fn keys(p: &Prepared) -> Vec<String> {
+pub(crate) fn keys(p: &Prepared) -> Vec<String> {
     let mut k = Vec::new();
     for a in &p.addresses {
         k.push(format!("e:{}", a.exact));
@@ -370,7 +392,7 @@ fn keys(p: &Prepared) -> Vec<String> {
 /// more contacts whose names do not all agree: a switchboard, `info@`, a
 /// family's address. They are no evidence. One person saved three times
 /// (all named alike) is not held back by it.
-fn shared_values(prepared: &[Prepared], buckets: &HashMap<String, Vec<usize>>) -> HashSet<String> {
+pub(crate) fn shared_values(prepared: &[Prepared], buckets: &HashMap<String, Vec<usize>>) -> HashSet<String> {
     buckets
         .iter()
         .filter(|(k, v)| v.len() >= 3 && !k.starts_with("n:") && !k.starts_with("s:"))

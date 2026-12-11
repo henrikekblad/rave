@@ -7,6 +7,7 @@
 //!   from them (the account itself is `calendar::caldav_accounts`).
 //! - [`duplicates`]: likely duplicate contacts (Contacts → Duplicates).
 //! - [`merge`]: merging contacts of Rave's own, the merge log and undo.
+//! - [`chat_suggest`]: people in chats who look like a contact (links to suggest).
 //! - [`google`]: Google Contacts of a connected Google account (People API),
 //!   one address book per account, kept as vCards made by Rave.
 //!
@@ -14,6 +15,7 @@
 
 pub mod address_books;
 pub mod carddav;
+pub mod chat_suggest;
 pub mod duplicates;
 pub mod google;
 pub mod merge;

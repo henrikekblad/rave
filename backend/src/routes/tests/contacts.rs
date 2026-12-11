@@ -120,3 +120,62 @@ async fn duplicates_are_listed_merged_dismissed_and_undone_through_the_api() {
     let (status, _) = send_json(app.clone(), "PUT", "/api/contacts/settings", Some(json!({ "phone_country": "0461" }).to_string()), auth).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn chat_links_are_suggested_made_dismissed_and_undone_through_the_api() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    for (id, name) in [("anna", "Anna Berg"), ("sara", "Sara Holm")] {
+        let c = crate::db::contacts::Contact { id: id.into(), name: name.into(), source: "manual".into(), ..Default::default() };
+        crate::db::contacts::upsert_contact(&conn, &c).unwrap();
+    }
+    // No chat account here (and no chat at all without the matrix feature):
+    // nothing to suggest, the rest works.
+    let (status, v) = send_json(app.clone(), "GET", "/api/contacts/chat-suggestions", None, auth).await;
+    assert_eq!((status, v["available"].as_bool()), (StatusCode::OK, Some(false)), "{v}");
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates?count=1", None, auth).await;
+    assert_eq!(v["chat"].as_u64(), Some(0), "{v}");
+
+    let (wa, slack) = ("@whatsapp_46700000001:chat.example.com", "@slack_t1-u1:chat.example.com");
+    let body = json!({ "links": [
+        { "user_id": wa, "contact_id": "anna", "name": "Mamma" },
+        { "user_id": slack, "contact_id": "sara", "name": "Sara Holm" },
+        { "user_id": "@x:example.org", "contact_id": "nobody" },
+    ] });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/chat-suggestions/link", Some(body.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert!(v["batch"].is_string(), "{v}");
+    let first = v["results"][0]["id"].as_i64().unwrap();
+    assert!(v["results"][1]["id"].is_i64());
+    assert_eq!(v["results"][2]["error"], "NOT_FOUND");
+    // Linked already.
+    let body = json!({ "links": [{ "user_id": wa, "contact_id": "sara" }] });
+    let (_, v) = send_json(app.clone(), "POST", "/api/contacts/chat-suggestions/link", Some(body.to_string()), auth).await;
+    assert_eq!(v["results"][0]["error"], "CHAT_LINK_LINKED", "{v}");
+    let bad = json!({ "links": [{ "user_id": "not an id", "contact_id": "anna" }] });
+    let (status, _) = send_json(app.clone(), "POST", "/api/contacts/chat-suggestions/link", Some(bad.to_string()), auth).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/chat-suggestions", None, auth).await;
+    assert_eq!(v["links"].as_array().unwrap().len(), 2, "{v}");
+
+    // Undo one: the other stays.
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/contacts/chat-links/{first}/undo"), None, auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let linked: Vec<String> = crate::db::chat_links::list(&conn).unwrap().into_iter().map(|l| l.user_id).collect();
+    assert_eq!(linked, [slack]);
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/contacts/chat-links/{first}/undo"), None, auth).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("CONTACT_MERGE_GONE")), "{v}");
+
+    // Not the same, then undone.
+    let pair = json!({ "user_id": wa, "contact_id": "anna", "name": "Mamma" });
+    let (status, _) = send_json(app.clone(), "POST", "/api/contacts/chat-suggestions/dismiss", Some(pair.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/chat-suggestions", None, auth).await;
+    assert_eq!(v["dismissed"][0]["name"], "Mamma", "{v}");
+    let (status, _) = send_json(app.clone(), "DELETE", "/api/contacts/chat-suggestions/dismiss", Some(pair.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/chat-suggestions", None, auth).await;
+    assert!(v["dismissed"].as_array().unwrap().is_empty(), "{v}");
+}

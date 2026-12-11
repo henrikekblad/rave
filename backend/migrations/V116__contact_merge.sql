@@ -53,3 +53,29 @@ CREATE TABLE IF NOT EXISTS card_contact_ids (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (owner, href)
 ) WITHOUT ROWID;
+
+-- People in chats the user said are not a contact (Contacts → Duplicates,
+-- "People in chats who look like a contact"): the person's Matrix ID and the
+-- contact, with the name the chat showed (for the Not the same list).
+CREATE TABLE IF NOT EXISTS chat_link_dismissals (
+    user_id TEXT NOT NULL,
+    contact_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, contact_id)
+) WITHOUT ROWID;
+
+-- Chat contact links made from a suggestion, for Recent and Undo: one row
+-- per link, also in a "Link all certain" run (`batch` names the run), so
+-- each can be undone on its own. `name` is what the chat called the person.
+-- `state`: done | undone.
+CREATE TABLE IF NOT EXISTS chat_link_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch TEXT,
+    created_at INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    contact_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'done'
+);
+CREATE INDEX IF NOT EXISTS chat_link_log_created ON chat_link_log (created_at);

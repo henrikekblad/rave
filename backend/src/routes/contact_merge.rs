@@ -20,6 +20,20 @@
 //!   without a mode, 409 `CONTACT_MERGE_CHANGED` when the contact that stayed
 //!   was changed after the merge (the user chooses); `CONTACT_MERGE_LATER`
 //!   when it was merged again (that merge is undone first).
+//! - `GET /api/contacts/chat-suggestions` → `{available, suggestions,
+//!   dismissed, links}` ([`crate::contacts::chat_suggest`]): people in chats
+//!   who look like a contact; `available` is false without chat (feature
+//!   `matrix`, or no account connected). The count's `chat` is the number of
+//!   people with a suggestion.
+//! - `POST /api/contacts/chat-suggestions/link` `{links: [{user_id,
+//!   contact_id, name?}]}`: *Link* and *Link all certain*, each link logged
+//!   on its own (one `batch` id for the run) → `{batch, results: [{user_id,
+//!   contact_id, id?, error?}]}`; `CHAT_LINK_LINKED` for a person linked
+//!   since.
+//! - `POST /api/contacts/chat-suggestions/dismiss` `{user_id, contact_id,
+//!   name?}`: not the same (remembered); `DELETE` with the same body undoes it.
+//! - `POST /api/contacts/chat-links/{id}/undo`: unlink again;
+//!   `CHAT_LINK_CHANGED` when the person was linked to another contact since.
 //! - `GET /api/contacts/settings` → `{phone_country: {chosen, guessed}}`;
 //!   `PUT` `{phone_country: "46" | null}`: the default country calling code
 //!   for numbers written without one (null: guessed from the contacts).
@@ -34,6 +48,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::auth::session::SessionState;
+use crate::contacts::chat_suggest::{self, ChatPerson, LinkError, UndoLinkError};
 use crate::contacts::duplicates;
 use crate::contacts::merge::{self, MergeError, MergeInput, UndoError, UndoMode};
 use crate::db;
@@ -88,7 +103,9 @@ pub async fn duplicates_handler(
     let view = db::pool::with_user_db(&pool, &session.user_hash, duplicates::view).await.map_err(internal)?;
     if params.count.unwrap_or(0) != 0 {
         let likely = view.groups.iter().filter(|g| g.likely).count();
-        return Ok(Json(json!({ "likely": likely, "possible": view.groups.len() - likely })).into_response());
+        let people = chat_people(&session.user_hash).await.unwrap_or_default();
+        let chat = db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_suggest::count(c, &people)).await.map_err(internal)?;
+        return Ok(Json(json!({ "likely": likely, "possible": view.groups.len() - likely, "chat": chat })).into_response());
     }
     Ok(Json(view).into_response())
 }
@@ -234,6 +251,161 @@ pub async fn undo_handler(
             .with_detail(into.unwrap_or_default())),
         Err(UndoError::AddressTaken) => Err(conflict(codes::CONTACT_ADDRESS_TAKEN, "Another contact has the address of a contact to restore")),
         Err(UndoError::Db(e)) => Err(internal(e)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// People in chats who look like a contact
+// ---------------------------------------------------------------------------
+
+/// The people of the user's direct chats, over every connected account;
+/// `None` without chat.
+#[cfg(feature = "matrix")]
+async fn chat_people(user: &str) -> Option<Vec<ChatPerson>> {
+    let clients = crate::matrix::global()?.all(user).await;
+    if clients.is_empty() {
+        return None;
+    }
+    let mut people = Vec::new();
+    for c in clients {
+        people.extend(c.meta.chat_people().await);
+    }
+    Some(people)
+}
+
+#[cfg(not(feature = "matrix"))]
+async fn chat_people(_user: &str) -> Option<Vec<ChatPerson>> {
+    None
+}
+
+/// Have chat show the new names at once (as `PUT /api/chat/links` does).
+#[cfg(feature = "matrix")]
+async fn forget_chat_names(user: &str) {
+    if let Some(m) = crate::matrix::global() {
+        for c in m.all(user).await {
+            c.meta.forget_names().await;
+        }
+    }
+}
+
+#[cfg(not(feature = "matrix"))]
+async fn forget_chat_names(_user: &str) {}
+
+/// `GET /api/contacts/chat-suggestions`.
+pub async fn chat_suggestions_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+) -> Result<Response, AppError> {
+    let people = chat_people(&session.user_hash).await;
+    let view = db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_suggest::view(c, people.as_deref(), now())).await.map_err(internal)?;
+    Ok(Json(view).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatPair {
+    pub user_id: String,
+    pub contact_id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+fn checked_pair(p: &ChatPair) -> Result<(), AppError> {
+    if !db::chat_links::is_user_id(p.user_id.trim()) || p.contact_id.trim().is_empty() || p.contact_id.len() > 100 || p.name.len() > 1000 {
+        return Err(AppError::BadRequest("Give a Matrix user ID and a contact".to_string()));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatLinksBody {
+    pub links: Vec<ChatPair>,
+}
+
+/// `POST /api/contacts/chat-suggestions/link`: one after the other, each
+/// link logged on its own.
+pub async fn chat_link_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(body): Json<ChatLinksBody>,
+) -> Result<Response, AppError> {
+    if body.links.is_empty() || body.links.len() > chat_suggest::MAX_LINKS {
+        return Err(AppError::BadRequest(format!("Give 1 to {} links", chat_suggest::MAX_LINKS)));
+    }
+    for p in &body.links {
+        checked_pair(p)?;
+    }
+    let batch = (body.links.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
+    let run = batch.clone();
+    let results = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
+        let now = now();
+        let mut out = Vec::new();
+        for p in body.links {
+            let (user_id, contact_id) = (p.user_id.trim().to_string(), p.contact_id.trim().to_string());
+            out.push(match chat_suggest::link(c, &user_id, &contact_id, &p.name, run.as_deref(), now) {
+                Ok(id) => json!({ "user_id": user_id, "contact_id": contact_id, "id": id }),
+                Err(LinkError::Db(e)) => return Err(e),
+                Err(e) => {
+                    let code = match e {
+                        LinkError::Linked => codes::CHAT_LINK_LINKED,
+                        LinkError::NoContact => "NOT_FOUND",
+                        _ => "BAD_REQUEST",
+                    };
+                    json!({ "user_id": user_id, "contact_id": contact_id, "error": code })
+                }
+            });
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(internal)?;
+    forget_chat_names(&session.user_hash).await;
+    Ok(Json(json!({ "batch": batch, "results": results })).into_response())
+}
+
+async fn set_chat_dismissed(session: &SessionState, pool: &Arc<db::pool::DbPoolManager>, p: ChatPair, on: bool) -> Result<Response, AppError> {
+    checked_pair(&p)?;
+    db::pool::with_user_db(pool, &session.user_hash, move |c| chat_suggest::set_dismissed(c, p.user_id.trim(), p.contact_id.trim(), &p.name, on, now()))
+        .await
+        .map_err(internal)?;
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+/// `POST /api/contacts/chat-suggestions/dismiss`.
+pub async fn chat_dismiss_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(body): Json<ChatPair>,
+) -> Result<Response, AppError> {
+    set_chat_dismissed(&session, &pool, body, true).await
+}
+
+/// `DELETE /api/contacts/chat-suggestions/dismiss`.
+pub async fn chat_undismiss_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(body): Json<ChatPair>,
+) -> Result<Response, AppError> {
+    set_chat_dismissed(&session, &pool, body, false).await
+}
+
+/// `POST /api/contacts/chat-links/{id}/undo`.
+pub async fn chat_link_undo_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let done = db::pool::with_user_db(&pool, &session.user_hash, move |c| Ok(chat_suggest::undo(c, id, now()))).await.map_err(internal)?;
+    match done {
+        Ok(()) => {
+            forget_chat_names(&session.user_hash).await;
+            Ok(Json(json!({ "ok": true })).into_response())
+        }
+        Err(UndoLinkError::NotFound) => Err(AppError::NotFound("No such link".to_string())),
+        Err(UndoLinkError::Gone) => Err(conflict(codes::CONTACT_MERGE_GONE, "This link was undone already or is too old to undo")),
+        Err(UndoLinkError::Changed) => Err(conflict(codes::CHAT_LINK_CHANGED, "The person was linked to another contact since")),
+        Err(UndoLinkError::Db(e)) => Err(internal(e)),
     }
 }
 

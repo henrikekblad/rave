@@ -351,6 +351,11 @@ pub mod codes {
     /// The contact that stayed was merged again (`detail`: into which) or
     /// deleted: that is undone first.
     pub const CONTACT_MERGE_LATER: &str = "CONTACT_MERGE_LATER";
+    /// A suggested chat link: the person was linked to a contact since.
+    pub const CHAT_LINK_LINKED: &str = "CHAT_LINK_LINKED";
+    /// Undoing a suggested chat link: the user linked the person to another
+    /// contact since.
+    pub const CHAT_LINK_CHANGED: &str = "CHAT_LINK_CHANGED";
 }
 
 /// Whether a mail server's reply says the mailbox is over its quota (IMAP
