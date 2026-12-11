@@ -80,7 +80,7 @@ const collator = new Intl.Collator("sv", { sensitivity: "base", numeric: true })
 export interface IndexedContact {
   contact: Contact;
   letter: string;
-  /** Lower-case name, addresses, company and phones, for the search. */
+  /** Lower-case name, addresses, company, phones, postal addresses and notes, for the search. */
   haystack: string;
 }
 
@@ -103,6 +103,8 @@ export function indexContacts(list: Contact[]): IndexedContact[] {
         contact.company,
         ...(contact.emails ?? []).map((e) => e.value),
         ...(contact.phones ?? []).map((p) => p.value),
+        ...(contact.addresses ?? []).flatMap((a) => [a.street, a.postal_code, a.city, a.region, a.country]),
+        contact.notes,
       ]
         .filter(Boolean)
         .join("\n")
@@ -113,7 +115,8 @@ export function indexContacts(list: Contact[]): IndexedContact[] {
   return rows.map(({ contact, letter, haystack }) => ({ contact, letter, haystack }));
 }
 
-/** The contacts matching a search (any part of the name, an address, the company or a phone). */
+/** The contacts matching a search (any part of the name, an address, the company, a phone, a
+ * postal address or the notes). */
 export function filterContacts(rows: IndexedContact[], search: string): IndexedContact[] {
   const q = search.trim().toLowerCase();
   return q ? rows.filter((r) => r.haystack.includes(q)) : rows;
