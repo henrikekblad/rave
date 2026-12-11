@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
+import { LinkDialog } from "@/components/mail/LinkDialog";
 import { isSafeHref, isTickOnly, notesBaseExtensions, NotesText, parseNotes, pasteNotesText } from "./notesMarkdown";
 
 const boxClass =
@@ -156,20 +157,30 @@ export function NotesEditor({
         : null,
   });
 
+  // The address is asked in Rave's link dialog (prefilled for a link, with Remove link).
+  const [linkPrompt, setLinkPrompt] = useState<string | null>(null);
   const toggleLink = () => {
     if (!editor) return;
-    if (editor.isActive("link")) {
+    setLinkPrompt(editor.isActive("link") ? String(editor.getAttributes("link").href ?? "") : "");
+  };
+  const applyLink = (answer: string | null) => {
+    setLinkPrompt(null);
+    if (!editor) return;
+    if (answer === null) {
+      editor.commands.focus();
+      return;
+    }
+    if (answer === "") {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
       return;
     }
-    const input = window.prompt(t("linkPrompt"))?.trim();
-    if (!input) return;
+    const input = answer.trim();
     const href = /^[a-z][a-z0-9+.-]*:/i.test(input) ? input : input.includes("@") && !input.includes("/") ? `mailto:${input}` : `https://${input}`;
     if (!isSafeHref(href)) {
       toast.error(t("linkInvalid"));
       return;
     }
-    if (editor.state.selection.empty) {
+    if (editor.state.selection.empty && !editor.isActive("link")) {
       editor.chain().focus().insertContent({ type: "text", text: input, marks: [{ type: "link", attrs: { href } }] }).run();
     } else {
       editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
@@ -240,6 +251,7 @@ export function NotesEditor({
       ) : (
         <EditorContent editor={editor} />
       )}
+      {linkPrompt !== null && <LinkDialog current={linkPrompt} onDone={applyLink} />}
     </div>
   );
 }

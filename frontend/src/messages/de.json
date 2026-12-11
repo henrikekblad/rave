@@ -3798,7 +3798,6 @@
       "orderedList": "Nummerierte Liste",
       "checklist": "Checkliste",
       "link": "Link (Strg+Klick öffnet ihn)",
-      "linkPrompt": "Linkadresse (https://…)",
       "linkInvalid": "Ein Link kann nur auf eine Webseite (http, https) oder eine E-Mail-Adresse (mailto) zeigen.",
       "code": "Code",
       "markdown": "Markdown",

@@ -3798,7 +3798,6 @@
       "orderedList": "Nummerert liste",
       "checklist": "Sjekkliste",
       "link": "Lenke (Ctrl+klikk åpner den)",
-      "linkPrompt": "Lenkeadresse (https://…)",
       "linkInvalid": "En lenke kan bare gå til en nettside (http, https) eller en e-postadresse (mailto).",
       "code": "Kode",
       "markdown": "Markdown",

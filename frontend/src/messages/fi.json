@@ -3798,7 +3798,6 @@
       "orderedList": "Numeroitu luettelo",
       "checklist": "Tarkistuslista",
       "link": "Linkki (Ctrl+napsautus avaa sen)",
-      "linkPrompt": "Linkin osoite (https://…)",
       "linkInvalid": "Linkki voi viedä vain verkkosivulle (http, https) tai sähköpostiosoitteeseen (mailto).",
       "code": "Koodi",
       "markdown": "Markdown",

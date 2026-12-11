@@ -3798,7 +3798,6 @@
       "orderedList": "Genummerde lijst",
       "checklist": "Checklist",
       "link": "Link (Ctrl+klik opent hem)",
-      "linkPrompt": "Linkadres (https://…)",
       "linkInvalid": "Een link kan alleen naar een webpagina (http, https) of een e-mailadres (mailto) gaan.",
       "code": "Code",
       "markdown": "Markdown",
