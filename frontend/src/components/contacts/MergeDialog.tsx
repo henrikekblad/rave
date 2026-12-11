@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { displayName } from "@/hooks/useAllContacts";
+import { useContactBooks } from "@/hooks/useContacts";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Contact, ContactEntry, DuplicateGroup, MergeFields, PostalAddress } from "@/types/contact";
@@ -56,26 +57,33 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-function Pick({ name, value, checked, onChange, children, type = "radio" }: {
+function Pick({ name, value, checked, onChange, children, type = "radio", disabled = false }: {
   name: string;
   value: string;
   checked: boolean;
   onChange: () => void;
   children: React.ReactNode;
   type?: "radio" | "checkbox";
+  disabled?: boolean;
 }) {
   return (
     <label className="flex min-w-0 items-start gap-2 text-sm text-foreground">
-      <input type={type} name={name} value={value} checked={checked} onChange={onChange} className="mt-0.5 shrink-0 accent-primary" />
+      <input type={type} name={name} value={value} checked={checked} disabled={disabled} onChange={onChange} className="mt-0.5 shrink-0 accent-primary" />
       <span className="min-w-0 break-words">{children}</span>
     </label>
   );
 }
 
+/** Digits of a phone number (with a leading +), to compare numbers however written. */
+const numberKey = (v: string) => (v.trim().startsWith("+") ? "+" : "") + v.replace(/\D/g, "");
+
 /**
  * Review and merge: each field of the merged contact with the members'
  * values to choose from (one value, or entries to keep), the suggested
- * merge chosen; which contact stays and which go. Only Rave's own contacts.
+ * merge chosen; which contact stays and which go. Contacts of Rave's own, or
+ * contacts of Rave's own folded into one address book's contact
+ * (`into_card`): the card stays as it is (its fields and entries are not
+ * choices), the entries the others bring are kept on it in Rave only.
  */
 export function MergeDialog({
   group,
@@ -90,8 +98,24 @@ export function MergeDialog({
 }) {
   const t = useTranslations("contacts.duplicates");
   const tc = useTranslations("common");
+  const { data: books = [] } = useContactBooks();
   const members = group.members;
   const d = group.defaults;
+  const card = group.into_card ? members[0] : null;
+  const bookName = card ? (books.find((b) => b.id === card.book_id)?.name ?? "") : "";
+  // The card's own entries (and what it keeps in Rave only already): always kept.
+  const onCard = useMemo(() => {
+    if (!card) return null;
+    return {
+      emails: new Set([card.email, ...(card.emails ?? []).map((e) => e.value)].filter(Boolean).map((v) => v.toLowerCase())),
+      phones: new Set((card.phones ?? []).map((p) => numberKey(p.value))),
+      addresses: new Set((card.addresses ?? []).map((a) => addressLine(a))),
+    };
+  }, [card]);
+  const cardEmail = (v: string) => !!onCard?.emails.has(v.toLowerCase());
+  const cardPhone = (v: string) => !!onCard?.phones.has(numberKey(v));
+  const cardAddress = (a: PostalAddress) => !!onCard?.addresses.has(addressLine(a));
+  const localOnly = <span className="ml-1 text-xs text-muted-foreground">({t("dialog.localOnly")})</span>;
   const [survivor, setSurvivor] = useState(members[0].id);
   const [name, setName] = useState(d.name);
   const [company, setCompany] = useState(d.company);
@@ -101,7 +125,7 @@ export function MergeDialog({
   const [emails, setEmails] = useState(() => new Set(d.emails.map((e) => e.value)));
   const [phones, setPhones] = useState(() => new Set(d.phones.map((p) => p.value)));
   const [addresses, setAddresses] = useState(() => new Set(d.addresses.map((_, i) => i)));
-  const noteChoices = useMemo(() => choices(members, (m) => m.notes), [members]);
+  const noteChoices = useMemo(() => choices(group.into_card ? members.slice(0, 1) : members, (m) => m.notes), [members, group.into_card]);
   const [notes, setNotes] = useState(d.notes);
 
   useEffect(() => {
@@ -125,10 +149,12 @@ export function MergeDialog({
       if (!next.has(main)) setMain(d.emails.find((e) => next.has(e.value))?.value ?? "");
     });
 
-  const names = choices(members, (m) => m.name);
-  const companies = choices(members, (m) => m.company);
-  const birthdays = choices(members, (m) => m.birthday ?? "");
-  const photos = members.filter((m) => m.photo);
+  // Folded into a card: its own values only.
+  const pickFrom = card ? [card] : members;
+  const names = choices(pickFrom, (m) => m.name);
+  const companies = choices(pickFrom, (m) => m.company);
+  const birthdays = choices(pickFrom, (m) => m.birthday ?? "");
+  const photos = card ? [] : members.filter((m) => m.photo);
   const going = members.filter((m) => m.id !== survivor);
   const fields = mergedFields(group, { name, company, birthday, notes, photo, main, emails, phones, addresses });
   const blank = !fields.name && fields.emails.length === 0 && fields.phones.length === 0 && !fields.company;
@@ -158,6 +184,13 @@ export function MergeDialog({
         </h2>
         <div className="min-h-0 flex-1 overflow-y-auto px-5">
           <Row label={t("dialog.keep")}>
+            {card ? (
+              <>
+                <span className="text-sm text-foreground">{t("dialog.keepCard", { name: displayName(card), book: bookName })}</span>
+                <p className="text-xs text-muted-foreground">{t("dialog.foldInto", { names: going.map(displayName).join(", "), book: bookName })}</p>
+              </>
+            ) : (
+            <>
             <select
               aria-label={t("dialog.keep")}
               value={survivor}
@@ -171,16 +204,19 @@ export function MergeDialog({
               ))}
             </select>
             <p className="text-xs text-muted-foreground">{t("dialog.willDelete", { names: going.map(displayName).join(", ") })}</p>
+            </>
+            )}
           </Row>
           <Row label={t("dialog.name")}>{single(names, name, setName, "name")}</Row>
           {d.emails.length > 0 && (
             <Row label={t("dialog.emails")}>
               {d.emails.map((e) => (
                 <div key={e.value} className="flex items-center gap-3">
-                  <Pick type="checkbox" name="merge-emails" value={e.value} checked={emails.has(e.value)} onChange={() => toggleEmail(e.value)}>
+                  <Pick type="checkbox" name="merge-emails" value={e.value} checked={emails.has(e.value)} disabled={cardEmail(e.value)} onChange={() => toggleEmail(e.value)}>
                     {e.value}
+                    {card && !cardEmail(e.value) && localOnly}
                   </Pick>
-                  {d.emails.length > 1 && (
+                  {!card && d.emails.length > 1 && (
                     <label className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                       <input
                         type="radio"
@@ -200,8 +236,9 @@ export function MergeDialog({
           {d.phones.length > 0 && (
             <Row label={t("dialog.phones")}>
               {d.phones.map((p) => (
-                <Pick key={p.value} type="checkbox" name="merge-phones" value={p.value} checked={phones.has(p.value)} onChange={() => toggle(phones, p.value, setPhones)}>
+                <Pick key={p.value} type="checkbox" name="merge-phones" value={p.value} checked={phones.has(p.value)} disabled={cardPhone(p.value)} onChange={() => toggle(phones, p.value, setPhones)}>
                   {p.value}
+                  {card && !cardPhone(p.value) && localOnly}
                 </Pick>
               ))}
             </Row>
@@ -211,8 +248,9 @@ export function MergeDialog({
           {d.addresses.length > 0 && (
             <Row label={t("dialog.addresses")}>
               {d.addresses.map((a, i) => (
-                <Pick key={i} type="checkbox" name="merge-addresses" value={String(i)} checked={addresses.has(i)} onChange={() => toggle(addresses, i, setAddresses)}>
+                <Pick key={i} type="checkbox" name="merge-addresses" value={String(i)} checked={addresses.has(i)} disabled={cardAddress(a)} onChange={() => toggle(addresses, i, setAddresses)}>
                   {addressLine(a)}
+                  {card && !cardAddress(a) && localOnly}
                 </Pick>
               ))}
             </Row>
@@ -247,6 +285,7 @@ export function MergeDialog({
               </Pick>
             </Row>
           )}
+          {card && <p className="border-t border-border py-3 text-xs text-muted-foreground">{t("dialog.cardFields", { book: bookName })}</p>}
         </div>
         <div className={cn("flex justify-end gap-2 border-t border-border px-5 py-3")}>
           <Button type="button" variant="outline" size="sm" onClick={onClose}>

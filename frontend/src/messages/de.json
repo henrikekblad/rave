@@ -3136,7 +3136,9 @@
       "call": "{phone} anrufen",
       "fromBook": "Aus Adressbuch {book} ({account})",
       "callKind": "{phone} anrufen ({kind})",
-      "openChat": "Chat öffnen"
+      "openChat": "Chat öffnen",
+      "localOnly": "Nur in Rave",
+      "localOnlyHint": "Nur in Rave gespeichert, aus einem hiermit zusammengeführten Kontakt; wird nicht ins Adressbuch geschrieben."
     },
     "dialog": {
       "namePlaceholder": "Max Mustermann",
@@ -3212,7 +3214,6 @@
       "none": "Keine Duplikate gefunden.",
       "notDuplicates": "Keine Duplikate",
       "review": "Prüfen und zusammenführen",
-      "later": "Kontakte aus Adressbüchern können in Rave noch nicht zusammengeführt werden.",
       "reason": "{reason, select, same_email {Gleiche Adresse} same_phone {Gleiche Telefonnummer} same_photo {Gleiches Foto} same_name {Gleicher Name} similar_name {Ähnlicher Name} same_birthday {Gleicher Geburtstag} other {{reason}}}",
       "undone": "Zusammenführung rückgängig gemacht",
       "merged": "Mit {name} zusammengeführt",
@@ -3238,7 +3239,11 @@
         "photoOf": "Foto von {name}",
         "noPhoto": "Kein Foto",
         "merge": "Zusammenführen",
-        "merging": "Wird zusammengeführt…"
+        "merging": "Wird zusammengeführt…",
+        "keepCard": "{name} in {book}",
+        "foldInto": "{names} wird damit zusammengeführt und aus Rave entfernt. In {book} ändert sich nichts.",
+        "localOnly": "nur in Rave",
+        "cardFields": "Name, Firma, Geburtstag, Notizen und Foto bleiben, wie die Karte in {book} sie hat. Adressen und Nummern, die sie nicht hat, bleiben nur in Rave."
       },
       "chat": {
         "title": "Personen in Chats, die einem Kontakt ähneln ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "ein gelöschter Kontakt",
         "undone": "Verknüpfung rückgängig gemacht"
-      }
+      },
+      "select": "Auswählen",
+      "selectGroup": "{names} auswählen",
+      "selectAll": "Alle auswählen",
+      "selectNone": "Keine",
+      "mergeSelected": "Ausgewählte zusammenführen ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {# ausgewählte Gruppe zusammenführen?} other {# ausgewählte Gruppen zusammenführen?}}",
+      "mergeSelectedHint": "Jede wird für sich mit den vorgeschlagenen Werten zusammengeführt (wo sich die Kontakte unterscheiden: die, mit denen Prüfen und zusammenführen beginnt) und kann später unter Letzte Zusammenführungen rückgängig gemacht werden.",
+      "blocked": "{why, select, same_book {Beide sind im selben Adressbuch: sie dort zusammenzuführen kommt in einer späteren Version.} other {Sie sind in verschiedenen Adressbüchern: sie zu verknüpfen kommt in einer späteren Version.}}",
+      "intoCard": "Wird in den Kontakt in {book} zusammengeführt: die Karte bleibt dort, wie sie ist; die Adressen und Nummern der anderen bleiben an ihr nur in Rave."
     },
     "mergeWith": {
       "action": "Zusammenführen mit…",
@@ -3266,7 +3280,8 @@
       "search": "Kontakte durchsuchen",
       "results": "Kontakte",
       "none": "Keine Kontakte gefunden.",
-      "notOwn": "Kontakte aus Adressbüchern können in Rave noch nicht zusammengeführt werden."
+      "notOwn": "Zwei Kontakte aus Adressbüchern können in Rave noch nicht zusammengeführt werden.",
+      "cardHint": "Ein Kontakt aus einem Adressbuch kann mit Raves eigenen Kontakten zusammengeführt werden: sie gehen in ihm auf."
     }
   },
   "auth": {

@@ -3136,7 +3136,9 @@
       "call": "Appeler le {phone}",
       "fromBook": "Du carnet d'adresses {book} ({account})",
       "callKind": "Appeler {phone} ({kind})",
-      "openChat": "Ouvrir le chat"
+      "openChat": "Ouvrir le chat",
+      "localOnly": "Dans Rave seulement",
+      "localOnlyHint": "Conservé dans Rave seulement, d'un contact fusionné avec celui-ci ; pas écrit dans le carnet d'adresses."
     },
     "dialog": {
       "namePlaceholder": "Jean Dupont",
@@ -3212,7 +3214,6 @@
       "none": "Aucun doublon trouvé.",
       "notDuplicates": "Pas des doublons",
       "review": "Examiner et fusionner",
-      "later": "Les contacts des carnets d’adresses ne peuvent pas encore être fusionnés dans Rave.",
       "reason": "{reason, select, same_email {Même adresse} same_phone {Même numéro} same_photo {Même photo} same_name {Même nom} similar_name {Nom similaire} same_birthday {Même anniversaire} other {{reason}}}",
       "undone": "Fusion annulée",
       "merged": "Fusionné avec {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "Photo de {name}",
         "noPhoto": "Pas de photo",
         "merge": "Fusionner",
-        "merging": "Fusion…"
+        "merging": "Fusion…",
+        "keepCard": "{name} dans {book}",
+        "foldInto": "{names} y sera fusionné et retiré de Rave. Rien ne change dans {book}.",
+        "localOnly": "dans Rave seulement",
+        "cardFields": "Le nom, la société, l'anniversaire, les notes et la photo restent ceux de la fiche dans {book}. Les adresses et numéros qu'elle n'a pas sont conservés dans Rave seulement."
       },
       "chat": {
         "title": "Personnes des discussions qui ressemblent à un contact ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "un contact supprimé",
         "undone": "Lien annulé"
-      }
+      },
+      "select": "Sélectionner",
+      "selectGroup": "Sélectionner {names}",
+      "selectAll": "Tout sélectionner",
+      "selectNone": "Aucun",
+      "mergeSelected": "Fusionner la sélection ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Fusionner # groupe sélectionné ?} other {Fusionner # groupes sélectionnés ?}}",
+      "mergeSelectedHint": "Chacun est fusionné séparément avec les valeurs proposées (là où les contacts diffèrent : celles par lesquelles commence Examiner et fusionner) et peut être annulé plus tard sous Fusions récentes.",
+      "blocked": "{why, select, same_book {Les deux sont dans le même carnet d'adresses : les y fusionner viendra dans une version ultérieure.} other {Ils sont dans des carnets d'adresses différents : les lier viendra dans une version ultérieure.}}",
+      "intoCard": "Fusionné dans le contact de {book} : la fiche y reste telle quelle ; les adresses et numéros des autres y sont conservés dans Rave seulement."
     },
     "mergeWith": {
       "action": "Fusionner avec…",
@@ -3266,7 +3280,8 @@
       "search": "Rechercher des contacts",
       "results": "Contacts",
       "none": "Aucun contact trouvé.",
-      "notOwn": "Les contacts des carnets d'adresses ne peuvent pas encore être fusionnés dans Rave."
+      "notOwn": "Deux contacts de carnets d'adresses ne peuvent pas encore être fusionnés dans Rave.",
+      "cardHint": "Un contact d'un carnet d'adresses peut être fusionné avec les contacts propres à Rave : ils y sont intégrés."
     }
   },
   "auth": {

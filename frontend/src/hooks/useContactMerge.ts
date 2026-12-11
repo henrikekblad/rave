@@ -97,11 +97,15 @@ export type MergeAllResult = {
   results: { members: string[]; id?: number; survivor?: Contact; error?: string }[];
 };
 
-/** Merge all likely: each group merged (and logged) on its own. */
+/**
+ * Merge all likely, or the groups the user selected (`chosen`: merged with the suggested values
+ * also where the contacts differ): each group merged (and logged) on its own.
+ */
 export function useMergeAll() {
   const reload = useReload();
   return useMutation({
-    mutationFn: (groups: { members: string[]; token: string }[]) => apiPost<MergeAllResult>("/contacts/merge/all", { groups }),
+    mutationFn: ({ groups, chosen = false }: { groups: { members: string[]; token: string }[]; chosen?: boolean }) =>
+      apiPost<MergeAllResult>("/contacts/merge/all", { groups, chosen }),
     onSettled: reload,
   });
 }

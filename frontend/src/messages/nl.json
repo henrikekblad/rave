@@ -3136,7 +3136,9 @@
       "call": "{phone} bellen",
       "fromBook": "Uit adresboek {book} ({account})",
       "callKind": "{phone} bellen ({kind})",
-      "openChat": "Chat openen"
+      "openChat": "Chat openen",
+      "localOnly": "Alleen in Rave",
+      "localOnlyHint": "Alleen in Rave bewaard, van een contact dat hiermee is samengevoegd; niet naar het adresboek geschreven."
     },
     "dialog": {
       "namePlaceholder": "Jan Jansen",
@@ -3212,7 +3214,6 @@
       "none": "Geen dubbele contacten gevonden.",
       "notDuplicates": "Niet dubbel",
       "review": "Bekijken en samenvoegen",
-      "later": "Contacten uit adresboeken kunnen nog niet in Rave worden samengevoegd.",
       "reason": "{reason, select, same_email {Zelfde adres} same_phone {Zelfde telefoonnummer} same_photo {Zelfde foto} same_name {Zelfde naam} similar_name {Vergelijkbare naam} same_birthday {Zelfde verjaardag} other {{reason}}}",
       "undone": "Samenvoegen ongedaan gemaakt",
       "merged": "Samengevoegd met {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "Foto van {name}",
         "noPhoto": "Geen foto",
         "merge": "Samenvoegen",
-        "merging": "Samenvoegen…"
+        "merging": "Samenvoegen…",
+        "keepCard": "{name} in {book}",
+        "foldInto": "{names} wordt ermee samengevoegd en uit Rave verwijderd. In {book} verandert niets.",
+        "localOnly": "alleen in Rave",
+        "cardFields": "Naam, bedrijf, verjaardag, notities en foto blijven zoals de kaart in {book} ze heeft. Adressen en nummers die ze niet heeft, worden alleen in Rave bewaard."
       },
       "chat": {
         "title": "Mensen in chats die op een contact lijken ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "een verwijderd contact",
         "undone": "Koppeling ongedaan gemaakt"
-      }
+      },
+      "select": "Selecteren",
+      "selectGroup": "{names} selecteren",
+      "selectAll": "Alles selecteren",
+      "selectNone": "Geen",
+      "mergeSelected": "Geselecteerde samenvoegen ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {# geselecteerde groep samenvoegen?} other {# geselecteerde groepen samenvoegen?}}",
+      "mergeSelectedHint": "Elke groep wordt apart samengevoegd met de voorgestelde waarden (waar de contacten verschillen: die waarmee Bekijken en samenvoegen begint) en kan later onder Recent samengevoegd ongedaan worden gemaakt.",
+      "blocked": "{why, select, same_book {Beide staan in hetzelfde adresboek: ze daar samenvoegen komt in een latere versie.} other {Ze staan in verschillende adresboeken: ze koppelen komt in een latere versie.}}",
+      "intoCard": "Samengevoegd met het contact in {book}: de kaart blijft daar zoals ze is; de adressen en nummers van de andere worden er alleen in Rave bij bewaard."
     },
     "mergeWith": {
       "action": "Samenvoegen met…",
@@ -3266,7 +3280,8 @@
       "search": "Contacten zoeken",
       "results": "Contacten",
       "none": "Geen contacten gevonden.",
-      "notOwn": "Contacten uit adresboeken kunnen nog niet in Rave worden samengevoegd."
+      "notOwn": "Twee contacten uit adresboeken kunnen nog niet in Rave worden samengevoegd.",
+      "cardHint": "Een contact uit een adresboek kan worden samengevoegd met Raves eigen contacten: die gaan erin op."
     }
   },
   "auth": {

@@ -478,7 +478,7 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     vi.mocked(apiPost).mockClear();
     vi.mocked(apiGet).mockImplementation(async (path: string) => {
       const m = /^\/contacts\/merge\/preview\?survivor=(\w+)&other=(\w+)$/.exec(path);
-      if (m) return preview(people.find((p) => p.id === m[1])!, people.find((p) => p.id === m[2])!);
+      if (m) return preview([...people, ...state.contacts].find((p) => p.id === m[1])!, [...people, ...state.contacts].find((p) => p.id === m[2])!);
       if (path === "/health") return { capabilities: [] };
       return { groups: [] };
     });
@@ -544,24 +544,39 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("does not merge an address book's card: not dragged, its menu says why", () => {
+  it("folds a contact into an address book's card either way; two cards are not merged, said why", async () => {
+    const { apiGet } = await import("@/lib/api");
     state.books = [{ id: 3, account_id: 1, name: "Work", remote_id: "w", enabled: true, kind: "carddav" } as unknown as ContactBook];
-    state.contacts = [...people, contact("k", "Kim Lind", { book_id: 3, source: "carddav" })];
+    state.contacts = [...people, contact("k", "Kim Lind", { book_id: 3, source: "carddav" }), contact("l", "Lo Lind", { book_id: 3, source: "carddav" })];
     render(<ContactsPanel />, { wrapper });
-    expect(row("Kim Lind").getAttribute("draggable")).toBe("false");
-    expect(row("Anna Andersson").getAttribute("draggable")).toBe("true");
-    // Not a place to drop on either.
-    const dt = dataTransfer();
+    expect(row("Kim Lind").getAttribute("draggable")).toBe("true");
+    // Anna onto Kim's card: allowed.
+    let dt = dataTransfer();
     fireEvent.dragStart(row("Anna Andersson"), { dataTransfer: dt });
     fireEvent.dragOver(row("Kim Lind"), { dataTransfer: dt });
-    expect(row("Kim Lind").className).not.toContain("ring-primary");
-    fireEvent.dragEnd(row("Anna Andersson"), { dataTransfer: dt });
+    expect(row("Kim Lind").className).toContain("ring-primary");
+    fireEvent.drop(row("Kim Lind"), { dataTransfer: dt });
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith("/contacts/merge/preview?survivor=k&other=a"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Kim's card onto Lo's card: no drop, and why.
+    dt = dataTransfer();
+    fireEvent.dragStart(row("Kim Lind"), { dataTransfer: dt });
+    fireEvent.dragOver(row("Lo Lind"), { dataTransfer: dt });
+    expect(row("Lo Lind").className).not.toContain("ring-primary");
+    expect(within(row("Lo Lind")).getByText("Two contacts of address books cannot be merged in Rave yet.")).toBeTruthy();
+    fireEvent.dragEnd(row("Kim Lind"), { dataTransfer: dt });
+    expect(screen.queryByText("Two contacts of address books cannot be merged in Rave yet.")).toBeNull();
+    // Merge with… on a card: Rave's own contacts only.
     fireEvent.contextMenu(row("Kim Lind"), { clientX: 10, clientY: 10 });
     const item = screen.getByRole("menuitem");
-    expect((item as HTMLButtonElement).disabled).toBe(true);
-    expect(within(item).getByText("Contacts of address books cannot be merged in Rave yet.")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect((item as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(item);
+    const picker = screen.getByRole("dialog", { name: "Merge Kim Lind with…" });
+    const search = within(picker).getByLabelText("Search contacts");
+    fireEvent.change(search, { target: { value: "lo lind" } });
+    expect(within(picker).getByText("No contacts found.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "bertil" } });
+    expect(within(picker).getByText("Bertil Berg")).toBeTruthy();
   });
 });
 

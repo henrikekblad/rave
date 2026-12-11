@@ -60,7 +60,12 @@ function wrapper({ children }: { children: ReactNode }) {
 const anna = [contact("a", "Anna Berg"), contact("b", "Berg, Anna", { email: "", emails: [{ value: "a@example.com", types: [] }] })];
 const bo = [contact("x", "Bo Ek", { company: "Example AB" }), contact("y", "Bo Ek", { company: "Other AB" })];
 const cecilia = [contact("c1", "Cecilia Holm"), contact("c2", "Cecilia Holm")];
-const card = [contact("d1", "Dan Lind"), contact("d2", "Dan Lind", { book_id: 3, source: "carddav" })];
+const card = [contact("d1", "Dan Lind", { book_id: 3, source: "carddav" }), contact("d2", "Dan Lind", { book_id: 3, source: "carddav" })];
+// A card in Google's book and a contact of Rave's own with another address.
+const gunnar = [
+  contact("g1", "Gunnar Sund", { book_id: 4, source: "carddav", phones: [{ value: "+46 70 000 00 01", types: [] }] }),
+  contact("g2", "Gunnar Sund", { email: "gunnar@work.example.org", phones: [{ value: "+46 70 000 00 02", types: [] }] }),
+];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -68,8 +73,19 @@ beforeEach(() => {
     groups: [
       group(anna),
       group(bo, { conflicts: ["company"] }),
-      group(card, { mergeable: false }),
+      group(card, { mergeable: false, blocked: "same_book" }),
       group(cecilia, { likely: false, score: 50, reasons: ["same_name"] }),
+      group(gunnar, {
+        likely: false,
+        score: 50,
+        reasons: ["same_name"],
+        into_card: true,
+        defaults: fields({
+          name: "Gunnar Sund",
+          emails: [{ value: "g1@example.com", types: [] }, { value: "gunnar@work.example.org", types: [] }],
+          phones: [{ value: "+46 70 000 00 01", types: [] }, { value: "+46 70 000 00 02", types: [] }],
+        }),
+      }),
     ],
     dismissed: [{ members: [contact("e1", "Eva Nord"), contact("e2", "Erik Nord")], created_at: 1 }],
     phone_country: { chosen: null, guessed: "46" },
@@ -82,7 +98,7 @@ beforeEach(() => {
     if (path === "/contacts/duplicates") return state.view;
     if (path === "/contacts/merges") return { merges: state.merges };
     if (path === "/contacts/chat-suggestions") return state.chat;
-    if (path === "/contacts/books") return { books: [] };
+    if (path === "/contacts/books") return { books: [{ id: 3, name: "Nextcloud", account: "Cloud", can_write: true }, { id: 4, name: "Google", account: "Google", can_write: true }] };
     return {};
   });
 });
@@ -95,13 +111,18 @@ describe("DuplicatesView", () => {
     expect(groups).toHaveLength(3);
     expect(within(groups[0]).getByText("Same address")).toBeTruthy();
     expect(within(groups[0]).getByText("Same name")).toBeTruthy();
-    // An address book's contact: not merged in Rave yet, only Not duplicates.
-    expect(within(groups[2]).getByText("Contacts of address books cannot be merged in Rave yet.")).toBeTruthy();
+    // Two contacts of one address book: not merged in Rave yet (said why), only Not duplicates.
+    expect(within(groups[2]).getByText(/Both are in the same address book/)).toBeTruthy();
     expect(within(groups[2]).queryByText("Review and merge")).toBeNull();
+    expect(within(groups[2]).queryByRole("checkbox")).toBeNull();
     // Possible: folded until opened.
     expect(screen.queryByText("Cecilia Holm")).toBeNull();
-    fireEvent.click(screen.getByText("Possible (1)"));
+    fireEvent.click(screen.getByText("Possible (2)"));
     expect(screen.getAllByText("Cecilia Holm")).toHaveLength(2);
+    // A card and a contact of Rave's own: folded into the card.
+    const all = screen.getAllByTestId("duplicate-group");
+    expect(within(all[4]).getByText(/Merged into the contact in Google/)).toBeTruthy();
+    expect(within(all[4]).getByText("Review and merge")).toBeTruthy();
   });
 
   it("merges all likely groups without a choice to make, after a confirmation", async () => {
@@ -111,7 +132,55 @@ describe("DuplicatesView", () => {
     fireEvent.click(await screen.findByText("Merge all likely (1)"));
     expect(screen.getByText("Merge 1 likely duplicate?")).toBeTruthy();
     fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Merge"));
-    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/merge/all", { groups: [{ members: ["a", "b"], token: "a-b" }] }));
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/merge/all", { groups: [{ members: ["a", "b"], token: "a-b" }], chosen: false }));
+  });
+
+  it("merges the groups selected, possible ones too, after a confirmation", async () => {
+    api.apiPost.mockResolvedValueOnce({ batch: "run", results: [{ members: ["c1", "c2"], id: 4 }, { members: ["g1", "g2"], id: 5 }] });
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    fireEvent.click(await screen.findByText("Possible (2)"));
+    // Select all in Possible, then one of the likely ones by its checkbox.
+    const possible = screen.getByText("Possible (2)").closest("section")!;
+    fireEvent.click(within(possible).getByText("Select all"));
+    fireEvent.click(screen.getByLabelText("Select Bo Ek + Bo Ek"));
+    expect(screen.getByText("Merge selected (3)")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Select Bo Ek + Bo Ek"));
+    fireEvent.click(screen.getByText("Merge selected (2)"));
+    const confirm = screen.getByRole("alertdialog");
+    expect(within(confirm).getByText("Merge 2 selected groups?")).toBeTruthy();
+    expect(within(confirm).getByText("Gunnar Sund + Gunnar Sund")).toBeTruthy();
+    fireEvent.click(within(confirm).getByText("Merge"));
+    await waitFor(() =>
+      expect(api.apiPost).toHaveBeenCalledWith("/contacts/merge/all", {
+        groups: [
+          { members: ["c1", "c2"], token: "c1-c2" },
+          { members: ["g1", "g2"], token: "g1-g2" },
+        ],
+        chosen: true,
+      }),
+    );
+    // Done: nothing selected any more.
+    await waitFor(() => expect(screen.queryByText(/Merge selected/)).toBeNull());
+  });
+
+  it("folds a contact of Rave's own into a card: the card's entries kept, the others' in Rave only", async () => {
+    api.apiPost.mockResolvedValueOnce({ id: 9, survivor: gunnar[0], removed: ["g2"] });
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    fireEvent.click(await screen.findByText("Possible (2)"));
+    const groups = screen.getAllByTestId("duplicate-group");
+    fireEvent.click(within(groups[4]).getByText("Review and merge"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByLabelText("Keep")).toBeNull();
+    expect(await within(dialog).findByText("Gunnar Sund in Google")).toBeTruthy();
+    expect((within(dialog).getByRole("checkbox", { name: "g1@example.com" }) as HTMLInputElement).disabled).toBe(true);
+    const theirs = within(dialog).getByRole("checkbox", { name: /gunnar@work.example.org/ }) as HTMLInputElement;
+    expect(theirs.disabled).toBe(false);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /\+46 70 000 00 02/ }));
+    fireEvent.click(within(dialog).getByText("Merge"));
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/merge", expect.objectContaining({ members: ["g1", "g2"], survivor: "g1" })));
+    const body = api.apiPost.mock.calls.find((c) => c[0] === "/contacts/merge")![1] as { fields: MergeFields };
+    expect(body.fields.emails.map((e) => e.value)).toEqual(["g1@example.com", "gunnar@work.example.org"]);
+    expect(body.fields.phones.map((e) => e.value)).toEqual(["+46 70 000 00 01"]);
   });
 
   it("remembers Not duplicates and undoes it", async () => {

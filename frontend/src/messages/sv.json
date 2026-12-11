@@ -3136,7 +3136,9 @@
       "call": "Ring {phone}",
       "fromBook": "Från adressboken {book} ({account})",
       "callKind": "Ring {phone} ({kind})",
-      "openChat": "Öppna chatt"
+      "openChat": "Öppna chatt",
+      "localOnly": "Bara i Rave",
+      "localOnlyHint": "Sparas bara i Rave, från en kontakt som slagits ihop med den här; skrivs inte till adressboken."
     },
     "dialog": {
       "namePlaceholder": "Anna Andersson",
@@ -3212,7 +3214,6 @@
       "none": "Inga dubbletter hittades.",
       "notDuplicates": "Inte dubbletter",
       "review": "Granska och slå ihop",
-      "later": "Kontakter i adressböcker kan inte slås ihop i Rave än.",
       "reason": "{reason, select, same_email {Samma adress} same_phone {Samma telefonnummer} same_photo {Samma bild} same_name {Samma namn} similar_name {Liknande namn} same_birthday {Samma födelsedag} other {{reason}}}",
       "undone": "Sammanslagningen ångrades",
       "merged": "Sammanslagen med {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "Bilden från {name}",
         "noPhoto": "Ingen bild",
         "merge": "Slå ihop",
-        "merging": "Slår ihop…"
+        "merging": "Slår ihop…",
+        "keepCard": "{name} i {book}",
+        "foldInto": "{names} slås ihop med den och tas bort ur Rave. Inget ändras i {book}.",
+        "localOnly": "bara i Rave",
+        "cardFields": "Namn, företag, födelsedag, anteckningar och bild förblir som kortet i {book} har dem. Adresser och nummer som det saknar sparas bara i Rave."
       },
       "chat": {
         "title": "Personer i chattar som liknar en kontakt ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "en borttagen kontakt",
         "undone": "Länken ångrades"
-      }
+      },
+      "select": "Välj",
+      "selectGroup": "Välj {names}",
+      "selectAll": "Välj alla",
+      "selectNone": "Inga",
+      "mergeSelected": "Slå ihop valda ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Slå ihop # vald grupp?} other {Slå ihop # valda grupper?}}",
+      "mergeSelectedHint": "Var och en slås ihop för sig med de föreslagna värdena (där kontakterna skiljer sig: de som Granska och slå ihop börjar med) och kan ångras senare under Senaste sammanslagningar.",
+      "blocked": "{why, select, same_book {Båda finns i samma adressbok: att slå ihop dem där kommer i en senare version.} other {De finns i olika adressböcker: att länka dem kommer i en senare version.}}",
+      "intoCard": "Slås ihop med kontakten i {book}: kortet förblir som det är där; de andras adresser och nummer sparas på det bara i Rave."
     },
     "mergeWith": {
       "action": "Slå ihop med…",
@@ -3266,7 +3280,8 @@
       "search": "Sök kontakter",
       "results": "Kontakter",
       "none": "Inga kontakter hittades.",
-      "notOwn": "Kontakter i adressböcker kan inte slås ihop i Rave än."
+      "notOwn": "Två kontakter från adressböcker kan inte slås ihop i Rave än.",
+      "cardHint": "En kontakt från en adressbok kan slås ihop med Raves egna kontakter: de läggs in i den."
     }
   },
   "auth": {

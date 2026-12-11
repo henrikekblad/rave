@@ -3136,7 +3136,9 @@
       "call": "Soita numeroon {phone}",
       "fromBook": "Osoitekirjasta {book} ({account})",
       "callKind": "Soita numeroon {phone} ({kind})",
-      "openChat": "Avaa chat"
+      "openChat": "Avaa chat",
+      "localOnly": "Vain Ravessa",
+      "localOnlyHint": "Tallennettu vain Raveen, tähän yhdistetystä yhteystiedosta; ei kirjoiteta osoitekirjaan."
     },
     "dialog": {
       "namePlaceholder": "Matti Meikäläinen",
@@ -3212,7 +3214,6 @@
       "none": "Kaksoiskappaleita ei löytynyt.",
       "notDuplicates": "Eivät kaksoiskappaleita",
       "review": "Tarkista ja yhdistä",
-      "later": "Osoitekirjojen yhteystietoja ei voi vielä yhdistää Ravessa.",
       "reason": "{reason, select, same_email {Sama osoite} same_phone {Sama puhelinnumero} same_photo {Sama kuva} same_name {Sama nimi} similar_name {Samankaltainen nimi} same_birthday {Sama syntymäpäivä} other {{reason}}}",
       "undone": "Yhdistäminen peruttiin",
       "merged": "Yhdistetty yhteystietoon {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "Yhteystiedon {name} kuva",
         "noPhoto": "Ei kuvaa",
         "merge": "Yhdistä",
-        "merging": "Yhdistetään…"
+        "merging": "Yhdistetään…",
+        "keepCard": "{name} – {book}",
+        "foldInto": "{names} yhdistetään siihen ja poistetaan Ravesta. Osoitekirjassa {book} mikään ei muutu.",
+        "localOnly": "vain Ravessa",
+        "cardFields": "Nimi, yritys, syntymäpäivä, muistiinpanot ja kuva pysyvät sellaisina kuin ne ovat kortissa ({book}). Osoitteet ja numerot, joita siinä ei ole, tallennetaan vain Raveen."
       },
       "chat": {
         "title": "Keskustelujen henkilöt, jotka muistuttavat yhteystietoa ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "poistettu yhteystieto",
         "undone": "Linkitys kumottu"
-      }
+      },
+      "select": "Valitse",
+      "selectGroup": "Valitse {names}",
+      "selectAll": "Valitse kaikki",
+      "selectNone": "Ei mitään",
+      "mergeSelected": "Yhdistä valitut ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Yhdistetäänkö # valittu ryhmä?} other {Yhdistetäänkö # valittua ryhmää?}}",
+      "mergeSelectedHint": "Jokainen yhdistetään erikseen ehdotetuilla arvoilla (kun yhteystiedot eroavat: ne, joilla Tarkista ja yhdistä alkaa) ja sen voi perua myöhemmin kohdassa Viimeisimmät yhdistämiset.",
+      "blocked": "{why, select, same_book {Molemmat ovat samassa osoitekirjassa: niiden yhdistäminen siellä tulee myöhemmässä versiossa.} other {Ne ovat eri osoitekirjoissa: niiden linkittäminen tulee myöhemmässä versiossa.}}",
+      "intoCard": "Yhdistetään osoitekirjan {book} yhteystietoon: kortti pysyy siellä ennallaan; muiden osoitteet ja numerot tallennetaan siihen vain Raveen."
     },
     "mergeWith": {
       "action": "Yhdistä…",
@@ -3266,7 +3280,8 @@
       "search": "Hae yhteystietoja",
       "results": "Yhteystiedot",
       "none": "Yhteystietoja ei löytynyt.",
-      "notOwn": "Osoitekirjojen yhteystietoja ei voi vielä yhdistää Ravessa."
+      "notOwn": "Kahta osoitekirjojen yhteystietoa ei voi vielä yhdistää Ravessa.",
+      "cardHint": "Osoitekirjan yhteystiedon voi yhdistää Raven omiin yhteystietoihin: ne yhdistetään siihen."
     }
   },
   "auth": {

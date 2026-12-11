@@ -46,6 +46,9 @@ export type Contact = {
   /** `YYYY-MM-DD`, or `--MM-DD` without the year; absent: none. */
   birthday?: string;
   addresses?: PostalAddress[];
+  /** Of an address book's contact: those of its entries kept in Rave only (brought by contacts of
+   * Rave's own merged into it), never written to its card. */
+  local_extra?: { emails?: ContactEntry[]; phones?: ContactEntry[]; addresses?: PostalAddress[] };
 };
 
 /** An address book contacts come from (GET /api/contacts/books). */
@@ -115,8 +118,13 @@ export type DuplicateGroup = {
   reasons: DuplicateReason[];
   /** The members as they are now; a merge with an older token is refused. */
   token: string;
-  /** All Rave's own: can be merged (address-book contacts later). */
+  /** Can be merged: all Rave's own, or one address book's contact and contacts of Rave's own. */
   mergeable: boolean;
+  /** The first member is an address book's contact the others are folded into: the card stays as
+   * it is, what they bring is kept on it in Rave only. */
+  into_card?: boolean;
+  /** Why it cannot be merged in Rave yet: two contacts of one address book, or of different ones. */
+  blocked?: "same_book" | "books";
   defaults: MergeFields;
   /** Fields where the members disagree: "name", "company", "birthday", "photo". */
   conflicts: string[];

@@ -3136,7 +3136,9 @@
       "call": "Llamar al {phone}",
       "fromBook": "De la libreta de direcciones {book} ({account})",
       "callKind": "Llamar a {phone} ({kind})",
-      "openChat": "Abrir chat"
+      "openChat": "Abrir chat",
+      "localOnly": "Solo en Rave",
+      "localOnlyHint": "Guardado solo en Rave, de un contacto combinado con este; no se escribe en la libreta de direcciones."
     },
     "dialog": {
       "namePlaceholder": "Juan Pérez",
@@ -3212,7 +3214,6 @@
       "none": "No se encontraron duplicados.",
       "notDuplicates": "No son duplicados",
       "review": "Revisar y combinar",
-      "later": "Los contactos de libretas de direcciones aún no se pueden combinar en Rave.",
       "reason": "{reason, select, same_email {Misma dirección} same_phone {Mismo teléfono} same_photo {Misma foto} same_name {Mismo nombre} similar_name {Nombre parecido} same_birthday {Mismo cumpleaños} other {{reason}}}",
       "undone": "Combinación deshecha",
       "merged": "Combinado con {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "Foto de {name}",
         "noPhoto": "Sin foto",
         "merge": "Combinar",
-        "merging": "Combinando…"
+        "merging": "Combinando…",
+        "keepCard": "{name} en {book}",
+        "foldInto": "{names} se combinará en él y se quitará de Rave. Nada cambia en {book}.",
+        "localOnly": "solo en Rave",
+        "cardFields": "El nombre, la empresa, el cumpleaños, las notas y la foto quedan como los tiene la ficha en {book}. Las direcciones y números que no tiene se guardan solo en Rave."
       },
       "chat": {
         "title": "Personas en chats que parecen un contacto ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "un contacto eliminado",
         "undone": "Vínculo deshecho"
-      }
+      },
+      "select": "Seleccionar",
+      "selectGroup": "Seleccionar {names}",
+      "selectAll": "Seleccionar todo",
+      "selectNone": "Ninguno",
+      "mergeSelected": "Combinar seleccionados ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {¿Combinar # grupo seleccionado?} other {¿Combinar # grupos seleccionados?}}",
+      "mergeSelectedHint": "Cada uno se combina por separado con los valores sugeridos (donde los contactos difieren: los que muestra al empezar Revisar y combinar) y se puede deshacer más tarde en Combinaciones recientes.",
+      "blocked": "{why, select, same_book {Ambos están en la misma libreta de direcciones: combinarlos allí llegará en una versión posterior.} other {Están en libretas de direcciones distintas: vincularlos llegará en una versión posterior.}}",
+      "intoCard": "Se combina en el contacto de {book}: la ficha queda como está allí; las direcciones y números de los demás se guardan en ella solo en Rave."
     },
     "mergeWith": {
       "action": "Combinar con…",
@@ -3266,7 +3280,8 @@
       "search": "Buscar contactos",
       "results": "Contactos",
       "none": "No se encontraron contactos.",
-      "notOwn": "Los contactos de libretas de direcciones aún no se pueden combinar en Rave."
+      "notOwn": "Dos contactos de libretas de direcciones aún no se pueden combinar en Rave.",
+      "cardHint": "Un contacto de una libreta de direcciones se puede combinar con los contactos propios de Rave: se integran en él."
     }
   },
   "auth": {

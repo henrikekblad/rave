@@ -3136,7 +3136,9 @@
       "call": "Ligar para {phone}",
       "fromBook": "Do catálogo de endereços {book} ({account})",
       "callKind": "Ligar para {phone} ({kind})",
-      "openChat": "Abrir chat"
+      "openChat": "Abrir chat",
+      "localOnly": "Só no Rave",
+      "localOnlyHint": "Guardado só no Rave, de um contacto juntado a este; não é escrito no livro de endereços."
     },
     "dialog": {
       "namePlaceholder": "João da Silva",
@@ -3212,7 +3214,6 @@
       "none": "Nenhum duplicado encontrado.",
       "notDuplicates": "Não são duplicados",
       "review": "Rever e juntar",
-      "later": "Os contactos de livros de endereços ainda não podem ser juntados no Rave.",
       "reason": "{reason, select, same_email {Mesmo endereço} same_phone {Mesmo telefone} same_photo {Mesma foto} same_name {Mesmo nome} similar_name {Nome semelhante} same_birthday {Mesmo aniversário} other {{reason}}}",
       "undone": "Junção anulada",
       "merged": "Juntado com {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "Foto de {name}",
         "noPhoto": "Sem foto",
         "merge": "Juntar",
-        "merging": "A juntar…"
+        "merging": "A juntar…",
+        "keepCard": "{name} em {book}",
+        "foldInto": "{names} será juntado a ele e removido do Rave. Nada muda em {book}.",
+        "localOnly": "só no Rave",
+        "cardFields": "O nome, a empresa, o aniversário, as notas e a foto ficam como estão na ficha em {book}. Os endereços e números que ela não tem ficam guardados só no Rave."
       },
       "chat": {
         "title": "Pessoas em conversas que parecem um contacto ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "um contacto eliminado",
         "undone": "Ligação anulada"
-      }
+      },
+      "select": "Selecionar",
+      "selectGroup": "Selecionar {names}",
+      "selectAll": "Selecionar tudo",
+      "selectNone": "Nenhum",
+      "mergeSelected": "Juntar selecionados ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Juntar # grupo selecionado?} other {Juntar # grupos selecionados?}}",
+      "mergeSelectedHint": "Cada um é juntado separadamente com os valores sugeridos (onde os contactos diferem: aqueles com que Rever e juntar começa) e pode ser anulado mais tarde em Junções recentes.",
+      "blocked": "{why, select, same_book {Ambos estão no mesmo livro de endereços: juntá-los lá chega numa versão futura.} other {Estão em livros de endereços diferentes: ligá-los chega numa versão futura.}}",
+      "intoCard": "Juntado ao contacto em {book}: a ficha fica como está lá; os endereços e números dos outros ficam guardados nela só no Rave."
     },
     "mergeWith": {
       "action": "Juntar com…",
@@ -3266,7 +3280,8 @@
       "search": "Pesquisar contactos",
       "results": "Contactos",
       "none": "Nenhum contacto encontrado.",
-      "notOwn": "Os contactos de livros de endereços ainda não podem ser juntados no Rave."
+      "notOwn": "Dois contactos de livros de endereços ainda não podem ser juntados no Rave.",
+      "cardHint": "Um contacto de um livro de endereços pode ser juntado aos contactos próprios do Rave: estes são integrados nele."
     }
   },
   "auth": {

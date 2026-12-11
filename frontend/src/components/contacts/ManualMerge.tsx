@@ -12,8 +12,14 @@ import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import type { Contact } from "@/types/contact";
 
-/** Only Rave's own contacts are merged for now (address-book cards in a later release). */
-export const canMerge = (c: Pick<Contact, "book_id">) => c.book_id == null;
+/** An address book's contact (a card). */
+export const isCard = (c: Pick<Contact, "book_id">) => c.book_id != null;
+
+/**
+ * Whether two contacts can be merged: Rave's own into Rave's own, or Rave's own folded into an
+ * address book's contact; two address books' contacts not yet (a later release).
+ */
+export const canMergePair = (a: Pick<Contact, "book_id">, b: Pick<Contact, "book_id">) => !(isCard(a) && isCard(b));
 
 /**
  * Two contacts the user chose to merge (one dragged onto the other, or
@@ -33,8 +39,14 @@ export function ManualMerge({ survivor, other, onClose }: { survivor: string; ot
     toast.error(errorMessage(error));
     onClose();
   }, [error, onClose]);
+  // Two address books' contacts: said why, nothing to merge.
+  useEffect(() => {
+    if (!group || group.mergeable) return;
+    toast.error(t("blocked", { why: group.blocked ?? "books" }));
+    onClose();
+  }, [group, onClose, t]);
 
-  if (!group) return null;
+  if (!group || !group.mergeable) return null;
 
   const onMerge = (choice: MergeChoice) =>
     merge.mutate(
@@ -61,15 +73,16 @@ export function ManualMerge({ survivor, other, onClose }: { survivor: string; ot
 
 /**
  * Merge with…: pick the contact to merge `contact` into, by a search over
- * Rave's own contacts (the keyboard's and the phone's way to drag one onto
- * another). Enter picks the first hit, Escape cancels.
+ * the contacts it can be merged with (an address book's contact: Rave's own
+ * only; the keyboard's and the phone's way to drag one onto another). Enter
+ * picks the first hit, Escape cancels.
  */
 export function MergeWithPicker({ contact, onPick, onClose }: { contact: Contact; onPick: (other: Contact) => void; onClose: () => void }) {
   const t = useTranslations("contacts.mergeWith");
   const { data: all = [], isLoading } = useAllContacts();
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const rows = useMemo(() => indexContacts(all.filter((c) => c.id !== contact.id && canMerge(c))), [all, contact.id]);
+  const rows = useMemo(() => indexContacts(all.filter((c) => c.id !== contact.id && canMergePair(c, contact))), [all, contact]);
   const hits = useMemo(() => filterContacts(rows, query).slice(0, 50), [rows, query]);
 
   useEffect(() => {
@@ -90,6 +103,7 @@ export function MergeWithPicker({ contact, onPick, onClose }: { contact: Contact
             {t("title", { name: displayName(contact) })}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{t("hint")}</p>
+          {isCard(contact) && <p className="mt-0.5 text-xs text-muted-foreground">{t("cardHint")}</p>}
           <div className="relative mt-2">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -134,14 +148,10 @@ export function MergeWithPicker({ contact, onPick, onClose }: { contact: Contact
   );
 }
 
-/**
- * A contact's menu in the list (right-click, or press and hold): Merge
- * with…, shown disabled with why for an address book's card.
- */
+/** A contact's menu in the list (right-click, or press and hold): Merge with…. */
 export function ContactMenu({ contact, x, y, onMergeWith, onClose }: { contact: Contact; x: number; y: number; onMergeWith: () => void; onClose: () => void }) {
   const t = useTranslations("contacts.mergeWith");
   const menu = useRef<HTMLDivElement>(null);
-  const own = canMerge(contact);
 
   useEffect(() => {
     menu.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -169,8 +179,6 @@ export function ContactMenu({ contact, x, y, onMergeWith, onClose }: { contact: 
       <button
         type="button"
         role="menuitem"
-        disabled={!own}
-        aria-disabled={!own}
         onClick={() => {
           onClose();
           onMergeWith();
@@ -178,7 +186,6 @@ export function ContactMenu({ contact, x, y, onMergeWith, onClose }: { contact: 
         className="flex w-full flex-col items-start rounded-md px-3 py-2 text-left text-sm text-foreground hover:bg-accent focus:bg-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
       >
         {t("action")}
-        {!own && <span className="mt-0.5 text-xs text-muted-foreground">{t("notOwn")}</span>}
       </button>
     </div>,
     document.body,

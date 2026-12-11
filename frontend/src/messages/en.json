@@ -3136,7 +3136,9 @@
       "call": "Call {phone}",
       "fromBook": "From address book {book} ({account})",
       "callKind": "Call {phone} ({kind})",
-      "openChat": "Open chat"
+      "openChat": "Open chat",
+      "localOnly": "In Rave only",
+      "localOnlyHint": "Kept in Rave only, from a contact merged into this one; not written to the address book."
     },
     "dialog": {
       "namePlaceholder": "John Doe",
@@ -3212,7 +3214,6 @@
       "none": "No duplicates found.",
       "notDuplicates": "Not duplicates",
       "review": "Review and merge",
-      "later": "Contacts of address books cannot be merged in Rave yet.",
       "reason": "{reason, select, same_email {Same address} same_phone {Same phone number} same_photo {Same photo} same_name {Same name} similar_name {Similar name} same_birthday {Same birthday} other {{reason}}}",
       "undone": "Merge undone",
       "merged": "Merged into {name}",
@@ -3238,7 +3239,11 @@
         "photoOf": "{name}'s photo",
         "noPhoto": "No photo",
         "merge": "Merge",
-        "merging": "Merging…"
+        "merging": "Merging…",
+        "keepCard": "{name} in {book}",
+        "foldInto": "{names} will be merged into it and removed from Rave. Nothing changes in {book}.",
+        "localOnly": "in Rave only",
+        "cardFields": "Name, company, birthday, notes and photo stay as the card in {book} has them. Addresses and numbers it does not have are kept in Rave only."
       },
       "chat": {
         "title": "People in chats who look like a contact ({count})",
@@ -3257,7 +3262,16 @@
         "pairRow": "{person} → {contact}",
         "contactGone": "a deleted contact",
         "undone": "Link undone"
-      }
+      },
+      "select": "Select",
+      "selectGroup": "Select {names}",
+      "selectAll": "Select all",
+      "selectNone": "None",
+      "mergeSelected": "Merge selected ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Merge # selected group?} other {Merge # selected groups?}}",
+      "mergeSelectedHint": "Each is merged on its own with the suggested values (where the contacts differ, the ones Review and merge starts with) and can be undone later under Recent merges.",
+      "blocked": "{why, select, same_book {Both are in the same address book: merging them there comes in a later version.} other {They are in different address books: linking them comes in a later version.}}",
+      "intoCard": "Merged into the contact in {book}: the card stays as it is there; the others' addresses and numbers are kept on it in Rave only."
     },
     "mergeWith": {
       "action": "Merge with…",
@@ -3266,7 +3280,8 @@
       "search": "Search contacts",
       "results": "Contacts",
       "none": "No contacts found.",
-      "notOwn": "Contacts of address books cannot be merged in Rave yet."
+      "notOwn": "Two contacts of address books cannot be merged in Rave yet.",
+      "cardHint": "An address book's contact can be merged with contacts of Rave's own: they are folded into it."
     }
   },
   "auth": {

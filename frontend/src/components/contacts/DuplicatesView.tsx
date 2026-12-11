@@ -18,21 +18,49 @@ import type { Contact, ContactBook, DuplicateGroup } from "@/types/contact";
 
 const ids = (members: Contact[]) => members.map((m) => m.id);
 
-/** Groups *Merge all likely* takes: likely, Rave's own, no choice to make. */
+/** Groups *Merge all likely* takes: likely, mergeable, no choice to make. */
 export function bulkGroups(groups: DuplicateGroup[]): DuplicateGroup[] {
   return groups.filter((g) => g.likely && g.mergeable && g.conflicts.length === 0);
 }
 
-function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+function Section({ title, open, onToggle, actions, children }: { title: string; open: boolean; onToggle: () => void; actions?: React.ReactNode; children: React.ReactNode }) {
   const Icon = open ? ChevronDown : ChevronRight;
   return (
     <section className="mt-4">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex items-center gap-1 text-sm font-semibold text-foreground">
-        <Icon className="size-4" />
-        {title}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-expanded={open} onClick={onToggle} className="flex items-center gap-1 text-sm font-semibold text-foreground">
+          <Icon className="size-4" />
+          {title}
+        </button>
+        {open && actions}
+      </div>
       {open && <div className="mt-2 flex flex-col gap-3">{children}</div>}
     </section>
+  );
+}
+
+/** Select all / None for the mergeable groups of a section. */
+function SelectButtons({ groups, selected, onChange }: { groups: DuplicateGroup[]; selected: Set<string>; onChange: (next: Set<string>) => void }) {
+  const t = useTranslations("contacts.duplicates");
+  const tokens = groups.filter((g) => g.mergeable).map((g) => g.token);
+  if (tokens.length === 0) return null;
+  const set = (on: boolean) => {
+    const next = new Set(selected);
+    for (const tok of tokens) {
+      if (on) next.add(tok);
+      else next.delete(tok);
+    }
+    onChange(next);
+  };
+  return (
+    <span className="ml-auto flex items-center gap-1 text-xs">
+      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={tokens.every((x) => selected.has(x))} onClick={() => set(true)}>
+        {t("selectAll")}
+      </Button>
+      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={!tokens.some((x) => selected.has(x))} onClick={() => set(false)}>
+        {t("selectNone")}
+      </Button>
+    </span>
   );
 }
 
@@ -74,7 +102,9 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const mergeAll = useMergeAll();
   const undoMerge = useUndoMerge();
   const [reviewing, setReviewing] = useState<DuplicateGroup | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
+  // Merge all likely, or the groups selected: confirmed first.
+  const [confirming, setConfirming] = useState<"likely" | "selected" | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState({ possible: false, dismissed: false, recent: false });
   // A merge whose contact changed since: the user chooses how to undo it.
   const [asking, setAsking] = useState<number | null>(null);
@@ -83,7 +113,12 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const likely = groups.filter((g) => g.likely);
   const possible = groups.filter((g) => !g.likely);
   const bulk = bulkGroups(groups);
+  // The selected groups that are still there (a merge or a reload drops the others).
+  const selectedGroups = groups.filter((g) => g.mergeable && picked.has(g.token));
+  const selected = new Set(selectedGroups.map((g) => g.token));
+  const confirmGroups = confirming === "selected" ? selectedGroups : bulk;
   const dismissed = data?.dismissed ?? [];
+  const bookName = (id?: number | null) => (id != null ? bookById.get(id)?.name : undefined) ?? "";
 
   const undo = (id: number, mode?: "keep" | "restore") =>
     undoMerge.mutate(
@@ -121,10 +156,13 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
 
   const onMergeAll = () =>
     mergeAll.mutate(
-      bulk.map((g) => ({ members: ids(g.members), token: g.token })),
+      { groups: confirmGroups.map((g) => ({ members: ids(g.members), token: g.token })), chosen: confirming === "selected" },
       {
         onSuccess: (res) => {
-          setConfirmAll(false);
+          setConfirming(null);
+          setPicked(new Set());
+          // Each merge is listed with its own Undo.
+          setOpen((o) => ({ ...o, recent: true }));
           const done = res.results.filter((r) => r.id !== undefined).map((r) => r.id as number);
           const skipped = res.results.length - done.length;
           toast.success(
@@ -136,10 +174,29 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
       },
     );
 
+  const toggle = (token: string) => {
+    const next = new Set(selected);
+    if (next.has(token)) next.delete(token);
+    else next.add(token);
+    setPicked(next);
+  };
+
   const card = (g: DuplicateGroup) => {
     const names = new Set(g.members.map((m) => m.name.trim()).filter(Boolean));
     return (
-      <div key={g.token} data-testid="duplicate-group" className="rounded-lg border border-border bg-card p-3">
+      <div key={g.token} data-testid="duplicate-group" className={`rounded-lg border bg-card p-3 ${selected.has(g.token) ? "border-primary" : "border-border"}`}>
+        {g.mergeable && (
+          <label className="mb-2 flex w-fit items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={selected.has(g.token)}
+              onChange={() => toggle(g.token)}
+              aria-label={t("selectGroup", { names: g.members.map(displayName).join(" + ") })}
+              className="size-4 accent-primary"
+            />
+            {t("select")}
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           {g.members.map((m) => (
             <Member key={m.id} contact={m} book={m.book_id != null ? bookById.get(m.book_id) : undefined} differs={() => names.size > 1} />
@@ -152,8 +209,11 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
             </Chip>
           ))}
         </div>
+        {g.into_card && (
+          <p className="mt-2 text-xs text-muted-foreground">{t("intoCard", { book: bookName(g.members[0].book_id) })}</p>
+        )}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          {!g.mergeable && <span className="mr-auto text-xs text-muted-foreground">{t("later")}</span>}
+          {!g.mergeable && <span className="mr-auto text-xs text-muted-foreground">{t("blocked", { why: g.blocked ?? "books" })}</span>}
           <Button variant="outline" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate({ members: ids(g.members), on: true })}>
             {t("notDuplicates")}
           </Button>
@@ -180,24 +240,32 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
           <ChevronLeft className="size-5" />
         </button>
         <h1 className="flex-1 truncate text-base font-semibold text-foreground">{t("title")}</h1>
-        {bulk.length > 0 && (
-          <Button size="sm" onClick={() => setConfirmAll(true)} disabled={mergeAll.isPending}>
-            {t("mergeAll", { count: bulk.length })}
+        {selected.size > 0 ? (
+          <Button size="sm" onClick={() => setConfirming("selected")} disabled={mergeAll.isPending}>
+            {t("mergeSelected", { count: selected.size })}
           </Button>
+        ) : (
+          bulk.length > 0 && (
+            <Button size="sm" onClick={() => setConfirming("likely")} disabled={mergeAll.isPending}>
+              {t("mergeAll", { count: bulk.length })}
+            </Button>
+          )
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-        {confirmAll && (
+        {confirming && confirmGroups.length > 0 && (
           <div role="alertdialog" aria-labelledby="merge-all-title" className="mt-4 rounded-lg border border-primary/40 bg-primary/5 p-3">
-            <p id="merge-all-title" className="text-sm font-semibold text-foreground">{t("mergeAllConfirm", { count: bulk.length })}</p>
-            <ul className="mt-1 list-inside list-disc text-sm text-foreground">
-              {bulk.map((g) => (
+            <p id="merge-all-title" className="text-sm font-semibold text-foreground">
+              {confirming === "selected" ? t("mergeSelectedConfirm", { count: confirmGroups.length }) : t("mergeAllConfirm", { count: confirmGroups.length })}
+            </p>
+            <ul className="mt-1 max-h-48 list-inside list-disc overflow-y-auto text-sm text-foreground">
+              {confirmGroups.map((g) => (
                 <li key={g.token}>{g.members.map(displayName).join(" + ")}</li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-muted-foreground">{t("mergeAllHint")}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{confirming === "selected" ? t("mergeSelectedHint") : t("mergeAllHint")}</p>
             <div className="mt-3 flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setConfirmAll(false)}>
+              <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
                 {tc("cancel")}
               </Button>
               <Button size="sm" onClick={onMergeAll} disabled={mergeAll.isPending}>
@@ -215,12 +283,20 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
         {data && groups.length === 0 && (chat?.suggestions.length ?? 0) === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("none")}</p>}
         {likely.length > 0 && (
           <section className="mt-4 flex flex-col gap-3">
-            <h2 className="text-sm font-semibold text-foreground">{t("likely", { count: likely.length })}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-foreground">{t("likely", { count: likely.length })}</h2>
+              <SelectButtons groups={likely} selected={selected} onChange={setPicked} />
+            </div>
             {likely.map(card)}
           </section>
         )}
         {possible.length > 0 && (
-          <Section title={t("possible", { count: possible.length })} open={open.possible} onToggle={() => setOpen((o) => ({ ...o, possible: !o.possible }))}>
+          <Section
+            title={t("possible", { count: possible.length })}
+            open={open.possible}
+            onToggle={() => setOpen((o) => ({ ...o, possible: !o.possible }))}
+            actions={<SelectButtons groups={possible} selected={selected} onChange={setPicked} />}
+          >
             {possible.map(card)}
           </Section>
         )}

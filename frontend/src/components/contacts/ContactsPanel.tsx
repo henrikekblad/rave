@@ -43,7 +43,7 @@ import { ContactCard, InitialsAvatar, photoOf } from "@/components/contacts/Cont
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { GroupDialog } from "@/components/contacts/GroupDialog";
 import { DuplicatesView } from "@/components/contacts/DuplicatesView";
-import { ContactMenu, ManualMerge, MergeWithPicker, canMerge } from "@/components/contacts/ManualMerge";
+import { ContactMenu, ManualMerge, MergeWithPicker, isCard } from "@/components/contacts/ManualMerge";
 import { useDuplicateCount } from "@/hooks/useContactMerge";
 import { useUiStore } from "@/stores/useUiStore";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
@@ -269,11 +269,15 @@ export function ContactsPanel() {
   const [menu, setMenu] = useState<{ contact: Contact; x: number; y: number } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
+  // Dragging an address book's contact: another one is no target (said why on it).
+  const [dragCard, setDragCard] = useState(false);
+  const [blockedId, setBlockedId] = useState<string | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressed = useRef(false);
   const endDrag = useCallback(() => {
     setDragId(null);
     setDropId(null);
+    setBlockedId(null);
   }, []);
   const cancelPress = useCallback(() => {
     if (pressTimer.current) clearTimeout(pressTimer.current);
@@ -643,16 +647,23 @@ export function ContactsPanel() {
                     }}
                     onTouchMove={cancelPress}
                     onTouchEnd={cancelPress}
-                    // Drag one of Rave's own contacts onto another to merge them.
-                    draggable={canMerge(contact)}
+                    // Drag a contact onto another to merge them (Rave's own into an address
+                    // book's contact whichever way; two of address books not yet).
+                    draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData("application/x-rave-contact", contact.id);
                       e.dataTransfer.effectAllowed = "move";
                       setDragId(contact.id);
+                      setDragCard(isCard(contact));
                     }}
                     onDragEnd={endDrag}
                     onDragOver={(e) => {
-                      if (!dragId || dragId === contact.id || !canMerge(contact)) return;
+                      if (!dragId || dragId === contact.id) return;
+                      if (dragCard && isCard(contact)) {
+                        if (blockedId !== contact.id) setBlockedId(contact.id);
+                        return;
+                      }
+                      if (blockedId) setBlockedId(null);
                       e.preventDefault();
                       e.dataTransfer.dropEffect = "move";
                       if (dropId !== contact.id) setDropId(contact.id);
@@ -664,9 +675,9 @@ export function ContactsPanel() {
                       e.preventDefault();
                       const from = dragId;
                       endDrag();
-                      if (from && from !== contact.id && canMerge(contact)) setMergePair({ survivor: contact.id, other: from });
+                      if (from && from !== contact.id && !(dragCard && isCard(contact))) setMergePair({ survivor: contact.id, other: from });
                     }}
-                    aria-dropeffect={dragId && dragId !== contact.id && canMerge(contact) ? "move" : undefined}
+                    aria-dropeffect={dragId && dragId !== contact.id && !(dragCard && isCard(contact)) ? "move" : undefined}
                     className={`flex w-full items-center gap-3 py-2.5 pl-4 pr-7 text-left transition-colors hover:bg-accent ${
                       liveSelectedContact?.id === contact.id ? "bg-primary/15 shadow-[inset_3px_0_0_var(--primary)]" : ""
                     } ${dropId === contact.id ? "bg-primary/10 ring-2 ring-inset ring-primary" : ""} ${dragId === contact.id ? "opacity-50" : ""}`}
@@ -678,6 +689,7 @@ export function ContactsPanel() {
                         {contact.is_favorite && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />}
                       </div>
                       {secondLine(contact) && <div className="truncate text-xs text-muted-foreground">{secondLine(contact)}</div>}
+                      {blockedId === contact.id && <div role="status" className="text-xs text-destructive">{t("mergeWith.notOwn")}</div>}
                     </div>
                     {contact.book_id != null && bookById.has(contact.book_id) && <SourceBadge book={bookById.get(contact.book_id)!} />}
                   </button>
