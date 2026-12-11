@@ -516,6 +516,17 @@
       "accountsMoved": "Google-kalendere og abonnementer",
       "accountsMovedHint": "Google-konti og deres kalendere findes under <link>Min konto › Konti</link> sammen med resten af hver konto. Kalenderabonnementer (.ics- og webcal://-adresser) findes på samme side under kontiene."
     },
+    "contacts": {
+      "title": "Kontakter",
+      "description": "Hvordan Rave sammenligner dine kontakter. Adressebøgerne findes under Konti.",
+      "phones": "Telefonnumre",
+      "country": "Standardlandekode",
+      "countryHint": "Til numre uden landekode (70 12 34 56), så de matcher det samme nummer skrevet med landekode, når der ledes efter dubletter. Gættet ud fra dine kontakter: {code}.",
+      "countryHintNone": "Til numre uden landekode, når der ledes efter dubletter. Ingen af dine kontakters numre har en at gætte ud fra.",
+      "auto": "Gæt ud fra mine kontakter",
+      "placeholder": "45",
+      "invalid": "1 til 3 cifre, fx 45"
+    },
     "account": {
       "title": "Login",
       "description": "Postkasserne, der er logget ind på Rave i denne browser, login på en anden og log ud. Andre konti, hvis mail kommer hertil, findes under Konti.",
@@ -912,6 +923,7 @@
       "general": "Generelt",
       "mail": "Mail",
       "calendar": "Kalender",
+      "contacts": "Kontakter",
       "server": "Server",
       "admin": "Administration",
       "help": "Hjælp",
@@ -929,6 +941,7 @@
       "filters": "Filtre",
       "vacation": "Ferie",
       "calendars": "Kalendere",
+      "contacts": "Kontakter",
       "signin": "Login",
       "security": "Sikkerhed",
       "agents": "AI-agenter",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Ugenumre",
         "keywords": "ugenummer"
+      },
+      "phoneCountry": {
+        "label": "Standardlandekode",
+        "description": "Til telefonnumre uden landekode, når der ledes efter dubletter blandt kontakterne",
+        "keywords": "telefon, land, landekode, dubletter, kontakter, flet"
       },
       "googleCalendars": {
         "label": "Google-konti",
@@ -2868,7 +2886,15 @@
       "totpAlreadyEnrolled": "En godkendelsesapp er allerede sat op. Fjern den først.",
       "webhooksDisabled": "Webhooks er slået fra på denne server",
       "webhookLimit": "Du har allerede så mange webhooks, som der er plads til. Slet en først",
-      "webhookUrlRefused": "Denne adresse kan ikke bruges til en webhook"
+      "webhookUrlRefused": "Denne adresse kan ikke bruges til en webhook",
+      "contactMergeStale": "Kontakterne er ændret, siden de blev vist. Gennemgå dem igen.",
+      "contactMergeNotOwn": "Kontakter i en adressebog kan endnu ikke flettes i Rave.",
+      "contactMergeConflict": "Kontakterne er uenige om et felt. Gennemgå dem.",
+      "contactMergeGone": "Fletningen er allerede fortrudt eller for gammel til at fortryde.",
+      "contactMergeChanged": "Kontakten er ændret efter fletningen.",
+      "contactMergeLater": "Kontakten er flettet igen eller slettet. Fortryd det først.",
+      "chatLinkLinked": "Personen er allerede linket til en kontakt.",
+      "chatLinkChanged": "Personen er siden linket til en anden kontakt."
     }
   },
   "compose": {
@@ -3110,7 +3136,9 @@
       "call": "Ring til {phone}",
       "fromBook": "Fra adressebogen {book} ({account})",
       "callKind": "Ring til {phone} ({kind})",
-      "openChat": "Åbn chat"
+      "openChat": "Åbn chat",
+      "localOnly": "Kun i Rave",
+      "localOnlyHint": "Gemmes kun i Rave, fra en kontakt der er flettet ind i denne; skrives ikke til adressebogen."
     },
     "dialog": {
       "namePlaceholder": "Jens Hansen",
@@ -3169,6 +3197,92 @@
       "raveHint": "Oprettet i Rave, importeret eller tilføjet fra e-mail",
       "fromGoogle": "Fra Google ({account})",
       "readOnly": "skrivebeskyttet"
+    },
+    "duplicates": {
+      "title": "Dubletter",
+      "button": "{count, plural, one {# mulig dublet} other {# mulige dubletter}}",
+      "back": "Tilbage til kontakter",
+      "mergeAll": "Flet alle sandsynlige ({count})",
+      "mergeAllConfirm": "{count, plural, one {Flet # sandsynlig dublet?} other {Flet # sandsynlige dubletter?}}",
+      "mergeAllHint": "Hver flettes for sig og kan fortrydes senere under Seneste fletninger. Kontakter, der er uenige om et felt, lades tilbage, så du kan gennemgå dem.",
+      "mergeAllDone": "{count, plural, one {# gruppe flettet} other {# grupper flettet}}",
+      "mergeAllSkipped": "{count, plural, one {# tilbage at gennemgå} other {# tilbage at gennemgå}}",
+      "likely": "Sandsynlige ({count})",
+      "possible": "Mulige ({count})",
+      "dismissedTitle": "Ikke dubletter ({count})",
+      "recentTitle": "Seneste fletninger ({count})",
+      "none": "Ingen dubletter fundet.",
+      "notDuplicates": "Ikke dubletter",
+      "review": "Gennemgå og flet",
+      "reason": "{reason, select, same_email {Samme adresse} same_phone {Samme telefonnummer} same_photo {Samme billede} same_name {Samme navn} similar_name {Lignende navn} same_birthday {Samme fødselsdag} other {{reason}}}",
+      "undone": "Fletningen er fortrudt",
+      "merged": "Flettet ind i {name}",
+      "mergedRow": "{removed} flettet ind i {survivor}",
+      "undoneRow": "Fortrudt",
+      "changedTitle": "{name} er ændret efter fletningen.",
+      "keepChanges": "Behold ændringerne",
+      "restore": "Gendan som før fletningen",
+      "dialog": {
+        "title": "Flet kontakter",
+        "keep": "Behold",
+        "willDelete": "Slettes: {names}",
+        "name": "Navn",
+        "emails": "E-mailadresser",
+        "main": "Hovedadresse",
+        "phones": "Telefonnumre",
+        "company": "Firma",
+        "birthday": "Fødselsdag",
+        "addresses": "Postadresser",
+        "notes": "Noter",
+        "notesBoth": "Begge",
+        "photo": "Billede",
+        "photoOf": "Billedet fra {name}",
+        "noPhoto": "Intet billede",
+        "merge": "Flet",
+        "merging": "Fletter…",
+        "keepCard": "{name} i {book}",
+        "foldInto": "{names} flettes ind i den og fjernes fra Rave. Intet ændres i {book}.",
+        "localOnly": "kun i Rave",
+        "cardFields": "Navn, firma, fødselsdag, noter og billede forbliver som kortet i {book} har dem. Adresser og numre, det ikke har, gemmes kun i Rave."
+      },
+      "chat": {
+        "title": "Personer i chats, der ligner en kontakt ({count})",
+        "hint": "Når de er linket, viser chatten kontaktens navn for dem.",
+        "linkAll": "Link alle sikre ({count})",
+        "linkedAll": "{count, plural, one {# person linket} other {# personer linket}}",
+        "link": "Link",
+        "linked": "{person} linket til {contact}",
+        "linkedSince": "Allerede linket til en kontakt.",
+        "failed": "Kunne ikke linke.",
+        "notSame": "Ikke den samme",
+        "certain": "Sikker",
+        "mayBe": "kan være",
+        "dismissedTitle": "Ikke den samme ({count})",
+        "recentTitle": "Seneste links ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "en slettet kontakt",
+        "undone": "Link fortrudt",
+        "mergeFirst": "Disse kontakter ligner dubletter: flet dem først, og sammenkæd så den, der er tilbage."
+      },
+      "select": "Vælg",
+      "selectGroup": "Vælg {names}",
+      "selectAll": "Vælg alle",
+      "selectNone": "Ingen",
+      "mergeSelected": "Flet valgte ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Flet # valgt gruppe?} other {Flet # valgte grupper?}}",
+      "mergeSelectedHint": "Hver flettes for sig med de foreslåede værdier (hvor kontakterne er forskellige: dem Gennemgå og flet starter med) og kan fortrydes senere under Seneste fletninger.",
+      "blocked": "{why, select, same_book {Begge er i samme adressebog: at flette dem der kommer i en senere version.} other {De er i forskellige adressebøger: at sammenkæde dem kommer i en senere version.}}",
+      "intoCard": "Flettes ind i kontakten i {book}: kortet forbliver som det er der; de andres adresser og numre gemmes på det kun i Rave."
+    },
+    "mergeWith": {
+      "action": "Flet med…",
+      "title": "Flet {name} med…",
+      "hint": "Vælg kontakten, der skal flettes med. Du vælger derefter, hvad der beholdes, og det kan fortrydes.",
+      "search": "Søg i kontakter",
+      "results": "Kontakter",
+      "none": "Ingen kontakter fundet.",
+      "notOwn": "To kontakter fra adressebøger kan endnu ikke flettes i Rave.",
+      "cardHint": "En kontakt fra en adressebog kan flettes med Raves egne kontakter: de lægges ind i den."
     }
   },
   "auth": {

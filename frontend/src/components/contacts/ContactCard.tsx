@@ -1,7 +1,7 @@
 "use client";
 
 import { appLocale } from "@/lib/dateLocale";
-import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, Phone, Lock, type LucideIcon } from "lucide-react";
+import { Trash2, Building2, Mail, StickyNote, Clock, Tag, Users, Plus, Send, Pencil, Star, Cake, MapPin, Phone, Lock, GitMerge, type LucideIcon } from "lucide-react";
 import { createElement, useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -13,7 +13,7 @@ import { Chip } from "@/components/ui/Chip";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import { useUiStore } from "@/stores/useUiStore";
-import type { Contact, ContactGroup } from "@/types/contact";
+import type { Contact, ContactGroup, PostalAddress } from "@/types/contact";
 import {
   useAddGroupMember,
   useRemoveGroupMember,
@@ -109,6 +109,8 @@ type ContactCardProps = {
   onDelete: (id: string) => void;
   isDeleting: boolean;
   groups?: ContactGroup[];
+  /** Merge with… (pick the contact to merge this one into). */
+  onMergeWith?: (contact: Contact) => void;
 };
 
 export function ContactCard({
@@ -116,6 +118,7 @@ export function ContactCard({
   onDelete,
   isDeleting,
   groups = [],
+  onMergeWith,
 }: ContactCardProps) {
   const t = useTranslations("contacts");
   const tc = useTranslations("common");
@@ -198,6 +201,16 @@ export function ContactCard({
   // be, under the name (unless the name shown is that number).
   const leadPhone = !canWrite && contact.phones?.[0] && contact.phones[0].value.trim() !== shown ? contact.phones[0] : undefined;
   const phonesBelow = leadPhone ? (contact.phones ?? []).slice(1) : (contact.phones ?? []);
+  // Entries of an address book's contact kept in Rave only (brought by contacts merged into it).
+  const extra = contact.local_extra;
+  const localEmail = (v: string) => !!extra?.emails?.some((e) => e.value.toLowerCase() === v.toLowerCase());
+  const localPhone = (v: string) => !!extra?.phones?.some((e) => e.value === v);
+  const localAddress = (a: PostalAddress) => !!extra?.addresses?.some((x) => JSON.stringify(x) === JSON.stringify(a));
+  const localTag = (
+    <span className="ml-1.5 rounded-full bg-muted px-1.5 py-px text-[0.7rem] text-muted-foreground" title={t("card.localOnlyHint")}>
+      {t("card.localOnly")}
+    </span>
+  );
   const nonMemberGroups = groups.filter((g) => !memberGroupIds.has(g.id));
 
   return (
@@ -249,6 +262,18 @@ export function ContactCard({
                 <Pencil className="size-4" />
               </Button>
               <ContactChatButton contactId={contact.id} />
+              {onMergeWith && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => onMergeWith(contact)}
+                  className="text-muted-foreground"
+                  title={t("mergeWith.action")}
+                  aria-label={t("mergeWith.action")}
+                >
+                  <GitMerge className="size-4" />
+                </Button>
+              )}
               {/* Nothing to write to without an address. */}
               {canWrite && (
                 <Button
@@ -354,6 +379,7 @@ export function ContactCard({
                     {e.value}
                   </a>
                   <KindTag text={kindText(e, tk)} />
+                  {localEmail(e.value) && localTag}
                 </span>
               </div>
             ))}
@@ -372,6 +398,7 @@ export function ContactCard({
                       {p.value}
                     </a>
                     <KindTag text={kind} />
+                    {localPhone(p.value) && localTag}
                   </span>
                 </div>
               );
@@ -386,6 +413,7 @@ export function ContactCard({
                   <span className="min-w-0 break-words">
                     {lines[0]}
                     <KindTag text={kindText(a, tk)} />
+                    {localAddress(a) && localTag}
                     {lines.slice(1).map((l, j) => (
                       <span key={j} className="block">
                         {l}

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -61,7 +61,15 @@ vi.mock("@/hooks/useContactGroups", () => ({
 }));
 
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => state.mobile }));
-vi.mock("@/lib/api", () => ({ apiGet: vi.fn(async () => ({ groups: [] })), apiDownload: vi.fn() }));
+vi.mock("@/lib/api", () => ({
+  apiGet: vi.fn(async () => ({ groups: [] })),
+  apiPost: vi.fn(async () => ({})),
+  apiDelete: vi.fn(async () => ({})),
+  apiPut: vi.fn(async () => ({})),
+  apiDownload: vi.fn(),
+  apiLinkUrl: (p: string) => `/api${p}`,
+}));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { ContactsPanel } from "../ContactsPanel";
 import { ContactMasonry } from "../ContactMasonry";
@@ -123,6 +131,27 @@ function listNames() {
 }
 
 describe("ContactsPanel", () => {
+  it("offers the duplicates only when there are some, with how many", async () => {
+    const { apiGet } = await import("@/lib/api");
+    vi.mocked(apiGet).mockImplementation(async (path: string) =>
+      path === "/contacts/duplicates?count=1" ? { likely: 2, possible: 1 } : path === "/contacts/duplicates" ? { groups: [], dismissed: [], phone_country: { chosen: null, guessed: null } } : path === "/health" ? { capabilities: [] } : path === "/contacts/chat-suggestions" ? { available: false, suggestions: [], dismissed: [], links: [] } : { groups: [] },
+    );
+    render(<ContactsPanel />, { wrapper });
+    const button = await screen.findByRole("button", { name: "3 possible duplicates" });
+    fireEvent.click(button);
+    expect(await screen.findByText("No duplicates found.")).toBeTruthy();
+    expect(screen.queryByTestId("contacts-list")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to contacts" }));
+    expect(screen.getByTestId("contacts-list")).toBeTruthy();
+    vi.mocked(apiGet).mockImplementation(async () => ({ groups: [] }));
+  });
+
+  it("has no duplicates button without duplicates", async () => {
+    render(<ContactsPanel />, { wrapper });
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: /possible duplicate/ })).toBeNull();
+  });
+
   it("lists everyone in index order with letter headers and the rail", () => {
     render(<ContactsPanel />, { wrapper });
     expect(listNames()).toEqual(["42@example.com", "Anna Andersson", "Bertil Berg", "Cecilia Carlsson", "Örjan Ek"]);
@@ -427,3 +456,127 @@ describe("ContactMasonry", () => {
     }
   });
 });
+
+describe("ContactsPanel: merging two contacts chosen by hand", () => {
+  const row = (name: string) => screen.getAllByTestId("contact-row").find((r) => r.textContent?.includes(name))!;
+  const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(), effectAllowed: "", dropEffect: "" });
+  // The preview of two contacts: the first kept.
+  const preview = (survivor: Contact, other: Contact) => ({
+    members: [survivor, other],
+    score: 0,
+    likely: false,
+    reasons: [],
+    token: "tok",
+    mergeable: true,
+    defaults: { name: survivor.name, emails: [{ value: survivor.email, types: [] }, { value: other.email, types: [] }], phones: [], company: "", birthday: "", notes: "", addresses: [], photo_from: "" },
+    conflicts: ["name"],
+  });
+
+  beforeEach(async () => {
+    const { apiGet, apiPost } = await import("@/lib/api");
+    vi.mocked(apiGet).mockClear();
+    vi.mocked(apiPost).mockClear();
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      const m = /^\/contacts\/merge\/preview\?survivor=(\w+)&other=(\w+)$/.exec(path);
+      if (m) return preview([...people, ...state.contacts].find((p) => p.id === m[1])!, [...people, ...state.contacts].find((p) => p.id === m[2])!);
+      if (path === "/health") return { capabilities: [] };
+      return { groups: [] };
+    });
+    vi.mocked(apiPost).mockImplementation(async () => ({ id: 5, survivor: people[1], removed: ["a"] }));
+  });
+
+  it("merges a contact dragged onto another, the one dropped on kept", async () => {
+    const { apiGet, apiPost } = await import("@/lib/api");
+    render(<ContactsPanel />, { wrapper });
+    const dt = dataTransfer();
+    fireEvent.dragStart(row("Anna Andersson"), { dataTransfer: dt });
+    expect(dt.setData).toHaveBeenCalledWith("application/x-rave-contact", "a");
+    fireEvent.dragOver(row("Bertil Berg"), { dataTransfer: dt });
+    expect(row("Bertil Berg").className).toContain("ring-primary");
+    // Not onto itself.
+    fireEvent.dragOver(row("Anna Andersson"), { dataTransfer: dt });
+    expect(row("Anna Andersson").className).not.toContain("ring-primary");
+    fireEvent.drop(row("Bertil Berg"), { dataTransfer: dt });
+    expect(row("Bertil Berg").className).not.toContain("ring-primary");
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith("/contacts/merge/preview?survivor=b&other=a"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Will be deleted: Anna Andersson")).toBeTruthy();
+    fireEvent.click(within(dialog).getByText("Merge"));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith("/contacts/merge", expect.objectContaining({ members: ["b", "a"], survivor: "b", token: "tok" })));
+  });
+
+  it("drops the highlight when the drag is cancelled with Escape", async () => {
+    const { apiGet } = await import("@/lib/api");
+    render(<ContactsPanel />, { wrapper });
+    const dt = dataTransfer();
+    fireEvent.dragStart(row("Anna Andersson"), { dataTransfer: dt });
+    fireEvent.dragOver(row("Bertil Berg"), { dataTransfer: dt });
+    expect(row("Bertil Berg").className).toContain("ring-primary");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(row("Bertil Berg").className).not.toContain("ring-primary");
+    expect(row("Anna Andersson").className).not.toContain("opacity-50");
+    expect(vi.mocked(apiGet).mock.calls.some(([p]) => String(p).startsWith("/contacts/merge/preview"))).toBe(false);
+  });
+
+  it("merges with a contact picked in the menu's search, by keyboard", async () => {
+    const { apiGet } = await import("@/lib/api");
+    render(<ContactsPanel />, { wrapper });
+    fireEvent.contextMenu(row("Anna Andersson"), { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Merge with…" }));
+    const picker = screen.getByRole("dialog", { name: "Merge Anna Andersson with…" });
+    const search = within(picker).getByLabelText("Search contacts");
+    // Not the contact itself.
+    fireEvent.change(search, { target: { value: "anna" } });
+    expect(within(picker).getByText("No contacts found.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "cecilia" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith("/contacts/merge/preview?survivor=c&other=a"));
+    expect(await screen.findByText("Will be deleted: Anna Andersson")).toBeTruthy();
+  });
+
+  it("opens Merge with… from a contact's card on a phone", () => {
+    state.mobile = true;
+    render(<ContactsPanel />, { wrapper });
+    fireEvent.click(row("Bertil Berg"));
+    fireEvent.click(screen.getByRole("button", { name: "Merge with…" }));
+    expect(screen.getByRole("dialog", { name: "Merge Bertil Berg with…" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("folds a contact into an address book's card either way; two cards are not merged, said why", async () => {
+    const { apiGet } = await import("@/lib/api");
+    state.books = [{ id: 3, account_id: 1, name: "Work", remote_id: "w", enabled: true, kind: "carddav" } as unknown as ContactBook];
+    state.contacts = [...people, contact("k", "Kim Lind", { book_id: 3, source: "carddav" }), contact("l", "Lo Lind", { book_id: 3, source: "carddav" })];
+    render(<ContactsPanel />, { wrapper });
+    expect(row("Kim Lind").getAttribute("draggable")).toBe("true");
+    // Anna onto Kim's card: allowed.
+    let dt = dataTransfer();
+    fireEvent.dragStart(row("Anna Andersson"), { dataTransfer: dt });
+    fireEvent.dragOver(row("Kim Lind"), { dataTransfer: dt });
+    expect(row("Kim Lind").className).toContain("ring-primary");
+    fireEvent.drop(row("Kim Lind"), { dataTransfer: dt });
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith("/contacts/merge/preview?survivor=k&other=a"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Kim's card onto Lo's card: no drop, and why.
+    dt = dataTransfer();
+    fireEvent.dragStart(row("Kim Lind"), { dataTransfer: dt });
+    fireEvent.dragOver(row("Lo Lind"), { dataTransfer: dt });
+    expect(row("Lo Lind").className).not.toContain("ring-primary");
+    expect(within(row("Lo Lind")).getByText("Two contacts of address books cannot be merged in Rave yet.")).toBeTruthy();
+    fireEvent.dragEnd(row("Kim Lind"), { dataTransfer: dt });
+    expect(screen.queryByText("Two contacts of address books cannot be merged in Rave yet.")).toBeNull();
+    // Merge with… on a card: Rave's own contacts only.
+    fireEvent.contextMenu(row("Kim Lind"), { clientX: 10, clientY: 10 });
+    const item = screen.getByRole("menuitem");
+    expect((item as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(item);
+    const picker = screen.getByRole("dialog", { name: "Merge Kim Lind with…" });
+    const search = within(picker).getByLabelText("Search contacts");
+    fireEvent.change(search, { target: { value: "lo lind" } });
+    expect(within(picker).getByText("No contacts found.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "bertil" } });
+    expect(within(picker).getByText("Bertil Berg")).toBeTruthy();
+  });
+});
+

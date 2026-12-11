@@ -284,6 +284,15 @@ pub async fn save_contact(
             addresses: have.addresses.clone(),
         }
         .cleaned();
+        // What contacts merged into it brought is kept in Rave only, never
+        // written to the card: those of its entries still in the form stay
+        // so, those taken out go.
+        let (mut had, mut wanted, mut kept) = (had, wanted, None);
+        if let Some(x) = &have.local_extra {
+            kept = Some(x.kept_in(&wanted.emails, &wanted.phones, &wanted.addresses)).filter(|k| k != x);
+            x.strip(&mut had.emails, &mut had.phones, &mut had.addresses);
+            x.strip(&mut wanted.emails, &mut wanted.phones, &mut wanted.addresses);
+        }
         let mut contact = if had == wanted {
             have.clone()
         } else if let Some(BookOwner::Google(_)) = owner_of(&db_pool_manager, &session.user_hash, have.book_id).await? {
@@ -292,6 +301,15 @@ pub async fn save_contact(
             let service = crate::routes::calendar::caldav_service()?;
             service.update_contact(&session.user_hash, &have.id, &wanted).await.map_err(contact_refusal)?
         };
+        if let Some(kept) = kept {
+            let id = contact.id.clone();
+            contact = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+                crate::contacts::address_books::set_local_extra(conn, &id, Some(&kept))?;
+                db::contacts::get_contact(conn, &id)?.ok_or_else(|| "The contact went".to_string())
+            })
+            .await
+            .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+        }
         contact.is_favorite = body.is_favorite;
         return save_local(&db_pool_manager, &session.user_hash, contact).await;
     }
@@ -341,6 +359,7 @@ pub async fn save_contact(
             photo: existing.as_ref().filter(|c| c.book_id.is_none()).map(|c| c.photo.clone()).unwrap_or_default(),
             birthday: wanted.birthday,
             addresses: wanted.addresses,
+            local_extra: None,
         };
 
         // The user saved this address: another contact with it gives way

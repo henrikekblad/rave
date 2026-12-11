@@ -336,6 +336,26 @@ pub mod codes {
     /// Another contact has the address (one of an address book, or for an
     /// AI agent any): the save would remove it, so it is refused.
     pub const CONTACT_ADDRESS_TAKEN: &str = "CONTACT_ADDRESS_TAKEN";
+    /// Contacts to merge changed since they were shown (the preview's
+    /// token): reviewed again.
+    pub const CONTACT_MERGE_STALE: &str = "CONTACT_MERGE_STALE";
+    /// A contact of an address book: not merged in Rave (yet).
+    pub const CONTACT_MERGE_NOT_OWN: &str = "CONTACT_MERGE_NOT_OWN";
+    /// *Merge all likely*: the contacts disagree on a field; left for review.
+    pub const CONTACT_MERGE_CONFLICT: &str = "CONTACT_MERGE_CONFLICT";
+    /// A merge undone already, or older than the undo window.
+    pub const CONTACT_MERGE_GONE: &str = "CONTACT_MERGE_GONE";
+    /// The contact that stayed was changed after the merge: keep the
+    /// changes or restore it as before (`mode`).
+    pub const CONTACT_MERGE_CHANGED: &str = "CONTACT_MERGE_CHANGED";
+    /// The contact that stayed was merged again (`detail`: into which) or
+    /// deleted: that is undone first.
+    pub const CONTACT_MERGE_LATER: &str = "CONTACT_MERGE_LATER";
+    /// A suggested chat link: the person was linked to a contact since.
+    pub const CHAT_LINK_LINKED: &str = "CHAT_LINK_LINKED";
+    /// Undoing a suggested chat link: the user linked the person to another
+    /// contact since.
+    pub const CHAT_LINK_CHANGED: &str = "CHAT_LINK_CHANGED";
 }
 
 /// Whether a mail server's reply says the mailbox is over its quota (IMAP

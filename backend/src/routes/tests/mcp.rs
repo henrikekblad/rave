@@ -1530,6 +1530,23 @@ async fn contacts_are_searched_by_phone_digits_and_read_in_full() {
     assert_eq!(data_of(&text)["id"], "anna", "by any address, any case");
     assert!(tool(&e, "get_contact", json!({})).await.0);
     assert!(tool(&e, "get_contact", json!({ "contact_id": "missing" })).await.0);
+
+    // Zoe merged into Anna (Contacts → Duplicates): the old id says where she went.
+    {
+        let conn = e.db();
+        let members: Vec<_> = ["anna", "zoe-phone"].iter().map(|id| crate::db::contacts::get_contact(&conn, id).unwrap().unwrap()).collect();
+        let input = crate::contacts::merge::MergeInput {
+            members: vec!["anna".into(), "zoe-phone".into()],
+            survivor: "anna".into(),
+            token: crate::contacts::duplicates::token(&members),
+            fields: None,
+        };
+        crate::contacts::merge::merge(&conn, &input, None, 1, false).unwrap();
+    }
+    let (err, text) = tool(&e, "get_contact", json!({ "contact_id": "zoe-phone" })).await;
+    assert!(err && text.contains("merged into contact_id anna"), "{text}");
+    let (_, text) = tool(&e, "search_contacts", json!({ "query": "08-555" })).await;
+    assert_eq!(data_of(&text)["contacts"][0]["id"], "anna", "the merged phone is found on the one that stayed: {text}");
 }
 
 #[tokio::test]

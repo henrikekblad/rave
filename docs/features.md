@@ -187,6 +187,31 @@ More in [calendar](calendar.md).
   an A–Ö rail to jump with (press, drag or the keyboard); the search filters as you type by name,
   address, company or phone. On a wider screen the cards of the contacts in view fill the right
   side, the selected one in full.
+- Duplicate contacts: **Contacts → Duplicates** (the button with a count, shown when there are
+  any) lists contacts that look like one person: the same address (Gmail's dots and `+tags`
+  understood), phone number (however written; the country code for numbers without one is guessed
+  from your contacts or set in Settings → Contacts), photo or name (with or without accents,
+  "Last, First"), each with why. Family members and colleagues sharing an address or a number are
+  not suggested: different first names, or a value three or more contacts share, never count.
+  *Review and merge* shows the merged contact field by field to choose from; groups, favourite,
+  counts and people in chats linked to them follow the one that stays. *Merge all likely* merges
+  those with nothing to choose, each on its own; or tick groups (possible ones too, *Select all* /
+  *None* per section) and *Merge selected*, each with the suggested values. *Not duplicates* is
+  remembered. Every merge is listed under *Recent merges* and can be undone on its own for 30 days.
+  An address book's contact (Google, CardDAV) and contacts of Rave's own merge into the address
+  book's one: it is not changed in the address book; the others' addresses, phone numbers and
+  postal addresses are kept on it in Rave only (*In Rave only* on its card; taking one out in the
+  form removes it, nothing is written to the address book for it), also after a sync and when the
+  address book is switched off and on. Two address books' contacts are listed with why, merged or
+  linked in a later release. The same view suggests links for people in
+  chats who look like a contact (a WhatsApp number that is a contact's, or a similar name): *Link*,
+  *Link all certain* (each undoable on its own) and *Not the same* (see [chat](chat.md)).
+- Merge any two contacts yourself: drag one onto another in the contact list (the one you drop on
+  stays by default; Escape cancels), or **Merge with…** in a contact's menu (right-click, press and
+  hold, or the button on its card) and pick the other with a search. The same merge dialog opens,
+  whether or not the two were suggested, and the merge is listed under *Recent merges* with Undo.
+  With an address book's contact, the other goes into it whichever way it was dragged; two address
+  books' contacts are not merged yet.
 
 <p align="center">
   <img src="screenshots/desktop-calendar-week.webp" alt="The calendar's week view with the week's events" width="100%">

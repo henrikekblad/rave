@@ -1040,3 +1040,54 @@ fn stored_cards_without_a_contact_are_applied_once_per_book_google_too() {
         assert_eq!(crate::db::contacts::count_contacts(&conn, None).unwrap(), 0, "not applied again ({google})");
     }
 }
+
+#[test]
+fn a_book_switched_off_and_on_keeps_its_contacts_ids_and_so_their_chat_links() {
+    for google in [false, true] {
+        let (conn, book) = book_db(google, false);
+        apply(&conn, book, "c1", &["anna@example.com"]);
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber", &[], "+46 8 555"));
+        let anna = contact_of_card(&conn, book, "c1").unwrap().unwrap();
+        let plumber = contact_of_card(&conn, book, "p1").unwrap().unwrap();
+        assert!(crate::db::chat_links::set(&conn, "@anna:example.org", &anna.id, 1).unwrap());
+        assert!(crate::db::chat_links::set(&conn, "@plumber:example.org", &plumber.id, 1).unwrap());
+
+        // Off: the contacts go, and their links are not listed meanwhile.
+        forget_cards(&conn, book).unwrap();
+        assert!(contact_of_card(&conn, book, "c1").unwrap().is_none());
+        assert!(crate::db::chat_links::list(&conn).unwrap().is_empty());
+        // On again (the next sync brings the cards back): the same ids, the links back.
+        apply(&conn, book, "c1", &["anna@example.com"]);
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber", &[], "+46 8 555"));
+        assert_eq!(contact_of_card(&conn, book, "c1").unwrap().unwrap().id, anna.id, "{google}");
+        assert_eq!(contact_of_card(&conn, book, "p1").unwrap().unwrap().id, plumber.id);
+        let links: Vec<(String, String)> = crate::db::chat_links::list(&conn).unwrap().into_iter().map(|l| (l.user_id, l.contact_id)).collect();
+        assert_eq!(links, [("@anna:example.org".to_string(), anna.id.clone()), ("@plumber:example.org".to_string(), plumber.id.clone())]);
+
+        // A card deleted at its server and made again (same href): the same id too.
+        remove_card(&conn, book, "c1").unwrap();
+        apply(&conn, book, "c1", &["anna@example.com"]);
+        assert_eq!(contact_of_card(&conn, book, "c1").unwrap().unwrap().id, anna.id);
+    }
+}
+
+#[test]
+fn a_book_made_again_for_the_same_account_gives_its_cards_their_old_ids() {
+    // Google's contacts switched off (the book row goes) and on (a new row).
+    let (conn, book) = book_db(true, false);
+    apply(&conn, book, "people/c1", &["bo@example.com"]);
+    let bo = contact_of_card(&conn, book, "people/c1").unwrap().unwrap();
+    detach_book(&conn, book, false, "google").unwrap();
+    assert!(by_id(&conn, &bo.id).is_none());
+    conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (1, 'book', 'Book', 1)", []).unwrap();
+    let again = conn.last_insert_rowid();
+    assert_ne!(again, book);
+    apply(&conn, again, "people/c1", &["bo@example.com"]);
+    assert_eq!(contact_of_card(&conn, again, "people/c1").unwrap().unwrap().id, bo.id);
+    // Another account's card with that href is not that contact.
+    conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (2, 'book', 'Other', 1)", []).unwrap();
+    let other = conn.last_insert_rowid();
+    detach_book(&conn, again, false, "google").unwrap();
+    apply(&conn, other, "people/c1", &["bo@example.org"]);
+    assert_ne!(contact_of_card(&conn, other, "people/c1").unwrap().unwrap().id, bo.id);
+}

@@ -516,6 +516,17 @@
       "accountsMoved": "Calendarios de Google y suscripciones",
       "accountsMovedHint": "Las cuentas de Google y sus calendarios están en <link>Mi cuenta › Cuentas</link>, con el resto de cada cuenta. Las suscripciones a calendarios (direcciones .ics y webcal://) están en la misma página, debajo de las cuentas."
     },
+    "contacts": {
+      "title": "Contactos",
+      "description": "Cómo compara Rave tus contactos. Las libretas de direcciones están en Cuentas.",
+      "phones": "Teléfonos",
+      "country": "Prefijo de país predeterminado",
+      "countryHint": "Para números sin prefijo (612 34 56 78), de modo que coincidan con el mismo número escrito con prefijo al buscar duplicados. Deducido de tus contactos: {code}.",
+      "countryHintNone": "Para números sin prefijo, al buscar duplicados. Ningún número de tus contactos tiene uno del que deducirlo.",
+      "auto": "Deducir de mis contactos",
+      "placeholder": "34",
+      "invalid": "De 1 a 3 cifras, por ejemplo 34"
+    },
     "account": {
       "title": "Inicio de sesión",
       "description": "Los buzones con sesión iniciada en Rave en este navegador, iniciar sesión en otro y cerrar sesión. Las otras cuentas cuyo correo llega aquí están en Cuentas.",
@@ -912,6 +923,7 @@
       "general": "General",
       "mail": "Correo",
       "calendar": "Calendario",
+      "contacts": "Contactos",
       "server": "Servidor",
       "admin": "Administración",
       "help": "Ayuda",
@@ -929,6 +941,7 @@
       "filters": "Filtros",
       "vacation": "Vacaciones",
       "calendars": "Calendarios",
+      "contacts": "Contactos",
       "signin": "Inicio de sesión",
       "security": "Seguridad",
       "agents": "Agentes de IA",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Números de semana",
         "keywords": "número de semana"
+      },
+      "phoneCountry": {
+        "label": "Prefijo de país predeterminado",
+        "description": "Para teléfonos sin prefijo, al buscar contactos duplicados",
+        "keywords": "teléfono, país, prefijo, duplicados, contactos, combinar"
       },
       "googleCalendars": {
         "label": "Cuentas de Google",
@@ -2868,7 +2886,15 @@
       "totpAlreadyEnrolled": "Ya hay una aplicación de autenticación configurada. Quítala primero.",
       "webhooksDisabled": "Los webhooks están desactivados en este servidor",
       "webhookLimit": "Ya tienes todos los webhooks permitidos. Elimina uno primero",
-      "webhookUrlRefused": "Esta dirección no se puede usar para un webhook"
+      "webhookUrlRefused": "Esta dirección no se puede usar para un webhook",
+      "contactMergeStale": "Estos contactos cambiaron desde que se mostraron. Revísalos de nuevo.",
+      "contactMergeNotOwn": "Los contactos de una libreta de direcciones aún no se pueden combinar en Rave.",
+      "contactMergeConflict": "Estos contactos difieren en un campo. Revísalos.",
+      "contactMergeGone": "Esta combinación ya se deshizo o es demasiado antigua para deshacerla.",
+      "contactMergeChanged": "El contacto se modificó después de la combinación.",
+      "contactMergeLater": "El contacto se combinó de nuevo o se eliminó. Deshaz eso primero.",
+      "chatLinkLinked": "Esta persona ya está vinculada a un contacto.",
+      "chatLinkChanged": "La persona se ha vinculado a otro contacto desde entonces."
     }
   },
   "compose": {
@@ -3110,7 +3136,9 @@
       "call": "Llamar al {phone}",
       "fromBook": "De la libreta de direcciones {book} ({account})",
       "callKind": "Llamar a {phone} ({kind})",
-      "openChat": "Abrir chat"
+      "openChat": "Abrir chat",
+      "localOnly": "Solo en Rave",
+      "localOnlyHint": "Guardado solo en Rave, de un contacto combinado con este; no se escribe en la libreta de direcciones."
     },
     "dialog": {
       "namePlaceholder": "Juan Pérez",
@@ -3169,6 +3197,92 @@
       "raveHint": "Creados en Rave, importados o añadidos desde el correo",
       "fromGoogle": "De Google ({account})",
       "readOnly": "solo lectura"
+    },
+    "duplicates": {
+      "title": "Duplicados",
+      "button": "{count, plural, one {# posible duplicado} other {# posibles duplicados}}",
+      "back": "Volver a contactos",
+      "mergeAll": "Combinar todos los probables ({count})",
+      "mergeAllConfirm": "{count, plural, one {¿Combinar # duplicado probable?} other {¿Combinar # duplicados probables?}}",
+      "mergeAllHint": "Cada uno se combina por separado y puede deshacerse más tarde en Combinaciones recientes. Los contactos que difieren en un campo quedan para que los revises.",
+      "mergeAllDone": "{count, plural, one {# grupo combinado} other {# grupos combinados}}",
+      "mergeAllSkipped": "{count, plural, one {# queda por revisar} other {# quedan por revisar}}",
+      "likely": "Probables ({count})",
+      "possible": "Posibles ({count})",
+      "dismissedTitle": "No son duplicados ({count})",
+      "recentTitle": "Combinaciones recientes ({count})",
+      "none": "No se encontraron duplicados.",
+      "notDuplicates": "No son duplicados",
+      "review": "Revisar y combinar",
+      "reason": "{reason, select, same_email {Misma dirección} same_phone {Mismo teléfono} same_photo {Misma foto} same_name {Mismo nombre} similar_name {Nombre parecido} same_birthday {Mismo cumpleaños} other {{reason}}}",
+      "undone": "Combinación deshecha",
+      "merged": "Combinado con {name}",
+      "mergedRow": "{removed} combinado con {survivor}",
+      "undoneRow": "Deshecha",
+      "changedTitle": "{name} se modificó después de la combinación.",
+      "keepChanges": "Mantener los cambios",
+      "restore": "Restaurar como antes de combinar",
+      "dialog": {
+        "title": "Combinar contactos",
+        "keep": "Conservar",
+        "willDelete": "Se eliminará: {names}",
+        "name": "Nombre",
+        "emails": "Direcciones de correo",
+        "main": "Principal",
+        "phones": "Teléfonos",
+        "company": "Empresa",
+        "birthday": "Cumpleaños",
+        "addresses": "Direcciones postales",
+        "notes": "Notas",
+        "notesBoth": "Ambas",
+        "photo": "Foto",
+        "photoOf": "Foto de {name}",
+        "noPhoto": "Sin foto",
+        "merge": "Combinar",
+        "merging": "Combinando…",
+        "keepCard": "{name} en {book}",
+        "foldInto": "{names} se combinará en él y se quitará de Rave. Nada cambia en {book}.",
+        "localOnly": "solo en Rave",
+        "cardFields": "El nombre, la empresa, el cumpleaños, las notas y la foto quedan como los tiene la ficha en {book}. Las direcciones y números que no tiene se guardan solo en Rave."
+      },
+      "chat": {
+        "title": "Personas en chats que parecen un contacto ({count})",
+        "hint": "Una vez vinculadas, el chat muestra el nombre del contacto.",
+        "linkAll": "Vincular todas las seguras ({count})",
+        "linkedAll": "{count, plural, one {# persona vinculada} other {# personas vinculadas}}",
+        "link": "Vincular",
+        "linked": "{person} vinculada a {contact}",
+        "linkedSince": "Ya está vinculada a un contacto.",
+        "failed": "No se pudo vincular.",
+        "notSame": "No es la misma",
+        "certain": "Segura",
+        "mayBe": "puede ser",
+        "dismissedTitle": "No es la misma ({count})",
+        "recentTitle": "Vínculos recientes ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "un contacto eliminado",
+        "undone": "Vínculo deshecho",
+        "mergeFirst": "Estos contactos parecen duplicados: combínalos primero y luego vincula el que quede."
+      },
+      "select": "Seleccionar",
+      "selectGroup": "Seleccionar {names}",
+      "selectAll": "Seleccionar todo",
+      "selectNone": "Ninguno",
+      "mergeSelected": "Combinar seleccionados ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {¿Combinar # grupo seleccionado?} other {¿Combinar # grupos seleccionados?}}",
+      "mergeSelectedHint": "Cada uno se combina por separado con los valores sugeridos (donde los contactos difieren: los que muestra al empezar Revisar y combinar) y se puede deshacer más tarde en Combinaciones recientes.",
+      "blocked": "{why, select, same_book {Ambos están en la misma libreta de direcciones: combinarlos allí llegará en una versión posterior.} other {Están en libretas de direcciones distintas: vincularlos llegará en una versión posterior.}}",
+      "intoCard": "Se combina en el contacto de {book}: la ficha queda como está allí; las direcciones y números de los demás se guardan en ella solo en Rave."
+    },
+    "mergeWith": {
+      "action": "Combinar con…",
+      "title": "Combinar {name} con…",
+      "hint": "Elige el contacto con el que combinar. Después eliges qué se conserva; se puede deshacer.",
+      "search": "Buscar contactos",
+      "results": "Contactos",
+      "none": "No se encontraron contactos.",
+      "notOwn": "Dos contactos de libretas de direcciones aún no se pueden combinar en Rave.",
+      "cardHint": "Un contacto de una libreta de direcciones se puede combinar con los contactos propios de Rave: se integran en él."
     }
   },
   "auth": {

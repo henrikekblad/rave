@@ -340,7 +340,24 @@ history (see [History](#history)).
   its place. The link is kept in Rave, not in the contact (Google and CardDAV have no field for a
   chat person). The same menu then has **Send mail** when the contact has an address and
   **Unlink contact**; the contact's card gets **Open chat**. Messages indexed before the link keep
-  their old name for search matching, though hits show the contact's name.
+  their old name for search matching, though hits show the contact's name. Merging duplicate
+  contacts moves the link to the contact that stays (an undo moves it back), and an address book
+  switched off and on keeps it.
+
+  **Contacts → Duplicates** also suggests links: *People in chats who look like a contact* lists
+  the people of your direct chats who are not linked yet and are not already shown by a contact's
+  number. A WhatsApp person whose number (the one WhatsApp gives the bridge, not a name they chose)
+  is one contact's number is *certain*, also when the contact has it without a country code (the
+  default country code in Settings → Contacts). So is a WhatsApp person known only by an id of
+  WhatsApp's own (a *LID*, no number in it) whom the bridge names after their number because they
+  have no profile name: that number is WhatsApp's too, and certain when exactly one contact has it.
+  A number as the name elsewhere (Signal, Telegram: a name the person chose), or a name like a
+  contact's (the same rules as for duplicate contacts), is only suggested. A person who matches
+  several contacts that look like duplicates of each other gets one hint to merge those first (the
+  duplicates are listed above them); after the merge they are suggested the one left. Bridges do not give
+  people's email addresses (Slack's included), so addresses are no evidence here. *Link* links
+  one person, *Link all certain* all certain ones, each on its own; *Not the same* is remembered.
+  Links made there are listed under *Recent links* and can each be undone for 30 days.
 - **Signal** asks on the phone, when you link, whether to transfer your message history to the
   new device. Whether that history reaches Rave depends on the bridge version and is untested;
   without it a chat starts at the sign-in. Calls are not bridged.

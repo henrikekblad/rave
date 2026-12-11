@@ -28,7 +28,9 @@ export type Contact = {
   is_favorite: boolean;
   last_contacted: string | null;
   contact_count: number;
-  /** How the contact was created: "manual", "import", "email", or "carddav" (from an address book). */
+  /** Where it came from: "manual" (the form, an AI agent), "imported" (a vCard file), "carddav" (an
+   * address book, Google's too), or the account it was kept from ("google", an account's name);
+   * old databases may have "auto". */
   source: string;
   created_at: string;
   updated_at: string;
@@ -44,6 +46,9 @@ export type Contact = {
   /** `YYYY-MM-DD`, or `--MM-DD` without the year; absent: none. */
   birthday?: string;
   addresses?: PostalAddress[];
+  /** Of an address book's contact: those of its entries kept in Rave only (brought by contacts of
+   * Rave's own merged into it), never written to its card. */
+  local_extra?: { emails?: ContactEntry[]; phones?: ContactEntry[]; addresses?: PostalAddress[] };
 };
 
 /** An address book contacts come from (GET /api/contacts/books). */
@@ -86,4 +91,105 @@ export type ContactGroup = {
   member_count: number;
   created_at: string;
   updated_at: string;
+};
+
+/** Why contacts look like duplicates. */
+export type DuplicateReason = "same_email" | "same_phone" | "same_photo" | "same_name" | "similar_name" | "same_birthday";
+
+/** The merged contact: the fields the user chose (the main address first). */
+export type MergeFields = {
+  name: string;
+  emails: ContactEntry[];
+  phones: ContactEntry[];
+  company: string;
+  birthday: string;
+  notes: string;
+  addresses: PostalAddress[];
+  /** The member whose photo it keeps; "": none. */
+  photo_from: string;
+};
+
+/** A pair or group of contacts that look like one person (GET /api/contacts/duplicates). */
+export type DuplicateGroup = {
+  /** The suggested one to keep first. */
+  members: Contact[];
+  score: number;
+  likely: boolean;
+  reasons: DuplicateReason[];
+  /** The members as they are now; a merge with an older token is refused. */
+  token: string;
+  /** Can be merged: all Rave's own, or one address book's contact and contacts of Rave's own. */
+  mergeable: boolean;
+  /** The first member is an address book's contact the others are folded into: the card stays as
+   * it is, what they bring is kept on it in Rave only. */
+  into_card?: boolean;
+  /** Why it cannot be merged in Rave yet: two contacts of one address book, or of different ones. */
+  blocked?: "same_book" | "books";
+  defaults: MergeFields;
+  /** Fields where the members disagree: "name", "company", "birthday", "photo". */
+  conflicts: string[];
+};
+
+export type PhoneCountry = { chosen: string | null; guessed: string | null };
+
+export type DuplicatesView = {
+  groups: DuplicateGroup[];
+  /** Pairs the user said are not duplicates. */
+  dismissed: { members: Contact[]; created_at: number }[];
+  phone_country: PhoneCountry;
+};
+
+/** A merge in the log (GET /api/contacts/merges). */
+export type ContactMerge = {
+  id: number;
+  created_at: number;
+  batch: string | null;
+  state: "done" | "undone";
+  survivor: { id: string; name: string; email: string };
+  removed: { id: string; name: string; email: string }[];
+  can_undo: boolean;
+};
+
+/** A person of a direct chat (Contacts → Duplicates, people in chats). */
+export type ChatPerson = {
+  user_id: string;
+  /** Their name in chat (the network's). */
+  name: string;
+  /** `whatsapp`, `signal`, `telegram`, `slack`, ... or `matrix`. */
+  network: string;
+  /** `/chat/avatar?…` under /api. */
+  avatar?: string;
+};
+
+export type ChatContactRef = { id: string; name: string; email: string; photo?: string };
+
+/** A chat person and a contact they may be. */
+export type ChatSuggestion = {
+  person: ChatPerson;
+  contact: ChatContactRef;
+  score: number;
+  /** Linked by *Link all certain*. */
+  certain: boolean;
+  reasons: DuplicateReason[];
+};
+
+/** A chat link made from a suggestion (Recent links, Undo). */
+export type ChatLinkLog = {
+  id: number;
+  created_at: number;
+  batch: string | null;
+  user_id: string;
+  name: string;
+  contact: ChatContactRef | null;
+  state: "done" | "undone";
+  can_undo: boolean;
+};
+
+/** GET /api/contacts/chat-suggestions. */
+export type ChatSuggestionsView = {
+  /** Chat is on and an account is connected. */
+  available: boolean;
+  suggestions: ChatSuggestion[];
+  dismissed: { user_id: string; name: string; contact_id: string; contact: ChatContactRef | null; created_at: number }[];
+  links: ChatLinkLog[];
 };

@@ -516,6 +516,17 @@
       "accountsMoved": "Google-kalendrar och prenumerationer",
       "accountsMovedHint": "Google-konton och deras kalendrar finns under <link>Mitt konto › Konton</link>, tillsammans med resten av kontot. Kalenderprenumerationer (.ics- och webcal://-adresser) finns på samma sida, under kontona."
     },
+    "contacts": {
+      "title": "Kontakter",
+      "description": "Hur Rave jämför dina kontakter. Adressböckerna finns under Konton.",
+      "phones": "Telefonnummer",
+      "country": "Förvald landskod",
+      "countryHint": "För nummer utan landskod (070-123 45 67), så att de matchar samma nummer skrivet med landskod när dubbletter letas fram. Gissad från dina kontakter: {code}.",
+      "countryHintNone": "För nummer utan landskod, när dubbletter letas fram. Inget av dina kontakters nummer har någon att gissa från.",
+      "auto": "Gissa från mina kontakter",
+      "placeholder": "46",
+      "invalid": "1 till 3 siffror, till exempel 46"
+    },
     "account": {
       "title": "Inloggning",
       "description": "Brevlådorna som är inloggade i Rave i den här webbläsaren, inloggning på en till och utloggning. Andra konton vars e-post kommer hit finns under Konton.",
@@ -912,6 +923,7 @@
       "general": "Allmänt",
       "mail": "E-post",
       "calendar": "Kalender",
+      "contacts": "Kontakter",
       "server": "Server",
       "admin": "Administration",
       "help": "Hjälp",
@@ -929,6 +941,7 @@
       "filters": "Filter",
       "vacation": "Frånvaro",
       "calendars": "Kalendrar",
+      "contacts": "Kontakter",
       "signin": "Inloggning",
       "security": "Säkerhet",
       "agents": "AI-agenter",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Veckonummer",
         "keywords": "vecka, veckonummer"
+      },
+      "phoneCountry": {
+        "label": "Förvald landskod",
+        "description": "För telefonnummer utan landskod, när dubbletter bland kontakterna letas fram",
+        "keywords": "telefon, land, landsnummer, dubbletter, kontakter, slå ihop"
       },
       "googleCalendars": {
         "label": "Google-konton",
@@ -2868,7 +2886,15 @@
       "totpAlreadyEnrolled": "En autentiseringsapp är redan inställd. Ta bort den först.",
       "webhooksDisabled": "Webhooks är avstängda på den här servern",
       "webhookLimit": "Du har redan så många webhooks som tillåts. Ta bort en först",
-      "webhookUrlRefused": "Den här adressen kan inte användas för en webhook"
+      "webhookUrlRefused": "Den här adressen kan inte användas för en webhook",
+      "contactMergeStale": "Kontakterna har ändrats sedan de visades. Granska dem igen.",
+      "contactMergeNotOwn": "Kontakter i en adressbok kan inte slås ihop i Rave än.",
+      "contactMergeConflict": "Kontakterna skiljer sig i något fält. Granska dem.",
+      "contactMergeGone": "Sammanslagningen är redan ångrad eller för gammal för att ångras.",
+      "contactMergeChanged": "Kontakten har ändrats efter sammanslagningen.",
+      "contactMergeLater": "Kontakten har slagits ihop igen eller tagits bort. Ångra det först.",
+      "chatLinkLinked": "Personen är redan länkad till en kontakt.",
+      "chatLinkChanged": "Personen har länkats till en annan kontakt sedan dess."
     }
   },
   "compose": {
@@ -3110,7 +3136,9 @@
       "call": "Ring {phone}",
       "fromBook": "Från adressboken {book} ({account})",
       "callKind": "Ring {phone} ({kind})",
-      "openChat": "Öppna chatt"
+      "openChat": "Öppna chatt",
+      "localOnly": "Bara i Rave",
+      "localOnlyHint": "Sparas bara i Rave, från en kontakt som slagits ihop med den här; skrivs inte till adressboken."
     },
     "dialog": {
       "namePlaceholder": "Anna Andersson",
@@ -3169,6 +3197,92 @@
       "raveHint": "Skapade i Rave, importerade eller tillagda från e-post",
       "fromGoogle": "Från Google ({account})",
       "readOnly": "skrivskyddad"
+    },
+    "duplicates": {
+      "title": "Dubbletter",
+      "button": "{count, plural, one {# möjlig dubblett} other {# möjliga dubbletter}}",
+      "back": "Tillbaka till kontakter",
+      "mergeAll": "Slå ihop alla troliga ({count})",
+      "mergeAllConfirm": "{count, plural, one {Slå ihop # trolig dubblett?} other {Slå ihop # troliga dubbletter?}}",
+      "mergeAllHint": "Var och en slås ihop för sig och kan ångras senare under Senaste sammanslagningar. Kontakter som skiljer sig i något fält lämnas åt dig att granska.",
+      "mergeAllDone": "{count, plural, one {# grupp sammanslagen} other {# grupper sammanslagna}}",
+      "mergeAllSkipped": "{count, plural, one {# kvar att granska} other {# kvar att granska}}",
+      "likely": "Troliga ({count})",
+      "possible": "Möjliga ({count})",
+      "dismissedTitle": "Inte dubbletter ({count})",
+      "recentTitle": "Senaste sammanslagningar ({count})",
+      "none": "Inga dubbletter hittades.",
+      "notDuplicates": "Inte dubbletter",
+      "review": "Granska och slå ihop",
+      "reason": "{reason, select, same_email {Samma adress} same_phone {Samma telefonnummer} same_photo {Samma bild} same_name {Samma namn} similar_name {Liknande namn} same_birthday {Samma födelsedag} other {{reason}}}",
+      "undone": "Sammanslagningen ångrades",
+      "merged": "Sammanslagen med {name}",
+      "mergedRow": "{removed} sammanslagen med {survivor}",
+      "undoneRow": "Ångrad",
+      "changedTitle": "{name} har ändrats efter sammanslagningen.",
+      "keepChanges": "Behåll ändringarna",
+      "restore": "Återställ som före sammanslagningen",
+      "dialog": {
+        "title": "Slå ihop kontakter",
+        "keep": "Behåll",
+        "willDelete": "Tas bort: {names}",
+        "name": "Namn",
+        "emails": "E-postadresser",
+        "main": "Huvudadress",
+        "phones": "Telefonnummer",
+        "company": "Företag",
+        "birthday": "Födelsedag",
+        "addresses": "Postadresser",
+        "notes": "Anteckningar",
+        "notesBoth": "Båda",
+        "photo": "Bild",
+        "photoOf": "Bilden från {name}",
+        "noPhoto": "Ingen bild",
+        "merge": "Slå ihop",
+        "merging": "Slår ihop…",
+        "keepCard": "{name} i {book}",
+        "foldInto": "{names} slås ihop med den och tas bort ur Rave. Inget ändras i {book}.",
+        "localOnly": "bara i Rave",
+        "cardFields": "Namn, företag, födelsedag, anteckningar och bild förblir som kortet i {book} har dem. Adresser och nummer som det saknar sparas bara i Rave."
+      },
+      "chat": {
+        "title": "Personer i chattar som liknar en kontakt ({count})",
+        "hint": "Länkade visar chatten kontaktens namn för dem.",
+        "linkAll": "Länka alla säkra ({count})",
+        "linkedAll": "{count, plural, one {# person länkad} other {# personer länkade}}",
+        "link": "Länka",
+        "linked": "{person} länkad till {contact}",
+        "linkedSince": "Redan länkad till en kontakt.",
+        "failed": "Kunde inte länka.",
+        "notSame": "Inte samma",
+        "certain": "Säker",
+        "mayBe": "kan vara",
+        "dismissedTitle": "Inte samma ({count})",
+        "recentTitle": "Senaste länkar ({count})",
+        "pairRow": "{person} → {contact}",
+        "contactGone": "en borttagen kontakt",
+        "undone": "Länken ångrades",
+        "mergeFirst": "De här kontakterna ser ut som dubbletter: slå ihop dem först och länka sedan den som blir kvar."
+      },
+      "select": "Välj",
+      "selectGroup": "Välj {names}",
+      "selectAll": "Välj alla",
+      "selectNone": "Inga",
+      "mergeSelected": "Slå ihop valda ({count})",
+      "mergeSelectedConfirm": "{count, plural, one {Slå ihop # vald grupp?} other {Slå ihop # valda grupper?}}",
+      "mergeSelectedHint": "Var och en slås ihop för sig med de föreslagna värdena (där kontakterna skiljer sig: de som Granska och slå ihop börjar med) och kan ångras senare under Senaste sammanslagningar.",
+      "blocked": "{why, select, same_book {Båda finns i samma adressbok: att slå ihop dem där kommer i en senare version.} other {De finns i olika adressböcker: att länka dem kommer i en senare version.}}",
+      "intoCard": "Slås ihop med kontakten i {book}: kortet förblir som det är där; de andras adresser och nummer sparas på det bara i Rave."
+    },
+    "mergeWith": {
+      "action": "Slå ihop med…",
+      "title": "Slå ihop {name} med…",
+      "hint": "Välj kontakten att slå ihop med. Du väljer sedan vad som ska behållas, och det kan ångras.",
+      "search": "Sök kontakter",
+      "results": "Kontakter",
+      "none": "Inga kontakter hittades.",
+      "notOwn": "Två kontakter från adressböcker kan inte slås ihop i Rave än.",
+      "cardHint": "En kontakt från en adressbok kan slås ihop med Raves egna kontakter: de läggs in i den."
     }
   },
   "auth": {

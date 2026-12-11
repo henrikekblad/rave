@@ -541,6 +541,36 @@ impl RoomMeta {
         }
     }
 
+    /// The people the user has a direct chat with (the one other person of
+    /// each joined room that has one), with their name as the network gives
+    /// it (never a contact's) and the network: what Contacts → Duplicates
+    /// suggests links for ([`crate::contacts::chat_suggest`]). Members are
+    /// not loaded; a name the store lacks comes from the global profile.
+    pub async fn chat_people(&self) -> Vec<crate::contacts::chat_suggest::ChatPerson> {
+        let mut out: Vec<crate::contacts::chat_suggest::ChatPerson> = Vec::new();
+        let mut seen: HashSet<OwnedUserId> = HashSet::new();
+        for room in self.client.joined_rooms() {
+            let Some(id) = self.chat_partner(&room).await else { continue };
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let member = room.get_member_no_sync(&id).await.ok().flatten();
+            let mut name = member.as_ref().and_then(|m| m.display_name()).filter(|n| !n.trim().is_empty()).map(str::to_string);
+            if name.is_none() {
+                name = self.profile_name(&id).await;
+            }
+            let name = name.unwrap_or_else(|| id.localpart().to_string());
+            let name = match name.strip_suffix(" (WA)") {
+                Some(n) if !n.trim().is_empty() => n.to_string(),
+                _ => name,
+            };
+            let avatar = member.as_ref().and_then(|m| m.avatar_url()).and_then(|u| self.avatar_url(u.as_str()));
+            let network = self.network(&room).await.unwrap_or_else(|| "matrix".to_string());
+            out.push(crate::contacts::chat_suggest::ChatPerson { user_id: id.to_string(), name, network, avatar });
+        }
+        out
+    }
+
     /// A person's name in a room for a room title: `hint` (their membership's
     /// name as the room summary has it), else their membership's, else their
     /// global profile's, else their Matrix ID's local part; as a contact name
