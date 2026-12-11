@@ -102,6 +102,10 @@ pub struct Plan {
     /// (folder, its UIDVALIDITY when planned, UIDs to move).
     #[serde(skip)]
     pub selected: Vec<(String, u32, Vec<u32>)>,
+    /// Deletions here that go at the source on the next run (`mirror`), when
+    /// the account has that on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<super::mirror::MirrorPlan>,
 }
 
 /// The folders cleanup looks at, and the trash: (sources, trash).
@@ -308,18 +312,46 @@ pub async fn run(
 }
 
 impl FetchService {
-    /// Preview (`execute` false) or run a cleanup of one account now.
-    pub async fn cleanup_now(&self, user_hash: &str, id: i64, days: u32, execute: bool) -> Result<Plan, FetchError> {
+    /// Preview (`execute` false) or run a cleanup of one account now; with
+    /// `days` `None` only the mirrored deletions (`mirror`), which a preview
+    /// shows (and a run carries out) whenever the account has them on.
+    pub async fn cleanup_now(&self, user_hash: &str, id: i64, days: Option<u32>, execute: bool) -> Result<Plan, FetchError> {
         let lock = self.account_lock(user_hash, id);
         let _one = lock.lock().await;
         let account = self.load_fetchable(user_hash, id).await?;
         let login = self.login_for(user_hash, &account).await?;
         let mut session = self.connector.connect(&login).await?;
-        let result = if execute {
-            run(self, user_hash, &account, days, session.as_mut()).await
-        } else {
-            plan(self, user_hash, &account, days, session.as_mut()).await
-        };
+        let mirror_on = account.mirror_deletes != db::fetch_accounts::mirror::OFF;
+        let result = async {
+            if !execute {
+                let p = match days {
+                    Some(days) => plan(self, user_hash, &account, days, session.as_mut()).await?,
+                    None => Plan::default(),
+                };
+                let mirrored = if mirror_on { Some(super::mirror::plan(self, user_hash, &account, session.as_mut()).await?) } else { None };
+                return Ok(Plan { mirror: mirrored, ..p });
+            }
+            let p = match days {
+                Some(days) => run(self, user_hash, &account, days, session.as_mut()).await?,
+                None => Plan::default(),
+            };
+            // A failed mirror does not undo the cleanup just done; the next
+            // fetch run tries it again.
+            let mirrored = if !mirror_on {
+                None
+            } else {
+                match super::mirror::run(self, user_hash, &account, session.as_mut()).await {
+                    Ok(m) => Some(m),
+                    Err(e) if days.is_none() => return Err(e),
+                    Err(e) => {
+                        tracing::warn!(account = id, error = %e, "Other accounts: mirroring deletions after cleanup failed");
+                        None
+                    }
+                }
+            };
+            Ok(Plan { mirror: mirrored, ..p })
+        }
+        .await;
         session.logout().await;
         result
     }

@@ -1989,7 +1989,7 @@
             let fields = |name: &str, deliver_folder: Option<&str>| crate::db::fetch_accounts::AccountFields {
                 name: name.into(), host: "imap.example.com".into(), port: 993, security: "tls".into(), username: format!("{}@example.com", name.to_lowercase()),
                 auth: "password".into(), fetch_spam: false, enabled: true, apply_filters: false, cleanup_days: None, backfill_days: None,
-                local_login: "alice@example.com".into(), deliver_folder: deliver_folder.map(str::to_string),
+                local_login: "alice@example.com".into(), deliver_folder: deliver_folder.map(str::to_string), mirror_deletes: None,
             };
             let work = crate::db::fetch_accounts::insert_account(&conn, &fields("Work", None), b"x", 1).unwrap();
             let elsewhere = crate::db::fetch_accounts::insert_account(&conn, &fields("Lists", Some("Lists")), b"x", 1).unwrap();
@@ -2111,7 +2111,7 @@
             let fields = |name: &str, deliver_folder: Option<&str>| crate::db::fetch_accounts::AccountFields {
                 name: name.into(), host: "imap.example.com".into(), port: 993, security: "tls".into(), username: format!("{}@example.com", name.to_lowercase()),
                 auth: "password".into(), fetch_spam: false, enabled: true, apply_filters: false, cleanup_days: None, backfill_days: None,
-                local_login: "alice@example.com".into(), deliver_folder: deliver_folder.map(str::to_string),
+                local_login: "alice@example.com".into(), deliver_folder: deliver_folder.map(str::to_string), mirror_deletes: None,
             };
             let work = crate::db::fetch_accounts::insert_account(&conn, &fields("Work", None), b"x", 1).unwrap();
             crate::db::fetch_accounts::insert_account(&conn, &fields("Lists", Some("Lists")), b"x", 1).unwrap();
@@ -6759,6 +6759,14 @@
             let (status, updated) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), auth(&s), edit).await;
             assert_eq!(status, StatusCode::OK, "{updated}");
             assert_eq!(updated["name"], "Private");
+            assert_eq!(created["mirror_deletes"], "off", "delete at the source too: off for a new account");
+            // Delete at the source too: a level is checked, kept by a save that leaves it out.
+            let (status, body) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), auth(&s), &edit.replace('{', r#"{"mirror_deletes":"all","#)).await;
+            assert_eq!((status, &body["error"]["code"]), (StatusCode::BAD_REQUEST, &serde_json::json!("FETCH_INVALID")));
+            let (_, updated) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), auth(&s), &edit.replace('{', r#"{"mirror_deletes":"trash","#)).await;
+            assert_eq!(updated["mirror_deletes"], "trash");
+            let (_, updated) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), auth(&s), edit).await;
+            assert_eq!(updated["mirror_deletes"], "trash");
             // Testing a saved account without typing the password again.
             let (status, _) = call_json(s.app.clone(), "POST", "/api/fetch-accounts/test", auth(&s), &edit.replace('{', &format!("{{\"id\":{id},"))).await;
             assert_eq!(status, StatusCode::OK);
@@ -6779,6 +6787,9 @@
             let (status, plan) = call_json(s.app.clone(), "POST", &format!("/api/fetch-accounts/{id}/cleanup"), auth(&s), r#"{"days":7}"#).await;
             assert_eq!(status, StatusCode::OK, "{plan}");
             assert_eq!(plan["trash"], "[Gmail]/Trash");
+            assert_eq!(plan["mirror"]["level"], "trash", "the preview shows the mirrored deletions too");
+            let (_, plan) = call_json(s.app.clone(), "POST", &format!("/api/fetch-accounts/{id}/cleanup"), auth(&s), r#"{"mirror_only":true}"#).await;
+            assert_eq!((&plan["folders"], &plan["mirror"]["trashed"]), (&serde_json::json!([]), &serde_json::json!(0)));
 
             let (status, deleted) = call_json(s.app.clone(), "DELETE", &format!("/api/fetch-accounts/{id}"), auth(&s), "").await;
             assert_eq!((status, &deleted["deleted"]), (StatusCode::OK, &serde_json::json!(true)));
@@ -7332,7 +7343,7 @@
                 crate::db::fetch_accounts::insert_account_sealed(c, &crate::db::fetch_accounts::AccountFields {
                     name: "Jobb".into(), host: "imap.gmail.com".into(), port: 993, security: "tls".into(),
                     username: "anna@work.example".into(), auth: "password".into(), fetch_spam: false, enabled: false,
-                    apply_filters: true, cleanup_days: None, backfill_days: None, local_login: "bob@family.example".into(), deliver_folder: None,
+                    apply_filters: true, cleanup_days: None, backfill_days: None, local_login: "bob@family.example".into(), deliver_folder: None, mirror_deletes: None,
                 }, |id| seal(id, b"secret"), 1)
             }).await.unwrap();
             let id = identity(&s, "anna@work.example").await;
@@ -7412,7 +7423,7 @@
                 crate::db::fetch_accounts::insert_account_sealed(c, &crate::db::fetch_accounts::AccountFields {
                     name: "Konto".into(), host, port: 993, security: "tls".into(),
                     username: "henrik@example.org".into(), auth, fetch_spam: false, enabled: false,
-                    apply_filters: true, cleanup_days: None, backfill_days: None, local_login: "bob@family.example".into(), deliver_folder: None,
+                    apply_filters: true, cleanup_days: None, backfill_days: None, local_login: "bob@family.example".into(), deliver_folder: None, mirror_deletes: None,
                 }, |id| seal(id, b"secret"), 1)
             }).await.unwrap()
         }

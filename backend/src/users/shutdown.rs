@@ -471,6 +471,7 @@ pub(crate) mod tests {
             backfill_days: None,
             local_login: login.into(),
             deliver_folder: None,
+            mirror_deletes: None,
         };
         db::pool::with_user_db(&ctx.db_pool_manager, &user_hash, move |c| {
             crate::db::fetch_accounts::insert_account_sealed(c, &fields, |id| seal(id, b"secret"), 0)

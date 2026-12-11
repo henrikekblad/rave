@@ -816,6 +816,65 @@ describe("Accounts", () => {
     expect(plan.textContent).toContain("fetched, then deleted by another mail program (not from the Trash)");
   });
 
+  it("turns on deleting at the source, with the Trash as an extra opt-in", async () => {
+    api.put.mockResolvedValue({});
+    renderIt();
+    const d = await card("Work");
+    const on = within(d).getByRole("checkbox", { name: "Delete at the source what I delete here" });
+    expect(on.getAttribute("aria-checked")).toBe("false");
+    expect(within(d).queryByRole("checkbox", { name: "Also when I move it to the Trash here" })).toBeNull();
+    // Cleanup by age is off: no cleanup preview either.
+    expect(within(d).queryByRole("button", { name: /Preview/ })).toBeNull();
+    fireEvent.click(on);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ mirror_deletes: "deleted", cleanup_days: null })));
+  });
+
+  it("offers the Trash level and previews the deletions that go at the source", async () => {
+    accounts = [gmail, { ...work, mirror_deletes: "deleted" }];
+    api.put.mockResolvedValue({});
+    api.post.mockResolvedValue({
+      trash: null,
+      folders: [],
+      by_ledger: 0,
+      by_local: 0,
+      kept: 0,
+      not_delivered: 0,
+      kept_examples: [],
+      capped: false,
+      moved: 0,
+      mirror: {
+        level: "deleted",
+        trash: "Deleted Items",
+        deleted: 2,
+        trashed: 0,
+        gone: 1,
+        different: 0,
+        still_here: 0,
+        items: [{ folder: "INBOX", date: "", from: "carol@example.com", subject: "Lunch", reason: "deleted" }],
+        capped: false,
+        moved: 0,
+      },
+    });
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).getByTestId("delivery-hint").textContent).toMatch(/goes to the account's trash on the next run, whatever its age/);
+    // Only the preview: the deletions go by themselves, and cleanup by age is off.
+    expect(within(d).queryByRole("button", { name: "Clean up now" })).toBeNull();
+    fireEvent.click(within(d).getByRole("button", { name: "Preview deletions at the source" }));
+    const plan = await within(d).findByTestId("mirror-plan");
+    expect(api.post).toHaveBeenCalledWith("/fetch-accounts/2/cleanup", { days: 7, execute: false, mirror_only: true });
+    expect(plan.textContent).toContain("2 messages deleted here go to Deleted Items on the next run.");
+    expect(plan.textContent).toContain("Deleted for good: 2, in the Trash: 0.");
+    expect(plan.textContent).toContain("1 is already gone at the source.");
+    expect(plan.textContent).toContain("Lunch — carol@example.com: deleted for good here");
+    expect(within(d).queryByTestId("cleanup-plan")).toBeNull();
+
+    const trash = within(d).getByRole("checkbox", { name: "Also when I move it to the Trash here" });
+    expect(trash.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(trash);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ mirror_deletes: "trash" })));
+  });
+
   it("says how a sign-in went when the provider sends the browser back", async () => {
     window.history.replaceState(null, "", "/mail?fetch_oauth=imap#/settings/accounts");
     renderIt();

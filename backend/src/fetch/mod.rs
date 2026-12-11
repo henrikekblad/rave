@@ -26,6 +26,9 @@
 //! - Cleanup at the source (see `cleanup`) moves mail older than N days to
 //!   the other account's trash, but only mail that is known to have reached
 //!   this server (and never mail an import brought).
+//! - Delete at the source too (see `mirror`, off by default): a fetched
+//!   message deleted for good here (optionally: moved to the Trash) goes to
+//!   the source's trash after the next fetch run, whatever its age.
 //! - "Import the whole account" (see `import`, Gmail only) reads All Mail
 //!   once, in the background, and APPENDs every message with its labels as
 //!   tags, within a daily download budget.
@@ -43,6 +46,7 @@ pub mod import;
 mod import_tests;
 pub mod lmtp;
 pub mod matching;
+pub mod mirror;
 pub mod oauth;
 pub mod remote;
 pub mod source;
@@ -730,7 +734,7 @@ mod tests {
         let svc = Arc::new(svc);
         assert_eq!(svc.fetch_now(&user, 1).await.unwrap_err().code, codes::OWN_MAILBOX);
         for execute in [false, true] {
-            assert_eq!(svc.cleanup_now(&user, 1, 7, execute).await.unwrap_err().code, codes::OWN_MAILBOX);
+            assert_eq!(svc.cleanup_now(&user, 1, Some(7), execute).await.unwrap_err().code, codes::OWN_MAILBOX);
         }
         assert_eq!(svc.import_start(&user, 1).await.unwrap_err().code, codes::OWN_MAILBOX);
         // Nor spam reporting: nothing of the mailbox's own mail is moved.

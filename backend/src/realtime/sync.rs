@@ -1807,7 +1807,7 @@ mod tests {
         db::fetch_accounts::AccountFields {
             name: name.into(), host: "imap.example.com".into(), port: 993, security: "tls".into(), username: format!("{}-login", name.to_lowercase()),
             auth: "password".into(), fetch_spam: false, enabled: true, apply_filters: false, cleanup_days: None, backfill_days: None,
-            local_login: "me@example.com".into(), deliver_folder: deliver_folder.map(str::to_string),
+            local_login: "me@example.com".into(), deliver_folder: deliver_folder.map(str::to_string), mirror_deletes: None,
         }
     }
 

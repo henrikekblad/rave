@@ -4,24 +4,29 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useCleanup, type CleanupPlan, type FetchAccount } from "@/hooks/useFetchAccounts";
+import { useCleanup, type CleanupPlan, type FetchAccount, type MirrorPlan } from "@/hooks/useFetchAccounts";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 export const SUGGESTED_DAYS = 7;
 
-/** Preview / run of a cleanup at the source. */
+/**
+ * Preview / run of a cleanup at the source, and the deletions here that go
+ * at the source on the next run ("delete at the source too"). With only
+ * the latter on, only the preview is offered: they go by themselves.
+ */
 export function CleanupPanel({ account }: { account: FetchAccount }) {
   const t = useTranslations("settings.otherAccounts");
   const cleanup = useCleanup();
   const [plan, setPlan] = useState<CleanupPlan | null>(null);
   const keep = account.cleanup_days ?? SUGGESTED_DAYS;
+  const byAge = account.cleanup_days != null;
 
   const run = async (execute: boolean) => {
     if (execute && !(await confirmDialog({ message: t("confirmCleanup", { days: keep, name: account.name }), confirmLabel: t("cleanupNow"), destructive: true }))) return;
     cleanup.mutate(
-      { id: account.id, days: keep, execute },
+      { id: account.id, days: keep, execute, mirrorOnly: !byAge },
       {
         onSuccess: (p) => {
           setPlan(p);
@@ -37,13 +42,16 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" onClick={() => void run(false)} disabled={cleanup.isPending}>
           {cleanup.isPending && <Loader2 className="size-4 animate-spin" />}
-          {t("preview")}
+          {t(byAge ? "preview" : "mirrorPreview")}
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => void run(true)} disabled={cleanup.isPending}>
-          {t("cleanupNow")}
-        </Button>
+        {byAge && (
+          <Button type="button" size="sm" variant="outline" onClick={() => void run(true)} disabled={cleanup.isPending}>
+            {t("cleanupNow")}
+          </Button>
+        )}
       </div>
-      {plan && (
+      {plan?.mirror && <MirrorSummary plan={plan.mirror} />}
+      {plan && byAge && (
         <div className="space-y-1 text-xs text-muted-foreground" data-testid="cleanup-plan">
           <p>
             {plan.moved > 0
@@ -81,6 +89,35 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
             </ul>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The deletions here that go (or went) at the source. */
+function MirrorSummary({ plan }: { plan: MirrorPlan }) {
+  const t = useTranslations("settings.otherAccounts");
+  const count = plan.deleted + plan.trashed;
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground" data-testid="mirror-plan">
+      <p>
+        {plan.moved > 0
+          ? t("mirrorMoved", { count: plan.moved, trash: plan.trash ?? "" })
+          : t(plan.trash ? "mirrorToTrash" : "mirrorToDelete", { count, trash: plan.trash ?? "" })}
+        {count > 0 && <> {t("mirrorWhy", { deleted: plan.deleted, trashed: plan.trashed })}</>}
+      </p>
+      {plan.gone > 0 && <p>{t("mirrorGone", { count: plan.gone })}</p>}
+      {plan.different > 0 && <p>{t("mirrorDifferent", { count: plan.different })}</p>}
+      {plan.still_here > 0 && <p>{t("mirrorStillHere", { count: plan.still_here })}</p>}
+      {plan.capped && <p>{t("mirrorCapped")}</p>}
+      {plan.items.length > 0 && (
+        <ul className="max-h-40 list-disc overflow-y-auto pl-5">
+          {plan.items.map((m, i) => (
+            <li key={i}>
+              {m.subject || t("noSubject")} — {m.from}: {t(m.reason === "trash" ? "mirrorInTrash" : "mirrorDeleted")}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

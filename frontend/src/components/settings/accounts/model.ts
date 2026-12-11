@@ -104,6 +104,7 @@ export function accountInput(a: FetchAccount, patch: Partial<FetchAccountInput> 
     cleanup_days: a.cleanup_days,
     backfill_days: null,
     deliver_folder: a.deliver_folder ?? null,
+    mirror_deletes: a.mirror_deletes,
     ...patch,
   };
 }

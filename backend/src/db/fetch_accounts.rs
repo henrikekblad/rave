@@ -36,6 +36,24 @@ pub struct FetchAccount {
     /// Local folder fetched mail goes into instead of INBOX (APPEND; with
     /// LMTP and filters the Sieve script decides).
     pub deliver_folder: Option<String>,
+    /// Mirror deletions here to the source on the next run (see `mirror`).
+    pub mirror_deletes: String,
+    /// When mirroring was turned on: deletions for good before stay.
+    pub mirror_since: Option<i64>,
+}
+
+/// Levels of "delete at the source too" (`fetch_accounts.mirror_deletes`, V119).
+pub mod mirror {
+    /// Nothing is mirrored (the default).
+    pub const OFF: &str = "off";
+    /// Deleted for good here (Delete forever, the Trash emptied).
+    pub const DELETED: &str = "deleted";
+    /// Also moved to the Trash here.
+    pub const TRASH: &str = "trash";
+
+    pub fn valid(level: &str) -> bool {
+        [OFF, DELETED, TRASH].contains(&level)
+    }
 }
 
 impl FetchAccount {
@@ -69,11 +87,13 @@ pub struct AccountFields {
     pub backfill_days: Option<u32>,
     pub local_login: String,
     pub deliver_folder: Option<String>,
+    /// A `mirror` level; `None` keeps the saved one (off for a new account).
+    pub mirror_deletes: Option<String>,
 }
 
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
-     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder";
+     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -100,6 +120,8 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         last_cleanup_at: row.get(20)?,
         last_cleanup_moved: row.get(21)?,
         deliver_folder: row.get(22)?,
+        mirror_deletes: row.get(23)?,
+        mirror_since: row.get(24)?,
     })
 }
 
@@ -122,13 +144,17 @@ pub fn get_account(conn: &Connection, id: i64) -> Result<Option<FetchAccount>, S
 }
 
 pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8], now: i64) -> Result<i64, String> {
+    let level = f.mirror_deletes.as_deref().unwrap_or(mirror::OFF);
+    let since = (level != mirror::OFF).then_some(now);
     conn.execute(
         "INSERT INTO fetch_accounts (name, host, port, security, username, password_enc, fetch_spam, enabled,
-             apply_filters, cleanup_days, backfill_days, local_login, created_at, updated_at, auth, deliver_folder)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?15)",
+             apply_filters, cleanup_days, backfill_days, local_login, created_at, updated_at, auth, deliver_folder,
+             mirror_deletes, mirror_since)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?15, ?16, ?17)",
         params![
             f.name, f.host, f.port, f.security, f.username, password_enc, f.fetch_spam, f.enabled,
-            f.apply_filters, f.cleanup_days, f.backfill_days, f.local_login, now, f.auth, f.deliver_folder
+            f.apply_filters, f.cleanup_days, f.backfill_days, f.local_login, now, f.auth, f.deliver_folder,
+            level, since
         ],
     )
     .map_err(err("insert fetch account"))?;
@@ -137,8 +163,9 @@ pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8],
 
 /// Save an account's settings; `password_enc` only when a new password was
 /// given. A changed server or login starts the account over (only new mail
-/// from now on), since the folder state belongs to the old one. Returns
-/// whether the account exists.
+/// from now on), since the folder state belongs to the old one. Turning
+/// mirroring on notes the time (deletions for good before it stay at the
+/// source). Returns whether the account exists.
 pub fn update_account(
     conn: &Connection,
     id: i64,
@@ -147,15 +174,23 @@ pub fn update_account(
     now: i64,
 ) -> Result<bool, String> {
     let Some(old) = get_account(conn, id)? else { return Ok(false) };
+    let level = f.mirror_deletes.clone().unwrap_or_else(|| old.mirror_deletes.clone());
+    let since = match (old.mirror_deletes.as_str(), level.as_str()) {
+        (_, mirror::OFF) => None,
+        (mirror::OFF, _) => Some(now),
+        _ => old.mirror_since.or(Some(now)),
+    };
     conn.execute(
         "UPDATE fetch_accounts SET name = ?2, host = ?3, port = ?4, security = ?5, username = ?6,
              fetch_spam = ?7, enabled = ?8, apply_filters = ?9, cleanup_days = ?10,
              backfill_days = COALESCE(?11, backfill_days), local_login = ?12, updated_at = ?13,
-             password_enc = COALESCE(?14, password_enc), auth = ?15, deliver_folder = ?16
+             password_enc = COALESCE(?14, password_enc), auth = ?15, deliver_folder = ?16,
+             mirror_deletes = ?17, mirror_since = ?18
          WHERE id = ?1",
         params![
             id, f.name, f.host, f.port, f.security, f.username, f.fetch_spam, f.enabled, f.apply_filters,
-            f.cleanup_days, f.backfill_days, f.local_login, now, password_enc, f.auth, f.deliver_folder
+            f.cleanup_days, f.backfill_days, f.local_login, now, password_enc, f.auth, f.deliver_folder,
+            level, since
         ],
     )
     .map_err(err("update fetch account"))?;
@@ -708,6 +743,131 @@ pub fn tombstones(conn: &Connection, message_ids: &[String]) -> Result<HashMap<S
     Ok(out)
 }
 
+// ---------------------------------------------------------------------------
+// Mirrored deletions (V119, see `crate::fetch::mirror`)
+// ---------------------------------------------------------------------------
+
+/// Why a fetched message is to go at the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MirrorReason {
+    /// Deleted for good here (a deliberate deletion record since `mirror_since`).
+    Deleted,
+    /// In the Trash here, and nowhere else.
+    Trash,
+}
+
+/// A fetched message whose deletion here is to be mirrored.
+#[derive(Debug, Clone)]
+pub struct MirrorCandidate {
+    pub ledger_id: i64,
+    /// Its Message-ID (rows without one are never candidates).
+    pub message_key: String,
+    /// Where it was fetched from (or last moved to by a spam report).
+    pub remote_folder: String,
+    /// RFC822.SIZE when fetched (0: unknown).
+    pub size: u32,
+    pub reason: MirrorReason,
+    /// What the message here was: the deletion records, or the copies in the
+    /// Trash. The message at the source must be the same (sender, Date, size).
+    pub proof: Vec<LocalCopy>,
+}
+
+/// Ledger rows of mail the ongoing fetch delivered here: not `pending`, not
+/// refused, never an import's row (`gm_msgid` / `gmuid:` keys), and with a
+/// Message-ID to look the message up by at the source.
+const MIRRORABLE: &str = "l.account_id = ?1 AND l.mirrored_at IS NULL AND l.result IN ('lmtp', 'append', 'local')
+     AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND l.message_key NOT LIKE 'hash:%'";
+
+/// The account's fetched messages whose deletion here is still to be mirrored
+/// (at most `limit`, oldest fetched first): deleted for good here since
+/// `since` with no copy left in Rave's cache, and with `trash`, those whose
+/// every copy here is in the Trash.
+pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: bool, limit: usize) -> Result<Vec<MirrorCandidate>, String> {
+    let mut out: Vec<MirrorCandidate> = Vec::new();
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT DISTINCT l.id, l.message_key, l.remote_folder, l.size FROM fetch_tombstones t
+             JOIN fetch_ledger l ON l.message_key = t.message_key
+             WHERE {MIRRORABLE} AND t.origin IN ('{}', '{}') AND t.deleted_at >= ?2
+               AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.message_id = l.message_key)
+             ORDER BY l.id LIMIT ?3",
+            origin::USER,
+            origin::TRASH
+        ))
+        .map_err(err("mirror candidates"))?;
+    let rows: Vec<(i64, String, String, u32)> = stmt
+        .query_map(params![account_id, since, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .map_err(err("mirror candidates"))?
+        .collect::<Result<_, _>>()
+        .map_err(err("mirror candidates"))?;
+    let mut proof = conn
+        .prepare_cached(
+            "SELECT folder, from_address, date_epoch, size FROM fetch_tombstones
+             WHERE message_key = ?1 AND origin IN ('user', 'trash') AND deleted_at >= ?2",
+        )
+        .map_err(err("mirror candidates"))?;
+    for (ledger_id, message_key, remote_folder, size) in rows {
+        let copies = proof
+            .query_map(params![message_key, since], |r| {
+                Ok(LocalCopy { folder: r.get(0)?, from: r.get(1)?, date_epoch: r.get(2)?, size: r.get(3)?, sent: false })
+            })
+            .map_err(err("mirror candidates"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err("mirror candidates"))?;
+        out.push(MirrorCandidate { ledger_id, message_key, remote_folder, size, reason: MirrorReason::Deleted, proof: copies });
+    }
+    if !trash || out.len() >= limit {
+        return Ok(out);
+    }
+    let trash_folders: Vec<String> = crate::db::folders::get_all_folders(conn)?
+        .into_iter()
+        .filter(|f| crate::folder_kind::is_trash(&f.name, &f.flags))
+        .map(|f| f.name)
+        .collect();
+    if trash_folders.is_empty() {
+        return Ok(out);
+    }
+    let marks = vec!["?"; trash_folders.len()].join(", ");
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT DISTINCT l.id, l.message_key, l.remote_folder, l.size FROM messages t
+             JOIN fetch_ledger l ON l.message_key = t.message_id
+             WHERE {MIRRORABLE} AND t.folder IN ({marks})
+               AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.message_id = l.message_key AND m.folder NOT IN ({marks}))
+             ORDER BY l.id"
+        ))
+        .map_err(err("mirror candidates"))?;
+    let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
+    args.extend(trash_folders.iter().map(|f| f as &dyn rusqlite::ToSql));
+    args.extend(trash_folders.iter().map(|f| f as &dyn rusqlite::ToSql));
+    let rows: Vec<(i64, String, String, u32)> = stmt
+        .query_map(args.as_slice(), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .map_err(err("mirror candidates"))?
+        .collect::<Result<_, _>>()
+        .map_err(err("mirror candidates"))?;
+    let keys: Vec<String> = rows.iter().map(|r| r.1.clone()).collect();
+    let copies = local_copies(conn, &keys)?;
+    for (ledger_id, message_key, remote_folder, size) in rows {
+        if out.len() >= limit {
+            break;
+        }
+        if out.iter().any(|c| c.ledger_id == ledger_id) {
+            continue;
+        }
+        let proof = copies.get(&message_key).cloned().unwrap_or_default();
+        out.push(MirrorCandidate { ledger_id, message_key, remote_folder, size, reason: MirrorReason::Trash, proof });
+    }
+    Ok(out)
+}
+
+/// Note how mirroring a deletion went ('moved', 'gone' or 'different'): the
+/// row is not looked at again.
+pub fn set_mirrored(conn: &Connection, ledger_id: i64, result: &str, at: i64) -> Result<(), String> {
+    conn.execute("UPDATE fetch_ledger SET mirrored_at = ?2, mirror_result = ?3 WHERE id = ?1", params![ledger_id, at, result])
+        .map(|_| ())
+        .map_err(err("mirrored"))
+}
+
 /// The local folder that takes spam: the one marked `\Junk`, else a folder
 /// named Junk or Spam, else "Junk".
 pub fn local_junk_folder(conn: &Connection) -> String {
@@ -741,6 +901,7 @@ mod tests {
             backfill_days: None,
             local_login: "me@example.com".into(),
             deliver_folder: None,
+            mirror_deletes: None,
         }
     }
 
@@ -837,6 +998,30 @@ mod tests {
         assert!(delete_account(&conn, id).unwrap());
         assert_eq!(conn.query_row("SELECT COUNT(*) FROM fetch_ledger", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         assert!(!update_account(&conn, id, &f, None, 40).unwrap());
+    }
+
+    /// Delete at the source too: off unless asked for, kept when a save does
+    /// not say, and its start noted when turned on (kept between levels).
+    #[test]
+    fn mirroring_deletions_is_off_by_default_and_notes_when_it_was_turned_on() {
+        let conn = open_test_db();
+        let id = insert_account(&conn, &fields(), b"sealed", 10).unwrap();
+        let a = get_account(&conn, id).unwrap().unwrap();
+        assert_eq!((a.mirror_deletes.as_str(), a.mirror_since), (mirror::OFF, None));
+        let level = |l: Option<&str>| AccountFields { mirror_deletes: l.map(str::to_string), ..fields() };
+        update_account(&conn, id, &level(Some(mirror::DELETED)), None, 20).unwrap();
+        let a = get_account(&conn, id).unwrap().unwrap();
+        assert_eq!((a.mirror_deletes.as_str(), a.mirror_since), (mirror::DELETED, Some(20)));
+        // A save from an older client (no level) keeps it; another level keeps the start.
+        update_account(&conn, id, &level(None), None, 30).unwrap();
+        update_account(&conn, id, &level(Some(mirror::TRASH)), None, 40).unwrap();
+        let a = get_account(&conn, id).unwrap().unwrap();
+        assert_eq!((a.mirror_deletes.as_str(), a.mirror_since), (mirror::TRASH, Some(20)));
+        update_account(&conn, id, &level(Some(mirror::OFF)), None, 50).unwrap();
+        update_account(&conn, id, &level(Some(mirror::DELETED)), None, 60).unwrap();
+        assert_eq!(get_account(&conn, id).unwrap().unwrap().mirror_since, Some(60), "off and on again starts over");
+        let other = insert_account(&conn, &level(Some(mirror::DELETED)), b"sealed", 70).unwrap();
+        assert_eq!(get_account(&conn, other).unwrap().unwrap().mirror_since, Some(70));
     }
 
     /// A rotated secret replaces only the one it was renewed from.

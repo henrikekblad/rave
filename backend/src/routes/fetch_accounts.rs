@@ -10,7 +10,9 @@
 //! - `PUT /api/fetch-accounts/{id}/send`: send as the account's address through
 //!   its own SMTP server (the server is derived here, see `smtp::identity::account_smtp`)
 //! - `POST /api/fetch-accounts/{id}/fetch`: fetch now
-//! - `POST /api/fetch-accounts/{id}/cleanup`: preview (`execute: false`) or run a cleanup
+//! - `POST /api/fetch-accounts/{id}/cleanup`: preview (`execute: false`) or run a cleanup;
+//!   also the deletions mirrored to the source when the account has that on
+//!   (`mirror_only`: just those)
 //! - `POST /api/fetch-accounts/{id}/import/estimate`: what importing the
 //!   whole account would take (Gmail only); `GET /api/fetch-accounts/{id}/import`:
 //!   its progress; `POST .../import/start`, `POST .../import/stop`
@@ -81,6 +83,8 @@ pub struct AccountView {
     pub fetched_today: u32,
     /// Local folder fetched mail goes into (None: INBOX).
     pub deliver_folder: Option<String>,
+    /// Delete at the source too: "off", "deleted" or "trash" (see `fetch::mirror`).
+    pub mirror_deletes: String,
     /// Messages left at the source because they were not delivered here
     /// (refused by the server here, or too large), and the latest reason.
     pub not_delivered: u32,
@@ -123,6 +127,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         last_cleanup_moved: a.last_cleanup_moved,
         fetched_today,
         deliver_folder: a.deliver_folder,
+        mirror_deletes: a.mirror_deletes,
         not_delivered: not_delivered.0,
         last_not_delivered: not_delivered.1,
         import: None,
@@ -208,6 +213,10 @@ pub struct AccountInput {
     /// Local folder fetched mail goes into (empty / None: INBOX).
     #[serde(default)]
     pub deliver_folder: Option<String>,
+    /// Delete at the source too: "off", "deleted" or "trash"; omitted keeps
+    /// the saved level (off for a new account).
+    #[serde(default)]
+    pub mirror_deletes: Option<String>,
     /// New accounts: also send through the account as its address.
     #[serde(default)]
     pub send: bool,
@@ -260,6 +269,9 @@ fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result
         return Err(invalid("backfill_days"));
     }
     let deliver_folder = deliver_folder(input.deliver_folder.as_deref()).ok_or_else(|| invalid("deliver_folder"))?;
+    if input.mirror_deletes.as_deref().is_some_and(|l| !db::fetch_accounts::mirror::valid(l)) {
+        return Err(invalid("mirror_deletes"));
+    }
     let own_mailbox = svc.is_own_mailbox(local_login, &username);
     Ok(AccountFields {
         name,
@@ -276,6 +288,7 @@ fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result
         backfill_days: input.backfill_days,
         local_login: local_login.to_string(),
         deliver_folder,
+        mirror_deletes: input.mirror_deletes.clone(),
     })
 }
 
@@ -870,6 +883,9 @@ pub struct CleanupInput {
     /// Move the messages; false only previews.
     #[serde(default)]
     pub execute: bool,
+    /// Only the deletions mirrored to the source, not the cleanup by age.
+    #[serde(default)]
+    pub mirror_only: bool,
 }
 
 /// `POST /api/fetch-accounts/{id}/cleanup`
@@ -886,6 +902,7 @@ pub async fn cleanup(
     if days == 0 || days > 3650 {
         return Err(invalid("days"));
     }
+    let days = (!input.mirror_only).then_some(days);
     let plan = svc.cleanup_now(&session.user_hash, id, days, input.execute).await?;
     Ok(Json(plan).into_response())
 }
@@ -1052,6 +1069,8 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
         backfill_days: o.backfill_days,
         local_login: st.login.clone(),
         deliver_folder: deliver_folder(o.deliver_folder.as_deref()).flatten(),
+        // Off for a new sign-in; one signing in again keeps its settings.
+        mirror_deletes: None,
     };
     let seal = svc.sealer(&st.user);
     let now = crate::fetch::now();
