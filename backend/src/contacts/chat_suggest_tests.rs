@@ -1,6 +1,6 @@
 //! Chat people who look like a contact: the number a WhatsApp ghost carries
-//! (certain, through the default country code), a number as display name
-//! (never certain), names (possible at most, with the given-name guard),
+//! (certain, through the default country code), a WhatsApp LID named after
+//! a number (certain), a number as display name elsewhere (never certain), names (possible at most, with the given-name guard),
 //! people left out (linked, named by number already, dismissed), and links
 //! logged and undone one by one, also after a merge.
 
@@ -81,11 +81,31 @@ fn a_shared_number_or_another_given_name_is_only_possible() {
 }
 
 #[test]
-fn a_number_as_display_name_is_a_claim() {
-    // A hidden-number WhatsApp person (or Signal) calling themselves by Anna's number.
-    let got = found(&[p("@whatsapp_lid-77:chat.example.com", "+46 70 000 00 01", "whatsapp")]);
-    assert_eq!(got, [("@whatsapp_lid-77:chat.example.com".into(), "anna".into(), 60, false)]);
+fn a_whatsapp_lid_named_after_a_number_one_contact_has_is_certain() {
+    // The bridge names a LID ghost without a push name after its number.
+    let got = found(&[p("@whatsapp_lid-123456789012:chat.example.com", "+46 70 000 00 01", "whatsapp")]);
+    assert_eq!(got, [("@whatsapp_lid-123456789012:chat.example.com".into(), "anna".into(), 90, true)]);
+    // Written nationally, through the default country code.
+    let got = found(&[p("@whatsapp_lid-5:chat.example.com", "070-000 00 02", "whatsapp")]);
+    assert_eq!(got, [("@whatsapp_lid-5:chat.example.com".into(), "erik".into(), 90, true)]);
+    // A number two contacts have: worth a look only; one three share: nothing.
+    let mut two = book();
+    two.push(c("anna2", "Anna Lind", "", &["+46 70 000 00 01"]));
+    let got = suggest(&two, &[p("@whatsapp_lid-6:chat.example.com", "+46 70 000 00 01", "whatsapp")], &HashSet::new(), &HashSet::new(), Some("46"));
+    assert_eq!(got.len(), 2);
+    assert!(got.iter().all(|s| !s.certain && s.score < LIKELY), "{got:?}");
+    assert!(found(&[p("@whatsapp_lid-7:chat.example.com", "08-000 00 09", "whatsapp")]).is_empty());
+    // The LID's digits are no number.
+    assert!(carried_number("@whatsapp_lid-46700000001:chat.example.com", "whatsapp").is_none());
+    assert!(found(&[p("@whatsapp_lid-46700000001:chat.example.com", "Someone", "whatsapp")]).is_empty());
+}
+
+#[test]
+fn a_number_as_display_name_elsewhere_is_a_claim() {
+    // Signal and Telegram names are the person's own.
     let got = found(&[p("@signal_0f0e7a3c:chat.example.com", "070-000 00 01", "signal")]);
+    assert_eq!(got, [("@signal_0f0e7a3c:chat.example.com".into(), "anna".into(), 60, false)]);
+    let got = found(&[p("@telegram_5:chat.example.com", "+46 70 000 00 01", "telegram")]);
     assert_eq!(got.len(), 1);
     assert!(!got[0].3);
 }

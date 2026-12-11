@@ -8,8 +8,13 @@
 //!   network vouches for it, so a contact with that number (and no other
 //!   contact with it, and no other given name) is *certain*. A national
 //!   number in the contacts matches through the default country code.
-//! - **A display name that is a phone number** (a hidden-number WhatsApp
-//!   person, Signal, Telegram): the person's own claim, so never certain.
+//! - **A WhatsApp person named after a number** without a number in their id
+//!   (`@whatsapp_lid-…`: WhatsApp's LIDs are ids of their own, not numbers):
+//!   the bridge names such a ghost after the number when the person has no
+//!   push name, so that number is the network's too. Exactly one contact
+//!   with it (no other given name, not a number three share) is *certain*.
+//! - **A display name that is a phone number** elsewhere (Signal, Telegram:
+//!   names the person chose): their own claim, so never certain.
 //! - **The name**: worth a look at most (*possible*), as for two contacts.
 //!
 //! Left out: people already linked; people chat already names after a
@@ -146,8 +151,14 @@ pub fn suggest(
             .filter(|n| !shared.contains(&format!("p:{}", duplicates::phone_key(n))))
             .map(&holders)
             .unwrap_or_default();
+        // A WhatsApp LID ghost named after its number by the bridge: the network's.
+        let named_holders = claimed
+            .as_ref()
+            .filter(|n| person.network == "whatsapp" && carried.is_none() && !shared.contains(&format!("p:{}", duplicates::phone_key(n))))
+            .map(&holders)
+            .unwrap_or_default();
         let me = duplicates::prepare_person(&person.name, claimed.clone().into_iter().collect());
-        let mut candidates: BTreeSet<usize> = carried_holders.iter().copied().collect();
+        let mut candidates: BTreeSet<usize> = carried_holders.iter().chain(&named_holders).copied().collect();
         for k in duplicates::keys(&me) {
             if let Some(v) = buckets.get(&k).filter(|v| v.len() <= MAX_BUCKET) {
                 candidates.extend(v.iter().copied());
@@ -166,8 +177,15 @@ pub fn suggest(
                 }
                 score = score.min(CLAIMED_MAX);
             }
-            if carried_holders.contains(&i) {
-                let sure = carried_holders.len() == 1 && !me.given_names_differ(&prepared[i]);
+            let network_number = if carried_holders.contains(&i) {
+                Some(&carried_holders)
+            } else if named_holders.contains(&i) {
+                Some(&named_holders)
+            } else {
+                None
+            };
+            if let Some(holders) = network_number {
+                let sure = holders.len() == 1 && !me.given_names_differ(&prepared[i]);
                 score = score.max(if sure { CARRIED } else { CARRIED_DOUBT });
                 reasons.insert(Reason::SamePhone);
                 reasons.extend(me.name_reason(&prepared[i]));
@@ -180,7 +198,7 @@ pub fn suggest(
         found.truncate(PER_PERSON);
         let only = found.len() == 1;
         for (score, reasons, i) in found {
-            let certain = only && score >= LIKELY && carried_holders.contains(&i);
+            let certain = only && score >= LIKELY && (carried_holders.contains(&i) || named_holders.contains(&i));
             out.push(Suggestion { person: person.clone(), contact: ContactRef::of(&contacts[i]), score, certain, reasons: reasons.into_iter().collect() });
         }
     }
