@@ -1,0 +1,207 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithIntl } from "@/test/intl";
+import { useUiStore } from "@/stores/useUiStore";
+import { ApiRequestError } from "@/lib/apiErrors";
+import { applyBoardUpdate } from "@/hooks/useBoards";
+import type { Board, BoardMembers, TaskList, TaskListShared } from "@/types/task";
+import { TasksPanel } from "../TasksPanel";
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+
+const all = { priority: true, due_time: true, reminders: true };
+const shared = (over: Partial<TaskListShared> = {}): TaskListShared => ({
+  account: "main",
+  room_id: "!board:chat.example.com",
+  user_id: "@ann:chat.example.com",
+  role: "owner",
+  members: 2,
+  notices: true,
+  can_manage: true,
+  can_invite: true,
+  can_set_roles: true,
+  newer_format: false,
+  pending: 0,
+  loaded: true,
+  ...over,
+});
+const own: TaskList = { id: 1, name: "Tasks", color: "blue", kind: "local", account_id: null, account: null, can_write: true, open: 0, detached: false, features: all, view: "list" };
+const boardList = (s: TaskListShared, can_write = true): TaskList => ({
+  id: 9,
+  name: "Garden",
+  color: "teal",
+  kind: "matrix",
+  account_id: null,
+  account: "@ann:chat.example.com",
+  can_write,
+  open: 1,
+  detached: false,
+  features: all,
+  view: "board",
+  shared: s,
+});
+
+function board(s: TaskListShared, can_write = true): Board {
+  return {
+    list_id: 9,
+    kind: "matrix",
+    can_write,
+    view: "board",
+    format: 1,
+    default: false,
+    columns: [
+      { id: "todo", name: "", role: "todo" },
+      { id: "done", name: "", role: "done" },
+    ],
+    cards: [
+      {
+        id: "c1",
+        list_id: 9,
+        uid: "abcdefghijklmnop",
+        title: "Plant tulips",
+        notes: "",
+        due: null,
+        due_all_day: false,
+        due_zone: null,
+        priority: 0,
+        completed: false,
+        completed_at: null,
+        parent_id: null,
+        reminder_minutes: null,
+        mail: null,
+        created_at: null,
+        updated_at: null,
+        can_write,
+        position: 0,
+        column: "todo",
+        order_key: "a0",
+        archived: false,
+        pending: true,
+      },
+    ],
+    shared: s,
+  };
+}
+
+const members: BoardMembers = {
+  members: [
+    { user_id: "@ann:chat.example.com", name: "Ann", membership: "join", level: 100, role: "owner", me: true },
+    { user_id: "@bo:chat.example.com", name: "Bo", membership: "join", level: 0, role: "member", me: false },
+  ],
+  can_invite: true,
+  can_remove: true,
+  can_set_roles: true,
+};
+
+function setup(s: TaskListShared, can_write = true, invites: unknown[] = []) {
+  api.get.mockImplementation((path: string) => {
+    if (path === "/tasks/lists") return Promise.resolve({ lists: [own, boardList(s, can_write)] });
+    if (path === "/chat/state")
+      return Promise.resolve({ mode: "internal", server_name: "chat.example.com", connected: true, user_id: "@ann:chat.example.com", bridges_available: false });
+    if (path === "/tasks/boards/invites") return Promise.resolve({ invites });
+    if (path === "/tasks/lists/9/board") return Promise.resolve(board(s, can_write));
+    if (path === "/tasks/lists/9/members") return Promise.resolve(members);
+    if (path.startsWith("/tasks?")) return Promise.resolve({ tasks: [] });
+    return Promise.reject(new Error(`unexpected ${path}`));
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderWithIntl(
+    <QueryClientProvider client={client}>
+      <TasksPanel />
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+describe("shared boards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    act(() => useUiStore.setState({ taskListId: 9, taskId: null, viewMode: "tasks" }));
+  });
+
+  it("marks a shared board in the lists and its unconfirmed cards; no delete, only people and rename", async () => {
+    setup(shared());
+    const nav = await screen.findByTestId("task-lists-nav");
+    expect(await within(nav).findByTestId("task-list-shared")).toBeDefined();
+    expect(within(nav).getAllByTestId("task-account-icon").some((i) => i.dataset.kind === "matrix")).toBe(true);
+    const card = await screen.findByTestId("board-card");
+    expect(within(card).getByTestId("card-pending")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Delete list" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Rename list" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Edit columns" })).toBeDefined();
+  });
+
+  it("a viewer cannot rename the board or change its columns", async () => {
+    setup(shared({ role: "viewer", can_manage: false, can_invite: false, can_set_roles: false }), false);
+    await screen.findByTestId("board-card");
+    expect(screen.queryByRole("button", { name: "Rename list" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit columns" })).toBeNull();
+    expect(screen.getByTestId("board-people")).toBeDefined();
+  });
+
+  it("makes a new board on the internal server with the people picked and says who can read it", async () => {
+    setup(shared());
+    api.post.mockImplementation((path: string) => {
+      if (path === "/chat/people") return Promise.resolve({ people: [{ id: "@bo:chat.example.com", mxid: "@bo:chat.example.com", name: "Bo", avatar: null }] });
+      if (path === "/tasks/boards") return Promise.resolve({ list: { ...boardList(shared()), id: 10 } });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "New shared board" }));
+    const dialog = await screen.findByTestId("new-board-dialog");
+    expect(within(dialog).getByTestId("board-privacy").textContent).toBe("Shared with people on this Rave server.");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Board name" }), { target: { value: "Holiday" } });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Find people or type a Matrix ID" }), { target: { value: "bo" } });
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Bo/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/boards", { name: "Holiday", account: "main", people: ["@bo:chat.example.com"] }));
+    await waitFor(() => expect(useUiStore.getState().taskListId).toBe(10));
+  });
+
+  it("shows invitations and joins one", async () => {
+    setup(shared(), true, [{ room: "!new:chat.example.com", name: "Chores", inviter: "@bo:chat.example.com", inviter_name: "Bo", account: "main", homeserver: "chat.example.com" }]);
+    api.post.mockResolvedValue({ list: { ...boardList(shared()), id: 11 } });
+    const invites = await screen.findByTestId("board-invites");
+    expect(within(invites).getByText("From Bo")).toBeDefined();
+    fireEvent.click(within(invites).getByRole("button", { name: "Join Chores" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/boards/invites/!new%3Achat.example.com/join", {}));
+    await waitFor(() => expect(useUiStore.getState().taskListId).toBe(11));
+  });
+
+  it("changes roles, turns notices off, and asks the last owner before leaving", async () => {
+    setup(shared());
+    api.put.mockResolvedValue({ status: "ok" });
+    fireEvent.click(await screen.findByTestId("board-people"));
+    const dialog = await screen.findByTestId("board-sharing-dialog");
+    fireEvent.change(await within(dialog).findByRole("combobox", { name: "Role of Bo" }), { target: { value: "viewer" } });
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/members/%40bo%3Achat.example.com", { role: "viewer" }));
+    fireEvent.click(within(dialog).getByRole("switch"));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/9/sharing", { notices: false }));
+
+    api.post.mockRejectedValueOnce(new ApiRequestError({ code: "BOARD_LAST_OWNER", message: "last owner" }, 409)).mockResolvedValueOnce({ kept: 12 });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Leave board" }));
+    fireEvent.click(within(screen.getByTestId("board-leave-confirm")).getByRole("button", { name: "Leave board" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/9/leave", {}));
+    const ask = await screen.findByTestId("board-last-owner");
+    fireEvent.click(within(ask).getByRole("button", { name: "Leave without owner" }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/tasks/lists/9/leave", { mode: "leave" }));
+    await waitFor(() => expect(useUiStore.getState().taskListId).toBeNull());
+  });
+});
+
+describe("applyBoardUpdate", () => {
+  it("reloads lists and boards, and says when a change lost to someone else's", () => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    applyBoardUpdate(qc, { type: "BoardUpdate", data: { list_id: 9, kind: "conflict", cards: ["c1"] } });
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toEqual(expect.arrayContaining([["task-lists"], ["task-board"]]));
+    expect(toast.warning).toHaveBeenCalled();
+    spy.mockClear();
+    applyBoardUpdate(qc, { type: "BoardUpdate", data: { list_id: 0, kind: "invite", cards: [] } });
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toEqual([["task-board-invites"]]);
+  });
+});

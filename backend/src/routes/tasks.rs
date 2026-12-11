@@ -2,7 +2,10 @@
 //!
 //! - `GET    /api/tasks/lists`                       the lists shown (a default list of Rave's own always exists)
 //! - `POST   /api/tasks/lists`                       a list of Rave's own: `name`, `color`
-//! - `PUT    /api/tasks/lists/{id}`                  `name` (Rave's own lists), `color`
+//! - `PUT    /api/tasks/lists/{id}`                  `name` (Rave's own lists), `color`, `view` (list | board)
+//! - `GET    /api/tasks/lists/{id}/board`            the list as a board: its columns and cards in order
+//! - `PUT    /api/tasks/lists/{id}/board`            the board's columns: `columns: [{id?, name, role?}]` (in order;
+//!   no id: a new column)
 //! - `DELETE /api/tasks/lists/{id}`                  a list of Rave's own and its tasks
 //! - `GET    /api/tasks?list_id=&status=&due_from=&due_to=&q=`  tasks (`status`: open, completed or all; `q`: words
 //!   in the title or notes, case-insensitive, at most 200 hits)
@@ -12,6 +15,8 @@
 //!   `reminder_minutes`); `list_id` moves it
 //! - `DELETE /api/tasks/{id}`
 //! - `GET    /api/tasks/{id}/mail`                   where the mail it was made from is now (`folder`, `uid`)
+//! - `PUT    /api/tasks/{id}/place`                  a card on its list's board: `column` with `after`/`before` (card
+//!   ids; neither: the bottom) moves it, `archived` takes it off the board or back; returns the board
 //! - `PUT    /api/tasks/google/{account}`            Google Tasks on or off: `enabled`, `keep`
 //! - `PUT    /api/tasks/google/{account}/lists/{list}` one Google list on or off: `enabled`, `keep`
 //!
@@ -29,6 +34,7 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
 use crate::folder_cipher::{FolderCipher, FolderId};
+use crate::tasks::board;
 use crate::tasks::store::{self, Filter};
 use crate::tasks::vtodo::{DueInput, MailLink, Patch};
 use crate::tasks::{self as tasks, TaskError};
@@ -114,6 +120,7 @@ pub async fn lists(Extension(session): Extension<SessionState>, Extension(pool):
 pub struct ListBody {
     name: Option<String>,
     color: Option<String>,
+    view: Option<String>,
 }
 
 pub async fn create_list(
@@ -147,8 +154,22 @@ pub async fn update_list(
     if let Some(c) = &b.color {
         store::check_color(c).map_err(invalid)?;
     }
+    if b.view.as_deref().is_some_and(|v| !matches!(v, "list" | "board")) {
+        return Err(invalid("view"));
+    }
+    let user = session.user_hash.clone();
     let list = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
-        if !store::update_list(c, id, name.as_deref(), b.color.as_deref())? {
+        // A shared board's name is its title in the room (managers).
+        if let Some(n) = name.as_deref()
+            && store::list_kind(c, id)?.as_deref() == Some("matrix")
+        {
+            let mut p = serde_json::Map::new();
+            p.insert("title".into(), serde_json::json!(n));
+            if crate::tasks::shared::set_board_fields(c, id, p)?.is_ok() {
+                crate::tasks::shared::wake(&user);
+            }
+        }
+        if !store::update_list(c, id, name.as_deref(), b.color.as_deref(), b.view.as_deref())? {
             return Ok(None);
         }
         store::list(c, id)
@@ -176,6 +197,107 @@ pub async fn delete_list(
         (Some("local"), true) => Ok(Json(serde_json::json!({ "status": "deleted" })).into_response()),
         _ => Err(AppError::BadRequest("A synced list is switched off on its account instead".to_string()).with_code(codes::LIST_REMOTE)),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Boards
+// ---------------------------------------------------------------------------
+
+pub async fn get_board(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let view = db::pool::with_user_db(&pool, &session.user_hash, move |c| board::load(c, id)).await.map_err(db_err)?;
+    Ok(Json(view.ok_or_else(|| task_error(TaskError::NotFound))?).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct LayoutBody {
+    columns: Vec<board::ColumnInput>,
+}
+
+pub async fn put_board(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<i64>,
+    Json(b): Json<LayoutBody>,
+) -> Result<Response, AppError> {
+    if b.columns.len() > board::MAX_COLUMNS {
+        return Err(invalid("columns"));
+    }
+    let user = session.user_hash.clone();
+    let saved = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
+        let Some(stored) = board::stored_layout(c, id)? else { return Ok(None) };
+        let layout = match board::with_columns(stored.as_deref(), &b.columns) {
+            Ok(l) => l,
+            Err(field) => return Ok(Some(Err(Err(field)))),
+        };
+        // A shared board's columns go to the room (managers).
+        if store::list_kind(c, id)?.as_deref() == Some("matrix") {
+            if let Err(e) = crate::tasks::shared::set_layout(c, id, &layout)? {
+                return Ok(Some(Err(Ok(e))));
+            }
+            crate::tasks::shared::wake(&user);
+        } else {
+            board::save_layout(c, id, &layout)?;
+        }
+        Ok(Some(Ok(board::load(c, id)?)))
+    })
+    .await
+    .map_err(db_err)?;
+    match saved {
+        None | Some(Ok(None)) => Err(task_error(TaskError::NotFound)),
+        Some(Err(Err(field))) => Err(invalid(field)),
+        Some(Err(Ok(e))) => Err(task_error(e)),
+        Some(Ok(Some(view))) => Ok(Json(view).into_response()),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct PlaceBody {
+    column: Option<String>,
+    after: Option<String>,
+    before: Option<String>,
+    archived: Option<bool>,
+}
+
+pub async fn place_task(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+    Json(b): Json<PlaceBody>,
+) -> Result<Response, AppError> {
+    let user = session.user_hash.clone();
+    if let Some(column) = b.column {
+        let view = board::move_card(&tasks::Backends::global(), &pool, &user, &id, &column, board::Spot { after: b.after, before: b.before })
+            .await
+            .map_err(task_error)?;
+        if b.archived != Some(true) {
+            return Ok(Json(view).into_response());
+        }
+    }
+    let Some(archived) = b.archived else { return Err(invalid("column")) };
+    let u = user.clone();
+    let view = db::pool::with_user_db(&pool, &user, move |c| {
+        let list = if crate::tasks::shared::is_card(c, &id)? {
+            match crate::tasks::shared::set_archived(c, &id, archived)? {
+                Ok(list) => {
+                    crate::tasks::shared::wake(&u);
+                    list
+                }
+                Err(e) => return Ok(Err(e)),
+            }
+        } else {
+            let Some(list) = board::set_archived(c, &id, archived)? else { return Ok(Err(TaskError::NotFound)) };
+            list
+        };
+        Ok(board::load(c, list)?.ok_or(TaskError::NotFound))
+    })
+    .await
+    .map_err(db_err)?
+    .map_err(task_error)?;
+    Ok(Json(view).into_response())
 }
 
 // ---------------------------------------------------------------------------

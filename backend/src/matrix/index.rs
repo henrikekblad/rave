@@ -376,6 +376,10 @@ pub fn spawn(client: &Client, meta: Arc<RoomMeta>, user: &str, account: Account)
         client.add_event_handler(move |_ev: AnySyncTimelineEvent, room: Room, raw: RawEvent| {
             let tx = tx.clone();
             async move {
+                // Board rooms' notices are not chat (crate::matrix::boards).
+                if super::boards::is_board(&room) {
+                    return;
+                }
                 let Ok(v) = serde_json::from_str::<Value>(raw.get()) else { return };
                 let parsed = parse_event(&v);
                 if parsed != Parsed::Skip {
@@ -737,6 +741,7 @@ impl Indexer {
                 .client
                 .joined_rooms()
                 .iter()
+                .filter(|r| !super::boards::is_board(r))
                 .map(|r| (r.room_id().to_string(), r.latest_event_timestamp().map_or(0, |t| u64::from(t.0) as i64)))
                 .collect();
             let next = db::pool::with_user_db(&self.db, &self.user, move |c| {

@@ -226,6 +226,11 @@ More in [tasks](tasks.md).
 - Title, notes, due date or time, priority, subtasks and reminders; tasks with a due date show in
   the calendar, where they can be ticked off.
 - *Make task* from an email (Shift+T), with a link back to the mail.
+- Any list as a Kanban board: status columns and columns of your own, drag and drop or the
+  keyboard, one column at a time on a phone; moves set the task's status on its server.
+- Shared boards with other people over chat (Matrix): invitations, roles (owner, manager, member,
+  viewer), changes merged per field, short change notes in the board's room; leaving keeps the
+  cards.
 - Tasks are never lost when a list or account goes away: they stay in Rave as a list of its own.
 
 ### Phone and desktop

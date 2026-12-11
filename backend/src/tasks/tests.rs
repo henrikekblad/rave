@@ -97,7 +97,7 @@ async fn lists_of_raves_own() {
     let ls = db::pool::with_user_db(&pool, USER, store::lists).await.unwrap();
     assert_eq!(ls.iter().map(|l| (l.name.as_str(), l.kind.as_str())).collect::<Vec<_>>(), [("Tasks", "local")], "a default list");
     let id = db::pool::with_user_db(&pool, USER, |c| store::create_local_list(c, "Home", "green")).await.unwrap().unwrap();
-    db::pool::with_user_db(&pool, USER, move |c| store::update_list(c, id, Some("House"), Some("teal"))).await.unwrap();
+    db::pool::with_user_db(&pool, USER, move |c| store::update_list(c, id, Some("House"), Some("teal"), None)).await.unwrap();
     let l = db::pool::with_user_db(&pool, USER, move |c| store::list(c, id)).await.unwrap().unwrap();
     assert_eq!((l.name.as_str(), l.color.as_str()), ("House", "teal"));
     assert!(store::check_color("chartreuse").is_err());
@@ -120,6 +120,14 @@ fn three_way_takes_the_users_fields_unless_both_changed_one() {
     let theirs_due = Todo { due: Some(vtodo::Due { value: "2027-01-01".into(), all_day: true, zone: None }), ..base.clone() };
     assert_eq!(three_way(&base, &theirs_due, &Patch { due: Some(None), ..Patch::default() }), None);
     assert!(three_way(&base, &theirs_due, &Patch { priority: Some(1), ..Patch::default() }).is_some());
+    // A board move (status and column) against a status or column changed elsewhere.
+    let move_to = |status: &str, column: Option<&str>| Patch { status: Some(status.into()), column: Some(column.map(str::to_string)), ..Patch::default() };
+    let theirs_doing = Todo { status: Some("IN-PROCESS".into()), ..base.clone() };
+    assert_eq!(three_way(&base, &theirs_doing, &move_to("NEEDS-ACTION", Some("review"))), None, "both moved it");
+    assert!(three_way(&base, &theirs_doing, &move_to("IN-PROCESS", None)).is_some(), "the same move");
+    assert!(three_way(&base, &theirs_notes, &move_to("COMPLETED", None)).is_some(), "a move and a text change");
+    let theirs_column = Todo { column: Some("qa".into()), ..base.clone() };
+    assert_eq!(three_way(&base, &theirs_column, &move_to("NEEDS-ACTION", Some("review"))), None);
 }
 
 #[tokio::test]

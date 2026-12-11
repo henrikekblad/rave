@@ -1,6 +1,31 @@
-/** Tasks (backend routes/tasks.rs): Rave's own lists, CalDAV (VTODO) and Google Tasks lists. */
+/** Tasks (backend routes/tasks.rs): Rave's own lists, CalDAV (VTODO) and Google Tasks lists, and boards shared over chat (Matrix). */
 
-export type TaskListKind = "local" | "caldav" | "google";
+export type TaskListKind = "local" | "caldav" | "google" | "matrix";
+
+/** A role on a shared board (from the room's power levels). */
+export type BoardMemberRole = "owner" | "manager" | "member" | "viewer";
+
+/** A shared board: its room and what the user may do there. */
+export interface TaskListShared {
+  /** The chat account the board is on. */
+  account: "main" | "external";
+  room_id: string;
+  /** The user's Matrix ID on that account. */
+  user_id: string;
+  role: BoardMemberRole;
+  members: number;
+  /** Change notices are posted to the board's room. */
+  notices: boolean;
+  can_manage: boolean;
+  can_invite: boolean;
+  can_set_roles: boolean;
+  /** Made with a newer Rave: read-only here. */
+  newer_format: boolean;
+  /** Changes the chat server has not confirmed yet. */
+  pending: number;
+  /** The whole board has been read at least once. */
+  loaded: boolean;
+}
 
 export interface TaskListFeatures {
   /** VTODO PRIORITY (not in Google Tasks). */
@@ -26,7 +51,13 @@ export interface TaskList {
   /** A list that was synced and is kept in Rave on its own now ("X (from Y)"). */
   detached: boolean;
   features: TaskListFeatures;
+  /** What the list opens as. */
+  view: TaskListView;
+  /** A shared board (kind "matrix"). */
+  shared?: TaskListShared | null;
 }
+
+export type TaskListView = "list" | "board";
 
 export interface TaskMailLink {
   /** Raw IMAP folder name. */
@@ -97,4 +128,75 @@ export interface AccountTasksView {
   error_detail?: string | null;
   last_ok_at: number | null;
   lists: AccountTaskList[];
+}
+
+/** A board column's meaning in VTODO terms (its cards' STATUS). */
+export type BoardRole = "todo" | "in_progress" | "done" | "cancelled";
+
+export interface BoardColumn {
+  id: string;
+  /** Empty on a column with a role: named after the role in the language shown. */
+  name: string;
+  role?: BoardRole;
+}
+
+/** A card: the task and its place on the board. */
+export interface BoardCard extends Task {
+  column: string;
+  /** Fractional index; "" for a card never moved (it follows the list's own order). */
+  order_key: string;
+  /** Left off the board (still in the list). */
+  archived: boolean;
+  /** A shared board's card with changes the chat server has not confirmed yet. */
+  pending?: boolean;
+}
+
+/** A list shown as a board (`GET /api/tasks/lists/{id}/board`). */
+export interface Board {
+  list_id: number;
+  kind: TaskListKind;
+  can_write: boolean;
+  view: TaskListView;
+  format: number;
+  columns: BoardColumn[];
+  /** No layout saved yet: the default columns. */
+  default: boolean;
+  /** Column by column, each in board order; archived cards included. */
+  cards: BoardCard[];
+  /** A shared board. */
+  shared?: TaskListShared | null;
+}
+
+/** An invitation to a shared board (`GET /api/tasks/boards/invites`). */
+export interface BoardInvite {
+  room: string;
+  name: string | null;
+  inviter: string | null;
+  inviter_name: string | null;
+  account: "main" | "external";
+  homeserver: string | null;
+}
+
+/** Someone on a shared board, or invited to it. */
+export interface BoardMember {
+  user_id: string;
+  name: string | null;
+  membership: "join" | "invite";
+  level: number;
+  role: BoardMemberRole;
+  me: boolean;
+}
+
+export interface BoardMembers {
+  members: BoardMember[];
+  can_invite: boolean;
+  can_remove: boolean;
+  can_set_roles: boolean;
+}
+
+/** A column as the layout editor sends it (no id: a new column). */
+export interface BoardColumnInput {
+  id?: string;
+  name: string;
+  role?: BoardRole;
 }

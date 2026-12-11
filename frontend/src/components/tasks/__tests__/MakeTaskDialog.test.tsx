@@ -14,9 +14,9 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), toast) }));
 
 const all = { priority: true, due_time: true, reminders: true };
 const lists: TaskList[] = [
-  { id: 1, name: "Tasks", color: "blue", kind: "local", account_id: null, account: null, can_write: true, open: 0, detached: false, features: all },
-  { id: 2, name: "Work", color: "green", kind: "caldav", account_id: 5, account: "Office", can_write: true, open: 0, detached: false, features: all },
-  { id: 3, name: "Shared", color: "red", kind: "caldav", account_id: 5, account: "Office", can_write: false, open: 0, detached: false, features: all },
+  { id: 1, name: "Tasks", color: "blue", kind: "local", account_id: null, account: null, can_write: true, open: 0, detached: false, features: all, view: "list" },
+  { id: 2, name: "Work", color: "green", kind: "caldav", account_id: 5, account: "Office", can_write: true, open: 0, detached: false, features: all, view: "list" },
+  { id: 3, name: "Shared", color: "red", kind: "caldav", account_id: 5, account: "Office", can_write: false, open: 0, detached: false, features: all, view: "list" },
 ];
 
 function setup() {

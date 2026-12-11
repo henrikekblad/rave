@@ -15,8 +15,8 @@ vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => env.mobile }));
 
 const all = { priority: true, due_time: true, reminders: true };
 const lists: TaskList[] = [
-  { id: 1, name: "Tasks", color: "blue", kind: "local", account_id: null, account: null, can_write: true, open: 2, detached: false, features: all },
-  { id: 2, name: "Errands", color: "green", kind: "caldav", account_id: 5, account: "Home server", can_write: true, open: 1, detached: false, features: all },
+  { id: 1, name: "Tasks", color: "blue", kind: "local", account_id: null, account: null, can_write: true, open: 2, detached: false, features: all, view: "list" },
+  { id: 2, name: "Errands", color: "green", kind: "caldav", account_id: 5, account: "Home server", can_write: true, open: 1, detached: false, features: all, view: "list" },
   {
     id: 3,
     name: "Shopping",
@@ -28,9 +28,10 @@ const lists: TaskList[] = [
     open: 0,
     detached: false,
     features: { priority: false, due_time: false, reminders: false },
+    view: "list",
   },
-  { id: 4, name: "Shared", color: "red", kind: "caldav", account_id: 5, account: "Home server", can_write: false, open: 0, detached: false, features: all },
-  { id: 5, name: "Archive (from Office)", color: "gray", kind: "local", account_id: null, account: null, can_write: true, open: 0, detached: true, features: all },
+  { id: 4, name: "Shared", color: "red", kind: "caldav", account_id: 5, account: "Home server", can_write: false, open: 0, detached: false, features: all, view: "list" },
+  { id: 5, name: "Archive (from Office)", color: "gray", kind: "local", account_id: null, account: null, can_write: true, open: 0, detached: true, features: all, view: "list" },
 ];
 
 function task(over: Partial<Task>): Task {

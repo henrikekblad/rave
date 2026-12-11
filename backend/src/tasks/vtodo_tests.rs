@@ -69,6 +69,8 @@ fn new_tasks_round_trip_every_field() {
         parent_uid: Some(Some("parent-1".into())),
         reminder_minutes: Some(Some(15)),
         mail: Some(Some(MailLink { message_id: Some("<abc@example.com>".into()), folder: Some("INBOX/Projects".into()), uid: Some(42) })),
+        status: None,
+        column: Some(Some("review".into())),
     };
     let out = new_object("new-1", &patch, at("2027-05-01T12:00:00Z")).unwrap();
     assert!(out.contains("BEGIN:VTIMEZONE") && out.contains("TZID:Europe/Stockholm"), "a zone of its own");
@@ -82,6 +84,7 @@ fn new_tasks_round_trip_every_field() {
     assert_eq!(t.due.as_ref().map(|d| (d.value.as_str(), d.all_day, d.zone.as_deref())), Some(("2027-06-01T09:30:00", false, Some("Europe/Stockholm"))));
     assert_eq!((t.priority, t.parent_uid.as_deref(), t.reminder_minutes), (5, Some("parent-1"), Some(15)));
     assert_eq!(t.mail, Some(MailLink { message_id: Some("<abc@example.com>".into()), folder: Some("INBOX/Projects".into()), uid: Some(42) }));
+    assert_eq!(t.column.as_deref(), Some("review"));
     // 09:30 Stockholm summer time = 07:30Z; 15 min before.
     assert_eq!(t.reminder_at, Some(at("2027-06-01T07:15:00Z").timestamp()));
     // Folded at 75 octets, never inside a character.
@@ -199,4 +202,45 @@ fn utc_due_times_stay_utc() {
     let out = new_object("u", &p, Utc::now()).unwrap();
     assert!(out.contains("DUE:20270101T100000Z") && !out.contains("VTIMEZONE"));
     assert_eq!(parse(&out, STOCKHOLM).unwrap().due.unwrap().value, "2027-01-01T10:00:00Z");
+}
+
+#[test]
+fn board_moves_set_status_and_column_and_keep_the_rest() {
+    let now = at("2027-03-01T10:00:00Z");
+    let set = |raw: &str, status: Option<&str>, column: Option<Option<&str>>| {
+        let p = Patch { status: status.map(str::to_string), column: column.map(|c| c.map(str::to_string)), ..Patch::default() };
+        apply(raw, &p, now).unwrap()
+    };
+    let doing = set(THEIRS, Some("IN-PROCESS"), None);
+    let t = parse(&doing, STOCKHOLM).unwrap();
+    assert_eq!((t.status.as_deref(), t.completed, t.column.as_deref()), (Some("IN-PROCESS"), false, None));
+    for kept in ["CATEGORIES:Home", "X-OTHER-APP-COLOR:#ff0000", "RELATED-TO;RELTYPE=SIBLING:other@example.com", "TRIGGER;RELATED=END:-PT30M"] {
+        assert!(doing.contains(kept), "{kept} kept: {doing}");
+    }
+    // A column without a status of its own: NEEDS-ACTION plus X-RAVE-COLUMN.
+    let review = set(&doing, Some("NEEDS-ACTION"), Some(Some("review")));
+    let t = parse(&review, STOCKHOLM).unwrap();
+    assert_eq!((t.status.as_deref(), t.column.as_deref()), (Some("NEEDS-ACTION"), Some("review")));
+    assert_eq!(review.matches("X-RAVE-COLUMN").count(), 1);
+    let again = set(&review, None, Some(Some("qa")));
+    assert_eq!((again.matches("X-RAVE-COLUMN").count(), parse(&again, STOCKHOLM).unwrap().column.as_deref()), (1, Some("qa")));
+    // Done: COMPLETED with its time; back out of done: no COMPLETED left.
+    let done = set(&review, Some("COMPLETED"), Some(None));
+    let t = parse(&done, STOCKHOLM).unwrap();
+    assert!(t.completed && t.completed_at.is_some() && t.column.is_none());
+    assert!(done.contains("PERCENT-COMPLETE:100"));
+    let cancelled = set(&done, Some("CANCELLED"), None);
+    let t = parse(&cancelled, STOCKHOLM).unwrap();
+    assert_eq!((t.status.as_deref(), t.completed, t.completed_at.as_deref()), (Some("CANCELLED"), true, None));
+    assert!(!cancelled.contains("PERCENT-COMPLETE:100") && !cancelled.contains("\r\nCOMPLETED:"));
+    let open = set(&done, Some("NEEDS-ACTION"), None);
+    assert!(!parse(&open, STOCKHOLM).unwrap().completed && !open.contains("\r\nCOMPLETED:"));
+    // Checked: a known status, not with `completed`; a column id that cannot add a line.
+    let bad = |p: Patch| p.check().unwrap_err();
+    assert_eq!(bad(Patch { status: Some("DONE".into()), ..Patch::default() }), "status");
+    assert_eq!(bad(Patch { status: Some("COMPLETED".into()), completed: Some(true), ..Patch::default() }), "status");
+    assert_eq!(bad(Patch { column: Some(Some("a\r\nX-EVIL:1".into())), ..Patch::default() }), "column");
+    // An X-RAVE-COLUMN Rave would not write is not read.
+    let odd = THEIRS.replace("CATEGORIES:Home\r\n", "X-RAVE-COLUMN:not a column!\r\n");
+    assert_eq!(parse(&odd, STOCKHOLM).unwrap().column, None);
 }

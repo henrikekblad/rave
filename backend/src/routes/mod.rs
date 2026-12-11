@@ -28,6 +28,8 @@ pub mod chat_typing;
 pub mod chat_kept;
 pub mod auth;
 pub mod avatars;
+#[cfg(feature = "matrix")]
+pub mod boards;
 pub mod mfa;
 pub mod calendar;
 pub mod calendar_caldav;
@@ -1025,10 +1027,12 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/tasks", get(tasks::list_tasks).post(tasks::create_task))
         .route("/tasks/lists", get(tasks::lists).post(tasks::create_list))
         .route("/tasks/lists/{id}", put(tasks::update_list).delete(tasks::delete_list))
+        .route("/tasks/lists/{id}/board", get(tasks::get_board).put(tasks::put_board))
         .route("/tasks/google/{account}", put(tasks::set_google))
         .route("/tasks/google/{account}/lists/{list}", put(tasks::set_google_list))
         .route("/tasks/{id}", patch(tasks::update_task).delete(tasks::delete_task))
         .route("/tasks/{id}/mail", get(tasks::task_mail))
+        .route("/tasks/{id}/place", put(tasks::place_task))
         .route("/calendar/caldav/{id}/calendars/{cal}", put(calendar_caldav::update_calendar))
         .route("/calendar/microsoft", get(calendar_graph::list))
         .route("/calendar/microsoft/{id}", delete(calendar_graph::remove))
@@ -1203,6 +1207,15 @@ pub fn create_router(svc: AppServices) -> Router {
             .route("/chat/bridges/{id}/capabilities", get(chat_new::bridge_capabilities))
             .route("/chat/bridges/{id}/people", post(chat_new::bridge_people))
             .route("/chat/bridges/{id}/chats", post(chat_new::bridge_chat))
+            // Shared task boards (rooms of their own type).
+            .route("/tasks/boards", post(boards::create))
+            .route("/tasks/boards/invites", get(boards::invites))
+            .route("/tasks/boards/invites/{room}/join", post(boards::join))
+            .route("/tasks/boards/invites/{room}/decline", post(boards::decline))
+            .route("/tasks/lists/{id}/members", get(boards::members).post(boards::invite))
+            .route("/tasks/lists/{id}/members/{user}", put(boards::set_role).delete(boards::remove))
+            .route("/tasks/lists/{id}/sharing", put(boards::sharing))
+            .route("/tasks/lists/{id}/leave", post(boards::leave))
             .layer(middleware::from_fn(auth_guard))
             .layer(middleware::from_fn(csrf_protection)),
     );

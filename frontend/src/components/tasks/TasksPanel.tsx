@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, ListTodo, Loader2, Mail, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -11,6 +11,7 @@ import {
   useCreateTask,
   useCreateTaskList,
   useDeleteTaskList,
+  useSetListView,
   useTaskLists,
   useTasks,
   useUpdateTask,
@@ -22,6 +23,8 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
 import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource";
+import { BoardView } from "./BoardView";
+import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, useBoardAccounts } from "./SharedBoard";
 import { TaskDetail } from "./TaskDetail";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
@@ -207,8 +210,11 @@ function ListsNav({
 }) {
   const t = useTranslations("tasks");
   const tn = useTranslations("nav");
+  const ts = useTranslations("tasks.shared");
   const create = useCreateTaskList();
   const [adding, setAdding] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const canShare = useBoardAccounts().length > 0;
   const [name, setName] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -231,10 +237,28 @@ function ListsNav({
           <TabDrawer title={tn("tasks")} className="-my-2 -ml-3" />
           <h2 className="text-sm font-semibold">{t("lists")}</h2>
         </div>
-        <Button variant="ghost" size="icon" aria-label={t("newList")} onClick={() => setAdding((a) => !a)}>
-          <Plus className="size-4" />
-        </Button>
+        <div className="flex items-center">
+          {canShare && (
+            <Button variant="ghost" size="icon" aria-label={ts("newBoard")} title={ts("newBoard")} onClick={() => setSharing(true)}>
+              <Users className="size-4" />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" aria-label={t("newList")} onClick={() => setAdding((a) => !a)}>
+            <Plus className="size-4" />
+          </Button>
+        </div>
       </div>
+      {sharing && (
+        <NewBoardDialog
+          from={lists.find((l) => l.id === selected)}
+          onClose={() => setSharing(false)}
+          onCreated={(id) => {
+            setSharing(false);
+            onSelect(id);
+          }}
+        />
+      )}
+      {canShare && <BoardInvites onJoined={onSelect} />}
       {adding && (
         <form onSubmit={submit} className="flex gap-2 border-b border-border p-2">
           <Input autoFocus aria-label={t("listName")} placeholder={t("listName")} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
@@ -265,6 +289,7 @@ function ListsNav({
                     >
                       <span className={cn("size-2.5 shrink-0 rounded-full", getEventColorClasses(l.color).dot)} aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{l.name}</span>
+                      <SharedMark list={l} />
                       {l.detached && <KeptBadge />}
                       {!l.can_write && <ReadOnlyMark />}
                       {l.open > 0 && <span className="text-xs text-muted-foreground">{l.open}</span>}
@@ -280,16 +305,23 @@ function ListsNav({
   );
 }
 
-/** Rename or delete a list of Rave's own (synced lists are managed on the account's card). */
+/**
+ * Rename or delete a list of Rave's own (synced lists are managed on the
+ * account's card); a shared board: its people and sharing, renamed by its
+ * managers, never deleted (leaving it keeps the cards).
+ */
 function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => void }) {
   const t = useTranslations("tasks");
+  const ts = useTranslations("tasks.shared");
   const tc = useTranslations("common");
   const update = useUpdateTaskList();
   const remove = useDeleteTaskList();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirm, setConfirm] = useState(false);
-  if (list.kind !== "local") return null;
+  const [people, setPeople] = useState(false);
+  const shared = list.kind === "matrix" ? list.shared : null;
+  if (list.kind !== "local" && !shared) return null;
   if (renaming) {
     return (
       <form
@@ -319,6 +351,22 @@ function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => voi
       </div>
     );
   }
+  if (shared) {
+    return (
+      <>
+        <Button variant="ghost" size="sm" aria-label={ts("people")} title={ts("people")} onClick={() => setPeople(true)} data-testid="board-people">
+          <Users className="size-4" />
+          {shared.members}
+        </Button>
+        {shared.can_manage && (
+          <Button variant="ghost" size="icon" aria-label={t("renameList")} onClick={() => setRenaming(true)}>
+            <Pencil className="size-4" />
+          </Button>
+        )}
+        {people && <BoardSharingDialog list={list} onClose={() => setPeople(false)} onLeft={onDeleted} />}
+      </>
+    );
+  }
   return (
     <>
       <Button variant="ghost" size="icon" aria-label={t("renameList")} onClick={() => setRenaming(true)}>
@@ -331,11 +379,37 @@ function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => voi
   );
 }
 
+/** List or board: what the open list is shown as (kept per list). */
+function ViewToggle({ list }: { list: TaskList }) {
+  const tb = useTranslations("tasks.board");
+  const setView = useSetListView();
+  const item = (view: TaskList["view"], label: string, icon: ReactNode) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-pressed={list.view === view}
+      aria-label={label}
+      title={label}
+      className={cn("size-8 rounded-none first:rounded-l-md last:rounded-r-md", list.view === view && "bg-accent text-accent-foreground")}
+      onClick={() => list.view !== view && setView.mutate({ id: list.id, view })}
+    >
+      {icon}
+    </Button>
+  );
+  return (
+    <div role="group" aria-label={tb("viewAs")} className="flex shrink-0 rounded-md border border-border" data-testid="task-view-toggle">
+      {item("list", tb("list"), <List className="size-4" />)}
+      {item("board", tb("board"), <SquareKanban className="size-4" />)}
+    </div>
+  );
+}
+
 /**
  * The Tasks view: lists (Rave's own, then each account's), the open list's
  * tasks (open first by due date, subtasks under their parent, a folded
  * Completed section) with a quick-add field, and the open task's details.
- * On a phone one of the three at a time: lists → tasks → task.
+ * A list can be shown as a board instead (BoardView). On a phone one of the
+ * three at a time: lists → tasks → task.
  */
 export function TasksPanel() {
   const t = useTranslations("tasks");
@@ -417,6 +491,7 @@ export function TasksPanel() {
             <ListTodo className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{list?.name ?? ""}</h1>
             {list?.account && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{list.account}</span>}
+            {list && <ViewToggle list={list} />}
             {list && <ListActions key={list.id} list={list} onDeleted={() => setSelection(null, null)} />}
           </div>
           {list?.can_write !== false && (
@@ -429,42 +504,46 @@ export function TasksPanel() {
             </form>
           )}
           {list?.can_write === false && <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">{t("readOnlyList")}</p>}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {tasksLoading ? (
-              <div className="flex justify-center p-6">
-                <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              </div>
-            ) : (
-              <>
-                {open.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>}
-                <ul className="divide-y divide-border" data-testid="open-tasks">
-                  {open.map(({ task: x, depth }) => (
-                    <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
-                  ))}
-                </ul>
-                {done.length > 0 && (
-                  <div className="border-t border-border">
-                    <button
-                      type="button"
-                      onClick={() => setShowDone((s) => !s)}
-                      aria-expanded={showDone}
-                      className="flex w-full items-center gap-1 px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
-                    >
-                      {showDone ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-                      {t("completedCount", { count: done.length })}
-                    </button>
-                    {showDone && (
-                      <ul className="divide-y divide-border" data-testid="completed-tasks">
-                        {done.map(({ task: x, depth }) => (
-                          <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+          {list?.view === "board" ? (
+            <BoardView key={list.id} list={list} activeId={taskId} isMobile={isMobile} onOpen={(id) => setSelection(list.id, id)} />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {tasksLoading ? (
+                <div className="flex justify-center p-6">
+                  <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                <>
+                  {open.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{t("empty")}</p>}
+                  <ul className="divide-y divide-border" data-testid="open-tasks">
+                    {open.map(({ task: x, depth }) => (
+                      <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
+                    ))}
+                  </ul>
+                  {done.length > 0 && (
+                    <div className="border-t border-border">
+                      <button
+                        type="button"
+                        onClick={() => setShowDone((s) => !s)}
+                        aria-expanded={showDone}
+                        className="flex w-full items-center gap-1 px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        {showDone ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        {t("completedCount", { count: done.length })}
+                      </button>
+                      {showDone && (
+                        <ul className="divide-y divide-border" data-testid="completed-tasks">
+                          {done.map(({ task: x, depth }) => (
+                            <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </section>
       )}
       {showDetail && (

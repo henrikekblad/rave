@@ -59,6 +59,11 @@ pub struct ListView {
     pub detached: bool,
     /// What the list can hold (Google Tasks: a title, notes, a due date and subtasks only).
     pub features: Features,
+    /// What it opens as: list | board.
+    pub view: String,
+    /// A shared board (kind `matrix`): the room and the user's role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<super::shared::SharedView>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -93,8 +98,9 @@ pub struct TaskView {
 
 const LIST_SQL: &str = "SELECT l.id, l.name, l.color, l.kind, l.source_id,
         CASE l.kind WHEN 'caldav' THEN (SELECT s.name FROM cal_sources s WHERE s.id = l.source_id)
-                    WHEN 'google' THEN (SELECT g.email FROM google_accounts g WHERE g.id = l.source_id) END,
-        l.can_write, (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.completed = 0), l.detached
+                    WHEN 'google' THEN (SELECT g.email FROM google_accounts g WHERE g.id = l.source_id)
+                    WHEN 'matrix' THEN (SELECT r.user_id FROM board_rooms r WHERE r.list_id = l.id) END,
+        l.can_write, (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.completed = 0), l.detached, l.view_mode
      FROM task_lists l";
 
 fn row_to_list(r: &rusqlite::Row<'_>) -> rusqlite::Result<ListView> {
@@ -110,6 +116,8 @@ fn row_to_list(r: &rusqlite::Row<'_>) -> rusqlite::Result<ListView> {
         open: r.get(7)?,
         detached: r.get::<_, i64>(8)? != 0,
         features: Features { priority: !google, due_time: !google, reminders: !google },
+        view: r.get(9)?,
+        shared: None,
         kind,
     })
 }
@@ -123,14 +131,23 @@ pub fn lists(conn: &Connection) -> Result<Vec<ListView>, String> {
             "{LIST_SQL} WHERE l.kind = 'local'
                 OR (l.enabled = 1 AND l.kind = 'caldav' AND EXISTS (SELECT 1 FROM cal_sources s WHERE s.id = l.source_id AND s.tasks = 1))
                 OR (l.enabled = 1 AND l.kind = 'google' AND EXISTS (SELECT 1 FROM google_accounts g WHERE g.id = l.source_id AND g.tasks = 1))
+                OR l.kind = 'matrix'
              ORDER BY l.kind = 'local' DESC, l.kind, l.source_id, l.position, l.name COLLATE NOCASE, l.id"
         ))
         .map_err(sql)?;
-    st.query_map([], row_to_list).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+    let mut lists: Vec<ListView> = st.query_map([], row_to_list).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?;
+    for l in lists.iter_mut().filter(|l| l.kind == "matrix") {
+        l.shared = super::shared::shared_view(conn, l.id)?;
+    }
+    Ok(lists)
 }
 
 pub fn list(conn: &Connection, id: i64) -> Result<Option<ListView>, String> {
-    conn.query_row(&format!("{LIST_SQL} WHERE l.id = ?1"), [id], row_to_list).optional().map_err(sql)
+    let mut l = conn.query_row(&format!("{LIST_SQL} WHERE l.id = ?1"), [id], row_to_list).optional().map_err(sql)?;
+    if let Some(l) = l.as_mut().filter(|l| l.kind == "matrix") {
+        l.shared = super::shared::shared_view(conn, l.id)?;
+    }
+    Ok(l)
 }
 
 /// The default list of Rave's own, made when the user has none.
@@ -161,14 +178,18 @@ pub fn create_local_list(conn: &Connection, name: &str, color: &str) -> Result<O
     Ok(Some(conn.last_insert_rowid()))
 }
 
-/// Rename (Rave's own lists) or recolour a list. Returns whether it exists.
-pub fn update_list(conn: &Connection, id: i64, name: Option<&str>, color: Option<&str>) -> Result<bool, String> {
+/// Rename (Rave's own lists) or recolour a list, or switch what it opens as
+/// (`view`: list | board, checked by the caller). Returns whether it exists.
+pub fn update_list(conn: &Connection, id: i64, name: Option<&str>, color: Option<&str>, view: Option<&str>) -> Result<bool, String> {
     let Some(kind) = list_kind(conn, id)? else { return Ok(false) };
     if let Some(n) = name.filter(|_| kind == "local") {
         conn.execute("UPDATE task_lists SET name = ?2 WHERE id = ?1", params![id, n]).map_err(sql)?;
     }
     if let Some(c) = color {
         conn.execute("UPDATE task_lists SET color = ?2 WHERE id = ?1", params![id, c]).map_err(sql)?;
+    }
+    if let Some(v) = view {
+        conn.execute("UPDATE task_lists SET view_mode = ?2 WHERE id = ?1", params![id, v]).map_err(sql)?;
     }
     Ok(true)
 }
@@ -405,21 +426,27 @@ pub struct RemoteRef {
 }
 
 /// Store a task (insert or replace by id) with what was read from it.
-/// `position`: Google's sort key (empty elsewhere).
+/// `position`: Google's sort key (empty elsewhere). The board column is the
+/// object's X-RAVE-COLUMN, except in Google lists, where Rave keeps it on its
+/// own (Google's copy has none); the card's order and archived flag are
+/// Rave's and stay.
 pub fn put_task(conn: &Connection, id: &str, list_id: i64, at: &RemoteRef, raw: &str, t: &Todo, position: &str) -> Result<(), String> {
     let due = t.due.as_ref();
     let mail = t.mail.as_ref();
     conn.execute(
         "INSERT INTO tasks (id, list_id, uid, href, url_path, etag, raw, title, notes, due, due_all_day, due_zone, priority, completed,
-             completed_at, status, parent_uid, mail_message_id, mail_folder, mail_uid, reminder_minutes, reminder_at, position, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+             completed_at, status, parent_uid, mail_message_id, mail_folder, mail_uid, reminder_minutes, reminder_at, position, created_at, updated_at,
+             column_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
          ON CONFLICT (id) DO UPDATE SET list_id = excluded.list_id, uid = excluded.uid, href = excluded.href, url_path = excluded.url_path,
              etag = excluded.etag, raw = excluded.raw, title = excluded.title, notes = excluded.notes, due = excluded.due,
              due_all_day = excluded.due_all_day, due_zone = excluded.due_zone, priority = excluded.priority, completed = excluded.completed,
              completed_at = excluded.completed_at, status = excluded.status, parent_uid = excluded.parent_uid,
              mail_message_id = excluded.mail_message_id, mail_folder = excluded.mail_folder, mail_uid = excluded.mail_uid,
              reminder_minutes = excluded.reminder_minutes, reminder_at = excluded.reminder_at, position = excluded.position,
-             created_at = excluded.created_at, updated_at = excluded.updated_at",
+             created_at = excluded.created_at, updated_at = excluded.updated_at,
+             column_id = CASE WHEN excluded.column_id IS NULL AND (SELECT kind FROM task_lists WHERE id = excluded.list_id) = 'google'
+                              THEN tasks.column_id ELSE excluded.column_id END",
         params![
             id,
             list_id,
@@ -446,6 +473,7 @@ pub fn put_task(conn: &Connection, id: &str, list_id: i64, at: &RemoteRef, raw: 
             position,
             t.created_at,
             t.updated_at,
+            t.column,
         ],
     )
     .map_err(sql)?;

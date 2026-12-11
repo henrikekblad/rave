@@ -153,6 +153,8 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::POST, "tasks/lists", Class::Write),
     (Method::PUT, "tasks/lists/*", Class::Write),
     (Method::DELETE, "tasks/lists/*", Class::Write),
+    (Method::PUT, "tasks/lists/*/board", Class::Write),
+    (Method::PUT, "tasks/*/place", Class::Write),
     (Method::POST, "calendar/events", Class::Write),
     (Method::PUT, "calendar/events/*", Class::Write),
     (Method::DELETE, "calendar/events/*", Class::Write),
@@ -1046,11 +1048,24 @@ mod tests {
         assert_eq!(write_class(&Method::PATCH, &seg("tasks/abc")), Some(Class::Write));
         assert_eq!(write_class(&Method::DELETE, &seg("tasks/abc")), Some(Class::Write));
         assert_eq!(write_class(&Method::POST, &seg("tasks/lists")), Some(Class::Write));
+        // Boards of those lists too (local state, cleared by the hourly reset).
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/board")), Some(Class::Write));
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/abc/place")), Some(Class::Write));
+        assert!(!read_refused(&seg("tasks/lists/1/board")));
         assert!(!read_refused(&seg("tasks")) && !read_refused(&seg("tasks/lists")) && !read_refused(&seg("tasks/abc/mail")));
         assert_eq!(write_class(&Method::PUT, &seg("calendar/caldav/1/tasks")), None);
         assert_eq!(write_class(&Method::PUT, &seg("calendar/caldav/1/task-lists/2")), None);
         assert_eq!(write_class(&Method::PUT, &seg("tasks/google/1")), None);
         assert_eq!(write_class(&Method::PUT, &seg("tasks/google/1/lists/2")), None);
+        // Shared boards would reach the chat server: all refused.
+        assert_eq!(write_class(&Method::POST, &seg("tasks/boards")), None);
+        assert_eq!(write_class(&Method::POST, &seg("tasks/boards/invites/r/join")), None);
+        assert_eq!(write_class(&Method::POST, &seg("tasks/boards/invites/r/decline")), None);
+        assert_eq!(write_class(&Method::POST, &seg("tasks/lists/1/members")), None);
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/members/u")), None);
+        assert_eq!(write_class(&Method::DELETE, &seg("tasks/lists/1/members/u")), None);
+        assert_eq!(write_class(&Method::PUT, &seg("tasks/lists/1/sharing")), None);
+        assert_eq!(write_class(&Method::POST, &seg("tasks/lists/1/leave")), None);
         // Google Contacts would reach Google: the switch is refused, its summary too.
         assert_eq!(write_class(&Method::PUT, &seg("contacts/google/1")), None);
         assert_eq!(write_class(&Method::DELETE, &seg("contacts/google/1/summary")), None);
