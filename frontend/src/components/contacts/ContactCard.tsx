@@ -227,7 +227,7 @@ export function ContactCard({
             ) : (
               <h2 className="min-w-0 flex-1 basis-40 break-all pt-0.5 text-lg font-medium text-muted-foreground">{shown}</h2>
             )}
-            <div className="-mr-2 flex shrink-0 items-center gap-1">
+            <div className="-mr-2 flex max-w-full flex-wrap items-center gap-1">
               <Button
                 variant="ghost"
                 size="icon-sm"
