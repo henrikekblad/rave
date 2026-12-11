@@ -36,6 +36,7 @@ pub mod calendar_subscriptions;
 #[cfg(feature = "stickers")]
 pub mod stickers;
 pub mod contact_groups;
+pub mod contact_merge;
 pub mod contacts;
 pub mod display_preferences;
 pub mod recent_searches;
@@ -918,6 +919,13 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/contacts/photos", get(contacts::photos_handler))
         .route("/contacts/{id}/photo", get(contacts::photo_handler))
         .route("/contacts/import", post(contacts::import_contacts_handler))
+        .route("/contacts/duplicates", get(contact_merge::duplicates_handler))
+        .route("/contacts/duplicates/dismiss", post(contact_merge::dismiss_handler).delete(contact_merge::undismiss_handler))
+        .route("/contacts/merge", post(contact_merge::merge_handler))
+        .route("/contacts/merge/all", post(contact_merge::merge_all_handler))
+        .route("/contacts/merges", get(contact_merge::merges_handler))
+        .route("/contacts/merges/{id}/undo", post(contact_merge::undo_handler))
+        .route("/contacts/settings", get(contact_merge::settings_handler).put(contact_merge::put_settings_handler))
         .route(
             "/contacts/autocomplete/all",
             get(contacts::autocomplete_all_handler),

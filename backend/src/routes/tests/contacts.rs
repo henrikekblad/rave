@@ -50,3 +50,73 @@ async fn the_form_replaces_only_raves_own_contact_with_the_address() {
     }
     assert!(crate::db::contacts::get_contact_by_email(&conn, "x@example.com").unwrap().is_none());
 }
+
+#[tokio::test]
+async fn duplicates_are_listed_merged_dismissed_and_undone_through_the_api() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    let contact = |id: &str, name: &str, email: &str, more: &[&str]| crate::db::contacts::Contact {
+        id: id.into(),
+        email: email.into(),
+        name: name.into(),
+        emails: more.iter().map(|e| crate::db::contacts::Entry::from(*e)).collect(),
+        source: "manual".into(),
+        ..Default::default()
+    };
+    for c in [
+        contact("a", "Anna Berg", "anna@example.com", &[]),
+        contact("b", "Berg, Anna", "", &["anna@example.com"]),
+        contact("x", "Bo Ek", "bo@example.com", &[]),
+        contact("y", "Bo Ek", "", &["bo@example.com"]),
+    ] {
+        crate::db::contacts::upsert_contact(&conn, &c).unwrap();
+    }
+
+    let (status, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates?count=1", None, auth).await;
+    assert_eq!((status, v["likely"].as_u64(), v["possible"].as_u64()), (StatusCode::OK, Some(2), Some(0)), "{v}");
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates", None, auth).await;
+    let groups = v["groups"].as_array().unwrap().clone();
+    let anna = groups.iter().find(|g| g["members"][0]["name"].as_str().unwrap().contains("Anna")).unwrap().clone();
+    assert_eq!((anna["likely"].as_bool(), anna["mergeable"].as_bool()), (Some(true), Some(true)));
+    assert_eq!(anna["reasons"], json!(["same_email", "same_name"]));
+
+    // A stale preview is refused.
+    let body = json!({ "members": ["a", "b"], "survivor": "a", "token": "stale" });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/merge", Some(body.to_string()), auth).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("CONTACT_MERGE_STALE")), "{v}");
+    let body = json!({ "members": ["a", "b"], "survivor": "a", "token": anna["token"], "fields": anna["defaults"] });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/merge", Some(body.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let merge_id = v["id"].as_i64().unwrap();
+    assert!(crate::db::contacts::get_contact(&conn, "b").unwrap().is_none());
+
+    // Bo: not duplicates, then undone.
+    let (status, _) = send_json(app.clone(), "POST", "/api/contacts/duplicates/dismiss", Some(json!({ "members": ["x", "y"] }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates", None, auth).await;
+    assert_eq!((v["groups"].as_array().unwrap().len(), v["dismissed"].as_array().unwrap().len()), (0, 1), "{v}");
+    let (status, _) = send_json(app.clone(), "DELETE", "/api/contacts/duplicates/dismiss", Some(json!({ "members": ["x", "y"] }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK);
+    // Merge all likely: Bo, logged on its own.
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates", None, auth).await;
+    let bo = v["groups"][0].clone();
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/merge/all", Some(json!({ "groups": [{ "members": bo["members"].as_array().unwrap().iter().map(|m| m["id"].clone()).collect::<Vec<_>>(), "token": bo["token"] }] }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert!(v["results"][0]["id"].is_i64(), "{v}");
+
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/merges", None, auth).await;
+    assert_eq!(v["merges"].as_array().unwrap().len(), 2, "{v}");
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/contacts/merges/{merge_id}/undo"), None, auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert!(crate::db::contacts::get_contact(&conn, "b").unwrap().is_some());
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/contacts/merges/{merge_id}/undo"), Some(json!({ "mode": "restore" }).to_string()), auth).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("CONTACT_MERGE_GONE")), "{v}");
+
+    // The default country code.
+    let (status, v) = send_json(app.clone(), "PUT", "/api/contacts/settings", Some(json!({ "phone_country": "+46" }).to_string()), auth).await;
+    assert_eq!((status, v["phone_country"]["chosen"].as_str()), (StatusCode::OK, Some("46")), "{v}");
+    let (status, _) = send_json(app.clone(), "PUT", "/api/contacts/settings", Some(json!({ "phone_country": "0461" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

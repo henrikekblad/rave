@@ -132,6 +132,13 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::DELETE, "tag-jobs/*", Class::Write),
     (Method::POST, "contacts", Class::Write),
     (Method::DELETE, "contacts/*", Class::Write),
+    // Duplicates: the demo's own contacts merged, dismissed and undone.
+    (Method::POST, "contacts/duplicates/dismiss", Class::Write),
+    (Method::DELETE, "contacts/duplicates/dismiss", Class::Write),
+    (Method::POST, "contacts/merge", Class::Write),
+    (Method::POST, "contacts/merge/all", Class::Write),
+    (Method::POST, "contacts/merges/*/undo", Class::Write),
+    (Method::PUT, "contacts/settings", Class::Write),
     (Method::PUT, "identities/*", Class::Write),
     (Method::PUT, "settings/display", Class::Write),
     (Method::PUT, "settings/notifications", Class::Write),
@@ -1002,6 +1009,8 @@ mod tests {
         assert_eq!(write_class(&Method::POST, &seg("drafts/abc")), Some(Class::Draft));
         assert_eq!(write_class(&Method::POST, &seg("drafts/abc/attachments")), None);
         assert_eq!(write_class(&Method::POST, &seg("contacts/import")), None);
+        assert_eq!(write_class(&Method::POST, &seg("contacts/merge")), Some(Class::Write));
+        assert_eq!(write_class(&Method::POST, &seg("contacts/merges/12/undo")), Some(Class::Write));
         assert_eq!(write_class(&Method::PUT, &seg("identities/3/smtp")), None);
         assert_eq!(write_class(&Method::POST, &seg("identities/smtp/test")), None);
         assert_eq!(write_class(&Method::POST, &seg("auth/sessions/sign-out-others")), None);
