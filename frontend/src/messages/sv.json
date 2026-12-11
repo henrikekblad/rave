@@ -3135,7 +3135,20 @@
     "imported": "Importerat: {created} nya, {updated} uppdaterade, {skipped} hoppades över",
     "allCount": "Alla <dim>({count})</dim>",
     "favoritesCount": "Favoriter <dim>({count})</dim>",
+    "filters": "Filter",
+    "networkHint": "Kontakter kopplade till någon på {network}",
     "searchPlaceholder": "Sök kontakter…",
+    "filterHelp": "Sökhjälp",
+    "filterHelpTitle": "Sökoperatorer",
+    "filterHelpFooter": "Kombinera dem med ord: in:google has:phone anna. Samma operator två gånger betyder antingen; - framför utesluter; citattecken behåller mellanslag: group:\"Bokcirkel\".",
+    "filterTip": {
+      "favorite": "Stjärnmärkta kontakter (även is:starred)",
+      "in": "Var de finns: rave, google eller en adressboks namn",
+      "network": "Kopplade till någon i chatten på ett nätverk",
+      "group": "Medlemmar i en grupp",
+      "has": "Med telefon, e-post, adress, födelsedag, anteckningar, foto eller chatt",
+      "negate": "Utesluter det en operator träffar"
+    },
     "loadFailed": "Det gick inte att läsa in kontakterna",
     "noResults": "Inga kontakter hittades",
     "emptyGroup": "Inga kontakter i den här gruppen",
@@ -3219,7 +3232,6 @@
       "none": "Ingen typ"
     },
     "source": {
-      "label": "Källa",
       "raveHint": "Skapade i Rave, importerade eller tillagda från e-post",
       "fromGoogle": "Från Google ({account})",
       "readOnly": "skrivskyddad"

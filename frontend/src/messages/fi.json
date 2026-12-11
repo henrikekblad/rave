@@ -3135,7 +3135,20 @@
     "imported": "Tuotu: {created} luotu, {updated} päivitetty, {skipped} ohitettu",
     "allCount": "Kaikki <dim>({count})</dim>",
     "favoritesCount": "Suosikit <dim>({count})</dim>",
+    "filters": "Suodatin",
+    "networkHint": "Yhteystiedot, jotka on linkitetty johonkuhun palvelussa {network}",
     "searchPlaceholder": "Hae yhteystietoja…",
+    "filterHelp": "Haun ohje",
+    "filterHelpTitle": "Hakuoperaattorit",
+    "filterHelpFooter": "Yhdistä niitä sanoihin: in:google has:phone anna. Sama operaattori kahdesti tarkoittaa jompaakumpaa; - edessä jättää pois; lainausmerkit säilyttävät välilyönnit: group:\"Lukupiiri\".",
+    "filterTip": {
+      "favorite": "Tähdellä merkityt yhteystiedot (myös is:starred)",
+      "in": "Missä ne ovat: rave, google tai osoitekirjan nimi",
+      "network": "Linkitetty johonkuhun chatissa jossakin verkossa",
+      "group": "Ryhmän jäsenet",
+      "has": "Joilla on puhelin, sähköposti, osoite, syntymäpäivä, muistiinpanot, kuva tai chat",
+      "negate": "Jättää pois sen, mihin operaattori osuu"
+    },
     "loadFailed": "Yhteystietojen lataaminen epäonnistui",
     "noResults": "Yhteystietoja ei löytynyt",
     "emptyGroup": "Tässä ryhmässä ei ole yhteystietoja",
@@ -3219,7 +3232,6 @@
       "none": "Ei tyyppiä"
     },
     "source": {
-      "label": "Lähde",
       "raveHint": "Luotu Ravessa, tuotu tai lisätty sähköpostista",
       "fromGoogle": "Googlesta ({account})",
       "readOnly": "vain luku"

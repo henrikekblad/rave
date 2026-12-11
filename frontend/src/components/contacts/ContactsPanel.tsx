@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useId, useMemo, useRef, useEffect } from "react";
 import {
   Search,
   UserPlus,
@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { INDEX_LETTERS, displayName, filterContacts, indexContacts, secondLine, useAllContacts } from "@/hooks/useAllContacts";
+import { INDEX_LETTERS, displayName, indexContacts, secondLine, useAllContacts } from "@/hooks/useAllContacts";
 import { LetterBubble, LetterRail } from "@/components/contacts/LetterRail";
 import { ContactMasonry } from "@/components/contacts/ContactMasonry";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
@@ -31,26 +31,27 @@ import {
   useImportContacts,
   useContactBooks,
 } from "@/hooks/useContacts";
-import {
-  BookIcon,
-  SourceBadge,
-  bookLabel,
-  inSource,
-  readGroupFilter,
-  readSourceFilter,
-  storeGroupFilter,
-  storeSourceFilter,
-  useBookTitle,
-  type GroupFilter,
-  type SourceFilter,
-} from "@/components/contacts/ContactSource";
+import { BookIcon, SourceBadge, bookLabel, useBookTitle } from "@/components/contacts/ContactSource";
 import {
   useContactGroups,
   useCreateGroup,
   useDeleteGroup,
   useUpdateGroup,
-  useGroupMembers,
+  useGroupsMembers,
 } from "@/hooks/useContactGroups";
+import { NO_NETWORK, useContactNetworks } from "@/hooks/useContactNetworks";
+import { useContactFilterHelp } from "@/components/contacts/ContactFilterHelp";
+import { NetworkIcon } from "@/components/chat/NetworkIcon";
+import { networkName } from "@/lib/chat";
+import {
+  applyContactFilter,
+  groupsNeeded,
+  readContactChip,
+  sameChip,
+  storeContactChip,
+  type ContactChip,
+  type ContactFilterContext,
+} from "@/lib/contactFilter";
 import { ContactCard, InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { GroupDialog } from "@/components/contacts/GroupDialog";
@@ -93,57 +94,73 @@ export function ContactsPanel() {
   const createGroup = useCreateGroup();
   const updateGroup = useUpdateGroup();
   const deleteGroup = useDeleteGroup();
-  // The group filter (everyone, the starred, or a group), remembered on this
-  // device as the source is; a group that is gone shows everyone.
-  const [storedGroup, setStoredGroup] = useState<GroupFilter>(readGroupFilter);
-  const chooseGroup = useCallback((next: GroupFilter) => {
-    setStoredGroup(next);
-    storeGroupFilter(next);
-  }, []);
-  const setActiveGroupId = useCallback((id: string | null) => chooseGroup(id ? { group: id } : null), [chooseGroup]);
-  const storedGroupId = storedGroup && storedGroup !== "favorites" ? storedGroup.group : null;
-  const activeGroupId = storedGroupId && (!groupsData || groups.some((g) => g.id === storedGroupId)) ? storedGroupId : null;
-  const { data: groupMembersData } = useGroupMembers(activeGroupId);
-
-  // Where contacts are kept: Rave itself or an address book. The choice is
-  // remembered on this device; a book that is gone shows everyone.
   const { data: booksData } = useContactBooks();
   const books = useMemo(() => booksData ?? [], [booksData]);
   const bookById = useMemo(() => new Map<number, ContactBook>(books.map((b) => [b.id, b])), [books]);
   const bookTitle = useBookTitle();
-  const [storedSource, setStoredSource] = useState<SourceFilter>(readSourceFilter);
-  const source: SourceFilter =
-    booksData && (books.length === 0 || (typeof storedSource === "number" && !bookById.has(storedSource))) ? "all" : storedSource;
-  const chooseSource = useCallback((next: SourceFilter) => {
-    setStoredSource(next);
-    storeSourceFilter(next);
-  }, []);
+  const networksOf = useContactNetworks();
 
-  // Sorted and indexed once per load; the search and the group only filter.
+  // Sorted and indexed once per load; the chip and the search only filter.
   const indexed = useMemo(() => indexContacts(everyone ?? []), [everyone]);
   const totalCount = indexed.length;
-  // Starred contacts: the Favourites filter is offered while there are any.
-  const favoriteCount = useMemo(() => indexed.filter((r) => r.contact.is_favorite).length, [indexed]);
-  const favoritesOnly = storedGroup === "favorites" && (!everyone || favoriteCount > 0);
   const byId = useMemo(() => new Map(indexed.map((r) => [r.contact.id, r.contact])), [indexed]);
-  // Contacts per source: Rave's own under "rave", each book under its id.
-  const sourceCounts = useMemo(() => {
-    const m = new Map<number | "rave", number>();
+  // What the chips count: the starred, each source (Rave's own under "rave",
+  // each book under its id) and each chat network.
+  const counts = useMemo(() => {
+    let favorites = 0;
+    const sources = new Map<number | "rave", number>();
+    const networks = new Map<string, number>();
     for (const r of indexed) {
+      if (r.contact.is_favorite) favorites++;
       const k = r.contact.book_id ?? "rave";
-      m.set(k, (m.get(k) ?? 0) + 1);
+      sources.set(k, (sources.get(k) ?? 0) + 1);
+      for (const n of networksOf.get(r.contact.id) ?? []) {
+        if (n !== NO_NETWORK) networks.set(n, (networks.get(n) ?? 0) + 1);
+      }
     }
-    return m;
-  }, [indexed]);
-  const rows = useMemo(() => {
-    const found = filterContacts(indexed, search).filter((r) => inSource(r.contact.book_id, source) && (!favoritesOnly || r.contact.is_favorite));
-    // When a group is selected, only its members.
-    if (activeGroupId && groupMembersData) {
-      const memberIds = new Set(groupMembersData.members.map((m) => m.id));
-      return found.filter((r) => memberIds.has(r.contact.id));
+    return { favorites, sources, networks };
+  }, [indexed, networksOf]);
+  // Networks by name, plain Matrix last (as chat's chips).
+  const networks = useMemo(
+    () => [...counts.networks.keys()].sort((a, b) => (a === "matrix" ? 1 : b === "matrix" ? -1 : networkName(a).localeCompare(networkName(b)))),
+    [counts.networks],
+  );
+
+  // One chip over the list (All, Favourites, a source, a network, a group),
+  // remembered on this device; one that is no longer offered (a book or group
+  // gone, nobody starred or linked on that network) shows everyone.
+  const [storedChip, setStoredChip] = useState<ContactChip>(readContactChip);
+  const chooseChip = useCallback((next: ContactChip) => {
+    setStoredChip(next);
+    storeContactChip(next);
+  }, []);
+  const chip: ContactChip = useMemo(() => {
+    const c = storedChip;
+    if (c === "all") return c;
+    if (c === "favorites") return everyone && counts.favorites === 0 ? "all" : c;
+    if ("source" in c) {
+      if (!booksData) return c;
+      if (books.length === 0) return "all";
+      return c.source === "rave" || books.some((b) => b.id === c.source) ? c : "all";
     }
-    return found;
-  }, [indexed, search, source, favoritesOnly, activeGroupId, groupMembersData]);
+    if ("network" in c) return everyone && !counts.networks.has(c.network) ? "all" : c;
+    return groupsData && !groups.some((g) => g.id === c.group) ? "all" : c;
+  }, [storedChip, everyone, counts, booksData, books, groupsData, groups]);
+  /** A chip's click: it, or All when it is the one chosen. */
+  const toggleChip = (c: ContactChip) => chooseChip(sameChip(chip, c) ? "all" : c);
+  const activeGroupId = typeof chip === "object" && "group" in chip ? chip.group : null;
+
+  const members = useGroupsMembers(useMemo(() => groupsNeeded(chip, search, groups), [chip, search, groups]));
+  // A group chosen whose members have not come yet: a spinner, not "no contacts in this group".
+  const membersLoading = activeGroupId !== null && !members.has(activeGroupId);
+  const filterContext: ContactFilterContext = useMemo(() => ({ books, groups, networks: networksOf, members }), [books, groups, networksOf, members]);
+  const rows = useMemo(() => applyContactFilter(indexed, chip, search, filterContext), [indexed, chip, search, filterContext]);
+  // The search help: an operator clicked goes after what is typed.
+  const insertFilter = useCallback((example: string) => {
+    setSearch((q) => (q.trim() ? `${q.trimEnd()} ${example}` : example));
+    searchRef.current?.focus();
+  }, []);
+  const filterHelp = useContactFilterHelp({ onInsert: insertFilter, chat: networks.length > 0, id: useId() });
   const contacts = useMemo(() => rows.map((r) => r.contact), [rows]);
   const letterOf = useMemo(() => rows.map((r) => r.letter), [rows]);
 
@@ -173,7 +190,7 @@ export function ContactsPanel() {
   // A new search or group starts at the top of its list.
   useEffect(() => {
     listRef.current?.scrollTo?.({ top: 0 });
-  }, [search, source, favoritesOnly, activeGroupId]);
+  }, [search, chip]);
   const [bubble, setBubble] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flash = useCallback((l: string) => {
@@ -444,82 +461,67 @@ export function ContactsPanel() {
           </div>
         )}
 
-        {/* Source filter: chips for a few, a menu for more; only with address books. */}
-        {books.length > 0 && (
-          <div role="group" aria-label={t("source.label")} data-testid="contacts-source-filter" className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
-            {books.length + 1 <= 4 ? (
+        {/* The filter: one chip of All, Favourites (while any are starred), the
+            sources (with address books), the chat networks (of linked people)
+            and the groups. One line that scrolls sideways (the mouse wheel scrolls it too). */}
+        {(books.length > 0 || counts.favorites > 0 || networks.length > 0 || groups.length > 0) && (
+          <div
+            role="group"
+            aria-label={t("filters")}
+            data-testid="contacts-filter"
+            className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:thin] max-md:[scrollbar-width:none] [&>*]:shrink-0"
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+            }}
+          >
+            <Chip variant="muted" onClick={() => chooseChip("all")} active={chip === "all"}>
+              {totalCount > 0 ? t.rich("allCount", { count: totalCount, dim: (c) => <span className="opacity-60">{c}</span> }) : tc("all")}
+            </Chip>
+            {counts.favorites > 0 && (
+              <Chip
+                variant="muted"
+                onClick={() => toggleChip("favorites")}
+                active={chip === "favorites"}
+                icon={<Star className={chip === "favorites" ? "size-3 shrink-0 fill-current" : "size-3 shrink-0 fill-amber-400 text-amber-400"} aria-hidden="true" />}
+              >
+                {t.rich("favoritesCount", { count: counts.favorites, dim: (c) => <span className="opacity-60">{c}</span> })}
+              </Chip>
+            )}
+            {books.length > 0 && (
               <>
-                <Chip variant="muted" onClick={() => chooseSource("all")} active={source === "all"}>
-                  {tc("all")}
-                </Chip>
-                <Chip variant="muted" onClick={() => chooseSource(source === "rave" ? "all" : "rave")} active={source === "rave"}>
+                <Chip variant="muted" onClick={() => toggleChip({ source: "rave" })} active={sameChip(chip, { source: "rave" })}>
                   <span title={t("source.raveHint")}>Rave</span>
-                  <span className="opacity-60 shrink-0">({sourceCounts.get("rave") ?? 0})</span>
+                  <span className="opacity-60 shrink-0">({counts.sources.get("rave") ?? 0})</span>
                 </Chip>
                 {books.map((b) => (
                   <Chip
                     key={b.id}
                     variant="muted"
-                    onClick={() => chooseSource(source === b.id ? "all" : b.id)}
-                    active={source === b.id}
+                    onClick={() => toggleChip({ source: b.id })}
+                    active={sameChip(chip, { source: b.id })}
                     icon={<BookIcon book={b} className="size-3 text-current" />}
                   >
                     <span className="max-w-[160px] truncate" title={bookTitle(b)}>{bookLabel(b)}</span>
-                    <span className="opacity-60 shrink-0">({sourceCounts.get(b.id) ?? 0})</span>
+                    <span className="opacity-60 shrink-0">({counts.sources.get(b.id) ?? 0})</span>
                   </Chip>
                 ))}
               </>
-            ) : (
-              <select
-                aria-label={t("source.label")}
-                value={typeof source === "number" ? `book:${source}` : source}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  chooseSource(v === "all" || v === "rave" ? v : Number(v.slice(5)));
-                }}
-                className="h-7 max-w-full rounded-md border border-input bg-transparent px-2 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-              >
-                <option value="all">{tc("all")}</option>
-                <option value="rave">{`Rave (${sourceCounts.get("rave") ?? 0})`}</option>
-                {books.map((b) => (
-                  <option key={b.id} value={`book:${b.id}`}>
-                    {`${bookLabel(b)} (${sourceCounts.get(b.id) ?? 0})`}
-                  </option>
-                ))}
-              </select>
             )}
-          </div>
-        )}
-
-        {/* Group filter tabs: everyone, the starred (while there are any), the groups */}
-        {(groups.length > 0 || favoriteCount > 0) && (
-          <div data-testid="contacts-group-filter" className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
-            <Chip
-              variant="muted"
-              onClick={() => chooseGroup(null)}
-              active={activeGroupId === null && !favoritesOnly}
-            >
-              {totalCount > 0
-                ? t.rich("allCount", { count: totalCount, dim: (c) => <span className="opacity-60">{c}</span> })
-                : tc("all")}
-            </Chip>
-            {favoriteCount > 0 && (
+            {networks.map((n) => (
               <Chip
+                key={n}
                 variant="muted"
-                onClick={() => chooseGroup(favoritesOnly ? null : "favorites")}
-                active={favoritesOnly}
-                icon={<Star className={favoritesOnly ? "size-3 shrink-0 fill-current" : "size-3 shrink-0 fill-amber-400 text-amber-400"} aria-hidden="true" />}
+                onClick={() => toggleChip({ network: n })}
+                active={sameChip(chip, { network: n })}
+                icon={<NetworkIcon network={n} className="size-3.5" />}
               >
-                {t.rich("favoritesCount", { count: favoriteCount, dim: (c) => <span className="opacity-60">{c}</span> })}
+                <span title={t("networkHint", { network: networkName(n) })}>{networkName(n)}</span>
+                <span className="opacity-60 shrink-0">({counts.networks.get(n) ?? 0})</span>
               </Chip>
-            )}
+            ))}
             {groups.map((g) => (
               <div key={g.id} className="group relative flex items-center">
-                <Chip
-                  variant="muted"
-                  onClick={() => setActiveGroupId(activeGroupId === g.id ? null : g.id)}
-                  active={activeGroupId === g.id}
-                >
+                <Chip variant="muted" onClick={() => toggleChip({ group: g.id })} active={activeGroupId === g.id}>
                   <span className="max-w-[120px] truncate">{g.name}</span>
                   <span className="opacity-60 shrink-0">({g.member_count})</span>
                 </Chip>
@@ -540,7 +542,7 @@ export function ContactsPanel() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (activeGroupId === g.id) setActiveGroupId(null);
+                      if (activeGroupId === g.id) chooseChip("all");
                       deleteGroup.mutate(g.id);
                     }}
                     className="rounded p-0.5 text-muted-foreground hover:text-destructive"
@@ -574,22 +576,26 @@ export function ContactsPanel() {
                   setSearch("");
                 }
               }}
-              className="h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-8 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none dark:bg-input/30"
+              className="h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-14 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none dark:bg-input/30"
             />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  searchRef.current?.focus();
-                }}
-                aria-label={ts("clear")}
-                title={ts("clear")}
-                className="touch-expand absolute right-2.5 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
+            <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    searchRef.current?.focus();
+                  }}
+                  aria-label={ts("clear")}
+                  title={ts("clear")}
+                  className="touch-expand flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+              {filterHelp.helpButton}
+            </div>
+            {filterHelp.panel}
           </div>
         </div>
 
@@ -603,7 +609,7 @@ export function ContactsPanel() {
           </div>
         )}
         <div ref={listRef} data-testid="contacts-list" className="h-full overflow-y-auto">
-          {isLoading && (
+          {(isLoading || membersLoading) && (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
             </div>
@@ -615,17 +621,17 @@ export function ContactsPanel() {
             </div>
           )}
 
-          {!isLoading && !error && contacts.length === 0 && (
+          {!isLoading && !membersLoading && !error && contacts.length === 0 && (
             <div className="flex flex-col items-center justify-center gap-2 px-4 py-12">
               <Users className="size-10 text-muted-foreground/40" />
               <p className="text-sm text-muted-foreground">
-                {search || source !== "all" || favoritesOnly
-                  ? t("noResults")
-                  : activeGroupId
-                    ? t("emptyGroup")
+                {activeGroupId && !search
+                  ? t("emptyGroup")
+                  : search || chip !== "all"
+                    ? t("noResults")
                     : t("empty")}
               </p>
-              {!search && !activeGroupId && !favoritesOnly && source === "all" && (
+              {!search && chip === "all" && (
                 <Button
                   variant="outline"
                   size="sm"
