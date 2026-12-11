@@ -3261,7 +3261,8 @@
         "recentTitle": "Letzte Verknüpfungen ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "ein gelöschter Kontakt",
-        "undone": "Verknüpfung rückgängig gemacht"
+        "undone": "Verknüpfung rückgängig gemacht",
+        "mergeFirst": "Diese Kontakte sehen nach Duplikaten aus: führen Sie sie zuerst zusammen und verknüpfen Sie dann den verbleibenden."
       },
       "select": "Auswählen",
       "selectGroup": "{names} auswählen",

@@ -3261,7 +3261,8 @@
         "recentTitle": "Recent links ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "a deleted contact",
-        "undone": "Link undone"
+        "undone": "Link undone",
+        "mergeFirst": "These contacts look like duplicates: merge them first, then link the one left."
       },
       "select": "Select",
       "selectGroup": "Select {names}",

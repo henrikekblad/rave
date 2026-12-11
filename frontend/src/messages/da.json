@@ -3261,7 +3261,8 @@
         "recentTitle": "Seneste links ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "en slettet kontakt",
-        "undone": "Link fortrudt"
+        "undone": "Link fortrudt",
+        "mergeFirst": "Disse kontakter ligner dubletter: flet dem først, og sammenkæd så den, der er tilbage."
       },
       "select": "Vælg",
       "selectGroup": "Vælg {names}",

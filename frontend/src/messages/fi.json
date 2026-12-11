@@ -3261,7 +3261,8 @@
         "recentTitle": "Viimeisimmät linkit ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "poistettu yhteystieto",
-        "undone": "Linkitys kumottu"
+        "undone": "Linkitys kumottu",
+        "mergeFirst": "Nämä yhteystiedot näyttävät kaksoiskappaleilta: yhdistä ne ensin ja linkitä sitten jäljelle jäävä."
       },
       "select": "Valitse",
       "selectGroup": "Valitse {names}",

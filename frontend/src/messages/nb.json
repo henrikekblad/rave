@@ -3261,7 +3261,8 @@
         "recentTitle": "Siste lenker ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "en slettet kontakt",
-        "undone": "Lenken ble angret"
+        "undone": "Lenken ble angret",
+        "mergeFirst": "Disse kontaktene ser ut som duplikater: slå dem sammen først, og koble så den som blir igjen."
       },
       "select": "Velg",
       "selectGroup": "Velg {names}",

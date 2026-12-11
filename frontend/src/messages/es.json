@@ -3261,7 +3261,8 @@
         "recentTitle": "Vínculos recientes ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "un contacto eliminado",
-        "undone": "Vínculo deshecho"
+        "undone": "Vínculo deshecho",
+        "mergeFirst": "Estos contactos parecen duplicados: combínalos primero y luego vincula el que quede."
       },
       "select": "Seleccionar",
       "selectGroup": "Seleccionar {names}",

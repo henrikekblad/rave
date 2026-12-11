@@ -3261,7 +3261,8 @@
         "recentTitle": "Recente koppelingen ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "een verwijderd contact",
-        "undone": "Koppeling ongedaan gemaakt"
+        "undone": "Koppeling ongedaan gemaakt",
+        "mergeFirst": "Deze contacten lijken dubbel: voeg ze eerst samen en koppel dan het overgebleven contact."
       },
       "select": "Selecteren",
       "selectGroup": "{names} selecteren",

@@ -300,7 +300,8 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
             {possible.map(card)}
           </Section>
         )}
-        {chat && <ChatSuggestions view={chat} />}
+        {/* After the contacts' duplicates: a person suggested once per duplicate contact is merged first. */}
+        {chat && <ChatSuggestions view={chat} groups={groups} onReview={setReviewing} />}
         {dismissed.length > 0 && (
           <Section title={t("dismissedTitle", { count: dismissed.length })} open={open.dismissed} onToggle={() => setOpen((o) => ({ ...o, dismissed: !o.dismissed }))}>
             {dismissed.map((p) => (

@@ -11,7 +11,7 @@ import { useDismissChatSuggestion, useLinkChatPeople, useUndoChatLink, type Chat
 import { errorMessage } from "@/lib/apiErrors";
 import { networkName } from "@/lib/chat";
 import { useTranslations } from "@/lib/i18n";
-import type { ChatContactRef, ChatSuggestion, ChatSuggestionsView } from "@/types/contact";
+import type { ChatContactRef, ChatSuggestion, ChatSuggestionsView, DuplicateGroup } from "@/types/contact";
 
 const contactName = (c: ChatContactRef) => c.name || c.email;
 
@@ -24,6 +24,14 @@ export function byPerson(suggestions: ChatSuggestion[]): ChatSuggestion[][] {
     out.set(s.person.user_id, list);
   }
   return [...out.values()];
+}
+
+/**
+ * The duplicate group two or more of a person's suggested contacts are in (one person suggested
+ * once per duplicate contact): those are merged first, then the person is suggested the one left.
+ */
+export function duplicatesAmong(list: ChatSuggestion[], groups: DuplicateGroup[]): DuplicateGroup | undefined {
+  return groups.find((g) => list.filter((s) => g.members.some((m) => m.id === s.contact.id)).length >= 2);
 }
 
 function Toggle({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
@@ -44,7 +52,7 @@ function Toggle({ title, open, onToggle, children }: { title: string; open: bool
  * linked to one yet, with Link, Not the same and Link all certain; the pairs
  * said not to be the same and the links made here, each with Undo.
  */
-export function ChatSuggestions({ view }: { view: ChatSuggestionsView }) {
+export function ChatSuggestions({ view, groups = [], onReview }: { view: ChatSuggestionsView; groups?: DuplicateGroup[]; onReview?: (group: DuplicateGroup) => void }) {
   const t = useTranslations("contacts.duplicates.chat");
   const td = useTranslations("contacts.duplicates");
   const tc = useTranslations("common");
@@ -91,8 +99,12 @@ export function ChatSuggestions({ view }: { view: ChatSuggestionsView }) {
         )}
       </div>
       {people.length > 0 && <p className="-mt-2 text-xs text-muted-foreground">{t("hint")}</p>}
-      {people.map((list) => {
-        const person = list[0].person;
+      {people.map((all) => {
+        const person = all[0].person;
+        // Contacts that look like duplicates of each other: one hint instead of each as an equal suggestion.
+        const dup = duplicatesAmong(all, groups);
+        const inDup = (s: ChatSuggestion) => !!dup?.members.some((m) => m.id === s.contact.id);
+        const list = all.filter((s) => !inDup(s));
         return (
           <div key={person.user_id} data-testid="chat-suggestion" className="rounded-lg border border-border bg-card p-3">
             <div className="flex min-w-0 items-center gap-2">
@@ -105,6 +117,20 @@ export function ChatSuggestions({ view }: { view: ChatSuggestionsView }) {
               </div>
             </div>
             <div className="mt-2 flex flex-col gap-2">
+              {dup && (
+                <div data-testid="chat-suggestion-duplicates" className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-label={t("mayBe")} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm text-foreground">{all.filter(inDup).map((s) => contactName(s.contact)).join(" · ")}</div>
+                    <div className="text-xs text-muted-foreground">{t("mergeFirst")}</div>
+                  </div>
+                  {dup.mergeable && onReview && (
+                    <Button size="sm" variant="outline" onClick={() => onReview(dup)}>
+                      {td("review")}
+                    </Button>
+                  )}
+                </div>
+              )}
               {list.map((s) => (
                 <div key={s.contact.id} className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
                   <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-label={t("mayBe")} />

@@ -3261,7 +3261,8 @@
         "recentTitle": "Senaste länkar ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "en borttagen kontakt",
-        "undone": "Länken ångrades"
+        "undone": "Länken ångrades",
+        "mergeFirst": "De här kontakterna ser ut som dubbletter: slå ihop dem först och länka sedan den som blir kvar."
       },
       "select": "Välj",
       "selectGroup": "Välj {names}",

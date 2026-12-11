@@ -3261,7 +3261,8 @@
         "recentTitle": "Collegamenti recenti ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "un contatto eliminato",
-        "undone": "Collegamento annullato"
+        "undone": "Collegamento annullato",
+        "mergeFirst": "Questi contatti sembrano duplicati: uniscili prima, poi collega quello che resta."
       },
       "select": "Seleziona",
       "selectGroup": "Seleziona {names}",

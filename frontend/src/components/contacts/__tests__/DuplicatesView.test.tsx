@@ -250,6 +250,33 @@ describe("DuplicatesView with chat people", () => {
   });
 });
 
+describe("DuplicatesView: a chat person matching duplicate contacts", () => {
+  it("shows one hint to merge them first instead of each as a suggestion, after the duplicates", async () => {
+    state.view = { ...state.view, groups: [group(cecilia, { likely: true })], dismissed: [] };
+    const person = { user_id: "@slack_t1-u2:chat.example.com", name: "Cecilia Holm", network: "slack" };
+    state.chat = {
+      available: true,
+      suggestions: [
+        { person, contact: { id: "c1", name: "Cecilia Holm", email: "c1@example.com" }, score: 50, certain: false, reasons: ["same_name"] },
+        { person, contact: { id: "c2", name: "Cecilia Holm", email: "c2@example.com" }, score: 50, certain: false, reasons: ["same_name"] },
+      ],
+      dismissed: [],
+      links: [],
+    };
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    const hint = await screen.findByTestId("chat-suggestion-duplicates");
+    expect(within(hint).getByText("These contacts look like duplicates: merge them first, then link the one left.")).toBeTruthy();
+    const suggestion = screen.getByTestId("chat-suggestion");
+    expect(within(suggestion).queryByText("Link")).toBeNull();
+    // The duplicates come first in the view.
+    const dupGroup = screen.getByTestId("duplicate-group");
+    expect(dupGroup.compareDocumentPosition(suggestion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Review and merge from the hint opens the merge dialog for that group.
+    fireEvent.click(within(hint).getByText("Review and merge"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
 describe("mergedFields", () => {
   it("keeps the entries ticked, the main address first", () => {
     const g = group(anna, {

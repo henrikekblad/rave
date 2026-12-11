@@ -3261,7 +3261,8 @@
         "recentTitle": "Ligações recentes ({count})",
         "pairRow": "{person} → {contact}",
         "contactGone": "um contacto eliminado",
-        "undone": "Ligação anulada"
+        "undone": "Ligação anulada",
+        "mergeFirst": "Estes contactos parecem duplicados: junte-os primeiro e depois ligue o que ficar."
       },
       "select": "Selecionar",
       "selectGroup": "Selecionar {names}",
