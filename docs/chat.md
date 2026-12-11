@@ -17,8 +17,8 @@ changes, and read the [known limits](#known-limits) first.
 Chat in Rave is a [Matrix](https://matrix.org) client that runs on your Rave server. Each user can
 have two kinds of chat account:
 
-- **The internal account.** The stack's optional `chat` profile (or `rave-admin chat enable` on
-  the LXC install) runs a small Matrix homeserver
+- **The internal account.** The stack's optional `chat` profile (`rave-admin chat enable` on
+  the LXC install, `RAVE_CHAT=on` in the all-in-one image) runs a small Matrix homeserver
   ([Continuwuity](https://continuwuity.org)) that only Rave and the bridges can reach, and
   [mautrix](https://docs.mau.fi/bridges/) bridges for the networks you choose. Rave creates each
   user's account on it when they turn chat on, and the user signs in to WhatsApp, Signal, Slack
@@ -206,10 +206,10 @@ Chat is in the published Rave images; until an administrator sets it up, users s
 There are two parts, and a server can have either or both:
 
 - **The internal homeserver and bridges** (WhatsApp, Signal, Slack and the other networks): the
-  [Docker stack](../deploy/stack/README.md#chat-beta)'s `chat` profile, or `rave-admin chat
-  enable` on the [Proxmox LXC / Debian install](../deploy/lxc/README.md#chat-beta), below. The
-  other installs (CasaOS, Umbrel, Synology, Unraid, TrueNAS, the all-in-one image) have no
-  bridges.
+  [Docker stack](../deploy/stack/README.md#chat-beta)'s `chat` profile, `rave-admin chat
+  enable` on the [Proxmox LXC / Debian install](../deploy/lxc/README.md#chat-beta), or
+  `RAVE_CHAT=on` in the [all-in-one image](../deploy/aio/README.md#chat-beta) (Unraid, TrueNAS,
+  Synology), below. CasaOS and Umbrel have no bridges.
 - **Users' own Matrix accounts**: `MATRIX_EXTERNAL=on` in the server's settings, on any install.
   The templates for new installs set it; a server set up before chat came has it off until the
   line is added (then restart Rave). See [Your own Matrix account](#your-own-matrix-account).
@@ -280,6 +280,17 @@ bridge, or without one after changing the settings below in `rave.env`. `rave-ad
 turns it off and keeps the data. A new container can get it at once: `RAVE_CHAT=1` (or a list of
 bridges) for `proxmox-rave.sh` or `install.sh`. Details, files and memory use are in the
 [LXC guide](../deploy/lxc/README.md#chat-beta).
+
+### In the all-in-one image (Unraid, TrueNAS, Synology, `docker run`)
+
+Set `RAVE_CHAT=on` in the container's settings (Unraid: the *Chat* field) and recreate it. The
+homeserver and the bridges in `CHAT_BRIDGES` (default `whatsapp,signal`) start inside the
+container, set up as the stack's `chat` profile does, with their data in `/data/chat`. The
+default image has the WhatsApp, Signal, Telegram and Google Messages bridges; the `full` image
+(`rave-aio:full`) has every bridge above. Telegram's `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` go
+in the settings too. Change `CHAT_BRIDGES` to add or take out a bridge; `RAVE_CHAT=off` turns it
+off and keeps the data. Memory use and the details are in the
+[image's README](../deploy/aio/README.md#chat-beta).
 
 ### Each user
 
@@ -484,9 +495,9 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
 
 ## Known limits
 
-- Only the Docker stack and the LXC install run the internal homeserver and the bridges. Other
-  installs (CasaOS, Umbrel, Synology, Unraid, TrueNAS, the all-in-one image) can connect only
-  users' own Matrix accounts.
+- Only the Docker stack, the LXC install and the all-in-one image (Unraid, TrueNAS, Synology) run
+  the internal homeserver and the bridges. CasaOS and Umbrel can connect only users' own Matrix
+  accounts.
 - Own Matrix accounts need a homeserver with simplified sliding sync (matrix.org has it; Rave
   says when a server does not). "Sign in with your server" needs Rave on https; over plain http
   only a code or a password is offered.

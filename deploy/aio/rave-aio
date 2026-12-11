@@ -2,12 +2,14 @@
 # rave-aio: entrypoint and supervisor of the Rave all-in-one image
 # (deploy/aio/README.md). Runs under tini as the container's main process.
 #
-#   rave-aio start            (the default) prepare /data, start Dovecot and
-#                             Rave, and stop the container when either ends
+#   rave-aio start            (the default) prepare /data, start Dovecot, the
+#                             chat and the converters, then Rave; stop the
+#                             container when Rave or Dovecot ends
 #   rave-aio health           the image's HEALTHCHECK
 #   rave-aio adduser LOGIN    add a mail login (password on stdin or asked)
 #   rave-aio passwd LOGIN     set a login's password (the same)
 #   rave-aio users            list the logins
+#   rave-aio versions         what is in this image
 #   anything else             run as a command (e.g. /app/rav-email-server user-dir LOGIN)
 #
 # Settings are environment variables only; an empty one counts as unset, as
@@ -19,16 +21,55 @@
 #   /data/mail   the mailboxes (Maildir), owned by MAIL_UID:MAIL_GID
 #   /data/auth   Dovecot's user list and the doveadm API key (root only)
 #   /data/ssl    the IMAPS certificate (tls.crt, tls.key; made on first start)
+#   /data/chat   the chat, once RAVE_CHAT has been on: config/ (the stack's
+#                chat-config: homeserver config, registrations, secrets/),
+#                secrets/ (what Rave reads), matrix/ (the homeserver's
+#                database), bridges/<bridge>/ (each bridge's config.yaml and
+#                its database with the network sign-ins)
 #
 # The built-in Dovecot (RAVE_BUILTIN_IMAP): auto (the default) runs it unless
 # IMAP_HOST is set, on always runs it (IMAP_HOST must then be empty), off
 # never does (IMAP_HOST is then required). Without it the container is Rave
 # alone in front of your own mail server, and /data/rave is all it uses.
+#
+# The chat (RAVE_CHAT=on, off by default): the stack's `chat` profile inside
+# the container. The internal Matrix homeserver (Continuwuity, server name
+# chat.internal, not federated) on 127.0.0.1:8008 and the bridges named in
+# CHAT_BRIDGES on 127.0.0.1, set up by the stack's own chat/init.sh and
+# chat/bridge-start.sh. Off again, nothing runs and /data/chat stays.
+#
+# The full image also has Tika (RAVE_BUILTIN_TIKA) and Gotenberg
+# (RAVE_BUILTIN_OFFICE): auto runs each unless TIKA_URL or
+# OFFICE_CONVERTER_URL names another one, off never does.
+#
+# Supervision: Rave and Dovecot ending ends the container (its restart policy
+# starts it again). The homeserver, the bridges, Tika and Gotenberg are each
+# started again when they end, after a pause that grows to a minute, without
+# touching Rave.
 set -euo pipefail
 
 DATA=/data
 RUN_DIR=/run/rave-aio
 HELPER=(/app/rav-email-server user-directory passwd-file "$DATA/auth/passwd")
+LIB=/usr/local/lib/rave-aio
+
+# The chat: the binaries in the image, the stack's scripts, the data.
+CHAT_BIN=/opt/rave-chat/bin
+CHAT_LIB=$LIB/chat
+CHAT_DIR=$DATA/chat
+CHAT_CONFIG=$CHAT_DIR/config
+CHAT_SECRETS=$CHAT_DIR/secrets
+CHAT_HS_DIR=$CHAT_DIR/matrix
+CHAT_BRIDGE_DIR=$CHAT_DIR/bridges
+CHAT_SERVER_NAME=chat.internal
+CHAT_HS_PORT=8008
+CHAT_DEFAULT_BRIDGES=whatsapp,signal
+# The users the image makes for them (Dockerfile): continuwuity and
+# mautrix-<bridge>; rave-tika and gotenberg for the converters.
+TIKA_PORT=9998
+GOTENBERG_PORT=3000
+# A minimal environment for every helper process: none of Rave's secrets.
+BASE_ENV=(PATH=/usr/local/bin:/usr/bin:/bin "TZ=${TZ:-UTC}" LC_ALL=C.UTF-8 LANG=C.UTF-8)
 
 say() { echo "rave-aio: $*" >&2; }
 fail() {
@@ -210,6 +251,237 @@ prepare_mail_store() {
     mv -f "$DATA/ssl/tls.crt.new" "$DATA/ssl/tls.crt"
   fi
   chmod 0600 "$DATA/ssl/tls.key"
+  # The helpers' users must not own the mail.
+  local u
+  for u in $(helper_ids); do
+    [[ $uid -ne $u && $gid -ne $u ]] || fail "MAIL_UID/MAIL_GID $uid:$gid is one of the image's own ids (61010-61199, for the chat and the converters): choose another"
+  done
+}
+
+# The ids of the image's helper users (Dockerfile), one per line.
+helper_ids() {
+  getent passwd | awk -F: '$1 == "continuwuity" || $1 == "rave-tika" || $1 == "gotenberg" || $1 ~ /^mautrix-/ { print $3 }'
+}
+
+# --- Chat -------------------------------------------------------------------------
+
+# Whether the chat runs (prints 1 or 0), from RAVE_CHAT.
+chat_mode() {
+  local mode=${RAVE_CHAT:-off}
+  case ${mode,,} in
+    on | true | yes | 1) echo 1 ;;
+    off | false | no | 0) echo 0 ;;
+    *) fail "RAVE_CHAT is on or off, not '$mode'" ;;
+  esac
+}
+
+# The bridges this image has, one per line.
+chat_image_bridges() {
+  local f
+  for f in "$CHAT_BIN"/mautrix-*; do
+    [[ -x $f ]] && echo "${f##*/mautrix-}"
+  done
+  return 0
+}
+
+# The bridges to run, comma-separated (CHAT_BRIDGES; `none`: none). One that
+# is not in this image is left out with a note.
+chat_bridges() {
+  local list=${CHAT_BRIDGES:-$CHAT_DEFAULT_BRIDGES} id have out=()
+  list=${list,,}
+  [[ $list != none ]] || return 0
+  have=$(chat_image_bridges)
+  for id in ${list//,/ }; do
+    [[ " ${out[*]} " == *" $id "* ]] && continue
+    if ! grep -qxF -- "$id" <<<"$have"; then
+      # The image has a user for every bridge the stack knows.
+      if getent passwd "mautrix-$id" >/dev/null; then
+        say "chat: the $id bridge is not in this image (the :full image has every bridge); left out"
+      else
+        say "chat: unknown bridge '$id' in CHAT_BRIDGES (this image has: $(paste -sd' ' <<<"$have")); left out"
+      fi
+      continue
+    fi
+    out+=("$id")
+  done
+  local IFS=,
+  echo "${out[*]}"
+}
+
+# The stack's chat/init.sh with this container's paths, as the stack's
+# chat-init and the LXC install's `rave-admin chat prepare` run it: secrets
+# made once and kept in /data/chat/config/secrets, everything else written
+# again from them. Then owners and modes for the users that read them.
+chat_prepare() {
+  local bridges=$1 d id
+  install -d -m 0755 "$CHAT_DIR" "$CHAT_BRIDGE_DIR"
+  install -d -m 0711 "$CHAT_CONFIG"
+  install -d -m 0700 "$CHAT_SECRETS"
+  install -d -m 0700 -o continuwuity -g continuwuity "$CHAT_HS_DIR"
+  env -i "${BASE_ENV[@]}" \
+    CHAT_BRIDGES="${bridges:-none}" \
+    TELEGRAM_API_ID="${TELEGRAM_API_ID:-}" TELEGRAM_API_HASH="${TELEGRAM_API_HASH:-}" \
+    MATRIX_SERVER_NAME=$CHAT_SERVER_NAME \
+    CHAT_CONFIG_DIR="$CHAT_CONFIG" CHAT_SECRETS_OUT="$CHAT_SECRETS" \
+    CHAT_HS_DATA="$CHAT_HS_DIR" CHAT_HS_DATABASE="$CHAT_HS_DIR" \
+    CHAT_HS_LISTEN=127.0.0.1 CHAT_HS_URL="http://127.0.0.1:$CHAT_HS_PORT" \
+    CHAT_BRIDGE_HOST=127.0.0.1 CHAT_BRIDGE_LISTEN=127.0.0.1 \
+    sh "$CHAT_LIB/init.sh" 2>&1 | sed -u 's/^/rave-aio: /' >&2 || fail "chat: the chat set-up failed (above)"
+  # The homeserver reads its configuration, each bridge its directory, Rave
+  # (root) the secrets; config/secrets (every token and the admin password)
+  # stays root's.
+  chown root:continuwuity "$CHAT_CONFIG/continuwuity.toml"
+  chmod 0640 "$CHAT_CONFIG/continuwuity.toml"
+  # A database copied in from elsewhere (a restore) gets its owner back.
+  [[ $(stat -c %u "$CHAT_HS_DIR") == $(id -u continuwuity) ]] || chown -R continuwuity:continuwuity "$CHAT_HS_DIR"
+  for d in "$CHAT_CONFIG"/*/; do
+    id=$(basename "$d")
+    [[ $id == secrets || $id == doublepuppet ]] && continue
+    getent group "mautrix-$id" >/dev/null || continue
+    chown -R "root:mautrix-$id" "$d"
+    chmod 0750 "$d"
+    find "$d" -type f -exec chmod 0640 {} +
+  done
+  for id in ${bridges//,/ }; do
+    install -d -m 0700 -o "mautrix-$id" -g "mautrix-$id" "$CHAT_BRIDGE_DIR/$id"
+    [[ $(stat -c %u "$CHAT_BRIDGE_DIR/$id") == $(id -u "mautrix-$id") ]] ||
+      chown -R "mautrix-$id:mautrix-$id" "$CHAT_BRIDGE_DIR/$id"
+  done
+}
+
+# Run a command as one of the image's helper users: no capabilities, no new
+# privileges, files private to it, and only the environment given before it
+# (as NAME=value words) plus BASE_ENV.
+#   as_user <user> <dir> [NAME=value ...] -- command ...
+as_user() {
+  local user=$1 dir=$2 envs=()
+  shift 2
+  while [[ $# -gt 0 && $1 != -- ]]; do
+    envs+=("$1")
+    shift
+  done
+  shift
+  cd "$dir"
+  umask 077
+  exec env -i "${BASE_ENV[@]}" HOME="$dir" "${envs[@]}" \
+    setpriv --reuid="$user" --regid="$user" --init-groups --no-new-privs \
+    --inh-caps=-all --bounding-set=-all -- "$@"
+}
+
+run_homeserver() {
+  as_user continuwuity "$CHAT_HS_DIR" CONTINUWUITY_LOG_COLORS=false -- \
+    "$CHAT_BIN/continuwuity" -c "$CHAT_CONFIG/continuwuity.toml"
+}
+
+# A bridge, through the stack's bridge-start.sh (BRIDGE_NATIVE=1: the bridge
+# binary itself, as on the LXC install). Its settings from the environment,
+# as the stack passes them from .env.
+run_bridge() {
+  local id=$1 v envs=()
+  for v in $(compgen -v | grep -E '^CHAT_BACKFILL_[A-Z0-9_]+$' || true); do
+    envs+=("$v=${!v}")
+  done
+  as_user "mautrix-$id" "$CHAT_BRIDGE_DIR/$id" \
+    BRIDGE="$id" BRIDGE_NATIVE=1 BRIDGE_DATA="$CHAT_BRIDGE_DIR/$id" BRIDGE_BIN="$CHAT_BIN/mautrix-$id" \
+    CHAT_CONFIG_DIR="$CHAT_CONFIG" PATH="$CHAT_BIN:/usr/local/bin:/usr/bin:/bin" \
+    CHAT_BRIDGE_ADMINS="${CHAT_BRIDGE_ADMINS:-}" CONTACT_NAMES="${CHAT_CONTACT_NAMES:-false}" \
+    TELEGRAM_API_ID="${TELEGRAM_API_ID:-}" TELEGRAM_API_HASH="${TELEGRAM_API_HASH:-}" "${envs[@]}" \
+    -- sh "$CHAT_LIB/bridge-start.sh"
+}
+
+chat_hs_ready() {
+  curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$CHAT_HS_PORT/_matrix/client/versions" 2>/dev/null
+}
+
+# Start the homeserver and the bridges that chat_prepare set up (those with a
+# bridge.env: Telegram without its API keys has none).
+chat_start() {
+  local bridges=$1 id i
+  keep matrix run_homeserver
+  for ((i = 0; i < 300; i++)); do
+    chat_hs_ready && break
+    sleep 0.2
+  done
+  chat_hs_ready || say "chat: the homeserver does not answer yet; starting the bridges anyway (they wait for it)"
+  for id in ${bridges//,/ }; do
+    [[ -f $CHAT_CONFIG/$id/bridge.env ]] || continue
+    keep "$id" run_bridge "$id"
+  done
+}
+
+# Rave's wiring to the internal homeserver, as the stack's chat profile and
+# `rave-admin chat enable` have it.
+rave_chat_wiring() {
+  export MATRIX_MODE=internal MATRIX_HOMESERVER_URL=http://127.0.0.1:$CHAT_HS_PORT
+  export MATRIX_SERVER_NAME=$CHAT_SERVER_NAME CHAT_SECRETS_DIR=$CHAT_SECRETS
+}
+
+# --- Tika and Gotenberg (the full image) --------------------------------------------
+
+# Whether a built-in converter runs (prints 1 or 0): RAVE_BUILTIN_<what>
+# (auto, on, off) against the URL variable that names another one.
+#   builtin_converter <setting> <url variable> <binary> <name>
+builtin_converter() {
+  local setting=$1 url_var=$2 bin=$3 name=$4 mode
+  mode=${!setting:-auto}
+  case ${mode,,} in
+    auto)
+      if [[ -n ${!url_var:-} || ! -e $bin ]]; then echo 0; else echo 1; fi
+      ;;
+    on | true | yes | 1)
+      [[ -e $bin ]] || fail "$setting=on, but this image has no $name (the :full image has it; or set $url_var to one beside it)"
+      [[ -z ${!url_var:-} ]] || fail "$setting=on, but $url_var is set (${!url_var}): empty it to use the built-in $name, or set $setting=off (or auto)"
+      echo 1
+      ;;
+    off | false | no | 0) echo 0 ;;
+    *) fail "$setting is auto, on or off, not '$mode'" ;;
+  esac
+}
+
+# Tika as the stack runs it (tika-config.xml: the parsing process's heap and
+# time limit), on 127.0.0.1.
+run_tika() {
+  local home=/tmp/rave-aio-tika
+  rm -rf "$home"
+  install -d -m 0700 -o rave-tika -g rave-tika "$home"
+  as_user rave-tika "$home" JAVA_TOOL_OPTIONS=-Xmx256m TMPDIR="$home" -- \
+    java -Djava.io.tmpdir="$home" -cp '/opt/tika/tika-server.jar:/opt/tika/extras/*' \
+    org.apache.tika.server.core.TikaServerCli -h 127.0.0.1 -p "$TIKA_PORT" -c "$LIB/tika-config.xml"
+}
+
+# Gotenberg with the stack's locked-down settings (deploy/stack/compose.office.yml;
+# test.sh checks they are the same): only LibreOffice conversions, nothing a
+# document links to is fetched, no macros, a fresh LibreOffice for every
+# document, started on the first preview and stopped when idle. Its home and
+# temporary files are made new at each start.
+GOTENBERG_FLAGS=(
+  --gotenberg-hide-banner=true
+  --api-disable-download-from=true
+  --webhook-disable=true
+  --pdf-disable-routes=true
+  --pdf-disable-stages=true
+  --libreoffice-deny-public-ips=true
+  --libreoffice-deny-private-ips=true
+  '--libreoffice-deny-list=.*'
+  --libreoffice-enable-macros=false
+  --libreoffice-auto-start=false
+  --libreoffice-idle-shutdown-timeout=15m
+  --libreoffice-max-queue-size=8
+  --libreoffice-restart-after=1
+)
+run_gotenberg() {
+  local home=/tmp/rave-aio-gotenberg
+  rm -rf "$home"
+  install -d -m 0700 -o gotenberg -g gotenberg "$home" "$home/tmp"
+  as_user gotenberg "$home" TMPDIR="$home/tmp" \
+    LIBREOFFICE_BIN_PATH=/usr/lib/libreoffice/program/soffice.bin LOK_BIN_PATH=/usr/bin/lok \
+    GOTENBERG_VERSIONS_DIR_PATH=/opt/gotenberg/versions \
+    OTEL_TRACES_EXPORTER=none OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none -- \
+    gotenberg "${GOTENBERG_FLAGS[@]}" \
+    --api-bind-ip=127.0.0.1 --api-port="$GOTENBERG_PORT" \
+    --libreoffice-max-memory="${GOTENBERG_LIBREOFFICE_MEMORY:-700MB}" \
+    --api-timeout="${OFFICE_PREVIEW_TIMEOUT_SECS:-60}s" \
+    --api-body-limit="${GOTENBERG_BODY_LIMIT:-30MB}"
 }
 
 # --- Supervision ----------------------------------------------------------------
@@ -217,6 +489,7 @@ prepare_mail_store() {
 RAVE_PID=
 DOVECOT_PID=
 STOPPING=
+KEEPERS=()
 
 # Stop a child with SIGTERM, then SIGKILL after $2 seconds.
 stop_child() {
@@ -234,9 +507,66 @@ stop_child() {
   wait "$pid" 2>/dev/null || true
 }
 
-# Rave first (it may be delivering into Dovecot), then Dovecot.
+# keep <name> <command...>: run the command (a function above) in the
+# background and start it again whenever it ends, after 2 s, doubling up to
+# 60 s while it keeps failing (back to 2 s after 2 minutes up). Its output
+# goes to the container's log with "[<name>] " in front. SIGTERM to the
+# keeper stops the command (SIGKILL after 5 s) and then the keeper.
+keep() {
+  local name=$1
+  shift
+  (
+    local child='' stopping='' delay=2 started rc i
+    trap 'stopping=1; [[ -n $child ]] && kill -TERM "$child" 2>/dev/null' TERM
+    trap '' INT
+    while [[ -z $stopping ]]; do
+      started=$SECONDS
+      "$@" > >(sed -u "s/^/[$name] /") 2>&1 &
+      child=$!
+      [[ -z $stopping ]] || kill -TERM "$child" 2>/dev/null || true
+      rc=0
+      wait "$child" || rc=$?
+      if [[ -n $stopping ]]; then
+        for ((i = 0; i < 50; i++)); do
+          kill -0 "$child" 2>/dev/null || break
+          sleep 0.1
+        done
+        kill -KILL "$child" 2>/dev/null || true
+        wait "$child" 2>/dev/null || true
+        exit 0
+      fi
+      child=''
+      if ((SECONDS - started > 120)); then delay=2; fi
+      say "$name ended (status $rc); starting it again in $delay s"
+      sleep "$delay" &
+      wait $! || true
+      delay=$((delay * 2 > 60 ? 60 : delay * 2))
+    done
+  ) &
+  KEEPERS+=($!)
+}
+
+# Rave first (it may be delivering into Dovecot, or talking to the
+# homeserver), then the chat and the converters together, then Dovecot:
+# at most 6 + 6 + 3 s, within the 20 s the templates give (--stop-timeout).
 stop_all() {
+  local pid i alive
   stop_child "$RAVE_PID" 6
+  if ((${#KEEPERS[@]})); then
+    kill -TERM "${KEEPERS[@]}" 2>/dev/null || true
+    for ((i = 0; i < 60; i++)); do
+      alive=0
+      for pid in "${KEEPERS[@]}"; do
+        kill -0 "$pid" 2>/dev/null && alive=1
+      done
+      ((alive)) || break
+      sleep 0.1
+    done
+    for pid in "${KEEPERS[@]}"; do
+      kill -KILL "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    done
+  fi
   stop_child "$DOVECOT_PID" 3
 }
 
@@ -247,18 +577,35 @@ on_signal() {
   exit 0
 }
 
+versions() {
+  echo "Rave ${RAVE_AIO_VERSION:-?}"
+  echo "dovecot ${RAVE_AIO_DOVECOT_VERSION:-?}"
+  cat "$LIB/versions" 2>/dev/null || true
+}
+
 start() {
   [[ -d $DATA ]] || fail "$DATA is missing: map a folder or volume to $DATA"
   unset_empty
-  local builtin
+  local builtin chat tika office bridges=''
   builtin=$(builtin_mode)
+  chat=$(chat_mode)
+  tika=$(builtin_converter RAVE_BUILTIN_TIKA TIKA_URL /opt/tika/tika-server.jar Tika)
+  office=$(builtin_converter RAVE_BUILTIN_OFFICE OFFICE_CONVERTER_URL /usr/bin/gotenberg Gotenberg)
   rave_defaults
   install -d -m 0700 "$DATA/rave"
   chmod 0700 "$DATA/rave"
   mkdir -p "$RUN_DIR"
   rm -f "$RUN_DIR/builtin"
 
-  say "Rave ${RAVE_AIO_VERSION:-?}, Dovecot ${RAVE_AIO_DOVECOT_VERSION:-?}; built-in mail server $([[ $builtin == 1 ]] && echo on || echo "off (IMAP_HOST=$IMAP_HOST)")"
+  say "Rave ${RAVE_AIO_VERSION:-?}, Dovecot ${RAVE_AIO_DOVECOT_VERSION:-?} (image ${RAVE_AIO_VARIANT:-default}); built-in mail server $([[ $builtin == 1 ]] && echo on || echo "off (IMAP_HOST=$IMAP_HOST)")"
+  if [[ $chat == 1 ]]; then
+    bridges=$(chat_bridges)
+    say "chat on: homeserver $CHAT_SERVER_NAME, bridges: ${bridges:-none}"
+  else
+    say "chat off$([[ -d $CHAT_DIR ]] && echo " (its data in $CHAT_DIR is kept)")"
+  fi
+  [[ ! -e /opt/tika/tika-server.jar ]] || say "attachment search: $([[ $tika == 1 ]] && echo "built-in Tika" || echo "${TIKA_URL:-off}")"
+  [[ ! -e /usr/bin/gotenberg ]] || say "Office previews: $([[ $office == 1 ]] && echo "built-in Gotenberg" || echo "${OFFICE_CONVERTER_URL:-off}")"
 
   trap on_signal TERM INT
 
@@ -268,7 +615,7 @@ start() {
     touch "$RUN_DIR/builtin"
     # The stack's start script: writes the storage settings, then execs
     # Dovecot in the foreground (its log goes to stdout).
-    sh /usr/local/lib/rave-aio/dovecot-start.sh &
+    sh "$LIB/dovecot-start.sh" &
     DOVECOT_PID=$!
     local i
     for ((i = 0; i < 300; i++)); do
@@ -285,17 +632,34 @@ start() {
     }
   fi
 
-  # Rave gets neither the image's switches nor Dovecot's proxy password.
+  if [[ $tika == 1 ]]; then
+    keep tika run_tika
+    export TIKA_URL=http://127.0.0.1:$TIKA_PORT
+  fi
+  if [[ $office == 1 ]]; then
+    keep gotenberg run_gotenberg
+    export OFFICE_CONVERTER_URL=http://127.0.0.1:$GOTENBERG_PORT
+  fi
+  if [[ $chat == 1 ]]; then
+    chat_prepare "$bridges"
+    chat_start "$bridges"
+    rave_chat_wiring
+  fi
+
+  # Rave gets neither the image's switches nor Dovecot's proxy password, nor
+  # the bridges' settings.
   (
     cd /app
-    exec env -u RAVE_BUILTIN_IMAP -u MAIL_PROXY_PASSWORD -u MAIL_UID -u MAIL_GID -u MAIL_HOME \
+    exec env -u RAVE_BUILTIN_IMAP -u RAVE_BUILTIN_TIKA -u RAVE_BUILTIN_OFFICE -u RAVE_CHAT -u CHAT_BRIDGES \
+      -u MAIL_PROXY_PASSWORD -u MAIL_UID -u MAIL_GID -u MAIL_HOME -u TELEGRAM_API_ID -u TELEGRAM_API_HASH \
       /app/rav-email-server
   ) &
   RAVE_PID=$!
 
-  # Either one ending ends the container (its restart policy brings it back).
+  # Rave or Dovecot ending ends the container (its restart policy brings it
+  # back); the others are started again by their keepers.
   local rc=0 who
-  wait -n || rc=$?
+  wait -n "$RAVE_PID" ${DOVECOT_PID:+"$DOVECOT_PID"} || rc=$?
   [[ -z $STOPPING ]] || exit 0
   if ! kill -0 "$RAVE_PID" 2>/dev/null; then who=Rave; else who=Dovecot; fi
   say "$who exited (status $rc); stopping the container"
@@ -308,5 +672,6 @@ case ${1:-start} in
   health) health ;;
   adduser | passwd) user_command "$@" ;;
   users) echo '{"op":"list"}' | helper ;;
+  versions) versions ;;
   *) exec "$@" ;;
 esac

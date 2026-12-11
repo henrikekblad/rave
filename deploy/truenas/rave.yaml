@@ -2,8 +2,13 @@
 # three dots -> Install via YAML. Name the app "rave" and paste this file.
 # See docs/truenas.md.
 #
-#   rave   the all-in-one image: Rave and its mailbox store (Dovecot)
+#   rave   the all-in-one image: Rave, its mailbox store (Dovecot) and its
+#          chat (off until RAVE_CHAT is "on")
 #   tika   optional: reads PDF and Office attachments for search
+#
+# The rave-aio:full image instead of :latest has Tika, Office previews
+# (LibreOffice) and every chat bridge inside: change the image line, delete
+# the tika service, its depends_on and TIKA_URL.
 #
 # Before installing, change the one path below (/mnt/tank/apps/rave) to a
 # dataset of yours. Every setting is an environment variable here; an empty
@@ -12,9 +17,10 @@
 
 services:
   rave:
+    # :full for Tika, Office previews and every bridge inside (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     restart: unless-stopped
-    # rave-aio stops Rave, then Dovecot.
+    # rave-aio stops Rave, then the chat, then Dovecot.
     stop_grace_period: 20s
     depends_on:
       tika:
@@ -55,6 +61,16 @@ services:
       # Chat (beta): users may connect their own Matrix account (Settings →
       # Chat). "off": no one can.
       MATRIX_EXTERNAL: "on"
+      # Chat (beta) with WhatsApp, Signal and other networks: "on" runs the
+      # internal Matrix server and the bridges below inside the container
+      # (about 110 MB more memory with two). "off" again keeps its data.
+      RAVE_CHAT: "off"
+      # whatsapp, signal, telegram, gmessages; with :full also facebook,
+      # instagram, slack, linkedin, bluesky, twitter.
+      CHAT_BRIDGES: whatsapp,signal
+      # Telegram only with an app id and hash from my.telegram.org/apps.
+      TELEGRAM_API_ID: ""
+      TELEGRAM_API_HASH: ""
       # Owner of the mail files: TrueNAS's "apps" user.
       MAIL_UID: "568"
       MAIL_GID: "568"

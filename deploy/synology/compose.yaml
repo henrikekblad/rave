@@ -1,9 +1,14 @@
 # Rave for Synology DSM 7.2 and later: a Container Manager project.
 # See docs/synology.md.
 #
-#   rave   the all-in-one image: Rave and its mailbox store (Dovecot)
+#   rave   the all-in-one image: Rave, its mailbox store (Dovecot) and its
+#          chat (off until RAVE_CHAT is "on")
 #   tika   optional, off by default: reads PDF and Office attachments for
 #          search (about 1.5 GB more memory; see below)
+#
+# The rave-aio:full image instead of :latest has Tika, Office previews
+# (LibreOffice) and every chat bridge inside: change the image line and
+# raise mem_limit to 2g; the tika service below then stays off.
 #
 # Before you create the project: make the folders /docker/rave and
 # /docker/rave/data in File Station (Container Manager does not create a
@@ -15,17 +20,19 @@
 
 services:
   rave:
+    # :full for Tika, Office previews and every bridge inside (above).
     image: ghcr.io/henrikekblad/rave-aio:latest
     container_name: rave
     restart: unless-stopped
-    # rave-aio stops Rave, then Dovecot.
+    # rave-aio stops Rave, then the chat, then Dovecot.
     stop_grace_period: 20s
     # Rave and Dovecot together. 768 MB leaves room for the first import of
     # a large mailbox; one or two people with ordinary mailboxes get by
     # with 600m (with FETCH_MAX_PARALLEL_DOWNLOADS: "2" below, fewer large
     # messages are held at once). Over the limit the kernel kills the
     # container and the restart policy starts it again: raise it if
-    # Container Manager reports Rave stopping unexpectedly.
+    # Container Manager reports Rave stopping unexpectedly. With the chat
+    # on, 1g; with the :full image, 2g.
     mem_limit: 768m
     ports:
       # The web app, over plain http on the LAN: http://<NAS address>:3011.
@@ -78,6 +85,16 @@ services:
       # Chat (beta): users may connect their own Matrix account (Settings →
       # Chat). "off": no one can.
       MATRIX_EXTERNAL: "on"
+      # Chat (beta) with WhatsApp, Signal and other networks: "on" runs the
+      # internal Matrix server and the bridges below inside the container.
+      # "off" again keeps its data.
+      RAVE_CHAT: "off"
+      # whatsapp, signal, telegram, gmessages; with :full also facebook,
+      # instagram, slack, linkedin, bluesky, twitter.
+      CHAT_BRIDGES: whatsapp,signal
+      # Telegram only with an app id and hash from my.telegram.org/apps.
+      TELEGRAM_API_ID: ""
+      TELEGRAM_API_HASH: ""
     networks:
       - rave-internal
       - rave-edge

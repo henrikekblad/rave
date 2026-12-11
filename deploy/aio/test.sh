@@ -25,6 +25,20 @@
 #   with TIKA_URL pointing at a stock apache/tika (as a changed form field
 #   does) keeps everything, Rave reports Tika connected, and the attachment
 #   backfill makes the old PDF's text searchable.
+# Phase 2b, chat: off by default (no homeserver, no /data/chat); recreated
+#   with RAVE_CHAT=on the homeserver (on 127.0.0.1 only) and the chosen
+#   bridges start as their own users, Telegram without its API keys and a
+#   bridge the image lacks are left out, Rave reports the internal chat, a
+#   user turns chat on and the bridges answer whoami with their login flows
+#   (no real network sign-ins); ffmpeg converts for them; a killed bridge is
+#   started again without Rave restarting; a restart keeps the tokens and
+#   the user's chat account; `docker stop` within the grace period; chat off
+#   again stops it all and keeps /data/chat.
+# Full image: Tika and Gotenberg inside. Phase 1 runs it with
+#   RAVE_BUILTIN_TIKA=off; phase 2 recreates it without TIKA_URL instead of
+#   adding a stock apache/tika, so the built-in Tika makes the old PDF
+#   searchable, and an RTF attachment's Office preview converts to a PDF.
+#   The default image reports no Office previews.
 # Phase 3, supervision: Dovecot killed inside, the container ends and its
 #   restart policy brings it back healthy; `docker stop` ends it with status 0
 #   within the grace period.
@@ -114,6 +128,37 @@ wait_for() {
 DOVECOT_PIN=$(sed -n 's/^ARG DOVECOT_IMAGE=//p' "$AIO_DIR/Dockerfile")
 STACK_PIN=$(sed -n 's/.*image: \${DOVECOT_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")
 check "Dovecot in lockstep with the stack ($DOVECOT_PIN)" [ -n "$DOVECOT_PIN" ] && [ "$DOVECOT_PIN" = "$STACK_PIN" ]
+TIKA_PIN=$(sed -n 's/^ARG TIKA_IMAGE=//p' "$AIO_DIR/Dockerfile")
+check "Tika of the full image in lockstep with the stack ($TIKA_PIN)" [ -n "$TIKA_PIN" ] && \
+  [ "$TIKA_PIN" = "$(sed -n 's/.*image: \${TIKA_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/docker-compose.yml")" ]
+GOTENBERG_PIN=$(sed -n 's/^ARG GOTENBERG_IMAGE=//p' "$AIO_DIR/Dockerfile")
+check "Gotenberg of the full image in lockstep with the stack ($GOTENBERG_PIN)" [ -n "$GOTENBERG_PIN" ] && \
+  [ "$GOTENBERG_PIN" = "$(sed -n 's/.*image: \${GOTENBERG_IMAGE:-\([^}]*\)}.*/\1/p' "$ROOT/deploy/stack/compose.office.yml")" ]
+# Every locked-down flag of the stack's Gotenberg (compose.office.yml), with
+# its default where it takes a setting, is in rave-aio's.
+gotenberg_flags_same() {
+  local f missing=0
+  while IFS= read -r f; do
+    if [[ $f == *'${'* ]]; then
+      # A setting: the same variable and default (--api-timeout=${OFFICE_PREVIEW_TIMEOUT_SECS:-60}s).
+      grep -qF -- "${f%%=*}=\"${f#*=}\"" "$AIO_DIR/rave-aio" || { echo "       not as in the stack: $f" >&2; missing=1; }
+    else
+      sed "s/^ *//; s/'//g" "$AIO_DIR/rave-aio" | grep -qxF -- "$f" || { echo "       not as in the stack: $f" >&2; missing=1; }
+    fi
+  done < <(sed -n 's/^ *- \(--[a-z-]*=.*\)$/\1/p' "$ROOT/deploy/stack/compose.office.yml")
+  ((missing == 0))
+}
+check "Gotenberg of the full image: the stack's locked-down flags" gotenberg_flags_same
+# The chat's binaries are the LXC install's pins (deploy/lxc/test.sh ties
+# those to the stack's images), and every bridge the stack knows has a user.
+check "chat: the image fetches the LXC install's pinned binaries" grep -q 'fetch-chat.sh /tmp/chat-build/rave-admin' "$AIO_DIR/Dockerfile"
+stack_bridges() {
+  sed -n "s/^\([a-z]*\)|[^|]*|[0-9]*|mautrix-.*/\1/p;s/^KNOWN_BRIDGES='\([a-z]*\)|.*/\1/p" "$ROOT/deploy/stack/chat/init.sh" | sort | tr '\n' ' '
+}
+image_bridge_users() {
+  grep -o 'for b in [a-z ]*; do' "$AIO_DIR/Dockerfile" | head -1 | sed 's/for b in //; s/; do//' | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' '
+}
+check "chat: a user in the image for every bridge the stack knows" test "$(stack_bridges)" = "$(image_bridge_users)"
 
 if [[ -n ${RAVE_AIO_TEST_IMAGE:-} ]]; then
   IMAGE=$RAVE_AIO_TEST_IMAGE
@@ -133,6 +178,11 @@ else
 fi
 check "the image declares no volume (one /data mapping only)" bash -c "[[ \$(docker image inspect -f '{{json .Config.Volumes}}' '$IMAGE') == null ]]"
 check "the image has a healthcheck" bash -c "docker image inspect -f '{{json .Config.Healthcheck.Test}}' '$IMAGE' | grep -q 'rave-aio'"
+VARIANT=$(docker image inspect -f '{{index .Config.Labels "se.sensnology.rave.aio-variant"}}' "$IMAGE")
+FULL=
+[[ $VARIANT != full ]] || FULL=1
+echo "--- The $VARIANT image ($IMAGE)"
+check "the image's chat scripts are the stack's" bash -c "[[ \$(docker run --rm --entrypoint cat '$IMAGE' /usr/local/lib/rave-aio/chat/init.sh /usr/local/lib/rave-aio/chat/bridge-start.sh | sha256sum) == \$(cat '$ROOT/deploy/stack/chat/init.sh' '$ROOT/deploy/stack/chat/bridge-start.sh' | sha256sum) ]]"
 
 docker network create "$NET" >/dev/null
 # The user's "other account" (Gmail, ...): a second Dovecot on plain IMAP 31143.
@@ -149,7 +199,8 @@ run_aio() {
   docker run -d --name "$AIO" --network "$NET" --restart unless-stopped \
     -p "127.0.0.1:$PORT:3001" -p "127.0.0.1:$IMAPS_PORT:993" -v "$data:/data" \
     -e TZ=Europe/Stockholm -e RAVE_ADMINS= -e TRUSTED_PROXIES= -e TIKA_URL= -e IMAP_HOST= \
-    -e RAVE_BUILTIN_IMAP=auto -e RAVE_ADMIN_REQUIRE_2FA=false \
+    -e RAVE_BUILTIN_IMAP=auto -e RAVE_ADMIN_REQUIRE_2FA=false -e RAVE_CHAT= -e CHAT_BRIDGES= \
+    -e RAVE_BUILTIN_TIKA=off -e RAVE_BUILTIN_OFFICE= -e OFFICE_CONVERTER_URL= \
     -e FETCH_ALLOW_PLAIN_IMAP=true -e FETCH_ALLOW_PRIVATE_HOSTS=true -e FETCH_ALLOWED_PORTS=31143 \
     "$@" "$IMAGE" >/dev/null
 }
@@ -158,6 +209,7 @@ healthy() { [[ $(health_status) == healthy ]]; }
 wait_healthy() { wait_for "${1:-180}" healthy; }
 x() { docker exec -i "$AIO" "$@"; }
 logs() { docker logs "$AIO" 2>&1; }
+container_ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$AIO"; }
 
 # --- Rave API helpers (as deploy/stack/test.sh) -----------------------------------
 declare -A ACCOUNT=()
@@ -239,6 +291,27 @@ pdf_mail() {
   } | x doveadm save -u "$1" -m INBOX
 }
 
+rtf_mail() {
+  {
+    printf 'From: office@example.org\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <rtf-%s@example.org>\r\nDate: %s\r\n' "$1" "$2" "$$" "$(date -R)"
+    printf 'MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b0"\r\n\r\n'
+    printf -- '--b0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe letter is attached.\r\n'
+    printf -- '--b0\r\nContent-Type: application/rtf; name="letter.rtf"\r\nContent-Disposition: attachment; filename="letter.rtf"\r\n\r\n'
+    printf '{\\rtf1\\ansi{\\fonttbl\\f0\\fswiss Helvetica;}\\f0\\pard A short letter for the preview test.\\par}\r\n'
+    printf -- '--b0--\r\n'
+  } | x doveadm save -u "$1" -m INBOX
+}
+# The Office preview of the first attachment of the message with that
+# subject: a PDF.
+office_preview_pdf() {
+  local id msg
+  id=$(folder_id "$1" INBOX)
+  msg=$(api "$1" "$API/folders/$id/messages?refresh=true" | jq -c --arg s "$2" '[.messages[]? | select(.subject == $s)][0]')
+  [[ -n $msg && $msg != null ]] || return 1
+  api "$1" -o "$TMP/preview.pdf" "$API/messages/$(jq -r .folder_id <<<"$msg")/$(jq -r .uid <<<"$msg")/attachments/0/preview.pdf" || return 1
+  [[ $(head -c 5 "$TMP/preview.pdf") == %PDF- ]]
+}
+
 PW_ANNA="anna-test-password-1"
 PW_BOB="bob-test-password-1"
 PW_CAROL="carol-own-password-1"
@@ -248,7 +321,7 @@ DATA="$TMP/appdata"
 echo "=== Phase 1: fresh start ($AIO, http://127.0.0.1:$PORT)"
 run_aio "$DATA"
 check "healthy" wait_healthy 180
-check "the log names the versions and the built-in mail server" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Rave [0-9a-z.]*, Dovecot $(cut -d: -f2 <<<"${DOVECOT_PIN%-root}"); built-in mail server on'"
+check "the log names the versions and the built-in mail server" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: Rave [0-9a-z.]*, Dovecot $(cut -d: -f2 <<<"${DOVECOT_PIN%-root}") (image $VARIANT); built-in mail server on'"
 check "data folder: rave, mail, auth, ssl" bash -c "[[ \$(cd '$DATA' && ls | tr '\n' ' ') == 'auth mail rave ssl ' ]]"
 check "data folder: rave/ and auth/ root-only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/rave /data/auth | tr '\n' ' ') == '700 0 700 0 ' ]]"
 check "data folder: mail/ belongs to the mail user (1000)" bash -c "[[ \$(docker exec '$AIO' stat -c '%u %g' /data/mail) == '1000 1000' ]]"
@@ -336,16 +409,167 @@ check "restart: anna signs in" login anna anna@example.com "$PW_ANNA"
 check "restart: her mail is there" wait_for 30 has_subject anna INBOX "Hello anna"
 check "restart: carol's password kept" login carol carol@example.com "$PW_CAROL"
 
-echo "--- Starting a stock $TIKA_IMAGE and recreating the container with TIKA_URL"
-docker run -d --name "$P-tika" --network "$NET" --network-alias tika "$TIKA_IMAGE" >/dev/null
-wait_for 120 docker exec "$P-provider" sh -c 'curl -sf http://tika:9998/version >/dev/null' || true
-run_aio "$DATA" -e TIKA_URL=http://tika:9998
+if [[ -n $FULL ]]; then
+  # The full image: its own Tika, without TIKA_URL.
+  echo "--- Recreating the container with the built-in Tika (RAVE_BUILTIN_TIKA empty: auto)"
+  TIKA_ARGS=(-e RAVE_BUILTIN_TIKA=)
+else
+  echo "--- Starting a stock $TIKA_IMAGE and recreating the container with TIKA_URL"
+  docker run -d --name "$P-tika" --network "$NET" --network-alias tika "$TIKA_IMAGE" >/dev/null
+  wait_for 120 docker exec "$P-provider" sh -c 'curl -sf http://tika:9998/version >/dev/null' || true
+  TIKA_ARGS=(-e TIKA_URL=http://tika:9998)
+fi
+run_aio "$DATA" "${TIKA_ARGS[@]}"
 check "recreate: healthy" wait_healthy 180
 check "recreate: no setup page, no code" bash -c "$(declare -f setup_closed); $(declare -p API); setup_closed && ! docker logs '$AIO' 2>&1 | grep -q 'first-run setup'"
 check "recreate: anna signs in" login anna anna@example.com "$PW_ANNA"
-check "recreate: Rave reports Tika connected" wait_for 60 bash -c "[[ \$($(declare -f api tika_status); $(declare -p ACCOUNT TMP API); tika_status anna) == connected ]]"
+tika_connected() { [[ $(tika_status anna) == connected ]]; }
+check "recreate: Rave reports Tika connected" wait_for 120 tika_connected
 check "recreate: the old PDF is read by the backfill and found" wait_for 300 finds anna xylofon text.pdf
 check "recreate: mail, users and admin kept" bash -c "$(declare -f api); $(declare -p ACCOUNT TMP API); api anna '$API/auth/accounts' | jq -e '.accounts[0].isAdmin == true' >/dev/null && [[ \$(docker exec '$AIO' rave-aio users | jq '.users | length') == 3 ]]"
+
+office_capability() { curl -s "$API/health" | jq -e '.capabilities | index("office_preview") != null' >/dev/null; }
+if [[ -n $FULL ]]; then
+  check "full: the log names the built-in Tika and Gotenberg" bash -c "docker logs '$AIO' 2>&1 | grep -q 'attachment search: built-in Tika' && docker logs '$AIO' 2>&1 | grep -q 'Office previews: built-in Gotenberg'"
+  check "full: Rave's TIKA_URL and OFFICE_CONVERTER_URL are the built-in ones" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); grep -qx TIKA_URL=http://127.0.0.1:9998 <<<\"\$e\" && grep -qx OFFICE_CONVERTER_URL=http://127.0.0.1:3000 <<<\"\$e\""
+  converter_users() {
+    x sh -c 'for d in /proc/[0-9]*; do e=$(tr "\0" "\n" <$d/cmdline 2>/dev/null | head -n 1) || continue; u=$(awk "/^Uid:/{print \$2}" $d/status); case $e in java) echo "tika:$u" ;; gotenberg) echo "gotenberg:$u" ;; esac; done' | sort -u | tr '\n' ' '
+  }
+  converters_as_users() { [[ $(converter_users) == 'gotenberg:61011 tika:61010 ' ]]; }
+  check "full: Tika and Gotenberg run as their own users" converters_as_users
+  loopback_only() { # loopback_only <port>...
+    local ip p
+    ip=$(container_ip)
+    for p; do
+      x nc -z 127.0.0.1 "$p" || return 1
+      ! x nc -z -w 2 "$ip" "$p" || return 1
+    done
+  }
+  check "full: Tika and Gotenberg listen on 127.0.0.1 only" loopback_only 9998 3000
+  check "full: Rave offers Office previews" office_capability
+  rtf_mail anna@example.com "Letter as RTF"
+  check "full: Rave lists the RTF mail" wait_for 60 has_subject anna INBOX "Letter as RTF"
+  check "full: the RTF attachment's preview converts to a PDF" wait_for 90 office_preview_pdf anna "Letter as RTF"
+else
+  check "default image: no Office previews without OFFICE_CONVERTER_URL" refused office_capability
+  refuses_tika_on() {
+    mkdir -p "$TMP/once-tika"
+    ! docker run --rm -v "$TMP/once-tika:/data" -e RAVE_BUILTIN_TIKA=on "$IMAGE" >"$TMP/once-tika.log" 2>&1 &&
+      grep -q 'the :full image has it' "$TMP/once-tika.log"
+  }
+  check "default image: RAVE_BUILTIN_TIKA=on stops at start, naming the full image" refuses_tika_on
+fi
+
+# ================================================================================
+echo "=== Phase 2b: chat"
+check "chat off by default: the log says so" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: chat off'"
+check "chat off by default: no /data/chat" test ! -e "$DATA/chat"
+check "chat off by default: no homeserver" refused x nc -z 127.0.0.1 8008
+check "chat off by default: Rave has no MATRIX_MODE" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); [[ -n \$e ]] && ! grep -q '^MATRIX_MODE=' <<<\"\$e\""
+chat_state() { api "$1" "$API/chat/state"; }
+check "chat off by default: Rave offers no internal chat" bash -c "$(declare -f api chat_state); $(declare -p ACCOUNT TMP API); [[ \$(chat_state anna | jq -r '.mode') != internal ]]"
+
+# In the default image slack is not there; in the full one it is.
+CHAT_LIST=whatsapp,signal,telegram,slack
+if [[ -n $FULL ]]; then RUNNING="signal slack whatsapp"; else RUNNING="signal whatsapp"; fi
+run_aio "$DATA" "${TIKA_ARGS[@]}" -e RAVE_CHAT=on -e CHAT_BRIDGES="$CHAT_LIST" -e TELEGRAM_API_ID= -e TELEGRAM_API_HASH=
+check "chat on: healthy" wait_healthy 180
+check "chat on: the log names the bridges" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: chat on: homeserver chat.internal, bridges: whatsapp,signal,telegram'"
+check "chat on: Telegram without its API keys is left out" bash -c "docker logs '$AIO' 2>&1 | grep -q 'telegram needs TELEGRAM_API_ID'"
+if [[ -z $FULL ]]; then
+  check "chat on: a bridge only the full image has is left out" bash -c "docker logs '$AIO' 2>&1 | grep -q 'the slack bridge is not in this image'"
+fi
+hs_up() { x curl -fsS -o /dev/null http://127.0.0.1:8008/_matrix/client/versions; }
+check "chat on: the homeserver answers" wait_for 60 hs_up
+not_outside() { ! x nc -z -w 2 "$(container_ip)" "$1"; }
+# The chat processes: name:uid, from the binaries they run (their command
+# line: /proc/<pid>/exe of another user's process needs CAP_SYS_PTRACE).
+chat_procs() {
+  x sh -c 'for d in /proc/[0-9]*; do e=$(tr "\0" "\n" <$d/cmdline 2>/dev/null | head -n 1) || continue; case $e in /opt/rave-chat/bin/*) echo "${e##*/}:$(awk "/^Uid:/{print \$2}" $d/status)";; esac; done' | sort -u | tr '\n' ' '
+}
+expected_procs() {
+  local b out="continuwuity:61100"
+  for b in $RUNNING; do out="$out mautrix-$b:$(x id -u "mautrix-$b")"; done
+  tr ' ' '\n' <<<"$out" | sort | tr '\n' ' '
+}
+procs_as_expected() { [[ $(chat_procs) == "$(expected_procs)" ]]; }
+check "chat on: the homeserver and the bridges ($RUNNING) run, each as its own user" wait_for 60 procs_as_expected
+bridge_ping() { x curl -s -o /dev/null "http://127.0.0.1:$1/_matrix/app/v1/ping"; }
+check "chat on: the WhatsApp bridge answers" wait_for 90 bridge_ping 29318
+check "chat on: the Signal bridge answers" wait_for 90 bridge_ping 29328
+check "chat on: the homeserver and the bridges on 127.0.0.1 only" bash -c "$(declare -f container_ip not_outside x); AIO='$AIO'; not_outside 8008 && not_outside 29318 && not_outside 29328"
+check "chat on: data in /data/chat" bash -c "cd '$DATA/chat' && [[ -d config/secrets && -s secrets/registration_token && -s secrets/bridges.json && -d matrix && -d bridges/whatsapp && -d bridges/signal ]]"
+check "chat on: secrets and Rave's copy root-only" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %u' /data/chat/config/secrets /data/chat/secrets | tr '\n' ' ') == '700 0 700 0 ' ]]"
+check "chat on: a bridge's directory is its own" bash -c "[[ \$(docker exec '$AIO' stat -c '%a %U' /data/chat/bridges/whatsapp) == '700 mautrix-whatsapp' ]]"
+check "chat on: a bridge cannot read Rave's data or another bridge's" bash -c "! docker exec '$AIO' setpriv --reuid=mautrix-whatsapp --regid=mautrix-whatsapp --init-groups ls /data/rave /data/chat/bridges/signal /data/chat/config/secrets >/dev/null 2>&1"
+check "chat on: Rave's wiring (MATRIX_MODE=internal, the homeserver on 127.0.0.1)" bash -c "$(declare -f rave_env x); AIO='$AIO'; e=\$(rave_env); grep -qx MATRIX_MODE=internal <<<\"\$e\" && grep -qx MATRIX_HOMESERVER_URL=http://127.0.0.1:8008 <<<\"\$e\" && grep -qx CHAT_SECRETS_DIR=/data/chat/secrets <<<\"\$e\" && ! grep -q '^RAVE_CHAT=' <<<\"\$e\""
+# What the bridges ask of it: voice to Opus, video to H.264 and AAC (with a
+# generated picture, as the X bridge does), a GIF to WebM (VP9).
+ffmpeg_converts() {
+  [[ $(x setpriv --reuid=mautrix-whatsapp --regid=mautrix-whatsapp --init-groups sh -c '
+    t=$(mktemp -d) && cd "$t" &&
+    ffmpeg -v error -f lavfi -i sine=d=1 -c:a libopus voice.ogg &&
+    ffmpeg -v error -f lavfi -i color=black:s=64x64:r=5 -f lavfi -i sine=d=1 -c:v h264 -c:a aac -shortest video.mp4 &&
+    ffmpeg -v error -f lavfi -i testsrc=s=32x32:r=5:d=1 gif.gif &&
+    ffmpeg -v error -i gif.gif -c:v libvpx-vp9 -pix_fmt yuva420p -f webm sticker.webm &&
+    for f in voice.ogg video.mp4 sticker.webm; do ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$f"; done | sort | tr "\n" " "
+    cd / && rm -rf "$t"') == 'aac h264 opus vp9 ' ]]
+}
+check "chat on: ffmpeg converts voice, video and GIFs as a bridge's user" ffmpeg_converts
+
+check "chat on: anna signs in" login anna anna@example.com "$PW_ANNA"
+internal_offered() { [[ $(chat_state anna | jq -r '.mode + " " + (.bridges_available | tostring)') == "internal true" ]]; }
+check "chat on: Rave offers the internal chat with bridges" wait_for 60 internal_offered
+api anna -X POST "$API/chat/connect/internal" >"$TMP/chat-connect.json"
+check "chat on: anna turns chat on (an account on chat.internal)" jq -e '.user_id | test("^@.+:chat\\.internal$")' "$TMP/chat-connect.json"
+CHAT_USER=$(jq -r '.user_id // empty' "$TMP/chat-connect.json")
+chat_connected() { [[ $(chat_state anna | jq -r '.connected') == true ]]; }
+check "chat on: Rave reports her connected" wait_for 60 chat_connected
+# The bridges' provisioning API through Rave: whoami with each one's login
+# flows (no network sign-in is tried).
+bridges_answer() {
+  api anna "$API/chat/bridges" >"$TMP/chat-bridges.json"
+  jq -e --arg ids "$1" '[.[] | select(.error == null and (.login_flows | length) > 0) | .id] | sort == ($ids | split(" ") | sort)' \
+    <(jq 'if type == "object" then .bridges else . end' "$TMP/chat-bridges.json") >/dev/null
+}
+check "chat on: every running bridge answers whoami with its login flows ($RUNNING)" wait_for 90 bridges_answer "$RUNNING"
+check "chat on: WhatsApp offers a QR login" jq -e '(if type == "object" then .bridges else . end)[] | select(.id == "whatsapp") | .login_flows | map(.id) | index("qr") != null' "$TMP/chat-bridges.json"
+sha_secrets() { x sh -c 'cat /data/chat/config/secrets/* | sha256sum'; }
+SECRETS_SUM=$(sha_secrets)
+
+echo "--- A bridge killed inside"
+RESTARTS=$(docker inspect -f '{{.RestartCount}}' "$AIO")
+rave_pid() { x sh -c 'for d in /proc/[0-9]*; do [ "$(readlink $d/exe)" = /app/rav-email-server ] && echo ${d#/proc/}; done; :'; }
+RAVE_PID_BEFORE=$(rave_pid)
+x sh -c 'for d in /proc/[0-9]*; do [ "$(tr "\0" "\n" <$d/cmdline 2>/dev/null | head -n 1)" = /opt/rave-chat/bin/mautrix-whatsapp ] && kill -9 ${d#/proc/}; done; :' || true
+check "killed bridge: the log says it is started again" wait_for 30 bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: whatsapp ended (status 137); starting it again'"
+check "killed bridge: it answers again" wait_for 90 bridge_ping 29318
+rave_kept() { [[ $(docker inspect -f '{{.RestartCount}}' "$AIO") == "$RESTARTS" && -n $RAVE_PID_BEFORE && $(rave_pid) == "$RAVE_PID_BEFORE" ]]; }
+check "killed bridge: Rave kept running (same process, no container restart)" rave_kept
+
+echo "--- Restart with chat on"
+docker restart "$AIO" >/dev/null
+check "chat restart: healthy" wait_healthy 180
+check "chat restart: the tokens are kept" bash -c "[[ \$(docker exec '$AIO' sh -c 'cat /data/chat/config/secrets/* | sha256sum') == '$SECRETS_SUM' ]]"
+check "chat restart: no second admin account is made" bash -c "! docker exec '$AIO' grep -q create-user /data/chat/config/continuwuity.toml"
+check "chat restart: anna signs in" login anna anna@example.com "$PW_ANNA"
+check "chat restart: her chat account is back" wait_for 60 chat_connected
+check "chat restart: the same account" bash -c "$(declare -f api chat_state); $(declare -p ACCOUNT TMP API); [[ \$(chat_state anna | jq -r .user_id) == '$CHAT_USER' ]]"
+check "chat restart: the bridges answer whoami again" wait_for 90 bridges_answer "$RUNNING"
+
+START=$SECONDS
+docker stop -t 20 "$AIO" >/dev/null
+check "chat on, docker stop: ends with status 0" bash -c "[[ \$(docker inspect -f '{{.State.ExitCode}}' '$AIO') == 0 ]]"
+check "chat on, docker stop: within 15 s" [ $((SECONDS - START)) -le 15 ]
+check "chat on, docker stop: nothing had to be killed" bash -c "! docker logs '$AIO' 2>&1 | grep -q 'did not stop in'"
+
+echo "--- Chat off again"
+run_aio "$DATA" "${TIKA_ARGS[@]}"
+check "chat off again: healthy" wait_healthy 180
+check "chat off again: the log says the data is kept" bash -c "docker logs '$AIO' 2>&1 | grep -q 'rave-aio: chat off (its data in /data/chat is kept)'"
+check "chat off again: no homeserver, no bridges" bash -c "$(declare -f chat_procs x); AIO='$AIO'; [[ -z \$(chat_procs | tr -d ' ') ]]"
+check "chat off again: /data/chat and its tokens are kept" bash -c "[[ \$(docker exec '$AIO' sh -c 'cat /data/chat/config/secrets/* | sha256sum') == '$SECRETS_SUM' ]] && [ -d '$DATA/chat/matrix' ]"
+check "chat off again: anna signs in" login anna anna@example.com "$PW_ANNA"
 
 # ================================================================================
 echo "=== Phase 3: supervision"

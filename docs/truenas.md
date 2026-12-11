@@ -57,8 +57,16 @@ stays.
 
 **Chat (beta):** `MATRIX_EXTERNAL=on` (under Additional Environment Variables; the YAML below sets
 it) means users can connect their own Matrix account (matrix.org or another homeserver) under
-Settings → Chat. The internal homeserver and the bridges (WhatsApp, Signal, ...) need the Docker
-stack ([docs/chat.md](chat.md)).
+Settings → Chat. `RAVE_CHAT=on` runs the internal homeserver and the bridges (WhatsApp, Signal,
+...) inside the container, with `CHAT_BRIDGES` naming the networks (default `whatsapp,signal`;
+Telegram needs `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`): about 110 MB more memory with two
+bridges ([docs/chat.md](chat.md#in-the-all-in-one-image-unraid-truenas-synology-docker-run)). The
+YAML below has the fields; in the catalog app add them under Additional Environment Variables.
+
+**Everything in one container:** the image `ghcr.io/henrikekblad/rave-aio:full` has Tika, Office
+previews (LibreOffice) and every chat bridge inside, so no Tika container runs beside it. The
+catalog app does not offer it yet; with the YAML below, change the image line and remove the
+`tika` service ([what it gives up](../deploy/aio/README.md#office-previews)).
 
 ## Updating
 
