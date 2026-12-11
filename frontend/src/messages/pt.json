@@ -2058,7 +2058,11 @@
     },
     "chat": {
       "title": "Chat",
-      "description": "As suas conversas do WhatsApp, Signal e Matrix ao lado do seu e-mail.",
+      "description": "As suas conversas do WhatsApp, Signal, Telegram, Slack, Google Messages, Messenger e Matrix ao lado do seu e-mail.",
+      "supported": "O Rave liga-se a estas redes e a qualquer sala Matrix com a sua própria conta Matrix.",
+      "supportedOff": "Ative o chat para ligar as suas contas nelas.",
+      "supportedNone": "Este servidor ainda não configurou nenhuma: o administrador adiciona-as no .env do servidor (CHAT_BRIDGES).",
+      "supportedDemo": "A demonstração não pode ligar as suas próprias contas: no seu próprio Rave, liga-as aqui.",
       "turnOnLabel": "O chat está desativado",
       "onAs": "O chat está ativo como {userId}",
       "storedHere": "As mensagens das redes que ligar são guardadas neste servidor, para que o Rave as possa mostrar no navegador e na app. Quem gere este servidor pode lê-las, tal como o seu e-mail aqui.",

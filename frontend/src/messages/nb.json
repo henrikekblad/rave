@@ -2058,7 +2058,11 @@
     },
     "chat": {
       "title": "Chat",
-      "description": "Chattene dine fra WhatsApp, Signal og Matrix ved siden av e-posten.",
+      "description": "Chattene dine fra WhatsApp, Signal, Telegram, Slack, Google Messages, Messenger og Matrix ved siden av e-posten.",
+      "supported": "Rave kobler til disse nettverkene, og til ethvert Matrix-rom med din egen Matrix-konto.",
+      "supportedOff": "Slå på chat for å koble til kontoene dine på dem.",
+      "supportedNone": "Denne serveren har ikke satt opp noen av dem ennå: administratoren legger dem til i serverens .env (CHAT_BRIDGES).",
+      "supportedDemo": "Demoen kan ikke koble til dine egne kontoer: i din egen Rave kobler du dem til her.",
       "turnOnLabel": "Chat er slått av",
       "onAs": "Chat er på som {userId}",
       "storedHere": "Meldinger fra nettverkene du kobler til, lagres på denne serveren, slik at Rave kan vise dem i nettleseren og appen. Den som drifter serveren, kan lese dem, på samme måte som e-posten din her.",

@@ -140,6 +140,27 @@ function Networks() {
 }
 
 /**
+ * The networks Rave supports, shown where the connect list is not (chat off,
+ * a server without bridges, the demo), so everyone can see what Rave reaches.
+ */
+function SupportedNetworks({ reason }: { reason: "off" | "none" | "demo" }) {
+  const t = useTranslations("settings.chat");
+  const note = reason === "demo" ? t("supportedDemo") : reason === "off" ? t("supportedOff") : t("supportedNone");
+  return (
+    <SettingsSection id="setting-chat-networks" title={t("networksTitle")} description={`${t("supported")} ${note}`}>
+      <ul className="flex flex-wrap gap-x-5 gap-y-3 p-4" data-testid="chat-supported-networks">
+        {[...STACK_NETWORKS, "matrix"].map((n) => (
+          <li key={n} className="flex items-center gap-2 text-sm" data-network={n}>
+            <NetworkIcon network={n} className="size-5 shrink-0" />
+            {networkName(n)}
+          </li>
+        ))}
+      </ul>
+    </SettingsSection>
+  );
+}
+
+/**
  * The networks Rave can bridge that this server has not set up, so users see
  * they exist: each with what the server's admin does to add it.
  */
@@ -414,7 +435,11 @@ export function ChatSettings() {
           </SettingsRow>
         </SettingsSection>
       )}
-      {state.connected && state.bridges_available && <Networks />}
+      {state.connected && state.bridges_available && !demo ? (
+        <Networks />
+      ) : (
+        <SupportedNetworks reason={demo ? "demo" : state.mode === "internal" && !state.connected ? "off" : "none"} />
+      )}
       {(state.external_available !== false || state.external) && <MatrixAccountSection account={state.external ?? null} />}
       {chatIsOn(state) && <LayoutSetting />}
       {chatIsOn(state) && <NotifySetting bridgesAvailable={state.connected && state.bridges_available} />}

@@ -2058,7 +2058,11 @@
     },
     "chat": {
       "title": "Chat",
-      "description": "Deine Chats aus WhatsApp, Signal und Matrix neben deinen E-Mails.",
+      "description": "Deine Chats aus WhatsApp, Signal, Telegram, Slack, Google Messages, Messenger und Matrix neben deinen E-Mails.",
+      "supported": "Rave verbindet sich mit diesen Netzwerken und mit jedem Matrix-Raum über dein eigenes Matrix-Konto.",
+      "supportedOff": "Schalte Chat ein, um deine Konten dort zu verbinden.",
+      "supportedNone": "Dieser Server hat noch keines davon eingerichtet: Sein Admin fügt sie in der .env des Servers hinzu (CHAT_BRIDGES).",
+      "supportedDemo": "Die Demo kann deine eigenen Konten nicht verbinden: In deinem eigenen Rave verbindest du sie hier.",
       "turnOnLabel": "Chat ist aus",
       "onAs": "Chat ist an als {userId}",
       "storedHere": "Nachrichten aus den verbundenen Netzwerken werden auf diesem Server gespeichert, damit Rave sie im Browser und in der App zeigen kann. Wer den Server betreibt, kann sie lesen, genauso wie deine E-Mails hier.",

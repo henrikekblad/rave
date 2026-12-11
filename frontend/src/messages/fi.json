@@ -2058,7 +2058,11 @@
     },
     "chat": {
       "title": "Chat",
-      "description": "WhatsApp-, Signal- ja Matrix-keskustelusi sähköpostisi rinnalla.",
+      "description": "Keskustelusi palveluista WhatsApp, Signal, Telegram, Slack, Google Messages, Messenger ja Matrix sähköpostisi rinnalla.",
+      "supported": "Rave yhdistää näihin verkkoihin sekä mihin tahansa Matrix-huoneeseen omalla Matrix-tililläsi.",
+      "supportedOff": "Ota chat käyttöön yhdistääksesi tilisi niissä.",
+      "supportedNone": "Tämä palvelin ei ole vielä ottanut yhtäkään niistä käyttöön: sen ylläpitäjä lisää ne palvelimen .env-tiedostoon (CHAT_BRIDGES).",
+      "supportedDemo": "Demo ei voi yhdistää omia tilejäsi: omassa Ravessa yhdistät ne täällä.",
       "turnOnLabel": "Chat ei ole käytössä",
       "onAs": "Chat on käytössä tunnuksella {userId}",
       "storedHere": "Yhdistämiesi verkkojen viestit tallennetaan tälle palvelimelle, jotta Rave voi näyttää ne selaimessa ja sovelluksessa. Palvelimen ylläpitäjä voi lukea ne, samoin kuin sähköpostisi täällä.",

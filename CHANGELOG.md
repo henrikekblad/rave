@@ -19,6 +19,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- Settings → Chat lists the networks Rave supports also when chat is off, on a server without bridges and in the demo, and its intro names them all (not only WhatsApp, Signal and Matrix).
 - **On a phone, the chat filters are one row** that scrolls sideways instead of wrapping over several rows.
 - Chat: the thread panel's width can be dragged (or moved with the arrow keys on its edge), and is remembered in the browser.
 - Tasks: the lists column and the open task can be dragged wider or narrower (or with the arrow keys on their edge), like mail's panes, and are remembered in the browser.
