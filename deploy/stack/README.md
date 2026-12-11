@@ -9,11 +9,11 @@ attachments.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/stack-architecture-dark.svg">
-    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your proxy or Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account), stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir, reads attachment text from tika over HTTP 9998, and optionally reaches gotenberg for office previews on a network of its own." width="100%">
+    <img src="../../docs/images/stack-architecture.svg" alt="The browser reaches rave over HTTPS through your proxy or Caddy. Rave fetches from and sends through your other accounts (IMAP: fetch, spam reports, cleanup; SMTP: sending as each account), stores mail in dovecot over IMAP 143, ManageSieve 4190 and LMTP 24, which keeps it in a Maildir, reads attachment text from tika over HTTP 9998, and optionally reaches gotenberg for office previews on a network of its own. With chat on, rave reaches an internal Matrix homeserver (matrix) over HTTP 8008 on a network with no way out, and the mautrix bridges connect it to WhatsApp, Signal and the other chat networks through a way out of their own." width="100%">
   </picture>
 </p>
 
-- **rave**: the webmail. The only service that reaches the internet.
+- **rave**: the webmail. The only mail service that reaches the internet.
 - **dovecot**: the mail store (Dovecot 2.4). IMAP, LMTP and ManageSieve for Rave, on an
   internal network with no way out and no published ports. No full-text index: Rave keeps
   its own.
@@ -21,6 +21,10 @@ attachments.
 - **caddy** (optional): HTTPS with automatic certificates, for hosts without a reverse proxy.
 - **gotenberg** (optional, [Office previews](#office-previews)): turns Word, Excel and
   PowerPoint attachments into PDF for the preview, on a network of its own.
+- **matrix** and the **bridges** (optional, [Chat](#chat-beta)): an internal Matrix homeserver
+  (Continuwuity) and the mautrix bridges to WhatsApp, Signal, Telegram, Google Messages, Slack,
+  Messenger and more. The homeserver has no way out; each bridge has its own way out to its
+  network.
 
 There is no MX record and no SMTP server. Mail arrives because Rave fetches it, and leaves
 through your accounts' own SMTP servers. Nothing here needs port 25, and your domain's DNS

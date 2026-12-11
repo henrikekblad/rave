@@ -36,6 +36,33 @@ docker run -d --name rave --network rave --restart unless-stopped --stop-timeout
   ghcr.io/henrikekblad/rave-aio:latest
 ```
 
+### Office previews
+
+Gotenberg is not inside either (LibreOffice, about 1 GB). Without it Word, Excel, PowerPoint and
+OpenDocument attachments download instead of opening in the preview; PDFs and pictures preview
+either way. To add it, run the LibreOffice-only Gotenberg on a network of its own with no way out,
+which only Rave joins, with the same locked-down settings as the
+[Docker stack's](../stack/README.md#office-previews) (no downloads, no macros, nothing a document
+links to is fetched):
+
+```bash
+docker network create --internal rave-office
+docker run -d --name rave-gotenberg --network rave-office --restart unless-stopped \
+  --memory 1g --cpus 1 --pids-limit 256 --read-only \
+  --tmpfs /tmp:size=512m --tmpfs /home/gotenberg:size=128m \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  gotenberg/gotenberg:9.12.0-libreoffice gotenberg --gotenberg-hide-banner=true \
+  --api-disable-download-from=true --webhook-disable=true --pdf-disable-routes=true \
+  --pdf-disable-stages=true --libreoffice-deny-public-ips=true --libreoffice-deny-private-ips=true \
+  '--libreoffice-deny-list=.*' --libreoffice-enable-macros=false --libreoffice-max-memory=700MB \
+  --libreoffice-auto-start=false --libreoffice-idle-shutdown-timeout=15m \
+  --libreoffice-max-queue-size=8 --libreoffice-restart-after=1 --api-timeout=60s --api-body-limit=30MB
+docker network connect rave-office rave
+```
+
+and add `-e OFFICE_CONVERTER_URL=http://rave-gotenberg:3000` to Rave's container (on a dashboard:
+the variable in its form; then recreate it).
+
 ## The data folder
 
 | Path | What | Owner |
@@ -57,6 +84,7 @@ Rave reads every variable in [docs/configuration.md](../../docs/configuration.md
 |---|---|---|
 | `RAVE_BUILTIN_IMAP` | `auto` | The built-in Dovecot. `auto`: on unless `IMAP_HOST` is set. `on`: always (`IMAP_HOST` must then be empty). `off`: Rave alone in front of your own IMAP server (`IMAP_HOST` required). A contradiction stops the container at start with a message in the log |
 | `TIKA_URL` | none | `http://<tika>:9998` of an `apache/tika` container |
+| `OFFICE_CONVERTER_URL` | none | `http://<gotenberg>:3000` of a Gotenberg container, for previews of Word, Excel and PowerPoint attachments ([Office previews](#office-previews)) |
 | `MAIL_UID`, `MAIL_GID` | `1000` | Owner of the files in `/data/mail` (Unraid's template uses 99:100, TrueNAS 568:568, Synology 1026:100). A new mail folder is handed to them; an existing one keeps its owner |
 | `RAVE_IMAPS_NAME` | `rave` | Host name in the self-signed IMAPS certificate made on the first start |
 | `ENVIRONMENT` | `production` | |
