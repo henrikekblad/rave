@@ -3718,6 +3718,43 @@
       "keepHint": "Niistä tulee Raven oma lista, jonka nimessä on listan ja tilin nimi.",
       "remove": "Poista ne Ravesta (ne säilyvät palvelimella)",
       "removeHint": "Palvelimelta ei poisteta mitään kummassakaan tapauksessa."
+    },
+    "board": {
+      "viewAs": "Näytä",
+      "list": "Luettelo",
+      "board": "Taulu",
+      "columns": "Sarakkeet",
+      "editColumns": "Muokkaa sarakkeita",
+      "roles": {
+        "todo": "Tehtävänä",
+        "inProgress": "Työn alla",
+        "done": "Valmis",
+        "cancelled": "Peruttu"
+      },
+      "status": "Sarakkeen {name} tila",
+      "noStatus": "Ei omaa tilaa",
+      "roleHint": "Tilallisen sarakkeen kortti saa tehtävässä sen tilan (työn alla, valmis …), myös muissa sovelluksissa. Muiden sarakkeiden kortit pysyvät avoimina.",
+      "roleHintGoogle": "Google Tasks tuntee vain valmiin ja keskeneräisen: muut sarakkeet Rave pitää itse.",
+      "columnName": "Sarakkeen nimi",
+      "addColumn": "Lisää sarake",
+      "moveColumnUp": "Siirrä {name} ylös",
+      "moveColumnDown": "Siirrä {name} alas",
+      "removeColumn": "Poista {name}",
+      "nameNeeded": "Sarake ilman tilaa tarvitsee nimen.",
+      "removedCards": "Poistetun sarakkeen kortit siirtyvät tilansa sarakkeeseen. Mikään tehtävä ei muutu.",
+      "columnLabel": "{name}, {count, plural, one {# kortti} other {# korttia}}",
+      "moveTo": "Siirrä …",
+      "moveCard": "Siirrä {title}",
+      "archive": "Arkistoi",
+      "archived": "Arkistoidut ({count})",
+      "restore": "Palauta",
+      "noArchived": "Ei arkistoituja kortteja",
+      "empty": "Ei kortteja",
+      "showMore": "Näytä {count} lisää",
+      "moved": "{title} siirretty sarakkeeseen {column}",
+      "keyboardHint": "Paina [ tai ] siirtääksesi kortin edelliseen tai seuraavaan sarakkeeseen, Alt+Ylös tai Alt+Alas siirtääksesi sitä sarakkeen sisällä.",
+      "checklist": "{done}/{total} valmiina",
+      "readOnly": "Vain luku: kortteja ei voi siirtää."
     }
   },
   "chat": {

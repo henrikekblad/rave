@@ -3718,6 +3718,43 @@
       "keepHint": "Ze worden een eigen lijst in Rave, genoemd naar de lijst en het account.",
       "remove": "Uit Rave verwijderen (ze blijven op de server)",
       "removeHint": "In geen van beide gevallen wordt er iets op de server verwijderd."
+    },
+    "board": {
+      "viewAs": "Tonen als",
+      "list": "Lijst",
+      "board": "Bord",
+      "columns": "Kolommen",
+      "editColumns": "Kolommen bewerken",
+      "roles": {
+        "todo": "Te doen",
+        "inProgress": "Bezig",
+        "done": "Klaar",
+        "cancelled": "Geannuleerd"
+      },
+      "status": "Status van {name}",
+      "noStatus": "Geen eigen status",
+      "roleHint": "Een kaart in een kolom met een status krijgt die status in de taak (bezig, klaar …), ook in andere apps. Kaarten in de andere kolommen blijven open.",
+      "roleHintGoogle": "Google Tasks kent alleen klaar of niet klaar: de andere kolommen bewaart Rave zelf.",
+      "columnName": "Kolomnaam",
+      "addColumn": "Kolom toevoegen",
+      "moveColumnUp": "{name} omhoog",
+      "moveColumnDown": "{name} omlaag",
+      "removeColumn": "{name} verwijderen",
+      "nameNeeded": "Een kolom zonder status heeft een naam nodig.",
+      "removedCards": "De kaarten van een verwijderde kolom gaan naar de kolom van hun status. Er verandert geen taak.",
+      "columnLabel": "{name}, {count, plural, one {# kaart} other {# kaarten}}",
+      "moveTo": "Verplaatsen naar …",
+      "moveCard": "{title} verplaatsen",
+      "archive": "Archiveren",
+      "archived": "Gearchiveerd ({count})",
+      "restore": "Terugzetten",
+      "noArchived": "Geen gearchiveerde kaarten",
+      "empty": "Geen kaarten",
+      "showMore": "Nog {count} tonen",
+      "moved": "{title} verplaatst naar {column}",
+      "keyboardHint": "Druk op [ of ] om de kaart naar de vorige of volgende kolom te verplaatsen, Alt+Omhoog of Alt+Omlaag om hem binnen de kolom te verplaatsen.",
+      "checklist": "{done} van {total} klaar",
+      "readOnly": "Alleen-lezen: kaarten kunnen niet worden verplaatst."
     }
   },
   "chat": {

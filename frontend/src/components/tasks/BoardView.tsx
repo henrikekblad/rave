@@ -1,0 +1,460 @@
+"use client";
+
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Archive, ArchiveRestore, CheckSquare, Columns3, Flag, Loader2, Mail } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
+import { useTranslations } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import type { Board, BoardCard, BoardColumn, TaskList } from "@/types/task";
+import { BoardColumnsDialog } from "./BoardColumnsDialog";
+import { cardsByColumn, checklist, neighbourColumn, ROLE_KEYS, spotAt } from "./boardUtils";
+import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
+
+/** Cards a column shows before "Show more" (a Done column can hold years of tasks). */
+const PAGE = 100;
+
+/** A column's name: its own, or its role's in the language shown. */
+export function useColumnName(): (c: BoardColumn) => string {
+  const t = useTranslations("tasks.board.roles");
+  return (c) => c.name || (c.role ? t(ROLE_KEYS[c.role]) : c.id);
+}
+
+function CardDue({ card }: { card: BoardCard }) {
+  const t = useTranslations("tasks");
+  if (!card.due) return null;
+  const day = new Date(`${card.due.slice(0, 10)}T00:00:00`);
+  const time = dueTime(card);
+  const overdue = isOverdue(card);
+  return (
+    <span
+      className={cn("rounded px-1.5 py-0.5 text-[11px]", overdue ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}
+      title={overdue ? t("overdue") : t("due")}
+      data-testid="card-due"
+    >
+      {day.toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+      {time ? ` ${time}` : ""}
+    </span>
+  );
+}
+
+/** Drop position while a card is dragged over a column. */
+interface Drop {
+  column: string;
+  index: number;
+}
+
+function CardView({
+  card,
+  index,
+  columns,
+  canMove,
+  active,
+  focus,
+  onOpen,
+  onKey,
+  onMoveTo,
+  onArchive,
+  onDragStart,
+  onDragEnd,
+  onDragOverCard,
+  dragging,
+  showMenu,
+}: {
+  card: BoardCard;
+  index: number;
+  columns: BoardColumn[];
+  canMove: boolean;
+  active: boolean;
+  focus: boolean;
+  onOpen: () => void;
+  onKey: (e: KeyboardEvent) => void;
+  onMoveTo: (column: string) => void;
+  onArchive: () => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDragOverCard: (index: number) => void;
+  dragging: boolean;
+  /** The Move to… menu shown all the time (phones), not only on hover. */
+  showMenu: boolean;
+}) {
+  const t = useTranslations("tasks");
+  const tp = useTranslations("tasks.priorities");
+  const tb = useTranslations("tasks.board");
+  const columnName = useColumnName();
+  const ref = useRef<HTMLDivElement>(null);
+  const list = checklist(card.notes);
+  const level = priorityLevel(card.priority);
+  useEffect(() => {
+    // A card moved by keyboard is a new element in its new column: focus follows it.
+    if (focus) ref.current?.focus();
+  }, [focus]);
+  return (
+    <li
+      draggable={canMove}
+      onDragStart={(e: DragEvent) => {
+        e.dataTransfer?.setData("text/plain", card.id);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(e: DragEvent<HTMLLIElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        onDragOverCard(e.clientY > r.top + r.height / 2 ? index + 1 : index);
+      }}
+      className={cn(
+        "group rounded-md border border-border bg-card text-sm shadow-xs",
+        active && "ring-2 ring-ring",
+        dragging && "opacity-40",
+        canMove && "cursor-grab",
+      )}
+      data-testid="board-card"
+      data-card={card.id}
+    >
+      {/* Not a <button>: Firefox does not start a drag on one. */}
+      <div
+        ref={ref}
+        role="button"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen();
+          } else onKey(e);
+        }}
+        aria-describedby="board-keys"
+        className="flex w-full flex-col gap-1.5 rounded-md p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className={cn("break-words", card.completed && "text-muted-foreground line-through")} data-testid="card-title">{card.title || t("untitled")}</span>
+        {(card.due || level || list || card.mail) && (
+          <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+            <CardDue card={card} />
+            {level && (
+              <Flag
+                className={cn(
+                  "size-3.5",
+                  level === "high" ? "text-red-600 dark:text-red-400" : level === "medium" ? "text-amber-600 dark:text-amber-400" : "text-sky-600 dark:text-sky-400",
+                )}
+                aria-label={tp(level)}
+              />
+            )}
+            {list && (
+              <span className="inline-flex items-center gap-0.5 text-[11px]" title={tb("checklist", { done: list.done, total: list.total })} data-testid="card-checklist">
+                <CheckSquare className="size-3" aria-hidden />
+                {list.done}/{list.total}
+              </span>
+            )}
+            {card.mail && <Mail className="size-3.5" aria-label={t("fromEmail")} />}
+          </span>
+        )}
+      </div>
+      {canMove && (
+        <div className={cn("px-2 pb-2", !showMenu && "hidden group-focus-within:block group-hover:block")}>
+          <select
+            aria-label={tb("moveCard", { title: card.title || t("untitled") })}
+            value=""
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "\u0000archive") onArchive();
+              else if (v) onMoveTo(v);
+            }}
+            className="h-7 w-full rounded border border-input bg-background px-1 text-xs text-muted-foreground"
+          >
+            <option value="">{tb("moveTo")}</option>
+            {columns
+              .filter((c) => c.id !== card.column)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {columnName(c)}
+                </option>
+              ))}
+            <option value={"\u0000archive"}>{tb("archive")}</option>
+          </select>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function ColumnView({
+  column,
+  cards,
+  board,
+  canMove,
+  activeId,
+  focusId,
+  drop,
+  dragId,
+  showMenu,
+  onOpen,
+  onKey,
+  onMoveTo,
+  onArchive,
+  setDrag,
+  setDrop,
+  onDropAt,
+}: {
+  column: BoardColumn;
+  cards: BoardCard[];
+  board: Board;
+  canMove: boolean;
+  activeId: string | null;
+  focusId: string | null;
+  drop: Drop | null;
+  dragId: string | null;
+  showMenu: boolean;
+  onOpen: (card: BoardCard) => void;
+  onKey: (card: BoardCard, e: KeyboardEvent) => void;
+  onMoveTo: (card: BoardCard, column: string) => void;
+  onArchive: (card: BoardCard) => void;
+  setDrag: (id: string | null) => void;
+  setDrop: (d: Drop | null) => void;
+  onDropAt: (column: string, index: number) => void;
+}) {
+  const tb = useTranslations("tasks.board");
+  const columnName = useColumnName();
+  const [limit, setLimit] = useState(PAGE);
+  const name = columnName(column);
+  const shown = cards.slice(0, Math.max(limit, cards.findIndex((c) => c.id === focusId || c.id === activeId) + 1));
+  const line = <li aria-hidden className="h-0.5 rounded bg-primary" data-testid="drop-line" />;
+  return (
+    <section
+      aria-label={tb("columnLabel", { name, count: cards.length })}
+      className={cn("flex min-h-0 flex-col rounded-lg bg-muted/40", showMenu ? "w-full flex-1" : "w-72 shrink-0")}
+      data-testid="board-column"
+      data-column={column.id}
+      onDragOver={(e) => {
+        if (!dragId) return;
+        e.preventDefault();
+        setDrop({ column: column.id, index: shown.length });
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (drop?.column === column.id) onDropAt(column.id, drop.index);
+        else onDropAt(column.id, shown.length);
+      }}
+    >
+      <h2 className="flex items-center gap-2 px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="rounded bg-background px-1.5 py-0.5 text-[11px] font-medium normal-case" data-testid="column-count">
+          {cards.length}
+        </span>
+      </h2>
+      <ul className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto p-2">
+        {shown.map((c, i) => (
+          <Fragment key={c.id}>
+            {drop?.column === column.id && drop.index === i && line}
+            <CardView
+              card={c}
+              index={i}
+              columns={board.columns}
+              canMove={canMove}
+              active={c.id === activeId}
+              focus={c.id === focusId}
+              dragging={c.id === dragId}
+              showMenu={showMenu}
+              onOpen={() => onOpen(c)}
+              onKey={(e) => onKey(c, e)}
+              onMoveTo={(to) => onMoveTo(c, to)}
+              onArchive={() => onArchive(c)}
+              onDragStart={() => setDrag(c.id)}
+              onDragEnd={() => {
+                setDrag(null);
+                setDrop(null);
+              }}
+              onDragOverCard={(index) => dragId && setDrop({ column: column.id, index })}
+            />
+          </Fragment>
+        ))}
+        {drop?.column === column.id && drop.index >= shown.length && line}
+        {cards.length === 0 && <li className="px-1 py-2 text-center text-xs text-muted-foreground">{tb("empty")}</li>}
+        {cards.length > shown.length && (
+          <li>
+            <Button variant="ghost" size="sm" className="w-full" onClick={() => setLimit((n) => n + PAGE)}>
+              {tb("showMore", { count: Math.min(PAGE, cards.length - shown.length) })}
+            </Button>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function ArchivedCards({ cards, onRestore }: { cards: BoardCard[]; onRestore: (c: BoardCard) => void }) {
+  const t = useTranslations("tasks");
+  const tb = useTranslations("tasks.board");
+  if (cards.length === 0) return <p className="px-3 py-2 text-xs text-muted-foreground">{tb("noArchived")}</p>;
+  return (
+    <ul className="max-h-48 divide-y divide-border overflow-y-auto border-b border-border" data-testid="archived-cards">
+      {cards.map((c) => (
+        <li key={c.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.title || t("untitled")}</span>
+          <Button variant="ghost" size="sm" onClick={() => onRestore(c)}>
+            <ArchiveRestore className="size-4" />
+            {tb("restore")}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * A task list as a Kanban board: a column per status (and columns of the
+ * user's own), cards moved by dragging, by keyboard ([ and ] to the column
+ * before or after, Alt+↑/↓ within one) or with the card's Move to… menu.
+ * On a phone one column at a time, picked above it.
+ */
+export function BoardView({
+  list,
+  activeId,
+  onOpen,
+  isMobile,
+}: {
+  list: TaskList;
+  activeId: string | null;
+  onOpen: (id: string) => void;
+  isMobile: boolean;
+}) {
+  const tb = useTranslations("tasks.board");
+  const columnName = useColumnName();
+  const { data: board, isLoading } = useBoard(list.id);
+  const move = useMoveCard(list.id);
+  const archive = useArchiveCard(list.id);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [drop, setDrop] = useState<Drop | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const [shownColumn, setShownColumn] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const byColumn = useMemo(() => (board ? cardsByColumn(board) : new Map<string, BoardCard[]>()), [board]);
+  const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
+
+  if (isLoading || !board) {
+    return (
+      <div className="flex justify-center p-6">
+        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  const canMove = board.can_write;
+  const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
+  const columns = isMobile ? [current] : board.columns;
+
+  const moveTo = (card: BoardCard, column: string, index: number) => {
+    const to = board.columns.find((c) => c.id === column);
+    if (!to) return;
+    const spot = spotAt(byColumn.get(column) ?? [], card.id, index);
+    const sameSpot = card.column === column && (byColumn.get(column) ?? []).findIndex((c) => c.id === card.id) === index;
+    if (sameSpot) return;
+    move.mutate({ id: card.id, column, ...spot });
+    setSaid(tb("moved", { title: card.title, column: columnName(to) }));
+  };
+
+  const onKey = (card: BoardCard, e: KeyboardEvent) => {
+    if (!canMove) return;
+    const col = byColumn.get(card.column) ?? [];
+    const i = col.findIndex((c) => c.id === card.id);
+    let handled = true;
+    if (e.key === "[" || e.key === "]") {
+      const to = neighbourColumn(board.columns, card.column, e.key === "[" ? -1 : 1);
+      if (to) {
+        moveTo(card, to.id, 0);
+        if (isMobile) setShownColumn(to.id);
+      }
+    } else if (e.altKey && e.key === "ArrowUp" && i > 0) {
+      moveTo(card, card.column, i - 1);
+    } else if (e.altKey && e.key === "ArrowDown" && i < col.length - 1) {
+      moveTo(card, card.column, i + 1);
+    } else {
+      handled = false;
+    }
+    if (handled) {
+      // Not the app's own shortcuts for these keys.
+      e.preventDefault();
+      e.stopPropagation();
+      setFocusId(card.id);
+    }
+  };
+
+  const onDropAt = (column: string, index: number) => {
+    const card = board.cards.find((c) => c.id === dragId);
+    setDragId(null);
+    setDrop(null);
+    if (!card || !canMove) return;
+    // The index counts the dragged card where it still is; without it, one less below it.
+    const col = byColumn.get(column) ?? [];
+    const from = col.findIndex((c) => c.id === card.id);
+    moveTo(card, column, from >= 0 && from < index ? index - 1 : index);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="task-board">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+        <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+          <Columns3 className="size-4" />
+          {tb("editColumns")}
+        </Button>
+        <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
+          <Archive className="size-4" />
+          {tb("archived", { count: archived.length })}
+        </Button>
+        {!canMove && <span className="text-xs text-muted-foreground">{tb("readOnly")}</span>}
+      </div>
+      {showArchived && <ArchivedCards cards={archived} onRestore={(c) => archive.mutate({ id: c.id, archived: false })} />}
+      {isMobile && (
+        <div role="tablist" aria-label={tb("columns")} className="flex gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
+          {board.columns.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={c.id === current.id}
+              onClick={() => setShownColumn(c.id)}
+              className={cn("shrink-0 rounded-full px-3 py-1 text-xs", c.id === current.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
+            >
+              {columnName(c)} {byColumn.get(c.id)?.length ?? 0}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={cn("flex min-h-0 flex-1 gap-3 p-3", isMobile ? "flex-col" : "overflow-x-auto")} onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}>
+        {columns.map((c) => (
+          <ColumnView
+            key={c.id}
+            column={c}
+            cards={byColumn.get(c.id) ?? []}
+            board={board}
+            canMove={canMove}
+            activeId={activeId}
+            focusId={focusId}
+            drop={drop}
+            dragId={dragId}
+            showMenu={isMobile}
+            onOpen={(card) => onOpen(card.id)}
+            onKey={onKey}
+            onMoveTo={(card, to) => {
+              moveTo(card, to, 0);
+              setFocusId(card.id);
+            }}
+            onArchive={(card) => archive.mutate({ id: card.id, archived: true })}
+            setDrag={setDragId}
+            setDrop={setDrop}
+            onDropAt={onDropAt}
+          />
+        ))}
+      </div>
+      <p id="board-keys" className="sr-only">
+        {tb("keyboardHint")}
+      </p>
+      <div className="sr-only" aria-live="polite" data-testid="board-announce">
+        {said}
+      </div>
+      {editing && <BoardColumnsDialog board={board} list={list} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}

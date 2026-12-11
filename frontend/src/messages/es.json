@@ -3718,6 +3718,43 @@
       "keepHint": "Pasan a ser una lista propia de Rave, con el nombre de la lista y la cuenta.",
       "remove": "Quitarlas de Rave (siguen en el servidor)",
       "removeHint": "En ningún caso se borra nada del servidor."
+    },
+    "board": {
+      "viewAs": "Mostrar como",
+      "list": "Lista",
+      "board": "Tablero",
+      "columns": "Columnas",
+      "editColumns": "Editar columnas",
+      "roles": {
+        "todo": "Por hacer",
+        "inProgress": "En curso",
+        "done": "Hecho",
+        "cancelled": "Cancelado"
+      },
+      "status": "Estado de {name}",
+      "noStatus": "Sin estado propio",
+      "roleHint": "Una tarjeta en una columna con estado recibe ese estado en la tarea (en curso, hecha…), también en otras apps. Las tarjetas de las demás columnas siguen abiertas.",
+      "roleHintGoogle": "Google Tasks solo guarda hecho o no hecho: Rave guarda las demás columnas por su cuenta.",
+      "columnName": "Nombre de la columna",
+      "addColumn": "Añadir columna",
+      "moveColumnUp": "Subir {name}",
+      "moveColumnDown": "Bajar {name}",
+      "removeColumn": "Quitar {name}",
+      "nameNeeded": "Una columna sin estado necesita un nombre.",
+      "removedCards": "Las tarjetas de una columna quitada pasan a la columna de su estado. Ninguna tarea cambia.",
+      "columnLabel": "{name}, {count, plural, one {# tarjeta} other {# tarjetas}}",
+      "moveTo": "Mover a…",
+      "moveCard": "Mover {title}",
+      "archive": "Archivar",
+      "archived": "Archivadas ({count})",
+      "restore": "Restaurar",
+      "noArchived": "No hay tarjetas archivadas",
+      "empty": "No hay tarjetas",
+      "showMore": "Mostrar {count} más",
+      "moved": "{title} movida a {column}",
+      "keyboardHint": "Pulsa [ o ] para mover la tarjeta a la columna anterior o siguiente, Alt+Arriba o Alt+Abajo para moverla dentro de su columna.",
+      "checklist": "{done} de {total} hechas",
+      "readOnly": "Solo lectura: las tarjetas no se pueden mover."
     }
   },
   "chat": {

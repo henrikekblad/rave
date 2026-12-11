@@ -3718,6 +3718,43 @@
       "keepHint": "Elles deviennent une liste propre à Rave, nommée d'après la liste et le compte.",
       "remove": "Les retirer de Rave (elles restent sur le serveur)",
       "removeHint": "Dans les deux cas, rien n'est supprimé sur le serveur."
+    },
+    "board": {
+      "viewAs": "Afficher en",
+      "list": "Liste",
+      "board": "Tableau",
+      "columns": "Colonnes",
+      "editColumns": "Modifier les colonnes",
+      "roles": {
+        "todo": "À faire",
+        "inProgress": "En cours",
+        "done": "Terminé",
+        "cancelled": "Annulé"
+      },
+      "status": "Statut de {name}",
+      "noStatus": "Pas de statut propre",
+      "roleHint": "Une carte dans une colonne avec statut prend ce statut dans la tâche (en cours, terminée…), aussi dans les autres applis. Les cartes des autres colonnes restent ouvertes.",
+      "roleHintGoogle": "Google Tasks ne connaît que terminé ou non : Rave garde lui-même les autres colonnes.",
+      "columnName": "Nom de la colonne",
+      "addColumn": "Ajouter une colonne",
+      "moveColumnUp": "Monter {name}",
+      "moveColumnDown": "Descendre {name}",
+      "removeColumn": "Retirer {name}",
+      "nameNeeded": "Une colonne sans statut doit avoir un nom.",
+      "removedCards": "Les cartes d’une colonne retirée vont dans la colonne de leur statut. Aucune tâche ne change.",
+      "columnLabel": "{name}, {count, plural, one {# carte} other {# cartes}}",
+      "moveTo": "Déplacer vers…",
+      "moveCard": "Déplacer {title}",
+      "archive": "Archiver",
+      "archived": "Archivées ({count})",
+      "restore": "Restaurer",
+      "noArchived": "Aucune carte archivée",
+      "empty": "Aucune carte",
+      "showMore": "Afficher {count} de plus",
+      "moved": "{title} déplacée vers {column}",
+      "keyboardHint": "Appuyez sur [ ou ] pour déplacer la carte vers la colonne précédente ou suivante, Alt+Haut ou Alt+Bas pour la déplacer dans sa colonne.",
+      "checklist": "{done} sur {total} faits",
+      "readOnly": "Lecture seule : les cartes ne peuvent pas être déplacées."
     }
   },
   "chat": {

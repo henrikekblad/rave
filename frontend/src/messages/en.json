@@ -3718,6 +3718,43 @@
       "keepHint": "They become a list of Rave's own, named after the list and the account.",
       "remove": "Remove them from Rave (they stay on the server)",
       "removeHint": "Nothing is deleted on the server either way."
+    },
+    "board": {
+      "viewAs": "Show as",
+      "list": "List",
+      "board": "Board",
+      "columns": "Columns",
+      "editColumns": "Edit columns",
+      "roles": {
+        "todo": "To do",
+        "inProgress": "In progress",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "status": "Status of {name}",
+      "noStatus": "No status of its own",
+      "roleHint": "A card in a column with a status gets that status in the task (in progress, done…), in other apps too. Cards in the other columns stay open.",
+      "roleHintGoogle": "Google Tasks keeps only done or not done: Rave keeps the other columns itself.",
+      "columnName": "Column name",
+      "addColumn": "Add column",
+      "moveColumnUp": "Move {name} up",
+      "moveColumnDown": "Move {name} down",
+      "removeColumn": "Remove {name}",
+      "nameNeeded": "A column without a status needs a name.",
+      "removedCards": "The cards of a removed column go to the column of their status. No task changes.",
+      "columnLabel": "{name}, {count, plural, one {# card} other {# cards}}",
+      "moveTo": "Move to…",
+      "moveCard": "Move {title}",
+      "archive": "Archive",
+      "archived": "Archived ({count})",
+      "restore": "Restore",
+      "noArchived": "No archived cards",
+      "empty": "No cards",
+      "showMore": "Show {count} more",
+      "moved": "{title} moved to {column}",
+      "keyboardHint": "Press [ or ] to move the card to the column before or after, Alt+Up or Alt+Down to move it within its column.",
+      "checklist": "{done} of {total} done",
+      "readOnly": "Read-only: cards cannot be moved."
     }
   },
   "chat": {

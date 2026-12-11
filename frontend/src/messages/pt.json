@@ -3718,6 +3718,43 @@
       "keepHint": "Elas viram uma lista própria do Rave, com o nome da lista e da conta.",
       "remove": "Removê-las do Rave (elas continuam no servidor)",
       "removeHint": "Em nenhum dos casos nada é excluído do servidor."
+    },
+    "board": {
+      "viewAs": "Mostrar como",
+      "list": "Lista",
+      "board": "Quadro",
+      "columns": "Colunas",
+      "editColumns": "Editar colunas",
+      "roles": {
+        "todo": "A fazer",
+        "inProgress": "Em curso",
+        "done": "Feito",
+        "cancelled": "Cancelado"
+      },
+      "status": "Estado de {name}",
+      "noStatus": "Sem estado próprio",
+      "roleHint": "Um cartão numa coluna com estado recebe esse estado na tarefa (em curso, feita…), também noutras apps. Os cartões nas outras colunas ficam abertos.",
+      "roleHintGoogle": "O Google Tasks só guarda feito ou não feito: o Rave guarda as outras colunas por si.",
+      "columnName": "Nome da coluna",
+      "addColumn": "Adicionar coluna",
+      "moveColumnUp": "Subir {name}",
+      "moveColumnDown": "Descer {name}",
+      "removeColumn": "Remover {name}",
+      "nameNeeded": "Uma coluna sem estado precisa de um nome.",
+      "removedCards": "Os cartões de uma coluna removida vão para a coluna do seu estado. Nenhuma tarefa muda.",
+      "columnLabel": "{name}, {count, plural, one {# cartão} other {# cartões}}",
+      "moveTo": "Mover para…",
+      "moveCard": "Mover {title}",
+      "archive": "Arquivar",
+      "archived": "Arquivados ({count})",
+      "restore": "Restaurar",
+      "noArchived": "Sem cartões arquivados",
+      "empty": "Sem cartões",
+      "showMore": "Mostrar mais {count}",
+      "moved": "{title} movido para {column}",
+      "keyboardHint": "Prima [ ou ] para mover o cartão para a coluna anterior ou seguinte, Alt+Cima ou Alt+Baixo para o mover dentro da coluna.",
+      "checklist": "{done} de {total} feitos",
+      "readOnly": "Só de leitura: os cartões não podem ser movidos."
     }
   },
   "chat": {

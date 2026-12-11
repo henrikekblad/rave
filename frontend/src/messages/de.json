@@ -3718,6 +3718,43 @@
       "keepHint": "Sie werden zu einer eigenen Liste in Rave, benannt nach Liste und Konto.",
       "remove": "Aus Rave entfernen (sie bleiben auf dem Server)",
       "removeHint": "Auf dem Server wird in keinem Fall etwas gelöscht."
+    },
+    "board": {
+      "viewAs": "Anzeigen als",
+      "list": "Liste",
+      "board": "Board",
+      "columns": "Spalten",
+      "editColumns": "Spalten bearbeiten",
+      "roles": {
+        "todo": "Zu erledigen",
+        "inProgress": "In Arbeit",
+        "done": "Erledigt",
+        "cancelled": "Abgebrochen"
+      },
+      "status": "Status von {name}",
+      "noStatus": "Kein eigener Status",
+      "roleHint": "Eine Karte in einer Spalte mit Status erhält diesen Status in der Aufgabe (in Arbeit, erledigt …), auch in anderen Apps. Karten in den übrigen Spalten bleiben offen.",
+      "roleHintGoogle": "Google Tasks kennt nur erledigt oder nicht erledigt: Die übrigen Spalten speichert Rave selbst.",
+      "columnName": "Spaltenname",
+      "addColumn": "Spalte hinzufügen",
+      "moveColumnUp": "{name} nach oben",
+      "moveColumnDown": "{name} nach unten",
+      "removeColumn": "{name} entfernen",
+      "nameNeeded": "Eine Spalte ohne Status braucht einen Namen.",
+      "removedCards": "Die Karten einer entfernten Spalte kommen in die Spalte ihres Status. Keine Aufgabe ändert sich.",
+      "columnLabel": "{name}, {count, plural, one {# Karte} other {# Karten}}",
+      "moveTo": "Verschieben nach …",
+      "moveCard": "{title} verschieben",
+      "archive": "Archivieren",
+      "archived": "Archiviert ({count})",
+      "restore": "Wiederherstellen",
+      "noArchived": "Keine archivierten Karten",
+      "empty": "Keine Karten",
+      "showMore": "{count} weitere anzeigen",
+      "moved": "{title} nach {column} verschoben",
+      "keyboardHint": "Mit [ oder ] verschieben Sie die Karte in die Spalte davor oder danach, mit Alt+Pfeil hoch oder Alt+Pfeil runter innerhalb der Spalte.",
+      "checklist": "{done} von {total} erledigt",
+      "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden."
     }
   },
   "chat": {

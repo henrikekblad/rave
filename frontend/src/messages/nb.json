@@ -3718,6 +3718,43 @@
       "keepHint": "De blir en egen liste i Rave, med listens og kontoens navn.",
       "remove": "Fjern dem fra Rave (de blir værende på serveren)",
       "removeHint": "Ingenting slettes på serveren i noen av tilfellene."
+    },
+    "board": {
+      "viewAs": "Vis som",
+      "list": "Liste",
+      "board": "Tavle",
+      "columns": "Kolonner",
+      "editColumns": "Rediger kolonner",
+      "roles": {
+        "todo": "Å gjøre",
+        "inProgress": "Pågår",
+        "done": "Ferdig",
+        "cancelled": "Avlyst"
+      },
+      "status": "Status for {name}",
+      "noStatus": "Ingen egen status",
+      "roleHint": "Et kort i en kolonne med status får den statusen i oppgaven (pågår, ferdig …), også i andre apper. Kort i de andre kolonnene forblir åpne.",
+      "roleHintGoogle": "Google Tasks holder bare ferdig eller ikke ferdig: de andre kolonnene tar Rave vare på selv.",
+      "columnName": "Kolonnenavn",
+      "addColumn": "Legg til kolonne",
+      "moveColumnUp": "Flytt {name} opp",
+      "moveColumnDown": "Flytt {name} ned",
+      "removeColumn": "Fjern {name}",
+      "nameNeeded": "En kolonne uten status må ha et navn.",
+      "removedCards": "Kortene i en fjernet kolonne havner i kolonnen for statusen sin. Ingen oppgave endres.",
+      "columnLabel": "{name}, {count, plural, one {# kort} other {# kort}}",
+      "moveTo": "Flytt til …",
+      "moveCard": "Flytt {title}",
+      "archive": "Arkiver",
+      "archived": "Arkiverte ({count})",
+      "restore": "Gjenopprett",
+      "noArchived": "Ingen arkiverte kort",
+      "empty": "Ingen kort",
+      "showMore": "Vis {count} til",
+      "moved": "{title} flyttet til {column}",
+      "keyboardHint": "Trykk [ eller ] for å flytte kortet til kolonnen før eller etter, Alt+Opp eller Alt+Ned for å flytte det i kolonnen.",
+      "checklist": "{done} av {total} ferdige",
+      "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
     }
   },
   "chat": {

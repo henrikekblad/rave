@@ -3718,6 +3718,43 @@
       "keepHint": "De blir en egen lista i Rave, med listans och kontots namn.",
       "remove": "Ta bort dem från Rave (de finns kvar på servern)",
       "removeHint": "Inget tas bort på servern i något av fallen."
+    },
+    "board": {
+      "viewAs": "Visa som",
+      "list": "Lista",
+      "board": "Tavla",
+      "columns": "Kolumner",
+      "editColumns": "Redigera kolumner",
+      "roles": {
+        "todo": "Att göra",
+        "inProgress": "Pågår",
+        "done": "Klar",
+        "cancelled": "Avbruten"
+      },
+      "status": "Status för {name}",
+      "noStatus": "Ingen egen status",
+      "roleHint": "Ett kort i en kolumn med status får den statusen i uppgiften (pågår, klar …), även i andra appar. Kort i övriga kolumner förblir öppna.",
+      "roleHintGoogle": "Google Tasks håller bara klar eller inte klar: övriga kolumner sparar Rave själv.",
+      "columnName": "Kolumnens namn",
+      "addColumn": "Lägg till kolumn",
+      "moveColumnUp": "Flytta {name} uppåt",
+      "moveColumnDown": "Flytta {name} nedåt",
+      "removeColumn": "Ta bort {name}",
+      "nameNeeded": "En kolumn utan status behöver ett namn.",
+      "removedCards": "Korten i en borttagen kolumn hamnar i kolumnen för sin status. Ingen uppgift ändras.",
+      "columnLabel": "{name}, {count, plural, one {# kort} other {# kort}}",
+      "moveTo": "Flytta till …",
+      "moveCard": "Flytta {title}",
+      "archive": "Arkivera",
+      "archived": "Arkiverade ({count})",
+      "restore": "Återställ",
+      "noArchived": "Inga arkiverade kort",
+      "empty": "Inga kort",
+      "showMore": "Visa {count} till",
+      "moved": "{title} flyttad till {column}",
+      "keyboardHint": "Tryck [ eller ] för att flytta kortet till kolumnen före eller efter, Alt+Upp eller Alt+Ned för att flytta det inom kolumnen.",
+      "checklist": "{done} av {total} klara",
+      "readOnly": "Skrivskyddad: korten kan inte flyttas."
     }
   },
   "chat": {

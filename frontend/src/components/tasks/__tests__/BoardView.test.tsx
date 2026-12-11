@@ -1,0 +1,302 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithIntl } from "@/test/intl";
+import { useUiStore } from "@/stores/useUiStore";
+import type { Board, BoardCard, Task, TaskList } from "@/types/task";
+import { TasksPanel } from "../TasksPanel";
+import { checklist, moveLocally, spotAt } from "../boardUtils";
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiPatch: api.patch, apiDelete: api.del }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+const env = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => env.mobile }));
+
+const all = { priority: true, due_time: true, reminders: true };
+
+function list(over: Partial<TaskList> = {}): TaskList {
+  return { id: 1, name: "Project", color: "blue", kind: "local", account_id: null, account: null, can_write: true, open: 3, detached: false, features: all, view: "board", ...over };
+}
+
+function card(over: Partial<BoardCard>): BoardCard {
+  return {
+    id: "t",
+    list_id: 1,
+    uid: "u",
+    title: "Task",
+    notes: "",
+    due: null,
+    due_all_day: false,
+    due_zone: null,
+    priority: 0,
+    completed: false,
+    completed_at: null,
+    parent_id: null,
+    reminder_minutes: null,
+    mail: null,
+    created_at: null,
+    updated_at: null,
+    can_write: true,
+    position: 0,
+    column: "todo",
+    order_key: "",
+    archived: false,
+    ...over,
+  };
+}
+
+function freshBoard(over: Partial<Board> = {}): Board {
+  return {
+    list_id: 1,
+    kind: "local",
+    can_write: true,
+    view: "board",
+    format: 1,
+    default: true,
+    columns: [
+      { id: "todo", name: "", role: "todo" },
+      { id: "doing", name: "", role: "in_progress" },
+      { id: "done", name: "", role: "done" },
+    ],
+    cards: [
+      card({ id: "a", title: "Draft the plan", notes: "- [x] scope\n- [ ] budget" }),
+      card({ id: "b", title: "Book a room" }),
+      card({ id: "c", title: "Ship it", column: "doing" }),
+      card({ id: "d", title: "Kick-off", column: "done", completed: true }),
+      card({ id: "e", title: "Old idea", archived: true }),
+    ],
+    ...over,
+  };
+}
+
+/** The server: the board as moves leave it. */
+let server: Board;
+let lists: TaskList[];
+
+function setup(b: Board = freshBoard(), l: TaskList = list()) {
+  server = b;
+  lists = [l];
+  api.get.mockImplementation((path: string) => {
+    if (path === "/tasks/lists") return Promise.resolve({ lists });
+    if (path === "/tasks/lists/1/board") return Promise.resolve(server);
+    if (path.startsWith("/tasks?")) return Promise.resolve({ tasks: server.cards as Task[] });
+    return Promise.reject(new Error(`unexpected ${path}`));
+  });
+  api.put.mockImplementation((path: string, body: Record<string, unknown>) => {
+    const place = /^\/tasks\/([^/]+)\/place$/.exec(path);
+    if (place && typeof body.column === "string") {
+      server = moveLocally(server, { id: decodeURIComponent(place[1]), column: body.column, after: (body.after as string) ?? null, before: (body.before as string) ?? null });
+      return Promise.resolve(server);
+    }
+    if (place && typeof body.archived === "boolean") {
+      server = { ...server, cards: server.cards.map((c) => (c.id === place[1] ? { ...c, archived: body.archived as boolean } : c)) };
+      return Promise.resolve(server);
+    }
+    if (path === "/tasks/lists/1/board") {
+      const cols = (body.columns as { id?: string; name: string; role?: string }[]).map((c, i) => ({ id: c.id ?? `new${i}`, name: c.name, ...(c.role ? { role: c.role } : {}) }));
+      server = { ...server, default: false, columns: cols as Board["columns"] };
+      return Promise.resolve(server);
+    }
+    if (path === "/tasks/lists/1") {
+      lists = lists.map((x) => ({ ...x, ...(body as Partial<TaskList>) }));
+      return Promise.resolve(lists[0]);
+    }
+    return Promise.reject(new Error(`unexpected PUT ${path}`));
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderWithIntl(
+    <QueryClientProvider client={client}>
+      <TasksPanel />
+    </QueryClientProvider>,
+  );
+}
+
+function column(name: RegExp): HTMLElement {
+  return screen.getByRole("region", { name });
+}
+
+function titles(col: HTMLElement): string[] {
+  return within(col)
+    .queryAllByTestId("board-card")
+    .map((c) => within(c).getByTestId("card-title").textContent ?? "");
+}
+
+function cardEl(title: string): HTMLElement {
+  return screen.getAllByTestId("board-card").find((c) => c.textContent?.includes(title))!;
+}
+
+function lastPlace(): [string, Record<string, unknown>] {
+  const calls = api.put.mock.calls.filter(([p]) => String(p).endsWith("/place"));
+  return calls[calls.length - 1] as [string, Record<string, unknown>];
+}
+
+describe("board view", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    env.mobile = false;
+    act(() => useUiStore.setState({ taskListId: 1, taskId: null, viewMode: "tasks" }));
+  });
+
+  it("shows the columns with their cards, counts and the default names, archived cards apart", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    expect(titles(column(/^To do, 2 cards/))).toEqual(["Draft the plan", "Book a room"]);
+    expect(titles(column(/^In progress, 1 card/))).toEqual(["Ship it"]);
+    expect(titles(column(/^Done, 1 card/))).toEqual(["Kick-off"]);
+    expect(within(cardEl("Draft the plan")).getByTestId("card-checklist").textContent).toBe("1/2");
+    expect(screen.queryByText("Old idea")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
+    const archived = screen.getByTestId("archived-cards");
+    fireEvent.click(within(archived).getByRole("button", { name: /Restore/ }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/e/place", { archived: false }));
+    expect(await screen.findByText("Old idea")).toBeTruthy();
+  });
+
+  it("drops a dragged card into another column and within one", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    // Into In progress, below Ship it (the empty part of the column).
+    fireEvent.dragStart(cardEl("Book a room"));
+    fireEvent.dragOver(column(/^In progress/));
+    fireEvent.drop(column(/^In progress/));
+    await waitFor(() => expect(titles(column(/^In progress/))).toEqual(["Ship it", "Book a room"]));
+    expect(lastPlace()).toEqual(["/tasks/b/place", { column: "doing", after: "c", before: null }]);
+    expect(titles(column(/^To do/))).toEqual(["Draft the plan"]);
+    // Onto the upper half of Ship it: above it.
+    fireEvent.dragStart(cardEl("Book a room"));
+    vi.spyOn(cardEl("Ship it"), "getBoundingClientRect").mockReturnValue({ top: 100, height: 40, bottom: 140, left: 0, right: 200, width: 200, x: 0, y: 100, toJSON: () => ({}) });
+    fireEvent.dragOver(cardEl("Ship it"), { clientY: 105 });
+    expect(within(column(/^In progress/)).getByTestId("drop-line")).toBeTruthy();
+    fireEvent.drop(column(/^In progress/));
+    await waitFor(() => expect(titles(column(/^In progress/))).toEqual(["Book a room", "Ship it"]));
+    expect(lastPlace()).toEqual(["/tasks/b/place", { column: "doing", after: null, before: "c" }]);
+    // Dropped where it already is: nothing sent.
+    const n = api.put.mock.calls.length;
+    fireEvent.dragStart(cardEl("Book a room"));
+    fireEvent.dragOver(cardEl("Book a room"), { clientY: 0 });
+    fireEvent.drop(column(/^In progress/));
+    expect(api.put.mock.calls.length).toBe(n);
+  });
+
+  it("moves the focused card with [ and ] between columns and Alt+arrows within one", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    const open = (title: string) => within(cardEl(title)).getAllByRole("button")[0];
+    fireEvent.keyDown(open("Draft the plan"), { key: "]" });
+    await waitFor(() => expect(titles(column(/^In progress/))).toEqual(["Draft the plan", "Ship it"]));
+    expect(lastPlace()).toEqual(["/tasks/a/place", { column: "doing", after: null, before: "c" }]);
+    await waitFor(() => expect(document.activeElement).toBe(open("Draft the plan")));
+    expect(screen.getByTestId("board-announce").textContent).toBe("Draft the plan moved to In progress");
+    fireEvent.keyDown(open("Draft the plan"), { key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(titles(column(/^In progress/))).toEqual(["Ship it", "Draft the plan"]));
+    expect(lastPlace()).toEqual(["/tasks/a/place", { column: "doing", after: "c", before: null }]);
+    fireEvent.keyDown(open("Draft the plan"), { key: "[" });
+    await waitFor(() => expect(titles(column(/^To do/))).toEqual(["Draft the plan", "Book a room"]));
+    // Nothing before the first column; the app's shortcuts get keys the board does not use.
+    const calls = api.put.mock.calls.length;
+    const e = new KeyboardEvent("keydown", { key: "[", bubbles: true, cancelable: true });
+    open("Draft the plan").dispatchEvent(e);
+    expect(api.put.mock.calls.length).toBe(calls);
+  });
+
+  it("on a phone shows one column at a time and moves cards with the Move to… menu", async () => {
+    env.mobile = true;
+    setup();
+    await screen.findByTestId("task-board");
+    expect(screen.getAllByTestId("board-column")).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: /To do/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.change(screen.getByRole("combobox", { name: "Move Book a room" }), { target: { value: "done" } });
+    await waitFor(() => expect(lastPlace()).toEqual(["/tasks/b/place", { column: "done", after: null, before: "d" }]));
+    fireEvent.click(screen.getByRole("tab", { name: /Done/ }));
+    expect(titles(column(/^Done/))).toEqual(["Book a room", "Kick-off"]);
+    // Archive from the same menu.
+    fireEvent.change(screen.getByRole("combobox", { name: "Move Kick-off" }), { target: { value: "\u0000archive" } });
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/d/place", { archived: true }));
+    await waitFor(() => expect(titles(column(/^Done/))).toEqual(["Book a room"]));
+  });
+
+  it("a read-only list's board cannot be changed", async () => {
+    setup(freshBoard({ can_write: false }), list({ can_write: false }));
+    await screen.findByTestId("task-board");
+    expect(screen.getByText("Read-only: cards cannot be moved.")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /^Move / })).toBeNull();
+    expect(cardEl("Book a room").getAttribute("draggable")).toBe("false");
+    fireEvent.keyDown(within(cardEl("Book a room")).getAllByRole("button")[0], { key: "]" });
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("edits the columns: a new one with a name, statuses one per column", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    fireEvent.click(screen.getByRole("button", { name: "Edit columns" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit columns" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add column" }));
+    const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(within(dialog).getByText("A column without a status needs a name.")).toBeTruthy();
+    const names = within(dialog).getAllByLabelText("Column name");
+    fireEvent.change(names[3], { target: { value: "Review" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move Review up" }));
+    // Done is taken by its column.
+    const status = within(dialog).getByRole("combobox", { name: "Status of Review" }) as HTMLSelectElement;
+    expect((within(status).getByRole("option", { name: "Done" }) as HTMLOptionElement).disabled).toBe(true);
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith("/tasks/lists/1/board", {
+        columns: [
+          { id: "todo", name: "", role: "todo" },
+          { id: "doing", name: "", role: "in_progress" },
+          { name: "Review" },
+          { id: "done", name: "", role: "done" },
+        ],
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("region", { name: /^Review, 0 cards/ })).toBeTruthy();
+  });
+
+  it("switches a list between list and board", async () => {
+    setup(freshBoard(), list({ view: "list" }));
+    expect(await screen.findByTestId("open-tasks")).toBeTruthy();
+    const toggle = screen.getByTestId("task-view-toggle");
+    expect(within(toggle).getByRole("button", { name: "List" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(toggle).getByRole("button", { name: "Board" }));
+    expect(await screen.findByTestId("task-board")).toBeTruthy();
+    expect(api.put).toHaveBeenCalledWith("/tasks/lists/1", { view: "board" });
+    expect(screen.queryByTestId("open-tasks")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("task-view-toggle")).getByRole("button", { name: "List" }));
+    expect(await screen.findByTestId("open-tasks")).toBeTruthy();
+  });
+
+  it("opens a card's details", async () => {
+    setup();
+    await screen.findByTestId("task-board");
+    fireEvent.click(within(cardEl("Ship it")).getAllByRole("button")[0]);
+    expect(useUiStore.getState()).toMatchObject({ taskListId: 1, taskId: "c" });
+    expect(await screen.findByTestId("task-detail")).toBeTruthy();
+  });
+});
+
+describe("board helpers", () => {
+  it("place a card by its neighbours and move it the way the server will", () => {
+    const b = freshBoard();
+    const todo = b.cards.filter((c) => c.column === "todo" && !c.archived);
+    expect(spotAt(todo, "x", 0)).toEqual({ after: null, before: "a" });
+    expect(spotAt(todo, "a", 1)).toEqual({ after: "b", before: null });
+    expect(spotAt(todo, "x", 9)).toEqual({ after: "b", before: null });
+    const moved = moveLocally(b, { id: "b", column: "done", after: null, before: null });
+    const done = moved.cards.filter((c) => c.column === "done");
+    expect(done.map((c) => [c.id, c.completed])).toEqual([
+      ["d", true],
+      ["b", true],
+    ]);
+    expect(moveLocally(moved, { id: "d", column: "todo", after: "a", before: null }).cards.find((c) => c.id === "d")?.completed).toBe(false);
+    expect(moveLocally(b, { id: "nope", column: "done", after: null, before: null })).toBe(b);
+  });
+
+  it("counts Markdown checklists in notes", () => {
+    expect(checklist("- [ ] one\n* [x] two\n  - [X] three\nnot - [ ] this")).toEqual({ done: 2, total: 3 });
+    expect(checklist("no list")).toBeNull();
+  });
+});
