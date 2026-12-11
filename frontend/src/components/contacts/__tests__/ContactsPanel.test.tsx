@@ -355,8 +355,9 @@ describe("ContactsPanel filter chips", () => {
     ]);
     expect(within(row()).getAllByRole("button", { name: /^All/ })).toHaveLength(1);
     expect(within(row()).getAllByTestId("network-icon").map((i) => i.dataset.network)).toEqual(["signal", "whatsapp"]);
-    // Scrolls sideways on a phone rather than taking several lines.
-    expect(row().className).toContain("max-md:overflow-x-auto");
+    // Scrolls sideways rather than taking several lines, on a computer too.
+    expect(row().className).toContain("overflow-x-auto");
+    expect(row().className).not.toContain("flex-wrap");
   });
 
   it("is hidden with nothing to choose; no network chips while chat is off", () => {

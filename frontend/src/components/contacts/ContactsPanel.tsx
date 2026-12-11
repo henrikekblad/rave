@@ -463,13 +463,16 @@ export function ContactsPanel() {
 
         {/* The filter: one chip of All, Favourites (while any are starred), the
             sources (with address books), the chat networks (of linked people)
-            and the groups. Wraps on a computer, scrolls sideways on a phone. */}
+            and the groups. One line that scrolls sideways (the mouse wheel scrolls it too). */}
         {(books.length > 0 || counts.favorites > 0 || networks.length > 0 || groups.length > 0) && (
           <div
             role="group"
             aria-label={t("filters")}
             data-testid="contacts-filter"
-            className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2 max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&>*]:shrink-0"
+            className="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2 [scrollbar-width:thin] max-md:[scrollbar-width:none] [&>*]:shrink-0"
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+            }}
           >
             <Chip variant="muted" onClick={() => chooseChip("all")} active={chip === "all"}>
               {totalCount > 0 ? t.rich("allCount", { count: totalCount, dim: (c) => <span className="opacity-60">{c}</span> }) : tc("all")}

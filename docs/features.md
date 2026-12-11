@@ -192,7 +192,7 @@ More in [calendar](calendar.md).
 - Contact filters: one row of chips above the list, one chosen at a time and remembered on the
   device: *All*, *★ Favourites*, Rave and each address book (with address books), each chat
   network with contacts linked to someone in chat (with chat on; the network of the direct chat
-  with the linked person), and the groups. On a phone the row scrolls sideways. The search also
+  with the linked person), and the groups. The row scrolls sideways (the mouse wheel scrolls it too). The search also
   takes operators, combined with words and each other (the *?* in the field lists them):
 
   | Operator | Keeps |
