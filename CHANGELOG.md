@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- Chat: the thread panel's width can be dragged (or moved with the arrow keys on its edge), and is remembered in the browser.
+
 ## [0.13.1] – 2026-12-11
 
 ### Added

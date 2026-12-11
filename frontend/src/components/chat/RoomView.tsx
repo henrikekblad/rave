@@ -38,6 +38,7 @@ import { NetworkBadge, RoomAvatar } from "./RoomList";
 import { useShownLabel } from "./useShownLabel";
 import { useRoomNotifyMenu } from "./RoomNotifyMenu";
 import { useNavItemMenu } from "@/components/shared/NavBadge";
+import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { usePersonLinkItems } from "./ContactLink";
 import { isSnoozed, notifyMark } from "@/lib/chatNotify";
 import { MessageReactions } from "./MessageReactions";
@@ -493,6 +494,12 @@ interface SendTarget {
   alsoInRoom: boolean;
 }
 
+/** The thread panel's width: at least 300 px, at most 60 % of the window. */
+function clampThreadWidth(w: number): number {
+  const max = typeof window === "undefined" ? 800 : window.innerWidth * 0.6;
+  return Math.round(Math.max(300, Math.min(w, max)));
+}
+
 /**
  * A thread: its first message, the answers loaded with the room, and a
  * composer that answers in it ("Also send to the room" sends a copy to the
@@ -537,6 +544,12 @@ function ThreadPanel({
   const scroller = useRef<HTMLDivElement>(null);
   const latest = replies.length > 0 ? replies[replies.length - 1].event_id : null;
   const target = (): SendTarget => ({ replyTo: latest, thread: root.event_id, alsoInRoom });
+  // The panel's width (wider layouts): dragged or moved with the arrow keys, kept per browser.
+  const width = useUiStore((s) => s.chatThreadWidth);
+  const setWidth = useUiStore((s) => s.setChatThreadWidth);
+  const shownWidth = clampThreadWidth(width);
+  const getWidth = useCallback(() => shownWidth, [shownWidth]);
+  const resize = useCallback((w: number) => setWidth(clampThreadWidth(w)), [setWidth]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -545,66 +558,70 @@ function ThreadPanel({
 
   const list = [root, ...replies];
   return (
-    <aside
-      aria-label={t("thread")}
-      data-testid="chat-thread"
-      className={cn(
-        "flex min-h-0 flex-col bg-background",
-        mobile ? "absolute inset-0 z-20" : "w-[380px] shrink-0 border-l border-border",
-      )}
-    >
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">
-          {t("thread")} <span className="font-normal text-muted-foreground">· {roomTitle(room)}</span>
-        </h3>
-        <Button variant="ghost" size="icon" aria-label={t("closeThread")} title={t("closeThread")} onClick={onClose}>
-          <X className="size-4" />
-        </Button>
-      </div>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        <div className="flex flex-col gap-1.5">
-          {list.map((m, i) => (
-            <Fragment key={m.event_id}>
-              <MessageRow
-                m={m}
-                prev={list[i - 1]}
-                room={room}
-                layout={layout}
-                replies={0}
-                actionsOpen={!!m.event_id && actionsFor === m.event_id}
-                onActions={onActions}
-                actions={actions}
-                mobile={mobile}
-                inThread
-              />
-              {i === 0 && (
-                <div className="my-1 flex items-center gap-2 text-xs text-muted-foreground" aria-hidden>
-                  <span className="h-px flex-1 bg-border" />
-                  {t("replies", { count: replies.length })}
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-              )}
-            </Fragment>
-          ))}
-          <PendingRows pending={pending} files={files} layout={layout} onDismiss={onDismissFile} />
+    <>
+      {!mobile && <ResizeHandle reverse getSize={getWidth} setSize={resize} />}
+      <aside
+        aria-label={t("thread")}
+        data-testid="chat-thread"
+        className={cn(
+          "flex min-h-0 flex-col bg-background",
+          mobile ? "absolute inset-0 z-20" : "shrink-0 border-l border-border",
+        )}
+        style={mobile ? undefined : { width: shownWidth }}
+      >
+        <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">
+            {t("thread")} <span className="font-normal text-muted-foreground">· {roomTitle(room)}</span>
+          </h3>
+          <Button variant="ghost" size="icon" aria-label={t("closeThread")} title={t("closeThread")} onClick={onClose}>
+            <X className="size-4" />
+          </Button>
         </div>
-      </div>
-      <Composer
-        room={room}
-        placeholder={t("threadPlaceholder")}
-        testId="chat-thread-composer"
-        autoFocus={!mobile}
-        thread={{ alsoInRoom, setAlsoInRoom }}
-        staged={staged}
-        onStage={(f) => setStaged((s) => [...s, ...accept(f)])}
-        onUnstage={(i) => setStaged((s) => s.filter((_, j) => j !== i))}
-        onSend={(send) => {
-          onSend(send, target());
-          setStaged([]);
-        }}
-        onVoice={(clip) => onVoice(clip, target())}
-      />
-    </aside>
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          <div className="flex flex-col gap-1.5">
+            {list.map((m, i) => (
+              <Fragment key={m.event_id}>
+                <MessageRow
+                  m={m}
+                  prev={list[i - 1]}
+                  room={room}
+                  layout={layout}
+                  replies={0}
+                  actionsOpen={!!m.event_id && actionsFor === m.event_id}
+                  onActions={onActions}
+                  actions={actions}
+                  mobile={mobile}
+                  inThread
+                />
+                {i === 0 && (
+                  <div className="my-1 flex items-center gap-2 text-xs text-muted-foreground" aria-hidden>
+                    <span className="h-px flex-1 bg-border" />
+                    {t("replies", { count: replies.length })}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                )}
+              </Fragment>
+            ))}
+            <PendingRows pending={pending} files={files} layout={layout} onDismiss={onDismissFile} />
+          </div>
+        </div>
+        <Composer
+          room={room}
+          placeholder={t("threadPlaceholder")}
+          testId="chat-thread-composer"
+          autoFocus={!mobile}
+          thread={{ alsoInRoom, setAlsoInRoom }}
+          staged={staged}
+          onStage={(f) => setStaged((s) => [...s, ...accept(f)])}
+          onUnstage={(i) => setStaged((s) => s.filter((_, j) => j !== i))}
+          onSend={(send) => {
+            onSend(send, target());
+            setStaged([]);
+          }}
+          onVoice={(clip) => onVoice(clip, target())}
+        />
+      </aside>
+    </>
   );
 }
 

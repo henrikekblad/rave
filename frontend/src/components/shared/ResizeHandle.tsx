@@ -11,16 +11,19 @@ import { useTranslations } from "@/lib/i18n";
  * the size is the start size plus the distance moved (so hitting a limit and
  * coming back does not drift); and the panel is resized at most once a frame.
  * Arrow keys move it too. `axis` "x" sizes the panel to its left (a width),
- * "y" the panel above it (a height).
+ * "y" the panel above it (a height). `reverse` sizes the panel to its right
+ * (or below it) instead: moving left makes it wider.
  */
 export function ResizeHandle({
   getSize,
   setSize,
   axis = "x",
+  reverse = false,
 }: {
   getSize: () => number;
   setSize: (size: number) => void;
   axis?: "x" | "y";
+  reverse?: boolean;
 }) {
   const t = useTranslations("shell");
   const onPointerDown = useCallback(
@@ -39,7 +42,7 @@ export function ResizeHandle({
         setSize(pending);
       };
       const move = (ev: PointerEvent) => {
-        pending = startSize + (coord(ev) - start);
+        pending = startSize + (reverse ? start - coord(ev) : coord(ev) - start);
         if (!frame) frame = requestAnimationFrame(paint);
       };
       const end = () => {
@@ -60,19 +63,20 @@ export function ResizeHandle({
       handle.addEventListener("pointercancel", end);
       handle.addEventListener("lostpointercapture", end);
     },
-    [axis, getSize, setSize],
+    [axis, reverse, getSize, setSize],
   );
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const step = e.shiftKey ? 64 : 16;
-      const [less, more] = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+      const keys = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+      const [less, more] = reverse ? [keys[1], keys[0]] : keys;
       if (e.key === less) setSize(getSize() - step);
       else if (e.key === more) setSize(getSize() + step);
       else return;
       e.preventDefault();
     },
-    [axis, getSize, setSize],
+    [axis, reverse, getSize, setSize],
   );
 
   return (

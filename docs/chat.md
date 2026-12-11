@@ -126,7 +126,7 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
 
 - **Reactions** as chips under the message; a click adds or takes back yours.
 - **Reply**, or **Reply in thread** in a panel beside the chat (a plain reply where the network has
-  no threads).
+  no threads). Drag the panel's left edge to make it wider or narrower.
 - **Edit** your own message in place (↑ in the empty composer edits your last one) and **delete**
   it for everyone, where the network allows it and within its time limits.
 - **Forward** to another chat or as a new mail.
