@@ -123,6 +123,27 @@ function listNames() {
 }
 
 describe("ContactsPanel", () => {
+  it("offers the duplicates only when there are some, with how many", async () => {
+    const { apiGet } = await import("@/lib/api");
+    vi.mocked(apiGet).mockImplementation(async (path: string) =>
+      path === "/contacts/duplicates?count=1" ? { likely: 2, possible: 1 } : path === "/contacts/duplicates" ? { groups: [], dismissed: [], phone_country: { chosen: null, guessed: null } } : path === "/health" ? { capabilities: [] } : { groups: [] },
+    );
+    render(<ContactsPanel />, { wrapper });
+    const button = await screen.findByRole("button", { name: "3 possible duplicates" });
+    fireEvent.click(button);
+    expect(await screen.findByText("No duplicates found.")).toBeTruthy();
+    expect(screen.queryByTestId("contacts-list")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to contacts" }));
+    expect(screen.getByTestId("contacts-list")).toBeTruthy();
+    vi.mocked(apiGet).mockImplementation(async () => ({ groups: [] }));
+  });
+
+  it("has no duplicates button without duplicates", async () => {
+    render(<ContactsPanel />, { wrapper });
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: /possible duplicate/ })).toBeNull();
+  });
+
   it("lists everyone in index order with letter headers and the rail", () => {
     render(<ContactsPanel />, { wrapper });
     expect(listNames()).toEqual(["42@example.com", "Anna Andersson", "Bertil Berg", "Cecilia Carlsson", "Örjan Ek"]);

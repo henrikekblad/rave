@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   Star,
   X,
+  GitMerge,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -41,6 +42,8 @@ import {
 import { ContactCard, InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { GroupDialog } from "@/components/contacts/GroupDialog";
+import { DuplicatesView } from "@/components/contacts/DuplicatesView";
+import { useDuplicateCount } from "@/hooks/useContactMerge";
 import { useUiStore } from "@/stores/useUiStore";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
@@ -254,6 +257,11 @@ export function ContactsPanel() {
     apiDownload("/contacts/export", "contacts.vcf").catch(() => {});
   }, []);
 
+  // Contacts → Duplicates: shown in place of the list and the cards.
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const { data: dupCount } = useDuplicateCount();
+  const duplicates = (dupCount?.likely ?? 0) + (dupCount?.possible ?? 0);
+
   const showList = !isMobile || !liveSelectedContact;
   const showDetail = !isMobile || !!liveSelectedContact;
 
@@ -266,8 +274,10 @@ export function ContactsPanel() {
       exit={panelTransition.exit}
       className="flex h-full min-w-0 flex-1"
     >
+      {showDuplicates && <DuplicatesView onBack={() => setShowDuplicates(false)} />}
+
       {/* Contact list */}
-      {showList && <div className="flex w-full shrink-0 flex-col border-r border-border md:w-[360px] md:shrink-0">
+      {!showDuplicates && showList && <div className="flex w-full shrink-0 flex-col border-r border-border md:w-[360px] md:shrink-0">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
@@ -277,6 +287,21 @@ export function ContactsPanel() {
             <h1 className="text-base font-semibold text-foreground">{t("title")}</h1>
           </div>
           <div className="flex items-center gap-1">
+            {duplicates > 0 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setShowDuplicates(true)}
+                title={t("duplicates.button", { count: duplicates })}
+                aria-label={t("duplicates.button", { count: duplicates })}
+                className="relative"
+              >
+                <GitMerge className="size-4" />
+                <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
+                  {duplicates > 99 ? "99+" : duplicates}
+                </span>
+              </Button>
+            )}
             {demo ? (
               <DemoLocked reason="lockedUploads" note="popover" align="start">
                 {(locked) => (
@@ -574,7 +599,7 @@ export function ContactsPanel() {
       </div>}
 
       {/* Detail pane */}
-      {showDetail && <div className="flex min-w-0 flex-1 flex-col">
+      {!showDuplicates && showDetail && <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile back button */}
         {isMobile && liveSelectedContact && (
           <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-2">

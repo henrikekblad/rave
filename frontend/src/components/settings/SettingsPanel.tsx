@@ -29,6 +29,7 @@ import { TagsSettings } from "./TagsSettings";
 import { FiltersSettings } from "./FiltersSettings";
 import { VacationSettings } from "./VacationSettings";
 import { CalendarSettings } from "./CalendarSettings";
+import { ContactsSettings } from "./ContactsSettings";
 import { SignInSettings } from "./SignInSettings";
 import { AccountsSettings } from "./accounts/AccountsSettings";
 import { SecuritySettings } from "./SecuritySettings";
@@ -58,6 +59,7 @@ const TAB_CONTENT: Record<SettingsTabId, () => ReactNode> = {
   filters: () => <FiltersSettings />,
   vacation: () => <VacationSettings />,
   calendars: () => <CalendarSettings />,
+  contacts: () => <ContactsSettings />,
   chat: () => <ChatSettings />,
   signin: () => <SignInSettings />,
   security: () => <SecuritySettings />,

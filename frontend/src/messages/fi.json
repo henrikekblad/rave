@@ -516,6 +516,17 @@
       "accountsMoved": "Google-kalenterit ja tilaukset",
       "accountsMovedHint": "Google-tilit ja niiden kalenterit ovat kohdassa <link>Oma tili › Tilit</link> yhdessä kunkin tilin muiden asetusten kanssa. Kalenteritilaukset (.ics- ja webcal://-osoitteet) ovat samalla sivulla tilien alapuolella."
     },
+    "contacts": {
+      "title": "Yhteystiedot",
+      "description": "Miten Rave vertaa yhteystietojasi. Osoitekirjat ovat kohdassa Tilit.",
+      "phones": "Puhelinnumerot",
+      "country": "Oletusmaatunnus",
+      "countryHint": "Numeroille ilman maatunnusta (040 123 4567), jotta ne vastaavat samaa maatunnuksella kirjoitettua numeroa kaksoiskappaleita etsittäessä. Arvattu yhteystiedoistasi: {code}.",
+      "countryHintNone": "Numeroille ilman maatunnusta kaksoiskappaleita etsittäessä. Yhdessäkään yhteystietojesi numerossa ei ole maatunnusta, josta arvata.",
+      "auto": "Arvaa yhteystiedoistani",
+      "placeholder": "358",
+      "invalid": "1–3 numeroa, esimerkiksi 358"
+    },
     "account": {
       "title": "Kirjautuminen",
       "description": "Tässä selaimessa Raveen kirjautuneet postilaatikot, kirjautuminen toiseen ja uloskirjautuminen. Muut tilit, joiden posti tulee tänne, ovat kohdassa Tilit.",
@@ -912,6 +923,7 @@
       "general": "Yleiset",
       "mail": "Sähköposti",
       "calendar": "Kalenteri",
+      "contacts": "Yhteystiedot",
       "server": "Palvelin",
       "admin": "Ylläpito",
       "help": "Ohje",
@@ -929,6 +941,7 @@
       "filters": "Suodattimet",
       "vacation": "Lomavastaaja",
       "calendars": "Kalenterit",
+      "contacts": "Yhteystiedot",
       "signin": "Kirjautuminen",
       "security": "Suojaus",
       "agents": "Tekoälyagentit",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Viikkonumerot",
         "keywords": "viikkonumero"
+      },
+      "phoneCountry": {
+        "label": "Oletusmaatunnus",
+        "description": "Puhelinnumeroille ilman maatunnusta, kun etsitään kaksoiskappaleita yhteystiedoista",
+        "keywords": "puhelin, maa, maatunnus, kaksoiskappaleet, yhteystiedot, yhdistä"
       },
       "googleCalendars": {
         "label": "Google-tilit",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "Todennussovellus on jo käytössä. Poista se ensin.",
       "webhooksDisabled": "Webhookit on poistettu käytöstä tällä palvelimella",
       "webhookLimit": "Sinulla on jo sallittu määrä webhookeja. Poista ensin yksi",
-      "webhookUrlRefused": "Tätä osoitetta ei voi käyttää webhookissa"
+      "webhookUrlRefused": "Tätä osoitetta ei voi käyttää webhookissa",
+      "contactMergeStale": "Yhteystiedot ovat muuttuneet sen jälkeen, kun ne näytettiin. Tarkista ne uudelleen.",
+      "contactMergeNotOwn": "Osoitekirjan yhteystietoja ei voi vielä yhdistää Ravessa.",
+      "contactMergeConflict": "Yhteystiedot eroavat jonkin kentän osalta. Tarkista ne.",
+      "contactMergeGone": "Yhdistäminen on jo peruttu tai liian vanha peruttavaksi.",
+      "contactMergeChanged": "Yhteystietoa on muutettu yhdistämisen jälkeen.",
+      "contactMergeLater": "Yhteystieto on yhdistetty uudelleen tai poistettu. Peru se ensin."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "Luotu Ravessa, tuotu tai lisätty sähköpostista",
       "fromGoogle": "Googlesta ({account})",
       "readOnly": "vain luku"
+    },
+    "duplicates": {
+      "title": "Kaksoiskappaleet",
+      "button": "{count, plural, one {# mahdollinen kaksoiskappale} other {# mahdollista kaksoiskappaletta}}",
+      "back": "Takaisin yhteystietoihin",
+      "mergeAll": "Yhdistä kaikki todennäköiset ({count})",
+      "mergeAllConfirm": "{count, plural, one {Yhdistetäänkö # todennäköinen kaksoiskappale?} other {Yhdistetäänkö # todennäköistä kaksoiskappaletta?}}",
+      "mergeAllHint": "Jokainen yhdistetään erikseen, ja sen voi perua myöhemmin kohdassa Viimeisimmät yhdistämiset. Yhteystiedot, jotka eroavat jonkin kentän osalta, jäävät sinun tarkistettaviksesi.",
+      "mergeAllDone": "{count, plural, one {# ryhmä yhdistetty} other {# ryhmää yhdistetty}}",
+      "mergeAllSkipped": "{count, plural, one {# jäi tarkistettavaksi} other {# jäi tarkistettavaksi}}",
+      "likely": "Todennäköiset ({count})",
+      "possible": "Mahdolliset ({count})",
+      "dismissedTitle": "Eivät kaksoiskappaleita ({count})",
+      "recentTitle": "Viimeisimmät yhdistämiset ({count})",
+      "none": "Kaksoiskappaleita ei löytynyt.",
+      "notDuplicates": "Eivät kaksoiskappaleita",
+      "review": "Tarkista ja yhdistä",
+      "later": "Osoitekirjojen yhteystietoja ei voi vielä yhdistää Ravessa.",
+      "reason": "{reason, select, same_email {Sama osoite} same_phone {Sama puhelinnumero} same_photo {Sama kuva} same_name {Sama nimi} similar_name {Samankaltainen nimi} same_birthday {Sama syntymäpäivä} other {{reason}}}",
+      "undone": "Yhdistäminen peruttiin",
+      "merged": "Yhdistetty yhteystietoon {name}",
+      "mergedRow": "{removed} yhdistetty yhteystietoon {survivor}",
+      "undoneRow": "Peruttu",
+      "changedTitle": "Yhteystietoa {name} on muutettu yhdistämisen jälkeen.",
+      "keepChanges": "Säilytä muutokset",
+      "restore": "Palauta yhdistämistä edeltäneeksi",
+      "dialog": {
+        "title": "Yhdistä yhteystiedot",
+        "keep": "Säilytä",
+        "willDelete": "Poistetaan: {names}",
+        "name": "Nimi",
+        "emails": "Sähköpostiosoitteet",
+        "main": "Pääosoite",
+        "phones": "Puhelinnumerot",
+        "company": "Yritys",
+        "birthday": "Syntymäpäivä",
+        "addresses": "Postiosoitteet",
+        "notes": "Muistiinpanot",
+        "notesBoth": "Molemmat",
+        "photo": "Kuva",
+        "photoOf": "Yhteystiedon {name} kuva",
+        "noPhoto": "Ei kuvaa",
+        "merge": "Yhdistä",
+        "merging": "Yhdistetään…"
+      }
     }
   },
   "auth": {

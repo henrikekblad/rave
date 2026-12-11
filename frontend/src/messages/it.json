@@ -516,6 +516,17 @@
       "accountsMoved": "Calendari Google e iscrizioni",
       "accountsMovedHint": "Gli account Google e i loro calendari si trovano in <link>Il mio account › Account</link>, insieme al resto di ogni account. Le iscrizioni ai calendari (indirizzi .ics e webcal://) sono nella stessa pagina, sotto gli account."
     },
+    "contacts": {
+      "title": "Contatti",
+      "description": "Come Rave confronta i tuoi contatti. Le rubriche sono in Account.",
+      "phones": "Numeri di telefono",
+      "country": "Prefisso internazionale predefinito",
+      "countryHint": "Per i numeri senza prefisso (333 123 4567), così corrispondono allo stesso numero scritto con prefisso quando si cercano duplicati. Ricavato dai tuoi contatti: {code}.",
+      "countryHintNone": "Per i numeri senza prefisso, quando si cercano duplicati. Nessun numero dei tuoi contatti ne ha uno da cui ricavarlo.",
+      "auto": "Ricava dai miei contatti",
+      "placeholder": "39",
+      "invalid": "Da 1 a 3 cifre, per esempio 39"
+    },
     "account": {
       "title": "Accesso",
       "description": "Le caselle di posta con accesso a Rave in questo browser, accedere a un'altra ed uscire. Gli altri account la cui posta arriva qui sono in Account.",
@@ -912,6 +923,7 @@
       "general": "Generali",
       "mail": "Posta",
       "calendar": "Calendario",
+      "contacts": "Contatti",
       "server": "Server",
       "admin": "Amministrazione",
       "help": "Aiuto",
@@ -929,6 +941,7 @@
       "filters": "Filtri",
       "vacation": "Risposta automatica",
       "calendars": "Calendari",
+      "contacts": "Contatti",
       "signin": "Accesso",
       "security": "Sicurezza",
       "agents": "Agenti IA",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Numeri delle settimane",
         "keywords": "numero settimana"
+      },
+      "phoneCountry": {
+        "label": "Prefisso internazionale predefinito",
+        "description": "Per i numeri di telefono senza prefisso, quando si cercano contatti duplicati",
+        "keywords": "telefono, paese, prefisso, duplicati, contatti, unisci"
       },
       "googleCalendars": {
         "label": "Account Google",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "Un’app di autenticazione è già configurata. Rimuovila prima.",
       "webhooksDisabled": "I webhook sono disattivati su questo server",
       "webhookLimit": "Hai già il numero massimo di webhook consentiti. Eliminane uno prima",
-      "webhookUrlRefused": "Questo indirizzo non può essere usato per un webhook"
+      "webhookUrlRefused": "Questo indirizzo non può essere usato per un webhook",
+      "contactMergeStale": "Questi contatti sono cambiati da quando sono stati mostrati. Rivedili.",
+      "contactMergeNotOwn": "I contatti di una rubrica non si possono ancora unire in Rave.",
+      "contactMergeConflict": "Questi contatti differiscono in un campo. Rivedili.",
+      "contactMergeGone": "Questa unione è già stata annullata o è troppo vecchia per annullarla.",
+      "contactMergeChanged": "Il contatto è stato modificato dopo l’unione.",
+      "contactMergeLater": "Il contatto è stato unito di nuovo o eliminato. Annulla prima quello."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "Creati in Rave, importati o aggiunti dalla posta",
       "fromGoogle": "Da Google ({account})",
       "readOnly": "sola lettura"
+    },
+    "duplicates": {
+      "title": "Duplicati",
+      "button": "{count, plural, one {# possibile duplicato} other {# possibili duplicati}}",
+      "back": "Torna ai contatti",
+      "mergeAll": "Unisci tutti i probabili ({count})",
+      "mergeAllConfirm": "{count, plural, one {Unire # duplicato probabile?} other {Unire # duplicati probabili?}}",
+      "mergeAllHint": "Ognuno viene unito separatamente e si può annullare più tardi in Unioni recenti. I contatti che differiscono in un campo restano da rivedere.",
+      "mergeAllDone": "{count, plural, one {# gruppo unito} other {# gruppi uniti}}",
+      "mergeAllSkipped": "{count, plural, one {# resta da rivedere} other {# restano da rivedere}}",
+      "likely": "Probabili ({count})",
+      "possible": "Possibili ({count})",
+      "dismissedTitle": "Non duplicati ({count})",
+      "recentTitle": "Unioni recenti ({count})",
+      "none": "Nessun duplicato trovato.",
+      "notDuplicates": "Non duplicati",
+      "review": "Rivedi e unisci",
+      "later": "I contatti delle rubriche non si possono ancora unire in Rave.",
+      "reason": "{reason, select, same_email {Stesso indirizzo} same_phone {Stesso telefono} same_photo {Stessa foto} same_name {Stesso nome} similar_name {Nome simile} same_birthday {Stesso compleanno} other {{reason}}}",
+      "undone": "Unione annullata",
+      "merged": "Unito a {name}",
+      "mergedRow": "{removed} unito a {survivor}",
+      "undoneRow": "Annullata",
+      "changedTitle": "{name} è stato modificato dopo l’unione.",
+      "keepChanges": "Mantieni le modifiche",
+      "restore": "Ripristina com’era prima dell’unione",
+      "dialog": {
+        "title": "Unisci contatti",
+        "keep": "Mantieni",
+        "willDelete": "Verrà eliminato: {names}",
+        "name": "Nome",
+        "emails": "Indirizzi email",
+        "main": "Principale",
+        "phones": "Numeri di telefono",
+        "company": "Azienda",
+        "birthday": "Compleanno",
+        "addresses": "Indirizzi postali",
+        "notes": "Note",
+        "notesBoth": "Entrambe",
+        "photo": "Foto",
+        "photoOf": "Foto di {name}",
+        "noPhoto": "Nessuna foto",
+        "merge": "Unisci",
+        "merging": "Unione…"
+      }
     }
   },
   "auth": {

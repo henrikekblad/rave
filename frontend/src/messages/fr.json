@@ -516,6 +516,17 @@
       "accountsMoved": "Agendas Google et abonnements",
       "accountsMovedHint": "Les comptes Google et leurs agendas se trouvent sous <link>Mon compte › Comptes</link>, avec le reste de chaque compte. Les abonnements d’agenda (adresses .ics et webcal://) sont sur la même page, sous les comptes."
     },
+    "contacts": {
+      "title": "Contacts",
+      "description": "Comment Rave compare vos contacts. Les carnets d’adresses sont dans Comptes.",
+      "phones": "Numéros de téléphone",
+      "country": "Indicatif pays par défaut",
+      "countryHint": "Pour les numéros sans indicatif (06 12 34 56 78), afin qu’ils correspondent au même numéro écrit avec indicatif lors de la recherche de doublons. Deviné d’après vos contacts : {code}.",
+      "countryHintNone": "Pour les numéros sans indicatif, lors de la recherche de doublons. Aucun numéro de vos contacts n’en a un d’après lequel deviner.",
+      "auto": "Deviner d’après mes contacts",
+      "placeholder": "33",
+      "invalid": "1 à 3 chiffres, par exemple 33"
+    },
     "account": {
       "title": "Connexion",
       "description": "Les boîtes aux lettres connectées à Rave dans ce navigateur, la connexion à une autre et la déconnexion. Les autres comptes dont les e-mails arrivent ici se trouvent sous Comptes.",
@@ -912,6 +923,7 @@
       "general": "Général",
       "mail": "Messagerie",
       "calendar": "Agenda",
+      "contacts": "Contacts",
       "server": "Serveur",
       "admin": "Administration",
       "help": "Aide",
@@ -929,6 +941,7 @@
       "filters": "Filtres",
       "vacation": "Absence",
       "calendars": "Agendas",
+      "contacts": "Contacts",
       "signin": "Connexion",
       "security": "Sécurité",
       "agents": "Agents IA",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Numéros de semaine",
         "keywords": "numéro de semaine"
+      },
+      "phoneCountry": {
+        "label": "Indicatif pays par défaut",
+        "description": "Pour les numéros de téléphone sans indicatif, lors de la recherche de contacts en double",
+        "keywords": "téléphone, pays, indicatif, doublons, contacts, fusionner"
       },
       "googleCalendars": {
         "label": "Comptes Google",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "Une application d’authentification est déjà configurée. Supprimez-la d’abord.",
       "webhooksDisabled": "Les webhooks sont désactivés sur ce serveur",
       "webhookLimit": "Vous avez déjà le nombre maximal de webhooks. Supprimez-en un d’abord",
-      "webhookUrlRefused": "Cette adresse ne peut pas être utilisée pour un webhook"
+      "webhookUrlRefused": "Cette adresse ne peut pas être utilisée pour un webhook",
+      "contactMergeStale": "Ces contacts ont changé depuis leur affichage. Examinez-les à nouveau.",
+      "contactMergeNotOwn": "Les contacts d’un carnet d’adresses ne peuvent pas encore être fusionnés dans Rave.",
+      "contactMergeConflict": "Ces contacts diffèrent sur un champ. Examinez-les.",
+      "contactMergeGone": "Cette fusion a déjà été annulée ou est trop ancienne pour l’être.",
+      "contactMergeChanged": "Le contact a été modifié après la fusion.",
+      "contactMergeLater": "Le contact a été fusionné à nouveau ou supprimé. Annulez cela d’abord."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "Créés dans Rave, importés ou ajoutés depuis un e-mail",
       "fromGoogle": "De Google ({account})",
       "readOnly": "lecture seule"
+    },
+    "duplicates": {
+      "title": "Doublons",
+      "button": "{count, plural, one {# doublon possible} other {# doublons possibles}}",
+      "back": "Retour aux contacts",
+      "mergeAll": "Fusionner tous les probables ({count})",
+      "mergeAllConfirm": "{count, plural, one {Fusionner # doublon probable ?} other {Fusionner # doublons probables ?}}",
+      "mergeAllHint": "Chacun est fusionné séparément et peut être annulé plus tard dans Fusions récentes. Les contacts qui diffèrent sur un champ restent à examiner.",
+      "mergeAllDone": "{count, plural, one {# groupe fusionné} other {# groupes fusionnés}}",
+      "mergeAllSkipped": "{count, plural, one {# reste à examiner} other {# restent à examiner}}",
+      "likely": "Probables ({count})",
+      "possible": "Possibles ({count})",
+      "dismissedTitle": "Pas des doublons ({count})",
+      "recentTitle": "Fusions récentes ({count})",
+      "none": "Aucun doublon trouvé.",
+      "notDuplicates": "Pas des doublons",
+      "review": "Examiner et fusionner",
+      "later": "Les contacts des carnets d’adresses ne peuvent pas encore être fusionnés dans Rave.",
+      "reason": "{reason, select, same_email {Même adresse} same_phone {Même numéro} same_photo {Même photo} same_name {Même nom} similar_name {Nom similaire} same_birthday {Même anniversaire} other {{reason}}}",
+      "undone": "Fusion annulée",
+      "merged": "Fusionné avec {name}",
+      "mergedRow": "{removed} fusionné avec {survivor}",
+      "undoneRow": "Annulée",
+      "changedTitle": "{name} a été modifié après la fusion.",
+      "keepChanges": "Garder les modifications",
+      "restore": "Rétablir comme avant la fusion",
+      "dialog": {
+        "title": "Fusionner des contacts",
+        "keep": "Garder",
+        "willDelete": "Sera supprimé : {names}",
+        "name": "Nom",
+        "emails": "Adresses e-mail",
+        "main": "Principale",
+        "phones": "Numéros de téléphone",
+        "company": "Entreprise",
+        "birthday": "Anniversaire",
+        "addresses": "Adresses postales",
+        "notes": "Notes",
+        "notesBoth": "Les deux",
+        "photo": "Photo",
+        "photoOf": "Photo de {name}",
+        "noPhoto": "Pas de photo",
+        "merge": "Fusionner",
+        "merging": "Fusion…"
+      }
     }
   },
   "auth": {

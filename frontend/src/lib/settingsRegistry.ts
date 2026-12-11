@@ -26,6 +26,7 @@ export type SettingsTabId =
   | "filters"
   | "vacation"
   | "calendars"
+  | "contacts"
   | "chat"
   | "signin"
   | "security"
@@ -45,7 +46,7 @@ export type SettingsTabId =
 /** "webhooks": outgoing webhooks are on (not in the demo, nor with WEBHOOKS_ENABLED=false). */
 export type SettingsRequirement = "pgp" | "password_change" | "fetch_accounts" | "identity_smtp" | "admin" | "browser" | "mcp" | "chat" | "webhooks";
 
-export type SettingsGroupId = "myAccount" | "general" | "mail" | "calendar" | "chat" | "server" | "admin" | "help";
+export type SettingsGroupId = "myAccount" | "general" | "mail" | "calendar" | "contacts" | "chat" | "server" | "admin" | "help";
 
 export interface SettingsTab {
   id: SettingsTabId;
@@ -96,6 +97,11 @@ const GROUPS: { id: SettingsGroupId; tabs: TabDef[] }[] = [
   {
     id: "calendar",
     tabs: [{ id: "calendars" }],
+  },
+  {
+    // How contacts are compared (duplicates); their address books are under Accounts.
+    id: "contacts",
+    tabs: [{ id: "contacts" }],
   },
   {
     // Only where the server has chat (Matrix and its bridges).
@@ -247,6 +253,8 @@ export const SETTINGS_INDEX: IndexDef[] = [
   // Calendar
   { tab: "calendars", id: "setting-week-start", key: "weekStart" },
   { tab: "calendars", id: "setting-week-numbers", key: "weekNumbers" },
+  // Contacts
+  { tab: "contacts", id: "setting-phone-country", key: "phoneCountry" },
   // Chat
   { tab: "chat", id: "setting-chat", key: "chat", requires: "chat" },
   { tab: "chat", id: "setting-chat-networks", key: "chatNetworks", requires: "chat" },

@@ -516,6 +516,17 @@
       "accountsMoved": "Google-agenda's en abonnementen",
       "accountsMovedHint": "Google-accounts en hun agenda's staan onder <link>Mijn account › Accounts</link>, bij de rest van elk account. Agenda-abonnementen (.ics- en webcal://-adressen) staan op dezelfde pagina, onder de accounts."
     },
+    "contacts": {
+      "title": "Contacten",
+      "description": "Hoe Rave je contacten vergelijkt. Adresboeken staan onder Accounts.",
+      "phones": "Telefoonnummers",
+      "country": "Standaard landcode",
+      "countryHint": "Voor nummers zonder landcode (06 12345678), zodat ze bij het zoeken naar dubbele contacten overeenkomen met hetzelfde nummer met landcode. Afgeleid van je contacten: {code}.",
+      "countryHintNone": "Voor nummers zonder landcode, bij het zoeken naar dubbele contacten. Geen van de nummers van je contacten heeft er een om van af te leiden.",
+      "auto": "Afleiden van mijn contacten",
+      "placeholder": "31",
+      "invalid": "1 tot 3 cijfers, zoals 31"
+    },
     "account": {
       "title": "Inloggen",
       "description": "De mailboxen die in deze browser bij Rave zijn ingelogd, inloggen bij een andere en uitloggen. Andere accounts waarvan de e-mail hier binnenkomt, staan onder Accounts.",
@@ -912,6 +923,7 @@
       "general": "Algemeen",
       "mail": "E-mail",
       "calendar": "Agenda",
+      "contacts": "Contacten",
       "server": "Server",
       "admin": "Beheer",
       "help": "Help",
@@ -929,6 +941,7 @@
       "filters": "Filters",
       "vacation": "Afwezigheid",
       "calendars": "Agenda's",
+      "contacts": "Contacten",
       "signin": "Inloggen",
       "security": "Beveiliging",
       "agents": "AI-agents",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Weeknummers",
         "keywords": "weeknummer"
+      },
+      "phoneCountry": {
+        "label": "Standaard landcode",
+        "description": "Voor telefoonnummers zonder landcode, bij het zoeken naar dubbele contacten",
+        "keywords": "telefoon, land, landcode, dubbel, contacten, samenvoegen"
       },
       "googleCalendars": {
         "label": "Google-accounts",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "Er is al een authenticator-app ingesteld. Verwijder die eerst.",
       "webhooksDisabled": "Webhooks staan uit op deze server",
       "webhookLimit": "Je hebt al zoveel webhooks als is toegestaan. Verwijder er eerst een",
-      "webhookUrlRefused": "Dit adres kan niet voor een webhook worden gebruikt"
+      "webhookUrlRefused": "Dit adres kan niet voor een webhook worden gebruikt",
+      "contactMergeStale": "Deze contacten zijn gewijzigd sinds ze werden getoond. Bekijk ze opnieuw.",
+      "contactMergeNotOwn": "Contacten uit een adresboek kunnen nog niet in Rave worden samengevoegd.",
+      "contactMergeConflict": "Deze contacten verschillen in een veld. Bekijk ze.",
+      "contactMergeGone": "Dit samenvoegen is al ongedaan gemaakt of te oud om ongedaan te maken.",
+      "contactMergeChanged": "Het contact is na het samenvoegen gewijzigd.",
+      "contactMergeLater": "Het contact is opnieuw samengevoegd of verwijderd. Maak dat eerst ongedaan."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "Gemaakt in Rave, geïmporteerd of toegevoegd vanuit e-mail",
       "fromGoogle": "Van Google ({account})",
       "readOnly": "alleen-lezen"
+    },
+    "duplicates": {
+      "title": "Dubbele contacten",
+      "button": "{count, plural, one {# mogelijk dubbel contact} other {# mogelijk dubbele contacten}}",
+      "back": "Terug naar contacten",
+      "mergeAll": "Alle waarschijnlijke samenvoegen ({count})",
+      "mergeAllConfirm": "{count, plural, one {# waarschijnlijk dubbel contact samenvoegen?} other {# waarschijnlijk dubbele contacten samenvoegen?}}",
+      "mergeAllHint": "Elk wordt apart samengevoegd en kan later ongedaan worden gemaakt onder Recent samengevoegd. Contacten die in een veld verschillen, blijven staan zodat je ze kunt bekijken.",
+      "mergeAllDone": "{count, plural, one {# groep samengevoegd} other {# groepen samengevoegd}}",
+      "mergeAllSkipped": "{count, plural, one {# nog te bekijken} other {# nog te bekijken}}",
+      "likely": "Waarschijnlijk ({count})",
+      "possible": "Mogelijk ({count})",
+      "dismissedTitle": "Niet dubbel ({count})",
+      "recentTitle": "Recent samengevoegd ({count})",
+      "none": "Geen dubbele contacten gevonden.",
+      "notDuplicates": "Niet dubbel",
+      "review": "Bekijken en samenvoegen",
+      "later": "Contacten uit adresboeken kunnen nog niet in Rave worden samengevoegd.",
+      "reason": "{reason, select, same_email {Zelfde adres} same_phone {Zelfde telefoonnummer} same_photo {Zelfde foto} same_name {Zelfde naam} similar_name {Vergelijkbare naam} same_birthday {Zelfde verjaardag} other {{reason}}}",
+      "undone": "Samenvoegen ongedaan gemaakt",
+      "merged": "Samengevoegd met {name}",
+      "mergedRow": "{removed} samengevoegd met {survivor}",
+      "undoneRow": "Ongedaan gemaakt",
+      "changedTitle": "{name} is na het samenvoegen gewijzigd.",
+      "keepChanges": "Wijzigingen behouden",
+      "restore": "Herstellen zoals vóór het samenvoegen",
+      "dialog": {
+        "title": "Contacten samenvoegen",
+        "keep": "Behouden",
+        "willDelete": "Wordt verwijderd: {names}",
+        "name": "Naam",
+        "emails": "E-mailadressen",
+        "main": "Hoofdadres",
+        "phones": "Telefoonnummers",
+        "company": "Bedrijf",
+        "birthday": "Verjaardag",
+        "addresses": "Postadressen",
+        "notes": "Notities",
+        "notesBoth": "Beide",
+        "photo": "Foto",
+        "photoOf": "Foto van {name}",
+        "noPhoto": "Geen foto",
+        "merge": "Samenvoegen",
+        "merging": "Samenvoegen…"
+      }
     }
   },
   "auth": {

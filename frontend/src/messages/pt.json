@@ -516,6 +516,17 @@
       "accountsMoved": "Agendas do Google e assinaturas",
       "accountsMovedHint": "As contas do Google e as agendas delas ficam em <link>Minha conta › Contas</link>, com o restante de cada conta. As assinaturas de agenda (endereços .ics e webcal://) ficam na mesma página, abaixo das contas."
     },
+    "contacts": {
+      "title": "Contactos",
+      "description": "Como o Rave compara os seus contactos. Os livros de endereços estão em Contas.",
+      "phones": "Telefones",
+      "country": "Indicativo de país predefinido",
+      "countryHint": "Para números sem indicativo (912 345 678), para que correspondam ao mesmo número escrito com indicativo ao procurar duplicados. Deduzido dos seus contactos: {code}.",
+      "countryHintNone": "Para números sem indicativo, ao procurar duplicados. Nenhum número dos seus contactos tem um de onde deduzir.",
+      "auto": "Deduzir dos meus contactos",
+      "placeholder": "351",
+      "invalid": "1 a 3 algarismos, por exemplo 351"
+    },
     "account": {
       "title": "Login",
       "description": "As caixas de e-mail conectadas ao Rave neste navegador, fazer login em outra e sair. Outras contas cujos e-mails chegam aqui ficam em Contas.",
@@ -912,6 +923,7 @@
       "general": "Geral",
       "mail": "E-mail",
       "calendar": "Agenda",
+      "contacts": "Contactos",
       "server": "Servidor",
       "admin": "Administração",
       "help": "Ajuda",
@@ -929,6 +941,7 @@
       "filters": "Filtros",
       "vacation": "Férias",
       "calendars": "Agendas",
+      "contacts": "Contactos",
       "signin": "Login",
       "security": "Segurança",
       "agents": "Agentes de IA",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Números das semanas",
         "keywords": "número da semana"
+      },
+      "phoneCountry": {
+        "label": "Indicativo de país predefinido",
+        "description": "Para telefones sem indicativo, ao procurar contactos duplicados",
+        "keywords": "telefone, país, indicativo, duplicados, contactos, juntar"
       },
       "googleCalendars": {
         "label": "Contas do Google",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "Um app autenticador já está configurado. Remova-o primeiro.",
       "webhooksDisabled": "Os webhooks estão desativados neste servidor",
       "webhookLimit": "Você já tem todos os webhooks permitidos. Exclua um primeiro",
-      "webhookUrlRefused": "Este endereço não pode ser usado em um webhook"
+      "webhookUrlRefused": "Este endereço não pode ser usado em um webhook",
+      "contactMergeStale": "Estes contactos mudaram desde que foram mostrados. Reveja-os de novo.",
+      "contactMergeNotOwn": "Os contactos de um livro de endereços ainda não podem ser juntados no Rave.",
+      "contactMergeConflict": "Estes contactos diferem num campo. Reveja-os.",
+      "contactMergeGone": "Esta junção já foi anulada ou é demasiado antiga para anular.",
+      "contactMergeChanged": "O contacto foi alterado depois da junção.",
+      "contactMergeLater": "O contacto foi juntado de novo ou eliminado. Anule isso primeiro."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "Criados no Rave, importados ou adicionados a partir do e-mail",
       "fromGoogle": "Do Google ({account})",
       "readOnly": "somente leitura"
+    },
+    "duplicates": {
+      "title": "Duplicados",
+      "button": "{count, plural, one {# possível duplicado} other {# possíveis duplicados}}",
+      "back": "Voltar aos contactos",
+      "mergeAll": "Juntar todos os prováveis ({count})",
+      "mergeAllConfirm": "{count, plural, one {Juntar # duplicado provável?} other {Juntar # duplicados prováveis?}}",
+      "mergeAllHint": "Cada um é juntado separadamente e pode ser anulado mais tarde em Junções recentes. Os contactos que diferem num campo ficam para rever.",
+      "mergeAllDone": "{count, plural, one {# grupo juntado} other {# grupos juntados}}",
+      "mergeAllSkipped": "{count, plural, one {# por rever} other {# por rever}}",
+      "likely": "Prováveis ({count})",
+      "possible": "Possíveis ({count})",
+      "dismissedTitle": "Não são duplicados ({count})",
+      "recentTitle": "Junções recentes ({count})",
+      "none": "Nenhum duplicado encontrado.",
+      "notDuplicates": "Não são duplicados",
+      "review": "Rever e juntar",
+      "later": "Os contactos de livros de endereços ainda não podem ser juntados no Rave.",
+      "reason": "{reason, select, same_email {Mesmo endereço} same_phone {Mesmo telefone} same_photo {Mesma foto} same_name {Mesmo nome} similar_name {Nome semelhante} same_birthday {Mesmo aniversário} other {{reason}}}",
+      "undone": "Junção anulada",
+      "merged": "Juntado com {name}",
+      "mergedRow": "{removed} juntado com {survivor}",
+      "undoneRow": "Anulada",
+      "changedTitle": "{name} foi alterado depois da junção.",
+      "keepChanges": "Manter as alterações",
+      "restore": "Repor como antes da junção",
+      "dialog": {
+        "title": "Juntar contactos",
+        "keep": "Manter",
+        "willDelete": "Será eliminado: {names}",
+        "name": "Nome",
+        "emails": "Endereços de e-mail",
+        "main": "Principal",
+        "phones": "Telefones",
+        "company": "Empresa",
+        "birthday": "Aniversário",
+        "addresses": "Moradas",
+        "notes": "Notas",
+        "notesBoth": "Ambas",
+        "photo": "Foto",
+        "photoOf": "Foto de {name}",
+        "noPhoto": "Sem foto",
+        "merge": "Juntar",
+        "merging": "A juntar…"
+      }
     }
   },
   "auth": {

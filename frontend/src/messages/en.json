@@ -516,6 +516,17 @@
       "accountsMoved": "Google calendars and subscriptions",
       "accountsMovedHint": "Google accounts and their calendars are under <link>My account › Accounts</link>, with the rest of each account. Calendar subscriptions (.ics and webcal:// addresses) are on the same page, below the accounts."
     },
+    "contacts": {
+      "title": "Contacts",
+      "description": "How Rave compares your contacts. Address books are under Accounts.",
+      "phones": "Phone numbers",
+      "country": "Default country code",
+      "countryHint": "For numbers written without a country code (070-123 45 67), so they match the same number written with one when looking for duplicates. Guessed from your contacts: {code}.",
+      "countryHintNone": "For numbers written without a country code, when looking for duplicates. None of your contacts' numbers has one to guess from.",
+      "auto": "Guess from my contacts",
+      "placeholder": "46",
+      "invalid": "1 to 3 digits, such as 46"
+    },
     "account": {
       "title": "Sign-in",
       "description": "The mailboxes signed in to Rave in this browser, signing in to another, and signing out. Other accounts whose mail comes here are under Accounts.",
@@ -912,6 +923,7 @@
       "general": "General",
       "mail": "Mail",
       "calendar": "Calendar",
+      "contacts": "Contacts",
       "server": "Server",
       "admin": "Administration",
       "help": "Help",
@@ -929,6 +941,7 @@
       "filters": "Filters",
       "vacation": "Vacation",
       "calendars": "Calendars",
+      "contacts": "Contacts",
       "signin": "Sign-in",
       "security": "Security",
       "agents": "AI agents",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Week numbers",
         "keywords": "week number"
+      },
+      "phoneCountry": {
+        "label": "Default country code",
+        "description": "For phone numbers written without one, when looking for duplicate contacts",
+        "keywords": "phone, country, calling code, duplicates, contacts, merge"
       },
       "googleCalendars": {
         "label": "Google accounts",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "An authenticator app is already set up. Remove it first.",
       "webhooksDisabled": "Webhooks are turned off on this server",
       "webhookLimit": "You have as many webhooks as allowed. Delete one first",
-      "webhookUrlRefused": "This address cannot be used for a webhook"
+      "webhookUrlRefused": "This address cannot be used for a webhook",
+      "contactMergeStale": "These contacts changed since they were shown. Review them again.",
+      "contactMergeNotOwn": "Contacts of an address book cannot be merged in Rave yet.",
+      "contactMergeConflict": "These contacts disagree on a field. Review them.",
+      "contactMergeGone": "This merge was undone already or is too old to undo.",
+      "contactMergeChanged": "The contact was changed after the merge.",
+      "contactMergeLater": "The contact was merged again or deleted. Undo that first."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "Made in Rave, imported or added from mail",
       "fromGoogle": "From Google ({account})",
       "readOnly": "read-only"
+    },
+    "duplicates": {
+      "title": "Duplicates",
+      "button": "{count, plural, one {# possible duplicate} other {# possible duplicates}}",
+      "back": "Back to contacts",
+      "mergeAll": "Merge all likely ({count})",
+      "mergeAllConfirm": "{count, plural, one {Merge # likely duplicate?} other {Merge # likely duplicates?}}",
+      "mergeAllHint": "Each is merged on its own and can be undone later under Recent merges. Contacts that disagree on a field are left for you to review.",
+      "mergeAllDone": "{count, plural, one {Merged # group} other {Merged # groups}}",
+      "mergeAllSkipped": "{count, plural, one {# left to review} other {# left to review}}",
+      "likely": "Likely ({count})",
+      "possible": "Possible ({count})",
+      "dismissedTitle": "Not duplicates ({count})",
+      "recentTitle": "Recent merges ({count})",
+      "none": "No duplicates found.",
+      "notDuplicates": "Not duplicates",
+      "review": "Review and merge",
+      "later": "Contacts of address books cannot be merged in Rave yet.",
+      "reason": "{reason, select, same_email {Same address} same_phone {Same phone number} same_photo {Same photo} same_name {Same name} similar_name {Similar name} same_birthday {Same birthday} other {{reason}}}",
+      "undone": "Merge undone",
+      "merged": "Merged into {name}",
+      "mergedRow": "{removed} merged into {survivor}",
+      "undoneRow": "Undone",
+      "changedTitle": "{name} was changed after the merge.",
+      "keepChanges": "Keep the changes",
+      "restore": "Restore as before the merge",
+      "dialog": {
+        "title": "Merge contacts",
+        "keep": "Keep",
+        "willDelete": "Will be deleted: {names}",
+        "name": "Name",
+        "emails": "Email addresses",
+        "main": "Main",
+        "phones": "Phone numbers",
+        "company": "Company",
+        "birthday": "Birthday",
+        "addresses": "Postal addresses",
+        "notes": "Notes",
+        "notesBoth": "Both",
+        "photo": "Photo",
+        "photoOf": "{name}'s photo",
+        "noPhoto": "No photo",
+        "merge": "Merge",
+        "merging": "Merging…"
+      }
     }
   },
   "auth": {

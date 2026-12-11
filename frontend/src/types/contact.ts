@@ -28,7 +28,9 @@ export type Contact = {
   is_favorite: boolean;
   last_contacted: string | null;
   contact_count: number;
-  /** How the contact was created: "manual", "import", "email", or "carddav" (from an address book). */
+  /** Where it came from: "manual" (the form, an AI agent), "imported" (a vCard file), "carddav" (an
+   * address book, Google's too), or the account it was kept from ("google", an account's name);
+   * old databases may have "auto". */
   source: string;
   created_at: string;
   updated_at: string;
@@ -86,4 +88,56 @@ export type ContactGroup = {
   member_count: number;
   created_at: string;
   updated_at: string;
+};
+
+/** Why contacts look like duplicates. */
+export type DuplicateReason = "same_email" | "same_phone" | "same_photo" | "same_name" | "similar_name" | "same_birthday";
+
+/** The merged contact: the fields the user chose (the main address first). */
+export type MergeFields = {
+  name: string;
+  emails: ContactEntry[];
+  phones: ContactEntry[];
+  company: string;
+  birthday: string;
+  notes: string;
+  addresses: PostalAddress[];
+  /** The member whose photo it keeps; "": none. */
+  photo_from: string;
+};
+
+/** A pair or group of contacts that look like one person (GET /api/contacts/duplicates). */
+export type DuplicateGroup = {
+  /** The suggested one to keep first. */
+  members: Contact[];
+  score: number;
+  likely: boolean;
+  reasons: DuplicateReason[];
+  /** The members as they are now; a merge with an older token is refused. */
+  token: string;
+  /** All Rave's own: can be merged (address-book contacts later). */
+  mergeable: boolean;
+  defaults: MergeFields;
+  /** Fields where the members disagree: "name", "company", "birthday", "photo". */
+  conflicts: string[];
+};
+
+export type PhoneCountry = { chosen: string | null; guessed: string | null };
+
+export type DuplicatesView = {
+  groups: DuplicateGroup[];
+  /** Pairs the user said are not duplicates. */
+  dismissed: { members: Contact[]; created_at: number }[];
+  phone_country: PhoneCountry;
+};
+
+/** A merge in the log (GET /api/contacts/merges). */
+export type ContactMerge = {
+  id: number;
+  created_at: number;
+  batch: string | null;
+  state: "done" | "undone";
+  survivor: { id: string; name: string; email: string };
+  removed: { id: string; name: string; email: string }[];
+  can_undo: boolean;
 };

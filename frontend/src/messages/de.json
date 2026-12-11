@@ -516,6 +516,17 @@
       "accountsMoved": "Google-Kalender und Abonnements",
       "accountsMovedHint": "Google-Konten und ihre Kalender findest du unter <link>Mein Konto › Konten</link>, zusammen mit dem Rest jedes Kontos. Kalenderabonnements (.ics- und webcal://-Adressen) sind auf derselben Seite, unter den Konten."
     },
+    "contacts": {
+      "title": "Kontakte",
+      "description": "Wie Rave deine Kontakte vergleicht. Die Adressbücher findest du unter Konten.",
+      "phones": "Telefonnummern",
+      "country": "Standard-Ländervorwahl",
+      "countryHint": "Für Nummern ohne Ländervorwahl (030 1234567), damit sie bei der Suche nach Duplikaten zur selben Nummer mit Vorwahl passen. Aus deinen Kontakten geschätzt: {code}.",
+      "countryHintNone": "Für Nummern ohne Ländervorwahl bei der Suche nach Duplikaten. Keine Nummer deiner Kontakte hat eine, aus der sie sich schätzen ließe.",
+      "auto": "Aus meinen Kontakten schätzen",
+      "placeholder": "49",
+      "invalid": "1 bis 3 Ziffern, zum Beispiel 49"
+    },
     "account": {
       "title": "Anmeldung",
       "description": "Die in diesem Browser bei Rave angemeldeten Postfächer, Anmelden bei einem weiteren und Abmelden. Andere Konten, deren E-Mails hier ankommen, findest du unter Konten.",
@@ -912,6 +923,7 @@
       "general": "Allgemein",
       "mail": "E-Mail",
       "calendar": "Kalender",
+      "contacts": "Kontakte",
       "server": "Server",
       "admin": "Verwaltung",
       "help": "Hilfe",
@@ -929,6 +941,7 @@
       "filters": "Filter",
       "vacation": "Abwesenheit",
       "calendars": "Kalender",
+      "contacts": "Kontakte",
       "signin": "Anmeldung",
       "security": "Sicherheit",
       "agents": "KI-Agenten",
@@ -1197,6 +1210,11 @@
       "weekNumbers": {
         "label": "Kalenderwochen",
         "keywords": "Kalenderwoche, KW, Wochennummer"
+      },
+      "phoneCountry": {
+        "label": "Standard-Ländervorwahl",
+        "description": "Für Telefonnummern ohne Vorwahl bei der Suche nach doppelten Kontakten",
+        "keywords": "Telefon, Land, Vorwahl, Duplikate, Kontakte, zusammenführen"
       },
       "googleCalendars": {
         "label": "Google-Konten",
@@ -2868,7 +2886,13 @@
       "totpAlreadyEnrolled": "Eine Authenticator-App ist bereits eingerichtet. Entferne sie zuerst.",
       "webhooksDisabled": "Webhooks sind auf diesem Server ausgeschaltet",
       "webhookLimit": "Du hast bereits so viele Webhooks wie erlaubt. Lösche zuerst einen",
-      "webhookUrlRefused": "Diese Adresse kann nicht für einen Webhook verwendet werden"
+      "webhookUrlRefused": "Diese Adresse kann nicht für einen Webhook verwendet werden",
+      "contactMergeStale": "Diese Kontakte wurden geändert, seit sie angezeigt wurden. Bitte erneut prüfen.",
+      "contactMergeNotOwn": "Kontakte eines Adressbuchs können in Rave noch nicht zusammengeführt werden.",
+      "contactMergeConflict": "Diese Kontakte unterscheiden sich in einem Feld. Bitte prüfen.",
+      "contactMergeGone": "Diese Zusammenführung wurde bereits rückgängig gemacht oder ist zu alt dafür.",
+      "contactMergeChanged": "Der Kontakt wurde nach der Zusammenführung geändert.",
+      "contactMergeLater": "Der Kontakt wurde erneut zusammengeführt oder gelöscht. Mach das zuerst rückgängig."
     }
   },
   "compose": {
@@ -3169,6 +3193,51 @@
       "raveHint": "In Rave erstellt, importiert oder aus E-Mails hinzugefügt",
       "fromGoogle": "Von Google ({account})",
       "readOnly": "schreibgeschützt"
+    },
+    "duplicates": {
+      "title": "Duplikate",
+      "button": "{count, plural, one {# mögliches Duplikat} other {# mögliche Duplikate}}",
+      "back": "Zurück zu den Kontakten",
+      "mergeAll": "Alle wahrscheinlichen zusammenführen ({count})",
+      "mergeAllConfirm": "{count, plural, one {# wahrscheinliches Duplikat zusammenführen?} other {# wahrscheinliche Duplikate zusammenführen?}}",
+      "mergeAllHint": "Jedes wird einzeln zusammengeführt und kann später unter Letzte Zusammenführungen rückgängig gemacht werden. Kontakte, die sich in einem Feld unterscheiden, bleiben zur Prüfung stehen.",
+      "mergeAllDone": "{count, plural, one {# Gruppe zusammengeführt} other {# Gruppen zusammengeführt}}",
+      "mergeAllSkipped": "{count, plural, one {# bleibt zur Prüfung} other {# bleiben zur Prüfung}}",
+      "likely": "Wahrscheinlich ({count})",
+      "possible": "Möglich ({count})",
+      "dismissedTitle": "Keine Duplikate ({count})",
+      "recentTitle": "Letzte Zusammenführungen ({count})",
+      "none": "Keine Duplikate gefunden.",
+      "notDuplicates": "Keine Duplikate",
+      "review": "Prüfen und zusammenführen",
+      "later": "Kontakte aus Adressbüchern können in Rave noch nicht zusammengeführt werden.",
+      "reason": "{reason, select, same_email {Gleiche Adresse} same_phone {Gleiche Telefonnummer} same_photo {Gleiches Foto} same_name {Gleicher Name} similar_name {Ähnlicher Name} same_birthday {Gleicher Geburtstag} other {{reason}}}",
+      "undone": "Zusammenführung rückgängig gemacht",
+      "merged": "Mit {name} zusammengeführt",
+      "mergedRow": "{removed} mit {survivor} zusammengeführt",
+      "undoneRow": "Rückgängig gemacht",
+      "changedTitle": "{name} wurde nach der Zusammenführung geändert.",
+      "keepChanges": "Änderungen behalten",
+      "restore": "Wie vor der Zusammenführung wiederherstellen",
+      "dialog": {
+        "title": "Kontakte zusammenführen",
+        "keep": "Behalten",
+        "willDelete": "Wird gelöscht: {names}",
+        "name": "Name",
+        "emails": "E-Mail-Adressen",
+        "main": "Hauptadresse",
+        "phones": "Telefonnummern",
+        "company": "Firma",
+        "birthday": "Geburtstag",
+        "addresses": "Postanschriften",
+        "notes": "Notizen",
+        "notesBoth": "Beide",
+        "photo": "Foto",
+        "photoOf": "Foto von {name}",
+        "noPhoto": "Kein Foto",
+        "merge": "Zusammenführen",
+        "merging": "Wird zusammengeführt…"
+      }
     }
   },
   "auth": {
