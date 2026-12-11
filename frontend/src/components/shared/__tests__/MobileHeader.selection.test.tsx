@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/stores/useUiStore";
 
@@ -42,6 +42,7 @@ import { handleBack } from "@/hooks/useNativeBridge";
 import { runShortcutHandler } from "@/lib/shortcuts/handlers";
 import { PHONE_QUERY } from "@/lib/breakpoints";
 import { refreshLayout } from "@/lib/layout";
+import { answerConfirm } from "@/test/confirm";
 
 function screenWidth(phone: boolean) {
   vi.stubGlobal("matchMedia", (q: string) => ({
@@ -147,15 +148,13 @@ describe("selecting messages on a phone", () => {
     expect(bulkDelete).not.toHaveBeenCalled();
 
     act(() => useUiStore.setState({ activeFolder: "Trash" }));
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
     select([3]);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete" })));
-    expect(confirm).toHaveBeenCalledOnce();
+    expect(await answerConfirm("Cancel")).toMatch(/^Delete this message for good\?/);
     expect(bulkDelete).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Delete" })));
-    expect(bulkDelete).toHaveBeenCalledWith({ folder: "Trash", uids: [3] });
+    await answerConfirm("Delete");
+    await waitFor(() => expect(bulkDelete).toHaveBeenCalledWith({ folder: "Trash", uids: [3] }));
   });
 
   it("keeps the rest in the More menu: star, select all", async () => {

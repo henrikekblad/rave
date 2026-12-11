@@ -11,6 +11,7 @@ import { sanitizeHtml } from "@/lib/sanitize";
 import { useTranslations } from "@/lib/i18n";
 import type { Identity } from "@/types/identity";
 import { CheckRow, fieldLabelClass, inputClass } from "./SettingsUi";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 const RichTextEditor = dynamic(() => import("@/components/mail/RichTextEditor").then((mod) => mod.RichTextEditor), {
   ssr: false,
@@ -250,13 +251,14 @@ export function useSaveIdentity() {
  */
 export function useDeleteAddress() {
   const t = useTranslations("settings.identities");
+  const tc = useTranslations("common");
   const remove = useDeleteIdentity();
-  const del = (identity: Identity, done?: () => void) => {
+  const del = async (identity: Identity, done?: () => void) => {
     if (identity.is_default) {
       toast.error(t("cannotDeleteDefault"));
       return;
     }
-    if (!window.confirm(t("confirmDelete", { email: identity.email }))) return;
+    if (!(await confirmDialog({ message: t("confirmDelete", { email: identity.email }), confirmLabel: tc("delete"), destructive: true }))) return;
     remove.mutate(identity.id, {
       onSuccess: () => {
         toast.success(t("deleted"));

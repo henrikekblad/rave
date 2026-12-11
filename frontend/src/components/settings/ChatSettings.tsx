@@ -35,6 +35,7 @@ import { ChatSearchIndexSetting } from "./ChatSearchIndex";
 import { announceChatConnect, MatrixAccountSection } from "./MatrixAccount";
 import { SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection } from "./SettingsUi";
 import { useSavePrefs } from "./useSavePrefs";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 function useLoginStateLabel() {
   const t = useTranslations("settings.chat");
@@ -64,8 +65,8 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
   const name = networkName(networkId);
   const logins = bridge.logins ?? [];
 
-  const removeLogin = (login: BridgeLogin) => {
-    if (!window.confirm(t("confirmRemove", { name: login.name, network: name }))) return;
+  const removeLogin = async (login: BridgeLogin) => {
+    if (!(await confirmDialog({ message: t("confirmRemove", { name: login.name, network: name }), confirmLabel: t("remove"), destructive: true }))) return;
     remove.mutate(login.id, {
       onSuccess: () => toast.success(t("removed")),
       onError: (err) => toast.error(t("removeFailed", { error: err.message })),
@@ -97,7 +98,7 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => removeLogin(login)}
+                onClick={() => void removeLogin(login)}
                 disabled={remove.isPending && remove.variables === login.id}
                 aria-label={t("removeNamed", { name: login.name })}
               >
@@ -376,8 +377,8 @@ export function ChatSettings() {
       onSuccess: () => toast.success(t("turnedOn")),
       onError: (err) => toast.error(t("turnOnFailed", { error: err.message })),
     });
-  const turnOff = () => {
-    if (!window.confirm(t("confirmTurnOff"))) return;
+  const turnOff = async () => {
+    if (!(await confirmDialog({ message: t("confirmTurnOff"), confirmLabel: t("turnOff"), destructive: true }))) return;
     disconnect.mutate(undefined, {
       onSuccess: () => toast.success(t("turnedOff")),
       onError: (err) => toast.error(t("turnOffFailed", { error: err.message })),
@@ -402,7 +403,7 @@ export function ChatSettings() {
                 )}
               </DemoLocked>
             ) : state.connected ? (
-              <Button variant="outline" size="sm" onClick={turnOff} disabled={disconnect.isPending}>
+              <Button variant="outline" size="sm" onClick={() => void turnOff()} disabled={disconnect.isPending}>
                 {t("turnOff")}
               </Button>
             ) : (

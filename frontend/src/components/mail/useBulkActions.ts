@@ -17,6 +17,7 @@ import { useTranslations } from "@/lib/i18n";
 import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { findSpecialFolder } from "@/lib/swipe";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /** What the keyboard shortcuts open in whichever selection bar is showing. */
 export type BulkMenuOpeners = {
@@ -104,12 +105,17 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const handleDelete = () => {
     const trash = findSpecialFolder(folders, "trash");
     const forever = Array.from(byFolder).reduce((n, [folder, uids]) => (!trash || folder === trash ? n + uids.length : n), 0);
-    if (forever > 0 && !window.confirm(t("confirmDeleteForever", { count: forever }))) return;
-    closeOpenIfSelected(trash ?? undefined);
-    void runBulkAction((folder, uids) =>
-      trash && folder !== trash
-        ? bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: trash, uids })
-        : bulkDeleteMessages.mutateAsync({ folder, uids }),
+    const go = () => {
+      closeOpenIfSelected(trash ?? undefined);
+      void runBulkAction((folder, uids) =>
+        trash && folder !== trash
+          ? bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: trash, uids })
+          : bulkDeleteMessages.mutateAsync({ folder, uids }),
+      );
+    };
+    if (forever === 0) return go();
+    void confirmDialog({ message: t("confirmDeleteForever", { count: forever }), confirmLabel: t("delete"), destructive: true }).then(
+      (ok) => ok && go(),
     );
   };
 

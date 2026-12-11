@@ -25,6 +25,7 @@ import dynamic from "next/dynamic";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import { cn } from "@/lib/utils";
 import { ImageSizeDialog } from "./ImageSizeDialog";
+import { LinkDialog } from "./LinkDialog";
 import { TemplateMenu } from "./TemplateMenu";
 import type { Template } from "@/hooks/useTemplates";
 import { fillPlaceholders, templateBodyFromCompose } from "@/lib/templates";
@@ -247,24 +248,31 @@ export function RichTextEditor({
     }
   }, [content]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The link dialog, with the link the selection already has ("" for none).
+  // The editor keeps its selection while the dialog has the focus.
+  const [linkPrompt, setLinkPrompt] = useState<string | null>(null);
   const handleLink = useCallback(() => {
     if (!editor) return;
+    setLinkPrompt(editor.isActive("link") ? ((editor.getAttributes("link").href as string | undefined) ?? "") : "");
+  }, [editor]);
 
-    if (editor.isActive("link")) {
-      editor.chain().focus().unsetLink().run();
-      return;
-    }
-
-    const url = window.prompt(t("linkPrompt"));
-    if (url) {
-      editor
-        .chain()
-        .focus()
-        .extendMarkRange("link")
-        .setLink({ href: url })
-        .run();
-    }
-  }, [editor, t]);
+  const applyLink = useCallback(
+    (url: string | null) => {
+      setLinkPrompt(null);
+      if (!editor || editor.isDestroyed) return;
+      if (url === null) {
+        editor.chain().focus().run();
+        return;
+      }
+      const chain = editor.chain().focus().extendMarkRange("link");
+      if (url === "") chain.unsetLink().run();
+      // Nothing selected and no link here: the address becomes the link's text.
+      else if (editor.state.selection.empty && !editor.isActive("link"))
+        chain.insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }).run();
+      else chain.setLink({ href: url }).run();
+    },
+    [editor],
+  );
 
   // Whether an image is selected, and its width (for the size buttons).
   const imageSelection = useEditorState({
@@ -480,6 +488,8 @@ export function RichTextEditor({
           onChange={handleImageSelected}
         />
       )}
+
+      {linkPrompt !== null && <LinkDialog current={linkPrompt} onDone={applyLink} />}
 
       {sizePrompt && (
         <ImageSizeDialog file={sizePrompt.file} info={sizePrompt.info} onChoose={sizePrompt.resolve} />

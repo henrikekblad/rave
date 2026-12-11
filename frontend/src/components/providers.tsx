@@ -5,6 +5,7 @@ import { LazyMotion, domAnimation } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Toaster } from "sonner";
 import { I18nProvider } from "@/components/I18nProvider";
+import { ConfirmDialogHost } from "@/components/shared/ConfirmDialog";
 import { MotionProvider } from "@/lib/motion/MotionProvider";
 import { clearThemeTransitionArtifacts } from "@/lib/motion/theme-spread";
 import { makeQueryClient } from "@/lib/query-client";
@@ -119,6 +120,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
               "!bg-foreground !text-background !border-border !shadow-lg !rounded-lg !text-sm",
           }}
         />
+        <ConfirmDialogHost />
       </I18nProvider>
     </QueryClientProvider>
   );

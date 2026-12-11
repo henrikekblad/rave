@@ -10,6 +10,7 @@ import { useSettingsTarget } from "@/lib/settingsTarget";
 import { useCalDavDialog } from "@/hooks/useCalDavAccounts";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 import { CARDS_STORAGE_KEY } from "../accounts/useCardsOpen";
+import { answerConfirm } from "@/test/confirm";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiGet: api.get, apiPost: api.post, apiPut: api.put, apiDelete: api.del }));
@@ -933,45 +934,36 @@ describe("Accounts", () => {
 
     it("deletes an address from its form in the table, after asking", async () => {
       api.del.mockResolvedValue({ status: "deleted" });
-      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-      try {
-        renderIt();
-        await screen.findByTestId("accounts-overview");
-        fireEvent.click(within(rowOf("info@here.example")).getByRole("button", { name: "Edit info@here.example" }));
-        const form = screen.getByTestId("identity-form");
-        fireEvent.click(within(form).getByRole("button", { name: "Delete info@here.example" }));
-        expect(confirm).toHaveBeenCalledWith(expect.stringContaining("info@here.example"));
-        await waitFor(() => expect(api.del).toHaveBeenCalledWith("/identities/12"));
-        await waitFor(() => expect(screen.queryByTestId("identity-form")).toBeNull());
-        // An alias of a connected account is deleted the same way.
-        fireEvent.click(within(rowOf("news@gmail.com")).getByRole("button", { name: "Edit news@gmail.com" }));
-        fireEvent.click(within(screen.getByTestId("identity-form")).getByRole("button", { name: "Delete news@gmail.com" }));
-        await waitFor(() => expect(api.del).toHaveBeenCalledWith("/identities/13"));
-      } finally {
-        confirm.mockRestore();
-      }
+      renderIt();
+      await screen.findByTestId("accounts-overview");
+      fireEvent.click(within(rowOf("info@here.example")).getByRole("button", { name: "Edit info@here.example" }));
+      const form = screen.getByTestId("identity-form");
+      fireEvent.click(within(form).getByRole("button", { name: "Delete info@here.example" }));
+      expect(await answerConfirm("Delete")).toContain("info@here.example");
+      await waitFor(() => expect(api.del).toHaveBeenCalledWith("/identities/12"));
+      await waitFor(() => expect(screen.queryByTestId("identity-form")).toBeNull());
+      // An alias of a connected account is deleted the same way.
+      fireEvent.click(within(rowOf("news@gmail.com")).getByRole("button", { name: "Edit news@gmail.com" }));
+      fireEvent.click(within(screen.getByTestId("identity-form")).getByRole("button", { name: "Delete news@gmail.com" }));
+      await answerConfirm("Delete");
+      await waitFor(() => expect(api.del).toHaveBeenCalledWith("/identities/13"));
     });
 
     it("keeps the default address and a connected account's own address", async () => {
-      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-      try {
-        renderIt();
-        await screen.findByTestId("accounts-overview");
-        // The default: the button says why, and nothing is asked or deleted.
-        fireEvent.click(within(rowOf("anna@here.example")).getByRole("button", { name: "Edit anna@here.example" }));
-        const button = within(screen.getByTestId("identity-form")).getByRole("button", { name: "Delete anna@here.example" });
-        expect(button.getAttribute("aria-disabled")).toBe("true");
-        expect(button.getAttribute("title")).toBe("Cannot delete default identity");
-        fireEvent.click(button);
-        expect(toast.error).toHaveBeenCalledWith("Cannot delete the default identity");
-        // The account's own address goes with the account: no Delete.
-        fireEvent.click(within(rowOf("anna@gmail.com")).getByRole("button", { name: "Edit anna@gmail.com" }));
-        expect(within(screen.getByTestId("identity-form")).queryByRole("button", { name: /Delete/ })).toBeNull();
-        expect(confirm).not.toHaveBeenCalled();
-        expect(api.del).not.toHaveBeenCalled();
-      } finally {
-        confirm.mockRestore();
-      }
+      renderIt();
+      await screen.findByTestId("accounts-overview");
+      // The default: the button says why, and nothing is asked or deleted.
+      fireEvent.click(within(rowOf("anna@here.example")).getByRole("button", { name: "Edit anna@here.example" }));
+      const button = within(screen.getByTestId("identity-form")).getByRole("button", { name: "Delete anna@here.example" });
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.getAttribute("title")).toBe("Cannot delete default identity");
+      fireEvent.click(button);
+      expect(toast.error).toHaveBeenCalledWith("Cannot delete the default identity");
+      // The account's own address goes with the account: no Delete.
+      fireEvent.click(within(rowOf("anna@gmail.com")).getByRole("button", { name: "Edit anna@gmail.com" }));
+      expect(within(screen.getByTestId("identity-form")).queryByRole("button", { name: /Delete/ })).toBeNull();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(api.del).not.toHaveBeenCalled();
     });
 
     it("says an address cannot send yet when this server has no outgoing server", async () => {

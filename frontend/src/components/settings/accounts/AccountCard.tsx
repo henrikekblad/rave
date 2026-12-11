@@ -52,6 +52,7 @@ import { ProviderIcon } from "./ProviderIcon";
 import { AddressSummary } from "./AddressSummary";
 import { CardShell, ServiceChip } from "./CardShell";
 import { accountInput, nameTaken, routedThrough, routesThrough, sendsThrough, smtpServerName, type AccountsContext, type ConnectedAccount } from "./model";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /** One service of an account: icon, name, what it does, its switch; settings below when on. */
 function ServiceRow({
@@ -531,6 +532,7 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
   const tdav = useTranslations("calendar.caldav");
   const tcal = useTranslations("calendar");
   const tsc = useTranslations("settings.calendars");
+  const tc = useTranslations("common");
   const { data } = useGraphCalendars();
   const start = useOAuthStart();
   const remove = useRemoveGraph();
@@ -565,8 +567,10 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
     );
   const toggle = (on: boolean) => {
     if (on) turnOn();
-    else if (source && window.confirm(tm("confirmOff", { email: account.email }))) {
-      remove.mutate(source.id, { onError: (e) => toast.error(errorMessage(e)) });
+    else if (source) {
+      void confirmDialog({ message: tm("confirmOff", { email: account.email }), confirmLabel: tc("turnOff"), destructive: true }).then(
+        (ok) => ok && remove.mutate(source.id, { onError: (e) => toast.error(errorMessage(e)) }),
+      );
     }
   };
   const syncNow = () =>
@@ -644,6 +648,7 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
 function CalendarService({ account, ctx }: { account: ConnectedAccount; ctx: AccountsContext }) {
   const t = useTranslations("settings.accounts");
   const tcal = useTranslations("settings.calendars");
+  const tc = useTranslations("common");
   const connect = useConnectGoogle();
   const disconnect = useDisconnectGoogle();
   const select = useSelectGoogleCalendar();
@@ -663,8 +668,10 @@ function CalendarService({ account, ctx }: { account: ConnectedAccount; ctx: Acc
   const toggle = (on: boolean) => {
     if (on) {
       connect.mutate(account.email, { onError: (e) => toast.error(errorMessage(e)) });
-    } else if (cal && window.confirm(tcal("confirmDisconnect", { email: cal.email }))) {
-      disconnect.mutate(cal.id, { onError: (e) => toast.error(errorMessage(e)) });
+    } else if (cal) {
+      void confirmDialog({ message: tcal("confirmDisconnect", { email: cal.email }), confirmLabel: tc("disconnect"), destructive: true }).then(
+        (ok) => ok && disconnect.mutate(cal.id, { onError: (e) => toast.error(errorMessage(e)) }),
+      );
     }
   };
 
