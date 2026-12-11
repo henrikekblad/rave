@@ -4,6 +4,7 @@
 //! - [`vtodo`]: reading and writing VTODOs line by line.
 //! - [`store`]: the database (`task_lists`, `tasks`, V103), detaching.
 //! - [`caldav`], [`google`]: the two kinds of synced lists.
+//! - [`board`], [`order`]: a list shown as a Kanban board (columns, card order).
 //! - This module: creating, changing, moving and deleting a task in
 //!   whichever kind of list it is, and the three-way merge used when a
 //!   server changed a task since Rave read it.
@@ -11,8 +12,10 @@
 //! Every task keeps its iCalendar object, so a task moves between kinds of
 //! lists, and a synced list that goes away carries on as a list of Rave's own.
 
+pub mod board;
 pub mod caldav;
 pub mod google;
+pub mod order;
 pub mod store;
 pub mod vtodo;
 

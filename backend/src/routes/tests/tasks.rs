@@ -90,3 +90,66 @@ async fn synced_lists_are_refused_without_their_services() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{v}");
     assert_eq!(v["error"]["code"], "TASKS_UNAVAILABLE");
 }
+
+#[tokio::test]
+async fn a_list_shown_as_a_board_moves_its_cards() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, _user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let (_, v) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
+    let list = v["lists"][0]["id"].as_i64().unwrap();
+    assert_eq!(v["lists"][0]["view"], "list");
+    let mut ids = Vec::new();
+    for title in ["Alpha", "Beta"] {
+        let (_, t) = send_json(app.clone(), "POST", "/api/tasks", Some(json!({ "list_id": list, "title": title }).to_string()), auth).await;
+        ids.push(t["id"].as_str().unwrap().to_string());
+    }
+
+    let (status, l) = send_json(app.clone(), "PUT", &format!("/api/tasks/lists/{list}"), Some(r#"{"view":"board"}"#.into()), auth).await;
+    assert_eq!((status, l["view"].as_str()), (StatusCode::OK, Some("board")), "{l}");
+    let (status, b) = send_json(app.clone(), "GET", &format!("/api/tasks/lists/{list}/board"), None, auth).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    assert_eq!(b["default"], true);
+    let cols: Vec<&str> = b["columns"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(cols, ["todo", "doing", "done"]);
+    assert!(b["cards"].as_array().unwrap().iter().all(|c| c["column"] == "todo"));
+
+    // Beta to In progress, then Alpha above it.
+    let (status, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/{}/place", ids[1]), Some(json!({ "column": "doing" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    let (_, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/{}/place", ids[0]), Some(json!({ "column": "doing", "before": ids[1] }).to_string()), auth).await;
+    let doing: Vec<&str> = b["cards"].as_array().unwrap().iter().filter(|c| c["column"] == "doing").map(|c| c["title"].as_str().unwrap()).collect();
+    assert_eq!(doing, ["Alpha", "Beta"]);
+    // Done ticks the task off; archived cards stay on the list.
+    let (_, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/{}/place", ids[0]), Some(json!({ "column": "done" }).to_string()), auth).await;
+    let alpha = b["cards"].as_array().unwrap().iter().find(|c| c["id"] == ids[0].as_str()).unwrap().clone();
+    assert_eq!((alpha["column"].as_str(), alpha["completed"].as_bool()), (Some("done"), Some(true)));
+    let (_, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/{}/place", ids[0]), Some(json!({ "archived": true }).to_string()), auth).await;
+    assert!(b["cards"].as_array().unwrap().iter().any(|c| c["id"] == ids[0].as_str() && c["archived"] == true));
+
+    // A column of one's own, and refusals.
+    let cols = json!({ "columns": [{ "id": "todo", "name": "", "role": "todo" }, { "name": "Review" }, { "id": "done", "name": "Shipped", "role": "done" }] });
+    let (status, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/lists/{list}/board"), Some(cols.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{b}");
+    assert_eq!((b["default"].as_bool(), b["columns"][1]["name"].as_str(), b["columns"][2]["name"].as_str()), (Some(false), Some("Review"), Some("Shipped")));
+    let review = b["columns"][1]["id"].as_str().unwrap().to_string();
+    // Beta was in the removed In progress column: To do now (the first open column of its status).
+    let beta = |b: &serde_json::Value| b["cards"].as_array().unwrap().iter().find(|c| c["id"] == ids[1].as_str()).unwrap()["column"].as_str().unwrap().to_string();
+    assert_eq!(beta(&b), "todo");
+    let (_, b) = send_json(app.clone(), "PUT", &format!("/api/tasks/{}/place", ids[1]), Some(json!({ "column": review }).to_string()), auth).await;
+    assert_eq!(beta(&b), review);
+    for (uri, body) in [
+        (format!("/api/tasks/lists/{list}/board"), json!({ "columns": [] })),
+        (format!("/api/tasks/lists/{list}/board"), json!({ "columns": [{ "name": "A", "role": "done" }, { "name": "B", "role": "done" }] })),
+        (format!("/api/tasks/lists/{list}/board"), json!({ "columns": [{ "id": "a b", "name": "A" }] })),
+        (format!("/api/tasks/lists/{list}/board"), json!({ "columns": [{ "name": "" }] })),
+        (format!("/api/tasks/lists/{list}"), json!({ "view": "grid" })),
+        (format!("/api/tasks/{}/place", ids[1]), json!({ "column": "nowhere" })),
+        (format!("/api/tasks/{}/place", ids[1]), json!({})),
+    ] {
+        let (status, v) = send_json(app.clone(), "PUT", &uri, Some(body.to_string()), auth).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri} {body}: {v}");
+    }
+    let (status, _) = send_json(app.clone(), "GET", "/api/tasks/lists/9999/board", None, auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
