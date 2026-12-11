@@ -196,8 +196,56 @@ pub fn contact_of_card(conn: &Connection, book: i64, href: &str) -> Result<Optio
 /// A vCard gone from a book: a contact that came from it is removed; one that
 /// was Rave's own before is Rave's own again.
 pub(crate) fn drop_card(conn: &Connection, book: i64, href: &str) -> Result<(), String> {
+    remember_card_contacts(conn, "c.book_id = ?1 AND c.card_href = ?2", params![book, href])?;
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND card_href = ?2 AND source = 'carddav'", params![book, href]).map_err(|e| e.to_string())?;
     release(conn, "book_id = ?1 AND card_href = ?2", params![book, href])
+}
+
+/// A book's account and remote id (`card_contact_ids.owner`): the same for
+/// the book when its row is made again (listed again by its server, a
+/// Google account's contacts switched on again).
+const BOOK_OWNER_SQL: &str =
+    "CASE WHEN b.google_id IS NOT NULL THEN 'google:' || b.google_id || ':' || b.remote_id ELSE 'dav:' || b.source_id || ':' || b.remote_id END";
+
+/// Card contacts kept in mind before they are removed (`filter` on
+/// `contacts c`): when the card comes back, its contact gets the same id
+/// again ([`card_contact_id`]), so the chat contact links, dismissed
+/// duplicates and merges that name it still do. Chat links stay behind
+/// meanwhile (they are listed only while their contact exists).
+fn remember_card_contacts(conn: &Connection, filter: &str, p: impl rusqlite::Params) -> Result<(), String> {
+    conn.execute(
+        &format!(
+            "INSERT OR REPLACE INTO card_contact_ids (owner, href, contact_id, created_at)
+             SELECT {BOOK_OWNER_SQL}, c.card_href, c.id, unixepoch() FROM contacts c JOIN card_books b ON b.id = c.book_id
+             WHERE {filter} AND c.source = 'carddav' AND c.card_href IS NOT NULL"
+        ),
+        p,
+    )
+    .map_err(|e| e.to_string())?;
+    // Cards that never came back (an account removed for good) are forgotten after a year.
+    conn.execute("DELETE FROM card_contact_ids WHERE created_at < unixepoch() - 365 * 86400", []).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The id for a new contact made from a card: the one it had when it was
+/// last removed in Rave ([`remember_card_contacts`]), unless another contact
+/// has it now; else a new one.
+fn card_contact_id(conn: &Connection, book: i64, href: &str) -> Result<String, String> {
+    let owner: Option<String> =
+        conn.query_row(&format!("SELECT {BOOK_OWNER_SQL} FROM card_books b WHERE b.id = ?1"), [book], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
+    if let Some(owner) = owner {
+        let kept: Option<String> = conn
+            .query_row("DELETE FROM card_contact_ids WHERE owner = ?1 AND href = ?2 RETURNING contact_id", params![owner, href], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if let Some(id) = kept {
+            let taken: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM contacts WHERE id = ?1)", [&id], |r| r.get(0)).map_err(|e| e.to_string())?;
+            if !taken {
+                return Ok(id);
+            }
+        }
+    }
+    Ok(uuid::Uuid::new_v4().to_string())
 }
 
 /// A contact of Rave's own as it was before a card took it over
@@ -336,6 +384,7 @@ fn release(conn: &Connection, filter: &str, p: impl rusqlite::Params + Clone) ->
                 .map_err(|e| e.to_string())?
         };
         for h in holders.iter().filter(|h| h.from_card) {
+            remember_card_contacts(conn, "c.id = ?1", [&h.id])?;
             conn.execute("DELETE FROM contacts WHERE id = ?1", [&h.id]).map_err(|e| e.to_string())?;
             displaced.extend(h.card.clone());
         }
@@ -761,7 +810,7 @@ fn contact_from_card(conn: &Connection, book: i64, href: &str, card: &vcard::Car
             // CardDAV's go by their first address only.
             let Some(free) = all.then(|| free_address(conn, &f.emails)).transpose()?.flatten() else { return Ok(()) };
             let led = led_by(f, &free, true);
-            let mut c = Contact { id: uuid::Uuid::new_v4().to_string(), email: free, source: "carddav".into(), created_at: now.clone(), ..Contact::default() };
+            let mut c = Contact { id: card_contact_id(conn, book, href)?, email: free, source: "carddav".into(), created_at: now.clone(), ..Contact::default() };
             set_fields(&mut c, &led, photo, book, href, &now);
             crate::db::contacts::upsert_contact(conn, &c)
         }
@@ -770,7 +819,7 @@ fn contact_from_card(conn: &Connection, book: i64, href: &str, card: &vcard::Car
             take_over(conn, other, &led, photo, book, href, &now)
         }
         (None, None) => {
-            let mut c = Contact { id: uuid::Uuid::new_v4().to_string(), email: lead, source: "carddav".into(), created_at: now.clone(), ..Contact::default() };
+            let mut c = Contact { id: card_contact_id(conn, book, href)?, email: lead, source: "carddav".into(), created_at: now.clone(), ..Contact::default() };
             set_fields(&mut c, f, card.photo.as_ref(), book, href, &now);
             crate::db::contacts::upsert_contact(conn, &c)
         }
@@ -793,7 +842,10 @@ fn contact_without_address(conn: &Connection, book: i64, href: &str, card: &vcar
         release(conn, "id = ?1", [&mine.id])?;
         linked = None;
     }
-    let mut c = linked.unwrap_or_else(|| Contact { id: uuid::Uuid::new_v4().to_string(), source: "carddav".into(), created_at: now.clone(), ..Contact::default() });
+    let mut c = match linked {
+        Some(c) => c,
+        None => Contact { id: card_contact_id(conn, book, href)?, source: "carddav".into(), created_at: now.clone(), ..Contact::default() },
+    };
     c.email = String::new();
     set_fields(&mut c, &card.fields, card.photo.as_ref(), book, href, &now);
     crate::db::contacts::upsert_contact(conn, &c)
@@ -865,6 +917,7 @@ pub(crate) fn detach_book(conn: &Connection, book: i64, keep: bool, source: &str
 /// A book's cards and the contacts made from them forgotten (contacts that
 /// were Rave's own before are Rave's own again); the next sync starts over.
 pub(crate) fn forget_cards(conn: &Connection, book: i64) -> Result<(), String> {
+    remember_card_contacts(conn, "c.book_id = ?1", [book])?;
     conn.execute("DELETE FROM contacts WHERE book_id = ?1 AND source = 'carddav'", [book]).map_err(|e| e.to_string())?;
     release(conn, "book_id = ?1", [book])?;
     conn.execute("DELETE FROM card_objects WHERE book_id = ?1", [book]).map_err(|e| e.to_string())?;

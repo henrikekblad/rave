@@ -1,0 +1,55 @@
+-- Merging duplicate contacts (Contacts → Duplicates), and contact ids that
+-- stay the same when an address book is switched off and on.
+
+-- Pairs the user said are not duplicates, by contact id (a < b, so each pair
+-- is stored once). Ids of address-book contacts survive the book being
+-- switched off and on (card_contact_ids below), so a dismissal does too.
+CREATE TABLE IF NOT EXISTS contact_dup_dismissals (
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (a, b)
+) WITHOUT ROWID;
+
+-- Merges, for Recent merges and Undo: one row per merged pair or group, also
+-- in a "Merge all likely" run (`batch` names the run), so each can be undone
+-- on its own. `before` is a JSON snapshot of every member as it was (all
+-- `contacts` columns, its groups, its chat links), `after` the survivor as
+-- written. `state`: done | undone.
+CREATE TABLE IF NOT EXISTS contact_merges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch TEXT,
+    created_at INTEGER NOT NULL,
+    survivor TEXT NOT NULL,
+    before TEXT NOT NULL,
+    after TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'done',
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS contact_merges_created ON contact_merges (created_at);
+
+-- The photos of Rave's own (contact_photos) of a merge's members as they
+-- were, so an undo can put them back.
+CREATE TABLE IF NOT EXISTS contact_merge_photos (
+    merge_id INTEGER NOT NULL REFERENCES contact_merges(id) ON DELETE CASCADE,
+    contact_id TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    version TEXT NOT NULL,
+    PRIMARY KEY (merge_id, contact_id)
+);
+
+-- The id a card's contact had when it was removed in Rave (its book
+-- switched off, Google's contacts off, the card gone at its server), so the
+-- contact made when the card comes back has the same id: chat contact links
+-- (V112), dismissals and merges name contacts by id. `owner` is the book's
+-- account and remote id (a book switched off and on keeps its row, one
+-- listed again or a Google account's contacts switched on again gets a new
+-- one).
+CREATE TABLE IF NOT EXISTS card_contact_ids (
+    owner TEXT NOT NULL,
+    href TEXT NOT NULL,
+    contact_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (owner, href)
+) WITHOUT ROWID;
