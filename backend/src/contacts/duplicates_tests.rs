@@ -267,8 +267,20 @@ fn any_two_contacts_can_be_previewed_for_a_merge_the_one_dropped_on_kept() {
     // The other way round, Mamma kept (the fuller name still suggested).
     let g = preview(&conn, "m", "a").unwrap().unwrap();
     assert_eq!((g.members[0].id.as_str(), g.defaults.name.as_str()), ("m", "Anna Berg"));
-    // An address book's card: shown, not mergeable yet.
-    assert!(!preview(&conn, "a", "k").unwrap().unwrap().mergeable);
+    // An address book's card: the other is folded into it, whichever was dropped on which.
+    let g = preview(&conn, "a", "k").unwrap().unwrap();
+    assert!(g.mergeable && g.into_card && g.blocked.is_none());
+    assert_eq!((g.members[0].id.as_str(), g.defaults.name.as_str()), ("k", "Kim Lind"));
+    assert_eq!(g.defaults.emails.len(), 2);
+    // Two cards: of one book, or of two, not merged in Rave (yet).
+    let mut card2 = c("k2", "Kim Lind", "kim@example.net", &[]);
+    card2.book_id = Some(3);
+    crate::db::contacts::upsert_contact(&conn, &card2).unwrap();
+    let g = preview(&conn, "k", "k2").unwrap().unwrap();
+    assert_eq!((g.mergeable, g.blocked), (false, Some("same_book")));
+    card2.book_id = Some(4);
+    crate::db::contacts::upsert_contact(&conn, &card2).unwrap();
+    assert_eq!(preview(&conn, "k2", "k").unwrap().unwrap().blocked, Some("books"));
     assert!(preview(&conn, "a", "a").unwrap().is_none());
     assert!(preview(&conn, "a", "gone").unwrap().is_none());
 }

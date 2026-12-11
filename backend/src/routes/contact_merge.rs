@@ -7,16 +7,23 @@
 //!   duplicates (every pair remembered); `DELETE` with the same body undoes it.
 //! - `POST /api/contacts/merge` `{members, survivor, token, fields?}` →
 //!   `{id, survivor, removed}`. 409 `CONTACT_MERGE_STALE` when a member
-//!   changed since the preview (`token`), `CONTACT_MERGE_NOT_OWN` for a
-//!   contact of an address book (not merged in Rave yet),
-//!   `CONTACT_ADDRESS_TAKEN` when another contact has the main address.
+//!   changed since the preview (`token`), `CONTACT_MERGE_NOT_OWN` for two
+//!   or more contacts of address books (not merged in Rave yet),
+//!   `CONTACT_ADDRESS_TAKEN` when another contact has the main address. With
+//!   one address-book contact, it is the `survivor` and the others are
+//!   folded into it: the card is not changed at its server, the addresses,
+//!   phone numbers and postal addresses chosen of theirs are kept on it in
+//!   Rave only (`local_extra` of the contact).
 //! - `GET /api/contacts/merge/preview?survivor=…&other=…` → a group as in
 //!   `groups` for two contacts the user chose (dragged one onto the other,
 //!   *Merge with…*), suggested or not; 404 when either is gone.
-//! - `POST /api/contacts/merge/all` `{groups: [{members, token}]}`: *Merge
-//!   all likely*, one group after the other, each with the suggested fields
-//!   and logged on its own (one `batch` id for the run); a group whose members
-//!   disagree on a field is left for review. → `{batch, results: [{members,
+//! - `POST /api/contacts/merge/all` `{groups: [{members, token}], chosen?}`:
+//!   *Merge all likely*, or the groups the user selected (`chosen`: true),
+//!   one group after the other, each with the suggested fields and logged on
+//!   its own (one `batch` id for the run). Any group is taken, likely or not
+//!   (the token says it is the one the user saw); in *Merge all likely* one
+//!   whose members disagree on a field is left for review, groups the user
+//!   selected take the suggested value there. → `{batch, results: [{members,
 //!   id?, survivor?, error?}]}`.
 //! - `GET /api/contacts/merges` → `{merges}`: the last 30 days.
 //! - `POST /api/contacts/merges/{id}/undo` `{mode?: "keep" | "restore"}`:
@@ -72,7 +79,7 @@ fn conflict(code: &'static str, message: &str) -> AppError {
 fn merge_refusal(e: MergeError) -> AppError {
     match e {
         MergeError::Stale => conflict(codes::CONTACT_MERGE_STALE, "These contacts changed since they were shown; review them again"),
-        MergeError::NotOwn => conflict(codes::CONTACT_MERGE_NOT_OWN, "Contacts of an address book cannot be merged in Rave yet"),
+        MergeError::NotOwn => conflict(codes::CONTACT_MERGE_NOT_OWN, "Two contacts of address books cannot be merged in Rave yet"),
         MergeError::Conflict => conflict(codes::CONTACT_MERGE_CONFLICT, "These contacts disagree on a field; review them"),
         MergeError::AddressTaken => conflict(codes::CONTACT_ADDRESS_TAKEN, "Another contact has that address"),
         MergeError::Invalid(m) => AppError::BadRequest(m),
@@ -196,9 +203,13 @@ pub struct BulkGroup {
 #[serde(deny_unknown_fields)]
 pub struct BulkBody {
     pub groups: Vec<BulkGroup>,
+    /// Groups the user selected: merged with the suggested values also where
+    /// the members disagree (*Merge all likely* leaves those for review).
+    #[serde(default)]
+    pub chosen: bool,
 }
 
-/// Most groups in one *Merge all likely* run.
+/// Most groups in one *Merge all likely* (or selected) run.
 const MAX_BULK: usize = 500;
 
 /// `POST /api/contacts/merge/all`: sequentially, each group in a
@@ -215,6 +226,7 @@ pub async fn merge_all_handler(
         checked_members(&g.members)?;
     }
     let batch = uuid::Uuid::new_v4().to_string();
+    let strict = !body.chosen;
     let mut results = Vec::new();
     for g in body.groups {
         let (members, token, run) = (g.members.clone(), g.token, batch.clone());
@@ -227,7 +239,7 @@ pub async fn merge_all_handler(
                 }
             }
             let input = MergeInput { survivor: duplicates::default_survivor(&loaded), members, token, fields: None };
-            Ok(merge::merge(c, &input, Some(&run), now(), true))
+            Ok(merge::merge(c, &input, Some(&run), now(), strict))
         })
         .await
         .map_err(internal)?;

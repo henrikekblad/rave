@@ -523,8 +523,17 @@ pub struct Group {
     pub reasons: Vec<Reason>,
     /// The members as they are now (hashed): a merge with another token is refused.
     pub token: String,
-    /// All Rave's own: can be merged now (address-book contacts later).
+    /// Can be merged now: all Rave's own, or one address-book contact and
+    /// contacts of Rave's own (folded into it, `into_card`).
     pub mergeable: bool,
+    /// The first member is an address-book contact that the others are
+    /// folded into: it stays as its server has it, what they bring is kept
+    /// on it in Rave only.
+    pub into_card: bool,
+    /// Why it cannot be merged in Rave (yet): `same_book` (two contacts of
+    /// one address book), `books` (of different address books or accounts).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<&'static str>,
     /// The merged contact as suggested.
     pub defaults: MergeFields,
     /// Fields where the members disagree (a choice to make): `name`,
@@ -606,14 +615,27 @@ pub(crate) fn groups(contacts: &[Contact], country: Option<&str>, dismissed: &Ha
             let survivor = default_survivor(&members);
             members.sort_by_key(|c| c.id != survivor);
             let token = token(&members);
-            let mergeable = members.iter().all(|c| c.book_id.is_none());
+            let (blocked, into_card) = plan(&members);
             let defaults = default_fields(&members, &survivor);
             let conflicts = conflicts(&members);
-            Group { members, score, likely, reasons: reasons.into_iter().collect(), token, mergeable, defaults, conflicts }
+            Group { members, score, likely, reasons: reasons.into_iter().collect(), token, mergeable: blocked.is_none(), into_card, blocked, defaults, conflicts }
         })
         .collect();
     out.sort_by(|a, b| b.likely.cmp(&a.likely).then(b.score.cmp(&a.score)).then_with(|| a.members[0].name.to_lowercase().cmp(&b.members[0].name.to_lowercase())));
     out
+}
+
+/// How a group is merged: why it cannot be (two or more address-book
+/// contacts: of one book, or of several), and whether the others are folded
+/// into its one address-book contact.
+pub fn plan(members: &[Contact]) -> (Option<&'static str>, bool) {
+    let books: Vec<i64> = members.iter().filter_map(|c| c.book_id).collect();
+    match books.as_slice() {
+        [] => (None, false),
+        [_] => (None, true),
+        [first, rest @ ..] if rest.iter().all(|b| b == first) => (Some("same_book"), false),
+        _ => (Some("books"), false),
+    }
 }
 
 /// The members as they are now, hashed (sorted by id): what a merge checks
@@ -658,9 +680,15 @@ pub struct MergeFields {
     pub photo_from: String,
 }
 
-/// The member that stays by default: the one with the most filled in, then
+/// The member that stays by default: the one address-book contact (the
+/// others are folded into it); else the one with the most filled in, then
 /// the most recently changed, then the oldest id.
 pub fn default_survivor(members: &[Contact]) -> String {
+    if let (_, true) = plan(members)
+        && let Some(card) = members.iter().find(|c| c.book_id.is_some())
+    {
+        return card.id.clone();
+    }
     let filled = |c: &Contact| {
         [!c.name.is_empty(), !c.email.is_empty(), !c.company.is_empty(), !c.notes.is_empty(), !c.birthday.is_empty(), !c.photo.is_empty()]
             .iter()
@@ -744,6 +772,21 @@ pub fn default_fields(members: &[Contact], survivor: &str) -> MergeFields {
         }
     }
     let photo_from = order.iter().find(|c| !c.photo.is_empty()).map(|c| c.id.clone()).unwrap_or_default();
+    // Folded into an address-book contact: its name, company, birthday,
+    // notes and photo stay as the card has them.
+    if let Some(card) = order.first().filter(|c| c.id == survivor && c.book_id.is_some()) {
+        let photo_from = if card.photo.is_empty() { String::new() } else { card.id.clone() };
+        return MergeFields {
+            name: card.name.clone(),
+            emails,
+            phones,
+            company: card.company.clone(),
+            birthday: card.birthday.clone(),
+            notes: card.notes.clone(),
+            addresses,
+            photo_from,
+        };
+    }
     MergeFields { name, emails, phones, company, birthday, notes: notes.join("\n\n"), addresses, photo_from }
 }
 
@@ -905,7 +948,8 @@ pub fn view(conn: &Connection) -> Result<DuplicatesView, String> {
 
 /// Two contacts the user chose to merge (dragged one onto the other, or
 /// *Merge with…*), whether suggested or not, as a group for the merge
-/// dialog: `survivor` first (the one dropped on), its evidence if any.
+/// dialog: `survivor` first (the one dropped on; an address-book contact
+/// whichever way, the other folded into it), its evidence if any.
 /// `None` when either is gone or they are the same.
 pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<Group>, String> {
     if survivor == other {
@@ -917,14 +961,23 @@ pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<
     let contacts = all_contacts(conn)?;
     let country = phone_country(conn, &contacts)?;
     let (score, reasons) = self::score(&prepare(&a, country.effective()), &prepare(&b, country.effective()), &HashSet::new());
-    let members = vec![a, b];
+    // One of them an address-book contact: the other is folded into it,
+    // whichever was dropped on which.
+    let mut members = vec![a, b];
+    let (blocked, into_card) = plan(&members);
+    if into_card {
+        members.sort_by_key(|c| c.book_id.is_none());
+    }
+    let survivor = members[0].id.clone();
     Ok(Some(Group {
         score: score.max(0),
         likely: score >= LIKELY,
         reasons: reasons.into_iter().collect(),
         token: token(&members),
-        mergeable: members.iter().all(|c| c.book_id.is_none()),
-        defaults: default_fields(&members, survivor),
+        mergeable: blocked.is_none(),
+        into_card,
+        blocked,
+        defaults: default_fields(&members, &survivor),
         conflicts: conflicts(&members),
         members,
     }))

@@ -45,14 +45,21 @@ CREATE TABLE IF NOT EXISTS contact_merge_photos (
 -- (V112), dismissals and merges name contacts by id. `owner` is the book's
 -- account and remote id (a book switched off and on keeps its row, one
 -- listed again or a Google account's contacts switched on again gets a new
--- one).
+-- one). `local_extra` is the contact's, as below.
 CREATE TABLE IF NOT EXISTS card_contact_ids (
     owner TEXT NOT NULL,
     href TEXT NOT NULL,
     contact_id TEXT NOT NULL,
     created_at INTEGER NOT NULL,
+    local_extra TEXT,
     PRIMARY KEY (owner, href)
 ) WITHOUT ROWID;
+
+-- What contacts of Rave's own merged into an address-book contact brought
+-- (their addresses, phone numbers and postal addresses), kept in Rave only:
+-- JSON, shown after the card's own entries and never written to its server.
+-- NULL: nothing.
+ALTER TABLE contacts ADD COLUMN local_extra TEXT;
 
 -- People in chats the user said are not a contact (Contacts → Duplicates,
 -- "People in chats who look like a contact"): the person's Matrix ID and the

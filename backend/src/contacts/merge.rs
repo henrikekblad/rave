@@ -9,8 +9,13 @@
 //! members as they were, and can be undone on its own for 30 days, also one
 //! made by *Merge all likely* (one log row per group, never per run).
 //!
-//! Address-book contacts (CardDAV, Google) are not merged here yet: that
-//! writes to their servers (docs/design/contact-merge.md, phases 2 and 3).
+//! A group with one address-book contact (CardDAV, Google) is folded into
+//! that card: it stays as its server has it (nothing is written there), and
+//! the addresses, phone numbers and postal addresses the others bring are
+//! kept on it in Rave only (`contacts.local_extra`, shown after the card's
+//! own each time it is read, kept while its book is switched off and on).
+//! Two address-book contacts are not merged here: that writes to their
+//! servers (docs/design/contact-merge.md, phases 2 and 3).
 
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -20,7 +25,7 @@ use serde_json::{Map, Value};
 use super::duplicates::{self, MergeFields};
 use super::vcard;
 use crate::db;
-use crate::db::contacts::{Contact, Entry};
+use crate::db::contacts::{Contact, Entry, LocalExtra};
 
 /// How long a merge can be undone (and is listed).
 pub const KEEP_SECS: i64 = 30 * 86_400;
@@ -34,7 +39,7 @@ pub enum MergeError {
     /// A member changed or went since the preview (or the token is not
     /// theirs): review again.
     Stale,
-    /// A member is in an address book (merged there later, not in Rave).
+    /// Two or more members are in address books (merged there later, not in Rave).
     NotOwn,
     /// *Merge all likely*: the members disagree on a field (a choice to make).
     Conflict,
@@ -202,6 +207,55 @@ fn checked(f: MergeFields, members: &[Contact]) -> Result<MergeFields, MergeErro
     })
 }
 
+/// The entries of one or more contacts, to look values up in.
+fn entries_of<'a>(contacts: impl Iterator<Item = &'a Contact>) -> LocalExtra {
+    let mut all = LocalExtra::default();
+    for c in contacts {
+        let emails: Vec<Entry> = std::iter::once(Entry { value: c.email.clone(), kind: c.email_kind.clone() }).chain(c.emails.iter().cloned()).filter(|e| !e.value.is_empty()).collect();
+        LocalExtra { emails, phones: c.phones.clone(), addresses: c.addresses.clone() }.add(&mut all.emails, &mut all.phones, &mut all.addresses);
+    }
+    all
+}
+
+/// Contacts of Rave's own folded into the card `card`: what the card keeps
+/// in Rave only after it (`local_extra`): what it kept before, and the
+/// entries of the chosen fields it has not, which must be the others'. The
+/// card's own entries and its name, company, birthday, notes and photo stay
+/// as they are (nothing is written to its server).
+fn card_extra(chosen: Option<MergeFields>, members: &[Contact], card: &Contact) -> Result<LocalExtra, MergeError> {
+    let chosen = chosen.unwrap_or_else(|| duplicates::default_fields(members, &card.id));
+    let has = entries_of(std::iter::once(card));
+    let theirs = entries_of(members.iter().filter(|c| c.id != card.id));
+    let mut extra = card.local_extra.clone().unwrap_or_default();
+    let bad = |what: &str, v: &str| MergeError::Invalid(format!("Not {what} of these contacts: {}", v.escape_debug()));
+    for e in chosen.emails.iter().filter(|e| !e.value.trim().is_empty() && !has.has_email(&e.value)) {
+        let e = theirs.emails.iter().find(|x| x.value.eq_ignore_ascii_case(&e.value)).ok_or_else(|| bad("an address", &e.value))?;
+        if !extra.has_email(&e.value) {
+            extra.emails.push(e.clone());
+        }
+    }
+    for p in chosen.phones.iter().filter(|p| !p.value.trim().is_empty() && !has.has_phone(&p.value)) {
+        let p = theirs.phones.iter().find(|x| x.value == p.value).ok_or_else(|| bad("a phone number", &p.value))?;
+        if !extra.has_phone(&p.value) {
+            extra.phones.push(p.clone());
+        }
+    }
+    for a in chosen.addresses.iter().filter(|a| !has.has_address(a)) {
+        if !theirs.has_address(a) {
+            return Err(MergeError::Invalid("Not a postal address of these contacts".into()));
+        }
+        if !extra.has_address(a) {
+            extra.addresses.push(a.clone());
+        }
+    }
+    let mut total = has.clone();
+    extra.add(&mut total.emails, &mut total.phones, &mut total.addresses);
+    if [total.emails.len(), total.phones.len(), total.addresses.len()].iter().any(|n| *n > vcard::MAX_ENTRIES) {
+        return Err(MergeError::Invalid("The merged contact is too large (too many entries)".into()));
+    }
+    Ok(extra)
+}
+
 /// Merge contacts of Rave's own (see the module docs). `batch` names a
 /// *Merge all likely* run; `strict` (that run) refuses a group whose members
 /// disagree on a field. Nothing changes when it fails.
@@ -223,13 +277,26 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
     if duplicates::token(&members) != input.token {
         return Err(MergeError::Stale);
     }
-    if members.iter().any(|c| c.book_id.is_some()) {
+    let cards: Vec<&Contact> = members.iter().filter(|c| c.book_id.is_some()).collect();
+    if cards.len() > 1 {
         return Err(MergeError::NotOwn);
+    }
+    // One address-book contact: the others are folded into it.
+    let card = cards.first().map(|c| (*c).clone());
+    if card.as_ref().is_some_and(|c| c.id != input.survivor) {
+        return Err(MergeError::Invalid("The address book's contact is the one that stays".into()));
     }
     if strict && !duplicates::conflicts(&members).is_empty() {
         return Err(MergeError::Conflict);
     }
-    let fields = checked(input.fields.clone().unwrap_or_else(|| duplicates::default_fields(&members, &input.survivor)), &members)?;
+    let extra = match &card {
+        Some(c) => Some(card_extra(input.fields.clone(), &members, c)?),
+        None => None,
+    };
+    let fields = match &card {
+        Some(_) => MergeFields::default(),
+        None => checked(input.fields.clone().unwrap_or_else(|| duplicates::default_fields(&members, &input.survivor)), &members)?,
+    };
     let main = fields.emails.first().cloned().unwrap_or_default();
     if !main.value.is_empty() {
         let holders: Vec<String> = {
@@ -262,11 +329,12 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
     let survivor_id = input.survivor.clone();
     let others: Vec<&Contact> = members.iter().filter(|c| c.id != survivor_id).collect();
     let mut target = members.iter().find(|c| c.id == survivor_id).cloned().ok_or(MergeError::Stale)?;
-    // The photo chosen: copied to the survivor before the others go.
-    if fields.photo_from.is_empty() {
+    // The photo chosen: copied to the survivor before the others go (a
+    // card keeps its own).
+    if card.is_none() && fields.photo_from.is_empty() {
         tx.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [&survivor_id]).map_err(sql)?;
         target.photo = String::new();
-    } else if fields.photo_from != survivor_id {
+    } else if card.is_none() && fields.photo_from != survivor_id {
         tx.execute(
             "INSERT OR REPLACE INTO contact_photos (contact_id, mime, data, version) SELECT ?2, mime, data, version FROM contact_photos WHERE contact_id = ?1",
             params![fields.photo_from, survivor_id],
@@ -292,16 +360,23 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
             target.last_contacted = o.last_contacted.clone();
         }
     }
-    target.name = fields.name;
-    (target.email, target.email_kind) = (main.value, main.kind);
-    target.emails = fields.emails.into_iter().skip(1).collect();
-    target.phones = fields.phones;
-    target.company = fields.company;
-    target.birthday = fields.birthday;
-    target.notes = fields.notes;
-    target.addresses = fields.addresses;
     target.updated_at = tx.query_row("SELECT datetime('now')", [], |r| r.get(0)).map_err(sql)?;
-    db::contacts::upsert_contact(&tx, &target)?;
+    if let Some(extra) = &extra {
+        // The card as it is, what the others brought kept on it in Rave only.
+        db::contacts::upsert_contact(&tx, &target)?;
+        super::address_books::set_local_extra(&tx, &survivor_id, Some(extra))?;
+        target = db::contacts::get_contact(&tx, &survivor_id)?.ok_or(MergeError::Stale)?;
+    } else {
+        target.name = fields.name;
+        (target.email, target.email_kind) = (main.value, main.kind);
+        target.emails = fields.emails.into_iter().skip(1).collect();
+        target.phones = fields.phones;
+        target.company = fields.company;
+        target.birthday = fields.birthday;
+        target.notes = fields.notes;
+        target.addresses = fields.addresses;
+        db::contacts::upsert_contact(&tx, &target)?;
+    }
 
     let after = row_map(&tx, &survivor_id)?.ok_or(MergeError::Stale)?;
     tx.execute(
@@ -401,18 +476,14 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
     }
     let snap: Snapshot = serde_json::from_str(&before).map_err(|e| UndoError::Db(e.to_string()))?;
     let after: Map<String, Value> = serde_json::from_str(&after).map_err(|e| UndoError::Db(e.to_string()))?;
-    let Some(now_row) = row_map(&tx, &survivor)? else {
-        return Err(UndoError::SurvivorGone(merged_into(&tx, &survivor)?));
-    };
-    let changed = USER_FIELDS.iter().any(|k| now_row.get(*k) != after.get(*k));
-    if changed && mode == UndoMode::Ask {
-        return Err(UndoError::Changed);
-    }
     let own = snap.members.iter().find(|m| str_of(&m.row, "id") == survivor).ok_or_else(|| UndoError::Db("The survivor is not in the snapshot".into()))?;
     let removed: Vec<&MemberSnap> = snap.members.iter().filter(|m| str_of(&m.row, "id") != survivor).collect();
-
-    if !changed || mode == UndoMode::Restore {
-        write_row(&tx, &own.row, false).map_err(|e| if is_unique_violation(&e) { UndoError::AddressTaken } else { UndoError::Db(e.to_string()) })?;
+    // Folded into an address-book contact: what it keeps in Rave only goes
+    // back to what it was; the card itself was never changed.
+    let into_card = own.row.get("book_id").is_some_and(|v| !v.is_null());
+    let extra_before = own.row.get("local_extra").and_then(Value::as_str).map(str::to_string);
+    let now_row = row_map(&tx, &survivor)?;
+    let restore_groups = |tx: &Connection| -> Result<(), UndoError> {
         tx.execute(
             &format!(
                 "DELETE FROM contact_group_members WHERE contact_id = ?1 AND group_id NOT IN ({})",
@@ -424,6 +495,39 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         for g in &own.groups {
             tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) SELECT id, ?2 FROM contact_groups WHERE id = ?1", params![g, survivor]).map_err(sql)?;
         }
+        Ok(())
+    };
+    // A card's contact still a card's (or its book switched off meanwhile,
+    // the contact to come back with it).
+    let card_now = now_row.as_ref().is_some_and(|r| !r.get("book_id").is_none_or(Value::is_null) || !r.get("local_extra").is_none_or(Value::is_null));
+    let remembered: bool =
+        tx.query_row("SELECT EXISTS(SELECT 1 FROM card_contact_ids WHERE contact_id = ?1)", [&survivor], |r| r.get(0)).map_err(sql)?;
+    let Some(now_row) = now_row else {
+        if !(into_card && remembered) {
+            return Err(UndoError::SurvivorGone(merged_into(&tx, &survivor)?));
+        }
+        tx.execute("UPDATE card_contact_ids SET local_extra = ?2 WHERE contact_id = ?1", params![survivor, extra_before]).map_err(sql)?;
+        return finish_undo(tx, id, &survivor, &removed);
+    };
+    if into_card && card_now {
+        restore_groups(&tx)?;
+        let favourite = own.row.get("is_favorite").and_then(Value::as_i64).unwrap_or(0);
+        tx.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", params![survivor, favourite]).map_err(sql)?;
+        let extra = LocalExtra::from_column(extra_before.as_deref());
+        super::address_books::set_local_extra(&tx, &survivor, extra.as_ref())?;
+        return finish_undo(tx, id, &survivor, &removed);
+    }
+    // A card's contact no more (its book let go of it with its contacts
+    // kept): as one of Rave's own changed since.
+    let changed = into_card || USER_FIELDS.iter().any(|k| now_row.get(*k) != after.get(*k));
+    let mode = if into_card { UndoMode::Keep } else { mode };
+    if changed && mode == UndoMode::Ask {
+        return Err(UndoError::Changed);
+    }
+
+    if !changed || mode == UndoMode::Restore {
+        write_row(&tx, &own.row, false).map_err(|e| if is_unique_violation(&e) { UndoError::AddressTaken } else { UndoError::Db(e.to_string()) })?;
+        restore_groups(&tx)?;
         tx.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [&survivor]).map_err(sql)?;
         tx.execute(
             "INSERT INTO contact_photos (contact_id, mime, data, version) SELECT contact_id, mime, data, version FROM contact_merge_photos WHERE merge_id = ?1 AND contact_id = ?2",
@@ -451,8 +555,14 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         }
     }
 
+    finish_undo(tx, id, &survivor, &removed)
+}
+
+/// The rest of an undo: the removed contacts back with their ids, groups,
+/// photos and chat links; the log row undone; committed.
+fn finish_undo(tx: rusqlite::Transaction<'_>, id: i64, survivor: &str, removed: &[&MemberSnap]) -> Result<Undone, UndoError> {
     let mut restored = Vec::new();
-    for m in &removed {
+    for m in removed {
         let mid = str_of(&m.row, "id").to_string();
         write_row(&tx, &m.row, true).map_err(|e| if is_unique_violation(&e) { UndoError::AddressTaken } else { UndoError::Db(e.to_string()) })?;
         for g in &m.groups {
@@ -470,7 +580,7 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         restored.push(mid);
     }
     tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id]).map_err(sql)?;
-    let survivor = db::contacts::get_contact(&tx, &survivor)?;
+    let survivor = db::contacts::get_contact(&tx, survivor)?;
     tx.commit().map_err(sql)?;
     tracing::info!(merge = id, restored = restored.len(), "Contact merge undone");
     Ok(Undone { survivor, restored })

@@ -156,7 +156,7 @@ fn a_stale_preview_an_address_book_contact_and_a_taken_address_are_refused() {
     gone.members.push("nobody".into());
     assert_eq!(merge(&conn, &gone, None, NOW, false).unwrap_err(), MergeError::Stale);
 
-    // A contact of an address book: later phases.
+    // A contact of an address book is the one that stays; two are not merged here.
     conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
     conn.execute("INSERT INTO card_books (id, source_id, remote_id, name, can_write) VALUES (3, 1, 'book', 'Book', 1)", []).unwrap();
     let mut card = own("card", "Anna Berg", "anna.berg@example.net");
@@ -164,7 +164,11 @@ fn a_stale_preview_an_address_book_contact_and_a_taken_address_are_refused() {
     card.card_href = Some("c1".into());
     card.source = "carddav".into();
     save(&conn, &card);
-    assert_eq!(merge(&conn, &input(&conn, &["a", "card"], "a", None), None, NOW, false).unwrap_err(), MergeError::NotOwn);
+    assert!(matches!(merge(&conn, &input(&conn, &["a", "card"], "a", None), None, NOW, false), Err(MergeError::Invalid(_))));
+    let mut card2 = own("card2", "Anna Berg", "anna.b@example.net");
+    (card2.book_id, card2.card_href, card2.source) = (Some(3), Some("c2".into()), "carddav".into());
+    save(&conn, &card2);
+    assert_eq!(merge(&conn, &input(&conn, &["card", "card2"], "card", None), None, NOW, false).unwrap_err(), MergeError::NotOwn);
 
     // The main address chosen is another contact's.
     save(&conn, &own("c", "Cecilia", "cecilia@example.com"));
@@ -247,4 +251,166 @@ fn a_merge_merged_again_is_undone_after_the_later_one() {
     undo(&conn, first.id, UndoMode::Ask, NOW).unwrap();
     assert!(["a", "b", "c"].iter().all(|id| get(&conn, id).is_some()));
     assert_eq!(links(&conn), [("@anna:example.org".into(), "b".into()), ("@bob:example.org".into(), "a".into())]);
+}
+
+// ---------------------------------------------------------------------------
+// Contacts of Rave's own folded into an address-book contact
+// ---------------------------------------------------------------------------
+
+use crate::contacts::address_books::{apply_card, contact_of_card, forget_cards};
+
+/// A writable CardDAV book with Anna's card (one address, one phone).
+fn card_book(conn: &Connection) -> i64 {
+    conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+    conn.execute("INSERT INTO card_books (source_id, remote_id, name, can_write) VALUES (1, 'book', 'Book', 1)", []).unwrap();
+    let book = conn.last_insert_rowid();
+    put_card(conn, book, "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c1\r\nFN:Anna Berg\r\nEMAIL:anna@example.com\r\nTEL:+46 70 000 00 01\r\nEND:VCARD\r\n");
+    book
+}
+
+fn put_card(conn: &Connection, book: i64, raw: &str) {
+    conn.execute(
+        "INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, 'c1', 'c1', ?2) ON CONFLICT (book_id, href) DO UPDATE SET raw = excluded.raw",
+        params![book, raw],
+    )
+    .unwrap();
+    apply_card(conn, book, "c1", vcard::parse(raw).as_ref()).unwrap();
+}
+
+fn raw_of(conn: &Connection, book: i64) -> String {
+    conn.query_row("SELECT raw FROM card_objects WHERE book_id = ?1 AND href = 'c1'", [book], |r| r.get(0)).unwrap()
+}
+
+fn all_addresses(c: &Contact) -> Vec<String> {
+    std::iter::once(c.email.clone()).chain(c.emails.iter().map(|e| e.value.clone())).collect()
+}
+
+/// Two contacts of Rave's own for Anna (collected from mail): her work
+/// address with a phone, a group and a chat link; another address.
+fn two_own_annas(conn: &Connection) {
+    let mut x = own("x", "Anna Berg", "anna@work.example.org");
+    x.phones = vec![Entry::from("+46 70 000 00 02")];
+    x.source = "imported".into();
+    save(conn, &x);
+    save(conn, &own("y", "Anna Berg", "anna.berg@example.net"));
+    db::contact_groups::create_group(conn, "g1", "Work").unwrap();
+    db::contact_groups::add_member(conn, "g1", "x").unwrap();
+    db::chat_links::set(conn, "@anna:example.org", "x", 7).unwrap();
+}
+
+#[test]
+fn contacts_of_raves_own_fold_into_a_card_kept_in_rave_only_across_syncs_and_book_off_and_on() {
+    let conn = db::pool::open_test_db();
+    let book = card_book(&conn);
+    two_own_annas(&conn);
+    let card = contact_of_card(&conn, book, "c1").unwrap().unwrap();
+    let raw = raw_of(&conn, book);
+
+    // The card is the one that stays, whichever was named first.
+    let members = [card.clone(), get(&conn, "x").unwrap(), get(&conn, "y").unwrap()];
+    assert_eq!(duplicates::default_survivor(&members), card.id);
+    assert_eq!(default_fields(&members, &card.id).name, "Anna Berg");
+    let done = merge(&conn, &input(&conn, &[&card.id, "x", "y"], &card.id, None), None, NOW, false).unwrap();
+    assert!(get(&conn, "x").is_none() && get(&conn, "y").is_none());
+    let c = get(&conn, &card.id).unwrap();
+    assert_eq!(all_addresses(&c), ["anna@example.com", "anna@work.example.org", "anna.berg@example.net"]);
+    assert_eq!(db::contacts::values(&c.phones), ["+46 70 000 00 01", "+46 70 000 00 02"]);
+    let extra = c.local_extra.clone().unwrap();
+    assert_eq!(extra.emails.len(), 2);
+    assert_eq!(raw_of(&conn, book), raw, "nothing changes on the card");
+    assert_eq!(groups(&conn, &card.id), ["g1"]);
+    assert_eq!(links(&conn), [("@anna:example.org".into(), card.id.clone())]);
+
+    // A sync with the card changed at its server: the card's fields, the kept ones after.
+    put_card(&conn, book, "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c1\r\nFN:Anna Berg\r\nEMAIL:anna@example.com\r\nTEL:+46 70 000 00 03\r\nEND:VCARD\r\n");
+    let c = get(&conn, &card.id).unwrap();
+    assert_eq!(all_addresses(&c).len(), 3);
+    assert_eq!(db::contacts::values(&c.phones), ["+46 70 000 00 03", "+46 70 000 00 02"]);
+
+    // The book off and on: the same contact, with what it kept.
+    forget_cards(&conn, book).unwrap();
+    assert!(get(&conn, &card.id).is_none());
+    let raw = raw_of_or(&conn, book);
+    assert!(raw.is_none());
+    put_card(&conn, book, "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c1\r\nFN:Anna Berg\r\nEMAIL:anna@example.com\r\nEND:VCARD\r\n");
+    let c = get(&conn, &card.id).unwrap();
+    assert_eq!(all_addresses(&c), ["anna@example.com", "anna@work.example.org", "anna.berg@example.net"]);
+    assert_eq!(c.local_extra.as_ref(), Some(&extra));
+
+    // Undo: both back as they were, the card as its server has it.
+    undo(&conn, done.id, UndoMode::Ask, NOW).unwrap();
+    let c = get(&conn, &card.id).unwrap();
+    assert_eq!(all_addresses(&c), ["anna@example.com"]);
+    assert!(c.local_extra.is_none() && c.phones.is_empty());
+    assert_eq!(get(&conn, "x").unwrap().phones.len(), 1);
+    assert!(get(&conn, "y").is_some());
+    assert_eq!(groups(&conn, "x"), ["g1"]);
+    assert!(groups(&conn, &card.id).is_empty());
+    assert_eq!(links(&conn), [("@anna:example.org".into(), "x".into())]);
+}
+
+fn raw_of_or(conn: &Connection, book: i64) -> Option<String> {
+    conn.query_row("SELECT raw FROM card_objects WHERE book_id = ?1 AND href = 'c1'", [book], |r| r.get(0)).optional().unwrap()
+}
+
+#[test]
+fn a_fold_is_undone_while_the_cards_book_is_off_and_the_entries_chosen_are_checked() {
+    let conn = db::pool::open_test_db();
+    let book = card_book(&conn);
+    two_own_annas(&conn);
+    let card = contact_of_card(&conn, book, "c1").unwrap().unwrap();
+    // Only what the others have can be kept; dropping one of theirs is fine.
+    let members = [card.clone(), get(&conn, "x").unwrap()];
+    let mut f = default_fields(&members, &card.id);
+    f.phones.push(Entry::from("+46 70 999 99 99"));
+    assert!(matches!(merge(&conn, &input(&conn, &[&card.id, "x"], &card.id, Some(f)), None, NOW, false), Err(MergeError::Invalid(_))));
+    let mut f = default_fields(&members, &card.id);
+    f.phones.retain(|p| p.value != "+46 70 000 00 02");
+    let done = merge(&conn, &input(&conn, &[&card.id, "x"], &card.id, Some(f)), None, NOW, false).unwrap();
+    let c = get(&conn, &card.id).unwrap();
+    assert_eq!((all_addresses(&c).len(), c.phones.len()), (2, 1));
+
+    forget_cards(&conn, book).unwrap();
+    undo(&conn, done.id, UndoMode::Ask, NOW).unwrap();
+    assert!(get(&conn, "x").is_some());
+    put_card(&conn, book, &raw_of_card());
+    let c = get(&conn, &card.id).unwrap();
+    assert_eq!(c.id, card.id);
+    assert_eq!(all_addresses(&c), ["anna@example.com"], "nothing kept after the undo");
+}
+
+fn raw_of_card() -> String {
+    "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c1\r\nFN:Anna Berg\r\nEMAIL:anna@example.com\r\nTEL:+46 70 000 00 01\r\nEND:VCARD\r\n".into()
+}
+
+#[test]
+fn a_taken_over_contact_keeps_what_was_folded_into_it_when_the_card_lets_go_and_takes_it_again() {
+    let conn = db::pool::open_test_db();
+    // Anna's own contact with the card's address: the card takes it over.
+    let mut z = own("z", "Anna", "anna@example.com");
+    z.source = "imported".into();
+    save(&conn, &z);
+    let book = card_book(&conn);
+    assert_eq!(contact_of_card(&conn, book, "c1").unwrap().unwrap().id, "z");
+    save(&conn, &own("y", "Anna Berg", "anna.berg@example.net"));
+    let done = merge(&conn, &input(&conn, &["z", "y"], "z", None), None, NOW, false).unwrap();
+    assert_eq!(all_addresses(&get(&conn, "z").unwrap()), ["anna@example.com", "anna.berg@example.net"]);
+
+    // Off: Rave's own again, its own fields and what was folded in.
+    forget_cards(&conn, book).unwrap();
+    let z = get(&conn, "z").unwrap();
+    assert_eq!((z.book_id, z.name.as_str()), (None, "Anna"));
+    assert_eq!(all_addresses(&z), ["anna@example.com", "anna.berg@example.net"]);
+    // On: taken over again, the card's fields and what was folded in.
+    put_card(&conn, book, &raw_of_card());
+    let z = get(&conn, "z").unwrap();
+    assert_eq!((z.book_id, z.name.as_str()), (Some(book), "Anna Berg"));
+    assert_eq!(all_addresses(&z), ["anna@example.com", "anna.berg@example.net"]);
+
+    undo(&conn, done.id, UndoMode::Ask, NOW).unwrap();
+    assert_eq!(all_addresses(&get(&conn, "z").unwrap()), ["anna@example.com"]);
+    assert!(get(&conn, "y").is_some());
+    // Let go again: its own fields only.
+    forget_cards(&conn, book).unwrap();
+    assert_eq!(all_addresses(&get(&conn, "z").unwrap()), ["anna@example.com"]);
 }

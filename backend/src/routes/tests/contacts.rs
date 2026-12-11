@@ -119,6 +119,64 @@ async fn duplicates_are_listed_merged_dismissed_and_undone_through_the_api() {
     assert_eq!((status, v["phone_country"]["chosen"].as_str()), (StatusCode::OK, Some("46")), "{v}");
     let (status, _) = send_json(app.clone(), "PUT", "/api/contacts/settings", Some(json!({ "phone_country": "0461" }).to_string()), auth).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Possible groups the user selected: merged with the suggested values,
+    // also where they disagree (Merge all likely leaves those).
+    let mut p = contact("p", "Pia Holm", "pia@example.com", &[]);
+    p.company = "Example AB".into();
+    let mut q = contact("q", "Pia Holm", "pia@example.org", &[]);
+    q.company = "Other AB".into();
+    for c in [p, q] {
+        crate::db::contacts::upsert_contact(&conn, &c).unwrap();
+    }
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates", None, auth).await;
+    let pia = v["groups"].as_array().unwrap().iter().find(|g| g["members"][0]["name"] == "Pia Holm").unwrap().clone();
+    assert_eq!((pia["likely"].as_bool(), pia["conflicts"].clone()), (Some(false), json!(["company"])), "{pia}");
+    let ids: Vec<_> = pia["members"].as_array().unwrap().iter().map(|m| m["id"].clone()).collect();
+    let run = |chosen: bool| json!({ "groups": [{ "members": ids, "token": pia["token"] }], "chosen": chosen }).to_string();
+    let (_, v) = send_json(app.clone(), "POST", "/api/contacts/merge/all", Some(run(false)), auth).await;
+    assert_eq!(v["results"][0]["error"], "CONTACT_MERGE_CONFLICT", "{v}");
+    let (_, v) = send_json(app.clone(), "POST", "/api/contacts/merge/all", Some(run(true)), auth).await;
+    assert!(v["results"][0]["id"].is_i64(), "{v}");
+    // A token the user did not see is refused.
+    let body = json!({ "groups": [{ "members": ["a", "x"], "token": "made-up" }], "chosen": true }).to_string();
+    let (_, v) = send_json(app.clone(), "POST", "/api/contacts/merge/all", Some(body), auth).await;
+    assert_eq!(v["results"][0]["error"], "CONTACT_MERGE_STALE", "{v}");
+}
+
+#[tokio::test]
+async fn what_a_card_keeps_in_rave_only_is_never_written_to_it_and_can_be_taken_out() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+    conn.execute("INSERT INTO card_books (source_id, remote_id, name, can_write) VALUES (1, 'https://dav.example.com/book/', 'Book', 1)", []).unwrap();
+    let book = conn.last_insert_rowid();
+    let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:c1\r\nFN:Kim Lind\r\nEMAIL:kim@example.com\r\nEND:VCARD\r\n";
+    conn.execute("INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, 'c1', '/book/c1.vcf', ?2)", rusqlite::params![book, raw]).unwrap();
+    crate::contacts::address_books::apply_card(&conn, book, "c1", crate::contacts::vcard::parse(raw).as_ref()).unwrap();
+    let kim = crate::contacts::address_books::contact_of_card(&conn, book, "c1").unwrap().unwrap();
+    let extra = crate::db::contacts::LocalExtra {
+        emails: vec!["kim@work.example.org".into(), "kim@example.net".into()],
+        phones: vec!["+46 70 000 00 09".into()],
+        addresses: vec![],
+    };
+    crate::contacts::address_books::set_local_extra(&conn, &kim.id, Some(&extra)).unwrap();
+    let (_, v) = send_json(app.clone(), "GET", &format!("/api/contacts/{}", kim.id), None, auth).await;
+    assert_eq!(v["emails"].as_array().unwrap().len(), 2, "{v}");
+    assert_eq!(v["local_extra"]["emails"].as_array().unwrap().len(), 2, "{v}");
+
+    // Taking one out of the form changes nothing on the card (no server is asked).
+    let mut body = v.clone();
+    body["emails"] = json!([{ "value": "kim@work.example.org" }]);
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts", Some(body.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let after = crate::db::contacts::get_contact(&conn, &kim.id).unwrap().unwrap();
+    assert_eq!(after.emails.iter().map(|e| e.value.as_str()).collect::<Vec<_>>(), ["kim@work.example.org"]);
+    assert_eq!(after.local_extra.unwrap().emails.len(), 1);
+    let stored: String = conn.query_row("SELECT raw FROM card_objects WHERE book_id = ?1", [book], |r| r.get(0)).unwrap();
+    assert_eq!(stored, raw);
 }
 
 #[tokio::test]
