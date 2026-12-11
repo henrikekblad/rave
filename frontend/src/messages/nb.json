@@ -3135,7 +3135,20 @@
     "imported": "Importert: {created} opprettet, {updated} oppdatert, {skipped} hoppet over",
     "allCount": "Alle <dim>({count})</dim>",
     "favoritesCount": "Favoritter <dim>({count})</dim>",
+    "filters": "Filter",
+    "networkHint": "Kontakter koblet til noen på {network}",
     "searchPlaceholder": "Søk i kontakter …",
+    "filterHelp": "Søkehjelp",
+    "filterHelpTitle": "Søkeoperatorer",
+    "filterHelpFooter": "Kombiner dem med ord: in:google has:phone anna. Samme operator to ganger betyr enten; - foran utelater; anførselstegn beholder mellomrom: group:\"Bokklubb\".",
+    "filterTip": {
+      "favorite": "Stjernemerkede kontakter (også is:starred)",
+      "in": "Hvor de ligger: rave, google eller navnet på en adressebok",
+      "network": "Koblet til noen i chat på et nettverk",
+      "group": "Medlemmer av en gruppe",
+      "has": "Med telefon, e-post, adresse, bursdag, notater, bilde eller chat",
+      "negate": "Utelater det en operator treffer"
+    },
     "loadFailed": "Kunne ikke laste inn kontakter",
     "noResults": "Fant ingen kontakter",
     "emptyGroup": "Ingen kontakter i denne gruppen",
@@ -3219,7 +3232,6 @@
       "none": "Ingen type"
     },
     "source": {
-      "label": "Kilde",
       "raveHint": "Opprettet i Rave, importert eller lagt til fra e-post",
       "fromGoogle": "Fra Google ({account})",
       "readOnly": "skrivebeskyttet"

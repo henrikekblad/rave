@@ -3135,7 +3135,20 @@
     "imported": "Imported: {created} created, {updated} updated, {skipped} skipped",
     "allCount": "All <dim>({count})</dim>",
     "favoritesCount": "Favourites <dim>({count})</dim>",
+    "filters": "Filter",
+    "networkHint": "Contacts linked to someone on {network}",
     "searchPlaceholder": "Search contacts…",
+    "filterHelp": "Search help",
+    "filterHelpTitle": "Search operators",
+    "filterHelpFooter": "Combine them with words: in:google has:phone anna. The same operator twice means either; - in front leaves out; quotes keep spaces: group:\"Book club\".",
+    "filterTip": {
+      "favorite": "Starred contacts (also is:starred)",
+      "in": "Where they are kept: rave, google or an address book's name",
+      "network": "Linked to someone in chat on a network",
+      "group": "Members of a group",
+      "has": "With a phone, email, address, birthday, notes, photo or chat",
+      "negate": "Leave out what an operator matches"
+    },
     "loadFailed": "Failed to load contacts",
     "noResults": "No contacts found",
     "emptyGroup": "No contacts in this group",
@@ -3219,7 +3232,6 @@
       "none": "No type"
     },
     "source": {
-      "label": "Source",
       "raveHint": "Made in Rave, imported or added from mail",
       "fromGoogle": "From Google ({account})",
       "readOnly": "read-only"

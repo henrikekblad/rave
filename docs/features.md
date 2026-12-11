@@ -185,11 +185,28 @@ More in [calendar](calendar.md).
   yours if you switch it off ([google-calendar.md](google-calendar.md)).
 - Contacts: the whole address book in one list, sorted # A–Z Å Ä Ö with a letter per section and
   an A–Ö rail to jump with (press, drag or the keyboard); the search filters as you type by name,
-  address, company or phone. On a wider screen the cards of the contacts in view fill the right
-  side, the selected one in full. The star on a card makes a contact a favourite (any contact,
-  also one of a read-only address book; Google's starred contacts both ways); *★ Favourites*
-  next to *All* above the list shows only them, with the search, the source and the groups, and
-  the filter chosen is remembered on the device.
+  address, company, phone, postal address or notes. On a wider screen the cards of the contacts in
+  view fill the right side, the selected one in full. The star on a card makes a contact a
+  favourite (any contact, also one of a read-only address book; Google's starred contacts both
+  ways).
+- Contact filters: one row of chips above the list, one chosen at a time and remembered on the
+  device: *All*, *★ Favourites*, Rave and each address book (with address books), each chat
+  network with contacts linked to someone in chat (with chat on; the network of the direct chat
+  with the linked person), and the groups. On a phone the row scrolls sideways. The search also
+  takes operators, combined with words and each other (the *?* in the field lists them):
+
+  | Operator | Keeps |
+  |---|---|
+  | `is:favourite` (`is:starred`) | starred contacts |
+  | `in:rave`, `in:google`, `in:<book>` | contacts kept in Rave, at Google, or in an address book (its name or account) |
+  | `network:<network>` (`net:`) | contacts linked to someone in chat on that network (`whatsapp`, `signal`, `telegram`, `gmessages`, `slack`…; the name works too) |
+  | `group:<name>` | members of a group (exact name first, else a part of it) |
+  | `has:phone`, `has:email`, `has:address`, `has:birthday`, `has:notes`, `has:photo`, `has:chat` | contacts with one |
+  | `-<operator>` | leaves out what it matches (`-has:email`) |
+
+  Quotes keep spaces in a value (`group:"Book club"`). Different operators must all hold; the
+  same one twice means either (`in:rave in:google`), except `is:` and `has:`, which each have to
+  hold. Operators are the same in every language.
 - Duplicate contacts: **Contacts → Duplicates** (the button with a count, shown when there are
   any) lists contacts that look like one person: the same address (Gmail's dots and `+tags`
   understood), phone number (however written; the country code for numbers without one is guessed

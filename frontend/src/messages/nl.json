@@ -3135,7 +3135,20 @@
     "imported": "Geïmporteerd: {created} gemaakt, {updated} bijgewerkt, {skipped} overgeslagen",
     "allCount": "Alle <dim>({count})</dim>",
     "favoritesCount": "Favorieten <dim>({count})</dim>",
+    "filters": "Filter",
+    "networkHint": "Contacten gekoppeld aan iemand op {network}",
     "searchPlaceholder": "Contacten zoeken…",
+    "filterHelp": "Zoekhulp",
+    "filterHelpTitle": "Zoekoperatoren",
+    "filterHelpFooter": "Combineer ze met woorden: in:google has:phone anna. Dezelfde operator twee keer betekent een van beide; - ervoor laat weg; aanhalingstekens houden spaties: group:\"Leesclub\".",
+    "filterTip": {
+      "favorite": "Contacten met een ster (ook is:starred)",
+      "in": "Waar ze staan: rave, google of de naam van een adresboek",
+      "network": "Gekoppeld aan iemand in de chat op een netwerk",
+      "group": "Leden van een groep",
+      "has": "Met telefoon, e-mail, adres, verjaardag, notities, foto of chat",
+      "negate": "Laat weg wat een operator vindt"
+    },
     "loadFailed": "Kan contacten niet laden",
     "noResults": "Geen contacten gevonden",
     "emptyGroup": "Geen contacten in deze groep",
@@ -3219,7 +3232,6 @@
       "none": "Geen type"
     },
     "source": {
-      "label": "Bron",
       "raveHint": "Gemaakt in Rave, geïmporteerd of toegevoegd vanuit e-mail",
       "fromGoogle": "Van Google ({account})",
       "readOnly": "alleen-lezen"

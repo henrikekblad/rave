@@ -3135,7 +3135,20 @@
     "imported": "Importiert: {created} erstellt, {updated} aktualisiert, {skipped} übersprungen",
     "allCount": "Alle <dim>({count})</dim>",
     "favoritesCount": "Favoriten <dim>({count})</dim>",
+    "filters": "Filter",
+    "networkHint": "Kontakte, die mit jemandem auf {network} verknüpft sind",
     "searchPlaceholder": "Kontakte durchsuchen…",
+    "filterHelp": "Suchhilfe",
+    "filterHelpTitle": "Suchoperatoren",
+    "filterHelpFooter": "Mit Wörtern kombinieren: in:google has:phone anna. Derselbe Operator zweimal bedeutet entweder; - davor schließt aus; Anführungszeichen erhalten Leerzeichen: group:\"Lesekreis\".",
+    "filterTip": {
+      "favorite": "Markierte Kontakte (auch is:starred)",
+      "in": "Wo sie gespeichert sind: rave, google oder der Name eines Adressbuchs",
+      "network": "Mit jemandem im Chat auf einem Netzwerk verknüpft",
+      "group": "Mitglieder einer Gruppe",
+      "has": "Mit Telefon, E-Mail, Adresse, Geburtstag, Notizen, Foto oder Chat",
+      "negate": "Schließt aus, was ein Operator trifft"
+    },
     "loadFailed": "Kontakte konnten nicht geladen werden",
     "noResults": "Keine Kontakte gefunden",
     "emptyGroup": "Keine Kontakte in dieser Gruppe",
@@ -3219,7 +3232,6 @@
       "none": "Ohne Angabe"
     },
     "source": {
-      "label": "Quelle",
       "raveHint": "In Rave erstellt, importiert oder aus E-Mails hinzugefügt",
       "fromGoogle": "Von Google ({account})",
       "readOnly": "schreibgeschützt"

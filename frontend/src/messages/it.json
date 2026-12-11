@@ -3135,7 +3135,20 @@
     "imported": "Importazione: {created} creati, {updated} aggiornati, {skipped} saltati",
     "allCount": "Tutti <dim>({count})</dim>",
     "favoritesCount": "Preferiti <dim>({count})</dim>",
+    "filters": "Filtro",
+    "networkHint": "Contatti collegati a qualcuno su {network}",
     "searchPlaceholder": "Cerca contatti…",
+    "filterHelp": "Aiuto per la ricerca",
+    "filterHelpTitle": "Operatori di ricerca",
+    "filterHelpFooter": "Combinali con parole: in:google has:phone anna. Lo stesso operatore due volte significa l’uno o l’altro; un - davanti esclude; le virgolette mantengono gli spazi: group:\"Club del libro\".",
+    "filterTip": {
+      "favorite": "Contatti preferiti (anche is:starred)",
+      "in": "Dove sono salvati: rave, google o il nome di una rubrica",
+      "network": "Collegati a qualcuno in chat su una rete",
+      "group": "Membri di un gruppo",
+      "has": "Con telefono, email, indirizzo, compleanno, note, foto o chat",
+      "negate": "Esclude ciò che un operatore trova"
+    },
     "loadFailed": "Impossibile caricare i contatti",
     "noResults": "Nessun contatto trovato",
     "emptyGroup": "Nessun contatto in questo gruppo",
@@ -3219,7 +3232,6 @@
       "none": "Nessun tipo"
     },
     "source": {
-      "label": "Origine",
       "raveHint": "Creati in Rave, importati o aggiunti dalla posta",
       "fromGoogle": "Da Google ({account})",
       "readOnly": "sola lettura"

@@ -47,6 +47,7 @@ vi.mock("@/hooks/useContactGroups", () => ({
   useUpdateGroup: () => mutation,
   useDeleteGroup: () => mutation,
   useGroupMembers: () => ({ data: undefined }),
+  useGroupsMembers: () => new Map(),
   useAddGroupMember: () => mutation,
   useRemoveGroupMember: () => mutation,
 }));
@@ -81,9 +82,11 @@ describe("Contacts in Swedish", () => {
     expect(screen.getByPlaceholderText("Sök kontakter…")).toBeTruthy();
     expect(screen.getByLabelText("Importera kontakter (.vcf)")).toBeTruthy();
     expect(screen.getByLabelText("Ny grupp")).toBeTruthy();
-    // "All" sources (there is an address book) and all groups.
-    expect(screen.getAllByText("Alla")).toHaveLength(2);
-    expect(screen.getByRole("group", { name: "Källa" }).textContent).toContain("Jobbet · Nextcloud");
+    // One chip row: All once, the address book, the group; the search help.
+    const filter = screen.getByRole("group", { name: "Filter" });
+    expect(Array.from(filter.querySelectorAll("button")).map((b) => b.textContent).filter(Boolean)).toEqual(["Alla (1)", "Rave(1)", "Jobbet · Nextcloud(0)", "Jobb(1)"]);
+    fireEvent.click(screen.getByRole("button", { name: "Sökhjälp" }));
+    expect(screen.getByRole("dialog", { name: "Sökoperatorer" }).textContent).toContain("Medlemmar i en grupp");
     const rail = screen.getByRole("toolbar", { name: "Alfabetiskt register" });
     expect(rail.querySelector("[aria-label='Gå till bokstaven Å']")).toBeTruthy();
     expect(rail.querySelector("[aria-label='Gå till siffror och symboler']")).toBeTruthy();
