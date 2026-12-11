@@ -199,12 +199,26 @@ UID.
 - **`list_tasks`**: the task lists (Rave's own, CalDAV, Google Tasks) and their tasks, open
   ones by default (`status`, `list_id`, `due_from`, `due_to` to filter), at most 200. Task text
   can come from other apps and other people (a shared list, a task made from a mail), so it is
-  wrapped as untrusted data like mail.
+  wrapped as untrusted data like mail. A list shown as a [board](tasks.md#boards) (or with
+  columns set) has its `columns` in order: `id`, `name` (a status column without a name of its
+  own by its English name, *To do*, *In progress*, *Done*, *Cancelled*) and `status`, the
+  iCalendar status a card there gets (`null`: a column of its own, the task stays open). Its tasks
+  have their `column` and `position` in it (1 is the top), or `archived: true` for a card taken
+  off the board. A done task on a board without a *Done* or *Cancelled* column has no column.
 - **`create_task`**: a task in a list (default: Rave's own default list), optionally made from a
   message (`folder`, `uid`; needs `mail.read` too): its subject is the title unless one is given,
-  and the task links back to the mail. Due as a date, or a local time in `time_zone`.
+  and the task links back to the mail. Due as a date, or a local time in `time_zone`. `column`
+  puts it straight into a column of the list's board, at `position` `top` or `bottom` (the
+  default).
 - **`complete_task`**, **`update_task`**: only the fields given are changed, on the task's server
-  too; a clash with a change made elsewhere is refused as a conflict.
+  too; a clash with a change made elsewhere is refused as a conflict. `update_task` with `column`
+  moves the card to that column of its list's board, with `position` to its `top` or `bottom`
+  (the default; `position` alone moves it within its column). A move is the same as dragging the
+  card in Rave: a column with a status sets the task's status (into *Done* ticks it off), a column
+  of its own keeps the task open and writes `X-RAVE-COLUMN`, on the task's server too; an archived
+  card comes back on the board. `column` is a column's id or its name in any case; an unknown
+  name, or one that several columns have, is refused with the board's columns, before anything is
+  written. Moves work on [shared boards](tasks.md#shared-boards) too, with the same scopes.
 - **`delete_task`**: deletes a task (and its subtasks), on its server too.
 
 - **`search_contacts`**: your contacts (Rave's own and those of connected address books) by

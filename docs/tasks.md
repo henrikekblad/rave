@@ -145,9 +145,11 @@ columns and order.
   it.
 - **Limits:** 50 shared boards per user; 2 000 cards on a board (5 000 ever made, since a card id
   cannot be reused); a card's title up to 200 characters, its notes up to 8 000, 16 KB in all.
+- **Agents (MCP)** with the task scopes work on shared boards as on any list: they read the
+  cards and add, change, move and delete them as the token's user.
 - **Not yet:** comments on cards, assignees and labels, notifications for board changes, the
-  calendar filter and agents (MCP) on shared boards. The board format is not published for other
-  apps yet.
+  calendar filter, and a scope of its own for agents on shared boards with their changes marked
+  as an agent's. The board format is not published for other apps yet.
 
 ## When a list goes away: tasks are kept
 
@@ -186,6 +188,12 @@ lists and shared boards are not available there.
 `list_tasks`, `create_task` (also from a message), `complete_task`, `update_task` and
 `delete_task`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
+
+Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
+they set) and each card's column and position in it, or that it is archived. `create_task` and
+`update_task` take a `column` (its id or name) and a `position` (`top` or `bottom`) and move the
+card as dragging it does, so the status, `X-RAVE-COLUMN` and the list's server change the same
+way. This works on shared boards too.
 
 ## API
 
