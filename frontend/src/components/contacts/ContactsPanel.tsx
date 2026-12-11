@@ -31,7 +31,19 @@ import {
   useImportContacts,
   useContactBooks,
 } from "@/hooks/useContacts";
-import { BookIcon, SourceBadge, bookLabel, inSource, readSourceFilter, storeSourceFilter, useBookTitle, type SourceFilter } from "@/components/contacts/ContactSource";
+import {
+  BookIcon,
+  SourceBadge,
+  bookLabel,
+  inSource,
+  readGroupFilter,
+  readSourceFilter,
+  storeGroupFilter,
+  storeSourceFilter,
+  useBookTitle,
+  type GroupFilter,
+  type SourceFilter,
+} from "@/components/contacts/ContactSource";
 import {
   useContactGroups,
   useCreateGroup,
@@ -66,7 +78,6 @@ export function ContactsPanel() {
     name: string;
   } | null>(null);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const panelTransition = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "x"), [effectiveAnimationMode]);
@@ -82,6 +93,16 @@ export function ContactsPanel() {
   const createGroup = useCreateGroup();
   const updateGroup = useUpdateGroup();
   const deleteGroup = useDeleteGroup();
+  // The group filter (everyone, the starred, or a group), remembered on this
+  // device as the source is; a group that is gone shows everyone.
+  const [storedGroup, setStoredGroup] = useState<GroupFilter>(readGroupFilter);
+  const chooseGroup = useCallback((next: GroupFilter) => {
+    setStoredGroup(next);
+    storeGroupFilter(next);
+  }, []);
+  const setActiveGroupId = useCallback((id: string | null) => chooseGroup(id ? { group: id } : null), [chooseGroup]);
+  const storedGroupId = storedGroup && storedGroup !== "favorites" ? storedGroup.group : null;
+  const activeGroupId = storedGroupId && (!groupsData || groups.some((g) => g.id === storedGroupId)) ? storedGroupId : null;
   const { data: groupMembersData } = useGroupMembers(activeGroupId);
 
   // Where contacts are kept: Rave itself or an address book. The choice is
@@ -101,6 +122,9 @@ export function ContactsPanel() {
   // Sorted and indexed once per load; the search and the group only filter.
   const indexed = useMemo(() => indexContacts(everyone ?? []), [everyone]);
   const totalCount = indexed.length;
+  // Starred contacts: the Favourites filter is offered while there are any.
+  const favoriteCount = useMemo(() => indexed.filter((r) => r.contact.is_favorite).length, [indexed]);
+  const favoritesOnly = storedGroup === "favorites" && (!everyone || favoriteCount > 0);
   const byId = useMemo(() => new Map(indexed.map((r) => [r.contact.id, r.contact])), [indexed]);
   // Contacts per source: Rave's own under "rave", each book under its id.
   const sourceCounts = useMemo(() => {
@@ -112,14 +136,14 @@ export function ContactsPanel() {
     return m;
   }, [indexed]);
   const rows = useMemo(() => {
-    const found = filterContacts(indexed, search).filter((r) => inSource(r.contact.book_id, source));
+    const found = filterContacts(indexed, search).filter((r) => inSource(r.contact.book_id, source) && (!favoritesOnly || r.contact.is_favorite));
     // When a group is selected, only its members.
     if (activeGroupId && groupMembersData) {
       const memberIds = new Set(groupMembersData.members.map((m) => m.id));
       return found.filter((r) => memberIds.has(r.contact.id));
     }
     return found;
-  }, [indexed, search, source, activeGroupId, groupMembersData]);
+  }, [indexed, search, source, favoritesOnly, activeGroupId, groupMembersData]);
   const contacts = useMemo(() => rows.map((r) => r.contact), [rows]);
   const letterOf = useMemo(() => rows.map((r) => r.letter), [rows]);
 
@@ -149,7 +173,7 @@ export function ContactsPanel() {
   // A new search or group starts at the top of its list.
   useEffect(() => {
     listRef.current?.scrollTo?.({ top: 0 });
-  }, [search, source, activeGroupId]);
+  }, [search, source, favoritesOnly, activeGroupId]);
   const [bubble, setBubble] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flash = useCallback((l: string) => {
@@ -467,18 +491,28 @@ export function ContactsPanel() {
           </div>
         )}
 
-        {/* Group filter tabs */}
-        {groups.length > 0 && (
-          <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
+        {/* Group filter tabs: everyone, the starred (while there are any), the groups */}
+        {(groups.length > 0 || favoriteCount > 0) && (
+          <div data-testid="contacts-group-filter" className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
             <Chip
               variant="muted"
-              onClick={() => setActiveGroupId(null)}
-              active={activeGroupId === null}
+              onClick={() => chooseGroup(null)}
+              active={activeGroupId === null && !favoritesOnly}
             >
               {totalCount > 0
                 ? t.rich("allCount", { count: totalCount, dim: (c) => <span className="opacity-60">{c}</span> })
                 : tc("all")}
             </Chip>
+            {favoriteCount > 0 && (
+              <Chip
+                variant="muted"
+                onClick={() => chooseGroup(favoritesOnly ? null : "favorites")}
+                active={favoritesOnly}
+                icon={<Star className={favoritesOnly ? "size-3 shrink-0 fill-current" : "size-3 shrink-0 fill-amber-400 text-amber-400"} aria-hidden="true" />}
+              >
+                {t.rich("favoritesCount", { count: favoriteCount, dim: (c) => <span className="opacity-60">{c}</span> })}
+              </Chip>
+            )}
             {groups.map((g) => (
               <div key={g.id} className="group relative flex items-center">
                 <Chip
@@ -585,13 +619,13 @@ export function ContactsPanel() {
             <div className="flex flex-col items-center justify-center gap-2 px-4 py-12">
               <Users className="size-10 text-muted-foreground/40" />
               <p className="text-sm text-muted-foreground">
-                {search || source !== "all"
+                {search || source !== "all" || favoritesOnly
                   ? t("noResults")
                   : activeGroupId
                     ? t("emptyGroup")
                     : t("empty")}
               </p>
-              {!search && !activeGroupId && source === "all" && (
+              {!search && !activeGroupId && !favoritesOnly && source === "all" && (
                 <Button
                   variant="outline"
                   size="sm"

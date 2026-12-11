@@ -60,6 +60,23 @@ impl Mock {
         self.deleted.insert(id.to_string(), self.seq);
     }
 
+    /// Star or unstar a person at Google; `bump`: as a change (a new etag,
+    /// in the next incremental listing), else the person as it was.
+    fn star(&mut self, id: &str, on: bool, bump: bool) {
+        let mut p = self.person(id);
+        let mut list: Vec<Value> = p.get("memberships").and_then(Value::as_array).cloned().unwrap_or_default();
+        list.retain(|m| m["contactGroupMembership"]["contactGroupResourceName"] != STARRED_GROUP);
+        if on {
+            list.push(json!({ "contactGroupMembership": { "contactGroupId": "starred", "contactGroupResourceName": STARRED_GROUP } }));
+        }
+        p["memberships"] = Value::Array(list);
+        if bump {
+            self.put(id, p);
+        } else {
+            self.people.get_mut(id).unwrap().0 = p;
+        }
+    }
+
     fn person(&self, id: &str) -> Value {
         self.people[id].0.clone()
     }
@@ -167,12 +184,37 @@ async fn one(State(st): State<Shared>, headers: HeaderMap, method: Method, AxPat
     }
 }
 
+/// `contactGroups/starred/members:modify`: a change of the persons named (as Google's is).
+async fn group_members(State(st): State<Shared>, headers: HeaderMap, AxPath(rest): AxPath<String>, Json(body): Json<Value>) -> Response {
+    let mut st = st.lock().unwrap();
+    if let Some(r) = refuse(&mut st, &headers) {
+        return r;
+    }
+    st.calls.push(("POST".into(), format!("/contactGroups/{rest}"), HashMap::new(), body.clone()));
+    if rest != "starred:members:modify" && rest != "starred/members:modify" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let mut missing = Vec::new();
+    for (key, on) in [("resourceNamesToAdd", true), ("resourceNamesToRemove", false)] {
+        for name in body[key].as_array().cloned().unwrap_or_default() {
+            let id = name.as_str().unwrap().trim_start_matches("people/").to_string();
+            if st.people.contains_key(&id) {
+                st.star(&id, on, true);
+            } else {
+                missing.push(name);
+            }
+        }
+    }
+    if missing.is_empty() { Json(json!({})).into_response() } else { Json(json!({ "notFoundResourceNames": missing })).into_response() }
+}
+
 async fn serve(mock: Mock) -> (String, Shared) {
     let shared: Shared = Arc::new(Mutex::new(mock));
     let app = axum::Router::new()
         .route("/people/me/connections", get(connections))
         .route("/people:createContact", post(create))
         .route("/people/{rest}", get(one).patch(one).delete(one))
+        .route("/contactGroups/{*rest}", post(group_members))
         .with_state(Arc::clone(&shared));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -897,4 +939,124 @@ async fn persons_without_an_address_are_synced_created_changed_and_deleted() {
     f.sync().await.unwrap();
     let id = synced.id.clone();
     assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_none());
+}
+
+/// Google's writes the mock saw (anything but listings and reads).
+fn writes(mock: &Shared) -> Vec<(String, String)> {
+    mock.lock().unwrap().calls.iter().filter(|c| c.0 != "GET").map(|c| (c.0.clone(), c.1.clone())).collect()
+}
+
+async fn favourite(f: &Fixture, email: &str) -> bool {
+    f.contact(email).await.unwrap().is_favorite
+}
+
+#[tokio::test]
+async fn googles_starred_group_is_raves_favourite_both_ways() {
+    let mut m = standard();
+    m.star("c1", true, true);
+    let (f, mock) = fixture(m, Some(ALL_SCOPES)).await;
+    f.on().await;
+    assert!(mock.lock().unwrap().calls_of("GET")[0].1["personFields"].split(',').any(|x| x == "memberships"));
+    assert!(favourite(&f, "anna@work.example").await && !favourite(&f, "bo@example.com").await);
+    assert!(writes(&mock).is_empty());
+
+    // Starred in Rave: the person goes into Google's starred group, nothing else is written.
+    let bo = f.contact("bo@example.com").await.unwrap();
+    f.people().set_starred(&f.pool, USER, &bo.id, true).await.unwrap();
+    assert!(favourite(&f, "bo@example.com").await);
+    {
+        let m = mock.lock().unwrap();
+        assert_eq!(m.calls_of("POST").last().map(|c| (c.0.clone(), c.2.clone())), Some(("/contactGroups/starred/members:modify".into(), json!({ "resourceNamesToAdd": ["people/c2"] }))));
+        assert!(starred(&m.person("c2")) && m.calls_of("PATCH").is_empty());
+    }
+    // Unstarred in Rave: removed from it.
+    let anna = f.contact("anna@work.example").await.unwrap();
+    f.people().set_starred(&f.pool, USER, &anna.id, false).await.unwrap();
+    assert!(!favourite(&f, "anna@work.example").await);
+    assert_eq!(mock.lock().unwrap().calls_of("POST").last().unwrap().2, json!({ "resourceNamesToRemove": ["people/c1"] }));
+    assert!(!starred(&mock.lock().unwrap().person("c1")));
+
+    // The next syncs keep them so and write nothing.
+    mock.lock().unwrap().calls.clear();
+    f.sync().await.unwrap();
+    f.db(|c| c.execute("UPDATE card_books SET synced_at = 1", []).map(|_| ()).map_err(sql)).await;
+    f.sync().await.unwrap();
+    assert!(favourite(&f, "bo@example.com").await && !favourite(&f, "anna@work.example").await);
+    assert!(writes(&mock).is_empty(), "{:?}", writes(&mock));
+
+    // A change at Google wins at the next sync, with a new etag or without one.
+    {
+        let mut m = mock.lock().unwrap();
+        m.star("c2", false, true);
+        m.star("c1", true, false);
+    }
+    f.sync().await.unwrap();
+    assert!(!favourite(&f, "bo@example.com").await, "incremental: the change");
+    f.db(|c| c.execute("UPDATE card_books SET synced_at = 1", []).map(|_| ()).map_err(sql)).await;
+    f.sync().await.unwrap();
+    assert!(favourite(&f, "anna@work.example").await, "a full listing notices a star without a new etag");
+    // A field edit does not touch the star.
+    let anna = f.contact("anna@work.example").await.unwrap();
+    let mut want = fields(&anna);
+    want.notes = "Starred".into();
+    f.people().update_contact(&f.pool, USER, &anna.id, &want).await.unwrap();
+    assert!(favourite(&f, "anna@work.example").await);
+    assert!(mock.lock().unwrap().calls_of("PATCH").last().unwrap().1["updatePersonFields"] == "biographies");
+    // A person gone at Google: a conflict, forgotten in Rave.
+    mock.lock().unwrap().people.remove("c2");
+    let bo = f.contact("bo@example.com").await.unwrap();
+    assert_eq!(f.people().set_starred(&f.pool, USER, &bo.id, true).await.unwrap_err(), EditError::Conflict);
+    assert!(f.contact("bo@example.com").await.is_none());
+}
+
+#[tokio::test]
+async fn reading_memberships_the_first_time_lists_in_full_once_and_writes_nothing() {
+    let mut m = standard();
+    m.star("c1", true, false);
+    let (f, mock) = fixture(m, Some(ALL_SCOPES)).await;
+    f.own("own-bo", "bo@example.com", "Bo", &[]).await;
+    f.on().await;
+    assert!(favourite(&f, "anna@work.example").await);
+    assert!(favourite(&f, "bo@example.com").await, "a taken-over contact keeps its star");
+    // As stored before memberships were read: no memberships, Anna not
+    // starred in Rave, the book's memberships never read in full.
+    f.db(|c| {
+        c.execute("UPDATE card_objects SET person = json_remove(person, '$.memberships')", []).map_err(sql)?;
+        c.execute("UPDATE contacts SET is_favorite = 0 WHERE email = 'anna@work.example'", []).map_err(sql)?;
+        c.execute("DELETE FROM user_meta WHERE key LIKE 'google_book_starred_v118:%'", []).map(|_| ()).map_err(sql)
+    })
+    .await;
+    let updated = f.contact("bo@example.com").await.unwrap().updated_at;
+    mock.lock().unwrap().calls.clear();
+    f.sync().await.unwrap();
+    assert!(!mock.lock().unwrap().calls_of("GET")[0].1.contains_key("syncToken"), "in full, once");
+    assert!(favourite(&f, "anna@work.example").await, "Google's star read");
+    assert!(favourite(&f, "bo@example.com").await, "Rave's star kept");
+    assert_eq!(f.contact("bo@example.com").await.unwrap().updated_at, updated, "an unchanged person is not stored again");
+    assert!(writes(&mock).is_empty());
+    mock.lock().unwrap().calls.clear();
+    f.sync().await.unwrap();
+    assert!(mock.lock().unwrap().calls_of("GET")[0].1.contains_key("syncToken"), "then incremental again");
+    // Bo's Rave-only star stays until Google's changes.
+    mock.lock().unwrap().star("c2", false, true);
+    f.sync().await.unwrap();
+    assert!(favourite(&f, "bo@example.com").await, "unchanged at Google: still Google's none, Rave's star stays");
+    mock.lock().unwrap().star("c2", true, true);
+    f.sync().await.unwrap();
+    mock.lock().unwrap().star("c2", false, true);
+    f.sync().await.unwrap();
+    assert!(!favourite(&f, "bo@example.com").await, "unstarred at Google");
+    assert!(writes(&mock).is_empty());
+}
+
+#[tokio::test]
+async fn a_star_survives_contacts_switched_off_and_on() {
+    let mut m = standard();
+    m.star("c1", true, true);
+    let (f, _mock) = fixture(m, Some(ALL_SCOPES)).await;
+    f.on().await;
+    // Removed from Rave and back: Google's star again.
+    f.people().set_enabled(&f.pool, USER, 1, false, false).await.unwrap();
+    f.on().await;
+    assert!(favourite(&f, "anna@work.example").await && !favourite(&f, "bo@example.com").await);
 }

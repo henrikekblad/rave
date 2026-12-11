@@ -293,9 +293,10 @@ pub async fn save_contact(
             x.strip(&mut had.emails, &mut had.phones, &mut had.addresses);
             x.strip(&mut wanted.emails, &mut wanted.phones, &mut wanted.addresses);
         }
+        let google = matches!(owner_of(&db_pool_manager, &session.user_hash, have.book_id).await?, Some(BookOwner::Google(_)));
         let mut contact = if had == wanted {
             have.clone()
-        } else if let Some(BookOwner::Google(_)) = owner_of(&db_pool_manager, &session.user_hash, have.book_id).await? {
+        } else if google {
             google_contacts()?.update_contact(&db_pool_manager, &session.user_hash, &have.id, &wanted).await.map_err(contact_refusal)?
         } else {
             let service = crate::routes::calendar::caldav_service()?;
@@ -310,12 +311,24 @@ pub async fn save_contact(
             .await
             .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
         }
+        // The star: Google's starred group for Google's contacts; in Rave
+        // only for any other book's (CardDAV has no favourite of its own,
+        // and a read-only book's contacts can still be starred).
+        if google && body.is_favorite != have.is_favorite {
+            google_contacts()?.set_starred(&db_pool_manager, &session.user_hash, &have.id, body.is_favorite).await.map_err(contact_refusal)?;
+        }
         contact.is_favorite = body.is_favorite;
         return save_local(&db_pool_manager, &session.user_hash, contact).await;
     }
     if let (None, Some(book)) = (&existing, body.book_id) {
         let mut contact = match owner_of(&db_pool_manager, &session.user_hash, Some(book)).await? {
-            Some(BookOwner::Google(_)) => google_contacts()?.create_contact(&db_pool_manager, &session.user_hash, book, &wanted).await.map_err(contact_refusal)?,
+            Some(BookOwner::Google(_)) => {
+                let made = google_contacts()?.create_contact(&db_pool_manager, &session.user_hash, book, &wanted).await.map_err(contact_refusal)?;
+                if body.is_favorite {
+                    google_contacts()?.set_starred(&db_pool_manager, &session.user_hash, &made.id, true).await.map_err(contact_refusal)?;
+                }
+                made
+            }
             _ => crate::routes::calendar::caldav_service()?.create_contact(&session.user_hash, book, &wanted).await.map_err(contact_refusal)?,
         };
         contact.is_favorite = body.is_favorite;

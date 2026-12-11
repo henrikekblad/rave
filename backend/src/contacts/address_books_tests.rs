@@ -1091,3 +1091,32 @@ fn a_book_made_again_for_the_same_account_gives_its_cards_their_old_ids() {
     apply(&conn, other, "people/c1", &["bo@example.org"]);
     assert_ne!(contact_of_card(&conn, other, "people/c1").unwrap().unwrap().id, bo.id);
 }
+
+#[test]
+fn a_star_in_rave_on_a_cards_contact_survives_syncs_and_the_book_off_and_on() {
+    // CardDAV has no favourite of its own: the star is Rave's, read-only books too.
+    for read_only in [false, true] {
+        let (conn, book) = book_db(false, read_only);
+        apply(&conn, book, "c1", &["anna@example.com"]);
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber", &[], "+46 8 555"));
+        let star = |href: &str| conn.execute("UPDATE contacts SET is_favorite = 1 WHERE book_id = ?1 AND card_href = ?2", rusqlite::params![book, href]).unwrap();
+        star("c1");
+        star("p1");
+        let starred = |href: &str| contact_of_card(&conn, book, href).unwrap().unwrap().is_favorite;
+        // The card changed at its server and read again.
+        let raw = card("c1", &["anna@example.com"]).replace("FN:Card c1", "FN:Anna");
+        apply_raw(&conn, book, "c1", &raw);
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber AB", &[], "+46 8 555"));
+        assert!(starred("c1") && starred("p1"), "read_only {read_only}");
+        // Switched off and on: starred again.
+        forget_cards(&conn, book).unwrap();
+        apply_raw(&conn, book, "c1", &raw);
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber AB", &[], "+46 8 555"));
+        assert!(starred("c1") && starred("p1"), "read_only {read_only}");
+        // An unstarred one stays unstarred.
+        conn.execute("UPDATE contacts SET is_favorite = 0 WHERE book_id = ?1 AND card_href = 'p1'", [book]).unwrap();
+        remove_card(&conn, book, "p1").unwrap();
+        apply_raw(&conn, book, "p1", &phone_card("p1", "The Plumber AB", &[], "+46 8 555"));
+        assert!(!starred("p1"));
+    }
+}

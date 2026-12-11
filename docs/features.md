@@ -186,7 +186,10 @@ More in [calendar](calendar.md).
 - Contacts: the whole address book in one list, sorted # A–Z Å Ä Ö with a letter per section and
   an A–Ö rail to jump with (press, drag or the keyboard); the search filters as you type by name,
   address, company or phone. On a wider screen the cards of the contacts in view fill the right
-  side, the selected one in full.
+  side, the selected one in full. The star on a card makes a contact a favourite (any contact,
+  also one of a read-only address book; Google's starred contacts both ways); *★ Favourites*
+  next to *All* above the list shows only them, with the search, the source and the groups, and
+  the filter chosen is remembered on the device.
 - Duplicate contacts: **Contacts → Duplicates** (the button with a count, shown when there are
   any) lists contacts that look like one person: the same address (Gmail's dots and `+tags`
   understood), phone number (however written; the country code for numbers without one is guessed

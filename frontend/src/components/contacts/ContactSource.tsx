@@ -32,6 +32,31 @@ export function storeSourceFilter(source: SourceFilter) {
   }
 }
 
+/** The group filter: everyone (`null`), the starred contacts, or a group by id. */
+export type GroupFilter = null | "favorites" | { group: string };
+
+const GROUP_KEY = "rave-contacts-group";
+
+/** The group filter chosen on this device (everyone when none, or storage is off). */
+export function readGroupFilter(): GroupFilter {
+  try {
+    const v = localStorage.getItem(GROUP_KEY);
+    if (v === "favorites") return "favorites";
+    return v?.startsWith("group:") && v.length > 6 ? { group: v.slice(6) } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeGroupFilter(filter: GroupFilter) {
+  try {
+    if (filter === null) localStorage.removeItem(GROUP_KEY);
+    else localStorage.setItem(GROUP_KEY, filter === "favorites" ? filter : `group:${filter.group}`);
+  } catch {
+    // Storage off (private window): the choice lasts this visit only.
+  }
+}
+
 /** Whether a contact is in the chosen source. */
 export function inSource(bookId: number | null | undefined, source: SourceFilter): boolean {
   if (source === "all") return true;

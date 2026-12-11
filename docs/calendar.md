@@ -255,7 +255,10 @@ The same account can bring its **address books** into Rave's contacts, both ways
    again and makes your change on it; a second clash asks you to check and try again.
    **New contacts** go into an address book you choose in the form (*Save in*; the first one by
    default, or *Rave only*). **Deleting** a contact deletes the card on the server. Favourites
-   and groups stay in Rave only.
+   and groups stay in Rave only (CardDAV has no favourite of its own): any contact can be starred,
+   also one of a read-only address book, and the star stays through syncs and when the address
+   book is switched off and on. Google's contacts are starred at Google too
+   ([google-calendar.md](google-calendar.md#what-google-contacts-does)).
 4. Address books sync with the account's calendars (only what changed). A card deleted on the
    server removes its contact from Rave; a contact you had in Rave before goes back to being
    Rave's own, with its own details and the changes you made while it was linked. An address

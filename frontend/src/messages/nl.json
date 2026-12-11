@@ -3119,6 +3119,7 @@
     "exportVcf": "Contacten exporteren (.vcf)",
     "imported": "Geïmporteerd: {created} gemaakt, {updated} bijgewerkt, {skipped} overgeslagen",
     "allCount": "Alle <dim>({count})</dim>",
+    "favoritesCount": "Favorieten <dim>({count})</dim>",
     "searchPlaceholder": "Contacten zoeken…",
     "loadFailed": "Kan contacten niet laden",
     "noResults": "Geen contacten gevonden",
