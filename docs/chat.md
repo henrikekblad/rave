@@ -461,6 +461,10 @@ administrators are in the [stack guide](../deploy/stack/README.md#chat-beta).
   data on the LXC install ([LXC guide](../deploy/lxc/README.md#backups)). A per-user export holds the user's
   chat store sealed with this server's key: it cannot be moved to another server with its chat.
 
+- **Shared task boards** are Matrix rooms too ([tasks](tasks.md#shared-boards)). They are left
+  out of the chat list, notifications, unread counts, webhooks and chat search; they show only in
+  Tasks. Their cards are room state, which is not end-to-end encrypted.
+
 ## Known limits
 
 - Only the Docker stack and the LXC install run the internal homeserver and the bridges. Other
