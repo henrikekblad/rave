@@ -55,6 +55,13 @@ enabled, the account's card says so in words and links to the console page that 
 - **Contacts without an email address** (a phone number, a name or a company is enough) are
   synced both ways like the others, each as a contact of its own (found by the Google contact,
   never matched to another contact); they are not offered as recipients.
+- **Favourites** are Google's *starred* contacts (the favourites of Google Contacts and Android's
+  contacts app), both ways: a contact starred at Google is starred in Rave, and the star on a
+  contact's card in Rave adds it to or removes it from Google's starred contacts at once (the
+  same Contacts permission covers it). A star changed at Google since the last sync wins at the
+  next one. A star Rave had before (a contact of yours linked to a Google contact, or one starred
+  in Rave before favourites were synced) stays until the star is changed at Google; the first
+  sync after the update reads the whole address book once to pick up stars made at Google before.
 
 ## Good to know
 

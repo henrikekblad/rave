@@ -40,6 +40,17 @@
 //!   only the user's fields go on top; a field changed on both sides keeps
 //!   Google's version and is reported as a conflict. New contacts:
 //!   `createContact`; deletions: `deleteContact`.
+//! - **Favourites:** a contact is starred in Rave when its person is in
+//!   Google's system group `contactGroups/starred` (Android's and Google
+//!   Contacts' favourites; read with `memberships`). Starring or unstarring
+//!   one in Rave adds or removes it with `contactGroups/starred/members:modify`
+//!   (memberships cannot be changed with `updateContact`); the same
+//!   contacts scope covers it. A change of the star at Google since the
+//!   last sync wins at the next one; a star Rave had before Google's was
+//!   read (a contact of Rave's own taken over, one starred in Rave before
+//!   favourites were synced) stays until Google's changes. The first sync
+//!   that reads memberships lists the book in full once
+//!   ([`STARRED_READ_KEY`]), so stars made at Google before come.
 //! - **Detaching:** Contacts switched off, or the account removed: its
 //!   contacts stay in Rave as its own (the default) or go from Rave. Nothing
 //!   is ever deleted at Google by that.
@@ -62,7 +73,14 @@ use crate::db::contacts::{Contact, Entry, Kind, PostalAddress};
 
 pub const API: &str = "https://people.googleapis.com/v1";
 /// What Rave reads of a person.
-pub const PERSON_FIELDS: &str = "names,emailAddresses,phoneNumbers,addresses,organizations,biographies,birthdays,photos,metadata";
+pub const PERSON_FIELDS: &str = "names,emailAddresses,phoneNumbers,addresses,organizations,biographies,birthdays,photos,memberships,metadata";
+/// Google's system group of starred contacts (favourites).
+pub const STARRED_GROUP: &str = "contactGroups/starred";
+/// `user_meta` key (with the book's id) set once a full listing read the
+/// persons' memberships: until then a sync lists the book in full (a sync
+/// token only brings persons changed since, so stars made at Google before
+/// would never come).
+const STARRED_READ_KEY: &str = "google_book_starred_v118:";
 /// The book's `remote_id`.
 const BOOK_REMOTE: &str = "people/me";
 /// The book's name (Google's own for these contacts).
@@ -335,15 +353,73 @@ pub fn photo_src(p: &Value) -> Option<String> {
 }
 
 /// A person as Rave keeps it: the fields it reads (the person's own
-/// metadata only for `deleted`).
+/// metadata only for `deleted`). `memberships` is always there (none:
+/// empty), so a stored person tells whether its star was read
+/// ([`starred_read`]).
 fn trimmed(p: &Value) -> Value {
     let mut out = Map::new();
-    for k in ["resourceName", "etag", "names", "emailAddresses", "phoneNumbers", "addresses", "organizations", "biographies", "birthdays", "photos"] {
+    for k in ["resourceName", "etag", "names", "emailAddresses", "phoneNumbers", "addresses", "organizations", "biographies", "birthdays", "photos", "memberships"] {
         if let Some(v) = p.get(k) {
             out.insert(k.to_string(), v.clone());
         }
     }
+    out.entry("memberships").or_insert_with(|| json!([]));
     Value::Object(out)
+}
+
+/// Whether a person is in Google's starred group (a favourite).
+pub fn starred(p: &Value) -> bool {
+    p.get("memberships").and_then(Value::as_array).is_some_and(|m| {
+        m.iter().any(|x| x.pointer("/contactGroupMembership/contactGroupResourceName").and_then(Value::as_str) == Some(STARRED_GROUP))
+    })
+}
+
+/// A stored person's star, unless it was stored before memberships were
+/// read (`None`).
+fn starred_read(p: &Value) -> Option<bool> {
+    p.get("memberships").is_some().then(|| starred(p))
+}
+
+/// `p` with its starred membership set to `on` (the rest as they are).
+fn with_starred(p: &Value, on: bool) -> Value {
+    let mut p = p.clone();
+    let mut list: Vec<Value> = p.get("memberships").and_then(Value::as_array).cloned().unwrap_or_default();
+    list.retain(|x| x.pointer("/contactGroupMembership/contactGroupResourceName").and_then(Value::as_str) != Some(STARRED_GROUP));
+    if on {
+        list.push(json!({ "contactGroupMembership": { "contactGroupResourceName": STARRED_GROUP, "contactGroupId": "starred" } }));
+    }
+    if let Some(o) = p.as_object_mut() {
+        o.insert("memberships".into(), Value::Array(list));
+    }
+    p
+}
+
+/// The card's contact follows Google's star: when it changed since the
+/// stored person (`had`) it is Google's; when the stored person did not
+/// tell (`None`: none stored, or stored before memberships were read) a
+/// star at Google stars it and none leaves Rave's mark as it is.
+fn follow_star(conn: &Connection, book: i64, href: &str, had: Option<bool>, now: bool) -> Result<(), String> {
+    if had == Some(now) || (had.is_none() && !now) {
+        return Ok(());
+    }
+    conn.execute("UPDATE contacts SET is_favorite = ?3 WHERE book_id = ?1 AND card_href = ?2", params![book, href, now]).map_err(sql)?;
+    Ok(())
+}
+
+/// The star of a stored person whose etag did not change: Google may not
+/// give a person a new etag when only its groups change, and persons
+/// stored before memberships were read have none.
+fn note_star(conn: &Connection, book: i64, href: &str, p: &Value) -> Result<(), String> {
+    let stored: Option<String> =
+        conn.query_row("SELECT person FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| r.get(0)).optional().map_err(sql)?.flatten();
+    let Some(stored) = stored.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return Ok(()) };
+    let (had, now) = (starred_read(&stored), starred(p));
+    if had == Some(now) {
+        return Ok(());
+    }
+    let person = with_starred(&stored, now);
+    conn.execute("UPDATE card_objects SET person = ?3 WHERE book_id = ?1 AND href = ?2", params![book, href, person.to_string()]).map_err(sql)?;
+    follow_star(conn, book, href, had, now)
 }
 
 /// The vCard Rave keeps for a person (with its photo).
@@ -616,12 +692,13 @@ fn stored_etags(conn: &Connection, book: i64) -> Result<HashMap<String, Option<S
 fn put_person(conn: &Connection, book: i64, p: &Value) -> Result<(), String> {
     let Some(href) = resource_name(p) else { return Ok(()) };
     let src = photo_src(p);
-    let old: Option<(String, Option<String>)> = conn
-        .query_row("SELECT raw, photo_url FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| Ok((r.get(0)?, r.get(1)?)))
+    let old: Option<(String, Option<String>, Option<String>)> = conn
+        .query_row("SELECT raw, photo_url, person FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()
         .map_err(sql)?;
+    let had_star = old.as_ref().and_then(|o| o.2.as_deref()).and_then(|s| serde_json::from_str::<Value>(s).ok()).and_then(|s| starred_read(&s));
     let (photo_url, photo) = match old {
-        Some((raw, Some(url))) if src.as_deref() == Some(url.as_str()) => (Some(url), vcard::parse(&raw).and_then(|c| c.photo)),
+        Some((raw, Some(url), _)) if src.as_deref() == Some(url.as_str()) => (Some(url), vcard::parse(&raw).and_then(|c| c.photo)),
         _ => (None, None),
     };
     let raw = card_raw(p, photo.as_ref());
@@ -635,7 +712,8 @@ fn put_person(conn: &Connection, book: i64, p: &Value) -> Result<(), String> {
         params![book, href, etag, raw, p.to_string(), src, photo_url],
     )
     .map_err(sql)?;
-    address_books::apply_card(conn, book, href, vcard::parse(&raw).as_ref())
+    address_books::apply_card(conn, book, href, vcard::parse(&raw).as_ref())?;
+    follow_star(conn, book, href, had_star, starred(p))
 }
 
 fn check_limits(conn: &Connection, book: i64) -> Result<(), String> {
@@ -672,7 +750,7 @@ fn live_book(conn: &Connection, account: i64) -> Result<Option<i64>, String> {
 pub const STORE_BATCH: usize = 250;
 
 /// Store some of a listing's persons (one transaction). Persons whose etag
-/// did not change are left as they are.
+/// did not change are left as they are, but for their star ([`note_star`]).
 pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(sql)?;
     let Some(book) = live_book(&tx, account)? else { return Ok(()) };
@@ -682,6 +760,7 @@ pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> Result
         let known: Option<Option<String>> =
             tx.query_row("SELECT etag FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| r.get(0)).optional().map_err(sql)?;
         if etag.is_some() && known.flatten().as_deref() == etag {
+            note_star(&tx, book, href, p)?;
             continue;
         }
         put_person(&tx, book, p)?;
@@ -708,6 +787,9 @@ pub fn finish_listing(conn: &Connection, account: i64, l: &Listing) -> Result<()
     check_limits(&tx, book)?;
     let first: bool = tx.query_row("SELECT synced_at IS NULL FROM card_books WHERE id = ?1", [book], |r| r.get(0)).map_err(sql)?;
     tx.execute("UPDATE card_books SET sync_token = ?2, synced_at = ?3 WHERE id = ?1", params![book, l.token, chrono::Utc::now().timestamp()]).map_err(sql)?;
+    if l.full {
+        tx.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1 || ?2, '1')", params![STARRED_READ_KEY, book]).map_err(sql)?;
+    }
     if first {
         let (linked, added): (i64, i64) = tx
             .query_row(
@@ -1102,7 +1184,9 @@ impl<'a> GoogleContacts<'a> {
             let book = ensure_book(c, account)?;
             address_books::reread_book(c, book)?;
             let (t, at) = c.query_row("SELECT sync_token, synced_at FROM card_books WHERE id = ?1", [book], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<i64>>(1)?))).map_err(sql)?;
-            Ok((book, t, at))
+            // Memberships never read in full yet: no token ([`STARRED_READ_KEY`]).
+            let read: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM user_meta WHERE key = ?1 || ?2)", params![STARRED_READ_KEY, book], |r| r.get(0)).map_err(sql)?;
+            Ok((book, t.filter(|_| read), at))
         })
         .await
         .map_err(GError::Internal)?;
@@ -1363,6 +1447,44 @@ impl<'a> GoogleContacts<'a> {
             return Err(EditError::Conflict);
         }
         Self::contact_after(pool, user, loc.book, &loc.href).await
+    }
+
+    /// Star or unstar a contact that comes from Google: its person added to
+    /// or removed from Google's starred group (`members:modify`; a person's
+    /// memberships cannot be changed with `updateContact`). The stored person
+    /// gets the change too, so the next sync sees no change of the star
+    /// unless Google's changes again.
+    pub async fn set_starred(&self, pool: &db::pool::DbPoolManager, user: &str, contact_id: &str, on: bool) -> Result<(), EditError> {
+        let id = contact_id.to_string();
+        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        Self::needs_scope(pool, user, loc.account).await?;
+        let token = self.token(pool, user, loc.account).await?;
+        let list = if on { "resourceNamesToAdd" } else { "resourceNamesToRemove" };
+        let req = self.g.http().post(format!("{}/{STARRED_GROUP}/members:modify", self.api)).bearer_auth(&token).json(&Value::Object(Map::from_iter([(list.to_string(), json!([loc.href]))])));
+        let answer = match self.send(req, "Google contact star").await {
+            Ok(a) => a.unwrap_or_else(|| json!({})),
+            Err(e) => return Err(e.into()),
+        };
+        let named = |k: &str| answer.get(k).and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(loc.href.as_str())));
+        if named("notFoundResourceNames") {
+            // Gone at Google meanwhile.
+            self.forget(pool, user, loc.book, &loc.href).await?;
+            return Err(EditError::Conflict);
+        }
+        if named("canNotRemoveLastContactGroupResourceNames") {
+            return Err(GError::Google("Google contact star: Google kept the contact in its starred group".into()).into());
+        }
+        let (book, href, person) = (loc.book, loc.href.clone(), with_starred(&loc.person, on));
+        db::pool::with_user_db(pool, user, move |c| {
+            let tx = c.unchecked_transaction().map_err(sql)?;
+            if !person.is_null() {
+                tx.execute("UPDATE card_objects SET person = ?3 WHERE book_id = ?1 AND href = ?2", params![book, href, person.to_string()]).map_err(sql)?;
+            }
+            tx.execute("UPDATE contacts SET is_favorite = ?3 WHERE book_id = ?1 AND card_href = ?2", params![book, href, on]).map_err(sql)?;
+            tx.commit().map_err(sql)
+        })
+        .await
+        .map_err(EditError::Internal)
     }
 
     /// Delete a contact that comes from Google, at Google too.

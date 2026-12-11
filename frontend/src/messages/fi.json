@@ -3109,6 +3109,7 @@
     "exportVcf": "Vie yhteystiedot (.vcf)",
     "imported": "Tuotu: {created} luotu, {updated} päivitetty, {skipped} ohitettu",
     "allCount": "Kaikki <dim>({count})</dim>",
+    "favoritesCount": "Suosikit <dim>({count})</dim>",
     "searchPlaceholder": "Hae yhteystietoja…",
     "loadFailed": "Yhteystietojen lataaminen epäonnistui",
     "noResults": "Yhteystietoja ei löytynyt",

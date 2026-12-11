@@ -506,7 +506,8 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         if !(into_card && remembered) {
             return Err(UndoError::SurvivorGone(merged_into(&tx, &survivor)?));
         }
-        tx.execute("UPDATE card_contact_ids SET local_extra = ?2 WHERE contact_id = ?1", params![survivor, extra_before]).map_err(sql)?;
+        let favourite = own.row.get("is_favorite").and_then(Value::as_i64).unwrap_or(0);
+        tx.execute("UPDATE card_contact_ids SET local_extra = ?2, is_favorite = ?3 WHERE contact_id = ?1", params![survivor, extra_before, favourite]).map_err(sql)?;
         return finish_undo(tx, id, &survivor, &removed);
     };
     if into_card && card_now {

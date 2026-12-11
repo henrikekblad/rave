@@ -357,7 +357,8 @@ describe("ContactsPanel sources", () => {
     render(<ContactsPanel />, { wrapper });
     expect(listNames()).toEqual(["Cecilia Carlsson", "Örjan Ek"]);
     fireEvent.click(within(screen.getByRole("group", { name: "Source" })).getByRole("button", { name: "All" }));
-    expect(listNames()).toHaveLength(4);
+    // The group is remembered too.
+    expect(listNames()).toEqual(["Anna Andersson", "Cecilia Carlsson", "Örjan Ek"]);
     expect(localStorage.getItem("rave-contacts-source")).toBeNull();
   });
 
@@ -408,6 +409,86 @@ describe("ContactsPanel sources", () => {
     const full = screen.getByTestId("contact-selected-card");
     expect(within(full).getByTestId("contact-source").textContent).toBe("Google · me@example.com");
     expect(within(full).getByTestId("contact-source-readonly").textContent).toBe("read-only");
+  });
+});
+
+describe("ContactsPanel favourites", () => {
+  const starred = [
+    contact("o", "Örjan Ek", { is_favorite: true, book_id: 1, source: "carddav" }),
+    contact("b", "Bertil Berg", { company: "Acme" }),
+    contact("a", "Anna Andersson", { is_favorite: true }),
+  ];
+  const groupRow = () => screen.getByTestId("contacts-group-filter");
+
+  beforeEach(() => {
+    state.contacts = starred;
+  });
+
+  it("offers a Favourites filter first, also without groups, combined with the search and the source", () => {
+    state.books = [{ id: 1, name: "Shared", account: "Server", can_write: false, kind: "carddav" }];
+    render(<ContactsPanel />, { wrapper });
+    expect(within(groupRow()).getAllByRole("button").map((b) => b.textContent)).toEqual(["All (3)", "Favourites (2)"]);
+    fireEvent.click(within(groupRow()).getByRole("button", { name: /Favourites/ }));
+    expect(listNames()).toEqual(["Anna Andersson", "Örjan Ek"]);
+    fireEvent.click(within(screen.getByRole("group", { name: "Source" })).getByRole("button", { name: /Rave/ }));
+    expect(listNames()).toEqual(["Anna Andersson"]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search contacts…" }), { target: { value: "örjan" } });
+    expect(screen.getByText("No contacts found")).toBeTruthy();
+    // Clicked again: everyone.
+    fireEvent.click(within(groupRow()).getByRole("button", { name: /Favourites/ }));
+    expect(localStorage.getItem("rave-contacts-group")).toBeNull();
+  });
+
+  it("is not offered while nobody is starred", () => {
+    state.contacts = people;
+    render(<ContactsPanel />, { wrapper });
+    expect(screen.queryByTestId("contacts-group-filter")).toBeNull();
+  });
+
+  it("remembers All, Favourites or a group across a reload", () => {
+    state.groups = [{ id: "g1", name: "Work", member_count: 1, created_at: "", updated_at: "" }];
+    state.members = { members: [{ id: "b" }] };
+    const first = render(<ContactsPanel />, { wrapper });
+    expect(within(groupRow()).getAllByRole("button").map((b) => b.textContent).filter(Boolean)).toEqual(["All (3)", "Favourites (2)", "Work(1)"]);
+    fireEvent.click(within(groupRow()).getByRole("button", { name: /Favourites/ }));
+    expect(localStorage.getItem("rave-contacts-group")).toBe("favorites");
+    first.unmount();
+    const second = render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toEqual(["Anna Andersson", "Örjan Ek"]);
+    fireEvent.click(screen.getByText("Work"));
+    expect(localStorage.getItem("rave-contacts-group")).toBe("group:g1");
+    second.unmount();
+    render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toEqual(["Bertil Berg"]);
+    fireEvent.click(within(groupRow()).getByRole("button", { name: /^All/ }));
+    expect(listNames()).toHaveLength(3);
+    expect(localStorage.getItem("rave-contacts-group")).toBeNull();
+  });
+
+  it("shows everyone when the remembered group is gone or nobody is starred any more", () => {
+    localStorage.setItem("rave-contacts-group", "group:gone");
+    const first = render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toHaveLength(3);
+    expect(within(groupRow()).getByRole("button", { name: /^All/ }).className).toContain("bg-primary");
+    first.unmount();
+    localStorage.setItem("rave-contacts-group", "favorites");
+    state.contacts = people;
+    render(<ContactsPanel />, { wrapper });
+    expect(listNames()).toHaveLength(people.length);
+  });
+
+  it("stars a read-only book's contact from its card (the star is Rave's)", () => {
+    state.books = [{ id: 1, name: "Shared", account: "Server", can_write: false, kind: "carddav" }];
+    state.contacts = [contact("r", "Rut Read", { book_id: 1, source: "carddav" })];
+    mutation.mutate.mockClear();
+    render(<ContactsPanel />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "Show Rut Read" }));
+    const card = screen.getByTestId("contact-selected-card");
+    expect(within(card).getByTestId("contact-source-readonly")).toBeTruthy();
+    const star = within(card).getByRole("button", { name: "Add to favourites" });
+    fireEvent.click(star);
+    expect(mutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ id: "r", is_favorite: true, book_id: 1 }), expect.anything());
+    expect(within(card).getByRole("button", { name: "Remove from favourites" }).getAttribute("aria-pressed")).toBe("true");
   });
 });
 

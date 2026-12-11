@@ -3109,6 +3109,7 @@
     "exportVcf": "Exportera kontakter (.vcf)",
     "imported": "Importerat: {created} nya, {updated} uppdaterade, {skipped} hoppades över",
     "allCount": "Alla <dim>({count})</dim>",
+    "favoritesCount": "Favoriter <dim>({count})</dim>",
     "searchPlaceholder": "Sök kontakter…",
     "loadFailed": "Det gick inte att läsa in kontakterna",
     "noResults": "Inga kontakter hittades",

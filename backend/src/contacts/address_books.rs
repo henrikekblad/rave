@@ -212,13 +212,14 @@ const BOOK_OWNER_SQL: &str =
 /// `contacts c`): when the card comes back, its contact gets the same id
 /// again ([`card_contact_id`]), so the chat contact links, dismissed
 /// duplicates and merges that name it still do, and what merged contacts
-/// of Rave's own brought it (`local_extra`) is shown on it again. Chat links
-/// stay behind meanwhile (they are listed only while their contact exists).
+/// of Rave's own brought it (`local_extra`) is shown on it again, starred
+/// again when it was (V118). Chat links stay behind meanwhile (they are
+/// listed only while their contact exists).
 fn remember_card_contacts(conn: &Connection, filter: &str, p: impl rusqlite::Params) -> Result<(), String> {
     conn.execute(
         &format!(
-            "INSERT OR REPLACE INTO card_contact_ids (owner, href, contact_id, created_at, local_extra)
-             SELECT {BOOK_OWNER_SQL}, c.card_href, c.id, unixepoch(), c.local_extra FROM contacts c JOIN card_books b ON b.id = c.book_id
+            "INSERT OR REPLACE INTO card_contact_ids (owner, href, contact_id, created_at, local_extra, is_favorite)
+             SELECT {BOOK_OWNER_SQL}, c.card_href, c.id, unixepoch(), c.local_extra, c.is_favorite FROM contacts c JOIN card_books b ON b.id = c.book_id
              WHERE {filter} AND c.source = 'carddav' AND c.card_href IS NOT NULL"
         ),
         p,
@@ -232,31 +233,45 @@ fn remember_card_contacts(conn: &Connection, filter: &str, p: impl rusqlite::Par
 /// The id for a new contact made from a card: the one it had when it was
 /// last removed in Rave ([`remember_card_contacts`]), unless another contact
 /// has it now; else a new one. With it, what it kept in Rave only then
-/// (`local_extra`, set by [`made_from_card`]).
-fn card_contact_id(conn: &Connection, book: i64, href: &str) -> Result<(String, Option<String>), String> {
+/// (`local_extra` and the favourite mark, set by [`made_from_card`]).
+fn card_contact_id(conn: &Connection, book: i64, href: &str) -> Result<(String, Kept), String> {
     let owner: Option<String> =
         conn.query_row(&format!("SELECT {BOOK_OWNER_SQL} FROM card_books b WHERE b.id = ?1"), [book], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
     if let Some(owner) = owner {
-        let kept: Option<(String, Option<String>)> = conn
-            .query_row("DELETE FROM card_contact_ids WHERE owner = ?1 AND href = ?2 RETURNING contact_id, local_extra", params![owner, href], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
+        let kept: Option<(String, Option<String>, bool)> = conn
+            .query_row(
+                "DELETE FROM card_contact_ids WHERE owner = ?1 AND href = ?2 RETURNING contact_id, local_extra, is_favorite",
+                params![owner, href],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)),
+            )
             .optional()
             .map_err(|e| e.to_string())?;
-        if let Some((id, extra)) = kept {
+        if let Some((id, extra, favourite)) = kept {
             let taken: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM contacts WHERE id = ?1)", [&id], |r| r.get(0)).map_err(|e| e.to_string())?;
             if !taken {
-                return Ok((id, extra));
+                return Ok((id, Kept { extra, favourite }));
             }
         }
     }
-    Ok((uuid::Uuid::new_v4().to_string(), None))
+    Ok((uuid::Uuid::new_v4().to_string(), Kept::default()))
+}
+
+/// What a card's contact kept in Rave only when it was last removed
+/// ([`card_contact_id`]).
+#[derive(Default)]
+struct Kept {
+    extra: Option<String>,
+    favourite: bool,
 }
 
 /// A new contact made from a card stored, with what it kept in Rave only
 /// when it was last removed ([`card_contact_id`]).
-fn made_from_card(conn: &Connection, c: &Contact, extra: Option<String>) -> Result<(), String> {
+fn made_from_card(conn: &Connection, c: &Contact, kept: Kept) -> Result<(), String> {
+    let Kept { extra, favourite } = kept;
     crate::db::contacts::upsert_contact(conn, c)?;
+    if favourite {
+        conn.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [&c.id]).map_err(|e| e.to_string())?;
+    }
     if extra.is_some() {
         conn.execute("UPDATE contacts SET local_extra = ?2 WHERE id = ?1", params![c.id, extra]).map_err(|e| e.to_string())?;
     }
@@ -865,6 +880,9 @@ fn contact_from_card(conn: &Connection, book: i64, href: &str, card: &vcard::Car
                     .map_err(|e| e.to_string())?;
                 }
                 conn.execute("DELETE FROM contacts WHERE id = ?1 AND source = 'carddav'", [&mine.id]).map_err(|e| e.to_string())?;
+                // So does its favourite mark.
+                let mut other = other;
+                other.is_favorite |= mine.is_favorite;
                 let led = led_by(f, &other.email, all);
                 take_over(conn, other, &led, photo, book, href, &now)
             } else {
@@ -924,7 +942,7 @@ fn contact_without_address(conn: &Connection, book: i64, href: &str, card: &vcar
         linked = None;
     }
     let (mut c, extra) = match linked {
-        Some(c) => (c, None),
+        Some(c) => (c, Kept::default()),
         None => {
             let (id, extra) = card_contact_id(conn, book, href)?;
             (Contact { id, source: "carddav".into(), created_at: now.clone(), ..Contact::default() }, extra)

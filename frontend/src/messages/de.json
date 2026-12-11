@@ -3109,6 +3109,7 @@
     "exportVcf": "Kontakte exportieren (.vcf)",
     "imported": "Importiert: {created} erstellt, {updated} aktualisiert, {skipped} übersprungen",
     "allCount": "Alle <dim>({count})</dim>",
+    "favoritesCount": "Favoriten <dim>({count})</dim>",
     "searchPlaceholder": "Kontakte durchsuchen…",
     "loadFailed": "Kontakte konnten nicht geladen werden",
     "noResults": "Keine Kontakte gefunden",

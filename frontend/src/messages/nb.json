@@ -3109,6 +3109,7 @@
     "exportVcf": "Eksporter kontakter (.vcf)",
     "imported": "Importert: {created} opprettet, {updated} oppdatert, {skipped} hoppet over",
     "allCount": "Alle <dim>({count})</dim>",
+    "favoritesCount": "Favoritter <dim>({count})</dim>",
     "searchPlaceholder": "Søk i kontakter …",
     "loadFailed": "Kunne ikke laste inn kontakter",
     "noResults": "Fant ingen kontakter",
