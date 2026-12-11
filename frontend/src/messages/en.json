@@ -2992,6 +2992,7 @@
       "underline": "Underline (Ctrl+U)",
       "link": "Link",
       "linkPrompt": "URL",
+      "removeLink": "Remove link",
       "insertImage": "Insert image",
       "insertEmoji": "Insert emoji",
       "templates": "Templates",

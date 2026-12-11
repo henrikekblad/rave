@@ -2992,6 +2992,7 @@
       "underline": "Understruken (Ctrl+U)",
       "link": "Länk",
       "linkPrompt": "Webbadress",
+      "removeLink": "Ta bort länk",
       "insertImage": "Infoga bild",
       "insertEmoji": "Infoga emoji",
       "templates": "Mallar",

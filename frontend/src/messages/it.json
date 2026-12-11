@@ -2992,6 +2992,7 @@
       "underline": "Sottolineato (Ctrl+U)",
       "link": "Link",
       "linkPrompt": "URL",
+      "removeLink": "Rimuovi link",
       "insertImage": "Inserisci immagine",
       "insertEmoji": "Inserisci emoji",
       "templates": "Modelli",

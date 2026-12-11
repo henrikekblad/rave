@@ -2992,6 +2992,7 @@
       "underline": "Understreget (Ctrl+U)",
       "link": "Link",
       "linkPrompt": "URL",
+      "removeLink": "Fjern link",
       "insertImage": "Indsæt billede",
       "insertEmoji": "Indsæt emoji",
       "templates": "Skabeloner",

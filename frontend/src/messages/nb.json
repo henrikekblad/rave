@@ -2992,6 +2992,7 @@
       "underline": "Understreket (Ctrl+U)",
       "link": "Lenke",
       "linkPrompt": "URL",
+      "removeLink": "Fjern lenke",
       "insertImage": "Sett inn bilde",
       "insertEmoji": "Sett inn emoji",
       "templates": "Maler",

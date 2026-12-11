@@ -2992,6 +2992,7 @@
       "underline": "Unterstrichen (Ctrl+U)",
       "link": "Link",
       "linkPrompt": "URL",
+      "removeLink": "Link entfernen",
       "insertImage": "Bild einfügen",
       "insertEmoji": "Emoji einfügen",
       "templates": "Vorlagen",

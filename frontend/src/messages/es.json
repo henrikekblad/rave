@@ -2992,6 +2992,7 @@
       "underline": "Subrayado (Ctrl+U)",
       "link": "Enlace",
       "linkPrompt": "URL",
+      "removeLink": "Quitar enlace",
       "insertImage": "Insertar imagen",
       "insertEmoji": "Insertar emoji",
       "templates": "Plantillas",

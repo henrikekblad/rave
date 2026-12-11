@@ -2992,6 +2992,7 @@
       "underline": "Alleviivaus (Ctrl+U)",
       "link": "Linkki",
       "linkPrompt": "URL-osoite",
+      "removeLink": "Poista linkki",
       "insertImage": "Lisää kuva",
       "insertEmoji": "Lisää emoji",
       "templates": "Pohjat",
