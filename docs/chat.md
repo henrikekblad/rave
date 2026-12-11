@@ -340,7 +340,9 @@ history (see [History](#history)).
   its place. The link is kept in Rave, not in the contact (Google and CardDAV have no field for a
   chat person). The same menu then has **Send mail** when the contact has an address and
   **Unlink contact**; the contact's card gets **Open chat**. Messages indexed before the link keep
-  their old name for search matching, though hits show the contact's name.
+  their old name for search matching, though hits show the contact's name. Merging duplicate
+  contacts moves the link to the contact that stays (an undo moves it back), and an address book
+  switched off and on keeps it.
 - **Signal** asks on the phone, when you link, whether to transfer your message history to the
   new device. Whether that history reaches Rave depends on the bridge version and is untested;
   without it a chat starts at the sign-in. Calls are not bridged.

@@ -216,7 +216,9 @@ UID.
   and phone numbers with their kinds (home, work, cell, …, or your own label), company, notes,
   birthday, postal addresses, groups, the address book (name, account, whether it is read-only)
   and whether it is a favourite. Contact details come from other people's cards and synced
-  address books, so they are wrapped as untrusted data like mail.
+  address books, so they are wrapped as untrusted data like mail. A contact merged into another
+  one (Contacts → Duplicates) answers with the id of the one it went into. Agents cannot merge
+  contacts.
 - **`create_contact`**, **`update_contact`**, **`delete_contact`**: through the contact form's
   routes, so a contact of an address book (CardDAV, Google Contacts) is written to its server
   and a clash with a change made there is refused as a conflict. `create_contact` takes an

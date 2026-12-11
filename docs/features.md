@@ -187,6 +187,17 @@ More in [calendar](calendar.md).
   an A–Ö rail to jump with (press, drag or the keyboard); the search filters as you type by name,
   address, company or phone. On a wider screen the cards of the contacts in view fill the right
   side, the selected one in full.
+- Duplicate contacts: **Contacts → Duplicates** (the button with a count, shown when there are
+  any) lists contacts that look like one person: the same address (Gmail's dots and `+tags`
+  understood), phone number (however written; the country code for numbers without one is guessed
+  from your contacts or set in Settings → Contacts), photo or name (with or without accents,
+  "Last, First"), each with why. Family members and colleagues sharing an address or a number are
+  not suggested: different first names, or a value three or more contacts share, never count.
+  *Review and merge* shows the merged contact field by field to choose from; groups, favourite,
+  counts and people in chats linked to them follow the one that stays. *Merge all likely* merges
+  those with nothing to choose, each on its own; *Not duplicates* is remembered. Every merge is
+  listed under *Recent merges* and can be undone for 30 days. Contacts of Rave's own for now;
+  address-book contacts are listed but merged later.
 
 <p align="center">
   <img src="screenshots/desktop-calendar-week.webp" alt="The calendar's week view with the week's events" width="100%">
