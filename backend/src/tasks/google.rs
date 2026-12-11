@@ -216,7 +216,9 @@ fn google_body(patch: &Patch) -> Result<Value, TaskError> {
         };
         body.insert("due".into(), v);
     }
-    if let Some(done) = patch.completed {
+    // A board column's STATUS, as far as Google can hold it.
+    let done = patch.completed.or(patch.status.as_deref().map(|s| matches!(s, "COMPLETED" | "CANCELLED")));
+    if let Some(done) = done {
         body.insert("status".into(), json!(if done { "completed" } else { "needsAction" }));
         if !done {
             body.insert("completed".into(), Value::Null);

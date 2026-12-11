@@ -8,7 +8,9 @@
 //!   COMPLETED, RELATED-TO (RELTYPE=PARENT, the default), the first VALARM's
 //!   TRIGGER, and `X-RAVE-MESSAGE` (the mail the task was made from: its
 //!   Message-ID as the value, folder and UID as `X-RAVE-FOLDER`/`X-RAVE-UID`
-//!   parameters; other clients keep or drop an X- property, never act on it).
+//!   parameters; other clients keep or drop an X- property, never act on it),
+//!   and `X-RAVE-COLUMN` (the board column of a task in a column without a
+//!   STATUS of its own, `tasks::board`).
 //!   Objects over [`MAX_RAW_BYTES`] are not read; texts are cut at
 //!   [`MAX_TITLE_CHARS`] / [`MAX_NOTES_CHARS`]; all cutting is by characters.
 //! - **Write** ([`apply`]): only the properties in the [`Patch`] are touched;
@@ -63,6 +65,8 @@ pub struct Todo {
     pub status: Option<String>,
     pub parent_uid: Option<String>,
     pub mail: Option<MailLink>,
+    /// X-RAVE-COLUMN: the board column (an id), when STATUS alone does not say it.
+    pub column: Option<String>,
     /// Minutes before DUE of the first alarm, when it is relative to DUE.
     pub reminder_minutes: Option<i64>,
     /// When the first alarm fires (unix seconds).
@@ -164,6 +168,7 @@ pub fn parse(raw: &str, zone: Tz) -> Option<Todo> {
         folder: l.param("X-RAVE-FOLDER").map(|f| crate::calendar::ics::clip_chars(&f, MAX_LINK_CHARS)).filter(|f| !f.is_empty()),
         uid: l.param("X-RAVE-UID").and_then(|u| u.trim().parse::<u32>().ok()).filter(|u| *u > 0),
     });
+    t.column = c.value("X-RAVE-COLUMN").map(str::trim).filter(|v| is_column_id(v)).map(str::to_string);
     t.created_at = c.get("CREATED").and_then(|l| cal.dt(l)).map(|p| rfc3339(p.dt));
     t.updated_at = c.get("LAST-MODIFIED").and_then(|l| cal.dt(l)).map(|p| rfc3339(p.dt));
     if let Some(alarm) = c.subs("VALARM").first() {
@@ -234,6 +239,15 @@ impl DueInput {
     }
 }
 
+/// The VTODO STATUS values a change can set (RFC 5545 3.8.1.11).
+pub const STATUSES: [&str; 4] = ["NEEDS-ACTION", "IN-PROCESS", "COMPLETED", "CANCELLED"];
+
+/// A board column id: 1 to 64 ASCII letters, digits, `-` or `_` (it is
+/// written into VTODOs and, later, into Matrix state keys).
+pub fn is_column_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// What a change sets (`None`: left as it is).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Patch {
@@ -243,6 +257,11 @@ pub struct Patch {
     pub due: Option<Option<DueInput>>,
     pub priority: Option<i64>,
     pub completed: Option<bool>,
+    /// One of [`STATUSES`]; COMPLETED and NEEDS-ACTION do what `completed`
+    /// does. Not together with `completed`.
+    pub status: Option<String>,
+    /// X-RAVE-COLUMN; `Some(None)` removes it.
+    pub column: Option<Option<String>>,
     pub parent_uid: Option<Option<String>>,
     pub reminder_minutes: Option<Option<i64>>,
     pub mail: Option<Option<MailLink>>,
@@ -268,6 +287,16 @@ impl Patch {
         }
         if self.priority.is_some_and(|p| !(0..=9).contains(&p)) {
             return Err("priority");
+        }
+        if let Some(st) = &self.status
+            && (self.completed.is_some() || !STATUSES.contains(&st.as_str()))
+        {
+            return Err("status");
+        }
+        if let Some(Some(c)) = &self.column
+            && !is_column_id(c)
+        {
+            return Err("column");
         }
         if let Some(Some(m)) = self.reminder_minutes
             && m.abs() > MAX_REMINDER_MINUTES
@@ -354,15 +383,37 @@ pub fn apply(raw: &str, patch: &Patch, now: DateTime<Utc>) -> Result<String, App
                 c.set("PRIORITY", &format!("PRIORITY:{p}"));
             }
         }
-        if let Some(done) = patch.completed {
-            if done {
+        let status = patch.status.as_deref().or(match patch.completed {
+            Some(true) => Some("COMPLETED"),
+            Some(false) => Some("NEEDS-ACTION"),
+            None => None,
+        });
+        match status {
+            Some("COMPLETED") => {
                 c.set("STATUS", "STATUS:COMPLETED");
                 c.set("COMPLETED", &format!("COMPLETED:{}", ie::stamp(now)));
                 c.set("PERCENT-COMPLETE", "PERCENT-COMPLETE:100");
-            } else {
+            }
+            Some("NEEDS-ACTION") => {
                 c.set("STATUS", "STATUS:NEEDS-ACTION");
                 c.remove("COMPLETED");
                 c.remove("PERCENT-COMPLETE");
+            }
+            Some(other) => {
+                // IN-PROCESS or CANCELLED: not completed; a progress of
+                // 100 % would say it is.
+                c.set("STATUS", &format!("STATUS:{other}"));
+                c.remove("COMPLETED");
+                if c.value("PERCENT-COMPLETE").is_some_and(|v| v.trim() == "100") {
+                    c.remove("PERCENT-COMPLETE");
+                }
+            }
+            None => {}
+        }
+        if let Some(column) = &patch.column {
+            c.remove("X-RAVE-COLUMN");
+            if let Some(id) = column {
+                c.add(&format!("X-RAVE-COLUMN:{id}"));
             }
         }
         if let Some(parent) = &patch.parent_uid {

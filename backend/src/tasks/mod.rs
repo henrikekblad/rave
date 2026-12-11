@@ -113,6 +113,16 @@ pub fn three_way(base: &Todo, fresh: &Todo, patch: &Patch) -> Option<Patch> {
     {
         return None;
     }
+    if let Some(st) = &patch.status
+        && clash(base.status != fresh.status, fresh.status.as_deref() == Some(st.as_str()))
+    {
+        return None;
+    }
+    if let Some(c) = &patch.column
+        && clash(base.column != fresh.column, fresh.column == *c)
+    {
+        return None;
+    }
     if patch.due.is_some() && base.due != fresh.due {
         return None;
     }
