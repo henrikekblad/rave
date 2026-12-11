@@ -197,7 +197,9 @@ More in [calendar](calendar.md).
   counts and people in chats linked to them follow the one that stays. *Merge all likely* merges
   those with nothing to choose, each on its own; *Not duplicates* is remembered. Every merge is
   listed under *Recent merges* and can be undone for 30 days. Contacts of Rave's own for now;
-  address-book contacts are listed but merged later.
+  address-book contacts are listed but merged later. The same view suggests links for people in
+  chats who look like a contact (a WhatsApp number that is a contact's, or a similar name): *Link*,
+  *Link all certain* (each undoable on its own) and *Not the same* (see [chat](chat.md)).
 
 <p align="center">
   <img src="screenshots/desktop-calendar-week.webp" alt="The calendar's week view with the week's events" width="100%">
