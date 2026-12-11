@@ -214,6 +214,27 @@ describe("DuplicatesView", () => {
     expect(body.fields.emails.map((e) => e.value)).toEqual(["a@example.com"]);
   });
 
+  it("goes on to the next group after a merge, shows where it is, and skips or stops", async () => {
+    api.apiPost.mockResolvedValueOnce({ id: 3, survivor: anna[0], removed: ["b"] });
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    const groups = await screen.findAllByTestId("duplicate-group");
+    fireEvent.click(within(groups[0]).getByText("Review and merge"));
+    let dialog = screen.getByRole("dialog");
+    const total = Number(within(dialog).getByText(/^1 of \d+$/).textContent!.split(" of ")[1]);
+    expect(total).toBeGreaterThan(2);
+    fireEvent.click(within(dialog).getByText("Merge"));
+    // The next group opens, saying so.
+    await screen.findByText(`Next duplicate (2 of ${total})`);
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByText("Cancel")).toBeNull();
+    fireEvent.click(within(dialog).getByText("Skip"));
+    await screen.findByText(`Next duplicate (3 of ${total})`);
+    // Only one merge was made: Skip changes nothing.
+    expect(api.apiPost.mock.calls.filter((c) => c[0] === "/contacts/merge")).toHaveLength(1);
+    fireEvent.click(within(screen.getByRole("dialog")).getByText("Done"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("undoes a recent merge, and asks when the contact changed since", async () => {
     api.apiPost.mockImplementation(async (path: string, body: unknown) => {
       if (path === "/contacts/merges/7/undo" && !(body as { mode?: string }).mode) {

@@ -194,7 +194,8 @@ More in [calendar](calendar.md).
   "Last, First"), each with why. Family members and colleagues sharing an address or a number are
   not suggested: different first names, or a value three or more contacts share, never count.
   *Review and merge* shows the merged contact field by field to choose from; groups, favourite,
-  counts and people in chats linked to them follow the one that stays. *Merge all likely* merges
+  counts and people in chats linked to them follow the one that stays. After a merge the next
+  group opens (*Next duplicate (2 of 66)*); *Skip* leaves one as it is, *Done* stops. *Merge all likely* merges
   those with nothing to choose, each on its own; or tick groups (possible ones too, *Select all* /
   *None* per section) and *Merge selected*, each with the suggested values. *Not duplicates* is
   remembered. Every merge is listed under *Recent merges* and can be undone on its own for 30 days.

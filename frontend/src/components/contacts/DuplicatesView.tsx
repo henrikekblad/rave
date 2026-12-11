@@ -83,6 +83,9 @@ function Member({ contact, book, differs }: { contact: Contact; book?: ContactBo
   );
 }
 
+type Walk = { stepped: number; skipped: Set<string>; removed: Set<string> };
+const newWalk = (): Walk => ({ stepped: 0, skipped: new Set(), removed: new Set() });
+
 /**
  * Contacts → Duplicates: contacts that look like one person, likely ones
  * first, each with why; Review and merge, Not duplicates, Merge all likely;
@@ -102,6 +105,10 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const mergeAll = useMergeAll();
   const undoMerge = useUndoMerge();
   const [reviewing, setReviewing] = useState<DuplicateGroup | null>(null);
+  // Going through the groups one by one: how many were merged or skipped,
+  // the groups skipped, and the contacts the merges removed (their groups
+  // are gone even before the list reloads).
+  const [walk, setWalk] = useState<Walk>(() => newWalk());
   // Merge all likely, or the groups selected: confirmed first.
   const [confirming, setConfirming] = useState<"likely" | "selected" | null>(null);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -143,9 +150,9 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
       {
         onSuccess: (done) => {
           toast.success(t("merged", { name: displayName(done.survivor) }), { action: { label: tc("undo"), onClick: () => undo(done.id) } });
-          // The next group to review, if any.
-          const rest = groups.filter((g) => g.token !== group.token && g.mergeable && !g.members.some((m) => group.members.some((x) => x.id === m.id)));
-          setReviewing(rest[0] ?? null);
+          // On to the next group, if any.
+          const removed = group.members.map((m) => m.id).filter((id) => id !== done.survivor.id);
+          step(group, { ...walk, stepped: walk.stepped + 1, removed: new Set([...walk.removed, ...removed]) });
         },
         onError: (err) => {
           toast.error(errorMessage(err));
@@ -153,6 +160,18 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
         },
       },
     );
+
+  // The groups still to go through, in list order (the one open included).
+  const queue = (w: Walk) => groups.filter((g) => g.mergeable && !w.skipped.has(g.token) && !g.members.some((m) => w.removed.has(m.id)));
+  const step = (from: DuplicateGroup, w: Walk) => {
+    setWalk(w);
+    setReviewing(queue(w).find((g) => g.token !== from.token) ?? null);
+  };
+  const review = (g: DuplicateGroup) => {
+    setWalk(newWalk());
+    setReviewing(g);
+  };
+  const left = reviewing ? queue(walk).filter((g) => g.token !== reviewing.token).length : 0;
 
   const onMergeAll = () =>
     mergeAll.mutate(
@@ -218,7 +237,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
             {t("notDuplicates")}
           </Button>
           {g.mergeable && (
-            <Button size="sm" onClick={() => setReviewing(g)}>
+            <Button size="sm" onClick={() => review(g)}>
               {t("review")}
             </Button>
           )}
@@ -301,7 +320,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
           </Section>
         )}
         {/* After the contacts' duplicates: a person suggested once per duplicate contact is merged first. */}
-        {chat && <ChatSuggestions view={chat} groups={groups} onReview={setReviewing} />}
+        {chat && <ChatSuggestions view={chat} groups={groups} onReview={review} />}
         {dismissed.length > 0 && (
           <Section title={t("dismissedTitle", { count: dismissed.length })} open={open.dismissed} onToggle={() => setOpen((o) => ({ ...o, dismissed: !o.dismissed }))}>
             {dismissed.map((p) => (
@@ -349,7 +368,15 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
         )}
       </div>
       {reviewing && (
-        <MergeDialog key={reviewing.token} group={reviewing} onClose={() => setReviewing(null)} onMerge={(c) => onMerge(reviewing, c)} isPending={merge.isPending} />
+        <MergeDialog
+          key={reviewing.token}
+          group={reviewing}
+          onClose={() => setReviewing(null)}
+          onMerge={(c) => onMerge(reviewing, c)}
+          isPending={merge.isPending}
+          position={walk.stepped + left > 0 ? { index: walk.stepped + 1, total: walk.stepped + left + 1 } : undefined}
+          onSkip={left > 0 ? () => step(reviewing, { ...walk, stepped: walk.stepped + 1, skipped: new Set([...walk.skipped, reviewing.token]) }) : undefined}
+        />
       )}
     </div>
   );

@@ -90,11 +90,17 @@ export function MergeDialog({
   onClose,
   onMerge,
   isPending,
+  position,
+  onSkip,
 }: {
   group: DuplicateGroup;
   onClose: () => void;
   onMerge: (choice: MergeChoice) => void;
   isPending: boolean;
+  /** Where this group is when going through them one by one. */
+  position?: { index: number; total: number };
+  /** Leave this group as it is and go on to the next. */
+  onSkip?: () => void;
 }) {
   const t = useTranslations("contacts.duplicates");
   const tc = useTranslations("common");
@@ -180,7 +186,8 @@ export function MergeDialog({
         className="relative z-10 flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-border bg-card shadow-lg"
       >
         <h2 id="merge-dialog-title" className="px-5 pb-2 pt-5 text-lg font-semibold text-foreground">
-          {t("dialog.title")}
+          {position && position.index > 1 ? t("dialog.next", position) : t("dialog.title")}
+          {position && position.index === 1 && <span className="ml-2 text-sm font-normal text-muted-foreground">{t("dialog.position", position)}</span>}
         </h2>
         <div className="min-h-0 flex-1 overflow-y-auto px-5">
           <Row label={t("dialog.keep")}>
@@ -289,8 +296,13 @@ export function MergeDialog({
         </div>
         <div className={cn("flex justify-end gap-2 border-t border-border px-5 py-3")}>
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            {tc("cancel")}
+            {position ? tc("done") : tc("cancel")}
           </Button>
+          {onSkip && (
+            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onSkip}>
+              {t("dialog.skip")}
+            </Button>
+          )}
           <Button type="button" size="sm" disabled={isPending || blank} onClick={() => onMerge({ survivor, fields })}>
             {isPending ? t("dialog.merging") : t("dialog.merge")}
           </Button>
