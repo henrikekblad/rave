@@ -1383,6 +1383,112 @@ async fn a_task_token_without_mail_read_learns_nothing_about_mail() {
     assert!(!text.contains("budget@example.com"), "{text}");
 }
 
+/// A task's VTODO as Rave stores it.
+fn raw_task(e: &Env, id: &str) -> String {
+    e.db().query_row("SELECT raw FROM tasks WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+}
+
+/// The row of a task in list_tasks.
+async fn listed(e: &Env, id: &str) -> Value {
+    let (err, text) = tool(e, "list_tasks", json!({ "status": "all" })).await;
+    assert!(!err, "{text}");
+    data_of(&text)["tasks"].as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap()
+}
+
+#[tokio::test]
+async fn board_columns_are_listed_and_cards_moved_as_the_web_does() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let mut ids = Vec::new();
+    for t in ["Draft the plan", "Book a room"] {
+        let (err, text) = tool(&e, "create_task", json!({ "title": t })).await;
+        assert!(!err, "{text}");
+        ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
+    }
+    // A list not shown as a board has no columns, its tasks no place.
+    let (_, text) = tool(&e, "list_tasks", json!({})).await;
+    let d = data_of(&text);
+    assert!(d["lists"][0].get("columns").is_none() && d["tasks"][0].get("column").is_none(), "{text}");
+
+    let layout = json!({ "format": 1, "columns": [
+        { "id": "todo", "name": "", "role": "todo" },
+        { "id": "doing", "name": "", "role": "in_progress" },
+        { "id": "review", "name": "Review", "wip": 3 },
+        { "id": "w1", "name": "Waiting" },
+        { "id": "w2", "name": "waiting" },
+        { "id": "done", "name": "", "role": "done" }
+    ] });
+    e.db().execute("UPDATE task_lists SET view_mode = 'board', board = ?1", [layout.to_string()]).unwrap();
+    let (err, text) = tool(&e, "list_tasks", json!({})).await;
+    assert!(!err, "{text}");
+    let d = data_of(&text);
+    let cols = &d["lists"][0]["columns"];
+    assert_eq!(cols[0], json!({ "id": "todo", "name": "To do", "status": "NEEDS-ACTION" }));
+    assert_eq!(cols[2], json!({ "id": "review", "name": "Review", "status": null }), "no layout extras: {cols}");
+    assert_eq!(cols[5]["status"], "COMPLETED");
+    let row = |id: &str| d["tasks"].as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap();
+    assert!(ids.iter().all(|id| row(id)["column"] == "todo"), "{text}");
+    let mut places: Vec<i64> = ids.iter().map(|id| row(id)["position"].as_i64().unwrap()).collect();
+    places.sort();
+    assert_eq!(places, [1, 2], "made in the same second: either order");
+
+    // Made straight into a column of its own, named in another case: open, X-RAVE-COLUMN.
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Check the budget", "column": "REVIEW" })).await;
+    assert!(!err, "{text}");
+    let made = data_of(&text);
+    assert_eq!((made["column"].as_str(), made["position"].as_i64(), made["completed"].as_bool()), (Some("review"), Some(1), Some(false)));
+    let budget = made["id"].as_str().unwrap().to_string();
+    assert!(raw_task(&e, &budget).contains("X-RAVE-COLUMN:review"), "{}", raw_task(&e, &budget));
+
+    // Into a column with a status: the status changes; at the top of it.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[1], "column": "doing" })).await;
+    assert!(!err, "{text}");
+    assert!(raw_task(&e, &ids[1]).contains("STATUS:IN-PROCESS"));
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[0], "column": "In progress", "position": "top" })).await;
+    assert!(!err, "{text}");
+    assert_eq!(data_of(&text)["position"], 1);
+    assert_eq!(listed(&e, &ids[1]).await["position"], 2);
+    // Position alone: within its column.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[1], "position": "top" })).await;
+    assert!(!err, "{text}");
+    assert_eq!((data_of(&text)["column"].as_str(), data_of(&text)["position"].as_i64()), (Some("doing"), Some(1)));
+    // Done ticks it off; a field changed with the move is kept.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[0], "column": "done", "priority": 1 })).await;
+    assert!(!err, "{text}");
+    let d = data_of(&text);
+    assert_eq!((d["completed"].as_bool(), d["priority"].as_i64(), d["column"].as_str()), (Some(true), Some(1), Some("done")));
+    assert!(raw_task(&e, &ids[0]).contains("STATUS:COMPLETED"));
+    // Into a column of its own again: open, the column kept in the task.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[0], "column": "review", "position": "top" })).await;
+    assert!(!err, "{text}");
+    let r = raw_task(&e, &ids[0]);
+    assert!(r.contains("X-RAVE-COLUMN:review") && r.contains("STATUS:NEEDS-ACTION"), "{r}");
+    let row = listed(&e, &ids[0]).await;
+    assert_eq!((row["column"].as_str(), row["position"].as_i64(), row["completed"].as_bool()), (Some("review"), Some(1), Some(false)));
+    assert_eq!(listed(&e, &budget).await["position"], 2);
+
+    // An archived card is listed so; a move brings it back.
+    e.db().execute("UPDATE tasks SET archived = 1 WHERE id = ?1", [&budget]).unwrap();
+    let row = listed(&e, &budget).await;
+    assert_eq!((row["column"].as_str(), row["archived"].as_bool(), row.get("position")), (Some("review"), Some(true), None));
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": budget, "position": "bottom" })).await;
+    assert!(!err, "{text}");
+    assert!(data_of(&text).get("archived").is_none() && data_of(&text)["position"] == 2, "{text}");
+
+    // Unknown and ambiguous columns, a bad position: refused before anything is written, the columns listed.
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[1], "column": "Blocked", "title": "Renamed" })).await;
+    assert!(err && text.contains("No such column"), "{text}");
+    assert!(text.contains("\"review\"") && text.contains("Waiting"), "{text}");
+    assert_eq!(listed(&e, &ids[1]).await["title"], "Book a room", "nothing changed");
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Never made", "column": "nowhere" })).await;
+    assert!(err && text.contains("No such column"), "{text}");
+    let (err, text) = tool(&e, "update_task", json!({ "task_id": ids[1], "column": "WAITING" })).await;
+    assert!(err && text.contains("More than one column"), "{text}");
+    assert!(!tool(&e, "update_task", json!({ "task_id": ids[1], "column": "w2" })).await.0, "by id");
+    assert!(tool(&e, "update_task", json!({ "task_id": ids[1], "position": "middle" })).await.0);
+    let (_, text) = tool(&e, "list_tasks", json!({ "status": "all" })).await;
+    assert!(!text.contains("Never made"), "{text}");
+}
+
 #[tokio::test]
 async fn task_text_from_elsewhere_stays_inside_the_wrapper() {
     let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;

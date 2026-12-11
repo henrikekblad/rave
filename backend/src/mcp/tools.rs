@@ -22,6 +22,7 @@ use crate::error::AppError;
 use crate::folder_cipher::{FolderCipher, FolderId};
 use crate::routes;
 
+mod board;
 #[cfg(feature = "matrix")]
 mod chat;
 mod contacts;
@@ -418,7 +419,9 @@ counts against the send limit, and is refused when the invitation's organizer di
         read_only: true,
         description: "The user's task lists (Rave's own, CalDAV and Google Tasks) and their tasks: title, notes, due date \
 (all-day YYYY-MM-DD, or a local time in due_zone), priority (1 high .. 9 low, 0 none), completed, parent (subtasks), and \
-the mail a task was made from (folder and uid for get_message; only with the scope mail.read). Open tasks by default; filter by list or due range.",
+the mail a task was made from (folder and uid for get_message; only with the scope mail.read). Open tasks by default; filter by list or due range. \
+A list shown as a board has its columns in order (id, name, and the status a card there gets; null: a column of its own, \
+the task stays open); its tasks have their column, and their position in it (1 = top) or archived (taken off the board).",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
@@ -437,7 +440,9 @@ the mail a task was made from (folder and uid for get_message; only with the sco
         description: "Add a task to one of the user's task lists (default: Rave's own default list). Optionally made from a \
 message (folder and uid; needs the scope mail.read as well): the task then links back to it, and its title defaults to \
 the subject. due: YYYY-MM-DD for a day, \
-or YYYY-MM-DDTHH:MM local in time_zone (not for Google lists, which keep the date only).",
+or YYYY-MM-DDTHH:MM local in time_zone (not for Google lists, which keep the date only). column (an id or name from \
+list_tasks) puts it in that column of the list's board, at position top or bottom (default), as moving the card there does: \
+the task gets the column's status.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "title": { "type": "string" },
@@ -448,7 +453,9 @@ or YYYY-MM-DDTHH:MM local in time_zone (not for Google lists, which keep the dat
                 "list_id": { "type": "integer" },
                 "parent_id": { "type": "string", "description": "Make it a subtask of this task (same list)" },
                 "folder": { "type": "string", "description": "The message it is made from (with uid)" },
-                "uid": { "type": "integer", "minimum": 1 }
+                "uid": { "type": "integer", "minimum": 1 },
+                "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
+                "position": { "type": "string", "enum": ["top", "bottom"], "default": "bottom", "description": "Where in the column" }
             } })
         },
     },
@@ -474,7 +481,10 @@ or YYYY-MM-DDTHH:MM local in time_zone (not for Google lists, which keep the dat
         read_only: false,
         description: "Change the fields given of a task (only those; others stay as they are, also what other apps wrote). \
 due null removes the due date. Synced tasks are changed on their server too; if someone changed the same field there \
-meanwhile, the change is refused as a conflict and the task's current version is kept: read it again with list_tasks.",
+meanwhile, the change is refused as a conflict and the task's current version is kept: read it again with list_tasks. \
+column moves the card to that column of its list's board (an id or name from list_tasks), position to the top or bottom \
+of it (default bottom; position alone: within its column), as the user's drag does: a column with a status sets the task's \
+status (done ticks it off), a column of its own keeps it open; an archived card comes back on the board.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "task_id": { "type": "string" },
@@ -483,7 +493,9 @@ meanwhile, the change is refused as a conflict and the task's current version is
                 "due": { "type": ["string", "null"] },
                 "time_zone": { "type": "string" },
                 "priority": { "type": "integer", "minimum": 0, "maximum": 9 },
-                "completed": { "type": "boolean" }
+                "completed": { "type": "boolean" },
+                "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
+                "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" }
             }, "required": ["task_id"] })
         },
     },
@@ -2061,11 +2073,35 @@ async fn list_tasks(ctx: &ToolCtx, a: ListTasksArgs) -> Result<ToolOutput, ToolE
     let v = answer(routes::tasks::list_tasks(Extension(ctx.session.clone()), pool(), Query(q)).await).await?;
     let all = v["tasks"].as_array().cloned().unwrap_or_default();
     let total = all.len();
-    let rows: Vec<Value> = all.iter().take(MAX_TASKS).map(|t| task_row(ctx, t)).collect();
-    let lists: Vec<Value> = lists["lists"]
-        .as_array()
-        .map(|l| l.iter().map(|l| json!({ "id": l["id"], "name": l["name"], "kind": l["kind"], "account": l["account"], "can_write": l["can_write"], "open": l["open"] })).collect())
-        .unwrap_or_default();
+    let lists = lists["lists"].as_array().cloned().unwrap_or_default();
+    // The boards of the lists asked for: their columns, where each card is.
+    let wanted = lists
+        .iter()
+        .filter_map(|l| Some((l["id"].as_i64()?, l["view"].as_str().unwrap_or("list").to_string())))
+        .filter(|(id, _)| a.list_id.is_none_or(|w| w == *id))
+        .collect();
+    let boards = board::boards(ctx, wanted).await?;
+    let rows: Vec<Value> = all
+        .iter()
+        .take(MAX_TASKS)
+        .map(|t| {
+            let mut row = task_row(ctx, t);
+            if let Some(b) = t["list_id"].as_i64().and_then(|l| boards.get(&l)) {
+                b.mark(&mut row);
+            }
+            row
+        })
+        .collect();
+    let lists: Vec<Value> = lists
+        .iter()
+        .map(|l| {
+            let mut row = json!({ "id": l["id"], "name": l["name"], "kind": l["kind"], "account": l["account"], "can_write": l["can_write"], "open": l["open"] });
+            if let Some(b) = l["id"].as_i64().and_then(|id| boards.get(&id)) {
+                row["columns"] = b.columns_json();
+            }
+            row
+        })
+        .collect();
     let count = rows.len();
     let data = json!({ "lists": lists, "total": total, "tasks": rows });
     let summary = if total > count { format!("{count} of {total} tasks (filter for the rest).") } else { format!("{count} tasks.") };
@@ -2095,6 +2131,8 @@ struct CreateTaskArgs {
     parent_id: Option<String>,
     folder: Option<String>,
     uid: Option<u32>,
+    column: Option<String>,
+    position: Option<String>,
 }
 
 async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, ToolError> {
@@ -2120,6 +2158,18 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
     if title.is_empty() {
         return Err("Give a title (or a message to take the subject from)".into());
     }
+    // A column is checked on the list's board before the task is made.
+    let target = board::Target::of(a.column, a.position)?;
+    let column = match &target {
+        Some(t) => {
+            let list = match a.list_id {
+                Some(l) => l,
+                None => user_db(ctx, crate::tasks::store::ensure_default_list).await?,
+            };
+            t.resolve(ctx, list).await?
+        }
+        None => None,
+    };
     let (due, due_all_day, due_zone) = match a.due.as_deref() {
         Some(d) => {
             let (v, all_day, z) = task_due(ctx, d, a.time_zone.as_deref()).await?;
@@ -2140,7 +2190,10 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
         ..Default::default()
     };
     let v = answer(routes::tasks::create_task(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Json(body)).await).await?;
-    let data = task_row(ctx, &v);
+    let mut data = task_row(ctx, &v);
+    if let (Some(t), Some(id)) = (&target, v["id"].as_str()) {
+        data = board::place(ctx, id, column, t).await.map_err(|e| ToolError { message: format!("The task was made ({id}), but not moved on the board: {}", e.message), ..e })?;
+    }
     Ok(ToolOutput { text: untrusted("Task created.", &data), count: Some(1), detail: Some(json!({ "task_id": v["id"], "list_id": v["list_id"] })) })
 }
 
@@ -2174,6 +2227,8 @@ struct UpdateTaskArgs {
     time_zone: Option<String>,
     priority: Option<i64>,
     completed: Option<bool>,
+    column: Option<String>,
+    position: Option<String>,
 }
 
 fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
@@ -2181,6 +2236,17 @@ fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<St
 }
 
 async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, ToolError> {
+    // A column is checked on the task's board before anything is changed.
+    let target = board::Target::of(a.column, a.position)?;
+    let column = match &target {
+        Some(t) => t.resolve(ctx, board::list_of(ctx, &a.task_id).await?).await?,
+        None => None,
+    };
+    let fields = a.title.is_some() || a.notes.is_some() || a.due.is_some() || a.priority.is_some() || a.completed.is_some();
+    if let Some(t) = target.as_ref().filter(|_| !fields) {
+        let row = board::place(ctx, &a.task_id, column, t).await?;
+        return Ok(ToolOutput { text: untrusted("Task moved.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) });
+    }
     let mut body = routes::tasks::TaskBody { title: a.title, notes: a.notes, priority: a.priority, completed: a.completed, ..Default::default() };
     match &a.due {
         Some(Some(d)) => {
@@ -2196,7 +2262,11 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         routes::tasks::update_task(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Path(a.task_id.clone()), Json(body)).await,
     )
     .await?;
-    Ok(ToolOutput { text: untrusted("Task changed.", &task_row(ctx, &v)), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
+    let row = match &target {
+        Some(t) => board::place(ctx, &a.task_id, column, t).await.map_err(|e| ToolError { message: format!("The task was changed, but not moved on the board: {}", e.message), ..e })?,
+        None => task_row(ctx, &v),
+    };
+    Ok(ToolOutput { text: untrusted("Task changed.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
 }
 
 #[derive(Deserialize)]
