@@ -21,6 +21,7 @@ version may change configuration or behaviour. Details of each change are in
 - **On a phone, the chat filters are one row** that scrolls sideways instead of wrapping over several rows.
 - Chat: the thread panel's width can be dragged (or moved with the arrow keys on its edge), and is remembered in the browser.
 - Tasks: the lists column and the open task can be dragged wider or narrower (or with the arrow keys on their edge), like mail's panes, and are remembered in the browser.
+- Questions such as deleting a tag, revoking a token or signing out a session are asked in Rave's own dialog instead of the browser's, with the action named on its button (red when it deletes or signs out). Renaming a tag with tags below it asks *Only this tag* or *Rename them too*, and Cancel keeps the old name. The editor's link button opens a small dialog with the address filled in for an existing link, and *Remove link*.
 
 ### Fixed
 
