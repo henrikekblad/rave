@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { openTaskMail, useDeleteTask, useUpdateTask } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import type { Task, TaskList, TaskPatch } from "@/types/task";
+import { NotesEditor } from "./NotesEditor";
 import { ALL_DAY_REMINDERS, PRIORITY_VALUES, TIMED_REMINDERS, dueTime, priorityLevel } from "./taskUtils";
 
 const fieldClass =
@@ -121,6 +122,14 @@ export function TaskDetail({
     update.mutate({ id: task.id, patch });
   };
 
+  // A ticked checklist box is saved at once, with whatever else was changed (a save reloads the form).
+  const tick = (notes: string) => {
+    const next = { ...form, notes };
+    setForm(next);
+    const changes = taskPatch(task, start, next);
+    if (Object.keys(changes).length > 0 && next.title.trim()) update.mutate({ id: task.id, patch: changes });
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="task-detail">
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
@@ -158,14 +167,14 @@ export function TaskDetail({
           <Input id="task-title" value={form.title} maxLength={1000} disabled={readOnly} onChange={(e) => set("title", e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="task-notes">{t("notes")}</Label>
-          <textarea
+          <Label id="task-notes-label" htmlFor="task-notes">{t("notes")}</Label>
+          <NotesEditor
             id="task-notes"
+            labelId="task-notes-label"
             value={form.notes}
-            disabled={readOnly}
-            rows={5}
-            onChange={(e) => set("notes", e.target.value)}
-            className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 disabled:opacity-60 dark:bg-input/30"
+            readOnly={readOnly}
+            onChange={(v) => set("notes", v)}
+            onTick={tick}
           />
         </div>
         <div className="flex flex-wrap gap-2">

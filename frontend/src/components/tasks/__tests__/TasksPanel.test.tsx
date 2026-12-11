@@ -65,8 +65,9 @@ const tasksOf: Record<number, Task[]> = {
     task({ id: "c", title: "Old thing", notes: "Some stamps left", completed: true, completed_at: "2026-01-01T10:00:00Z" }),
     task({ id: "d", title: "Answer the invoice", mail: { folder: "INBOX", uid: 42, message_id: "<m@example.com>" } }),
   ],
-  2: [task({ id: "e", list_id: 2, title: "Buy stamps" })],
+  2: [task({ id: "e", list_id: 2, title: "Buy stamps" }), task({ id: "g", list_id: 2, title: "Pack for the trip", notes: "Bring:\n\n- [x] tent\n- [ ] stove" })],
   3: [task({ id: "f", list_id: 3, title: "Milk", due: "2030-05-01", due_all_day: true })],
+  4: [task({ id: "h", list_id: 4, title: "Read the plan", can_write: false, notes: "- [x] **read** [it](https://example.com/plan)\n- [ ] <i>agree</i>" })],
 };
 
 function setup() {
@@ -98,7 +99,7 @@ describe("TasksPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     env.mobile = false;
-    act(() => useUiStore.setState({ taskListId: null, taskId: null, viewMode: "tasks" }));
+    act(() => useUiStore.setState({ taskListId: null, taskId: null, viewMode: "tasks", taskNotesRaw: false }));
   });
 
   it("shows the lists grouped by account and the first list's tasks, subtasks under their parent", async () => {
@@ -221,6 +222,50 @@ describe("TasksPanel", () => {
     fireEvent.change(within(detail).getByLabelText("Priority"), { target: { value: "high" } });
     fireEvent.click(within(detail).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/b", { title: "Collect all figures", priority: 1 }));
+  });
+
+  it("notes are Markdown: a checklist count on the row, tick boxes that save at once, the Markdown text on a switch", async () => {
+    api.patch.mockImplementation((_p: string, body: Partial<Task>) => Promise.resolve(task({ id: "g", list_id: 2, ...body })));
+    setup();
+    await screen.findByText("Write report");
+    fireEvent.click(within(screen.getByTestId("task-lists-nav")).getByRole("button", { name: /Errands/ }));
+    const row = (await screen.findByText("Pack for the trip")).closest("li")!;
+    expect(within(row).getByTestId("task-checklist").textContent).toBe("1/2");
+    expect(within(screen.getByText("Buy stamps").closest("li")!).queryByTestId("task-checklist")).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: /Pack for the trip/ }));
+    const detail = await screen.findByTestId("task-detail");
+    const notes = within(detail).getByTestId("task-notes");
+    expect(within(notes).getByText("Bring:")).toBeDefined();
+    // Opened and left alone: nothing to save.
+    expect((within(detail).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(notes).getByRole("checkbox", { name: "Done: tent" }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(within(notes).getByRole("checkbox", { name: "Done: stove" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/g", { notes: "Bring:\n\n- [x] tent\n- [x] stove" }));
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Markdown" }));
+    expect((within(detail).getByTestId("task-notes-markdown") as HTMLTextAreaElement).value).toBe("Bring:\n\n- [x] tent\n- [x] stove");
+    expect(useUiStore.getState().taskNotesRaw).toBe(true);
+    expect(within(detail).queryByRole("button", { name: "Checklist" })).toBeNull();
+  });
+
+  it("read-only notes are shown formatted, their tick boxes disabled and HTML as text", async () => {
+    setup();
+    await screen.findByText("Write report");
+    fireEvent.click(within(screen.getByTestId("task-lists-nav")).getByRole("button", { name: /Shared/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Read the plan/ }));
+    const detail = await screen.findByTestId("task-detail");
+    const notes = within(detail).getByTestId("task-notes");
+    expect(notes.getAttribute("contenteditable")).toBe("false");
+    expect(within(detail).queryByRole("toolbar")).toBeNull();
+    for (const box of within(notes).getAllByRole("checkbox")) expect((box as HTMLInputElement).disabled).toBe(true);
+    expect(within(notes).getByText("read").tagName).toBe("STRONG");
+    const link = within(notes).getByRole("link", { name: "it" });
+    expect(link.getAttribute("href")).toBe("https://example.com/plan");
+    expect(link.getAttribute("rel")).toContain("noopener noreferrer");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(within(notes).getByText("<i>agree</i>")).toBeDefined();
+    expect(notes.querySelector("i")).toBeNull();
   });
 
   it("a timed due date carries the zone; Google lists offer the date alone", async () => {

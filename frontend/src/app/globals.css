@@ -309,6 +309,83 @@ select option {
   outline-offset: 2px;
 }
 
+/* Task notes (Markdown): blocks a line apart, as the plain text had them; lists,
+   checklists, quotes and code as other apps show them. */
+.task-notes > * + *,
+.task-notes li > * + * {
+  margin-top: 1lh;
+}
+.task-notes li > ul,
+.task-notes li > ol {
+  margin-top: 0;
+}
+.task-notes h1,
+.task-notes h2,
+.task-notes h3 {
+  font-weight: 600;
+}
+.task-notes h1 {
+  font-size: 1.2em;
+}
+.task-notes h2 {
+  font-size: 1.1em;
+}
+.task-notes ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.task-notes ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.task-notes ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.125rem;
+}
+.task-notes ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.task-notes ul[data-type="taskList"] > li > label {
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  user-select: none;
+}
+.task-notes ul[data-type="taskList"] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.task-notes ul[data-type="taskList"] > li[data-checked="true"] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.task-notes blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+.task-notes code {
+  border-radius: 3px;
+  background: var(--muted);
+  padding: 0 0.25em;
+  font-size: 0.9em;
+}
+.task-notes pre {
+  overflow-x: auto;
+  border-radius: 4px;
+  background: var(--muted);
+  padding: 0.5rem;
+}
+.task-notes pre code {
+  background: none;
+  padding: 0;
+}
+.task-notes hr {
+  border-color: var(--border);
+}
+
 /* While a window is moved or resized: no text selection, and message frames
    do not take the pointer. */
 .rav-window-dragging,

@@ -26,6 +26,8 @@ interface PersistedSettings {
   /** Tasks view: width of the lists column and of the open task (wider layouts). */
   taskListsWidth: number;
   taskDetailWidth: number;
+  /** Task notes edited as Markdown text instead of formatted. */
+  taskNotesRaw: boolean;
   /** Height of the message list when the reading pane is below it. */
   messageListHeight: number;
   /** The account's layout settings as last seen here, so a reload draws the
@@ -43,6 +45,7 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   chatThreadWidth: 380,
   taskListsWidth: 240,
   taskDetailWidth: 360,
+  taskNotesRaw: false,
   messageListHeight: 320,
   readingPane: "right",
   lastReadingPane: "right",
@@ -65,6 +68,7 @@ function loadSettings(): PersistedSettings {
           typeof parsed.chatThreadWidth === "number" ? parsed.chatThreadWidth : DEFAULT_SETTINGS.chatThreadWidth,
         taskListsWidth: typeof parsed.taskListsWidth === "number" ? parsed.taskListsWidth : DEFAULT_SETTINGS.taskListsWidth,
         taskDetailWidth: typeof parsed.taskDetailWidth === "number" ? parsed.taskDetailWidth : DEFAULT_SETTINGS.taskDetailWidth,
+        taskNotesRaw: parsed.taskNotesRaw === true,
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
         lastReadingPane: parsed.lastReadingPane === "bottom" ? "bottom" : "right",
         conversationView: parsed.conversationView !== false,
@@ -125,6 +129,7 @@ export interface UiState {
   chatThreadWidth: number;
   taskListsWidth: number;
   taskDetailWidth: number;
+  taskNotesRaw: boolean;
   messageListHeight: number;
   /** Reading pane right of the list, below it, or off (a message opens in place of the list). */
   readingPane: ReadingPanePosition;
@@ -205,6 +210,7 @@ export interface UiState {
   setChatThreadWidth: (width: number) => void;
   setTaskListsWidth: (width: number) => void;
   setTaskDetailWidth: (width: number) => void;
+  setTaskNotesRaw: (raw: boolean) => void;
   setMessageListHeight: (height: number) => void;
   setReadingPane: (position: ReadingPanePosition) => void;
   setConversationView: (on: boolean) => void;
@@ -264,6 +270,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   chatThreadWidth: initial.chatThreadWidth,
   taskListsWidth: initial.taskListsWidth,
   taskDetailWidth: initial.taskDetailWidth,
+  taskNotesRaw: initial.taskNotesRaw,
   messageListHeight: initial.messageListHeight,
   readingPane: initial.readingPane,
   lastReadingPane: initial.lastReadingPane,
@@ -350,6 +357,10 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setTaskDetailWidth: (width) => {
     saveSettings({ taskDetailWidth: width });
     set({ taskDetailWidth: width });
+  },
+  setTaskNotesRaw: (raw) => {
+    saveSettings({ taskNotesRaw: raw });
+    set({ taskNotesRaw: raw });
   },
   setMessageListHeight: (height) => {
     saveSettings({ messageListHeight: height });

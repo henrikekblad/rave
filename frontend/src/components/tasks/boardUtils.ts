@@ -52,12 +52,19 @@ export function moveLocally(board: Board, m: CardMove): Board {
   return { ...board, cards: [...rest.slice(0, at), moved, ...rest.slice(at)] };
 }
 
-/** Markdown checklist items in a card's notes ("- [ ]" / "- [x]"): done and total, or null. */
+/** Markdown checklist items in a card's notes ("- [ ]" / "- [x]", not in code blocks): done and total, or null. */
 export function checklist(notes: string): { done: number; total: number } | null {
   let done = 0;
   let total = 0;
-  for (const line of notes.split("\n")) {
-    const m = /^\s*[-*+]\s+\[( |x|X)\]\s/.exec(line);
+  let fence: string | null = null;
+  for (const line of notes.split(/\r?\n/)) {
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (f && (fence === null || (f[1][0] === fence[0] && f[1].length >= fence.length))) {
+      fence = fence === null ? f[1] : null;
+      continue;
+    }
+    if (fence !== null) continue;
+    const m = /^\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\](?:\s|$)/.exec(line);
     if (!m) continue;
     total++;
     if (m[1] !== " ") done++;
