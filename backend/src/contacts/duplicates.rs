@@ -903,6 +903,33 @@ pub fn view(conn: &Connection) -> Result<DuplicatesView, String> {
     Ok(DuplicatesView { groups, dismissed: dismissed_pairs(conn)?, phone_country })
 }
 
+/// Two contacts the user chose to merge (dragged one onto the other, or
+/// *Merge with…*), whether suggested or not, as a group for the merge
+/// dialog: `survivor` first (the one dropped on), its evidence if any.
+/// `None` when either is gone or they are the same.
+pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<Group>, String> {
+    if survivor == other {
+        return Ok(None);
+    }
+    let (Some(a), Some(b)) = (crate::db::contacts::get_contact(conn, survivor)?, crate::db::contacts::get_contact(conn, other)?) else {
+        return Ok(None);
+    };
+    let contacts = all_contacts(conn)?;
+    let country = phone_country(conn, &contacts)?;
+    let (score, reasons) = self::score(&prepare(&a, country.effective()), &prepare(&b, country.effective()), &HashSet::new());
+    let members = vec![a, b];
+    Ok(Some(Group {
+        score: score.max(0),
+        likely: score >= LIKELY,
+        reasons: reasons.into_iter().collect(),
+        token: token(&members),
+        mergeable: members.iter().all(|c| c.book_id.is_none()),
+        defaults: default_fields(&members, survivor),
+        conflicts: conflicts(&members),
+        members,
+    }))
+}
+
 #[cfg(test)]
 #[path = "duplicates_tests.rs"]
 mod tests;

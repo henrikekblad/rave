@@ -178,4 +178,13 @@ async fn chat_links_are_suggested_made_dismissed_and_undone_through_the_api() {
     assert_eq!(status, StatusCode::OK);
     let (_, v) = send_json(app.clone(), "GET", "/api/contacts/chat-suggestions", None, auth).await;
     assert!(v["dismissed"].as_array().unwrap().is_empty(), "{v}");
+
+    // Any two contacts, suggested or not, previewed for a merge (Sara dragged onto Anna).
+    let (status, v) = send_json(app.clone(), "GET", "/api/contacts/merge/preview?survivor=anna&other=sara", None, auth).await;
+    assert_eq!((status, v["members"][0]["id"].as_str(), v["mergeable"].as_bool()), (StatusCode::OK, Some("anna"), Some(true)), "{v}");
+    let body = json!({ "members": ["anna", "sara"], "survivor": "anna", "token": v["token"], "fields": v["defaults"] });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/merge", Some(body.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let (status, _) = send_json(app.clone(), "GET", "/api/contacts/merge/preview?survivor=anna&other=sara", None, auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

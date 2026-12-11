@@ -249,6 +249,30 @@ fn dismissals_are_remembered_and_undone() {
     assert_eq!(phone_country(&conn, &all_contacts(&conn).unwrap()).unwrap().effective(), Some("358"));
 }
 
+#[test]
+fn any_two_contacts_can_be_previewed_for_a_merge_the_one_dropped_on_kept() {
+    let conn = crate::db::pool::open_test_db();
+    crate::db::contacts::upsert_contact(&conn, &c("a", "Anna Berg", "anna@example.com", &["070-000 00 01"])).unwrap();
+    crate::db::contacts::upsert_contact(&conn, &c("m", "Mamma", "", &["+46 70 000 00 01"])).unwrap();
+    let mut card = c("k", "Kim Lind", "kim@example.org", &[]);
+    card.book_id = Some(3);
+    crate::db::contacts::upsert_contact(&conn, &card).unwrap();
+    // Not suggested (another name), merged anyway: Mamma dragged onto Anna.
+    let g = preview(&conn, "a", "m").unwrap().unwrap();
+    assert_eq!(g.members.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "m"]);
+    assert_eq!(g.defaults.name, "Anna Berg");
+    assert!(g.mergeable);
+    assert!(g.reasons.contains(&Reason::SamePhone));
+    assert!(g.conflicts.contains(&"name"));
+    // The other way round, Mamma kept (the fuller name still suggested).
+    let g = preview(&conn, "m", "a").unwrap().unwrap();
+    assert_eq!((g.members[0].id.as_str(), g.defaults.name.as_str()), ("m", "Anna Berg"));
+    // An address book's card: shown, not mergeable yet.
+    assert!(!preview(&conn, "a", "k").unwrap().unwrap().mergeable);
+    assert!(preview(&conn, "a", "a").unwrap().is_none());
+    assert!(preview(&conn, "a", "gone").unwrap().is_none());
+}
+
 /// 10 000 made-up contacts (with a few hundred duplicates) are scored well
 /// within the budget. Run with `cargo test --release -- --ignored`.
 #[test]

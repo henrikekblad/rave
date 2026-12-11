@@ -10,6 +10,9 @@
 //!   changed since the preview (`token`), `CONTACT_MERGE_NOT_OWN` for a
 //!   contact of an address book (not merged in Rave yet),
 //!   `CONTACT_ADDRESS_TAKEN` when another contact has the main address.
+//! - `GET /api/contacts/merge/preview?survivor=…&other=…` → a group as in
+//!   `groups` for two contacts the user chose (dragged one onto the other,
+//!   *Merge with…*), suggested or not; 404 when either is gone.
 //! - `POST /api/contacts/merge/all` `{groups: [{members, token}]}`: *Merge
 //!   all likely*, one group after the other, each with the suggested fields
 //!   and logged on its own (one `batch` id for the run); a group whose members
@@ -159,6 +162,28 @@ pub async fn merge_handler(
         .map_err(internal)?
         .map_err(merge_refusal)?;
     Ok(Json(done).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct PreviewParams {
+    pub survivor: String,
+    pub other: String,
+}
+
+/// `GET /api/contacts/merge/preview`.
+pub async fn preview_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Query(params): Query<PreviewParams>,
+) -> Result<Response, AppError> {
+    if [&params.survivor, &params.other].iter().any(|id| id.is_empty() || id.len() > 100) {
+        return Err(AppError::BadRequest("Give two contacts".to_string()));
+    }
+    let group = db::pool::with_user_db(&pool, &session.user_hash, move |c| duplicates::preview(c, &params.survivor, &params.other)).await.map_err(internal)?;
+    match group {
+        Some(g) => Ok(Json(g).into_response()),
+        None => Err(AppError::NotFound("No such contacts".to_string())),
+    }
 }
 
 #[derive(Deserialize)]

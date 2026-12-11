@@ -923,6 +923,7 @@ pub fn create_router(svc: AppServices) -> Router {
         .route("/contacts/duplicates/dismiss", post(contact_merge::dismiss_handler).delete(contact_merge::undismiss_handler))
         .route("/contacts/merge", post(contact_merge::merge_handler))
         .route("/contacts/merge/all", post(contact_merge::merge_all_handler))
+        .route("/contacts/merge/preview", get(contact_merge::preview_handler))
         .route("/contacts/merges", get(contact_merge::merges_handler))
         .route("/contacts/merges/{id}/undo", post(contact_merge::undo_handler))
         .route("/contacts/settings", get(contact_merge::settings_handler).put(contact_merge::put_settings_handler))
