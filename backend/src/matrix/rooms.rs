@@ -95,6 +95,8 @@ pub fn canonical_network(protocol: &str) -> &str {
         "telegramgo" => "telegram",
         "twittergo" => "twitter",
         "linkedingo" => "linkedin",
+        // Google Messages names each chat's protocol after its transport.
+        "gmessages-sms" | "gmessages-rcs" | "gmessages-mms" => "gmessages",
         other => other,
     }
 }
@@ -1269,6 +1271,11 @@ mod tests {
         assert_eq!(bridge_info(old).map(|i| i.network).as_deref(), Some("signal"));
         let slack = r#"{"type":"m.bridge","content":{"protocol":{"id":"slackgo","displayname":"Slack"}}}"#;
         assert_eq!(bridge_info(slack).map(|i| i.network).as_deref(), Some("slack"));
+        // Google Messages: one network, whatever the chat's transport.
+        for id in ["gmessages", "gmessages-sms", "gmessages-rcs"] {
+            let gm = format!(r#"{{"type":"m.bridge","content":{{"protocol":{{"id":"{id}"}}}}}}"#);
+            assert_eq!(bridge_info(&gm).map(|i| i.network).as_deref(), Some("gmessages"));
+        }
         // bridgev2: the login a portal belongs to.
         let dm = r#"{"type":"m.bridge","content":{"protocol":{"id":"whatsapp"},"channel":{"id":"46700000002@s.whatsapp.net","fi.mau.receiver":"46700000001"}}}"#;
         assert_eq!(bridge_info(dm).unwrap().receiver.as_deref(), Some("46700000001"));

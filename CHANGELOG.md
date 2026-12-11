@@ -17,11 +17,14 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- **On a phone, the chat filters are one row** that scrolls sideways instead of wrapping over several rows.
 - Chat: the thread panel's width can be dragged (or moved with the arrow keys on its edge), and is remembered in the browser.
 
 ### Fixed
 
 - **An address book switched off and on lost its chat contact links.** Its contacts came back as new contacts, so people in chats linked to them showed their network names again. They now come back as the same contacts, also when Google's contacts are switched off and on, or a card removed at its server comes back.
+- **Pictures from Google Messages (MMS) did not show or download.** The bridge first sends a placeholder and edits it into the picture when the phone has it; Rave now serves the picture from the edit.
+- **Google Messages showed up as three networks** (*Gmessages-sms*, *Gmessages-rcs* and *Google Messages*) in the chat filters and badges; they are one network again.
 
 ## [0.13.1] – 2026-12-11
 
