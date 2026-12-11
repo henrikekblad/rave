@@ -525,9 +525,12 @@ pub struct MergeView {
     pub can_undo: bool,
 }
 
+/// A log row as read: id, created_at, batch, state, survivor, before, after.
+type LogRow = (i64, i64, Option<String>, String, String, String, String);
+
 /// The merges of the last 30 days, newest first.
 pub fn recent(conn: &Connection, now: i64) -> Result<Vec<MergeView>, String> {
-    let rows: Vec<(i64, i64, Option<String>, String, String, String, String)> = {
+    let rows: Vec<LogRow> = {
         let mut st = conn
             .prepare("SELECT id, created_at, batch, state, survivor, before, after FROM contact_merges WHERE created_at >= ?1 ORDER BY id DESC")
             .map_err(sql)?;
