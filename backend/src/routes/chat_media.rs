@@ -68,6 +68,22 @@ fn clean_filename(name: &str) -> String {
     if s.is_empty() || s == "." || s == ".." { "file".to_string() } else { s }
 }
 
+/// The new content of a message's latest edit (as the room's timeline has
+/// it, so only an edit by the message's sender) when that is a media message.
+async fn latest_media_edit(c: &crate::matrix::UserClient, room: &matrix_sdk::Room, eid: &OwnedEventId) -> Option<Value> {
+    let t = c.timeline(room.room_id()).await.ok()?;
+    let item = t.item_by_event_id(eid).await?;
+    let edit: Value = item.latest_edit_json()?.deserialize_as().ok()?;
+    media_edit_content(&edit)
+}
+
+/// An edit event's `m.new_content` when it is a media message.
+fn media_edit_content(edit: &Value) -> Option<Value> {
+    let new = &edit["content"]["m.new_content"];
+    new["msgtype"].as_str().filter(|t| MEDIA_TYPES.contains(t))?;
+    Some(new.clone())
+}
+
 /// `GET /api/chat/rooms/{id}/media/{event_id}` (`?thumbnail=1`,
 /// `?download=1`, `?preview=<index>` for a link preview's picture): the
 /// file of a media message or sticker in a joined room,
@@ -94,7 +110,13 @@ pub async fn media(
     let (v, content) = match kept {
         Some(k) => (json!({ "type": "m.room.message" }), k),
         None => {
-            let content = v["content"].clone();
+            let content = match latest_media_edit(&c, &room, &eid).await {
+                // A placeholder the bridge later edited into the file (Google
+                // Messages sends "Waiting for attachment …" until the phone
+                // has delivered it): the edit's file, as the timeline shows it.
+                Some(edited) => edited,
+                None => v["content"].clone(),
+            };
             (v, content)
         }
     };
@@ -432,6 +454,22 @@ mod tests {
         avatar_headers(&mut h, &a);
         assert_eq!(h[header::CACHE_CONTROL], AVATAR_CACHE);
         assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
+
+    #[test]
+    fn a_placeholder_edited_into_a_file_serves_the_file() {
+        // Google Messages: "Waiting for attachment" first, the picture as an edit.
+        let edit = json!({"type": "m.room.message", "content": {
+            "msgtype": "m.image", "body": "* photo.jpeg",
+            "m.new_content": {"msgtype": "m.image", "body": "photo.jpeg", "url": "mxc://example.com/p", "info": {"mimetype": "image/jpeg"}},
+            "m.relates_to": {"rel_type": "m.replace", "event_id": "$placeholder"}}});
+        let new = media_edit_content(&edit).expect("the edit's file");
+        assert_eq!(new["url"], "mxc://example.com/p");
+        assert!(media::source(&new).is_some());
+        // A text edit is not a file.
+        let text = json!({"content": {"m.new_content": {"msgtype": "m.text", "body": "hi"}}});
+        assert!(media_edit_content(&text).is_none());
+        assert!(media_edit_content(&json!({"content": {}})).is_none());
     }
 
     #[test]
