@@ -304,7 +304,7 @@ fn list_row(conn: &Connection, list_id: i64) -> Result<Option<ListRow>, String> 
 
 /// The list's cards in its own order: open first by due date, then done
 /// ones, latest first.
-fn facts(conn: &Connection, list_id: i64, google: bool) -> Result<Vec<Fact>, String> {
+pub fn facts(conn: &Connection, list_id: i64, google: bool) -> Result<Vec<Fact>, String> {
     let mut st = conn
         .prepare(
             "SELECT id, status, completed, column_id, order_key, archived FROM tasks WHERE list_id = ?1
@@ -334,6 +334,10 @@ pub struct Card {
     pub column: String,
     pub order_key: String,
     pub archived: bool,
+    /// A shared board's card with a change the homeserver has not
+    /// confirmed yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
 }
 
 /// A list's board.
@@ -350,6 +354,9 @@ pub struct BoardView {
     pub default: bool,
     /// Column by column, each in board order; archived cards included.
     pub cards: Vec<Card>,
+    /// A shared board (kind `matrix`): the room, the user's role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<super::shared::SharedView>,
 }
 
 /// A list's board; `None`: no such list.
@@ -360,12 +367,15 @@ pub fn load(conn: &Connection, list_id: i64) -> Result<Option<BoardView>, String
     let facts = facts(conn, list_id, google)?;
     let mut views: HashMap<String, TaskView> =
         store::tasks(conn, &store::Filter { list_id: Some(list_id), status: Some("all".into()), ..Default::default() })?.into_iter().map(|t| (t.id.clone(), t)).collect();
+    let shared = if l.kind == "matrix" { super::shared::shared_view(conn, list_id)? } else { None };
+    let pending = if shared.is_some() { super::shared::pending_tasks(conn, list_id)? } else { Default::default() };
     let mut cards = Vec::with_capacity(facts.len());
     for (c, col) in arrange(&board, &facts, google).into_iter().enumerate() {
         for i in col {
             let f = &facts[i];
             if let Some(task) = views.remove(&f.id) {
-                cards.push(Card { task, column: board.columns[c].id.clone(), order_key: f.key.clone(), archived: f.archived });
+                let pending = pending.contains(&f.id);
+                cards.push(Card { task, column: board.columns[c].id.clone(), order_key: f.key.clone(), archived: f.archived, pending });
             }
         }
     }
@@ -378,6 +388,7 @@ pub fn load(conn: &Connection, list_id: i64) -> Result<Option<BoardView>, String
         default: l.board.is_none(),
         columns: board.columns,
         cards,
+        shared,
     }))
 }
 
@@ -526,6 +537,21 @@ fn internal(e: String) -> TaskError {
 /// its list (CalDAV, Google or Rave's own) when it changes, then its order.
 /// Returns the list's board.
 pub async fn move_card(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, task_id: &str, to: &str, spot: Spot) -> Result<BoardView, TaskError> {
+    let id = task_id.to_string();
+    let shared = db::pool::with_user_db(pool, user, move |c| super::shared::is_card(c, &id)).await.map_err(internal)?;
+    if shared {
+        let (id, to) = (task_id.to_string(), to.to_string());
+        let view = db::pool::with_user_db(pool, user, move |c| {
+            Ok(match super::shared::move_card(c, &id, &to, &spot)? {
+                Ok(list) => load(c, list)?.ok_or(TaskError::NotFound),
+                Err(e) => Err(e),
+            })
+        })
+        .await
+        .map_err(internal)??;
+        super::shared::wake(user);
+        return Ok(view);
+    }
     let id = task_id.to_string();
     let m = db::pool::with_user_db(pool, user, move |c| moving(c, &id)).await.map_err(internal)?.ok_or(TaskError::NotFound)?;
     if !m.can_write {

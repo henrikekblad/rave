@@ -1,0 +1,1712 @@
+//! Shared boards (docs/tasks.md "Shared boards"; design:
+//! docs/design/task-boards.md §4–§7): a task list of kind `matrix` is a
+//! Matrix room of type [`ROOM_TYPE`]. This module is the part without
+//! Matrix: the event format, the projection of the room's state into the
+//! user's database, the outbox of the user's changes, and the change
+//! notices. `crate::matrix::boards` moves events between it and the room.
+//!
+//! - **The room's state is the board.** The board event ([`BOARD_EVENT`],
+//!   state key "") holds the columns and settings in the shape of a list's
+//!   board layout ([`super::board::Board`]). Each card is two state events
+//!   keyed by its id: its content ([`CARD_EVENT`]: title, notes, due,
+//!   priority, ...) and its place ([`PLACE_EVENT`]: column, order,
+//!   archived), so a move and an edit never overwrite each other. A deleted
+//!   card's content is `{}` (a redacted one too). Unknown keys are kept on
+//!   every change.
+//! - **Projection:** `board_rooms` (the room, power levels), `board_cards`
+//!   (each card's events as received) and a `tasks` row per live card with a
+//!   VTODO made from it, so the calendar, reminders, search and the task
+//!   views work as for any list. The reminder and the mail a task was made
+//!   from stay on that row and never go to the room.
+//! - **Writing:** a change is stored in `board_outbox` and shown at once
+//!   (the row is drawn from the confirmed content plus the pending changes,
+//!   [`render_card`]); the writer sends it and the echo confirms it. When
+//!   someone else changed the card in between, the fields the user changed
+//!   are put on top of theirs, or, when both changed a field, theirs stays
+//!   and the user is told ([`Outcome::conflicts`]).
+//! - **Notices** (`m.notice`, decision 3: on by default, a per-board switch
+//!   turns them off): one per user and board at most every
+//!   [`NOTICE_GAP_MS`], listing the cards created, moved, done or deleted
+//!   meanwhile, built from the cards as Rave has them.
+//! - The card content is plain text to the members' homeservers (decision
+//!   1); the shapes stay those MSC4362's encrypted state would carry.
+
+// The room side lives in `crate::matrix::boards` (feature `matrix`).
+#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
+
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+use super::board::{self, Board, Held, Role, Spot};
+use super::order;
+use super::store::{self, sql};
+use super::vtodo::{self, DueInput, MailLink, Patch};
+use super::TaskError;
+
+/// The room type, and the board event's type.
+pub const ROOM_TYPE: &str = "se.sensnology.rave.board";
+pub const BOARD_EVENT: &str = ROOM_TYPE;
+pub const CARD_EVENT: &str = "se.sensnology.rave.card";
+pub const PLACE_EVENT: &str = "se.sensnology.rave.card.place";
+/// The structured changes in a notice.
+pub const CHANGE_KEY: &str = "se.sensnology.rave.board.change";
+
+/// A card's content event, serialised.
+pub const MAX_CARD_BYTES: usize = 16 * 1024;
+pub const MAX_TITLE_CHARS: usize = 200;
+pub const MAX_NOTES_CHARS: usize = 8_000;
+/// Assignees and labels per card.
+pub const MAX_CARD_ITEMS: usize = 20;
+pub const MAX_BOARD_LABELS: usize = 50;
+/// Cards on a board: live ones, and every card id ever used (a state key
+/// cannot be removed).
+pub const MAX_LIVE_CARDS: i64 = 2_000;
+pub const MAX_TOTAL_CARDS: i64 = 5_000;
+/// Shared boards per user (each is a room in sync).
+pub const MAX_SHARED_BOARDS: i64 = 50;
+/// One notice per user and board at most this often.
+pub const NOTICE_GAP_MS: i64 = 60_000;
+/// A change waits this long for others to join its notice.
+pub const NOTICE_WAIT_MS: i64 = 5_000;
+/// A change the homeserver kept refusing for this long is dropped.
+pub const GIVE_UP_MS: i64 = 24 * 3600 * 1000;
+/// A sent change whose echo has not come this long after: the state is read
+/// again to see what happened to it.
+pub const ECHO_WAIT_MS: i64 = 30_000;
+/// The column name a notice uses for a column named after its role.
+fn role_name(role: Option<Role>) -> &'static str {
+    match role {
+        Some(Role::Todo) => "To do",
+        Some(Role::InProgress) => "In progress",
+        Some(Role::Done) => "Done",
+        Some(Role::Cancelled) => "Cancelled",
+        None => "?",
+    }
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+// ---------------------------------------------------------------------------
+// The card format
+// ---------------------------------------------------------------------------
+
+/// A card id: 16 characters of lowercase base32, random.
+pub fn is_card_id(s: &str) -> bool {
+    s.len() == 16 && s.bytes().all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b))
+}
+
+pub fn new_card_id() -> String {
+    const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+    let bytes = uuid::Uuid::new_v4();
+    bytes.as_bytes().iter().take(16).map(|b| ALPHABET[(*b & 31) as usize] as char).collect()
+}
+
+/// A card's fields as Rave reads them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CardFields {
+    pub title: String,
+    pub notes: String,
+    pub due: Option<DueInput>,
+    /// 0: none.
+    pub priority: i64,
+    pub labels: Vec<String>,
+    pub assignees: Vec<String>,
+    pub created_by: Option<String>,
+    pub created_ts: Option<i64>,
+}
+
+/// What a card's content is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CardRead {
+    /// `{}` (deleted, or redacted).
+    Deleted,
+    /// Wrong types or over the limits: not shown.
+    Unreadable,
+    Card(CardFields),
+}
+
+fn str_list(v: Option<&Value>, max_each: usize) -> Option<Vec<String>> {
+    match v {
+        None | Some(Value::Null) => Some(Vec::new()),
+        Some(Value::Array(a)) if a.len() <= MAX_CARD_ITEMS => a.iter().map(|x| x.as_str().filter(|s| !s.is_empty() && s.len() <= max_each).map(str::to_string)).collect(),
+        _ => None,
+    }
+}
+
+fn no_controls(s: &str, newlines: bool) -> bool {
+    !s.chars().any(|c| c.is_control() && !(newlines && (c == '\n' || c == '\t')))
+}
+
+/// A card's `due`: `{"date": "YYYY-MM-DD"}`, or `{"at": "YYYY-MM-DDTHH:MM:SS"
+/// (Z for UTC), "tz": zone}` (no tz: floating).
+pub fn read_due(v: &Value) -> Option<DueInput> {
+    let o = v.as_object()?;
+    let d = if let Some(date) = o.get("date") {
+        DueInput { value: date.as_str()?.to_string(), all_day: true, zone: None }
+    } else {
+        let at = o.get("at")?.as_str()?.to_string();
+        let zone = match o.get("tz") {
+            None | Some(Value::Null) => None,
+            Some(z) => Some(z.as_str()?.to_string()),
+        };
+        DueInput { value: at, all_day: false, zone }
+    };
+    if d.value.len() > 32 || d.zone.as_ref().is_some_and(|z| z.len() > 64) {
+        return None;
+    }
+    d.dt().map(|_| d)
+}
+
+/// A due date as a card holds it.
+pub fn due_json(d: &DueInput) -> Value {
+    let v = d.value.trim();
+    if d.all_day {
+        return json!({ "date": v });
+    }
+    // HH:MM → HH:MM:SS, so every client reads the same.
+    let at = if v.len() == 16 { format!("{v}:00") } else if v.len() == 17 && v.ends_with('Z') { format!("{}:00Z", &v[..16]) } else { v.to_string() };
+    match &d.zone {
+        Some(z) if !at.ends_with('Z') => json!({ "at": at, "tz": z }),
+        _ => json!({ "at": at }),
+    }
+}
+
+/// Read a card's content (another member's text: checked, never trusted).
+pub fn read_card(content: &Value) -> CardRead {
+    let Some(o) = content.as_object() else { return CardRead::Unreadable };
+    if o.is_empty() || (o.get("title").is_none() && o.keys().all(|k| k.starts_with("se.sensnology.") || k == "via")) {
+        return CardRead::Deleted;
+    }
+    if serde_json::to_string(content).map_or(true, |s| s.len() > MAX_CARD_BYTES) {
+        return CardRead::Unreadable;
+    }
+    let title = match o.get("title").and_then(Value::as_str) {
+        Some(t) if t.chars().count() <= MAX_TITLE_CHARS && no_controls(t, false) => t.trim().to_string(),
+        _ => return CardRead::Unreadable,
+    };
+    let notes = match o.get("notes") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(n)) if n.chars().count() <= MAX_NOTES_CHARS && no_controls(n, true) => n.clone(),
+        _ => return CardRead::Unreadable,
+    };
+    let due = match o.get("due") {
+        None | Some(Value::Null) => None,
+        Some(d) => match read_due(d) {
+            Some(d) => Some(d),
+            None => return CardRead::Unreadable,
+        },
+    };
+    let priority = match o.get("priority") {
+        None | Some(Value::Null) => 0,
+        Some(p) => match p.as_i64() {
+            Some(p) if (1..=9).contains(&p) => p,
+            _ => return CardRead::Unreadable,
+        },
+    };
+    let (Some(labels), Some(assignees)) = (str_list(o.get("labels"), 64), str_list(o.get("assignees"), 255)) else { return CardRead::Unreadable };
+    let created_by = o.get("created_by").and_then(Value::as_str).filter(|s| s.len() <= 255).map(str::to_string);
+    let created_ts = o.get("created_ts").and_then(Value::as_i64).filter(|t| *t > 0);
+    CardRead::Card(CardFields { title, notes, due, priority, labels, assignees, created_by, created_ts })
+}
+
+/// The card fields a task change sets, as content keys (null: removed).
+pub fn content_patch(p: &Patch) -> Map<String, Value> {
+    let mut m = Map::new();
+    if let Some(t) = &p.title {
+        m.insert("title".into(), Value::String(t.trim().to_string()));
+    }
+    if let Some(n) = &p.notes {
+        m.insert("notes".into(), if n.trim().is_empty() { Value::Null } else { Value::String(n.trim_end().to_string()) });
+    }
+    if let Some(d) = &p.due {
+        m.insert("due".into(), d.as_ref().map_or(Value::Null, due_json));
+    }
+    if let Some(pr) = p.priority {
+        m.insert("priority".into(), if pr == 0 { Value::Null } else { json!(pr) });
+    }
+    m
+}
+
+/// A content with the patch on it (null removes a key). A change by a
+/// person drops the agent mark.
+pub fn apply_patch(base: &Map<String, Value>, patch: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = base.clone();
+    out.remove("via");
+    for (k, v) in patch {
+        if v.is_null() {
+            out.remove(k);
+        } else {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    out
+}
+
+/// Whether someone else changed a field the patch changes too (to another
+/// value): `base` is what the patch was made on, `fresh` theirs.
+pub fn clashes(base: &Map<String, Value>, fresh: &Map<String, Value>, patch: &Map<String, Value>) -> bool {
+    patch.iter().any(|(k, want)| {
+        let (b, f) = (base.get(k).unwrap_or(&Value::Null), fresh.get(k).unwrap_or(&Value::Null));
+        b != f && f != want
+    })
+}
+
+/// A card's place.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Place {
+    pub column: String,
+    /// '' when invalid or missing (sorts last).
+    pub order: String,
+    pub archived: bool,
+    pub extra: Map<String, Value>,
+}
+
+impl Place {
+    pub fn read(v: &Value) -> Place {
+        let mut extra = v.as_object().cloned().unwrap_or_default();
+        let column = extra.remove("column").and_then(|c| c.as_str().map(str::to_string)).filter(|c| vtodo::is_column_id(c)).unwrap_or_default();
+        let order = extra.remove("order").and_then(|o| o.as_str().map(str::to_string)).filter(|o| order::sorts(o)).unwrap_or_default();
+        let archived = extra.remove("archived").and_then(|a| a.as_bool()).unwrap_or(false);
+        Place { column, order, archived, extra }
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut m = self.extra.clone();
+        m.insert("column".into(), Value::String(self.column.clone()));
+        if !self.order.is_empty() {
+            m.insert("order".into(), Value::String(self.order.clone()));
+        }
+        m.insert("archived".into(), Value::Bool(self.archived));
+        Value::Object(m)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Power levels and roles
+// ---------------------------------------------------------------------------
+
+/// What the room's power levels say, as Rave uses them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Levels {
+    /// The user's (a room creator in room version 12: `i64::MAX`).
+    pub me: i64,
+    /// To change cards (the higher of the card and place events).
+    pub card: i64,
+    /// To change the board (columns, settings).
+    pub manage: i64,
+    pub invite: i64,
+    pub kick: i64,
+    /// To change power levels (roles).
+    pub roles: i64,
+    pub users_default: i64,
+}
+
+impl Default for Levels {
+    fn default() -> Self {
+        Levels { me: 0, card: 0, manage: 50, invite: 0, kick: 50, roles: 100, users_default: 0 }
+    }
+}
+
+/// The levels Rave gives its roles.
+pub const OWNER: i64 = 100;
+pub const MANAGER: i64 = 50;
+/// Card events need this when the board has viewers.
+pub const MEMBER_WITH_VIEWERS: i64 = 10;
+
+/// A member's role on a board from their level.
+pub fn role(level: i64, l: &Levels) -> &'static str {
+    if level >= l.roles.max(OWNER) {
+        "owner"
+    } else if level >= l.manage {
+        "manager"
+    } else if level >= l.card {
+        "member"
+    } else {
+        "viewer"
+    }
+}
+
+/// The power levels content with `user` given `role` (owner, manager,
+/// member, viewer). A viewer needs the card events above members' default:
+/// they and the default go up to [`MEMBER_WITH_VIEWERS`] when they are not.
+pub fn with_role(pl: &Value, user: &str, role: &str) -> Option<Value> {
+    let mut pl = pl.as_object().cloned().unwrap_or_default();
+    let mut events = pl.get("events").and_then(Value::as_object).cloned().unwrap_or_default();
+    let level = |m: &Map<String, Value>, k: &str, d: i64| m.get(k).and_then(Value::as_i64).unwrap_or(d);
+    let card = level(&events, CARD_EVENT, level(&pl, "events_default", 0)).max(level(&events, PLACE_EVENT, level(&pl, "events_default", 0)));
+    let users_default = level(&pl, "users_default", 0);
+    let mut users = pl.get("users").and_then(Value::as_object).cloned().unwrap_or_default();
+    let want = match role {
+        "owner" => OWNER,
+        "manager" => MANAGER,
+        "member" => card.max(users_default),
+        "viewer" => {
+            if card <= users_default || card == 0 {
+                let raised = MEMBER_WITH_VIEWERS.max(users_default);
+                events.insert(CARD_EVENT.into(), json!(raised));
+                events.insert(PLACE_EVENT.into(), json!(raised));
+                pl.insert("users_default".into(), json!(raised));
+                pl.insert("events".into(), Value::Object(events));
+                // Members who had the old default keep being members.
+                for (_, v) in users.iter_mut() {
+                    if v.as_i64().is_some_and(|l| l == users_default) {
+                        *v = json!(raised);
+                    }
+                }
+                0
+            } else {
+                users_default.min(card - 1)
+            }
+        }
+        _ => return None,
+    };
+    let def = pl.get("users_default").and_then(Value::as_i64).unwrap_or(0);
+    if want == def {
+        users.remove(user);
+    } else {
+        users.insert(user.to_string(), json!(want));
+    }
+    pl.insert("users".into(), Value::Object(users));
+    Some(Value::Object(pl))
+}
+
+/// The power levels a new board's room gets (merged by the homeserver over
+/// its defaults; the creator gets 100, or more in room version 12).
+pub fn initial_power_levels() -> Value {
+    json!({
+        "users_default": 0,
+        "events_default": 0,
+        "state_default": 50,
+        "events": {
+            BOARD_EVENT: MANAGER,
+            CARD_EVENT: 0,
+            PLACE_EVENT: 0,
+            "m.room.power_levels": OWNER,
+            "m.room.name": MANAGER,
+            "m.room.topic": MANAGER,
+            "m.room.avatar": MANAGER,
+            "m.room.canonical_alias": MANAGER,
+            "m.room.history_visibility": OWNER,
+            "m.room.encryption": OWNER,
+            "m.room.server_acl": OWNER,
+            "m.room.tombstone": OWNER,
+            "m.space.parent": OWNER,
+        },
+        "invite": 0,
+        "kick": MANAGER,
+        "ban": MANAGER,
+        "redact": MANAGER,
+    })
+}
+
+/// A new board's event: the default columns, its title, notices on.
+pub fn initial_board(title: &str, layout: Option<&Board>) -> Value {
+    let mut b = layout.cloned().unwrap_or_default();
+    b.format = board::FORMAT;
+    let mut v = serde_json::to_value(&b).unwrap_or_else(|_| json!({}));
+    v["title"] = json!(title);
+    v["notices"] = json!("changes");
+    v
+}
+
+// ---------------------------------------------------------------------------
+// Rooms in the database
+// ---------------------------------------------------------------------------
+
+/// A shared board's room as stored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoardRoom {
+    pub list_id: i64,
+    pub account: String,
+    pub room_id: String,
+    pub user_id: String,
+    pub board_event: Option<String>,
+    pub levels: Levels,
+    pub members: i64,
+    pub state_synced_at: Option<i64>,
+    pub notice_at: Option<i64>,
+}
+
+const ROOM_SQL: &str = "SELECT list_id, account, room_id, user_id, board_event, my_level, card_level, manage_level, invite_level, kick_level,
+        roles_level, users_default, members, state_synced_at, notice_at FROM board_rooms";
+
+fn row_to_room(r: &rusqlite::Row<'_>) -> rusqlite::Result<BoardRoom> {
+    Ok(BoardRoom {
+        list_id: r.get(0)?,
+        account: r.get(1)?,
+        room_id: r.get(2)?,
+        user_id: r.get(3)?,
+        board_event: r.get(4)?,
+        levels: Levels { me: r.get(5)?, card: r.get(6)?, manage: r.get(7)?, invite: r.get(8)?, kick: r.get(9)?, roles: r.get(10)?, users_default: r.get(11)? },
+        members: r.get(12)?,
+        state_synced_at: r.get(13)?,
+        notice_at: r.get(14)?,
+    })
+}
+
+pub fn room(conn: &Connection, list_id: i64) -> Result<Option<BoardRoom>, String> {
+    conn.query_row(&format!("{ROOM_SQL} WHERE list_id = ?1"), [list_id], row_to_room).optional().map_err(sql)
+}
+
+/// The user's shared boards on one account.
+pub fn rooms(conn: &Connection, account: &str) -> Result<Vec<BoardRoom>, String> {
+    let mut st = conn.prepare(&format!("{ROOM_SQL} WHERE account = ?1 ORDER BY list_id")).map_err(sql)?;
+    st.query_map([account], row_to_room).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+}
+
+pub fn list_for_room(conn: &Connection, account: &str, room_id: &str) -> Result<Option<i64>, String> {
+    conn.query_row("SELECT list_id FROM board_rooms WHERE account = ?1 AND room_id = ?2", params![account, room_id], |r| r.get(0)).optional().map_err(sql)
+}
+
+/// How many shared boards the user has.
+pub fn count(conn: &Connection) -> Result<i64, String> {
+    conn.query_row("SELECT COUNT(*) FROM board_rooms", [], |r| r.get(0)).map_err(sql)
+}
+
+/// A list for a board room the user is in (made or joined). `Ok(None)`: at
+/// [`MAX_SHARED_BOARDS`].
+pub fn create_list(conn: &Connection, account: &str, room_id: &str, user_id: &str, name: &str) -> Result<Option<i64>, String> {
+    if let Some(id) = list_for_room(conn, account, room_id)? {
+        return Ok(Some(id));
+    }
+    if count(conn)? >= MAX_SHARED_BOARDS {
+        return Ok(None);
+    }
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let name = store::clean_list_name(name).unwrap_or_else(|| "Board".to_string());
+    let pos: i64 = tx.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM task_lists WHERE kind = 'matrix'", [], |r| r.get(0)).map_err(sql)?;
+    tx.execute(
+        "INSERT INTO task_lists (kind, remote_id, name, color, position, view_mode, can_write) VALUES ('matrix', ?1, ?2, 'teal', ?3, 'board', 0)",
+        params![room_id, name, pos],
+    )
+    .map_err(sql)?;
+    let id = tx.last_insert_rowid();
+    tx.execute("INSERT INTO board_rooms (list_id, account, room_id, user_id) VALUES (?1, ?2, ?3, ?4)", params![id, account, room_id, user_id]).map_err(sql)?;
+    tx.commit().map_err(sql)?;
+    Ok(Some(id))
+}
+
+/// The room's power levels as read now, and its member count.
+pub fn set_levels(conn: &Connection, list_id: i64, l: &Levels, members: Option<i64>) -> Result<(), String> {
+    conn.execute(
+        "UPDATE board_rooms SET my_level = ?2, card_level = ?3, manage_level = ?4, invite_level = ?5, kick_level = ?6, roles_level = ?7,
+             users_default = ?8, members = COALESCE(?9, members) WHERE list_id = ?1",
+        params![list_id, l.me, l.card, l.manage, l.invite, l.kick, l.roles, l.users_default, members],
+    )
+    .map_err(sql)?;
+    refresh_can_write(conn, list_id)
+}
+
+/// The list is writable when the user may change cards and knows the
+/// board's format.
+fn refresh_can_write(conn: &Connection, list_id: i64) -> Result<(), String> {
+    let Some(r) = room(conn, list_id)? else { return Ok(()) };
+    let format_ok = effective_board(conn, list_id)?.get("format").and_then(Value::as_u64).is_none_or(|f| f <= u64::from(board::FORMAT));
+    let w = r.levels.me >= r.levels.card && format_ok;
+    conn.execute("UPDATE task_lists SET can_write = ?2 WHERE id = ?1", params![list_id, w as i64]).map_err(sql)?;
+    Ok(())
+}
+
+/// What the Tasks view shows of a shared board.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SharedView {
+    pub account: String,
+    pub room_id: String,
+    pub user_id: String,
+    /// owner | manager | member | viewer
+    pub role: String,
+    pub members: i64,
+    /// Change notices posted to the room.
+    pub notices: bool,
+    pub can_manage: bool,
+    pub can_invite: bool,
+    pub can_set_roles: bool,
+    /// Made with a newer Rave: read-only here.
+    pub newer_format: bool,
+    /// Changes not confirmed by the homeserver yet.
+    pub pending: i64,
+    /// The whole state has been read at least once.
+    pub loaded: bool,
+}
+
+pub fn shared_view(conn: &Connection, list_id: i64) -> Result<Option<SharedView>, String> {
+    let Some(r) = room(conn, list_id)? else { return Ok(None) };
+    let b = effective_board(conn, list_id)?;
+    let pending: i64 = conn.query_row("SELECT COUNT(*) FROM board_outbox WHERE list_id = ?1 AND kind != 'notice'", [list_id], |x| x.get(0)).map_err(sql)?;
+    let l = r.levels;
+    Ok(Some(SharedView {
+        account: r.account,
+        room_id: r.room_id,
+        user_id: r.user_id,
+        role: role(l.me, &l).to_string(),
+        members: r.members,
+        notices: b.get("notices").and_then(Value::as_str) != Some("off"),
+        can_manage: l.me >= l.manage,
+        can_invite: l.me >= l.invite,
+        can_set_roles: l.me >= l.roles,
+        newer_format: b.get("format").and_then(Value::as_u64).is_some_and(|f| f > u64::from(board::FORMAT)),
+        pending,
+        loaded: r.state_synced_at.is_some(),
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// The projection
+// ---------------------------------------------------------------------------
+
+/// A state event of a board room as it came (live or from `/state`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateEvent {
+    pub kind: String,
+    pub state_key: String,
+    pub event_id: String,
+    pub sender: String,
+    pub ts: i64,
+    pub content: Value,
+    /// `unsigned.replaces_state`: the event this one replaced.
+    pub replaces: Option<String>,
+}
+
+impl StateEvent {
+    /// From an event's JSON (a sync or `/state` event); `None`: not a
+    /// state event of the board format.
+    pub fn parse(v: &Value) -> Option<StateEvent> {
+        let kind = v["type"].as_str()?;
+        if ![BOARD_EVENT, CARD_EVENT, PLACE_EVENT].contains(&kind) {
+            return None;
+        }
+        Some(StateEvent {
+            kind: kind.to_string(),
+            state_key: v["state_key"].as_str()?.to_string(),
+            event_id: v["event_id"].as_str()?.to_string(),
+            sender: v["sender"].as_str().unwrap_or_default().to_string(),
+            ts: v["origin_server_ts"].as_i64().unwrap_or(0),
+            content: v.get("content").cloned().unwrap_or(Value::Null),
+            replaces: v["unsigned"]["replaces_state"].as_str().map(str::to_string),
+        })
+    }
+}
+
+/// What applying events did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Outcome {
+    pub changed: bool,
+    /// An event replaced one Rave had not seen: read the whole state again.
+    pub gap: bool,
+    /// Cards (ids) where the user's change lost to someone else's.
+    pub conflicts: Vec<String>,
+    /// Something is ready to send (again).
+    pub send: bool,
+}
+
+/// The board content as the user sees it: the room's, with their pending
+/// change on top.
+pub fn effective_board(conn: &Connection, list_id: i64) -> Result<Map<String, Value>, String> {
+    let held: Option<String> = conn.query_row("SELECT board_json FROM board_rooms WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?.flatten();
+    let mut b = held.and_then(|s| serde_json::from_str::<Map<String, Value>>(&s).ok()).unwrap_or_default();
+    for (patch, exact) in pending_patches(conn, list_id, "board", "")? {
+        b = match exact {
+            Some(e) => e,
+            None => apply_patch(&b, &patch),
+        };
+    }
+    Ok(b)
+}
+
+/// Pending patches of a card or the board, oldest first: (patch, exact).
+fn pending_patches(conn: &Connection, list_id: i64, kind: &str, card: &str) -> Result<Vec<(Map<String, Value>, Option<Map<String, Value>>)>, String> {
+    let mut st = conn.prepare_cached("SELECT patch_json, exact_json FROM board_outbox WHERE list_id = ?1 AND kind = ?2 AND card_id = ?3 ORDER BY id").map_err(sql)?;
+    let rows = st
+        .query_map(params![list_id, kind, card], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+        .map_err(sql)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql)?;
+    Ok(rows
+        .into_iter()
+        .map(|(p, e)| (serde_json::from_str(&p).unwrap_or_default(), e.and_then(|e| serde_json::from_str(&e).ok())))
+        .collect())
+}
+
+/// Write the board as the user sees it into the list (name, layout) and
+/// draw every card again (a column's role may have changed).
+fn render_board(conn: &Connection, list_id: i64) -> Result<(), String> {
+    let b = effective_board(conn, list_id)?;
+    let json = serde_json::to_string(&b).map_err(|e| e.to_string())?;
+    let title = b.get("title").and_then(Value::as_str).and_then(store::clean_list_name);
+    conn.execute("UPDATE task_lists SET board = ?2 WHERE id = ?1", params![list_id, json]).map_err(sql)?;
+    if let Some(t) = title {
+        conn.execute("UPDATE task_lists SET name = ?2 WHERE id = ?1", params![list_id, t]).map_err(sql)?;
+    }
+    refresh_can_write(conn, list_id)?;
+    let ids: Vec<String> = {
+        let mut st = conn.prepare("SELECT card_id FROM board_cards WHERE list_id = ?1").map_err(sql)?;
+        st.query_map([list_id], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+    };
+    let layout = Board::read(Some(&json));
+    for id in ids {
+        render_with(conn, list_id, &id, &layout)?;
+    }
+    Ok(())
+}
+
+struct CardRow {
+    task_id: Option<String>,
+    content_event: Option<String>,
+    place_event: Option<String>,
+    content: Map<String, Value>,
+    place: Value,
+    updated_ts: Option<i64>,
+}
+
+fn card_row(conn: &Connection, list_id: i64, card: &str) -> Result<Option<CardRow>, String> {
+    conn.query_row(
+        "SELECT task_id, content_event, place_event, content_json, place_json, updated_ts FROM board_cards WHERE list_id = ?1 AND card_id = ?2",
+        params![list_id, card],
+        |r| {
+            let c: String = r.get(3)?;
+            let p: String = r.get(4)?;
+            Ok(CardRow {
+                task_id: r.get(0)?,
+                content_event: r.get(1)?,
+                place_event: r.get(2)?,
+                content: serde_json::from_str(&c).unwrap_or_default(),
+                place: serde_json::from_str(&p).unwrap_or(Value::Null),
+                updated_ts: r.get(5)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(sql)
+}
+
+/// The card's content and place as the user sees them.
+fn effective_card(conn: &Connection, list_id: i64, card: &str, row: &CardRow) -> Result<(Map<String, Value>, Place), String> {
+    let mut content = row.content.clone();
+    for (patch, exact) in pending_patches(conn, list_id, "content", card)? {
+        content = match exact {
+            Some(e) => e,
+            None => apply_patch(&content, &patch),
+        };
+    }
+    let place = match pending_patches(conn, list_id, "place", card)?.pop() {
+        Some((p, _)) => Place::read(&Value::Object(p)),
+        None => Place::read(&row.place),
+    };
+    Ok((content, place))
+}
+
+/// Draw one card's tasks row from the room's state and the user's pending
+/// changes (made, changed, or removed when deleted or unreadable).
+pub fn render_card(conn: &Connection, list_id: i64, card: &str) -> Result<(), String> {
+    let layout = Board::read(conn.query_row("SELECT board FROM task_lists WHERE id = ?1", [list_id], |r| r.get::<_, Option<String>>(0)).optional().map_err(sql)?.flatten().as_deref());
+    render_with(conn, list_id, card, &layout)
+}
+
+fn render_with(conn: &Connection, list_id: i64, card: &str, layout: &Board) -> Result<(), String> {
+    let Some(row) = card_row(conn, list_id, card)? else { return Ok(()) };
+    let (content, place) = effective_card(conn, list_id, card, &row)?;
+    let fields = match read_card(&Value::Object(content)) {
+        CardRead::Card(f) => f,
+        CardRead::Deleted | CardRead::Unreadable => {
+            if let Some(t) = &row.task_id {
+                store::remove_task(conn, t)?;
+            }
+            conn.execute("UPDATE board_cards SET task_id = NULL WHERE list_id = ?1 AND card_id = ?2", params![list_id, card]).map_err(sql)?;
+            return Ok(());
+        }
+    };
+    // The card's column; one that no longer exists: its status's (the first
+    // open column).
+    let col = layout.columns.iter().find(|c| c.id == place.column);
+    let held = col.map_or(Held::NeedsAction, |c| c.held(false));
+    // What stays on the user's row: the reminder and the mail.
+    let local: Option<(Option<i64>, Option<String>, Option<String>, Option<u32>)> = match &row.task_id {
+        Some(t) => conn
+            .query_row("SELECT reminder_minutes, mail_message_id, mail_folder, mail_uid FROM tasks WHERE id = ?1", [t], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .optional()
+            .map_err(sql)?,
+        None => None,
+    };
+    let (reminder, mail) = match local {
+        Some((rem, mid, folder, uid)) => (rem, (mid.is_some() || folder.is_some() || uid.is_some()).then_some(MailLink { message_id: mid, folder, uid })),
+        None => (None, None),
+    };
+    let patch = Patch {
+        title: Some(fields.title.clone()),
+        notes: Some(fields.notes.clone()),
+        due: Some(fields.due.clone()),
+        priority: Some(fields.priority),
+        status: Some(held.status().to_string()),
+        column: Some(col.filter(|c| c.role().is_none()).map(|c| c.id.clone())),
+        reminder_minutes: Some(reminder.filter(|_| fields.due.is_some())),
+        mail: Some(mail),
+        ..Patch::default()
+    };
+    let when = row.updated_ts.or(fields.created_ts).and_then(chrono::DateTime::from_timestamp_millis).unwrap_or_else(chrono::Utc::now);
+    let created = fields.created_ts.and_then(chrono::DateTime::from_timestamp_millis).unwrap_or(when);
+    let raw = match vtodo::new_object(card, &patch, created).and_then(|r| if held == Held::Completed { vtodo::apply(&r, &Patch { status: Some("COMPLETED".into()), ..Patch::default() }, when) } else { Ok(r) }) {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::debug!(error = ?e, "shared board: card not drawn");
+            return Ok(());
+        }
+    };
+    let zone = vtodo::zone_or_utc(crate::db::calendar::saved_time_zone(conn).as_deref());
+    let Some(todo) = vtodo::parse(&raw, zone) else { return Ok(()) };
+    let task_id = row.task_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    store::put_task(conn, &task_id, list_id, &store::RemoteRef::default(), &raw, &todo, "")?;
+    conn.execute("UPDATE tasks SET order_key = ?2, archived = ?3 WHERE id = ?1", params![task_id, place.order, place.archived as i64]).map_err(sql)?;
+    conn.execute("UPDATE board_cards SET task_id = ?3 WHERE list_id = ?1 AND card_id = ?2", params![list_id, card, task_id]).map_err(sql)?;
+    Ok(())
+}
+
+/// Store a state event's content as held for its card or the board.
+fn hold(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<(), String> {
+    let content = serde_json::to_string(&ev.content).map_err(|e| e.to_string())?;
+    match ev.kind.as_str() {
+        BOARD_EVENT => {
+            conn.execute("UPDATE board_rooms SET board_event = ?2, board_json = ?3 WHERE list_id = ?1", params![list_id, ev.event_id, content]).map_err(sql)?;
+        }
+        CARD_EVENT => {
+            conn.execute(
+                "INSERT INTO board_cards (list_id, card_id, content_event, content_json, updated_by, updated_ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (list_id, card_id) DO UPDATE SET content_event = excluded.content_event, content_json = excluded.content_json,
+                     updated_by = excluded.updated_by, updated_ts = excluded.updated_ts",
+                params![list_id, ev.state_key, ev.event_id, content, ev.sender, ev.ts],
+            )
+            .map_err(sql)?;
+        }
+        PLACE_EVENT => {
+            conn.execute(
+                "INSERT INTO board_cards (list_id, card_id, place_event, place_json, updated_by, updated_ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (list_id, card_id) DO UPDATE SET place_event = excluded.place_event, place_json = excluded.place_json,
+                     updated_by = excluded.updated_by, updated_ts = excluded.updated_ts",
+                params![list_id, ev.state_key, ev.event_id, content, ev.sender, ev.ts],
+            )
+            .map_err(sql)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The event held for an event's (type, state key), with its content.
+fn held_of(conn: &Connection, list_id: i64, kind: &str, key: &str) -> Result<(Option<String>, Map<String, Value>), String> {
+    let row: Option<(Option<String>, Option<String>)> = match kind {
+        BOARD_EVENT => conn.query_row("SELECT board_event, board_json FROM board_rooms WHERE list_id = ?1", [list_id], |r| Ok((r.get(0)?, r.get(1)?))).optional(),
+        CARD_EVENT => conn
+            .query_row("SELECT content_event, content_json FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![list_id, key], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional(),
+        _ => conn
+            .query_row("SELECT place_event, place_json FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![list_id, key], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional(),
+    }
+    .map_err(sql)?;
+    let (ev, content) = row.unwrap_or((None, None));
+    Ok((ev, content.and_then(|c| serde_json::from_str(&c).ok()).unwrap_or_default()))
+}
+
+/// A sent entry waiting for its echo.
+struct InFlight {
+    id: i64,
+    sent_on: Option<String>,
+    base_json: Map<String, Value>,
+    patch: Map<String, Value>,
+    exact: bool,
+    retried: bool,
+}
+
+fn in_flight(conn: &Connection, list_id: i64, event_id: &str) -> Result<Option<InFlight>, String> {
+    conn.query_row(
+        "SELECT id, sent_on, base_json, patch_json, exact_json IS NOT NULL, retried FROM board_outbox WHERE list_id = ?1 AND sent_event = ?2",
+        params![list_id, event_id],
+        |r| {
+            Ok(InFlight {
+                id: r.get(0)?,
+                sent_on: r.get(1)?,
+                base_json: r.get::<_, Option<String>>(2)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
+                patch: serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or_default(),
+                exact: r.get(4)?,
+                retried: r.get::<_, i64>(5)? != 0,
+            })
+        },
+    )
+    .optional()
+    .map_err(sql)
+}
+
+/// A state event seen live (sync). Its echo confirms the user's change, or
+/// shows that another came in between (§4.6): the fields the user changed
+/// go on top of theirs once, or theirs stays when both changed one.
+pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Outcome, String> {
+    let mut out = Outcome::default();
+    let (held, before) = held_of(conn, list_id, &ev.kind, &ev.state_key)?;
+    if held.as_deref() == Some(ev.event_id.as_str()) {
+        // Already read (from /state): only the echo's entry is left to clear.
+        conn.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND sent_event = ?2", params![list_id, ev.event_id]).map_err(sql)?;
+        return Ok(out);
+    }
+    if ev.kind != BOARD_EVENT && !is_card_id(&ev.state_key) {
+        return Ok(out);
+    }
+    if ev.kind == BOARD_EVENT && !ev.state_key.is_empty() {
+        return Ok(out);
+    }
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    // Replaced an event Rave did not have: something was missed.
+    if ev.replaces.is_some() && ev.replaces != held {
+        out.gap = true;
+    }
+    if let Some(f) = in_flight(&tx, list_id, &ev.event_id)? {
+        let overwrote = ev.replaces.is_some() && ev.replaces != f.sent_on;
+        if !overwrote || ev.kind == PLACE_EVENT || f.retried || (f.exact && f.patch.is_empty()) {
+            // Confirmed (a move by someone else in between: last write wins).
+            tx.execute("DELETE FROM board_outbox WHERE id = ?1", [f.id]).map_err(sql)?;
+        } else if ev.replaces == held {
+            // Theirs came just before ours: put the user's fields on theirs,
+            // or give theirs back when both changed a field.
+            let fresh = before.clone();
+            let clash = clashes(&f.base_json, &fresh, &f.patch);
+            let exact = if clash { fresh } else { apply_patch(&fresh, &f.patch) };
+            if clash {
+                out.conflicts.push(ev.state_key.clone());
+            }
+            tx.execute(
+                "UPDATE board_outbox SET exact_json = ?2, base_event = ?3, sent_event = NULL, sent_on = NULL, sent_at = NULL, retried = 1, next_at = ?4 WHERE id = ?1",
+                params![f.id, serde_json::to_string(&exact).map_err(|e| e.to_string())?, ev.event_id, now_ms()],
+            )
+            .map_err(sql)?;
+            out.send = true;
+        } else {
+            tx.execute("DELETE FROM board_outbox WHERE id = ?1", [f.id]).map_err(sql)?;
+        }
+    }
+    hold(&tx, list_id, ev)?;
+    if ev.kind == BOARD_EVENT {
+        render_board(&tx, list_id)?;
+    } else {
+        render_card(&tx, list_id, &ev.state_key)?;
+    }
+    tx.commit().map_err(sql)?;
+    out.changed = true;
+    Ok(out)
+}
+
+/// The whole state as `/state` gave it: every board event held, sent
+/// changes settled. The caller keeps live events of the room waiting
+/// meanwhile, so none is older than what it holds after.
+pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i64) -> Result<Outcome, String> {
+    let mut out = Outcome::default();
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    for ev in events {
+        if (ev.kind == BOARD_EVENT && !ev.state_key.is_empty()) || (ev.kind != BOARD_EVENT && !is_card_id(&ev.state_key)) {
+            continue;
+        }
+        // The same event: unless it was redacted since (its content gone).
+        let (held, content) = held_of(&tx, list_id, &ev.kind, &ev.state_key)?;
+        if held.as_deref() == Some(ev.event_id.as_str()) && ev.content.as_object() == Some(&content) {
+            continue;
+        }
+        hold(&tx, list_id, ev)?;
+        out.changed = true;
+    }
+    // Sent changes: the state shows theirs or a later one, or (long after)
+    // nothing came of them.
+    let sent: Vec<(i64, String, String, String, Option<String>, i64)> = {
+        let mut st = tx.prepare("SELECT id, kind, card_id, sent_event, sent_on, COALESCE(sent_at, 0) FROM board_outbox WHERE list_id = ?1 AND sent_event IS NOT NULL").map_err(sql)?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+    };
+    for (id, kind, card, sent_event, sent_on, sent_at) in sent {
+        let ek = match kind.as_str() {
+            "board" => BOARD_EVENT,
+            "content" => CARD_EVENT,
+            _ => PLACE_EVENT,
+        };
+        let (held, _) = held_of(&tx, list_id, ek, &card)?;
+        let settled = held.as_deref() == Some(sent_event.as_str()) || (held != sent_on) || now - sent_at > 10 * ECHO_WAIT_MS;
+        if settled {
+            tx.execute("DELETE FROM board_outbox WHERE id = ?1", [id]).map_err(sql)?;
+        }
+    }
+    tx.execute("UPDATE board_rooms SET state_synced_at = ?2 WHERE list_id = ?1", params![list_id, now]).map_err(sql)?;
+    render_board(&tx, list_id)?;
+    tx.commit().map_err(sql)?;
+    Ok(out)
+}
+
+/// The held event ids of a board (to tell whether a redaction hit one).
+pub fn holds_event(conn: &Connection, list_id: i64, event_id: &str) -> Result<bool, String> {
+    let n: i64 = conn
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM board_rooms WHERE list_id = ?1 AND board_event = ?2)
+                  + (SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND (content_event = ?2 OR place_event = ?2))",
+            params![list_id, event_id],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    Ok(n > 0)
+}
+
+// ---------------------------------------------------------------------------
+// The user's changes
+// ---------------------------------------------------------------------------
+
+/// A change to post in the room's next notice.
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+pub struct Change {
+    pub card: String,
+    /// created | moved | done | deleted | edited | archived
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// The card's title as Rave had it (not sent as a field).
+    #[serde(default)]
+    pub title: String,
+    /// The columns' names then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_name: Option<String>,
+}
+
+fn queue(conn: &Connection, list_id: i64, card: &str, kind: &str, base: (Option<String>, Option<String>), patch: &Value, exact: Option<&Value>, next_at: i64) -> Result<(), String> {
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO board_outbox (list_id, card_id, kind, base_event, base_json, patch_json, exact_json, next_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![list_id, card, kind, base.0, base.1, patch.to_string(), exact.map(|e| e.to_string()), next_at, now],
+    )
+    .map_err(sql)?;
+    Ok(())
+}
+
+/// Queue a change of fields of a card's content or the board: joined to an
+/// unsent one, else made on what the user sees (the held event, or the one
+/// a sent change of theirs is about to become).
+fn queue_fields(conn: &Connection, list_id: i64, kind: &str, card: &str, patch: Map<String, Value>) -> Result<(), String> {
+    let unsent: Option<(i64, String, Option<String>)> = conn
+        .query_row(
+            "SELECT id, patch_json, exact_json FROM board_outbox WHERE list_id = ?1 AND kind = ?2 AND card_id = ?3 AND sent_event IS NULL ORDER BY id DESC LIMIT 1",
+            params![list_id, kind, card],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(sql)?;
+    if let Some((id, p, exact)) = unsent {
+        match exact {
+            // A delete waiting: nothing else matters.
+            Some(e) if e == "{}" => {}
+            Some(e) => {
+                let e: Map<String, Value> = serde_json::from_str(&e).unwrap_or_default();
+                let merged = apply_patch(&e, &patch);
+                conn.execute("UPDATE board_outbox SET exact_json = ?2 WHERE id = ?1", params![id, Value::Object(merged).to_string()]).map_err(sql)?;
+            }
+            None => {
+                let mut p: Map<String, Value> = serde_json::from_str(&p).unwrap_or_default();
+                p.extend(patch);
+                conn.execute("UPDATE board_outbox SET patch_json = ?2 WHERE id = ?1", params![id, Value::Object(p).to_string()]).map_err(sql)?;
+            }
+        }
+        return Ok(());
+    }
+    let ek = if kind == "board" { BOARD_EVENT } else { CARD_EVENT };
+    let (held, held_json) = held_of(conn, list_id, ek, card)?;
+    let flying: Option<String> = conn
+        .query_row(
+            "SELECT sent_event FROM board_outbox WHERE list_id = ?1 AND kind = ?2 AND card_id = ?3 AND sent_event IS NOT NULL ORDER BY id DESC LIMIT 1",
+            params![list_id, kind, card],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql)?;
+    let base = match flying {
+        Some(ev) => {
+            let seen = if kind == "board" { effective_board(conn, list_id)? } else { visible_content(conn, list_id, card)? };
+            (Some(ev), Some(Value::Object(seen).to_string()))
+        }
+        None => (held, Some(Value::Object(held_json).to_string())),
+    };
+    queue(conn, list_id, card, kind, base, &Value::Object(patch), None, now_ms())
+}
+
+fn visible_content(conn: &Connection, list_id: i64, card: &str) -> Result<Map<String, Value>, String> {
+    match card_row(conn, list_id, card)? {
+        Some(row) => Ok(effective_card(conn, list_id, card, &row)?.0),
+        None => Ok(Map::new()),
+    }
+}
+
+/// Queue a card's place (replacing one not sent yet).
+fn queue_place(conn: &Connection, list_id: i64, card: &str, place: &Place) -> Result<(), String> {
+    conn.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND kind = 'place' AND card_id = ?2 AND sent_event IS NULL", params![list_id, card]).map_err(sql)?;
+    let v = place.to_json();
+    queue(conn, list_id, card, "place", (None, None), &v, None, now_ms())
+}
+
+/// Queue a notice line when the board posts that kind of change.
+fn queue_notice(conn: &Connection, list_id: i64, change: &Change) -> Result<(), String> {
+    let b = effective_board(conn, list_id)?;
+    let level = b.get("notices").and_then(Value::as_str).unwrap_or("changes");
+    let posted = match level {
+        "off" => false,
+        "all" => true,
+        _ => change.action != "edited",
+    };
+    if !posted {
+        return Ok(());
+    }
+    let last: Option<i64> = conn.query_row("SELECT notice_at FROM board_rooms WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?.flatten();
+    let now = now_ms();
+    let next = (now + NOTICE_WAIT_MS).max(last.map_or(0, |l| l + NOTICE_GAP_MS));
+    // Joined to one waiting already, so the group goes out together.
+    let waiting: Option<i64> = conn.query_row("SELECT MIN(next_at) FROM board_outbox WHERE list_id = ?1 AND kind = 'notice'", [list_id], |r| r.get(0)).map_err(sql)?;
+    let next = waiting.unwrap_or(next);
+    queue(conn, list_id, "", "notice", (None, None), &serde_json::to_value(change).map_err(|e| e.to_string())?, None, next)
+}
+
+/// A card on a shared board as a write needs it.
+struct Target {
+    list_id: i64,
+    card: String,
+    can_write: bool,
+}
+
+fn target(conn: &Connection, task_id: &str) -> Result<Option<Target>, String> {
+    conn.query_row(
+        "SELECT c.list_id, c.card_id, l.can_write FROM board_cards c JOIN task_lists l ON l.id = c.list_id WHERE c.task_id = ?1 AND l.kind = 'matrix'",
+        [task_id],
+        |r| Ok(Target { list_id: r.get(0)?, card: r.get(1)?, can_write: r.get::<_, i64>(2)? != 0 }),
+    )
+    .optional()
+    .map_err(sql)
+}
+
+fn layout(conn: &Connection, list_id: i64) -> Result<Board, String> {
+    Ok(Board::read(conn.query_row("SELECT board FROM task_lists WHERE id = ?1", [list_id], |r| r.get::<_, Option<String>>(0)).map_err(sql)?.as_deref()))
+}
+
+fn column_name(b: &Board, id: &str) -> Option<String> {
+    b.columns.iter().find(|c| c.id == id).map(|c| if c.name.trim().is_empty() { role_name(c.role()).to_string() } else { c.name.clone() })
+}
+
+/// The column a task's status goes to on this board.
+fn column_for_status(b: &Board, status: Held) -> Option<String> {
+    b.column_for(status, None, false).map(|i| b.columns[i].id.clone())
+}
+
+/// The key at the bottom of a column (after its last keyed card).
+fn bottom_key(conn: &Connection, list_id: i64, b: &Board, column: &str, except: &str) -> Result<String, String> {
+    let Some(ci) = b.columns.iter().position(|c| c.id == column) else { return Ok(String::new()) };
+    let facts = board::facts(conn, list_id, false)?;
+    let cols = board::arrange(b, &facts, false);
+    let column: Vec<(String, String)> = cols[ci].iter().map(|&i| &facts[i]).filter(|f| f.id != except).map(|f| (f.id.clone(), f.key.clone())).collect();
+    let last = column.iter().rev().find(|(_, k)| order::is_valid(k)).map(|(_, k)| k.clone());
+    Ok(order::key_between(last.as_deref(), None).unwrap_or_default())
+}
+
+/// A new card on a shared board from a task's fields (`column`: where; else
+/// the column of the task's status). Returns the task's id.
+pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Option<&str>) -> Result<Result<String, TaskError>, String> {
+    let Some(r) = room(conn, list_id)? else { return Ok(Err(TaskError::NotFound)) };
+    let can_write: bool = conn.query_row("SELECT can_write FROM task_lists WHERE id = ?1", [list_id], |x| x.get::<_, i64>(0)).map_err(sql)? != 0;
+    if !can_write {
+        return Ok(Err(TaskError::ReadOnly));
+    }
+    let (live, total): (i64, i64) =
+        conn.query_row("SELECT COUNT(task_id), COUNT(*) FROM board_cards WHERE list_id = ?1", [list_id], |x| Ok((x.get(0)?, x.get(1)?))).map_err(sql)?;
+    if live >= MAX_LIVE_CARDS || total >= MAX_TOTAL_CARDS {
+        return Ok(Err(TaskError::Limit));
+    }
+    let mut c = content_patch(patch);
+    let title = c.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    if title.chars().count() > MAX_TITLE_CHARS || c.get("notes").and_then(Value::as_str).is_some_and(|n| n.chars().count() > MAX_NOTES_CHARS) {
+        return Ok(Err(TaskError::Invalid("Too long for a shared board".into())));
+    }
+    c.insert("title".into(), Value::String(title.clone()));
+    c.retain(|_, v| !v.is_null());
+    if !r.user_id.is_empty() {
+        c.insert("created_by".into(), Value::String(r.user_id.clone()));
+    }
+    c.insert("created_ts".into(), json!(now_ms()));
+    if serde_json::to_string(&c).map_or(true, |s| s.len() > MAX_CARD_BYTES) {
+        return Ok(Err(TaskError::Limit));
+    }
+    let b = layout(conn, list_id)?;
+    let status = match (&patch.status, patch.completed) {
+        (Some(s), _) => Held::of(Some(s), false, false),
+        (None, Some(true)) => Held::Completed,
+        _ => Held::NeedsAction,
+    };
+    let col = column.filter(|c| b.columns.iter().any(|x| x.id == *c)).map(str::to_string).or_else(|| column_for_status(&b, status));
+    let Some(col) = col else { return Ok(Err(TaskError::Invalid("Invalid column".into()))) };
+    let card = loop {
+        let id = new_card_id();
+        let taken: bool = conn.query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![list_id, id], |x| x.get::<_, i64>(0)).map_err(sql)? > 0;
+        if !taken {
+            break id;
+        }
+    };
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let key = bottom_key(&tx, list_id, &b, &col, "")?;
+    tx.execute("INSERT INTO board_cards (list_id, card_id, updated_ts) VALUES (?1, ?2, ?3)", params![list_id, card, now_ms()]).map_err(sql)?;
+    let content = Value::Object(c);
+    queue(&tx, list_id, &card, "content", (None, Some("{}".into())), &Value::Object(Map::new()), Some(&content), now_ms())?;
+    queue_place(&tx, list_id, &card, &Place { column: col.clone(), order: key, archived: false, extra: Map::new() })?;
+    queue_notice(&tx, list_id, &Change { card: card.clone(), action: "created".into(), from: None, to: Some(col.clone()), title, from_name: None, to_name: column_name(&b, &col) })?;
+    render_with(&tx, list_id, &card, &b)?;
+    let task: Option<String> = tx.query_row("SELECT task_id FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![list_id, card], |x| x.get(0)).map_err(sql)?;
+    let Some(task) = task else { return Ok(Err(TaskError::Invalid("unreadable".into()))) };
+    set_local(&tx, &task, patch)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(task))
+}
+
+/// The reminder and the mail of a card's task (never sent to the room).
+fn set_local(conn: &Connection, task_id: &str, patch: &Patch) -> Result<(), String> {
+    if patch.reminder_minutes.is_none() && patch.mail.is_none() {
+        return Ok(());
+    }
+    let Some(s) = store::stored(conn, task_id)? else { return Ok(()) };
+    let local = Patch { reminder_minutes: patch.reminder_minutes, mail: patch.mail.clone(), ..Patch::default() };
+    let Ok(raw) = vtodo::apply(&s.raw, &local, chrono::Utc::now()) else { return Ok(()) };
+    let zone = vtodo::zone_or_utc(crate::db::calendar::saved_time_zone(conn).as_deref());
+    let Some(todo) = vtodo::parse(&raw, zone) else { return Ok(()) };
+    let (key, archived): (String, i64) = conn.query_row("SELECT order_key, archived FROM tasks WHERE id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
+    store::put_task(conn, task_id, s.list_id, &store::RemoteRef::default(), &raw, &todo, "")?;
+    conn.execute("UPDATE tasks SET order_key = ?2, archived = ?3 WHERE id = ?1", params![task_id, key, archived]).map_err(sql).map(|_| ())
+}
+
+/// Whether a task is a card on a shared board.
+pub fn is_card(conn: &Connection, task_id: &str) -> Result<bool, String> {
+    Ok(target(conn, task_id)?.is_some())
+}
+
+/// Change a card from a task change: title, notes, due date and priority go
+/// to its content; done, status or column move it; the reminder and the
+/// mail stay on the user's row.
+pub fn update_card(conn: &Connection, task_id: &str, patch: &Patch) -> Result<Result<(), TaskError>, String> {
+    let Some(t) = target(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
+    if !t.can_write {
+        return Ok(Err(TaskError::ReadOnly));
+    }
+    let c = content_patch(patch);
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let b = layout(&tx, t.list_id)?;
+    let before = visible_content(&tx, t.list_id, &t.card)?;
+    let title = before.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    if !c.is_empty() {
+        let after = apply_patch(&before, &c);
+        if !matches!(read_card(&Value::Object(after.clone())), CardRead::Card(_)) {
+            return Ok(Err(TaskError::Invalid("Too long for a shared board".into())));
+        }
+        if c.iter().any(|(k, v)| before.get(k).unwrap_or(&Value::Null) != v) {
+            queue_fields(&tx, t.list_id, "content", &t.card, c)?;
+            let new_title = after.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+            queue_notice(&tx, t.list_id, &Change { card: t.card.clone(), action: "edited".into(), from: None, to: None, title: new_title, from_name: None, to_name: None })?;
+        }
+    }
+    // A status change moves the card to that status's column.
+    let want = match (&patch.status, patch.completed, &patch.column) {
+        (_, _, Some(Some(col))) => Some(col.clone()),
+        (Some(s), _, _) => column_for_status(&b, Held::of(Some(s), false, false)),
+        (None, Some(done), _) => column_for_status(&b, if done { Held::Completed } else { Held::NeedsAction }),
+        _ => None,
+    };
+    if let Some(to) = want {
+        move_in(&tx, t.list_id, &t.card, task_id, &title, &b, &to, &Spot::default(), true)?;
+    }
+    render_with(&tx, t.list_id, &t.card, &b)?;
+    set_local(&tx, task_id, patch)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(()))
+}
+
+/// Delete a card (its content becomes `{}`).
+pub fn delete_card(conn: &Connection, task_id: &str) -> Result<Result<(), TaskError>, String> {
+    let Some(t) = target(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
+    if !t.can_write {
+        return Ok(Err(TaskError::ReadOnly));
+    }
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let title = visible_content(&tx, t.list_id, &t.card)?.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    // Unsent changes of the card go; the delete goes out whatever else
+    // changed it meanwhile.
+    tx.execute("DELETE FROM board_outbox WHERE list_id = ?1 AND card_id = ?2 AND kind = 'content' AND sent_event IS NULL", params![t.list_id, t.card]).map_err(sql)?;
+    queue(&tx, t.list_id, &t.card, "content", (None, None), &Value::Object(Map::new()), Some(&json!({})), now_ms())?;
+    queue_notice(&tx, t.list_id, &Change { card: t.card.clone(), action: "deleted".into(), from: None, to: None, title, from_name: None, to_name: None })?;
+    render_card(&tx, t.list_id, &t.card)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(()))
+}
+
+/// Move a card in the projection and queue the place events (the card's,
+/// and its neighbours' when the gap had to be respaced).
+#[allow(clippy::too_many_arguments)]
+fn move_in(conn: &Connection, list_id: i64, card: &str, task_id: &str, title: &str, b: &Board, to: &str, spot: &Spot, bottom_only: bool) -> Result<(), String> {
+    let Some(to_idx) = b.columns.iter().position(|c| c.id == to) else { return Ok(()) };
+    let facts = board::facts(conn, list_id, false)?;
+    let cols = board::arrange(b, &facts, false);
+    let from = cols.iter().position(|c| c.iter().any(|&i| facts[i].id == task_id)).map(|i| b.columns[i].id.clone());
+    if bottom_only && from.as_deref() == Some(to) {
+        return Ok(());
+    }
+    let column: Vec<(String, String)> = cols[to_idx].iter().map(|&i| &facts[i]).filter(|f| f.id != task_id).map(|f| (f.id.clone(), f.key.clone())).collect();
+    let pos = |id: &Option<String>| id.as_ref().and_then(|id| column.iter().position(|(c, _)| c == id));
+    let index = match (pos(&spot.after), pos(&spot.before)) {
+        (Some(a), _) => a + 1,
+        (None, Some(bf)) => bf,
+        (None, None) => column.len(),
+    };
+    let cards: HashMap<String, String> = {
+        let mut st = conn.prepare("SELECT task_id, card_id FROM board_cards WHERE list_id = ?1 AND task_id IS NOT NULL").map_err(sql)?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+    };
+    for (id, key) in order::place(&column, index, task_id) {
+        let Some(c) = cards.get(&id) else { continue };
+        let Some(row) = card_row(conn, list_id, c)? else { continue };
+        let (_, mut place) = effective_card(conn, list_id, c, &row)?;
+        if id == task_id {
+            place.column = to.to_string();
+            place.archived = false;
+        } else if place.column.is_empty() || !b.columns.iter().any(|x| x.id == place.column) {
+            // A neighbour respaced keeps the column it shows in.
+            place.column = b.columns[to_idx].id.clone();
+        }
+        place.order = key;
+        queue_place(conn, list_id, c, &place)?;
+        conn.execute("UPDATE tasks SET order_key = ?2 WHERE id = ?1", params![id, place.order]).map_err(sql)?;
+    }
+    if from.as_deref() != Some(to) {
+        let done = b.columns[to_idx].role() == Some(Role::Done);
+        queue_notice(
+            conn,
+            list_id,
+            &Change {
+                card: card.to_string(),
+                action: if done { "done" } else { "moved" }.into(),
+                from: from.clone(),
+                to: Some(to.to_string()),
+                title: title.to_string(),
+                from_name: from.as_deref().and_then(|f| column_name(b, f)),
+                to_name: column_name(b, to),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Move a card to column `to` at `spot` (board view). Returns the list.
+pub fn move_card(conn: &Connection, task_id: &str, to: &str, spot: &Spot) -> Result<Result<i64, TaskError>, String> {
+    let Some(t) = target(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
+    if !t.can_write {
+        return Ok(Err(TaskError::ReadOnly));
+    }
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let b = layout(&tx, t.list_id)?;
+    if !b.columns.iter().any(|c| c.id == to) {
+        return Ok(Err(TaskError::Invalid("Invalid column".into())));
+    }
+    let title = visible_content(&tx, t.list_id, &t.card)?.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+    move_in(&tx, t.list_id, &t.card, task_id, &title, &b, to, spot, false)?;
+    render_with(&tx, t.list_id, &t.card, &b)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(t.list_id))
+}
+
+/// Archive a card or bring it back. Returns the list.
+pub fn set_archived(conn: &Connection, task_id: &str, archived: bool) -> Result<Result<i64, TaskError>, String> {
+    let Some(t) = target(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
+    if !t.can_write {
+        return Ok(Err(TaskError::ReadOnly));
+    }
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let Some(row) = card_row(&tx, t.list_id, &t.card)? else { return Ok(Err(TaskError::NotFound)) };
+    let (content, mut place) = effective_card(&tx, t.list_id, &t.card, &row)?;
+    if place.archived != archived {
+        if place.column.is_empty() {
+            let b = layout(&tx, t.list_id)?;
+            place.column = column_for_status(&b, Held::NeedsAction).unwrap_or_default();
+        }
+        place.archived = archived;
+        queue_place(&tx, t.list_id, &t.card, &place)?;
+        if archived {
+            let title = content.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+            queue_notice(&tx, t.list_id, &Change { card: t.card.clone(), action: "archived".into(), from: None, to: None, title, from_name: None, to_name: None })?;
+        }
+        render_card(&tx, t.list_id, &t.card)?;
+    }
+    tx.commit().map_err(sql)?;
+    Ok(Ok(t.list_id))
+}
+
+/// Whether the user may change the board itself (columns, settings).
+fn can_manage(conn: &Connection, list_id: i64) -> Result<Option<bool>, String> {
+    Ok(room(conn, list_id)?.map(|r| r.levels.me >= r.levels.manage))
+}
+
+/// Change board fields (columns, title, notices): only managers.
+pub fn set_board_fields(conn: &Connection, list_id: i64, patch: Map<String, Value>) -> Result<Result<(), TaskError>, String> {
+    match can_manage(conn, list_id)? {
+        None => return Ok(Err(TaskError::NotFound)),
+        Some(false) => return Ok(Err(TaskError::ReadOnly)),
+        Some(true) => {}
+    }
+    let after = apply_patch(&effective_board(conn, list_id)?, &patch);
+    if serde_json::to_string(&after).map_or(true, |s| s.len() > board::MAX_LAYOUT_BYTES) {
+        return Ok(Err(TaskError::Limit));
+    }
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    queue_fields(&tx, list_id, "board", "", patch)?;
+    render_board(&tx, list_id)?;
+    tx.commit().map_err(sql)?;
+    Ok(Ok(()))
+}
+
+/// A board's columns as the layout editor saves them.
+pub fn set_layout(conn: &Connection, list_id: i64, layout: &Board) -> Result<Result<(), TaskError>, String> {
+    let mut p = Map::new();
+    p.insert("columns".into(), serde_json::to_value(&layout.columns).map_err(|e| e.to_string())?);
+    p.insert("format".into(), json!(board::FORMAT));
+    set_board_fields(conn, list_id, p)
+}
+
+// ---------------------------------------------------------------------------
+// What the writer sends
+// ---------------------------------------------------------------------------
+
+/// One thing to send to a board's room.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Job {
+    /// A state event; `entries` are confirmed by its echo.
+    /// `base`: the content it was made on (the held one), kept to merge
+    /// with a change that turns out to have come in between.
+    State { entry: i64, event_type: &'static str, state_key: String, content: Value, sent_on: Option<String>, base: Value },
+    /// A notice (`m.room.message`) for the changes of `entries`.
+    Notice { entries: Vec<i64>, content: Value },
+}
+
+/// What can go out of a board's outbox now. A card or the board with a
+/// change still waiting for its echo sends nothing more until it comes; a
+/// change that clashes with one that came in between is dropped (and
+/// reported in `conflicts`).
+pub fn due_jobs(conn: &Connection, list_id: i64, now: i64) -> Result<(Vec<Job>, Vec<String>), String> {
+    let mut jobs = Vec::new();
+    let mut conflicts = Vec::new();
+    type Row = (i64, String, String, Option<String>, Option<String>, String, Option<String>, i64);
+    let rows: Vec<Row> = {
+        let mut st = conn
+            .prepare(
+                "SELECT o.id, o.kind, o.card_id, o.base_event, o.base_json, o.patch_json, o.exact_json, o.retried FROM board_outbox o
+                 WHERE o.list_id = ?1 AND o.kind != 'notice' AND o.sent_event IS NULL AND o.next_at <= ?2
+                   AND NOT EXISTS (SELECT 1 FROM board_outbox f WHERE f.list_id = o.list_id AND f.kind = o.kind AND f.card_id = o.card_id
+                                   AND f.sent_event IS NOT NULL)
+                   AND o.id = (SELECT MIN(x.id) FROM board_outbox x WHERE x.list_id = o.list_id AND x.kind = o.kind AND x.card_id = o.card_id
+                               AND x.sent_event IS NULL)
+                 ORDER BY o.id",
+            )
+            .map_err(sql)?;
+        st.query_map(params![list_id, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
+            .map_err(sql)?
+            .collect::<Result<_, _>>()
+            .map_err(sql)?
+    };
+    for (id, kind, card, base_event, base_json, patch, exact, retried) in rows {
+        let (ek, key) = match kind.as_str() {
+            "board" => (BOARD_EVENT, String::new()),
+            "content" => (CARD_EVENT, card.clone()),
+            _ => (PLACE_EVENT, card.clone()),
+        };
+        let (held, cur) = held_of(conn, list_id, ek, &key)?;
+        let cur = cur.clone();
+        let patch: Map<String, Value> = serde_json::from_str(&patch).unwrap_or_default();
+        let content = match exact.and_then(|e| serde_json::from_str::<Map<String, Value>>(&e).ok()) {
+            Some(e) if retried == 0 => e,
+            Some(e) => {
+                // Sent again on top of the user's own echo: not when yet
+                // another change came since (theirs wins).
+                if held != base_event {
+                    conn.execute("DELETE FROM board_outbox WHERE id = ?1", [id]).map_err(sql)?;
+                    continue;
+                }
+                e
+            }
+            None if kind == "place" => patch,
+            None => {
+                let base: Map<String, Value> = base_json.and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default();
+                if held != base_event && clashes(&base, &cur, &patch) {
+                    conn.execute("DELETE FROM board_outbox WHERE id = ?1", [id]).map_err(sql)?;
+                    conflicts.push(card.clone());
+                    continue;
+                }
+                apply_patch(&cur, &patch)
+            }
+        };
+        jobs.push(Job::State { entry: id, event_type: ek, state_key: key, content: Value::Object(content), sent_on: held, base: Value::Object(cur) });
+    }
+    if !conflicts.is_empty() {
+        let mut seen = HashSet::new();
+        for c in &conflicts {
+            if seen.insert(c.clone()) {
+                render_card(conn, list_id, c)?;
+            }
+        }
+    }
+    // Notices: all waiting go together once the first is due.
+    let first: Option<i64> = conn.query_row("SELECT MIN(next_at) FROM board_outbox WHERE list_id = ?1 AND kind = 'notice'", [list_id], |r| r.get(0)).map_err(sql)?;
+    if first.is_some_and(|f| f <= now) {
+        let rows: Vec<(i64, String)> = {
+            let mut st = conn.prepare("SELECT id, patch_json FROM board_outbox WHERE list_id = ?1 AND kind = 'notice' ORDER BY id").map_err(sql)?;
+            st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        };
+        let changes: Vec<Change> = rows.iter().filter_map(|(_, p)| serde_json::from_str(p).ok()).collect();
+        let entries = rows.iter().map(|(id, _)| *id).collect();
+        match notice_content(&changes) {
+            Some(content) => jobs.push(Job::Notice { entries, content }),
+            None => notice_sent(conn, list_id, &entries, now)?,
+        }
+    }
+    Ok((jobs, conflicts))
+}
+
+/// A state change went out: waiting for its echo (`base`: what it was made
+/// on, [`Job::State`]).
+pub fn state_sent(conn: &Connection, entry: i64, event_id: &str, sent_on: Option<&str>, base: &Value, now: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE board_outbox SET sent_event = ?2, sent_on = ?3, sent_at = ?4, base_json = ?5, attempts = attempts + 1 WHERE id = ?1",
+        params![entry, event_id, sent_on, now, base.to_string()],
+    )
+    .map_err(sql)?;
+    Ok(())
+}
+
+pub fn notice_sent(conn: &Connection, list_id: i64, entries: &[i64], now: i64) -> Result<(), String> {
+    for e in entries {
+        conn.execute("DELETE FROM board_outbox WHERE id = ?1", [e]).map_err(sql)?;
+    }
+    conn.execute("UPDATE board_rooms SET notice_at = ?2 WHERE list_id = ?1", params![list_id, now]).map_err(sql)?;
+    Ok(())
+}
+
+/// Sending failed. `retry_at`: try again then (network, rate limit), unless
+/// the change is older than [`GIVE_UP_MS`]; `None`: refused for good (no
+/// permission): dropped, and the card drawn as the room has it.
+pub fn send_failed(conn: &Connection, list_id: i64, entries: &[i64], retry_at: Option<i64>, now: i64) -> Result<(), String> {
+    let mut cards = HashSet::new();
+    for e in entries {
+        let row: Option<(String, String, i64)> =
+            conn.query_row("SELECT kind, card_id, created_at FROM board_outbox WHERE id = ?1", [e], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(sql)?;
+        let Some((kind, card, created)) = row else { continue };
+        match retry_at {
+            Some(at) if now - created < GIVE_UP_MS => {
+                conn.execute("UPDATE board_outbox SET attempts = attempts + 1, next_at = ?2 WHERE id = ?1", params![e, at]).map_err(sql)?;
+            }
+            _ => {
+                conn.execute("DELETE FROM board_outbox WHERE id = ?1", [e]).map_err(sql)?;
+                if kind != "notice" {
+                    cards.insert((kind, card));
+                }
+            }
+        }
+    }
+    for (kind, card) in cards {
+        if kind == "board" {
+            render_board(conn, list_id)?;
+        } else {
+            render_card(conn, list_id, &card)?;
+        }
+    }
+    Ok(())
+}
+
+/// When the writer should look at a board next (the earliest waiting
+/// change), and whether a sent change has waited too long for its echo.
+pub fn next_due(conn: &Connection, list_id: i64, now: i64) -> Result<(Option<i64>, bool), String> {
+    let next: Option<i64> = conn.query_row("SELECT MIN(next_at) FROM board_outbox WHERE list_id = ?1 AND sent_event IS NULL", [list_id], |r| r.get(0)).map_err(sql)?;
+    let stale: i64 = conn
+        .query_row("SELECT COUNT(*) FROM board_outbox WHERE list_id = ?1 AND sent_event IS NOT NULL AND sent_at < ?2", params![list_id, now - ECHO_WAIT_MS], |r| r.get(0))
+        .map_err(sql)?;
+    Ok((next, stale > 0))
+}
+
+// ---------------------------------------------------------------------------
+// Notices
+// ---------------------------------------------------------------------------
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn quoted(title: &str) -> String {
+    let t = crate::calendar::ics::clip_chars(title.trim(), 120);
+    if t.is_empty() { "a card".to_string() } else { format!("\u{201c}{t}\u{201d}") }
+}
+
+/// One change in words (plain, HTML).
+fn line(c: &Change) -> (String, String) {
+    let t = crate::calendar::ics::clip_chars(c.title.trim(), 120);
+    let (plain_t, html_t) = (quoted(&t), if t.is_empty() { "a card".to_string() } else { format!("<b>{}</b>", html_escape(&t)) });
+    let to = c.to_name.clone().unwrap_or_default();
+    let from = c.from_name.clone().unwrap_or_default();
+    let (p, h) = match c.action.as_str() {
+        "created" if !to.is_empty() => (format!("added {plain_t} to {to}"), format!("added {html_t} to {}", html_escape(&to))),
+        "created" => (format!("added {plain_t}"), format!("added {html_t}")),
+        "moved" if !from.is_empty() => (format!("moved {plain_t} from {from} to {to}"), format!("moved {html_t} from {} to {}", html_escape(&from), html_escape(&to))),
+        "moved" => (format!("moved {plain_t} to {to}"), format!("moved {html_t} to {}", html_escape(&to))),
+        "done" => (format!("finished {plain_t}"), format!("finished {html_t}")),
+        "deleted" => (format!("deleted {plain_t}"), format!("deleted {html_t}")),
+        "archived" => (format!("archived {plain_t}"), format!("archived {html_t}")),
+        _ => (format!("edited {plain_t}"), format!("edited {html_t}")),
+    };
+    (p, h)
+}
+
+/// The notice for a group of changes (one card's several changes count
+/// once, by its last), or `None` when none is left to tell.
+pub fn notice_content(changes: &[Change]) -> Option<Value> {
+    // Per card: the last change, except that a card made and changed in
+    // the same group is told as made (or deleted, when it went again).
+    let mut order: Vec<String> = Vec::new();
+    let mut last: HashMap<String, Change> = HashMap::new();
+    for c in changes {
+        match last.get_mut(&c.card) {
+            Some(prev) if prev.action == "created" && c.action != "deleted" => {
+                prev.title = c.title.clone();
+                if c.to_name.is_some() && c.action != "edited" {
+                    prev.to = c.to.clone();
+                    prev.to_name = c.to_name.clone();
+                }
+            }
+            Some(prev) if prev.action == "created" => {
+                last.remove(&c.card);
+                order.retain(|x| x != &c.card);
+            }
+            Some(prev) => {
+                let from = (prev.action == "moved" || prev.action == "done").then(|| (prev.from.clone(), prev.from_name.clone()));
+                *prev = c.clone();
+                if let (Some((f, fname)), true) = (from, c.action == "moved" || c.action == "done") {
+                    prev.from = f;
+                    prev.from_name = fname;
+                }
+            }
+            None => {
+                order.push(c.card.clone());
+                last.insert(c.card.clone(), c.clone());
+            }
+        }
+    }
+    let list: Vec<&Change> = order.iter().filter_map(|id| last.get(id)).filter(|c| c.action != "moved" || c.from != c.to).collect();
+    if list.is_empty() {
+        return None;
+    }
+    let lines: Vec<(String, String)> = list.iter().map(|c| line(c)).collect();
+    let (body, html) = if lines.len() == 1 {
+        let (p, h) = &lines[0];
+        (upper_first(p), upper_first(h))
+    } else {
+        let plain = lines.iter().map(|(p, _)| format!("- {}", upper_first(p))).collect::<Vec<_>>().join("\n");
+        let html = lines.iter().map(|(_, h)| format!("<li>{}</li>", upper_first(h))).collect::<String>();
+        (format!("{} changes on the board:\n{plain}", lines.len()), format!("{} changes on the board:<ul>{html}</ul>", lines.len()))
+    };
+    let structured: Vec<Value> = list
+        .iter()
+        .map(|c| {
+            let mut v = json!({ "card": c.card, "action": c.action });
+            if let Some(f) = &c.from {
+                v["from"] = json!(f);
+            }
+            if let Some(t) = &c.to {
+                v["to"] = json!(t);
+            }
+            v
+        })
+        .collect();
+    Some(json!({
+        "msgtype": "m.notice",
+        "body": body,
+        "format": "org.matrix.custom.html",
+        "formatted_body": html,
+        CHANGE_KEY: structured,
+    }))
+}
+
+fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Leaving
+// ---------------------------------------------------------------------------
+
+/// The user left the board (or was removed, or the room went): its cards
+/// carry on as a list of Rave's own with the same board layout; the shared
+/// list goes. Returns the new list's id (`None`: there was nothing to keep,
+/// or no room to keep it).
+pub fn detach(conn: &Connection, list_id: i64) -> Result<Option<i64>, String> {
+    let Some(r) = room(conn, list_id)? else { return Ok(None) };
+    let (board_json, view): (Option<String>, String) = conn.query_row("SELECT board, view_mode FROM task_lists WHERE id = ?1", [list_id], |x| Ok((x.get(0)?, x.get(1)?))).map_err(sql)?;
+    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let kept = match store::detach_list(&tx, list_id, &r.user_id)? {
+        store::Detach::Into(id) => {
+            // The layout without the shared board's settings.
+            let layout = Board::read(board_json.as_deref());
+            let plain = Board { format: board::FORMAT, columns: layout.columns, extra: Map::new() };
+            let json = serde_json::to_string(&plain).map_err(|e| e.to_string())?;
+            tx.execute("UPDATE task_lists SET board = COALESCE(board, ?2), view_mode = ?3 WHERE id = ?1", params![id, json, view]).map_err(sql)?;
+            Some(id)
+        }
+        _ => None,
+    };
+    tx.execute("DELETE FROM task_lists WHERE id = ?1", [list_id]).map_err(sql)?;
+    tx.commit().map_err(sql)?;
+    Ok(kept)
+}
+
+/// The shared boards' rooms to subscribe to and look after, by account.
+pub fn room_ids(conn: &Connection, account: &str) -> Result<Vec<(i64, String)>, String> {
+    let mut st = conn.prepare("SELECT list_id, room_id FROM board_rooms WHERE account = ?1").map_err(sql)?;
+    st.query_map([account], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+}
+
+/// Task ids with changes not confirmed yet (the board's clock).
+pub fn pending_tasks(conn: &Connection, list_id: i64) -> Result<HashSet<String>, String> {
+    let mut st = conn
+        .prepare(
+            "SELECT DISTINCT c.task_id FROM board_outbox o JOIN board_cards c ON c.list_id = o.list_id AND c.card_id = o.card_id
+             WHERE o.list_id = ?1 AND o.kind IN ('content', 'place') AND c.task_id IS NOT NULL",
+        )
+        .map_err(sql)?;
+    st.query_map([list_id], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+}
+
+// ---------------------------------------------------------------------------
+// Waking the writer
+// ---------------------------------------------------------------------------
+
+type Waker = Box<dyn Fn(&str) + Send + Sync>;
+static WAKER: std::sync::OnceLock<Waker> = std::sync::OnceLock::new();
+
+/// Set how a change wakes the user's writer (`crate::matrix::boards`).
+pub fn set_waker(f: Waker) {
+    let _ = WAKER.set(f);
+}
+
+/// A change was queued for one of the user's boards.
+pub fn wake(user: &str) {
+    if let Some(w) = WAKER.get() {
+        w(user);
+    }
+}
+
+#[cfg(test)]
+#[path = "shared_tests.rs"]
+mod tests;

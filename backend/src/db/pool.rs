@@ -461,6 +461,40 @@ mod tests {
         assert_eq!(next, 8, "ids go on after the kept ones");
     }
 
+    /// V117 rebuilds task_lists and tasks (kind 'matrix' for shared boards)
+    /// without losing lists, tasks or their ids.
+    #[test]
+    fn task_boards_migration_keeps_lists_and_tasks() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        for &(version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v < 117) {
+            conn.execute_batch(sql).unwrap();
+            conn.execute_batch(&format!("PRAGMA user_version = {version};")).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO task_lists (id, kind, source_id, remote_id, name, color, detached, position) VALUES (4, 'caldav', 2, 'https://dav.example.com/t/', 'Work', 'green', 0, 3);
+             INSERT INTO tasks (id, list_id, uid, href, raw, title, due, reminder_minutes, mail_uid) VALUES ('t1', 4, 'u1', '/t/u1.ics', 'BEGIN:VCALENDAR', 'Report', '2027-01-02', 15, 9);",
+        )
+        .unwrap();
+        let (_, v117) = MIGRATIONS.iter().find(|(v, _)| *v == 117).unwrap();
+        conn.execute_batch(v117).unwrap();
+        let row: (String, String, i64, String, Option<i64>, Option<i64>, String, i64, String) = conn
+            .query_row(
+                "SELECT l.name, l.color, l.position, t.title, t.reminder_minutes, t.mail_uid, t.order_key, t.archived, l.view_mode
+                 FROM task_lists l JOIN tasks t ON t.list_id = l.id WHERE t.id = 't1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("Work".into(), "green".into(), 3, "Report".into(), Some(15), Some(9), String::new(), 0, "list".into()));
+        conn.execute("INSERT INTO task_lists (kind, remote_id, name) VALUES ('matrix', '!room:example.com', 'Board')", []).unwrap();
+        let next: i64 = conn.query_row("SELECT MAX(id) FROM task_lists", [], |r| r.get(0)).unwrap();
+        assert_eq!(next, 5, "ids go on after the kept ones");
+        conn.execute("DELETE FROM task_lists WHERE id = 4", []).unwrap();
+        let left: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "tasks still go with their list");
+    }
+
     /// V087 makes the inbox's direct mail unknown again (for the backfill to
     /// classify by recipient); accounts' rows and other folders stay.
     #[test]

@@ -5,6 +5,7 @@
 //! - [`store`]: the database (`task_lists`, `tasks`, V103), detaching.
 //! - [`caldav`], [`google`]: the two kinds of synced lists.
 //! - [`board`], [`order`]: a list shown as a Kanban board (columns, card order).
+//! - [`shared`]: a board shared through a Matrix room (lists of kind `matrix`).
 //! - This module: creating, changing, moving and deleting a task in
 //!   whichever kind of list it is, and the three-way merge used when a
 //!   server changed a task since Rave read it.
@@ -16,6 +17,7 @@ pub mod board;
 pub mod caldav;
 pub mod google;
 pub mod order;
+pub mod shared;
 pub mod store;
 pub mod vtodo;
 
@@ -238,7 +240,28 @@ async fn write_new(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str,
             let (at, stored, read, position) = b.google()?.create(pool, user, account, &remote, &todo).await?;
             keep(pool, user, list.id, None, kept(at, stored, read, position)).await
         }
+        "matrix" => {
+            let (patch, list_id) = (patch_of_todo(&todo), list.id);
+            let id = db::pool::with_user_db(pool, user, move |c| shared::create_card(c, list_id, &patch, None)).await.map_err(internal)??;
+            shared::wake(user);
+            Ok(id)
+        }
         _ => Err(TaskError::NotFound),
+    }
+}
+
+/// A task's fields as a change that sets them all (a task copied to a
+/// shared board).
+fn patch_of_todo(t: &Todo) -> Patch {
+    Patch {
+        title: Some(t.title.clone()),
+        notes: Some(t.notes.clone()),
+        due: Some(t.due.as_ref().map(|d| vtodo::DueInput { value: d.value.clone(), all_day: d.all_day, zone: d.zone.clone() })),
+        priority: Some(t.priority),
+        status: t.status.clone().filter(|s| vtodo::STATUSES.contains(&s.as_str())).or_else(|| t.completed.then(|| "COMPLETED".to_string())),
+        reminder_minutes: Some(t.reminder_minutes),
+        mail: Some(t.mail.clone()),
+        ..Patch::default()
     }
 }
 
@@ -286,6 +309,12 @@ pub async fn update_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user:
         return Err(TaskError::ReadOnly);
     }
     if patch.is_empty() {
+        return view(pool, user, s.id).await;
+    }
+    if s.kind == "matrix" {
+        let (id, p) = (s.id.clone(), patch.clone());
+        db::pool::with_user_db(pool, user, move |c| shared::update_card(c, &id, &p)).await.map_err(internal)??;
+        shared::wake(user);
         return view(pool, user, s.id).await;
     }
     let z = zone(pool, user).await;
@@ -350,6 +379,12 @@ pub async fn delete_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user:
             Ok(()) | Err(TaskError::Gone) => {}
             Err(e) => return Err(e),
         },
+        "matrix" => {
+            let id = s.id.clone();
+            db::pool::with_user_db(pool, user, move |c| shared::delete_card(c, &id)).await.map_err(internal)??;
+            shared::wake(user);
+            return Ok(());
+        }
         _ => return Err(TaskError::NotFound),
     }
     forget(pool, user, &s.id).await

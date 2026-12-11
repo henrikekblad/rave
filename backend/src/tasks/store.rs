@@ -61,6 +61,9 @@ pub struct ListView {
     pub features: Features,
     /// What it opens as: list | board.
     pub view: String,
+    /// A shared board (kind `matrix`): the room and the user's role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<super::shared::SharedView>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -95,7 +98,8 @@ pub struct TaskView {
 
 const LIST_SQL: &str = "SELECT l.id, l.name, l.color, l.kind, l.source_id,
         CASE l.kind WHEN 'caldav' THEN (SELECT s.name FROM cal_sources s WHERE s.id = l.source_id)
-                    WHEN 'google' THEN (SELECT g.email FROM google_accounts g WHERE g.id = l.source_id) END,
+                    WHEN 'google' THEN (SELECT g.email FROM google_accounts g WHERE g.id = l.source_id)
+                    WHEN 'matrix' THEN (SELECT r.user_id FROM board_rooms r WHERE r.list_id = l.id) END,
         l.can_write, (SELECT COUNT(*) FROM tasks t WHERE t.list_id = l.id AND t.completed = 0), l.detached, l.view_mode
      FROM task_lists l";
 
@@ -113,6 +117,7 @@ fn row_to_list(r: &rusqlite::Row<'_>) -> rusqlite::Result<ListView> {
         detached: r.get::<_, i64>(8)? != 0,
         features: Features { priority: !google, due_time: !google, reminders: !google },
         view: r.get(9)?,
+        shared: None,
         kind,
     })
 }
@@ -126,14 +131,23 @@ pub fn lists(conn: &Connection) -> Result<Vec<ListView>, String> {
             "{LIST_SQL} WHERE l.kind = 'local'
                 OR (l.enabled = 1 AND l.kind = 'caldav' AND EXISTS (SELECT 1 FROM cal_sources s WHERE s.id = l.source_id AND s.tasks = 1))
                 OR (l.enabled = 1 AND l.kind = 'google' AND EXISTS (SELECT 1 FROM google_accounts g WHERE g.id = l.source_id AND g.tasks = 1))
+                OR l.kind = 'matrix'
              ORDER BY l.kind = 'local' DESC, l.kind, l.source_id, l.position, l.name COLLATE NOCASE, l.id"
         ))
         .map_err(sql)?;
-    st.query_map([], row_to_list).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+    let mut lists: Vec<ListView> = st.query_map([], row_to_list).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?;
+    for l in lists.iter_mut().filter(|l| l.kind == "matrix") {
+        l.shared = super::shared::shared_view(conn, l.id)?;
+    }
+    Ok(lists)
 }
 
 pub fn list(conn: &Connection, id: i64) -> Result<Option<ListView>, String> {
-    conn.query_row(&format!("{LIST_SQL} WHERE l.id = ?1"), [id], row_to_list).optional().map_err(sql)
+    let mut l = conn.query_row(&format!("{LIST_SQL} WHERE l.id = ?1"), [id], row_to_list).optional().map_err(sql)?;
+    if let Some(l) = l.as_mut().filter(|l| l.kind == "matrix") {
+        l.shared = super::shared::shared_view(conn, l.id)?;
+    }
+    Ok(l)
 }
 
 /// The default list of Rave's own, made when the user has none.
