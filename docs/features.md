@@ -200,6 +200,11 @@ More in [calendar](calendar.md).
   address-book contacts are listed but merged later. The same view suggests links for people in
   chats who look like a contact (a WhatsApp number that is a contact's, or a similar name): *Link*,
   *Link all certain* (each undoable on its own) and *Not the same* (see [chat](chat.md)).
+- Merge any two contacts yourself: drag one onto another in the contact list (the one you drop on
+  stays by default; Escape cancels), or **Merge with…** in a contact's menu (right-click, press and
+  hold, or the button on its card) and pick the other with a search. The same merge dialog opens,
+  whether or not the two were suggested, and the merge is listed under *Recent merges* with Undo.
+  Contacts of Rave's own for now.
 
 <p align="center">
   <img src="screenshots/desktop-calendar-week.webp" alt="The calendar's week view with the week's events" width="100%">
