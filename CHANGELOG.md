@@ -8,6 +8,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
+- **Task lists as boards.** Any task list (Rave's own, CalDAV, Google Tasks) can be shown as a Kanban board with the *List / Board* switch above it: columns *To do*, *In progress* and *Done*, and columns of your own. Drag cards between and within columns, or use the keyboard ([ and ] to the column before or after, Alt+Up/Down within one); on a phone one column at a time with a *Move to…* menu on each card. Moving a card sets the task's status (in progress, done…) on its server too, so other apps see it; a status changed elsewhere moves the card. Cards can be archived off the board. See [tasks](docs/tasks.md#boards).
 - **Sign out at the bottom of Settings** (the sidebar, and the list of settings on a phone), the same as Settings → Sign-in: it also stops push to this browser. Not in the demo. ([#30](https://github.com/henrikekblad/rave/issues/30))
 
 ### Fixed

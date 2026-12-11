@@ -76,6 +76,42 @@ priority and no reminders. So for Google lists Rave offers no priority, time or 
 form hides them, and the API refuses them); a task moved into a Google list loses them. The link
 to the mail is kept in Rave only.
 
+## Boards
+
+Any list can be shown as a **board** (Kanban): the **List / Board** switch above the list. Rave
+remembers per list which one it opens as.
+
+- **Columns.** A new board has *To do*, *In progress* and *Done*. **Edit columns** renames,
+  reorders, adds and removes them (at most 30). Each column can stand for a **status**: *To do*,
+  *In progress*, *Done* or *Cancelled*, at most one column each; a column without a status
+  needs a name.
+- **Moving cards.** Drag a card to another column or to another place in its column. With the
+  keyboard: focus a card, then **[** or **]** moves it to the top of the column before or after,
+  **Alt+Up** / **Alt+Down** within its column. Each card also has a **Move to…** menu (on a phone
+  always shown; there the board shows one column at a time, picked above it). Read-only lists
+  show a board but its cards cannot be moved.
+- **What a move changes in the task.** A card moved into a column with a status gets that status
+  (iCalendar `STATUS`: `NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED` with the time it was done,
+  `CANCELLED`); into *Done* means ticked off. A column without a status keeps the task open and
+  writes the column's id as `X-RAVE-COLUMN` into the task. For CalDAV lists this is written to the
+  server like any change: only those properties, so everything else in the task stays, and a task
+  changed elsewhere meanwhile is merged or reported as a conflict. Other apps see the status
+  (Nextcloud Tasks shows *in progress*) and keep the X- property.
+- **Google Tasks** keeps only done or not done: moving into *Done* (or *Cancelled*) ticks the
+  task off at Google, out of it opens it again; which other column a card is in is kept in Rave
+  only.
+- **Changed elsewhere.** A status changed in another app (or with the tick box in the list view)
+  wins: the card moves to that status's column at the next sync. A card whose column was removed
+  shows in the column of its status. Done tasks on a board without a *Done* or *Cancelled* column
+  are not shown on it.
+- **Order** within a column is kept in Rave only. Cards never moved follow the list's own order
+  (by due date) below the ones that were.
+- **Archive** (in a card's *Move to…* menu) takes a card off the board; it stays in the list, the
+  calendar and search. *Archived* above the board lists them with *Restore*; moving a card brings
+  it back too.
+
+Sharing a board with others over Matrix is planned; for now a board is your own view of a list.
+
 ## When a list goes away: tasks are kept
 
 Tasks never just vanish from Rave because their source went away:
@@ -105,8 +141,8 @@ notes up to 50 000; 100 task lists per account and 100 lists of Rave's own.
 
 ## In the demo
 
-The demo has Rave's own lists (with a few example tasks); CalDAV and Google lists are not
-available there.
+The demo has Rave's own lists (with a few example tasks), also as boards; CalDAV and Google
+lists are not available there.
 
 ## For agents (MCP)
 
@@ -119,7 +155,9 @@ and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.
 | | |
 |---|---|
 | `GET /api/tasks/lists` | the lists shown |
-| `POST /api/tasks/lists`, `PUT`/`DELETE /api/tasks/lists/{id}` | Rave's own lists |
+| `POST /api/tasks/lists`, `PUT`/`DELETE /api/tasks/lists/{id}` | Rave's own lists; `PUT` also `view: list\|board` for any list |
+| `GET`/`PUT /api/tasks/lists/{id}/board` | the list as a board (columns, cards in order with `column`, `order_key`, `archived`); `PUT` sets the columns: `columns: [{id?, name, role?}]` in order, no id for a new one, `role`: `todo`, `in_progress`, `done` or `cancelled` |
+| `PUT /api/tasks/{id}/place` | `column` with `after` or `before` (a card id; neither: the bottom) moves a card; `archived` takes it off the board or back; returns the board |
 | `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=` | tasks (`q`: words in the title or notes, any case, all lists unless `list_id`; at most 200 hits) |
 | `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it), delete |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
