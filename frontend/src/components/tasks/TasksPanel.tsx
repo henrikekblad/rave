@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, useBoardA
 import { TaskDetail } from "./TaskDetail";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
+import { ResizeHandle } from "@/components/shared/ResizeHandle";
 
 /** Rave's own lists first, then each account's lists under its name. */
 export function groupLists(lists: TaskList[]): { account: string | null; lists: TaskList[] }[] {
@@ -411,9 +412,24 @@ function ViewToggle({ list }: { list: TaskList }) {
  * A list can be shown as a board instead (BoardView). On a phone one of the
  * three at a time: lists → tasks → task.
  */
+/** A pane's width: at least `min`, at most a share of the window. */
+function clampPane(w: number, min: number, share: number): number {
+  const max = typeof window === "undefined" ? 800 : window.innerWidth * share;
+  return Math.round(Math.max(min, Math.min(w, Math.max(min, max))));
+}
+
 export function TasksPanel() {
   const t = useTranslations("tasks");
   const isMobile = useIsMobile();
+  // The lists column and the open task can be dragged wider or narrower, like mail's panes.
+  const listsWidth = clampPane(useUiStore((s) => s.taskListsWidth), 180, 0.35);
+  const detailWidth = clampPane(useUiStore((s) => s.taskDetailWidth), 300, 0.5);
+  const setListsWidth = useUiStore((s) => s.setTaskListsWidth);
+  const setDetailWidth = useUiStore((s) => s.setTaskDetailWidth);
+  const getListsWidth = useCallback(() => listsWidth, [listsWidth]);
+  const resizeLists = useCallback((w: number) => setListsWidth(clampPane(w, 180, 0.35)), [setListsWidth]);
+  const getDetailWidth = useCallback(() => detailWidth, [detailWidth]);
+  const resizeDetail = useCallback((w: number) => setDetailWidth(clampPane(w, 300, 0.5)), [setDetailWidth]);
   const listParam = useUiStore((s) => s.taskListId);
   const taskId = useUiStore((s) => s.taskId);
   const setSelection = useUiStore((s) => s.setTaskSelection);
@@ -454,7 +470,7 @@ export function TasksPanel() {
   return (
     <div className="flex h-full min-w-0 flex-1" data-testid="tasks-panel">
       {showLists && (
-        <div className={cn("flex min-h-0 flex-col border-r border-border", isMobile ? "w-full" : "w-[240px] shrink-0")}>
+        <div className={cn("flex min-h-0 flex-col border-r border-border", isMobile ? "w-full" : "shrink-0")} style={isMobile ? undefined : { width: listsWidth }}>
           {listsLoading ? (
             <div className="flex flex-1 items-center justify-center">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
@@ -471,6 +487,7 @@ export function TasksPanel() {
           )}
         </div>
       )}
+      {showLists && !isMobile && <ResizeHandle getSize={getListsWidth} setSize={resizeLists} />}
       {showResults && (
         <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("searchHeading")} data-testid="task-search-view">
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
@@ -547,7 +564,9 @@ export function TasksPanel() {
         </section>
       )}
       {showDetail && (
-        <aside className={cn("min-h-0 border-l border-border bg-background", isMobile ? "w-full" : "w-[360px] shrink-0")}>
+        <>
+        {!isMobile && <ResizeHandle reverse getSize={getDetailWidth} setSize={resizeDetail} />}
+        <aside className={cn("min-h-0 border-l border-border bg-background", isMobile ? "w-full" : "shrink-0")} style={isMobile ? undefined : { width: detailWidth }}>
           <TaskDetail
             key={`${task.id}|${task.updated_at ?? ""}|${task.completed}`}
             task={task}
@@ -558,6 +577,7 @@ export function TasksPanel() {
             onClose={() => setSelection(listId, null)}
           />
         </aside>
+        </>
       )}
     </div>
   );

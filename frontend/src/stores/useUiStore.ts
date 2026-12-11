@@ -23,6 +23,9 @@ interface PersistedSettings {
   chatListWidth: number;
   /** Width of the thread panel beside a chat (wider layouts). */
   chatThreadWidth: number;
+  /** Tasks view: width of the lists column and of the open task (wider layouts). */
+  taskListsWidth: number;
+  taskDetailWidth: number;
   /** Height of the message list when the reading pane is below it. */
   messageListHeight: number;
   /** The account's layout settings as last seen here, so a reload draws the
@@ -38,6 +41,8 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   messageListWidth: 420,
   chatListWidth: 320,
   chatThreadWidth: 380,
+  taskListsWidth: 240,
+  taskDetailWidth: 360,
   messageListHeight: 320,
   readingPane: "right",
   lastReadingPane: "right",
@@ -58,6 +63,8 @@ function loadSettings(): PersistedSettings {
         chatListWidth: typeof parsed.chatListWidth === "number" ? parsed.chatListWidth : DEFAULT_SETTINGS.chatListWidth,
         chatThreadWidth:
           typeof parsed.chatThreadWidth === "number" ? parsed.chatThreadWidth : DEFAULT_SETTINGS.chatThreadWidth,
+        taskListsWidth: typeof parsed.taskListsWidth === "number" ? parsed.taskListsWidth : DEFAULT_SETTINGS.taskListsWidth,
+        taskDetailWidth: typeof parsed.taskDetailWidth === "number" ? parsed.taskDetailWidth : DEFAULT_SETTINGS.taskDetailWidth,
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
         lastReadingPane: parsed.lastReadingPane === "bottom" ? "bottom" : "right",
         conversationView: parsed.conversationView !== false,
@@ -116,6 +123,8 @@ export interface UiState {
   messageListWidth: number;
   chatListWidth: number;
   chatThreadWidth: number;
+  taskListsWidth: number;
+  taskDetailWidth: number;
   messageListHeight: number;
   /** Reading pane right of the list, below it, or off (a message opens in place of the list). */
   readingPane: ReadingPanePosition;
@@ -194,6 +203,8 @@ export interface UiState {
   setMessageListWidth: (width: number) => void;
   setChatListWidth: (width: number) => void;
   setChatThreadWidth: (width: number) => void;
+  setTaskListsWidth: (width: number) => void;
+  setTaskDetailWidth: (width: number) => void;
   setMessageListHeight: (height: number) => void;
   setReadingPane: (position: ReadingPanePosition) => void;
   setConversationView: (on: boolean) => void;
@@ -251,6 +262,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   messageListWidth: initial.messageListWidth,
   chatListWidth: initial.chatListWidth,
   chatThreadWidth: initial.chatThreadWidth,
+  taskListsWidth: initial.taskListsWidth,
+  taskDetailWidth: initial.taskDetailWidth,
   messageListHeight: initial.messageListHeight,
   readingPane: initial.readingPane,
   lastReadingPane: initial.lastReadingPane,
@@ -329,6 +342,14 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setChatThreadWidth: (width) => {
     saveSettings({ chatThreadWidth: width });
     set({ chatThreadWidth: width });
+  },
+  setTaskListsWidth: (width) => {
+    saveSettings({ taskListsWidth: width });
+    set({ taskListsWidth: width });
+  },
+  setTaskDetailWidth: (width) => {
+    saveSettings({ taskDetailWidth: width });
+    set({ taskDetailWidth: width });
   },
   setMessageListHeight: (height) => {
     saveSettings({ messageListHeight: height });

@@ -3,6 +3,8 @@
 Rave has a **Tasks** view next to Mail, Contacts and Calendar: to-do lists of Rave's own, the
 task lists of your calendar & contacts accounts (CalDAV: Nextcloud, Radicale, Baïkal, Fastmail,
 iCloud...) and your Google Tasks, in one place. Tasks with a due date show in the calendar too.
+On a wider screen the lists column and the open task can be dragged wider or narrower at their
+edge, as mail's panes can.
 
 ## What a task has
 

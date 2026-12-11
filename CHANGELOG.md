@@ -19,6 +19,7 @@ version may change configuration or behaviour. Details of each change are in
 
 - **On a phone, the chat filters are one row** that scrolls sideways instead of wrapping over several rows.
 - Chat: the thread panel's width can be dragged (or moved with the arrow keys on its edge), and is remembered in the browser.
+- Tasks: the lists column and the open task can be dragged wider or narrower (or with the arrow keys on their edge), like mail's panes, and are remembered in the browser.
 
 ### Fixed
 
