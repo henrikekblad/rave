@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
+import { CheckSquare, ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -26,6 +26,7 @@ import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource
 import { BoardView } from "./BoardView";
 import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, ShareListButton, ShareProgress, useBoardAccounts } from "./SharedBoard";
 import { TaskDetail } from "./TaskDetail";
+import { checklist } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
@@ -72,7 +73,9 @@ function PriorityMark({ priority }: { priority: number }) {
 /** A task in a list; a search hit also names its list (`list`). */
 function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 | 1; active: boolean; onOpen: () => void; list?: TaskList }) {
   const t = useTranslations("tasks");
+  const tb = useTranslations("tasks.board");
   const update = useUpdateTask();
+  const items = checklist(task.notes);
   return (
     <li
       className={cn("flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent/50", active && "bg-accent", depth === 1 && "pl-9")}
@@ -95,6 +98,16 @@ function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 |
             </span>
           )}
         </span>
+        {items && (
+          <span
+            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground"
+            title={tb("checklist", { done: items.done, total: items.total })}
+            data-testid="task-checklist"
+          >
+            <CheckSquare className="size-3" aria-hidden />
+            {items.done}/{items.total}
+          </span>
+        )}
         {task.mail && <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("fromEmail")} />}
         <PriorityMark priority={task.priority} />
         <DueChip task={task} />

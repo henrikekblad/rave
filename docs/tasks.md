@@ -8,7 +8,15 @@ edge, as mail's panes can.
 
 ## What a task has
 
-- A **title** and **notes**.
+- A **title** and **notes**. Notes are Markdown text: the task panel shows them formatted and
+  edits them that way (bold, italic, bulleted and numbered lists, checklists, links and code, from
+  the small toolbar or by typing Markdown such as `**`, `- ` or `[ ] `), and *Markdown* above them
+  switches to the text itself (remembered in the browser). Ctrl+click opens a link while editing.
+  Other apps see the same text (Nextcloud Tasks shows it formatted). Pasted web pages become
+  Markdown, and pasted text is read as Markdown. A note opened and left alone is not rewritten;
+  HTML in notes is shown as text, and links open in a new tab (web pages and mail addresses only).
+- A **checklist** in the notes: lines `- [ ]` and `- [x]` show as tick boxes, and ticking one
+  saves the task at once. The list row and the board card show how many are done (*2/5*).
 - A **due date**, all day or at a time (with the time zone it was set in).
 - A **priority**: high, medium or low (iCalendar `PRIORITY` 1, 5 and 9; other values are read as
   the nearest of the three).
