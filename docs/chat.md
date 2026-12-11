@@ -348,8 +348,13 @@ history (see [History](#history)).
   the people of your direct chats who are not linked yet and are not already shown by a contact's
   number. A WhatsApp person whose number (the one WhatsApp gives the bridge, not a name they chose)
   is one contact's number is *certain*, also when the contact has it without a country code (the
-  default country code in Settings → Contacts). A name that is a contact's number, or a name like
-  a contact's (the same rules as for duplicate contacts), is only suggested. Bridges do not give
+  default country code in Settings → Contacts). So is a WhatsApp person known only by an id of
+  WhatsApp's own (a *LID*, no number in it) whom the bridge names after their number because they
+  have no profile name: that number is WhatsApp's too, and certain when exactly one contact has it.
+  A number as the name elsewhere (Signal, Telegram: a name the person chose), or a name like a
+  contact's (the same rules as for duplicate contacts), is only suggested. A person who matches
+  several contacts that look like duplicates of each other gets one hint to merge those first (the
+  duplicates are listed above them); after the merge they are suggested the one left. Bridges do not give
   people's email addresses (Slack's included), so addresses are no evidence here. *Link* links
   one person, *Link all certain* all certain ones, each on its own; *Not the same* is remembered.
   Links made there are listed under *Recent links* and can each be undone for 30 days.
