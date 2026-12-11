@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, List, ListTodo, Loader2, Mail, Pencil, Plus, Search, SquareKanban, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
 import { AccountIcon, KeptBadge, ReadOnlyMark, SEARCH_LIMIT } from "./ListSource";
 import { BoardView } from "./BoardView";
+import { BoardInvites, BoardSharingDialog, NewBoardDialog, SharedMark, useBoardAccounts } from "./SharedBoard";
 import { TaskDetail } from "./TaskDetail";
 import { dueTime, isOverdue, priorityLevel, taskRows } from "./taskUtils";
 import { TabDrawer } from "@/components/shared/TabDrawer";
@@ -209,8 +210,11 @@ function ListsNav({
 }) {
   const t = useTranslations("tasks");
   const tn = useTranslations("nav");
+  const ts = useTranslations("tasks.shared");
   const create = useCreateTaskList();
   const [adding, setAdding] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const canShare = useBoardAccounts().length > 0;
   const [name, setName] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -233,10 +237,28 @@ function ListsNav({
           <TabDrawer title={tn("tasks")} className="-my-2 -ml-3" />
           <h2 className="text-sm font-semibold">{t("lists")}</h2>
         </div>
-        <Button variant="ghost" size="icon" aria-label={t("newList")} onClick={() => setAdding((a) => !a)}>
-          <Plus className="size-4" />
-        </Button>
+        <div className="flex items-center">
+          {canShare && (
+            <Button variant="ghost" size="icon" aria-label={ts("newBoard")} title={ts("newBoard")} onClick={() => setSharing(true)}>
+              <Users className="size-4" />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" aria-label={t("newList")} onClick={() => setAdding((a) => !a)}>
+            <Plus className="size-4" />
+          </Button>
+        </div>
       </div>
+      {sharing && (
+        <NewBoardDialog
+          from={lists.find((l) => l.id === selected)}
+          onClose={() => setSharing(false)}
+          onCreated={(id) => {
+            setSharing(false);
+            onSelect(id);
+          }}
+        />
+      )}
+      {canShare && <BoardInvites onJoined={onSelect} />}
       {adding && (
         <form onSubmit={submit} className="flex gap-2 border-b border-border p-2">
           <Input autoFocus aria-label={t("listName")} placeholder={t("listName")} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
@@ -267,6 +289,7 @@ function ListsNav({
                     >
                       <span className={cn("size-2.5 shrink-0 rounded-full", getEventColorClasses(l.color).dot)} aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{l.name}</span>
+                      <SharedMark list={l} />
                       {l.detached && <KeptBadge />}
                       {!l.can_write && <ReadOnlyMark />}
                       {l.open > 0 && <span className="text-xs text-muted-foreground">{l.open}</span>}
@@ -282,16 +305,23 @@ function ListsNav({
   );
 }
 
-/** Rename or delete a list of Rave's own (synced lists are managed on the account's card). */
+/**
+ * Rename or delete a list of Rave's own (synced lists are managed on the
+ * account's card); a shared board: its people and sharing, renamed by its
+ * managers, never deleted (leaving it keeps the cards).
+ */
 function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => void }) {
   const t = useTranslations("tasks");
+  const ts = useTranslations("tasks.shared");
   const tc = useTranslations("common");
   const update = useUpdateTaskList();
   const remove = useDeleteTaskList();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirm, setConfirm] = useState(false);
-  if (list.kind !== "local") return null;
+  const [people, setPeople] = useState(false);
+  const shared = list.kind === "matrix" ? list.shared : null;
+  if (list.kind !== "local" && !shared) return null;
   if (renaming) {
     return (
       <form
@@ -319,6 +349,22 @@ function ListActions({ list, onDeleted }: { list: TaskList; onDeleted: () => voi
           {tc("cancel")}
         </Button>
       </div>
+    );
+  }
+  if (shared) {
+    return (
+      <>
+        <Button variant="ghost" size="sm" aria-label={ts("people")} title={ts("people")} onClick={() => setPeople(true)} data-testid="board-people">
+          <Users className="size-4" />
+          {shared.members}
+        </Button>
+        {shared.can_manage && (
+          <Button variant="ghost" size="icon" aria-label={t("renameList")} onClick={() => setRenaming(true)}>
+            <Pencil className="size-4" />
+          </Button>
+        )}
+        {people && <BoardSharingDialog list={list} onClose={() => setPeople(false)} onLeft={onDeleted} />}
+      </>
     );
   }
   return (

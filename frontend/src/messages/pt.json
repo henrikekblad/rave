@@ -3710,7 +3710,8 @@
       "readOnly": "somente leitura",
       "readOnlyHint": "Somente leitura: o servidor não permite alterar esta lista.",
       "kept": "mantida",
-      "keptHint": "Mantida no Rave: não é mais sincronizada com a conta"
+      "keptHint": "Mantida no Rave: não é mais sincronizada com a conta",
+      "matrix": "Quadros partilhados: {account}"
     },
     "detach": {
       "legend": "O que acontece com as tarefas no Rave",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Prima [ ou ] para mover o cartão para a coluna anterior ou seguinte, Alt+Cima ou Alt+Baixo para o mover dentro da coluna.",
       "checklist": "{done} de {total} feitos",
       "readOnly": "Só de leitura: os cartões não podem ser movidos."
+    },
+    "shared": {
+      "newBoard": "Novo quadro partilhado",
+      "boardName": "Nome do quadro",
+      "account": "Conta de chat",
+      "findPeople": "Procure pessoas ou escreva um ID Matrix",
+      "invited": "Convidados",
+      "unpick": "Remover {person}",
+      "columnsFrom": "Usar as colunas de {list}",
+      "create": "Criar",
+      "needsChat": "Os quadros partilhados precisam do chat: ative-o primeiro nas Definições.",
+      "privacy": "Os cartões de um quadro partilhado são guardados nos servidores Matrix de todos os membros e não têm encriptação ponta a ponta. Não coloque palavras-passe nem dados privados nos cartões.",
+      "privacyInternal": "Partilhado com pessoas deste servidor Rave.",
+      "invites": "Convites para quadros",
+      "untitledBoard": "Quadro partilhado",
+      "invitedBy": "De {person}",
+      "join": "Entrar em {board}",
+      "decline": "Recusar {board}",
+      "sharedWith": "{count, plural, one {Quadro partilhado, # pessoa} other {Quadro partilhado, # pessoas}}",
+      "pending": "Ainda não confirmado pelo servidor de chat",
+      "people": "Pessoas",
+      "sharing": "Partilha de {board}",
+      "youAre": "É {role} como {account}.",
+      "me": "(você)",
+      "invitedState": "Convidado: {id}",
+      "roleOf": "Função de {person}",
+      "remove": "Remover {person}",
+      "invite": "Convidar alguém",
+      "notices": "Avisos de alterações no chat",
+      "noticesHint": "Publica um breve resumo na sala do quadro quando cartões são adicionados, movidos ou concluídos.",
+      "leave": "Sair do quadro",
+      "leaveConfirm": "Sair deste quadro? Os cartões ficam no Rave como uma lista sua.",
+      "lastOwner": "É o último proprietário do quadro. Sair sem proprietário ou fechá-lo (todos os outros são removidos)?",
+      "leaveWithoutOwner": "Sair sem proprietário",
+      "closeBoard": "Fechar o quadro",
+      "notAllowed": "A sua função neste quadro não o permite.",
+      "limit": "Está em tantos quadros partilhados quantos o Rave permite.",
+      "failed": "O servidor de chat recusou. Tente mais tarde.",
+      "remote": "O chat deste servidor não chega a pessoas de outros servidores Matrix.",
+      "conflict": "Outra pessoa alterou o mesmo cartão ao mesmo tempo: a alteração dela foi mantida.",
+      "gone": "Já não está num quadro partilhado: os cartões foram mantidos como uma lista sua.",
+      "roles": {
+        "owner": "Proprietário",
+        "manager": "Gestor",
+        "member": "Membro",
+        "viewer": "Leitor"
+      }
     }
   },
   "chat": {

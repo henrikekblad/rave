@@ -3710,7 +3710,8 @@
       "readOnly": "alleen-lezen",
       "readOnlyHint": "Alleen-lezen: de server staat geen wijzigingen aan deze lijst toe.",
       "kept": "bewaard",
-      "keptHint": "Bewaard in Rave: wordt niet meer met het account gesynchroniseerd"
+      "keptHint": "Bewaard in Rave: wordt niet meer met het account gesynchroniseerd",
+      "matrix": "Gedeelde borden: {account}"
     },
     "detach": {
       "legend": "Wat er met de taken in Rave gebeurt",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Druk op [ of ] om de kaart naar de vorige of volgende kolom te verplaatsen, Alt+Omhoog of Alt+Omlaag om hem binnen de kolom te verplaatsen.",
       "checklist": "{done} van {total} klaar",
       "readOnly": "Alleen-lezen: kaarten kunnen niet worden verplaatst."
+    },
+    "shared": {
+      "newBoard": "Nieuw gedeeld bord",
+      "boardName": "Naam van het bord",
+      "account": "Chataccount",
+      "findPeople": "Zoek personen of typ een Matrix-ID",
+      "invited": "Uitgenodigd",
+      "unpick": "{person} verwijderen",
+      "columnsFrom": "De kolommen van {list} gebruiken",
+      "create": "Maken",
+      "needsChat": "Gedeelde borden hebben chat nodig: zet chat eerst aan in Instellingen.",
+      "privacy": "Kaarten op een gedeeld bord worden opgeslagen op de Matrix-servers van iedereen op het bord en zijn niet end-to-end versleuteld. Zet geen wachtwoorden of privégegevens in kaarten.",
+      "privacyInternal": "Gedeeld met mensen op deze Rave-server.",
+      "invites": "Uitnodigingen voor borden",
+      "untitledBoard": "Gedeeld bord",
+      "invitedBy": "Van {person}",
+      "join": "Deelnemen aan {board}",
+      "decline": "{board} weigeren",
+      "sharedWith": "{count, plural, one {Gedeeld bord, # persoon} other {Gedeeld bord, # personen}}",
+      "pending": "Nog niet bevestigd door de chatserver",
+      "people": "Personen",
+      "sharing": "{board} delen",
+      "youAre": "Je bent {role} als {account}.",
+      "me": "(jij)",
+      "invitedState": "Uitgenodigd: {id}",
+      "roleOf": "Rol van {person}",
+      "remove": "{person} verwijderen",
+      "invite": "Iemand uitnodigen",
+      "notices": "Wijzigingsmeldingen in de chat",
+      "noticesHint": "Plaatst een korte samenvatting in de ruimte van het bord wanneer kaarten worden toegevoegd, verplaatst of afgerond.",
+      "leave": "Bord verlaten",
+      "leaveConfirm": "Dit bord verlaten? De kaarten blijven in Rave als je eigen lijst.",
+      "lastOwner": "Je bent de laatste eigenaar van het bord. Verlaten zonder eigenaar, of sluiten (alle anderen worden verwijderd)?",
+      "leaveWithoutOwner": "Verlaten zonder eigenaar",
+      "closeBoard": "Bord sluiten",
+      "notAllowed": "Je rol op dit bord staat dat niet toe.",
+      "limit": "Je zit op zoveel gedeelde borden als Rave toestaat.",
+      "failed": "De chatserver weigerde dit. Probeer het later opnieuw.",
+      "remote": "De chat van deze server bereikt geen mensen op andere Matrix-servers.",
+      "conflict": "Iemand anders wijzigde tegelijk dezelfde kaart: hun wijziging is behouden.",
+      "gone": "Je zit niet meer op een gedeeld bord: de kaarten zijn bewaard als je eigen lijst.",
+      "roles": {
+        "owner": "Eigenaar",
+        "manager": "Beheerder",
+        "member": "Lid",
+        "viewer": "Kijker"
+      }
     }
   },
   "chat": {

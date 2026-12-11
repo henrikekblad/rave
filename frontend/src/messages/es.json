@@ -3710,7 +3710,8 @@
       "readOnly": "solo lectura",
       "readOnlyHint": "Solo lectura: el servidor no permite cambiar esta lista.",
       "kept": "conservada",
-      "keptHint": "Conservada en Rave: ya no se sincroniza con la cuenta"
+      "keptHint": "Conservada en Rave: ya no se sincroniza con la cuenta",
+      "matrix": "Tableros compartidos: {account}"
     },
     "detach": {
       "legend": "Qué pasa con las tareas en Rave",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Pulsa [ o ] para mover la tarjeta a la columna anterior o siguiente, Alt+Arriba o Alt+Abajo para moverla dentro de su columna.",
       "checklist": "{done} de {total} hechas",
       "readOnly": "Solo lectura: las tarjetas no se pueden mover."
+    },
+    "shared": {
+      "newBoard": "Nuevo tablero compartido",
+      "boardName": "Nombre del tablero",
+      "account": "Cuenta de chat",
+      "findPeople": "Busca personas o escribe un ID de Matrix",
+      "invited": "Invitados",
+      "unpick": "Quitar a {person}",
+      "columnsFrom": "Usar las columnas de {list}",
+      "create": "Crear",
+      "needsChat": "Los tableros compartidos necesitan el chat: actívalo primero en Ajustes.",
+      "privacy": "Las tarjetas de un tablero compartido se guardan en los servidores Matrix de todos sus miembros y no están cifradas de extremo a extremo. No pongas contraseñas ni datos privados en las tarjetas.",
+      "privacyInternal": "Compartido con personas de este servidor Rave.",
+      "invites": "Invitaciones a tableros",
+      "untitledBoard": "Tablero compartido",
+      "invitedBy": "De {person}",
+      "join": "Unirse a {board}",
+      "decline": "Rechazar {board}",
+      "sharedWith": "{count, plural, one {Tablero compartido, # persona} other {Tablero compartido, # personas}}",
+      "pending": "Aún no confirmado por el servidor de chat",
+      "people": "Personas",
+      "sharing": "Compartir {board}",
+      "youAre": "Eres {role} como {account}.",
+      "me": "(tú)",
+      "invitedState": "Invitado: {id}",
+      "roleOf": "Rol de {person}",
+      "remove": "Quitar a {person}",
+      "invite": "Invitar a alguien",
+      "notices": "Avisos de cambios en el chat",
+      "noticesHint": "Publica un breve resumen en la sala del tablero cuando se añaden, mueven o terminan tarjetas.",
+      "leave": "Salir del tablero",
+      "leaveConfirm": "¿Salir de este tablero? Sus tarjetas se quedan en Rave como tu propia lista.",
+      "lastOwner": "Eres el último propietario del tablero. ¿Salir sin propietario o cerrarlo (se quita a todos los demás)?",
+      "leaveWithoutOwner": "Salir sin propietario",
+      "closeBoard": "Cerrar el tablero",
+      "notAllowed": "Tu rol en este tablero no lo permite.",
+      "limit": "Estás en tantos tableros compartidos como Rave permite.",
+      "failed": "El servidor de chat lo rechazó. Inténtalo más tarde.",
+      "remote": "El chat de este servidor no llega a personas de otros servidores Matrix.",
+      "conflict": "Otra persona cambió la misma tarjeta a la vez: se mantuvo su cambio.",
+      "gone": "Ya no estás en un tablero compartido: sus tarjetas se guardaron como tu propia lista.",
+      "roles": {
+        "owner": "Propietario",
+        "manager": "Gestor",
+        "member": "Miembro",
+        "viewer": "Lector"
+      }
     }
   },
   "chat": {

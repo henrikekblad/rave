@@ -3710,7 +3710,8 @@
       "readOnly": "schreibgeschützt",
       "readOnlyHint": "Schreibgeschützt: Der Server erlaubt keine Änderungen an dieser Liste.",
       "kept": "behalten",
-      "keptHint": "In Rave behalten: wird nicht mehr mit dem Konto synchronisiert"
+      "keptHint": "In Rave behalten: wird nicht mehr mit dem Konto synchronisiert",
+      "matrix": "Geteilte Boards: {account}"
     },
     "detach": {
       "legend": "Was mit den Aufgaben in Rave geschieht",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Mit [ oder ] verschieben Sie die Karte in die Spalte davor oder danach, mit Alt+Pfeil hoch oder Alt+Pfeil runter innerhalb der Spalte.",
       "checklist": "{done} von {total} erledigt",
       "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden."
+    },
+    "shared": {
+      "newBoard": "Neues geteiltes Board",
+      "boardName": "Name des Boards",
+      "account": "Chat-Konto",
+      "findPeople": "Personen suchen oder Matrix-ID eingeben",
+      "invited": "Eingeladen",
+      "unpick": "{person} entfernen",
+      "columnsFrom": "Spalten von {list} übernehmen",
+      "create": "Erstellen",
+      "needsChat": "Geteilte Boards brauchen den Chat: Schalte ihn zuerst in den Einstellungen ein.",
+      "privacy": "Karten auf einem geteilten Board werden auf den Matrix-Servern aller Mitglieder gespeichert und sind nicht Ende-zu-Ende-verschlüsselt. Keine Passwörter oder privaten Angaben in Karten schreiben.",
+      "privacyInternal": "Geteilt mit Personen auf diesem Rave-Server.",
+      "invites": "Einladungen zu Boards",
+      "untitledBoard": "Geteiltes Board",
+      "invitedBy": "Von {person}",
+      "join": "{board} beitreten",
+      "decline": "{board} ablehnen",
+      "sharedWith": "{count, plural, one {Geteiltes Board, # Person} other {Geteiltes Board, # Personen}}",
+      "pending": "Vom Chat-Server noch nicht bestätigt",
+      "people": "Personen",
+      "sharing": "Freigabe von {board}",
+      "youAre": "Du bist {role} als {account}.",
+      "me": "(du)",
+      "invitedState": "Eingeladen: {id}",
+      "roleOf": "Rolle von {person}",
+      "remove": "{person} entfernen",
+      "invite": "Jemanden einladen",
+      "notices": "Änderungshinweise im Chat",
+      "noticesHint": "Schreibt eine kurze Zusammenfassung in den Raum des Boards, wenn Karten hinzukommen, verschoben oder erledigt werden.",
+      "leave": "Board verlassen",
+      "leaveConfirm": "Board verlassen? Die Karten bleiben in Rave als deine eigene Liste.",
+      "lastOwner": "Du bist der letzte Eigentümer des Boards. Ohne Eigentümer verlassen oder schließen (alle anderen werden entfernt)?",
+      "leaveWithoutOwner": "Ohne Eigentümer verlassen",
+      "closeBoard": "Board schließen",
+      "notAllowed": "Deine Rolle auf diesem Board erlaubt das nicht.",
+      "limit": "Du bist auf so vielen geteilten Boards, wie Rave erlaubt.",
+      "failed": "Der Chat-Server hat das abgelehnt. Versuche es später noch einmal.",
+      "remote": "Der Chat dieses Servers erreicht keine Personen auf anderen Matrix-Servern.",
+      "conflict": "Jemand anderes hat dieselbe Karte gleichzeitig geändert: Diese Änderung wurde behalten.",
+      "gone": "Du bist nicht mehr auf einem geteilten Board: Die Karten wurden als deine eigene Liste behalten.",
+      "roles": {
+        "owner": "Eigentümer",
+        "manager": "Verwalter",
+        "member": "Mitglied",
+        "viewer": "Betrachter"
+      }
     }
   },
   "chat": {

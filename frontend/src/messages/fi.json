@@ -3710,7 +3710,8 @@
       "readOnly": "vain luku",
       "readOnlyHint": "Vain luku: palvelin ei salli tämän listan muuttamista.",
       "kept": "säilytetty",
-      "keptHint": "Säilytetty Ravessa: ei enää synkronoida tilin kanssa"
+      "keptHint": "Säilytetty Ravessa: ei enää synkronoida tilin kanssa",
+      "matrix": "Jaetut taulut: {account}"
     },
     "detach": {
       "legend": "Mitä tehtäville tapahtuu Ravessa",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Paina [ tai ] siirtääksesi kortin edelliseen tai seuraavaan sarakkeeseen, Alt+Ylös tai Alt+Alas siirtääksesi sitä sarakkeen sisällä.",
       "checklist": "{done}/{total} valmiina",
       "readOnly": "Vain luku: kortteja ei voi siirtää."
+    },
+    "shared": {
+      "newBoard": "Uusi jaettu taulu",
+      "boardName": "Taulun nimi",
+      "account": "Chat-tili",
+      "findPeople": "Etsi henkilöitä tai kirjoita Matrix-tunnus",
+      "invited": "Kutsutut",
+      "unpick": "Poista {person}",
+      "columnsFrom": "Käytä listan {list} sarakkeita",
+      "create": "Luo",
+      "needsChat": "Jaetut taulut tarvitsevat chatin: ota chat ensin käyttöön asetuksista.",
+      "privacy": "Jaetun taulun kortit tallennetaan kaikkien taulun jäsenten Matrix-palvelimille, eikä niitä ole päästä päähän salattu. Älä kirjoita kortteihin salasanoja tai yksityisiä tietoja.",
+      "privacyInternal": "Jaettu tämän Rave-palvelimen käyttäjien kanssa.",
+      "invites": "Kutsut tauluihin",
+      "untitledBoard": "Jaettu taulu",
+      "invitedBy": "Lähettäjä {person}",
+      "join": "Liity tauluun {board}",
+      "decline": "Hylkää {board}",
+      "sharedWith": "{count, plural, one {Jaettu taulu, # henkilö} other {Jaettu taulu, # henkilöä}}",
+      "pending": "Chat-palvelin ei ole vielä vahvistanut",
+      "people": "Henkilöt",
+      "sharing": "Taulun {board} jakaminen",
+      "youAre": "Olet {role} tilillä {account}.",
+      "me": "(sinä)",
+      "invitedState": "Kutsuttu: {id}",
+      "roleOf": "Henkilön {person} rooli",
+      "remove": "Poista {person}",
+      "invite": "Kutsu joku",
+      "notices": "Muutosilmoitukset chatissa",
+      "noticesHint": "Kirjoittaa lyhyen yhteenvedon taulun huoneeseen, kun kortteja lisätään, siirretään tai merkitään valmiiksi.",
+      "leave": "Poistu taulusta",
+      "leaveConfirm": "Poistutaanko taulusta? Kortit jäävät Raveen omaksi listaksesi.",
+      "lastOwner": "Olet taulun viimeinen omistaja. Poistu jättäen se ilman omistajaa, vai sulje se (kaikki muut poistetaan)?",
+      "leaveWithoutOwner": "Poistu ilman omistajaa",
+      "closeBoard": "Sulje taulu",
+      "notAllowed": "Roolisi tässä taulussa ei salli sitä.",
+      "limit": "Olet niin monessa jaetussa taulussa kuin Rave sallii.",
+      "failed": "Chat-palvelin hylkäsi tämän. Yritä myöhemmin uudelleen.",
+      "remote": "Tämän palvelimen chat ei tavoita henkilöitä muilla Matrix-palvelimilla.",
+      "conflict": "Joku muu muutti samaa korttia samaan aikaan: hänen muutoksensa säilytettiin.",
+      "gone": "Et ole enää jaetussa taulussa: kortit säilytettiin omana listanasi.",
+      "roles": {
+        "owner": "Omistaja",
+        "manager": "Ylläpitäjä",
+        "member": "Jäsen",
+        "viewer": "Katselija"
+      }
     }
   },
   "chat": {

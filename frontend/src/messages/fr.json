@@ -3710,7 +3710,8 @@
       "readOnly": "lecture seule",
       "readOnlyHint": "Lecture seule : le serveur ne permet pas de modifier cette liste.",
       "kept": "conservée",
-      "keptHint": "Conservée dans Rave : n'est plus synchronisée avec le compte"
+      "keptHint": "Conservée dans Rave : n'est plus synchronisée avec le compte",
+      "matrix": "Tableaux partagés : {account}"
     },
     "detach": {
       "legend": "Ce que deviennent les tâches dans Rave",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Appuyez sur [ ou ] pour déplacer la carte vers la colonne précédente ou suivante, Alt+Haut ou Alt+Bas pour la déplacer dans sa colonne.",
       "checklist": "{done} sur {total} faits",
       "readOnly": "Lecture seule : les cartes ne peuvent pas être déplacées."
+    },
+    "shared": {
+      "newBoard": "Nouveau tableau partagé",
+      "boardName": "Nom du tableau",
+      "account": "Compte de discussion",
+      "findPeople": "Chercher des personnes ou saisir un identifiant Matrix",
+      "invited": "Invités",
+      "unpick": "Retirer {person}",
+      "columnsFrom": "Reprendre les colonnes de {list}",
+      "create": "Créer",
+      "needsChat": "Les tableaux partagés nécessitent la discussion : activez-la d'abord dans les Réglages.",
+      "privacy": "Les cartes d'un tableau partagé sont stockées sur les serveurs Matrix de tous ses membres et ne sont pas chiffrées de bout en bout. N'y mettez ni mots de passe ni informations privées.",
+      "privacyInternal": "Partagé avec des personnes de ce serveur Rave.",
+      "invites": "Invitations à des tableaux",
+      "untitledBoard": "Tableau partagé",
+      "invitedBy": "De {person}",
+      "join": "Rejoindre {board}",
+      "decline": "Refuser {board}",
+      "sharedWith": "{count, plural, one {Tableau partagé, # personne} other {Tableau partagé, # personnes}}",
+      "pending": "Pas encore confirmé par le serveur de discussion",
+      "people": "Personnes",
+      "sharing": "Partage de {board}",
+      "youAre": "Vous êtes {role} en tant que {account}.",
+      "me": "(vous)",
+      "invitedState": "Invité : {id}",
+      "roleOf": "Rôle de {person}",
+      "remove": "Retirer {person}",
+      "invite": "Inviter quelqu'un",
+      "notices": "Avis de modification dans la discussion",
+      "noticesHint": "Publie un court résumé dans le salon du tableau quand des cartes sont ajoutées, déplacées ou terminées.",
+      "leave": "Quitter le tableau",
+      "leaveConfirm": "Quitter ce tableau ? Ses cartes restent dans Rave comme votre propre liste.",
+      "lastOwner": "Vous êtes le dernier propriétaire du tableau. Le quitter sans propriétaire, ou le fermer (tous les autres sont retirés) ?",
+      "leaveWithoutOwner": "Quitter sans propriétaire",
+      "closeBoard": "Fermer le tableau",
+      "notAllowed": "Votre rôle sur ce tableau ne le permet pas.",
+      "limit": "Vous êtes sur autant de tableaux partagés que Rave le permet.",
+      "failed": "Le serveur de discussion a refusé. Réessayez plus tard.",
+      "remote": "La discussion de ce serveur n'atteint pas les personnes d'autres serveurs Matrix.",
+      "conflict": "Quelqu'un d'autre a modifié la même carte en même temps : sa modification a été conservée.",
+      "gone": "Vous n'êtes plus sur un tableau partagé : ses cartes ont été conservées comme votre propre liste.",
+      "roles": {
+        "owner": "Propriétaire",
+        "manager": "Gestionnaire",
+        "member": "Membre",
+        "viewer": "Lecteur"
+      }
     }
   },
   "chat": {

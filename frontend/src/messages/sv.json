@@ -3710,7 +3710,8 @@
       "readOnly": "skrivskyddad",
       "readOnlyHint": "Skrivskyddad: servern låter dig inte ändra listan.",
       "kept": "sparad",
-      "keptHint": "Sparad i Rave: synkas inte längre med kontot"
+      "keptHint": "Sparad i Rave: synkas inte längre med kontot",
+      "matrix": "Delade tavlor: {account}"
     },
     "detach": {
       "legend": "Vad som händer med uppgifterna i Rave",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Tryck [ eller ] för att flytta kortet till kolumnen före eller efter, Alt+Upp eller Alt+Ned för att flytta det inom kolumnen.",
       "checklist": "{done} av {total} klara",
       "readOnly": "Skrivskyddad: korten kan inte flyttas."
+    },
+    "shared": {
+      "newBoard": "Ny delad tavla",
+      "boardName": "Tavlans namn",
+      "account": "Chattkonto",
+      "findPeople": "Sök personer eller skriv ett Matrix-ID",
+      "invited": "Inbjudna",
+      "unpick": "Ta bort {person}",
+      "columnsFrom": "Använd kolumnerna från {list}",
+      "create": "Skapa",
+      "needsChat": "Delade tavlor kräver chatt: slå på chatten i Inställningar först.",
+      "privacy": "Korten på en delad tavla lagras på Matrix-servrarna hos alla på tavlan och är inte end-to-end-krypterade. Skriv inte lösenord eller privata uppgifter i korten.",
+      "privacyInternal": "Delas med personer på den här Rave-servern.",
+      "invites": "Inbjudningar till tavlor",
+      "untitledBoard": "Delad tavla",
+      "invitedBy": "Från {person}",
+      "join": "Gå med i {board}",
+      "decline": "Tacka nej till {board}",
+      "sharedWith": "{count, plural, one {Delad tavla, # person} other {Delad tavla, # personer}}",
+      "pending": "Inte bekräftat av chattservern än",
+      "people": "Personer",
+      "sharing": "Delning av {board}",
+      "youAre": "Du är {role} som {account}.",
+      "me": "(du)",
+      "invitedState": "Inbjuden: {id}",
+      "roleOf": "Roll för {person}",
+      "remove": "Ta bort {person}",
+      "invite": "Bjud in någon",
+      "notices": "Ändringsnotiser i chatten",
+      "noticesHint": "Skriver en kort sammanfattning i tavlans rum när kort läggs till, flyttas eller blir klara.",
+      "leave": "Lämna tavlan",
+      "leaveConfirm": "Lämna tavlan? Korten finns kvar i Rave som en egen lista.",
+      "lastOwner": "Du är tavlans sista ägare. Lämna den utan ägare, eller stäng den (alla andra tas bort)?",
+      "leaveWithoutOwner": "Lämna utan ägare",
+      "closeBoard": "Stäng tavlan",
+      "notAllowed": "Din roll på tavlan tillåter inte det.",
+      "limit": "Du är med på så många delade tavlor som Rave tillåter.",
+      "failed": "Chattservern nekade. Försök igen senare.",
+      "remote": "Den här serverns chatt når inte personer på andra Matrix-servrar.",
+      "conflict": "Någon annan ändrade samma kort samtidigt: deras ändring behölls.",
+      "gone": "Du är inte längre med på en delad tavla: korten behölls som en egen lista.",
+      "roles": {
+        "owner": "Ägare",
+        "manager": "Ansvarig",
+        "member": "Medlem",
+        "viewer": "Läsare"
+      }
     }
   },
   "chat": {

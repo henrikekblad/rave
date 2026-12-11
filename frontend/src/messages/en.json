@@ -3710,7 +3710,8 @@
       "readOnly": "read-only",
       "readOnlyHint": "Read-only: the server does not let you change this list.",
       "kept": "kept",
-      "keptHint": "Kept in Rave: no longer synced with the account"
+      "keptHint": "Kept in Rave: no longer synced with the account",
+      "matrix": "Shared boards: {account}"
     },
     "detach": {
       "legend": "What happens to the tasks in Rave",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Press [ or ] to move the card to the column before or after, Alt+Up or Alt+Down to move it within its column.",
       "checklist": "{done} of {total} done",
       "readOnly": "Read-only: cards cannot be moved."
+    },
+    "shared": {
+      "newBoard": "New shared board",
+      "boardName": "Board name",
+      "account": "Chat account",
+      "findPeople": "Find people or type a Matrix ID",
+      "invited": "Invited",
+      "unpick": "Remove {person}",
+      "columnsFrom": "Use the columns of {list}",
+      "create": "Create",
+      "needsChat": "Shared boards need chat: switch chat on in Settings first.",
+      "privacy": "Cards on a shared board are stored on the Matrix servers of everyone on the board and are not end-to-end encrypted. Don't put passwords or private details in cards.",
+      "privacyInternal": "Shared with people on this Rave server.",
+      "invites": "Board invitations",
+      "untitledBoard": "Shared board",
+      "invitedBy": "From {person}",
+      "join": "Join {board}",
+      "decline": "Decline {board}",
+      "sharedWith": "{count, plural, one {Shared board, # person} other {Shared board, # people}}",
+      "pending": "Not confirmed by the chat server yet",
+      "people": "People",
+      "sharing": "Sharing {board}",
+      "youAre": "You are {role} as {account}.",
+      "me": "(you)",
+      "invitedState": "Invited: {id}",
+      "roleOf": "Role of {person}",
+      "remove": "Remove {person}",
+      "invite": "Invite someone",
+      "notices": "Change notices in the chat",
+      "noticesHint": "Posts a short summary to the board's room when cards are added, moved or done.",
+      "leave": "Leave board",
+      "leaveConfirm": "Leave this board? Its cards stay in Rave as a list of your own.",
+      "lastOwner": "You are the board's last owner. Leave it without an owner, or close it (everyone else is removed)?",
+      "leaveWithoutOwner": "Leave without owner",
+      "closeBoard": "Close the board",
+      "notAllowed": "Your role on this board does not allow that.",
+      "limit": "You are on as many shared boards as Rave allows.",
+      "failed": "The chat server refused this. Try again later.",
+      "remote": "This server's chat does not reach people on other Matrix servers.",
+      "conflict": "Someone else changed the same card at the same time: their change was kept.",
+      "gone": "You are no longer on a shared board: its cards were kept as a list of your own.",
+      "roles": {
+        "owner": "Owner",
+        "manager": "Manager",
+        "member": "Member",
+        "viewer": "Viewer"
+      }
     }
   },
   "chat": {

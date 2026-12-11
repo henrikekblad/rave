@@ -1,0 +1,147 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
+import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
+import { translate } from "@/lib/i18n";
+import type { BoardInvite, BoardMemberRole, BoardMembers, TaskList } from "@/types/task";
+import type { ChatAccount } from "@/types/chat";
+
+/** Shared boards (backend routes/boards.rs; docs/tasks.md "Shared boards"). */
+
+const INVITES = ["task-board-invites"];
+const membersKey = (listId: number) => ["task-board-members", listId];
+
+function reload(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ["task-lists"] });
+  void qc.invalidateQueries({ queryKey: ["task-board"] });
+  void qc.invalidateQueries({ queryKey: ["tasks"] });
+}
+
+/** What a refused board request says, in words of its own where Rave has them. */
+export function boardErrorMessage(err: unknown): string {
+  const t = translate("tasks.shared");
+  if (err instanceof ApiRequestError) {
+    if (err.code === "BOARD_NOT_ALLOWED") return t("notAllowed");
+    if (err.code === "BOARD_LIMIT") return t("limit");
+    if (err.code === "BOARD_FAILED") return t("failed");
+    if (err.code === "CHAT_ADDRESS_REMOTE") return t("remote");
+  }
+  return errorMessage(err);
+}
+
+export interface NewBoard {
+  name: string;
+  account?: ChatAccount;
+  /** Matrix IDs. */
+  people?: string[];
+  /** Take the columns of this list. */
+  columns_from?: number;
+}
+
+export function useCreateBoard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (b: NewBoard) => apiPost<{ list: TaskList }>("/tasks/boards", { ...b }),
+    onError: (err) => toast.error(boardErrorMessage(err)),
+    onSettled: () => reload(qc),
+  });
+}
+
+/** Invitations to shared boards (only asked for when chat is on). */
+export function useBoardInvites(enabled: boolean) {
+  return useQuery({
+    queryKey: INVITES,
+    queryFn: () => apiGet<{ invites: BoardInvite[] }>("/tasks/boards/invites"),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useAnswerInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ room, join }: { room: string; join: boolean }) =>
+      apiPost<{ list?: TaskList }>(`/tasks/boards/invites/${encodeURIComponent(room)}/${join ? "join" : "decline"}`, {}),
+    onError: (err) => toast.error(boardErrorMessage(err)),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: INVITES });
+      reload(qc);
+    },
+  });
+}
+
+export function useBoardMembers(listId: number) {
+  return useQuery({
+    queryKey: membersKey(listId),
+    queryFn: () => apiGet<BoardMembers>(`/tasks/lists/${listId}/members`),
+  });
+}
+
+/** Invite, change a role or remove someone: the members and the list (counts, roles) load again. */
+export function useChangeMembers(listId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (c: { invite: string } | { user: string; role: BoardMemberRole } | { remove: string }) => {
+      const base = `/tasks/lists/${listId}/members`;
+      if ("invite" in c) return apiPost(base, { user: c.invite });
+      if ("role" in c) return apiPut(`${base}/${encodeURIComponent(c.user)}`, { role: c.role });
+      return apiDelete(`${base}/${encodeURIComponent(c.remove)}`);
+    },
+    onError: (err) => toast.error(boardErrorMessage(err)),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: membersKey(listId) });
+      reload(qc);
+    },
+  });
+}
+
+/** Change notices to the board's room on or off. */
+export function useSetBoardNotices(listId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (notices: boolean) => apiPut<{ list: TaskList }>(`/tasks/lists/${listId}/sharing`, { notices }),
+    onError: (err) => toast.error(boardErrorMessage(err)),
+    onSettled: () => reload(qc),
+  });
+}
+
+/**
+ * Leave a board: its cards stay as a list of Rave's own. The last owner of a
+ * board others are on is asked first (409 BOARD_LAST_OWNER): `mode` "leave"
+ * leaves it without an owner, "close" removes everyone else first.
+ */
+export function useLeaveBoard(listId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode?: "leave" | "close") => apiPost<{ kept: number | null }>(`/tasks/lists/${listId}/leave`, mode ? { mode } : {}),
+    onError: (err) => {
+      if (err instanceof ApiRequestError && err.code === "BOARD_LAST_OWNER") return;
+      toast.error(boardErrorMessage(err));
+    },
+    onSettled: () => reload(qc),
+  });
+}
+
+/** A shared board changed (backend MailEvent::BoardUpdate). */
+export interface BoardUpdateEvent {
+  type: "BoardUpdate";
+  data: { list_id: number; kind: "changed" | "conflict" | "added" | "gone" | "invite" | string; cards: string[] };
+}
+
+/** Lists and boards load again; a change of the user's that lost to someone else's says so. */
+export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
+  const { kind } = e.data;
+  if (kind === "invite") {
+    void qc.invalidateQueries({ queryKey: INVITES });
+    return;
+  }
+  reload(qc);
+  if (kind === "added" || kind === "gone") {
+    void qc.invalidateQueries({ queryKey: INVITES });
+    void qc.invalidateQueries({ queryKey: ["task-board-members"] });
+  }
+  if (kind === "conflict") toast.warning(translate("tasks.shared")("conflict"));
+  if (kind === "gone") toast.info(translate("tasks.shared")("gone"));
+}

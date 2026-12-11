@@ -3710,7 +3710,8 @@
       "readOnly": "skrivebeskyttet",
       "readOnlyHint": "Skrivebeskyttet: serveren lader dig ikke ændre listen.",
       "kept": "beholdt",
-      "keptHint": "Beholdt i Rave: synkroniseres ikke længere med kontoen"
+      "keptHint": "Beholdt i Rave: synkroniseres ikke længere med kontoen",
+      "matrix": "Delte tavler: {account}"
     },
     "detach": {
       "legend": "Hvad der sker med opgaverne i Rave",
@@ -3755,6 +3756,53 @@
       "keyboardHint": "Tryk [ eller ] for at flytte kortet til kolonnen før eller efter, Alt+Op eller Alt+Ned for at flytte det inden for kolonnen.",
       "checklist": "{done} af {total} færdige",
       "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
+    },
+    "shared": {
+      "newBoard": "Ny delt tavle",
+      "boardName": "Tavlens navn",
+      "account": "Chatkonto",
+      "findPeople": "Find personer eller skriv et Matrix-id",
+      "invited": "Inviterede",
+      "unpick": "Fjern {person}",
+      "columnsFrom": "Brug kolonnerne fra {list}",
+      "create": "Opret",
+      "needsChat": "Delte tavler kræver chat: slå chat til under Indstillinger først.",
+      "privacy": "Kort på en delt tavle gemmes på Matrix-serverne hos alle på tavlen og er ikke end-to-end-krypteret. Skriv ikke adgangskoder eller private oplysninger i kort.",
+      "privacyInternal": "Delt med personer på denne Rave-server.",
+      "invites": "Invitationer til tavler",
+      "untitledBoard": "Delt tavle",
+      "invitedBy": "Fra {person}",
+      "join": "Deltag i {board}",
+      "decline": "Afvis {board}",
+      "sharedWith": "{count, plural, one {Delt tavle, # person} other {Delt tavle, # personer}}",
+      "pending": "Ikke bekræftet af chatserveren endnu",
+      "people": "Personer",
+      "sharing": "Deling af {board}",
+      "youAre": "Du er {role} som {account}.",
+      "me": "(dig)",
+      "invitedState": "Inviteret: {id}",
+      "roleOf": "Rolle for {person}",
+      "remove": "Fjern {person}",
+      "invite": "Inviter nogen",
+      "notices": "Ændringsbeskeder i chatten",
+      "noticesHint": "Skriver et kort resumé i tavlens rum, når kort tilføjes, flyttes eller bliver færdige.",
+      "leave": "Forlad tavlen",
+      "leaveConfirm": "Forlad tavlen? Kortene bliver i Rave som din egen liste.",
+      "lastOwner": "Du er tavlens sidste ejer. Forlad den uden ejer, eller luk den (alle andre fjernes)?",
+      "leaveWithoutOwner": "Forlad uden ejer",
+      "closeBoard": "Luk tavlen",
+      "notAllowed": "Din rolle på tavlen tillader ikke det.",
+      "limit": "Du er med på så mange delte tavler, som Rave tillader.",
+      "failed": "Chatserveren afviste det. Prøv igen senere.",
+      "remote": "Denne servers chat når ikke personer på andre Matrix-servere.",
+      "conflict": "En anden ændrede det samme kort samtidig: deres ændring blev beholdt.",
+      "gone": "Du er ikke længere med på en delt tavle: kortene blev beholdt som din egen liste.",
+      "roles": {
+        "owner": "Ejer",
+        "manager": "Ansvarlig",
+        "member": "Medlem",
+        "viewer": "Læser"
+      }
     }
   },
   "chat": {

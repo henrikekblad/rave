@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardCard, BoardColumn, TaskList } from "@/types/task";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
+import { PendingMark } from "./SharedBoard";
 import { cardsByColumn, checklist, neighbourColumn, ROLE_KEYS, spotAt } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
 
@@ -129,7 +130,7 @@ function CardView({
         className="flex w-full flex-col gap-1.5 rounded-md p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className={cn("break-words", card.completed && "text-muted-foreground line-through")} data-testid="card-title">{card.title || t("untitled")}</span>
-        {(card.due || level || list || card.mail) && (
+        {(card.due || level || list || card.mail || card.pending) && (
           <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
             <CardDue card={card} />
             {level && (
@@ -148,6 +149,7 @@ function CardView({
               </span>
             )}
             {card.mail && <Mail className="size-3.5" aria-label={t("fromEmail")} />}
+            {card.pending && <PendingMark />}
           </span>
         )}
       </div>
@@ -395,10 +397,12 @@ export function BoardView({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="task-board">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-        <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-          <Columns3 className="size-4" />
-          {tb("editColumns")}
-        </Button>
+        {(!board.shared || board.shared.can_manage) && (
+          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+            <Columns3 className="size-4" />
+            {tb("editColumns")}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
           <Archive className="size-4" />
           {tb("archived", { count: archived.length })}
