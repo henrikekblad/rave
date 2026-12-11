@@ -276,6 +276,7 @@ function ReceiveSettings({ mail, ctx, gmail }: { mail: FetchAccount; ctx: Accoun
   const to = useTranslations("settings.otherAccounts");
   const save = useSaveFetchAccount();
   const [cleanupDays, setCleanupDays] = useState(String(mail.cleanup_days ?? SUGGESTED_DAYS));
+  const mirror = mail.mirror_deletes ?? "off";
   const sieveDecides = ctx.lmtp && mail.apply_filters;
 
   const patch = (p: Partial<FetchAccountInput>) =>
@@ -327,6 +328,26 @@ function ReceiveSettings({ mail, ctx, gmail }: { mail: FetchAccount; ctx: Accoun
             </label>
           )}
         </div>
+        <div className="py-1" data-testid="mirror-deletes">
+          <CheckRow
+            checked={mirror !== "off"}
+            disabled={save.isPending}
+            onChange={() => patch({ mirror_deletes: mirror !== "off" ? "off" : "deleted" })}
+          >
+            {to("mirror")}
+          </CheckRow>
+          {mirror !== "off" && (
+            <div className="pl-6">
+              <CheckRow
+                checked={mirror === "trash"}
+                disabled={save.isPending}
+                onChange={() => patch({ mirror_deletes: mirror === "trash" ? "deleted" : "trash" })}
+              >
+                {to("mirrorTrash")}
+              </CheckRow>
+            </div>
+          )}
+        </div>
       </div>
       <p className="text-xs text-muted-foreground" data-testid="delivery-hint">
         {sieveDecides
@@ -337,9 +358,11 @@ function ReceiveSettings({ mail, ctx, gmail }: { mail: FetchAccount; ctx: Accoun
               ? to("deliveryLmtp")
               : to("deliveryAppend")}
         {mail.cleanup_days != null && ` ${to("cleanupExplained")}`}
+        {mirror !== "off" && ` ${to("mirrorExplained")}`}
+        {mirror === "trash" && ` ${to("mirrorTrashExplained")}`}
       </p>
       <OlderMail mail={mail} wholeAccount={gmail || !!mail.import} />
-      {mail.cleanup_days != null && <CleanupPanel account={mail} />}
+      {(mail.cleanup_days != null || mirror !== "off") && <CleanupPanel account={mail} />}
       {mail.cleanup_days != null && mail.last_cleanup_at != null && (
         <p className="text-xs text-muted-foreground">
           {to("lastCleanup", { ago: formatAgo(mail.last_cleanup_at).toLocaleLowerCase(), count: formatNumber(mail.last_cleanup_moved ?? 0) })}

@@ -64,6 +64,8 @@ pub struct FakeState {
     pub storage_used: Option<u64>,
     /// UIDs whose body was downloaded, in order.
     pub downloads: Vec<u32>,
+    /// The next this many moves fail and break the session.
+    pub fail_moves: u32,
 }
 
 /// A fake server; clones share it.
@@ -413,8 +415,15 @@ impl RemoteSession for FakeSession {
     }
 
     async fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
+        self.alive()?;
         let from = self.selected.clone().unwrap();
         let mut s = self.server.state.lock().unwrap();
+        if s.fail_moves > 0 {
+            s.fail_moves -= 1;
+            drop(s);
+            self.broken = true;
+            return Err(FetchError::new(codes::PROTOCOL, "connection reset"));
+        }
         let mut moved = Vec::new();
         for u in uids {
             if let Some(m) = s.folders.get_mut(&from).unwrap().messages.remove(u) {

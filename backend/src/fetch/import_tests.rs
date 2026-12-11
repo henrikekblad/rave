@@ -58,6 +58,7 @@ fn fields(auth: &str) -> AccountFields {
         backfill_days: None,
         local_login: "anna@here.example".into(),
         deliver_folder: None,
+        mirror_deletes: None,
     }
 }
 
@@ -563,7 +564,7 @@ async fn cleanup_never_moves_imported_mail() {
         db::messages::upsert_message(c, "INBOX", 1, db::messages::UpsertMessageParams { message_id: Some("<old@x.example>"), in_reply_to: None, references_header: None, subject: "Old", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size: size + 200, has_attachments: false, snippet: "", reaction: None })
     })
     .await;
-    let plan = e.svc.cleanup_now(USER, e.id, 30, true).await.unwrap();
+    let plan = e.svc.cleanup_now(USER, e.id, Some(30), true).await.unwrap();
     assert_eq!((plan.moved, plan.by_local, plan.by_ledger, plan.imported), (0, 0, 0, 1));
     assert_eq!(plan.kept_examples[0].reason, "imported");
     assert!(e.remote.state.lock().unwrap().moves.is_empty());

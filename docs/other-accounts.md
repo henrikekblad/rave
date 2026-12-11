@@ -296,7 +296,8 @@ activate it yourself if delivered mail should be filtered by it.
 ### Cleanup at the source
 
 With **Clean up at the source** on, mail older than N days is moved to the other account's trash
-once a day. The first run is a day after the setting is saved, which leaves time to press
+once a day. To mirror your deletions here on the next run instead, whatever the age, see [Delete
+at the source too](#delete-at-the-source-too). The first run is a day after the setting is saved, which leaves time to press
 *Preview cleanup*. *Clean up now* runs it at once.
 
 - Rave looks at the source's All Mail folder when it has one (`\All`, Gmail), else INBOX and the
@@ -345,6 +346,40 @@ once a day. The first run is a day after the setting is saved, which leaves time
   copy-here rule leaves out every Message-ID an import has. Removing the archive at Gmail after an
   import would be a separate, confirmed action (not in this version). Mail the ongoing fetch
   delivered is cleaned up as before.
+
+#### Delete at the source too
+
+Cleanup goes by age. To have what you delete here go at the source right away, turn on **Delete
+at the source what I delete here** next to *Clean up at the source* (on its own or with cleanup).
+It is off for every account until you turn it on, also for accounts added after this version:
+deleting at the source is not something to find out about afterwards.
+
+- **What counts**: a fetched message you delete for good here: *Delete forever*, emptying the
+  Trash, deleting a folder, or gone from the Trash here (emptied or expired by the server or
+  another mail program), with no copy of it left here. Only deletions from when you turned it on
+  count; mail deleted before stays at the source, as it did.
+- **Also when I move it to the Trash here** (an extra choice, off by default): a fetched message
+  whose every copy here is in the Trash goes too, also one that was already in the Trash when you
+  turned it on. Moved back out of the Trash before the next run, it stays at the source.
+- **When**: on the account's next fetch run, which is at most about 5 minutes away (also *Fetch
+  now*), whatever the message's age. At most 200 messages per run; the rest follow in the next
+  runs. When the other server fails, Rave tries again after 5 minutes, then waits longer each time
+  up to 6 hours; fetching goes on meanwhile.
+- **Where it goes**: as with cleanup, to the folder marked `\Trash` (Gmail: moved from All Mail,
+  so every label goes and Gmail deletes it for good after 30 days); only an account without a
+  trash folder gets it deleted and expunged.
+- **Which message**: only mail this account's ongoing fetch delivered here (the ledger), looked up
+  at the source by its Message-ID in All Mail when the account has one, else in the folder it was
+  fetched from. The message found must be the same one: the same sender, Date and about the same
+  size as the deleted copy (or the copy in the Trash), and the size noted when it was fetched.
+  Another message with that Message-ID stays where it is. Mail without a Message-ID cannot be
+  found again and stays. A message already gone at the source needs nothing.
+- **Imported mail is never deleted this way**, as with cleanup: its ledger rows are left out.
+- **Done once**: each message is handled once (moved, already gone, or another message at the
+  source). **Restoring it here afterwards does not restore it at the source**: it is in the source's
+  trash, where you can restore it yourself (in Gmail within 30 days).
+- *Preview deletions at the source* (or *Preview cleanup* with cleanup on) lists what goes on the
+  next run and why: deleted for good, or in the Trash; and how many are already gone at the source.
 
 ### Importing a whole Gmail account
 

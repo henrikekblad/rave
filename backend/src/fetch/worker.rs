@@ -8,7 +8,8 @@
 //!
 //! A supervisor checks every minute that the tasks of every user with
 //! accounts are running with the current settings, and starts the daily
-//! cleanup of accounts that have one. Users with accounts are found once at
+//! cleanup of accounts that have one. After each run of the inbox, deletions
+//! here are mirrored to the source when the account has that on (`mirror`). Users with accounts are found once at
 //! startup (one look at each database) and added when they save an account.
 
 use std::collections::{HashMap, HashSet};
@@ -58,6 +59,8 @@ pub struct Workers {
     cleaning: Mutex<HashSet<(String, i64)>>,
     backfilling: Mutex<HashSet<(String, i64)>>,
     imports: Mutex<HashMap<(String, i64), ImportTask>>,
+    /// Mirroring deletions failed: (try again at, the wait that was used).
+    pub(super) mirror_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
 }
 
 /// A running import (see `import`): stopped through `stop` + `wake`.
@@ -222,7 +225,7 @@ impl FetchService {
         }
         let svc = Arc::clone(self);
         tokio::spawn(async move {
-            if let Err(e) = svc.cleanup_now(&key.0, id, days, true).await {
+            if let Err(e) = svc.cleanup_now(&key.0, id, Some(days), true).await {
                 tracing::warn!(account = id, error = %e, "Other accounts: daily cleanup failed");
                 // Try again in a day, not every minute.
                 let at = super::now();
@@ -377,7 +380,15 @@ impl FetchService {
                 // Existing mail (backfill) is fetched by a run of the whole
                 // account (`accounts_changed`), which then clears the request.
                 account.backfill_days = None;
-                cycle::fetch_folder(self, user, &account, session.as_mut(), role, &name).await
+                let fetched = cycle::fetch_folder(self, user, &account, session.as_mut(), role, &name).await;
+                // Deletions here go to the source on the inbox's runs; the
+                // folder is selected again for IDLE.
+                if fetched.is_ok() && role == Role::Inbox && account.mirror_deletes != db::fetch_accounts::mirror::OFF {
+                    self.mirror_after_fetch(user, &account, session.as_mut()).await;
+                    session.select(&name).await.and(fetched)
+                } else {
+                    fetched
+                }
             };
             match result {
                 Ok(report) => {

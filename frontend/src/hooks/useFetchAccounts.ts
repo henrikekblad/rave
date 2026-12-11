@@ -29,6 +29,8 @@ export interface FetchAccount {
   fetched_today: number;
   /** Local folder fetched mail goes into (IMAP name); null: the Inbox. */
   deliver_folder?: string | null;
+  /** Delete at the source too: what is deleted here goes to the source's trash on the next run. */
+  mirror_deletes?: MirrorLevel;
   /** Left at the source, not delivered here (refused here, or too large), and the latest reason. */
   not_delivered: number;
   last_not_delivered: string | null;
@@ -98,6 +100,12 @@ export interface FetchAccountsResponse {
   oauth?: string[];
 }
 
+/**
+ * Delete at the source too: "off"; "deleted" for mail deleted for good here
+ * (Delete forever, the Trash emptied); "trash" also for mail moved to the Trash here.
+ */
+export type MirrorLevel = "off" | "deleted" | "trash";
+
 /** What the settings form sends. A missing password keeps the stored one. */
 export interface FetchAccountInput {
   name: string;
@@ -113,6 +121,8 @@ export interface FetchAccountInput {
   backfill_days: number | null;
   /** Local folder for fetched mail (IMAP name); null or "": the Inbox. */
   deliver_folder?: string | null;
+  /** Delete at the source too; left out, the saved level stays (off for a new account). */
+  mirror_deletes?: MirrorLevel;
   /** New accounts: also send through the account as its address. */
   send?: boolean;
   /** New accounts: the sender name of the account's identity. */
@@ -170,6 +180,27 @@ export interface CleanupPlan {
     reason: "not_here" | "not_delivered" | "different" | "missing_here" | "deleted_elsewhere" | "imported";
     detail: string | null;
   }[];
+  capped: boolean;
+  moved: number;
+  /** Deletions here that go at the source on the next run; absent when that is off. */
+  mirror?: MirrorPlan;
+}
+
+/** What "delete at the source too" would do (or did). */
+export interface MirrorPlan {
+  level: MirrorLevel;
+  trash: string | null;
+  /** To go: deleted for good here. */
+  deleted: number;
+  /** To go: in the Trash here. */
+  trashed: number;
+  /** Already gone at the source. */
+  gone: number;
+  /** Another message with that Message-ID at the source: left there. */
+  different: number;
+  /** A copy is still here after all: left for now. */
+  still_here: number;
+  items: { folder: string; date: string; from: string; subject: string; reason: "deleted" | "trash" }[];
   capped: boolean;
   moved: number;
 }
@@ -316,8 +347,8 @@ export function useOAuthStart() {
 export function useCleanup() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, days, execute }: { id: number; days: number; execute: boolean }) =>
-      apiPost<CleanupPlan>(`/fetch-accounts/${id}/cleanup`, { days, execute }),
+    mutationFn: ({ id, days, execute, mirrorOnly }: { id: number; days: number; execute: boolean; mirrorOnly?: boolean }) =>
+      apiPost<CleanupPlan>(`/fetch-accounts/${id}/cleanup`, mirrorOnly ? { days, execute, mirror_only: true } : { days, execute }),
     onSettled: invalidate,
   });
 }

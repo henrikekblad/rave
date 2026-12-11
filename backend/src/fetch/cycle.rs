@@ -122,6 +122,7 @@ pub async fn run_on_session(
         };
         report.add(&fetch_folder(svc, user_hash, account, session, role, &name).await?);
     }
+    svc.mirror_after_fetch(user_hash, account, session).await;
     if account.backfill_days.is_some() {
         let id = account.id;
         db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_accounts::clear_backfill(c, id))
