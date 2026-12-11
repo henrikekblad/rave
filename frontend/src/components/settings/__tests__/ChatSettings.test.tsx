@@ -5,6 +5,7 @@ import { ChatSettings } from "../ChatSettings";
 import { applyChatEvent } from "@/hooks/useChat";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import type { BridgeLoginStatus, BridgeStep, ChatBridge, ChatRoom } from "@/types/chat";
+import { answerConfirm } from "@/test/confirm";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -150,8 +151,8 @@ describe("ChatSettings networks", () => {
 
   it("removes an account after confirming", async () => {
     const { fetchMock } = setup();
-    vi.spyOn(window, "confirm").mockReturnValueOnce(true);
     fireEvent.click(await screen.findByRole("button", { name: "Remove +46 70 000 00 00" }));
+    await answerConfirm("Remove");
     await waitFor(() => expect(callsTo(fetchMock, "DELETE", "/chat/bridges/whatsapp/logins/4670000000")).toHaveLength(1));
   });
 

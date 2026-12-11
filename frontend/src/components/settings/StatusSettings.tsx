@@ -20,6 +20,7 @@ import { formatAgo, formatDateTime, formatSize, oneFullStop } from "./format";
 import { useTranslations } from "@/lib/i18n";
 import { formatNumber } from "@/lib/i18n/format";
 import { SettingsLoading, SettingsPage, SettingsRow, SettingsSection, StatusBadge } from "./SettingsUi";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 export const RELEASES_URL = "https://github.com/henrikekblad/rave/releases";
 
@@ -125,12 +126,12 @@ function BodyCacheRow({ cache }: { cache: BodyCacheStatus }) {
         ? oneFullStop(t("reclaimDone", { size: formatSize(cache.reclaim.freed_bytes), ago: formatAgo(cache.reclaim.finished_at).toLocaleLowerCase() }))
         : "",
   ];
-  const start = () => {
+  const start = async () => {
     const message =
       cache.auto_vacuum === "incremental"
         ? t("confirmReclaimIncremental", { size: formatSize(cache.reclaimable_bytes) })
         : t("confirmReclaim", { size: formatSize(cache.reclaimable_bytes), needs: formatSize(cache.reclaim_needs_bytes) });
-    if (!window.confirm(message)) return;
+    if (!(await confirmDialog({ message: message, confirmLabel: t("reclaimSize", { size: formatSize(cache.reclaimable_bytes) }) }))) return;
     reclaim.mutate(undefined, {
       onSuccess: () => toast.success(t("reclaimStarted")),
       onError: (e) => toast.error(t("reclaimFailed", { error: e.message })),
@@ -138,7 +139,7 @@ function BodyCacheRow({ cache }: { cache: BodyCacheStatus }) {
   };
   return (
     <SettingsRow id="setting-body-cache" label={t("bodyCache")} description={parts.filter(Boolean).join(" ")}>
-      <Button variant="outline" size="sm" onClick={start} disabled={running || cache.reclaimable_bytes === 0}>
+      <Button variant="outline" size="sm" onClick={() => void start()} disabled={running || cache.reclaimable_bytes === 0}>
         <Archive className="size-4" />
         {running
           ? t("reclaiming")
@@ -202,8 +203,8 @@ export function StatusSettings() {
   const t = useTranslations("settings.status");
   const ago = (unix: number) => formatAgo(unix).toLocaleLowerCase();
 
-  const startRebuild = () => {
-    if (!window.confirm(t("confirmRebuild"))) return;
+  const startRebuild = async () => {
+    if (!(await confirmDialog({ message: t("confirmRebuild"), confirmLabel: t("rebuild") }))) return;
     rebuild.mutate(undefined, {
       onSuccess: () => toast.success(t("rebuildStarted")),
       onError: (e) => toast.error(t("rebuildFailed", { error: e.message })),
@@ -211,7 +212,7 @@ export function StatusSettings() {
   };
 
   const clearCache = async () => {
-    if (!window.confirm(t("confirmClear"))) return;
+    if (!(await confirmDialog({ message: t("confirmClear"), confirmLabel: t("clearCache") }))) return;
     setClearing(true);
     // Empty the in-memory cache first, so it is not written back on the way out.
     queryClient.clear();
@@ -346,7 +347,7 @@ export function StatusSettings() {
                     })
               }
             >
-              <Button variant="outline" size="sm" onClick={startRebuild} disabled={rebuilding || rebuild.isPending}>
+              <Button variant="outline" size="sm" onClick={() => void startRebuild()} disabled={rebuilding || rebuild.isPending}>
                 <RefreshCw className={cn("size-4", rebuilding && "animate-spin")} />
                 {rebuilding ? t("rebuilding") : t("rebuild")}
               </Button>
@@ -364,7 +365,7 @@ export function StatusSettings() {
           label={t("thisBrowser")}
           description={t("thisBrowserDescription")}
         >
-          <Button variant="outline" size="sm" onClick={clearCache} disabled={clearing}>
+          <Button variant="outline" size="sm" onClick={() => void clearCache()} disabled={clearing}>
             <Trash2 className="size-4" />
             {t("clearCache")}
           </Button>

@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import type { Tag } from "@/types/tag";
 import { SettingsCard, SettingsLoading, SettingsPage, SettingsSection, SegmentedControl, StatusBadge, selectClass } from "./SettingsUi";
+import { choose, confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /** Folders that cannot be archived as tags (the server refuses them too). */
 const STANDARD = new Set(["inbox", "sent", "drafts", "trash", "junk", "spam", "archive", "archives", "outbox", "snoozed"]);
@@ -263,9 +264,9 @@ function RowMenu({
   const restore = useRestoreTag();
   const below = tagsBelow(tags, tag.name);
   const item = "flex w-full items-center px-3 py-1.5 text-left text-sm hover:bg-accent";
-  const run = (f: () => void) => () => {
+  const run = (f: () => void | Promise<void>) => () => {
     onClose();
-    f();
+    void f();
   };
   return (
     <div role="menu" className="absolute right-0 top-9 z-20 min-w-48 rounded-md border border-border bg-popover py-1 shadow-md">
@@ -301,8 +302,8 @@ function RowMenu({
         <button
           role="menuitem"
           className={item}
-          onClick={run(() => {
-            if (!window.confirm(t("confirmRestore", { name: tag.name }))) return;
+          onClick={run(async () => {
+            if (!(await confirmDialog({ message: t("confirmRestore", { name: tag.name }), confirmLabel: tc("restore") }))) return;
             restore.mutate(tag.id, {
               onSuccess: () => toast.success(t("restoreStarted", { name: tag.name })),
               onError: (e) => toast.error(e.message),
@@ -315,8 +316,8 @@ function RowMenu({
       <button
         role="menuitem"
         className={cn(item, "text-destructive")}
-        onClick={run(() => {
-          if (!window.confirm(t("confirmDelete", { name: tag.name, count: tag.message_count }))) return;
+        onClick={run(async () => {
+          if (!(await confirmDialog({ message: t("confirmDelete", { name: tag.name, count: tag.message_count }), confirmLabel: tc("delete"), destructive: true }))) return;
           deleteTag.mutate(tag.id, {
             onSuccess: (res) => {
               if (res?.status === "removing") toast.info(t("deletedInBackground", { name: tag.name }));
@@ -337,11 +338,22 @@ function RenameForm({ tag, tags, onDone }: { tag: Tag; tags: Tag[]; onDone: () =
   const update = useUpdateTag();
   const [name, setName] = useState(tag.name);
   const below = tagsBelow(tags, tag.name);
-  const save = () => {
+  const save = async () => {
     const next = name.trim();
     if (!next || next === tag.name) return onDone();
-    // Renaming a parent offers to take its branch along.
-    const branch = below.length > 0 && window.confirm(t("renameBranch", { count: below.length, from: tag.name, to: next }));
+    // Renaming a parent offers to take its branch along: two answers that
+    // both rename, and Cancel, which leaves the form open to change the name.
+    const branch =
+      below.length > 0
+        ? await choose({
+            message: t("renameBranch", { count: below.length, from: tag.name, to: next }),
+            choices: [
+              { value: false, label: t("renameOnlyThis") },
+              { value: true, label: t("renameWithBranch", { count: below.length }) },
+            ],
+          })
+        : false;
+    if (branch === null) return;
     update.mutate(
       { id: tag.id, name: next, color: tag.color, branch },
       { onSuccess: onDone, onError: (e) => toast.error(e.message) },
@@ -352,7 +364,7 @@ function RenameForm({ tag, tags, onDone }: { tag: Tag; tags: Tag[]; onDone: () =
       className="flex flex-wrap items-center gap-2 px-4 pb-3"
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        void save();
       }}
     >
       <input
@@ -420,8 +432,8 @@ function MergeForm({ tag, tags, onDone }: { tag: Tag; tags: Tag[]; onDone: () =>
       <Button
         size="sm"
         disabled={!target || merge.isPending}
-        onClick={() => {
-          if (!target || !window.confirm(t("confirmMerge", { from: tag.name, to: target.name, count: tag.message_count }))) return;
+        onClick={async () => {
+          if (!target || !(await confirmDialog({ message: t("confirmMerge", { from: tag.name, to: target.name, count: tag.message_count }), confirmLabel: t("merge") }))) return;
           merge.mutate(
             { id: tag.id, into: target.id },
             {

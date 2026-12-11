@@ -4,6 +4,7 @@ import { renderWithIntl } from "@/test/intl";
 import { DEFAULT_OPTIONS, verifySnippets, widensWebhook, type Webhook } from "@/hooks/useWebhooks";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { WebhooksSettings } from "../WebhooksSettings";
+import { answerConfirm } from "@/test/confirm";
 
 const h = vi.hoisted(() => ({
   create: vi.fn(),
@@ -187,17 +188,20 @@ describe("WebhooksSettings", () => {
     expect(h.redeliver.mock.calls[0][0]).toEqual({ id: "h1", eventId: "e1" });
   });
 
-  it("confirms before deleting and rotating", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("confirms before deleting and rotating", async () => {
     render(<WebhooksSettings />);
     fireEvent.click(screen.getByRole("button", { name: "Delete Home automation" }));
+    await answerConfirm("Cancel");
     fireEvent.click(screen.getByRole("button", { name: "New secret" }));
+    await answerConfirm("Cancel");
     expect(h.remove).not.toHaveBeenCalled();
     expect(h.rotate).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "New secret" }));
+    await answerConfirm("New secret");
     expect(h.rotate.mock.calls[0][0]).toEqual({ id: "h1", grace: true });
-    confirm.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Home automation" }));
+    await answerConfirm("Delete");
+    expect(h.remove).toHaveBeenCalledWith("h1", expect.anything());
   });
 
   it("warns when mail is not watched in the background", () => {

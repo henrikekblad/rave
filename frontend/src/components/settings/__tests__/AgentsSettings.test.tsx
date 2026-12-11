@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
 import { AgentsSettings, mcpEndpoint, offeredScopes, setupSnippets } from "../AgentsSettings";
+import { answerConfirm } from "@/test/confirm";
 
 const h = vi.hoisted(() => ({
   create: vi.fn(),
@@ -197,14 +198,14 @@ describe("AgentsSettings", () => {
     expect(h.create.mock.calls[0][0].scopes).toEqual(["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read", "chat.read", "chat.send"]);
   });
 
-  it("revokes a token after confirming", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  it("revokes a token after confirming", async () => {
     render(<AgentsSettings />);
     const button = screen.getByRole("button", { name: "Revoke Claude laptop" });
     fireEvent.click(button);
+    expect(await answerConfirm("Cancel")).toMatch(/Revoke the token “Claude laptop”/);
     expect(h.revoke).not.toHaveBeenCalled();
     fireEvent.click(button);
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await answerConfirm("Revoke");
     expect(h.revoke).toHaveBeenCalledWith("aa", expect.anything());
   });
 

@@ -18,6 +18,7 @@ import { useTranslations } from "@/lib/i18n";
 import { formatAgo, formatDateTime } from "./format";
 import { SettingsLoading, SettingsSection } from "./SettingsUi";
 import { copyText } from "@/lib/clipboard";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /**
  * Settings → Security → App tokens: tokens for programs of the user's own
@@ -57,8 +58,8 @@ export function AppTokensSettings() {
     if (await copyText(created.token)) setCopied(true);
   };
 
-  const remove = (token: AppToken) => {
-    if (!window.confirm(t("confirmRevoke", { name: token.name }))) return;
+  const remove = async (token: AppToken) => {
+    if (!(await confirmDialog({ message: t("confirmRevoke", { name: token.name }), confirmLabel: t("revoke"), destructive: true }))) return;
     revoke.mutate(token.id, {
       onSuccess: () => toast.success(t("revoked")),
       onError: (err) => toast.error(t("revokeFailed", { error: err.message })),
@@ -150,7 +151,7 @@ export function AppTokensSettings() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => remove(token)}
+            onClick={() => void remove(token)}
             disabled={revoke.isPending && revoke.variables === token.id}
             aria-label={t("revokeNamed", { name: token.name })}
           >

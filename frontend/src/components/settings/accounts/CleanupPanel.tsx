@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useCleanup, type CleanupPlan, type FetchAccount } from "@/hooks/useFetchAccounts";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 export const SUGGESTED_DAYS = 7;
 
@@ -17,8 +18,8 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
   const [plan, setPlan] = useState<CleanupPlan | null>(null);
   const keep = account.cleanup_days ?? SUGGESTED_DAYS;
 
-  const run = (execute: boolean) => {
-    if (execute && !window.confirm(t("confirmCleanup", { days: keep, name: account.name }))) return;
+  const run = async (execute: boolean) => {
+    if (execute && !(await confirmDialog({ message: t("confirmCleanup", { days: keep, name: account.name }), confirmLabel: t("cleanupNow"), destructive: true }))) return;
     cleanup.mutate(
       { id: account.id, days: keep, execute },
       {
@@ -34,11 +35,11 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={() => run(false)} disabled={cleanup.isPending}>
+        <Button type="button" size="sm" variant="outline" onClick={() => void run(false)} disabled={cleanup.isPending}>
           {cleanup.isPending && <Loader2 className="size-4 animate-spin" />}
           {t("preview")}
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => run(true)} disabled={cleanup.isPending}>
+        <Button type="button" size="sm" variant="outline" onClick={() => void run(true)} disabled={cleanup.isPending}>
           {t("cleanupNow")}
         </Button>
       </div>

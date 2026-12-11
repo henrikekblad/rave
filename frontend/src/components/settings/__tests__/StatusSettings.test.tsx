@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerStatus } from "@/hooks/useStatus";
 import { StatusSettings, RELEASES_URL } from "../StatusSettings";
+import { answerConfirm } from "@/test/confirm";
 
 const h = vi.hoisted(() => ({
   rebuild: vi.fn(),
@@ -59,14 +60,14 @@ describe("StatusSettings", () => {
     expect(screen.getByRole("link", { name: /Open on GitHub/ }).getAttribute("href")).toBe(RELEASES_URL);
   });
 
-  it("rebuilds the search index only after confirming", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  it("rebuilds the search index only after confirming", async () => {
     renderIt();
     const button = screen.getByRole("button", { name: /Rebuild search index/ });
     fireEvent.click(button);
+    expect(await answerConfirm("Cancel")).toMatch(/^Rebuild the search index\?/);
     expect(h.rebuild).not.toHaveBeenCalled();
     fireEvent.click(button);
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await answerConfirm("Rebuild search index");
     expect(h.rebuild).toHaveBeenCalled();
   });
 
@@ -78,11 +79,11 @@ describe("StatusSettings", () => {
   });
 
   it("clears the local cache and reloads after confirming", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const reload = vi.fn();
     vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload } as Location);
     renderIt();
     fireEvent.click(screen.getByRole("button", { name: /Clear local cache/ }));
+    await answerConfirm("Clear local cache");
     await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(h.clear).toHaveBeenCalled();
   });
@@ -129,7 +130,7 @@ describe("StatusSettings", () => {
     expect(screen.getByText("Not used (SERVER_SEARCH=off)")).toBeDefined();
   });
 
-  it("shows the body cache and reclaims space after confirming", () => {
+  it("shows the body cache and reclaims space after confirming", async () => {
     h.status = status({
       body_cache: {
         recent_days: 30,
@@ -142,15 +143,15 @@ describe("StatusSettings", () => {
         reclaim: null,
       },
     });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderIt();
     expect(screen.getByText(/40\.0 MB kept\. Mail from the last 30 days and mail opened in the last 14 days stays/)).toBeDefined();
     expect(screen.getByText(/12 still to be read for the search index/)).toBeDefined();
     const button = screen.getByRole("button", { name: "Reclaim 3.00 GB" });
     fireEvent.click(button);
+    expect(await answerConfirm("Cancel")).toMatch(/needs about 2\.00 GB of free disk space/);
     expect(h.reclaim).not.toHaveBeenCalled();
-    expect(confirm.mock.calls[0][0]).toMatch(/needs about 2\.00 GB of free disk space/);
     fireEvent.click(button);
+    await answerConfirm("Reclaim 3.00 GB");
     expect(h.reclaim).toHaveBeenCalled();
   });
 

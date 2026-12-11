@@ -34,6 +34,7 @@ import { CodeBlock, CopyButton } from "./AgentsSettings";
 import { formatAgo } from "./format";
 import { ReauthPrompt } from "./ReauthDialog";
 import { CheckRow, SettingsBlock, SettingsLoading, SettingsPage, SettingsSection, StatusBadge, fieldLabelClass } from "./SettingsUi";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 type EventKey = "mail" | "chat";
 const EVENT_KEYS: Record<WebhookEvent, EventKey> = { "message.received": "mail", "chat.message.received": "chat" };
@@ -355,13 +356,13 @@ export function WebhooksSettings() {
   const setEnabled = (hook: Webhook, enabled: boolean) =>
     update.mutate({ id: hook.id, change: { enabled } }, { onSuccess: () => toast.success(enabled ? t("turnedOn") : t("turnedOff")), onError: fail });
 
-  const newSecret = (hook: Webhook) => {
-    if (!window.confirm(t("confirmRotate", { name: hook.name }))) return;
+  const newSecret = async (hook: Webhook) => {
+    if (!(await confirmDialog({ message: t("confirmRotate", { name: hook.name }), confirmLabel: t("rotate") }))) return;
     rotate.mutate({ id: hook.id, grace: true }, { onSuccess: setShown, onError: fail });
   };
 
-  const del = (hook: Webhook) => {
-    if (!window.confirm(t("confirmDelete", { name: hook.name }))) return;
+  const del = async (hook: Webhook) => {
+    if (!(await confirmDialog({ message: t("confirmDelete", { name: hook.name }), confirmLabel: tc("delete"), destructive: true }))) return;
     remove.mutate(hook.id, { onSuccess: () => toast.success(t("deleted")), onError: fail });
   };
 
@@ -454,10 +455,10 @@ export function WebhooksSettings() {
                 <Button variant="outline" size="sm" onClick={() => setEnabled(hook, !hook.enabled)}>
                   {hook.enabled ? t("turnOff") : t("turnOn")}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => newSecret(hook)}>
+                <Button variant="outline" size="sm" onClick={() => void newSecret(hook)}>
                   {t("rotate")}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => del(hook)} aria-label={t("deleteNamed", { name: hook.name })}>
+                <Button variant="outline" size="sm" onClick={() => void del(hook)} aria-label={t("deleteNamed", { name: hook.name })}>
                   {tc("delete")}
                 </Button>
               </div>

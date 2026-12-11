@@ -25,6 +25,7 @@ import type { AdminUser, OneTimePassword } from "@/types/admin";
 import { formatAgo, formatDate, formatDateTime, formatSize } from "../format";
 import { SettingsCard, SettingsLoading, SettingsPage, SettingsSection, StatusBadge } from "../SettingsUi";
 import { AddUserDialog, DeleteUserDialog, OneTimePasswordDialog, ReauthDialog } from "./AdminDialogs";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /** Log actions (as the server writes them) with a text of their own; others are shown as they come. */
 const ACTIONS = {
@@ -75,7 +76,7 @@ export function UsersSettings() {
   }
 
   async function resetPassword(u: AdminUser) {
-    if (!window.confirm(t("confirmReset", { login: u.login }))) return;
+    if (!(await confirmDialog({ message: t("confirmReset", { login: u.login }), confirmLabel: t("resetPassword"), destructive: true }))) return;
     setBusyLogin(u.login);
     try {
       setOneTime(await reset.mutateAsync(u.login));
@@ -87,7 +88,7 @@ export function UsersSettings() {
   }
 
   async function removeTwoStep(u: AdminUser) {
-    if (!window.confirm(t("confirmResetTwoStep", { login: u.login }))) return;
+    if (!(await confirmDialog({ message: t("confirmResetTwoStep", { login: u.login }), confirmLabel: t("resetTwoStep"), destructive: true }))) return;
     setBusyLogin(u.login);
     try {
       await resetTwoStep.mutateAsync(u.login);
@@ -101,7 +102,12 @@ export function UsersSettings() {
 
   async function toggleDisabled(u: AdminUser) {
     const disable = !u.disabled;
-    if (!window.confirm(t(disable ? "confirmDisable" : "confirmEnable", { login: u.login }))) return;
+    const ok = await confirmDialog({
+      message: t(disable ? "confirmDisable" : "confirmEnable", { login: u.login }),
+      confirmLabel: t(disable ? "disable" : "enable"),
+      destructive: disable,
+    });
+    if (!ok) return;
     setBusyLogin(u.login);
     try {
       await setDisabled.mutateAsync({ login: u.login, disabled: disable });
@@ -126,7 +132,7 @@ export function UsersSettings() {
   }
 
   async function restore(u: AdminUser) {
-    if (!window.confirm(t("confirmRestore", { login: u.login }))) return;
+    if (!(await confirmDialog({ message: t("confirmRestore", { login: u.login }), confirmLabel: t("restore") }))) return;
     setBusyLogin(u.login);
     try {
       await restoreUser.mutateAsync(u.login);

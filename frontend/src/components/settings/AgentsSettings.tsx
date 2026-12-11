@@ -28,6 +28,7 @@ import { copyText } from "@/lib/clipboard";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { reauthenticateSecurity, useAgentsReauthStore } from "@/hooks/useReauth";
 import { ReauthPrompt } from "./ReauthDialog";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /**
  * Ticked when the form opens: reading mail, contacts and settings, drafting,
@@ -280,8 +281,8 @@ export function AgentsSettings() {
     );
   };
 
-  const remove = (token: AppToken) => {
-    if (!window.confirm(t("confirmRevoke", { name: token.name }))) return;
+  const remove = async (token: AppToken) => {
+    if (!(await confirmDialog({ message: t("confirmRevoke", { name: token.name }), confirmLabel: t("revoke"), destructive: true }))) return;
     revoke.mutate(token.id, {
       onSuccess: () => toast.success(t("revoked")),
       onError: (err) => toast.error(t("revokeFailed", { error: err.message })),
@@ -407,7 +408,7 @@ export function AgentsSettings() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => remove(token)}
+                onClick={() => void remove(token)}
                 disabled={revoke.isPending && revoke.variables === token.id}
                 aria-label={t("revokeNamed", { name: token.name })}
               >

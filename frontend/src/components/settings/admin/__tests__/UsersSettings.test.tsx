@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { UsersSettings } from "../UsersSettings";
+import { answerConfirm } from "@/test/confirm";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -227,7 +228,6 @@ describe("UsersSettings", () => {
 
     it("lists pending deletions with Restore and Delete now", async () => {
       const fetchMock = stubMailServer();
-      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
       renderUsers();
       const row = await screen.findByTestId("pending-user");
       expect(screen.getByText("Pending deletion")).toBeDefined();
@@ -237,8 +237,8 @@ describe("UsersSettings", () => {
       expect(screen.getAllByRole("row").some((r) => within(r).queryByText("bob@example.com"))).toBe(false);
 
       fireEvent.click(within(row).getByRole("button", { name: "Restore" }));
+      expect(await answerConfirm("Restore")).toMatch(/^Restore bob@example.com\?/);
       await waitFor(() => expect(posted(fetchMock, "/admin/users/bob%40example.com/restore")).toHaveLength(1));
-      expect(confirm).toHaveBeenCalled();
 
       fireEvent.click(within(row).getByRole("button", { name: "Delete now" }));
       const dialog = screen.getByRole("dialog", { name: "Delete bob@example.com now" });
@@ -247,7 +247,6 @@ describe("UsersSettings", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
       await waitFor(() => expect(posted(fetchMock, "/admin/users/bob%40example.com/purge")).toHaveLength(1));
       expect(JSON.parse(String(posted(fetchMock, "/admin/users/bob%40example.com/purge")[0][1]?.body))).toEqual({ confirm: "bob@example.com" });
-      confirm.mockRestore();
     });
 
     it("offers no export or deletion when the server cannot reach the mailboxes", async () => {
@@ -282,7 +281,6 @@ describe("UsersSettings: resetting two-step verification", () => {
       return json(404, { error: { code: "NOT_FOUND", message: path, status: 404 } });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderUsers();
 
     // Logged with its own text; no banner: a second-factor passkey counts.
@@ -292,9 +290,10 @@ describe("UsersSettings: resetting two-step verification", () => {
     expect(buttons).toHaveLength(1);
 
     fireEvent.click(buttons[0]);
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("carol@example.com"));
+    expect(await answerConfirm("Cancel")).toContain("carol@example.com");
     expect(calls(fetchMock, "/admin/users/carol%40example.com/reset-two-step")).toBe(0);
     fireEvent.click(buttons[0]);
+    await answerConfirm("Reset two-step");
     await waitFor(() => expect(calls(fetchMock, "/admin/users/carol%40example.com/reset-two-step")).toBe(1));
   });
 });
