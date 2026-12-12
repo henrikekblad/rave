@@ -51,6 +51,12 @@ const SENDS_PER_SECOND: u64 = 5;
 const IDLE: Duration = Duration::from_secs(30);
 /// Rooms looked over (new boards, boards left, invites) this often.
 const SWEEP: Duration = Duration::from_secs(60);
+/// The first minute after the client starts, rooms are looked over this
+/// often: rooms joined while Rave was not running (or before it knew
+/// boards) come with the first syncs, without a live join to wake the
+/// worker.
+const SWEEP_AT_START: Duration = Duration::from_secs(5);
+const START: Duration = Duration::from_secs(60);
 /// The whole state read again this often.
 const FULL_READ: Duration = Duration::from_secs(6 * 3600);
 /// A read asked for waits this long for more reasons to come together.
@@ -250,8 +256,10 @@ impl Worker {
         // Let the first sync bring the rooms in.
         tokio::time::sleep(Duration::from_secs(3)).await;
         let mut swept: Option<Instant> = None;
+        let started = Instant::now();
         loop {
-            if swept.is_none_or(|t| t.elapsed() >= SWEEP) {
+            let every = if started.elapsed() < START { SWEEP_AT_START } else { SWEEP };
+            if swept.is_none_or(|t| t.elapsed() >= every) {
                 swept = Some(Instant::now());
                 self.sweep().await;
             }
@@ -260,7 +268,7 @@ impl Worker {
             }
             let read_wait = self.read_due().await;
             let send_wait = self.flush().await;
-            let wait = [Some(IDLE), read_wait, send_wait, swept.map(|t| SWEEP.saturating_sub(t.elapsed()))].into_iter().flatten().min().unwrap_or(IDLE);
+            let wait = [Some(IDLE), read_wait, send_wait, swept.map(|t| every.saturating_sub(t.elapsed()))].into_iter().flatten().min().unwrap_or(IDLE);
             tokio::select! {
                 got = rx.recv() => match got {
                     Some((room, v)) => self.on_event(&room, &v).await,
