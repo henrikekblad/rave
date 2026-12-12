@@ -8901,6 +8901,7 @@ exit 0
                 // Other accounts, import, sending through other servers, OAuth
                 ("POST", "/api/fetch-accounts"),
                 ("POST", "/api/fetch-accounts/1/import/start"),
+                ("POST", "/api/fetch-accounts/1/import/source-cleanup/start"),
                 ("POST", "/api/fetch-accounts/oauth/microsoft/start"),
                 ("GET", "/api/fetch-accounts/autoconfig?email=a@example.com"),
                 ("GET", "/api/fetch-accounts/oauth/microsoft/callback"),

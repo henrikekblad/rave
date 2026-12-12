@@ -12,9 +12,6 @@ is in the [changelog](CHANGELOG.md).
   and move cards.
 - **Merge contacts**: a list of likely duplicates (same address or phone, similar names) to merge
   in one go, also across Google and CardDAV address books.
-- **Cleanup at the source, more of it**: a confirmed way to remove mail brought in with *Import
-  the whole account*, to empty an old mailbox step by step (mirroring deletions on the next run is
-  done: *Delete at the source what I delete here*).
 - **Empty Trash and Junk automatically**: one settings row with a number of days for each (Off, 7,
   14, 30, 60, 90; off unless turned on), a daily job, on any IMAP server; counted from when the
   message was put there where the server knows it (Dovecot's `SAVEDBEFORE`), else from its date.

@@ -54,13 +54,15 @@ struct AccountTasks {
 
 #[derive(Default)]
 pub struct Workers {
-    users: Mutex<HashSet<String>>,
+    pub(super) users: Mutex<HashSet<String>>,
     tasks: Mutex<HashMap<(String, i64), AccountTasks>>,
     cleaning: Mutex<HashSet<(String, i64)>>,
     backfilling: Mutex<HashSet<(String, i64)>>,
     imports: Mutex<HashMap<(String, i64), ImportTask>>,
     /// Mirroring deletions failed: (try again at, the wait that was used).
     pub(super) mirror_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
+    /// Batches removing imported mail at the source (`source_cleanup`).
+    pub(super) source_cleanups: Mutex<HashMap<(String, i64), super::source_cleanup::Task>>,
 }
 
 /// A running import (see `import`): stopped through `stop` + `wake`.
@@ -123,6 +125,13 @@ impl FetchService {
             t.handle.abort();
             false
         });
+        self.workers.source_cleanups.lock().unwrap().retain(|(u, _), t| {
+            if u != user_hash {
+                return true;
+            }
+            t.abort();
+            false
+        });
         self.forget_session(user_hash);
         self.account_locks.lock().unwrap().retain(|(u, _), _| u != user_hash);
         self.tokens.forget_user(user_hash);
@@ -154,7 +163,14 @@ impl FetchService {
                 self.ensure_import(user_hash, job.account_id);
             }
         }
-        let importing = jobs.iter().any(|j| j.state == db::fetch_import::state::RUNNING);
+        // So do batches removing imported mail at the source.
+        let cleaning = db::pool::with_user_db(&self.db, user_hash, db::import_cleanup::running).await.unwrap_or_default();
+        for id in &cleaning {
+            if accounts.iter().any(|a| a.id == *id) {
+                self.ensure_source_cleanup(user_hash, *id);
+            }
+        }
+        let importing = jobs.iter().any(|j| j.state == db::fetch_import::state::RUNNING) || !cleaning.is_empty();
         let enabled: Vec<_> = accounts.into_iter().filter(|a| a.enabled && !self.is_own_mailbox(&a.local_login, &a.username)).collect();
         let wanted: HashMap<i64, i64> = enabled.iter().map(|a| (a.id, a.updated_at)).collect();
         {

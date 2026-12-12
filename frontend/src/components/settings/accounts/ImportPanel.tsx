@@ -16,6 +16,7 @@ import {
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { formatDateTime, formatFileSize, formatNumber } from "@/lib/i18n/format";
+import { SourceCleanupPanel } from "./SourceCleanupPanel";
 
 const WAIT_KEY = {
   budget: "waitBudget",
@@ -239,6 +240,9 @@ export function ImportPanel({ mail, embedded = false }: { mail: FetchAccount; em
           </Button>
         </>
       )}
+
+      {/* Once something was imported: remove the originals at the source, a confirmed batch at a time. */}
+      {job && state !== "offered" && (job.counts.imported + job.counts.already_here > 0 || mail.source_cleanup) && <SourceCleanupPanel mail={mail} />}
     </div>
   );
 }

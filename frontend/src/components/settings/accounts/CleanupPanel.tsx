@@ -108,6 +108,7 @@ function MirrorSummary({ plan }: { plan: MirrorPlan }) {
       </p>
       {plan.gone > 0 && <p>{t("mirrorGone", { count: plan.gone })}</p>}
       {plan.different > 0 && <p>{t("mirrorDifferent", { count: plan.different })}</p>}
+      {(plan.ambiguous ?? 0) > 0 && <p>{t("mirrorAmbiguous", { count: plan.ambiguous ?? 0 })}</p>}
       {plan.still_here > 0 && <p>{t("mirrorStillHere", { count: plan.still_here })}</p>}
       {plan.capped && <p>{t("mirrorCapped")}</p>}
       {plan.items.length > 0 && (

@@ -20,6 +20,7 @@ pub mod display_preferences;
 pub mod drafts;
 pub mod fetch_accounts;
 pub mod fetch_import;
+pub mod import_cleanup;
 pub mod filters;
 pub mod folders;
 pub mod identities;

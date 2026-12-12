@@ -381,6 +381,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (118, include_str!("../../migrations/V118__card_contact_favourite.sql")),
     (119, include_str!("../../migrations/V119__fetch_mirror_deletes.sql")),
     (120, include_str!("../../migrations/V120__contact_people.sql")),
+    (121, include_str!("../../migrations/V121__import_source_cleanup.sql")),
 ];
 
 #[cfg(test)]

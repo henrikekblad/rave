@@ -36,6 +36,8 @@ export interface FetchAccount {
   last_not_delivered: string | null;
   /** "Import the whole account" (Gmail): its progress; null/absent when never asked for. */
   import?: ImportJob | null;
+  /** Imported mail being (or last) removed at the source; absent when never. */
+  source_cleanup?: SourceCleanupBatch | null;
   /** The signed-in mailbox itself (the server hands this login on to the account): receiving stays off. */
   own_mailbox?: boolean;
 }
@@ -198,6 +200,8 @@ export interface MirrorPlan {
   gone: number;
   /** Another message with that Message-ID at the source: left there. */
   different: number;
+  /** Several messages at the source match the one deleted here: all left there. */
+  ambiguous?: number;
   /** A copy is still here after all: left for now. */
   still_here: number;
   items: { folder: string; date: string; from: string; subject: string; reason: "deleted" | "trash" }[];
@@ -390,4 +394,78 @@ export function useImportStart() {
 /** Stop the import; what was imported stays. */
 export function useImportStop() {
   return useImportAction("stop");
+}
+
+/** A folder here in the preview of removing imported mail at the source (backend db/import_cleanup.rs). */
+export interface SourceCleanupFolder {
+  folder: string;
+  /** Imported, the copy here checked: can go at the source. */
+  verified: number;
+  /** Stay at the source. */
+  skipped: number;
+}
+
+export interface SourceCleanupPreview {
+  folders: SourceCleanupFolder[];
+  verified: number;
+  /** Failed, too large, drafts, deleted here before. */
+  not_imported: number;
+  no_id: number;
+  ambiguous: number;
+  not_here: number;
+  /** Removed at the source by earlier batches. */
+  removed: number;
+}
+
+/** The confirmed batch moving originals to the source's trash. */
+export interface SourceCleanupBatch {
+  state: "running" | "done" | "stopped" | "error";
+  folders: string[];
+  total: number;
+  moved: number;
+  gone: number;
+  skipped: number;
+  trash: string | null;
+  created_at: number;
+  updated_at: number;
+  finished_at: number | null;
+  wait_until: number | null;
+  last_error: string | null;
+  remaining: number;
+}
+
+export interface SourceCleanupView {
+  preview: SourceCleanupPreview;
+  batch: SourceCleanupBatch | null;
+}
+
+const SOURCE_CLEANUP_KEY = "fetch-source-cleanup";
+
+/** The preview (read only) and the batch, polled while one runs. */
+export function useSourceCleanup(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [SOURCE_CLEANUP_KEY, id],
+    queryFn: () => apiGet<SourceCleanupView>(`/fetch-accounts/${id}/import/source-cleanup`),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.batch?.state === "running" ? 5_000 : false),
+  });
+}
+
+/** Confirm a batch: the verified messages of these folders go to the source's trash. */
+export function useSourceCleanupStart() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, folders, expected }: { id: number; folders: string[]; expected: number }) =>
+      apiPost<SourceCleanupView>(`/fetch-accounts/${id}/import/source-cleanup/start`, { folders, expected }),
+    onSuccess: (view, { id }) => qc.setQueryData([SOURCE_CLEANUP_KEY, id], view),
+  });
+}
+
+/** Stop the batch: the rest stays at the source. */
+export function useSourceCleanupStop() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiPost<SourceCleanupView>(`/fetch-accounts/${id}/import/source-cleanup/stop`, {}),
+    onSuccess: (view, id) => qc.setQueryData([SOURCE_CLEANUP_KEY, id], view),
+  });
 }

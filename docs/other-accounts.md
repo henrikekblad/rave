@@ -344,8 +344,9 @@ at the source too](#delete-at-the-source-too). The first run is a day after the 
   account](#importing-a-whole-gmail-account) brought (or looked at and found here) is listed as
   "kept: brought by an import": its ledger result `import` is not a delivered one, and the
   copy-here rule leaves out every Message-ID an import has. Removing the archive at Gmail after an
-  import would be a separate, confirmed action (not in this version). Mail the ongoing fetch
-  delivered is cleaned up as before.
+  import is a separate, confirmed action: [Remove imported mail at the
+  source](#remove-imported-mail-at-the-source). Mail the ongoing fetch delivered is cleaned up as
+  before.
 
 #### Delete at the source too
 
@@ -372,8 +373,13 @@ deleting at the source is not something to find out about afterwards.
   at the source by its Message-ID in All Mail when the account has one, else in the folder it was
   fetched from. The message found must be the same one: the same sender, Date and about the same
   size as the deleted copy (or the copy in the Trash), and the size noted when it was fetched.
-  Another message with that Message-ID stays where it is. Mail without a Message-ID cannot be
-  found again and stays. A message already gone at the source needs nothing.
+  Another message with that Message-ID stays where it is. One message is moved, never more: the
+  very one fetched (same folder, UID and UIDVALIDITY as noted then) when it is still there, else
+  the only match; when several messages at the source match and none of them is that one (a
+  copied Message-ID with the same sender, Date and size), all of them stay and the preview says
+  so. Mail without a Message-ID cannot be found again and stays. A message already gone at the
+  source needs nothing, which is also how a run after a dropped connection skips a move the
+  server made but could not confirm.
 - **Imported mail is never deleted this way**, as with cleanup: its ledger rows are left out.
 - **Done once**: each message is handled once (moved, already gone, or another message at the
   source). **Restoring it here afterwards does not restore it at the source**: it is in the source's
@@ -454,6 +460,45 @@ are not offered the import; copy their old mail with `imapsync` (see the stack's
 
 **Summary**: when it is done the card lists what was imported, what was here already, drafts
 skipped, mail too large, and failures with the latest reasons.
+
+#### Remove imported mail at the source
+
+Once something has been imported, the import section of the card offers **Remove imported mail at
+the source…**, to empty the old account step by step. Nothing happens at the source until you
+confirm a batch.
+
+- **Preview**: the imported messages, by the folder their copy is in here now (Inbox, Sent,
+  Archive, or wherever you filed them since), with how many can go (*verified*) and how many stay.
+  Opening and cancelling the preview changes nothing; it reads Rave's own records and does not
+  even connect to the account.
+- **Verified** means: the import brought the message here (or found it here already), its copy is
+  in Rave's cache outside the Trash at about the same size, and it has a Message-ID no other
+  imported message of the account has. Everything else **stays** and is counted: not imported
+  (failed, too large, drafts, mail you had deleted here before), no copy here any more (deleted,
+  in the Trash, or in a folder Rave has not fully loaded yet), no Message-ID (its copy cannot be
+  checked), or a Message-ID shared with another imported message.
+- **Confirm**: tick the folders, press *Move … to the trash at the source* and confirm in the
+  dialog. Only the verified messages of those folders are part of the batch: other folders, mail
+  imported later and failed imports are never touched. When the count no longer matches the
+  preview (the import went on, mail was filed elsewhere), nothing starts and the preview is shown
+  again.
+- **Checked again**: right before a message is moved, Rave looks at it at the source once more:
+  the folder must not have been renumbered (UIDVALIDITY as at the import), the message at that UID
+  must have the same Gmail id (X-GM-MSGID), Message-ID and size, and the copy here must still be
+  the same message (sender, Date, about the size; for mail found here rather than imported, your
+  own mail must have its copy in Sent). A message that fails a check stays at the source and is
+  listed as left there; it can be chosen again in a later batch. A second message at the source
+  with a copied Message-ID is never moved: only the very message imported is.
+- **Where it goes**: to the account's trash folder (`\Trash`); in Gmail from All Mail, so every
+  label goes, and Gmail empties its trash after 30 days, until then you can restore them there.
+  Without a trash folder nothing is moved (imported mail is never expunged outright). The copies
+  here always stay.
+- **In the background**, 100 messages at a time, with the progress on the card. Each message's
+  result is saved right after its move, so a batch cut off by a dropped connection or a restart
+  goes on where it stood (after a minute, then waiting longer up to 30 minutes; an hour when Gmail
+  limits the account); a move the server made but could not confirm is found gone and not made
+  twice. **Stop** ends the batch: what was not moved yet stays at the source.
+- One batch per account at a time; it can run while the import goes on.
 
 ### Spam, both ways
 
