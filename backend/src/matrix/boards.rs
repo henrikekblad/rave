@@ -24,6 +24,7 @@
 //! Board rooms are left out of the chat: [`is_board`].
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -84,7 +85,15 @@ fn short(user: &str) -> &str {
 // Waking a user's workers when they queue a change
 // ---------------------------------------------------------------------------
 
-type Wakers = StdMutex<HashMap<String, Vec<Weak<Notify>>>>;
+/// A worker's wake-up: a change queued, or (`sweep`) the user's rooms
+/// changed in a way no live event tells.
+#[derive(Default)]
+struct Wake {
+    notify: Notify,
+    sweep: AtomicBool,
+}
+
+type Wakers = StdMutex<HashMap<String, Vec<Weak<Wake>>>>;
 static WAKERS: OnceLock<Wakers> = OnceLock::new();
 
 fn wakers() -> &'static Wakers {
@@ -94,7 +103,7 @@ fn wakers() -> &'static Wakers {
     })
 }
 
-fn register(user: &str, n: &Arc<Notify>) {
+fn register(user: &str, n: &Arc<Wake>) {
     let mut w = wakers().lock().unwrap();
     let list = w.entry(user.to_string()).or_default();
     list.retain(|x| x.strong_count() > 0);
@@ -105,7 +114,17 @@ fn register(user: &str, n: &Arc<Notify>) {
 pub fn wake(user: &str) {
     let Some(w) = WAKERS.get() else { return };
     for n in w.lock().unwrap().get(user).into_iter().flatten().filter_map(Weak::upgrade) {
-        n.notify_one();
+        n.notify.notify_one();
+    }
+}
+
+/// Have the user's board workers look over the rooms now (a room settled
+/// as joined without a membership event in the sync).
+pub fn rooms_changed(user: &str) {
+    let Some(w) = WAKERS.get() else { return };
+    for n in w.lock().unwrap().get(user).into_iter().flatten().filter_map(Weak::upgrade) {
+        n.sweep.store(true, Ordering::Relaxed);
+        n.notify.notify_one();
     }
 }
 
@@ -192,7 +211,7 @@ pub fn spawn(client: &Client, sync: Arc<SyncService>, db: Arc<db::pool::DbPoolMa
             }
         }
     });
-    let wake = Arc::new(Notify::new());
+    let wake = Arc::new(Wake::default());
     register(user, &wake);
     let w = Worker {
         user: user.to_string(),
@@ -252,14 +271,14 @@ impl Worker {
         self.bus.publish(&self.user, ev).await;
     }
 
-    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(Room, Value)>, wake: Arc<Notify>) {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(Room, Value)>, wake: Arc<Wake>) {
         // Let the first sync bring the rooms in.
         tokio::time::sleep(Duration::from_secs(3)).await;
         let mut swept: Option<Instant> = None;
         let started = Instant::now();
         loop {
             let every = if started.elapsed() < START { SWEEP_AT_START } else { SWEEP };
-            if swept.is_none_or(|t| t.elapsed() >= every) {
+            if swept.is_none_or(|t| t.elapsed() >= every) || wake.sweep.swap(false, Ordering::Relaxed) {
                 swept = Some(Instant::now());
                 self.sweep().await;
             }
@@ -274,7 +293,7 @@ impl Worker {
                     Some((room, v)) => self.on_event(&room, &v).await,
                     None => return,
                 },
-                _ = wake.notified() => {}
+                _ = wake.notify.notified() => {}
                 _ = tokio::time::sleep(wait.max(Duration::from_millis(50))) => {}
             }
         }

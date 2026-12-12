@@ -100,8 +100,11 @@ const ACCOUNT_FILE: &str = "matrix-account.bin";
 /// when one arrives.
 const INVITE_SWEEP: Duration = Duration::from_secs(10);
 /// How often rooms still shown as invites are checked against the rooms the
-/// homeserver says the user has joined (first after this long, too).
+/// homeserver says the user has joined.
 const STALE_INVITE_SWEEP: Duration = Duration::from_secs(60);
+/// The first such check after the client starts (an invite accepted in
+/// another client while Rave was not running).
+const STALE_INVITE_FIRST: Duration = Duration::from_secs(10);
 /// Joining a portal is tried this often before it is left as an invite.
 const MAX_JOIN_ATTEMPTS: u8 = 3;
 /// Starting a stored client at boot is retried this often.
@@ -1037,9 +1040,10 @@ impl MatrixManager {
         {
             let (client, user) = (client.clone(), user.to_string());
             tasks.push(tokio::spawn(async move {
+                tokio::time::sleep(STALE_INVITE_FIRST).await;
                 loop {
-                    tokio::time::sleep(STALE_INVITE_SWEEP).await;
                     settle_joined_invites(&client, &user).await;
+                    tokio::time::sleep(STALE_INVITE_SWEEP).await;
                 }
             }));
         }
@@ -1429,7 +1433,11 @@ async fn settle_joined_invites(client: &Client, user: &str) {
     };
     for room in stale_invites(invited.iter().map(|r| r.room_id()), &joined) {
         match client.join_room_by_id(room).await {
-            Ok(_) => tracing::info!(user = %short(user), "Matrix: an invite joined elsewhere is now a joined room"),
+            Ok(_) => {
+                tracing::info!(user = %short(user), "Matrix: an invite joined elsewhere is now a joined room");
+                // A board room: its list now, not at the next sweep.
+                boards::rooms_changed(user);
+            }
             Err(e) => tracing::warn!(user = %short(user), error = %e, "Matrix: could not settle a room joined elsewhere"),
         }
     }
