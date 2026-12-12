@@ -421,7 +421,8 @@ counts against the send limit, and is refused when the invitation's organizer di
 (all-day YYYY-MM-DD, or a local time in due_zone), priority (1 high .. 9 low, 0 none), completed, parent (subtasks), and \
 the mail a task was made from (folder and uid for get_message; only with the scope mail.read). Open tasks by default; filter by list or due range. \
 A list shown as a board has its columns in order (id, name, and the status a card there gets; null: a column of its own, \
-the task stays open); its tasks have their column, and their position in it (1 = top) or archived (taken off the board).",
+the task stays open); its tasks have their column, and their position in it (1 = top) or archived (taken off the board). \
+assignees: who a task is assigned to (Matrix IDs on a shared board; \"me\", the user, on other lists), and assigned_to_me.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "list_id": { "type": "integer", "description": "One list (ids from the lists in the result)" },
@@ -484,7 +485,9 @@ due null removes the due date. Synced tasks are changed on their server too; if 
 meanwhile, the change is refused as a conflict and the task's current version is kept: read it again with list_tasks. \
 column moves the card to that column of its list's board (an id or name from list_tasks), position to the top or bottom \
 of it (default bottom; position alone: within its column), as the user's drag does: a column with a status sets the task's \
-status (done ticks it off), a column of its own keeps it open; an archived card comes back on the board.",
+status (done ticks it off), a column of its own keeps it open; an archived card comes back on the board. \
+assignees sets who it is assigned to: Matrix IDs of a shared board's members, or \"me\" (the user; the only choice on a \
+list that is not shared); [] or null unassigns it. To take a task without overwriting someone else's, use claim_task.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "task_id": { "type": "string" },
@@ -495,7 +498,30 @@ status (done ticks it off), a column of its own keeps it open; an archived card 
                 "priority": { "type": "integer", "minimum": 0, "maximum": 9 },
                 "completed": { "type": "boolean" },
                 "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
-                "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" }
+                "position": { "type": "string", "enum": ["top", "bottom"], "description": "Where in the column (default bottom)" },
+                "assignees": { "type": ["array", "null"], "items": { "type": "string" }, "maxItems": 20,
+                    "description": "Matrix IDs of a shared board's members, or \"me\"; [] or null: no one" }
+            }, "required": ["task_id"] })
+        },
+    },
+    ToolDef {
+        name: "claim_task",
+        title: "Claim a task",
+        scope: SCOPE_TASKS_WRITE,
+        needs_login: false,
+        read_only: false,
+        description: "Take a task for the user this token belongs to, before working on it: it is assigned to them only \
+if no one has it yet (or they have it already); otherwise nothing changes and the answer says who has it (status taken). \
+Two claims at the same moment on this Rave server: one wins, the other gets taken. On a shared board a claim made at the \
+same moment through another Matrix server shows only once the homeserver confirms the change: Rave waits for that (up \
+to about ten seconds) and answers taken if the other came first, or unconfirmed if the confirmation is still out (check \
+again with list_tasks). start true moves the card to its board's in-progress column (status IN-PROCESS) once the claim \
+holds; column moves it to that column instead (an id or name from list_tasks).",
+        schema: || {
+            json!({ "type": "object", "properties": {
+                "task_id": { "type": "string" },
+                "start": { "type": "boolean", "default": false, "description": "Also move the card to the in-progress column" },
+                "column": { "type": "string", "description": "Also move the card to this column of the list's board" }
             }, "required": ["task_id"] })
         },
     },
@@ -803,6 +829,7 @@ pub async fn run(def: &ToolDef, ctx: &ToolCtx, args: &Value) -> Result<ToolOutpu
         "create_task" => create_task(ctx, parse(args)?).await,
         "complete_task" => complete_task(ctx, parse(args)?).await,
         "update_task" => update_task(ctx, parse(args)?).await,
+        "claim_task" => claim_task(ctx, parse(args)?).await,
         "delete_task" => delete_task(ctx, parse(args)?).await,
         "set_board_columns" => set_board_columns(ctx, parse(args)?).await,
         "update_event" => update_event(ctx, parse(args)?).await,
@@ -2072,6 +2099,8 @@ fn task_row(ctx: &ToolCtx, t: &Value) -> Value {
         "completed_at": t["completed_at"],
         "parent_id": t["parent_id"],
         "mail": mail,
+        "assignees": t["assignees"],
+        "assigned_to_me": t["assigned_to_me"],
     })
 }
 
@@ -2263,6 +2292,12 @@ struct UpdateTaskArgs {
     completed: Option<bool>,
     column: Option<String>,
     position: Option<String>,
+    #[serde(default, deserialize_with = "some_list")]
+    assignees: Option<Option<Vec<String>>>,
+}
+
+fn some_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Vec<String>>>, D::Error> {
+    Option::<Vec<String>>::deserialize(d).map(Some)
 }
 
 fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
@@ -2276,12 +2311,12 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         Some(t) => t.resolve(ctx, board::list_of(ctx, &a.task_id).await?).await?,
         None => None,
     };
-    let fields = a.title.is_some() || a.notes.is_some() || a.due.is_some() || a.priority.is_some() || a.completed.is_some();
+    let fields = a.title.is_some() || a.notes.is_some() || a.due.is_some() || a.priority.is_some() || a.completed.is_some() || a.assignees.is_some();
     if let Some(t) = target.as_ref().filter(|_| !fields) {
         let row = board::place(ctx, &a.task_id, column, t).await?;
         return Ok(ToolOutput { text: untrusted("Task moved.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) });
     }
-    let mut body = routes::tasks::TaskBody { title: a.title, notes: a.notes, priority: a.priority, completed: a.completed, ..Default::default() };
+    let mut body = routes::tasks::TaskBody { title: a.title, notes: a.notes, priority: a.priority, completed: a.completed, assignees: a.assignees, ..Default::default() };
     match &a.due {
         Some(Some(d)) => {
             let (v, all_day, z) = task_due(ctx, d, a.time_zone.as_deref()).await?;
@@ -2301,6 +2336,80 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
         None => task_row(ctx, &v),
     };
     Ok(ToolOutput { text: untrusted("Task changed.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
+}
+
+#[derive(Deserialize)]
+struct ClaimArgs {
+    task_id: String,
+    start: Option<bool>,
+    column: Option<String>,
+}
+
+/// How long a claim on a shared board waits for the homeserver's echo.
+const CLAIM_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError> {
+    // The column is checked before anything is written.
+    let list = board::list_of(ctx, &a.task_id).await?;
+    let column = match a.column.filter(|c| !c.trim().is_empty()) {
+        Some(c) => board::Target::of(Some(c), None)?.unwrap().resolve(ctx, list).await?,
+        None if a.start == Some(true) => Some(board::in_progress_column(ctx, list).await?),
+        None => None,
+    };
+    let pool = &ctx.services.db_pool_manager;
+    let user = ctx.session.user_hash.clone();
+    let (mut got, mut task) = match crate::tasks::claim(pool, &user, &a.task_id).await {
+        Ok(x) => x,
+        Err(e) => return Err(answer(Err(routes::tasks::task_error(e))).await.err().unwrap_or_else(|| ToolError::from("The task was not claimed"))),
+    };
+    let id = task.id.clone();
+    let shared = {
+        let id = id.clone();
+        user_db(ctx, move |c| crate::tasks::shared::is_card(c, &id)).await?
+    };
+    let mut confirmed = true;
+    if shared && got == crate::tasks::shared::Claim::Claimed {
+        // Another server's claim at the same moment shows at the echo.
+        confirmed = false;
+        let until = std::time::Instant::now() + CLAIM_WAIT;
+        while std::time::Instant::now() < until {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            let id = id.clone();
+            if user_db(ctx, move |c| crate::tasks::shared::claim_settled(c, &id)).await? {
+                confirmed = true;
+                break;
+            }
+        }
+        let tid = id.clone();
+        task = user_db(ctx, move |c| crate::tasks::store::task(c, &tid)).await?.ok_or("The task is gone")?;
+        if confirmed && !task.assigned_to_me {
+            got = crate::tasks::shared::Claim::Taken(task.assignees.clone());
+        }
+    }
+    let row = |t: &crate::tasks::store::TaskView| serde_json::to_value(t).map(|v| task_row(ctx, &v)).unwrap_or(Value::Null);
+    if let crate::tasks::shared::Claim::Taken(who) = &got {
+        let data = json!({ "status": "taken", "task_id": id, "assignees": who, "task": row(&task) });
+        let summary = format!("Not claimed: already taken by {}.", who.join(", "));
+        return Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(0), detail: Some(json!({ "task_id": id, "status": "taken" })) });
+    }
+    let status = match (&got, confirmed) {
+        (crate::tasks::shared::Claim::Already, _) => "already_yours",
+        (_, true) => "claimed",
+        (_, false) => "unconfirmed",
+    };
+    let mut data = json!({ "status": status, "task_id": id, "task": row(&task) });
+    if let Some(col) = column {
+        let target = board::Target::of(Some(col.clone()), None)?.unwrap();
+        data["task"] = board::place(ctx, &id, Some(col), &target)
+            .await
+            .map_err(|e| ToolError { message: format!("The task was claimed, but not moved on the board: {}", e.message), ..e })?;
+    }
+    let summary = match status {
+        "already_yours" => "The task was already assigned to the user.",
+        "claimed" => "Task claimed: assigned to the user.",
+        _ => "Task claimed here, but the chat server has not confirmed it yet: check with list_tasks that it is still assigned to the user.",
+    };
+    Ok(ToolOutput { text: untrusted(summary, &data), count: Some(1), detail: Some(json!({ "task_id": id, "status": status })) })
 }
 
 #[derive(Deserialize)]
