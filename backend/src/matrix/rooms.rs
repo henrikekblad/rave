@@ -1574,8 +1574,9 @@ mod management_room_tests {
             }))
             // A room's state: none set, but a room named `flaky` fails.
             .route("/_matrix/client/v3/rooms/{room}/state", get(|axum::extract::Path(room): axum::extract::Path<String>| async move {
+                // (Not a 5xx, which the SDK retries for a minute.)
                 if room.contains("flaky") {
-                    Err(axum::http::StatusCode::BAD_GATEWAY)
+                    Err((axum::http::StatusCode::FORBIDDEN, Json(json!({"errcode": "M_FORBIDDEN", "error": "unavailable"}))))
                 } else {
                     Ok(Json(json!([])))
                 }
