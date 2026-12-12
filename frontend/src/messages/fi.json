@@ -2965,6 +2965,7 @@
       "contactMergeGone": "Yhdistäminen on jo peruttu tai liian vanha peruttavaksi.",
       "contactMergeChanged": "Yhteystietoa on muutettu yhdistämisen jälkeen.",
       "contactMergeLater": "Yhteystieto on yhdistetty uudelleen tai poistettu. Peru se ensin.",
+      "contactUndoLater": "Näiden yhteystietojen myöhempi yhdistäminen tai linkitys on yhä voimassa. Peru se ensin.",
       "chatLinkLinked": "Henkilö on jo linkitetty yhteystietoon.",
       "chatLinkChanged": "Henkilö on sittemmin linkitetty toiseen yhteystietoon.",
       "contactLinkNotLinkable": "Vain eri osoitekirjojen yhteystiedot linkitetään yhdeksi henkilöksi."

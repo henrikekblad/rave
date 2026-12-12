@@ -414,3 +414,32 @@ fn a_taken_over_contact_keeps_what_was_folded_into_it_when_the_card_lets_go_and_
     forget_cards(&conn, book).unwrap();
     assert_eq!(all_addresses(&get(&conn, "z").unwrap()), ["anna@example.com"]);
 }
+
+#[test]
+fn a_star_of_raves_own_merged_into_a_google_contact_does_not_star_it_but_a_carddav_one() {
+    for google in [true, false] {
+        let conn = db::pool::open_test_db();
+        conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+        if google {
+            conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (1, 'people/me', 'Google', 1)", []).unwrap();
+        } else {
+            conn.execute("INSERT INTO card_books (source_id, remote_id, name, can_write) VALUES (1, 'book', 'Book', 1)", []).unwrap();
+        }
+        let book = conn.last_insert_rowid();
+        put_card(&conn, book, &raw_of_card());
+        let card = contact_of_card(&conn, book, "c1").unwrap().unwrap();
+        assert!(!card.is_favorite);
+        let mut x = own("x", "Anna Berg", "anna@work.example.org");
+        x.is_favorite = true;
+        save(&conn, &x);
+        let done = merge(&conn, &input(&conn, &[&card.id, "x"], &card.id, None), None, NOW, false).unwrap();
+        // Google's starred group says whether a Google contact is a favourite.
+        assert_eq!(get(&conn, &card.id).unwrap().is_favorite, !google, "google {google}");
+        // Starred at Google (or in Rave) since: the undo leaves a Google
+        // contact's star alone, puts a CardDAV one's back as it was.
+        conn.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [&card.id]).unwrap();
+        undo(&conn, done.id, UndoMode::Ask, NOW).unwrap();
+        assert_eq!(get(&conn, &card.id).unwrap().is_favorite, google, "google {google}");
+        assert!(get(&conn, "x").unwrap().is_favorite);
+    }
+}

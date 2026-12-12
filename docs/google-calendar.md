@@ -62,6 +62,8 @@ enabled, the account's card says so in words and links to the console page that 
   next one. A star Rave had before (a contact of yours linked to a Google contact, or one starred
   in Rave before favourites were synced) stays until the star is changed at Google; the first
   sync after the update reads the whole address book once to pick up stars made at Google before.
+  Otherwise Google's star is the one that counts: contacts merged into a Google contact do not
+  star it in Rave, and Google's contacts switched off and on come back with Google's stars.
 
 ## Good to know
 

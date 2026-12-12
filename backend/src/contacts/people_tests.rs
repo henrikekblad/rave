@@ -226,3 +226,85 @@ fn a_merge_into_a_persons_contact_keeps_the_person_and_its_undo_puts_it_back() {
     assert!(person_of(&conn, "r2").is_none());
     assert_eq!(person_of(&conn, &g.id).map(|p| p.primary), Some(true));
 }
+
+// ---------------------------------------------------------------------------
+// Undoing out of order: a later merge or link of the same contacts first
+// ---------------------------------------------------------------------------
+
+fn merge_own(conn: &Connection, members: &[&str], survivor: &str, now: i64) -> merge::Merged {
+    let loaded: Vec<Contact> = members.iter().map(|m| db::contacts::get_contact(conn, m).unwrap().unwrap()).collect();
+    let input = MergeInput { members: members.iter().map(|m| m.to_string()).collect(), survivor: survivor.into(), token: token(&loaded), fields: None };
+    merge::merge(conn, &input, None, now, false).unwrap()
+}
+
+/// Rave's own Anna with the cards' phone number (linkable with them).
+fn own_anna(conn: &Connection, id: &str, email: &str) {
+    own(conn, id, "Anna Berg", email);
+    conn.execute("UPDATE contacts SET phones = '[{\"value\":\"+46 70 000 00 01\",\"types\":[]}]' WHERE id = ?1", [id]).unwrap();
+}
+
+#[test]
+fn a_merge_is_not_undone_before_a_later_link_of_its_contact() {
+    let (conn, google, icloud) = two_books(false);
+    let (g, i) = annas(&conn, google, icloud);
+    own_anna(&conn, "r", "anna@example.se");
+    own_anna(&conn, "r2", "anna.b@example.se");
+    let m = merge_own(&conn, &["r", "r2"], "r", NOW);
+    let l = link(&conn, &input(&conn, &[&g.id, &i.id, "r"], &g.id), None, NOW + 1).unwrap();
+    // Undoing the merge would take "r" out of the person the link made.
+    assert_eq!(merge::undo(&conn, m.id, UndoMode::Restore, NOW + 2).err(), Some(UndoError::Later(l.id)));
+    assert_eq!(person_of(&conn, "r").map(|p| p.id), Some(l.person.clone()), "nothing changed");
+    assert!(db::contacts::get_contact(&conn, "r2").unwrap().is_none());
+    // In order: fine.
+    merge::undo(&conn, l.id, UndoMode::Ask, NOW + 3).unwrap();
+    merge::undo(&conn, m.id, UndoMode::Restore, NOW + 4).unwrap();
+    assert!(people(&conn).unwrap().is_empty());
+    assert!(db::contacts::get_contact(&conn, "r2").unwrap().is_some());
+}
+
+#[test]
+fn a_link_is_not_undone_before_a_later_link_of_the_same_contacts() {
+    let (conn, google, icloud) = two_books(false);
+    conn.execute("INSERT INTO card_books (source_id, remote_id, name, can_write) VALUES (2, 'w', 'Work', 1)", []).unwrap();
+    let work = conn.last_insert_rowid();
+    let (g, i) = annas(&conn, google, icloud);
+    let w = put_card(&conn, work, "a.vcf", "Anna Berg", "anna.berg@example.net", "+46 70 000 00 01");
+    let first = link(&conn, &input(&conn, &[&g.id, &i.id], &g.id), None, NOW).unwrap();
+    let second = link(&conn, &input(&conn, &[&i.id, &w.id], &i.id), None, NOW + 1).unwrap();
+    assert_eq!(second.members.len(), 3);
+    // Undoing the first would leave the second with G and iCloud linked
+    // again by its own undo, though the first is undone.
+    assert_eq!(merge::undo(&conn, first.id, UndoMode::Ask, NOW + 2).err(), Some(UndoError::Later(second.id)));
+    assert_eq!(person_of(&conn, &w.id).map(|p| p.id), Some(first.person.clone()), "nothing changed");
+    merge::undo(&conn, second.id, UndoMode::Ask, NOW + 3).unwrap();
+    assert!(person_of(&conn, &w.id).is_none());
+    assert_eq!(person_of(&conn, &g.id).map(|p| p.id), Some(first.person.clone()));
+    merge::undo(&conn, first.id, UndoMode::Ask, NOW + 4).unwrap();
+    assert!(people(&conn).unwrap().is_empty());
+    // Another person's later link does not hold an undo up.
+    let again = link(&conn, &input(&conn, &[&g.id, &i.id], &g.id), None, NOW + 5).unwrap();
+    let b1 = put_card(&conn, google, "people/c9", "Bo Ek", "bo@example.com", "+46 8 9");
+    let b2 = put_card(&conn, icloud, "bo.vcf", "Bo Ek", "bo@example.org", "+46 8 9");
+    link(&conn, &input(&conn, &[&b1.id, &b2.id], &b1.id), None, NOW + 6).unwrap();
+    merge::undo(&conn, again.id, UndoMode::Ask, NOW + 7).unwrap();
+}
+
+#[test]
+fn a_link_is_not_undone_before_a_later_merge_of_a_member() {
+    let (conn, google, icloud) = two_books(false);
+    let (g, i) = annas(&conn, google, icloud);
+    own_anna(&conn, "r", "anna@example.se");
+    let l = link(&conn, &input(&conn, &[&g.id, &i.id, "r"], &g.id), None, NOW).unwrap();
+    // "r" merged away into another of Rave's own, which takes its place.
+    own_anna(&conn, "r2", "anna.b@example.se");
+    let m = merge_own(&conn, &["r", "r2"], "r2", NOW + 1);
+    assert_eq!(person_of(&conn, "r2").map(|p| p.id), Some(l.person.clone()));
+    // Undoing the link would leave "r2" in the person.
+    assert_eq!(merge::undo(&conn, l.id, UndoMode::Ask, NOW + 2).err(), Some(UndoError::Later(m.id)));
+    assert_eq!(person_of(&conn, &g.id).map(|p| p.id), Some(l.person.clone()), "nothing changed");
+    merge::undo(&conn, m.id, UndoMode::Restore, NOW + 3).unwrap();
+    merge::undo(&conn, l.id, UndoMode::Ask, NOW + 4).unwrap();
+    assert!(people(&conn).unwrap().is_empty());
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM contact_person_members", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}

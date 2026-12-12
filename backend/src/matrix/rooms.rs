@@ -83,6 +83,10 @@ pub struct BridgeInfo {
 struct RoomBridge {
     info: Option<BridgeInfo>,
     features: Option<Value>,
+    /// Whether the state was read (the synced state had `m.bridge`, or the
+    /// homeserver answered): false after a failed fetch, when no `info`
+    /// does not tell that the room is not a portal.
+    known: bool,
 }
 
 /// The network id Rave uses (the bridges' own ids in the stack, `slack`,
@@ -669,13 +673,20 @@ impl RoomMeta {
     /// list, the counts, notifications and search (Settings → Chat shows
     /// the logins' state and opens it). Whoami names it; else it is a room
     /// of the main account on the internal homeserver without `m.bridge`
-    /// whose one other member is a configured bridge's bot.
+    /// whose one other member is a configured bridge's bot. Never one with
+    /// more than two members (whoami's or not), nor one whose bridge state
+    /// could not be read: a portal whose ghost left is not hidden, nor its
+    /// search history dropped, on a passing failure.
     pub async fn bridge_room(&self, room: &Room) -> Option<String> {
         let bridges = self.bridges.as_ref().filter(|_| self.external.is_none())?;
-        if let Some(b) = self.management.lock().unwrap().get(room.room_id().as_str()) {
-            return Some(b.clone());
+        if room.joined_members_count() > 2 {
+            return None;
         }
-        if super::boards::is_board(room) || room.joined_members_count() > 2 {
+        let named = self.management.lock().unwrap().get(room.room_id().as_str()).cloned();
+        if named.is_some() {
+            return named;
+        }
+        if super::boards::is_board(room) {
             return None;
         }
         let targets: Vec<OwnedUserId> = room.direct_targets().into_iter().filter_map(|t| t.into_user_id()).collect();
@@ -696,8 +707,10 @@ impl RoomMeta {
         let others: Vec<&OwnedUserId> = targets.iter().chain(heroes.iter()).filter(|u| !self.is_own(u.as_str())).collect();
         let only_bot = others.iter().all(|u| bridges.bridge_of(u.as_str()).is_some_and(|b| b.bot_mxid == u.as_str()));
         let bot_of = bot_of.filter(|_| only_bot)?;
-        // A portal (it has `m.bridge`) is a chat, even with the bot alone in it.
-        if self.bridge(room).await.info.is_some() {
+        // A portal (it has `m.bridge`) is a chat, even with the bot alone in
+        // it; so is a room whose state could not be read (it may be one).
+        let state = self.bridge(room).await;
+        if !state.known || state.info.is_some() {
             return None;
         }
         Some(bot_of)
@@ -972,6 +985,7 @@ impl RoomMeta {
                 Err(e) => tracing::debug!(error = %e, "Matrix: room state for the network"),
             }
         }
+        found.known = known;
         if known {
             self.bridged.lock().unwrap().insert(room.room_id().to_owned(), found.clone());
         }
@@ -1558,6 +1572,15 @@ mod management_room_tests {
                 let sync = sync.clone();
                 async move { Json(sync) }
             }))
+            // A room's state: none set, but a room named `flaky` fails.
+            .route("/_matrix/client/v3/rooms/{room}/state", get(|axum::extract::Path(room): axum::extract::Path<String>| async move {
+                // (Not a 5xx, which the SDK retries for a minute.)
+                if room.contains("flaky") {
+                    Err((axum::http::StatusCode::FORBIDDEN, Json(json!({"errcode": "M_FORBIDDEN", "error": "unavailable"}))))
+                } else {
+                    Ok(Json(json!([])))
+                }
+            }))
             .fallback(|| async { Json(json!({"one_time_key_counts": {}})) });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1577,6 +1600,8 @@ mod management_room_tests {
             "!person:chat.example.com": joined(&[ME, "@bob:chat.example.com"], vec![]),
             "!withbob:chat.example.com": joined(&[ME, BOT, "@bob:chat.example.com"], vec![named]),
             "!named:chat.example.com": joined(&[ME, "@carol:chat.example.com"], vec![]),
+            "!namedgroup:chat.example.com": joined(&[ME, BOT, "@carol:chat.example.com"], vec![]),
+            "!flaky:chat.example.com": joined(&[ME, BOT], vec![]),
         }}});
         let url = homeserver(sync).await;
         let client = Client::builder().homeserver_url(&url).build().await.unwrap();
@@ -1605,6 +1630,16 @@ mod management_room_tests {
         // Whoami names a room: that one is, whatever its members.
         meta.set_management_rooms(HashMap::from([("!named:chat.example.com".to_string(), "whatsapp".to_string())]));
         assert_eq!(check("!named:chat.example.com").await.as_deref(), Some("whatsapp"));
+        // But not one with more than the bot in it besides the user.
+        meta.set_management_rooms(HashMap::from([("!namedgroup:chat.example.com".to_string(), "whatsapp".to_string())]));
+        assert_eq!(check("!namedgroup:chat.example.com").await, None, "a named room with three members");
+        // Bridge state fetched from the homeserver: none there, a management
+        // room; the fetch failing, not one (it may be a portal whose ghost left).
+        let fetching = RoomMeta::new(client.clone(), true, vec![BOT.to_string()], None).bridges(bridges.clone());
+        let room = |id: &str| client.get_room(<&RoomId>::try_from(id).unwrap()).unwrap();
+        assert_eq!(fetching.bridge_room(&room("!mgmt:chat.example.com")).await.as_deref(), Some("whatsapp"));
+        assert_eq!(fetching.bridge_room(&room("!flaky:chat.example.com")).await, None, "state not read");
+        assert_eq!(meta.bridge_room(&room("!flaky:chat.example.com")).await.as_deref(), Some("whatsapp"), "not fetched: synced state counts");
         // An external account has no bridges of Rave's.
         let ext = RoomMeta::new(client.clone(), false, Vec::new(), None).bridges(bridges).external("other.example".into());
         let room = client.get_room(<&RoomId>::try_from("!mgmt:chat.example.com").unwrap()).unwrap();

@@ -2965,6 +2965,7 @@
       "contactMergeGone": "Dit samenvoegen is al ongedaan gemaakt of te oud om ongedaan te maken.",
       "contactMergeChanged": "Het contact is na het samenvoegen gewijzigd.",
       "contactMergeLater": "Het contact is opnieuw samengevoegd of verwijderd. Maak dat eerst ongedaan.",
+      "contactUndoLater": "Een latere samenvoeging of koppeling van deze contacten is nog van kracht. Maak die eerst ongedaan.",
       "chatLinkLinked": "Deze persoon is al aan een contact gekoppeld.",
       "chatLinkChanged": "De persoon is sindsdien aan een ander contact gekoppeld.",
       "contactLinkNotLinkable": "Alleen contacten uit verschillende adresboeken worden als één persoon gekoppeld."

@@ -1053,10 +1053,16 @@ async fn reading_memberships_the_first_time_lists_in_full_once_and_writes_nothin
 async fn a_star_survives_contacts_switched_off_and_on() {
     let mut m = standard();
     m.star("c1", true, true);
-    let (f, _mock) = fixture(m, Some(ALL_SCOPES)).await;
+    let (f, mock) = fixture(m, Some(ALL_SCOPES)).await;
     f.on().await;
     // Removed from Rave and back: Google's star again.
     f.people().set_enabled(&f.pool, USER, 1, false, false).await.unwrap();
     f.on().await;
     assert!(favourite(&f, "anna@work.example").await && !favourite(&f, "bo@example.com").await);
+    // Unstarred at Google while off: not starred again from what Rave kept
+    // in mind (Google's starred group says).
+    f.people().set_enabled(&f.pool, USER, 1, false, false).await.unwrap();
+    mock.lock().unwrap().star("c1", false, true);
+    f.on().await;
+    assert!(!favourite(&f, "anna@work.example").await, "unstarred at Google meanwhile");
 }

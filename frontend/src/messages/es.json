@@ -2965,6 +2965,7 @@
       "contactMergeGone": "Esta combinación ya se deshizo o es demasiado antigua para deshacerla.",
       "contactMergeChanged": "El contacto se modificó después de la combinación.",
       "contactMergeLater": "El contacto se combinó de nuevo o se eliminó. Deshaz eso primero.",
+      "contactUndoLater": "Una combinación o un enlace posterior de estos contactos sigue vigente. Deshazlo primero.",
       "chatLinkLinked": "Esta persona ya está vinculada a un contacto.",
       "chatLinkChanged": "La persona se ha vinculado a otro contacto desde entonces.",
       "contactLinkNotLinkable": "Solo se vinculan como una persona contactos de libretas de direcciones distintas."

@@ -2965,6 +2965,7 @@
       "contactMergeGone": "Sammanslagningen är redan ångrad eller för gammal för att ångras.",
       "contactMergeChanged": "Kontakten har ändrats efter sammanslagningen.",
       "contactMergeLater": "Kontakten har slagits ihop igen eller tagits bort. Ångra det först.",
+      "contactUndoLater": "En senare sammanslagning eller länkning av de här kontakterna finns kvar. Ångra den först.",
       "chatLinkLinked": "Personen är redan länkad till en kontakt.",
       "chatLinkChanged": "Personen har länkats till en annan kontakt sedan dess.",
       "contactLinkNotLinkable": "Bara kontakter från olika adressböcker länkas som en person."
