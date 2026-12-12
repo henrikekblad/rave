@@ -336,6 +336,24 @@ Google Messages, copy the request from a private window on a computer instead.
 After a sign-in your chats appear within a minute or two, newest first, each with its recent
 history (see [History](#history)).
 
+### Account state and the bridge's own chat
+
+Each account under Settings → Chat → Networks shows its state as its bridge reports it:
+*Connected*, *Connecting…* (also while it reads history), *Connection lost, reconnecting…* (a
+passing drop, such as a network outage; the bridge reconnects by itself), *Connection problem*
+(another error, with what the bridge says about it) or *Needs signing in again*. The last means the
+network ended the bridge's session (bad credentials, or signed out from the phone): **Sign in
+again** next to it starts a new sign-in for that account. While an account needs signing in again,
+a small notice above the chat list says so and leads to Settings → Chat.
+
+Every bridge also has a chat with its bot (the *management room*), where it posts notices such as
+"State update for …: `CONNECTED`" after each reconnect. That room is not a chat with anyone: Rave
+keeps it out of the chat list, the unread counts and badges, notifications, webhooks and chat
+search, and the state it reports shows in Settings → Chat instead (updated as the notices come).
+Rave recognises the room by what the bridge says about it, or as a room on the internal homeserver
+with no bridge marking whose only other member is a bridge's bot. To read the notices or send the
+bot commands, the chat-bubble button next to an account (*Open bridge chat*) opens it in Chat.
+
 ### What each network brings
 
 - **WhatsApp**: after the sign-in the phone sends its recent history (about three months); the 100

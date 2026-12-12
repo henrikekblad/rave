@@ -1,8 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { applyChatEvent, CHAT_ROOMS_KEY } from "@/hooks/useChat";
+import { applyChatEvent, CHAT_BRIDGES_KEY, CHAT_ROOMS_KEY, findChatRoom, signedOutLogins } from "@/hooks/useChat";
 import { useUiStore } from "@/stores/useUiStore";
-import type { ChatRoom, ChatRoomsResponse, ChatWsEvent } from "@/types/chat";
+import type { ChatBridgesResponse, ChatRoom, ChatRoomsResponse, ChatWsEvent } from "@/types/chat";
 
 const ROOM: ChatRoom = {
   id: "!bob:chat.example.com",
@@ -52,5 +52,45 @@ describe("applyChatEvent ChatRoomGone", () => {
     applyChatEvent(qc, { type: "ChatRoomGone", data: { room: ROOM.id } });
     expect(qc.getQueryData<ChatRoomsResponse>(CHAT_ROOMS_KEY)!.rooms).toHaveLength(0);
     expect(useUiStore.getState().chatRoomId).toBeNull();
+  });
+});
+
+describe("bridge management rooms", () => {
+  const BOT_ROOM: ChatRoom = { ...ROOM, id: "!wabot:chat.example.com", name: "WhatsApp bridge bot", network: null, bridge_room: "whatsapp" };
+
+  it("keeps a management room's updates apart from the chats, and can still find it", () => {
+    const qc = client();
+    applyChatEvent(qc, { type: "ChatRoomUpdate", data: { room: BOT_ROOM } });
+    const data = qc.getQueryData<ChatRoomsResponse>(CHAT_ROOMS_KEY)!;
+    expect(data.rooms.map((r) => r.id)).toEqual([ROOM.id]);
+    expect(data.bridge_rooms?.map((r) => r.id)).toEqual([BOT_ROOM.id]);
+    expect(findChatRoom(data, BOT_ROOM.id)?.bridge_room).toBe("whatsapp");
+    expect(findChatRoom(data, ROOM.id)?.id).toBe(ROOM.id);
+    expect(findChatRoom(data, "!nope:chat.example.com")).toBeNull();
+  });
+
+  it("a bridge notice asks for the bridges again, not the chat list", () => {
+    const qc = client();
+    qc.setQueryData<ChatBridgesResponse>(CHAT_BRIDGES_KEY, { user_id: "@alice:chat.example.com", bridges: [] });
+    applyChatEvent(qc, message({ room: BOT_ROOM.id, body: "State update for +46 70 000 00 00: `CONNECTED`", bridge_room: "whatsapp" }));
+    expect(qc.getQueryState(CHAT_BRIDGES_KEY)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(CHAT_ROOMS_KEY)?.isInvalidated).toBe(false);
+    expect(lastOf(qc)).toEqual(ROOM.last);
+  });
+
+  it("lists the logins that must be signed in again", () => {
+    const data: ChatBridgesResponse = {
+      user_id: "@alice:chat.example.com",
+      bridges: [
+        { id: "whatsapp", name: "WhatsApp", network: "whatsapp", login_flows: [], active_login: null, logins: [
+          { id: "1", name: "One", state: "BAD_CREDENTIALS" },
+          { id: "2", name: "Two", state: "CONNECTED" },
+          { id: "3", name: "Three", state: "TRANSIENT_DISCONNECT" },
+        ] },
+        { id: "signal", name: "Signal", network: "signal", login_flows: [], active_login: null, logins: [{ id: "4", name: "Four", state: "logged_out" }] },
+      ],
+    };
+    expect(signedOutLogins(data).map((x) => `${x.bridge.id}/${x.login.id}`)).toEqual(["whatsapp/1", "signal/4"]);
+    expect(signedOutLogins(undefined)).toEqual([]);
   });
 });

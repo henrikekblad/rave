@@ -25,6 +25,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- **Bridge notices stay out of the chat list.** The chats with each bridge's bot (WhatsApp, Signal, Slack…), where the bridges post "State update …: `CONNECTED`" after every network outage, no longer show as chats, count as unread, notify or turn up in chat search. Settings → Chat shows each account's state instead (*Connected*, *Connection lost, reconnecting…*, *Connection problem* with the bridge's reason, *Needs signing in again* with **Sign in again**), and a small notice above the chat list says when an account must be signed in again. *Open bridge chat* next to an account still opens the bot's chat. See [chat](docs/chat.md#account-state-and-the-bridges-own-chat).
 - Board cards show the start of the notes (two lines) and the priority flag beside the title; on a wide screen the *Move to…* menu gives way to an archive button on hover (cards move by dragging or with [ and ]; phones keep the menu).
 - Settings → Chat lists the networks Rave supports also when chat is off, on a server without bridges and in the demo, and its intro names them all (not only WhatsApp, Signal and Matrix).
 - **On a phone, the chat filters are one row** that scrolls sideways instead of wrapping over several rows.
