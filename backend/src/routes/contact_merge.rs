@@ -14,6 +14,15 @@
 //!   folded into it: the card is not changed at its server, the addresses,
 //!   phone numbers and postal addresses chosen of theirs are kept on it in
 //!   Rave only (`local_extra` of the contact).
+//! - `POST /api/contacts/link` `{members, primary?, token}` → `{id, person,
+//!   primary, members}`: contacts of different address books (a group with
+//!   `linkable`) linked as one person ([`crate::contacts::people`]); nothing
+//!   is written to the address books. Logged with the merges (`kind`
+//!   `link`) and undone the same way. `CONTACT_MERGE_STALE` as for a merge,
+//!   `CONTACT_LINK_NOT_LINKABLE` for contacts not of two or more places.
+//! - `DELETE /api/contacts/people/{id}`: unlink a person (its contacts shown
+//!   on their own again); `PUT /api/contacts/people/{id}/primary`
+//!   `{member}`: show the person as that contact.
 //! - `GET /api/contacts/merge/preview?survivor=…&other=…` → a group as in
 //!   `groups` for two contacts the user chose (dragged one onto the other,
 //!   *Merge with…*), suggested or not; 404 when either is gone.
@@ -23,8 +32,10 @@
 //!   its own (one `batch` id for the run). Any group is taken, likely or not
 //!   (the token says it is the one the user saw); in *Merge all likely* one
 //!   whose members disagree on a field is left for review, groups the user
-//!   selected take the suggested value there. → `{batch, results: [{members,
-//!   id?, survivor?, error?}]}`.
+//!   selected take the suggested value there. A group of different address
+//!   books' contacts (`linkable`) is linked instead (`linked`: true, the
+//!   suggested one shown). → `{batch, results: [{members, id?, survivor?,
+//!   linked?, error?}]}`.
 //! - `GET /api/contacts/merges` → `{merges}`: the last 30 days.
 //! - `POST /api/contacts/merges/{id}/undo` `{mode?: "keep" | "restore"}`:
 //!   without a mode, 409 `CONTACT_MERGE_CHANGED` when the contact that stayed
@@ -61,6 +72,7 @@ use crate::auth::session::SessionState;
 use crate::contacts::chat_suggest::{self, ChatPerson, LinkError, UndoLinkError};
 use crate::contacts::duplicates;
 use crate::contacts::merge::{self, MergeError, MergeInput, UndoError, UndoMode};
+use crate::contacts::people::{self, LinkError as PersonLinkError, LinkInput};
 use crate::db;
 use crate::error::{codes, AppError};
 
@@ -171,6 +183,83 @@ pub async fn merge_handler(
     Ok(Json(done).into_response())
 }
 
+fn link_refusal(e: PersonLinkError) -> AppError {
+    match e {
+        PersonLinkError::Stale => conflict(codes::CONTACT_MERGE_STALE, "These contacts changed since they were shown; review them again"),
+        PersonLinkError::NotLinkable => conflict(codes::CONTACT_LINK_NOT_LINKABLE, "Only contacts of different address books are linked"),
+        PersonLinkError::Invalid(m) => AppError::BadRequest(m),
+        PersonLinkError::Db(e) => internal(e),
+    }
+}
+
+fn link_error_code(e: &PersonLinkError) -> &'static str {
+    match e {
+        PersonLinkError::Stale => codes::CONTACT_MERGE_STALE,
+        PersonLinkError::NotLinkable => codes::CONTACT_LINK_NOT_LINKABLE,
+        PersonLinkError::Invalid(_) => "BAD_REQUEST",
+        PersonLinkError::Db(_) => "INTERNAL_ERROR",
+    }
+}
+
+/// `POST /api/contacts/link`.
+pub async fn link_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Json(body): Json<LinkInput>,
+) -> Result<Response, AppError> {
+    checked_members(&body.members)?;
+    if body.primary.len() > 100 {
+        return Err(AppError::BadRequest("Give a contact to show the person as".to_string()));
+    }
+    let done = db::pool::with_user_db(&pool, &session.user_hash, move |c| Ok(people::link(c, &body, None, now())))
+        .await
+        .map_err(internal)?
+        .map_err(link_refusal)?;
+    forget_chat_names(&session.user_hash).await;
+    Ok(Json(done).into_response())
+}
+
+/// `DELETE /api/contacts/people/{id}`.
+pub async fn unlink_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    if id.is_empty() || id.len() > 100 {
+        return Err(AppError::BadRequest("Give a person".to_string()));
+    }
+    let gone = db::pool::with_user_db(&pool, &session.user_hash, move |c| people::unlink(c, &id)).await.map_err(internal)?;
+    if !gone {
+        return Err(AppError::NotFound("No such person".to_string()));
+    }
+    forget_chat_names(&session.user_hash).await;
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrimaryBody {
+    pub member: String,
+}
+
+/// `PUT /api/contacts/people/{id}/primary`.
+pub async fn primary_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+    Json(body): Json<PrimaryBody>,
+) -> Result<Response, AppError> {
+    if id.is_empty() || id.len() > 100 || body.member.is_empty() || body.member.len() > 100 {
+        return Err(AppError::BadRequest("Give a person and one of its contacts".to_string()));
+    }
+    let done = db::pool::with_user_db(&pool, &session.user_hash, move |c| people::set_primary(c, &id, &body.member)).await.map_err(internal)?;
+    if !done {
+        return Err(AppError::NotFound("Not a contact of this person".to_string()));
+    }
+    forget_chat_names(&session.user_hash).await;
+    Ok(Json(json!({ "ok": true })).into_response())
+}
+
 #[derive(Deserialize)]
 pub struct PreviewParams {
     pub survivor: String,
@@ -209,6 +298,23 @@ pub struct BulkBody {
     pub chosen: bool,
 }
 
+/// A group of a bulk run merged or linked.
+enum Done {
+    Merged(merge::Merged),
+    Linked(people::Linked),
+}
+
+enum Refused {
+    Merge(MergeError),
+    Link(PersonLinkError),
+}
+
+impl From<MergeError> for Refused {
+    fn from(e: MergeError) -> Self {
+        Refused::Merge(e)
+    }
+}
+
 /// Most groups in one *Merge all likely* (or selected) run.
 const MAX_BULK: usize = 500;
 
@@ -228,6 +334,7 @@ pub async fn merge_all_handler(
     let batch = uuid::Uuid::new_v4().to_string();
     let strict = !body.chosen;
     let mut results = Vec::new();
+    let mut any_linked = false;
     for g in body.groups {
         let (members, token, run) = (g.members.clone(), g.token, batch.clone());
         let outcome = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
@@ -235,18 +342,31 @@ pub async fn merge_all_handler(
             for id in &members {
                 match db::contacts::get_contact(c, id)? {
                     Some(contact) => loaded.push(contact),
-                    None => return Ok(Err(MergeError::Stale)),
+                    None => return Ok(Err(MergeError::Stale.into())),
                 }
             }
+            // Contacts of different address books: linked, not merged.
+            if people::linkable(&loaded) {
+                let input = LinkInput { primary: duplicates::default_survivor(&loaded), members, token };
+                return Ok(people::link(c, &input, Some(&run), now()).map(Done::Linked).map_err(Refused::Link));
+            }
             let input = MergeInput { survivor: duplicates::default_survivor(&loaded), members, token, fields: None };
-            Ok(merge::merge(c, &input, Some(&run), now(), strict))
+            Ok(merge::merge(c, &input, Some(&run), now(), strict).map(Done::Merged).map_err(Refused::Merge))
         })
         .await
         .map_err(internal)?;
         results.push(match outcome {
-            Ok(done) => json!({ "members": g.members, "id": done.id, "survivor": done.survivor }),
-            Err(e) => json!({ "members": g.members, "error": error_code(&e) }),
+            Ok(Done::Merged(done)) => json!({ "members": g.members, "id": done.id, "survivor": done.survivor }),
+            Ok(Done::Linked(done)) => {
+                any_linked = true;
+                json!({ "members": g.members, "id": done.id, "survivor": done.primary, "linked": true })
+            }
+            Err(Refused::Merge(e)) => json!({ "members": g.members, "error": error_code(&e) }),
+            Err(Refused::Link(e)) => json!({ "members": g.members, "error": link_error_code(&e) }),
         });
+    }
+    if any_linked {
+        forget_chat_names(&session.user_hash).await;
     }
     Ok(Json(json!({ "batch": batch, "results": results })).into_response())
 }

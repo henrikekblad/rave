@@ -1120,3 +1120,53 @@ fn a_star_in_rave_on_a_cards_contact_survives_syncs_and_the_book_off_and_on() {
         assert!(!starred("p1"));
     }
 }
+
+#[tokio::test]
+async fn contacts_linked_across_books_write_nothing_to_the_server_and_stay_linked_through_syncs() {
+    let (base, fake) = serve().await;
+    let f = fixture(&base).await;
+    f.svc.set_contacts(USER, f.id, true).await.unwrap();
+    f.sync().await;
+    let anna = f.contact("anna@work.example").await.unwrap();
+    // Anna in a Google account too: another address, the same number.
+    let google = db::pool::with_user_db(&f.pool, USER, |conn| {
+        // No Google account behind it: the book alone, as a synced one is stored.
+        conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(|e| e.to_string())?;
+        conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (1, 'g', 'Google', 1)", []).map_err(|e| e.to_string())?;
+        let book = conn.last_insert_rowid();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:people/c9\r\nFN:Anna Andersson\r\nEMAIL:anna@example.com\r\nTEL:+46 70 1\r\nEND:VCARD\r\n";
+        conn.execute("INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, 'people/c9', 'people/c9', ?2)", rusqlite::params![book, raw]).map_err(|e| e.to_string())?;
+        apply_card(conn, book, "people/c9", vcard::parse(raw).as_ref())?;
+        Ok(contact_of_card(conn, book, "people/c9")?.unwrap())
+    })
+    .await
+    .unwrap();
+    let writes = fake.lock().unwrap().writes.len();
+
+    let (a, g) = (anna.id.clone(), google.id.clone());
+    let linked = db::pool::with_user_db(&f.pool, USER, move |conn| {
+        let groups = crate::contacts::duplicates::view(conn)?.groups;
+        let group = groups.iter().find(|x| x.members.iter().any(|m| m.id == a) && x.members.iter().any(|m| m.id == g)).expect("suggested");
+        assert!(group.linkable);
+        let input = crate::contacts::people::LinkInput { members: group.members.iter().map(|m| m.id.clone()).collect(), primary: a.clone(), token: group.token.clone() };
+        crate::contacts::people::link(conn, &input, None, 1).map_err(|e| format!("{e:?}"))
+    })
+    .await
+    .unwrap();
+    assert_eq!(linked.primary.id, anna.id);
+
+    // The server changes Anna's card; the next sync reads it, and she is still linked.
+    {
+        let mut s = fake.lock().unwrap();
+        let data = s.cards["anna.vcf"].data.replace("FN:Anna Andersson", "FN:Anna B. Andersson");
+        s.put("anna.vcf", &data);
+    }
+    f.sync().await;
+    assert_eq!(fake.lock().unwrap().writes.len(), writes, "linking wrote nothing to the server");
+    let (a, g) = (anna.id.clone(), google.id.clone());
+    let people = db::pool::with_user_db(&f.pool, USER, crate::contacts::people::people).await.unwrap();
+    assert_eq!(people.get(&a).map(|p| p.primary), Some(true));
+    assert_eq!(people.get(&g).map(|p| p.id.as_str()), Some(linked.person.as_str()));
+    assert_eq!(f.contact("anna@work.example").await.unwrap().name, "Anna B. Andersson");
+}

@@ -48,6 +48,20 @@ pub struct Contact {
     /// written to its card.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_extra: Option<LocalExtra>,
+    /// The person it is linked into with contacts of other address books
+    /// (`contacts::people`), as the list and the card show it; set by the
+    /// routes that send contacts to the browser, never stored here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<PersonRef>,
+}
+
+/// A contact's person (contacts of different address books shown as one,
+/// V120): its id, and whether this contact is the one whose name and photo
+/// the person shows (listed for the person; the others are shown on its card).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PersonRef {
+    pub id: String,
+    pub primary: bool,
 }
 
 /// What contacts of Rave's own merged into an address-book contact brought
@@ -289,6 +303,7 @@ pub(crate) fn row_to_contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Contac
         birthday: row.get(17)?,
         addresses: row.get::<_, Option<String>>(18)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
         local_extra: LocalExtra::from_column(row.get::<_, Option<String>>(19)?.as_deref()),
+        person: None,
     })
 }
 
