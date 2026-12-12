@@ -587,13 +587,17 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
   const row = (name: string) => screen.getAllByTestId("contact-row").find((r) => r.textContent?.includes(name))!;
   const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(), effectAllowed: "", dropEffect: "" });
   // The preview of two contacts: the first kept.
+  // Two contacts of different address books: linked, not merged.
+  const crossBooks = (a: Contact, b: Contact) => a.book_id != null && b.book_id != null && a.book_id !== b.book_id;
   const preview = (survivor: Contact, other: Contact) => ({
     members: [survivor, other],
     score: 0,
     likely: false,
     reasons: [],
     token: "tok",
-    mergeable: true,
+    mergeable: !crossBooks(survivor, other),
+    linkable: crossBooks(survivor, other),
+    blocked: crossBooks(survivor, other) ? "books" : undefined,
     defaults: { name: survivor.name, emails: [{ value: survivor.email, types: [] }, { value: other.email, types: [] }], phones: [], company: "", birthday: "", notes: "", addresses: [], photo_from: "" },
     conflicts: ["name"],
   });
@@ -670,7 +674,7 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("folds a contact into an address book's card either way; two cards are not merged, said why", async () => {
+  it("folds a contact into an address book's card either way; two cards of one book are not merged, said why", async () => {
     const { apiGet } = await import("@/lib/api");
     state.books = [{ id: 3, account_id: 1, name: "Work", remote_id: "w", enabled: true, kind: "carddav" } as unknown as ContactBook];
     state.contacts = [...people, contact("k", "Kim Lind", { book_id: 3, source: "carddav" }), contact("l", "Lo Lind", { book_id: 3, source: "carddav" })];
@@ -689,9 +693,9 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     fireEvent.dragStart(row("Kim Lind"), { dataTransfer: dt });
     fireEvent.dragOver(row("Lo Lind"), { dataTransfer: dt });
     expect(row("Lo Lind").className).not.toContain("ring-primary");
-    expect(within(row("Lo Lind")).getByText("Two contacts of address books cannot be merged in Rave yet.")).toBeTruthy();
+    expect(within(row("Lo Lind")).getByText("Two contacts of one address book cannot be merged in Rave yet.")).toBeTruthy();
     fireEvent.dragEnd(row("Kim Lind"), { dataTransfer: dt });
-    expect(screen.queryByText("Two contacts of address books cannot be merged in Rave yet.")).toBeNull();
+    expect(screen.queryByText("Two contacts of one address book cannot be merged in Rave yet.")).toBeNull();
     // Merge with… on a card: Rave's own contacts only.
     fireEvent.contextMenu(row("Kim Lind"), { clientX: 10, clientY: 10 });
     const item = screen.getByRole("menuitem");
@@ -704,5 +708,75 @@ describe("ContactsPanel: merging two contacts chosen by hand", () => {
     fireEvent.change(search, { target: { value: "bertil" } });
     expect(within(picker).getByText("Bertil Berg")).toBeTruthy();
   });
+
+  it("links a card dropped on a card of another address book as one person, writing nothing to either", async () => {
+    const { apiGet, apiPost } = await import("@/lib/api");
+    state.books = [
+      { id: 3, account: "anna@example.com", name: "Contacts", can_write: true, kind: "google" },
+      { id: 4, account: "Family", name: "Shared", can_write: false, kind: "carddav" },
+    ];
+    state.contacts = [...people, contact("k", "Kim Lind", { book_id: 3, source: "carddav" }), contact("l", "Kim Lind", { email: "kim@example.org", book_id: 4, source: "carddav" })];
+    vi.mocked(apiPost).mockImplementation(async () => ({ id: 9, person: "p1", primary: state.contacts[5], members: ["k", "l"] }));
+    render(<ContactsPanel />, { wrapper });
+    const dt = dataTransfer();
+    const [kim, lo] = screen.getAllByTestId("contact-row").filter((r) => r.textContent?.includes("Kim Lind"));
+    fireEvent.dragStart(lo, { dataTransfer: dt });
+    fireEvent.dragOver(kim, { dataTransfer: dt });
+    expect(kim.className).toContain("ring-primary");
+    fireEvent.drop(kim, { dataTransfer: dt });
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith("/contacts/merge/preview?survivor=k&other=l"));
+    const dialog = await screen.findByRole("dialog", { name: "Link as one person" });
+    expect(within(dialog).getByText(/nothing is changed in or deleted from any address book/)).toBeTruthy();
+    expect(within(dialog).getByText("(read-only)")).toBeTruthy();
+    // Shown as the read-only one: fine, nothing is written to it.
+    fireEvent.click(within(dialog).getAllByRole("radio")[1]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith("/contacts/link", { members: ["k", "l"], primary: "l", token: "tok" }));
+    expect(vi.mocked(apiPost).mock.calls.some(([p]) => p === "/contacts/merge")).toBe(false);
+  });
 });
 
+describe("ContactsPanel: contacts linked as one person", () => {
+  const books: ContactBook[] = [
+    { id: 3, account: "anna@example.com", name: "Contacts", can_write: true, kind: "google" },
+    { id: 4, account: "Family", name: "Shared", can_write: false, kind: "carddav" },
+  ];
+  const linkedPair = () => [
+    ...people,
+    contact("g", "Anna Berg", { book_id: 3, source: "carddav", person: { id: "p1", primary: true } }),
+    contact("i", "Anna B.", { email: "anna@example.org", book_id: 4, source: "carddav", phones: [{ value: "+46 70 000 00 02", types: [] }], person: { id: "p1", primary: false } }),
+  ];
+
+  it("lists the person once, finds it by any of its contacts and filters by either book", () => {
+    state.books = books;
+    state.contacts = linkedPair();
+    render(<ContactsPanel />, { wrapper });
+    expect(listNames().filter((n) => n?.startsWith("Anna B"))).toEqual(["Anna Berg"]);
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: "anna@example.org" } });
+    expect(listNames()).toEqual(["Anna Berg"]);
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: "in:shared" } });
+    expect(listNames()).toEqual(["Anna Berg"]);
+  });
+
+  it("shows the other contact on the card, with its book, and unlinks", async () => {
+    const { apiDelete, apiPut } = await import("@/lib/api");
+    state.mobile = true;
+    state.books = books;
+    state.contacts = linkedPair();
+    render(<ContactsPanel />, { wrapper });
+    fireEvent.click(screen.getAllByTestId("contact-row").find((r) => r.textContent?.includes("Anna Berg"))!);
+    const linked = screen.getByTestId("contact-linked");
+    expect(within(linked).getByText("Also in another address book (linked)")).toBeTruthy();
+    const member = within(linked).getByTestId("contact-linked-member");
+    expect(within(member).getByText("Shared · Family")).toBeTruthy();
+    expect(within(member).getByText("read-only")).toBeTruthy();
+    expect(within(member).getByText("anna@example.org")).toBeTruthy();
+    expect(within(member).getByText("+46 70 000 00 02")).toBeTruthy();
+    // A read-only book's contact is not edited here.
+    expect(within(member).queryByRole("button", { name: /^Edit in/ })).toBeNull();
+    fireEvent.click(within(member).getByRole("button", { name: "Show as this" }));
+    await waitFor(() => expect(apiPut).toHaveBeenCalledWith("/contacts/people/p1/primary", { member: "i" }));
+    fireEvent.click(within(linked).getByRole("button", { name: "Unlink" }));
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledWith("/contacts/people/p1"));
+  });
+});

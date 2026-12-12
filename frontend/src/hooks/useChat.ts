@@ -9,9 +9,11 @@ import { ApiRequestError } from "@/lib/apiErrors";
 import { sortRooms } from "@/lib/chat";
 import { applyTyping, useChatTypingStore } from "@/lib/chatTyping";
 import type {
+  BridgeLogin,
   BridgeLoginStatus,
   BridgeStep,
   ChatAccount,
+  ChatBridge,
   ChatBridgesResponse,
   ChatCryptoState,
   ChatDeviceLogin,
@@ -405,8 +407,7 @@ const BRIDGES_SETTLE_POLL_MS = 3000;
 export function bridgesSettling(data: ChatBridgesResponse | undefined): boolean {
   return (data?.bridges ?? []).some((b) =>
     (b.logins ?? []).some((l) => {
-      const raw = typeof l.state === "string" ? l.state : ((l.state as { state_event?: unknown } | null)?.state_event ?? "");
-      return ["CONNECTING", "BACKFILLING"].includes(String(raw).toUpperCase());
+      return ["CONNECTING", "BACKFILLING"].includes(loginState(l.state));
     }),
   );
 }
@@ -490,8 +491,38 @@ function upsertRoom(qc: QueryClient, room: ChatRoom) {
   qc.setQueryData<ChatRoomsResponse>(CHAT_ROOMS_KEY, (old) => {
     if (!old) return old;
     const rest = old.rooms.filter((r) => r.id !== room.id);
-    return { ...old, rooms: sortRooms([room, ...rest]) };
+    const bridgeRest = (old.bridge_rooms ?? []).filter((r) => r.id !== room.id);
+    // A bridge's management room is kept apart from the chats.
+    if (room.bridge_room) return { ...old, rooms: rest, bridge_rooms: [room, ...bridgeRest] };
+    return { ...old, rooms: sortRooms([room, ...rest]), ...(old.bridge_rooms ? { bridge_rooms: bridgeRest } : {}) };
   });
+}
+
+/** A room of the chat list or a bridge's management room, by id. */
+export function findChatRoom(data: ChatRoomsResponse | undefined, id: string | null): ChatRoom | null {
+  if (!data || !id) return null;
+  return data.rooms.find((r) => r.id === id) ?? data.bridge_rooms?.find((r) => r.id === id) ?? null;
+}
+
+/** Bridge states that mean the account must be signed in again. */
+const SIGNED_OUT_STATES = ["BAD_CREDENTIALS", "LOGGED_OUT"];
+
+/** The bridge state of a login, upper case (the server's string, or the bridge's raw {state_event}). */
+export function loginState(state: unknown): string {
+  const raw = typeof state === "string" ? state : ((state as { state_event?: unknown } | null)?.state_event ?? "");
+  return String(raw).toUpperCase();
+}
+
+/** Whether a login must be signed in again (bad credentials, logged out). */
+export function loginSignedOut(state: unknown): boolean {
+  return SIGNED_OUT_STATES.includes(loginState(state));
+}
+
+/** The network accounts that must be signed in again: `{bridge, login}` for each. */
+export function signedOutLogins(data: ChatBridgesResponse | undefined): { bridge: ChatBridge; login: BridgeLogin }[] {
+  return (data?.bridges ?? []).flatMap((bridge) =>
+    (bridge.logins ?? []).filter((l) => loginSignedOut(l.state)).map((login) => ({ bridge, login })),
+  );
 }
 
 /** Whether a realtime event is a chat one (handled by applyChatEvent). */
@@ -524,6 +555,11 @@ export function applyChatEvent(qc: QueryClient, e: ChatWsEvent): void {
       qc.invalidateQueries({ queryKey: chatTimelineKey(d.room) });
       // Their message came: no longer typing.
       useChatTypingStore.getState().sent(d.room, d.sender);
+      // A bridge's notice ("State update …"): a login's state changed, the chat list did not.
+      if (d.bridge_room) {
+        qc.invalidateQueries({ queryKey: CHAT_BRIDGES_KEY });
+        break;
+      }
       // An edit changes an earlier message: the list's last message stays
       // (ChatRoomUpdate brings it if it was the last one).
       if (d.kind === "edit") break;

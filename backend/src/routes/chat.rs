@@ -31,7 +31,10 @@
 //!   inviter_name, direct, account, homeserver, network}`); `POST
 //!   /rooms/{id}/join` accepts, `POST /rooms/{id}/leave` declines (or leaves
 //!   a joined room).
-//! - `GET /rooms` → `{rooms: [Room], invites}`, newest first. `Room` =
+//! - `GET /rooms` → `{rooms: [Room], invites, bridge_rooms: [Room]}`,
+//!   newest first; `bridge_rooms` are the bridges' management rooms (the
+//!   bot's notices, `bridge_room` the bridge's id), kept out of `rooms`.
+//!   `Room` =
 //!   `{id, name, encrypted, direct, is_group, network (null for the internal
 //!   account's plain Matrix rooms, `matrix` for an external account's),
 //!   account ("main"|"external"), homeserver (the external account's server
@@ -50,7 +53,8 @@
 //!   in the timeline: `message`, `media`, `sticker`, `poll`, `call`, `utd`;
 //!   not reactions, state or redactions), or null. `is_group`: the
 //!   bridge's room type, else not when direct, else more than two joined
-//!   members besides bridge bots.
+//!   members besides bridge bots. `bridge_room`: the bridge id of a
+//!   management room, else null.
 //! - `GET /rooms/{id}/timeline?back=N` (older events loaded until there
 //!   are at least N messages or the room's start; a total, not a step) →
 //!   `{messages: [{event_id, sender, sender_name, sender_avatar, own, ts,
@@ -120,8 +124,8 @@
 //!   "error" | "cancelled", step (the last step, or `{type: "error",
 //!   errcode, error}`), at (ms)}}`; 404 when there was none.
 //! - WebSocket: `ChatMessage {room, room_name, sender, sender_name, own,
-//!   network, body, formatted, msgtype, kind, filename, event_id, ts}` for
-//!   new messages (`kind`: `message`, `media`, `edit` or `other`);
+//!   network, body, formatted, msgtype, kind, filename, event_id, ts,
+//!   bridge_room?}` for new messages (`bridge_room` in a management room) (`kind`: `message`, `media`, `edit` or `other`);
 //!   `ChatRoomUpdate {room: Room}` when what the list shows of a room changed
 //!   (at most one per room and second); `ChatBridgeLogin {bridge, login_id,
 //!   step}`; `ChatTimelineChange {room, kind}` when a reaction came or went
@@ -607,7 +611,9 @@ pub async fn rooms(Extension(session): Extension<SessionState>) -> Result<Respon
         }
     }
     rooms.sort_by_key(|r| std::cmp::Reverse(r["ts"].as_u64().unwrap_or(0)));
-    Ok(Json(json!({ "rooms": rooms, "invites": invite_list.len(), "invite_list": invite_list })).into_response())
+    // The bridges' management rooms (their bots' notices) are not chats.
+    let (bridge_rooms, rooms): (Vec<_>, Vec<_>) = rooms.into_iter().partition(|r| r["bridge_room"].is_string());
+    Ok(Json(json!({ "rooms": rooms, "invites": invite_list.len(), "invite_list": invite_list, "bridge_rooms": bridge_rooms })).into_response())
 }
 
 /// An invite as `/rooms` lists it.
@@ -1031,6 +1037,16 @@ pub(crate) fn login_error(e: LoginError) -> AppError {
 pub async fn bridges(Extension(session): Extension<SessionState>) -> Result<Response, AppError> {
     let (bridges, mxid) = bridge_ctx(&session.user_hash).await?;
     let user = session.user_hash.as_str();
+    // The management rooms Rave recognised (whoami may not name one).
+    let mut found_rooms: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    if let Ok(c) = client(user).await {
+        for r in c.client.joined_rooms() {
+            if let Some(b) = c.meta.bridge_room(&r).await {
+                found_rooms.entry(b).or_insert_with(|| r.room_id().to_string());
+            }
+        }
+    }
+    let found_rooms = &found_rooms;
     let out = futures::future::join_all(bridges.configs().map(|b| {
         let mxid = mxid.clone();
         async move {
@@ -1059,6 +1075,9 @@ pub async fn bridges(Extension(session): Extension<SessionState>) -> Result<Resp
                         // (CONNECTED, BAD_CREDENTIALS, ...), not its state object.
                         "logins": with_mute_keys(login_list(&w["logins"]), w["network"]["network_id"].as_str().unwrap_or(&b.id)),
                         "active_login": active,
+                        // The user's room with the bridge's bot (its notices and
+                        // commands), for "Open bridge chat"; null without one.
+                        "management_room": found_rooms.get(&b.id).cloned().or_else(|| crate::matrix::bridges::management_room(&w)),
                     })
                 }
                 Err(e) => {
@@ -1184,18 +1203,31 @@ mod tests {
     }
 }
 
-/// whoami's logins as the web app reads them: `{id, name, state, phone}`.
+/// Longest bridge state message passed on, in bytes.
+const MAX_STATE_MESSAGE: usize = 300;
+
+/// whoami's logins as the web app reads them: `{id, name, state, phone,
+/// state_error, state_message, state_ts}`. `state` is the bridge state
+/// (CONNECTED, TRANSIENT_DISCONNECT, BAD_CREDENTIALS, UNKNOWN_ERROR, ...),
+/// `state_error` its error code and `state_message` what the bridge says of
+/// it (null when it says nothing), `state_ts` when it was set (s).
 fn login_list(v: &serde_json::Value) -> serde_json::Value {
     let list = v.as_array().map(|a| a.as_slice()).unwrap_or_default();
     serde_json::Value::Array(
         list.iter()
             .map(|l| {
                 let state = l["state_event"].as_str().or_else(|| l["state"]["state_event"].as_str()).or_else(|| l["state"].as_str());
+                let text = |v: &serde_json::Value| {
+                    v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(|s| crate::matrix::rooms::cap(s, MAX_STATE_MESSAGE))
+                };
                 json!({
                     "id": l["id"],
                     "name": l["name"].as_str().or_else(|| l["profile"]["name"].as_str()),
                     "state": state.unwrap_or("UNKNOWN"),
                     "phone": l["profile"]["phone"],
+                    "state_error": text(&l["state"]["error"]).or_else(|| text(&l["state_reason"])),
+                    "state_message": text(&l["state"]["message"]),
+                    "state_ts": l["state_ts"].as_u64().or_else(|| l["state"]["timestamp"].as_u64()),
                 })
             })
             .collect(),
@@ -1227,7 +1259,24 @@ mod login_list_tests {
             "state": {"state_event": "CONNECTED", "timestamp": 1, "ttl": 3600, "source": "bridge"},
             "id": "123", "name": "+1 555 0100", "profile": {"phone": "+15550100", "name": "Alice", "avatar": ""}
         }]);
-        assert_eq!(login_list(&w), json!([{"id": "123", "name": "+1 555 0100", "state": "CONNECTED", "phone": "+15550100"}]));
+        assert_eq!(
+            login_list(&w),
+            json!([{"id": "123", "name": "+1 555 0100", "state": "CONNECTED", "phone": "+15550100", "state_error": null, "state_message": null, "state_ts": 1}])
+        );
+    }
+
+    #[test]
+    fn passes_on_what_the_bridge_says_of_an_error() {
+        let w = json!([{
+            "state_event": "BAD_CREDENTIALS", "state_ts": 5, "state_reason": "wa-logged-out",
+            "state": {"state_event": "BAD_CREDENTIALS", "timestamp": 5, "error": "wa-logged-out", "message": "  You were logged out from another device  "},
+            "id": "1", "name": "Test"
+        }]);
+        let l = &login_list(&w)[0];
+        assert_eq!((l["state"].as_str(), l["state_error"].as_str()), (Some("BAD_CREDENTIALS"), Some("wa-logged-out")));
+        assert_eq!(l["state_message"], "You were logged out from another device");
+        let long = json!([{"id": "1", "state": {"state_event": "UNKNOWN_ERROR", "message": "x".repeat(2000)}}]);
+        assert!(login_list(&long)[0]["state_message"].as_str().unwrap().len() <= super::MAX_STATE_MESSAGE);
     }
 
     #[test]

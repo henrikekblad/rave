@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageCircle } from "lucide-react";
-import { chatIsOn, useChatRooms, useChatState } from "@/hooks/useChat";
+import { chatIsOn, findChatRoom, useChatRooms, useChatState } from "@/hooks/useChat";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
+import { BridgeNotice } from "./BridgeNotice";
 import { Invites } from "./Invites";
 import { RoomList } from "./RoomList";
 import { ChatTabMenu } from "./ChatTabMenu";
@@ -59,7 +60,8 @@ export function ChatPanel() {
     [maxListWidth, setListWidth],
   );
   const rooms = data?.rooms ?? [];
-  const room = rooms.find((r) => r.id === roomId) ?? null;
+  // A bridge's management room opens too (Settings → Chat → Open bridge chat), though not listed.
+  const room = findChatRoom(data, roomId);
 
   if (!connected) return null;
 
@@ -74,6 +76,7 @@ export function ChatPanel() {
           style={isMobile ? undefined : { width: shownWidth }}
           data-testid="chat-list-pane"
         >
+          <BridgeNotice state={state.data} />
           <Invites invites={data?.invite_list ?? []} />
           <RoomList
             rooms={rooms}

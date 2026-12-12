@@ -304,6 +304,63 @@ describe("DuplicatesView: a chat person matching duplicate contacts", () => {
   });
 });
 
+describe("DuplicatesView: contacts of different address books", () => {
+  // Ida in Nextcloud (book 3) and in Google (book 4): linked, not merged.
+  const ida = [
+    contact("i1", "Ida Berg", { book_id: 3, source: "carddav", phones: [{ value: "+46 70 000 00 03", types: [] }] }),
+    contact("i2", "Ida B", { email: "ida@example.org", book_id: 4, source: "carddav", phones: [{ value: "070-000 00 03", types: [] }] }),
+  ];
+  beforeEach(() => {
+    state.view = { ...state.view, groups: [group(ida, { mergeable: false, linkable: true, blocked: "books", conflicts: ["name"] })] };
+    state.merges = [
+      { id: 8, created_at: 1, batch: null, kind: "link", state: "done", survivor: { id: "i1", name: "Ida Berg", email: "" }, removed: [{ id: "i2", name: "Ida B", email: "" }], can_undo: true },
+    ];
+  });
+
+  it("offers to link them as one person, and links with the contact chosen to show it as", async () => {
+    api.apiPost.mockResolvedValueOnce({ id: 11, person: "p1", primary: ida[1], members: ["i1", "i2"] });
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    const [g] = await screen.findAllByTestId("duplicate-group");
+    expect(within(g).getByText(/In different address books: linked as one person in Rave/)).toBeTruthy();
+    expect(within(g).queryByText(/comes in a later version/)).toBeNull();
+    expect(within(g).getByRole("checkbox")).toBeTruthy();
+    fireEvent.click(within(g).getByText("Review and link"));
+    const dialog = screen.getByRole("dialog", { name: "Link as one person" });
+    expect(within(dialog).queryByText("Will be deleted", { exact: false })).toBeNull();
+    expect(await within(dialog).findByText(/Nextcloud · Cloud, Google · Google/)).toBeTruthy();
+    fireEvent.click(within(dialog).getAllByRole("radio")[1]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/link", { members: ["i1", "i2"], primary: "i2", token: "i1-i2" }));
+    expect(api.apiPost.mock.calls.some((c) => c[0] === "/contacts/merge")).toBe(false);
+    const { toast } = await import("sonner");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Linked as one person: Ida B", expect.anything()));
+  });
+
+  it("links them in Merge all likely, said so in the confirmation", async () => {
+    expect(bulkGroups(state.view.groups).map((g) => g.token)).toEqual(["i1-i2"]);
+    api.apiPost.mockResolvedValueOnce({ batch: "run", results: [{ members: ["i1", "i2"], id: 12, linked: true }] });
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    fireEvent.click(await screen.findByText("Merge all likely (1)"));
+    const confirm = screen.getByRole("alertdialog");
+    expect(within(confirm).getByText("(linked)")).toBeTruthy();
+    expect(within(confirm).getByText(/linked as one person instead of merged/)).toBeTruthy();
+    fireEvent.click(within(confirm).getByText("Merge"));
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/merge/all", { groups: [{ members: ["i1", "i2"], token: "i1-i2" }], chosen: false }));
+    const { toast } = await import("sonner");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Linked 1 group", expect.anything()));
+  });
+
+  it("lists a link under Recent merges with its own Undo", async () => {
+    api.apiPost.mockResolvedValueOnce({ survivor: ida[0], restored: ["i2"] });
+    render(<DuplicatesView onBack={() => {}} />, { wrapper });
+    fireEvent.click(await screen.findByText("Recent merges (1)"));
+    const row = screen.getByTestId("contact-merge");
+    expect(within(row).getByText("Ida B linked with Ida Berg")).toBeTruthy();
+    fireEvent.click(within(row).getByText("Undo"));
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith("/contacts/merges/8/undo", {}));
+  });
+});
+
 describe("mergedFields", () => {
   it("keeps the entries ticked, the main address first", () => {
     const g = group(anna, {

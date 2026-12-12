@@ -223,16 +223,24 @@ More in [calendar](calendar.md).
   book's one: it is not changed in the address book; the others' addresses, phone numbers and
   postal addresses are kept on it in Rave only (*In Rave only* on its card; taking one out in the
   form removes it, nothing is written to the address book for it), also after a sync and when the
-  address book is switched off and on. Two address books' contacts are listed with why, merged or
-  linked in a later release. The same view suggests links for people in
+  address book is switched off and on. Contacts of two different address books (Google and a
+  CardDAV account, two CardDAV accounts, a read-only shared book) are *linked as one person*
+  instead (*Review and link*, or in *Merge all likely* / *Merge selected*): nothing is written to or
+  deleted from either book; the list shows the person once (its search and filters look at every
+  contact in it) and its card the other contacts with their book, *Show as this* to choose the one
+  whose name and photo it shows, *Unlink*, and editing each where it is kept. Senders' photos go
+  by the person's. Links are listed under *Recent merges* with Undo, and outlive a book switched
+  off and on. Two contacts of one address book are listed with why and merged there in a later
+  release. The same view suggests links for people in
   chats who look like a contact (a WhatsApp number that is a contact's, or a similar name): *Link*,
   *Link all certain* (each undoable on its own) and *Not the same* (see [chat](chat.md)).
 - Merge any two contacts yourself: drag one onto another in the contact list (the one you drop on
   stays by default; Escape cancels), or **Merge with…** in a contact's menu (right-click, press and
   hold, or the button on its card) and pick the other with a search. The same merge dialog opens,
   whether or not the two were suggested, and the merge is listed under *Recent merges* with Undo.
-  With an address book's contact, the other goes into it whichever way it was dragged; two address
-  books' contacts are not merged yet.
+  With an address book's contact, the other goes into it whichever way it was dragged; contacts of
+  two different address books are linked as one person instead; two of one address book are not
+  merged yet.
 
 <p align="center">
   <img src="screenshots/desktop-calendar-week.webp" alt="The calendar's week view with the week's events" width="100%">

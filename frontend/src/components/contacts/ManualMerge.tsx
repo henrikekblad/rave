@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { InitialsAvatar, photoOf } from "@/components/contacts/ContactCard";
 import { MergeDialog, type MergeChoice } from "@/components/contacts/MergeDialog";
 import { displayName, filterContacts, indexContacts, secondLine, useAllContacts } from "@/hooks/useAllContacts";
-import { useMergeContacts, useMergePreview, useUndoMerge } from "@/hooks/useContactMerge";
+import { useLinkContacts, useMergeContacts, useMergePreview, useUndoMerge } from "@/hooks/useContactMerge";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import type { Contact } from "@/types/contact";
@@ -16,10 +16,11 @@ import type { Contact } from "@/types/contact";
 export const isCard = (c: Pick<Contact, "book_id">) => c.book_id != null;
 
 /**
- * Whether two contacts can be merged: Rave's own into Rave's own, or Rave's own folded into an
- * address book's contact; two address books' contacts not yet (a later release).
+ * Whether two contacts can be merged or linked: Rave's own into Rave's own, Rave's own folded into
+ * an address book's contact, or two contacts of different address books linked as one person; two
+ * of one address book not yet (a later release).
  */
-export const canMergePair = (a: Pick<Contact, "book_id">, b: Pick<Contact, "book_id">) => !(isCard(a) && isCard(b));
+export const canMergePair = (a: Pick<Contact, "book_id">, b: Pick<Contact, "book_id">) => !(isCard(a) && isCard(b) && a.book_id === b.book_id);
 
 /**
  * Two contacts the user chose to merge (one dragged onto the other, or
@@ -32,6 +33,7 @@ export function ManualMerge({ survivor, other, onClose }: { survivor: string; ot
   const tc = useTranslations("common");
   const { data: group, error } = useMergePreview(survivor, other);
   const merge = useMergeContacts();
+  const link = useLinkContacts();
   const undoMerge = useUndoMerge();
 
   useEffect(() => {
@@ -39,26 +41,27 @@ export function ManualMerge({ survivor, other, onClose }: { survivor: string; ot
     toast.error(errorMessage(error));
     onClose();
   }, [error, onClose]);
-  // Two address books' contacts: said why, nothing to merge.
+  // Two contacts of one address book: said why, nothing to merge.
+  const usable = !!group && (group.mergeable || !!group.linkable);
   useEffect(() => {
-    if (!group || group.mergeable) return;
+    if (!group || usable) return;
     toast.error(t("blocked", { why: group.blocked ?? "books" }));
     onClose();
-  }, [group, onClose, t]);
+  }, [group, usable, onClose, t]);
 
-  if (!group || !group.mergeable) return null;
+  if (!group || !usable) return null;
 
-  const onMerge = (choice: MergeChoice) =>
-    merge.mutate(
-      { members: group.members.map((m) => m.id), survivor: choice.survivor, token: group.token, fields: choice.fields },
+  const undoAction = (id: number) => ({
+    label: tc("undo"),
+    onClick: () => undoMerge.mutate({ id }, { onSuccess: () => toast.success(t("undone")), onError: (err) => toast.error(errorMessage(err)) }),
+  });
+  // Contacts of different address books: linked as one person.
+  const onLink = (choice: MergeChoice) =>
+    link.mutate(
+      { members: group.members.map((m) => m.id), primary: choice.survivor, token: group.token },
       {
         onSuccess: (done) => {
-          toast.success(t("merged", { name: displayName(done.survivor) }), {
-            action: {
-              label: tc("undo"),
-              onClick: () => undoMerge.mutate({ id: done.id }, { onSuccess: () => toast.success(t("undone")), onError: (err) => toast.error(errorMessage(err)) }),
-            },
-          });
+          toast.success(t("linked", { name: displayName(done.primary) }), { action: undoAction(done.id) });
           onClose();
         },
         onError: (err) => {
@@ -68,7 +71,22 @@ export function ManualMerge({ survivor, other, onClose }: { survivor: string; ot
       },
     );
 
-  return <MergeDialog group={group} onClose={onClose} onMerge={onMerge} isPending={merge.isPending} />;
+  const onMerge = (choice: MergeChoice) =>
+    group.linkable ? onLink(choice) : merge.mutate(
+      { members: group.members.map((m) => m.id), survivor: choice.survivor, token: group.token, fields: choice.fields },
+      {
+        onSuccess: (done) => {
+          toast.success(t("merged", { name: displayName(done.survivor) }), { action: undoAction(done.id) });
+          onClose();
+        },
+        onError: (err) => {
+          toast.error(errorMessage(err));
+          onClose();
+        },
+      },
+    );
+
+  return <MergeDialog group={group} onClose={onClose} onMerge={onMerge} isPending={merge.isPending || link.isPending} />;
 }
 
 /**

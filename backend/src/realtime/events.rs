@@ -97,6 +97,10 @@ pub enum MailEvent {
         event_id: String,
         /// The homeserver's timestamp, ms.
         ts: u64,
+        /// A bridge's management room (its bridge id): its notices change
+        /// a login's state in Settings → Chat, not the chat list.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bridge_room: Option<String>,
     },
     /// What the chat list shows of a room changed (last message, unread,
     /// name): the room as `GET /api/chat/rooms` lists it. At most one per

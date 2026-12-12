@@ -2112,8 +2112,15 @@
       "removeFailed": "Kunde inte ta bort kontot: {error}",
       "stateConnected": "Ansluten",
       "stateConnecting": "Ansluter…",
-      "stateSignedOut": "Utloggad, lägg till kontot igen",
+      "stateReconnecting": "Anslutningen bröts, ansluter igen…",
+      "stateSignedOut": "Behöver loggas in igen",
       "stateProblem": "Anslutningsproblem",
+      "stateUnknown": "Okänd status",
+      "signInAgain": "Logga in igen",
+      "signInAgainNamed": "Logga in {name} på {network} igen",
+      "openBridgeChat": "Öppna bryggchatten",
+      "openBridgeChatNamed": "Öppna bryggchatten för {network}",
+      "bridgeChatMissing": "Bryggchatten hittades inte",
       "dialogTitle": "Lägg till {network}-konto",
       "dialogDescription": "Länka Rave till {network} på din telefon, som när du länkar en dator.",
       "chooseMethod": "Hur vill du logga in?",
@@ -2912,13 +2919,14 @@
       "webhookLimit": "Du har redan så många webhooks som tillåts. Ta bort en först",
       "webhookUrlRefused": "Den här adressen kan inte användas för en webhook",
       "contactMergeStale": "Kontakterna har ändrats sedan de visades. Granska dem igen.",
-      "contactMergeNotOwn": "Kontakter i en adressbok kan inte slås ihop i Rave än.",
+      "contactMergeNotOwn": "Två kontakter från adressböcker slås inte ihop i Rave; kontakter från olika adressböcker länkas i stället som en person.",
       "contactMergeConflict": "Kontakterna skiljer sig i något fält. Granska dem.",
       "contactMergeGone": "Sammanslagningen är redan ångrad eller för gammal för att ångras.",
       "contactMergeChanged": "Kontakten har ändrats efter sammanslagningen.",
       "contactMergeLater": "Kontakten har slagits ihop igen eller tagits bort. Ångra det först.",
       "chatLinkLinked": "Personen är redan länkad till en kontakt.",
-      "chatLinkChanged": "Personen har länkats till en annan kontakt sedan dess."
+      "chatLinkChanged": "Personen har länkats till en annan kontakt sedan dess.",
+      "contactLinkNotLinkable": "Bara kontakter från olika adressböcker länkas som en person."
     }
   },
   "compose": {
@@ -3312,8 +3320,25 @@
       "mergeSelected": "Slå ihop valda ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Slå ihop # vald grupp?} other {Slå ihop # valda grupper?}}",
       "mergeSelectedHint": "Var och en slås ihop för sig med de föreslagna värdena (där kontakterna skiljer sig: de som Granska och slå ihop börjar med) och kan ångras senare under Senaste sammanslagningar.",
-      "blocked": "{why, select, same_book {Båda finns i samma adressbok: att slå ihop dem där kommer i en senare version.} other {De finns i olika adressböcker: att länka dem kommer i en senare version.}}",
-      "intoCard": "Slås ihop med kontakten i {book}: kortet förblir som det är där; de andras adresser och nummer sparas på det bara i Rave."
+      "blocked": "{why, select, same_book {Båda finns i samma adressbok: att slå ihop dem där kommer i en senare version.} other {De finns i olika adressböcker: länka dem som en person.}}",
+      "intoCard": "Slås ihop med kontakten i {book}: kortet förblir som det är där; de andras adresser och nummer sparas på det bara i Rave.",
+      "link": {
+        "title": "Länka som en person",
+        "explain": "De här kontakterna finns på olika ställen ({places}). Rave visar dem som en person: ingenting ändras i eller tas bort från någon adressbok, och var och en kan fortfarande redigeras där den finns.",
+        "showAs": "Visa som",
+        "rave": "Rave",
+        "readOnly": "skrivskyddad",
+        "hint": "Personen listas en gång, med alla adresser och nummer på kortet. Ta bort länken på kortet, eller Ångra under Senaste sammanslagningar, så visas de var för sig igen.",
+        "link": "Länka",
+        "linking": "Länkar…"
+      },
+      "linked": "Länkade som en person: {name}",
+      "linkAllDone": "{count, plural, one {# grupp länkad} other {# grupper länkade}}",
+      "linkedRow": "{others} länkad med {shown}",
+      "reviewLink": "Granska och länka",
+      "linkable": "I olika adressböcker: länkas som en person i Rave; ingenting ändras i adressböckerna.",
+      "bulkLinkHint": "Kontakter i olika adressböcker länkas som en person i stället för att slås ihop: ingenting ändras i adressböckerna.",
+      "willLink": "länkas"
     },
     "mergeWith": {
       "action": "Slå ihop med…",
@@ -3322,8 +3347,17 @@
       "search": "Sök kontakter",
       "results": "Kontakter",
       "none": "Inga kontakter hittades.",
-      "notOwn": "Två kontakter från adressböcker kan inte slås ihop i Rave än.",
-      "cardHint": "En kontakt från en adressbok kan slås ihop med Raves egna kontakter: de läggs in i den."
+      "notOwn": "Två kontakter från samma adressbok kan inte slås ihop i Rave än.",
+      "cardHint": "En kontakt från en adressbok kan slås ihop med Raves egna kontakter (de läggs in i den) eller länkas som en person med en kontakt från en annan adressbok."
+    },
+    "person": {
+      "title": "{count, plural, one {Finns även i en annan adressbok (länkad)} other {Finns även i # andra adressböcker (länkad)}}",
+      "rave": "Rave",
+      "showAs": "Visa som denna",
+      "edit": "Redigera i {place}",
+      "unlink": "Ta bort länk",
+      "unlinkHint": "Visa kontakterna var för sig igen (ingenting ändras i adressböckerna)",
+      "unlinked": "Länken borttagen"
     }
   },
   "auth": {
@@ -4020,6 +4054,9 @@
     "senderPreview": "{name}: {text}",
     "back": "Chattar",
     "selectRoom": "Välj en chatt",
+    "bridgeSignInAgain": "{network} ({name}) behöver loggas in igen",
+    "bridgeSignInAgainMany": "{count, plural, one {# chattkonto behöver} other {# chattkonton behöver}} loggas in igen",
+    "bridgeSignInOpen": "Logga in",
     "loadOlder": "Läs in äldre meddelanden",
     "loadingOlder": "Läser in äldre meddelanden…",
     "beginning": "Början av konversationen",

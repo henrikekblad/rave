@@ -5,9 +5,9 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { displayName } from "@/hooks/useAllContacts";
 import { useContactBooks } from "@/hooks/useContacts";
+import { SourceBadge, bookLabel } from "@/components/contacts/ContactSource";
 import { useTranslations } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
-import type { Contact, ContactEntry, DuplicateGroup, MergeFields, PostalAddress } from "@/types/contact";
+import type { Contact, ContactBook, ContactEntry, DuplicateGroup, MergeFields, PostalAddress } from "@/types/contact";
 
 /** One line of a postal address. */
 function addressLine(a: PostalAddress): string {
@@ -77,6 +77,18 @@ function Pick({ name, value, checked, onChange, children, type = "radio", disabl
 /** Digits of a phone number (with a leading +), to compare numbers however written. */
 const numberKey = (v: string) => (v.trim().startsWith("+") ? "+" : "") + v.replace(/\D/g, "");
 
+type DialogProps = {
+  group: DuplicateGroup;
+  onClose: () => void;
+  /** Merge with the choices, or (a `linkable` group) link with `survivor` as the one shown. */
+  onMerge: (choice: MergeChoice) => void;
+  isPending: boolean;
+  /** Where this group is when going through them one by one. */
+  position?: { index: number; total: number };
+  /** Leave this group as it is and go on to the next. */
+  onSkip?: () => void;
+};
+
 /**
  * Review and merge: each field of the merged contact with the members'
  * values to choose from (one value, or entries to keep), the suggested
@@ -84,24 +96,112 @@ const numberKey = (v: string) => (v.trim().startsWith("+") ? "+" : "") + v.repla
  * contacts of Rave's own folded into one address book's contact
  * (`into_card`): the card stays as it is (its fields and entries are not
  * choices), the entries the others bring are kept on it in Rave only.
+ * Contacts of different address books (`linkable`): linked as one person
+ * instead ([`LinkBody`]), nothing to choose but the contact it is shown as.
  */
-export function MergeDialog({
+export function MergeDialog(props: DialogProps) {
+  return props.group.linkable ? <LinkDialog {...props} /> : <MergeFieldsDialog {...props} />;
+}
+
+/** The dialog's frame: a title, a scrolling body, the buttons. */
+function Frame({ title, onClose, children, buttons }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; buttons: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="merge-dialog-title"
+        className="relative z-10 flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-border bg-card shadow-lg"
+      >
+        <h2 id="merge-dialog-title" className="px-5 pb-2 pt-5 text-lg font-semibold text-foreground">
+          {title}
+        </h2>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5">{children}</div>
+        <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{buttons}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Link as one person: contacts of different address books (Google, CardDAV
+ * accounts) shown as one in Rave, each kept and edited where it is; nothing
+ * is written to or deleted from any book (read-only ones included). The
+ * choice is the contact whose name and photo the person shows.
+ */
+function LinkDialog({ group, onClose, onMerge, isPending, position, onSkip }: DialogProps) {
+  const t = useTranslations("contacts.duplicates");
+  const tc = useTranslations("common");
+  const { data: books = [] } = useContactBooks();
+  const bookOf = (c: Contact): ContactBook | undefined => (c.book_id != null ? books.find((b) => b.id === c.book_id) : undefined);
+  const [primary, setPrimary] = useState(group.members[0].id);
+  const places = [...new Set(group.members.map((m) => { const b = bookOf(m); return b ? bookLabel(b) : t("link.rave"); }))];
+  const title = (
+    <>
+      {position && position.index > 1 ? t("dialog.next", position) : t("link.title")}
+      {position && position.index === 1 && <span className="ml-2 text-sm font-normal text-muted-foreground">{t("dialog.position", position)}</span>}
+    </>
+  );
+  return (
+    <Frame
+      title={title}
+      onClose={onClose}
+      buttons={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            {position ? tc("done") : tc("cancel")}
+          </Button>
+          {onSkip && (
+            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onSkip}>
+              {t("dialog.skip")}
+            </Button>
+          )}
+          <Button type="button" size="sm" disabled={isPending} onClick={() => onMerge({ survivor: primary, fields: group.defaults })}>
+            {isPending ? t("link.linking") : t("link.link")}
+          </Button>
+        </>
+      }
+    >
+      <p className="pb-3 text-sm text-foreground">{t("link.explain", { places: places.join(", ") })}</p>
+      <Row label={t("link.showAs")}>
+        {group.members.map((m) => {
+          const book = bookOf(m);
+          const lines = [m.email, ...(m.emails ?? []).map((e) => e.value), ...(m.phones ?? []).map((p) => p.value)].filter(Boolean);
+          return (
+            <Pick key={m.id} name="link-primary" value={m.id} checked={primary === m.id} onChange={() => setPrimary(m.id)}>
+              <span className="flex items-center gap-1.5">
+                <span className="font-medium">{displayName(m)}</span>
+                {book && <SourceBadge book={book} />}
+                <span className="text-xs text-muted-foreground">{book ? bookLabel(book) : t("link.rave")}</span>
+                {book && !book.can_write && <span className="text-xs text-muted-foreground">({t("link.readOnly")})</span>}
+              </span>
+              {lines.length > 0 && <span className="block text-xs text-muted-foreground">{lines.join(" · ")}</span>}
+            </Pick>
+          );
+        })}
+      </Row>
+      <p className="border-t border-border py-3 text-xs text-muted-foreground">{t("link.hint")}</p>
+    </Frame>
+  );
+}
+
+function MergeFieldsDialog({
   group,
   onClose,
   onMerge,
   isPending,
   position,
   onSkip,
-}: {
-  group: DuplicateGroup;
-  onClose: () => void;
-  onMerge: (choice: MergeChoice) => void;
-  isPending: boolean;
-  /** Where this group is when going through them one by one. */
-  position?: { index: number; total: number };
-  /** Leave this group as it is and go on to the next. */
-  onSkip?: () => void;
-}) {
+}: DialogProps) {
   const t = useTranslations("contacts.duplicates");
   const tc = useTranslations("common");
   const { data: books = [] } = useContactBooks();
@@ -133,14 +233,6 @@ export function MergeDialog({
   const [addresses, setAddresses] = useState(() => new Set(d.addresses.map((_, i) => i)));
   const noteChoices = useMemo(() => choices(group.into_card ? members.slice(0, 1) : members, (m) => m.notes), [members, group.into_card]);
   const [notes, setNotes] = useState(d.notes);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const toggle = <T,>(set: Set<T>, v: T, update: (s: Set<T>) => void) => {
     const next = new Set(set);
@@ -176,20 +268,32 @@ export function MergeDialog({
       ))
     );
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="merge-dialog-title"
-        className="relative z-10 flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-border bg-card shadow-lg"
-      >
-        <h2 id="merge-dialog-title" className="px-5 pb-2 pt-5 text-lg font-semibold text-foreground">
-          {position && position.index > 1 ? t("dialog.next", position) : t("dialog.title")}
-          {position && position.index === 1 && <span className="ml-2 text-sm font-normal text-muted-foreground">{t("dialog.position", position)}</span>}
-        </h2>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5">
+  const title = (
+    <>
+      {position && position.index > 1 ? t("dialog.next", position) : t("dialog.title")}
+      {position && position.index === 1 && <span className="ml-2 text-sm font-normal text-muted-foreground">{t("dialog.position", position)}</span>}
+    </>
+  );
+  return (
+    <Frame
+      title={title}
+      onClose={onClose}
+      buttons={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            {position ? tc("done") : tc("cancel")}
+          </Button>
+          {onSkip && (
+            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onSkip}>
+              {t("dialog.skip")}
+            </Button>
+          )}
+          <Button type="button" size="sm" disabled={isPending || blank} onClick={() => onMerge({ survivor, fields })}>
+            {isPending ? t("dialog.merging") : t("dialog.merge")}
+          </Button>
+        </>
+      }
+    >
           <Row label={t("dialog.keep")}>
             {card ? (
               <>
@@ -293,22 +397,6 @@ export function MergeDialog({
             </Row>
           )}
           {card && <p className="border-t border-border py-3 text-xs text-muted-foreground">{t("dialog.cardFields", { book: bookName })}</p>}
-        </div>
-        <div className={cn("flex justify-end gap-2 border-t border-border px-5 py-3")}>
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            {position ? tc("done") : tc("cancel")}
-          </Button>
-          {onSkip && (
-            <Button type="button" variant="outline" size="sm" disabled={isPending} onClick={onSkip}>
-              {t("dialog.skip")}
-            </Button>
-          )}
-          <Button type="button" size="sm" disabled={isPending || blank} onClick={() => onMerge({ survivor, fields })}>
-            {isPending ? t("dialog.merging") : t("dialog.merge")}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+    </Frame>
   );
 }

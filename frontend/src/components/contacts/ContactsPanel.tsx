@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { INDEX_LETTERS, displayName, indexContacts, secondLine, useAllContacts } from "@/hooks/useAllContacts";
+import { INDEX_LETTERS, collapsePeople, displayName, indexContacts, personMembers, secondLine, useAllContacts } from "@/hooks/useAllContacts";
 import { LetterBubble, LetterRail } from "@/components/contacts/LetterRail";
 import { ContactMasonry } from "@/components/contacts/ContactMasonry";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
@@ -101,9 +101,11 @@ export function ContactsPanel() {
   const networksOf = useContactNetworks();
 
   // Sorted and indexed once per load; the chip and the search only filter.
-  const indexed = useMemo(() => indexContacts(everyone ?? []), [everyone]);
+  // Contacts linked as one person are listed once.
+  const indexed = useMemo(() => indexContacts(collapsePeople(everyone ?? [])), [everyone]);
   const totalCount = indexed.length;
-  const byId = useMemo(() => new Map(indexed.map((r) => [r.contact.id, r.contact])), [indexed]);
+  // A person's other contacts lead to the contact it is shown as.
+  const byId = useMemo(() => new Map(indexed.flatMap((r) => personMembers(r.contact).map((m) => [m.id, r.contact] as const))), [indexed]);
   // What the chips count: the starred, each source (Rave's own under "rave",
   // each book under its id) and each chat network.
   const counts = useMemo(() => {
@@ -111,10 +113,11 @@ export function ContactsPanel() {
     const sources = new Map<number | "rave", number>();
     const networks = new Map<string, number>();
     for (const r of indexed) {
-      if (r.contact.is_favorite) favorites++;
-      const k = r.contact.book_id ?? "rave";
-      sources.set(k, (sources.get(k) ?? 0) + 1);
-      for (const n of networksOf.get(r.contact.id) ?? []) {
+      // A person counts once under each place and network of its contacts.
+      const all = personMembers(r.contact);
+      if (all.some((m) => m.is_favorite)) favorites++;
+      for (const k of new Set(all.map((m) => m.book_id ?? ("rave" as const)))) sources.set(k, (sources.get(k) ?? 0) + 1);
+      for (const n of new Set(all.flatMap((m) => [...(networksOf.get(m.id) ?? [])]))) {
         if (n !== NO_NETWORK) networks.set(n, (networks.get(n) ?? 0) + 1);
       }
     }
@@ -310,8 +313,9 @@ export function ContactsPanel() {
   const [menu, setMenu] = useState<{ contact: Contact; x: number; y: number } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
-  // Dragging an address book's contact: another one is no target (said why on it).
-  const [dragCard, setDragCard] = useState(false);
+  // Dragging an address book's contact: another of the same book is no target (said why on it).
+  const [dragBook, setDragBook] = useState<number | null>(null);
+  const sameBook = (c: Contact) => dragBook !== null && c.book_id === dragBook;
   const [blockedId, setBlockedId] = useState<string | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressed = useRef(false);
@@ -688,18 +692,19 @@ export function ContactsPanel() {
                     onTouchMove={cancelPress}
                     onTouchEnd={cancelPress}
                     // Drag a contact onto another to merge them (Rave's own into an address
-                    // book's contact whichever way; two of address books not yet).
+                    // book's contact whichever way), or to link two of different address books
+                    // as one person; two of one book not yet.
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData("application/x-rave-contact", contact.id);
                       e.dataTransfer.effectAllowed = "move";
                       setDragId(contact.id);
-                      setDragCard(isCard(contact));
+                      setDragBook(isCard(contact) ? (contact.book_id ?? null) : null);
                     }}
                     onDragEnd={endDrag}
                     onDragOver={(e) => {
                       if (!dragId || dragId === contact.id) return;
-                      if (dragCard && isCard(contact)) {
+                      if (sameBook(contact)) {
                         if (blockedId !== contact.id) setBlockedId(contact.id);
                         return;
                       }
@@ -715,9 +720,9 @@ export function ContactsPanel() {
                       e.preventDefault();
                       const from = dragId;
                       endDrag();
-                      if (from && from !== contact.id && !(dragCard && isCard(contact))) setMergePair({ survivor: contact.id, other: from });
+                      if (from && from !== contact.id && !sameBook(contact)) setMergePair({ survivor: contact.id, other: from });
                     }}
-                    aria-dropeffect={dragId && dragId !== contact.id && !(dragCard && isCard(contact)) ? "move" : undefined}
+                    aria-dropeffect={dragId && dragId !== contact.id && !sameBook(contact) ? "move" : undefined}
                     className={`flex w-full items-center gap-3 py-2.5 pl-4 pr-7 text-left transition-colors hover:bg-accent ${
                       liveSelectedContact?.id === contact.id ? "bg-primary/15 shadow-[inset_3px_0_0_var(--primary)]" : ""
                     } ${dropId === contact.id ? "bg-primary/10 ring-2 ring-inset ring-primary" : ""} ${dragId === contact.id ? "opacity-50" : ""}`}
