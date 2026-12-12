@@ -52,7 +52,7 @@ export function SourceCleanupPanel({ mail }: { mail: FetchAccount }) {
     });
     if (!ok) return;
     start.mutate(
-      { id: mail.id, folders: folders.map((f) => f.folder), expected: count },
+      { id: mail.id, folders: folders.map((f) => f.folder), token: preview.token },
       {
         onSuccess: () => {
           toast.success(t("started", { count }));

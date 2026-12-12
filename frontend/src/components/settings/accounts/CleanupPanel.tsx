@@ -51,12 +51,17 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
         )}
       </div>
       {plan?.mirror && <MirrorSummary plan={plan.mirror} />}
-      {plan && byAge && (
+      {plan && byAge && plan.blocked && (
+        <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="cleanup-plan" role="status">
+          {t(plan.blocked === "no_move" ? "blockedNoMove" : "blockedNoTrash")}
+        </p>
+      )}
+      {plan && byAge && !plan.blocked && (
         <div className="space-y-1 text-xs text-muted-foreground" data-testid="cleanup-plan">
           <p>
             {plan.moved > 0
               ? t("planMoved", { count: plan.moved, trash: plan.trash ?? "" })
-              : t(plan.trash ? "planToTrash" : "planToDelete", {
+              : t("planToTrash", {
                   count: plan.by_ledger + plan.by_local + (plan.by_deleted ?? 0),
                   trash: plan.trash ?? "",
                   days: keep,
@@ -98,12 +103,19 @@ export function CleanupPanel({ account }: { account: FetchAccount }) {
 function MirrorSummary({ plan }: { plan: MirrorPlan }) {
   const t = useTranslations("settings.otherAccounts");
   const count = plan.deleted + plan.trashed;
+  if (plan.blocked) {
+    return (
+      <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="mirror-plan" role="status">
+        {t(plan.blocked === "no_move" ? "mirrorBlockedNoMove" : "mirrorBlockedNoTrash")}
+      </p>
+    );
+  }
   return (
     <div className="space-y-1 text-xs text-muted-foreground" data-testid="mirror-plan">
       <p>
         {plan.moved > 0
           ? t("mirrorMoved", { count: plan.moved, trash: plan.trash ?? "" })
-          : t(plan.trash ? "mirrorToTrash" : "mirrorToDelete", { count, trash: plan.trash ?? "" })}
+          : t("mirrorToTrash", { count, trash: plan.trash ?? "" })}
         {count > 0 && <> {t("mirrorWhy", { deleted: plan.deleted, trashed: plan.trashed })}</>}
       </p>
       {plan.gone > 0 && <p>{t("mirrorGone", { count: plan.gone })}</p>}

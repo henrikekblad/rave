@@ -171,10 +171,40 @@ pub trait RemoteSession: Send {
     /// The whole message, without setting `\Seen`; `None` when it is longer
     /// than `max` bytes (only `max + 1` bytes are asked for).
     async fn fetch_raw(&mut self, uid: u32, max: u32) -> Result<Option<Vec<u8>>, FetchError>;
-    /// Move messages of the selected folder (UID MOVE, or COPY + delete).
-    async fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
-    /// Delete messages of the selected folder for good.
-    async fn delete(&mut self, uids: &[u32]) -> Result<(), FetchError>;
+    /// Move messages of the selected folder to `folder`, touching no other
+    /// message (see [`MoveSupport`]): UID MOVE, else COPY + `\Deleted` +
+    /// UID EXPUNGE (UIDPLUS). A server with neither gets nothing moved
+    /// ([`codes::MOVE_UNSUPPORTED`](super::codes::MOVE_UNSUPPORTED)): a plain
+    /// EXPUNGE would also remove every other message someone marked
+    /// `\Deleted` in the folder (Thunderbird and Outlook leave such).
+    ///
+    /// COPY + STORE + UID EXPUNGE is not atomic: cut off after the COPY, the
+    /// original stays and a retry copies it again (a duplicate in the trash);
+    /// cut off after the STORE, the original stays marked `\Deleted` (its
+    /// copy is in the trash) until the retry expunges it by UID.
+    async fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        match move_support(&self.capabilities().await?) {
+            MoveSupport::Move => self.uid_move(uids, folder).await,
+            MoveSupport::CopyAndUidExpunge => {
+                self.uid_copy(uids, folder).await?;
+                self.mark_deleted(uids).await?;
+                self.uid_expunge(uids).await
+            }
+            MoveSupport::None => Err(move_unsupported()),
+        }
+    }
+    /// UID MOVE (RFC 6851); only when the server offers MOVE.
+    async fn uid_move(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
+    /// UID COPY.
+    async fn uid_copy(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
+    /// UID STORE +FLAGS.SILENT (\Deleted).
+    async fn mark_deleted(&mut self, uids: &[u32]) -> Result<(), FetchError>;
+    /// UID EXPUNGE (RFC 4315, UIDPLUS): removes only these UIDs. There is
+    /// deliberately no plain EXPUNGE here.
+    async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError>;
     /// IDLE in the selected folder until the server reports a change (true),
     /// `timeout` passes or `wake` is notified (false). Servers without IDLE
     /// just wait.
@@ -203,6 +233,42 @@ pub trait RemoteSession: Send {
     async fn storage_used(&mut self) -> Result<Option<u64>, FetchError> {
         Ok(None)
     }
+}
+
+/// How a server can move messages without touching any other message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveSupport {
+    /// MOVE (RFC 6851): UID MOVE.
+    Move,
+    /// UIDPLUS (RFC 4315) without MOVE: UID COPY, `\Deleted`, UID EXPUNGE.
+    CopyAndUidExpunge,
+    /// Neither: moving would need a plain EXPUNGE, which removes every
+    /// message marked `\Deleted` in the folder. Nothing is moved.
+    None,
+}
+
+/// What these capabilities (upper case) allow.
+pub fn move_support(caps: &[String]) -> MoveSupport {
+    let has = |c: &str| caps.iter().any(|x| x.eq_ignore_ascii_case(c));
+    if has("MOVE") {
+        MoveSupport::Move
+    } else if has("UIDPLUS") {
+        MoveSupport::CopyAndUidExpunge
+    } else {
+        MoveSupport::None
+    }
+}
+
+/// Whether the session's server can move messages safely.
+pub async fn can_move(session: &mut dyn RemoteSession) -> Result<bool, FetchError> {
+    Ok(move_support(&session.capabilities().await?) != MoveSupport::None)
+}
+
+pub fn move_unsupported() -> FetchError {
+    FetchError::new(
+        super::codes::MOVE_UNSUPPORTED,
+        "The other server offers neither MOVE nor UIDPLUS, so messages cannot be moved there without risking others: nothing is moved",
+    )
 }
 
 /// The message key used for deduplication: the Message-ID, or for mail
@@ -473,7 +539,7 @@ impl RemoteConnector for RealConnector {
             Ok(Err((e, _))) => return Err(protocol(e)),
             Ok(Ok(s)) => s,
         };
-        Ok(Box::new(RealSession { session: Some(session), idle_capable: None, budget, limit, max_literal: self.max_literal, top_uid: None }))
+        Ok(Box::new(RealSession { session: Some(session), idle_capable: None, budget, limit, max_literal: self.max_literal, top_uid: None, caps: None }))
     }
 }
 
@@ -498,6 +564,8 @@ struct RealSession {
     max_literal: u64,
     /// The highest UID the selected folder can have (UIDNEXT - 1 from SELECT).
     top_uid: Option<u32>,
+    /// CAPABILITY after login, once asked.
+    caps: Option<Vec<String>>,
 }
 
 impl RealSession {
@@ -729,26 +797,27 @@ impl RemoteSession for RealSession {
         Err(FetchError::new(super::codes::PROTOCOL, &format!("Message {uid} is gone")))
     }
 
-    async fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
+    async fn uid_move(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
         if uids.is_empty() {
             return Ok(());
         }
         let set = uid_set(uids);
         let s = self.s(META_BUDGET)?;
-        match tokio::time::timeout(COMMAND_TIMEOUT, s.uid_mv(&set, folder)).await {
-            Err(_) => self.check(Err(connect_failed(ConnectError::Timeout))),
-            Ok(Ok(())) => Ok(()),
-            // No MOVE extension: copy, then delete the originals.
-            Ok(Err(async_imap::error::Error::Bad(_) | async_imap::error::Error::No(_))) => {
-                let r = timed_for(COMMAND_TIMEOUT, s.uid_copy(&set, folder)).await;
-                self.check(r)?;
-                self.delete(uids).await
-            }
-            Ok(Err(e)) => self.check(Err(protocol(e))),
-        }
+        let r = timed_for(COMMAND_TIMEOUT, s.uid_mv(&set, folder)).await;
+        self.check(r)
     }
 
-    async fn delete(&mut self, uids: &[u32]) -> Result<(), FetchError> {
+    async fn uid_copy(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uid_set(uids);
+        let s = self.s(META_BUDGET)?;
+        let r = timed_for(COMMAND_TIMEOUT, s.uid_copy(&set, folder)).await;
+        self.check(r)
+    }
+
+    async fn mark_deleted(&mut self, uids: &[u32]) -> Result<(), FetchError> {
         if uids.is_empty() {
             return Ok(());
         }
@@ -760,26 +829,22 @@ impl RemoteSession for RealSession {
             Ok(())
         })
         .await;
-        self.check(r)?;
+        self.check(r)
+    }
+
+    async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uid_set(uids);
         let s = self.s(META_BUDGET)?;
-        // UID EXPUNGE (UIDPLUS) removes only these; a plain EXPUNGE would also
-        // remove other messages someone marked \Deleted.
-        let uid_expunge = timed_for(COMMAND_TIMEOUT, async {
+        let r = timed_for(COMMAND_TIMEOUT, async {
             let stream = s.uid_expunge(&set).await?;
             let _ = stream.collect::<Vec<_>>().await;
             Ok(())
         })
         .await;
-        if uid_expunge.is_err() {
-            let r = timed_for(COMMAND_TIMEOUT, async {
-                let stream = s.expunge().await?;
-                let _ = stream.collect::<Vec<_>>().await;
-                Ok(())
-            })
-            .await;
-            self.check(r)?;
-        }
-        Ok(())
+        self.check(r)
     }
 
     async fn idle(&mut self, timeout: Duration, wake: &Notify) -> Result<bool, FetchError> {
@@ -822,14 +887,19 @@ impl RemoteSession for RealSession {
     }
 
     async fn capabilities(&mut self) -> Result<Vec<String>, FetchError> {
+        if let Some(caps) = &self.caps {
+            return Ok(caps.clone());
+        }
         let s = self.s(META_BUDGET)?;
         let r = timed(s.capabilities()).await;
         let caps = self.check(r)?;
-        Ok(caps.iter().map(|c| match c {
+        let caps: Vec<String> = caps.iter().map(|c| match c {
             async_imap::types::Capability::Imap4rev1 => "IMAP4REV1".to_string(),
             async_imap::types::Capability::Auth(a) => format!("AUTH={}", a.to_ascii_uppercase()),
             async_imap::types::Capability::Atom(a) => a.to_ascii_uppercase(),
-        }).collect())
+        }).collect();
+        self.caps = Some(caps.clone());
+        Ok(caps)
     }
 
     async fn examine(&mut self, folder: &str) -> Result<Selected, FetchError> {

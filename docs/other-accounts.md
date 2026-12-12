@@ -329,9 +329,19 @@ at the source too](#delete-at-the-source-too). The first run is a day after the 
   or from the Trash, to let cleanup take the source copy.
 - Everything else stays, and the preview lists it as "kept: not on this server". Examples are mail
   you wrote in the provider's web mail, or mail from before you fetched it here.
-- Messages go to the folder marked `\Trash`. Only an account without one gets them deleted and
-  expunged. Every run moves at most 2,000 messages; the rest wait for the next run. A folder whose
-  UIDVALIDITY changed between the preview and the move is left for the next run.
+- Messages go to the folder marked `\Trash`. Mail at the source is never expunged outright: an
+  account without a `\Trash` folder gets nothing cleaned up, and the preview says so. Every run
+  moves at most 2,000 messages; the rest wait for the next run. A folder whose UIDVALIDITY changed
+  between the preview and the move is left for the next run.
+- **How a message is moved** (also for the deletions mirrored, removing imported mail and spam
+  reports below): with `UID MOVE` when the server offers MOVE; else, when it offers UIDPLUS, with
+  `UID COPY` to the trash, `\Deleted` on the original and `UID EXPUNGE` of exactly those UIDs. A
+  server with neither gets nothing moved: that would need a plain `EXPUNGE`, which also removes
+  every other message marked `\Deleted` in the folder (Thunderbird and Outlook leave such
+  messages behind when set to mark rather than move). The preview says so. The copy-then-expunge
+  way is not atomic: cut off after the copy, the original stays and the next run copies it again
+  (a duplicate in the trash, never a loss); cut off after `\Deleted`, the original stays marked
+  until the next run expunges it by UID.
 - **Gmail**: deleting a message from INBOX over IMAP only removes the Inbox label; the message
   stays in All Mail. So Rave moves it from `[Gmail]/All Mail` to the `\Trash` folder
   (`[Gmail]/Trash`, translated in localised Gmail). That removes all labels, and Gmail deletes the
@@ -358,17 +368,27 @@ deleting at the source is not something to find out about afterwards.
 - **What counts**: a fetched message you delete for good here: *Delete forever*, emptying the
   Trash, deleting a folder, or gone from the Trash here (emptied or expired by the server or
   another mail program), with no copy of it left here. Only deletions from when you turned it on
-  count; mail deleted before stays at the source, as it did.
+  count; mail deleted before stays at the source, as it did. Mail that was already in the Trash
+  here when you turned it on stays at the source too, also when the Trash is emptied later: it
+  was put there before you chose this (Rave notes those messages when the setting is saved, from
+  its cache; when the Trash is not fully loaded yet, every fetched message without a copy outside
+  the Trash is noted).
 - **Also when I move it to the Trash here** (an extra choice, off by default): a fetched message
-  whose every copy here is in the Trash goes too, also one that was already in the Trash when you
-  turned it on. Moved back out of the Trash before the next run, it stays at the source.
+  whose every copy here is in the Trash goes too, if it was moved there after you turned this
+  choice on; what was in the Trash before stays. Moved back out of the Trash before the next run,
+  it stays at the source.
 - **When**: on the account's next fetch run, which is at most about 5 minutes away (also *Fetch
   now*), whatever the message's age. At most 200 messages per run; the rest follow in the next
   runs. When the other server fails, Rave tries again after 5 minutes, then waits longer each time
   up to 6 hours; fetching goes on meanwhile.
 - **Where it goes**: as with cleanup, to the folder marked `\Trash` (Gmail: moved from All Mail,
-  so every label goes and Gmail deletes it for good after 30 days); only an account without a
-  trash folder gets it deleted and expunged.
+  so every label goes and Gmail deletes it for good after 30 days), moved as described above. It
+  is never expunged outright: an account without a `\Trash` folder, or a server with neither MOVE
+  nor UIDPLUS, gets nothing deleted at the source. The account's card says why, and the deletions
+  wait (they go once the account has a trash folder).
+- **Another server or login**: changing the account's server or user name ends deleting at the
+  source for everything fetched before. Those messages belong to the old account; Rave does not
+  look for them by Message-ID on the new one.
 - **Which message**: only mail this account's ongoing fetch delivered here (the ledger), looked up
   at the source by its Message-ID in All Mail when the account has one, else in the folder it was
   fetched from. The message found must be the same one: the same sender, Date and about the same
@@ -479,25 +499,32 @@ confirm a batch.
   checked), or a Message-ID shared with another imported message.
 - **Confirm**: tick the folders, press *Move … to the trash at the source* and confirm in the
   dialog. Only the verified messages of those folders are part of the batch: other folders, mail
-  imported later and failed imports are never touched. When the count no longer matches the
-  preview (the import went on, mail was filed elsewhere), nothing starts and the preview is shown
-  again.
+  imported later and failed imports are never touched. The confirmation carries the preview's
+  token, which stands for the very messages it showed as verified; when they are no longer the
+  same (the import went on, mail was filed elsewhere, a copy here went), nothing starts and the
+  preview is shown again.
 - **Checked again**: right before a message is moved, Rave looks at it at the source once more:
   the folder must not have been renumbered (UIDVALIDITY as at the import), the message at that UID
   must have the same Gmail id (X-GM-MSGID), Message-ID and size, and the copy here must still be
   the same message (sender, Date, about the size; for mail found here rather than imported, your
-  own mail must have its copy in Sent). A message that fails a check stays at the source and is
+  own mail must have its copy in Sent). The copy here is looked up on the mail server here right
+  then (by Message-ID in the folder Rave's cache has it in), not only in Rave's cache, which can
+  be behind. A message that fails a check stays at the source and is
   listed as left there; it can be chosen again in a later batch. A second message at the source
   with a copied Message-ID is never moved: only the very message imported is.
 - **Where it goes**: to the account's trash folder (`\Trash`); in Gmail from All Mail, so every
   label goes, and Gmail empties its trash after 30 days, until then you can restore them there.
-  Without a trash folder nothing is moved (imported mail is never expunged outright). The copies
-  here always stay.
+  Without a trash folder, or on a server with neither MOVE nor UIDPLUS, nothing is moved and the
+  batch stops with the reason (imported mail is never expunged outright, and no other message is
+  touched). The copies here always stay.
 - **In the background**, 100 messages at a time, with the progress on the card. Each message's
   result is saved right after its move, so a batch cut off by a dropped connection or a restart
   goes on where it stood (after a minute, then waiting longer up to 30 minutes; an hour when Gmail
   limits the account); a move the server made but could not confirm is found gone and not made
-  twice. **Stop** ends the batch: what was not moved yet stays at the source.
+  twice. **Stop** ends the batch: what was not moved yet stays at the source. Stop is checked
+  again right before each chunk is moved (after waiting for the account's fetch), and a chunk the
+  server moved anyway is still recorded. Changing the account's server or user name ends the batch
+  too, and its messages are no longer offered.
 - One batch per account at a time; it can run while the import goes on.
 
 ### Spam, both ways
@@ -511,7 +538,8 @@ phone). They are checked every minute.
 - Only changes are reported. A message is first seen where delivery put it, so mail that the mail
   server's own filter delivered into Junk is not reported as spam.
 - The message is found at the source by Message-ID, in the folder it was fetched from (or last
-  moved to), else in All Mail. Mail without a Message-ID is not reported.
+  moved to), else in All Mail. Mail without a Message-ID is not reported, and neither is anything
+  on a server with neither MOVE nor UIDPLUS (see [how a message is moved](#cleanup-at-the-source)).
 - The message that the report puts in the source's spam folder is not fetched again: the ledger
   already has its Message-ID.
 - Only mail fetched in the last 90 days is reported.

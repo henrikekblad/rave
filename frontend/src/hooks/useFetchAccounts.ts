@@ -31,6 +31,8 @@ export interface FetchAccount {
   deliver_folder?: string | null;
   /** Delete at the source too: what is deleted here goes to the source's trash on the next run. */
   mirror_deletes?: MirrorLevel;
+  /** Why deletions are not passed on at the source (they wait): no trash folder there, or no safe move. */
+  mirror_blocked?: MoveBlocked | null;
   /** Left at the source, not delivered here (refused here, or too large), and the latest reason. */
   not_delivered: number;
   last_not_delivered: string | null;
@@ -108,6 +110,13 @@ export interface FetchAccountsResponse {
  */
 export type MirrorLevel = "off" | "deleted" | "trash";
 
+/**
+ * Why nothing is moved at the source: "no_trash" (no folder marked as its
+ * trash; mail there is never deleted outright) or "no_move" (the server
+ * offers neither MOVE nor UIDPLUS, so a move could delete other messages).
+ */
+export type MoveBlocked = "no_trash" | "no_move";
+
 /** What the settings form sends. A missing password keeps the stored one. */
 export interface FetchAccountInput {
   name: string;
@@ -161,6 +170,8 @@ export interface FetchReport {
 
 export interface CleanupPlan {
   trash: string | null;
+  /** Nothing is cleaned up, and why. */
+  blocked?: MoveBlocked | null;
   folders: string[];
   /** Fetched by Rave and still here. */
   by_ledger: number;
@@ -192,6 +203,8 @@ export interface CleanupPlan {
 export interface MirrorPlan {
   level: MirrorLevel;
   trash: string | null;
+  /** Nothing is passed on (the deletions wait), and why. */
+  blocked?: MoveBlocked | null;
   /** To go: deleted for good here. */
   deleted: number;
   /** To go: in the Trash here. */
@@ -415,6 +428,8 @@ export interface SourceCleanupPreview {
   not_here: number;
   /** Removed at the source by earlier batches. */
   removed: number;
+  /** Stands for the verified messages shown; confirming sends it back. */
+  token: string;
 }
 
 /** The confirmed batch moving originals to the source's trash. */
@@ -455,8 +470,8 @@ export function useSourceCleanup(id: number, enabled: boolean) {
 export function useSourceCleanupStart() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, folders, expected }: { id: number; folders: string[]; expected: number }) =>
-      apiPost<SourceCleanupView>(`/fetch-accounts/${id}/import/source-cleanup/start`, { folders, expected }),
+    mutationFn: ({ id, folders, token }: { id: number; folders: string[]; token: string }) =>
+      apiPost<SourceCleanupView>(`/fetch-accounts/${id}/import/source-cleanup/start`, { folders, token }),
     onSuccess: (view, { id }) => qc.setQueryData([SOURCE_CLEANUP_KEY, id], view),
   });
 }

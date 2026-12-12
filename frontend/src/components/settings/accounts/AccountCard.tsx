@@ -360,7 +360,13 @@ function ReceiveSettings({ mail, ctx, gmail }: { mail: FetchAccount; ctx: Accoun
         {mail.cleanup_days != null && ` ${to("cleanupExplained")}`}
         {mirror !== "off" && ` ${to("mirrorExplained")}`}
         {mirror === "trash" && ` ${to("mirrorTrashExplained")}`}
+        {mirror !== "off" && ` ${to("mirrorTrashBefore")}`}
       </p>
+      {mirror !== "off" && mail.mirror_blocked && (
+        <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="mirror-blocked" role="status">
+          {to(mail.mirror_blocked === "no_move" ? "mirrorBlockedNoMove" : "mirrorBlockedNoTrash")}
+        </p>
+      )}
       <OlderMail mail={mail} wholeAccount={gmail || !!mail.import} />
       {(mail.cleanup_days != null || mirror !== "off") && <CleanupPanel account={mail} />}
       {mail.cleanup_days != null && mail.last_cleanup_at != null && (

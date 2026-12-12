@@ -12,6 +12,9 @@
 //! - The message is found at the source by Message-ID (in the folder it was
 //!   fetched from or last moved to, else in Gmail's All Mail), so mail
 //!   without one is not reported.
+//! - Moved with UID MOVE, or COPY + UID EXPUNGE (UIDPLUS); a server with
+//!   neither gets nothing reported (a plain EXPUNGE would remove other
+//!   messages marked `\Deleted` too).
 //! - No loop: the reported message reappears in the source's spam folder
 //!   with a new UID, and the spam fetch skips it because the ledger has its
 //!   Message-ID.
@@ -66,6 +69,19 @@ impl FetchService {
             let spam = folder_for(&folders, Role::Spam)
                 .ok_or_else(|| FetchError::new(codes::FOLDER_MISSING, "The other account has no spam folder"))?;
             let inbox = folder_for(&folders, Role::Inbox).unwrap_or_else(|| "INBOX".into());
+            // Without MOVE or UIDPLUS a move would need a plain EXPUNGE, which
+            // removes every other message marked \Deleted in the folder: not
+            // reported, and noted as seen so it is not tried every minute.
+            if !super::remote::can_move(session.as_mut()).await? {
+                tracing::warn!(account = id, "Other accounts: the server cannot move messages safely (no MOVE or UIDPLUS), spam not reported");
+                for c in changes {
+                    let (ledger_id, state) = (c.ledger_id, if c.to_spam { "spam" } else { "ham" });
+                    db::pool::with_user_db(&self.db, user_hash, move |conn| db::fetch_accounts::set_local_state(conn, ledger_id, state))
+                        .await
+                        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                }
+                return Ok(());
+            }
             let all = folders.iter().find(|f| f.has("\\All") && !f.has("\\Noselect")).map(|f| f.name.clone());
             for c in changes {
                 let (state, target) = if c.to_spam { ("spam", &spam) } else { ("ham", &inbox) };

@@ -875,6 +875,31 @@ describe("Accounts", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ mirror_deletes: "trash" })));
   });
 
+  it("says why deletions are not passed on at the source, and never offers to delete outright", async () => {
+    accounts = [gmail, { ...work, mirror_deletes: "deleted", mirror_blocked: "no_move" }];
+    api.post.mockResolvedValue({
+      trash: null,
+      blocked: null,
+      folders: [],
+      by_ledger: 0,
+      by_local: 0,
+      kept: 0,
+      not_delivered: 0,
+      kept_examples: [],
+      capped: false,
+      moved: 0,
+      mirror: { level: "deleted", trash: null, blocked: "no_trash", deleted: 0, trashed: 0, gone: 0, different: 0, still_here: 0, items: [], capped: false, moved: 0 },
+    });
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).getByTestId("mirror-blocked").textContent).toMatch(/neither MOVE nor UIDPLUS/);
+    expect(within(d).getByTestId("delivery-hint").textContent).toMatch(/already in the Trash here when this is turned on stays at the source/);
+    fireEvent.click(within(d).getByRole("button", { name: "Preview deletions at the source" }));
+    const plan = await within(d).findByTestId("mirror-plan");
+    expect(plan.textContent).toMatch(/no folder marked as its trash, and mail there is never deleted outright/);
+    expect(plan.textContent).not.toMatch(/will be deleted/);
+  });
+
   it("says how a sign-in went when the provider sends the browser back", async () => {
     window.history.replaceState(null, "", "/mail?fetch_oauth=imap#/settings/accounts");
     renderIt();

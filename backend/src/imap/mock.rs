@@ -187,6 +187,21 @@ impl MockImapClient {
         self
     }
 
+    /// A message now on the "server": `find_uids_by_message_id` finds its
+    /// Message-ID in `folder` (as UID 1) and `fetch_headers_basic` returns
+    /// `header` (give it UID 1).
+    pub fn add_server_message(&self, folder: &str, header: ImapMessageHeader) {
+        if let Some(id) = &header.message_id {
+            self.server_message_ids.lock().unwrap().push((folder.to_string(), id.clone()));
+        }
+        self.headers.lock().unwrap().push(header);
+    }
+
+    /// The messages of `folder` with this Message-ID are gone from the "server".
+    pub fn remove_server_message(&self, folder: &str, message_id: &str) {
+        self.server_message_ids.lock().unwrap().retain(|(f, m)| !(f == folder && m == message_id));
+    }
+
     /// Pre-load folders that `list_folders` will return.
     pub fn with_folders(self, folders: Vec<ImapFolder>) -> Self {
         *self.folders.lock().unwrap() = folders;
