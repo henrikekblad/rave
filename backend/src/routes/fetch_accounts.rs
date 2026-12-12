@@ -16,6 +16,10 @@
 //! - `POST /api/fetch-accounts/{id}/import/estimate`: what importing the
 //!   whole account would take (Gmail only); `GET /api/fetch-accounts/{id}/import`:
 //!   its progress; `POST .../import/start`, `POST .../import/stop`
+//! - `GET /api/fetch-accounts/{id}/import/source-cleanup`: which imported
+//!   messages can be removed at the source, by folder here, and the batch
+//!   doing it; `POST .../import/source-cleanup/start` (`folders`, `expected`:
+//!   the number previewed), `POST .../import/source-cleanup/stop`
 //!
 //! - `POST /api/fetch-accounts/oauth/{provider}/start`: the provider's sign-in page
 //! - `GET /api/fetch-accounts/oauth/microsoft/callback` (and Google's through
@@ -91,6 +95,9 @@ pub struct AccountView {
     pub last_not_delivered: Option<String>,
     /// "Import the whole account": its progress (`None`: never asked for).
     pub import: Option<crate::fetch::import::ImportView>,
+    /// Imported mail being (or last) removed at the source: the batch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_cleanup: Option<db::import_cleanup::Batch>,
     /// The signed-in login's own mailbox (MAIL_PROXY_LOGIN handed on to this
     /// account's login): receiving stays off, only sending.
     pub own_mailbox: bool,
@@ -131,6 +138,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         not_delivered: not_delivered.0,
         last_not_delivered: not_delivered.1,
         import: None,
+        source_cleanup: None,
     }
 }
 
@@ -150,7 +158,8 @@ pub async fn list_views(dbm: &db::pool::DbPoolManager, user_hash: &str) -> Resul
                 let n = db::fetch_accounts::fetched_since(c, a.id, since);
                 let nd = db::fetch_accounts::not_delivered(c, a.id);
                 let import = crate::fetch::import::view(c, a.id, daily, now).unwrap_or(None);
-                AccountView { import, ..view(a, n, nd) }
+                let source_cleanup = db::import_cleanup::get(c, a.id).unwrap_or(None);
+                AccountView { import, source_cleanup, ..view(a, n, nd) }
             })
             .collect())
     })
@@ -705,16 +714,17 @@ pub async fn update(
     let account = svc.load(&session.user_hash, id).await?;
     let since = start_of_today();
     let daily = daily_bytes();
-    let (today, nd, import) = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
+    let (today, nd, import, source_cleanup) = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
         Ok((
             db::fetch_accounts::fetched_since(c, id, since),
             db::fetch_accounts::not_delivered(c, id),
             crate::fetch::import::view(c, id, daily, now).unwrap_or(None),
+            db::import_cleanup::get(c, id).unwrap_or(None),
         ))
     })
     .await
-    .unwrap_or((0, (0, None), None));
-    Ok(Json(AccountView { import, ..view(account, today, nd) }).into_response())
+    .unwrap_or((0, (0, None), None, None));
+    Ok(Json(AccountView { import, source_cleanup, ..view(account, today, nd) }).into_response())
 }
 
 /// `POST /api/fetch-accounts/{id}/import/estimate`: messages, size and days
@@ -905,6 +915,52 @@ pub async fn cleanup(
     let days = (!input.mirror_only).then_some(days);
     let plan = svc.cleanup_now(&session.user_hash, id, days, input.execute).await?;
     Ok(Json(plan).into_response())
+}
+
+/// `GET /api/fetch-accounts/{id}/import/source-cleanup`: the preview (changes nothing).
+pub async fn source_cleanup_view(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    Ok(Json(crate::fetch::source_cleanup::view(&svc, &session.user_hash, id).await?).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SourceCleanupInput {
+    /// Folders here whose verified imported messages go at the source.
+    pub folders: Vec<String>,
+    /// How many the preview showed for them.
+    pub expected: u32,
+}
+
+/// `POST /api/fetch-accounts/{id}/import/source-cleanup/start`: the confirmed batch.
+pub async fn source_cleanup_start(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    Path(id): Path<i64>,
+    Json(input): Json<SourceCleanupInput>,
+) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    note(&svc, &session);
+    if input.folders.is_empty() || input.folders.len() > 1000 {
+        return Err(invalid("folders"));
+    }
+    svc.source_cleanup_start(&session.user_hash, id, input.folders, input.expected).await?;
+    source_cleanup_view(Extension(session), Extension(Some(svc)), Path(id)).await
+}
+
+/// `POST /api/fetch-accounts/{id}/import/source-cleanup/stop`: the rest stays at the source.
+pub async fn source_cleanup_stop(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    svc.load(&session.user_hash, id).await?;
+    svc.source_cleanup_stop(&session.user_hash, id).await?;
+    source_cleanup_view(Extension(session), Extension(Some(svc)), Path(id)).await
 }
 
 #[derive(Debug, Deserialize)]

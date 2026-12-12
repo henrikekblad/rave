@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
 import { useAuthStore } from "@/stores/useAuthStore";
-import type { FetchAccount, ImportJob } from "@/hooks/useFetchAccounts";
+import type { FetchAccount, ImportJob, SourceCleanupBatch, SourceCleanupView } from "@/hooks/useFetchAccounts";
+import { answerConfirm } from "@/test/confirm";
 import { AccountsSettings } from "../accounts/AccountsSettings";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }));
@@ -63,6 +64,7 @@ function job(patch: Partial<ImportJob>): ImportJob {
 
 let accounts: FetchAccount[] = [];
 let status: ImportJob | null = null;
+let sourceView: SourceCleanupView | null = null;
 
 function renderIt() {
   return renderWithIntl(
@@ -88,6 +90,7 @@ describe("Import the whole account", () => {
       if (path === "/identities") return { identities: [] };
       if (path === "/calendar/google") return { configured: false, accounts: [] };
       if (path === "/fetch-accounts/1/import") return status;
+      if (path === "/fetch-accounts/1/import/source-cleanup") return sourceView;
       if (path === "/account/export-notice") return { exportedAt: null };
       if (path.startsWith("/fetch-accounts/autoconfig")) {
         const email = decodeURIComponent(path.split("email=")[1]);
@@ -241,5 +244,104 @@ describe("Import the whole account", () => {
     renderIt();
     const g = await card("Gmail");
     expect((await within(g).findByRole("alert")).textContent).toMatch(/The import stopped: Gmail does not show All Mail/);
+  });
+
+  describe("Remove imported mail at the source", () => {
+    const done = job({ state: "done", finished_at: now - 60, counts: { ...counts, processed: 9, imported: 7, already_here: 1, failed: 1 } });
+    const preview = {
+      folders: [
+        { folder: "Archive", verified: 2, skipped: 2 },
+        { folder: "INBOX", verified: 1, skipped: 0 },
+        { folder: "Sent", verified: 0, skipped: 1 },
+      ],
+      verified: 3,
+      not_imported: 2,
+      no_id: 1,
+      ambiguous: 0,
+      not_here: 1,
+      removed: 0,
+    };
+    const batch = (patch: Partial<SourceCleanupBatch>): SourceCleanupBatch => ({
+      state: "running",
+      folders: ["Archive"],
+      total: 2,
+      moved: 1,
+      gone: 0,
+      skipped: 0,
+      trash: "[Gmail]/Trash",
+      created_at: now - 30,
+      updated_at: now - 10,
+      finished_at: null,
+      wait_until: null,
+      last_error: null,
+      remaining: 1,
+      ...patch,
+    });
+
+    beforeEach(() => {
+      accounts = [{ ...gmail, import: done }];
+      sourceView = { preview, batch: null };
+    });
+
+    it("previews by folder, and cancelling changes nothing", async () => {
+      renderIt();
+      const g = await card("Gmail");
+      const panel = await within(g).findByTestId("source-cleanup");
+      expect(api.get).not.toHaveBeenCalledWith("/fetch-accounts/1/import/source-cleanup");
+      fireEvent.click(within(panel).getByRole("button", { name: "Remove imported mail at the source…" }));
+      const box = await within(panel).findByTestId("source-cleanup-preview");
+      await waitFor(() => expect(within(box).getByRole("checkbox", { name: /Archive: 2 can go, 2 stay/ })).toBeDefined());
+      expect((within(box).getByRole("checkbox", { name: /Sent: 0 can go, 1 stay/ }) as HTMLInputElement).disabled).toBe(true);
+      const skipped = within(box).getByTestId("source-cleanup-skipped").textContent;
+      expect(skipped).toMatch(/4 messages stay at the source/);
+      expect(skipped).toMatch(/2 were not imported/);
+      expect(skipped).toMatch(/1 has no Message-ID/);
+      expect(skipped).toMatch(/1 has no copy here any more/);
+      expect((within(box).getByRole("button", { name: /Move to the trash at the source/ }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(within(box).getByRole("checkbox", { name: /Archive/ }));
+      fireEvent.click(within(box).getByRole("button", { name: "Cancel" }));
+      expect(within(panel).queryByTestId("source-cleanup-preview")).toBeNull();
+      expect(api.post).not.toHaveBeenCalled();
+    });
+
+    it("moves the chosen folders only after Rave's own confirmation", async () => {
+      api.post.mockImplementation(async (path: string) => {
+        if (path === "/fetch-accounts/1/import/source-cleanup/start") return { preview, batch: batch({}) };
+        throw new Error(`unexpected POST ${path}`);
+      });
+      renderIt();
+      const g = await card("Gmail");
+      const panel = await within(g).findByTestId("source-cleanup");
+      fireEvent.click(within(panel).getByRole("button", { name: "Remove imported mail at the source…" }));
+      const box = await within(panel).findByTestId("source-cleanup-preview");
+      fireEvent.click(await within(box).findByRole("checkbox", { name: /Archive/ }));
+      const move = within(box).getByRole("button", { name: "Move 2 to the trash at the source…" });
+      // Cancelled in the dialog: nothing.
+      fireEvent.click(move);
+      const asked = await answerConfirm("Cancel");
+      expect(asked).toMatch(/2 imported messages in Archive go to the trash of Gmail. The copies here stay./);
+      expect(api.post).not.toHaveBeenCalled();
+      fireEvent.click(move);
+      await answerConfirm("Move 2 messages");
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts/1/import/source-cleanup/start", { folders: ["Archive"], expected: 2 }));
+      expect(toast.success).toHaveBeenCalledWith("Removing 2 messages at the source");
+      expect((await within(panel).findByTestId("source-cleanup-batch")).textContent).toMatch(/Moving to the trash at the source: 1 of 2/);
+    });
+
+    it("shows a running batch on the card and stops it", async () => {
+      accounts = [{ ...gmail, import: done, source_cleanup: batch({ wait_until: now + 120, last_error: "connection reset" }) }];
+      sourceView = { preview, batch: batch({ wait_until: now + 120, last_error: "connection reset" }) };
+      api.post.mockResolvedValue({ preview, batch: batch({ state: "stopped", finished_at: now, remaining: 0 }) });
+      renderIt();
+      const g = await card("Gmail");
+      const status = await within(g).findByTestId("source-cleanup-batch");
+      expect(status.textContent).toMatch(/1 of 2/);
+      expect(status.textContent).toMatch(/Moved to \[Gmail\]\/Trash: 1 · already gone: 0 · left at the source: 0/);
+      expect(status.textContent).toMatch(/Trying again at .*connection reset/);
+      const panel = within(g).getByTestId("source-cleanup");
+      fireEvent.click(within(panel).getByRole("button", { name: "Stop" }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts/1/import/source-cleanup/stop", {}));
+      expect(await within(panel).findByText(/Stopped .*; the rest stays at the source./)).toBeDefined();
+    });
   });
 });

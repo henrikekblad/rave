@@ -32,6 +32,8 @@
 //! - "Import the whole account" (see `import`, Gmail only) reads All Mail
 //!   once, in the background, and APPENDs every message with its labels as
 //!   tags, within a daily download budget.
+//! - Its originals can then be removed at the source, a confirmed batch of
+//!   folders at a time (see `source_cleanup`).
 
 pub mod autoconfig;
 pub mod cleanup;
@@ -50,6 +52,9 @@ pub mod mirror;
 pub mod oauth;
 pub mod remote;
 pub mod source;
+pub mod source_cleanup;
+#[cfg(test)]
+mod source_cleanup_tests;
 pub mod spam;
 #[cfg(test)]
 mod flow_tests;
@@ -109,6 +114,14 @@ pub mod codes {
     /// fetched, cleaned up or imported from it, as that would act on the very
     /// mail shown here.
     pub const OWN_MAILBOX: &str = "FETCH_OWN_MAILBOX";
+    /// Imported mail of the account is being removed at the source already.
+    pub const SOURCE_CLEANUP_BUSY: &str = "FETCH_SOURCE_CLEANUP_BUSY";
+    /// Nothing in the folders chosen can be removed at the source.
+    pub const SOURCE_CLEANUP_NOTHING: &str = "FETCH_SOURCE_CLEANUP_NOTHING";
+    /// The imported mail changed since the preview (`detail`: how many now).
+    pub const SOURCE_CLEANUP_CHANGED: &str = "FETCH_SOURCE_CLEANUP_CHANGED";
+    /// The account has no trash folder (imported mail is not expunged outright).
+    pub const NO_TRASH: &str = "FETCH_NO_TRASH";
 }
 
 /// A failure with a code for the frontend and an English message.
