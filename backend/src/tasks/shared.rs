@@ -320,6 +320,46 @@ pub const MANAGER: i64 = 50;
 /// Card events need this when the board has viewers.
 pub const MEMBER_WITH_VIEWERS: i64 = 10;
 
+/// A power level as the content has it (old room versions allow strings).
+fn pl_int(v: Option<&Value>) -> Option<i64> {
+    let v = v?;
+    v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+}
+
+/// Room versions whose creators stand above every power level (12 on).
+fn creators_privileged(version: &str) -> bool {
+    version == "org.matrix.hydra.11" || version.parse::<u32>().is_ok_and(|v| v >= 12)
+}
+
+/// The board's [`Levels`] for `me` and its joined members, from the room's
+/// whole state as `/state` gives it (the client's own copy of a room it has
+/// just made or joined can still be empty). `None`: no power levels in it.
+pub fn levels_from_state(state: &[Value], me: &str) -> Option<(Levels, i64)> {
+    let find = |t: &str| state.iter().find(|e| e["type"] == t && e["state_key"] == "");
+    let pl = &find("m.room.power_levels")?["content"];
+    let get = |k: &str, d: i64| pl_int(pl.get(k)).unwrap_or(d);
+    let state_default = get("state_default", 50);
+    let event = |t: &str| pl_int(pl.get("events").and_then(|e| e.get(t))).unwrap_or(state_default);
+    let users_default = get("users_default", 0);
+    let creator = find("m.room.create").is_some_and(|c| {
+        let version = c["content"]["room_version"].as_str().unwrap_or("1");
+        let extra = c["content"]["additional_creators"].as_array().is_some_and(|a| a.iter().any(|u| u == me));
+        creators_privileged(version) && (c["sender"] == me || extra)
+    });
+    let mine = if creator { i64::MAX } else { pl_int(pl.get("users").and_then(|u| u.get(me))).unwrap_or(users_default) };
+    let l = Levels {
+        me: mine,
+        card: event(CARD_EVENT).max(event(PLACE_EVENT)),
+        manage: event(BOARD_EVENT),
+        invite: get("invite", 0),
+        kick: get("kick", 50),
+        roles: event("m.room.power_levels"),
+        users_default,
+    };
+    let members = state.iter().filter(|e| e["type"] == "m.room.member" && e["content"]["membership"] == "join").count() as i64;
+    Some((l, members))
+}
+
 /// A member's role on a board from their level.
 pub fn role(level: i64, l: &Levels) -> &'static str {
     if level >= l.roles.max(OWNER) {

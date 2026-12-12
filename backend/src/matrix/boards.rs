@@ -590,10 +590,16 @@ fn retry_at(e: &matrix_sdk::Error) -> Option<i64> {
 /// Read a board room's whole state into its list (made when missing).
 pub async fn read_state(client: &Client, room: &Room, pool: &db::pool::DbPoolManager, user: &str, account: Account) -> Result<i64, String> {
     let resp = client.send(get_state_events::v3::Request::new(room.room_id().to_owned())).await.map_err(|e| e.to_string())?;
-    let events: Vec<StateEvent> = resp.room_state.iter().filter_map(|r| serde_json::from_str::<Value>(r.json().get()).ok()).filter_map(|v| StateEvent::parse(&v)).collect();
+    let state: Vec<Value> = resp.room_state.iter().filter_map(|r| serde_json::from_str::<Value>(r.json().get()).ok()).collect();
+    let events: Vec<StateEvent> = state.iter().filter_map(StateEvent::parse).collect();
     let (acc, rid, own) = (account.as_str(), room.room_id().to_string(), client.user_id().map(|u| u.to_string()).unwrap_or_default());
     let name = room.name().unwrap_or_else(|| "Board".to_string());
-    let levels = levels(room).await;
+    // From the state just read: the client's copy of a room it made or
+    // joined a moment ago has no power levels or members yet.
+    let levels = match shared::levels_from_state(&state, &own) {
+        Some(l) => Some(l),
+        None => levels(room).await,
+    };
     let now = now_ms();
     db::pool::with_user_db(pool, user, move |c| {
         let Some(list) = shared::create_list(c, acc, &rid, &own, &name)? else { return Err("too many shared boards".to_string()) };
