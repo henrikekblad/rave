@@ -173,7 +173,8 @@ jobs:
 
       - name: Size
         if: steps.has.outputs.build == 'true'
-        run: docker image inspect -f '{{.Size}}' rave-aio:ci | awk '{ printf "rave-aio ${{ matrix.variant }} ${{ matrix.arch }}: %.0f MB\n", $1 / 1e6 }'
+        run: |
+          docker image inspect -f '{{.Size}}' rave-aio:ci | awk '{ printf "rave-aio ${{ matrix.variant }} ${{ matrix.arch }}: %.0f MB\n", $1 / 1e6 }'
 
       - name: Test (deploy/aio/test.sh)
         if: steps.has.outputs.build == 'true'
