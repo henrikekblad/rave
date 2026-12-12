@@ -552,7 +552,7 @@ export function applyChatEvent(qc: QueryClient, e: ChatWsEvent): void {
       break;
     }
     case "ChatTimelineChange":
-      // A reaction or a deletion: the room's messages load again (the list's last message stays).
+      // A reaction, deletion or receipt: the room's messages load again (the list's last message stays).
       if (e.data?.room) qc.invalidateQueries({ queryKey: chatTimelineKey(e.data.room) });
       break;
     case "ChatBridgeLogin": {

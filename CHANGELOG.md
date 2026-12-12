@@ -6,6 +6,9 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+- Chat shows sent, delivered and read icons on outgoing messages, including partial group
+  confirmations where the network supports them.
+
 ## [0.13.1] – 2026-12-11
 
 ### Added

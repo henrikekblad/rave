@@ -84,9 +84,9 @@ pub enum MailEvent {
         room: serde_json::Value,
     },
     /// Something changed on an earlier message in a room (feature `matrix`):
-    /// a reaction came or went (`kind` `reaction`), or a message was deleted
-    /// (`redaction`). Open rooms load their timeline again; nothing is
-    /// notified.
+    /// a reaction changed (`reaction`), a message was deleted (`redaction`),
+    /// or its status changed (`receipt` or `delivery`). Open rooms reload
+    /// their timeline without a notification.
     #[cfg(feature = "matrix")]
     ChatTimelineChange {
         room: String,

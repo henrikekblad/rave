@@ -3,6 +3,8 @@
 //! it is a group, its last message, and which senders are the user (their own
 //! Matrix ID, or the bridge ghost of their own phone when they write there).
 
+mod delivery;
+
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Mutex;

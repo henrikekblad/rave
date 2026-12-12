@@ -234,6 +234,12 @@ export interface ChatRoomsResponse {
 }
 
 export interface ChatMessage extends ChatShown {
+  delivery_status?: {
+    state: "sending" | "sent" | "delivered" | "read" | "failed";
+    delivered: number;
+    read: number;
+    total: number | null;
+  } | null;
   event_id: string;
   sender: string;
   sender_name: string | null;

@@ -103,6 +103,14 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
   are not bridged. Polls and contact cards show as cards (**Add to contacts** saves a contact
   card in Rave's contacts); system notices (disappearing messages, changed security codes, pins)
   as small centred lines.
+- **Message status** appears beside your outgoing messages. A clock means sending, a red
+  warning means sending failed, and one check means sent. Two outlined checks mean delivered
+  and two filled checks mean read. In groups, a faint second check means delivered to some
+  and one filled check means read by some. Hover over the icon for counts when available.
+  Rave only shows everyone when it knows the recipient list. Networks and bridges vary in
+  what they report, and read receipts may be disabled. An absent check does not imply failure.
+  The bundled Signal bridge passes on delivery confirmations for direct chats only.
+  In Signal groups a message can go straight from sent to read.
 - **Message layout** (Settings → Chat): bubbles (your own messages on the right, as on a phone),
   compact (everyone on the left under their name, as in Slack), or automatic: bubbles for
   WhatsApp, Signal, SMS and Telegram, compact for Slack and Matrix.
@@ -236,6 +244,10 @@ together with `chat`:
 CHAT_BRIDGES=whatsapp,signal,telegram,slack
 COMPOSE_PROFILES=chat,${CHAT_BRIDGES}
 ```
+
+The Docker and LXC startup script enables `matrix.message_status_events` when the bridges
+start. Restart the bridges after updating to receive status events for new messages.
+Older messages may have no status.
 
 The bridges: `whatsapp`, `signal`, `telegram`, `gmessages` (Google Messages: SMS and RCS through
 your Android phone), `slack`, `facebook` (Messenger), `instagram`, `linkedin`, `bluesky` and
