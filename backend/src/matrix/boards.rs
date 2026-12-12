@@ -24,6 +24,7 @@
 //! Board rooms are left out of the chat: [`is_board`].
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -51,6 +52,12 @@ const SENDS_PER_SECOND: u64 = 5;
 const IDLE: Duration = Duration::from_secs(30);
 /// Rooms looked over (new boards, boards left, invites) this often.
 const SWEEP: Duration = Duration::from_secs(60);
+/// The first minute after the client starts, rooms are looked over this
+/// often: rooms joined while Rave was not running (or before it knew
+/// boards) come with the first syncs, without a live join to wake the
+/// worker.
+const SWEEP_AT_START: Duration = Duration::from_secs(5);
+const START: Duration = Duration::from_secs(60);
 /// The whole state read again this often.
 const FULL_READ: Duration = Duration::from_secs(6 * 3600);
 /// A read asked for waits this long for more reasons to come together.
@@ -78,7 +85,15 @@ fn short(user: &str) -> &str {
 // Waking a user's workers when they queue a change
 // ---------------------------------------------------------------------------
 
-type Wakers = StdMutex<HashMap<String, Vec<Weak<Notify>>>>;
+/// A worker's wake-up: a change queued, or (`sweep`) the user's rooms
+/// changed in a way no live event tells.
+#[derive(Default)]
+struct Wake {
+    notify: Notify,
+    sweep: AtomicBool,
+}
+
+type Wakers = StdMutex<HashMap<String, Vec<Weak<Wake>>>>;
 static WAKERS: OnceLock<Wakers> = OnceLock::new();
 
 fn wakers() -> &'static Wakers {
@@ -88,7 +103,7 @@ fn wakers() -> &'static Wakers {
     })
 }
 
-fn register(user: &str, n: &Arc<Notify>) {
+fn register(user: &str, n: &Arc<Wake>) {
     let mut w = wakers().lock().unwrap();
     let list = w.entry(user.to_string()).or_default();
     list.retain(|x| x.strong_count() > 0);
@@ -99,7 +114,17 @@ fn register(user: &str, n: &Arc<Notify>) {
 pub fn wake(user: &str) {
     let Some(w) = WAKERS.get() else { return };
     for n in w.lock().unwrap().get(user).into_iter().flatten().filter_map(Weak::upgrade) {
-        n.notify_one();
+        n.notify.notify_one();
+    }
+}
+
+/// Have the user's board workers look over the rooms now (a room settled
+/// as joined without a membership event in the sync).
+pub fn rooms_changed(user: &str) {
+    let Some(w) = WAKERS.get() else { return };
+    for n in w.lock().unwrap().get(user).into_iter().flatten().filter_map(Weak::upgrade) {
+        n.sweep.store(true, Ordering::Relaxed);
+        n.notify.notify_one();
     }
 }
 
@@ -209,7 +234,7 @@ pub fn spawn(client: &Client, sync: Arc<SyncService>, db: Arc<db::pool::DbPoolMa
             }
         }
     });
-    let wake = Arc::new(Notify::new());
+    let wake = Arc::new(Wake::default());
     register(user, &wake);
     let w = Worker {
         user: user.to_string(),
@@ -269,12 +294,14 @@ impl Worker {
         self.bus.publish(&self.user, ev).await;
     }
 
-    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(Room, Value)>, wake: Arc<Notify>) {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(Room, Value)>, wake: Arc<Wake>) {
         // Let the first sync bring the rooms in.
         tokio::time::sleep(Duration::from_secs(3)).await;
         let mut swept: Option<Instant> = None;
+        let started = Instant::now();
         loop {
-            if swept.is_none_or(|t| t.elapsed() >= SWEEP) {
+            let every = if started.elapsed() < START { SWEEP_AT_START } else { SWEEP };
+            if swept.is_none_or(|t| t.elapsed() >= every) || wake.sweep.swap(false, Ordering::Relaxed) {
                 swept = Some(Instant::now());
                 self.sweep().await;
             }
@@ -283,13 +310,13 @@ impl Worker {
             }
             let read_wait = self.read_due().await;
             let send_wait = self.flush().await;
-            let wait = [Some(IDLE), read_wait, send_wait, swept.map(|t| SWEEP.saturating_sub(t.elapsed()))].into_iter().flatten().min().unwrap_or(IDLE);
+            let wait = [Some(IDLE), read_wait, send_wait, swept.map(|t| every.saturating_sub(t.elapsed()))].into_iter().flatten().min().unwrap_or(IDLE);
             tokio::select! {
                 got = rx.recv() => match got {
                     Some((room, v)) => self.on_event(&room, &v).await,
                     None => return,
                 },
-                _ = wake.notified() => {}
+                _ = wake.notify.notified() => {}
                 _ = tokio::time::sleep(wait.max(Duration::from_millis(50))) => {}
             }
         }
@@ -613,10 +640,16 @@ fn retry_at(e: &matrix_sdk::Error) -> Option<i64> {
 /// Read a board room's whole state into its list (made when missing).
 pub async fn read_state(client: &Client, room: &Room, pool: &db::pool::DbPoolManager, user: &str, account: Account) -> Result<i64, String> {
     let resp = client.send(get_state_events::v3::Request::new(room.room_id().to_owned())).await.map_err(|e| e.to_string())?;
-    let events: Vec<StateEvent> = resp.room_state.iter().filter_map(|r| serde_json::from_str::<Value>(r.json().get()).ok()).filter_map(|v| StateEvent::parse(&v)).collect();
+    let state: Vec<Value> = resp.room_state.iter().filter_map(|r| serde_json::from_str::<Value>(r.json().get()).ok()).collect();
+    let events: Vec<StateEvent> = state.iter().filter_map(StateEvent::parse).collect();
     let (acc, rid, own) = (account.as_str(), room.room_id().to_string(), client.user_id().map(|u| u.to_string()).unwrap_or_default());
     let name = room.name().unwrap_or_else(|| "Board".to_string());
-    let levels = levels(room).await;
+    // From the state just read: the client's copy of a room it made or
+    // joined a moment ago has no power levels or members yet.
+    let levels = match shared::levels_from_state(&state, &own) {
+        Some(l) => Some(l),
+        None => levels(room).await,
+    };
     let now = now_ms();
     db::pool::with_user_db(pool, user, move |c| {
         let Some(list) = shared::create_list(c, acc, &rid, &own, &name)? else { return Err("too many shared boards".to_string()) };

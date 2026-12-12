@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::order;
-use super::store::{self, sql, TaskView};
+use super::store::{self, sql, write_tx, TaskView};
 use super::vtodo::{is_column_id, Patch};
 use super::{Backends, TaskError};
 use crate::db;
@@ -461,7 +461,7 @@ pub struct Spot {
 /// Give the card `task_id` its order key in column `to` (its status is
 /// already that column's). In one transaction; Google's column is set here.
 pub fn place(conn: &Connection, list_id: i64, task_id: &str, to: &str, spot: &Spot) -> Result<(), String> {
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let l = list_row(&tx, list_id)?.ok_or("no such list")?;
     let google = l.kind == "google";
     let board = Board::read(l.board.as_deref());

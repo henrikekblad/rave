@@ -83,6 +83,56 @@ fn roles_follow_power_levels() {
 }
 
 #[test]
+fn levels_and_members_come_from_the_state_read() {
+    let member = |u: &str, m: &str| json!({"type": "m.room.member", "state_key": u, "sender": u, "content": {"membership": m}});
+    let pl = |c: Value| json!({"type": "m.room.power_levels", "state_key": "", "sender": ANNA, "content": c});
+    let create = |v: &str| json!({"type": "m.room.create", "state_key": "", "sender": ANNA, "content": {"room_version": v, "type": ROOM_TYPE}});
+    let mut levels = initial_power_levels();
+    levels["users"] = json!({ANNA: 100});
+    let state = vec![create("10"), pl(levels.clone()), member(ANNA, "join"), member(BO, "invite")];
+    let (l, members) = levels_from_state(&state, ANNA).unwrap();
+    assert_eq!((role(l.me, &l), members), ("owner", 1), "the creator, the invite not counted");
+    assert_eq!(l, Levels { me: 100, card: 0, manage: MANAGER, invite: 0, kick: MANAGER, roles: OWNER, users_default: 0 });
+    let (l, _) = levels_from_state(&state, BO).unwrap();
+    assert_eq!(role(l.me, &l), "member");
+    // Room version 12: the creator is above every level, without a users entry.
+    levels["users"] = json!({});
+    let v12 = vec![create("12"), pl(levels), member(ANNA, "join"), member(BO, "join")];
+    let (l, members) = levels_from_state(&v12, ANNA).unwrap();
+    assert_eq!((l.me, role(l.me, &l), members), (i64::MAX, "owner", 2));
+    // Old room versions may give levels as strings; missing keys take the spec's defaults.
+    let old = vec![create("1"), pl(json!({"users": {BO: "50"}, "events": {BOARD_EVENT: "50"}}))];
+    let (l, members) = levels_from_state(&old, BO).unwrap();
+    assert_eq!((l.me, l.manage, l.kick, l.card, members), (50, 50, 50, 50, 0));
+    assert!(levels_from_state(&[create("10"), member(ANNA, "join")], ANNA).is_none());
+}
+
+#[test]
+fn a_list_for_a_room_made_while_another_connection_writes() {
+    // The request that made the room and the board worker reach
+    // create_list together on two connections: the second waits for the
+    // first and finds its list (no "database is locked", no second list).
+    let tmp = tempfile::tempdir().unwrap();
+    crate::auth::user_data::provision_user_data(tmp.path().to_str().unwrap(), "abc").unwrap();
+    let path = tmp.path().join("abc").join("db.sqlite");
+    let open = || {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").unwrap();
+        c
+    };
+    let (a, b) = (open(), open());
+    // b has read before (an older snapshot would make a deferred write fail).
+    assert_eq!(count(&b).unwrap(), 0);
+    let tx = write_tx(&a).unwrap();
+    let first = insert_list(&tx, "main", ROOM, ANNA, "Plan").unwrap();
+    let other = std::thread::spawn(move || create_list(&b, "main", ROOM, ANNA, "Plan"));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    tx.commit().unwrap();
+    assert_eq!(other.join().unwrap(), Ok(Some(first)));
+    assert_eq!(count(&a).unwrap(), 1);
+}
+
+#[test]
 fn notices_group_changes_by_card() {
     let ch = |card: &str, action: &str, title: &str, from: Option<&str>, to: Option<&str>| Change {
         card: card.into(),
