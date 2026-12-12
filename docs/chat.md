@@ -104,9 +104,9 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
   card in Rave's contacts); system notices (disappearing messages, changed security codes, pins)
   as small centred lines.
 - **Message status** appears beside your outgoing messages. A clock means sending, a red
-  warning means sending failed, and one check means sent. Two outlined checks mean delivered
-  and two filled checks mean read. In groups, a faint second check means delivered to some
-  and one filled check means read by some. Hover over the icon for counts when available.
+  warning means sending failed, and one tick means sent. Two grey ticks mean delivered and two
+  blue ticks mean read. In groups, a faint second tick means delivered to (grey) or read by
+  (blue) some, not all. Hover over the ticks for counts when available.
   Rave only shows everyone when it knows the recipient list. Networks and bridges vary in
   what they report, and read receipts may be disabled. An absent check does not imply failure.
   The bundled Signal bridge passes on delivery confirmations for direct chats only.

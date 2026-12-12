@@ -5,6 +5,10 @@ use matrix_sdk::{RoomMemberships, ruma::events::receipt::{ReceiptThread, Receipt
 use std::collections::{HashMap, HashSet};
 use serde_json::json;
 
+/// How many receipt lookups in the store the walk may make for events newer
+/// than the page (each event's read receipts, per thread scope).
+const MAX_STORE_READS_ABOVE_PAGE: usize = 200;
+
 #[derive(Default)]
 struct Confirmation {
     state: Option<&'static str>,
@@ -90,6 +94,12 @@ impl RoomMeta {
                 }
             }
         }
+        // The walk starts at the newest cached event and stops past the page's
+        // oldest own message. Receipts read from the store for events newer
+        // than the page are capped (paging far back in a long room must not
+        // read the store per event); markers and send statuses are in memory.
+        let page: HashSet<String> = messages.iter().filter_map(|m| m["event_id"].as_str().map(str::to_owned)).collect();
+        let mut store_reads_above = MAX_STORE_READS_ABOVE_PAGE;
         let mut scoped = HashMap::<ReceiptThread, HashSet<String>>::new();
         let mut confirmations = HashMap::<String, Confirmation>::new();
         for ev in events.iter().rev() {
@@ -99,9 +109,18 @@ impl RoomMeta {
             for (thread, user) in markers.remove(id.as_str()).unwrap_or_default() {
                 scoped.entry(thread).or_default().insert(user);
             }
+            let in_page = page.contains(id.as_str());
             for thread in [ReceiptThread::Unthreaded, scope.clone()] {
-                if (by_event || matches!(thread, ReceiptThread::Thread(_)))
-                    && let Ok(list) = room.load_event_receipts(ReceiptType::Read, &thread, id).await
+                if !(by_event || matches!(thread, ReceiptThread::Thread(_))) {
+                    continue;
+                }
+                if !in_page {
+                    if store_reads_above == 0 {
+                        continue;
+                    }
+                    store_reads_above -= 1;
+                }
+                if let Ok(list) = room.load_event_receipts(ReceiptType::Read, &thread, id).await
                 {
                     scoped.entry(thread).or_default().extend(list.into_iter()
                         .filter(|(u, _)| recipient(u.as_str())).map(|(u, _)| u.to_string()));
