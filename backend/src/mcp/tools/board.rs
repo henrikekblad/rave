@@ -122,6 +122,18 @@ pub(super) async fn boards(ctx: &ToolCtx, lists: Vec<(i64, String)>) -> Result<H
     .await
 }
 
+/// Add where a task is on its list's board (column, position or archived)
+/// to its row, when the list is shown as a board or has columns set, as
+/// `list_tasks` does.
+pub(super) async fn mark_row(ctx: &ToolCtx, row: &mut Value) -> Result<(), ToolError> {
+    let Some(list) = row["list_id"].as_i64() else { return Ok(()) };
+    let view = user_db(ctx, move |c| store::list(c, list)).await?.map(|l| l.view).unwrap_or_default();
+    if let Some(p) = boards(ctx, vec![(list, view)]).await?.get(&list) {
+        p.mark(row);
+    }
+    Ok(())
+}
+
 async fn board_of(ctx: &ToolCtx, list_id: i64) -> Result<Places, ToolError> {
     user_db(ctx, move |c| match board::stored_layout(c, list_id)? {
         Some(stored) => Ok(Some(Places::read(c, list_id, stored.as_deref())?)),

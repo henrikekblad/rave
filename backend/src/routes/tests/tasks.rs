@@ -153,3 +153,42 @@ async fn a_list_shown_as_a_board_moves_its_cards() {
     let (status, _) = send_json(app.clone(), "GET", "/api/tasks/lists/9999/board", None, auth).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// Sharing a list of Rave's own whose tasks hold what a card cannot: told
+/// what would be lost (before any chat server is asked), shared only when
+/// the request accepts it.
+#[cfg(feature = "matrix")]
+#[tokio::test]
+async fn sharing_a_list_that_would_lose_subtasks_and_repeats_asks_first() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let (status, l) = send_json(app.clone(), "POST", "/api/tasks/lists", Some(json!({ "name": "Garden", "color": "green" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::CREATED, "{l}");
+    let list = l["id"].as_i64().unwrap();
+    let make = |body: serde_json::Value| {
+        let app = app.clone();
+        async move {
+            let (status, t) = send_json(app, "POST", "/api/tasks", Some(body.to_string()), auth).await;
+            assert_eq!(status, StatusCode::CREATED, "{t}");
+            t["id"].as_str().unwrap().to_string()
+        }
+    };
+    let parent = make(json!({ "list_id": list, "title": "Plant beds" })).await;
+    make(json!({ "list_id": list, "title": "Buy seeds", "parent_id": parent })).await;
+    let water = make(json!({ "list_id": list, "title": "Water" })).await;
+    {
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let raw: String = conn.query_row("SELECT raw FROM tasks WHERE id = ?1", [&water], |r| r.get(0)).unwrap();
+        conn.execute("UPDATE tasks SET raw = ?2 WHERE id = ?1", rusqlite::params![water, raw.replace("END:VTODO", "RRULE:FREQ=WEEKLY\r\nEND:VTODO")]).unwrap();
+    }
+    let uri = format!("/api/tasks/lists/{list}/share");
+    let (status, v) = send_json(app.clone(), "POST", &uri, Some(json!({ "name": "Garden" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    assert_eq!((v["error"]["code"].as_str(), v["error"]["detail"].as_str()), (Some("BOARD_SHARE_LOSS"), Some("subtasks:1,repeating:1")), "{v}");
+    // Accepted: past the question (no chat here, so refused further on).
+    let (_, v) = send_json(app.clone(), "POST", &uri, Some(json!({ "name": "Garden", "accept_loss": true }).to_string()), auth).await;
+    assert_ne!(v["error"]["code"], "BOARD_SHARE_LOSS", "{v}");
+    let (_, l) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
+    assert!(l["lists"].as_array().unwrap().iter().any(|x| x["id"] == list && x["kind"] == "local"), "nothing changed: {l}");
+}

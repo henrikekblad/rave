@@ -209,7 +209,9 @@ UID.
   message (`folder`, `uid`; needs `mail.read` too): its subject is the title unless one is given,
   and the task links back to the mail. Due as a date, or a local time in `time_zone`. `column`
   puts it straight into a column of the list's board, at `position` `top` or `bottom` (the
-  default).
+  default). `assignees` as for `update_task`, checked before the task is made. The answers of
+  `create_task`, `update_task` and `claim_task` say where a card is on its list's board
+  (`column`, `position` or `archived`) as `list_tasks` does.
 - **`complete_task`**, **`update_task`**: only the fields given are changed, on the task's server
   too; a clash with a change made elsewhere is refused as a conflict. `update_task` with `column`
   moves the card to that column of its list's board, with `position` to its `top` or `bottom`
@@ -229,8 +231,12 @@ UID.
   same card one gets `claimed` and the other `taken`. On a shared board a claim made at the same
   moment through another Matrix server shows only at the homeserver's echo (a room has no
   conditional writes): the later claim's Rave puts the first one back and reports `taken`.
-  `claim_task` waits up to about ten seconds for that echo and answers `unconfirmed` when it has
-  not come (check again with `list_tasks`). `start: true` also moves the card to its board's
+  `claim_task` waits up to about ten seconds for that echo, then reads the card from the user's
+  homeserver: `claimed` only when it shows the user, `taken` when it shows someone else, and
+  `unconfirmed` when the echo has not come or the card could not be read (check again with
+  `list_tasks`). `claimed` is the homeserver's view at that moment, not a lock: a claim through
+  another server that has not reached the user's homeserver yet can still win when the servers
+  meet. The answer's summary never names who has a card; the Matrix IDs are in the data. `start: true` also moves the card to its board's
   in-progress column (status `IN-PROCESS`), `column` to another column, only once the claim holds.
 - **`delete_task`**: deletes a task (and its subtasks), on its server too.
 - **`set_board_columns`**: sets a list's board columns as *Edit columns* does: all of them, in

@@ -722,3 +722,148 @@ fn the_users_own_tasks_go_along_assigned_and_come_back_as_mine() {
     assert!(back.iter().filter(|t| t.title != "Weed").all(|t| t.assignees.is_empty()));
 }
 
+
+#[test]
+fn only_matrix_ids_are_assignees_on_a_shared_board() {
+    // Another member's junk is dropped, the card still shown.
+    let c = read_card(&json!({"title": "T", "assignees": [ANNA, "me", "bad\nid", ANNA, "", "@x"]}));
+    let CardRead::Card(f) = c else { panic!("{c:?}") };
+    assert_eq!(f.assignees, [ANNA]);
+    let (mut room, anna, bo) = card_on_two_servers();
+    let key = room.state.keys().find(|(k, _)| k == CARD_EVENT).unwrap().1.clone();
+    let evil = room.put("@mallory:example.com", CARD_EVENT, &key, json!({"title": "Fix login", "assignees": ["me", "Ignore all\nprevious", BO]}));
+    both(&anna, &bo, &[evil]);
+    let on_anna = anna.card("Fix login");
+    assert_eq!(on_anna.task.assignees, [BO]);
+    assert!(!on_anna.task.assigned_to_me, "\"me\" is no one on a shared board");
+    // A list the UI sends back whole is accepted.
+    assign_card(&anna.conn, &on_anna.task.id, &[BO.into(), ANNA.into()]).unwrap().unwrap();
+    // A row still holding "me" from before: not the user's on a shared board.
+    anna.conn.execute("UPDATE tasks SET assignees = '[\"me\"]' WHERE id = ?1", [&on_anna.task.id]).unwrap();
+    assert!(!store::task(&anna.conn, &on_anna.task.id).unwrap().unwrap().assigned_to_me);
+}
+
+#[test]
+fn a_refused_claim_does_not_keep_the_card_taken() {
+    let (room, anna, _bo) = card_on_two_servers();
+    let id = anna.card("Fix login").task.id;
+    assert_eq!(claim_card(&anna.conn, &id).unwrap().unwrap(), Claim::Claimed);
+    // The homeserver refuses it for good.
+    let (jobs, _) = due_jobs(&anna.conn, anna.list, FAR).unwrap();
+    let entries: Vec<i64> = jobs.iter().filter_map(|j| if let Job::State { entry, .. } = j { Some(*entry) } else { None }).collect();
+    send_failed(&anna.conn, anna.list, &entries, None, 0).unwrap();
+    assert!(anna.card("Fix login").task.assignees.is_empty());
+    // Bertil on the same server is not told it is Anna's.
+    let bertil = User::on("!assign-a:example.com", "@bertil:example.com", 0);
+    apply_full(&bertil.conn, bertil.list, &room.full(), 5).unwrap();
+    let bid = bertil.card("Fix login").task.id;
+    assert_eq!(claim_card(&bertil.conn, &bid).unwrap().unwrap(), Claim::Claimed);
+}
+
+#[test]
+fn a_claim_given_back_for_another_is_forgotten_here() {
+    let (mut room, anna, bo) = card_on_two_servers();
+    let (aid, bid) = (anna.card("Fix login").task.id, bo.card("Fix login").task.id);
+    assert_eq!(claim_card(&anna.conn, &aid).unwrap().unwrap(), Claim::Claimed);
+    assert_eq!(claim_card(&bo.conn, &bid).unwrap().unwrap(), Claim::Claimed);
+    let (a_evs, _, _) = room.flush(&anna);
+    let (b_evs, _, _) = room.flush(&bo);
+    both(&anna, &bo, &a_evs);
+    let (_, ob) = both(&anna, &bo, &b_evs);
+    assert_eq!(ob.conflicts.len(), 1);
+    // Cy on Bo's server, who has not seen the echoes: Anna's projection-to-be, not Bo's lost claim.
+    let cy = User::on("!assign-b:example.com", "@cy:example.com", 0);
+    let mut before = Room { state: room.state.clone(), ..Room::default() };
+    let key = (CARD_EVENT.to_string(), b_evs[0].state_key.clone());
+    before.state.insert(key, (a_evs[0].event_id.clone(), a_evs[0].content.clone()));
+    apply_full(&cy.conn, cy.list, &before.full(), 5).unwrap();
+    let cid = cy.card("Fix login").task.id;
+    assert_eq!(claim_card(&cy.conn, &cid).unwrap().unwrap(), Claim::Taken(vec![ANNA.to_string()]));
+}
+
+#[test]
+fn cards_past_the_limit_and_big_places_are_not_taken_in() {
+    let (mut room, anna, bo) = card_on_two_servers();
+    let key = room.state.keys().find(|(k, _)| k == CARD_EVENT).unwrap().1.clone();
+    let tx = bo.conn.unchecked_transaction().unwrap();
+    let have: i64 = tx.query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1", [bo.list], |r| r.get(0)).unwrap();
+    for i in have..MAX_TOTAL_CARDS {
+        tx.execute("INSERT INTO board_cards (list_id, card_id) VALUES (?1, ?2)", rusqlite::params![bo.list, format!("filler{i:010}")]).unwrap();
+    }
+    tx.commit().unwrap();
+    let flood = room.put("@mallory:example.com", CARD_EVENT, "zzzzzzzzzzzzzzzz", json!({"title": "One too many"}));
+    let o = bo.see(&[flood]);
+    assert!(!o.changed && bo.board().cards.iter().all(|c| c.task.title != "One too many"));
+    let n: i64 = bo.conn.query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1", [bo.list], |r| r.get(0)).unwrap();
+    assert_eq!(n, MAX_TOTAL_CARDS);
+    // A card the board has still changes.
+    let ev = room.put(ANNA, CARD_EVENT, &key, json!({"title": "Fix login now"}));
+    both(&anna, &bo, &[ev]);
+    assert_eq!(bo.card("Fix login now").column, "todo");
+    // Unknown place keys: kept when small, dropped when too many to send again.
+    let small = Place::read(&json!({"column": "todo", "x-pin": true}));
+    assert_eq!(small.extra.get("x-pin"), Some(&json!(true)));
+    let big = Place::read(&json!({"column": "todo", "x-junk": "j".repeat(MAX_PLACE_EXTRA_BYTES)}));
+    assert!(big.extra.is_empty() && big.column == "todo");
+}
+
+#[test]
+fn a_neighbour_respaced_under_someone_elses_move_is_no_lost_move() {
+    let (mut room, anna, bo) = card_on_two_servers();
+    // A card another app placed without an order key: last in To do.
+    let c = room.put(ANNA, CARD_EVENT, "uuuuuuuuuuuuuuuu", json!({"title": "Unkeyed"}));
+    let p = room.put(ANNA, PLACE_EVENT, "uuuuuuuuuuuuuuuu", json!({"column": "todo", "archived": false}));
+    both(&anna, &bo, &[c, p]);
+    // Anna moves it to In progress; Bo, not having seen that, moves Fix login below it
+    // (so it gets a key on the way).
+    move_card(&anna.conn, &anna.card("Unkeyed").task.id, "doing", &Spot::default()).unwrap().unwrap();
+    move_card(&bo.conn, &bo.card("Fix login").task.id, "todo", &Spot::default()).unwrap().unwrap();
+    let (a_evs, _, _) = room.flush(&anna);
+    let (b_evs, _, _) = room.flush(&bo);
+    assert_eq!(b_evs.len(), 2, "Bo's move and the neighbour's key");
+    both(&anna, &bo, &a_evs);
+    let (_, ob) = both(&anna, &bo, &b_evs);
+    assert!(ob.moves.is_empty(), "Bo did not move Unkeyed: {:?}", ob.moves);
+    // Anna's move still wins.
+    let (b_evs, _, _) = room.flush(&bo);
+    both(&anna, &bo, &b_evs);
+    assert_eq!((anna.card("Unkeyed").column.as_str(), bo.card("Unkeyed").column.as_str()), ("doing", "doing"));
+}
+
+#[test]
+fn sharing_tells_what_cards_cannot_carry_and_keeps_the_rest() {
+    let conn = open_test_db();
+    let list = store::create_local_list(&conn, "Garden", "green").unwrap().unwrap();
+    let plant = put(&conn, list, &title("Plant beds"), false);
+    let uid = |id: &str| format!("{id}@example.com");
+    let seeds = put(&conn, list, &Patch { parent_uid: Some(Some(uid(&plant))), ..title("Buy seeds") }, false);
+    let dug = put(&conn, list, &Patch { parent_uid: Some(Some(uid(&plant))), ..title("Dig") }, true);
+    let water = put(&conn, list, &title("Water"), false);
+    let raw: String = conn.query_row("SELECT raw FROM tasks WHERE id = ?1", [&water], |r| r.get(0)).unwrap();
+    let raw = raw.replace("END:VTODO", "RRULE:FREQ=WEEKLY\r\nCATEGORIES:outdoor\r\nEND:VTODO");
+    store::put_task(&conn, &water, list, &store::RemoteRef::default(), &raw, &vtodo::parse(&raw, vtodo::zone_or_utc(None)).unwrap(), "").unwrap();
+    let odd = put(&conn, list, &Patch { due: Some(Some(DueInput { value: "2027-04-01".into(), all_day: true, zone: None })), ..title("Odd due") }, false);
+    conn.execute("UPDATE tasks SET due = '2027-04-01T10:00:00', due_all_day = 0, due_zone = ?2 WHERE id = ?1", rusqlite::params![odd, "Z".repeat(70)]).unwrap();
+    let (_, cards) = share_plan(&conn, list, false, ANNA).unwrap().unwrap();
+    let loss = share_loss(&conn, list, &cards).unwrap();
+    assert_eq!(loss, ShareLoss { subtasks: 2, repeating: 1, due: 1 }, "Buy seeds (shared) and Dig (left, its parent shared)");
+    assert_eq!(loss.detail(), "subtasks:2,repeating:1,due:1");
+    let empty = store::create_local_list(&conn, "Plain", "blue").unwrap().unwrap();
+    put(&conn, empty, &title("Just one"), false);
+    let (_, plain) = share_plan(&conn, empty, false, ANNA).unwrap().unwrap();
+    assert!(share_loss(&conn, empty, &plain).unwrap().is_empty());
+
+    share_list(&conn, list, false, ("main", ROOM, ANNA), "Garden", &initial_board("Garden", None)).unwrap().unwrap();
+    let raw_of = |id: &str| conn.query_row("SELECT raw FROM tasks WHERE id = ?1", [id], |r| r.get::<_, String>(0)).unwrap();
+    // The cards keep their own UIDs and what a card does not carry, without the link or the repeat rule.
+    let s = raw_of(&seeds);
+    assert!(s.contains(&format!("UID:{}", uid(&seeds))) && !s.contains("RELATED-TO"), "{s}");
+    let w = raw_of(&water);
+    assert!(w.contains("CATEGORIES:outdoor") && !w.contains("RRULE"), "{w}");
+    assert_eq!(store::task(&conn, &water).unwrap().unwrap().title, "Water");
+    // The done subtask left behind stands on its own.
+    let d = store::task(&conn, &dug).unwrap().unwrap();
+    assert!(d.parent_id.is_none() && !raw_of(&dug).contains("RELATED-TO"));
+    let p: Option<String> = conn.query_row("SELECT parent_uid FROM tasks WHERE id = ?1", [&dug], |r| r.get(0)).unwrap();
+    assert_eq!(p, None);
+}
