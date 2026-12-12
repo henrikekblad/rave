@@ -59,7 +59,9 @@
 //!   are at least N messages or the room's start; a total, not a step) →
 //!   `{messages: [{event_id, sender, sender_name, sender_avatar, own, ts,
 //!   body, formatted, msgtype, filename, kind}], utd, prev_available}`,
-//!   oldest first. `sender_avatar` as `avatar` below, or null. `kind`:
+//!   oldest first. Outgoing messages can include `delivery_status` with
+//!   state, delivered and read counts, and total (null when unknown).
+//!   `sender_avatar` as `avatar` below, or null. `kind`:
 //!   `message` (`body` the text), `media` (`msgtype` m.image/m.file/m.video/
 //!   m.audio, `filename`, `body` the caption or null), `sticker`, `poll`
 //!   (`body` the question or null), `call`, `redacted`, `other` (not shown
@@ -844,6 +846,7 @@ pub async fn timeline(
             "redactable": super::chat_actions::redactable(ev),
         }));
     }
+    c.meta.add_delivery(&room, bridged, &mut messages).await;
     show_kept(&session.user_hash, c.account, &mut messages).await;
     Ok(Json(json!({ "messages": messages, "utd": utd, "prev_available": !hit_start })).into_response())
 }

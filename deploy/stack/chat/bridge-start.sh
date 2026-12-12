@@ -77,6 +77,7 @@ yq -I4 e -i '
   .bridge.permissions[strenv(SERVER_NAME)] = "user" |
   .provisioning.shared_secret = strenv(SHARED_SECRET) |
   .matrix.federate_rooms = false |
+  .matrix.message_status_events = true |
   .encryption.allow = false |
   .encryption.default = false |
   .encryption.require = false |

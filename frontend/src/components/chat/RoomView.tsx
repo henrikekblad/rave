@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AtSign, Bell, BellOff, ChevronLeft, File, Film, Image as ImageIcon, Loader2, MessageSquareText, Music, X } from "lucide-react";
+import { MessageStatus } from "./MessageStatus";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatMediaView, LinkPreviewCard } from "./ChatMedia";
 import { DeletedLabel, DisappearingMark, ForwardedLabel, SpecialContent, SystemLine } from "./ChatSpecial";
@@ -246,7 +247,7 @@ function Bubble({ m, room, group, showSender, below }: { m: ChatMessage; room: s
         )}
       >
         <MessageContent m={m} room={room} />
-        <div className="mt-0.5 text-right text-[10px] text-muted-foreground">{formatTime(new Date(m.ts))}</div>
+        <div className="mt-0.5 text-right text-[10px] text-muted-foreground">{formatTime(new Date(m.ts))}{m.own && m.delivery_status && <MessageStatus status={m.delivery_status} />}</div>
       </div>
       {below}
     </div>
@@ -290,12 +291,13 @@ function CompactRow({ m, room, header, below }: { m: ChatMessage; room: string; 
             <SenderLink m={m} className="min-w-0 truncate rounded-sm">
               <span className="font-bold">{name}</span>
             </SenderLink>
-            <span className="shrink-0 text-xs text-muted-foreground">{formatTime(new Date(m.ts))}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{formatTime(new Date(m.ts))}{m.own && m.delivery_status && <MessageStatus status={m.delivery_status} />}</span>
           </div>
         )}
         {/* The text a little softer than the name (as Slack), so the name stands out. */}
         <div className="text-foreground/85" title={header ? undefined : formatTime(new Date(m.ts))}>
           <MessageContent m={m} room={room} />
+          {!header && m.own && m.delivery_status && <MessageStatus status={m.delivery_status} />}
         </div>
         {below}
       </div>
@@ -451,7 +453,7 @@ function PendingRows({ pending, files, layout, onDismiss }: { pending: Pending[]
               )}
             >
               <div className="whitespace-pre-wrap break-words">{p.body}</div>
-              <div className="mt-0.5 text-right text-[10px] opacity-80">{p.failed ? t("notSent") : t("sending")}</div>
+              <div className="mt-0.5 text-right text-[10px] opacity-80">{p.failed ? t("notSent") : t("sending")}<MessageStatus status={p.failed ? "failed" : "sending"} /></div>
             </div>
           </div>
         ) : (
@@ -459,7 +461,7 @@ function PendingRows({ pending, files, layout, onDismiss }: { pending: Pending[]
             <span className="w-8 shrink-0" aria-hidden />
             <div className={cn("min-w-0 flex-1", p.failed ? "text-destructive" : "text-foreground/70")}>
               <div className="whitespace-pre-wrap break-words">{p.body}</div>
-              <div className="text-[10px] opacity-80">{p.failed ? t("notSent") : t("sending")}</div>
+              <div className="text-[10px] opacity-80">{p.failed ? t("notSent") : t("sending")}<MessageStatus status={p.failed ? "failed" : "sending"} /></div>
             </div>
           </div>
         ),
@@ -472,9 +474,9 @@ function PendingRows({ pending, files, layout, onDismiss }: { pending: Pending[]
               p.failed ? "bg-destructive/15 text-destructive" : "bg-primary/10 text-foreground/80",
             )}
           >
-            {p.failed ? <File className="size-4 shrink-0" aria-hidden /> : <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />}
+            <File className="size-4 shrink-0" aria-hidden />
             <span className="min-w-0 truncate">{p.name}</span>
-            <span className="shrink-0 text-[10px] opacity-80">{p.failed ? t("notSent") : t("sending")}</span>
+            <span className="shrink-0 text-[10px] opacity-80">{p.failed ? t("notSent") : t("sending")}<MessageStatus status={p.failed ? "failed" : "sending"} /></span>
             {p.failed && (
               <button type="button" className="shrink-0 text-xs underline" onClick={() => onDismiss(p.key)}>
                 {t("dismiss")}

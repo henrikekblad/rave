@@ -65,6 +65,7 @@ use matrix_sdk::ruma::events::room::member::{MembershipState, StrippedRoomMember
 use matrix_sdk::ruma::events::room::message::OriginalSyncRoomMessageEvent;
 use matrix_sdk::ruma::events::reaction::OriginalSyncReactionEvent;
 use matrix_sdk::ruma::events::room::redaction::OriginalSyncRoomRedactionEvent;
+use matrix_sdk::ruma::events::receipt::{ReceiptType, SyncReceiptEvent};
 use matrix_sdk::ruma::events::typing::SyncTypingEvent;
 use matrix_sdk::event_handler::RawEvent;
 use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncTimelineEvent};
@@ -775,6 +776,32 @@ impl MatrixManager {
                         return;
                     }
                     bus.publish(&user, MailEvent::ChatTimelineChange { room: room.room_id().to_string(), kind: "redaction".into() }).await;
+                }
+            });
+        }
+
+        // The timeline response derives statuses from the synced room cache.
+        {
+            let (bus, user, meta) = (self.event_bus.clone(), user.to_string(), meta.clone());
+            client.add_event_handler(move |ev: SyncReceiptEvent, room: Room| {
+                let (bus, user, meta) = (bus.clone(), user.clone(), meta.clone());
+                async move {
+                    let changed = ev.content.values().filter_map(|r| r.get(&ReceiptType::Read))
+                        .any(|users| users.keys().any(|id| !meta.is_own(id.as_str())));
+                    if changed {
+                        bus.publish(&user, MailEvent::ChatTimelineChange { room: room.room_id().to_string(), kind: "receipt".into() }).await;
+                    }
+                }
+            });
+        }
+        {
+            let (bus, user) = (self.event_bus.clone(), user.to_string());
+            client.add_event_handler(move |ev: matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>, room: Room| {
+                let (bus, user) = (bus.clone(), user.clone());
+                async move {
+                    if ev.get_field::<String>("type").ok().flatten().as_deref() == Some("com.beeper.message_send_status") {
+                        bus.publish(&user, MailEvent::ChatTimelineChange { room: room.room_id().to_string(), kind: "delivery".into() }).await;
+                    }
                 }
             });
         }

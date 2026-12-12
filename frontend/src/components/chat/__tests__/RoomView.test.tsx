@@ -249,6 +249,14 @@ describe("RoomView", () => {
     expect(screen.queryByText("This message could not be decrypted")).toBeNull();
   });
 
+  it.each(["bubbles", "compact"])("shows receipts only on outgoing messages in %s", async (layout) => {
+    const delivery_status = { state: "read" as const, read: 1, delivered: 2, total: 2 };
+    const own = { sender: "@alice:chat.example.com", own: true, delivery_status };
+    setup([msg(1, { delivery_status }), msg(2, own), msg(3, own)], [], ROOM, layout);
+    await waitFor(() => expect(screen.getByTestId("chat-timeline").dataset.layout).toBe(layout));
+    await waitFor(() => expect(screen.getAllByTitle("Read by 1 of 2")).toHaveLength(2));
+  });
+
   it("lays a Matrix room out compactly: all on the left, a header per run of one sender", async () => {
     setup(
       [
