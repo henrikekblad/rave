@@ -504,6 +504,7 @@
       "mirrorWhy": "Supprimés définitivement : {deleted}, dans la corbeille : {trashed}.",
       "mirrorGone": "{count, plural, one {# n'est déjà plus à la source.} other {# ne sont déjà plus à la source.}}",
       "mirrorDifferent": "{count, plural, one {# reste : le message à la source avec cet ID est un autre.} other {# restent : les messages à la source avec ces ID sont d'autres.}}",
+      "mirrorAmbiguous": "{count, plural, one {# reste : plus d'un message à la source lui ressemble, Rave ne peut donc pas savoir lequel vous avez supprimé.} other {# restent : pour chacun, plus d'un message à la source lui ressemble, Rave ne peut donc pas savoir lequel vous avez supprimé.}}",
       "mirrorStillHere": "{count, plural, one {# a encore une copie ici et reste pour l'instant.} other {# ont encore une copie ici et restent pour l'instant.}}",
       "mirrorCapped": "Plus de 200 messages : le reste suit aux prochains passages.",
       "mirrorDeleted": "supprimé définitivement ici",

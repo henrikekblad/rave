@@ -1069,3 +1069,184 @@ async fn other_servers_mirror_from_the_fetched_folder() {
         }
     }
 }
+
+/// #36: with mirroring on, a deletion of today's mail goes on the next run;
+/// with it off the age policy alone decides, and today's mail stays.
+#[tokio::test]
+async fn todays_deletion_goes_only_with_mirroring_and_the_age_policy_still_applies() {
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, AccountFields { cleanup_days: Some(7), ..fields(false, None) }).await;
+    let since = now() - 60;
+    let today = remote.add("[Gmail]/All Mail", Some("<today@x>"), "Today", 0, &[]);
+    ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", today, "<today@x>", "lmtp").await;
+    cache_copy(&svc, &remote, "[Gmail]/All Mail", today, "INBOX", 1, "<today@x>").await;
+    let old = remote.add("[Gmail]/All Mail", Some("<old@x>"), "Old", 20, &[]);
+    ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", old, "<old@x>", "lmtp").await;
+    cache_copy(&svc, &remote, "[Gmail]/All Mail", old, "INBOX", 2, "<old@x>").await;
+    delete_for_good(&svc, "INBOX", 1, now()).await;
+
+    // Off: the fetch leaves today's deletion, cleanup by age takes the old one only.
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(moves(&remote).is_empty());
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert!(p.mirror.is_none());
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![old], "[Gmail]/Trash".to_string())]);
+    assert_eq!(remote.uids("[Gmail]/All Mail"), vec![today]);
+
+    // On: the next run takes today's.
+    let account = mirror_level(&svc, account.id, fa::mirror::DELETED, since).await;
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote).len(), 2);
+    assert_eq!(moves(&remote)[1], ("[Gmail]/All Mail".to_string(), vec![today], "[Gmail]/Trash".to_string()));
+    assert!(remote.uids("[Gmail]/All Mail").is_empty());
+}
+
+/// #36: a copy that is just missing here (vanished, a wiped cache), or a
+/// Message-ID the user deleted here that Rave never fetched, moves nothing.
+#[tokio::test]
+async fn a_missing_copy_or_a_matching_message_id_alone_moves_nothing() {
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, fields(false, None)).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::TRASH, now() - 60).await;
+    // Fetched, then gone from the cache without a deletion here.
+    let wiped = remote.add("[Gmail]/All Mail", Some("<wiped@x>"), "Wiped", 0, &[]);
+    ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", wiped, "<wiped@x>", "append").await;
+    // Fetched, then deleted on the server here by another mail program.
+    let vanished = remote.add("[Gmail]/All Mail", Some("<vanished@x>"), "Vanished", 0, &[]);
+    ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", vanished, "<vanished@x>", "append").await;
+    cache_copy(&svc, &remote, "[Gmail]/All Mail", vanished, "INBOX", 2, "<vanished@x>").await;
+    // Never fetched: the same message reached this mailbox some other way and was deleted for good.
+    let other = remote.add("[Gmail]/All Mail", Some("<other@x>"), "Other way", 0, &[]);
+    cache_copy(&svc, &remote, "[Gmail]/All Mail", other, "INBOX", 3, "<other@x>").await;
+    db::pool::with_user_db(&svc.db, USER, |c| {
+        fa::record_vanished(c, "INBOX", &[2], now())?;
+        c.execute("DELETE FROM messages WHERE uid = 2", []).unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    delete_for_good(&svc, "INBOX", 3, now()).await;
+
+    let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+    assert_eq!((m.deleted, m.trashed, m.gone, m.different, m.ambiguous), (0, 0, 0, 0, 0), "{m:?}");
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(moves(&remote).is_empty());
+    assert!(mirror_results(&svc).await.iter().all(|(_, r)| r.is_none()));
+    assert_eq!(remote.uids("[Gmail]/All Mail").len(), 3);
+}
+
+/// Put a second message at the source with the same raw text (a copied
+/// Message-ID, sender, Date and size); its UID.
+fn duplicate(remote: &FakeRemote, folder: &str, uid: u32) -> u32 {
+    let mut s = remote.state.lock().unwrap();
+    let f = s.folders.get_mut(folder).unwrap();
+    let copy = f.messages[&uid].clone();
+    let new = f.next_uid;
+    f.next_uid += 1;
+    f.messages.insert(new, copy);
+    new
+}
+
+/// #36: a second message with a copied Message-ID stays at the source: the
+/// fetched one goes when it can be told apart (its UID, or the copy has
+/// another sender); when it cannot, neither goes.
+#[tokio::test]
+async fn a_second_message_with_a_copied_message_id_stays() {
+    // Another server: the UID fetched tells the two apart.
+    {
+        let e = env();
+        let remote = FakeRemote::new();
+        remote.folder("Trash", &["\\Trash"]);
+        let svc = service(Arc::clone(&e.db), remote.clone(), None);
+        let account = add_account(&svc, fields(false, None)).await;
+        let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+        let real = remote.add("INBOX", Some("<m@x>"), "M", 0, &[]);
+        let twin = duplicate(&remote, "INBOX", real);
+        ledger_row(&svc, &remote, account.id, "INBOX", real, "<m@x>", "lmtp").await;
+        cache_copy(&svc, &remote, "INBOX", real, "INBOX", 1, "<m@x>").await;
+        delete_for_good(&svc, "INBOX", 1, now()).await;
+        run_account(&svc, USER, &account).await.unwrap();
+        assert_eq!(moves(&remote), vec![("INBOX".to_string(), vec![real], "Trash".to_string())]);
+        assert_eq!(remote.uids("INBOX"), vec![twin]);
+    }
+    // Gmail, a forged copy from someone else: only the real one goes.
+    {
+        let e = env();
+        let remote = FakeRemote::gmail();
+        let svc = service(Arc::clone(&e.db), remote.clone(), None);
+        let account = add_account(&svc, fields(false, None)).await;
+        let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+        let real = remote.add("[Gmail]/All Mail", Some("<m@x>"), "M", 0, &[]);
+        let forged = remote.add_from("[Gmail]/All Mail", "Mallory <mallory@example.com>", "<m@x>", "M", 0);
+        ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", real, "<m@x>", "lmtp").await;
+        cache_copy(&svc, &remote, "[Gmail]/All Mail", real, "INBOX", 1, "<m@x>").await;
+        delete_for_good(&svc, "INBOX", 1, now()).await;
+        run_account(&svc, USER, &account).await.unwrap();
+        assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![real], "[Gmail]/Trash".to_string())]);
+        assert_eq!(remote.uids("[Gmail]/All Mail"), vec![forged]);
+    }
+    // Gmail, an exact copy in All Mail (the UID fetched was the Inbox's): which
+    // one was deleted here is unclear, so both stay, and it is not tried again.
+    {
+        let e = env();
+        let remote = FakeRemote::gmail();
+        let svc = service(Arc::clone(&e.db), remote.clone(), None);
+        let account = add_account(&svc, fields(false, None)).await;
+        let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+        let real = remote.add("[Gmail]/All Mail", Some("<m@x>"), "M", 0, &[]);
+        duplicate(&remote, "[Gmail]/All Mail", real);
+        ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", real, "<m@x>", "lmtp").await;
+        cache_copy(&svc, &remote, "[Gmail]/All Mail", real, "INBOX", 1, "<m@x>").await;
+        delete_for_good(&svc, "INBOX", 1, now()).await;
+        let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+        assert_eq!((m.deleted, m.ambiguous), (0, 1));
+        run_account(&svc, USER, &account).await.unwrap();
+        assert!(moves(&remote).is_empty());
+        assert_eq!(remote.uids("[Gmail]/All Mail").len(), 2);
+        assert_eq!(mirror_results(&svc).await, vec![("<m@x>".into(), Some("ambiguous".into()))]);
+    }
+}
+
+/// #36: the connection drops right after the server moved a message (its
+/// answer lost): the next run does not move anything twice. What was moved
+/// and recorded is not looked at again; what was moved unrecorded is found
+/// gone at the source.
+#[tokio::test]
+async fn a_retry_after_a_dropped_connection_skips_completed_moves() {
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, fields(false, None)).await;
+    let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+    // One in All Mail, one fetched from Spam (not in All Mail): two moves.
+    let a = remote.add("[Gmail]/All Mail", Some("<a@x>"), "A", 0, &[]);
+    ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", a, "<a@x>", "lmtp").await;
+    cache_copy(&svc, &remote, "[Gmail]/All Mail", a, "INBOX", 1, "<a@x>").await;
+    let b = remote.add("[Gmail]/Spam", Some("<b@x>"), "B", 0, &[]);
+    ledger_row(&svc, &remote, account.id, "[Gmail]/Spam", b, "<b@x>", "append").await;
+    cache_copy(&svc, &remote, "[Gmail]/Spam", b, "INBOX", 2, "<b@x>").await;
+    db::pool::with_user_db(&svc.db, USER, |c| {
+        c.execute("UPDATE fetch_ledger SET remote_folder = '[Gmail]/Spam' WHERE message_key = '<b@x>'", []).unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    delete_for_good(&svc, "INBOX", 1, now()).await;
+    delete_for_good(&svc, "INBOX", 2, now()).await;
+    // The first move is answered, the second is done but its answer lost.
+    remote.state.lock().unwrap().drop_after_moves = Some(1);
+
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote).len(), 2);
+    assert_eq!(mirror_results(&svc).await, vec![("<a@x>".into(), Some("moved".into())), ("<b@x>".into(), None)]);
+
+    svc.mirror_retry_now(USER, account.id);
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote).len(), 2, "nothing moved twice");
+    assert_eq!(mirror_results(&svc).await, vec![("<a@x>".into(), Some("moved".into())), ("<b@x>".into(), Some("gone".into()))]);
+    assert_eq!(remote.uids("[Gmail]/Trash").len(), 2);
+}

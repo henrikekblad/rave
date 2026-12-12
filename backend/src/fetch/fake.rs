@@ -66,6 +66,9 @@ pub struct FakeState {
     pub downloads: Vec<u32>,
     /// The next this many moves fail and break the session.
     pub fail_moves: u32,
+    /// Moves that go through after this many more, but whose answer is lost:
+    /// the connection drops right after the server moved them.
+    pub drop_after_moves: Option<u32>,
 }
 
 /// A fake server; clones share it.
@@ -436,7 +439,19 @@ impl RemoteSession for FakeSession {
             to.next_uid += 1;
         }
         s.moves.push((from, uids.to_vec(), folder.to_string()));
-        Ok(())
+        match s.drop_after_moves {
+            Some(0) => {
+                s.drop_after_moves = None;
+                drop(s);
+                self.broken = true;
+                Err(FetchError::new(codes::PROTOCOL, "connection reset"))
+            }
+            Some(n) => {
+                s.drop_after_moves = Some(n - 1);
+                Ok(())
+            }
+            None => Ok(()),
+        }
     }
 
     async fn delete(&mut self, uids: &[u32]) -> Result<(), FetchError> {

@@ -504,6 +504,7 @@
       "mirrorWhy": "Definitief verwijderd: {deleted}, in de prullenbak: {trashed}.",
       "mirrorGone": "{count, plural, one {# is bij de bron al weg.} other {# zijn bij de bron al weg.}}",
       "mirrorDifferent": "{count, plural, one {# blijft: het bericht bij de bron met die ID is een ander.} other {# blijven: de berichten bij de bron met die ID's zijn andere.}}",
+      "mirrorAmbiguous": "{count, plural, one {# blijft: bij de bron lijkt meer dan één bericht erop, dus Rave kan niet zien welk je hebt verwijderd.} other {# blijven: bij de bron lijkt telkens meer dan één bericht erop, dus Rave kan niet zien welk je hebt verwijderd.}}",
       "mirrorStillHere": "{count, plural, one {# heeft hier nog een kopie en blijft voorlopig.} other {# hebben hier nog een kopie en blijven voorlopig.}}",
       "mirrorCapped": "Meer dan 200 berichten: de rest volgt in de volgende rondes.",
       "mirrorDeleted": "hier definitief verwijderd",

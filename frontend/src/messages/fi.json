@@ -504,6 +504,7 @@
       "mirrorWhy": "Poistettu pysyvästi: {deleted}, roskakorissa: {trashed}.",
       "mirrorGone": "{count, plural, one {# on jo poissa lähteestä.} other {# on jo poissa lähteestä.}}",
       "mirrorDifferent": "{count, plural, one {# jää: lähteen viesti tällä tunnuksella on eri viesti.} other {# jää: lähteen viestit näillä tunnuksilla ovat eri viestejä.}}",
+      "mirrorAmbiguous": "{count, plural, one {# jää: lähteessä on useampi samanlainen viesti, joten Rave ei voi tietää, minkä poistit.} other {# jää: lähteessä on kustakin useampi samanlainen viesti, joten Rave ei voi tietää, minkä poistit.}}",
       "mirrorStillHere": "{count, plural, one {# on vielä kopiona täällä, joten se jää toistaiseksi.} other {# on vielä kopiona täällä, joten ne jäävät toistaiseksi.}}",
       "mirrorCapped": "Yli 200 viestiä: loput seuraavilla kierroksilla.",
       "mirrorDeleted": "poistettu täällä pysyvästi",

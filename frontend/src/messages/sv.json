@@ -504,6 +504,7 @@
       "mirrorWhy": "Raderade för gott: {deleted}, i Papperskorgen: {trashed}.",
       "mirrorGone": "{count, plural, one {# finns inte längre hos källan.} other {# finns inte längre hos källan.}}",
       "mirrorDifferent": "{count, plural, one {# blir kvar: meddelandet hos källan med det ID:t är ett annat.} other {# blir kvar: meddelandena hos källan med de ID:na är andra.}}",
+      "mirrorAmbiguous": "{count, plural, one {# blir kvar: fler än ett meddelande hos källan liknar det, så Rave kan inte avgöra vilket du raderade.} other {# blir kvar: fler än ett meddelande hos källan liknar vart och ett av dem, så Rave kan inte avgöra vilket du raderade.}}",
       "mirrorStillHere": "{count, plural, one {# har fortfarande en kopia här och blir kvar tills vidare.} other {# har fortfarande en kopia här och blir kvar tills vidare.}}",
       "mirrorCapped": "Fler än 200 meddelanden: resten tas vid nästa körningar.",
       "mirrorDeleted": "raderat för gott här",

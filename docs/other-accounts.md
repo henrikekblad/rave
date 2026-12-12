@@ -372,8 +372,13 @@ deleting at the source is not something to find out about afterwards.
   at the source by its Message-ID in All Mail when the account has one, else in the folder it was
   fetched from. The message found must be the same one: the same sender, Date and about the same
   size as the deleted copy (or the copy in the Trash), and the size noted when it was fetched.
-  Another message with that Message-ID stays where it is. Mail without a Message-ID cannot be
-  found again and stays. A message already gone at the source needs nothing.
+  Another message with that Message-ID stays where it is. One message is moved, never more: the
+  very one fetched (same folder, UID and UIDVALIDITY as noted then) when it is still there, else
+  the only match; when several messages at the source match and none of them is that one (a
+  copied Message-ID with the same sender, Date and size), all of them stay and the preview says
+  so. Mail without a Message-ID cannot be found again and stays. A message already gone at the
+  source needs nothing, which is also how a run after a dropped connection skips a move the
+  server made but could not confirm.
 - **Imported mail is never deleted this way**, as with cleanup: its ledger rows are left out.
 - **Done once**: each message is handled once (moved, already gone, or another message at the
   source). **Restoring it here afterwards does not restore it at the source**: it is in the source's

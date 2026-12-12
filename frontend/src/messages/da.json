@@ -504,6 +504,7 @@
       "mirrorWhy": "Slettet permanent: {deleted}, i papirkurven: {trashed}.",
       "mirrorGone": "{count, plural, one {# findes allerede ikke ved kilden.} other {# findes allerede ikke ved kilden.}}",
       "mirrorDifferent": "{count, plural, one {# bliver: beskeden ved kilden med det ID er en anden.} other {# bliver: beskederne ved kilden med de ID'er er andre.}}",
+      "mirrorAmbiguous": "{count, plural, one {# bliver: mere end én besked ved kilden ligner den, så Rave kan ikke se, hvilken du slettede.} other {# bliver: mere end én besked ved kilden ligner hver af dem, så Rave kan ikke se, hvilken du slettede.}}",
       "mirrorStillHere": "{count, plural, one {# har stadig en kopi her og bliver indtil videre.} other {# har stadig en kopi her og bliver indtil videre.}}",
       "mirrorCapped": "Mere end 200 beskeder: resten tages ved de næste kørsler.",
       "mirrorDeleted": "slettet permanent her",

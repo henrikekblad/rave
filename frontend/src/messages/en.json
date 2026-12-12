@@ -504,6 +504,7 @@
       "mirrorWhy": "Deleted for good: {deleted}, in the Trash: {trashed}.",
       "mirrorGone": "{count, plural, one {# is already gone at the source.} other {# are already gone at the source.}}",
       "mirrorDifferent": "{count, plural, one {# stays: the message at the source with that ID is another one.} other {# stay: the messages at the source with those IDs are other ones.}}",
+      "mirrorAmbiguous": "{count, plural, one {# stays: more than one message at the source looks like it, so Rave cannot tell which one you deleted.} other {# stay: more than one message at the source looks like each of them, so Rave cannot tell which one you deleted.}}",
       "mirrorStillHere": "{count, plural, one {# still has a copy here, so it stays for now.} other {# still have a copy here, so they stay for now.}}",
       "mirrorCapped": "More than 200 messages: the rest go in the next runs.",
       "mirrorDeleted": "deleted for good here",

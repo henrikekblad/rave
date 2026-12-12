@@ -764,6 +764,10 @@ pub struct MirrorCandidate {
     pub message_key: String,
     /// Where it was fetched from (or last moved to by a spam report).
     pub remote_folder: String,
+    /// Its UID there when fetched, and that folder's UIDVALIDITY then: when
+    /// the folder still has them, that very message is the one to move.
+    pub remote_uid: u32,
+    pub uid_validity: u32,
     /// RFC822.SIZE when fetched (0: unknown).
     pub size: u32,
     pub reason: MirrorReason,
@@ -778,6 +782,13 @@ pub struct MirrorCandidate {
 const MIRRORABLE: &str = "l.account_id = ?1 AND l.mirrored_at IS NULL AND l.result IN ('lmtp', 'append', 'local')
      AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND l.message_key NOT LIKE 'hash:%'";
 
+/// (ledger id, message key, remote folder, size, remote UID, UIDVALIDITY).
+type CandidateRow = (i64, String, String, u32, u32, u32);
+
+fn candidate_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<CandidateRow> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+}
+
 /// The account's fetched messages whose deletion here is still to be mirrored
 /// (at most `limit`, oldest fetched first): deleted for good here since
 /// `since` with no copy left in Rave's cache, and with `trash`, those whose
@@ -786,7 +797,7 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
     let mut out: Vec<MirrorCandidate> = Vec::new();
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT DISTINCT l.id, l.message_key, l.remote_folder, l.size FROM fetch_tombstones t
+            "SELECT DISTINCT l.id, l.message_key, l.remote_folder, l.size, l.remote_uid, l.uid_validity FROM fetch_tombstones t
              JOIN fetch_ledger l ON l.message_key = t.message_key
              WHERE {MIRRORABLE} AND t.origin IN ('{}', '{}') AND t.deleted_at >= ?2
                AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.message_id = l.message_key)
@@ -795,8 +806,8 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
             origin::TRASH
         ))
         .map_err(err("mirror candidates"))?;
-    let rows: Vec<(i64, String, String, u32)> = stmt
-        .query_map(params![account_id, since, limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+    let rows: Vec<CandidateRow> = stmt
+        .query_map(params![account_id, since, limit as i64], candidate_row)
         .map_err(err("mirror candidates"))?
         .collect::<Result<_, _>>()
         .map_err(err("mirror candidates"))?;
@@ -806,7 +817,7 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
              WHERE message_key = ?1 AND origin IN ('user', 'trash') AND deleted_at >= ?2",
         )
         .map_err(err("mirror candidates"))?;
-    for (ledger_id, message_key, remote_folder, size) in rows {
+    for (ledger_id, message_key, remote_folder, size, remote_uid, uid_validity) in rows {
         let copies = proof
             .query_map(params![message_key, since], |r| {
                 Ok(LocalCopy { folder: r.get(0)?, from: r.get(1)?, date_epoch: r.get(2)?, size: r.get(3)?, sent: false })
@@ -814,7 +825,7 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
             .map_err(err("mirror candidates"))?
             .collect::<Result<Vec<_>, _>>()
             .map_err(err("mirror candidates"))?;
-        out.push(MirrorCandidate { ledger_id, message_key, remote_folder, size, reason: MirrorReason::Deleted, proof: copies });
+        out.push(MirrorCandidate { ledger_id, message_key, remote_folder, remote_uid, uid_validity, size, reason: MirrorReason::Deleted, proof: copies });
     }
     if !trash || out.len() >= limit {
         return Ok(out);
@@ -830,7 +841,7 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
     let marks = vec!["?"; trash_folders.len()].join(", ");
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT DISTINCT l.id, l.message_key, l.remote_folder, l.size FROM messages t
+            "SELECT DISTINCT l.id, l.message_key, l.remote_folder, l.size, l.remote_uid, l.uid_validity FROM messages t
              JOIN fetch_ledger l ON l.message_key = t.message_id
              WHERE {MIRRORABLE} AND t.folder IN ({marks})
                AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.message_id = l.message_key AND m.folder NOT IN ({marks}))
@@ -840,14 +851,14 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
     args.extend(trash_folders.iter().map(|f| f as &dyn rusqlite::ToSql));
     args.extend(trash_folders.iter().map(|f| f as &dyn rusqlite::ToSql));
-    let rows: Vec<(i64, String, String, u32)> = stmt
-        .query_map(args.as_slice(), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+    let rows: Vec<CandidateRow> = stmt
+        .query_map(args.as_slice(), candidate_row)
         .map_err(err("mirror candidates"))?
         .collect::<Result<_, _>>()
         .map_err(err("mirror candidates"))?;
     let keys: Vec<String> = rows.iter().map(|r| r.1.clone()).collect();
     let copies = local_copies(conn, &keys)?;
-    for (ledger_id, message_key, remote_folder, size) in rows {
+    for (ledger_id, message_key, remote_folder, size, remote_uid, uid_validity) in rows {
         if out.len() >= limit {
             break;
         }
@@ -855,7 +866,7 @@ pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: 
             continue;
         }
         let proof = copies.get(&message_key).cloned().unwrap_or_default();
-        out.push(MirrorCandidate { ledger_id, message_key, remote_folder, size, reason: MirrorReason::Trash, proof });
+        out.push(MirrorCandidate { ledger_id, message_key, remote_folder, remote_uid, uid_validity, size, reason: MirrorReason::Trash, proof });
     }
     Ok(out)
 }

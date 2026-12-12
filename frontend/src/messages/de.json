@@ -504,6 +504,7 @@
       "mirrorWhy": "Endgültig gelöscht: {deleted}, im Papierkorb: {trashed}.",
       "mirrorGone": "{count, plural, one {# ist an der Quelle schon weg.} other {# sind an der Quelle schon weg.}}",
       "mirrorDifferent": "{count, plural, one {# bleibt: Die Nachricht an der Quelle mit dieser ID ist eine andere.} other {# bleiben: Die Nachrichten an der Quelle mit diesen IDs sind andere.}}",
+      "mirrorAmbiguous": "{count, plural, one {# bleibt: An der Quelle sieht mehr als eine Nachricht so aus, daher kann Rave nicht sagen, welche du gelöscht hast.} other {# bleiben: An der Quelle sieht jeweils mehr als eine Nachricht so aus, daher kann Rave nicht sagen, welche du gelöscht hast.}}",
       "mirrorStillHere": "{count, plural, one {# hat hier noch eine Kopie und bleibt vorerst.} other {# haben hier noch eine Kopie und bleiben vorerst.}}",
       "mirrorCapped": "Mehr als 200 Nachrichten: Der Rest folgt in den nächsten Läufen.",
       "mirrorDeleted": "hier endgültig gelöscht",

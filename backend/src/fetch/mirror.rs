@@ -16,7 +16,10 @@
 //!   it was fetched from (or last moved to by a spam report). The message
 //!   found must be the same as the one here (sender, Date and about the same
 //!   size as the deletion record or the copy in the Trash, and the size the
-//!   ledger noted); another one with that ID stays ("different").
+//!   ledger noted); another one with that ID stays ("different"). One
+//!   message is moved, never more: the one fetched (same folder, UID and
+//!   UIDVALIDITY as the ledger row) when it is there, else the only match;
+//!   with several matches and none of them that one, all stay ("ambiguous").
 //! - How: UID MOVE to the source's `\Trash` folder, as cleanup does; only an
 //!   account without one gets them deleted and expunged.
 //! - When: after each fetch run of the account (the 5-minute poll, IDLE news,
@@ -51,6 +54,8 @@ pub mod result {
     pub const MOVED: &str = "moved";
     pub const GONE: &str = "gone";
     pub const DIFFERENT: &str = "different";
+    /// More than one message at the source matched: none was moved.
+    pub const AMBIGUOUS: &str = "ambiguous";
 }
 
 /// The UIDs at the source of one message to go, and its ledger row.
@@ -82,6 +87,9 @@ pub struct MirrorPlan {
     pub gone: u32,
     /// Another message with that Message-ID at the source: left there.
     pub different: u32,
+    /// Several messages at the source match the one deleted here (a copied
+    /// Message-ID with the same sender, Date and size): all left there.
+    pub ambiguous: u32,
     /// A copy is still here after all (in a folder Rave has not fully
     /// loaded): left for now.
     pub still_here: u32,
@@ -155,15 +163,20 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
     }
     let no_one = HashSet::new();
     let mut found: HashSet<i64> = HashSet::new();
+    // Looked at in All Mail (it had that Message-ID): decided there, not
+    // looked for again where it was fetched from (a subset of All Mail).
+    let mut decided: HashSet<i64> = HashSet::new();
     let mut different: HashSet<i64> = HashSet::new();
+    let mut ambiguous: HashSet<i64> = HashSet::new();
     for folder in &order {
         // Never from the trash itself; a folder gone at the source has nothing.
         if p.trash.as_deref() == Some(folder.as_str()) || !listed(folder) {
             continue;
         }
+        let in_all = Some(folder) == all.as_ref();
         let here: Vec<&MirrorCandidate> = candidates
             .iter()
-            .filter(|c| !found.contains(&c.ledger_id) && (Some(folder) == all.as_ref() || &c.remote_folder == folder))
+            .filter(|c| !found.contains(&c.ledger_id) && !decided.contains(&c.ledger_id) && (in_all || &c.remote_folder == folder))
             .collect();
         if here.is_empty() {
             continue;
@@ -175,6 +188,9 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
             if uids.is_empty() {
                 continue;
             }
+            if in_all {
+                decided.insert(c.ledger_id);
+            }
             let metas = session.fetch_meta(&uids).await?;
             let same: Vec<_> = metas
                 .iter()
@@ -185,6 +201,22 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
                 different.insert(c.ledger_id);
                 continue;
             }
+            // The very message fetched, when this is its folder and it was not
+            // renumbered; else exactly one may match: a second message with a
+            // copied Message-ID (and the same sender, Date and size) makes it
+            // unclear which one was deleted here, and both stay.
+            let exact = (&c.remote_folder == folder && c.uid_validity == selected.uid_validity)
+                .then(|| same.iter().find(|m| m.uid == c.remote_uid))
+                .flatten();
+            let m = match (exact, same.as_slice()) {
+                (Some(m), _) => *m,
+                (None, [m]) => *m,
+                (None, _) => {
+                    ambiguous.insert(c.ledger_id);
+                    different.remove(&c.ledger_id);
+                    continue;
+                }
+            };
             found.insert(c.ledger_id);
             different.remove(&c.ledger_id);
             match c.reason {
@@ -192,7 +224,6 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
                 MirrorReason::Trash => p.trashed += 1,
             }
             if p.items.len() < MAX_LISTED {
-                let m = same[0];
                 p.items.push(MirrorItem {
                     folder: folder.clone(),
                     date: m.date.clone(),
@@ -201,7 +232,7 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
                     reason: if c.reason == MirrorReason::Deleted { "deleted" } else { "trash" },
                 });
             }
-            chosen.push((same.iter().map(|m| m.uid).collect(), c.ledger_id));
+            chosen.push((vec![m.uid], c.ledger_id));
         }
         if !chosen.is_empty() {
             p.selected.push((folder.clone(), selected.uid_validity, chosen));
@@ -211,7 +242,10 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
         if found.contains(&c.ledger_id) {
             continue;
         }
-        if different.contains(&c.ledger_id) {
+        if ambiguous.contains(&c.ledger_id) {
+            p.ambiguous += 1;
+            p.settled.push((c.ledger_id, result::AMBIGUOUS));
+        } else if different.contains(&c.ledger_id) {
             p.different += 1;
             p.settled.push((c.ledger_id, result::DIFFERENT));
         } else {
@@ -246,12 +280,13 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
     if !settled.is_empty() {
         user_db(svc, user_hash, move |c| settled.iter().try_for_each(|(id, r)| db::fetch_accounts::set_mirrored(c, *id, r, at))).await?;
     }
-    if p.moved > 0 || p.gone > 0 || p.different > 0 {
+    if p.moved > 0 || p.gone > 0 || p.different > 0 || p.ambiguous > 0 {
         tracing::info!(
             account = account.id,
             moved = p.moved,
             gone = p.gone,
             different = p.different,
+            ambiguous = p.ambiguous,
             to_trash = p.trash.is_some(),
             "Other accounts: deletions mirrored to the source"
         );

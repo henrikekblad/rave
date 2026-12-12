@@ -198,6 +198,8 @@ export interface MirrorPlan {
   gone: number;
   /** Another message with that Message-ID at the source: left there. */
   different: number;
+  /** Several messages at the source match the one deleted here: all left there. */
+  ambiguous?: number;
   /** A copy is still here after all: left for now. */
   still_here: number;
   items: { folder: string; date: string; from: string; subject: string; reason: "deleted" | "trash" }[];

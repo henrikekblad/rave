@@ -504,6 +504,7 @@
       "mirrorWhy": "Eliminati definitivamente: {deleted}, nel cestino: {trashed}.",
       "mirrorGone": "{count, plural, one {# non è già più all'origine.} other {# non sono già più all'origine.}}",
       "mirrorDifferent": "{count, plural, one {# resta: il messaggio all'origine con quell'ID è un altro.} other {# restano: i messaggi all'origine con quegli ID sono altri.}}",
+      "mirrorAmbiguous": "{count, plural, one {# resta: più di un messaggio all'origine gli somiglia, quindi Rave non può sapere quale hai eliminato.} other {# restano: per ciascuno, più di un messaggio all'origine gli somiglia, quindi Rave non può sapere quale hai eliminato.}}",
       "mirrorStillHere": "{count, plural, one {# ha ancora una copia qui e resta per ora.} other {# hanno ancora una copia qui e restano per ora.}}",
       "mirrorCapped": "Più di 200 messaggi: il resto segue nei prossimi giri.",
       "mirrorDeleted": "eliminato definitivamente qui",
