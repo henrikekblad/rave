@@ -241,7 +241,12 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
     let mail = (folder.is_some() || uid.is_some() || message_id.is_some()).then_some(MailView { folder, uid, message_id });
     let assignees = read_assignees(&r.get::<_, String>(20)?);
     let me: Option<String> = r.get(21)?;
-    let assigned_to_me = assignees.iter().any(|a| a == ME || me.as_deref().is_some_and(|m| !m.is_empty() && m == a));
+    // On a shared board the user is their Matrix ID there; "me" counts
+    // only in a list that is not shared.
+    let assigned_to_me = match me.as_deref() {
+        Some(m) => !m.is_empty() && assignees.iter().any(|a| a == m),
+        None => assignees.iter().any(|a| a == ME),
+    };
     Ok(RawRow {
         parent_uid: r.get(11)?,
         view: TaskView {

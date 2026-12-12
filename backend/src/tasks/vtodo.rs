@@ -510,6 +510,36 @@ pub fn new_object(uid: &str, patch: &Patch, now: DateTime<Utc>) -> Result<String
     apply(&cal.text(), patch, now)
 }
 
+/// Whether a task repeats: a repeat rule or dates on its master, or
+/// overrides of its occurrences.
+pub fn repeats(raw: &str) -> bool {
+    let Some(cal) = Ical::parse(raw) else { return false };
+    let todos: Vec<&Component> = cal.components().filter(|c| c.kind() == "VTODO").collect();
+    todos.iter().any(|c| c.get("RECURRENCE-ID").is_some() || c.get("RRULE").is_some() || c.get("RDATE").is_some())
+}
+
+/// A task's object as a card on a shared board keeps it: everything but
+/// what a card cannot carry, the repeat rule (and the overrides of its
+/// occurrences) and the link to a parent task. `None`: not readable.
+pub fn as_card(raw: &str) -> Option<String> {
+    if raw.len() > MAX_RAW_BYTES {
+        return None;
+    }
+    let mut cal = Ical::parse(raw)?;
+    let i = master_index(&cal)?;
+    let uid = master(&cal)?.uid()?.to_string();
+    {
+        let c = master_mut(&mut cal, i);
+        for name in ["RRULE", "RDATE", "EXDATE", "EXRULE"] {
+            c.remove(name);
+        }
+        c.retain("RELATED-TO", |l| !is_parent_link(l));
+    }
+    cal.retain_components(|c| !(c.kind() == "VTODO" && c.get("RECURRENCE-ID").is_some() && c.uid() == Some(uid.as_str())));
+    // Only overrides, no master: nothing to keep.
+    cal.components().any(|c| c.kind() == "VTODO").then(|| cal.text())
+}
+
 /// A user's zone, or UTC.
 pub fn zone_or_utc(z: Option<&str>) -> Tz {
     z.and_then(|z| z.parse().ok()).unwrap_or(chrono_tz::UTC)

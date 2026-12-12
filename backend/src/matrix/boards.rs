@@ -166,6 +166,29 @@ pub async fn power_levels_content(client: &Client, room: &Room) -> Result<Value,
     serde_json::from_str(resp.event_or_content.get()).map_err(|e| e.to_string())
 }
 
+/// Who a card is assigned to by the state the user's homeserver holds now
+/// (`GET /rooms/{id}/state/{type}/{card}`), read after a claim's echo: a
+/// claim through another homeserver that reached the user's first shows
+/// here. `None`: not read (no client, the request failed, not a card).
+pub async fn assignees_on_server(user: &str, account: &str, room_id: &str, card: &str) -> Option<Vec<String>> {
+    let account = if account == Account::External.as_str() { Account::External } else { Account::Main };
+    let c = super::global()?.get_account(user, account).await?;
+    let rid = OwnedRoomId::try_from(room_id).ok()?;
+    let req = get_state_event_for_key::v3::Request::new(rid, StateEventType::from(shared::CARD_EVENT), card.to_string());
+    let resp = match c.client.send(req).await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::info!(error = %e, "Boards: a claimed card's state not read");
+            return None;
+        }
+    };
+    let content: Value = serde_json::from_str(resp.event_or_content.get()).ok()?;
+    match shared::read_card(&content) {
+        shared::CardRead::Card(f) => Some(f.assignees),
+        _ => None,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Creating a board
 // ---------------------------------------------------------------------------

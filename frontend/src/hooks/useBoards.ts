@@ -59,6 +59,26 @@ export interface ShareList {
   people?: string[];
   /** Done tasks go along as archived cards. */
   include_done?: boolean;
+  /** Share even though subtask links, repeat rules or due dates are lost (else 422 BOARD_SHARE_LOSS). */
+  accept_loss?: boolean;
+}
+
+/** What sharing a list would lose (422 `BOARD_SHARE_LOSS`), by kind: how many tasks. */
+export interface ShareLoss {
+  subtasks: number;
+  repeating: number;
+  due: number;
+}
+
+/** The loss a refused share names (`subtasks:2,repeating:1`), or null for any other error. */
+export function shareLossOf(err: unknown): ShareLoss | null {
+  if (!(err instanceof ApiRequestError) || err.code !== "BOARD_SHARE_LOSS") return null;
+  const loss: ShareLoss = { subtasks: 0, repeating: 0, due: 0 };
+  for (const part of (err.detail ?? "").split(",")) {
+    const [k, n] = part.split(":");
+    if (k === "subtasks" || k === "repeating" || k === "due") loss[k] = Number(n) || 0;
+  }
+  return loss;
 }
 
 /**

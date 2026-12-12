@@ -144,7 +144,13 @@ columns and order.
   columns and order its board shows (the default columns if it was never shown as a board). Done
   tasks go along only when you tick *Include done tasks*, as archived cards.
   - **A list of Rave's own** becomes the shared board: the same list, the same tasks. Done tasks
-    left out move to a list of your own, "*list* (done)".
+    left out move to a list of your own, "*list* (done)". A card has no subtasks, does not repeat
+    and carries only due dates every app reads, so when tasks of the list are subtasks (or
+    parents) that become cards, repeat, or have a due date a card cannot carry, *Share…* says
+    what would be lost and asks before going on; then the subtask links, the repeat rules and
+    those due dates go (a subtask left in "*list* (done)" whose parent became a card stands on
+    its own). Everything else the tasks held, such as their categories or a start date, stays
+    with your copy in Rave but is not shared.
   - **A CalDAV or Google list** is copied: the board is new, and the list stays on its server as
     it is.
   - The cards go out at the chat server's pace (a busy server takes a while for a long list);
@@ -163,7 +169,8 @@ columns and order.
   time: the first move stays, and the other person is told who moved it and where it stays
   (*Anna moved "Fix login" at the same time; it stays in In progress*).
 - **Assignees.** The open card lists the board's members (and anyone invited) to tick: who the
-  card is assigned to, saved at once and shown on the card for everyone. *Assigned to me* above
+  card is assigned to, saved at once and shown on the card for everyone. Only Matrix IDs count as
+  assignees; anything else another app wrote there is left out. *Assigned to me* above
   the board shows only yours. The change notice says who it was assigned to. A task of yours
   assigned to you in a list you share stays assigned to you on the board, and when you leave a
   board your cards stay assigned to you in the list kept.
@@ -182,7 +189,8 @@ columns and order.
   shared only with people on this Rave server. Other Rave users who are not on a board cannot see
   it.
 - **Limits:** 50 shared boards per user; 2 000 cards on a board (5 000 ever made, since a card id
-  cannot be reused); a card's title up to 200 characters, its notes up to 8 000, 16 KB in all.
+  cannot be reused; cards other members' apps add past that are not shown); a card's title up to
+  200 characters, its notes up to 8 000, 16 KB in all.
 - **Agents (MCP)** with the task scopes work on shared boards as on any list: they read the
   cards and add, change, move, assign and delete them as the token's user, and `claim_task`
   takes a card only if no one has it yet (see [For agents](#for-agents-mcp)).
@@ -245,8 +253,10 @@ Claims on one Rave server are checked one at a time, also between different user
 server, so two agents claiming the same card get one `claimed` and one `taken`. Across Matrix
 servers a claim cannot be made conditional (the room takes the last write): the later writer's
 Rave sees at the homeserver's echo that another claim came in between, puts it back and reports
-the card as taken. `claim_task` waits for that echo (up to about ten seconds) and answers
-`unconfirmed` if it has not come yet. A token with `tasks.read` only cannot claim.
+the card as taken. `claim_task` waits for that echo (up to about ten seconds), then reads the
+card from the user's homeserver before it answers `claimed`; it answers `unconfirmed` if the echo
+has not come or the card could not be read. A claim through another server that has not reached
+the user's homeserver yet can still win later, so `claimed` is not a lock. A token with `tasks.read` only cannot claim.
 
 ## API
 

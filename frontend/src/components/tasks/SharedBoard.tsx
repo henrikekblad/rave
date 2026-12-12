@@ -21,6 +21,7 @@ import {
   useLeaveBoard,
   useSetBoardNotices,
   useShareList,
+  shareLossOf,
 } from "@/hooks/useBoards";
 import type { ChatAccount } from "@/types/chat";
 import type { BoardMemberRole, TaskList } from "@/types/task";
@@ -261,11 +262,16 @@ export function ShareListDialog({ list, onClose, onShared }: { list: TaskList; o
   const [done, setDone] = useState(false);
   const chosen = accounts.find((a) => a.account === account) ?? accounts[0];
   const copied = list.kind !== "local";
+  const go = (acceptLoss: boolean) => {
+    if (!name.trim() || !chosen) return;
+    share.mutate({ name: name.trim(), account: chosen.account, people, include_done: done, accept_loss: acceptLoss }, { onSuccess: (r) => onShared(r.list.id) });
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !chosen) return;
-    share.mutate({ name: name.trim(), account: chosen.account, people, include_done: done }, { onSuccess: (r) => onShared(r.list.id) });
+    go(false);
   };
+  // The server named what the tasks would lose as cards: asked before going on.
+  const loss = shareLossOf(share.error);
   return (
     <Modal title={t("shareTitle", { list: list.name })} onClose={onClose} testId="share-list-dialog">
       <form onSubmit={submit} className="flex flex-col gap-3">
@@ -309,20 +315,41 @@ export function ShareListDialog({ list, onClose, onShared }: { list: TaskList; o
         </label>
         {!copied && !done && <p className="text-xs text-muted-foreground">{t("doneStay", { list: list.name })}</p>}
         <PrivacyNote internal={!!chosen?.internal} />
-        {share.error && (
+        {share.error && !loss && (
           <p className="text-sm text-destructive" role="alert" data-testid="share-error">
             {boardErrorMessage(share.error)}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
-            {tc("cancel")}
-          </Button>
-          <Button type="submit" disabled={!name.trim() || !chosen || share.isPending}>
-            {share.isPending && <Loader2 className="size-4 animate-spin" />}
-            {t("shareConfirm")}
-          </Button>
-        </div>
+        {loss ? (
+          <div role="alertdialog" aria-label={t("lossTitle")} className="space-y-2 rounded-md border border-border bg-muted/60 p-3 text-sm" data-testid="share-loss">
+            <p>{t("lossTitle")}</p>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {loss.subtasks > 0 && <li>{t("lossSubtasks", { count: loss.subtasks })}</li>}
+              {loss.repeating > 0 && <li>{t("lossRepeating", { count: loss.repeating })}</li>}
+              {loss.due > 0 && <li>{t("lossDue", { count: loss.due })}</li>}
+            </ul>
+            <p className="text-xs text-muted-foreground">{t("lossRest")}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                {tc("cancel")}
+              </Button>
+              <Button type="button" variant="destructive" size="sm" disabled={share.isPending} onClick={() => go(true)} data-testid="share-anyway">
+                {share.isPending && <Loader2 className="size-4 animate-spin" />}
+                {t("lossConfirm")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit" disabled={!name.trim() || !chosen || share.isPending}>
+              {share.isPending && <Loader2 className="size-4 animate-spin" />}
+              {t("shareConfirm")}
+            </Button>
+          </div>
+        )}
       </form>
     </Modal>
   );

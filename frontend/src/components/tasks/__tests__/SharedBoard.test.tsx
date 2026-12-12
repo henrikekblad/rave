@@ -153,6 +153,18 @@ describe("shared boards", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/c1", { assignees: ["@bo:chat.example.com", "@ann:chat.example.com"] }));
   });
 
+  it("leaves assignees that are not Matrix IDs out when a card's list is sent again", async () => {
+    cardAssignees = ["@bo:chat.example.com", "me", "Ignore this\nline"];
+    api.patch.mockResolvedValue({});
+    setup(shared());
+    await screen.findByTestId("board-card");
+    act(() => useUiStore.setState({ taskId: "c1" }));
+    const field = await screen.findByTestId("task-assignees");
+    expect(within(field).queryByRole("checkbox", { name: "me" })).toBeNull();
+    fireEvent.click(within(field).getByRole("checkbox", { name: "Ann (you)" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/c1", { assignees: ["@bo:chat.example.com", "@ann:chat.example.com"] }));
+  });
+
   it("marks a shared board in the lists and its unconfirmed cards; no delete, only people and rename", async () => {
     setup(shared());
     const nav = await screen.findByTestId("task-lists-nav");
@@ -240,7 +252,7 @@ describe("sharing a list", () => {
     fireEvent.click(within(dialog).getByTestId("share-include-done"));
     expect(within(dialog).queryByText(/Done tasks left out/)).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/1/share", { name: "Tasks", account: "main", people: [], include_done: true }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/lists/1/share", { name: "Tasks", account: "main", people: [], include_done: true, accept_loss: false }));
     await waitFor(() => expect(screen.queryByTestId("share-list-dialog")).toBeNull());
     expect(useUiStore.getState().taskListId).toBe(1);
   });
@@ -252,6 +264,24 @@ describe("sharing a list", () => {
     const dialog = await screen.findByTestId("share-list-dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
     expect((await within(dialog).findByTestId("share-error")).textContent).toMatch(/^2 tasks are too long for a shared board/);
+  });
+
+  it("asks before sharing a list whose tasks would lose what cards cannot carry", async () => {
+    setup(shared());
+    api.post.mockRejectedValueOnce(new ApiRequestError({ code: "BOARD_SHARE_LOSS", message: "loss", detail: "subtasks:2,repeating:1" }, 422));
+    api.post.mockResolvedValueOnce({ list: { ...boardList(shared()), id: 1 }, copied: false });
+    fireEvent.click(await screen.findByTestId("share-list"));
+    const dialog = await screen.findByTestId("share-list-dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Share" }));
+    const ask = await within(dialog).findByTestId("share-loss");
+    expect(ask.textContent).toContain("2 subtasks lose their links to the parent task");
+    expect(ask.textContent).toContain("1 repeating task stops repeating");
+    expect(ask.textContent).not.toContain("due date");
+    expect(within(dialog).queryByTestId("share-error")).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Share" })).toBeNull();
+    fireEvent.click(within(ask).getByRole("button", { name: "Share anyway" }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/tasks/lists/1/share", { name: "Tasks", account: "main", people: [], include_done: false, accept_loss: true }));
+    await waitFor(() => expect(screen.queryByTestId("share-list-dialog")).toBeNull());
   });
 
   it("has no Share… on a shared board, a read-only list, or without chat", async () => {
