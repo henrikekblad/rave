@@ -1442,14 +1442,15 @@ pub fn clean_assignees(want: &[String], me: &str) -> Result<Vec<String>, TaskErr
 /// (room, card) → the assignees and when (ms). A claim checks them besides
 /// the user's own projection, which another user's change on this server
 /// reaches only after their homeserver echoed it.
-type Recent = std::sync::Mutex<HashMap<(String, String), (Vec<String>, i64)>>;
+type RecentMap = HashMap<(String, String), (Vec<String>, i64)>;
+type Recent = std::sync::Mutex<RecentMap>;
 static RECENT: std::sync::OnceLock<Recent> = std::sync::OnceLock::new();
 /// One claim at a time on this server: the check and the write are one step.
 static CLAIMING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// How long an assignment written here counts over the projection.
 const RECENT_MS: i64 = 5 * 60_000;
 
-fn recent() -> std::sync::MutexGuard<'static, HashMap<(String, String), (Vec<String>, i64)>> {
+fn recent() -> std::sync::MutexGuard<'static, RecentMap> {
     RECENT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -1547,7 +1548,7 @@ pub fn claim_card(conn: &Connection, task_id: &str) -> Result<Result<Claim, Task
     }
     let _one = claim_lock();
     let now = current_assignees(conn, &r.room_id, t.list_id, &t.card)?;
-    if now.iter().any(|a| *a == r.user_id) {
+    if now.contains(&r.user_id) {
         return Ok(Ok(Claim::Already));
     }
     if !now.is_empty() {
