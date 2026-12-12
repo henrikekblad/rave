@@ -3927,6 +3927,14 @@
       "checklist": "{done} sur {total} faits",
       "readOnly": "Lecture seule : les cartes ne peuvent pas être déplacées."
     },
+    "assign": {
+      "label": "Assignée à",
+      "toMe": "Assignée à moi",
+      "filterMine": "Assignées à moi",
+      "nobody": "Personne",
+      "you": "{name} (vous)",
+      "assignedTo": "Assignée à {names}"
+    },
     "shared": {
       "newBoard": "Nouveau tableau partagé",
       "boardName": "Nom du tableau",
@@ -3976,6 +3984,7 @@
       "failed": "Le serveur de discussion a refusé. Réessayez plus tard.",
       "remote": "La discussion de ce serveur n'atteint pas les personnes d'autres serveurs Matrix.",
       "conflict": "Quelqu'un d'autre a modifié la même carte en même temps : sa modification a été conservée.",
+      "moveLost": "{name} a déplacé « {title} » au même moment ; elle reste dans {column}.",
       "gone": "Vous n'êtes plus sur un tableau partagé : ses cartes ont été conservées comme votre propre liste.",
       "roles": {
         "owner": "Propriétaire",

@@ -79,7 +79,6 @@ export function useBoardInvites(enabled: boolean) {
     queryKey: INVITES,
     queryFn: () => apiGet<{ invites: BoardInvite[] }>("/tasks/boards/invites"),
     enabled,
-    staleTime: 60_000,
   });
 }
 
@@ -96,10 +95,12 @@ export function useAnswerInvite() {
   });
 }
 
-export function useBoardMembers(listId: number) {
+export function useBoardMembers(listId: number, enabled = true) {
   return useQuery({
     queryKey: membersKey(listId),
     queryFn: () => apiGet<BoardMembers>(`/tasks/lists/${listId}/members`),
+    enabled,
+    staleTime: 60_000,
   });
 }
 
@@ -151,7 +152,15 @@ export function useLeaveBoard(listId: number) {
 /** A shared board changed (backend MailEvent::BoardUpdate). */
 export interface BoardUpdateEvent {
   type: "BoardUpdate";
-  data: { list_id: number; kind: "changed" | "conflict" | "added" | "gone" | "invite" | string; cards: string[] };
+  data: {
+    list_id: number;
+    kind: "changed" | "conflict" | "move_lost" | "added" | "gone" | "invite" | string;
+    cards: string[];
+    /** move_lost: who moved the card, the column it stays in, its title. */
+    by?: string;
+    column?: string;
+    title?: string;
+  };
 }
 
 /** Lists and boards load again; a change of the user's that lost to someone else's says so. */
@@ -167,5 +176,9 @@ export function applyBoardUpdate(qc: QueryClient, e: BoardUpdateEvent): void {
     void qc.invalidateQueries({ queryKey: ["task-board-members"] });
   }
   if (kind === "conflict") toast.warning(translate("tasks.shared")("conflict"));
+  if (kind === "move_lost") {
+    const { by = "", column = "", title = "" } = e.data;
+    toast.warning(translate("tasks.shared")("moveLost", { name: by, column, title }));
+  }
   if (kind === "gone") toast.info(translate("tasks.shared")("gone"));
 }

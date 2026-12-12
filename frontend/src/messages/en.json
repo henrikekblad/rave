@@ -3927,6 +3927,14 @@
       "checklist": "{done} of {total} done",
       "readOnly": "Read-only: cards cannot be moved."
     },
+    "assign": {
+      "label": "Assigned to",
+      "toMe": "Assigned to me",
+      "filterMine": "Assigned to me",
+      "nobody": "No one",
+      "you": "{name} (you)",
+      "assignedTo": "Assigned to {names}"
+    },
     "shared": {
       "newBoard": "New shared board",
       "boardName": "Board name",
@@ -3976,6 +3984,7 @@
       "failed": "The chat server refused this. Try again later.",
       "remote": "This server's chat does not reach people on other Matrix servers.",
       "conflict": "Someone else changed the same card at the same time: their change was kept.",
+      "moveLost": "{name} moved “{title}” at the same time; it stays in {column}.",
       "gone": "You are no longer on a shared board: its cards were kept as a list of your own.",
       "roles": {
         "owner": "Owner",

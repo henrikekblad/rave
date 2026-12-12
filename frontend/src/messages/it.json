@@ -3927,6 +3927,14 @@
       "checklist": "{done} di {total} fatte",
       "readOnly": "Sola lettura: le schede non si possono spostare."
     },
+    "assign": {
+      "label": "Assegnata a",
+      "toMe": "Assegnata a me",
+      "filterMine": "Assegnate a me",
+      "nobody": "Nessuno",
+      "you": "{name} (tu)",
+      "assignedTo": "Assegnata a {names}"
+    },
     "shared": {
       "newBoard": "Nuova bacheca condivisa",
       "boardName": "Nome della bacheca",
@@ -3976,6 +3984,7 @@
       "failed": "Il server chat ha rifiutato. Riprova più tardi.",
       "remote": "La chat di questo server non raggiunge persone su altri server Matrix.",
       "conflict": "Qualcun altro ha modificato la stessa scheda nello stesso momento: è stata mantenuta la sua modifica.",
+      "moveLost": "{name} ha spostato «{title}» nello stesso momento; resta in {column}.",
       "gone": "Non sei più su una bacheca condivisa: le schede sono state mantenute come una tua lista.",
       "roles": {
         "owner": "Proprietario",

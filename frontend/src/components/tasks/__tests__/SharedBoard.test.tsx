@@ -46,6 +46,9 @@ const boardList = (s: TaskListShared, can_write = true): TaskList => ({
   shared: s,
 });
 
+/** Who the board's card is assigned to; the tasks route serves the card too when set. */
+let cardAssignees: string[] = [];
+
 function board(s: TaskListShared, can_write = true): Board {
   return {
     list_id: 9,
@@ -78,6 +81,8 @@ function board(s: TaskListShared, can_write = true): Board {
         updated_at: null,
         can_write,
         position: 0,
+        assignees: cardAssignees,
+        assigned_to_me: cardAssignees.includes("@ann:chat.example.com"),
         column: "todo",
         order_key: "a0",
         archived: false,
@@ -112,7 +117,7 @@ function setup(s: TaskListShared, can_write = true, invites: unknown[] = [], cha
     if (path === "/tasks/boards/invites") return Promise.resolve({ invites });
     if (path === "/tasks/lists/9/board") return Promise.resolve(board(s, can_write));
     if (path === "/tasks/lists/9/members") return Promise.resolve(members);
-    if (path.startsWith("/tasks?")) return Promise.resolve({ tasks: [] });
+    if (path.startsWith("/tasks?")) return Promise.resolve({ tasks: cardAssignees.length > 0 ? board(s, can_write).cards : [] });
     return Promise.reject(new Error(`unexpected ${path}`));
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -127,7 +132,25 @@ function setup(s: TaskListShared, can_write = true, invites: unknown[] = [], cha
 describe("shared boards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    cardAssignees = [];
     act(() => useUiStore.setState({ taskListId: 9, taskId: null, viewMode: "tasks" }));
+  });
+
+  it("shows who a card is assigned to, filters the user's cards and assigns members in the card's panel", async () => {
+    cardAssignees = ["@bo:chat.example.com"];
+    api.patch.mockResolvedValue({});
+    setup(shared());
+    const card = await screen.findByTestId("board-card");
+    await waitFor(() => expect(within(card).getByTestId("card-assignees").getAttribute("aria-label")).toBe("Assigned to Bo"));
+    // Not the user's: left out with "Assigned to me".
+    fireEvent.click(screen.getByRole("button", { name: "Assigned to me" }));
+    await waitFor(() => expect(screen.queryByTestId("board-card")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Assigned to me" }));
+    act(() => useUiStore.setState({ taskId: "c1" }));
+    const field = await screen.findByTestId("task-assignees");
+    expect((within(field).getByRole("checkbox", { name: "Bo" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(field).getByRole("checkbox", { name: "Ann (you)" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/c1", { assignees: ["@bo:chat.example.com", "@ann:chat.example.com"] }));
   });
 
   it("marks a shared board in the lists and its unconfirmed cards; no delete, only people and rename", async () => {
@@ -266,5 +289,11 @@ describe("applyBoardUpdate", () => {
     spy.mockClear();
     applyBoardUpdate(qc, { type: "BoardUpdate", data: { list_id: 0, kind: "invite", cards: [] } });
     expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toEqual([["task-board-invites"]]);
+  });
+
+  it("says whose move won when the user's lost to it", () => {
+    const qc = new QueryClient();
+    applyBoardUpdate(qc, { type: "BoardUpdate", data: { list_id: 9, kind: "move_lost", cards: ["c1"], by: "Bo", column: "Doing", title: "Plant tulips" } });
+    expect(toast.warning).toHaveBeenCalledWith("Bo moved \u201cPlant tulips\u201d at the same time; it stays in Doing.");
   });
 });

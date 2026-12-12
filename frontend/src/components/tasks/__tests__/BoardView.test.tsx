@@ -39,6 +39,8 @@ function card(over: Partial<BoardCard>): BoardCard {
     updated_at: null,
     can_write: true,
     position: 0,
+    assignees: [],
+    assigned_to_me: false,
     column: "todo",
     order_key: "",
     archived: false,
@@ -276,6 +278,24 @@ describe("board view", () => {
     expect(screen.queryByTestId("open-tasks")).toBeNull();
     fireEvent.click(within(screen.getByTestId("task-view-toggle")).getByRole("button", { name: "List" }));
     expect(await screen.findByTestId("open-tasks")).toBeTruthy();
+  });
+
+  it("shows the user's cards only with Assigned to me, and assigns a task to the user in its panel", async () => {
+    setup(freshBoard({ cards: [card({ id: "a", title: "Draft the plan" }), card({ id: "c", title: "Ship it", column: "doing", assignees: ["me"], assigned_to_me: true })] }));
+    await screen.findByTestId("task-board");
+    expect(within(cardEl("Ship it")).getByTestId("card-assignees").getAttribute("aria-label")).toBe("Assigned to me");
+    expect(within(cardEl("Draft the plan")).queryByTestId("card-assignees")).toBeNull();
+    const chip = screen.getByRole("button", { name: "Assigned to me" });
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(screen.queryByText("Draft the plan")).toBeNull());
+    expect(screen.getByText("Ship it")).toBeTruthy();
+    fireEvent.click(chip);
+    fireEvent.click(within(cardEl("Draft the plan")).getAllByRole("button")[0]);
+    const detail = await screen.findByTestId("task-detail");
+    api.patch.mockResolvedValue({});
+    fireEvent.click(within(detail).getByRole("checkbox", { name: "Assigned to me" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/tasks/a", { assignees: ["me"] }));
   });
 
   it("opens a card's details", async () => {

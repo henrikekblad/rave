@@ -3927,6 +3927,14 @@
       "checklist": "{done} van {total} klaar",
       "readOnly": "Alleen-lezen: kaarten kunnen niet worden verplaatst."
     },
+    "assign": {
+      "label": "Toegewezen aan",
+      "toMe": "Aan mij toegewezen",
+      "filterMine": "Aan mij toegewezen",
+      "nobody": "Niemand",
+      "you": "{name} (jij)",
+      "assignedTo": "Toegewezen aan {names}"
+    },
     "shared": {
       "newBoard": "Nieuw gedeeld bord",
       "boardName": "Naam van het bord",
@@ -3976,6 +3984,7 @@
       "failed": "De chatserver weigerde dit. Probeer het later opnieuw.",
       "remote": "De chat van deze server bereikt geen mensen op andere Matrix-servers.",
       "conflict": "Iemand anders wijzigde tegelijk dezelfde kaart: hun wijziging is behouden.",
+      "moveLost": "{name} verplaatste ‘{title}’ tegelijk; de kaart blijft in {column}.",
       "gone": "Je zit niet meer op een gedeeld bord: de kaarten zijn bewaard als je eigen lijst.",
       "roles": {
         "owner": "Eigenaar",

@@ -3927,6 +3927,14 @@
       "checklist": "{done} von {total} erledigt",
       "readOnly": "Schreibgeschützt: Karten können nicht verschoben werden."
     },
+    "assign": {
+      "label": "Zugewiesen an",
+      "toMe": "Mir zugewiesen",
+      "filterMine": "Mir zugewiesen",
+      "nobody": "Niemand",
+      "you": "{name} (du)",
+      "assignedTo": "Zugewiesen an {names}"
+    },
     "shared": {
       "newBoard": "Neues geteiltes Board",
       "boardName": "Name des Boards",
@@ -3976,6 +3984,7 @@
       "failed": "Der Chat-Server hat das abgelehnt. Versuche es später noch einmal.",
       "remote": "Der Chat dieses Servers erreicht keine Personen auf anderen Matrix-Servern.",
       "conflict": "Jemand anderes hat dieselbe Karte gleichzeitig geändert: Diese Änderung wurde behalten.",
+      "moveLost": "{name} hat „{title}“ gleichzeitig verschoben; die Karte bleibt in {column}.",
       "gone": "Du bist nicht mehr auf einem geteilten Board: Die Karten wurden als deine eigene Liste behalten.",
       "roles": {
         "owner": "Eigentümer",

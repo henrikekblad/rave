@@ -1,12 +1,13 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Archive, ArchiveRestore, CheckSquare, Columns3, Flag, Loader2, Mail } from "lucide-react";
+import { Archive, ArchiveRestore, CheckSquare, Columns3, Flag, Loader2, Mail, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardCard, BoardColumn, TaskList } from "@/types/task";
+import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
 import { PendingMark } from "./SharedBoard";
 import { cardsByColumn, checklist, neighbourColumn, notesExcerpt, ROLE_KEYS, spotAt } from "./boardUtils";
@@ -61,6 +62,7 @@ function CardView({
   onDragOverCard,
   dragging,
   showMenu,
+  assignable,
 }: {
   card: BoardCard;
   index: number;
@@ -78,6 +80,7 @@ function CardView({
   dragging: boolean;
   /** The Move to… menu shown all the time (phones), not only on hover. */
   showMenu: boolean;
+  assignable: Assignable;
 }) {
   const t = useTranslations("tasks");
   const tp = useTranslations("tasks.priorities");
@@ -147,7 +150,7 @@ function CardView({
             {excerpt}
           </span>
         )}
-        {(card.due || list || card.mail || card.pending) && (
+        {(card.due || list || card.mail || card.pending || card.assignees.length > 0) && (
           <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
             <CardDue card={card} />
             {list && (
@@ -158,6 +161,7 @@ function CardView({
             )}
             {card.mail && <Mail className="size-3.5" aria-label={t("fromEmail")} />}
             {card.pending && <PendingMark />}
+            <AssigneeFaces ids={card.assignees} assignable={assignable} />
           </span>
         )}
       </div>
@@ -218,6 +222,7 @@ function ColumnView({
   setDrag,
   setDrop,
   onDropAt,
+  assignable,
 }: {
   column: BoardColumn;
   cards: BoardCard[];
@@ -235,6 +240,7 @@ function ColumnView({
   setDrag: (id: string | null) => void;
   setDrop: (d: Drop | null) => void;
   onDropAt: (column: string, index: number) => void;
+  assignable: Assignable;
 }) {
   const tb = useTranslations("tasks.board");
   const columnName = useColumnName();
@@ -278,6 +284,7 @@ function ColumnView({
               focus={c.id === focusId}
               dragging={c.id === dragId}
               showMenu={showMenu}
+              assignable={assignable}
               onOpen={() => onOpen(c)}
               onKey={(e) => onKey(c, e)}
               onMoveTo={(to) => onMoveTo(c, to)}
@@ -342,8 +349,13 @@ export function BoardView({
   isMobile: boolean;
 }) {
   const tb = useTranslations("tasks.board");
+  const ta = useTranslations("tasks.assign");
   const columnName = useColumnName();
-  const { data: board, isLoading } = useBoard(list.id);
+  const { data: loaded, isLoading } = useBoard(list.id);
+  const assignable = useAssignable(list);
+  const [mine, setMine] = useState(false);
+  // "Assigned to me": the other cards are left out (moves place cards among those shown).
+  const board = useMemo(() => (loaded && mine ? { ...loaded, cards: loaded.cards.filter((c) => c.assigned_to_me) } : loaded), [loaded, mine]);
   const move = useMoveCard(list.id);
   const archive = useArchiveCard(list.id);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -423,6 +435,16 @@ export function BoardView({
             {tb("editColumns")}
           </Button>
         )}
+        <Button
+          variant={mine ? "secondary" : "ghost"}
+          size="sm"
+          aria-pressed={mine}
+          onClick={() => setMine((m) => !m)}
+          data-testid="board-filter-mine"
+        >
+          <UserCheck className="size-4" />
+          {ta("filterMine")}
+        </Button>
         <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)}>
           <Archive className="size-4" />
           {tb("archived", { count: archived.length })}
@@ -469,6 +491,7 @@ export function BoardView({
             setDrag={setDragId}
             setDrop={setDrop}
             onDropAt={onDropAt}
+            assignable={assignable}
           />
         ))}
       </div>
@@ -478,7 +501,7 @@ export function BoardView({
       <div className="sr-only" aria-live="polite" data-testid="board-announce">
         {said}
       </div>
-      {editing && <BoardColumnsDialog board={board} list={list} onClose={() => setEditing(false)} />}
+      {editing && loaded && <BoardColumnsDialog board={loaded} list={list} onClose={() => setEditing(false)} />}
     </div>
   );
 }

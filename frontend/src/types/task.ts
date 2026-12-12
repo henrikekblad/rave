@@ -90,6 +90,10 @@ export interface Task {
   updated_at: string | null;
   can_write: boolean;
   position: number;
+  /** Who it is assigned to: Matrix IDs on a shared board, "me" (the user) on any other list. */
+  assignees: string[];
+  /** Assigned to the user (on a shared board: their Matrix ID there). */
+  assigned_to_me: boolean;
 }
 
 export interface TaskInput {
@@ -110,7 +114,10 @@ export type TaskPatch = Partial<
     Task,
     "title" | "notes" | "due" | "due_all_day" | "due_zone" | "priority" | "completed" | "parent_id" | "reminder_minutes" | "list_id"
   >
->;
+> & {
+  /** Matrix IDs of a shared board's members, or "me"; [] or null: no one. */
+  assignees?: string[] | null;
+};
 
 /** One list on an account's card (CalDAV or Google). */
 export interface AccountTaskList {

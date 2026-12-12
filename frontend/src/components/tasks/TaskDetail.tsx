@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { openTaskMail, useDeleteTask, useUpdateTask } from "@/hooks/useTasks";
 import { useTranslations } from "@/lib/i18n";
 import type { Task, TaskList, TaskPatch } from "@/types/task";
+import { AssigneeField } from "./Assignees";
 import { NotesEditor } from "./NotesEditor";
 import { ALL_DAY_REMINDERS, PRIORITY_VALUES, TIMED_REMINDERS, dueTime, priorityLevel } from "./taskUtils";
 
@@ -207,6 +208,7 @@ export function TaskDetail({
             </select>
           </div>
         )}
+        <AssigneeField task={task} list={list} readOnly={readOnly} />
         {features.reminders && form.date && (
           <div className="space-y-1">
             <Label htmlFor="task-reminder">{t("reminder")}</Label>

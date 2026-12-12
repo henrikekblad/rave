@@ -3927,6 +3927,14 @@
       "checklist": "{done} de {total} hechas",
       "readOnly": "Solo lectura: las tarjetas no se pueden mover."
     },
+    "assign": {
+      "label": "Asignada a",
+      "toMe": "Asignada a mí",
+      "filterMine": "Asignadas a mí",
+      "nobody": "Nadie",
+      "you": "{name} (tú)",
+      "assignedTo": "Asignada a {names}"
+    },
     "shared": {
       "newBoard": "Nuevo tablero compartido",
       "boardName": "Nombre del tablero",
@@ -3976,6 +3984,7 @@
       "failed": "El servidor de chat lo rechazó. Inténtalo más tarde.",
       "remote": "El chat de este servidor no llega a personas de otros servidores Matrix.",
       "conflict": "Otra persona cambió la misma tarjeta a la vez: se mantuvo su cambio.",
+      "moveLost": "{name} movió «{title}» al mismo tiempo; se queda en {column}.",
       "gone": "Ya no estás en un tablero compartido: sus tarjetas se guardaron como tu propia lista.",
       "roles": {
         "owner": "Propietario",
