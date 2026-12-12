@@ -351,6 +351,9 @@ pub mod codes {
     /// The contact that stayed was merged again (`detail`: into which) or
     /// deleted: that is undone first.
     pub const CONTACT_MERGE_LATER: &str = "CONTACT_MERGE_LATER";
+    /// Contacts to link as one person are not of two or more address books
+    /// (contacts of one place are merged instead).
+    pub const CONTACT_LINK_NOT_LINKABLE: &str = "CONTACT_LINK_NOT_LINKABLE";
     /// A suggested chat link: the person was linked to a contact since.
     pub const CHAT_LINK_LINKED: &str = "CHAT_LINK_LINKED";
     /// Undoing a suggested chat link: the user linked the person to another

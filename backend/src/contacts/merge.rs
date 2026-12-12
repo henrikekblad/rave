@@ -87,6 +87,10 @@ struct MemberSnap {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Snapshot {
     members: Vec<MemberSnap>,
+    /// The members' places in people (contacts of other address books
+    /// linked with them), as they were.
+    #[serde(default)]
+    people: Vec<super::people::Row>,
 }
 
 fn sql(e: rusqlite::Error) -> String {
@@ -309,7 +313,7 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
     }
 
     // The snapshot, before anything changes.
-    let mut snap = Snapshot { members: Vec::new() };
+    let mut snap = Snapshot { members: Vec::new(), people: super::people::memberships(&tx, &ids)? };
     for id in &ids {
         let row = row_map(&tx, id)?.ok_or(MergeError::Stale)?;
         snap.members.push(MemberSnap { row, groups: groups_of(&tx, id)?, links: links_of(&tx, id)? });
@@ -360,6 +364,8 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
             target.last_contacted = o.last_contacted.clone();
         }
     }
+    // A removed contact's place in a person goes to the one that stays.
+    super::people::merged(&tx, &survivor_id, &others.iter().map(|c| c.id.clone()).collect::<Vec<_>>())?;
     target.updated_at = tx.query_row("SELECT datetime('now')", [], |r| r.get(0)).map_err(sql)?;
     if let Some(extra) = &extra {
         // The card as it is, what the others brought kept on it in Rave only.
@@ -389,15 +395,20 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
         tx.execute("INSERT INTO contact_merge_photos (merge_id, contact_id, mime, data, version) VALUES (?1, ?2, ?3, ?4, ?5)", params![id, contact, mime, data, version])
             .map_err(sql)?;
     }
-    // Older than the undo window and beyond the last few hundred: gone.
-    tx.execute(
-        "DELETE FROM contact_merges WHERE created_at < ?1 AND id NOT IN (SELECT id FROM contact_merges ORDER BY id DESC LIMIT ?2)",
-        params![now - KEEP_SECS, KEEP_AT_LEAST],
-    )
-    .map_err(sql)?;
+    prune_log(&tx, now)?;
     tx.commit().map_err(sql)?;
     tracing::info!(merge = id, members = ids.len(), "Contacts merged");
     Ok(Merged { id, survivor: target, removed: others.iter().map(|c| c.id.clone()).collect() })
+}
+
+/// Log rows older than the undo window and beyond the last few hundred go.
+pub(crate) fn prune_log(conn: &Connection, now: i64) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM contact_merges WHERE created_at < ?1 AND id NOT IN (SELECT id FROM contact_merges ORDER BY id DESC LIMIT ?2)",
+        params![now - KEEP_SECS, KEEP_AT_LEAST],
+    )
+    .map(|_| ())
+    .map_err(sql)
 }
 
 // ---------------------------------------------------------------------------
@@ -463,6 +474,11 @@ fn row_addresses(row: &Map<String, Value>) -> Vec<String> {
 /// ids, groups, photos and chat links; the survivor as it was, or as it is
 /// without their addresses. One transaction.
 pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undone, UndoError> {
+    // A link of contacts of different address books: unlinked.
+    let kind: Option<String> = conn.query_row("SELECT kind FROM contact_merges WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(sql)?;
+    if kind.as_deref() == Some("link") {
+        return super::people::undo_link(conn, id, now);
+    }
     let tx = conn.unchecked_transaction().map_err(sql)?;
     let (survivor, before, after, state, created_at): (String, String, String, String, i64) = tx
         .query_row("SELECT survivor, before, after, state, created_at FROM contact_merges WHERE id = ?1", [id], |r| {
@@ -508,7 +524,7 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         }
         let favourite = own.row.get("is_favorite").and_then(Value::as_i64).unwrap_or(0);
         tx.execute("UPDATE card_contact_ids SET local_extra = ?2, is_favorite = ?3 WHERE contact_id = ?1", params![survivor, extra_before, favourite]).map_err(sql)?;
-        return finish_undo(tx, id, &survivor, &removed);
+        return finish_undo(tx, id, &survivor, &removed, &snap, now);
     };
     if into_card && card_now {
         restore_groups(&tx)?;
@@ -516,7 +532,7 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         tx.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", params![survivor, favourite]).map_err(sql)?;
         let extra = LocalExtra::from_column(extra_before.as_deref());
         super::address_books::set_local_extra(&tx, &survivor, extra.as_ref())?;
-        return finish_undo(tx, id, &survivor, &removed);
+        return finish_undo(tx, id, &survivor, &removed, &snap, now);
     }
     // A card's contact no more (its book let go of it with its contacts
     // kept): as one of Rave's own changed since.
@@ -556,12 +572,12 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         }
     }
 
-    finish_undo(tx, id, &survivor, &removed)
+    finish_undo(tx, id, &survivor, &removed, &snap, now)
 }
 
 /// The rest of an undo: the removed contacts back with their ids, groups,
-/// photos and chat links; the log row undone; committed.
-fn finish_undo(tx: rusqlite::Transaction<'_>, id: i64, survivor: &str, removed: &[&MemberSnap]) -> Result<Undone, UndoError> {
+/// photos, chat links and places in people; the log row undone; committed.
+fn finish_undo(tx: rusqlite::Transaction<'_>, id: i64, survivor: &str, removed: &[&MemberSnap], snap: &Snapshot, now: i64) -> Result<Undone, UndoError> {
     let mut restored = Vec::new();
     for m in removed {
         let mid = str_of(&m.row, "id").to_string();
@@ -580,6 +596,8 @@ fn finish_undo(tx: rusqlite::Transaction<'_>, id: i64, survivor: &str, removed: 
         }
         restored.push(mid);
     }
+    let all: Vec<String> = snap.members.iter().map(|m| str_of(&m.row, "id").to_string()).collect();
+    super::people::unmerged(&tx, &all, &snap.people, now)?;
     tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id]).map_err(sql)?;
     let survivor = db::contacts::get_contact(&tx, survivor)?;
     tx.commit().map_err(sql)?;
@@ -594,7 +612,7 @@ pub fn merged_into(conn: &Connection, id: &str) -> Result<Option<String>, String
     for _ in 0..MAX_MEMBERS {
         let next: Option<String> = conn
             .query_row(
-                "SELECT survivor FROM contact_merges WHERE state = 'done' AND survivor <> ?1
+                "SELECT survivor FROM contact_merges WHERE kind = 'merge' AND state = 'done' AND survivor <> ?1
                    AND EXISTS (SELECT 1 FROM json_each(before, '$.members') m WHERE json_extract(m.value, '$.row.id') = ?1)
                  ORDER BY id DESC LIMIT 1",
                 [&current],
@@ -627,6 +645,9 @@ pub struct MergeView {
     pub id: i64,
     pub created_at: i64,
     pub batch: Option<String>,
+    /// `merge`, or `link` (contacts of different address books linked as
+    /// one person: `survivor` is the one shown, `removed` the others).
+    pub kind: String,
     /// `done` or `undone`.
     pub state: String,
     /// The contact that stayed (its name now, else as merged).
@@ -636,23 +657,34 @@ pub struct MergeView {
     pub can_undo: bool,
 }
 
-/// A log row as read: id, created_at, batch, state, survivor, before, after.
-type LogRow = (i64, i64, Option<String>, String, String, String, String);
+/// A log row as read: id, created_at, batch, state, survivor, before, after, kind.
+type LogRow = (i64, i64, Option<String>, String, String, String, String, String);
 
 /// The merges of the last 30 days, newest first.
 pub fn recent(conn: &Connection, now: i64) -> Result<Vec<MergeView>, String> {
     let rows: Vec<LogRow> = {
         let mut st = conn
-            .prepare("SELECT id, created_at, batch, state, survivor, before, after FROM contact_merges WHERE created_at >= ?1 ORDER BY id DESC")
+            .prepare("SELECT id, created_at, batch, state, survivor, before, after, kind FROM contact_merges WHERE created_at >= ?1 ORDER BY id DESC")
             .map_err(sql)?;
-        st.query_map([now - KEEP_SECS], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
+        st.query_map([now - KEEP_SECS], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))
             .map_err(sql)?
             .collect::<Result<_, _>>()
             .map_err(sql)?
     };
     let view = |row: &Map<String, Value>| MemberView { id: str_of(row, "id").into(), name: str_of(row, "name").into(), email: str_of(row, "email").into() };
     let mut out = Vec::new();
-    for (id, created_at, batch, state, survivor, before, after) in rows {
+    for (id, created_at, batch, state, survivor, before, after, kind) in rows {
+        if kind == "link" {
+            let now_view = |id: &str| -> Result<MemberView, String> {
+                Ok(match db::contacts::get_contact(conn, id)? {
+                    Some(c) => MemberView { id: c.id, name: c.name, email: c.email },
+                    None => MemberView { id: id.to_string(), name: String::new(), email: String::new() },
+                })
+            };
+            let others = super::people::logged_members(&after).into_iter().filter(|m| *m != survivor).map(|m| now_view(&m)).collect::<Result<_, _>>()?;
+            out.push(MergeView { id, created_at, batch, kind, can_undo: state == "done", state, survivor: now_view(&survivor)?, removed: others });
+            continue;
+        }
         let snap: Snapshot = serde_json::from_str(&before).map_err(|e| e.to_string())?;
         let after: Map<String, Value> = serde_json::from_str(&after).map_err(|e| e.to_string())?;
         let survivor_view = match db::contacts::get_contact(conn, &survivor)? {
@@ -660,7 +692,7 @@ pub fn recent(conn: &Connection, now: i64) -> Result<Vec<MergeView>, String> {
             None => view(&after),
         };
         let removed = snap.members.iter().filter(|m| str_of(&m.row, "id") != survivor).map(|m| view(&m.row)).collect();
-        out.push(MergeView { id, created_at, batch, can_undo: state == "done", state, survivor: survivor_view, removed });
+        out.push(MergeView { id, created_at, batch, kind, can_undo: state == "done", state, survivor: survivor_view, removed });
     }
     Ok(out)
 }

@@ -2145,8 +2145,15 @@
       "removeFailed": "Impossibile rimuovere l'account: {error}",
       "stateConnected": "Collegato",
       "stateConnecting": "Connessione…",
-      "stateSignedOut": "Disconnesso, aggiungi di nuovo l'account",
+      "stateReconnecting": "Connessione persa, riconnessione…",
+      "stateSignedOut": "Serve un nuovo accesso",
       "stateProblem": "Problema di connessione",
+      "stateUnknown": "Stato sconosciuto",
+      "signInAgain": "Accedi di nuovo",
+      "signInAgainNamed": "Accedi di nuovo con {name} su {network}",
+      "openBridgeChat": "Apri la chat del bridge",
+      "openBridgeChatNamed": "Apri la chat del bridge di {network}",
+      "bridgeChatMissing": "Chat del bridge non trovata",
       "dialogTitle": "Aggiungi account {network}",
       "dialogDescription": "Collega Rave a {network} sul telefono, come faresti con un computer.",
       "chooseMethod": "Come vuoi accedere?",
@@ -2949,13 +2956,14 @@
       "webhookLimit": "Hai già il numero massimo di webhook consentiti. Eliminane uno prima",
       "webhookUrlRefused": "Questo indirizzo non può essere usato per un webhook",
       "contactMergeStale": "Questi contatti sono cambiati da quando sono stati mostrati. Rivedili.",
-      "contactMergeNotOwn": "I contatti di una rubrica non si possono ancora unire in Rave.",
+      "contactMergeNotOwn": "Due contatti di rubriche non vengono uniti in Rave; i contatti di rubriche diverse vengono invece collegati come una persona.",
       "contactMergeConflict": "Questi contatti differiscono in un campo. Rivedili.",
       "contactMergeGone": "Questa unione è già stata annullata o è troppo vecchia per annullarla.",
       "contactMergeChanged": "Il contatto è stato modificato dopo l’unione.",
       "contactMergeLater": "Il contatto è stato unito di nuovo o eliminato. Annulla prima quello.",
       "chatLinkLinked": "Questa persona è già collegata a un contatto.",
-      "chatLinkChanged": "La persona è stata poi collegata a un altro contatto."
+      "chatLinkChanged": "La persona è stata poi collegata a un altro contatto.",
+      "contactLinkNotLinkable": "Solo i contatti di rubriche diverse vengono collegati come una persona."
     }
   },
   "compose": {
@@ -3349,8 +3357,25 @@
       "mergeSelected": "Unisci selezionati ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Unire # gruppo selezionato?} other {Unire # gruppi selezionati?}}",
       "mergeSelectedHint": "Ognuno viene unito a sé con i valori suggeriti (dove i contatti differiscono: quelli con cui inizia Rivedi e unisci) e può essere annullato più tardi in Unioni recenti.",
-      "blocked": "{why, select, same_book {Sono entrambi nella stessa rubrica: unirli lì arriverà in una versione futura.} other {Sono in rubriche diverse: collegarli arriverà in una versione futura.}}",
-      "intoCard": "Unito al contatto in {book}: la scheda resta com'è lì; indirizzi e numeri degli altri sono conservati su di essa solo in Rave."
+      "blocked": "{why, select, same_book {Sono entrambi nella stessa rubrica: unirli lì arriverà in una versione successiva.} other {Sono in rubriche diverse: collegali come una persona.}}",
+      "intoCard": "Unito al contatto in {book}: la scheda resta com'è lì; indirizzi e numeri degli altri sono conservati su di essa solo in Rave.",
+      "link": {
+        "title": "Collega come una persona",
+        "explain": "Questi contatti sono conservati in posti diversi ({places}). Rave li mostra come una sola persona: nulla viene modificato o eliminato in nessuna rubrica, e ognuno resta modificabile dove si trova.",
+        "showAs": "Mostra come",
+        "rave": "Rave",
+        "readOnly": "sola lettura",
+        "hint": "La persona compare una volta nell'elenco, con tutti gli indirizzi e i numeri sulla scheda. Scollega sulla scheda, o Annulla in Unioni recenti, li separa di nuovo.",
+        "link": "Collega",
+        "linking": "Collegamento…"
+      },
+      "linked": "Collegati come una persona: {name}",
+      "linkAllDone": "{count, plural, one {# gruppo collegato} other {# gruppi collegati}}",
+      "linkedRow": "{others} collegato a {shown}",
+      "reviewLink": "Controlla e collega",
+      "linkable": "In rubriche diverse: collegati come una persona in Rave; nelle rubriche non cambia nulla.",
+      "bulkLinkHint": "I contatti di rubriche diverse vengono collegati come una persona invece di essere uniti: nelle rubriche non cambia nulla.",
+      "willLink": "collegato"
     },
     "mergeWith": {
       "action": "Unisci con…",
@@ -3359,8 +3384,17 @@
       "search": "Cerca contatti",
       "results": "Contatti",
       "none": "Nessun contatto trovato.",
-      "notOwn": "Due contatti di rubriche non possono ancora essere uniti in Rave.",
-      "cardHint": "Un contatto di una rubrica può essere unito ai contatti propri di Rave: vengono integrati in esso."
+      "notOwn": "Due contatti della stessa rubrica non si possono ancora unire in Rave.",
+      "cardHint": "Un contatto di una rubrica può essere unito ai contatti propri di Rave (vi confluiscono) o collegato come una persona a un contatto di un'altra rubrica."
+    },
+    "person": {
+      "title": "{count, plural, one {Anche in un'altra rubrica (collegato)} other {Anche in altre # rubriche (collegato)}}",
+      "rave": "Rave",
+      "showAs": "Mostra questo",
+      "edit": "Modifica in {place}",
+      "unlink": "Scollega",
+      "unlinkHint": "Mostra di nuovo questi contatti separatamente (nelle rubriche non cambia nulla)",
+      "unlinked": "Scollegati"
     }
   },
   "auth": {
@@ -4048,6 +4082,9 @@
     "senderPreview": "{name}: {text}",
     "back": "Chat",
     "selectRoom": "Scegli una chat",
+    "bridgeSignInAgain": "{network} ({name}) richiede un nuovo accesso",
+    "bridgeSignInAgainMany": "{count, plural, one {# account di chat richiede} other {# account di chat richiedono}} un nuovo accesso",
+    "bridgeSignInOpen": "Accedi",
     "loadOlder": "Carica messaggi precedenti",
     "loadingOlder": "Caricamento dei messaggi precedenti…",
     "beginning": "Inizio della conversazione",

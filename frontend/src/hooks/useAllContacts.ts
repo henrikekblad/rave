@@ -91,21 +91,24 @@ export interface IndexedContact {
  * Y in Swedish but is listed under U).
  */
 export function indexContacts(list: Contact[]): IndexedContact[] {
+  const text = (c: Contact) => [
+    c.name,
+    c.email,
+    c.company,
+    ...(c.emails ?? []).map((e) => e.value),
+    ...(c.phones ?? []).map((p) => p.value),
+    ...(c.addresses ?? []).flatMap((a) => [a.street, a.postal_code, a.city, a.region, a.country]),
+    c.notes,
+  ];
   const rows = list.map((contact) => {
     const name = displayName(contact);
     return {
       contact,
       name,
       letter: indexLetter(name),
-      haystack: [
-        contact.name,
-        contact.email,
-        contact.company,
-        ...(contact.emails ?? []).map((e) => e.value),
-        ...(contact.phones ?? []).map((p) => p.value),
-        ...(contact.addresses ?? []).flatMap((a) => [a.street, a.postal_code, a.city, a.region, a.country]),
-        contact.notes,
-      ]
+      // A person is found by any of its contacts.
+      haystack: [contact, ...(contact.linked ?? [])]
+        .flatMap(text)
         .filter(Boolean)
         .join("\n")
         .toLowerCase(),
@@ -113,6 +116,34 @@ export function indexContacts(list: Contact[]): IndexedContact[] {
   });
   rows.sort((a, b) => RANK.get(a.letter)! - RANK.get(b.letter)! || collator.compare(a.name, b.name));
   return rows.map(({ contact, letter, haystack }) => ({ contact, letter, haystack }));
+}
+
+/**
+ * The list with contacts linked as one person (`person`, contacts of different address books) shown
+ * once: as the contact the person is shown as, with the others on it (`linked`). Contacts whose
+ * person's shown one is not in the list stay as they are.
+ */
+export function collapsePeople(list: Contact[]): Contact[] {
+  if (!list.some((c) => c.person)) return list;
+  const others = new Map<string, Contact[]>();
+  const shown = new Set<string>();
+  for (const c of list) {
+    if (!c.person) continue;
+    if (c.person.primary) shown.add(c.person.id);
+    else others.set(c.person.id, [...(others.get(c.person.id) ?? []), c]);
+  }
+  const out: Contact[] = [];
+  for (const c of list) {
+    if (!c.person) out.push(c);
+    else if (c.person.primary) out.push(others.has(c.person.id) ? { ...c, linked: others.get(c.person.id) } : c);
+    else if (!shown.has(c.person.id)) out.push(c);
+  }
+  return out;
+}
+
+/** A contact and the contacts linked with it as one person. */
+export function personMembers(c: Contact): Contact[] {
+  return [c, ...(c.linked ?? [])];
 }
 
 /** The contacts matching a search (any part of the name, an address, the company, a phone, a

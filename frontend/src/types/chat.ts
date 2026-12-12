@@ -175,6 +175,8 @@ export interface ChatRoom {
   homeserver?: string | null;
   /** Marked unread by the user (cleared when the room is read). */
   marked_unread?: boolean;
+  /** A bridge's management room (its bot's notices and commands): the bridge's id, else null. Not a chat. */
+  bridge_room?: string | null;
 }
 
 /** Per message type (`m.image`, `m.file`, ...): which file types and how large. */
@@ -231,6 +233,8 @@ export interface ChatRoomsResponse {
   /** How many invites (older servers: a count only). */
   invites: number | unknown[];
   invite_list?: ChatInvite[];
+  /** The bridges' management rooms, kept out of `rooms` (older servers leave it out). */
+  bridge_rooms?: ChatRoom[];
 }
 
 export interface ChatMessage extends ChatShown {
@@ -350,7 +354,14 @@ export interface BridgeLoginFlow {
 export interface BridgeLogin {
   id: string;
   name: string;
+  /** The bridge state: CONNECTED, CONNECTING, BACKFILLING, TRANSIENT_DISCONNECT, BAD_CREDENTIALS, LOGGED_OUT, UNKNOWN_ERROR, ... */
   state: string;
+  /** The bridge's error code for the state (`wa-logged-out`), else null. */
+  state_error?: string | null;
+  /** What the bridge says of the state, as it says it (not translated), else null. */
+  state_message?: string | null;
+  /** When the state was set, seconds. */
+  state_ts?: number | null;
   /** What `chat_muted_logins` holds to mute this login's chats (`whatsapp:46700000000`); older servers leave it out. */
   mute_key?: string;
 }
@@ -441,6 +452,8 @@ export interface ChatBridge {
   active_login: { login_id: string; step: BridgeStep } | null;
   /** The bridge could not be asked (not set up, down). */
   error?: string;
+  /** The user's room with the bridge's bot (its notices and commands), else null. */
+  management_room?: string | null;
 }
 
 export interface ChatBridgesResponse {
@@ -467,6 +480,8 @@ export type ChatWsEvent =
         filename?: string | null;
         event_id: string;
         ts: number;
+        /** In a bridge's management room: the bridge's id (its notices change a login's state, not the chat list). */
+        bridge_room?: string;
       };
     }
   | { type: "ChatRoomUpdate"; data: { room: ChatRoom } }

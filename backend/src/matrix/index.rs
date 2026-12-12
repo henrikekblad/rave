@@ -372,12 +372,13 @@ pub fn spawn(client: &Client, meta: Arc<RoomMeta>, user: &str, account: Account)
     });
     let (tx, rx) = mpsc::unbounded_channel::<(Option<Room>, Parsed)>();
     {
-        let tx = tx.clone();
+        let (tx, meta) = (tx.clone(), ix.meta.clone());
         client.add_event_handler(move |_ev: AnySyncTimelineEvent, room: Room, raw: RawEvent| {
-            let tx = tx.clone();
+            let (tx, meta) = (tx.clone(), meta.clone());
             async move {
-                // Board rooms' notices are not chat (crate::matrix::boards).
-                if super::boards::is_board(&room) {
+                // Board rooms' notices are not chat (crate::matrix::boards),
+                // nor are a bridge's in its management room.
+                if super::boards::is_board(&room) || meta.bridge_room(&room).await.is_some() {
                     return;
                 }
                 let Ok(v) = serde_json::from_str::<Value>(raw.get()) else { return };
@@ -476,15 +477,15 @@ impl Indexer {
                 return;
             }
         };
-        let left: Vec<String> = known
-            .into_iter()
-            .filter(|id| {
-                <&RoomId>::try_from(id.as_str())
-                    .ok()
-                    .and_then(|id| self.client.get_room(id))
-                    .is_some_and(|r| matches!(r.state(), RoomState::Left | RoomState::Banned))
-            })
-            .collect();
+        // Left rooms, and bridge management rooms (indexed before Rave
+        // knew them: their notices are not chat).
+        let mut left: Vec<String> = Vec::new();
+        for id in known {
+            let Some(r) = <&RoomId>::try_from(id.as_str()).ok().and_then(|id| self.client.get_room(id)) else { continue };
+            if matches!(r.state(), RoomState::Left | RoomState::Banned) || self.meta.bridge_room(&r).await.is_some() {
+                left.push(id);
+            }
+        }
         for room in left {
             let (engine, u, r) = (self.engine.clone(), self.user.clone(), room.clone());
             let removed = tokio::task::spawn_blocking(move || engine.open_chat_index(&u)?.delete_room(account, &r)).await;
@@ -737,13 +738,13 @@ impl Indexer {
                 swept = Some(tokio::time::Instant::now());
                 self.drop_left_rooms().await;
             }
-            let rooms: Vec<(String, i64)> = self
-                .client
-                .joined_rooms()
-                .iter()
-                .filter(|r| !super::boards::is_board(r))
-                .map(|r| (r.room_id().to_string(), r.latest_event_timestamp().map_or(0, |t| u64::from(t.0) as i64)))
-                .collect();
+            let mut rooms: Vec<(String, i64)> = Vec::new();
+            for r in self.client.joined_rooms() {
+                if super::boards::is_board(&r) || self.meta.bridge_room(&r).await.is_some() {
+                    continue;
+                }
+                rooms.push((r.room_id().to_string(), r.latest_event_timestamp().map_or(0, |t| u64::from(t.0) as i64)));
+            }
             let next = db::pool::with_user_db(&self.db, &self.user, move |c| {
                 chat_index::add_rooms(c, account, &rooms)?;
                 Ok(match chat_index::next_room(c, account)? {

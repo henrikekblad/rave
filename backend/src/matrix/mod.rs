@@ -505,6 +505,10 @@ impl MatrixManager {
                 if crate::unread_badge::chat_room_unread(unread, notifications) == 0 || room.is_low_priority() {
                     continue;
                 }
+                // A bridge's notices ("State update …") are not chat.
+                if c.meta.bridge_room(&room).await.is_some() {
+                    continue;
+                }
                 let (level, _) = c.meta.mute.level(&room).await;
                 let network = c.meta.network(&room).await;
                 let logins = c.meta.logins(&room).await;
@@ -732,6 +736,7 @@ impl MatrixManager {
                             sender,
                             event_id: ev.event_id.to_string(),
                             ts: u64::from(ev.origin_server_ts.0),
+                            bridge_room: meta.bridge_room(&room).await,
                         },
                     )
                     .await;
@@ -945,19 +950,23 @@ impl MatrixManager {
             tasks.push(tokio::spawn(async move {
                 loop {
                     if let Some(mxid) = client.user_id().map(|u| u.to_string()) {
-                        let (mut ghosts, mut logins) = (HashMap::new(), HashMap::new());
+                        let (mut ghosts, mut logins, mut management) = (HashMap::new(), HashMap::new(), HashMap::new());
                         for b in bridges.configs() {
                             let Some(p) = bridges.provisioner(&b.id) else { continue };
                             match p.whoami(&mxid).await {
                                 Ok(w) => {
                                     ghosts.extend(bridges::own_ghosts(b, &w, &server).into_iter().map(|g| (g, b.id.clone())));
                                     logins.extend(bridges::own_logins(b, &w, &server));
+                                    if let Some(room) = bridges::management_room(&w) {
+                                        management.insert(room, b.id.clone());
+                                    }
                                 }
                                 Err(e) => tracing::debug!(bridge = %b.id, error = %e, "Matrix: whoami for own ghosts"),
                             }
                         }
                         meta.set_own_ghosts(ghosts);
                         meta.set_own_logins(logins);
+                        meta.set_management_rooms(management);
                     }
                     tokio::select! {
                         _ = wake.notified() => {}
@@ -1439,7 +1448,7 @@ async fn notify(
     connected_at: MilliSecondsSinceUnixEpoch,
     stats: Arc<std::sync::Mutex<SyncStats>>,
 ) {
-    if !n.actions.iter().any(|a| a.should_notify()) || boards::is_board(&room) {
+    if !n.actions.iter().any(|a| a.should_notify()) || boards::is_board(&room) || meta.bridge_room(&room).await.is_some() {
         return;
     }
     let matrix_sdk::deserialized_responses::RawAnySyncOrStrippedTimelineEvent::Sync(raw) = &n.event else { return };
@@ -1468,7 +1477,7 @@ async fn notify_mentions_mode(
     connected_at: MilliSecondsSinceUnixEpoch,
     stats: Arc<std::sync::Mutex<SyncStats>>,
 ) {
-    if boards::is_board(&room) {
+    if boards::is_board(&room) || meta.bridge_room(&room).await.is_some() {
         return;
     }
     let Ok(v) = serde_json::from_str::<serde_json::Value>(raw.get()) else { return };
@@ -1517,7 +1526,7 @@ async fn webhook_event(
     connected_at: MilliSecondsSinceUnixEpoch,
 ) {
     let Some(hooks) = crate::webhooks::global() else { return };
-    if ev.origin_server_ts < connected_at || boards::is_board(&room) || !hooks.wants_chat(user).await {
+    if ev.origin_server_ts < connected_at || boards::is_board(&room) || meta.bridge_room(&room).await.is_some() || !hooks.wants_chat(user).await {
         return;
     }
     let sender = ev.sender.to_string();

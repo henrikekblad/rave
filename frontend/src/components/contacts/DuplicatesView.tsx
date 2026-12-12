@@ -11,16 +11,22 @@ import { MergeDialog, type MergeChoice } from "@/components/contacts/MergeDialog
 import { ChatSuggestions } from "@/components/contacts/ChatSuggestions";
 import { displayName } from "@/hooks/useAllContacts";
 import { useContactBooks } from "@/hooks/useContacts";
-import { useChatSuggestions, useContactMerges, useDismissDuplicates, useDuplicates, useMergeAll, useMergeContacts, useUndoMerge } from "@/hooks/useContactMerge";
+import { useChatSuggestions, useContactMerges, useDismissDuplicates, useDuplicates, useLinkContacts, useMergeAll, useMergeContacts, useUndoMerge } from "@/hooks/useContactMerge";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import type { Contact, ContactBook, DuplicateGroup } from "@/types/contact";
 
 const ids = (members: Contact[]) => members.map((m) => m.id);
 
-/** Groups *Merge all likely* takes: likely, mergeable, no choice to make. */
+/** A group that can be acted on: merged, or (contacts of different address books) linked as one person. */
+export const actionable = (g: DuplicateGroup) => g.mergeable || !!g.linkable;
+
+/**
+ * Groups *Merge all likely* takes: likely, and mergeable with no choice to make, or linkable (a link
+ * changes no contact, so there is nothing to choose).
+ */
 export function bulkGroups(groups: DuplicateGroup[]): DuplicateGroup[] {
-  return groups.filter((g) => g.likely && g.mergeable && g.conflicts.length === 0);
+  return groups.filter((g) => g.likely && ((g.mergeable && g.conflicts.length === 0) || g.linkable));
 }
 
 function Section({ title, open, onToggle, actions, children }: { title: string; open: boolean; onToggle: () => void; actions?: React.ReactNode; children: React.ReactNode }) {
@@ -42,7 +48,7 @@ function Section({ title, open, onToggle, actions, children }: { title: string; 
 /** Select all / None for the mergeable groups of a section. */
 function SelectButtons({ groups, selected, onChange }: { groups: DuplicateGroup[]; selected: Set<string>; onChange: (next: Set<string>) => void }) {
   const t = useTranslations("contacts.duplicates");
-  const tokens = groups.filter((g) => g.mergeable).map((g) => g.token);
+  const tokens = groups.filter(actionable).map((g) => g.token);
   if (tokens.length === 0) return null;
   const set = (on: boolean) => {
     const next = new Set(selected);
@@ -103,6 +109,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const bookById = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
   const dismiss = useDismissDuplicates();
   const merge = useMergeContacts();
+  const link = useLinkContacts();
   const mergeAll = useMergeAll();
   const undoMerge = useUndoMerge();
   const [reviewing, setReviewing] = useState<DuplicateGroup | null>(null);
@@ -122,7 +129,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
   const possible = groups.filter((g) => !g.likely);
   const bulk = bulkGroups(groups);
   // The selected groups that are still there (a merge or a reload drops the others).
-  const selectedGroups = groups.filter((g) => g.mergeable && picked.has(g.token));
+  const selectedGroups = groups.filter((g) => actionable(g) && picked.has(g.token));
   const selected = new Set(selectedGroups.map((g) => g.token));
   const confirmGroups = confirming === "selected" ? selectedGroups : bulk;
   const dismissed = data?.dismissed ?? [];
@@ -145,8 +152,24 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
       },
     );
 
+  const onLink = (group: DuplicateGroup, choice: MergeChoice) =>
+    link.mutate(
+      { members: ids(group.members), primary: choice.survivor, token: group.token },
+      {
+        onSuccess: (done) => {
+          toast.success(t("linked", { name: displayName(done.primary) }), { action: { label: tc("undo"), onClick: () => undo(done.id) } });
+          // The contacts stay (nothing removed): this group is done, on to the next.
+          step(group, { ...walk, stepped: walk.stepped + 1, skipped: new Set([...walk.skipped, group.token]) });
+        },
+        onError: (err) => {
+          toast.error(errorMessage(err));
+          setReviewing(null);
+        },
+      },
+    );
+
   const onMerge = (group: DuplicateGroup, choice: MergeChoice) =>
-    merge.mutate(
+    group.linkable ? onLink(group, choice) : merge.mutate(
       { members: ids(group.members), survivor: choice.survivor, token: group.token, fields: choice.fields },
       {
         onSuccess: (done) => {
@@ -163,7 +186,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
     );
 
   // The groups still to go through, in list order (the one open included).
-  const queue = (w: Walk) => groups.filter((g) => g.mergeable && !w.skipped.has(g.token) && !g.members.some((m) => w.removed.has(m.id)));
+  const queue = (w: Walk) => groups.filter((g) => actionable(g) && !w.skipped.has(g.token) && !g.members.some((m) => w.removed.has(m.id)));
   const step = (from: DuplicateGroup, w: Walk) => {
     setWalk(w);
     setReviewing(w.single ? null : (queue(w).find((g) => g.token !== from.token) ?? null));
@@ -184,9 +207,17 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
           // Each merge is listed with its own Undo.
           setOpen((o) => ({ ...o, recent: true }));
           const done = res.results.filter((r) => r.id !== undefined).map((r) => r.id as number);
+          const linked = res.results.filter((r) => r.id !== undefined && r.linked).length;
+          const merged = done.length - linked;
           const skipped = res.results.length - done.length;
           toast.success(
-            [t("mergeAllDone", { count: done.length }), skipped > 0 ? t("mergeAllSkipped", { count: skipped }) : ""].filter(Boolean).join(". "),
+            [
+              merged > 0 || linked === 0 ? t("mergeAllDone", { count: merged }) : "",
+              linked > 0 ? t("linkAllDone", { count: linked }) : "",
+              skipped > 0 ? t("mergeAllSkipped", { count: skipped }) : "",
+            ]
+              .filter(Boolean)
+              .join(". "),
             done.length > 0 ? { action: { label: tc("undo"), onClick: () => done.forEach((id) => undo(id)) } } : undefined,
           );
         },
@@ -205,7 +236,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
     const names = new Set(g.members.map((m) => m.name.trim()).filter(Boolean));
     return (
       <div key={g.token} data-testid="duplicate-group" className={`rounded-lg border bg-card p-3 ${selected.has(g.token) ? "border-primary" : "border-border"}`}>
-        {g.mergeable && (
+        {actionable(g) && (
           <label className="mb-2 flex w-fit items-center gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"
@@ -232,14 +263,15 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
         {g.into_card && (
           <p className="mt-2 text-xs text-muted-foreground">{t("intoCard", { book: bookName(g.members[0].book_id) })}</p>
         )}
+        {g.linkable && <p className="mt-2 text-xs text-muted-foreground">{t("linkable")}</p>}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          {!g.mergeable && <span className="mr-auto text-xs text-muted-foreground">{t("blocked", { why: g.blocked ?? "books" })}</span>}
+          {!actionable(g) && <span className="mr-auto text-xs text-muted-foreground">{t("blocked", { why: g.blocked ?? "books" })}</span>}
           <Button variant="outline" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate({ members: ids(g.members), on: true })}>
             {t("notDuplicates")}
           </Button>
-          {g.mergeable && (
+          {actionable(g) && (
             <Button size="sm" onClick={() => review(g)}>
-              {t("review")}
+              {g.linkable ? t("reviewLink") : t("review")}
             </Button>
           )}
         </div>
@@ -280,10 +312,14 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
             </p>
             <ul className="mt-1 max-h-48 list-inside list-disc overflow-y-auto text-sm text-foreground">
               {confirmGroups.map((g) => (
-                <li key={g.token}>{g.members.map(displayName).join(" + ")}</li>
+                <li key={g.token}>
+                  {g.members.map(displayName).join(" + ")}
+                  {g.linkable && <span className="ml-1 text-xs text-muted-foreground">({t("willLink")})</span>}
+                </li>
               ))}
             </ul>
             <p className="mt-2 text-xs text-muted-foreground">{confirming === "selected" ? t("mergeSelectedHint") : t("mergeAllHint")}</p>
+            {confirmGroups.some((g) => g.linkable) && <p className="mt-1 text-xs text-muted-foreground">{t("bulkLinkHint")}</p>}
             <div className="mt-3 flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
                 {tc("cancel")}
@@ -340,7 +376,9 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
               <div key={m.id} data-testid="contact-merge" className="flex flex-col gap-1 text-sm text-foreground">
                 <div className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate">
-                    {t("mergedRow", { removed: m.removed.map((r) => r.name || r.email).join(", "), survivor: m.survivor.name || m.survivor.email })}
+                    {m.kind === "link"
+                      ? t("linkedRow", { others: m.removed.map((r) => r.name || r.email).join(", "), shown: m.survivor.name || m.survivor.email })
+                      : t("mergedRow", { removed: m.removed.map((r) => r.name || r.email).join(", "), survivor: m.survivor.name || m.survivor.email })}
                   </span>
                   {m.can_undo ? (
                     <Button variant="ghost" size="sm" disabled={undoMerge.isPending} onClick={() => undo(m.id)}>
@@ -374,7 +412,7 @@ export function DuplicatesView({ onBack }: { onBack: () => void }) {
           group={reviewing}
           onClose={() => setReviewing(null)}
           onMerge={(c) => onMerge(reviewing, c)}
-          isPending={merge.isPending}
+          isPending={merge.isPending || link.isPending}
           position={walk.stepped + left > 0 ? { index: walk.stepped + 1, total: walk.stepped + left + 1 } : undefined}
           onSkip={left > 0 ? () => step(reviewing, { ...walk, stepped: walk.stepped + 1, skipped: new Set([...walk.skipped, reviewing.token]) }) : undefined}
         />

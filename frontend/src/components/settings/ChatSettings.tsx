@@ -2,14 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { MessageSquare, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DemoLocked, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
 import { Switch } from "@/components/ui/switch";
 import {
   chatIsOn,
+  CHAT_ROOMS_KEY,
   CHAT_STATE_KEY,
+  fetchRooms,
+  findChatRoom,
+  loginSignedOut,
+  loginState,
   useChatBridges,
   useChatRooms,
   useChatState,
@@ -36,23 +41,29 @@ import { announceChatConnect, MatrixAccountSection } from "./MatrixAccount";
 import { SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection } from "./SettingsUi";
 import { useSavePrefs } from "./useSavePrefs";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
+import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/useUiStore";
 
+/** How a login's bridge state reads, and how it is coloured: fine, passing, or the user must act. */
 function useLoginStateLabel() {
   const t = useTranslations("settings.chat");
-  return (state: unknown) => {
-    // A string from the server; tolerate the bridge's raw {state_event} object.
-    const raw = typeof state === "string" ? state : ((state as { state_event?: unknown } | null)?.state_event ?? "");
-    switch (String(raw).toUpperCase()) {
+  return (state: unknown): { label: string; tone: "ok" | "wait" | "error" } => {
+    switch (loginState(state)) {
       case "CONNECTED":
-        return t("stateConnected");
+        return { label: t("stateConnected"), tone: "ok" };
       case "CONNECTING":
       case "BACKFILLING":
-        return t("stateConnecting");
+        return { label: t("stateConnecting"), tone: "wait" };
+      case "TRANSIENT_DISCONNECT":
+        return { label: t("stateReconnecting"), tone: "wait" };
       case "BAD_CREDENTIALS":
       case "LOGGED_OUT":
-        return t("stateSignedOut");
+        return { label: t("stateSignedOut"), tone: "error" };
+      case "UNKNOWN":
+      case "":
+        return { label: t("stateUnknown"), tone: "wait" };
       default:
-        return t("stateProblem");
+        return { label: t("stateProblem"), tone: "error" };
     }
   };
 }
@@ -64,6 +75,20 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
   const networkId = String(typeof bridge.network === "string" ? bridge.network : bridge.id).toLowerCase();
   const name = networkName(networkId);
   const logins = bridge.logins ?? [];
+  const bridgeRoom = bridge.management_room;
+  const qc = useQueryClient();
+
+  // The bridge bot's room (its notices and commands), for those who want it.
+  const openBridgeChat = async (room: string) => {
+    const get = (staleTime: number) => qc.fetchQuery({ queryKey: CHAT_ROOMS_KEY, queryFn: fetchRooms, staleTime }).catch(() => undefined);
+    if (!findChatRoom(await get(30_000), room) && !findChatRoom(await get(0), room)) {
+      toast(t("bridgeChatMissing"));
+      return;
+    }
+    const ui = useUiStore.getState();
+    ui.setChatRoom(room);
+    ui.setViewMode("chat");
+  };
 
   const removeLogin = async (login: BridgeLogin) => {
     if (!(await confirmDialog({ message: t("confirmRemove", { name: login.name, network: name }), confirmLabel: t("remove"), destructive: true }))) return;
@@ -89,23 +114,55 @@ function BridgeCard({ bridge, onAdd }: { bridge: ChatBridge; onAdd: () => void }
       <NetworkWarning network={networkId} />
       {logins.length > 0 ? (
         <ul className="divide-y divide-border rounded-md border border-border">
-          {logins.map((login) => (
-            <li key={login.id} className="flex items-center gap-3 px-3 py-2" data-testid="chat-bridge-login">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm">{login.name}</div>
-                <div className="text-xs text-muted-foreground">{stateLabel(login.state)}</div>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void removeLogin(login)}
-                disabled={remove.isPending && remove.variables === login.id}
-                aria-label={t("removeNamed", { name: login.name })}
-              >
-                {t("remove")}
-              </Button>
-            </li>
-          ))}
+          {logins.map((login) => {
+            const state = stateLabel(login.state);
+            const signedOut = loginSignedOut(login.state);
+            return (
+              <li key={login.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2" data-testid="chat-bridge-login" data-state={loginState(login.state)}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm">{login.name}</div>
+                  <div
+                    className={cn("text-xs", state.tone === "error" ? "font-medium text-destructive" : "text-muted-foreground")}
+                    data-testid="chat-bridge-login-state"
+                  >
+                    {state.label}
+                  </div>
+                  {state.tone !== "ok" && login.state_message && (
+                    <div className="line-clamp-2 text-xs text-muted-foreground" title={login.state_message}>
+                      {login.state_message}
+                    </div>
+                  )}
+                </div>
+                {signedOut && !bridge.error && (
+                  <Button size="sm" onClick={onAdd} aria-label={t("signInAgainNamed", { name: login.name, network: name })}>
+                    {t("signInAgain")}
+                  </Button>
+                )}
+                {bridgeRoom && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground"
+                    onClick={() => void openBridgeChat(bridgeRoom)}
+                    title={t("openBridgeChat")}
+                    aria-label={t("openBridgeChatNamed", { network: name })}
+                    data-testid="chat-bridge-open-room"
+                  >
+                    <MessageSquare className="size-4" />
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void removeLogin(login)}
+                  disabled={remove.isPending && remove.variables === login.id}
+                  aria-label={t("removeNamed", { name: login.name })}
+                >
+                  {t("remove")}
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         !bridge.error && <p className="text-xs text-muted-foreground">{t("noAccounts")}</p>
