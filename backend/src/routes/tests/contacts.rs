@@ -83,6 +83,35 @@ async fn a_read_only_books_contact_can_be_starred_but_not_changed() {
 }
 
 #[tokio::test]
+async fn an_edit_without_the_star_keeps_it_and_the_star_route_changes_only_the_star() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    conn.execute("INSERT INTO cal_sources (kind, name, url_enc, contacts) VALUES ('caldav', 'Server', x'00', 1)", []).unwrap();
+    let source = conn.last_insert_rowid();
+    conn.execute("INSERT INTO card_books (source_id, remote_id, name, can_write) VALUES (?1, 'shared', 'Shared', 0)", [source]).unwrap();
+    let book = conn.last_insert_rowid();
+    let own = crate::db::contacts::Contact { id: "own".into(), email: "anna@example.com".into(), name: "Anna".into(), is_favorite: true, ..Default::default() };
+    crate::db::contacts::upsert_contact(&conn, &own).unwrap();
+    // The edit form sends no star: the contact stays starred.
+    let body = json!({ "id": "own", "email": "anna@example.com", "name": "Anna Andersson" });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts", Some(body.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let after = crate::db::contacts::get_contact(&conn, "own").unwrap().unwrap();
+    assert_eq!((after.name.as_str(), after.is_favorite), ("Anna Andersson", true));
+    // The star route: only the star, on a read-only book's contact too.
+    let ro = crate::db::contacts::Contact { id: "ro".into(), email: "ro@example.com".into(), name: "Ro Shared".into(), book_id: Some(book), ..Default::default() };
+    crate::db::contacts::upsert_contact(&conn, &ro).unwrap();
+    let (status, v) = send_json(app.clone(), "PUT", "/api/contacts/ro/favorite", Some(json!({ "is_favorite": true }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let after = crate::db::contacts::get_contact(&conn, "ro").unwrap().unwrap();
+    assert_eq!((after.name.as_str(), after.is_favorite), ("Ro Shared", true));
+    let (status, _) = send_json(app.clone(), "PUT", "/api/contacts/nobody/favorite", Some(json!({ "is_favorite": true }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn duplicates_are_listed_merged_dismissed_and_undone_through_the_api() {
     let data_dir = TempDir::new().unwrap();
     let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");

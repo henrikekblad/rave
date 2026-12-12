@@ -7,7 +7,12 @@
 //!   deliberate deletion records of V071) since mirroring was turned on, with
 //!   no copy left here; with the Trash level also one whose every copy here
 //!   is in the Trash. Moved back out of the Trash before the next run, it is
-//!   no longer a candidate and nothing happens.
+//!   no longer a candidate and nothing happens. Mail already in the Trash
+//!   here when mirroring (or its Trash level) was turned on is never a
+//!   candidate (`settle_trashed_before`): it was put there before the user
+//!   chose to have that reach the source.
+//! - Only mail of the account's current server and login: changing either
+//!   settles the old ledger rows (`settle_stale`).
 //! - Only mail this account's ongoing fetch delivered here (its ledger rows
 //!   with a delivered result); never mail an import brought (its rows are
 //!   left out), never mail without a Message-ID (it cannot be found again).
@@ -20,8 +25,11 @@
 //!   message is moved, never more: the one fetched (same folder, UID and
 //!   UIDVALIDITY as the ledger row) when it is there, else the only match;
 //!   with several matches and none of them that one, all stay ("ambiguous").
-//! - How: UID MOVE to the source's `\Trash` folder, as cleanup does; only an
-//!   account without one gets them deleted and expunged.
+//! - How: moved to the source's `\Trash` folder (UID MOVE, or COPY + UID
+//!   EXPUNGE with UIDPLUS; see `RemoteSession::move_to`), never expunged
+//!   outright. An account without a `\Trash` folder, or a server with
+//!   neither MOVE nor UIDPLUS, gets nothing mirrored: the reason is noted on
+//!   the account (`mirror_blocked`, shown in Settings) and the deletions wait.
 //! - When: after each fetch run of the account (the 5-minute poll, IDLE news,
 //!   *Fetch now*), at most `MAX_PER_RUN` messages, the rest next time. A
 //!   failure waits 5 minutes, doubling to 6 hours; the fetch itself goes on.
@@ -36,9 +44,10 @@ use serde::Serialize;
 
 use super::cleanup::cleanup_folders;
 use super::matching::{local_copies, same_message};
-use super::remote::RemoteSession;
+use super::remote::{can_move, RemoteSession};
 use super::{codes, now, FetchError, FetchService};
 use crate::db;
+use crate::db::fetch_accounts::mirror::blocked;
 use crate::db::fetch_accounts::{mirror, FetchAccount, MirrorCandidate, MirrorReason};
 
 /// The most messages looked at per run.
@@ -77,8 +86,11 @@ pub struct MirrorItem {
 pub struct MirrorPlan {
     /// The account's level: "off", "deleted" or "trash".
     pub level: String,
-    /// Where the messages go; `None`: deleted (no trash folder).
+    /// Where the messages go (the source's `\Trash` folder).
     pub trash: Option<String>,
+    /// Why nothing goes (`mirror::blocked`: no trash folder, no safe move);
+    /// the deletions wait until it is cleared.
+    pub blocked: Option<&'static str>,
     /// To go because they were deleted for good here.
     pub deleted: u32,
     /// To go because they are in the Trash here.
@@ -151,6 +163,16 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
 
     let folders = session.list_folders().await?;
     let (_, trash) = cleanup_folders(&folders);
+    // Only ever to a trash folder, and only by a move that touches no other
+    // message: else nothing is looked at, and nothing is settled.
+    if trash.is_none() {
+        p.blocked = Some(blocked::NO_TRASH);
+        return Ok(p);
+    }
+    if !can_move(session).await? {
+        p.blocked = Some(blocked::NO_MOVE);
+        return Ok(p);
+    }
     p.trash = trash;
     let listed = |name: &str| folders.iter().any(|f| f.name == name && !f.has("\\Noselect"));
     let all = folders.iter().find(|f| f.has("\\All") && !f.has("\\Noselect")).map(|f| f.name.clone());
@@ -259,6 +281,17 @@ pub async fn plan(svc: &FetchService, user_hash: &str, account: &FetchAccount, s
 /// Plan and carry out the mirrored deletions, noting each on its ledger row.
 pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, session: &mut dyn RemoteSession) -> Result<MirrorPlan, FetchError> {
     let mut p = plan(svc, user_hash, account, session).await?;
+    // Noted only when there was something to mirror (the source was looked at).
+    let looked = p.blocked.is_some() || p.trash.is_some();
+    if looked && account.mirror_blocked.as_deref() != p.blocked {
+        let (id, why) = (account.id, p.blocked);
+        user_db(svc, user_hash, move |c| db::fetch_accounts::set_mirror_blocked(c, id, why)).await?;
+    }
+    if let Some(why) = p.blocked {
+        tracing::warn!(account = account.id, reason = why, "Other accounts: deletions not mirrored to the source");
+        return Ok(p);
+    }
+    let Some(trash) = p.trash.clone() else { return Ok(p) };
     for (folder, uid_validity, chosen) in &p.selected {
         // The UIDs are only valid while UIDVALIDITY is unchanged.
         if session.select(folder).await?.uid_validity != *uid_validity {
@@ -267,10 +300,7 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
         }
         for chunk in chosen.chunks(100) {
             let uids: Vec<u32> = chunk.iter().flat_map(|(u, _)| u.iter().copied()).collect();
-            match &p.trash {
-                Some(trash) => session.move_to(&uids, trash).await?,
-                None => session.delete(&uids).await?,
-            }
+            session.move_to(&uids, &trash).await?;
             p.moved += chunk.len() as u32;
             let (ids, at): (Vec<i64>, i64) = (chunk.iter().map(|(_, id)| *id).collect(), now());
             user_db(svc, user_hash, move |c| ids.iter().try_for_each(|id| db::fetch_accounts::set_mirrored(c, *id, result::MOVED, at))).await?;

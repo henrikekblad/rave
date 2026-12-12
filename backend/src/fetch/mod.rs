@@ -120,8 +120,12 @@ pub mod codes {
     pub const SOURCE_CLEANUP_NOTHING: &str = "FETCH_SOURCE_CLEANUP_NOTHING";
     /// The imported mail changed since the preview (`detail`: how many now).
     pub const SOURCE_CLEANUP_CHANGED: &str = "FETCH_SOURCE_CLEANUP_CHANGED";
-    /// The account has no trash folder (imported mail is not expunged outright).
+    /// The account has no trash folder: nothing is moved there (mail is never
+    /// expunged outright at the source).
     pub const NO_TRASH: &str = "FETCH_NO_TRASH";
+    /// The other server offers neither MOVE nor UIDPLUS: moving there would
+    /// need a plain EXPUNGE, which removes other messages too. Nothing is moved.
+    pub const MOVE_UNSUPPORTED: &str = "FETCH_MOVE_UNSUPPORTED";
 }
 
 /// A failure with a code for the frontend and an English message.

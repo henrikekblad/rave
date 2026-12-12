@@ -414,8 +414,10 @@ async fn gmail_cleanup_moves_known_mail_from_all_mail_to_trash() {
     assert_eq!(svc.load(USER, account.id).await.unwrap().last_cleanup_moved, Some(2));
 }
 
+/// Without All Mail: INBOX and Sent. Without a trash folder nothing goes
+/// (mail at the source is never expunged outright), and the plan says so.
 #[tokio::test]
-async fn cleanup_without_all_mail_uses_inbox_and_sent_and_deletes_without_trash() {
+async fn cleanup_without_all_mail_uses_inbox_and_sent_and_needs_a_trash_folder() {
     let e = env();
     let remote = FakeRemote::new();
     remote.folder("Sent", &["\\Sent"]);
@@ -427,9 +429,67 @@ async fn cleanup_without_all_mail_uses_inbox_and_sent_and_deletes_without_trash(
     cache_copy(&svc, &remote, "Sent", b, "Sent", 1, "<b@x>").await;
     let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
     assert_eq!(p.folders, vec!["INBOX".to_string(), "Sent".to_string()]);
-    assert!(p.trash.is_none());
-    assert_eq!(p.moved, 2);
-    assert_eq!(remote.state.lock().unwrap().deletes, vec![("INBOX".to_string(), vec![a]), ("Sent".to_string(), vec![b])]);
+    assert_eq!((p.trash.as_deref(), p.blocked, p.moved), (None, Some("no_trash"), 0));
+    {
+        let s = remote.state.lock().unwrap();
+        assert!(s.moves.is_empty() && s.deletes.is_empty());
+    }
+    assert_eq!((remote.uids("INBOX"), remote.uids("Sent")), (vec![a], vec![b]));
+
+    remote.folder("Trash", &["\\Trash"]);
+    let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+    assert_eq!((p.trash.as_deref(), p.blocked, p.moved), (Some("Trash"), None, 2));
+    assert_eq!(
+        moves(&remote),
+        vec![("INBOX".to_string(), vec![a], "Trash".to_string()), ("Sent".to_string(), vec![b], "Trash".to_string())]
+    );
+}
+
+/// A server with neither MOVE nor UIDPLUS: moving would need a plain
+/// EXPUNGE, which also removes what another mail program marked \Deleted.
+/// Nothing is moved by cleanup, mirroring or a spam report; with UIDPLUS
+/// (no MOVE) only the chosen messages go, by UID EXPUNGE.
+#[tokio::test]
+async fn without_move_or_uidplus_nothing_is_moved_and_other_deleted_mail_stays() {
+    for uidplus in [false, true] {
+        let e = env();
+        let remote = FakeRemote::new();
+        remote.folder("Trash", &["\\Trash"]);
+        remote.state.lock().unwrap().capabilities = if uidplus { vec!["IMAP4REV1".into(), "UIDPLUS".into()] } else { vec!["IMAP4REV1".into()] };
+        let svc = service(Arc::clone(&e.db), remote.clone(), None);
+        let account = add_account(&svc, AccountFields { cleanup_days: Some(7), ..fields(false, None) }).await;
+        // Marked \Deleted by another mail program, not expunged yet.
+        let marked = remote.add("INBOX", Some("<marked@x>"), "Marked", 30, &["\\Deleted"]);
+        let old = remote.add("INBOX", Some("<old@x>"), "Old", 20, &[]);
+        ledger_row(&svc, &remote, account.id, "INBOX", old, "<old@x>", "lmtp").await;
+        cache_copy(&svc, &remote, "INBOX", old, "INBOX", 1, "<old@x>").await;
+        let fresh = remote.add("INBOX", Some("<fresh@x>"), "Fresh", 1, &[]);
+        ledger_row(&svc, &remote, account.id, "INBOX", fresh, "<fresh@x>", "lmtp").await;
+        cache_copy(&svc, &remote, "INBOX", fresh, "INBOX", 2, "<fresh@x>").await;
+        delete_for_good(&svc, "INBOX", 2, now()).await;
+        let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+
+        let p = svc.cleanup_now(USER, account.id, Some(7), true).await.unwrap();
+        run_account(&svc, USER, &account).await.unwrap();
+        let account = svc.load(USER, account.id).await.unwrap();
+        if uidplus {
+            assert_eq!((p.blocked, p.moved), (None, 1));
+            assert_eq!(remote.uids("INBOX"), vec![marked], "only the chosen ones were expunged");
+            assert_eq!(remote.uids("Trash").len(), 2);
+            assert_eq!(remote.state.lock().unwrap().deletes, vec![("INBOX".to_string(), vec![old]), ("INBOX".to_string(), vec![fresh])]);
+            assert_eq!(account.mirror_blocked, None);
+        } else {
+            assert_eq!((p.blocked, p.moved), (Some("no_move"), 0));
+            assert_eq!(remote.uids("INBOX"), vec![marked, old, fresh], "nothing expunged, the marked one included");
+            assert!(remote.uids("Trash").is_empty());
+            assert!(remote.state.lock().unwrap().deletes.is_empty());
+            // Noted on the account; the deletion waits, unsettled.
+            assert_eq!(account.mirror_blocked.as_deref(), Some("no_move"));
+            assert!(mirror_results(&svc).await.iter().all(|(_, r)| r.is_none()));
+            let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+            assert_eq!((m.blocked, m.deleted), (Some("no_move"), 0));
+        }
+    }
 }
 
 #[tokio::test]
@@ -825,6 +885,7 @@ async fn mail_in_the_source_sent_folder_needs_a_sent_copy() {
     let e = env();
     let remote = FakeRemote::new();
     remote.folder("Sent", &["\\Sent"]);
+    remote.folder("Trash", &["\\Trash"]);
     let svc = service(Arc::clone(&e.db), remote.clone(), None);
     let account = add_account(&svc, fields(false, None)).await;
     let m = remote.add_from("Sent", "Someone <someone@unknown.example>", "<s@x>", "Sent from the web", 20);
@@ -1042,7 +1103,8 @@ async fn a_failed_mirror_is_retried_after_a_wait() {
 }
 
 /// Without All Mail the message is moved from the folder it was fetched
-/// from; without a trash folder it is deleted, as cleanup does.
+/// from; without a trash folder nothing is mirrored (never expunged
+/// outright), the account says why, and the deletion waits for a trash.
 #[tokio::test]
 async fn other_servers_mirror_from_the_fetched_folder() {
     for with_trash in [true, false] {
@@ -1059,14 +1121,29 @@ async fn other_servers_mirror_from_the_fetched_folder() {
         cache_copy(&svc, &remote, "INBOX", uid, "INBOX", 1, "<m@x>").await;
         delete_for_good(&svc, "INBOX", 1, now()).await;
         run_account(&svc, USER, &account).await.unwrap();
-        let s = remote.state.lock().unwrap();
-        if with_trash {
-            assert_eq!(s.moves, vec![("INBOX".to_string(), vec![uid], "Deleted Items".to_string())]);
+        let blocked = svc.load(USER, account.id).await.unwrap().mirror_blocked;
+        {
+            let s = remote.state.lock().unwrap();
             assert!(s.deletes.is_empty());
-        } else {
-            assert!(s.moves.is_empty());
-            assert_eq!(s.deletes, vec![("INBOX".to_string(), vec![uid])]);
+            if with_trash {
+                assert_eq!(s.moves, vec![("INBOX".to_string(), vec![uid], "Deleted Items".to_string())]);
+            } else {
+                assert!(s.moves.is_empty());
+                assert_eq!(s.folders["INBOX"].messages.len(), 1);
+            }
         }
+        if with_trash {
+            assert_eq!(blocked, None);
+            continue;
+        }
+        assert_eq!(blocked.as_deref(), Some("no_trash"));
+        assert_eq!(mirror_results(&svc).await[0].1, None, "waits, unsettled");
+        // A trash folder appears: it goes on the next run, and the note clears.
+        remote.folder("Trash", &["\\Trash"]);
+        let account = svc.load(USER, account.id).await.unwrap();
+        run_account(&svc, USER, &account).await.unwrap();
+        assert_eq!(moves(&remote), vec![("INBOX".to_string(), vec![uid], "Trash".to_string())]);
+        assert_eq!(svc.load(USER, account.id).await.unwrap().mirror_blocked, None);
     }
 }
 
@@ -1249,4 +1326,110 @@ async fn a_retry_after_a_dropped_connection_skips_completed_moves() {
     assert_eq!(moves(&remote).len(), 2, "nothing moved twice");
     assert_eq!(mirror_results(&svc).await, vec![("<a@x>".into(), Some("moved".into())), ("<b@x>".into(), Some("gone".into()))]);
     assert_eq!(remote.uids("[Gmail]/Trash").len(), 2);
+}
+
+/// Save the account's settings as Settings does.
+async fn save(svc: &FetchService, id: i64, f: AccountFields) -> fa::FetchAccount {
+    db::pool::with_user_db(&svc.db, USER, move |c| fa::update_account(c, id, &f, None, now())).await.unwrap();
+    svc.load(USER, id).await.unwrap()
+}
+
+/// Mail already in the Trash here when mirroring (or its Trash level) is
+/// turned on was not deleted after the user chose it: it is never mirrored,
+/// also when the Trash is emptied afterwards (a deletion record dated after
+/// `mirror_since`). Mail trashed afterwards is.
+#[tokio::test]
+async fn mail_in_the_trash_before_mirroring_was_turned_on_stays_at_the_source() {
+    let e = env();
+    let remote = FakeRemote::gmail();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc, fields(false, None)).await;
+    let mut ids = Vec::new();
+    for (i, mid) in ["<before@x>", "<emptied@x>", "<after@x>", "<level@x>"].into_iter().enumerate() {
+        let uid = remote.add("[Gmail]/All Mail", Some(mid), mid, 2, &[]);
+        ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", uid, mid, "lmtp").await;
+        let folder = if i < 2 { "Trash" } else { "INBOX" };
+        cache_copy(&svc, &remote, "[Gmail]/All Mail", uid, folder, i as u32 + 1, mid).await;
+        ids.push(uid);
+    }
+
+    // Turned on (deleted for good only) with two messages in the Trash here.
+    let account = save(&svc, account.id, AccountFields { mirror_deletes: Some(fa::mirror::DELETED.into()), ..fields(false, None) }).await;
+    // The Trash is emptied: its deletion record is dated after mirror_since.
+    db::pool::with_user_db(&svc.db, USER, |c| {
+        fa::record_vanished(c, "Trash", &[2], now() + 5)?;
+        c.execute("DELETE FROM messages WHERE folder = 'Trash' AND uid = 2", []).unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+    assert_eq!((m.deleted, m.trashed), (0, 0), "{m:?}");
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(moves(&remote).is_empty());
+
+    // Moved to the Trash now, then the Trash level turned on: <after@x>
+    // was trashed before the level, so it stays too; <level@x>, trashed
+    // once the level is on, goes.
+    db::pool::with_user_db(&svc.db, USER, |c| {
+        c.execute("UPDATE messages SET folder = 'Trash' WHERE message_id = '<after@x>'", []).unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let account = save(&svc, account.id, AccountFields { mirror_deletes: Some(fa::mirror::TRASH.into()), ..fields(false, None) }).await;
+    db::pool::with_user_db(&svc.db, USER, |c| {
+        c.execute("UPDATE messages SET folder = 'Trash' WHERE message_id = '<level@x>'", []).unwrap();
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+    assert_eq!((m.deleted, m.trashed), (0, 1), "{m:?}");
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(moves(&remote), vec![("[Gmail]/All Mail".to_string(), vec![ids[3]], "[Gmail]/Trash".to_string())]);
+    assert_eq!(
+        mirror_results(&svc).await,
+        vec![
+            ("<before@x>".into(), Some("trashed_before".into())),
+            ("<emptied@x>".into(), Some("trashed_before".into())),
+            ("<after@x>".into(), Some("trashed_before".into())),
+            ("<level@x>".into(), Some("moved".into())),
+        ]
+    );
+}
+
+/// The account pointed at another server or login: the old ledger rows are
+/// settled as stale, and a message with the same Message-ID there (the same
+/// fake server here, the worst case) is not touched.
+#[tokio::test]
+async fn an_account_pointed_elsewhere_mirrors_nothing_of_the_old_one() {
+    for change in ["host", "username"] {
+        let e = env();
+        let remote = FakeRemote::gmail();
+        let svc = service(Arc::clone(&e.db), remote.clone(), None);
+        let account = add_account(&svc, fields(false, None)).await;
+        let account = mirror_level(&svc, account.id, fa::mirror::DELETED, now() - 60).await;
+        let uid = remote.add("[Gmail]/All Mail", Some("<m@x>"), "M", 2, &[]);
+        ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", uid, "<m@x>", "lmtp").await;
+        cache_copy(&svc, &remote, "[Gmail]/All Mail", uid, "INBOX", 1, "<m@x>").await;
+        delete_for_good(&svc, "INBOX", 1, now()).await;
+        let aid = account.id;
+        db::pool::with_user_db(&svc.db, USER, move |c| fa::set_mirror_blocked(c, aid, Some("no_trash"))).await.unwrap();
+
+        let mut f = AccountFields { mirror_deletes: Some(fa::mirror::DELETED.into()), ..fields(false, None) };
+        if change == "host" {
+            f.host = "imap.elsewhere.example".into();
+        } else {
+            f.username = "someone.else@gmail.example".into();
+        }
+        let account = save(&svc, account.id, f).await;
+        assert_eq!(account.mirror_blocked, None, "the old server's note goes");
+        let m = svc.cleanup_now(USER, account.id, None, false).await.unwrap().mirror.unwrap();
+        assert_eq!((m.deleted, m.gone, m.different), (0, 0, 0));
+        run_account(&svc, USER, &account).await.unwrap();
+        assert!(moves(&remote).is_empty(), "{change}");
+        assert_eq!(remote.uids("[Gmail]/All Mail"), vec![uid]);
+        assert_eq!(mirror_results(&svc).await, vec![("<m@x>".into(), Some("stale".into()))]);
+    }
 }

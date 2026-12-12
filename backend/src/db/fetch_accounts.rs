@@ -40,6 +40,9 @@ pub struct FetchAccount {
     pub mirror_deletes: String,
     /// When mirroring was turned on: deletions for good before stay.
     pub mirror_since: Option<i64>,
+    /// Why mirroring could not go on at its last run with something to do
+    /// (`mirror::blocked`), V123; `None`: nothing in the way.
+    pub mirror_blocked: Option<String>,
 }
 
 /// Levels of "delete at the source too" (`fetch_accounts.mirror_deletes`, V119).
@@ -54,6 +57,23 @@ pub mod mirror {
     pub fn valid(level: &str) -> bool {
         [OFF, DELETED, TRASH].contains(&level)
     }
+
+    /// Why nothing is mirrored (`fetch_accounts.mirror_blocked`, V123).
+    pub mod blocked {
+        /// The other account marks no folder `\Trash`.
+        pub const NO_TRASH: &str = "no_trash";
+        /// The server offers neither MOVE nor UIDPLUS.
+        pub const NO_MOVE: &str = "no_move";
+    }
+}
+
+/// Settled ledger results (`fetch_ledger.mirror_result`, V123) that neither
+/// mirroring nor removing imported mail at the source act on.
+pub mod settled {
+    /// In the Trash here when mirroring (or its Trash level) was turned on.
+    pub const TRASHED_BEFORE: &str = "trashed_before";
+    /// Fetched from the account's old server or login.
+    pub const STALE: &str = "stale";
 }
 
 impl FetchAccount {
@@ -93,7 +113,7 @@ pub struct AccountFields {
 
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
-     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since";
+     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -122,6 +142,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         deliver_folder: row.get(22)?,
         mirror_deletes: row.get(23)?,
         mirror_since: row.get(24)?,
+        mirror_blocked: row.get(25)?,
     })
 }
 
@@ -163,9 +184,13 @@ pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8],
 
 /// Save an account's settings; `password_enc` only when a new password was
 /// given. A changed server or login starts the account over (only new mail
-/// from now on), since the folder state belongs to the old one. Turning
-/// mirroring on notes the time (deletions for good before it stay at the
-/// source). Returns whether the account exists.
+/// from now on), since the folder state belongs to the old one; the ledger
+/// rows of the old one are settled as `stale`, so neither mirroring nor
+/// removing imported mail at the source looks for them on the new one.
+/// Turning mirroring on notes the time (deletions for good before it stay at
+/// the source) and settles what is in the Trash here then
+/// ([`settle_trashed_before`]), as does turning its Trash level on.
+/// Returns whether the account exists.
 pub fn update_account(
     conn: &Connection,
     id: i64,
@@ -194,11 +219,81 @@ pub fn update_account(
         ],
     )
     .map_err(err("update fetch account"))?;
-    if !old.host.eq_ignore_ascii_case(&f.host) || old.port != f.port || old.username != f.username {
+    let repointed = !old.host.eq_ignore_ascii_case(&f.host) || old.username != f.username;
+    if repointed || old.port != f.port {
         conn.execute("DELETE FROM fetch_folders WHERE account_id = ?1", [id])
             .map_err(err("reset fetch folders"))?;
     }
+    if repointed {
+        settle_stale(conn, id, now)?;
+    }
+    if level == mirror::OFF || repointed {
+        set_mirror_blocked(conn, id, None)?;
+    }
+    let was_trash = old.mirror_deletes == mirror::TRASH;
+    if (old.mirror_deletes == mirror::OFF && level != mirror::OFF) || (!was_trash && level == mirror::TRASH) {
+        settle_trashed_before(conn, id, now)?;
+    }
     Ok(true)
+}
+
+/// The account's server or login changed: its ledger rows describe messages
+/// of the old one. Every row not settled yet is settled as `stale` (also
+/// import rows, `gmuid:` keys included, and a queued batch's), so nothing is
+/// looked for by Message-ID or UID on the new server; a running batch of
+/// removing imported mail at the source stops.
+pub fn settle_stale(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE fetch_ledger SET mirrored_at = ?2, mirror_result = ?3, cleanup_queued = NULL
+         WHERE account_id = ?1 AND (mirrored_at IS NULL OR mirror_result LIKE 'skipped:%' OR cleanup_queued IS NOT NULL)",
+        params![account_id, now, settled::STALE],
+    )
+    .map_err(err("settle old server"))?;
+    conn.execute(
+        "UPDATE import_cleanups SET state = 'error', last_error = 'The account was pointed at another server or login', finished_at = ?2,
+             updated_at = ?2, wait_until = NULL
+         WHERE account_id = ?1 AND state = 'running'",
+        params![account_id, now],
+    )
+    .map(|_| ())
+    .map_err(err("settle old server"))
+}
+
+/// Mirroring (or its Trash level) was turned on: what is in the Trash here
+/// now was put there before, when moving to the Trash was not meant to reach
+/// the source. Its ledger rows are settled as `trashed_before`, so neither
+/// the Trash level nor its later removal from the Trash (an emptied Trash, a
+/// deletion record dated after `mirror_since`) mirrors it. Read from Rave's
+/// cache; when a Trash folder is not fully cached, every row without a copy
+/// cached outside the Trash is settled too (the Trash may hold it).
+pub fn settle_trashed_before(conn: &Connection, account_id: i64, now: i64) -> Result<usize, String> {
+    let folders = crate::db::folders::get_all_folders(conn)?;
+    let trash: Vec<String> = folders.iter().filter(|f| crate::folder_kind::is_trash(&f.name, &f.flags)).map(|f| f.name.clone()).collect();
+    if trash.is_empty() {
+        return Ok(0);
+    }
+    let incomplete: HashSet<String> = incompletely_cached_folders(conn)?.into_iter().collect();
+    let partial = trash.iter().any(|t| incomplete.contains(t));
+    let marks = (0..trash.len()).map(|i| format!("?{}", i + 4)).collect::<Vec<_>>().join(", ");
+    let rule = if partial {
+        format!("NOT EXISTS (SELECT 1 FROM messages m WHERE m.message_id = l.message_key AND m.folder NOT IN ({marks}))")
+    } else {
+        format!("EXISTS (SELECT 1 FROM messages m WHERE m.message_id = l.message_key AND m.folder IN ({marks}))")
+    };
+    let sql = format!(
+        "UPDATE fetch_ledger AS l SET mirrored_at = ?2, mirror_result = ?3
+         WHERE l.account_id = ?1 AND l.mirrored_at IS NULL AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND {rule}"
+    );
+    let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id, &now, &settled::TRASHED_BEFORE];
+    args.extend(trash.iter().map(|t| t as &dyn rusqlite::ToSql));
+    conn.execute(&sql, args.as_slice()).map_err(err("settle trashed before"))
+}
+
+/// Note why mirroring cannot go on (`mirror::blocked`), or `None`.
+pub fn set_mirror_blocked(conn: &Connection, account_id: i64, why: Option<&str>) -> Result<(), String> {
+    conn.execute("UPDATE fetch_accounts SET mirror_blocked = ?2 WHERE id = ?1", params![account_id, why])
+        .map(|_| ())
+        .map_err(err("mirror status"))
 }
 
 /// Insert an account whose secret is sealed for its id (known only after the

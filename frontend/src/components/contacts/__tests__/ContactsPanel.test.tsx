@@ -48,6 +48,7 @@ vi.mock("@/hooks/useContacts", () => ({
   useDeleteContact: () => ({ ...mutation, mutate: deleteMutate }),
   useImportContacts: () => mutation,
   useUpdateContact: () => mutation,
+  useSetFavorite: () => mutation,
   useContactBooks: () => ({ data: state.books }),
 }));
 
@@ -470,7 +471,7 @@ describe("ContactsPanel filter chips", () => {
     expect(within(card).getByTestId("contact-source-readonly")).toBeTruthy();
     const star = within(card).getByRole("button", { name: "Add to favourites" });
     fireEvent.click(star);
-    expect(mutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ id: "r", is_favorite: true, book_id: 1 }), expect.anything());
+    expect(mutation.mutate).toHaveBeenCalledWith({ id: "r", is_favorite: true }, expect.anything());
     expect(within(card).getByRole("button", { name: "Remove from favourites" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

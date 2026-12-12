@@ -260,6 +260,7 @@ describe("Import the whole account", () => {
       ambiguous: 0,
       not_here: 1,
       removed: 0,
+      token: "t0k3n",
     };
     const batch = (patch: Partial<SourceCleanupBatch>): SourceCleanupBatch => ({
       state: "running",
@@ -323,7 +324,7 @@ describe("Import the whole account", () => {
       expect(api.post).not.toHaveBeenCalled();
       fireEvent.click(move);
       await answerConfirm("Move 2 messages");
-      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts/1/import/source-cleanup/start", { folders: ["Archive"], expected: 2 }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts/1/import/source-cleanup/start", { folders: ["Archive"], token: "t0k3n" }));
       expect(toast.success).toHaveBeenCalledWith("Removing 2 messages at the source");
       expect((await within(panel).findByTestId("source-cleanup-batch")).textContent).toMatch(/Moving to the trash at the source: 1 of 2/);
     });

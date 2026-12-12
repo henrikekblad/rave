@@ -383,6 +383,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (120, include_str!("../../migrations/V120__contact_people.sql")),
     (121, include_str!("../../migrations/V121__import_source_cleanup.sql")),
     (122, include_str!("../../migrations/V122__task_assignees.sql")),
+    (123, include_str!("../../migrations/V123__fetch_mirror_blocked.sql")),
 ];
 
 #[cfg(test)]

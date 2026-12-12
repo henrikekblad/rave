@@ -138,6 +138,7 @@ const WRITES: &[(Method, &str, Class)] = &[
     (Method::POST, "contacts/merge", Class::Write),
     (Method::POST, "contacts/merge/all", Class::Write),
     (Method::POST, "contacts/link", Class::Write),
+    (Method::PUT, "contacts/*/favorite", Class::Write),
     (Method::DELETE, "contacts/people/*", Class::Write),
     (Method::PUT, "contacts/people/*/primary", Class::Write),
     (Method::POST, "contacts/merges/*/undo", Class::Write),
