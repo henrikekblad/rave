@@ -31,6 +31,14 @@ pub fn sql(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
+/// The user as the assignee of a task in a list that is not shared (V120).
+pub const ME: &str = "me";
+
+/// A task's `assignees` column (a JSON array of strings).
+pub fn read_assignees(s: &str) -> Vec<String> {
+    serde_json::from_str(s).unwrap_or_default()
+}
+
 // ---------------------------------------------------------------------------
 // Views
 // ---------------------------------------------------------------------------
@@ -94,6 +102,11 @@ pub struct TaskView {
     pub updated_at: Option<String>,
     pub can_write: bool,
     pub position: i64,
+    /// Who it is assigned to: Matrix IDs on a shared board, else "me" or
+    /// no one.
+    pub assignees: Vec<String>,
+    /// Assigned to the user (on a shared board: their Matrix ID there).
+    pub assigned_to_me: bool,
 }
 
 const LIST_SQL: &str = "SELECT l.id, l.name, l.color, l.kind, l.source_id,
@@ -206,7 +219,7 @@ pub fn delete_local_list(conn: &Connection, id: i64) -> Result<bool, String> {
 
 const TASK_SQL: &str = "SELECT t.id, t.list_id, t.uid, t.title, t.notes, t.due, t.due_all_day, t.due_zone, t.priority, t.completed,
         t.completed_at, t.parent_uid, t.reminder_minutes, t.mail_folder, t.mail_uid, t.mail_message_id, t.created_at, t.updated_at,
-        l.can_write, t.position
+        l.can_write, t.position, t.assignees, (SELECT r.user_id FROM board_rooms r WHERE r.list_id = t.list_id)
      FROM tasks t JOIN task_lists l ON l.id = t.list_id";
 
 struct RawRow {
@@ -217,6 +230,9 @@ struct RawRow {
 fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
     let (folder, uid, message_id): (Option<String>, Option<u32>, Option<String>) = (r.get(13)?, r.get(14)?, r.get(15)?);
     let mail = (folder.is_some() || uid.is_some() || message_id.is_some()).then_some(MailView { folder, uid, message_id });
+    let assignees = read_assignees(&r.get::<_, String>(20)?);
+    let me: Option<String> = r.get(21)?;
+    let assigned_to_me = assignees.iter().any(|a| a == ME || me.as_deref().is_some_and(|m| !m.is_empty() && m == a));
     Ok(RawRow {
         parent_uid: r.get(11)?,
         view: TaskView {
@@ -238,8 +254,17 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawRow> {
             updated_at: r.get(17)?,
             can_write: r.get::<_, i64>(18)? != 0,
             position: 0,
+            assignees,
+            assigned_to_me,
         },
     })
+}
+
+/// Assign a task in a list that is not shared to the user, or to no one
+/// (kept in Rave only). Returns whether the task exists.
+pub fn set_mine(conn: &Connection, id: &str, mine: bool) -> Result<bool, String> {
+    let v = if mine { serde_json::json!([ME]).to_string() } else { "[]".to_string() };
+    Ok(conn.execute("UPDATE tasks SET assignees = ?2 WHERE id = ?1", params![id, v]).map_err(sql)? > 0)
 }
 
 /// What tasks to list.

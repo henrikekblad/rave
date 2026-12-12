@@ -12,7 +12,8 @@
 //! - `POST   /api/tasks`                             create: `list_id`, `title`, `notes`, `due`, `due_all_day`,
 //!   `due_zone`, `priority`, `parent_id`, `reminder_minutes`, `mail: {folder_id, uid}` (the mail it is made from)
 //! - `PATCH  /api/tasks/{id}`                        change the fields given (`null` clears `due`, `parent_id`,
-//!   `reminder_minutes`); `list_id` moves it
+//!   `reminder_minutes`); `list_id` moves it; `assignees` (Matrix IDs of a
+//!   shared board's members, or "me"; `[]`/`null`: no one) assigns it
 //! - `DELETE /api/tasks/{id}`
 //! - `GET    /api/tasks/{id}/mail`                   where the mail it was made from is now (`folder`, `uid`)
 //! - `PUT    /api/tasks/{id}/place`                  a card on its list's board: `column` with `after`/`before` (card
@@ -366,6 +367,10 @@ pub struct TaskBody {
     #[serde(default, deserialize_with = "double_option")]
     pub reminder_minutes: Option<Option<i64>>,
     pub mail: Option<MailRef>,
+    /// Who it is assigned to (update only): Matrix IDs of a shared board's
+    /// members or "me"; `[]` or `null` unassigns it.
+    #[serde(default, deserialize_with = "double_option")]
+    pub assignees: Option<Option<Vec<String>>>,
 }
 
 /// The patch a body asks for (the parent by its Rave id, the mail by its
@@ -437,11 +442,14 @@ pub async fn update_task(
     };
     let current_list = current_list.ok_or_else(|| task_error(TaskError::NotFound))?;
     let patch = patch_of(&pool, &session, &b, Some(b.list_id.unwrap_or(current_list))).await?;
-    let task = match b.list_id {
+    let mut task = match b.list_id {
         Some(to) if to != current_list => tasks::move_to(&pool, &session.user_hash, &id, to, &patch).await,
         _ => tasks::update(&pool, &session.user_hash, &id, &patch).await,
     }
     .map_err(task_error)?;
+    if let Some(who) = &b.assignees {
+        task = tasks::assign(&pool, &session.user_hash, &task.id, who.as_deref().unwrap_or_default()).await.map_err(task_error)?;
+    }
     Ok(Json(task).into_response())
 }
 

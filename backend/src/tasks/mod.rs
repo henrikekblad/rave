@@ -359,6 +359,59 @@ pub async fn update_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user:
     }
 }
 
+/// Assign a task: on a shared board to members of it (Matrix IDs, or "me"),
+/// in any other list to the user ("me") or no one (kept in Rave, never sent
+/// to a CalDAV or Google server). An empty `want` unassigns it.
+pub async fn assign(pool: &db::pool::DbPoolManager, user: &str, id: &str, want: &[String]) -> Result<TaskView, TaskError> {
+    let s = stored(pool, user, id).await?;
+    if !s.can_write {
+        return Err(TaskError::ReadOnly);
+    }
+    let (tid, want) = (s.id.clone(), want.to_vec());
+    if s.kind == "matrix" {
+        db::pool::with_user_db(pool, user, move |c| shared::assign_card(c, &tid, &want)).await.map_err(internal)??;
+        shared::wake(user);
+    } else {
+        let mine = match want.iter().map(|w| w.trim()).filter(|w| !w.is_empty()).collect::<Vec<_>>()[..] {
+            [] => false,
+            ref all if all.iter().all(|w| w.eq_ignore_ascii_case(store::ME)) => true,
+            _ => return Err(TaskError::Invalid("Only you (\"me\") can be assigned a task in a list that is not shared".into())),
+        };
+        db::pool::with_user_db(pool, user, move |c| store::set_mine(c, &tid, mine)).await.map_err(internal)?;
+    }
+    view(pool, user, s.id).await
+}
+
+/// Claim a task for the user: assigned to them only when no one has it yet
+/// (or they have it already). One check-and-write at a time on this server
+/// ([`shared::claim_lock`]). On a shared board another homeserver's claim
+/// at the same time shows only at the echo: see [`shared::claim_settled`].
+pub async fn claim(pool: &db::pool::DbPoolManager, user: &str, id: &str) -> Result<(shared::Claim, TaskView), TaskError> {
+    let s = stored(pool, user, id).await?;
+    if !s.can_write {
+        return Err(TaskError::ReadOnly);
+    }
+    let (tid, kind) = (s.id.clone(), s.kind.clone());
+    let got = db::pool::with_user_db(pool, user, move |c| {
+        if kind == "matrix" {
+            return shared::claim_card(c, &tid);
+        }
+        let _one = shared::claim_lock();
+        let Some(t) = store::task(c, &tid)? else { return Ok(Err(TaskError::NotFound)) };
+        if t.assigned_to_me {
+            return Ok(Ok(shared::Claim::Already));
+        }
+        store::set_mine(c, &tid, true)?;
+        Ok(Ok(shared::Claim::Claimed))
+    })
+    .await
+    .map_err(internal)??;
+    if got == shared::Claim::Claimed && s.kind == "matrix" {
+        shared::wake(user);
+    }
+    Ok((got, view(pool, user, s.id).await?))
+}
+
 /// Delete a task (on its server too).
 pub async fn delete(pool: &db::pool::DbPoolManager, user: &str, id: &str) -> Result<(), TaskError> {
     delete_with(&Backends::global(), pool, user, id).await

@@ -230,7 +230,20 @@ impl Worker {
     }
 
     async fn publish(&self, list_id: i64, kind: &str, cards: Vec<String>) {
-        self.bus.publish(&self.user, MailEvent::BoardUpdate { list_id, kind: kind.to_string(), cards }).await;
+        self.bus.publish(&self.user, MailEvent::BoardUpdate { list_id, kind: kind.to_string(), cards, by: None, column: None, title: None }).await;
+    }
+
+    /// The user's move lost to someone else's at the same time: they are
+    /// told who moved the card and where it stays.
+    async fn publish_lost(&self, room: &Room, list_id: i64, m: shared::LostMove) {
+        let name = match OwnedUserId::try_from(m.by.as_str()) {
+            Ok(u) => room.get_member_no_sync(&u).await.ok().flatten().and_then(|x| x.display_name().map(str::to_string)),
+            Err(_) => None,
+        };
+        tracing::info!(user = %short(&self.user), list_id, "Boards: a move lost to another at the same time");
+        let by = name.filter(|n| !n.trim().is_empty()).unwrap_or(m.by);
+        let ev = MailEvent::BoardUpdate { list_id, kind: "move_lost".into(), cards: vec![m.card], by: Some(by), column: Some(m.column), title: Some(m.title) };
+        self.bus.publish(&self.user, ev).await;
     }
 
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(Room, Value)>, wake: Arc<Notify>) {
@@ -381,6 +394,9 @@ impl Worker {
                         }
                         if !o.conflicts.is_empty() {
                             self.publish(list, "conflict", o.conflicts.clone()).await;
+                        }
+                        for m in o.moves {
+                            self.publish_lost(room, list, m).await;
                         }
                         if o.changed {
                             let card = v["state_key"].as_str().filter(|k| !k.is_empty()).map(str::to_string);
