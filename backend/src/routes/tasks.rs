@@ -10,7 +10,7 @@
 //! - `GET    /api/tasks?list_id=&status=&due_from=&due_to=&q=`  tasks (`status`: open, completed or all; `q`: words
 //!   in the title or notes, case-insensitive, at most 200 hits)
 //! - `POST   /api/tasks`                             create: `list_id`, `title`, `notes`, `due`, `due_all_day`,
-//!   `due_zone`, `priority`, `parent_id`, `reminder_minutes`, `mail: {folder_id, uid}` (the mail it is made from)
+//!   `due_zone`, `priority`, `parent_id`, `reminder_minutes`, `mail: {folder_id, uid}` (the mail it is made from), `assignees` (as PATCH)
 //! - `PATCH  /api/tasks/{id}`                        change the fields given (`null` clears `due`, `parent_id`,
 //!   `reminder_minutes`); `list_id` moves it; `assignees` (Matrix IDs of a
 //!   shared board's members, or "me"; `[]`/`null`: no one) assigns it
@@ -423,7 +423,15 @@ pub async fn create_task(
     if patch.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
         return Err(invalid("title"));
     }
-    let task = tasks::create(&pool, &session.user_hash, list, &patch).await.map_err(task_error)?;
+    // Assignees are checked before the task is made, then set on it.
+    let who = b.assignees.clone().flatten().unwrap_or_default();
+    if !who.is_empty() {
+        tasks::check_assignees(&pool, &session.user_hash, list, &who).await.map_err(task_error)?;
+    }
+    let mut task = tasks::create(&pool, &session.user_hash, list, &patch).await.map_err(task_error)?;
+    if !who.is_empty() {
+        task = tasks::assign(&pool, &session.user_hash, &task.id, &who).await.map_err(task_error)?;
+    }
     Ok((StatusCode::CREATED, Json(task)).into_response())
 }
 

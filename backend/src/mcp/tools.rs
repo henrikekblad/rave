@@ -443,7 +443,7 @@ message (folder and uid; needs the scope mail.read as well): the task then links
 the subject. due: YYYY-MM-DD for a day, \
 or YYYY-MM-DDTHH:MM local in time_zone (not for Google lists, which keep the date only). column (an id or name from \
 list_tasks) puts it in that column of the list's board, at position top or bottom (default), as moving the card there does: \
-the task gets the column's status.",
+the task gets the column's status. assignees as in update_task, checked before the task is made.",
         schema: || {
             json!({ "type": "object", "properties": {
                 "title": { "type": "string" },
@@ -456,7 +456,9 @@ the task gets the column's status.",
                 "folder": { "type": "string", "description": "The message it is made from (with uid)" },
                 "uid": { "type": "integer", "minimum": 1 },
                 "column": { "type": "string", "description": "A column of the list's board: its id, or its name (any case)" },
-                "position": { "type": "string", "enum": ["top", "bottom"], "default": "bottom", "description": "Where in the column" }
+                "position": { "type": "string", "enum": ["top", "bottom"], "default": "bottom", "description": "Where in the column" },
+                "assignees": { "type": "array", "items": { "type": "string" }, "maxItems": 20,
+                    "description": "Who it is assigned to: Matrix IDs of a shared board's members, or \"me\" (the only choice on a list that is not shared)" }
             } })
         },
     },
@@ -514,8 +516,10 @@ list that is not shared); [] or null unassigns it. To take a task without overwr
 if no one has it yet (or they have it already); otherwise nothing changes and the answer says who has it (status taken). \
 Two claims at the same moment on this Rave server: one wins, the other gets taken. On a shared board a claim made at the \
 same moment through another Matrix server shows only once the homeserver confirms the change: Rave waits for that (up \
-to about ten seconds) and answers taken if the other came first, or unconfirmed if the confirmation is still out (check \
-again with list_tasks). start true moves the card to its board's in-progress column (status IN-PROCESS) once the claim \
+to about ten seconds), then reads the card from the homeserver and answers taken if the other came first, or \
+unconfirmed if the confirmation is still out or the card could not be read (check again with list_tasks). Even a \
+claimed card can still go to a claim that had not yet reached the user's homeserver: check with list_tasks before long \
+work. start true moves the card to its board's in-progress column (status IN-PROCESS) once the claim \
 holds; column moves it to that column instead (an id or name from list_tasks).",
         schema: || {
             json!({ "type": "object", "properties": {
@@ -2185,6 +2189,7 @@ struct CreateTaskArgs {
     uid: Option<u32>,
     column: Option<String>,
     position: Option<String>,
+    assignees: Option<Vec<String>>,
 }
 
 async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, ToolError> {
@@ -2239,12 +2244,15 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
         priority: a.priority,
         parent_id: a.parent_id.map(Some),
         mail,
+        assignees: a.assignees.map(Some),
         ..Default::default()
     };
     let v = answer(routes::tasks::create_task(Extension(ctx.session.clone()), Extension(ctx.services.db_pool_manager.clone()), Json(body)).await).await?;
     let mut data = task_row(ctx, &v);
     if let (Some(t), Some(id)) = (&target, v["id"].as_str()) {
         data = board::place(ctx, id, column, t).await.map_err(|e| ToolError { message: format!("The task was made ({id}), but not moved on the board: {}", e.message), ..e })?;
+    } else {
+        board::mark_row(ctx, &mut data).await?;
     }
     Ok(ToolOutput { text: untrusted("Task created.", &data), count: Some(1), detail: Some(json!({ "task_id": v["id"], "list_id": v["list_id"] })) })
 }
@@ -2333,7 +2341,12 @@ async fn update_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<ToolOutput, Too
     .await?;
     let row = match &target {
         Some(t) => board::place(ctx, &a.task_id, column, t).await.map_err(|e| ToolError { message: format!("The task was changed, but not moved on the board: {}", e.message), ..e })?,
-        None => task_row(ctx, &v),
+        None => {
+            // Where it is on its board, as list_tasks shows it.
+            let mut row = task_row(ctx, &v);
+            board::mark_row(ctx, &mut row).await?;
+            row
+        }
     };
     Ok(ToolOutput { text: untrusted("Task changed.", &row), count: Some(1), detail: Some(json!({ "task_id": a.task_id })) })
 }
@@ -2384,13 +2397,25 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
         task = user_db(ctx, move |c| crate::tasks::store::task(c, &tid)).await?.ok_or("The task is gone")?;
         if confirmed && !task.assigned_to_me {
             got = crate::tasks::shared::Claim::Taken(task.assignees.clone());
+        } else if confirmed {
+            // The echo says it went in; the homeserver's state now says
+            // whether another server's claim got there first.
+            match on_server(ctx, &id).await {
+                Some((who, me)) if who.contains(&me) => {}
+                Some((who, _)) if !who.is_empty() => got = crate::tasks::shared::Claim::Taken(who),
+                _ => confirmed = false,
+            }
         }
     }
     let row = |t: &crate::tasks::store::TaskView| serde_json::to_value(t).map(|v| task_row(ctx, &v)).unwrap_or(Value::Null);
     if let crate::tasks::shared::Claim::Taken(who) = &got {
+        // Who has it comes from other members' cards: in the data only, never in the summary.
         let data = json!({ "status": "taken", "task_id": id, "assignees": who, "task": row(&task) });
-        let summary = format!("Not claimed: already taken by {}.", who.join(", "));
-        return Ok(ToolOutput { text: untrusted(&summary, &data), count: Some(0), detail: Some(json!({ "task_id": id, "status": "taken" })) });
+        return Ok(ToolOutput {
+            text: untrusted("Not claimed: someone else has this task (see assignees).", &data),
+            count: Some(0),
+            detail: Some(json!({ "task_id": id, "status": "taken" })),
+        });
     }
     let status = match (&got, confirmed) {
         (crate::tasks::shared::Claim::Already, _) => "already_yours",
@@ -2398,6 +2423,7 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
         (_, false) => "unconfirmed",
     };
     let mut data = json!({ "status": status, "task_id": id, "task": row(&task) });
+    board::mark_row(ctx, &mut data["task"]).await?;
     if let Some(col) = column {
         let target = board::Target::of(Some(col.clone()), None)?.unwrap();
         data["task"] = board::place(ctx, &id, Some(col), &target)
@@ -2410,6 +2436,26 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
         _ => "Task claimed here, but the chat server has not confirmed it yet: check with list_tasks that it is still assigned to the user.",
     };
     Ok(ToolOutput { text: untrusted(summary, &data), count: Some(1), detail: Some(json!({ "task_id": id, "status": status })) })
+}
+
+/// A shared card's assignees as the user's homeserver holds them now, and
+/// the user's Matrix ID there (`None`: not read).
+#[cfg(feature = "matrix")]
+async fn on_server(ctx: &ToolCtx, task_id: &str) -> Option<(Vec<String>, String)> {
+    let id = task_id.to_string();
+    let (account, room, card, me) = user_db(ctx, move |c| crate::tasks::shared::card_ref(c, &id)).await.ok()??;
+    let who = crate::matrix::boards::assignees_on_server(&ctx.session.user_hash, &account, &room, &card).await?;
+    Some((who, me))
+}
+
+/// Without chat there is no homeserver to ask: the projection's answer stands.
+#[cfg(not(feature = "matrix"))]
+async fn on_server(ctx: &ToolCtx, task_id: &str) -> Option<(Vec<String>, String)> {
+    let id = task_id.to_string();
+    let (_, _, _, me) = user_db(ctx, move |c| crate::tasks::shared::card_ref(c, &id)).await.ok()??;
+    let tid = task_id.to_string();
+    let t = user_db(ctx, move |c| crate::tasks::store::task(c, &tid)).await.ok()??;
+    Some((t.assignees, me))
 }
 
 #[derive(Deserialize)]

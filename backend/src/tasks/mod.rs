@@ -359,6 +359,19 @@ pub async fn update_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user:
     }
 }
 
+/// Whether `want` can be a task's assignees in list `list_id`, checked
+/// before a task is made with them: Matrix IDs (or "me") on a shared board,
+/// only "me" elsewhere.
+pub async fn check_assignees(pool: &db::pool::DbPoolManager, user: &str, list_id: i64, want: &[String]) -> Result<(), TaskError> {
+    let want = want.to_vec();
+    let room = db::pool::with_user_db(pool, user, move |c| shared::room(c, list_id)).await.map_err(internal)?;
+    match room {
+        Some(r) => shared::clean_assignees(&want, &r.user_id).map(|_| ()),
+        None if want.iter().map(|w| w.trim()).filter(|w| !w.is_empty()).all(|w| w.eq_ignore_ascii_case(store::ME)) => Ok(()),
+        None => Err(TaskError::Invalid("Only you (\"me\") can be assigned a task in a list that is not shared".into())),
+    }
+}
+
 /// Assign a task: on a shared board to members of it (Matrix IDs, or "me"),
 /// in any other list to the user ("me") or no one (kept in Rave, never sent
 /// to a CalDAV or Google server). An empty `want` unassigns it.

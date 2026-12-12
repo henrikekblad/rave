@@ -14,7 +14,10 @@
 //!   cards go out through the outbox; `list.shared.sharing` tells how far.
 //!   Refused up front past a board's limits: 422 `BOARD_TOO_MANY` (detail:
 //!   how many) or `BOARD_TOO_LONG` (detail: how many; the message names the
-//!   first).
+//!   first). A list of Rave's own whose tasks hold what a card cannot
+//!   (subtask links, repeat rules, due dates a card cannot carry) is shared
+//!   only with `accept_loss: true`; else 422 `BOARD_SHARE_LOSS`, detail what
+//!   would be lost and how many: `subtasks:2,repeating:1,due:1`.
 //! - `GET /boards/invites` → `{invites: [{room, name, inviter, inviter_name,
 //!   account, homeserver}]}`; `POST /boards/invites/{room}/join` → `{list}`;
 //!   `POST /boards/invites/{room}/decline`.
@@ -62,6 +65,7 @@ pub const LIMIT: &str = "BOARD_LIMIT";
 pub const FAILED: &str = "BOARD_FAILED";
 pub const TOO_MANY: &str = "BOARD_TOO_MANY";
 pub const TOO_LONG: &str = "BOARD_TOO_LONG";
+pub const SHARE_LOSS: &str = "BOARD_SHARE_LOSS";
 const REMOTE: &str = "CHAT_ADDRESS_REMOTE";
 /// People invited with a new board at most.
 const MAX_PEOPLE: usize = 50;
@@ -165,6 +169,9 @@ pub struct ShareBody {
     /// Done tasks go along as archived cards.
     #[serde(default)]
     pub include_done: bool,
+    /// Share even though subtask links, repeat rules or due dates are lost.
+    #[serde(default)]
+    pub accept_loss: bool,
 }
 
 fn share_refused(e: shared::ShareRefused) -> AppError {
@@ -203,10 +210,28 @@ pub async fn share(
     Json(b): Json<ShareBody>,
 ) -> Result<Response, AppError> {
     let user = session.user_hash.clone();
+    let include_done = b.include_done;
+    // What the tasks would lose as cards: asked about before anything else.
+    if !b.accept_loss {
+        let loss = db::pool::with_user_db(&pool, &user, move |conn| match shared::share_plan(conn, list, include_done, "")? {
+            Ok((_, cards)) => shared::share_loss(conn, list, &cards),
+            Err(_) => Ok(shared::ShareLoss::default()),
+        })
+        .await
+        .map_err(db_err)?;
+        if !loss.is_empty() {
+            return Err(AppError::Status {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: SHARE_LOSS,
+                message: "Some tasks hold what a card cannot (subtask links, repeat rules, due dates): share with accept_loss to go on without them".to_string(),
+            }
+            .with_code(SHARE_LOSS)
+            .with_detail(loss.detail()));
+        }
+    }
     let c = account_client(&user, b.account.unwrap_or_default()).await?;
     let invite = invitees(&c, &b.people)?;
     let me = c.client.user_id().map(|u| u.to_string()).unwrap_or_default();
-    let include_done = b.include_done;
     let asked = b.name.clone();
     let me2 = me.clone();
     // Checked before the room is made: the list, its size, the boards limit.

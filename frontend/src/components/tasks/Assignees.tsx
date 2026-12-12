@@ -30,6 +30,11 @@ export function useAssignable(list: TaskList | undefined): Assignable {
   }, [data, shared, list?.shared?.user_id]);
 }
 
+/** A Matrix user ID as a card's assignee (`@local:server`), as the server checks it. */
+export function isUserId(s: string): boolean {
+  return s.length > 3 && s.length <= 255 && s.startsWith("@") && s.slice(1).includes(":") && !/[\s\p{Cc}]/u.test(s);
+}
+
 /** A person's name: from the board's members, else their Matrix ID. */
 function nameOf(id: string, a: Assignable): string {
   return a.names.get(id) ?? id;
@@ -80,7 +85,9 @@ export function AssigneeField({ task, list, readOnly }: { task: Task; list: Task
   const t = useTranslations("tasks.assign");
   const update = useUpdateTask();
   const assignable = useAssignable(list);
-  const set = (ids: string[]) => update.mutate({ id: task.id, patch: { assignees: ids } });
+  // A shared card sends its whole list again: anything that is not a Matrix
+  // ID (written by another app) is left out, so the change is not refused.
+  const set = (ids: string[]) => update.mutate({ id: task.id, patch: { assignees: assignable.shared ? ids.filter(isUserId) : ids } });
 
   if (!assignable.shared) {
     return (
@@ -91,7 +98,7 @@ export function AssigneeField({ task, list, readOnly }: { task: Task; list: Task
     );
   }
   // Members, and anyone assigned who is no longer one.
-  const people = [...assignable.people, ...task.assignees.filter((id) => !assignable.names.has(id)).map((id) => ({ id, name: id }))];
+  const people = [...assignable.people, ...task.assignees.filter((id) => isUserId(id) && !assignable.names.has(id)).map((id) => ({ id, name: id }))];
   return (
     <fieldset className="space-y-1" data-testid="task-assignees">
       <legend className="text-sm font-medium">{t("label")}</legend>
