@@ -374,9 +374,9 @@ pub fn finish(conn: &Connection, account_id: i64, state: &str, error: Option<&st
 /// The batch ran through: done, unless it was ended meanwhile (stopped).
 pub fn complete(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
     conn.execute(
-        "UPDATE import_cleanups SET state = 'done', last_error = NULL, finished_at = ?2, updated_at = ?2, wait_until = NULL
-         WHERE account_id = ?1 AND state = 'running'",
-        params![account_id, now],
+        "UPDATE import_cleanups SET state = ?3, last_error = NULL, finished_at = ?2, updated_at = ?2, wait_until = NULL
+         WHERE account_id = ?1 AND state = ?4",
+        params![account_id, now, state::DONE, state::RUNNING],
     )
     .map(|_| ())
     .map_err(err("source cleanup"))
