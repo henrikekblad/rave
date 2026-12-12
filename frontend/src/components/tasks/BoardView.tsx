@@ -10,7 +10,7 @@ import type { Board, BoardCard, BoardColumn, TaskList } from "@/types/task";
 import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
 import { BoardColumnsDialog } from "./BoardColumnsDialog";
 import { PendingMark } from "./SharedBoard";
-import { cardsByColumn, checklist, neighbourColumn, notesExcerpt, ROLE_KEYS, spotAt } from "./boardUtils";
+import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
 
 /** Cards a column shows before "Show more" (a Done column can hold years of tasks). */
@@ -89,7 +89,7 @@ function CardView({
   const ref = useRef<HTMLDivElement>(null);
   const list = checklist(card.notes);
   const level = priorityLevel(card.priority);
-  const excerpt = notesExcerpt(card.notes);
+  const excerpt = notesExcerptParts(card.notes);
   useEffect(() => {
     // A card moved by keyboard is a new element in its new column: focus follows it.
     if (focus) ref.current?.focus();
@@ -145,9 +145,28 @@ function CardView({
             />
           )}
         </span>
-        {excerpt && (
+        {excerpt.length > 0 && (
           <span className="line-clamp-2 break-words text-xs text-muted-foreground" data-testid="card-notes">
-            {excerpt}
+            {excerpt.map((p, i) =>
+              p.href ? (
+                // A link opens in a new tab, not the card (and is not a drag handle).
+                <a
+                  key={i}
+                  href={p.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  draggable={false}
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  className="text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                  {p.text}
+                </a>
+              ) : (
+                <span key={i}>{p.text}</span>
+              ),
+            )}
           </span>
         )}
         {(card.due || list || card.mail || card.pending || card.assignees.length > 0) && (

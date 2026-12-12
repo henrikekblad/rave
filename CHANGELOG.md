@@ -43,6 +43,9 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Links in task notes can be opened.** On a board card the links in the notes' first lines open
+  in a new tab (not the card), and in the notes editor a bar shows the link at the cursor to open
+  or change (a plain click only placed the cursor).
 - **The contact search looks in the notes and postal addresses too.** Searching "wife" finds the contact whose notes say so.
 - **An address book switched off and on lost its chat contact links.** Its contacts came back as new contacts, so people in chats linked to them showed their network names again. They now come back as the same contacts, also when Google's contacts are switched off and on, or a card removed at its server comes back.
 - **Pictures from Google Messages (MMS) did not show or download.** The bridge first sends a placeholder and edits it into the picture when the phone has it; Rave now serves the picture from the edit.

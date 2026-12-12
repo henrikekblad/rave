@@ -3897,6 +3897,8 @@
       "checklist": "Checklista",
       "link": "Länk (Ctrl+klick öppnar den)",
       "linkInvalid": "En länk kan bara gå till en webbsida (http, https) eller en e-postadress (mailto).",
+      "openLink": "Öppna länken i en ny flik",
+      "editLink": "Ändra",
       "code": "Kod",
       "markdown": "Markdown",
       "markdownHint": "Redigera anteckningarna som Markdown-text",

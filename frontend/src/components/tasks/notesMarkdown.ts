@@ -7,6 +7,7 @@ import { MarkdownManager } from "@tiptap/markdown";
 import { Slice, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { Marked, type marked } from "marked";
+import { isSafeHref } from "./boardUtils";
 
 /*
  * A task's notes are Markdown text (iCalendar DESCRIPTION, Google Tasks notes,
@@ -21,10 +22,7 @@ import { Marked, type marked } from "marked";
  * shown as the text it is, and links are kept only to http(s) and mailto.
  */
 
-/** Links that notes may hold: web pages and mail addresses. */
-export function isSafeHref(href: string | null | undefined): boolean {
-  return !!href && /^(https?:\/\/|mailto:)/i.test(href.trim());
-}
+export { isSafeHref };
 
 /** A line break is written as one: plain notes keep their lines (with `breaks`, read back the same). */
 const NotesHardBreak = HardBreak.extend({

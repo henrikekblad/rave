@@ -3897,6 +3897,8 @@
       "checklist": "Checkliste",
       "link": "Link (Strg+Klick öffnet ihn)",
       "linkInvalid": "Ein Link kann nur auf eine Webseite (http, https) oder eine E-Mail-Adresse (mailto) zeigen.",
+      "openLink": "Link in neuem Tab öffnen",
+      "editLink": "Bearbeiten",
       "code": "Code",
       "markdown": "Markdown",
       "markdownHint": "Notizen als Markdown-Text bearbeiten",

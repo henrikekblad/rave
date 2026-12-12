@@ -152,6 +152,7 @@ export function NotesEditor({
             orderedList: e.isActive("orderedList"),
             taskList: e.isActive("taskList"),
             link: e.isActive("link"),
+            href: e.isActive("link") ? String(e.getAttributes("link").href ?? "") : "",
             code: e.isActive("code"),
           }
         : null,
@@ -250,6 +251,24 @@ export function NotesEditor({
         />
       ) : (
         <EditorContent editor={editor} />
+      )}
+      {!raw && active?.link && isSafeHref(active.href) && (
+        // The link at the cursor: open it (a plain click in the text places the cursor) or change it.
+        <div className="flex items-center gap-2 border-t border-border px-2 py-1 text-xs" data-testid="task-notes-linkbar">
+          <LinkIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+          <a
+            href={active.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("openLink")}
+            className="min-w-0 flex-1 truncate text-primary underline underline-offset-2 hover:opacity-80"
+          >
+            {active.href}
+          </a>
+          <button type="button" onClick={toggleLink} className="shrink-0 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+            {t("editLink")}
+          </button>
+        </div>
       )}
       {linkPrompt !== null && <LinkDialog current={linkPrompt} onDone={applyLink} />}
     </div>

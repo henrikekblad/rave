@@ -3897,6 +3897,8 @@
       "checklist": "Checklist",
       "link": "Link (Ctrl+klik opent hem)",
       "linkInvalid": "Een link kan alleen naar een webpagina (http, https) of een e-mailadres (mailto) gaan.",
+      "openLink": "Link openen in een nieuw tabblad",
+      "editLink": "Bewerken",
       "code": "Code",
       "markdown": "Markdown",
       "markdownHint": "Notities als Markdown-tekst bewerken",

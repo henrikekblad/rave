@@ -78,9 +78,32 @@ export function checklist(notes: string): { done: number; total: number } | null
  * own count). Empty when there is nothing else.
  */
 export function notesExcerpt(notes: string | null | undefined, max = 240): string {
-  if (!notes) return "";
-  const out: string[] = [];
+  return notesExcerptParts(notes, max).map((p) => p.text).join("");
+}
+
+/** Links that notes may hold: web pages and mail addresses (notes can come from other people). */
+export function isSafeHref(href: string | null | undefined): boolean {
+  return !!href && /^(https?:\/\/|mailto:)/i.test(href.trim());
+}
+
+/** A piece of a card's excerpt: text, or a link's text with its address. */
+export type ExcerptPart = { text: string; href?: string };
+
+/** {@link notesExcerpt} in pieces, links kept as links (Markdown `[text](url)` and `<url>`). */
+export function notesExcerptParts(notes: string | null | undefined, max = 240): ExcerptPart[] {
+  if (!notes) return [];
+  const parts: ExcerptPart[] = [];
+  let length = 0;
   let fence = false;
+  const push = (part: ExcerptPart) => {
+    if (length >= max) return;
+    const room = max - length;
+    const text = part.text.length > room ? `${part.text.slice(0, Math.max(0, room - 1)).trimEnd()}…` : part.text;
+    length += part.text.length;
+    if (part.href) parts.push({ text, href: part.href });
+    else if (parts.length && !parts[parts.length - 1].href) parts[parts.length - 1].text += text;
+    else parts.push({ text });
+  };
   for (const raw of notes.split(/\r?\n/)) {
     if (/^\s{0,3}(`{3,}|~{3,})/.test(raw)) {
       fence = !fence;
@@ -89,14 +112,24 @@ export function notesExcerpt(notes: string | null | undefined, max = 240): strin
     if (fence || /^\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]/.test(raw)) continue;
     const line = raw
       .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+)/, "")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/(\*\*|__|\*|_|~~|`)(?=\S)([^]*?\S)\1/g, "$2")
       .trim();
-    if (line) out.push(line);
-    if (out.join(" ").length >= max) break;
+    if (!line) continue;
+    if (length > 0) push({ text: " " });
+    const link = /(!?)\[([^\]]*)\]\(([^)\s]*)[^)]*\)|<(https?:\/\/[^>\s]+)>/g;
+    let at = 0;
+    for (let m = link.exec(line); m; m = link.exec(line)) {
+      if (m.index > at) push({ text: line.slice(at, m.index) });
+      const href = m[4] ?? m[3];
+      const text = m[4] ?? m[2];
+      // Images and unsafe addresses stay text.
+      push(!m[1] && isSafeHref(href) ? { text: text || href, href } : { text });
+      at = m.index + m[0].length;
+    }
+    if (at < line.length) push({ text: line.slice(at) });
+    if (length >= max) break;
   }
-  const text = out.join(" ");
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+  return parts;
 }
 
 /** The message key of a role's default column name. */

@@ -11,7 +11,8 @@ edge, as mail's panes can.
 - A **title** and **notes**. Notes are Markdown text: the task panel shows them formatted and
   edits them that way (bold, italic, bulleted and numbered lists, checklists, links and code, from
   the small toolbar or by typing Markdown such as `**`, `- ` or `[ ] `), and *Markdown* above them
-  switches to the text itself (remembered in the browser). Ctrl+click opens a link while editing.
+  switches to the text itself (remembered in the browser). With the cursor in a link, a bar
+  under the notes shows its address to open in a new tab or change (Ctrl+click opens it too).
   Other apps see the same text (Nextcloud Tasks shows it formatted). Pasted web pages become
   Markdown, and pasted text is read as Markdown. A note opened and left alone is not rewritten;
   HTML in notes is shown as text, and links open in a new tab (web pages and mail addresses only).

@@ -3897,6 +3897,8 @@
       "checklist": "Tarkistuslista",
       "link": "Linkki (Ctrl+napsautus avaa sen)",
       "linkInvalid": "Linkki voi viedä vain verkkosivulle (http, https) tai sähköpostiosoitteeseen (mailto).",
+      "openLink": "Avaa linkki uudessa välilehdessä",
+      "editLink": "Muokkaa",
       "code": "Koodi",
       "markdown": "Markdown",
       "markdownHint": "Muokkaa muistiinpanoja Markdown-tekstinä",

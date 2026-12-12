@@ -3897,6 +3897,8 @@
       "checklist": "Sjekkliste",
       "link": "Lenke (Ctrl+klikk åpner den)",
       "linkInvalid": "En lenke kan bare gå til en nettside (http, https) eller en e-postadresse (mailto).",
+      "openLink": "Åpne lenken i en ny fane",
+      "editLink": "Endre",
       "code": "Kode",
       "markdown": "Markdown",
       "markdownHint": "Rediger notatene som Markdown-tekst",
