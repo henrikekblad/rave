@@ -92,9 +92,41 @@ export function useMergeContacts() {
   });
 }
 
+export type LinkRequest = { members: string[]; primary: string; token: string };
+export type LinkResult = { id: number; person: string; primary: Contact; members: string[] };
+
+/** Link contacts of different address books as one person (nothing is written to the books). */
+export function useLinkContacts() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: (req: LinkRequest) => apiPost<LinkResult>("/contacts/link", req as unknown as Record<string, unknown>),
+    onSettled: reload,
+  });
+}
+
+/** Unlink a person: its contacts are shown on their own again. */
+export function useUnlinkPerson() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: (person: string) => apiDelete(`/contacts/people/${encodeURIComponent(person)}`),
+    onSettled: reload,
+  });
+}
+
+/** Show a person as one of its contacts (its name and photo). */
+export function useSetPersonPrimary() {
+  const reload = useReload();
+  return useMutation({
+    mutationFn: ({ person, member }: { person: string; member: string }) =>
+      apiPut(`/contacts/people/${encodeURIComponent(person)}/primary`, { member }),
+    onSettled: reload,
+  });
+}
+
 export type MergeAllResult = {
   batch: string;
-  results: { members: string[]; id?: number; survivor?: Contact; error?: string }[];
+  /** `linked`: contacts of different address books, linked as one person rather than merged. */
+  results: { members: string[]; id?: number; survivor?: Contact; linked?: boolean; error?: string }[];
 };
 
 /**

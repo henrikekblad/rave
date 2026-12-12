@@ -2919,13 +2919,14 @@
       "webhookLimit": "Du hast bereits so viele Webhooks wie erlaubt. Lösche zuerst einen",
       "webhookUrlRefused": "Diese Adresse kann nicht für einen Webhook verwendet werden",
       "contactMergeStale": "Diese Kontakte wurden geändert, seit sie angezeigt wurden. Bitte erneut prüfen.",
-      "contactMergeNotOwn": "Kontakte eines Adressbuchs können in Rave noch nicht zusammengeführt werden.",
+      "contactMergeNotOwn": "Zwei Kontakte aus Adressbüchern werden in Rave nicht zusammengeführt; Kontakte aus verschiedenen Adressbüchern werden stattdessen als eine Person verknüpft.",
       "contactMergeConflict": "Diese Kontakte unterscheiden sich in einem Feld. Bitte prüfen.",
       "contactMergeGone": "Diese Zusammenführung wurde bereits rückgängig gemacht oder ist zu alt dafür.",
       "contactMergeChanged": "Der Kontakt wurde nach der Zusammenführung geändert.",
       "contactMergeLater": "Der Kontakt wurde erneut zusammengeführt oder gelöscht. Mach das zuerst rückgängig.",
       "chatLinkLinked": "Diese Person ist bereits mit einem Kontakt verknüpft.",
-      "chatLinkChanged": "Die Person wurde inzwischen mit einem anderen Kontakt verknüpft."
+      "chatLinkChanged": "Die Person wurde inzwischen mit einem anderen Kontakt verknüpft.",
+      "contactLinkNotLinkable": "Nur Kontakte aus verschiedenen Adressbüchern werden als eine Person verknüpft."
     }
   },
   "compose": {
@@ -3319,8 +3320,25 @@
       "mergeSelected": "Ausgewählte zusammenführen ({count})",
       "mergeSelectedConfirm": "{count, plural, one {# ausgewählte Gruppe zusammenführen?} other {# ausgewählte Gruppen zusammenführen?}}",
       "mergeSelectedHint": "Jede wird für sich mit den vorgeschlagenen Werten zusammengeführt (wo sich die Kontakte unterscheiden: die, mit denen Prüfen und zusammenführen beginnt) und kann später unter Letzte Zusammenführungen rückgängig gemacht werden.",
-      "blocked": "{why, select, same_book {Beide sind im selben Adressbuch: sie dort zusammenzuführen kommt in einer späteren Version.} other {Sie sind in verschiedenen Adressbüchern: sie zu verknüpfen kommt in einer späteren Version.}}",
-      "intoCard": "Wird in den Kontakt in {book} zusammengeführt: die Karte bleibt dort, wie sie ist; die Adressen und Nummern der anderen bleiben an ihr nur in Rave."
+      "blocked": "{why, select, same_book {Beide sind im selben Adressbuch: sie dort zusammenzuführen kommt in einer späteren Version.} other {Sie sind in verschiedenen Adressbüchern: verknüpfe sie als eine Person.}}",
+      "intoCard": "Wird in den Kontakt in {book} zusammengeführt: die Karte bleibt dort, wie sie ist; die Adressen und Nummern der anderen bleiben an ihr nur in Rave.",
+      "link": {
+        "title": "Als eine Person verknüpfen",
+        "explain": "Diese Kontakte liegen an verschiedenen Orten ({places}). Rave zeigt sie als eine Person: In keinem Adressbuch wird etwas geändert oder gelöscht, und jeder bleibt dort bearbeitbar, wo er liegt.",
+        "showAs": "Anzeigen als",
+        "rave": "Rave",
+        "readOnly": "schreibgeschützt",
+        "hint": "Die Person steht einmal in der Liste, mit allen Adressen und Nummern auf der Karte. Verknüpfung lösen auf der Karte oder Rückgängig unter Letzte Zusammenführungen zeigt sie wieder getrennt.",
+        "link": "Verknüpfen",
+        "linking": "Wird verknüpft…"
+      },
+      "linked": "Als eine Person verknüpft: {name}",
+      "linkAllDone": "{count, plural, one {# Gruppe verknüpft} other {# Gruppen verknüpft}}",
+      "linkedRow": "{others} mit {shown} verknüpft",
+      "reviewLink": "Prüfen und verknüpfen",
+      "linkable": "In verschiedenen Adressbüchern: in Rave als eine Person verknüpft; in den Adressbüchern ändert sich nichts.",
+      "bulkLinkHint": "Kontakte in verschiedenen Adressbüchern werden als eine Person verknüpft statt zusammengeführt: In den Adressbüchern ändert sich nichts.",
+      "willLink": "verknüpft"
     },
     "mergeWith": {
       "action": "Zusammenführen mit…",
@@ -3329,8 +3347,17 @@
       "search": "Kontakte durchsuchen",
       "results": "Kontakte",
       "none": "Keine Kontakte gefunden.",
-      "notOwn": "Zwei Kontakte aus Adressbüchern können in Rave noch nicht zusammengeführt werden.",
-      "cardHint": "Ein Kontakt aus einem Adressbuch kann mit Raves eigenen Kontakten zusammengeführt werden: sie gehen in ihm auf."
+      "notOwn": "Zwei Kontakte desselben Adressbuchs können in Rave noch nicht zusammengeführt werden.",
+      "cardHint": "Ein Kontakt aus einem Adressbuch kann mit Raves eigenen Kontakten zusammengeführt werden (sie gehen in ihm auf) oder mit einem Kontakt aus einem anderen Adressbuch als eine Person verknüpft werden."
+    },
+    "person": {
+      "title": "{count, plural, one {Auch in einem anderen Adressbuch (verknüpft)} other {Auch in # anderen Adressbüchern (verknüpft)}}",
+      "rave": "Rave",
+      "showAs": "So anzeigen",
+      "edit": "In {place} bearbeiten",
+      "unlink": "Verknüpfung lösen",
+      "unlinkHint": "Diese Kontakte wieder einzeln zeigen (in den Adressbüchern ändert sich nichts)",
+      "unlinked": "Verknüpfung gelöst"
     }
   },
   "auth": {

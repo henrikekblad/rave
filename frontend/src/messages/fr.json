@@ -2919,13 +2919,14 @@
       "webhookLimit": "Vous avez déjà le nombre maximal de webhooks. Supprimez-en un d’abord",
       "webhookUrlRefused": "Cette adresse ne peut pas être utilisée pour un webhook",
       "contactMergeStale": "Ces contacts ont changé depuis leur affichage. Examinez-les à nouveau.",
-      "contactMergeNotOwn": "Les contacts d’un carnet d’adresses ne peuvent pas encore être fusionnés dans Rave.",
+      "contactMergeNotOwn": "Deux contacts de carnets d'adresses ne sont pas fusionnés dans Rave ; les contacts de carnets différents sont liés comme une seule personne.",
       "contactMergeConflict": "Ces contacts diffèrent sur un champ. Examinez-les.",
       "contactMergeGone": "Cette fusion a déjà été annulée ou est trop ancienne pour l’être.",
       "contactMergeChanged": "Le contact a été modifié après la fusion.",
       "contactMergeLater": "Le contact a été fusionné à nouveau ou supprimé. Annulez cela d’abord.",
       "chatLinkLinked": "Cette personne est déjà liée à un contact.",
-      "chatLinkChanged": "La personne a depuis été liée à un autre contact."
+      "chatLinkChanged": "La personne a depuis été liée à un autre contact.",
+      "contactLinkNotLinkable": "Seuls les contacts de carnets d'adresses différents sont liés comme une seule personne."
     }
   },
   "compose": {
@@ -3319,8 +3320,25 @@
       "mergeSelected": "Fusionner la sélection ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Fusionner # groupe sélectionné ?} other {Fusionner # groupes sélectionnés ?}}",
       "mergeSelectedHint": "Chacun est fusionné séparément avec les valeurs proposées (là où les contacts diffèrent : celles par lesquelles commence Examiner et fusionner) et peut être annulé plus tard sous Fusions récentes.",
-      "blocked": "{why, select, same_book {Les deux sont dans le même carnet d'adresses : les y fusionner viendra dans une version ultérieure.} other {Ils sont dans des carnets d'adresses différents : les lier viendra dans une version ultérieure.}}",
-      "intoCard": "Fusionné dans le contact de {book} : la fiche y reste telle quelle ; les adresses et numéros des autres y sont conservés dans Rave seulement."
+      "blocked": "{why, select, same_book {Les deux sont dans le même carnet d'adresses : les y fusionner arrivera dans une version ultérieure.} other {Ils sont dans des carnets d'adresses différents : liez-les comme une seule personne.}}",
+      "intoCard": "Fusionné dans le contact de {book} : la fiche y reste telle quelle ; les adresses et numéros des autres y sont conservés dans Rave seulement.",
+      "link": {
+        "title": "Lier comme une seule personne",
+        "explain": "Ces contacts sont conservés à des endroits différents ({places}). Rave les affiche comme une seule personne : rien n'est modifié ni supprimé dans aucun carnet d'adresses, et chacun reste modifiable là où il se trouve.",
+        "showAs": "Afficher comme",
+        "rave": "Rave",
+        "readOnly": "lecture seule",
+        "hint": "La personne apparaît une fois dans la liste, avec toutes ses adresses et ses numéros sur la fiche. Délier sur la fiche, ou Annuler sous Fusions récentes, les sépare à nouveau.",
+        "link": "Lier",
+        "linking": "Liaison…"
+      },
+      "linked": "Liés comme une seule personne : {name}",
+      "linkAllDone": "{count, plural, one {# groupe lié} other {# groupes liés}}",
+      "linkedRow": "{others} lié à {shown}",
+      "reviewLink": "Vérifier et lier",
+      "linkable": "Dans des carnets d'adresses différents : liés comme une seule personne dans Rave ; rien ne change dans les carnets d'adresses.",
+      "bulkLinkHint": "Les contacts de carnets d'adresses différents sont liés comme une seule personne au lieu d'être fusionnés : rien ne change dans les carnets d'adresses.",
+      "willLink": "lié"
     },
     "mergeWith": {
       "action": "Fusionner avec…",
@@ -3329,8 +3347,17 @@
       "search": "Rechercher des contacts",
       "results": "Contacts",
       "none": "Aucun contact trouvé.",
-      "notOwn": "Deux contacts de carnets d'adresses ne peuvent pas encore être fusionnés dans Rave.",
-      "cardHint": "Un contact d'un carnet d'adresses peut être fusionné avec les contacts propres à Rave : ils y sont intégrés."
+      "notOwn": "Deux contacts d'un même carnet d'adresses ne peuvent pas encore être fusionnés dans Rave.",
+      "cardHint": "Un contact d'un carnet d'adresses peut être fusionné avec les contacts propres à Rave (ils y sont intégrés), ou lié comme une seule personne à un contact d'un autre carnet d'adresses."
+    },
+    "person": {
+      "title": "{count, plural, one {Aussi dans un autre carnet d'adresses (lié)} other {Aussi dans # autres carnets d'adresses (lié)}}",
+      "rave": "Rave",
+      "showAs": "Afficher celui-ci",
+      "edit": "Modifier dans {place}",
+      "unlink": "Délier",
+      "unlinkHint": "Afficher à nouveau ces contacts séparément (rien ne change dans les carnets d'adresses)",
+      "unlinked": "Lien supprimé"
     }
   },
   "auth": {

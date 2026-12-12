@@ -165,7 +165,9 @@ pub async fn list_contacts_handler(
         let query = params.q.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty());
         let limit = params.limit.min(200);
 
-        let contacts = db::contacts::list_contacts(conn, query, limit, params.offset)?;
+        let mut contacts = db::contacts::list_contacts(conn, query, limit, params.offset)?;
+        // Contacts linked as one person say so (the list shows the person once).
+        crate::contacts::people::annotate(conn, &mut contacts)?;
         let total_count = db::contacts::count_contacts(conn, query)?;
 
         Ok(ContactsPage { contacts, total_count })
@@ -373,6 +375,7 @@ pub async fn save_contact(
             birthday: wanted.birthday,
             addresses: wanted.addresses,
             local_extra: None,
+            person: None,
         };
 
         // The user saved this address: another contact with it gives way
@@ -596,7 +599,11 @@ pub async fn get_contact_handler(
 ) -> Result<Response, AppError> {
     let contact = db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
         let id = id.clone();
-        move |conn| db::contacts::get_contact(conn, &id)
+        move |conn| {
+            let mut found: Vec<Contact> = db::contacts::get_contact(conn, &id)?.into_iter().collect();
+            crate::contacts::people::annotate(conn, &mut found)?;
+            Ok(found.pop())
+        }
     })
     .await
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
@@ -609,12 +616,18 @@ pub async fn get_contact_handler(
 
 /// `GET /api/contacts/photos`: the photo of each address that has one
 /// (senders' photos), `{"photos": {"<address, lower-case>": {"id", "v"}}}`;
-/// an address two contacts share has the first one's.
+/// an address two contacts share has the first one's; every address of
+/// contacts linked as one person has the person's photo.
 pub async fn photos_handler(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    let rows = db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::contacts::photos_by_address)
+    // A person's photo first, for the addresses of all its contacts.
+    let rows = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
+        let mut rows = crate::contacts::people::photos_by_address(conn)?;
+        rows.extend(db::contacts::photos_by_address(conn)?);
+        Ok(rows)
+    })
         .await
         .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
     let mut photos = serde_json::Map::new();

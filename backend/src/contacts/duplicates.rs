@@ -534,6 +534,10 @@ pub struct Group {
     /// one address book), `books` (of different address books or accounts).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blocked: Option<&'static str>,
+    /// Contacts of different address books (`blocked` is `books`): linked
+    /// as one person instead (`contacts::people`), nothing written to the
+    /// books. The first member is the one suggested to show it as.
+    pub linkable: bool,
     /// The merged contact as suggested.
     pub defaults: MergeFields,
     /// Fields where the members disagree (a choice to make): `name`,
@@ -618,7 +622,7 @@ pub(crate) fn groups(contacts: &[Contact], country: Option<&str>, dismissed: &Ha
             let (blocked, into_card) = plan(&members);
             let defaults = default_fields(&members, &survivor);
             let conflicts = conflicts(&members);
-            Group { members, score, likely, reasons: reasons.into_iter().collect(), token, mergeable: blocked.is_none(), into_card, blocked, defaults, conflicts }
+            Group { members, score, likely, reasons: reasons.into_iter().collect(), token, mergeable: blocked.is_none(), into_card, linkable: blocked == Some("books"), blocked, defaults, conflicts }
         })
         .collect();
     out.sort_by(|a, b| b.likely.cmp(&a.likely).then(b.score.cmp(&a.score)).then_with(|| a.members[0].name.to_lowercase().cmp(&b.members[0].name.to_lowercase())));
@@ -942,7 +946,10 @@ pub struct DuplicatesView {
 pub fn view(conn: &Connection) -> Result<DuplicatesView, String> {
     let contacts = all_contacts(conn)?;
     let phone_country = phone_country(conn, &contacts)?;
-    let groups = groups(&contacts, phone_country.effective(), &dismissed(conn)?);
+    // Contacts linked as one person are not duplicates of each other.
+    let mut skip = dismissed(conn)?;
+    skip.extend(super::people::linked_pairs(conn)?);
+    let groups = groups(&contacts, phone_country.effective(), &skip);
     Ok(DuplicatesView { groups, dismissed: dismissed_pairs(conn)?, phone_country })
 }
 
@@ -976,6 +983,7 @@ pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<
         token: token(&members),
         mergeable: blocked.is_none(),
         into_card,
+        linkable: blocked == Some("books"),
         blocked,
         defaults: default_fields(&members, &survivor),
         conflicts: conflicts(&members),

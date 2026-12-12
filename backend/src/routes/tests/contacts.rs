@@ -277,3 +277,83 @@ async fn chat_links_are_suggested_made_dismissed_and_undone_through_the_api() {
     let (status, _) = send_json(app.clone(), "GET", "/api/contacts/merge/preview?survivor=anna&other=sara", None, auth).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn contacts_of_two_books_are_linked_listed_once_unlinked_and_undone_through_the_api() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    conn.execute_batch("PRAGMA foreign_keys=OFF;").unwrap();
+    conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (1, 'g', 'Google', 1)", []).unwrap();
+    let google = conn.last_insert_rowid();
+    conn.execute("INSERT INTO card_books (source_id, remote_id, name, can_write) VALUES (1, 'c', 'Shared', 0)", []).unwrap();
+    let shared = conn.last_insert_rowid();
+    let card = |book: i64, href: &str, name: &str, email: &str| {
+        let raw = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{href}\r\nFN:{name}\r\nEMAIL:{email}\r\nTEL:+46 70 000 00 02\r\nEND:VCARD\r\n");
+        conn.execute("INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, ?2, ?2, ?3)", rusqlite::params![book, href, raw]).unwrap();
+        crate::contacts::address_books::apply_card(&conn, book, href, crate::contacts::vcard::parse(&raw).as_ref()).unwrap();
+        crate::contacts::address_books::contact_of_card(&conn, book, href).unwrap().unwrap()
+    };
+    let g = card(google, "people/c1", "Bertil Ek", "bertil@example.com");
+    let s = card(shared, "b.vcf", "Bertil Ek", "bertil@example.org");
+    let stored = |book: i64| -> String { conn.query_row("SELECT raw FROM card_objects WHERE book_id = ?1", [book], |r| r.get(0)).unwrap() };
+    let before = (stored(google), stored(shared));
+
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates", None, auth).await;
+    let group = v["groups"][0].clone();
+    assert_eq!((group["linkable"].as_bool(), group["mergeable"].as_bool()), (Some(true), Some(false)), "{v}");
+    let members: Vec<_> = group["members"].as_array().unwrap().iter().map(|m| m["id"].clone()).collect();
+    // Merging them is still refused; linking is not.
+    let body = json!({ "members": members, "survivor": g.id, "token": group["token"] });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/merge", Some(body.to_string()), auth).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("CONTACT_MERGE_NOT_OWN")), "{v}");
+    let body = json!({ "members": members, "primary": s.id, "token": "stale" });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/link", Some(body.to_string()), auth).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("CONTACT_MERGE_STALE")), "{v}");
+    let body = json!({ "members": members, "primary": s.id, "token": group["token"] });
+    let (status, v) = send_json(app.clone(), "POST", "/api/contacts/link", Some(body.to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let (link_id, person) = (v["id"].as_i64().unwrap(), v["person"].as_str().unwrap().to_string());
+    assert_eq!(v["primary"]["id"].as_str(), Some(s.id.as_str()));
+    assert_eq!((stored(google), stored(shared)), before, "nothing written to either book");
+
+    // Both listed, each with the person; the read-only one shown.
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts?limit=50", None, auth).await;
+    let of = |id: &str| v["contacts"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()["person"].clone();
+    assert_eq!(of(&s.id), json!({ "id": person, "primary": true }), "{v}");
+    assert_eq!(of(&g.id), json!({ "id": person, "primary": false }));
+    let (_, v) = send_json(app.clone(), "GET", &format!("/api/contacts/{}", g.id), None, auth).await;
+    assert_eq!(v["person"]["primary"], false, "{v}");
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates?count=1", None, auth).await;
+    assert_eq!(v["likely"].as_u64(), Some(0), "{v}");
+
+    // Shown as the other one, then unlinked.
+    let (status, _) = send_json(app.clone(), "PUT", &format!("/api/contacts/people/{person}/primary"), Some(json!({ "member": g.id }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, v) = send_json(app.clone(), "GET", &format!("/api/contacts/{}", g.id), None, auth).await;
+    assert_eq!(v["person"]["primary"], true, "{v}");
+    let (status, _) = send_json(app.clone(), "PUT", &format!("/api/contacts/people/{person}/primary"), Some(json!({ "member": "nobody" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send_json(app.clone(), "DELETE", &format!("/api/contacts/people/{person}"), None, auth).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, v) = send_json(app.clone(), "GET", &format!("/api/contacts/{}", g.id), None, auth).await;
+    assert!(v.get("person").is_none(), "{v}");
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/contacts/merges/{link_id}/undo"), None, auth).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("CONTACT_MERGE_GONE")), "{v}");
+
+    // Merge selected links them again, logged as a link with its own undo.
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/duplicates", None, auth).await;
+    let group = v["groups"][0].clone();
+    let body = json!({ "groups": [{ "members": members, "token": group["token"] }], "chosen": true });
+    let (_, v) = send_json(app.clone(), "POST", "/api/contacts/merge/all", Some(body.to_string()), auth).await;
+    assert_eq!(v["results"][0]["linked"], true, "{v}");
+    let id = v["results"][0]["id"].as_i64().unwrap();
+    let (_, v) = send_json(app.clone(), "GET", "/api/contacts/merges", None, auth).await;
+    assert_eq!((v["merges"][0]["kind"].as_str(), v["merges"][0]["can_undo"].as_bool()), (Some("link"), Some(true)), "{v}");
+    let (status, _) = send_json(app.clone(), "POST", &format!("/api/contacts/merges/{id}/undo"), None, auth).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, v) = send_json(app.clone(), "GET", &format!("/api/contacts/{}", g.id), None, auth).await;
+    assert!(v.get("person").is_none(), "{v}");
+    assert_eq!((stored(google), stored(shared)), before);
+}

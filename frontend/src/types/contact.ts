@@ -49,6 +49,12 @@ export type Contact = {
   /** Of an address book's contact: those of its entries kept in Rave only (brought by contacts of
    * Rave's own merged into it), never written to its card. */
   local_extra?: { emails?: ContactEntry[]; phones?: ContactEntry[]; addresses?: PostalAddress[] };
+  /** Linked with contacts of other address books as one person (nothing written to the books):
+   * its id, and whether this is the contact the person is shown as. */
+  person?: { id: string; primary: boolean };
+  /** Not from the server: on the contact a person is shown as, the person's other contacts (see
+   * collapsePeople). */
+  linked?: Contact[];
 };
 
 /** An address book contacts come from (GET /api/contacts/books). */
@@ -125,6 +131,9 @@ export type DuplicateGroup = {
   into_card?: boolean;
   /** Why it cannot be merged in Rave yet: two contacts of one address book, or of different ones. */
   blocked?: "same_book" | "books";
+  /** Contacts of different address books (`blocked` "books"): linked as one person instead, nothing
+   * written to the books; the first member is the one suggested to show it as. */
+  linkable?: boolean;
   defaults: MergeFields;
   /** Fields where the members disagree: "name", "company", "birthday", "photo". */
   conflicts: string[];
@@ -144,6 +153,9 @@ export type ContactMerge = {
   id: number;
   created_at: number;
   batch: string | null;
+  /** "link": contacts of different address books linked as one person (`survivor` is the one it
+   * is shown as, `removed` the others, still there). */
+  kind?: "merge" | "link";
   state: "done" | "undone";
   survivor: { id: string; name: string; email: string };
   removed: { id: string; name: string; email: string }[];

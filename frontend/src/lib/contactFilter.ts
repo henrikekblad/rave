@@ -248,7 +248,12 @@ export function groupsNamed(value: string, groups: ContactGroup[]): ContactGroup
   return exact.length > 0 ? exact : groups.filter((g) => fold(g.name).includes(v));
 }
 
+/** A term holds for a contact, or a person (contacts linked as one) when it holds for any of them. */
 function matchesTerm(c: Contact, t: ContactFilterTerm, ctx: ContactFilterContext): boolean {
+  return [c, ...(c.linked ?? [])].some((m) => matchesTermOne(m, t, ctx));
+}
+
+function matchesTermOne(c: Contact, t: ContactFilterTerm, ctx: ContactFilterContext): boolean {
   const v = fold(t.value);
   switch (t.op) {
     case "is":
@@ -286,9 +291,10 @@ export function matchesContactFilter(row: IndexedContact, p: ParsedContactFilter
   return true;
 }
 
-/** Whether a contact is kept by a chip. */
+/** Whether a contact (or a person: any of its contacts) is kept by a chip. */
 export function matchesChip(c: Contact, chip: ContactChip, ctx: ContactFilterContext): boolean {
   if (chip === "all") return true;
+  if (c.linked?.length) return [c, ...c.linked].some((m) => matchesChip({ ...m, linked: undefined }, chip, ctx));
   if (chip === "favorites") return c.is_favorite;
   if ("source" in chip) return chip.source === "rave" ? c.book_id == null : c.book_id === chip.source;
   if ("network" in chip) return ctx.networks.get(c.id)?.has(chip.network) ?? false;

@@ -2919,13 +2919,14 @@
       "webhookLimit": "Você já tem todos os webhooks permitidos. Exclua um primeiro",
       "webhookUrlRefused": "Este endereço não pode ser usado em um webhook",
       "contactMergeStale": "Estes contactos mudaram desde que foram mostrados. Reveja-os de novo.",
-      "contactMergeNotOwn": "Os contactos de um livro de endereços ainda não podem ser juntados no Rave.",
+      "contactMergeNotOwn": "Dois contactos de livros de endereços não são juntados no Rave; contactos de livros diferentes são ligados como uma pessoa.",
       "contactMergeConflict": "Estes contactos diferem num campo. Reveja-os.",
       "contactMergeGone": "Esta junção já foi anulada ou é demasiado antiga para anular.",
       "contactMergeChanged": "O contacto foi alterado depois da junção.",
       "contactMergeLater": "O contacto foi juntado de novo ou eliminado. Anule isso primeiro.",
       "chatLinkLinked": "Esta pessoa já está ligada a um contacto.",
-      "chatLinkChanged": "A pessoa foi entretanto ligada a outro contacto."
+      "chatLinkChanged": "A pessoa foi entretanto ligada a outro contacto.",
+      "contactLinkNotLinkable": "Só contactos de livros de endereços diferentes são ligados como uma pessoa."
     }
   },
   "compose": {
@@ -3319,8 +3320,25 @@
       "mergeSelected": "Juntar selecionados ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Juntar # grupo selecionado?} other {Juntar # grupos selecionados?}}",
       "mergeSelectedHint": "Cada um é juntado separadamente com os valores sugeridos (onde os contactos diferem: aqueles com que Rever e juntar começa) e pode ser anulado mais tarde em Junções recentes.",
-      "blocked": "{why, select, same_book {Ambos estão no mesmo livro de endereços: juntá-los lá chega numa versão futura.} other {Estão em livros de endereços diferentes: ligá-los chega numa versão futura.}}",
-      "intoCard": "Juntado ao contacto em {book}: a ficha fica como está lá; os endereços e números dos outros ficam guardados nela só no Rave."
+      "blocked": "{why, select, same_book {Ambos estão no mesmo livro de endereços: juntá-los lá chega numa versão posterior.} other {Estão em livros de endereços diferentes: ligue-os como uma pessoa.}}",
+      "intoCard": "Juntado ao contacto em {book}: a ficha fica como está lá; os endereços e números dos outros ficam guardados nela só no Rave.",
+      "link": {
+        "title": "Ligar como uma pessoa",
+        "explain": "Estes contactos estão guardados em sítios diferentes ({places}). O Rave mostra-os como uma só pessoa: nada é alterado nem apagado em nenhum livro de endereços, e cada um continua editável onde está.",
+        "showAs": "Mostrar como",
+        "rave": "Rave",
+        "readOnly": "somente leitura",
+        "hint": "A pessoa aparece uma vez na lista, com todos os endereços e números na ficha. Desligar na ficha, ou Anular em Junções recentes, volta a separá-los.",
+        "link": "Ligar",
+        "linking": "A ligar…"
+      },
+      "linked": "Ligados como uma pessoa: {name}",
+      "linkAllDone": "{count, plural, one {# grupo ligado} other {# grupos ligados}}",
+      "linkedRow": "{others} ligado a {shown}",
+      "reviewLink": "Rever e ligar",
+      "linkable": "Em livros de endereços diferentes: ligados como uma pessoa no Rave; nada muda nos livros de endereços.",
+      "bulkLinkHint": "Os contactos de livros de endereços diferentes são ligados como uma pessoa em vez de juntados: nada muda nos livros de endereços.",
+      "willLink": "ligado"
     },
     "mergeWith": {
       "action": "Juntar com…",
@@ -3329,8 +3347,17 @@
       "search": "Pesquisar contactos",
       "results": "Contactos",
       "none": "Nenhum contacto encontrado.",
-      "notOwn": "Dois contactos de livros de endereços ainda não podem ser juntados no Rave.",
-      "cardHint": "Um contacto de um livro de endereços pode ser juntado aos contactos próprios do Rave: estes são integrados nele."
+      "notOwn": "Dois contactos do mesmo livro de endereços ainda não podem ser juntados no Rave.",
+      "cardHint": "Um contacto de um livro de endereços pode ser juntado com contactos próprios do Rave (integram-se nele) ou ligado como uma pessoa a um contacto de outro livro de endereços."
+    },
+    "person": {
+      "title": "{count, plural, one {Também noutro livro de endereços (ligado)} other {Também em mais # livros de endereços (ligado)}}",
+      "rave": "Rave",
+      "showAs": "Mostrar este",
+      "edit": "Editar em {place}",
+      "unlink": "Desligar",
+      "unlinkHint": "Voltar a mostrar estes contactos em separado (nada muda nos livros de endereços)",
+      "unlinked": "Desligados"
     }
   },
   "auth": {

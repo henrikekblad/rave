@@ -2919,13 +2919,14 @@
       "webhookLimit": "Du har allerede så mange webhooks som er tillatt. Slett en først",
       "webhookUrlRefused": "Denne adressen kan ikke brukes til en webhook",
       "contactMergeStale": "Kontaktene er endret siden de ble vist. Se gjennom dem igjen.",
-      "contactMergeNotOwn": "Kontakter i en adressebok kan ikke slås sammen i Rave ennå.",
+      "contactMergeNotOwn": "To kontakter fra adressebøker slås ikke sammen i Rave; kontakter fra forskjellige adressebøker kobles i stedet sammen som én person.",
       "contactMergeConflict": "Kontaktene er uenige om et felt. Se gjennom dem.",
       "contactMergeGone": "Sammenslåingen er allerede angret eller for gammel til å angres.",
       "contactMergeChanged": "Kontakten er endret etter sammenslåingen.",
       "contactMergeLater": "Kontakten er slått sammen igjen eller slettet. Angre det først.",
       "chatLinkLinked": "Personen er allerede lenket til en kontakt.",
-      "chatLinkChanged": "Personen er siden lenket til en annen kontakt."
+      "chatLinkChanged": "Personen er siden lenket til en annen kontakt.",
+      "contactLinkNotLinkable": "Bare kontakter fra forskjellige adressebøker kobles sammen som én person."
     }
   },
   "compose": {
@@ -3319,8 +3320,25 @@
       "mergeSelected": "Slå sammen valgte ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Slå sammen # valgt gruppe?} other {Slå sammen # valgte grupper?}}",
       "mergeSelectedHint": "Hver slås sammen for seg med de foreslåtte verdiene (der kontaktene er ulike: de Se gjennom og slå sammen starter med) og kan angres senere under Siste sammenslåinger.",
-      "blocked": "{why, select, same_book {Begge er i samme adressebok: å slå dem sammen der kommer i en senere versjon.} other {De er i ulike adressebøker: å koble dem kommer i en senere versjon.}}",
-      "intoCard": "Slås sammen med kontakten i {book}: kortet forblir som det er der; de andres adresser og numre lagres på det bare i Rave."
+      "blocked": "{why, select, same_book {Begge ligger i samme adressebok: å slå dem sammen der kommer i en senere versjon.} other {De ligger i forskjellige adressebøker: koble dem sammen som én person.}}",
+      "intoCard": "Slås sammen med kontakten i {book}: kortet forblir som det er der; de andres adresser og numre lagres på det bare i Rave.",
+      "link": {
+        "title": "Koble sammen som én person",
+        "explain": "Disse kontaktene ligger på forskjellige steder ({places}). Rave viser dem som én person: ingenting endres i eller slettes fra noen adressebok, og hver kan fortsatt redigeres der den ligger.",
+        "showAs": "Vis som",
+        "rave": "Rave",
+        "readOnly": "skrivebeskyttet",
+        "hint": "Personen står én gang i listen, med alle adresser og numre på kortet. Fjern kobling på kortet, eller Angre under Siste sammenslåinger, viser dem hver for seg igjen.",
+        "link": "Koble sammen",
+        "linking": "Kobler sammen…"
+      },
+      "linked": "Koblet sammen som én person: {name}",
+      "linkAllDone": "{count, plural, one {# gruppe koblet sammen} other {# grupper koblet sammen}}",
+      "linkedRow": "{others} koblet sammen med {shown}",
+      "reviewLink": "Gå gjennom og koble sammen",
+      "linkable": "I forskjellige adressebøker: kobles sammen som én person i Rave; ingenting endres i adressebøkene.",
+      "bulkLinkHint": "Kontakter i forskjellige adressebøker kobles sammen som én person i stedet for å slås sammen: ingenting endres i adressebøkene.",
+      "willLink": "kobles sammen"
     },
     "mergeWith": {
       "action": "Slå sammen med…",
@@ -3329,8 +3347,17 @@
       "search": "Søk i kontakter",
       "results": "Kontakter",
       "none": "Fant ingen kontakter.",
-      "notOwn": "To kontakter fra adressebøker kan ikke slås sammen i Rave ennå.",
-      "cardHint": "En kontakt fra en adressebok kan slås sammen med Raves egne kontakter: de legges inn i den."
+      "notOwn": "To kontakter fra samme adressebok kan ikke slås sammen i Rave ennå.",
+      "cardHint": "En kontakt fra en adressebok kan slås sammen med Raves egne kontakter (de legges inn i den) eller kobles sammen som én person med en kontakt fra en annen adressebok."
+    },
+    "person": {
+      "title": "{count, plural, one {Også i en annen adressebok (koblet)} other {Også i # andre adressebøker (koblet)}}",
+      "rave": "Rave",
+      "showAs": "Vis som denne",
+      "edit": "Rediger i {place}",
+      "unlink": "Fjern kobling",
+      "unlinkHint": "Vis disse kontaktene hver for seg igjen (ingenting endres i adressebøkene)",
+      "unlinked": "Koblingen er fjernet"
     }
   },
   "auth": {

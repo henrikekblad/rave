@@ -2919,13 +2919,14 @@
       "webhookLimit": "Ya tienes todos los webhooks permitidos. Elimina uno primero",
       "webhookUrlRefused": "Esta dirección no se puede usar para un webhook",
       "contactMergeStale": "Estos contactos cambiaron desde que se mostraron. Revísalos de nuevo.",
-      "contactMergeNotOwn": "Los contactos de una libreta de direcciones aún no se pueden combinar en Rave.",
+      "contactMergeNotOwn": "Dos contactos de libretas de direcciones no se combinan en Rave; los de libretas distintas se vinculan como una persona.",
       "contactMergeConflict": "Estos contactos difieren en un campo. Revísalos.",
       "contactMergeGone": "Esta combinación ya se deshizo o es demasiado antigua para deshacerla.",
       "contactMergeChanged": "El contacto se modificó después de la combinación.",
       "contactMergeLater": "El contacto se combinó de nuevo o se eliminó. Deshaz eso primero.",
       "chatLinkLinked": "Esta persona ya está vinculada a un contacto.",
-      "chatLinkChanged": "La persona se ha vinculado a otro contacto desde entonces."
+      "chatLinkChanged": "La persona se ha vinculado a otro contacto desde entonces.",
+      "contactLinkNotLinkable": "Solo se vinculan como una persona contactos de libretas de direcciones distintas."
     }
   },
   "compose": {
@@ -3319,8 +3320,25 @@
       "mergeSelected": "Combinar seleccionados ({count})",
       "mergeSelectedConfirm": "{count, plural, one {¿Combinar # grupo seleccionado?} other {¿Combinar # grupos seleccionados?}}",
       "mergeSelectedHint": "Cada uno se combina por separado con los valores sugeridos (donde los contactos difieren: los que muestra al empezar Revisar y combinar) y se puede deshacer más tarde en Combinaciones recientes.",
-      "blocked": "{why, select, same_book {Ambos están en la misma libreta de direcciones: combinarlos allí llegará en una versión posterior.} other {Están en libretas de direcciones distintas: vincularlos llegará en una versión posterior.}}",
-      "intoCard": "Se combina en el contacto de {book}: la ficha queda como está allí; las direcciones y números de los demás se guardan en ella solo en Rave."
+      "blocked": "{why, select, same_book {Ambos están en la misma libreta de direcciones: combinarlos allí llegará en una versión posterior.} other {Están en libretas de direcciones distintas: vincúlalos como una persona.}}",
+      "intoCard": "Se combina en el contacto de {book}: la ficha queda como está allí; las direcciones y números de los demás se guardan en ella solo en Rave.",
+      "link": {
+        "title": "Vincular como una persona",
+        "explain": "Estos contactos se guardan en lugares distintos ({places}). Rave los muestra como una sola persona: no se cambia ni se borra nada en ninguna libreta de direcciones, y cada uno se sigue editando donde está.",
+        "showAs": "Mostrar como",
+        "rave": "Rave",
+        "readOnly": "solo lectura",
+        "hint": "La persona aparece una vez en la lista, con todas sus direcciones y números en la ficha. Desvincular en la ficha, o Deshacer en Combinaciones recientes, los vuelve a separar.",
+        "link": "Vincular",
+        "linking": "Vinculando…"
+      },
+      "linked": "Vinculados como una persona: {name}",
+      "linkAllDone": "{count, plural, one {# grupo vinculado} other {# grupos vinculados}}",
+      "linkedRow": "{others} vinculado con {shown}",
+      "reviewLink": "Revisar y vincular",
+      "linkable": "En libretas de direcciones distintas: se vinculan como una persona en Rave; no cambia nada en las libretas.",
+      "bulkLinkHint": "Los contactos de libretas de direcciones distintas se vinculan como una persona en vez de combinarse: no cambia nada en las libretas.",
+      "willLink": "se vincula"
     },
     "mergeWith": {
       "action": "Combinar con…",
@@ -3329,8 +3347,17 @@
       "search": "Buscar contactos",
       "results": "Contactos",
       "none": "No se encontraron contactos.",
-      "notOwn": "Dos contactos de libretas de direcciones aún no se pueden combinar en Rave.",
-      "cardHint": "Un contacto de una libreta de direcciones se puede combinar con los contactos propios de Rave: se integran en él."
+      "notOwn": "Dos contactos de la misma libreta de direcciones aún no se pueden combinar en Rave.",
+      "cardHint": "Un contacto de una libreta de direcciones se puede combinar con contactos propios de Rave (se integran en él) o vincular como una persona con un contacto de otra libreta."
+    },
+    "person": {
+      "title": "{count, plural, one {También en otra libreta de direcciones (vinculado)} other {También en # libretas de direcciones más (vinculado)}}",
+      "rave": "Rave",
+      "showAs": "Mostrar este",
+      "edit": "Editar en {place}",
+      "unlink": "Desvincular",
+      "unlinkHint": "Volver a mostrar estos contactos por separado (no cambia nada en las libretas)",
+      "unlinked": "Desvinculados"
     }
   },
   "auth": {
