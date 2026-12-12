@@ -63,8 +63,10 @@ pub struct CreateContactBody {
     pub company: String,
     #[serde(default)]
     pub notes: String,
+    /// The star; left out: unchanged (a new contact: none). An edit that does
+    /// not send it must not unstar the contact (at Google too).
     #[serde(default)]
-    pub is_favorite: bool,
+    pub is_favorite: Option<bool>,
     pub last_contacted: Option<String>,
     #[serde(default)]
     pub contact_count: i64,
@@ -228,6 +230,7 @@ pub async fn save_contact(
             .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?,
         None => None,
     };
+    let is_favorite = body.is_favorite.unwrap_or_else(|| existing.as_ref().is_some_and(|c| c.is_favorite));
     let mut wanted = Fields {
         name: body.name.clone(),
         emails: std::iter::once(Entry { value: body.email.clone(), kind: body.email_kind.clone() }).chain(body.emails.iter().cloned()).collect(),
@@ -316,24 +319,24 @@ pub async fn save_contact(
         // The star: Google's starred group for Google's contacts; in Rave
         // only for any other book's (CardDAV has no favourite of its own,
         // and a read-only book's contacts can still be starred).
-        if google && body.is_favorite != have.is_favorite {
-            google_contacts()?.set_starred(&db_pool_manager, &session.user_hash, &have.id, body.is_favorite).await.map_err(contact_refusal)?;
+        if google && is_favorite != have.is_favorite {
+            google_contacts()?.set_starred(&db_pool_manager, &session.user_hash, &have.id, is_favorite).await.map_err(contact_refusal)?;
         }
-        contact.is_favorite = body.is_favorite;
+        contact.is_favorite = is_favorite;
         return save_local(&db_pool_manager, &session.user_hash, contact).await;
     }
     if let (None, Some(book)) = (&existing, body.book_id) {
         let mut contact = match owner_of(&db_pool_manager, &session.user_hash, Some(book)).await? {
             Some(BookOwner::Google(_)) => {
                 let made = google_contacts()?.create_contact(&db_pool_manager, &session.user_hash, book, &wanted).await.map_err(contact_refusal)?;
-                if body.is_favorite {
+                if is_favorite {
                     google_contacts()?.set_starred(&db_pool_manager, &session.user_hash, &made.id, true).await.map_err(contact_refusal)?;
                 }
                 made
             }
             _ => crate::routes::calendar::caldav_service()?.create_contact(&session.user_hash, book, &wanted).await.map_err(contact_refusal)?,
         };
-        contact.is_favorite = body.is_favorite;
+        contact.is_favorite = is_favorite;
         return save_local(&db_pool_manager, &session.user_hash, contact).await;
     }
 
@@ -352,7 +355,7 @@ pub async fn save_contact(
             name: wanted.name,
             company: wanted.company,
             notes: wanted.notes,
-            is_favorite: body.is_favorite,
+            is_favorite,
             last_contacted: body.last_contacted,
             contact_count: body.contact_count,
             source: body.source,
@@ -402,6 +405,36 @@ fn google_contacts() -> Result<crate::contacts::google::GoogleContacts<'static>,
     crate::calendar::google::global()
         .map(|g| crate::contacts::google::GoogleContacts::new(g))
         .ok_or_else(|| AppError::ServiceUnavailable("Google is not set up on this server".to_string()))
+}
+
+#[derive(Deserialize)]
+pub struct FavoriteBody {
+    pub is_favorite: bool,
+}
+
+/// `PUT /api/contacts/{id}/favorite` `{is_favorite}`: only the star (Google's
+/// starred group for Google's contacts, in Rave for any other). Nothing else
+/// of the contact is sent, so a copy in the browser older than the last sync
+/// cannot write old values back to the address book.
+pub async fn favorite_handler(
+    Extension(session): Extension<SessionState>,
+    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    Path(id): Path<String>,
+    Json(body): Json<FavoriteBody>,
+) -> Result<Response, AppError> {
+    let lookup = id.clone();
+    let mut contact = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::contacts::get_contact(conn, &lookup))
+        .await
+        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .ok_or_else(|| AppError::NotFound("Contact not found".to_string()))?;
+    if contact.is_favorite == body.is_favorite {
+        return Ok(Json(contact).into_response());
+    }
+    if matches!(owner_of(&db_pool_manager, &session.user_hash, contact.book_id).await?, Some(BookOwner::Google(_))) {
+        google_contacts()?.set_starred(&db_pool_manager, &session.user_hash, &id, body.is_favorite).await.map_err(contact_refusal)?;
+    }
+    contact.is_favorite = body.is_favorite;
+    save_local(&db_pool_manager, &session.user_hash, contact).await
 }
 
 /// Store what stays in Rave only (the favourite mark) of a contact the

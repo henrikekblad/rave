@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { apiGet, apiPost, apiPostFormData, apiDelete } from "@/lib/api";
+import { apiGet, apiPost, apiPostFormData, apiDelete, apiPut } from "@/lib/api";
 import { errorMessage } from "@/lib/apiErrors";
 import type { Contact, ContactBook, ContactInput } from "@/types/contact";
 
@@ -34,6 +34,17 @@ export function useUpdateContact() {
   return useMutation({
     mutationFn: (body: ContactInput & { id: string; is_favorite?: boolean; source?: string }) =>
       apiPost<Contact>("/contacts", body as Record<string, unknown>),
+    ...write,
+  });
+}
+
+/** The star only: nothing else of the contact is sent (an older copy here
+ * must not write its fields back to the address book). */
+export function useSetFavorite() {
+  const write = useContactWrite();
+  return useMutation({
+    mutationFn: ({ id, is_favorite }: { id: string; is_favorite: boolean }) =>
+      apiPut<Contact>(`/contacts/${encodeURIComponent(id)}/favorite`, { is_favorite }),
     ...write,
   });
 }

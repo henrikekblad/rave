@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { createElement, useState, useRef, useEffect, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useComposeStore } from "@/stores/useComposeStore";
-import { useContactBooks, useUpdateContact } from "@/hooks/useContacts";
+import { useContactBooks, useSetFavorite, useUpdateContact } from "@/hooks/useContacts";
 import { ContactDialog } from "@/components/contacts/ContactDialog";
 import { BookIcon, bookLabel, useBookTitle } from "@/components/contacts/ContactSource";
 import { Button } from "@/components/ui/button";
@@ -291,6 +291,7 @@ export function ContactCard({
   const [editOpen, setEditOpen] = useState(false);
   const [optimisticFavorite, setOptimisticFavorite] = useState<boolean | null>(null);
   const isFavorite = optimisticFavorite ?? contact.is_favorite;
+  const setFavorite = useSetFavorite();
   const updateContact = useUpdateContact();
   // The address book (and account) a contact is kept in, by name.
   const { data: books } = useContactBooks(contact.book_id != null);
@@ -393,15 +394,7 @@ export function ContactCard({
                 onClick={() => {
                   const next = !isFavorite;
                   setOptimisticFavorite(next);
-                  updateContact.mutate(
-                    {
-                      ...contact,
-                      company: contact.company || undefined,
-                      notes: contact.notes || undefined,
-                      is_favorite: next,
-                    },
-                    { onSettled: () => setOptimisticFavorite(null) },
-                  );
+                  setFavorite.mutate({ id: contact.id, is_favorite: next }, { onSettled: () => setOptimisticFavorite(null) });
                 }}
                 className={isFavorite ? "text-amber-400 hover:text-amber-500" : "text-muted-foreground hover:text-amber-400"}
                 title={isFavorite ? t("card.removeFavorite") : t("card.addFavorite")}
