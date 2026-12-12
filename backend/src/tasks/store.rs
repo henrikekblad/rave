@@ -31,7 +31,7 @@ pub fn sql(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
-/// The user as the assignee of a task in a list that is not shared (V120).
+/// The user as the assignee of a task in a list that is not shared (V122).
 pub const ME: &str = "me";
 
 /// A task's `assignees` column (a JSON array of strings).
