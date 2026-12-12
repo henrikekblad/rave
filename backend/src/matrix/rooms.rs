@@ -353,6 +353,9 @@ pub struct RoomMeta {
     /// The user's network logins by their ghost: ghost → login key
     /// (`whatsapp:46700000000`, see [`super::mute`]).
     own_logins: Mutex<HashMap<String, String>>,
+    /// The bridges' management rooms as whoami names them: room → bridge
+    /// id (see [`Self::bridge_room`]).
+    management: Mutex<HashMap<String, String>>,
     /// Notification levels and snoozes of the rooms.
     pub mute: super::mute::Mute,
     /// Global profiles of senders whose room membership lacks a display name
@@ -392,6 +395,7 @@ impl RoomMeta {
             own_ghosts: Mutex::new(HashMap::new()),
             own_aliases: Mutex::new(HashMap::new()),
             own_logins: Mutex::new(HashMap::new()),
+            management: Mutex::new(HashMap::new()),
             profiles: Mutex::new(HashMap::new()),
             names,
             external: None,
@@ -650,6 +654,51 @@ impl RoomMeta {
 
     pub fn set_own_logins(&self, logins: HashMap<String, String>) {
         *self.own_logins.lock().unwrap() = logins;
+    }
+
+    /// The bridges' management rooms from whoami (room id → bridge id).
+    pub fn set_management_rooms(&self, rooms: HashMap<String, String>) {
+        *self.management.lock().unwrap() = rooms;
+    }
+
+    /// The bridge whose management room this is, if it is one: the room
+    /// with a configured bridge's bot where its notices ("State update for
+    /// …: CONNECTED") and commands go. Not a chat: it stays out of the chat
+    /// list, the counts, notifications and search (Settings → Chat shows
+    /// the logins' state and opens it). Whoami names it; else it is a room
+    /// of the main account on the internal homeserver without `m.bridge`
+    /// whose one other member is a configured bridge's bot.
+    pub async fn bridge_room(&self, room: &Room) -> Option<String> {
+        let bridges = self.bridges.as_ref().filter(|_| self.external.is_none())?;
+        if let Some(b) = self.management.lock().unwrap().get(room.room_id().as_str()) {
+            return Some(b.clone());
+        }
+        if super::boards::is_board(room) || room.joined_members_count() > 2 {
+            return None;
+        }
+        let targets: Vec<OwnedUserId> = room.direct_targets().into_iter().filter_map(|t| t.into_user_id()).collect();
+        let heroes: Vec<OwnedUserId> = room.heroes().await.into_iter().map(|h| h.user_id).collect();
+        let mut bot_of = None;
+        for cfg in bridges.configs() {
+            let Ok(bot) = <&UserId>::try_from(cfg.bot_mxid.as_str()) else { continue };
+            let joined = match room.get_member_no_sync(bot).await {
+                Ok(Some(m)) => *m.membership() == MembershipState::Join,
+                // Members not loaded: the room's summary says who is in it.
+                _ => targets.iter().any(|t| t == bot) || heroes.iter().any(|h| h == bot),
+            };
+            if joined {
+                bot_of = Some(cfg.id.clone());
+                break;
+            }
+        }
+        let others: Vec<&OwnedUserId> = targets.iter().chain(heroes.iter()).filter(|u| !self.is_own(u.as_str())).collect();
+        let only_bot = others.iter().all(|u| bridges.bridge_of(u.as_str()).is_some_and(|b| b.bot_mxid == u.as_str()));
+        let bot_of = bot_of.filter(|_| only_bot)?;
+        // A portal (it has `m.bridge`) is a chat, even with the bot alone in it.
+        if self.bridge(room).await.info.is_some() {
+            return None;
+        }
+        Some(bot_of)
     }
 
     /// The user's network logins a bridged room is in, as login keys
@@ -1152,6 +1201,9 @@ impl RoomMeta {
             // picture, or null.
             "avatar": self.room_avatar(room, group).await,
             "features": bridge.features,
+            // A bridge's management room (its bridge id), else null: kept
+            // apart from the chats (`bridge_rooms` in `/rooms`).
+            "bridge_room": self.bridge_room(room).await,
         })
     }
 }
@@ -1465,5 +1517,95 @@ mod tests {
         // After a quiet spell a change goes out at once.
         t.mark("b");
         assert_eq!(t.due(t0 + gap * 3), vec!["b"]);
+    }
+}
+
+/// Which rooms are a bridge's management room ([`RoomMeta::bridge_room`]),
+/// against rooms a mock homeserver's sync brings.
+#[cfg(test)]
+mod management_room_tests {
+    use super::*;
+    use matrix_sdk::ruma::RoomId;
+    use axum::routing::get;
+    use axum::{Json, Router};
+
+    const BOT: &str = "@whatsappbot:chat.example.com";
+    const ME: &str = super::super::bridges::tests::ALICE;
+
+    fn member(user: &str, n: u32) -> Value {
+        json!({"type": "m.room.member", "state_key": user, "sender": user, "event_id": format!("$m{n}-{}", user.len()),
+            "origin_server_ts": 1, "content": {"membership": "join"}})
+    }
+
+    fn joined(members: &[&str], extra: Vec<Value>) -> Value {
+        let mut state: Vec<Value> = members.iter().enumerate().map(|(i, m)| member(m, i as u32)).collect();
+        state.extend(extra);
+        let heroes: Vec<&str> = members.iter().copied().filter(|m| *m != ME).collect();
+        json!({
+            "state": {"events": state},
+            "timeline": {"events": [], "limited": false},
+            "summary": {"m.heroes": heroes, "m.joined_member_count": members.len(), "m.invited_member_count": 0},
+            "unread_notifications": {},
+        })
+    }
+
+    async fn homeserver(sync: Value) -> String {
+        let app = Router::new()
+            .route("/_matrix/client/versions", get(|| async { Json(json!({"versions": ["v1.11"]})) }))
+            .route("/_matrix/client/v3/sync", get(move || {
+                let sync = sync.clone();
+                async move { Json(sync) }
+            }))
+            .fallback(|| async { Json(json!({"one_time_key_counts": {}})) });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn the_bots_own_room_is_one_and_chats_are_not() {
+        let bridge = json!({"type": "m.bridge", "state_key": "x", "sender": BOT, "event_id": "$b", "origin_server_ts": 1,
+            "content": {"bridgebot": BOT, "protocol": {"id": "whatsapp"}}});
+        let named = json!({"type": "m.room.name", "state_key": "", "sender": ME, "event_id": "$n", "origin_server_ts": 1, "content": {"name": "Bot test"}});
+        let sync = json!({"next_batch": "s1", "rooms": {"join": {
+            "!mgmt:chat.example.com": joined(&[ME, BOT], vec![]),
+            "!portal:chat.example.com": joined(&[ME, BOT, "@whatsapp_46700000002:chat.example.com"], vec![bridge.clone()]),
+            "!botportal:chat.example.com": joined(&[ME, BOT], vec![bridge]),
+            "!person:chat.example.com": joined(&[ME, "@bob:chat.example.com"], vec![]),
+            "!withbob:chat.example.com": joined(&[ME, BOT, "@bob:chat.example.com"], vec![named]),
+            "!named:chat.example.com": joined(&[ME, "@carol:chat.example.com"], vec![]),
+        }}});
+        let url = homeserver(sync).await;
+        let client = Client::builder().homeserver_url(&url).build().await.unwrap();
+        let session = matrix_sdk::authentication::matrix::MatrixSession {
+            meta: matrix_sdk::SessionMeta { user_id: UserId::parse(ME).unwrap(), device_id: "DEV1".into() },
+            tokens: matrix_sdk::SessionTokens { access_token: "tok".into(), refresh_token: None },
+        };
+        client.restore_session(session).await.unwrap();
+        client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
+
+        let configs = super::super::bridges::parse_bridges(&super::super::bridges::tests::bridges_json("http://127.0.0.1:9")).unwrap();
+        let (bridges, _rx) = super::super::bridges::BridgeLogins::new(configs).unwrap();
+        let meta = RoomMeta::new(client.clone(), false, vec![BOT.to_string()], None).bridges(bridges.clone());
+        let check = |id: &'static str| {
+            let (client, meta) = (client.clone(), &meta);
+            async move {
+                let room = client.get_room(<&RoomId>::try_from(id).unwrap()).expect(id);
+                meta.bridge_room(&room).await
+            }
+        };
+        assert_eq!(check("!mgmt:chat.example.com").await.as_deref(), Some("whatsapp"));
+        assert_eq!(check("!portal:chat.example.com").await, None, "a portal");
+        assert_eq!(check("!botportal:chat.example.com").await, None, "a portal with only the bot left");
+        assert_eq!(check("!person:chat.example.com").await, None, "a chat with a person");
+        assert_eq!(check("!withbob:chat.example.com").await, None, "the bot and a person");
+        // Whoami names a room: that one is, whatever its members.
+        meta.set_management_rooms(HashMap::from([("!named:chat.example.com".to_string(), "whatsapp".to_string())]));
+        assert_eq!(check("!named:chat.example.com").await.as_deref(), Some("whatsapp"));
+        // An external account has no bridges of Rave's.
+        let ext = RoomMeta::new(client.clone(), false, Vec::new(), None).bridges(bridges).external("other.example".into());
+        let room = client.get_room(<&RoomId>::try_from("!mgmt:chat.example.com").unwrap()).unwrap();
+        assert_eq!(ext.bridge_room(&room).await, None);
     }
 }
