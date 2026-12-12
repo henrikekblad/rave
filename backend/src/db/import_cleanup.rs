@@ -73,10 +73,11 @@ pub fn classify(conn: &Connection, account_id: i64) -> Result<Vec<Classified>, S
     let mut stmt = conn
         .prepare(&format!(
             "SELECT l.id, l.result, l.message_id, l.size, COALESCE(l.local_folder, '') FROM fetch_ledger l
-             WHERE {IMPORT_ROW} AND (l.mirror_result IS NULL OR l.mirror_result NOT IN ('{}', '{}'))
+             WHERE {IMPORT_ROW} AND (l.mirror_result IS NULL OR l.mirror_result NOT IN ('{}', '{}', '{}'))
              ORDER BY l.id",
             outcome::MOVED,
-            outcome::GONE
+            outcome::GONE,
+            crate::db::fetch_accounts::settled::STALE
         ))
         .map_err(err("imported messages"))?;
     let rows: Vec<(i64, String, Option<String>, u32, String)> = stmt
@@ -175,12 +176,26 @@ pub struct Preview {
     pub not_here: u32,
     /// Already removed at the source by an earlier batch (moved or gone).
     pub removed: u32,
+    /// Stands for the verified messages listed (every folder): confirming
+    /// sends it back, and a batch starts only while it still matches.
+    pub token: String,
+}
+
+/// A short hash of the verified messages' ledger ids.
+fn token_of(verified: &[i64]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut ids = verified.to_vec();
+    ids.sort_unstable();
+    let text = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    Sha256::digest(text.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn preview(conn: &Connection, account_id: i64) -> Result<Preview, String> {
     let mut by_folder: BTreeMap<String, FolderCounts> = BTreeMap::new();
     let mut p = Preview::default();
-    for c in classify(conn, account_id)? {
+    let classified = classify(conn, account_id)?;
+    p.token = token_of(&verified_ids(&classified));
+    for c in classified {
         // Never placed here (a draft, a message not downloaded): counted, not listed.
         if c.folder.is_empty() {
             match c.skip {
@@ -286,6 +301,10 @@ pub fn remaining(conn: &Connection, account_id: i64) -> Result<u32, String> {
         .map_err(err("source cleanup"))
 }
 
+fn verified_ids(classified: &[Classified]) -> Vec<i64> {
+    classified.iter().filter(|c| c.skip.is_none()).map(|c| c.ledger_id).collect()
+}
+
 /// Why a batch was not started.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refused {
@@ -293,28 +312,31 @@ pub enum Refused {
     Busy,
     /// No folder chosen, or nothing verified in them.
     Nothing,
-    /// The verified messages in those folders are not the number previewed:
-    /// something changed since; preview again.
+    /// The verified messages are not those previewed (the token differs):
+    /// something changed since; preview again. `now`: verified in the
+    /// folders chosen now.
     Changed { now: u32 },
 }
 
 /// Confirm a batch: the verified messages in `folders` (here) are queued and
-/// the batch runs. `expected` is the number the user saw in the preview.
-pub fn start(conn: &Connection, account_id: i64, folders: &[String], expected: u32, now: i64) -> Result<Result<u32, Refused>, String> {
+/// the batch runs. `token` is the preview's the user confirmed: the very
+/// messages it showed as verified, not only as many.
+pub fn start(conn: &Connection, account_id: i64, folders: &[String], token: &str, now: i64) -> Result<Result<u32, Refused>, String> {
     let tx = conn.unchecked_transaction().map_err(err("source cleanup"))?;
     if get(&tx, account_id)?.is_some_and(|b| b.state == state::RUNNING) {
         return Ok(Err(Refused::Busy));
     }
     let chosen: HashSet<&str> = folders.iter().map(String::as_str).collect();
-    let ids: Vec<i64> = classify(&tx, account_id)?
-        .into_iter()
+    let classified = classify(&tx, account_id)?;
+    let ids: Vec<i64> = classified
+        .iter()
         .filter(|c| c.skip.is_none() && chosen.contains(c.folder.as_str()))
         .map(|c| c.ledger_id)
         .collect();
     if ids.is_empty() {
         return Ok(Err(Refused::Nothing));
     }
-    if ids.len() as u32 != expected {
+    if token_of(&verified_ids(&classified)) != token {
         return Ok(Err(Refused::Changed { now: ids.len() as u32 }));
     }
     tx.execute("UPDATE fetch_ledger SET cleanup_queued = NULL WHERE account_id = ?1 AND cleanup_queued IS NOT NULL", [account_id])
@@ -344,6 +366,17 @@ pub fn finish(conn: &Connection, account_id: i64, state: &str, error: Option<&st
     conn.execute(
         "UPDATE import_cleanups SET state = ?2, last_error = ?3, finished_at = ?4, updated_at = ?4, wait_until = NULL WHERE account_id = ?1",
         params![account_id, state, error, now],
+    )
+    .map(|_| ())
+    .map_err(err("source cleanup"))
+}
+
+/// The batch ran through: done, unless it was ended meanwhile (stopped).
+pub fn complete(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+    conn.execute(
+        "UPDATE import_cleanups SET state = 'done', last_error = NULL, finished_at = ?2, updated_at = ?2, wait_until = NULL
+         WHERE account_id = ?1 AND state = 'running'",
+        params![account_id, now],
     )
     .map(|_| ())
     .map_err(err("source cleanup"))
@@ -410,7 +443,10 @@ pub fn id_shared(conn: &Connection, account_id: i64, ledger_id: i64, message_id:
         .map_err(err("source cleanup"))
 }
 
-/// Record how these queued messages went, in one go.
+/// Record how these messages of the batch went, in one go. A message moved
+/// or gone at the source is recorded even when it is no longer queued (the
+/// batch was stopped while its chunk was being moved); a skip only while it
+/// is queued.
 pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: i64) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(err("source cleanup"))?;
     let (mut moved, mut gone, mut skipped) = (0u32, 0u32, 0u32);
@@ -418,7 +454,9 @@ pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: 
         let mut q = tx
             .prepare_cached(
                 "UPDATE fetch_ledger SET cleanup_queued = NULL, mirrored_at = ?2, mirror_result = ?3
-                 WHERE id = ?1 AND account_id = ?4 AND cleanup_queued IS NOT NULL",
+                 WHERE id = ?1 AND account_id = ?4
+                   AND (cleanup_queued IS NOT NULL
+                        OR (?3 IN ('moved', 'gone') AND (mirror_result IS NULL OR mirror_result NOT IN ('moved', 'gone'))))",
             )
             .map_err(err("source cleanup"))?;
         for (id, result) in results {
@@ -517,10 +555,11 @@ mod tests {
         let f = |name: &str| p.folders.iter().find(|f| f.folder == name).cloned().unwrap_or_default();
         assert_eq!((f("INBOX").verified, f("Projects").verified, f("Archive").verified, f("Archive").skipped), (1, 1, 1, 7));
 
-        assert_eq!(start(&conn, a, &[], 0, 5).unwrap(), Err(Refused::Nothing));
-        assert_eq!(start(&conn, a, &["Archive".into()], 2, 5).unwrap(), Err(Refused::Changed { now: 1 }));
-        assert_eq!(start(&conn, a, &["Archive".into(), "INBOX".into()], 2, 5).unwrap(), Ok(2));
-        assert_eq!(start(&conn, a, &["Projects".into()], 1, 6).unwrap(), Err(Refused::Busy));
+        let tok = p.token.clone();
+        assert_eq!(start(&conn, a, &[], &tok, 5).unwrap(), Err(Refused::Nothing));
+        assert_eq!(start(&conn, a, &["Archive".into()], "another preview", 5).unwrap(), Err(Refused::Changed { now: 1 }));
+        assert_eq!(start(&conn, a, &["Archive".into(), "INBOX".into()], &tok, 5).unwrap(), Ok(2));
+        assert_eq!(start(&conn, a, &["Projects".into()], &tok, 6).unwrap(), Err(Refused::Busy));
         let q: Vec<u32> = next(&conn, a, 10).unwrap().iter().map(|q| q.remote_uid).collect();
         assert_eq!(q, vec![1, 3]);
         let b = get(&conn, a).unwrap().unwrap();
@@ -544,10 +583,55 @@ mod tests {
         let a = account(&conn);
         row(&conn, a, 1, Some("<a@example.com>"), "import", "INBOX");
         copy(&conn, "INBOX", 1, "<a@example.com>", 1000);
-        assert_eq!(start(&conn, a, &["INBOX".into()], 1, 1).unwrap(), Ok(1));
+        let tok = preview(&conn, a).unwrap().token;
+        assert_eq!(start(&conn, a, &["INBOX".into()], &tok, 1).unwrap(), Ok(1));
         finish(&conn, a, state::STOPPED, None, 2).unwrap();
         assert!(next(&conn, a, 10).unwrap().is_empty());
         assert_eq!(running(&conn).unwrap(), Vec::<i64>::new());
         assert_eq!(preview(&conn, a).unwrap().verified, 1);
+        // A run that ends now completes nothing: the batch stays stopped.
+        complete(&conn, a, 3).unwrap();
+        assert_eq!(get(&conn, a).unwrap().unwrap().state, state::STOPPED);
+    }
+
+    /// The token stands for the very messages previewed: one verified
+    /// message swapped for another (the same number) refuses the start.
+    #[test]
+    fn the_token_is_the_messages_not_their_number() {
+        let conn = open_test_db();
+        let a = account(&conn);
+        row(&conn, a, 1, Some("<a@example.com>"), "import", "INBOX");
+        copy(&conn, "INBOX", 1, "<a@example.com>", 1000);
+        row(&conn, a, 2, Some("<b@example.com>"), "import", "INBOX");
+        let p = preview(&conn, a).unwrap();
+        assert_eq!(p.verified, 1);
+        conn.execute("DELETE FROM messages WHERE message_id = '<a@example.com>'", []).unwrap();
+        copy(&conn, "INBOX", 2, "<b@example.com>", 1000);
+        assert_eq!(preview(&conn, a).unwrap().verified, 1);
+        assert_eq!(start(&conn, a, &["INBOX".into()], &p.token, 2).unwrap(), Err(Refused::Changed { now: 1 }));
+        let again = preview(&conn, a).unwrap().token;
+        assert_ne!(again, p.token);
+        assert_eq!(start(&conn, a, &["INBOX".into()], &again, 2).unwrap(), Ok(1));
+    }
+
+    /// Stopped while a chunk was being moved: what was moved is still
+    /// recorded (and counted), what was skipped is not.
+    #[test]
+    fn moved_after_a_stop_is_still_recorded() {
+        let conn = open_test_db();
+        let a = account(&conn);
+        for (gm, mid) in [(1, "<a@example.com>"), (2, "<b@example.com>")] {
+            row(&conn, a, gm, Some(mid), "import", "INBOX");
+            copy(&conn, "INBOX", gm, mid, 1000);
+        }
+        let tok = preview(&conn, a).unwrap().token;
+        assert_eq!(start(&conn, a, &["INBOX".into()], &tok, 1).unwrap(), Ok(2));
+        let ids: Vec<i64> = next(&conn, a, 10).unwrap().iter().map(|q| q.ledger_id).collect();
+        finish(&conn, a, state::STOPPED, None, 2).unwrap();
+        record(&conn, a, &[(ids[0], outcome::MOVED), (ids[1], outcome::NOT_HERE)], 3).unwrap();
+        let b = get(&conn, a).unwrap().unwrap();
+        assert_eq!((b.state.as_str(), b.moved, b.skipped), (state::STOPPED, 1, 0));
+        let p = preview(&conn, a).unwrap();
+        assert_eq!((p.removed, p.verified), (1, 1));
     }
 }

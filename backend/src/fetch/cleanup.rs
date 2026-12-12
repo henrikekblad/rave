@@ -28,8 +28,13 @@
 //!   its ledger result `import` is not a delivered one, and the copy-here
 //!   branch leaves its Message-IDs out; removing an imported archive at the
 //!   source would be a separate, confirmed action).
-//! - How: UID MOVE to the folder marked `\Trash`; only when the account has
-//!   no trash folder are the messages deleted and expunged.
+//! - How: moved to the folder marked `\Trash` (UID MOVE, or COPY + UID
+//!   EXPUNGE with UIDPLUS; see `RemoteSession::move_to`). Nothing at the
+//!   source is ever expunged outright: an account without a `\Trash` folder,
+//!   or a server with neither MOVE nor UIDPLUS, gets nothing cleaned up, and
+//!   the preview says why (`blocked`). (Before, such an account had its old
+//!   mail deleted and expunged; without UIDPLUS a plain EXPUNGE also removed
+//!   any other message marked `\Deleted` in the folder.)
 //! - At most `MAX_PER_RUN` messages per run; the rest go next time. A folder
 //!   whose UIDVALIDITY changed between the plan and the move is left alone.
 //!
@@ -45,7 +50,7 @@ use chrono::Duration as ChronoDuration;
 use serde::Serialize;
 
 use super::matching::{local_copies, own_addresses, same_message};
-use super::remote::{message_key, RemoteFolder, RemoteSession};
+use super::remote::{can_move, message_key, RemoteFolder, RemoteSession};
 use super::{codes, now, FetchError, FetchService};
 use crate::db;
 use crate::db::fetch_accounts::FetchAccount;
@@ -75,8 +80,11 @@ pub struct KeptMessage {
 /// What cleanup would do (or did).
 #[derive(Debug, Default, Clone, Serialize, PartialEq)]
 pub struct Plan {
-    /// Where the messages go; `None`: deleted (no trash folder).
+    /// Where the messages go (the source's `\Trash` folder).
     pub trash: Option<String>,
+    /// Why nothing goes: "no_trash" (no `\Trash` folder at the source) or
+    /// "no_move" (neither MOVE nor UIDPLUS); nothing was looked at then.
+    pub blocked: Option<&'static str>,
     /// The folders looked at.
     pub folders: Vec<String>,
     /// To move because Rave fetched them and they are still here.
@@ -137,6 +145,12 @@ pub async fn plan(
 ) -> Result<Plan, FetchError> {
     let folders = session.list_folders().await?;
     let (sources, trash) = cleanup_folders(&folders);
+    if trash.is_none() {
+        return Ok(Plan { folders: sources, blocked: Some(db::fetch_accounts::mirror::blocked::NO_TRASH), ..Plan::default() });
+    }
+    if !can_move(session).await? {
+        return Ok(Plan { folders: sources, blocked: Some(db::fetch_accounts::mirror::blocked::NO_MOVE), ..Plan::default() });
+    }
     let before = chrono::Utc::now().date_naive() - ChronoDuration::days(days as i64);
     let creds = svc.local_login(user_hash);
     let mut own = own_addresses(svc, user_hash, account).await;
@@ -278,6 +292,7 @@ pub async fn run(
     session: &mut dyn RemoteSession,
 ) -> Result<Plan, FetchError> {
     let mut p = plan(svc, user_hash, account, days, session).await?;
+    let trash = p.trash.clone().unwrap_or_default();
     for (folder, uid_validity, uids) in &p.selected {
         if uids.is_empty() {
             continue;
@@ -288,10 +303,7 @@ pub async fn run(
             continue;
         }
         for chunk in uids.chunks(500) {
-            match &p.trash {
-                Some(trash) => session.move_to(chunk, trash).await?,
-                None => session.delete(chunk).await?,
-            }
+            session.move_to(chunk, &trash).await?;
             p.moved += chunk.len() as u32;
         }
     }
@@ -303,7 +315,7 @@ pub async fn run(
         kept = p.kept,
         missing_here = p.missing_here,
         capped = p.capped,
-        to_trash = p.trash.is_some(),
+        blocked = ?p.blocked,
         "Other accounts: cleaned up at the source"
     );
     let (id, at, moved) = (account.id, now(), p.moved);

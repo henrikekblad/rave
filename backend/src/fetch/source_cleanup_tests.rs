@@ -66,7 +66,8 @@ impl Env {
     }
 
     /// Run the whole import, then put what it appended in Rave's cache, as
-    /// the sync would (each copy in the folder it went to).
+    /// the sync would (each copy in the folder it went to); the mailbox here
+    /// has them too.
     async fn import(&self) {
         let (id, at) = (self.id, now());
         self.q(move |c| fi::start(c, id, at)).await;
@@ -74,6 +75,13 @@ impl Env {
         let out = import::run_once(&self.svc, USER, self.id, &SystemClock, &mut RunState::default(), &stop).await;
         assert_eq!(out, import::Outcome::Done);
         let appended: Vec<(String, Vec<u8>)> = self.local.appended_dated.lock().unwrap().iter().map(|(f, m, _, _)| (f.clone(), m.clone())).collect();
+        for (folder, raw) in &appended {
+            let p = mail_parser::MessageParser::default().parse_headers(raw).unwrap();
+            let Some(mid) = p.message_id().map(|m| format!("<{m}>")) else { continue };
+            let from = matching::sender_address(p.header_raw("From").unwrap_or(""));
+            let date = crate::db::messages::parse_date_epoch(p.header_raw("Date").unwrap_or("").trim());
+            self.local.add_server_message(folder, header(&mid, &from, date, raw.len() as u32));
+        }
         self.q(move |c| {
             for (i, (folder, raw)) in appended.iter().enumerate() {
                 let p = mail_parser::MessageParser::default().parse_headers(raw).unwrap();
@@ -107,8 +115,8 @@ impl Env {
         let id = self.id;
         let folders: Vec<String> = folders.iter().map(|f| f.to_string()).collect();
         self.q(move |c| {
-            let n = ic::preview(c, id)?.folders.iter().filter(|f| folders.contains(&f.folder)).map(|f| f.verified).sum();
-            ic::start(c, id, &folders, n, now())
+            let token = ic::preview(c, id)?.token;
+            ic::start(c, id, &folders, &token, now())
         })
         .await
         .unwrap()
@@ -134,6 +142,28 @@ impl Env {
             Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect())
         })
         .await
+    }
+}
+
+/// The headers of a message on the mailbox here.
+fn header(message_id: &str, from: &str, date_epoch: i64, size: u32) -> crate::imap::types::ImapMessageHeader {
+    crate::imap::types::ImapMessageHeader {
+        uid: 1,
+        subject: None,
+        from: vec![crate::imap::types::EmailAddress { name: None, address: from.to_string() }],
+        to: Vec::new(),
+        date: None,
+        date_epoch,
+        flags: Vec::new(),
+        has_attachments: false,
+        size,
+        message_id: Some(message_id.to_string()),
+        in_reply_to: None,
+        references: None,
+        cc: Vec::new(),
+        reaction: None,
+        fetched_from: None,
+        delivered_to: Vec::new(),
     }
 }
 
@@ -179,15 +209,16 @@ async fn a_confirmed_folder_moves_only_its_verified_originals() {
     let (remote, uids) = mailbox();
     let e = env(remote).await;
     e.import().await;
-    // Not the number previewed: nothing starts.
-    let err = e.svc.source_cleanup_start(USER, e.id, vec!["Archive".into()], 3).await.unwrap_err();
+    // Not the preview's token: nothing starts.
+    let err = e.svc.source_cleanup_start(USER, e.id, vec!["Archive".into()], "an older preview".into()).await.unwrap_err();
     assert_eq!((err.code, err.detail.as_deref()), (codes::SOURCE_CLEANUP_CHANGED, Some("2")));
     let id = e.id;
     assert_eq!(e.q(move |c| ic::remaining(c, id)).await, 0);
-    let err = e.svc.source_cleanup_start(USER, e.id, vec!["Nowhere".into()], 0).await.unwrap_err();
+    let token = e.preview().await.token;
+    let err = e.svc.source_cleanup_start(USER, e.id, vec!["Nowhere".into()], token.clone()).await.unwrap_err();
     assert_eq!(err.code, codes::SOURCE_CLEANUP_NOTHING);
 
-    assert_eq!(e.svc.source_cleanup_start(USER, e.id, vec!["Archive".into()], 2).await.unwrap(), 2);
+    assert_eq!(e.svc.source_cleanup_start(USER, e.id, vec!["Archive".into()], token).await.unwrap(), 2);
     for _ in 0..250 {
         if e.batch().await.state != state::RUNNING {
             break;
@@ -310,4 +341,123 @@ async fn without_a_trash_folder_nothing_is_moved() {
     let b = e.batch().await;
     assert_eq!((b.state.as_str(), b.remaining), (state::ERROR, 0));
     assert!(e.remote.state.lock().unwrap().deletes.is_empty());
+}
+
+/// A server with neither MOVE nor UIDPLUS: moving would need a plain
+/// EXPUNGE, which also removes what another program marked \Deleted. The
+/// batch stops before moving anything.
+#[tokio::test]
+async fn without_move_or_uidplus_nothing_is_moved() {
+    let (remote, uids) = mailbox();
+    let e = env(remote).await;
+    e.import().await;
+    e.queue(&["Archive"]).await;
+    let marked = e.remote.add_gmail(ALL, Some("<marked@example.com>"), "Marked elsewhere", 1, &["\\Deleted"], &[]);
+    e.remote.state.lock().unwrap().capabilities = vec!["IMAP4REV1".into(), "X-GM-EXT-1".into()];
+    assert!(matches!(e.run().await, Outcome::Failed(err) if err.code == codes::MOVE_UNSUPPORTED));
+    assert!(e.moves().is_empty());
+    assert!(e.remote.state.lock().unwrap().deletes.is_empty());
+    assert!(e.remote.uids(ALL).contains(&marked) && e.remote.uids(ALL).contains(&uids[2]));
+    let b = e.batch().await;
+    assert_eq!((b.state.as_str(), b.remaining), (state::ERROR, 0));
+    assert!(b.last_error.unwrap().contains("UIDPLUS"));
+}
+
+/// With UIDPLUS but no MOVE: COPY, \Deleted and UID EXPUNGE of the chosen
+/// messages only; another message marked \Deleted stays.
+#[tokio::test]
+async fn with_uidplus_only_the_chosen_messages_are_expunged() {
+    let (remote, uids) = mailbox();
+    let e = env(remote).await;
+    e.import().await;
+    e.queue(&["Archive"]).await;
+    let marked = e.remote.add_gmail(ALL, Some("<marked@example.com>"), "Marked elsewhere", 1, &["\\Deleted"], &[]);
+    e.remote.state.lock().unwrap().capabilities = vec!["IMAP4REV1".into(), "X-GM-EXT-1".into(), "UIDPLUS".into()];
+    assert_eq!(e.run().await, Outcome::Done);
+    assert_eq!(e.remote.state.lock().unwrap().deletes, vec![(ALL.to_string(), vec![uids[2], uids[3]])]);
+    assert!(e.remote.uids(ALL).contains(&marked));
+    assert_eq!(e.remote.uids(TRASH).len(), 2);
+    assert_eq!(e.batch().await.moved, 2);
+}
+
+/// Rave's cache still lists the copy here, but the mailbox here no longer
+/// has it (a stale cache): the original stays at the source.
+#[tokio::test]
+async fn a_copy_gone_from_the_mailbox_here_keeps_the_original() {
+    let (remote, uids) = mailbox();
+    let e = env(remote).await;
+    e.import().await;
+    e.queue(&["Archive"]).await;
+    e.local.remove_server_message("Archive", "<arch1@example.com>");
+    assert_eq!(e.run().await, Outcome::Done);
+    assert_eq!(e.moves(), vec![(ALL.to_string(), vec![uids[3]], TRASH.to_string())]);
+    let results = e.results().await;
+    let of = |id: &str| results.iter().find(|(m, _)| m.as_deref() == Some(id)).and_then(|(_, r)| r.clone());
+    assert_eq!(of("<arch1@example.com>").as_deref(), Some(outcome::NOT_HERE));
+    assert!(e.remote.uids(ALL).contains(&uids[2]));
+}
+
+/// Stop pressed while a chunk waits for the account (the fetch holds it):
+/// once it gets the account, nothing more is moved.
+#[tokio::test]
+async fn stop_while_a_chunk_waits_moves_nothing() {
+    let (remote, _) = mailbox();
+    let e = env(remote).await;
+    e.import().await;
+    e.queue(&["INBOX", "Archive"]).await;
+    let lock = e.svc.account_lock(USER, e.id);
+    let held = lock.lock().await;
+    let (svc, id) = (Arc::clone(&e.svc), e.id);
+    let run = tokio::spawn(async move { source_cleanup::run_once(&svc, USER, id, &AtomicBool::new(false), &mut 0).await });
+    // The chunk has been checked at the source and waits for the account.
+    for _ in 0..250 {
+        if e.remote.state.lock().unwrap().selects.get(ALL).copied().unwrap_or(0) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    e.svc.source_cleanup_stop(USER, e.id).await.unwrap();
+    drop(held);
+    assert_eq!(run.await.unwrap(), Outcome::Stopped);
+    assert!(e.moves().is_empty());
+    let b = e.batch().await;
+    assert_eq!((b.state.as_str(), b.moved, b.remaining), (state::STOPPED, 0, 0));
+    assert_eq!(e.preview().await.verified, 4);
+}
+
+/// The account pointed at another login: the batch ends, its rows (Gmail
+/// `gm`/`gmuid` keyed import rows) are settled as stale, nothing is moved,
+/// and the preview no longer offers them.
+#[tokio::test]
+async fn an_account_pointed_elsewhere_ends_the_batch_and_moves_nothing() {
+    let (remote, _) = mailbox();
+    let e = env(remote).await;
+    e.import().await;
+    assert_eq!(e.queue(&["INBOX", "Archive"]).await, 3);
+    let id = e.id;
+    let f = AccountFields {
+        name: "Gmail".into(),
+        host: "imap.gmail.example".into(),
+        port: 993,
+        security: "tls".into(),
+        username: "someone.else@gmail.example".into(),
+        auth: "password".into(),
+        fetch_spam: false,
+        enabled: true,
+        apply_filters: true,
+        cleanup_days: None,
+        backfill_days: None,
+        local_login: "anna@here.example".into(),
+        deliver_folder: None,
+        mirror_deletes: None,
+    };
+    e.q(move |c| fa::update_account(c, id, &f, None, now())).await;
+    assert_eq!(e.run().await, Outcome::Stopped);
+    assert!(e.moves().is_empty());
+    let b = e.batch().await;
+    assert_eq!((b.state.as_str(), b.remaining), (state::ERROR, 0));
+    assert!(e.results().await.iter().all(|(_, r)| r.as_deref() == Some("stale")));
+    let p = e.preview().await;
+    assert_eq!((p.verified, p.removed, p.folders.len()), (0, 0, 0));
 }

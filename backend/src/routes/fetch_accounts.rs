@@ -18,8 +18,8 @@
 //!   its progress; `POST .../import/start`, `POST .../import/stop`
 //! - `GET /api/fetch-accounts/{id}/import/source-cleanup`: which imported
 //!   messages can be removed at the source, by folder here, and the batch
-//!   doing it; `POST .../import/source-cleanup/start` (`folders`, `expected`:
-//!   the number previewed), `POST .../import/source-cleanup/stop`
+//!   doing it; `POST .../import/source-cleanup/start` (`folders`, `token`:
+//!   the preview's, standing for the messages it showed), `POST .../import/source-cleanup/stop`
 //!
 //! - `POST /api/fetch-accounts/oauth/{provider}/start`: the provider's sign-in page
 //! - `GET /api/fetch-accounts/oauth/microsoft/callback` (and Google's through
@@ -89,6 +89,9 @@ pub struct AccountView {
     pub deliver_folder: Option<String>,
     /// Delete at the source too: "off", "deleted" or "trash" (see `fetch::mirror`).
     pub mirror_deletes: String,
+    /// Why deletions are not mirrored: "no_trash" (no trash folder at the
+    /// source) or "no_move" (neither MOVE nor UIDPLUS); `None`: nothing in the way.
+    pub mirror_blocked: Option<String>,
     /// Messages left at the source because they were not delivered here
     /// (refused by the server here, or too large), and the latest reason.
     pub not_delivered: u32,
@@ -135,6 +138,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         fetched_today,
         deliver_folder: a.deliver_folder,
         mirror_deletes: a.mirror_deletes,
+        mirror_blocked: a.mirror_blocked,
         not_delivered: not_delivered.0,
         last_not_delivered: not_delivered.1,
         import: None,
@@ -931,8 +935,8 @@ pub async fn source_cleanup_view(
 pub struct SourceCleanupInput {
     /// Folders here whose verified imported messages go at the source.
     pub folders: Vec<String>,
-    /// How many the preview showed for them.
-    pub expected: u32,
+    /// The preview's `token`: the verified messages the user saw.
+    pub token: String,
 }
 
 /// `POST /api/fetch-accounts/{id}/import/source-cleanup/start`: the confirmed batch.
@@ -947,7 +951,10 @@ pub async fn source_cleanup_start(
     if input.folders.is_empty() || input.folders.len() > 1000 {
         return Err(invalid("folders"));
     }
-    svc.source_cleanup_start(&session.user_hash, id, input.folders, input.expected).await?;
+    if input.token.is_empty() || input.token.len() > 64 {
+        return Err(invalid("token"));
+    }
+    svc.source_cleanup_start(&session.user_hash, id, input.folders, input.token).await?;
     source_cleanup_view(Extension(session), Extension(Some(svc)), Path(id)).await
 }
 
