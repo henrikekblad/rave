@@ -134,7 +134,15 @@ pub async fn status(
         None => Vec::new(),
     };
     let accounts: Vec<&'static str> = clients.iter().map(|c| c.account.as_str()).collect();
-    let joined: i64 = clients.iter().map(|c| c.client.joined_rooms().len() as i64).sum();
+    // The rooms the index reads: not task boards, not bridge management rooms.
+    let mut joined: i64 = 0;
+    for c in &clients {
+        for r in c.client.joined_rooms() {
+            if !crate::matrix::boards::is_board(&r) && c.meta.bridge_room(&r).await.is_none() {
+                joined += 1;
+            }
+        }
+    }
     let progress = db::pool::with_user_db(&db_pool_manager, &user, move |c| db::chat_index::progress(c, &accounts))
         .await
         .map_err(AppError::InternalError)?;

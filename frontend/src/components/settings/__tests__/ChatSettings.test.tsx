@@ -6,6 +6,7 @@ import { applyChatEvent } from "@/hooks/useChat";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import type { BridgeLoginStatus, BridgeStep, ChatBridge, ChatRoom } from "@/types/chat";
 import { answerConfirm } from "@/test/confirm";
+import { useUiStore } from "@/stores/useUiStore";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -97,7 +98,7 @@ function setup(bridges: ChatBridge[] = [WHATSAPP, SIGNAL]) {
     "GET /settings/display": () => json(200, { chat_layout: "auto" }),
     "PUT /settings/display": (body) => json(200, { chat_layout: (body as { chat_layout: string }).chat_layout }),
     "GET /settings/notifications": () => json(200, notify),
-    "GET /chat/rooms": () => json(200, { rooms: ROOMS, invites: 0 }),
+    "GET /chat/rooms": () => json(200, { rooms: ROOMS, invites: 0, bridge_rooms: [chatRoom({ id: "!wabot:chat.example.com", bridge_room: "whatsapp" })] }),
     "PUT /chat/rooms/!quiet/notify": () => json(200, { room: { ...ROOMS[0], notify: "all" } }),
     "PUT /chat/rooms/!nap/notify": () => json(200, { room: { ...ROOMS[2], notify: "all", snoozed_until: null } }),
     "PUT /settings/notifications": (body) => {
@@ -147,6 +148,33 @@ describe("ChatSettings networks", () => {
     const telegram = within(more).getAllByTestId("chat-more-network").find((li) => li.getAttribute("data-network") === "telegram")!;
     expect(telegram.textContent).toContain("Add telegram to CHAT_BRIDGES");
     expect(telegram.textContent).toContain("my.telegram.org/apps");
+  });
+
+  it("shows each login's bridge state, asks to sign in again when signed out, and opens the bridge chat", async () => {
+    const whatsapp: ChatBridge = {
+      ...WHATSAPP,
+      management_room: "!wabot:chat.example.com",
+      logins: [
+        { id: "4670000000", name: "+46 70 000 00 00", state: "BAD_CREDENTIALS", state_message: "You were logged out from another device" },
+        { id: "4670000001", name: "+46 70 000 00 01", state: "TRANSIENT_DISCONNECT" },
+      ],
+    };
+    const signal: ChatBridge = { ...SIGNAL, logins: [{ id: "u1", name: "Test user", state: "UNKNOWN_ERROR" }] };
+    setup([whatsapp, signal]);
+    const rows = await screen.findAllByTestId("chat-bridge-login");
+    expect(within(rows[0]).getByText("Needs signing in again")).toBeTruthy();
+    expect(within(rows[0]).getByText("You were logged out from another device")).toBeTruthy();
+    expect(within(rows[1]).getByText("Connection lost, reconnecting…")).toBeTruthy();
+    expect(within(rows[2]).getByText("Connection problem")).toBeTruthy();
+    // The bridge chat: only where the bridge has one; it opens in Chat.
+    expect(within(rows[2]).queryByTestId("chat-bridge-open-room")).toBeNull();
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Open the WhatsApp bridge chat" }));
+    await waitFor(() => expect(useUiStore.getState().chatRoomId).toBe("!wabot:chat.example.com"));
+    expect(useUiStore.getState().viewMode).toBe("chat");
+    // Only the signed-out login asks to sign in again, and that opens the sign-in.
+    expect(screen.getAllByRole("button", { name: /^Sign in to .* again$/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to +46 70 000 00 00 on WhatsApp again" }));
+    expect(await screen.findByTestId("bridge-login-dialog")).toBeTruthy();
   });
 
   it("removes an account after confirming", async () => {
