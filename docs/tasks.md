@@ -101,7 +101,12 @@ remembers per list which one it opens as.
   instead (the board shows one column at a time there, picked above it). Read-only lists show a
   board but its cards cannot be moved.
 - **On a card:** its title with the priority flag beside it, the first two lines of its notes,
-  the due date, a checklist count ("2/5") and a mark for a task made from a mail.
+  the due date, a checklist count ("2/5"), a mark for a task made from a mail, and who it is
+  assigned to (a circle each with their initial).
+- **Assigned to me.** In any list a task can be assigned to you: *Assigned to me* in the open
+  task. This is kept in Rave only (not written to a CalDAV or Google server). On a
+  [shared board](#shared-boards) cards are assigned to its members instead. *Assigned to me*
+  above a board shows only your cards.
 - **What a move changes in the task.** A card moved into a column with a status gets that status
   (iCalendar `STATUS`: `NEEDS-ACTION`, `IN-PROCESS`, `COMPLETED` with the time it was done,
   `CANCELLED`); into *Done* means ticked off. A column without a status keeps the task open and
@@ -153,7 +158,14 @@ columns and order.
   small clock on a card means the chat server has not confirmed it yet (it is retried if the
   server is away). When two people change the same card at the same time, changes to different
   fields are both kept; when both changed the same field, the first one the server took wins and
-  the other person is told.
+  the other person is told. Two people moving the same card to different columns at the same
+  time: the first move stays, and the other person is told who moved it and where it stays
+  (*Anna moved "Fix login" at the same time; it stays in In progress*).
+- **Assignees.** The open card lists the board's members (and anyone invited) to tick: who the
+  card is assigned to, saved at once and shown on the card for everyone. *Assigned to me* above
+  the board shows only yours. The change notice says who it was assigned to. A task of yours
+  assigned to you in a list you share stays assigned to you on the board, and when you leave a
+  board your cards stay assigned to you in the list kept.
 - **Reminders and mail links** stay your own: they are not shared with the board.
 - **Roles** follow the room's power levels: **Owner** (everything), **Manager** (rename, columns,
   invite, remove people, change notices), **Member** (cards), **Viewer** (read only). The people
@@ -171,10 +183,11 @@ columns and order.
 - **Limits:** 50 shared boards per user; 2 000 cards on a board (5 000 ever made, since a card id
   cannot be reused); a card's title up to 200 characters, its notes up to 8 000, 16 KB in all.
 - **Agents (MCP)** with the task scopes work on shared boards as on any list: they read the
-  cards and add, change, move and delete them as the token's user.
-- **Not yet:** comments on cards, assignees and labels, notifications for board changes, the
-  calendar filter, and a scope of its own for agents on shared boards with their changes marked
-  as an agent's. The board format is not published for other apps yet.
+  cards and add, change, move, assign and delete them as the token's user, and `claim_task`
+  takes a card only if no one has it yet (see [For agents](#for-agents-mcp)).
+- **Not yet:** comments on cards, labels and card numbers, notifications for board changes
+  (also for assignments), the calendar filter, and a scope of its own for agents on shared boards
+  with their changes marked as an agent's. The board format is not published for other apps yet.
 
 ## When a list goes away: tasks are kept
 
@@ -211,7 +224,7 @@ lists and shared boards are not available there.
 ## For agents (MCP)
 
 `list_tasks`, `create_task` (also from a message), `complete_task`, `update_task`,
-`delete_task` and `set_board_columns`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
+`claim_task`, `delete_task` and `set_board_columns`, with the scopes `tasks.read` and `tasks.write`. Making a task from a message needs `mail.read` as well,
 and a token without `mail.read` sees no mail link on tasks. See [AI agents](mcp.md).
 
 Agents can work on [boards](#boards): `list_tasks` gives a board's columns (id, name, the status
@@ -220,6 +233,19 @@ they set) and each card's column and position in it, or that it is archived. `cr
 card as dragging it does, so the status, `X-RAVE-COLUMN` and the list's server change the same
 way. `set_board_columns` adds, renames, reorders and removes columns as *Edit columns* does
 (on a shared board, managers only). This works on shared boards too.
+
+**Assignees and claiming.** `list_tasks` shows who each task is assigned to (`assignees`:
+Matrix IDs on a shared board, `"me"` on other lists) and `assigned_to_me`. `update_task` sets
+or clears them (`assignees`: Matrix IDs of the board's members or `"me"`; `[]` or `null` for no
+one). `claim_task` is for agents that pick up work: it assigns the task to the token's user only
+if no one has it yet (or they have it already), else it changes nothing and answers `taken`
+with who has it; `start: true` (or a `column`) then moves the card to the in-progress column.
+Claims on one Rave server are checked one at a time, also between different users of that
+server, so two agents claiming the same card get one `claimed` and one `taken`. Across Matrix
+servers a claim cannot be made conditional (the room takes the last write): the later writer's
+Rave sees at the homeserver's echo that another claim came in between, puts it back and reports
+the card as taken. `claim_task` waits for that echo (up to about ten seconds) and answers
+`unconfirmed` if it has not come yet. A token with `tasks.read` only cannot claim.
 
 ## API
 
@@ -230,7 +256,7 @@ way. `set_board_columns` adds, renames, reorders and removes columns as *Edit co
 | `GET`/`PUT /api/tasks/lists/{id}/board` | the list as a board (columns, cards in order with `column`, `order_key`, `archived`); `PUT` sets the columns: `columns: [{id?, name, role?}]` in order, no id for a new one, `role`: `todo`, `in_progress`, `done` or `cancelled` |
 | `PUT /api/tasks/{id}/place` | `column` with `after` or `before` (a card id; neither: the bottom) moves a card; `archived` takes it off the board or back; returns the board |
 | `GET /api/tasks?list_id=&status=open\|completed\|all&due_from=&due_to=&q=` | tasks (`q`: words in the title or notes, any case, all lists unless `list_id`; at most 200 hits) |
-| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it), delete |
+| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/{id}` | create (`mail: {folder_id, uid}` to make it from a mail), change only the fields given (`list_id` moves it; `assignees`: Matrix IDs of a shared board's members or `"me"`, `[]`/`null` for no one), delete; tasks have `assignees` and `assigned_to_me` |
 | `GET /api/tasks/{id}/mail` | where its mail is now |
 | `POST /api/tasks/boards` | a new shared board: `{name, account?: main\|external, people?: [Matrix IDs], columns_from?: list id}` → `{list}` |
 | `POST /api/tasks/lists/{id}/share` | share a list as a board: `{name?, account?, people?, include_done?}` → `{list, copied}` (`copied`: a CalDAV or Google list, copied); `list.shared.sharing: {sent, total}` while its cards go out; 422 `BOARD_TOO_MANY` or `BOARD_TOO_LONG` past the limits |
