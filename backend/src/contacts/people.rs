@@ -224,6 +224,11 @@ pub(crate) fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, 
         return Err(UndoError::Gone);
     }
     let before: Before = serde_json::from_str(&before).map_err(|e| UndoError::Db(e.to_string()))?;
+    // A later link or merge of these contacts is undone first (this undo
+    // puts their memberships back as they were before this link).
+    if let Some(later) = merge::later_change(&tx, id, &before.involved, true)? {
+        return Err(UndoError::Later(later));
+    }
     restore(&tx, &before.involved, &before.rows, now)?;
     tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id]).map_err(sql)?;
     let survivor = db::contacts::get_contact(&tx, &primary)?;

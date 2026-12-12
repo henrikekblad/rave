@@ -331,6 +331,12 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
     };
 
     let survivor_id = input.survivor.clone();
+    // A Google contact's star is Google's (its starred group): the others'
+    // stars do not star it in Rave only.
+    let google_card = match card.as_ref().and_then(|c| c.book_id) {
+        Some(b) => google_book(&tx, b)?,
+        None => false,
+    };
     let others: Vec<&Contact> = members.iter().filter(|c| c.id != survivor_id).collect();
     let mut target = members.iter().find(|c| c.id == survivor_id).cloned().ok_or(MergeError::Stale)?;
     // The photo chosen: copied to the survivor before the others go (a
@@ -358,7 +364,7 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
         tx.execute("DELETE FROM contact_group_members WHERE contact_id = ?1", [&o.id]).map_err(sql)?;
         tx.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [&o.id]).map_err(sql)?;
         tx.execute("DELETE FROM contacts WHERE id = ?1", [&o.id]).map_err(sql)?;
-        target.is_favorite |= o.is_favorite;
+        target.is_favorite |= o.is_favorite && !google_card;
         target.contact_count = target.contact_count.max(o.contact_count);
         if o.last_contacted > target.last_contacted {
             target.last_contacted = o.last_contacted.clone();
@@ -401,6 +407,12 @@ pub fn merge(conn: &Connection, input: &MergeInput, batch: Option<&str>, now: i6
     Ok(Merged { id, survivor: target, removed: others.iter().map(|c| c.id.clone()).collect() })
 }
 
+/// Whether book `book` is a Google account's (its contacts' stars are
+/// Google's starred group).
+fn google_book(conn: &Connection, book: i64) -> Result<bool, String> {
+    Ok(matches!(super::address_books::book_owner(conn, book)?, Some(super::address_books::BookOwner::Google(_))))
+}
+
 /// Log rows older than the undo window and beyond the last few hundred go.
 pub(crate) fn prune_log(conn: &Connection, now: i64) -> Result<(), String> {
     conn.execute(
@@ -441,6 +453,10 @@ pub enum UndoError {
     Changed,
     /// A contact made since has a restored contact's address.
     AddressTaken,
+    /// A later merge or link of these contacts (that log row) is still in
+    /// place: undoing this one first would leave the people (contacts
+    /// linked as one) unlike the log says. That one is undone first.
+    Later(i64),
     Db(String),
 }
 
@@ -491,6 +507,12 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         return Err(UndoError::Gone);
     }
     let snap: Snapshot = serde_json::from_str(&before).map_err(|e| UndoError::Db(e.to_string()))?;
+    // A later link of these contacts (or merge, when either touched people)
+    // is undone first: this undo puts their people back as they were.
+    let all: Vec<String> = snap.members.iter().map(|m| str_of(&m.row, "id").to_string()).collect();
+    if let Some(later) = later_change(&tx, id, &all, !snap.people.is_empty())? {
+        return Err(UndoError::Later(later));
+    }
     let after: Map<String, Value> = serde_json::from_str(&after).map_err(|e| UndoError::Db(e.to_string()))?;
     let own = snap.members.iter().find(|m| str_of(&m.row, "id") == survivor).ok_or_else(|| UndoError::Db("The survivor is not in the snapshot".into()))?;
     let removed: Vec<&MemberSnap> = snap.members.iter().filter(|m| str_of(&m.row, "id") != survivor).collect();
@@ -522,14 +544,25 @@ pub fn undo(conn: &Connection, id: i64, mode: UndoMode, now: i64) -> Result<Undo
         if !(into_card && remembered) {
             return Err(UndoError::SurvivorGone(merged_into(&tx, &survivor)?));
         }
+        // The star as it was (a Google contact's is Google's: left alone).
         let favourite = own.row.get("is_favorite").and_then(Value::as_i64).unwrap_or(0);
-        tx.execute("UPDATE card_contact_ids SET local_extra = ?2, is_favorite = ?3 WHERE contact_id = ?1", params![survivor, extra_before, favourite]).map_err(sql)?;
+        tx.execute(
+            "UPDATE card_contact_ids SET local_extra = ?2, is_favorite = CASE WHEN owner LIKE 'google:%' THEN is_favorite ELSE ?3 END WHERE contact_id = ?1",
+            params![survivor, extra_before, favourite],
+        )
+        .map_err(sql)?;
         return finish_undo(tx, id, &survivor, &removed, &snap, now);
     };
     if into_card && card_now {
         restore_groups(&tx)?;
-        let favourite = own.row.get("is_favorite").and_then(Value::as_i64).unwrap_or(0);
-        tx.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", params![survivor, favourite]).map_err(sql)?;
+        let google = match now_row.get("book_id").and_then(Value::as_i64) {
+            Some(b) => google_book(&tx, b)?,
+            None => false,
+        };
+        if !google {
+            let favourite = own.row.get("is_favorite").and_then(Value::as_i64).unwrap_or(0);
+            tx.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", params![survivor, favourite]).map_err(sql)?;
+        }
         let extra = LocalExtra::from_column(extra_before.as_deref());
         super::address_books::set_local_extra(&tx, &survivor, extra.as_ref())?;
         return finish_undo(tx, id, &survivor, &removed, &snap, now);
@@ -603,6 +636,29 @@ fn finish_undo(tx: rusqlite::Transaction<'_>, id: i64, survivor: &str, removed: 
     tx.commit().map_err(sql)?;
     tracing::info!(merge = id, restored = restored.len(), "Contact merge undone");
     Ok(Undone { survivor, restored })
+}
+
+/// The first log row after `id`, merge or link, still done, that involves
+/// any of `contacts` (`None`: none). A later merge counts when it touched
+/// people (its snapshot has memberships) or `any_merge` is set (this row's
+/// own undo puts people back). Undoing `id` before it would put people back
+/// as they were before it, leaving the later row "done" with nothing of it
+/// left (or a contact merged away in a person).
+pub(crate) fn later_change(conn: &Connection, id: i64, contacts: &[String], any_merge: bool) -> Result<Option<i64>, String> {
+    let ids = Value::from(contacts.to_vec()).to_string();
+    conn.query_row(
+        "SELECT id FROM contact_merges WHERE id > ?1 AND state = 'done' AND (
+           (kind = 'merge' AND (?3 OR COALESCE(json_array_length(before, '$.people'), 0) > 0)
+              AND EXISTS (SELECT 1 FROM json_each(before, '$.members') m WHERE json_extract(m.value, '$.row.id') IN (SELECT value FROM json_each(?2))))
+           OR (kind = 'link' AND (
+              EXISTS (SELECT 1 FROM json_each(before, '$.involved') m WHERE m.value IN (SELECT value FROM json_each(?2)))
+              OR EXISTS (SELECT 1 FROM json_each(after, '$.members') m WHERE m.value IN (SELECT value FROM json_each(?2))))))
+         ORDER BY id LIMIT 1",
+        params![id, ids, any_merge],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(sql)
 }
 
 /// The contact a contact `id` (no longer there) was merged into, following

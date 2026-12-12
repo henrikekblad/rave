@@ -2961,6 +2961,7 @@
       "contactMergeGone": "Sammenslåingen er allerede angret eller for gammel til å angres.",
       "contactMergeChanged": "Kontakten er endret etter sammenslåingen.",
       "contactMergeLater": "Kontakten er slått sammen igjen eller slettet. Angre det først.",
+      "contactUndoLater": "En senere sammenslåing eller kobling av disse kontaktene er fortsatt på plass. Angre den først.",
       "chatLinkLinked": "Personen er allerede lenket til en kontakt.",
       "chatLinkChanged": "Personen er siden lenket til en annen kontakt.",
       "contactLinkNotLinkable": "Bare kontakter fra forskjellige adressebøker kobles sammen som én person."

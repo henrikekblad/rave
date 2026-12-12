@@ -2961,6 +2961,7 @@
       "contactMergeGone": "Fletningen er allerede fortrudt eller for gammel til at fortryde.",
       "contactMergeChanged": "Kontakten er ændret efter fletningen.",
       "contactMergeLater": "Kontakten er flettet igen eller slettet. Fortryd det først.",
+      "contactUndoLater": "En senere fletning eller sammenkædning af disse kontakter er stadig på plads. Fortryd den først.",
       "chatLinkLinked": "Personen er allerede linket til en kontakt.",
       "chatLinkChanged": "Personen er siden linket til en anden kontakt.",
       "contactLinkNotLinkable": "Kun kontakter fra forskellige adressebøger kædes sammen som én person."

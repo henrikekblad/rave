@@ -351,6 +351,9 @@ pub mod codes {
     /// The contact that stayed was merged again (`detail`: into which) or
     /// deleted: that is undone first.
     pub const CONTACT_MERGE_LATER: &str = "CONTACT_MERGE_LATER";
+    /// A later merge or link of the same contacts (`detail`: its log row)
+    /// is still in place: that is undone first.
+    pub const CONTACT_UNDO_LATER: &str = "CONTACT_UNDO_LATER";
     /// Contacts to link as one person are not of two or more address books
     /// (contacts of one place are merged instead).
     pub const CONTACT_LINK_NOT_LINKABLE: &str = "CONTACT_LINK_NOT_LINKABLE";

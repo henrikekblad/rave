@@ -2961,6 +2961,7 @@
       "contactMergeGone": "Cette fusion a déjà été annulée ou est trop ancienne pour l’être.",
       "contactMergeChanged": "Le contact a été modifié après la fusion.",
       "contactMergeLater": "Le contact a été fusionné à nouveau ou supprimé. Annulez cela d’abord.",
+      "contactUndoLater": "Une fusion ou une liaison ultérieure de ces contacts est toujours en place. Annulez-la d’abord.",
       "chatLinkLinked": "Cette personne est déjà liée à un contact.",
       "chatLinkChanged": "La personne a depuis été liée à un autre contact.",
       "contactLinkNotLinkable": "Seuls les contacts de carnets d'adresses différents sont liés comme une seule personne."

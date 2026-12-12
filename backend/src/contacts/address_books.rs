@@ -213,7 +213,8 @@ const BOOK_OWNER_SQL: &str =
 /// again ([`card_contact_id`]), so the chat contact links, dismissed
 /// duplicates and merges that name it still do, and what merged contacts
 /// of Rave's own brought it (`local_extra`) is shown on it again, starred
-/// again when it was (V118). Chat links stay behind meanwhile (they are
+/// again when it was (V118; a CardDAV card's only: a Google contact's star
+/// is Google's). Chat links stay behind meanwhile (they are
 /// listed only while their contact exists).
 fn remember_card_contacts(conn: &Connection, filter: &str, p: impl rusqlite::Params) -> Result<(), String> {
     conn.execute(
@@ -249,6 +250,10 @@ fn card_contact_id(conn: &Connection, book: i64, href: &str) -> Result<(String, 
         if let Some((id, extra, favourite)) = kept {
             let taken: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM contacts WHERE id = ?1)", [&id], |r| r.get(0)).map_err(|e| e.to_string())?;
             if !taken {
+                // Google's starred group says whether a Google contact is a
+                // favourite (read with the person): a star remembered here
+                // would undo an unstar made at Google meanwhile.
+                let favourite = favourite && !owner.starts_with("google:");
                 return Ok((id, Kept { extra, favourite }));
             }
         }

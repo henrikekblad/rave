@@ -213,8 +213,9 @@ More in [calendar](calendar.md).
   from your contacts or set in Settings → Contacts), photo or name (with or without accents,
   "Last, First"), each with why. Family members and colleagues sharing an address or a number are
   not suggested: different first names, or a value three or more contacts share, never count.
-  *Review and merge* shows the merged contact field by field to choose from; groups, favourite,
-  counts and people in chats linked to them follow the one that stays. After a merge the next
+  *Review and merge* shows the merged contact field by field to choose from; groups, favourite
+  (not onto a Google contact, whose star is Google's), counts and people in chats linked to them
+  follow the one that stays. After a merge the next
   group opens (*Next duplicate (2 of 66)*); *Skip* leaves one as it is, *Done* stops. *Merge all likely* merges
   those with nothing to choose, each on its own; or tick groups (possible ones too, *Select all* /
   *None* per section) and *Merge selected*, each with the suggested values. *Not duplicates* is
@@ -229,8 +230,8 @@ More in [calendar](calendar.md).
   deleted from either book; the list shows the person once (its search and filters look at every
   contact in it) and its card the other contacts with their book, *Show as this* to choose the one
   whose name and photo it shows, *Unlink*, and editing each where it is kept. Senders' photos go
-  by the person's. Links are listed under *Recent merges* with Undo, and outlive a book switched
-  off and on. Two contacts of one address book are listed with why and merged there in a later
+  by the person's. Links are listed under *Recent merges* with Undo (a later link or merge of the
+  same contacts is undone first), and outlive a book switched off and on. Two contacts of one address book are listed with why and merged there in a later
   release. The same view suggests links for people in
   chats who look like a contact (a WhatsApp number that is a contact's, or a similar name): *Link*,
   *Link all certain* (each undoable on its own) and *Not the same* (see [chat](chat.md)).

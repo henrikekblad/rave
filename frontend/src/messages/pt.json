@@ -2961,6 +2961,7 @@
       "contactMergeGone": "Esta junção já foi anulada ou é demasiado antiga para anular.",
       "contactMergeChanged": "O contacto foi alterado depois da junção.",
       "contactMergeLater": "O contacto foi juntado de novo ou eliminado. Anule isso primeiro.",
+      "contactUndoLater": "Uma junção ou ligação posterior destes contactos ainda está em vigor. Anule-a primeiro.",
       "chatLinkLinked": "Esta pessoa já está ligada a um contacto.",
       "chatLinkChanged": "A pessoa foi entretanto ligada a outro contacto.",
       "contactLinkNotLinkable": "Só contactos de livros de endereços diferentes são ligados como uma pessoa."

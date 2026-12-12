@@ -2961,6 +2961,7 @@
       "contactMergeGone": "Diese Zusammenführung wurde bereits rückgängig gemacht oder ist zu alt dafür.",
       "contactMergeChanged": "Der Kontakt wurde nach der Zusammenführung geändert.",
       "contactMergeLater": "Der Kontakt wurde erneut zusammengeführt oder gelöscht. Mach das zuerst rückgängig.",
+      "contactUndoLater": "Eine spätere Zusammenführung oder Verknüpfung dieser Kontakte besteht noch. Mach sie zuerst rückgängig.",
       "chatLinkLinked": "Diese Person ist bereits mit einem Kontakt verknüpft.",
       "chatLinkChanged": "Die Person wurde inzwischen mit einem anderen Kontakt verknüpft.",
       "contactLinkNotLinkable": "Nur Kontakte aus verschiedenen Adressbüchern werden als eine Person verknüpft."

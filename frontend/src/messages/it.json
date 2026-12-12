@@ -2961,6 +2961,7 @@
       "contactMergeGone": "Questa unione è già stata annullata o è troppo vecchia per annullarla.",
       "contactMergeChanged": "Il contatto è stato modificato dopo l’unione.",
       "contactMergeLater": "Il contatto è stato unito di nuovo o eliminato. Annulla prima quello.",
+      "contactUndoLater": "Un’unione o un collegamento successivo di questi contatti è ancora attivo. Annullalo prima.",
       "chatLinkLinked": "Questa persona è già collegata a un contatto.",
       "chatLinkChanged": "La persona è stata poi collegata a un altro contatto.",
       "contactLinkNotLinkable": "Solo i contatti di rubriche diverse vengono collegati come una persona."

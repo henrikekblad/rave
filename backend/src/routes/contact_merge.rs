@@ -40,7 +40,9 @@
 //! - `POST /api/contacts/merges/{id}/undo` `{mode?: "keep" | "restore"}`:
 //!   without a mode, 409 `CONTACT_MERGE_CHANGED` when the contact that stayed
 //!   was changed after the merge (the user chooses); `CONTACT_MERGE_LATER`
-//!   when it was merged again (that merge is undone first).
+//!   when it was merged again (that merge is undone first);
+//!   `CONTACT_UNDO_LATER` (`detail`: that log row's id) when a later merge
+//!   or link of the same contacts is still in place (undone first).
 //! - `GET /api/contacts/chat-suggestions` → `{available, suggestions,
 //!   dismissed, links}` ([`crate::contacts::chat_suggest`]): people in chats
 //!   who look like a contact; `available` is false without chat (feature
@@ -407,6 +409,9 @@ pub async fn undo_handler(
             .with_code(codes::CONTACT_MERGE_LATER)
             .with_detail(into.unwrap_or_default())),
         Err(UndoError::AddressTaken) => Err(conflict(codes::CONTACT_ADDRESS_TAKEN, "Another contact has the address of a contact to restore")),
+        Err(UndoError::Later(later)) => Err(conflict(codes::CONTACT_UNDO_LATER, "A later merge or link of these contacts is still in place; undo that first")
+            .with_code(codes::CONTACT_UNDO_LATER)
+            .with_detail(later.to_string())),
         Err(UndoError::Db(e)) => Err(internal(e)),
     }
 }

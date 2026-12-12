@@ -2961,6 +2961,7 @@
       "contactMergeGone": "This merge was undone already or is too old to undo.",
       "contactMergeChanged": "The contact was changed after the merge.",
       "contactMergeLater": "The contact was merged again or deleted. Undo that first.",
+      "contactUndoLater": "A later merge or link of these contacts is still in place. Undo that first.",
       "chatLinkLinked": "This person is linked to a contact already.",
       "chatLinkChanged": "The person was linked to another contact since.",
       "contactLinkNotLinkable": "Only contacts of different address books are linked as one person."
