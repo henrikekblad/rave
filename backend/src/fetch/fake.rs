@@ -41,9 +41,13 @@ pub struct FakeState {
     pub logins: u32,
     /// Every host a connection was tried to.
     pub hosts: Vec<String>,
-    /// (from folder, uids, to folder) of every move.
+    /// (from folder, uids, to folder) of every move (UID MOVE, or the
+    /// COPY + STORE + UID EXPUNGE that stands in for it).
     pub moves: Vec<(String, Vec<u32>, String)>,
+    /// (folder, uids) of every UID EXPUNGE.
     pub deletes: Vec<(String, Vec<u32>)>,
+    /// Where the last UID COPY went (to note the move once it is expunged).
+    pub last_copy_target: Option<String>,
     /// (folder, n): the n-th SELECT of the folder finds it renumbered.
     pub renumber_on_select: Option<(String, usize)>,
     pub selects: std::collections::HashMap<String, usize>,
@@ -84,6 +88,7 @@ impl FakeRemote {
         {
             let mut s = r.state.lock().unwrap();
             s.password = "secret".into();
+            s.capabilities = vec!["IMAP4REV1".into(), "MOVE".into(), "UIDPLUS".into()];
         }
         r.folder("INBOX", &[]);
         r
@@ -145,7 +150,7 @@ impl FakeRemote {
         r.folder("[Gmail]/Utkast", &["\\Drafts"]);
         r.folder("[Gmail]/Skr&AOQ-ppost", &["\\Junk"]);
         r.folder("[Gmail]/Papperskorgen", &["\\Trash"]);
-        r.state.lock().unwrap().capabilities = vec!["IMAP4REV1".into(), "X-GM-EXT-1".into(), "UIDPLUS".into()];
+        r.state.lock().unwrap().capabilities = vec!["IMAP4REV1".into(), "X-GM-EXT-1".into(), "MOVE".into(), "UIDPLUS".into()];
         r
     }
 
@@ -417,8 +422,11 @@ impl RemoteSession for FakeSession {
         Ok(self.server.state.lock().unwrap().storage_used)
     }
 
-    async fn move_to(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
+    async fn uid_move(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
         self.alive()?;
+        if !self.server.state.lock().unwrap().capabilities.iter().any(|c| c == "MOVE") {
+            return Err(FetchError::new(codes::PROTOCOL, "BAD unknown command"));
+        }
         let from = self.selected.clone().unwrap();
         let mut s = self.server.state.lock().unwrap();
         if s.fail_moves > 0 {
@@ -454,13 +462,55 @@ impl RemoteSession for FakeSession {
         }
     }
 
-    async fn delete(&mut self, uids: &[u32]) -> Result<(), FetchError> {
+    async fn uid_copy(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError> {
+        self.alive()?;
         let from = self.selected.clone().unwrap();
         let mut s = self.server.state.lock().unwrap();
-        for u in uids {
-            s.folders.get_mut(&from).unwrap().messages.remove(u);
+        if s.fail_moves > 0 {
+            s.fail_moves -= 1;
+            drop(s);
+            self.broken = true;
+            return Err(FetchError::new(codes::PROTOCOL, "connection reset"));
         }
-        s.deletes.push((from, uids.to_vec()));
+        let copies: Vec<FakeMessage> = uids.iter().filter_map(|u| s.folders[&from].messages.get(u).cloned()).collect();
+        s.last_copy_target = Some(folder.to_string());
+        let to = s.folders.get_mut(folder).ok_or_else(|| FetchError::new(codes::PROTOCOL, "no such folder"))?;
+        for m in copies {
+            to.messages.insert(to.next_uid, m);
+            to.next_uid += 1;
+        }
+        Ok(())
+    }
+
+    async fn mark_deleted(&mut self, uids: &[u32]) -> Result<(), FetchError> {
+        self.with(|f| {
+            for u in uids {
+                if let Some(m) = f.messages.get_mut(u)
+                    && !m.flags.iter().any(|x| x == "\\Deleted")
+                {
+                    m.flags.push("\\Deleted".into());
+                }
+            }
+        })
+    }
+
+    async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError> {
+        self.alive()?;
+        let from = self.selected.clone().unwrap();
+        let mut s = self.server.state.lock().unwrap();
+        if !s.capabilities.iter().any(|c| c == "UIDPLUS") {
+            return Err(FetchError::new(codes::PROTOCOL, "BAD unknown command"));
+        }
+        let f = s.folders.get_mut(&from).unwrap();
+        let gone: Vec<u32> = uids.iter().copied().filter(|u| f.messages.get(u).is_some_and(|m| m.flags.iter().any(|x| x == "\\Deleted"))).collect();
+        for u in &gone {
+            f.messages.remove(u);
+        }
+        s.deletes.push((from.clone(), gone));
+        // Seen from outside, COPY + STORE + UID EXPUNGE is a move.
+        if let Some(to) = s.last_copy_target.take() {
+            s.moves.push((from, uids.to_vec(), to));
+        }
         Ok(())
     }
 

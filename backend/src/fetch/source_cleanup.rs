@@ -12,26 +12,33 @@
 //!   here (the copy here is gone, in the Trash, or another size).
 //! - Preview: per folder here (where each copy is now), the verified and the
 //!   skipped messages. It reads Rave's records only and changes nothing.
-//! - Batch: the user picks folders and confirms (with the number previewed;
-//!   a different number now means something changed, and nothing starts).
+//! - Batch: the user picks folders and confirms with the preview's `token`
+//!   (a hash of the verified messages it showed; anything verified since or
+//!   no longer, in any folder, means something changed, and nothing starts).
 //!   The verified messages in those folders are queued (`cleanup_queued`),
 //!   and only they: mail imported later, other folders and failed imports are
 //!   never touched.
 //! - Each message is checked at the source right before it is moved: the
 //!   folder's UIDVALIDITY as at the import, the message at that UID with the
 //!   same Gmail id (X-GM-MSGID), Message-ID and size, and a copy here that is
-//!   the same message (sender, Date, about the size; `matching`). One that
+//!   the same message (sender, Date, about the size; `matching`), found on
+//!   the mailbox here over IMAP right then, not only in Rave's cache. One that
 //!   fails a check stays at the source ("skipped": changed, ambiguous, not
 //!   here) and can be chosen again later; one no longer there is "gone".
-//! - How: UID MOVE to the source's `\Trash` folder (Gmail: from All Mail, so
-//!   every label goes; Gmail empties its trash after 30 days). Without a
-//!   trash folder nothing is moved (the batch stops with an error): imported
-//!   mail is never expunged outright. The copies here stay.
+//! - How: moved to the source's `\Trash` folder (UID MOVE, or COPY + UID
+//!   EXPUNGE with UIDPLUS; Gmail: from All Mail, so every label goes; Gmail
+//!   empties its trash after 30 days). Without a trash folder, or on a server
+//!   with neither MOVE nor UIDPLUS, nothing is moved (the batch stops with an
+//!   error): imported mail is never expunged outright, and no other message
+//!   is touched. The copies here stay.
 //! - Progress: each message's result is written right after its chunk was
 //!   moved. A batch cut off (a dropped connection, a restart) goes on where it
 //!   stood: what was moved but not recorded is no longer at the source and is
 //!   recorded as gone, never moved twice. Stop ends the batch; what was not
-//!   moved yet stays at the source.
+//!   moved yet stays at the source: it is checked again right before each
+//!   chunk's move (after waiting for the account), and what was moved
+//!   anyway is still recorded. Pointing the account at another server or
+//!   login ends the batch too (`settle_stale`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,10 +50,10 @@ use tokio::sync::Notify;
 use super::cleanup::cleanup_folders;
 use super::import::is_lockout;
 use super::matching::{own_addresses, same_message};
-use super::remote::{GmailMeta, RemoteSession};
+use super::remote::{can_move, move_unsupported, uid_set, GmailMeta, RemoteMeta, RemoteSession};
 use super::{codes, now, FetchError, FetchService};
 use crate::db;
-use crate::db::fetch_accounts::FetchAccount;
+use crate::db::fetch_accounts::{FetchAccount, LocalCopy};
 use crate::db::import_cleanup::{self as ic, outcome, state, Batch, Preview, Refused};
 
 /// Messages checked and moved at a time.
@@ -138,6 +145,16 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
         dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await?;
         return Ok(Outcome::Failed(e));
     };
+    if !can_move(session).await? {
+        let e = move_unsupported();
+        let (text, at) = (e.to_string(), now());
+        dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await?;
+        return Ok(Outcome::Failed(e));
+    }
+    // The copies here are looked up on the mailbox here before each move.
+    let creds = svc
+        .local_login(user)
+        .ok_or_else(|| FetchError::new(codes::PROTOCOL, "Not signed in to the mailbox here: the copies cannot be checked yet"))?;
     {
         let t = trash.clone();
         dbq(svc, user, move |c| ic::set_trash(c, id, &t)).await?;
@@ -146,19 +163,21 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
     let gmail = session.capabilities().await?.iter().any(|c| c == "X-GM-EXT-1");
     let own = own_addresses(svc, user, account).await;
     loop {
-        if stop.load(Ordering::Relaxed) {
+        if stopped(svc, user, id, stop).await? {
             return Ok(Outcome::Stopped);
         }
         let mut rows = dbq(svc, user, move |c| ic::next(c, id, CHUNK)).await?;
         if rows.is_empty() {
             let at = now();
-            dbq(svc, user, move |c| ic::finish(c, id, state::DONE, None, at)).await?;
+            // Only a batch still running is done (a Stop may have just ended it).
+            dbq(svc, user, move |c| ic::complete(c, id, at)).await?;
             return Ok(Outcome::Done);
         }
         // One source folder at a time.
         let folder = rows[0].remote_folder.clone();
         rows.retain(|r| r.remote_folder == folder);
         let mut results: Vec<(i64, &'static str)> = Vec::new();
+        let mut stopped_here = false;
         if folder == trash || !listed.contains(&folder) {
             results.extend(rows.iter().map(|r| (r.ledger_id, outcome::CHANGED)));
         } else {
@@ -209,7 +228,18 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
                 // Appended by the import from this very message: its copy needs no
                 // own-address rule. Found here by the import: as cleanup checks it.
                 let own_rule = if r.result == db::fetch_import::result::IMPORT { &no_one } else { &own };
-                let here = r.message_id.as_ref().and_then(|m| copies.get(m)).is_some_and(|c| same_message(&g.meta, c, own_rule, false));
+                // The copy in Rave's cache that is this message, then that copy
+                // on the mailbox here (a cache can be stale).
+                let cached: Vec<LocalCopy> = r
+                    .message_id
+                    .as_ref()
+                    .and_then(|m| copies.get(m))
+                    .map(|c| c.iter().filter(|c| same_message(&g.meta, std::slice::from_ref(*c), own_rule, false)).cloned().collect())
+                    .unwrap_or_default();
+                let here = match (&r.message_id, cached.is_empty()) {
+                    (Some(mid), false) => on_mailbox_here(svc, &creds, &cached, mid, &g.meta, own_rule).await?,
+                    _ => false,
+                };
                 if !here {
                     results.push((r.ledger_id, outcome::NOT_HERE));
                     continue;
@@ -220,14 +250,77 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
                 // Not while the account's fetch (or the import) is at a message.
                 let lock = svc.account_lock(user, id);
                 let _one = lock.lock().await;
-                let uids: Vec<u32> = to_move.iter().map(|(u, _)| *u).collect();
-                session.move_to(&uids, &trash).await?;
-                results.extend(to_move.iter().map(|(_, lid)| (*lid, outcome::MOVED)));
+                // Stopped (or ended) while this chunk was checked or waited for
+                // the account: nothing more is moved.
+                if stopped(svc, user, id, stop).await? {
+                    stopped_here = true;
+                } else {
+                    let uids: Vec<u32> = to_move.iter().map(|(u, _)| *u).collect();
+                    session.move_to(&uids, &trash).await?;
+                    results.extend(to_move.iter().map(|(_, lid)| (*lid, outcome::MOVED)));
+                }
             }
         }
         let at = now();
+        // Moved and gone are recorded even when the batch was stopped meanwhile.
         dbq(svc, user, move |c| ic::record(c, id, &results, at)).await?;
+        if stopped_here {
+            return Ok(Outcome::Stopped);
+        }
     }
+}
+
+/// Whether the batch is to stop: Stop pressed, or it no longer runs (stopped
+/// through another way in, ended by a change of the account's server).
+async fn stopped(svc: &FetchService, user: &str, id: i64, stop: &AtomicBool) -> Result<bool, FetchError> {
+    if stop.load(Ordering::Relaxed) {
+        return Ok(true);
+    }
+    let batch = dbq(svc, user, move |c| ic::get(c, id)).await?;
+    Ok(batch.is_none_or(|b| b.state != state::RUNNING))
+}
+
+/// Whether the mailbox here has the copy now: looked up by Message-ID in
+/// each folder Rave's cache has it in, and the same message as `meta` at the
+/// source (sender, Date, about the size). A failed look-up fails the run (it
+/// is tried again later), never counts as found.
+async fn on_mailbox_here(
+    svc: &FetchService,
+    creds: &crate::imap::client::ImapCredentials,
+    cached: &[LocalCopy],
+    message_id: &str,
+    meta: &RemoteMeta,
+    own: &HashSet<String>,
+) -> Result<bool, FetchError> {
+    let local = |e: crate::imap::error::ImapError| FetchError::new(codes::PROTOCOL, &format!("The mailbox here: {e}"));
+    let mut folders: Vec<&LocalCopy> = Vec::new();
+    for c in cached {
+        if !folders.iter().any(|f| f.folder == c.folder) {
+            folders.push(c);
+        }
+    }
+    for c in folders {
+        let uids = svc.local_imap.find_uids_by_message_id(creds, &c.folder, message_id).await.map_err(local)?;
+        if uids.is_empty() {
+            continue;
+        }
+        let headers = svc.local_imap.fetch_headers_basic(creds, &c.folder, &uid_set(&uids)).await.map_err(local)?;
+        let found: Vec<LocalCopy> = headers
+            .into_iter()
+            .filter(|h| h.message_id.as_deref() == Some(message_id))
+            .map(|h| LocalCopy {
+                folder: c.folder.clone(),
+                from: h.from.first().map(|a| a.address.to_lowercase()).unwrap_or_default(),
+                date_epoch: h.date_epoch,
+                size: h.size,
+                sent: c.sent,
+            })
+            .collect();
+        if same_message(meta, &found, own, false) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A running batch: stopped through `stop` + `wake`.
@@ -246,11 +339,11 @@ impl Task {
 impl FetchService {
     /// Confirm a batch: move the originals of the verified imported messages
     /// in `folders` (here) to the source's trash, in the background.
-    /// `expected` is the number the preview showed for them.
-    pub async fn source_cleanup_start(self: &Arc<Self>, user: &str, id: i64, folders: Vec<String>, expected: u32) -> Result<u32, FetchError> {
+    /// `token` is the preview's: the verified messages the user saw.
+    pub async fn source_cleanup_start(self: &Arc<Self>, user: &str, id: i64, folders: Vec<String>, token: String) -> Result<u32, FetchError> {
         self.load_fetchable(user, id).await?;
         let at = now();
-        let started = dbq(self, user, move |c| ic::start(c, id, &folders, expected, at)).await?;
+        let started = dbq(self, user, move |c| ic::start(c, id, &folders, &token, at)).await?;
         let n = match started {
             Ok(n) => n,
             Err(Refused::Busy) => return Err(FetchError::new(codes::SOURCE_CLEANUP_BUSY, "Imported mail of this account is being removed at the source already")),

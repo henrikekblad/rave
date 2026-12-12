@@ -78,6 +78,7 @@ export const SERVER_ERROR_KEYS = {
   FETCH_SOURCE_CLEANUP_NOTHING: "fetchSourceCleanupNothing",
   FETCH_SOURCE_CLEANUP_CHANGED: "fetchSourceCleanupChanged",
   FETCH_NO_TRASH: "fetchNoTrash",
+  FETCH_MOVE_UNSUPPORTED: "fetchMoveUnsupported",
   FETCH_OWN_MAILBOX: "fetchOwnMailbox",
   IDENTITY_SMTP_DISABLED: "identitySmtpDisabled",
   IDENTITY_SMTP_INVALID: "identitySmtpInvalid",
