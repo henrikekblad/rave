@@ -126,6 +126,7 @@ export const SERVER_ERROR_KEYS = {
   CONTACT_MERGE_GONE: "contactMergeGone",
   CONTACT_MERGE_CHANGED: "contactMergeChanged",
   CONTACT_MERGE_LATER: "contactMergeLater",
+  CONTACT_LINK_NOT_LINKABLE: "contactLinkNotLinkable",
   CHAT_LINK_LINKED: "chatLinkLinked",
   CHAT_LINK_CHANGED: "chatLinkChanged",
 } as const;

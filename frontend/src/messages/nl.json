@@ -2912,13 +2912,14 @@
       "webhookLimit": "Je hebt al zoveel webhooks als is toegestaan. Verwijder er eerst een",
       "webhookUrlRefused": "Dit adres kan niet voor een webhook worden gebruikt",
       "contactMergeStale": "Deze contacten zijn gewijzigd sinds ze werden getoond. Bekijk ze opnieuw.",
-      "contactMergeNotOwn": "Contacten uit een adresboek kunnen nog niet in Rave worden samengevoegd.",
+      "contactMergeNotOwn": "Twee contacten uit adresboeken worden in Rave niet samengevoegd; contacten uit verschillende adresboeken worden in plaats daarvan als één persoon gekoppeld.",
       "contactMergeConflict": "Deze contacten verschillen in een veld. Bekijk ze.",
       "contactMergeGone": "Dit samenvoegen is al ongedaan gemaakt of te oud om ongedaan te maken.",
       "contactMergeChanged": "Het contact is na het samenvoegen gewijzigd.",
       "contactMergeLater": "Het contact is opnieuw samengevoegd of verwijderd. Maak dat eerst ongedaan.",
       "chatLinkLinked": "Deze persoon is al aan een contact gekoppeld.",
-      "chatLinkChanged": "De persoon is sindsdien aan een ander contact gekoppeld."
+      "chatLinkChanged": "De persoon is sindsdien aan een ander contact gekoppeld.",
+      "contactLinkNotLinkable": "Alleen contacten uit verschillende adresboeken worden als één persoon gekoppeld."
     }
   },
   "compose": {
@@ -3312,8 +3313,25 @@
       "mergeSelected": "Geselecteerde samenvoegen ({count})",
       "mergeSelectedConfirm": "{count, plural, one {# geselecteerde groep samenvoegen?} other {# geselecteerde groepen samenvoegen?}}",
       "mergeSelectedHint": "Elke groep wordt apart samengevoegd met de voorgestelde waarden (waar de contacten verschillen: die waarmee Bekijken en samenvoegen begint) en kan later onder Recent samengevoegd ongedaan worden gemaakt.",
-      "blocked": "{why, select, same_book {Beide staan in hetzelfde adresboek: ze daar samenvoegen komt in een latere versie.} other {Ze staan in verschillende adresboeken: ze koppelen komt in een latere versie.}}",
-      "intoCard": "Samengevoegd met het contact in {book}: de kaart blijft daar zoals ze is; de adressen en nummers van de andere worden er alleen in Rave bij bewaard."
+      "blocked": "{why, select, same_book {Beide staan in hetzelfde adresboek: ze daar samenvoegen komt in een latere versie.} other {Ze staan in verschillende adresboeken: koppel ze als één persoon.}}",
+      "intoCard": "Samengevoegd met het contact in {book}: de kaart blijft daar zoals ze is; de adressen en nummers van de andere worden er alleen in Rave bij bewaard.",
+      "link": {
+        "title": "Koppelen als één persoon",
+        "explain": "Deze contacten staan op verschillende plekken ({places}). Rave toont ze als één persoon: er wordt niets gewijzigd in of verwijderd uit een adresboek, en elk blijft te bewerken waar het staat.",
+        "showAs": "Tonen als",
+        "rave": "Rave",
+        "readOnly": "alleen-lezen",
+        "hint": "De persoon staat één keer in de lijst, met alle adressen en nummers op de kaart. Ontkoppelen op de kaart, of Ongedaan maken onder Recent samengevoegd, toont ze weer los.",
+        "link": "Koppelen",
+        "linking": "Bezig met koppelen…"
+      },
+      "linked": "Gekoppeld als één persoon: {name}",
+      "linkAllDone": "{count, plural, one {# groep gekoppeld} other {# groepen gekoppeld}}",
+      "linkedRow": "{others} gekoppeld aan {shown}",
+      "reviewLink": "Bekijken en koppelen",
+      "linkable": "In verschillende adresboeken: in Rave gekoppeld als één persoon; in de adresboeken verandert niets.",
+      "bulkLinkHint": "Contacten in verschillende adresboeken worden als één persoon gekoppeld in plaats van samengevoegd: in de adresboeken verandert niets.",
+      "willLink": "gekoppeld"
     },
     "mergeWith": {
       "action": "Samenvoegen met…",
@@ -3322,8 +3340,17 @@
       "search": "Contacten zoeken",
       "results": "Contacten",
       "none": "Geen contacten gevonden.",
-      "notOwn": "Twee contacten uit adresboeken kunnen nog niet in Rave worden samengevoegd.",
-      "cardHint": "Een contact uit een adresboek kan worden samengevoegd met Raves eigen contacten: die gaan erin op."
+      "notOwn": "Twee contacten uit hetzelfde adresboek kunnen in Rave nog niet worden samengevoegd.",
+      "cardHint": "Een contact uit een adresboek kan worden samengevoegd met Raves eigen contacten (die gaan erin op), of als één persoon worden gekoppeld aan een contact uit een ander adresboek."
+    },
+    "person": {
+      "title": "{count, plural, one {Ook in een ander adresboek (gekoppeld)} other {Ook in # andere adresboeken (gekoppeld)}}",
+      "rave": "Rave",
+      "showAs": "Zo tonen",
+      "edit": "Bewerken in {place}",
+      "unlink": "Ontkoppelen",
+      "unlinkHint": "Deze contacten weer los tonen (in de adresboeken verandert niets)",
+      "unlinked": "Ontkoppeld"
     }
   },
   "auth": {

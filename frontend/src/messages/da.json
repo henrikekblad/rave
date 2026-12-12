@@ -2912,13 +2912,14 @@
       "webhookLimit": "Du har allerede så mange webhooks, som der er plads til. Slet en først",
       "webhookUrlRefused": "Denne adresse kan ikke bruges til en webhook",
       "contactMergeStale": "Kontakterne er ændret, siden de blev vist. Gennemgå dem igen.",
-      "contactMergeNotOwn": "Kontakter i en adressebog kan endnu ikke flettes i Rave.",
+      "contactMergeNotOwn": "To kontakter fra adressebøger flettes ikke i Rave; kontakter fra forskellige adressebøger kædes i stedet sammen som én person.",
       "contactMergeConflict": "Kontakterne er uenige om et felt. Gennemgå dem.",
       "contactMergeGone": "Fletningen er allerede fortrudt eller for gammel til at fortryde.",
       "contactMergeChanged": "Kontakten er ændret efter fletningen.",
       "contactMergeLater": "Kontakten er flettet igen eller slettet. Fortryd det først.",
       "chatLinkLinked": "Personen er allerede linket til en kontakt.",
-      "chatLinkChanged": "Personen er siden linket til en anden kontakt."
+      "chatLinkChanged": "Personen er siden linket til en anden kontakt.",
+      "contactLinkNotLinkable": "Kun kontakter fra forskellige adressebøger kædes sammen som én person."
     }
   },
   "compose": {
@@ -3312,8 +3313,25 @@
       "mergeSelected": "Flet valgte ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Flet # valgt gruppe?} other {Flet # valgte grupper?}}",
       "mergeSelectedHint": "Hver flettes for sig med de foreslåede værdier (hvor kontakterne er forskellige: dem Gennemgå og flet starter med) og kan fortrydes senere under Seneste fletninger.",
-      "blocked": "{why, select, same_book {Begge er i samme adressebog: at flette dem der kommer i en senere version.} other {De er i forskellige adressebøger: at sammenkæde dem kommer i en senere version.}}",
-      "intoCard": "Flettes ind i kontakten i {book}: kortet forbliver som det er der; de andres adresser og numre gemmes på det kun i Rave."
+      "blocked": "{why, select, same_book {Begge er i samme adressebog: at flette dem dér kommer i en senere version.} other {De er i forskellige adressebøger: kæd dem sammen som én person.}}",
+      "intoCard": "Flettes ind i kontakten i {book}: kortet forbliver som det er der; de andres adresser og numre gemmes på det kun i Rave.",
+      "link": {
+        "title": "Kæd sammen som én person",
+        "explain": "Disse kontakter ligger forskellige steder ({places}). Rave viser dem som én person: intet ændres i eller slettes fra nogen adressebog, og hver kan stadig redigeres, hvor den ligger.",
+        "showAs": "Vis som",
+        "rave": "Rave",
+        "readOnly": "skrivebeskyttet",
+        "hint": "Personen står én gang på listen, med alle adresser og numre på kortet. Fjern sammenkædning på kortet, eller Fortryd under Seneste fletninger, viser dem hver for sig igen.",
+        "link": "Kæd sammen",
+        "linking": "Kæder sammen…"
+      },
+      "linked": "Kædet sammen som én person: {name}",
+      "linkAllDone": "{count, plural, one {# gruppe kædet sammen} other {# grupper kædet sammen}}",
+      "linkedRow": "{others} kædet sammen med {shown}",
+      "reviewLink": "Gennemse og kæd sammen",
+      "linkable": "I forskellige adressebøger: kædes sammen som én person i Rave; intet ændres i adressebøgerne.",
+      "bulkLinkHint": "Kontakter i forskellige adressebøger kædes sammen som én person i stedet for at blive flettet: intet ændres i adressebøgerne.",
+      "willLink": "kædes sammen"
     },
     "mergeWith": {
       "action": "Flet med…",
@@ -3322,8 +3340,17 @@
       "search": "Søg i kontakter",
       "results": "Kontakter",
       "none": "Ingen kontakter fundet.",
-      "notOwn": "To kontakter fra adressebøger kan endnu ikke flettes i Rave.",
-      "cardHint": "En kontakt fra en adressebog kan flettes med Raves egne kontakter: de lægges ind i den."
+      "notOwn": "To kontakter fra samme adressebog kan endnu ikke flettes i Rave.",
+      "cardHint": "En kontakt fra en adressebog kan flettes med Raves egne kontakter (de lægges ind i den) eller kædes sammen som én person med en kontakt fra en anden adressebog."
+    },
+    "person": {
+      "title": "{count, plural, one {Også i en anden adressebog (sammenkædet)} other {Også i # andre adressebøger (sammenkædet)}}",
+      "rave": "Rave",
+      "showAs": "Vis som denne",
+      "edit": "Rediger i {place}",
+      "unlink": "Fjern sammenkædning",
+      "unlinkHint": "Vis disse kontakter hver for sig igen (intet ændres i adressebøgerne)",
+      "unlinked": "Sammenkædning fjernet"
     }
   },
   "auth": {

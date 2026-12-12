@@ -2912,13 +2912,14 @@
       "webhookLimit": "You have as many webhooks as allowed. Delete one first",
       "webhookUrlRefused": "This address cannot be used for a webhook",
       "contactMergeStale": "These contacts changed since they were shown. Review them again.",
-      "contactMergeNotOwn": "Contacts of an address book cannot be merged in Rave yet.",
+      "contactMergeNotOwn": "Two contacts of address books are not merged in Rave; contacts of different address books are linked as one person instead.",
       "contactMergeConflict": "These contacts disagree on a field. Review them.",
       "contactMergeGone": "This merge was undone already or is too old to undo.",
       "contactMergeChanged": "The contact was changed after the merge.",
       "contactMergeLater": "The contact was merged again or deleted. Undo that first.",
       "chatLinkLinked": "This person is linked to a contact already.",
-      "chatLinkChanged": "The person was linked to another contact since."
+      "chatLinkChanged": "The person was linked to another contact since.",
+      "contactLinkNotLinkable": "Only contacts of different address books are linked as one person."
     }
   },
   "compose": {
@@ -3312,8 +3313,25 @@
       "mergeSelected": "Merge selected ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Merge # selected group?} other {Merge # selected groups?}}",
       "mergeSelectedHint": "Each is merged on its own with the suggested values (where the contacts differ, the ones Review and merge starts with) and can be undone later under Recent merges.",
-      "blocked": "{why, select, same_book {Both are in the same address book: merging them there comes in a later version.} other {They are in different address books: linking them comes in a later version.}}",
-      "intoCard": "Merged into the contact in {book}: the card stays as it is there; the others' addresses and numbers are kept on it in Rave only."
+      "blocked": "{why, select, same_book {Both are in the same address book: merging them there comes in a later version.} other {They are in different address books: link them as one person.}}",
+      "intoCard": "Merged into the contact in {book}: the card stays as it is there; the others' addresses and numbers are kept on it in Rave only.",
+      "link": {
+        "title": "Link as one person",
+        "explain": "These contacts are kept in different places ({places}). Rave shows them as one person: nothing is changed in or deleted from any address book, and each stays editable where it is kept.",
+        "showAs": "Show as",
+        "rave": "Rave",
+        "readOnly": "read-only",
+        "hint": "The person is listed once, with all their addresses and numbers on the card. Unlink on the card, or Undo under Recent merges, shows them apart again.",
+        "link": "Link",
+        "linking": "Linking…"
+      },
+      "linked": "Linked as one person: {name}",
+      "linkAllDone": "{count, plural, one {Linked # group} other {Linked # groups}}",
+      "linkedRow": "{others} linked with {shown}",
+      "reviewLink": "Review and link",
+      "linkable": "In different address books: linked as one person in Rave; nothing is changed in the address books.",
+      "bulkLinkHint": "Contacts in different address books are linked as one person instead of merged: nothing is changed in the address books.",
+      "willLink": "linked"
     },
     "mergeWith": {
       "action": "Merge with…",
@@ -3322,8 +3340,17 @@
       "search": "Search contacts",
       "results": "Contacts",
       "none": "No contacts found.",
-      "notOwn": "Two contacts of address books cannot be merged in Rave yet.",
-      "cardHint": "An address book's contact can be merged with contacts of Rave's own: they are folded into it."
+      "notOwn": "Two contacts of one address book cannot be merged in Rave yet.",
+      "cardHint": "An address book's contact can be merged with contacts of Rave's own (they are folded into it), or linked as one person with a contact of another address book."
+    },
+    "person": {
+      "title": "{count, plural, one {Also in another address book (linked)} other {Also in # other address books (linked)}}",
+      "rave": "Rave",
+      "showAs": "Show as this",
+      "edit": "Edit in {place}",
+      "unlink": "Unlink",
+      "unlinkHint": "Show these contacts on their own again (nothing changes in the address books)",
+      "unlinked": "Unlinked"
     }
   },
   "auth": {

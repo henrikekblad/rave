@@ -2912,13 +2912,14 @@
       "webhookLimit": "Sinulla on jo sallittu määrä webhookeja. Poista ensin yksi",
       "webhookUrlRefused": "Tätä osoitetta ei voi käyttää webhookissa",
       "contactMergeStale": "Yhteystiedot ovat muuttuneet sen jälkeen, kun ne näytettiin. Tarkista ne uudelleen.",
-      "contactMergeNotOwn": "Osoitekirjan yhteystietoja ei voi vielä yhdistää Ravessa.",
+      "contactMergeNotOwn": "Osoitekirjojen yhteystietoja ei yhdistetä Ravessa; eri osoitekirjojen yhteystiedot linkitetään sen sijaan yhdeksi henkilöksi.",
       "contactMergeConflict": "Yhteystiedot eroavat jonkin kentän osalta. Tarkista ne.",
       "contactMergeGone": "Yhdistäminen on jo peruttu tai liian vanha peruttavaksi.",
       "contactMergeChanged": "Yhteystietoa on muutettu yhdistämisen jälkeen.",
       "contactMergeLater": "Yhteystieto on yhdistetty uudelleen tai poistettu. Peru se ensin.",
       "chatLinkLinked": "Henkilö on jo linkitetty yhteystietoon.",
-      "chatLinkChanged": "Henkilö on sittemmin linkitetty toiseen yhteystietoon."
+      "chatLinkChanged": "Henkilö on sittemmin linkitetty toiseen yhteystietoon.",
+      "contactLinkNotLinkable": "Vain eri osoitekirjojen yhteystiedot linkitetään yhdeksi henkilöksi."
     }
   },
   "compose": {
@@ -3312,8 +3313,25 @@
       "mergeSelected": "Yhdistä valitut ({count})",
       "mergeSelectedConfirm": "{count, plural, one {Yhdistetäänkö # valittu ryhmä?} other {Yhdistetäänkö # valittua ryhmää?}}",
       "mergeSelectedHint": "Jokainen yhdistetään erikseen ehdotetuilla arvoilla (kun yhteystiedot eroavat: ne, joilla Tarkista ja yhdistä alkaa) ja sen voi perua myöhemmin kohdassa Viimeisimmät yhdistämiset.",
-      "blocked": "{why, select, same_book {Molemmat ovat samassa osoitekirjassa: niiden yhdistäminen siellä tulee myöhemmässä versiossa.} other {Ne ovat eri osoitekirjoissa: niiden linkittäminen tulee myöhemmässä versiossa.}}",
-      "intoCard": "Yhdistetään osoitekirjan {book} yhteystietoon: kortti pysyy siellä ennallaan; muiden osoitteet ja numerot tallennetaan siihen vain Raveen."
+      "blocked": "{why, select, same_book {Molemmat ovat samassa osoitekirjassa: niiden yhdistäminen siellä tulee myöhemmässä versiossa.} other {Ne ovat eri osoitekirjoissa: linkitä ne yhdeksi henkilöksi.}}",
+      "intoCard": "Yhdistetään osoitekirjan {book} yhteystietoon: kortti pysyy siellä ennallaan; muiden osoitteet ja numerot tallennetaan siihen vain Raveen.",
+      "link": {
+        "title": "Linkitä yhdeksi henkilöksi",
+        "explain": "Nämä yhteystiedot ovat eri paikoissa ({places}). Rave näyttää ne yhtenä henkilönä: mitään ei muuteta eikä poisteta mistään osoitekirjasta, ja kutakin voi yhä muokata siellä, missä se on.",
+        "showAs": "Näytä nimellä",
+        "rave": "Rave",
+        "readOnly": "vain luku",
+        "hint": "Henkilö näkyy luettelossa kerran, ja kortilla ovat kaikki osoitteet ja numerot. Poista linkitys kortilta tai Kumoa kohdassa Viimeisimmät yhdistämiset, niin ne näkyvät taas erikseen.",
+        "link": "Linkitä",
+        "linking": "Linkitetään…"
+      },
+      "linked": "Linkitetty yhdeksi henkilöksi: {name}",
+      "linkAllDone": "{count, plural, one {# ryhmä linkitetty} other {# ryhmää linkitetty}}",
+      "linkedRow": "{others} linkitetty yhteystietoon {shown}",
+      "reviewLink": "Tarkista ja linkitä",
+      "linkable": "Eri osoitekirjoissa: linkitetään Ravessa yhdeksi henkilöksi; osoitekirjoissa mikään ei muutu.",
+      "bulkLinkHint": "Eri osoitekirjojen yhteystiedot linkitetään yhdeksi henkilöksi yhdistämisen sijaan: osoitekirjoissa mikään ei muutu.",
+      "willLink": "linkitetään"
     },
     "mergeWith": {
       "action": "Yhdistä…",
@@ -3322,8 +3340,17 @@
       "search": "Hae yhteystietoja",
       "results": "Yhteystiedot",
       "none": "Yhteystietoja ei löytynyt.",
-      "notOwn": "Kahta osoitekirjojen yhteystietoa ei voi vielä yhdistää Ravessa.",
-      "cardHint": "Osoitekirjan yhteystiedon voi yhdistää Raven omiin yhteystietoihin: ne yhdistetään siihen."
+      "notOwn": "Saman osoitekirjan kahta yhteystietoa ei voi vielä yhdistää Ravessa.",
+      "cardHint": "Osoitekirjan yhteystiedon voi yhdistää Raven omiin yhteystietoihin (ne liitetään siihen) tai linkittää yhdeksi henkilöksi toisen osoitekirjan yhteystiedon kanssa."
+    },
+    "person": {
+      "title": "{count, plural, one {Myös toisessa osoitekirjassa (linkitetty)} other {Myös # muussa osoitekirjassa (linkitetty)}}",
+      "rave": "Rave",
+      "showAs": "Näytä tällä",
+      "edit": "Muokkaa: {place}",
+      "unlink": "Poista linkitys",
+      "unlinkHint": "Näytä nämä yhteystiedot taas erikseen (osoitekirjoissa mikään ei muutu)",
+      "unlinked": "Linkitys poistettu"
     }
   },
   "auth": {
