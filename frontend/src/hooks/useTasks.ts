@@ -89,12 +89,25 @@ export function useUpdateTask() {
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: ["tasks"] });
       qc.setQueriesData<{ tasks: Task[] }>({ queryKey: ["tasks"] }, (old) =>
-        old ? { tasks: old.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) } : old,
+        old ? { tasks: old.tasks.map((t) => (t.id === id ? patchedTask(t, patch) : t)) } : old,
       );
     },
     onError: (err) => toast.error(taskErrorMessage(err)),
     onSettled: () => invalidate(qc),
   });
+}
+
+/** A task with a change on it, as shown before the server answers. */
+export function patchedTask(t: Task, patch: TaskPatch): Task {
+  const { assignees, ...rest } = patch;
+  const next: Task = { ...t, ...rest };
+  if (assignees !== undefined) {
+    next.assignees = assignees ?? [];
+    // "me" on a list of the user's own; on a shared board the server says.
+    if (next.assignees.length === 0) next.assigned_to_me = false;
+    else if (next.assignees.includes("me")) next.assigned_to_me = true;
+  }
+  return next;
 }
 
 export function useDeleteTask() {

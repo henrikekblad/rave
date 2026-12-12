@@ -3998,6 +3998,14 @@
       "checklist": "{done} av {total} ferdige",
       "readOnly": "Skrivebeskyttet: kortene kan ikke flyttes."
     },
+    "assign": {
+      "label": "Tildelt",
+      "toMe": "Tildelt meg",
+      "filterMine": "Tildelt meg",
+      "nobody": "Ingen",
+      "you": "{name} (deg)",
+      "assignedTo": "Tildelt {names}"
+    },
     "shared": {
       "newBoard": "Ny delt tavle",
       "boardName": "Tavlens navn",
@@ -4047,6 +4055,7 @@
       "failed": "Chatteserveren avviste dette. Prøv igjen senere.",
       "remote": "Denne serverens chat når ikke personer på andre Matrix-servere.",
       "conflict": "Noen andre endret det samme kortet samtidig: endringen deres ble beholdt.",
+      "moveLost": "{name} flyttet «{title}» samtidig; det blir i {column}.",
       "gone": "Du er ikke lenger med på en delt tavle: kortene ble beholdt som din egen liste.",
       "roles": {
         "owner": "Eier",

@@ -126,7 +126,8 @@ impl Room {
         let id = format!("$e{}", self.n);
         let replaces = self.state.get(&(kind.into(), key.into())).map(|x| x.0.clone());
         self.state.insert((kind.into(), key.into()), (id.clone(), content.clone()));
-        StateEvent { kind: kind.into(), state_key: key.into(), event_id: id, sender: sender.into(), ts: 1_000 + i64::from(self.n), content, replaces }
+        // Server times after the claims made now (a claim on this server counts until an event newer than it).
+        StateEvent { kind: kind.into(), state_key: key.into(), event_id: id, sender: sender.into(), ts: now_ms() + i64::from(self.n), content, replaces }
     }
 
     /// Everything a user's writer would send now; their events in order.
@@ -165,8 +166,14 @@ struct User {
 
 impl User {
     fn new(me: &'static str, level: i64) -> User {
+        User::on(ROOM, me, level)
+    }
+
+    /// A user whose Rave knows the room by `room` (two Rave servers in one
+    /// test process: a claim on one is not seen by the other until the echo).
+    fn on(room: &str, me: &'static str, level: i64) -> User {
         let conn = open_test_db();
-        let list = create_list(&conn, "main", ROOM, me, "Board").unwrap().unwrap();
+        let list = create_list(&conn, "main", room, me, "Board").unwrap().unwrap();
         set_levels(&conn, list, &Levels { me: level, ..Levels::default() }, Some(2)).unwrap();
         User { conn, list, me }
     }
@@ -178,6 +185,7 @@ impl User {
             all.gap |= o.gap;
             all.send |= o.send;
             all.conflicts.extend(o.conflicts);
+            all.moves.extend(o.moves);
         }
         all
     }
@@ -580,3 +588,137 @@ fn sharing_is_refused_past_the_limits_and_goes_out_in_batches() {
     hold_back(&conn, id, FAR + 1).unwrap();
     assert_eq!(state_jobs(&conn, id), 0);
 }
+
+/// Anna (on one Rave server) makes a board with one card, "Fix login"; Bo
+/// is on another Rave server (his Rave knows the room by another id here).
+fn card_on_two_servers() -> (Room, User, User) {
+    let mut room = Room::default();
+    let (anna, bo) = (User::on("!assign-a:example.com", ANNA, 100), User::on("!assign-b:example.com", BO, 0));
+    let ev = room.put(ANNA, BOARD_EVENT, "", initial_board("Release", None));
+    anna.see(&[ev]);
+    apply_full(&bo.conn, bo.list, &room.full(), 5).unwrap();
+    create_card(&anna.conn, anna.list, &title("Fix login"), None).unwrap().unwrap();
+    let (evs, _, _) = room.flush(&anna);
+    both(&anna, &bo, &evs);
+    (room, anna, bo)
+}
+
+#[test]
+fn assignees_go_to_the_card_and_notices() {
+    let (mut room, anna, bo) = card_on_two_servers();
+    let id = anna.card("Fix login").task.id;
+    assert!(anna.card("Fix login").task.assignees.is_empty());
+    assign_card(&anna.conn, &id, &["me".into(), BO.into(), BO.into()]).unwrap().unwrap();
+    let c = anna.card("Fix login");
+    assert_eq!(c.task.assignees, [ANNA, BO], "shown at once, each once");
+    assert!(c.task.assigned_to_me && c.pending);
+    let (evs, notices, _) = room.flush(&anna);
+    assert_eq!(evs[0].content["assignees"], json!([ANNA, BO]));
+    assert_eq!(notices[0]["body"], format!("Assigned \u{201c}Fix login\u{201d} to {ANNA}, {BO}"));
+    assert_eq!(notices[0][CHANGE_KEY][0]["assignees"], json!([ANNA, BO]));
+    both(&anna, &bo, &evs);
+    let on_bo = bo.card("Fix login");
+    assert!(on_bo.task.assigned_to_me && on_bo.task.assignees == [ANNA, BO]);
+    // Unassigned: the key goes.
+    assign_card(&bo.conn, &on_bo.task.id, &[]).unwrap().unwrap();
+    let (evs, notices, _) = room.flush(&bo);
+    assert!(evs[0].content.get("assignees").is_none(), "{}", evs[0].content);
+    assert_eq!(notices[0]["body"], "Unassigned \u{201c}Fix login\u{201d}");
+    both(&anna, &bo, &evs);
+    assert!(!anna.card("Fix login").task.assigned_to_me);
+    // Not a Matrix ID: refused.
+    assert!(matches!(assign_card(&anna.conn, &id, &["anna".into()]).unwrap(), Err(TaskError::Invalid(_))));
+}
+
+#[test]
+fn a_claim_takes_a_free_card_once_on_one_server() {
+    let (mut room, anna, _bo) = card_on_two_servers();
+    let id = anna.card("Fix login").task.id;
+    assert_eq!(claim_card(&anna.conn, &id).unwrap().unwrap(), Claim::Claimed);
+    assert_eq!(claim_card(&anna.conn, &id).unwrap().unwrap(), Claim::Already);
+    // Bertil on the same Rave server claims before Anna's change came back
+    // from the homeserver: taken (this server's claims are checked together).
+    let bertil = User::on("!assign-a:example.com", "@bertil:example.com", 0);
+    apply_full(&bertil.conn, bertil.list, &room.full(), 5).unwrap();
+    let bid = bertil.card("Fix login").task.id;
+    assert!(bertil.card("Fix login").task.assignees.is_empty(), "his projection has not seen it yet");
+    assert_eq!(claim_card(&bertil.conn, &bid).unwrap().unwrap(), Claim::Taken(vec![ANNA.to_string()]));
+    assert_eq!(bertil.outbox(), 0, "nothing written");
+    let (evs, _, _) = room.flush(&anna);
+    anna.see(&evs);
+    assert!(claim_settled(&anna.conn, &id).unwrap());
+}
+
+#[test]
+fn claims_on_two_servers_at_once_the_first_stays() {
+    let (mut room, anna, bo) = card_on_two_servers();
+    let (aid, bid) = (anna.card("Fix login").task.id, bo.card("Fix login").task.id);
+    // Both claim before either has seen the other's.
+    assert_eq!(claim_card(&anna.conn, &aid).unwrap().unwrap(), Claim::Claimed);
+    assert_eq!(claim_card(&bo.conn, &bid).unwrap().unwrap(), Claim::Claimed);
+    let (a_evs, _, _) = room.flush(&anna);
+    let (b_evs, _, _) = room.flush(&bo);
+    both(&anna, &bo, &a_evs);
+    let (_, ob) = both(&anna, &bo, &b_evs);
+    // Bo's echo replaced Anna's claim: his Rave sees it and gives hers back.
+    assert_eq!(ob.conflicts.len(), 1);
+    assert!(!claim_settled(&bo.conn, &bid).unwrap(), "Anna's claim goes out again first");
+    let (b_evs, _, _) = room.flush(&bo);
+    assert_eq!(b_evs[0].content["assignees"], json!([ANNA]));
+    both(&anna, &bo, &b_evs);
+    assert!(claim_settled(&bo.conn, &bid).unwrap());
+    let c = bo.card("Fix login");
+    assert!(!c.task.assigned_to_me && c.task.assignees == [ANNA], "taken by Anna");
+    assert!(anna.card("Fix login").task.assigned_to_me);
+    assert_eq!(claim_card(&bo.conn, &bid).unwrap().unwrap(), Claim::Taken(vec![ANNA.to_string()]));
+}
+
+#[test]
+fn a_move_that_lost_to_another_at_the_same_time_is_told() {
+    let (mut room, anna, bo) = card_on_two_servers();
+    let (aid, bid) = (anna.card("Fix login").task.id, bo.card("Fix login").task.id);
+    move_card(&anna.conn, &aid, "doing", &Spot::default()).unwrap().unwrap();
+    move_card(&bo.conn, &bid, "done", &Spot::default()).unwrap().unwrap();
+    let (a_evs, _, _) = room.flush(&anna);
+    let (b_evs, _, _) = room.flush(&bo);
+    both(&anna, &bo, &a_evs);
+    let (oa, ob) = both(&anna, &bo, &b_evs);
+    assert!(oa.moves.is_empty());
+    assert_eq!(ob.moves, [LostMove { card: b_evs[0].state_key.clone(), by: ANNA.into(), column: "In progress".into(), title: "Fix login".into() }]);
+    assert_eq!(bo.card("Fix login").column, "doing", "Anna's move shows at once");
+    let (b_evs, _, _) = room.flush(&bo);
+    assert_eq!(b_evs.len(), 1);
+    assert_eq!(b_evs[0].content["column"], "doing");
+    both(&anna, &bo, &b_evs);
+    for u in [&anna, &bo] {
+        let c = u.card("Fix login");
+        assert!(c.column == "doing" && !c.task.completed && u.outbox() == 0);
+    }
+    // One after the other (each saw the other's): no notice.
+    move_card(&bo.conn, &bid, "done", &Spot::default()).unwrap().unwrap();
+    let (b_evs, _, _) = room.flush(&bo);
+    let (_, ob) = both(&anna, &bo, &b_evs);
+    assert!(ob.moves.is_empty() && bo.card("Fix login").column == "done");
+}
+
+#[test]
+fn the_users_own_tasks_go_along_assigned_and_come_back_as_mine() {
+    let conn = open_test_db();
+    let (list, ids) = garden(&conn);
+    assert!(store::set_mine(&conn, &ids["Weed"], true).unwrap());
+    let t = store::task(&conn, &ids["Weed"]).unwrap().unwrap();
+    assert!(t.assigned_to_me && t.assignees == [store::ME]);
+    let (_, cards) = share_plan(&conn, list, false, ANNA).unwrap().unwrap();
+    let weed = cards.iter().find(|c| c.task_id == ids["Weed"]).unwrap();
+    assert_eq!(weed.content["assignees"], json!([ANNA]));
+    assert!(cards.iter().filter(|c| c.task_id != ids["Weed"]).all(|c| c.content.get("assignees").is_none()));
+    let board = share_list(&conn, list, false, ("main", "!garden:example.com", ANNA), "Garden", &initial_board("Garden", None)).unwrap().unwrap();
+    let t = store::task(&conn, &ids["Weed"]).unwrap().unwrap();
+    assert!(t.assigned_to_me && t.assignees == [ANNA], "{t:?}");
+    let kept = detach(&conn, board).unwrap().unwrap();
+    let back = store::tasks(&conn, &store::Filter { list_id: Some(kept), status: Some("all".into()), ..Default::default() }).unwrap();
+    let weed = back.iter().find(|t| t.title == "Weed").unwrap();
+    assert!(weed.assigned_to_me && weed.assignees == [store::ME]);
+    assert!(back.iter().filter(|t| t.title != "Weed").all(|t| t.assignees.is_empty()));
+}
+

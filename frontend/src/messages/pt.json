@@ -3998,6 +3998,14 @@
       "checklist": "{done} de {total} feitos",
       "readOnly": "Só de leitura: os cartões não podem ser movidos."
     },
+    "assign": {
+      "label": "Atribuída a",
+      "toMe": "Atribuída a mim",
+      "filterMine": "Atribuídas a mim",
+      "nobody": "Ninguém",
+      "you": "{name} (você)",
+      "assignedTo": "Atribuída a {names}"
+    },
     "shared": {
       "newBoard": "Novo quadro partilhado",
       "boardName": "Nome do quadro",
@@ -4047,6 +4055,7 @@
       "failed": "O servidor de chat recusou. Tente mais tarde.",
       "remote": "O chat deste servidor não chega a pessoas de outros servidores Matrix.",
       "conflict": "Outra pessoa alterou o mesmo cartão ao mesmo tempo: a alteração dela foi mantida.",
+      "moveLost": "{name} moveu “{title}” ao mesmo tempo; fica em {column}.",
       "gone": "Já não está num quadro partilhado: os cartões foram mantidos como uma lista sua.",
       "roles": {
         "owner": "Proprietário",

@@ -242,3 +242,11 @@ pub(super) async fn set_columns(ctx: &ToolCtx, list_id: i64, columns: Vec<Column
     let p = board_of(ctx, list_id).await?;
     Ok(json!({ "list_id": list_id, "columns": p.columns_json() }))
 }
+
+/// The id of the in-progress column (status IN-PROCESS) of a list's board.
+pub(super) async fn in_progress_column(ctx: &ToolCtx, list_id: i64) -> Result<String, ToolError> {
+    let p = board_of(ctx, list_id).await?;
+    p.columns.iter().find(|c| c.role() == Some(Role::InProgress)).map(|c| c.id.clone()).ok_or_else(|| {
+        ToolError::quoting("This list's board has no in-progress column (status IN-PROCESS). Give a column instead", json!({ "columns": p.columns_json() }))
+    })
+}

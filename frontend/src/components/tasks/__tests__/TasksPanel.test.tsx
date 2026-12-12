@@ -54,6 +54,8 @@ function task(over: Partial<Task>): Task {
     updated_at: null,
     can_write: true,
     position: 0,
+    assignees: [],
+    assigned_to_me: false,
     ...over,
   };
 }

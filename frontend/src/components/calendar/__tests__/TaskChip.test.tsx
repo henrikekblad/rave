@@ -52,6 +52,8 @@ const base: Task = {
   updated_at: null,
   can_write: true,
   position: 0,
+  assignees: [],
+  assigned_to_me: false,
 };
 
 describe("tasks in the calendar", () => {

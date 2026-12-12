@@ -53,7 +53,9 @@ pub enum MailEvent {
     /// A shared task board changed (crate::matrix::boards): `kind` `changed`
     /// (cards or settings; `cards` the card ids when known), `conflict`
     /// (the user's change to `cards` lost to someone else's at the same
-    /// time), `added` (a board joined), `gone` (the user left or was removed;
+    /// time), `move_lost` (the user's move of the card in `cards` lost to
+    /// `by`'s at the same time: it stays in `column`; `title` the card's),
+    /// `added` (a board joined), `gone` (the user left or was removed;
     /// `cards` holds the id of the list its cards were kept in, if any) or
     /// `invite` (`list_id` 0: a new board invite). Lists and boards load
     /// again; nothing is notified.
@@ -61,6 +63,14 @@ pub enum MailEvent {
         list_id: i64,
         kind: String,
         cards: Vec<String>,
+        /// `move_lost`: who moved it (their display name in the room, else
+        /// their Matrix ID), where it stays, and its title.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        column: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
     },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]

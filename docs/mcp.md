@@ -85,7 +85,7 @@ agents, so your password is never sent to another server.
 | `calendar.read` | Read calendar | `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
 | `tasks.read` | Read tasks | `list_tasks` |
-| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `delete_task`, `set_board_columns` |
+| `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `claim_task`, `delete_task`, `set_board_columns` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
 | `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
@@ -219,6 +219,19 @@ UID.
   card comes back on the board. `column` is a column's id or its name in any case; an unknown
   name, or one that several columns have, is refused with the board's columns, before anything is
   written. Moves work on [shared boards](tasks.md#shared-boards) too, with the same scopes.
+  `assignees` sets who the task is assigned to: Matrix IDs of a shared board's members, or `"me"`
+  (the user, the only choice on a list that is not shared); `[]` or `null` for no one.
+  `list_tasks` shows `assignees` and `assigned_to_me` on every task.
+- **`claim_task`**: takes a task for the token's user before working on it, without taking it
+  from someone else: assigned to them only if it is unassigned (or theirs already, `already_yours`),
+  else nothing changes and the answer is `taken` with the Matrix IDs that have it. Claims on one
+  Rave server are checked one at a time (also between its users), so of two agents claiming the
+  same card one gets `claimed` and the other `taken`. On a shared board a claim made at the same
+  moment through another Matrix server shows only at the homeserver's echo (a room has no
+  conditional writes): the later claim's Rave puts the first one back and reports `taken`.
+  `claim_task` waits up to about ten seconds for that echo and answers `unconfirmed` when it has
+  not come (check again with `list_tasks`). `start: true` also moves the card to its board's
+  in-progress column (status `IN-PROCESS`), `column` to another column, only once the claim holds.
 - **`delete_task`**: deletes a task (and its subtasks), on its server too.
 - **`set_board_columns`**: sets a list's board columns as *Edit columns* does: all of them, in
   order. A column given by its id is kept (and renamed if the name differs), one without an id is

@@ -3998,6 +3998,14 @@
       "checklist": "{done}/{total} valmiina",
       "readOnly": "Vain luku: kortteja ei voi siirtää."
     },
+    "assign": {
+      "label": "Vastuussa",
+      "toMe": "Annettu minulle",
+      "filterMine": "Minulle annetut",
+      "nobody": "Ei kenellekään",
+      "you": "{name} (sinä)",
+      "assignedTo": "Vastuussa: {names}"
+    },
     "shared": {
       "newBoard": "Uusi jaettu taulu",
       "boardName": "Taulun nimi",
@@ -4047,6 +4055,7 @@
       "failed": "Chat-palvelin hylkäsi tämän. Yritä myöhemmin uudelleen.",
       "remote": "Tämän palvelimen chat ei tavoita henkilöitä muilla Matrix-palvelimilla.",
       "conflict": "Joku muu muutti samaa korttia samaan aikaan: hänen muutoksensa säilytettiin.",
+      "moveLost": "{name} siirsi kortin ”{title}” samaan aikaan; se jää sarakkeeseen {column}.",
       "gone": "Et ole enää jaetussa taulussa: kortit säilytettiin omana listanasi.",
       "roles": {
         "owner": "Omistaja",

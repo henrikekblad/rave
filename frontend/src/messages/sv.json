@@ -3998,6 +3998,14 @@
       "checklist": "{done} av {total} klara",
       "readOnly": "Skrivskyddad: korten kan inte flyttas."
     },
+    "assign": {
+      "label": "Tilldelad",
+      "toMe": "Tilldelad mig",
+      "filterMine": "Tilldelade mig",
+      "nobody": "Ingen",
+      "you": "{name} (du)",
+      "assignedTo": "Tilldelad {names}"
+    },
     "shared": {
       "newBoard": "Ny delad tavla",
       "boardName": "Tavlans namn",
@@ -4047,6 +4055,7 @@
       "failed": "Chattservern nekade. Försök igen senare.",
       "remote": "Den här serverns chatt når inte personer på andra Matrix-servrar.",
       "conflict": "Någon annan ändrade samma kort samtidigt: deras ändring behölls.",
+      "moveLost": "{name} flyttade ”{title}” samtidigt; det stannar i {column}.",
       "gone": "Du är inte längre med på en delad tavla: korten behölls som en egen lista.",
       "roles": {
         "owner": "Ägare",
