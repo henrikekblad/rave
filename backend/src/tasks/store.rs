@@ -31,6 +31,15 @@ pub fn sql(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
+/// A transaction that writes: it takes the write lock at its start
+/// (`BEGIN IMMEDIATE`), waiting out another connection's write (the busy
+/// timeout). A deferred one that reads first and writes after fails at once
+/// with "database is locked" when another connection wrote meanwhile (WAL:
+/// its snapshot is stale and SQLite does not wait).
+pub fn write_tx(conn: &Connection) -> Result<rusqlite::Transaction<'_>, String> {
+    rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate).map_err(sql)
+}
+
 /// The user as the assignee of a task in a list that is not shared (V122).
 pub const ME: &str = "me";
 

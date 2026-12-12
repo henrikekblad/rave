@@ -42,7 +42,7 @@ use serde_json::{json, Map, Value};
 
 use super::board::{self, Board, Held, Role, Spot};
 use super::order;
-use super::store::{self, sql};
+use super::store::{self, sql, write_tx};
 use super::vtodo::{self, DueInput, MailLink, Patch};
 use super::TaskError;
 
@@ -473,13 +473,15 @@ pub fn count(conn: &Connection) -> Result<i64, String> {
 /// A list for a board room the user is in (made or joined). `Ok(None)`: at
 /// [`MAX_SHARED_BOARDS`].
 pub fn create_list(conn: &Connection, account: &str, room_id: &str, user_id: &str, name: &str) -> Result<Option<i64>, String> {
-    if let Some(id) = list_for_room(conn, account, room_id)? {
+    // Looked up under the write lock: the request that made or joined the
+    // room and the board worker (which sees the join come in) both get here.
+    let tx = write_tx(conn)?;
+    if let Some(id) = list_for_room(&tx, account, room_id)? {
         return Ok(Some(id));
     }
-    if count(conn)? >= MAX_SHARED_BOARDS {
+    if count(&tx)? >= MAX_SHARED_BOARDS {
         return Ok(None);
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
     let id = insert_list(&tx, account, room_id, user_id, name)?;
     tx.commit().map_err(sql)?;
     Ok(Some(id))
@@ -892,7 +894,7 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
     if ev.kind == BOARD_EVENT && !ev.state_key.is_empty() {
         return Ok(out);
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     // Replaced an event Rave did not have: something was missed.
     if ev.replaces.is_some() && ev.replaces != held {
         out.gap = true;
@@ -954,7 +956,7 @@ pub fn apply_live(conn: &Connection, list_id: i64, ev: &StateEvent) -> Result<Ou
 /// meanwhile, so none is older than what it holds after.
 pub fn apply_full(conn: &Connection, list_id: i64, events: &[StateEvent], now: i64) -> Result<Outcome, String> {
     let mut out = Outcome::default();
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     for ev in events {
         if (ev.kind == BOARD_EVENT && !ev.state_key.is_empty()) || (ev.kind != BOARD_EVENT && !is_card_id(&ev.state_key)) {
             continue;
@@ -1207,7 +1209,7 @@ pub fn create_card(conn: &Connection, list_id: i64, patch: &Patch, column: Optio
             break id;
         }
     };
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let key = bottom_key(&tx, list_id, &b, &col, "")?;
     tx.execute("INSERT INTO board_cards (list_id, card_id, updated_ts) VALUES (?1, ?2, ?3)", params![list_id, card, now_ms()]).map_err(sql)?;
     let content = Value::Object(c);
@@ -1251,7 +1253,7 @@ pub fn update_card(conn: &Connection, task_id: &str, patch: &Patch) -> Result<Re
         return Ok(Err(TaskError::ReadOnly));
     }
     let c = content_patch(patch);
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let b = layout(&tx, t.list_id)?;
     let before = visible_content(&tx, t.list_id, &t.card)?;
     let title = before.get("title").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1288,7 +1290,7 @@ pub fn delete_card(conn: &Connection, task_id: &str) -> Result<Result<(), TaskEr
     if !t.can_write {
         return Ok(Err(TaskError::ReadOnly));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let title = visible_content(&tx, t.list_id, &t.card)?.get("title").and_then(Value::as_str).unwrap_or("").to_string();
     // Unsent changes of the card go; the delete goes out whatever else
     // changed it meanwhile.
@@ -1370,7 +1372,7 @@ pub fn move_card(conn: &Connection, task_id: &str, to: &str, spot: &Spot) -> Res
     if !t.can_write {
         return Ok(Err(TaskError::ReadOnly));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let b = layout(&tx, t.list_id)?;
     if !b.columns.iter().any(|c| c.id == to) {
         return Ok(Err(TaskError::Invalid("Invalid column".into())));
@@ -1388,7 +1390,7 @@ pub fn set_archived(conn: &Connection, task_id: &str, archived: bool) -> Result<
     if !t.can_write {
         return Ok(Err(TaskError::ReadOnly));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let Some(row) = card_row(&tx, t.list_id, &t.card)? else { return Ok(Err(TaskError::NotFound)) };
     let (content, mut place) = effective_card(&tx, t.list_id, &t.card, &row)?;
     if place.archived != archived {
@@ -1515,7 +1517,7 @@ pub fn assign_card(conn: &Connection, task_id: &str, want: &[String]) -> Result<
         Err(e) => return Ok(Err(e)),
     };
     let _one = claim_lock();
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     assign_in(&tx, &t, &r.room_id, &want)?;
     tx.commit().map_err(sql)?;
     Ok(Ok(()))
@@ -1554,7 +1556,7 @@ pub fn claim_card(conn: &Connection, task_id: &str) -> Result<Result<Claim, Task
     if !now.is_empty() {
         return Ok(Ok(Claim::Taken(now)));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     assign_in(&tx, &t, &r.room_id, std::slice::from_ref(&r.user_id))?;
     tx.commit().map_err(sql)?;
     Ok(Ok(Claim::Claimed))
@@ -1587,7 +1589,7 @@ pub fn set_board_fields(conn: &Connection, list_id: i64, patch: Map<String, Valu
     if serde_json::to_string(&after).map_or(true, |s| s.len() > board::MAX_LAYOUT_BYTES) {
         return Ok(Err(TaskError::Limit));
     }
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     queue_fields(&tx, list_id, "board", "", patch)?;
     render_board(&tx, list_id)?;
     tx.commit().map_err(sql)?;
@@ -1994,7 +1996,7 @@ pub fn share_list(conn: &Connection, list_id: i64, include_done: bool, room: (&s
         Err(e) => return Ok(Err(e)),
     };
     let kind = store::list_kind(conn, list_id)?.unwrap_or_default();
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let target = if kind == "local" {
         // The worker may have found the new room first and made a list of
         // its own for it: this one is the board.
@@ -2082,7 +2084,7 @@ fn share_progress(conn: &Connection, list_id: i64) -> Result<Option<ShareProgres
 pub fn detach(conn: &Connection, list_id: i64) -> Result<Option<i64>, String> {
     let Some(r) = room(conn, list_id)? else { return Ok(None) };
     let (board_json, view): (Option<String>, String) = conn.query_row("SELECT board, view_mode FROM task_lists WHERE id = ?1", [list_id], |x| Ok((x.get(0)?, x.get(1)?))).map_err(sql)?;
-    let tx = conn.unchecked_transaction().map_err(sql)?;
+    let tx = write_tx(conn)?;
     let kept = match store::detach_list(&tx, list_id, &r.user_id)? {
         store::Detach::Into(id) => {
             // The layout without the shared board's settings.

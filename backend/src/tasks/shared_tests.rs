@@ -83,6 +83,31 @@ fn roles_follow_power_levels() {
 }
 
 #[test]
+fn a_list_for_a_room_made_while_another_connection_writes() {
+    // The request that made the room and the board worker reach
+    // create_list together on two connections: the second waits for the
+    // first and finds its list (no "database is locked", no second list).
+    let tmp = tempfile::tempdir().unwrap();
+    crate::auth::user_data::provision_user_data(tmp.path().to_str().unwrap(), "abc").unwrap();
+    let path = tmp.path().join("abc").join("db.sqlite");
+    let open = || {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;").unwrap();
+        c
+    };
+    let (a, b) = (open(), open());
+    // b has read before (an older snapshot would make a deferred write fail).
+    assert_eq!(count(&b).unwrap(), 0);
+    let tx = write_tx(&a).unwrap();
+    let first = insert_list(&tx, "main", ROOM, ANNA, "Plan").unwrap();
+    let other = std::thread::spawn(move || create_list(&b, "main", ROOM, ANNA, "Plan"));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    tx.commit().unwrap();
+    assert_eq!(other.join().unwrap(), Ok(Some(first)));
+    assert_eq!(count(&a).unwrap(), 1);
+}
+
+#[test]
 fn notices_group_changes_by_card() {
     let ch = |card: &str, action: &str, title: &str, from: Option<&str>, to: Option<&str>| Change {
         card: card.into(),
