@@ -928,7 +928,25 @@
         "linkingDescription": "Verbinde einen Identitätsanbieter, um dich per Single Sign-on anzumelden. Nur verknüpfte Identitäten können sich anmelden.",
         "trustedAdminTwoStep": "Für die Bestätigung in zwei Schritten von Administratoren vertrauenswürdig",
         "trustedAdminTwoStepHint": "Aktiviere dies nur, wenn dieser Anbieter für Administratoren immer einen zweiten Faktor verlangt (Passkeys, Hardwareschlüssel oder erzwungene MFA). Andernfalls bestätigen Administratoren mit ihrem lokalen Authenticator oder Passkey.",
-        "trustedAdminBadge": "Admin-2FA vertraut"
+        "trustedAdminBadge": "Admin-2FA vertraut",
+        "unlinkedUsers": "{count} Benutzer haben keine SSO-Verknüpfung: {users}",
+        "policyDescription": "Legen Sie fest, ob Benutzer sich mit Passwort oder nur über SSO anmelden dürfen.",
+        "enableSsoOnlyDescription": "Passwort-, Passkey- und Authenticator-Anmeldung funktionieren dann nicht mehr. Alle Benutzer benötigen ein verknüpftes SSO-Konto; Sie können Einladungen an Benutzer ohne Verknüpfung senden.",
+        "policyTitle": "Nur SSO-Anmeldung",
+        "unlinkedAdmins": "Administratoren ohne SSO-Verknüpfung: {users}",
+        "ssoOnlyDisabled": "Nur-SSO-Anmeldung deaktiviert.",
+        "preconditionAdmin": "Sie sind als Administrator über SSO angemeldet",
+        "preconditionAllAdmins": "Jeder Administrator hat eine SSO-Verknüpfung",
+        "preconditionProvider": "Mindestens ein SSO-Anbieter ist aktiviert",
+        "ssoOnly": "Nur SSO zur Authentifizierung zulassen",
+        "enableSsoOnlyTitle": "Nur-SSO-Anmeldung aktivieren?",
+        "preconditionPublicUrl": "Eine öffentliche URL (WEBAUTHN_RP_ORIGIN) ist konfiguriert",
+        "ssoOnlyEnabled": "Nur-SSO-Anmeldung aktiviert.",
+        "policyOverrideNotice": "SSO-only wird derzeit durch DISABLE_SSO_ONLY auf dem Server umgangen. Die lokale Anmeldung ist erlaubt, bis der Server ohne diese Variable neu gestartet wird.",
+        "preconditionMailbox": "Der SSO-Postfachzugang über das mitgelieferte Dovecot ist konfiguriert",
+        "preconditionDirectory": "Ein Benutzerverzeichnis ist konfiguriert",
+        "enableSsoOnly": "Nur SSO aktivieren",
+        "ssoOnlyDescription": "Wenn aktiviert, wird die Anmeldeseite übersprungen und nur die SSO-Anmeldung funktioniert. Bestehende Passwort-Sitzungen werden abgemeldet."
       },
       "ssoManaged": "Anmeldung, Bestätigung in zwei Schritten und Passwortänderungen werden für diese SSO-Sitzung von deinem Identitätsanbieter verwaltet. Melde dich mit deinem Passwort an, um sie hier zu ändern."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO-Verknüpfung entfernt",
         "resendInvitation": "Einladung erneut gesendet",
         "revokeInvitation": "Einladung widerrufen",
-        "inviteUser": "Benutzer eingeladen"
+        "inviteUser": "Benutzer eingeladen",
+        "disableSsoOnly": "Nur-SSO-Anmeldung deaktiviert",
+        "enableSsoOnly": "Nur-SSO-Anmeldung aktiviert"
       },
       "twoStepTitle": "Bestätigung in zwei Schritten einschalten",
       "twoStepDescription": "Administratoren können die Konten anderer Benutzer ändern. Ein Code aus einer Authenticator-App sorgt dafür, dass ein gestohlenes Passwort nicht reicht.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "Es läuft bereits ein Import",
       "ssoSession": "Dies ist nicht verfügbar, während du mit Single Sign-on angemeldet bist. Melde dich mit deinem Passwort an, um es zu ändern.",
       "invitationInvalid": "Diese Einladung ist nicht mehr offen. Sie wurde möglicherweise verwendet, widerrufen oder ersetzt.",
-      "ssoPrecondition": "Dem Server fehlt eine SSO-Voraussetzung (WEBAUTHN_RP_ORIGIN, ein Benutzerverzeichnis oder ein SSO-Anbieter)."
+      "ssoPrecondition": "Dem Server fehlt eine SSO-Voraussetzung (WEBAUTHN_RP_ORIGIN, ein Benutzerverzeichnis oder ein SSO-Anbieter).",
+      "ssoRequired": "Anmeldung mit Single Sign-On ist auf diesem Server erforderlich.",
+      "ssoAdminLockout": "Dies ist der letzte SSO-Anbieter oder Administratorkontakt, mit dem eine Anmeldung möglich ist; deaktiviere zuerst die Nur-SSO-Anmeldung."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Dieses SSO-Konto ist bereits mit einem anderen Rave-Konto verknüpft. Wenden Sie sich an Ihren Administrator.",
       "failed": "Die Anmeldung wurde nicht abgeschlossen. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.",
       "emailUnverified": "Der Identitätsanbieter hat Ihre E-Mail-Adresse nicht bestätigt. Wenden Sie sich an Ihren Administrator."
-    }
+    },
+    "ssoRetry": "Erneut mit SSO versuchen",
+    "ssoOnlyTitle": "Mit Single Sign-on anmelden",
+    "ssoSignedOutTitle": "Sie sind abgemeldet",
+    "ssoRedirecting": "Weiterleitung zum Identitätsanbieter…",
+    "ssoSignedOutDescription": "Melden Sie sich erneut über Ihren Identitätsanbieter an.",
+    "ssoOnlyDescription": "Auf diesem Server ist nur Single Sign-on erlaubt. Melden Sie sich über Ihren Identitätsanbieter an.",
+    "ssoNoProvider": "Auf diesem Server ist kein SSO-Anbieter verfügbar."
   },
   "calendar": {
     "title": "Kalender",

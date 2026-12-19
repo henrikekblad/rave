@@ -168,6 +168,11 @@ pub mod codes {
     pub const PASSWORD_CHANGE_REQUIRED: &str = "PASSWORD_CHANGE_REQUIRED";
     /// An SSO prerequisite is missing (for example WEBAUTHN_RP_ORIGIN for invitations).
     pub const SSO_PRECONDITION: &str = "SSO_PRECONDITION";
+    /// Local sign-in is refused because the server allows only single sign-on.
+    pub const SSO_REQUIRED: &str = "SSO_REQUIRED";
+    /// Removing this provider or administrator link would leave SSO-only sign-in
+    /// with no administrator who can sign in.
+    pub const SSO_ADMIN_LOCKOUT: &str = "SSO_ADMIN_LOCKOUT";
     /// The SSO invitation link is invalid, expired, used, or revoked.
     pub const INVITATION_INVALID: &str = "INVITATION_INVALID";
 

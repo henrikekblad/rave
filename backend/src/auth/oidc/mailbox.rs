@@ -296,6 +296,32 @@ pub async fn save_oidc_link_locked(
     Ok(())
 }
 
+/// Record a completed OIDC sign-in on the link (and rotate the refresh token
+/// when one was returned), under the link's lock. Returns false when the link
+/// was removed meanwhile.
+pub async fn record_link_login(
+    server_db: &ServerDb,
+    provider_id: &str,
+    issuer: &str,
+    subject: &str,
+    sealed: Option<Vec<u8>>,
+    now: i64,
+) -> Result<bool, String> {
+    let lock = link_lock(issuer, subject);
+    let _guard = lock.lock().await;
+    let updated = crate::db::server::with_server_db(server_db, {
+        let provider_id = provider_id.to_string();
+        let issuer = issuer.to_string();
+        let subject = subject.to_string();
+        move |c| crate::db::server::record_oidc_link_login(c, &provider_id, &issuer, &subject, sealed.as_deref(), now)
+    })
+    .await?;
+    if updated {
+        REFRESH_CACHE.remove(&link_lock_key(issuer, subject));
+    }
+    Ok(updated)
+}
+
 /// Store a refresh token returned by a sign-in (or any other writer) under
 /// the link's lock, dropping any cached refresh stamp with it.
 pub async fn store_link_refresh_token(

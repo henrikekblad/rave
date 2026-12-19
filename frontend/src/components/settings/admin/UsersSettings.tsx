@@ -52,6 +52,8 @@ const ACTIONS = {
   update_sso_provider: "updateSsoProvider",
   delete_sso_provider: "deleteSsoProvider",
   remove_sso_link: "removeSsoLink",
+  enable_sso_only: "enableSsoOnly",
+  disable_sso_only: "disableSsoOnly",
 } as const;
 
 /**
@@ -99,10 +101,17 @@ export function UsersSettings() {
   const [quotaFor, setQuotaFor] = useState<AdminUser | null>(null);
   const [ssoLinksFor, setSsoLinksFor] = useState<string | null>(null);
 
+  const ssoOnly = users.data?.ssoOnly ?? false;
   const inviteAvailable = users.data?.inviteAvailable ?? false;
   const invitations = invitationsQuery.data?.invitations ?? [];
 
   async function addUser(login: string) {
+    if (ssoOnly) {
+      const result = await invite.mutateAsync(login);
+      setAdding(false);
+      setInviteResult({ login: result.invitation.login, sent: result.sent, inviteUrl: result.inviteUrl });
+      return;
+    }
     const otp = await add.mutateAsync(login);
     setAdding(false);
     setOneTime(otp);
@@ -260,7 +269,7 @@ export function UsersSettings() {
     if (mailAccess) items.push({ key: "export", label: t("export"), icon: <Download className="size-4" />, onSelect: () => void exportMailbox(u) });
     if (protectedUser) return items;
     if (inviteAvailable && !u.disabled) items.push({ key: "invite", label: t("inviteUser"), icon: <UserPlus className="size-4" />, onSelect: () => void inviteExisting(u) });
-    items.push({ key: "reset", label: t("resetPassword"), icon: <KeyRound className="size-4" />, onSelect: () => void resetPassword(u) });
+    if (!ssoOnly) items.push({ key: "reset", label: t("resetPassword"), icon: <KeyRound className="size-4" />, onSelect: () => void resetPassword(u) });
     if (u.twoStep) items.push({ key: "two-step", label: t("resetTwoStep"), icon: <ShieldOff className="size-4" />, onSelect: () => void removeTwoStep(u) });
     if ((u.ssoLinks ?? 0) > 0) items.push({ key: "sso-links", label: t("ssoLinks"), icon: <Link2Off className="size-4" />, onSelect: () => setSsoLinksFor(u.login) });
     items.push(
@@ -311,18 +320,27 @@ export function UsersSettings() {
         title={t("users")}
         card={false}
         actions={
-          <>
-            {inviteAvailable && (
-              <Button variant="outline" size="sm" onClick={() => setInviting(true)}>
+          ssoOnly ? (
+            inviteAvailable && (
+              <Button size="sm" onClick={() => setInviting(true)}>
                 <UserPlus className="size-3.5" />
                 {t("inviteUser")}
               </Button>
-            )}
-            <Button size="sm" onClick={() => setAdding(true)}>
-              <UserPlus className="size-3.5" />
-              {t("addUser")}
-            </Button>
-          </>
+            )
+          ) : (
+            <>
+              {inviteAvailable && (
+                <Button variant="outline" size="sm" onClick={() => setInviting(true)}>
+                  <UserPlus className="size-3.5" />
+                  {t("inviteUser")}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => setAdding(true)}>
+                <UserPlus className="size-3.5" />
+                {t("addUser")}
+              </Button>
+            </>
+          )
         }
       >
         {users.isLoading ? (
@@ -504,7 +522,7 @@ export function UsersSettings() {
         />
       )}
       {ssoLinksFor && <SsoLinksDialog login={ssoLinksFor} onClose={() => setSsoLinksFor(null)} />}
-      {adding && <AddUserDialog onAdd={addUser} onClose={() => setAdding(false)} />}
+      {adding && <AddUserDialog onAdd={addUser} onClose={() => setAdding(false)} invite={ssoOnly} />}
       {inviting && <AddUserDialog invite onAdd={inviteUser} onClose={() => setInviting(false)} />}
       {oneTime && <OneTimePasswordDialog otp={oneTime} onClose={() => setOneTime(null)} />}
       {inviteResult && <InvitationSentDialog result={inviteResult} onClose={() => setInviteResult(null)} />}

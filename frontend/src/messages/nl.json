@@ -928,7 +928,25 @@
         "linkingDescription": "Verbind een identiteitsprovider om aan te melden met single sign-on. Alleen gekoppelde identiteiten kunnen aanmelden.",
         "trustedAdminTwoStep": "Vertrouwd voor tweestapsverificatie van beheerders",
         "trustedAdminTwoStepHint": "Schakel dit alleen in als deze provider altijd een tweede factor vereist voor beheerders. Anders bevestigen beheerders met hun lokale authenticator of passkey.",
-        "trustedAdminBadge": "Admin-2FA vertrouwd"
+        "trustedAdminBadge": "Admin-2FA vertrouwd",
+        "unlinkedUsers": "{count} gebruikers hebben geen SSO-koppeling: {users}",
+        "policyDescription": "Bepaal of gebruikers met een wachtwoord of alleen via SSO kunnen aanmelden.",
+        "enableSsoOnlyDescription": "Aanmelden met wachtwoord, passkey en authenticator stopt met werken. Elke gebruiker heeft een gekoppeld SSO-account nodig; je kunt uitnodigingen sturen naar gebruikers zonder koppeling.",
+        "policyTitle": "Alleen SSO-aanmelding",
+        "unlinkedAdmins": "Beheerders zonder gekoppeld SSO-account: {users}",
+        "ssoOnlyDisabled": "Alleen SSO-aanmelding uitgeschakeld.",
+        "preconditionAdmin": "Je bent als beheerder aangemeld via SSO",
+        "preconditionAllAdmins": "Elke beheerder heeft een gekoppeld SSO-account",
+        "preconditionProvider": "Minimaal één SSO-provider is ingeschakeld",
+        "ssoOnly": "Alleen SSO toestaan voor authenticatie",
+        "enableSsoOnlyTitle": "Alleen SSO-aanmelding inschakelen?",
+        "preconditionPublicUrl": "Er is een openbare URL (WEBAUTHN_RP_ORIGIN) geconfigureerd",
+        "ssoOnlyEnabled": "Alleen SSO-aanmelding ingeschakeld.",
+        "policyOverrideNotice": "SSO-only wordt momenteel omzeild door DISABLE_SSO_ONLY op de server. Lokale aanmelding is toegestaan totdat de server zonder deze variabele opnieuw start.",
+        "preconditionMailbox": "SSO-mailboxtoegang via de meegeleverde Dovecot is geconfigureerd",
+        "preconditionDirectory": "Er is een gebruikersmap geconfigureerd",
+        "enableSsoOnly": "Alleen SSO inschakelen",
+        "ssoOnlyDescription": "Indien ingeschakeld wordt de aanmeldpagina overgeslagen en werkt alleen SSO-aanmelding. Bestaande wachtwoordsessies worden afgemeld."
       },
       "ssoManaged": "Aanmelden, tweestapsverificatie en wachtwoordwijzigingen worden voor deze SSO-sessie beheerd door uw identiteitsprovider. Meld u aan met uw wachtwoord om ze hier te wijzigen."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO-koppeling verwijderd",
         "resendInvitation": "Uitnodiging opnieuw verzonden",
         "revokeInvitation": "Uitnodiging ingetrokken",
-        "inviteUser": "Gebruiker uitgenodigd"
+        "inviteUser": "Gebruiker uitgenodigd",
+        "disableSsoOnly": "Alleen SSO-aanmelding uitgeschakeld",
+        "enableSsoOnly": "Alleen SSO-aanmelding ingeschakeld"
       },
       "twoStepTitle": "Tweestapsverificatie inschakelen",
       "twoStepDescription": "Beheerders kunnen de accounts van andere gebruikers wijzigen. Met een code uit een authenticator-app is een gestolen wachtwoord niet genoeg.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "Er loopt al een import",
       "ssoSession": "Dit is niet beschikbaar terwijl je bent ingelogd met single sign-on. Log in met je wachtwoord om het te wijzigen.",
       "invitationInvalid": "Die uitnodiging staat niet meer open. Je hebt hem misschien gebruikt, ingetrokken of vervangen.",
-      "ssoPrecondition": "De server mist een SSO-voorwaarde (WEBAUTHN_RP_ORIGIN, een gebruikersmap of een SSO-provider)."
+      "ssoPrecondition": "De server mist een SSO-voorwaarde (WEBAUTHN_RP_ORIGIN, een gebruikersmap of een SSO-provider).",
+      "ssoRequired": "Aanmelden met single sign-on is verplicht op deze server.",
+      "ssoAdminLockout": "Dit is de laatste SSO-provider of beheerderskoppeling waarmee kan worden aangemeld; schakel eerst aanmelden alleen via SSO uit."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Dit SSO-account is al gekoppeld aan een ander Rave-account. Neem contact op met je beheerder.",
       "failed": "Aanmelden is niet voltooid. Probeer het opnieuw of neem contact op met je beheerder.",
       "emailUnverified": "De identiteitsprovider heeft je e-mailadres niet bevestigd. Vraag je beheerder om hulp."
-    }
+    },
+    "ssoRetry": "Opnieuw proberen met SSO",
+    "ssoOnlyTitle": "Aanmelden met single sign-on",
+    "ssoSignedOutTitle": "Je bent afgemeld",
+    "ssoRedirecting": "Doorverwijzen naar je identiteitsprovider…",
+    "ssoSignedOutDescription": "Meld je opnieuw aan met je identiteitsprovider om door te gaan.",
+    "ssoOnlyDescription": "Alleen single sign-on is toegestaan op deze server. Ga verder met je identiteitsprovider om je aan te melden.",
+    "ssoNoProvider": "Er is geen SSO-provider beschikbaar op deze server."
   },
   "calendar": {
     "title": "Agenda",

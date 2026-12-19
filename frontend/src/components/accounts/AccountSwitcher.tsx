@@ -120,7 +120,7 @@ export function AccountSwitcher({ openUp = false }: { openUp?: boolean } = {}) {
       await unsubscribeThisBrowser();
       setAccounts([]);
       queryClient.clear();
-      router.push("/");
+      router.push("/?signed_out=1");
     } catch (err) {
       console.error("Failed to logout all accounts:", err);
     } finally {

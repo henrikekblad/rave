@@ -92,6 +92,12 @@ impl SessionPersist {
         }
     }
 
+    /// Last-modified time of the session file for `token`, in Unix seconds.
+    pub fn modified_unix(&self, token: &str) -> Option<i64> {
+        let modified = std::fs::metadata(self.path(token)).ok()?.modified().ok()?;
+        modified.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs() as i64)
+    }
+
     fn cipher(token: &str) -> Aes256Gcm {
         use hmac::{KeyInit as _, Mac, SimpleHmac};
         let mut mac = SimpleHmac::<Sha256>::new_from_slice(token.as_bytes()).expect("HMAC accepts any key length");

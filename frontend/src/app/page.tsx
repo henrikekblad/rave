@@ -96,12 +96,19 @@ export default function Home() {
   // Enabled OIDC providers for the login page (only offered when the server
   // can use the bundled Dovecot mailbox path).
   const [ssoProviders, setSsoProviders] = useState<Array<{ id: string; display_name: string }>>([]);
+  const [ssoOnly, setSsoOnly] = useState(false);
+  const [ssoLoaded, setSsoLoaded] = useState(false);
+  const [signedOut] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("signed_out") === "1";
+  });
   // The first administrator was just made: said above the sign-in.
   const [notice, setNotice] = useState<string | null>(null);
 
   const totpInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const hiddenPasswordRef = useRef<HTMLInputElement>(null);
+  const ssoRedirectedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,19 +145,40 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
-    apiGet<{ providers?: Array<{ id: string; display_name: string }> }>("/auth/providers")
+    apiGet<{
+      providers?: Array<{ id: string; display_name: string }>;
+      ssoOnly?: boolean;
+    }>("/auth/providers")
       .then((data) => {
-        if (!cancelled) setSsoProviders(data?.providers ?? []);
+        if (cancelled) return;
+        setSsoProviders(data?.providers ?? []);
+        setSsoOnly(Boolean(data?.ssoOnly));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setSsoLoaded(true);
+      });
     const params = new URLSearchParams(window.location.search);
-    if (params.has("sso_login")) {
+    if (params.has("sso_login") || params.has("signed_out")) {
       window.history.replaceState(null, "", window.location.pathname + window.location.hash);
     }
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // SSO-only: skip the sign-in page. One provider redirects immediately;
+  // several offer only a provider choice below. Never while an SSO error or
+  // an explicit sign-out is being shown (that would loop straight back in).
+  useEffect(() => {
+    if (checking || !ssoLoaded || !ssoOnly || demo !== "no" || setup || signedOut || error) return;
+    if (ssoProviders.length === 1 && !ssoRedirectedRef.current) {
+      ssoRedirectedRef.current = true;
+      window.location.assign(
+        `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/auth/oidc/${encodeURIComponent(ssoProviders[0].id)}/start`,
+      );
+    }
+  }, [checking, ssoLoaded, ssoOnly, demo, setup, signedOut, error, ssoProviders]);
 
   useEffect(() => {
     if (step === "totp" && totpInputRef.current) {
@@ -379,7 +407,7 @@ export default function Home() {
     );
   }
 
-  if (checking) {
+  if (checking || !ssoLoaded) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="size-8 animate-spin rounded-full border-4 border-muted border-t-primary" />
@@ -404,6 +432,74 @@ export default function Home() {
           setNotice(t("setup.closed"));
         }}
       />
+    );
+  }
+
+  if (ssoOnly) {
+    const providerButtons = (retry = false) =>
+      ssoProviders.length === 0 ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t("ssoNoProvider")}
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {ssoProviders.map((provider) => (
+            <Button
+              key={provider.id}
+              type="button"
+              variant={retry ? "outline" : "default"}
+              className="w-full"
+              size="lg"
+              onClick={() =>
+                window.location.assign(
+                  `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/auth/oidc/${encodeURIComponent(provider.id)}/start`,
+                )
+              }
+            >
+              {retry ? t("ssoRetry") : t("continueWithProvider", { provider: provider.display_name })}
+            </Button>
+          ))}
+        </div>
+      );
+    const showProviders = signedOut || Boolean(error) || ssoProviders.length !== 1;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 text-center">
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">Rave</h1>
+          </div>
+          <Card className="rounded-lg">
+            <CardHeader>
+              <CardTitle className="text-lg">
+                {signedOut ? t("ssoSignedOutTitle") : t("ssoOnlyTitle")}
+              </CardTitle>
+              <CardDescription>
+                {signedOut
+                  ? t("ssoSignedOutDescription")
+                  : error
+                    ? t("ssoOnlyDescription")
+                    : ssoProviders.length === 1
+                      ? t("ssoRedirecting")
+                      : t("ssoOnlyDescription")}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {error && (
+                <div role="alert" className="mb-4 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive wrap-anywhere">
+                  {error}
+                </div>
+              )}
+              {showProviders ? (
+                providerButtons(Boolean(error))
+              ) : (
+                <div className="flex justify-center py-4">
+                  <div className="size-6 animate-spin rounded-full border-4 border-muted border-t-primary" />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     );
   }
 

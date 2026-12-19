@@ -351,6 +351,7 @@ async fn admin_provider_issuer_change_clears_links_and_delete_removes_provider()
         login: "alice@example.com".into(),
         email: Some("alice@example.com".into()),
         refresh_sealed: None,
+        last_login_at: None,
     };
     crate::db::server::with_server_db(&e.server_db, { let link = link.clone(); move |c| crate::db::server::save_oidc_link(c, &link, 1) })
         .await
@@ -669,6 +670,7 @@ async fn seed_session_link(e: &Env, login: &str, provider_id: &str, issuer: &str
         login: login.into(),
         email: Some(login.into()),
         refresh_sealed: Some(crate::auth::oidc::seal_refresh("refresh-0").unwrap()),
+        last_login_at: None,
     };
     crate::db::server::with_server_db(&e.server_db, move |c| crate::db::server::save_oidc_link(c, &link, 1))
         .await
@@ -834,6 +836,7 @@ async fn callback_signs_in_a_linked_identity_without_creating_an_account() {
         login: "alice@example.com".into(),
         email: Some("alice@example.com".into()),
         refresh_sealed: Some(crate::auth::oidc::seal_refresh("refresh-0").unwrap()),
+        last_login_at: None,
     };
     crate::db::server::with_server_db(&e.server_db, move |c| crate::db::server::save_oidc_provider(c, &provider))
         .await
@@ -892,6 +895,7 @@ async fn callback_signs_in_a_linked_identity_without_creating_an_account() {
     .unwrap()
     .unwrap();
     assert_eq!(crate::auth::oidc::open_refresh(updated.refresh_sealed.as_deref().unwrap()).as_deref(), Some("refresh-1"));
+    assert!(updated.last_login_at.is_some(), "a successful SSO sign-in is recorded on the link");
 }
 
 /// A mailbox-SSO environment with the mock provider configured as "example"
@@ -1169,6 +1173,7 @@ async fn oidc_reauth_starts_a_provider_flow_and_callback_stamps_the_session() {
         login: "alice@example.com".into(),
         email: Some("alice@example.com".into()),
         refresh_sealed: Some(crate::auth::oidc::seal_refresh("refresh-0").unwrap()),
+        last_login_at: None,
     };
     crate::db::server::with_server_db(&e.server_db, move |c| crate::db::server::save_oidc_provider(c, &provider))
         .await
@@ -1948,6 +1953,7 @@ async fn an_invitation_links_only_the_verified_matching_email_and_signs_the_user
         crate::auth::oidc::open_refresh(link.refresh_sealed.as_deref().unwrap()).as_deref(),
         Some("refresh-1")
     );
+    assert!(link.last_login_at.is_some(), "accepting an invitation signs the user in through SSO");
 
     let used = call(&e.app, "GET", &format!("/api/auth/invitations/{token}"), &[], None).await;
     assert_eq!((used.json["valid"].as_bool(), used.json["reason"].as_str()), (Some(false), Some("used")));

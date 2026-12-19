@@ -928,7 +928,25 @@
         "linkingDescription": "Anslut en identitetsleverantör för att logga in med enkel inloggning. Bara anslutna identiteter kan logga in.",
         "trustedAdminTwoStep": "Betrodd för tvåstegsverifiering av administratörer",
         "trustedAdminTwoStepHint": "Aktivera bara detta om leverantören alltid kräver en andra faktor för administratörer. Annars bekräftar administratörer med sin lokala autentiserare eller passnyckel.",
-        "trustedAdminBadge": "Admin-2FA betrodd"
+        "trustedAdminBadge": "Admin-2FA betrodd",
+        "unlinkedUsers": "{count} användare saknar SSO-koppling: {users}",
+        "policyDescription": "Styr om användare får logga in med lösenord eller bara med SSO.",
+        "enableSsoOnlyDescription": "Lösenords-, passkey- och autentiseringsinloggning slutar fungera. Alla användare behöver ett kopplat SSO-konto; du kan skicka inbjudningar till användare utan koppling.",
+        "policyTitle": "Endast SSO-inloggning",
+        "unlinkedAdmins": "Administratörer utan kopplat SSO-konto: {users}",
+        "ssoOnlyDisabled": "Endast SSO-inloggning är avstängd.",
+        "preconditionAdmin": "Du är inloggad via SSO som administratör",
+        "preconditionAllAdmins": "Varje administratör har ett kopplat SSO-konto",
+        "preconditionProvider": "Minst en SSO-leverantör är aktiverad",
+        "ssoOnly": "Tillåt endast SSO för autentisering",
+        "enableSsoOnlyTitle": "Aktivera endast SSO-inloggning?",
+        "preconditionPublicUrl": "En offentlig webbadress (WEBAUTHN_RP_ORIGIN) är konfigurerad",
+        "ssoOnlyEnabled": "Endast SSO-inloggning är aktiverad.",
+        "policyOverrideNotice": "SSO-only åsidosätts för närvarande av DISABLE_SSO_ONLY på servern. Lokal inloggning är tillåten tills servern startas om utan variabeln.",
+        "preconditionMailbox": "SSO-postlådåtkomst via den medföljande Dovecot är konfigurerad",
+        "preconditionDirectory": "En användarkatalog är konfigurerad",
+        "enableSsoOnly": "Aktivera endast SSO",
+        "ssoOnlyDescription": "När det är aktiverat hoppas inloggningssidan över och bara SSO-inloggning fungerar. Befintliga lösenordssessioner loggas ut."
       },
       "ssoManaged": "Inloggning, tvåstegsverifiering och lösenordsändringar hanteras av din identitetsleverantör för den här SSO-sessionen. Logga in med ditt lösenord för att ändra dem här."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO-länk borttagen",
         "resendInvitation": "Inbjudan skickad igen",
         "revokeInvitation": "Inbjudan återkallad",
-        "inviteUser": "Användare inbjuden"
+        "inviteUser": "Användare inbjuden",
+        "disableSsoOnly": "Endast SSO-inloggning avstängd",
+        "enableSsoOnly": "Endast SSO-inloggning aktiverad"
       },
       "twoStepTitle": "Slå på tvåstegsverifiering",
       "twoStepDescription": "Administratörer kan ändra andras konton. Med en kod från en autentiseringsapp räcker det inte med ett stulet lösenord.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "En import pågår redan",
       "ssoSession": "Detta är inte tillgängligt när du är inloggad med enkel inloggning. Logga in med ditt lösenord för att ändra det.",
       "invitationInvalid": "Inbjudan är inte längre väntande. Den kan ha använts, återkallats eller ersatts.",
-      "ssoPrecondition": "Servern saknar en SSO-förutsättning (WEBAUTHN_RP_ORIGIN, en användarkatalog eller en SSO-leverantör)."
+      "ssoPrecondition": "Servern saknar en SSO-förutsättning (WEBAUTHN_RP_ORIGIN, en användarkatalog eller en SSO-leverantör).",
+      "ssoRequired": "Det krävs inloggning med enkel inloggning på den här servern.",
+      "ssoAdminLockout": "Det här är den sista SSO-leverantören eller administratörslänken som kan logga in; stäng av endast SSO-inloggning först."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Det här SSO-kontot är redan kopplat till ett annat Rave-konto. Kontakta din administratör.",
       "failed": "Inloggningen slutfördes inte. Försök igen eller kontakta din administratör.",
       "emailUnverified": "Identitetsleverantören bekräftade inte din e-postadress. Kontakta din administratör."
-    }
+    },
+    "ssoRetry": "Försök igen med SSO",
+    "ssoOnlyTitle": "Logga in med enkel inloggning",
+    "ssoSignedOutTitle": "Du är utloggad",
+    "ssoRedirecting": "Omdirigerar till din identitetsleverantör…",
+    "ssoSignedOutDescription": "Logga in igen med din identitetsleverantör för att fortsätta.",
+    "ssoOnlyDescription": "Endast enkel inloggning är tillåten på den här servern. Fortsätt med din identitetsleverantör för att logga in.",
+    "ssoNoProvider": "Ingen SSO-leverantör är tillgänglig på den här servern."
   },
   "calendar": {
     "title": "Kalender",

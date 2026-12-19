@@ -40,12 +40,14 @@ function stubServer({
   twoStepRequired = false,
   files = false,
   invitations = [] as unknown[],
+  ssoOnly = false,
   inviteAvailable = true,
 }: {
   reauthed: boolean;
   twoStepRequired?: boolean;
   files?: boolean;
   invitations?: unknown[];
+  ssoOnly?: boolean;
   inviteAvailable?: boolean;
 }) {
   const state = { reauthed };
@@ -66,11 +68,12 @@ function stubServer({
     }
     if (!state.reauthed) return reauthRequired();
     if (path === "/admin/users" && method === "GET") {
-      if (!files) return json(200, { users: USERS, inviteAvailable });
+      if (!files) return json(200, { users: USERS, ssoOnly, inviteAvailable });
       return json(200, {
         users: [{ ...USERS[0], filesBytes: 3 * 1024 * 1024, filesQuotaMb: null }, { ...USERS[1], filesBytes: 0, filesQuotaMb: 100 }],
         filesEnabled: true,
         filesQuotaMb: 5120,
+        ssoOnly,
         inviteAvailable,
       });
     }
@@ -234,6 +237,18 @@ describe("UsersSettings", () => {
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([i, init]) => String(i).endsWith("/api/admin/invitations/inv-1") && init?.method === "DELETE")).toBe(true),
     );
+  });
+
+  it("offers invitations instead of password actions while SSO-only sign-in is on", async () => {
+    stubServer({ reauthed: true, ssoOnly: true });
+    renderUsers();
+    await screen.findByText("carol@example.com", { selector: "div" });
+    expect(screen.getAllByRole("button", { name: "Invite user" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Add user" })).toBeNull();
+    const carolRow = screen.getAllByRole("row").find((r) => within(r).queryByText("carol@example.com", { selector: "div" }))!;
+    const actions = actionNames(carolRow);
+    expect(actions).toContain("Invite user");
+    expect(actions).not.toContain("Reset password");
   });
 
   it("hides invitation actions when SSO invitations are not available", async () => {

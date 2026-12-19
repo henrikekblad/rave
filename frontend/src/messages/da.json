@@ -928,7 +928,25 @@
         "linkingDescription": "Tilslut en identitetsudbyder for at logge ind med single sign-on. Kun tilknyttede identiteter kan logge ind.",
         "trustedAdminTwoStep": "Betroet til to-trinsbekræftelse for administratorer",
         "trustedAdminTwoStepHint": "Aktivér kun dette, hvis udbyderen altid kræver en anden faktor for administratorer. Ellers bekræfter administratorer med deres lokale autentificering eller adgangsnøgle.",
-        "trustedAdminBadge": "Admin-2FA betroet"
+        "trustedAdminBadge": "Admin-2FA betroet",
+        "unlinkedUsers": "{count} brugere har ingen SSO-tilknytning: {users}",
+        "policyDescription": "Styr, om brugere kan logge ind med adgangskode eller kun via SSO.",
+        "enableSsoOnlyDescription": "Adgangskode-, passkey- og autentificeringslogin holder op med at virke. Alle brugere skal have en tilknyttet SSO-konto; du kan sende invitationer til brugere uden tilknytning.",
+        "policyTitle": "Kun SSO-login",
+        "unlinkedAdmins": "Administratorer uden SSO-tilknytning: {users}",
+        "ssoOnlyDisabled": "Kun SSO-login deaktiveret.",
+        "preconditionAdmin": "Du er logget ind via SSO som administrator",
+        "preconditionAllAdmins": "Hver administrator har en SSO-tilknytning",
+        "preconditionProvider": "Mindst én SSO-udbyder er aktiveret",
+        "ssoOnly": "Tillad kun SSO til godkendelse",
+        "enableSsoOnlyTitle": "Aktivér kun SSO-login?",
+        "preconditionPublicUrl": "En offentlig URL (WEBAUTHN_RP_ORIGIN) er konfigureret",
+        "ssoOnlyEnabled": "Kun SSO-login aktiveret.",
+        "policyOverrideNotice": "SSO-only tilsidesættes i øjeblikket af DISABLE_SSO_ONLY på serveren. Lokal login er tilladt, indtil serveren genstartes uden denne variabel.",
+        "preconditionMailbox": "SSO-postfadgang via den medfølgende Dovecot er konfigureret",
+        "preconditionDirectory": "En brugerkatalog er konfigureret",
+        "enableSsoOnly": "Aktivér kun SSO",
+        "ssoOnlyDescription": "Når den er aktiveret, springes login-siden over, og kun SSO-login virker. Eksisterende adgangskode-sessioner logges ud."
       },
       "ssoManaged": "Login, to-trinsbekræftelse og adgangskodeændringer styres af din identitetsudbyder i denne SSO-session. Log ind med din adgangskode for at ændre dem her."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO-link fjernet",
         "resendInvitation": "Invitation sendt igen",
         "revokeInvitation": "Invitation tilbagekaldt",
-        "inviteUser": "Bruger inviteret"
+        "inviteUser": "Bruger inviteret",
+        "disableSsoOnly": "Kun SSO-login deaktiveret",
+        "enableSsoOnly": "Kun SSO-login aktiveret"
       },
       "twoStepTitle": "Slå totrinsbekræftelse til",
       "twoStepDescription": "Administratorer kan ændre andre brugeres konti. En kode fra en godkendelsesapp betyder, at en stjålet adgangskode ikke er nok.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "En import kører allerede",
       "ssoSession": "Dette er ikke tilgængeligt, når du er logget ind med enkelt login. Log ind med din adgangskode for at ændre det.",
       "invitationInvalid": "Invitationen afventer ikke længere. Den kan være brugt, tilbagekaldt eller erstattet.",
-      "ssoPrecondition": "Serveren mangler en forudsætning for SSO (WEBAUTHN_RP_ORIGIN, en brugerliste eller en SSO-udbyder)."
+      "ssoPrecondition": "Serveren mangler en forudsætning for SSO (WEBAUTHN_RP_ORIGIN, en brugerliste eller en SSO-udbyder).",
+      "ssoRequired": "Der skal logges ind med enkelt logon på denne server.",
+      "ssoAdminLockout": "Dette er den sidste SSO-udbyder eller administratorforbindelse, der kan logge ind; slå kun-SSO-login fra først."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Denne SSO-konto er allerede tilknyttet en anden Rave-konto. Kontakt din administrator.",
       "failed": "Login blev ikke gennemført. Prøv igen, eller kontakt din administrator.",
       "emailUnverified": "Identitetsudbyderen bekræftede ikke din e-mailadresse. Spørg din administrator om hjælp."
-    }
+    },
+    "ssoRetry": "Prøv igen med SSO",
+    "ssoOnlyTitle": "Log ind med single sign-on",
+    "ssoSignedOutTitle": "Du er logget ud",
+    "ssoRedirecting": "Omdirigerer til din identitetsudbyder…",
+    "ssoSignedOutDescription": "Log ind igen med din identitetsudbyder for at fortsætte.",
+    "ssoOnlyDescription": "Kun single sign-on er tilladt på denne server. Fortsæt med din identitetsudbyder for at logge ind.",
+    "ssoNoProvider": "Ingen SSO-udbyder er tilgængelig på denne server."
   },
   "calendar": {
     "title": "Kalender",

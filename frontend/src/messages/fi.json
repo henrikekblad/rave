@@ -928,7 +928,25 @@
         "linkingDescription": "Yhdistä identiteettipalvelu kirjautuaksesi kertakirjautumisella. Vain yhdistetyt identiteetit voivat kirjautua.",
         "trustedAdminTwoStep": "Luotettu ylläpitäjien kaksivaiheiseen vahvistukseen",
         "trustedAdminTwoStepHint": "Ota käyttöön vain, jos tämä palvelu vaatii ylläpitäjiltä aina toisen tekijän. Muuten ylläpitäjät vahvistavat paikallisella todentajalla tai avaimella.",
-        "trustedAdminBadge": "Ylläpitäjän 2FA luotettu"
+        "trustedAdminBadge": "Ylläpitäjän 2FA luotettu",
+        "unlinkedUsers": "{count} käyttäjällä ei ole SSO-linkitystä: {users}",
+        "policyDescription": "Määritä, voivatko käyttäjät kirjautua salasanalla vai vain SSO:n kautta.",
+        "enableSsoOnlyDescription": "Salasana-, passkey- ja todennusohjelmakirjautuminen lakkaa toimimasta. Jokainen käyttäjä tarvitsee linkitetyn SSO-tilin; voit lähettää kutsuja käyttäjille ilman linkitystä.",
+        "policyTitle": "Vain SSO-kirjautuminen",
+        "unlinkedAdmins": "Ylläpitäjät ilman SSO-linkitystä: {users}",
+        "ssoOnlyDisabled": "Vain SSO -kirjautuminen poistettu käytöstä.",
+        "preconditionAdmin": "Olet kirjautunut SSO:n kautta ylläpitäjänä",
+        "preconditionAllAdmins": "Jokaisella ylläpitäjällä on SSO-tili linkitettynä",
+        "preconditionProvider": "Vähintään yksi SSO-tarjoaja on käytössä",
+        "ssoOnly": "Salli vain SSO todennukseen",
+        "enableSsoOnlyTitle": "Otetaanko vain SSO -kirjautuminen käyttöön?",
+        "preconditionPublicUrl": "Julkinen URL (WEBAUTHN_RP_ORIGIN) on määritetty",
+        "ssoOnlyEnabled": "Vain SSO -kirjautuminen otettu käyttöön.",
+        "policyOverrideNotice": "SSO-only ohitetaan tällä hetkellä palvelimen DISABLE_SSO_ONLY-asetuksella. Paikallinen kirjautuminen on sallittu, kunnes palvelin käynnistetään uudelleen ilman tätä muuttujaa.",
+        "preconditionMailbox": "SSO-sähköpostilaatikon kirjautuminen mukana tulevan Dovecotin kautta on määritetty",
+        "preconditionDirectory": "Käyttäjäluettelo on määritetty",
+        "enableSsoOnly": "Ota vain SSO käyttöön",
+        "ssoOnlyDescription": "Kun asetus on käytössä, kirjautumissivu ohitetaan ja vain SSO-kirjautuminen toimii. Nykyiset salasanasessiot kirjataan ulos."
       },
       "ssoManaged": "Kirjautumista, kaksivaiheista vahvistusta ja salasanan muutoksia hallinnoi identiteettipalvelusi tässä SSO-istunnossa. Kirjaudu salasanallasi muuttaaksesi niitä täällä."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO-linkitys poistettu",
         "resendInvitation": "Kutsu lähetetty uudelleen",
         "revokeInvitation": "Kutsu peruttu",
-        "inviteUser": "Käyttäjä kutsuttu"
+        "inviteUser": "Käyttäjä kutsuttu",
+        "disableSsoOnly": "Vain SSO -kirjautuminen poistettu käytöstä",
+        "enableSsoOnly": "Vain SSO -kirjautuminen otettu käyttöön"
       },
       "twoStepTitle": "Ota kaksivaiheinen vahvistus käyttöön",
       "twoStepDescription": "Ylläpitäjät voivat muuttaa muiden käyttäjien tilejä. Todennussovelluksen koodi estää sen, että varastettu salasana yksin riittäisi.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "Tuonti on jo käynnissä",
       "ssoSession": "Tämä ei ole käytettävissä, kun olet kirjautunut kertakirjautumisella. Vaihda se kirjautumalla salasanallasi.",
       "invitationInvalid": "Kutsu ei ole enää odottamassa. Se on saatettu käyttää, perua tai korvata.",
-      "ssoPrecondition": "Palvelimelta puuttuu SSO-edellytys (WEBAUTHN_RP_ORIGIN, käyttäjähakemisto tai SSO-palveluntarjoaja)."
+      "ssoPrecondition": "Palvelimelta puuttuu SSO-edellytys (WEBAUTHN_RP_ORIGIN, käyttäjähakemisto tai SSO-palveluntarjoaja).",
+      "ssoRequired": "Tälle palvelimelle kirjautuminen vaatii kertakirjautumisen.",
+      "ssoAdminLockout": "Tämä on viimeinen SSO-palveluntarjoaja tai ylläpitäjän linkki, jolla voi kirjautua; poista vain SSO -kirjautuminen käytöstä ensin."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Tämä SSO-tili on jo yhdistetty toiseen Rave-tiliin. Ota yhteyttä ylläpitäjään.",
       "failed": "Kirjautuminen ei valmistunut. Yritä uudelleen tai ota yhteyttä ylläpitäjään.",
       "emailUnverified": "Identiteetintarjoaja ei vahvistanut sähköpostiosoitettasi. Pyydä apua ylläpitäjältä."
-    }
+    },
+    "ssoRetry": "Yritä uudelleen SSO:lla",
+    "ssoOnlyTitle": "Kirjaudu kertakirjautumisella",
+    "ssoSignedOutTitle": "Olet kirjautunut ulos",
+    "ssoRedirecting": "Ohjataan identiteetintarjoajaasi…",
+    "ssoSignedOutDescription": "Kirjaudu uudelleen identiteetintarjoajasi kautta jatkaaksesi.",
+    "ssoOnlyDescription": "Tällä palvelimella sallitaan vain kertakirjautuminen. Jatka identiteetintarjoajasi kautta kirjautuaksesi sisään.",
+    "ssoNoProvider": "SSO-tarjoajaa ei ole saatavilla tällä palvelimella."
   },
   "calendar": {
     "title": "Kalenteri",

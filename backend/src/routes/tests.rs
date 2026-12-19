@@ -9157,6 +9157,8 @@ mod asset_links;
 
 mod oidc;
 
+mod sso_only;
+
 mod mcp;
 mod mcp_oauth;
 

@@ -48,6 +48,22 @@ interface AdminSsoList {
   suggestedRedirectUriTemplate: string | null;
 }
 
+interface SsoPolicy {
+  ssoOnly: boolean;
+  active: boolean;
+  override: boolean;
+  canEnable: boolean;
+  currentSessionOidc: boolean;
+  currentAdminQualified: boolean;
+  qualifyingAdmins: number;
+  enabledProviders: number;
+  publicUrlConfigured: boolean;
+  directoryConfigured: boolean;
+  mailboxConfigured: boolean;
+  unlinkedAdmins: string[];
+  unlinkedUsers: string[];
+}
+
 interface ProviderForm {
   id: string;
   displayName: string;
@@ -213,6 +229,8 @@ export function SsoAdminSettings() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AdminSsoProvider | null>(null);
+  const [policySaving, setPolicySaving] = useState(false);
+  const [confirmEnablePolicy, setConfirmEnablePolicy] = useState(false);
 
   const admin = useQuery({
     queryKey: ["admin", "sso"],
@@ -221,7 +239,31 @@ export function SsoAdminSettings() {
     retry: false,
   });
 
+  const policy = useQuery({
+    queryKey: ["admin", "sso", "policy"],
+    queryFn: () => adminCall(() => apiGet<SsoPolicy>("/admin/sso/policy")),
+    enabled: isAdmin && adminCapable,
+    retry: false,
+  });
+
   if (!(isAdmin && adminCapable)) return null;
+
+  async function updatePolicy(ssoOnly: boolean) {
+    setPolicySaving(true);
+    try {
+      await adminCall(() => apiPut<SsoPolicy>("/admin/sso/policy", { ssoOnly }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin"] }),
+        queryClient.invalidateQueries({ queryKey: ["sso-status"] }),
+      ]);
+      toast.success(t(ssoOnly ? "ssoOnlyEnabled" : "ssoOnlyDisabled"));
+    } catch (err) {
+      toast.error(errorMessage(err) || t("saveFailed"));
+    } finally {
+      setPolicySaving(false);
+      setConfirmEnablePolicy(false);
+    }
+  }
 
   function openCreate() {
     setForm(EMPTY_FORM);
@@ -492,6 +534,90 @@ export function SsoAdminSettings() {
         )}
       </div>
 
+      {policy.data && (
+        <div className="space-y-3">
+          <div>
+            <h4 className="text-sm font-semibold">{t("policyTitle")}</h4>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("policyDescription")}</p>
+          </div>
+          {policy.data.override && (
+            <div
+              role="status"
+              className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
+            >
+              {t("policyOverrideNotice")}
+            </div>
+          )}
+          <SettingsCard>
+            <div className="space-y-2 p-4">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={policy.data.ssoOnly}
+                  disabled={policySaving || (!policy.data.ssoOnly && !policy.data.canEnable)}
+                  onChange={(e) => {
+                    if (e.target.checked) setConfirmEnablePolicy(true);
+                    else void updatePolicy(false);
+                  }}
+                />
+                {t("ssoOnly")}
+              </label>
+              <p className="text-xs text-muted-foreground">{t("ssoOnlyDescription")}</p>
+              {!policy.data.ssoOnly && (
+                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  <li className={policy.data.directoryConfigured ? "text-foreground" : ""}>
+                    {policy.data.directoryConfigured ? "✓ " : "• "}
+                    {t("preconditionDirectory")}
+                  </li>
+                  <li className={policy.data.publicUrlConfigured ? "text-foreground" : ""}>
+                    {policy.data.publicUrlConfigured ? "✓ " : "• "}
+                    {t("preconditionPublicUrl")}
+                  </li>
+                  <li className={policy.data.mailboxConfigured ? "text-foreground" : ""}>
+                    {policy.data.mailboxConfigured ? "✓ " : "• "}
+                    {t("preconditionMailbox")}
+                  </li>
+                  <li className={policy.data.enabledProviders > 0 ? "text-foreground" : ""}>
+                    {policy.data.enabledProviders > 0 ? "✓ " : "• "}
+                    {t("preconditionProvider")}
+                  </li>
+                  <li className={policy.data.currentAdminQualified && policy.data.currentSessionOidc ? "text-foreground" : ""}>
+                    {policy.data.currentAdminQualified && policy.data.currentSessionOidc ? "✓ " : "• "}
+                    {t("preconditionAdmin")}
+                  </li>
+                  <li className={policy.data.unlinkedAdmins.length === 0 ? "text-foreground" : ""}>
+                    {policy.data.unlinkedAdmins.length === 0 ? "✓ " : "• "}
+                    {t("preconditionAllAdmins")}
+                  </li>
+                </ul>
+              )}
+              {!policy.data.ssoOnly && policy.data.unlinkedAdmins.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t("unlinkedAdmins", { users: policy.data.unlinkedAdmins.join(", ") })}
+                </p>
+              )}
+              {policy.data.active && policy.data.unlinkedUsers.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t("unlinkedUsers", {
+                    count: policy.data.unlinkedUsers.length,
+                    users: policy.data.unlinkedUsers.slice(0, 5).join(", "),
+                  })}
+                </p>
+              )}
+            </div>
+          </SettingsCard>
+        </div>
+      )}
+
+      <AlertDialog
+        open={confirmEnablePolicy}
+        onCancel={() => setConfirmEnablePolicy(false)}
+        title={t("enableSsoOnlyTitle")}
+        description={t("enableSsoOnlyDescription")}
+        confirmLabel={t("enableSsoOnly")}
+        destructive
+        onConfirm={() => void updatePolicy(true)}
+      />
       <AlertDialog
         open={deleting !== null}
         onCancel={() => setDeleting(null)}

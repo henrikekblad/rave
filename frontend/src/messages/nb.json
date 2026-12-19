@@ -928,7 +928,25 @@
         "linkingDescription": "Koble til en identitetsleverandør for å logge inn med enkel pålogging. Bare tilkoblede identiteter kan logge inn.",
         "trustedAdminTwoStep": "Betrodd for totrinnsbekreftelse for administratorer",
         "trustedAdminTwoStepHint": "Aktiver bare dette hvis leverandøren alltid krever en annen faktor for administratorer. Ellers bekrefter administratorer med lokal autentisering eller sikkerhetsnøkkel.",
-        "trustedAdminBadge": "Admin-2FA betrodd"
+        "trustedAdminBadge": "Admin-2FA betrodd",
+        "unlinkedUsers": "{count} brukere har ingen SSO-kobling: {users}",
+        "policyDescription": "Styr om brukere kan logge inn med passord eller bare via SSO.",
+        "enableSsoOnlyDescription": "Passord-, passkey- og autentiseringsinnlogging slutter å virke. Alle brukere trenger en koblet SSO-konto; du kan sende invitasjoner til brukere uten kobling.",
+        "policyTitle": "Kun SSO-innlogging",
+        "unlinkedAdmins": "Administratorer uten tilknyttet SSO-konto: {users}",
+        "ssoOnlyDisabled": "Kun SSO-innlogging deaktivert.",
+        "preconditionAdmin": "Du er logget inn via SSO som administrator",
+        "preconditionAllAdmins": "Hver administrator har en SSO-konto tilknyttet",
+        "preconditionProvider": "Minst én SSO-leverandør er aktivert",
+        "ssoOnly": "Tillat bare SSO for autentisering",
+        "enableSsoOnlyTitle": "Aktivere kun SSO-innlogging?",
+        "preconditionPublicUrl": "En offentlig URL (WEBAUTHN_RP_ORIGIN) er konfigurert",
+        "ssoOnlyEnabled": "Kun SSO-innlogging aktivert.",
+        "policyOverrideNotice": "SSO-only overstyres for øyeblikket av DISABLE_SSO_ONLY på serveren. Lokal innlogging er tillatt til serveren startes på nytt uten denne variabelen.",
+        "preconditionMailbox": "SSO-postbokstilgang via den medfølgende Dovecot er konfigurert",
+        "preconditionDirectory": "En brukerkatalog er konfigurert",
+        "enableSsoOnly": "Aktiver kun SSO",
+        "ssoOnlyDescription": "Når dette er aktivert, hoppes innloggingssiden over og bare SSO-innlogging fungerer. Eksisterende passordøkter logges ut."
       },
       "ssoManaged": "Innlogging, totrinnsbekreftelse og passordendringer styres av identitetsleverandøren din i denne SSO-økten. Logg inn med passordet ditt for å endre dem her."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO-kobling fjernet",
         "resendInvitation": "Invitasjon sendt på nytt",
         "revokeInvitation": "Invitasjon tilbakekalt",
-        "inviteUser": "Bruker invitert"
+        "inviteUser": "Bruker invitert",
+        "disableSsoOnly": "Kun SSO-innlogging deaktivert",
+        "enableSsoOnly": "Kun SSO-innlogging aktivert"
       },
       "twoStepTitle": "Slå på totrinnsbekreftelse",
       "twoStepDescription": "Administratorer kan endre andre brukeres kontoer. En kode fra en autentiseringsapp gjør at et stjålet passord ikke er nok.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "En import pågår allerede",
       "ssoSession": "Dette er ikke tilgjengelig mens du er pålogget med enkeltpålogging. Logg på med passordet ditt for å endre det.",
       "invitationInvalid": "Invitasjonen er ikke lenger ventende. Den kan ha blitt brukt, tilbakekalt eller erstattet.",
-      "ssoPrecondition": "Serveren mangler en SSO-forutsetning (WEBAUTHN_RP_ORIGIN, en brukerkatalog eller en SSO-leverandør)."
+      "ssoPrecondition": "Serveren mangler en SSO-forutsetning (WEBAUTHN_RP_ORIGIN, en brukerkatalog eller en SSO-leverandør).",
+      "ssoRequired": "Det kreves innlogging med enkelt pålogging på denne serveren.",
+      "ssoAdminLockout": "Dette er den siste SSO-leverandøren eller administratorkoblingen som kan logge inn; slå av kun-SSO-innlogging først."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Denne SSO-kontoen er allerede koblet til en annen Rave-konto. Kontakt administratoren.",
       "failed": "Innloggingen ble ikke fullført. Prøv igjen eller kontakt administratoren.",
       "emailUnverified": "Identitetsleverandøren bekreftet ikke e-postadressen din. Be administratoren om hjelp."
-    }
+    },
+    "ssoRetry": "Prøv igjen med SSO",
+    "ssoOnlyTitle": "Logg inn med enkelt pålogging",
+    "ssoSignedOutTitle": "Du er logget ut",
+    "ssoRedirecting": "Omdirigerer til identitetsleverandøren din…",
+    "ssoSignedOutDescription": "Logg inn igjen med identitetsleverandøren din for å fortsette.",
+    "ssoOnlyDescription": "Bare enkelt pålogging er tillatt på denne serveren. Fortsett med identitetsleverandøren din for å logge inn.",
+    "ssoNoProvider": "Ingen SSO-leverandør er tilgjengelig på denne serveren."
   },
   "calendar": {
     "title": "Kalender",

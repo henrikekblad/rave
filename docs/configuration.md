@@ -54,6 +54,7 @@ The essentials:
 | `DOVEADM_API_KEY`            | none          | The doveadm API key itself, instead of a file |
 | `SSO_INTROSPECT_BIND`        | none          | Bind address for Rave's internal SSO mailbox-token introspection listener (for the bundled Dovecot). The stack sets `0.0.0.0:3002` (internal network only, not published); the all-in-one image and the LXC install set `127.0.0.1:3002`. Unset: SSO sign-in and mailbox XOAUTH2 are off (provider setup and linking still work). See [docs/sso.md](sso.md) |
 | `SSO_INTROSPECT_SECRET_FILE` | none          | File with the shared secret Dovecot sends as HTTP Basic auth to the internal SSO listener (the stack, all-in-one image and LXC install generate `/etc/dovecot/auth/sso-introspect.key` or `/data/auth/sso-introspect.key` and set this). Read on every request |
+| `DISABLE_SSO_ONLY`           | `false`       | Emergency override for the stored *Only allow SSO for authentication* setting (Settings → Security → SSO administration): `true` makes the normal login page and password/passkey sign-in work again without changing the stored setting. Remove it and restart to restore the stored policy. Logs a warning at start when set. See [docs/sso.md](sso.md#sso-only-mode) |
 | `USER_DELETE_GRACE_DAYS`     | `30`          | Days a user deleted under Administration → Users keeps their mail (and can be restored) before the daily job removes it with their login. `0`: at the next run |
 | `RUST_LOG`                   | `info`        | Log level filter                                                               |
 | `SIEVE_SCRIPT` | none | Edit this server-side script as the filter rules (a name, or `active`). Needs `SIEVE_HOST`. Without it, rules stay in SQLite as upstream. |
@@ -251,18 +252,38 @@ as [CasaOS and ZimaOS](casaos.md), [umbrelOS](umbrel.md), [Unraid](unraid.md),
   and the file names nobody.
 - Never in `DEMO_MODE`, and not without `USER_DIRECTORY_COMMAND`.
 
-## SSO invitations
+## Only SSO sign-in and invitations
+
+An administrator can enable *Only allow SSO for authentication* under
+Settings → Security → SSO administration. It needs a user directory,
+`WEBAUTHN_RP_ORIGIN` (a public URL), the bundled-Dovecot SSO mailbox path, at
+least one enabled SSO provider, an SSO link for every active administrator,
+and a session that signed in through SSO as an administrator whose link has
+completed a successful SSO sign-in (linking alone is not enough). While it is
+on, unauthenticated visits go straight to the identity provider (or a
+provider-only choice when several are enabled), password, passkey,
+authenticator and MFA sign-in are refused (`SSO_REQUIRED`), existing non-SSO
+sessions are signed out, and an explicit sign-out shows a signed-out page
+instead of signing straight back in. Disabling or deleting the last provider
+or unlinking the last active administrator SSO link that can sign in is refused
+(`SSO_ADMIN_LOCKOUT`).
 
 Administration → Users can invite users (existing or new) to link SSO when at
 least one SSO provider is enabled and the bundled-Dovecot SSO mailbox path is
-configured. An invitation creates the user directory account when needed,
-sends an email with a one-time link to `/onboarding?token=…` (valid 7 days,
-only its SHA-256 is stored), and can be resent or revoked. The invitation
-email uses the administrator's configured *Send through* SMTP server, else the
-account's own SMTP server; if it cannot be sent, the link is returned to the
-administrator to share securely. Accepting requires the provider's verified
-email to match the invited login and links the SSO subject to that account
-once.
+configured. An
+invitation creates the user directory account when needed, sends an email
+with a one-time link to `/onboarding?token=…` (valid 7 days, only its SHA-256
+is stored), and can be resent or revoked. The invitation email uses the
+administrator's configured *Send through* SMTP server, else the account's own
+SMTP server; if it cannot be sent, the link is returned to the administrator
+to share securely. Accepting requires the provider's verified email to match
+the invited login and links the SSO subject to that account once.
+
+For recovery when the identity provider is unavailable, start Rave with
+`DISABLE_SSO_ONLY=true`: the stored setting is ignored, the normal login page
+and local sign-in work again, and the setting row is not changed. Remove the
+variable and restart to restore the stored policy. See
+[docs/sso.md](sso.md#sso-only-mode).
 
 ## Cookies over http and https
 

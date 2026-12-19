@@ -928,7 +928,25 @@
         "linkingDescription": "Conecte um provedor de identidade para entrar com login único. Só identidades associadas podem entrar.",
         "trustedAdminTwoStep": "Confiável para a verificação em duas etapas de administradores",
         "trustedAdminTwoStepHint": "Ative apenas se este provedor sempre exigir um segundo fator dos administradores (chaves de acesso, chaves físicas ou MFA obrigatória). Caso contrário, os administradores confirmam com seu autenticador ou chave de acesso local.",
-        "trustedAdminBadge": "2FA de admin confiável"
+        "trustedAdminBadge": "2FA de admin confiável",
+        "unlinkedUsers": "{count} utilizadores não têm ligação SSO: {users}",
+        "policyDescription": "Controla se os utilizadores podem iniciar sessão com palavra-passe ou apenas por SSO.",
+        "enableSsoOnlyDescription": "O início de sessão com palavra-passe, chave de acesso e autenticador deixará de funcionar. Todos os utilizadores precisarão de uma conta SSO associada; pode enviar convites aos utilizadores sem ligação.",
+        "policyTitle": "Início de sessão apenas por SSO",
+        "unlinkedAdmins": "Administradores sem conta SSO associada: {users}",
+        "ssoOnlyDisabled": "Início de sessão apenas por SSO desativado.",
+        "preconditionAdmin": "Iniciou sessão através de SSO como administrador",
+        "preconditionAllAdmins": "Todos os administradores têm uma conta SSO associada",
+        "preconditionProvider": "Pelo menos um fornecedor SSO está ativado",
+        "ssoOnly": "Permitir apenas SSO para autenticação",
+        "enableSsoOnlyTitle": "Ativar início de sessão apenas por SSO?",
+        "preconditionPublicUrl": "Um URL público (WEBAUTHN_RP_ORIGIN) está configurado",
+        "ssoOnlyEnabled": "Início de sessão apenas por SSO ativado.",
+        "policyOverrideNotice": "SSO-only está atualmente a ser ignorado por DISABLE_SSO_ONLY no servidor. O início de sessão local é permitido até o servidor reiniciar sem essa variável.",
+        "preconditionMailbox": "O acesso SSO à caixa de correio através do Dovecot incluído está configurado",
+        "preconditionDirectory": "Um diretório de utilizadores está configurado",
+        "enableSsoOnly": "Ativar apenas SSO",
+        "ssoOnlyDescription": "Quando ativado, a página de início de sessão é ignorada e apenas o início de sessão SSO funciona. As sessões com palavra-passe existentes são terminadas."
       },
       "ssoManaged": "O login, a verificação em duas etapas e as alterações de senha são gerenciados pelo seu provedor de identidade nesta sessão de SSO. Entre com sua senha para alterá-los aqui."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "Vínculo SSO removido",
         "resendInvitation": "Convite reenviado",
         "revokeInvitation": "Convite revogado",
-        "inviteUser": "Utilizador convidado"
+        "inviteUser": "Utilizador convidado",
+        "disableSsoOnly": "Início de sessão apenas por SSO desativado",
+        "enableSsoOnly": "Início de sessão apenas por SSO ativado"
       },
       "twoStepTitle": "Ative a verificação em duas etapas",
       "twoStepDescription": "Administradores podem alterar as contas de outros usuários. Um código de um app autenticador impede que uma senha roubada seja suficiente.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "Já há uma importação em curso",
       "ssoSession": "Isso não está disponível enquanto você estiver conectado com login único. Entre com sua senha para alterá-lo.",
       "invitationInvalid": "Esse convite já não está pendente. Pode ter sido utilizado, revogado ou substituído.",
-      "ssoPrecondition": "Falta ao servidor um pré-requisito de SSO (WEBAUTHN_RP_ORIGIN, um diretório de usuários ou um provedor de SSO)."
+      "ssoPrecondition": "Falta ao servidor um pré-requisito de SSO (WEBAUTHN_RP_ORIGIN, um diretório de usuários ou um provedor de SSO).",
+      "ssoRequired": "É obrigatório iniciar sessão com início de sessão único neste servidor.",
+      "ssoAdminLockout": "Este é o último provedor de SSO ou vínculo de administrador que pode iniciar sessão; desative primeiro o início de sessão apenas por SSO."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Esta conta SSO já está associada a outra conta Rave. Contacte o administrador.",
       "failed": "O início de sessão não foi concluído. Tente novamente ou contacte o administrador.",
       "emailUnverified": "O fornecedor de identidade não confirmou o seu endereço de email. Peça ajuda ao administrador."
-    }
+    },
+    "ssoRetry": "Tentar novamente com SSO",
+    "ssoOnlyTitle": "Iniciar sessão com autenticação única",
+    "ssoSignedOutTitle": "Sessão terminada",
+    "ssoRedirecting": "A redirecionar para o seu fornecedor de identidade…",
+    "ssoSignedOutDescription": "Inicie sessão novamente com o seu fornecedor de identidade para continuar.",
+    "ssoOnlyDescription": "Apenas a autenticação única é permitida neste servidor. Continue com o seu fornecedor de identidade para iniciar sessão.",
+    "ssoNoProvider": "Nenhum fornecedor SSO está disponível neste servidor."
   },
   "calendar": {
     "title": "Agenda",

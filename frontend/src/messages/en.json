@@ -928,7 +928,25 @@
         "linkingDescription": "Connect an identity provider to sign in with single sign-on. Only linked identities can sign in.",
         "trustedAdminTwoStep": "Trusted for administrator two-step verification",
         "trustedAdminTwoStepHint": "Only enable this if this provider always requires a second factor for administrators (passkeys, hardware keys or enforced MFA). Otherwise administrators confirm with their local authenticator or passkey.",
-        "trustedAdminBadge": "Admin 2FA trusted"
+        "trustedAdminBadge": "Admin 2FA trusted",
+        "unlinkedUsers": "{count} users have no SSO link: {users}",
+        "policyDescription": "Control whether users can sign in with a password or only through SSO.",
+        "enableSsoOnlyDescription": "Password, passkey and authenticator sign-in will stop working. Every user will need a linked SSO account; you can send invitations to users without a link.",
+        "policyTitle": "SSO-only sign-in",
+        "unlinkedAdmins": "Administrators without an SSO link: {users}",
+        "ssoOnlyDisabled": "SSO-only sign-in disabled.",
+        "preconditionAdmin": "You are signed in through SSO as an administrator",
+        "preconditionAllAdmins": "Every administrator has an SSO link",
+        "preconditionProvider": "At least one SSO provider is enabled",
+        "ssoOnly": "Only allow SSO for authentication",
+        "enableSsoOnlyTitle": "Enable SSO-only sign-in?",
+        "preconditionPublicUrl": "A public URL (WEBAUTHN_RP_ORIGIN) is configured",
+        "ssoOnlyEnabled": "SSO-only sign-in enabled.",
+        "policyOverrideNotice": "SSO-only is currently bypassed by DISABLE_SSO_ONLY on the server. Local sign-in is allowed until the server restarts without that variable.",
+        "preconditionMailbox": "Bundled-Dovecot SSO mailbox sign-in is configured",
+        "preconditionDirectory": "A user directory is configured",
+        "enableSsoOnly": "Enable SSO-only",
+        "ssoOnlyDescription": "When enabled, the login page is skipped and only SSO sign-in works. Existing password sessions are signed out."
       },
       "ssoManaged": "Sign-in, two-step verification and password changes are managed by your identity provider for this SSO session. Sign in with your password to change them here."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "SSO link removed",
         "resendInvitation": "Invitation resent",
         "revokeInvitation": "Invitation revoked",
-        "inviteUser": "User invited"
+        "inviteUser": "User invited",
+        "disableSsoOnly": "SSO-only sign-in disabled",
+        "enableSsoOnly": "SSO-only sign-in enabled"
       },
       "twoStepTitle": "Turn on two-step verification",
       "twoStepDescription": "Administrators can change other users' accounts. A code from an authenticator app keeps a stolen password from being enough.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "An import is already running",
       "ssoSession": "This is not available while signed in with single sign-on. Sign in with your password to change it.",
       "invitationInvalid": "That invitation is no longer pending. It may have been used, revoked or replaced.",
-      "ssoPrecondition": "The server is missing an SSO prerequisite (WEBAUTHN_RP_ORIGIN, a user directory or an SSO provider)."
+      "ssoPrecondition": "The server is missing an SSO prerequisite (WEBAUTHN_RP_ORIGIN, a user directory or an SSO provider).",
+      "ssoRequired": "Sign in with single sign-on is required on this server.",
+      "ssoAdminLockout": "This is the last SSO provider or administrator link that can sign in; disable SSO-only sign-in first."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "This SSO account is already linked to another Rave account. Contact your administrator.",
       "failed": "Sign-in did not complete. Try again or contact your administrator.",
       "emailUnverified": "The identity provider did not confirm your email address. Ask your administrator for help."
-    }
+    },
+    "ssoRetry": "Try again with SSO",
+    "ssoOnlyTitle": "Sign in with single sign-on",
+    "ssoSignedOutTitle": "You are signed out",
+    "ssoRedirecting": "Redirecting to your identity provider…",
+    "ssoSignedOutDescription": "Sign in again with your identity provider to continue.",
+    "ssoOnlyDescription": "Only single sign-on is allowed on this server. Continue with your identity provider to sign in.",
+    "ssoNoProvider": "No SSO provider is available on this server."
   },
   "calendar": {
     "title": "Calendar",

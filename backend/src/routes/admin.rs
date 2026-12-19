@@ -653,9 +653,11 @@ pub async fn list_users(services: AppServices) -> Response {
     })
     .await
     .unwrap_or_default();
+    let sso_only = super::oidc::policy::active(&services.config, &services.server_db).await.unwrap_or(false);
     let invite_available = super::oidc::invitations_available(&services).await;
     let body = serde_json::json!({
         "users": users,
+        "ssoOnly": sso_only,
         "inviteAvailable": invite_available,
         // Export and deletion need the doveadm API.
         "mailAccess": Doveadm::from_config(&services.config).is_some(),
@@ -1382,6 +1384,8 @@ pub(crate) fn routes(limits: &crate::routes::RateLimits) -> crate::routes::Route
         .route("/sso/providers", get(oidc::admin_list).post(oidc::admin_create))
         .demo_hidden()
         .route("/sso/providers/{id}", put(oidc::admin_update).delete(oidc::admin_delete))
+        .demo_hidden()
+        .route("/sso/policy", get(oidc::get_policy).put(oidc::put_policy))
         .demo_hidden()
         .route("/invitations", get(oidc::admin_list_invitations).post(oidc::admin_create_invitation))
         .demo_hidden()

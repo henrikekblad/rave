@@ -35,6 +35,8 @@ export interface AdminSsoLink {
 /** GET /api/admin/users. */
 export interface AdminUsers {
   users: AdminUser[];
+  /** Only SSO sign-in is allowed on this server (the stored policy, unless overridden). */
+  ssoOnly?: boolean;
   /** SSO invitations can be created and completed on this server. */
   inviteAvailable?: boolean;
   /** The server reaches the mailboxes (doveadm API): export and delete are offered. */

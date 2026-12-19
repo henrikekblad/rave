@@ -180,6 +180,31 @@ async fn save_admin_provider(
     let disabled_now = existing
         .as_ref()
         .is_some_and(|old| old.enabled && !payload.enabled);
+    if issuer_changed || disabled_now {
+        match super::policy::stored(&services.server_db).await {
+            Ok(true) => {
+                match super::policy::would_lock_out(services, super::policy::Exclude::Provider(id)).await {
+                    Ok(true) => {
+                        return Err(crate::routes::auth::json_error(
+                            StatusCode::CONFLICT,
+                            crate::error::codes::SSO_ADMIN_LOCKOUT,
+                            "This is the last SSO provider an administrator can sign in with; disable SSO-only sign-in first",
+                        ));
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        tracing::error!(error = %e, provider = %id, "Could not check the last administrator SSO provider");
+                        return Err(admin_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not check SSO-only sign-in"));
+                    }
+                }
+            }
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!(error = %e, provider = %id, "Could not read the SSO-only policy");
+                return Err(admin_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not check SSO-only sign-in"));
+            }
+        }
+    }
     if issuer_changed {
         revoke_provider_links(services, id).await;
     }
@@ -258,6 +283,29 @@ pub async fn admin_delete(
     Extension(session): Extension<SessionState>,
     services: AppServices,
 ) -> Result<Json<serde_json::Value>, Response> {
+    match super::policy::stored(&services.server_db).await {
+        Ok(true) => {
+            match super::policy::would_lock_out(&services, super::policy::Exclude::Provider(&id)).await {
+                Ok(true) => {
+                    return Err(crate::routes::auth::json_error(
+                        StatusCode::CONFLICT,
+                        crate::error::codes::SSO_ADMIN_LOCKOUT,
+                        "This is the last SSO provider an administrator can sign in with; disable SSO-only sign-in first",
+                    ));
+                }
+                Ok(false) => {}
+                Err(e) => {
+                    tracing::error!(error = %e, provider = %id, "Could not check the last administrator SSO provider");
+                    return Err(admin_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not check SSO-only sign-in"));
+                }
+            }
+        }
+        Ok(false) => {}
+        Err(e) => {
+            tracing::error!(error = %e, provider = %id, "Could not read the SSO-only policy");
+            return Err(admin_error(StatusCode::INTERNAL_SERVER_ERROR, "Could not check SSO-only sign-in"));
+        }
+    }
     revoke_provider_links(&services, &id).await;
     let removed = db::server::with_server_db(&services.server_db, {
         let id = id.clone();

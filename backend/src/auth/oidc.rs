@@ -363,7 +363,7 @@ mod tokens;
 pub use mailbox::{
     LinkAccountError, MailEndpoint, MailOAuthError, MailboxIdentity, MailboxToken, check_link_account_active,
     encode_mail_secret, mail_oauth_token, mail_provider, mint_mailbox_token, parse_mail_secret,
-    save_oidc_link_locked, session_marker_ref, store_link_refresh_token, verify_mailbox_token,
+    record_link_login, save_oidc_link_locked, session_marker_ref, store_link_refresh_token, verify_mailbox_token,
 };
 pub(crate) use mailbox::forget_link_cache;
 pub(crate) use tokens::invalidate_provider_cache;
@@ -720,6 +720,7 @@ s9SBvrOqKtCVW3d3hzwMA44=
             login: login.into(),
             email: Some(login.into()),
             refresh_sealed: Some(seal_refresh("refresh-1").unwrap()),
+            last_login_at: None,
         };
         crate::db::server::with_server_db(&db, move |c| crate::db::server::save_oidc_provider(c, &provider)).await.unwrap();
         crate::db::server::with_server_db(&db, move |c| crate::db::server::save_oidc_link(c, &link, 1)).await.unwrap();
@@ -798,6 +799,7 @@ s9SBvrOqKtCVW3d3hzwMA44=
             login: "Alice@example.com".into(),
             email: None,
             refresh_sealed: Some(seal_refresh("refresh-1").unwrap()),
+            last_login_at: None,
         };
         crate::db::server::with_server_db(&db, { let link = link.clone(); move |c| crate::db::server::save_oidc_link(c, &link, 1) }).await.unwrap();
         let runtime = Runtime { config: Arc::new(lower), server_db: Arc::new(db), flags: Arc::new(UserFlags::default()) };
@@ -885,6 +887,7 @@ s9SBvrOqKtCVW3d3hzwMA44=
             login: "alice@example.com".into(),
             email: Some("alice@example.com".into()),
             refresh_sealed: Some(seal_refresh("refresh-1").unwrap()),
+            last_login_at: None,
         };
         let old = link.refresh_sealed.clone().unwrap();
         crate::db::server::with_server_db(&db, move |c| crate::db::server::save_oidc_link(c, &link, 1)).await.unwrap();

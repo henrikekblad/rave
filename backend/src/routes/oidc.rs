@@ -141,6 +141,7 @@ mod admin;
 mod callback;
 mod introspect;
 mod invitations;
+pub(crate) mod policy;
 
 pub(crate) use admin::{admin_create, admin_delete, admin_list, admin_update, remove_user_links, user_links};
 pub(crate) use callback::{
@@ -151,6 +152,7 @@ pub(crate) use invitations::{
     admin_create_invitation, admin_list_invitations, admin_resend_invitation, admin_revoke_invitation,
     invitation_start, invitations_available, public_invitation,
 };
+pub(crate) use policy::{get_policy, put_policy};
 
 
 /// Generic OIDC SSO sign-in and linking (`routes::registry`; the callback

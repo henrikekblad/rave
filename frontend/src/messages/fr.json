@@ -928,7 +928,25 @@
         "linkingDescription": "Connectez un fournisseur d'identité pour vous connecter avec l'authentification unique. Seules les identités liées peuvent se connecter.",
         "trustedAdminTwoStep": "Fiable pour la vérification en deux étapes des administrateurs",
         "trustedAdminTwoStepHint": "Activez uniquement si ce fournisseur exige toujours un second facteur pour les administrateurs. Sinon, les administrateurs confirment avec leur authentificateur ou clé d'accès locale.",
-        "trustedAdminBadge": "2FA admin fiable"
+        "trustedAdminBadge": "2FA admin fiable",
+        "unlinkedUsers": "{count} utilisateurs n’ont pas de lien SSO : {users}",
+        "policyDescription": "Déterminez si les utilisateurs peuvent se connecter par mot de passe ou uniquement par SSO.",
+        "enableSsoOnlyDescription": "La connexion par mot de passe, clé d’accès et application d’authentification ne fonctionnera plus. Chaque utilisateur aura besoin d’un compte SSO associé ; vous pouvez envoyer des invitations aux utilisateurs sans lien.",
+        "policyTitle": "Connexion uniquement par SSO",
+        "unlinkedAdmins": "Administrateurs sans compte SSO associé : {users}",
+        "ssoOnlyDisabled": "Connexion uniquement par SSO désactivée.",
+        "preconditionAdmin": "Vous êtes connecté via SSO en tant qu’administrateur",
+        "preconditionAllAdmins": "Chaque administrateur a un compte SSO associé",
+        "preconditionProvider": "Au moins un fournisseur SSO est activé",
+        "ssoOnly": "Autoriser uniquement le SSO pour l’authentification",
+        "enableSsoOnlyTitle": "Activer la connexion uniquement par SSO ?",
+        "preconditionPublicUrl": "Une URL publique (WEBAUTHN_RP_ORIGIN) est configurée",
+        "ssoOnlyEnabled": "Connexion uniquement par SSO activée.",
+        "policyOverrideNotice": "SSO-only est actuellement contourné par DISABLE_SSO_ONLY sur le serveur. La connexion locale est autorisée jusqu’au redémarrage du serveur sans cette variable.",
+        "preconditionMailbox": "L’accès SSO à la boîte mail via le Dovecot fourni est configuré",
+        "preconditionDirectory": "Un annuaire d’utilisateurs est configuré",
+        "enableSsoOnly": "Activer SSO uniquement",
+        "ssoOnlyDescription": "Une fois activé, la page de connexion est ignorée et seule la connexion SSO fonctionne. Les sessions par mot de passe existantes sont déconnectées."
       },
       "ssoManaged": "La connexion, la vérification en deux étapes et les changements de mot de passe sont gérés par votre fournisseur d'identité pour cette session SSO. Connectez-vous avec votre mot de passe pour les modifier ici."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "Lien SSO supprimé",
         "resendInvitation": "Invitation renvoyée",
         "revokeInvitation": "Invitation révoquée",
-        "inviteUser": "Utilisateur invité"
+        "inviteUser": "Utilisateur invité",
+        "disableSsoOnly": "Connexion uniquement par SSO désactivée",
+        "enableSsoOnly": "Connexion uniquement par SSO activée"
       },
       "twoStepTitle": "Activez la validation en deux étapes",
       "twoStepDescription": "Les administrateurs peuvent modifier les comptes des autres utilisateurs. Un code d’une application d’authentification empêche qu’un mot de passe volé suffise.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "Une importation est déjà en cours",
       "ssoSession": "Indisponible lorsque vous êtes connecté avec l’authentification unique. Connectez-vous avec votre mot de passe pour le modifier.",
       "invitationInvalid": "Cette invitation n’est plus en attente. Elle a peut-être été utilisée, révoquée ou remplacée.",
-      "ssoPrecondition": "Il manque au serveur un prérequis SSO (WEBAUTHN_RP_ORIGIN, un annuaire d'utilisateurs ou un fournisseur SSO)."
+      "ssoPrecondition": "Il manque au serveur un prérequis SSO (WEBAUTHN_RP_ORIGIN, un annuaire d'utilisateurs ou un fournisseur SSO).",
+      "ssoRequired": "La connexion par authentification unique est obligatoire sur ce serveur.",
+      "ssoAdminLockout": "C'est le dernier fournisseur SSO ou lien administrateur permettant de se connecter ; désactivez d'abord la connexion SSO uniquement."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Ce compte SSO est déjà associé à un autre compte Rave. Contactez votre administrateur.",
       "failed": "La connexion n’a pas abouti. Réessayez ou contactez votre administrateur.",
       "emailUnverified": "Le fournisseur d’identité n’a pas confirmé votre adresse e-mail. Demandez de l’aide à votre administrateur."
-    }
+    },
+    "ssoRetry": "Réessayer avec SSO",
+    "ssoOnlyTitle": "Se connecter avec l’authentification unique",
+    "ssoSignedOutTitle": "Vous êtes déconnecté",
+    "ssoRedirecting": "Redirection vers votre fournisseur d’identité…",
+    "ssoSignedOutDescription": "Reconnectez-vous avec votre fournisseur d’identité pour continuer.",
+    "ssoOnlyDescription": "Seule l’authentification unique est autorisée sur ce serveur. Continuez avec votre fournisseur d’identité pour vous connecter.",
+    "ssoNoProvider": "Aucun fournisseur SSO n’est disponible sur ce serveur."
   },
   "calendar": {
     "title": "Agenda",

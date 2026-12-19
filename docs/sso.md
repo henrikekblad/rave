@@ -205,6 +205,42 @@ missing, the invitation actions are hidden; creating one for a new login
 creates no directory user. The onboarding page and public invitation responses
 are served with `no-store`, `no-referrer` and `noindex` headers.
 
+## SSO-only mode
+
+An administrator can enable **Only allow SSO for authentication** under
+Settings → Security → SSO administration. It needs a user directory, a public
+URL (`WEBAUTHN_RP_ORIGIN`), the bundled-Dovecot SSO mailbox path, at least one
+enabled SSO provider, an SSO link for every active administrator, and a
+session that signed in through SSO as an administrator whose link has
+completed a successful SSO sign-in (linking alone is not enough). While it is
+on:
+
+- Unauthenticated visits go straight to the identity provider, or show only a
+  provider choice when several are enabled. Password, passkey, authenticator
+  and MFA sign-in are refused (`SSO_REQUIRED`), and existing non-SSO sessions
+  are signed out (including persisted sessions restored after a restart).
+- An explicit sign-out shows a signed-out page instead of signing straight
+  back in, with a button to sign in again through the provider.
+- The last enabled provider or active administrator SSO link that can sign in
+  is protected: disabling or deleting it, changing its issuer, or unlinking it
+  answers `SSO_ADMIN_LOCKOUT`. An administrator disabled in the user directory
+  does not count as one who can sign in.
+- Administration → Users can invite users (existing or new) to link SSO, and
+  the policy lists users who have no link yet.
+
+Administrator two-step verification and re-authentication follow the same
+rules as [Sign in](#sign-in): an OIDC session satisfies the two-step
+requirement only when its provider is marked trusted; otherwise the
+administrator needs a local factor and steps up with it. A fresh provider
+confirmation refreshes the recent-authentication window without replacing the
+mailbox session.
+
+For recovery when the identity provider is unavailable, start Rave with
+`DISABLE_SSO_ONLY=true`: the stored setting is ignored, the normal login page
+and local sign-in work again, and the stored setting is not changed. Remove
+the variable and restart to restore the stored policy. Rave logs a warning at
+start while the override is active.
+
 ## Sign in
 
 Every enabled provider appears on the sign-in page as **Continue with

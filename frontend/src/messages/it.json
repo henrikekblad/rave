@@ -928,7 +928,25 @@
         "linkingDescription": "Collega un provider di identità per accedere con single sign-on. Solo le identità collegate possono accedere.",
         "trustedAdminTwoStep": "Affidabile per la verifica in due passaggi degli amministratori",
         "trustedAdminTwoStepHint": "Abilita solo se questo provider richiede sempre un secondo fattore agli amministratori. Altrimenti gli amministratori confermano con l'autenticatore o la passkey locale.",
-        "trustedAdminBadge": "2FA admin affidabile"
+        "trustedAdminBadge": "2FA admin affidabile",
+        "unlinkedUsers": "{count} utenti non hanno un collegamento SSO: {users}",
+        "policyDescription": "Controlla se gli utenti possono accedere con password o solo tramite SSO.",
+        "enableSsoOnlyDescription": "L’accesso con password, passkey e app di autenticazione smetterà di funzionare. Ogni utente avrà bisogno di un account SSO collegato; puoi inviare inviti agli utenti senza collegamento.",
+        "policyTitle": "Accesso solo SSO",
+        "unlinkedAdmins": "Amministratori senza account SSO collegato: {users}",
+        "ssoOnlyDisabled": "Accesso solo SSO disattivato.",
+        "preconditionAdmin": "Hai effettuato l’accesso tramite SSO come amministratore",
+        "preconditionAllAdmins": "Ogni amministratore ha un account SSO collegato",
+        "preconditionProvider": "Almeno un provider SSO è abilitato",
+        "ssoOnly": "Consenti solo SSO per l’autenticazione",
+        "enableSsoOnlyTitle": "Attivare l’accesso solo SSO?",
+        "preconditionPublicUrl": "È configurato un URL pubblico (WEBAUTHN_RP_ORIGIN)",
+        "ssoOnlyEnabled": "Accesso solo SSO attivato.",
+        "policyOverrideNotice": "SSO-only è attualmente aggirato da DISABLE_SSO_ONLY sul server. L’accesso locale è consentito finché il server non viene riavviato senza questa variabile.",
+        "preconditionMailbox": "L’accesso SSO alla casella di posta tramite il Dovecot incluso è configurato",
+        "preconditionDirectory": "È configurata una directory utenti",
+        "enableSsoOnly": "Attiva solo SSO",
+        "ssoOnlyDescription": "Se attivato, la pagina di accesso viene saltata e funziona solo l’accesso SSO. Le sessioni con password esistenti vengono disconnesse."
       },
       "ssoManaged": "Accesso, verifica in due passaggi e modifiche della password sono gestiti dal tuo provider di identità per questa sessione SSO. Accedi con la password per modificarli qui."
     },
@@ -2120,7 +2138,9 @@
         "removeSsoLink": "Collegamento SSO rimosso",
         "resendInvitation": "Invito inviato di nuovo",
         "revokeInvitation": "Invito revocato",
-        "inviteUser": "Utente invitato"
+        "inviteUser": "Utente invitato",
+        "disableSsoOnly": "Accesso solo SSO disattivato",
+        "enableSsoOnly": "Accesso solo SSO attivato"
       },
       "twoStepTitle": "Attiva la verifica in due passaggi",
       "twoStepDescription": "Gli amministratori possono modificare gli account degli altri utenti. Un codice da un'app di autenticazione fa sì che una password rubata non basti.",
@@ -3896,7 +3916,9 @@
       "notebookImportBusy": "C'è già un'importazione in corso",
       "ssoSession": "Non è disponibile mentre sei connesso con l'accesso singolo. Accedi con la password per cambiarlo.",
       "invitationInvalid": "L’invito non è più in sospeso. Potrebbe essere stato usato, revocato o sostituito.",
-      "ssoPrecondition": "Al server manca un prerequisito SSO (WEBAUTHN_RP_ORIGIN, una directory utenti o un provider SSO)."
+      "ssoPrecondition": "Al server manca un prerequisito SSO (WEBAUTHN_RP_ORIGIN, una directory utenti o un provider SSO).",
+      "ssoRequired": "Su questo server è necessario accedere con l'accesso singolo (SSO).",
+      "ssoAdminLockout": "Questo è l'ultimo provider SSO o collegamento amministratore che può accedere; disattiva prima l'accesso solo SSO."
     }
   },
   "compose": {
@@ -4462,7 +4484,14 @@
       "linkedElsewhere": "Questo account SSO è già collegato a un altro account Rave. Contatta l’amministratore.",
       "failed": "Accesso non completato. Riprova o contatta l’amministratore.",
       "emailUnverified": "Il provider di identità non ha confermato il tuo indirizzo email. Chiedi aiuto all’amministratore."
-    }
+    },
+    "ssoRetry": "Riprova con SSO",
+    "ssoOnlyTitle": "Accedi con l’accesso singolo",
+    "ssoSignedOutTitle": "Sei disconnesso",
+    "ssoRedirecting": "Reindirizzamento al provider di identità…",
+    "ssoSignedOutDescription": "Accedi di nuovo con il tuo provider di identità per continuare.",
+    "ssoOnlyDescription": "Su questo server è consentito solo l’accesso singolo. Continua con il tuo provider di identità per accedere.",
+    "ssoNoProvider": "Nessun provider SSO disponibile su questo server."
   },
   "calendar": {
     "title": "Calendario",
