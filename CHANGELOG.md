@@ -6,6 +6,11 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Invite users to single sign-on.** Administration → Users can invite an existing user or a new email address by email with a one-time link to an onboarding page that links their SSO account and signs them in, when an SSO provider and the bundled-Dovecot SSO mailbox path are configured. Invitations last 7 days; only the token hash is stored, pending ones can be resent (rotating the link) or revoked, and accepting requires the provider's verified email to match the invited login. If the invitation email cannot be sent, the administrator gets the link to share securely. See [docs/sso.md](docs/sso.md#invitations).
+- **SSO-only sign-in.** Administrators can turn on *Only allow SSO for authentication* under Settings → Security → SSO administration. Unauthenticated visits go straight to the identity provider (or a provider choice when several are enabled); password, passkey, authenticator and MFA sign-in are refused, existing non-SSO sessions are signed out, and an explicit sign-out shows a signed-out page instead of signing straight back in. The setting cannot be enabled until an active administrator has linked an SSO account, signed in through it, and the bundled-Dovecot SSO mailbox path is configured; unlinked administrators cannot sign in while it is on, and the last provider or active administrator link that can sign in cannot be removed. For recovery, `DISABLE_SSO_ONLY=true` bypasses the stored policy without changing it. See [docs/sso.md](docs/sso.md#sso-only-mode).
+
 ## [0.22.0] – 2026-12-19
 
 ### Added

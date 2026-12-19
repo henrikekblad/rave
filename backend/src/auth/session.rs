@@ -437,6 +437,18 @@ impl SessionStore {
         self.revoke_oidc_sessions_matching("", provider_id)
     }
 
+    /// Sign out every session that did not sign in through SSO (used when
+    /// SSO-only sign-in is enabled). Returns how many were signed out.
+    pub fn revoke_non_oidc_sessions(&self) -> usize {
+        let accounts: Vec<String> = self
+            .sessions
+            .iter()
+            .filter(|e| e.value().auth_method != AuthMethod::Oidc)
+            .map(|e| e.value().account_id.clone())
+            .collect();
+        accounts.iter().filter(|id| self.remove_account(id)).count()
+    }
+
     /// Whether the given OIDC session-marker reference still belongs to a
     /// live SSO session of this store (used to end mailbox tokens at sign-out).
     pub fn has_active_oidc_session_ref(&self, session_ref: &str) -> bool {
@@ -545,6 +557,11 @@ impl SessionStore {
     /// could still be restored.
     pub fn persisted_last_active(&self, file: &str) -> Option<i64> {
         self.persist.as_ref()?.last_active(file, self.timeout).map(unix)
+    }
+
+    /// Last-modified time of the persisted file for `token`, in Unix seconds.
+    pub fn persisted_modified_unix(&self, token: &str) -> Option<i64> {
+        self.persist.as_ref()?.modified_unix(token)
     }
 
     /// Sign out the session with this public id, if it belongs to the mailbox

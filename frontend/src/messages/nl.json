@@ -928,7 +928,24 @@
         "linkingDescription": "Verbind een identiteitsprovider om aan te melden met single sign-on. Alleen gekoppelde identiteiten kunnen aanmelden.",
         "trustedAdminTwoStep": "Vertrouwd voor tweestapsverificatie van beheerders",
         "trustedAdminTwoStepHint": "Schakel dit alleen in als deze provider altijd een tweede factor vereist voor beheerders. Anders bevestigen beheerders met hun lokale authenticator of passkey.",
-        "trustedAdminBadge": "Admin-2FA vertrouwd"
+        "trustedAdminBadge": "Admin-2FA vertrouwd",
+        "unlinkedUsers": "{count} gebruikers hebben geen SSO-koppeling: {users}",
+        "policyDescription": "Bepaal of gebruikers met een wachtwoord of alleen via SSO kunnen aanmelden.",
+        "enableSsoOnlyDescription": "Aanmelden met wachtwoord, passkey en authenticator stopt met werken. Elke gebruiker heeft een gekoppeld SSO-account nodig; je kunt uitnodigingen sturen naar gebruikers zonder koppeling.",
+        "policyTitle": "Alleen SSO-aanmelding",
+        "unlinkedAdmins": "Beheerders zonder gekoppeld SSO-account (kunnen niet inloggen zolang alleen SSO actief is): {users}",
+        "ssoOnlyDisabled": "Alleen SSO-aanmelding uitgeschakeld.",
+        "preconditionAdmin": "Je bent als beheerder aangemeld via SSO",
+        "preconditionProvider": "Minimaal één SSO-provider is ingeschakeld",
+        "ssoOnly": "Alleen SSO toestaan voor authenticatie",
+        "enableSsoOnlyTitle": "Alleen SSO-aanmelding inschakelen?",
+        "preconditionPublicUrl": "Er is een openbare URL (WEBAUTHN_RP_ORIGIN) geconfigureerd",
+        "ssoOnlyEnabled": "Alleen SSO-aanmelding ingeschakeld.",
+        "policyOverrideNotice": "SSO-only wordt momenteel omzeild door DISABLE_SSO_ONLY op de server. Lokale aanmelding is toegestaan totdat de server zonder deze variabele opnieuw start.",
+        "preconditionMailbox": "SSO-mailboxtoegang via de meegeleverde Dovecot is geconfigureerd",
+        "preconditionDirectory": "Er is een gebruikersmap geconfigureerd",
+        "enableSsoOnly": "Alleen SSO inschakelen",
+        "ssoOnlyDescription": "Indien ingeschakeld wordt de aanmeldpagina overgeslagen en werkt alleen SSO-aanmelding. Bestaande wachtwoordsessies worden afgemeld."
       },
       "ssoManaged": "Aanmelden, tweestapsverificatie en wachtwoordwijzigingen worden voor deze SSO-sessie beheerd door uw identiteitsprovider. Meld u aan met uw wachtwoord om ze hier te wijzigen."
     },
@@ -2117,7 +2134,12 @@
         "addSsoProvider": "SSO-provider toegevoegd",
         "updateSsoProvider": "SSO-provider bijgewerkt",
         "deleteSsoProvider": "SSO-provider verwijderd",
-        "removeSsoLink": "SSO-koppeling verwijderd"
+        "removeSsoLink": "SSO-koppeling verwijderd",
+        "resendInvitation": "Uitnodiging opnieuw verzonden",
+        "revokeInvitation": "Uitnodiging ingetrokken",
+        "inviteUser": "Gebruiker uitgenodigd",
+        "disableSsoOnly": "Alleen SSO-aanmelding uitgeschakeld",
+        "enableSsoOnly": "Alleen SSO-aanmelding ingeschakeld"
       },
       "twoStepTitle": "Tweestapsverificatie inschakelen",
       "twoStepDescription": "Beheerders kunnen de accounts van andere gebruikers wijzigen. Met een code uit een authenticator-app is een gestolen wachtwoord niet genoeg.",
@@ -2155,7 +2177,23 @@
       "filesQuotaServer": "Dat van de server ({quota})",
       "filesQuotaOwn": "Een eigen quotum",
       "filesQuotaMb": "Quotum in MB",
-      "filesQuotaHint": "0 betekent geen limiet."
+      "filesQuotaHint": "0 betekent geen limiet.",
+      "revokeInvitation": "Intrekken",
+      "invitationSentDescription": "Een e-mail met de SSO-link is verzonden naar {login}.",
+      "inviteDescription": "Maakt de gebruiker indien nodig aan en verstuurt een e-mail met een eenmalige link om het SSO-account te koppelen.",
+      "invitations": "Openstaande uitnodigingen",
+      "invitationCopyNote": "De link werkt één keer en verloopt over 7 dagen. Iedereen met de link kan proberen het bijbehorende SSO-account te koppelen.",
+      "invitationExpires": "Verloopt {date}",
+      "invitationNotSentDescription": "De e-mail naar {login} kon niet worden verzonden. Kopieer de link en deel deze veilig.",
+      "invitationSentTitle": "Uitnodiging verzonden",
+      "invitationRevoked": "Uitnodiging voor {login} ingetrokken.",
+      "inviteTitle": "Een gebruiker uitnodigen voor SSO",
+      "invitationsDescription": "Gebruikers die zijn uitgenodigd maar hun SSO-account nog niet hebben gekoppeld.",
+      "invitationNotSentTitle": "Uitnodiging aangemaakt",
+      "inviteUser": "Gebruiker uitnodigen",
+      "confirmRevokeInvitation": "De uitnodiging voor {login} intrekken? De link stopt met werken.",
+      "invitationExpired": "Verlopen — opnieuw verzenden of intrekken",
+      "resendInvitation": "Opnieuw verzenden"
     },
     "appTokens": {
       "title": "App-tokens",
@@ -3766,7 +3804,7 @@
       "userNotFound": "Deze gebruiker bestaat niet",
       "invalidLogin": "Geen geldige login. Gebruik een adres zoals anna@example.com",
       "userDirectoryFailed": "De gebruikerslijst kan niet worden gelezen of gewijzigd. Probeer het later opnieuw",
-      "rateLimited": "Te veel gebruikers in korte tijd toegevoegd, gereset, verwijderd of geëxporteerd. Wacht een paar minuten",
+      "rateLimited": "Te veel gebruikerswijzigingen of uitnodigingen in korte tijd. Wacht een paar minuten",
       "mailAccessUnavailable": "Deze server kan de mailboxen niet bereiken, dus exporteren en verwijderen zijn niet beschikbaar",
       "mailAccessFailed": "De mailserver antwoordde niet zoals verwacht. Probeer het later opnieuw",
       "exportExpired": "De exportlink is verlopen. Start de export opnieuw",
@@ -3875,7 +3913,11 @@
       "notebookConflict": "De notitie is ergens anders gewijzigd",
       "notebookTooLarge": "Dat is te groot",
       "notebookImportBusy": "Er loopt al een import",
-      "ssoSession": "Dit is niet beschikbaar terwijl je bent ingelogd met single sign-on. Log in met je wachtwoord om het te wijzigen."
+      "ssoSession": "Dit is niet beschikbaar terwijl je bent ingelogd met single sign-on. Log in met je wachtwoord om het te wijzigen.",
+      "invitationInvalid": "Die uitnodiging staat niet meer open. Je hebt hem misschien gebruikt, ingetrokken of vervangen.",
+      "ssoPrecondition": "De server mist een SSO-voorwaarde (WEBAUTHN_RP_ORIGIN, een gebruikersmap of een SSO-provider).",
+      "ssoRequired": "Aanmelden met single sign-on is verplicht op deze server.",
+      "ssoAdminLockout": "Dit is de laatste SSO-provider of beheerderskoppeling waarmee kan worden aangemeld; schakel eerst aanmelden alleen via SSO uit."
     }
   },
   "compose": {
@@ -4426,7 +4468,29 @@
     "ssoCancelled": "SSO-aanmelding geannuleerd.",
     "ssoSignInFailed": "SSO-aanmelding niet voltooid. Probeer het opnieuw.",
     "ssoExpired": "Het SSO-aanmeldverzoek is verlopen. Probeer het opnieuw.",
-    "ssoUnavailable": "Die SSO-provider is niet beschikbaar op deze server."
+    "ssoUnavailable": "Die SSO-provider is niet beschikbaar op deze server.",
+    "onboarding": {
+      "title": "Je SSO-account koppelen",
+      "description": "Ga verder met je identiteitsprovider om je account te koppelen.",
+      "descriptionFor": "Ga verder met je identiteitsprovider om {login} te koppelen.",
+      "expired": "Deze uitnodigingslink is verlopen. Vraag je beheerder om een nieuwe.",
+      "used": "Deze uitnodigingslink is al gebruikt.",
+      "invalid": "Deze uitnodigingslink is niet geldig. Vraag je beheerder om een nieuwe.",
+      "emailMismatch": "De identiteitsprovider heeft je aangemeld met een ander e-mailadres dan waarvoor deze uitnodiging geldt. Vraag je beheerder om hulp.",
+      "disabled": "Dit account is uitgeschakeld. Neem contact op met je beheerder.",
+      "unavailable": "De identiteitsprovider is momenteel niet beschikbaar. Probeer het later opnieuw.",
+      "noProvider": "Er is geen SSO-provider beschikbaar. Neem contact op met je beheerder.",
+      "linkedElsewhere": "Dit SSO-account is al gekoppeld aan een ander Rave-account. Neem contact op met je beheerder.",
+      "failed": "Aanmelden is niet voltooid. Probeer het opnieuw of neem contact op met je beheerder.",
+      "emailUnverified": "De identiteitsprovider heeft je e-mailadres niet bevestigd. Vraag je beheerder om hulp."
+    },
+    "ssoRetry": "Opnieuw proberen met SSO",
+    "ssoOnlyTitle": "Aanmelden met single sign-on",
+    "ssoSignedOutTitle": "Je bent afgemeld",
+    "ssoRedirecting": "Doorverwijzen naar je identiteitsprovider…",
+    "ssoSignedOutDescription": "Meld je opnieuw aan met je identiteitsprovider om door te gaan.",
+    "ssoOnlyDescription": "Alleen single sign-on is toegestaan op deze server. Ga verder met je identiteitsprovider om je aan te melden.",
+    "ssoNoProvider": "Er is geen SSO-provider beschikbaar op deze server."
   },
   "calendar": {
     "title": "Agenda",

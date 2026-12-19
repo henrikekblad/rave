@@ -912,6 +912,7 @@ async fn an_untrusted_sso_admin_steps_up_locally_without_losing_the_sso_session(
         login: login.into(),
         email: Some(login.into()),
         refresh_sealed: None,
+        last_login_at: None,
     };
     crate::db::server::with_server_db(&env.services.server_db, move |c| crate::db::server::save_oidc_link(c, &link, 1))
         .await

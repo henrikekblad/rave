@@ -928,7 +928,24 @@
         "linkingDescription": "Tilslut en identitetsudbyder for at logge ind med single sign-on. Kun tilknyttede identiteter kan logge ind.",
         "trustedAdminTwoStep": "Betroet til to-trinsbekræftelse for administratorer",
         "trustedAdminTwoStepHint": "Aktivér kun dette, hvis udbyderen altid kræver en anden faktor for administratorer. Ellers bekræfter administratorer med deres lokale autentificering eller adgangsnøgle.",
-        "trustedAdminBadge": "Admin-2FA betroet"
+        "trustedAdminBadge": "Admin-2FA betroet",
+        "unlinkedUsers": "{count} brugere har ingen SSO-tilknytning: {users}",
+        "policyDescription": "Styr, om brugere kan logge ind med adgangskode eller kun via SSO.",
+        "enableSsoOnlyDescription": "Adgangskode-, passkey- og autentificeringslogin holder op med at virke. Alle brugere skal have en tilknyttet SSO-konto; du kan sende invitationer til brugere uden tilknytning.",
+        "policyTitle": "Kun SSO-login",
+        "unlinkedAdmins": "Administratorer uden SSO-tilknytning (kan ikke logge ind, mens kun SSO er aktivt): {users}",
+        "ssoOnlyDisabled": "Kun SSO-login deaktiveret.",
+        "preconditionAdmin": "Du er logget ind via SSO som administrator",
+        "preconditionProvider": "Mindst én SSO-udbyder er aktiveret",
+        "ssoOnly": "Tillad kun SSO til godkendelse",
+        "enableSsoOnlyTitle": "Aktivér kun SSO-login?",
+        "preconditionPublicUrl": "En offentlig URL (WEBAUTHN_RP_ORIGIN) er konfigureret",
+        "ssoOnlyEnabled": "Kun SSO-login aktiveret.",
+        "policyOverrideNotice": "SSO-only tilsidesættes i øjeblikket af DISABLE_SSO_ONLY på serveren. Lokal login er tilladt, indtil serveren genstartes uden denne variabel.",
+        "preconditionMailbox": "SSO-postfadgang via den medfølgende Dovecot er konfigureret",
+        "preconditionDirectory": "En brugerkatalog er konfigureret",
+        "enableSsoOnly": "Aktivér kun SSO",
+        "ssoOnlyDescription": "Når den er aktiveret, springes login-siden over, og kun SSO-login virker. Eksisterende adgangskode-sessioner logges ud."
       },
       "ssoManaged": "Login, to-trinsbekræftelse og adgangskodeændringer styres af din identitetsudbyder i denne SSO-session. Log ind med din adgangskode for at ændre dem her."
     },
@@ -2117,7 +2134,12 @@
         "addSsoProvider": "SSO-udbyder tilføjet",
         "updateSsoProvider": "SSO-udbyder opdateret",
         "deleteSsoProvider": "SSO-udbyder slettet",
-        "removeSsoLink": "SSO-link fjernet"
+        "removeSsoLink": "SSO-link fjernet",
+        "resendInvitation": "Invitation sendt igen",
+        "revokeInvitation": "Invitation tilbagekaldt",
+        "inviteUser": "Bruger inviteret",
+        "disableSsoOnly": "Kun SSO-login deaktiveret",
+        "enableSsoOnly": "Kun SSO-login aktiveret"
       },
       "twoStepTitle": "Slå totrinsbekræftelse til",
       "twoStepDescription": "Administratorer kan ændre andre brugeres konti. En kode fra en godkendelsesapp betyder, at en stjålet adgangskode ikke er nok.",
@@ -2155,7 +2177,23 @@
       "filesQuotaServer": "Serverens ({quota})",
       "filesQuotaOwn": "Egen",
       "filesQuotaMb": "Kvote i MB",
-      "filesQuotaHint": "0 betyder ingen grænse."
+      "filesQuotaHint": "0 betyder ingen grænse.",
+      "revokeInvitation": "Tilbagekald",
+      "invitationSentDescription": "En e-mail med SSO-linket blev sendt til {login}.",
+      "inviteDescription": "Opret brugeren om nødvendigt og send en e-mail med et engangslink til at tilknytte deres SSO-konto.",
+      "invitations": "Afventende invitationer",
+      "invitationCopyNote": "Linket virker én gang og udløber om 7 dage. Alle med linket kan forsøge at tilknytte den matchende SSO-konto.",
+      "invitationExpires": "Udløber {date}",
+      "invitationNotSentDescription": "E-mailen til {login} kunne ikke sendes. Kopier linket og del det sikkert.",
+      "invitationSentTitle": "Invitation sendt",
+      "invitationRevoked": "Invitation til {login} tilbagekaldt.",
+      "inviteTitle": "Inviter en bruger til SSO",
+      "invitationsDescription": "Brugere, der er inviteret, men endnu ikke har tilknyttet deres SSO-konto.",
+      "invitationNotSentTitle": "Invitation oprettet",
+      "inviteUser": "Inviter bruger",
+      "confirmRevokeInvitation": "Tilbagekald invitationen til {login}? Linket holder op med at virke.",
+      "invitationExpired": "Udløbet — send igen eller tilbagekald",
+      "resendInvitation": "Send igen"
     },
     "appTokens": {
       "title": "App-tokens",
@@ -3766,7 +3804,7 @@
       "userNotFound": "Brugeren findes ikke",
       "invalidLogin": "Ikke et gyldigt login. Brug en adresse som anna@example.com",
       "userDirectoryFailed": "Brugerlisten kunne ikke læses eller ændres. Prøv igen senere",
-      "rateLimited": "For mange brugere tilføjet, nulstillet, slettet eller eksporteret på kort tid. Vent et par minutter",
+      "rateLimited": "For mange brugerændringer eller invitationer på kort tid. Vent et par minutter",
       "mailAccessUnavailable": "Denne server kan ikke nå postkasserne, så eksport og sletning er ikke tilgængelige",
       "mailAccessFailed": "Mailserveren svarede ikke som forventet. Prøv igen senere",
       "exportExpired": "Eksportlinket er udløbet. Start eksporten igen",
@@ -3875,7 +3913,11 @@
       "notebookConflict": "Noten er ændret et andet sted",
       "notebookTooLarge": "Det er for stort",
       "notebookImportBusy": "En import kører allerede",
-      "ssoSession": "Dette er ikke tilgængeligt, når du er logget ind med enkelt login. Log ind med din adgangskode for at ændre det."
+      "ssoSession": "Dette er ikke tilgængeligt, når du er logget ind med enkelt login. Log ind med din adgangskode for at ændre det.",
+      "invitationInvalid": "Invitationen afventer ikke længere. Den kan være brugt, tilbagekaldt eller erstattet.",
+      "ssoPrecondition": "Serveren mangler en forudsætning for SSO (WEBAUTHN_RP_ORIGIN, en brugerliste eller en SSO-udbyder).",
+      "ssoRequired": "Der skal logges ind med enkelt logon på denne server.",
+      "ssoAdminLockout": "Dette er den sidste SSO-udbyder eller administratorforbindelse, der kan logge ind; slå kun-SSO-login fra først."
     }
   },
   "compose": {
@@ -4426,7 +4468,29 @@
     "ssoCancelled": "SSO-login blev annulleret.",
     "ssoSignInFailed": "SSO-login blev ikke fuldført. Prøv igen.",
     "ssoExpired": "SSO-loginforespørgslen udløb. Prøv igen.",
-    "ssoUnavailable": "Den SSO-udbyder er ikke tilgængelig på denne server."
+    "ssoUnavailable": "Den SSO-udbyder er ikke tilgængelig på denne server.",
+    "onboarding": {
+      "title": "Tilknyt din SSO-konto",
+      "description": "Fortsæt med din identitetsudbyder for at tilknytte din konto.",
+      "descriptionFor": "Fortsæt med din identitetsudbyder for at tilknytte {login}.",
+      "expired": "Dette invitationslink er udløbet. Bed din administrator om at sende et nyt.",
+      "used": "Dette invitationslink er allerede brugt.",
+      "invalid": "Dette invitationslink er ikke gyldigt. Bed din administrator om et nyt.",
+      "emailMismatch": "Identitetsudbyderen loggade dig ind med en anden e-mailadresse end den, invitationen gælder. Kontakt din administrator.",
+      "disabled": "Denne konto er deaktiveret. Kontakt din administrator.",
+      "unavailable": "Identitetsudbyderen er ikke tilgængelig lige nu. Prøv igen senere.",
+      "noProvider": "Ingen SSO-udbyder er tilgængelig. Kontakt din administrator.",
+      "linkedElsewhere": "Denne SSO-konto er allerede tilknyttet en anden Rave-konto. Kontakt din administrator.",
+      "failed": "Login blev ikke gennemført. Prøv igen, eller kontakt din administrator.",
+      "emailUnverified": "Identitetsudbyderen bekræftede ikke din e-mailadresse. Spørg din administrator om hjælp."
+    },
+    "ssoRetry": "Prøv igen med SSO",
+    "ssoOnlyTitle": "Log ind med single sign-on",
+    "ssoSignedOutTitle": "Du er logget ud",
+    "ssoRedirecting": "Omdirigerer til din identitetsudbyder…",
+    "ssoSignedOutDescription": "Log ind igen med din identitetsudbyder for at fortsætte.",
+    "ssoOnlyDescription": "Kun single sign-on er tilladt på denne server. Fortsæt med din identitetsudbyder for at logge ind.",
+    "ssoNoProvider": "Ingen SSO-udbyder er tilgængelig på denne server."
   },
   "calendar": {
     "title": "Kalender",

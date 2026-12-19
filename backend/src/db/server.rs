@@ -655,7 +655,9 @@ pub fn delete_oidc_provider(c: &Connection, id: &str) -> Result<bool, String> {
 /// issuer and subject, so one account has at most one link per provider (even
 /// when a multi-tenant provider's token issuer varies). `refresh_sealed` is
 /// the provider refresh token sealed for mailbox sign-in; a link made before
-/// that column existed has `None` until it is linked again.
+/// that column existed has `None` until it is linked again. `last_login_at`
+/// records when the link last completed an OIDC sign-in (linking alone does
+/// not set it).
 #[derive(Debug, Clone)]
 pub struct OidcLink {
     pub provider_id: String,
@@ -665,12 +667,24 @@ pub struct OidcLink {
     pub login: String,
     pub email: Option<String>,
     pub refresh_sealed: Option<Vec<u8>>,
+    pub last_login_at: Option<i64>,
 }
 
 const OIDC_LINK_COLUMNS: &str =
-    "provider_id, issuer, subject, user_hash, login, email, refresh_sealed";
+    "provider_id, issuer, subject, user_hash, login, email, refresh_sealed, last_login_at";
 
 fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) -> Result<(), String> {
+    // Replacing a link for the same account and provider (for example when
+    // re-linking) keeps its proof of a successful SSO sign-in.
+    let previous_last_login: Option<i64> = tx
+        .query_row(
+            "SELECT last_login_at FROM oidc_links WHERE user_hash = ?1 AND provider_id = ?2",
+            params![link.user_hash, link.provider_id],
+            |r| r.get::<_, Option<i64>>(0),
+        )
+        .optional()
+        .map_err(|e| format!("DB error: {e}"))?
+        .flatten();
     // One link per Rave account and provider: replace an older link (even
     // when the token's issuer differs, as with Entra's common endpoint).
     tx.execute(
@@ -692,14 +706,14 @@ fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) 
         return Err("that account is linked to another Rave account".into());
     }
     tx.execute(
-        "INSERT INTO oidc_links (provider_id, issuer, subject, user_hash, login, email, refresh_sealed, created_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+        "INSERT INTO oidc_links (provider_id, issuer, subject, user_hash, login, email, refresh_sealed, created_at, last_login_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
          ON CONFLICT(provider_id, issuer, subject) DO UPDATE SET user_hash=excluded.user_hash,
            login=excluded.login, email=excluded.email, refresh_sealed=excluded.refresh_sealed,
-           created_at=excluded.created_at",
+           created_at=excluded.created_at, last_login_at=excluded.last_login_at",
         params![
             link.provider_id, link.issuer, link.subject, link.user_hash, link.login, link.email,
-            link.refresh_sealed, now
+            link.refresh_sealed, now, link.last_login_at.or(previous_last_login)
         ],
     )
     .map_err(|e| format!("DB error: {e}"))?;
@@ -722,6 +736,7 @@ fn row_oidc_link(r: &rusqlite::Row<'_>) -> rusqlite::Result<OidcLink> {
         login: r.get(4)?,
         email: r.get(5)?,
         refresh_sealed: r.get(6)?,
+        last_login_at: r.get(7)?,
     })
 }
 
@@ -761,6 +776,30 @@ pub fn update_oidc_link_refresh(c: &Connection, provider_id: &str, issuer: &str,
     Ok(n > 0)
 }
 
+/// A successful OIDC sign-in: store the provider's new refresh token (when
+/// one was returned) and prove that this link can sign in.
+pub fn record_oidc_link_login(
+    c: &Connection,
+    provider_id: &str,
+    issuer: &str,
+    subject: &str,
+    sealed: Option<&[u8]>,
+    now: i64,
+) -> Result<bool, String> {
+    let n = match sealed {
+        Some(sealed) => c.execute(
+            "UPDATE oidc_links SET refresh_sealed = ?1, last_login_at = ?2 WHERE provider_id = ?3 AND issuer = ?4 AND subject = ?5",
+            params![sealed, now, provider_id, issuer, subject],
+        ),
+        None => c.execute(
+            "UPDATE oidc_links SET last_login_at = ?1 WHERE provider_id = ?2 AND issuer = ?3 AND subject = ?4",
+            params![now, provider_id, issuer, subject],
+        ),
+    }
+    .map_err(|e| format!("DB error: {e}"))?;
+    Ok(n > 0)
+}
+
 /// A refresh rotated the token: replace only if the stored token is still
 /// the one that was refreshed. Never overwrites a newer token written by a
 /// concurrent sign-in or another process.
@@ -779,6 +818,16 @@ pub fn update_oidc_link_refresh_if_current(
         )
         .map_err(|e| format!("DB error: {e}"))?;
     Ok(n > 0)
+}
+
+/// Every account link (for the SSO-only policy's unlinked-user list and
+/// last-administrator guard).
+pub fn list_oidc_links(c: &Connection) -> Result<Vec<OidcLink>, String> {
+    let mut stmt = c
+        .prepare(&format!("SELECT {OIDC_LINK_COLUMNS} FROM oidc_links ORDER BY login COLLATE NOCASE, provider_id"))
+        .map_err(|e| format!("DB error: {e}"))?;
+    let rows = stmt.query_map([], row_oidc_link).map_err(|e| format!("DB error: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
 }
 
 /// Every link made through a provider (used to revoke their tokens before
@@ -825,6 +874,218 @@ pub fn delete_oidc_link(c: &Connection, user_hash: &str, provider_id: &str) -> R
         .execute("DELETE FROM oidc_links WHERE user_hash = ?1 AND provider_id = ?2", params![user_hash, provider_id])
         .map_err(|e| format!("DB error: {e}"))?;
     Ok(n > 0)
+}
+
+// ---- SSO-only authentication policy ---------------------------------------
+
+/// The stored "Only allow SSO for authentication" setting (ignores the
+/// DISABLE_SSO_ONLY startup override; callers decide with `active`).
+pub fn sso_only(c: &Connection) -> Result<bool, String> {
+    c.query_row("SELECT sso_only FROM auth_settings WHERE id = 1", [], |r| r.get::<_, i64>(0))
+        .optional()
+        .map(|v| v.unwrap_or(0) != 0)
+        .map_err(|e| format!("DB error: {e}"))
+}
+
+/// When SSO-only was last enabled: persisted local sessions last active at or
+/// before this second stay revoked even if the policy is later turned off.
+pub const LOCAL_SESSIONS_REVOKED_META: &str = "sso_only_local_sessions_revoked_at";
+
+pub fn set_sso_only(c: &Connection, enabled: bool, by: &str, now: i64) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+    tx.execute(
+        "INSERT INTO auth_settings (id, sso_only, updated_at, updated_by) VALUES (1, ?1, ?2, ?3)
+         ON CONFLICT (id) DO UPDATE SET sso_only = excluded.sso_only, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+        params![enabled as i64, now, by],
+    )
+    .map_err(|e| format!("DB error: {e}"))?;
+    if enabled {
+        tx.execute(
+            "INSERT INTO server_meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = CASE
+               WHEN CAST(server_meta.value AS INTEGER) < CAST(excluded.value AS INTEGER) THEN excluded.value
+               ELSE server_meta.value END",
+            params![LOCAL_SESSIONS_REVOKED_META, now.to_string()],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    }
+    tx.commit().map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn local_sessions_revoked_at(c: &Connection) -> Result<Option<i64>, String> {
+    Ok(meta(c, LOCAL_SESSIONS_REVOKED_META)?.and_then(|v| v.parse::<i64>().ok()))
+}
+
+// ---- SSO invitations -------------------------------------------------------
+
+/// One invitation to link an SSO account (only the token hash is stored).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SsoInvitation {
+    pub id: String,
+    pub token_sha256: String,
+    pub login: String,
+    pub created_by: String,
+    pub created_at: i64,
+    pub expires_at: i64,
+    pub last_sent_at: Option<i64>,
+    pub accepted_at: Option<i64>,
+    pub accepted_provider_id: Option<String>,
+    pub accepted_subject: Option<String>,
+    pub revoked_at: Option<i64>,
+}
+
+const INVITATION_COLUMNS: &str =
+    "id, token_sha256, login, created_by, created_at, expires_at, last_sent_at, accepted_at, accepted_provider_id, accepted_subject, revoked_at";
+
+fn row_invitation(r: &rusqlite::Row<'_>) -> rusqlite::Result<SsoInvitation> {
+    Ok(SsoInvitation {
+        id: r.get(0)?,
+        token_sha256: r.get(1)?,
+        login: r.get(2)?,
+        created_by: r.get(3)?,
+        created_at: r.get(4)?,
+        expires_at: r.get(5)?,
+        last_sent_at: r.get(6)?,
+        accepted_at: r.get(7)?,
+        accepted_provider_id: r.get(8)?,
+        accepted_subject: r.get(9)?,
+        revoked_at: r.get(10)?,
+    })
+}
+
+/// Create an invitation, revoking any still-pending one for the same login.
+pub fn create_sso_invitation(
+    c: &Connection,
+    id: &str,
+    token_sha256: &str,
+    login: &str,
+    created_by: &str,
+    created_at: i64,
+    expires_at: i64,
+) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+    tx.execute(
+        "UPDATE sso_invitations SET revoked_at = ?1
+         WHERE rave_lower(login) = rave_lower(?2) AND accepted_at IS NULL AND revoked_at IS NULL",
+        params![created_at, login],
+    )
+    .map_err(|e| format!("DB error: {e}"))?;
+    tx.execute(
+        "INSERT INTO sso_invitations (id, token_sha256, login, created_by, created_at, expires_at, last_sent_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5)",
+        params![id, token_sha256, login, created_by, created_at, expires_at],
+    )
+    .map_err(|e| format!("DB error: {e}"))?;
+    tx.commit().map_err(|e| format!("DB error: {e}"))
+}
+
+/// Pending invitations (not accepted, not revoked), including expired ones
+/// for the administrator to resend or revoke.
+pub fn list_sso_invitations(c: &Connection) -> Result<Vec<SsoInvitation>, String> {
+    let mut stmt = c
+        .prepare(&format!(
+            "SELECT {INVITATION_COLUMNS} FROM sso_invitations
+             WHERE accepted_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC"
+        ))
+        .map_err(|e| format!("DB error: {e}"))?;
+    let rows = stmt.query_map([], row_invitation).map_err(|e| format!("DB error: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn find_sso_invitation_by_token_hash(c: &Connection, token_sha256: &str) -> Result<Option<SsoInvitation>, String> {
+    c.query_row(
+        &format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE token_sha256 = ?1"),
+        [token_sha256],
+        row_invitation,
+    )
+    .optional()
+    .map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn find_sso_invitation_by_id(c: &Connection, id: &str) -> Result<Option<SsoInvitation>, String> {
+    c.query_row(&format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE id = ?1"), [id], row_invitation)
+        .optional()
+        .map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn revoke_sso_invitation(c: &Connection, id: &str, now: i64) -> Result<bool, String> {
+    let n = c
+        .execute(
+            "UPDATE sso_invitations SET revoked_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND revoked_at IS NULL",
+            params![now, id],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    Ok(n > 0)
+}
+
+pub fn revoke_sso_invitations_for_login(c: &Connection, login: &str, now: i64) -> Result<usize, String> {
+    c.execute(
+        "UPDATE sso_invitations SET revoked_at = ?1 WHERE rave_lower(login) = rave_lower(?2) AND accepted_at IS NULL AND revoked_at IS NULL",
+        params![now, login],
+    )
+    .map_err(|e| format!("DB error: {e}"))
+}
+
+/// A resend: replace the token hash (the previous link stops working) and
+/// extend the expiry.
+pub fn rotate_sso_invitation_token(
+    c: &Connection,
+    id: &str,
+    token_sha256: &str,
+    now: i64,
+    expires_at: i64,
+) -> Result<bool, String> {
+    let n = c
+        .execute(
+            "UPDATE sso_invitations SET token_sha256 = ?1, last_sent_at = ?2, expires_at = ?3
+             WHERE id = ?4 AND accepted_at IS NULL AND revoked_at IS NULL",
+            params![token_sha256, now, expires_at, id],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    Ok(n > 0)
+}
+
+/// Accept an invitation and save the OIDC link in one transaction. Returns
+/// false without changing anything when the invitation is no longer usable
+/// (already accepted, revoked, expired, token rotated, or another login's).
+pub fn accept_sso_invitation_with_link(
+    c: &Connection,
+    invitation_id: &str,
+    token_sha256: &str,
+    link: &OidcLink,
+    now: i64,
+) -> Result<bool, String> {
+    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+    let invitation: Option<SsoInvitation> = tx
+        .query_row(
+            &format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE id = ?1"),
+            [invitation_id],
+            row_invitation,
+        )
+        .optional()
+        .map_err(|e| format!("DB error: {e}"))?;
+    let Some(invitation) = invitation else { return Ok(false) };
+    if invitation.accepted_at.is_some()
+        || invitation.revoked_at.is_some()
+        || invitation.expires_at <= now
+        || invitation.token_sha256 != token_sha256
+        || !invitation.login.eq_ignore_ascii_case(&link.login)
+    {
+        return Ok(false);
+    }
+    let changed = tx
+        .execute(
+            "UPDATE sso_invitations SET accepted_at = ?1, accepted_provider_id = ?2, accepted_subject = ?3
+             WHERE id = ?4 AND token_sha256 = ?5 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?1",
+            params![now, link.provider_id, link.subject, invitation_id, token_sha256],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    if changed != 1 {
+        return Ok(false);
+    }
+    save_oidc_link_tx(&tx, link, now)?;
+    tx.commit().map_err(|e| format!("DB error: {e}"))?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -980,6 +1241,7 @@ mod tests {
             login: "alice@example.com".into(),
             email: Some("alice@example.com".into()),
             refresh_sealed: None,
+            last_login_at: None,
         };
         let missing = with_server_db(&db, |c| find_oidc_link_by_user(c, "alice-hash", "example")).await.unwrap();
         assert!(missing.is_none(), "an unknown subject has no account");
@@ -1032,6 +1294,7 @@ mod tests {
             login: login.into(),
             email: None,
             refresh_sealed: None,
+            last_login_at: None,
         };
         for l in [
             link("first", "Alice@example.com", "alice-hash"),
@@ -1059,6 +1322,7 @@ mod tests {
             login: "alice@example.com".into(),
             email: None,
             refresh_sealed: Some(b"alice-refresh".to_vec()),
+            last_login_at: None,
         };
         let bob = OidcLink {
             provider_id: "second".into(),
@@ -1125,6 +1389,7 @@ mod tests {
             login: "alice@example.com".into(),
             email: Some("alice@example.com".into()),
             refresh_sealed: None,
+            last_login_at: None,
         };
         with_server_db(&db, { let link = link.clone(); move |c| save_oidc_link(c, &link, 2) }).await.unwrap();
         assert_eq!(with_server_db(&db, |c| list_oidc_links_by_provider(c, "example")).await.unwrap().len(), 1);
@@ -1153,11 +1418,99 @@ mod tests {
             login: "alice@example.com".into(),
             email: Some("alice@example.com".into()),
             refresh_sealed: None,
+            last_login_at: None,
         };
         with_server_db(&db, move |c| save_oidc_link(c, &link, 2)).await.unwrap();
         assert_eq!(with_server_db(&db, |c| move_user_hash(c, "old-hash", "new-hash")).await.unwrap(), 1);
         assert!(with_server_db(&db, |c| find_oidc_link_by_user(c, "old-hash", "example")).await.unwrap().is_none());
         let moved = with_server_db(&db, |c| find_oidc_link_by_user(c, "new-hash", "example")).await.unwrap().unwrap();
         assert_eq!(moved.subject, "alice-sub");
+    }
+
+    #[tokio::test]
+    async fn sso_invitations_store_only_a_hash_and_are_single_use() {
+        let db = ServerDb::open_in_memory();
+        // A new invitation revokes a still-pending one for the same login.
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i1", "h1", "alice@example.com", "admin@example.com", 100, 200)
+        })
+        .await
+        .unwrap();
+        assert_eq!(with_server_db(&db, list_sso_invitations).await.unwrap().len(), 1);
+        let found = with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h1")).await.unwrap().unwrap();
+        assert_eq!((found.id.as_str(), found.token_sha256.as_str()), ("i1", "h1"));
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i2", "h2", "Alice@example.com", "admin@example.com", 101, 201)
+        })
+        .await
+        .unwrap();
+        let pending = with_server_db(&db, list_sso_invitations).await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, "i2");
+        let old = with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h1")).await.unwrap().unwrap();
+        assert!(old.revoked_at.is_some());
+
+        let link = OidcLink {
+            provider_id: "idp".into(),
+            issuer: "https://idp.example".into(),
+            subject: "sub-alice".into(),
+            user_hash: "alice-hash".into(),
+            login: "alice@example.com".into(),
+            email: Some("alice@example.com".into()),
+            refresh_sealed: Some(vec![9, 8, 7]),
+            last_login_at: None,
+        };
+        // Expired invitations are listed but cannot be accepted.
+        let expired_link = link.clone();
+        assert!(!with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i2", "h2", &expired_link, 201)
+        })
+        .await
+        .unwrap());
+
+        // An invitation is accepted once with the current token hash and saves the link.
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i3", "h3", "alice@example.com", "admin@example.com", 300, 400)
+        })
+        .await
+        .unwrap();
+        let wrong_hash_link = link.clone();
+        assert!(!with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i3", "wrong", &wrong_hash_link, 350)
+        })
+        .await
+        .unwrap());
+        let mut link2 = link.clone();
+        link2.issuer = "https://idp2.example".into();
+        assert!(with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i3", "h3", &link2, 350)
+        })
+        .await
+        .unwrap());
+        let link_again = link.clone();
+        assert!(!with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i3", "h3", &link_again, 350)
+        })
+        .await
+        .unwrap());
+        assert!(with_server_db(&db, list_sso_invitations).await.unwrap().is_empty());
+        let saved = with_server_db(&db, |c| find_oidc_link_by_subject(c, "idp", "https://idp2.example", "sub-alice"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.login, "alice@example.com");
+
+        // Revoke and resend rotation.
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i4", "h4", "bob@example.com", "admin@example.com", 500, 600)
+        })
+        .await
+        .unwrap();
+        assert!(with_server_db(&db, |c| rotate_sso_invitation_token(c, "i4", "h4b", 510, 610)).await.unwrap());
+        assert!(with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h4")).await.unwrap().is_none());
+        assert!(with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h4b")).await.unwrap().is_some());
+        assert!(with_server_db(&db, |c| revoke_sso_invitation(c, "i4", 520)).await.unwrap());
+        assert!(!with_server_db(&db, |c| revoke_sso_invitation(c, "i4", 521)).await.unwrap());
+        assert!(with_server_db(&db, list_sso_invitations).await.unwrap().is_empty());
     }
 }

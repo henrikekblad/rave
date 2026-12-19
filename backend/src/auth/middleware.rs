@@ -117,6 +117,8 @@ pub async fn restore_sessions(req: Request, next: Next) -> Response {
         let db = req.extensions().get::<Arc<crate::db::pool::DbPoolManager>>().cloned();
         let config = req.extensions().get::<Arc<crate::config::AppConfig>>().cloned();
         let server_db = req.extensions().get::<Arc<crate::db::server::ServerDb>>().cloned();
+        let mut sso_only_active: Option<bool> = None;
+        let mut local_sessions_revoked: Option<i64> = None;
         for (account_id, token) in extract_all_session_cookies(&req) {
             let Some(saved) = store.peek_persisted(&browser_id, &account_id, &token) else { continue };
             let keep = match (&config, &server_db) {
@@ -125,11 +127,57 @@ pub async fn restore_sessions(req: Request, next: Next) -> Response {
             };
             // Never bring back a session of a user disabled since (the server
             // database says so, also across a restart), nor an OIDC session
-            // whose sealed mailbox marker is missing or cannot be opened.
+            // whose sealed mailbox marker is missing or cannot be opened, nor
+            // a local session while SSO-only sign-in is in effect, nor one
+            // from before SSO-only was last enabled.
             let disabled = db.as_ref().is_some_and(|db| db.flags().is_disabled(&saved.email));
             let marker_ok = saved.auth_method != crate::auth::session::AuthMethod::Oidc
                 || crate::auth::oidc::parse_mail_secret(&saved.password).is_some();
-            store.restore_unless(&browser_id, &account_id, &token, |_| disabled || !keep || !marker_ok);
+            let local_blocked = if saved.auth_method == crate::auth::session::AuthMethod::Oidc {
+                false
+            } else {
+                let active = match sso_only_active {
+                    Some(v) => v,
+                    None => {
+                        let v = match (&config, &server_db) {
+                            (Some(c), Some(sdb)) => match crate::routes::oidc::policy::active(c, sdb).await {
+                                Ok(v) => v,
+                                Err(e) => {
+                                    tracing::error!(error = %e, "Persisted session not restored: could not read SSO-only policy");
+                                    true
+                                }
+                            },
+                            _ => false,
+                        };
+                        sso_only_active = Some(v);
+                        v
+                    }
+                };
+                if active {
+                    true
+                } else {
+                    let cutoff = match local_sessions_revoked {
+                        Some(v) => v,
+                        None => {
+                            let v = match &server_db {
+                                Some(sdb) => match crate::db::server::with_server_db(sdb, crate::db::server::local_sessions_revoked_at).await {
+                                    Ok(v) => v.unwrap_or(0),
+                                    Err(e) => {
+                                        tracing::error!(error = %e, "Persisted session not restored: could not read the local-session revocation cutoff");
+                                        i64::MAX
+                                    }
+                                },
+                                None => 0,
+                            };
+                            local_sessions_revoked = Some(v);
+                            v
+                        }
+                    };
+                    cutoff > 0
+                        && store.persisted_modified_unix(&token).is_some_and(|modified| modified <= cutoff)
+                }
+            };
+            store.restore_unless(&browser_id, &account_id, &token, |_| disabled || !keep || !marker_ok || local_blocked);
         }
     }
     next.run(req).await

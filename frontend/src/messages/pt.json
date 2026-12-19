@@ -928,7 +928,24 @@
         "linkingDescription": "Conecte um provedor de identidade para entrar com login único. Só identidades associadas podem entrar.",
         "trustedAdminTwoStep": "Confiável para a verificação em duas etapas de administradores",
         "trustedAdminTwoStepHint": "Ative apenas se este provedor sempre exigir um segundo fator dos administradores (chaves de acesso, chaves físicas ou MFA obrigatória). Caso contrário, os administradores confirmam com seu autenticador ou chave de acesso local.",
-        "trustedAdminBadge": "2FA de admin confiável"
+        "trustedAdminBadge": "2FA de admin confiável",
+        "unlinkedUsers": "{count} utilizadores não têm ligação SSO: {users}",
+        "policyDescription": "Controla se os utilizadores podem iniciar sessão com palavra-passe ou apenas por SSO.",
+        "enableSsoOnlyDescription": "O início de sessão com palavra-passe, chave de acesso e autenticador deixará de funcionar. Todos os utilizadores precisarão de uma conta SSO associada; pode enviar convites aos utilizadores sem ligação.",
+        "policyTitle": "Início de sessão apenas por SSO",
+        "unlinkedAdmins": "Administradores sem conta SSO associada (não podem iniciar sessão enquanto o modo apenas SSO estiver ativo): {users}",
+        "ssoOnlyDisabled": "Início de sessão apenas por SSO desativado.",
+        "preconditionAdmin": "Iniciou sessão através de SSO como administrador",
+        "preconditionProvider": "Pelo menos um fornecedor SSO está ativado",
+        "ssoOnly": "Permitir apenas SSO para autenticação",
+        "enableSsoOnlyTitle": "Ativar início de sessão apenas por SSO?",
+        "preconditionPublicUrl": "Um URL público (WEBAUTHN_RP_ORIGIN) está configurado",
+        "ssoOnlyEnabled": "Início de sessão apenas por SSO ativado.",
+        "policyOverrideNotice": "SSO-only está atualmente a ser ignorado por DISABLE_SSO_ONLY no servidor. O início de sessão local é permitido até o servidor reiniciar sem essa variável.",
+        "preconditionMailbox": "O acesso SSO à caixa de correio através do Dovecot incluído está configurado",
+        "preconditionDirectory": "Um diretório de utilizadores está configurado",
+        "enableSsoOnly": "Ativar apenas SSO",
+        "ssoOnlyDescription": "Quando ativado, a página de início de sessão é ignorada e apenas o início de sessão SSO funciona. As sessões com palavra-passe existentes são terminadas."
       },
       "ssoManaged": "O login, a verificação em duas etapas e as alterações de senha são gerenciados pelo seu provedor de identidade nesta sessão de SSO. Entre com sua senha para alterá-los aqui."
     },
@@ -2117,7 +2134,12 @@
         "addSsoProvider": "Fornecedor SSO adicionado",
         "updateSsoProvider": "Fornecedor SSO atualizado",
         "deleteSsoProvider": "Fornecedor SSO removido",
-        "removeSsoLink": "Vínculo SSO removido"
+        "removeSsoLink": "Vínculo SSO removido",
+        "resendInvitation": "Convite reenviado",
+        "revokeInvitation": "Convite revogado",
+        "inviteUser": "Utilizador convidado",
+        "disableSsoOnly": "Início de sessão apenas por SSO desativado",
+        "enableSsoOnly": "Início de sessão apenas por SSO ativado"
       },
       "twoStepTitle": "Ative a verificação em duas etapas",
       "twoStepDescription": "Administradores podem alterar as contas de outros usuários. Um código de um app autenticador impede que uma senha roubada seja suficiente.",
@@ -2155,7 +2177,23 @@
       "filesQuotaServer": "A do servidor ({quota})",
       "filesQuotaOwn": "Uma própria",
       "filesQuotaMb": "Cota em MB",
-      "filesQuotaHint": "0 significa sem limite."
+      "filesQuotaHint": "0 significa sem limite.",
+      "revokeInvitation": "Revogar",
+      "invitationSentDescription": "Foi enviado um email com a ligação SSO para {login}.",
+      "inviteDescription": "Cria o utilizador se necessário e envia um email com uma ligação de utilização única para associar a conta SSO.",
+      "invitations": "Convites pendentes",
+      "invitationCopyNote": "A ligação funciona uma vez e expira em 7 dias. Qualquer pessoa com a ligação pode tentar associar a conta SSO correspondente.",
+      "invitationExpires": "Expira em {date}",
+      "invitationNotSentDescription": "Não foi possível enviar o email para {login}. Copie a ligação e partilhe-a em segurança.",
+      "invitationSentTitle": "Convite enviado",
+      "invitationRevoked": "Convite para {login} revogado.",
+      "inviteTitle": "Convidar um utilizador para SSO",
+      "invitationsDescription": "Utilizadores convidados que ainda não associaram a sua conta SSO.",
+      "invitationNotSentTitle": "Convite criado",
+      "inviteUser": "Convidar utilizador",
+      "confirmRevokeInvitation": "Revogar o convite para {login}? A ligação deixará de funcionar.",
+      "invitationExpired": "Expirado — reenviar ou revogar",
+      "resendInvitation": "Reenviar"
     },
     "appTokens": {
       "title": "Tokens de app",
@@ -3766,7 +3804,7 @@
       "userNotFound": "Este usuário não existe",
       "invalidLogin": "Login inválido. Use um endereço como anna@example.com",
       "userDirectoryFailed": "Não foi possível ler ou alterar a lista de usuários. Tente novamente mais tarde",
-      "rateLimited": "Muitos usuários adicionados, redefinidos, excluídos ou exportados em pouco tempo. Aguarde alguns minutos",
+      "rateLimited": "Muitas alterações de usuários ou convites em pouco tempo. Aguarde alguns minutos",
       "mailAccessUnavailable": "Este servidor não consegue acessar as caixas de e-mail, então exportação e exclusão não estão disponíveis",
       "mailAccessFailed": "O servidor de e-mail não respondeu como esperado. Tente novamente mais tarde",
       "exportExpired": "O link de exportação expirou. Inicie a exportação novamente",
@@ -3875,7 +3913,11 @@
       "notebookConflict": "A nota foi alterada noutro lado",
       "notebookTooLarge": "É demasiado grande",
       "notebookImportBusy": "Já há uma importação em curso",
-      "ssoSession": "Isso não está disponível enquanto você estiver conectado com login único. Entre com sua senha para alterá-lo."
+      "ssoSession": "Isso não está disponível enquanto você estiver conectado com login único. Entre com sua senha para alterá-lo.",
+      "invitationInvalid": "Esse convite já não está pendente. Pode ter sido utilizado, revogado ou substituído.",
+      "ssoPrecondition": "Falta ao servidor um pré-requisito de SSO (WEBAUTHN_RP_ORIGIN, um diretório de usuários ou um provedor de SSO).",
+      "ssoRequired": "É obrigatório iniciar sessão com início de sessão único neste servidor.",
+      "ssoAdminLockout": "Este é o último provedor de SSO ou vínculo de administrador que pode iniciar sessão; desative primeiro o início de sessão apenas por SSO."
     }
   },
   "compose": {
@@ -4426,7 +4468,29 @@
     "ssoCancelled": "Login SSO cancelado.",
     "ssoSignInFailed": "O login SSO não foi concluído. Tente novamente.",
     "ssoExpired": "A solicitação de login SSO expirou. Tente novamente.",
-    "ssoUnavailable": "Esse provedor SSO não está disponível neste servidor."
+    "ssoUnavailable": "Esse provedor SSO não está disponível neste servidor.",
+    "onboarding": {
+      "title": "Associar a sua conta SSO",
+      "description": "Continue com o seu fornecedor de identidade para associar a sua conta.",
+      "descriptionFor": "Continue com o seu fornecedor de identidade para associar {login}.",
+      "expired": "Esta ligação de convite expirou. Peça ao administrador para enviar uma nova.",
+      "used": "Esta ligação de convite já foi utilizada.",
+      "invalid": "Esta ligação de convite não é válida. Peça uma nova ao administrador.",
+      "emailMismatch": "O fornecedor de identidade iniciou sessão com um endereço de email diferente do deste convite. Peça ajuda ao administrador.",
+      "disabled": "Esta conta está desativada. Contacte o administrador.",
+      "unavailable": "O fornecedor de identidade não está disponível de momento. Tente mais tarde.",
+      "noProvider": "Nenhum fornecedor SSO está disponível. Contacte o administrador.",
+      "linkedElsewhere": "Esta conta SSO já está associada a outra conta Rave. Contacte o administrador.",
+      "failed": "O início de sessão não foi concluído. Tente novamente ou contacte o administrador.",
+      "emailUnverified": "O fornecedor de identidade não confirmou o seu endereço de email. Peça ajuda ao administrador."
+    },
+    "ssoRetry": "Tentar novamente com SSO",
+    "ssoOnlyTitle": "Iniciar sessão com autenticação única",
+    "ssoSignedOutTitle": "Sessão terminada",
+    "ssoRedirecting": "A redirecionar para o seu fornecedor de identidade…",
+    "ssoSignedOutDescription": "Inicie sessão novamente com o seu fornecedor de identidade para continuar.",
+    "ssoOnlyDescription": "Apenas a autenticação única é permitida neste servidor. Continue com o seu fornecedor de identidade para iniciar sessão.",
+    "ssoNoProvider": "Nenhum fornecedor SSO está disponível neste servidor."
   },
   "calendar": {
     "title": "Agenda",

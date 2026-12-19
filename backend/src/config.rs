@@ -267,6 +267,13 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub rave_admin_require_2fa: bool,
 
+    /// Emergency override for the stored "Only allow SSO for authentication"
+    /// policy: `DISABLE_SSO_ONLY=true` makes local password/passkey sign-in
+    /// work again without changing the stored setting. Remove the variable
+    /// and restart to restore the stored policy.
+    #[serde(default)]
+    pub disable_sso_only: bool,
+
     /// Bind address for Rave's internal SSO mailbox-token introspection
     /// listener (`127.0.0.1:3002` in AIO/LXC, `0.0.0.0:3002` on the stack's
     /// internal Docker network). Unset: SSO sign-in and mailbox XOAUTH2 are

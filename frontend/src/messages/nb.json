@@ -928,7 +928,24 @@
         "linkingDescription": "Koble til en identitetsleverandør for å logge inn med enkel pålogging. Bare tilkoblede identiteter kan logge inn.",
         "trustedAdminTwoStep": "Betrodd for totrinnsbekreftelse for administratorer",
         "trustedAdminTwoStepHint": "Aktiver bare dette hvis leverandøren alltid krever en annen faktor for administratorer. Ellers bekrefter administratorer med lokal autentisering eller sikkerhetsnøkkel.",
-        "trustedAdminBadge": "Admin-2FA betrodd"
+        "trustedAdminBadge": "Admin-2FA betrodd",
+        "unlinkedUsers": "{count} brukere har ingen SSO-kobling: {users}",
+        "policyDescription": "Styr om brukere kan logge inn med passord eller bare via SSO.",
+        "enableSsoOnlyDescription": "Passord-, passkey- og autentiseringsinnlogging slutter å virke. Alle brukere trenger en koblet SSO-konto; du kan sende invitasjoner til brukere uten kobling.",
+        "policyTitle": "Kun SSO-innlogging",
+        "unlinkedAdmins": "Administratorer uten tilknyttet SSO-konto (kan ikke logge inn mens kun SSO er aktivert): {users}",
+        "ssoOnlyDisabled": "Kun SSO-innlogging deaktivert.",
+        "preconditionAdmin": "Du er logget inn via SSO som administrator",
+        "preconditionProvider": "Minst én SSO-leverandør er aktivert",
+        "ssoOnly": "Tillat bare SSO for autentisering",
+        "enableSsoOnlyTitle": "Aktivere kun SSO-innlogging?",
+        "preconditionPublicUrl": "En offentlig URL (WEBAUTHN_RP_ORIGIN) er konfigurert",
+        "ssoOnlyEnabled": "Kun SSO-innlogging aktivert.",
+        "policyOverrideNotice": "SSO-only overstyres for øyeblikket av DISABLE_SSO_ONLY på serveren. Lokal innlogging er tillatt til serveren startes på nytt uten denne variabelen.",
+        "preconditionMailbox": "SSO-postbokstilgang via den medfølgende Dovecot er konfigurert",
+        "preconditionDirectory": "En brukerkatalog er konfigurert",
+        "enableSsoOnly": "Aktiver kun SSO",
+        "ssoOnlyDescription": "Når dette er aktivert, hoppes innloggingssiden over og bare SSO-innlogging fungerer. Eksisterende passordøkter logges ut."
       },
       "ssoManaged": "Innlogging, totrinnsbekreftelse og passordendringer styres av identitetsleverandøren din i denne SSO-økten. Logg inn med passordet ditt for å endre dem her."
     },
@@ -2117,7 +2134,12 @@
         "addSsoProvider": "SSO-leverandør lagt til",
         "updateSsoProvider": "SSO-leverandør oppdatert",
         "deleteSsoProvider": "SSO-leverandør slettet",
-        "removeSsoLink": "SSO-kobling fjernet"
+        "removeSsoLink": "SSO-kobling fjernet",
+        "resendInvitation": "Invitasjon sendt på nytt",
+        "revokeInvitation": "Invitasjon tilbakekalt",
+        "inviteUser": "Bruker invitert",
+        "disableSsoOnly": "Kun SSO-innlogging deaktivert",
+        "enableSsoOnly": "Kun SSO-innlogging aktivert"
       },
       "twoStepTitle": "Slå på totrinnsbekreftelse",
       "twoStepDescription": "Administratorer kan endre andre brukeres kontoer. En kode fra en autentiseringsapp gjør at et stjålet passord ikke er nok.",
@@ -2155,7 +2177,23 @@
       "filesQuotaServer": "Serverens ({quota})",
       "filesQuotaOwn": "Egen",
       "filesQuotaMb": "Kvote i MB",
-      "filesQuotaHint": "0 betyr ingen grense."
+      "filesQuotaHint": "0 betyr ingen grense.",
+      "revokeInvitation": "Tilbakekall",
+      "invitationSentDescription": "En e-post med SSO-lenken ble sendt til {login}.",
+      "inviteDescription": "Opprett brukeren ved behov og send en e-post med en engangslenke for å koble til SSO-kontoen.",
+      "invitations": "Ventende invitasjoner",
+      "invitationCopyNote": "Lenken virker én gang og utløper om 7 dager. Alle med lenken kan forsøke å koble til den matchende SSO-kontoen.",
+      "invitationExpires": "Utløper {date}",
+      "invitationNotSentDescription": "E-posten til {login} kunne ikke sendes. Kopier lenken og del den sikkert.",
+      "invitationSentTitle": "Invitasjon sendt",
+      "invitationRevoked": "Invitasjon for {login} tilbakekalt.",
+      "inviteTitle": "Inviter en bruker til SSO",
+      "invitationsDescription": "Brukere som er invitert, men som ennå ikke har koblet til SSO-kontoen sin.",
+      "invitationNotSentTitle": "Invitasjon opprettet",
+      "inviteUser": "Inviter bruker",
+      "confirmRevokeInvitation": "Tilbakekalle invitasjonen for {login}? Lenken slutter å virke.",
+      "invitationExpired": "Utløpt — send på nytt eller tilbakekall",
+      "resendInvitation": "Send på nytt"
     },
     "appTokens": {
       "title": "App-tokener",
@@ -3766,7 +3804,7 @@
       "userNotFound": "Brukeren finnes ikke",
       "invalidLogin": "Ikke en gyldig pålogging. Bruk en adresse som anna@example.com",
       "userDirectoryFailed": "Brukerlisten kunne ikke leses eller endres. Prøv igjen senere",
-      "rateLimited": "For mange brukere lagt til, tilbakestilt, slettet eller eksportert på kort tid. Vent noen minutter",
+      "rateLimited": "For mange brukerendringer eller invitasjoner på kort tid. Vent noen minutter",
       "mailAccessUnavailable": "Denne serveren når ikke postkassene, så eksport og sletting er ikke tilgjengelig",
       "mailAccessFailed": "E-postserveren svarte ikke som forventet. Prøv igjen senere",
       "exportExpired": "Eksportlenken er utløpt. Start eksporten på nytt",
@@ -3875,7 +3913,11 @@
       "notebookConflict": "Notatet er endret et annet sted",
       "notebookTooLarge": "Det er for stort",
       "notebookImportBusy": "En import pågår allerede",
-      "ssoSession": "Dette er ikke tilgjengelig mens du er pålogget med enkeltpålogging. Logg på med passordet ditt for å endre det."
+      "ssoSession": "Dette er ikke tilgjengelig mens du er pålogget med enkeltpålogging. Logg på med passordet ditt for å endre det.",
+      "invitationInvalid": "Invitasjonen er ikke lenger ventende. Den kan ha blitt brukt, tilbakekalt eller erstattet.",
+      "ssoPrecondition": "Serveren mangler en SSO-forutsetning (WEBAUTHN_RP_ORIGIN, en brukerkatalog eller en SSO-leverandør).",
+      "ssoRequired": "Det kreves innlogging med enkelt pålogging på denne serveren.",
+      "ssoAdminLockout": "Dette er den siste SSO-leverandøren eller administratorkoblingen som kan logge inn; slå av kun-SSO-innlogging først."
     }
   },
   "compose": {
@@ -4426,7 +4468,29 @@
     "ssoCancelled": "SSO-innloggingen ble avbrutt.",
     "ssoSignInFailed": "SSO-innloggingen ble ikke fullført. Prøv igjen.",
     "ssoExpired": "SSO-innloggingsforespørselen utløp. Prøv igjen.",
-    "ssoUnavailable": "Den SSO-leverandøren er ikke tilgjengelig på denne serveren."
+    "ssoUnavailable": "Den SSO-leverandøren er ikke tilgjengelig på denne serveren.",
+    "onboarding": {
+      "title": "Koble til SSO-kontoen din",
+      "description": "Fortsett med identitetsleverandøren din for å koble til kontoen.",
+      "descriptionFor": "Fortsett med identitetsleverandøren din for å koble til {login}.",
+      "expired": "Denne invitasjonslenken har utløpt. Be administratoren sende en ny.",
+      "used": "Denne invitasjonslenken er allerede brukt.",
+      "invalid": "Denne invitasjonslenken er ikke gyldig. Be administratoren om en ny.",
+      "emailMismatch": "Identitetsleverandøren logget deg inn med en annen e-postadresse enn invitasjonen gjelder. Be administratoren om hjelp.",
+      "disabled": "Denne kontoen er deaktivert. Kontakt administratoren.",
+      "unavailable": "Identitetsleverandøren er ikke tilgjengelig akkurat nå. Prøv igjen senere.",
+      "noProvider": "Ingen SSO-leverandør er tilgjengelig. Kontakt administratoren.",
+      "linkedElsewhere": "Denne SSO-kontoen er allerede koblet til en annen Rave-konto. Kontakt administratoren.",
+      "failed": "Innloggingen ble ikke fullført. Prøv igjen eller kontakt administratoren.",
+      "emailUnverified": "Identitetsleverandøren bekreftet ikke e-postadressen din. Be administratoren om hjelp."
+    },
+    "ssoRetry": "Prøv igjen med SSO",
+    "ssoOnlyTitle": "Logg inn med enkelt pålogging",
+    "ssoSignedOutTitle": "Du er logget ut",
+    "ssoRedirecting": "Omdirigerer til identitetsleverandøren din…",
+    "ssoSignedOutDescription": "Logg inn igjen med identitetsleverandøren din for å fortsette.",
+    "ssoOnlyDescription": "Bare enkelt pålogging er tillatt på denne serveren. Fortsett med identitetsleverandøren din for å logge inn.",
+    "ssoNoProvider": "Ingen SSO-leverandør er tilgjengelig på denne serveren."
   },
   "calendar": {
     "title": "Kalender",

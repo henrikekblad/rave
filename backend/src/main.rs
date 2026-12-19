@@ -229,6 +229,11 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     if config.demo.mode {
         tracing::warn!(user = ?config.demo.user, "DEMO_MODE: public demo, uploads, other servers and account changes are refused");
     }
+    if config.disable_sso_only {
+        tracing::warn!(
+            "DISABLE_SSO_ONLY is set: the stored SSO-only policy is bypassed and local sign-in is allowed until this variable is removed and the server restarts"
+        );
+    }
 
     // In locked mode IMAP_HOST must be set - there is no fallback at login time.
     if !config.allow_custom_mail_servers && config.imap_host.is_none() {

@@ -269,6 +269,16 @@ pub async fn login(
         services.mfa_crypto.clone(),
         services.db_pool_manager.clone(),
     );
+    if !config.demo.mode {
+        match super::oidc::policy::active(&config, &services.server_db).await {
+            Ok(true) => return super::oidc::policy::sso_required_response(),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!(error = %e, "Sign-in refused: could not read the SSO-only policy");
+                return sign_in_unavailable();
+            }
+        }
+    }
     // The login as typed, without the spaces around it: the one sent to the
     // mail server and keyed by everywhere below.
     body.email = body.email.trim().to_string();

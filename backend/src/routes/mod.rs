@@ -686,6 +686,13 @@ fn app_routes(config: &AppConfig) -> Routes {
     // /mail again on the client; serve the page itself so a reload keeps the URL (and the
     // view in its hash) as it is.
     let mail_page = Path::new(&config.static_dir).join("mail.html");
+    // The SSO invitation onboarding page: reads the token from the address.
+    // no-store, no-referrer, noindex so a shared link is not cached or leaked.
+    let onboarding_page = Path::new(&config.static_dir).join("onboarding.html");
+    let onboarding_routes = Routes::new()
+        .route_service("/onboarding", ServeFile::new(&onboarding_page))
+        .route_service("/onboarding/", ServeFile::new(&onboarding_page))
+        .layer(middleware::from_fn(files_share::public_layer));
     // A public link's page (#118): the web app's share page, which reads the
     // token from the address. no-store, no-referrer, noindex.
     let share_page = Path::new(&config.static_dir).join("share.html");
@@ -696,6 +703,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .nest("/api", api_router)
         .route_service("/mail", ServeFile::new(&mail_page))
         .route_service("/mail/", ServeFile::new(&mail_page))
+        .merge(onboarding_routes)
         .merge(share_routes)
         // Android share sheet; normally answered by the service worker (sw.js).
         .route("/share-target", get(share_target::share_get).post(share_target::share_post))

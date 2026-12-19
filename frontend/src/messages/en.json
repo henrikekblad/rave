@@ -928,7 +928,24 @@
         "linkingDescription": "Connect an identity provider to sign in with single sign-on. Only linked identities can sign in.",
         "trustedAdminTwoStep": "Trusted for administrator two-step verification",
         "trustedAdminTwoStepHint": "Only enable this if this provider always requires a second factor for administrators (passkeys, hardware keys or enforced MFA). Otherwise administrators confirm with their local authenticator or passkey.",
-        "trustedAdminBadge": "Admin 2FA trusted"
+        "trustedAdminBadge": "Admin 2FA trusted",
+        "unlinkedUsers": "{count} users have no SSO link: {users}",
+        "policyDescription": "Control whether users can sign in with a password or only through SSO.",
+        "enableSsoOnlyDescription": "Password, passkey and authenticator sign-in will stop working. Every user will need a linked SSO account; you can send invitations to users without a link.",
+        "policyTitle": "SSO-only sign-in",
+        "unlinkedAdmins": "Administrators without an SSO link (cannot sign in while SSO-only is on): {users}",
+        "ssoOnlyDisabled": "SSO-only sign-in disabled.",
+        "preconditionAdmin": "You are signed in through SSO as an administrator",
+        "preconditionProvider": "At least one SSO provider is enabled",
+        "ssoOnly": "Only allow SSO for authentication",
+        "enableSsoOnlyTitle": "Enable SSO-only sign-in?",
+        "preconditionPublicUrl": "A public URL (WEBAUTHN_RP_ORIGIN) is configured",
+        "ssoOnlyEnabled": "SSO-only sign-in enabled.",
+        "policyOverrideNotice": "SSO-only is currently bypassed by DISABLE_SSO_ONLY on the server. Local sign-in is allowed until the server restarts without that variable.",
+        "preconditionMailbox": "Bundled-Dovecot SSO mailbox sign-in is configured",
+        "preconditionDirectory": "A user directory is configured",
+        "enableSsoOnly": "Enable SSO-only",
+        "ssoOnlyDescription": "When enabled, the login page is skipped and only SSO sign-in works. Existing password sessions are signed out."
       },
       "ssoManaged": "Sign-in, two-step verification and password changes are managed by your identity provider for this SSO session. Sign in with your password to change them here."
     },
@@ -2117,7 +2134,12 @@
         "addSsoProvider": "SSO provider added",
         "updateSsoProvider": "SSO provider updated",
         "deleteSsoProvider": "SSO provider deleted",
-        "removeSsoLink": "SSO link removed"
+        "removeSsoLink": "SSO link removed",
+        "resendInvitation": "Invitation resent",
+        "revokeInvitation": "Invitation revoked",
+        "inviteUser": "User invited",
+        "disableSsoOnly": "SSO-only sign-in disabled",
+        "enableSsoOnly": "SSO-only sign-in enabled"
       },
       "twoStepTitle": "Turn on two-step verification",
       "twoStepDescription": "Administrators can change other users' accounts. A code from an authenticator app keeps a stolen password from being enough.",
@@ -2155,7 +2177,23 @@
       "filesQuotaServer": "The server's ({quota})",
       "filesQuotaOwn": "Their own",
       "filesQuotaMb": "Quota in MB",
-      "filesQuotaHint": "0 means no limit."
+      "filesQuotaHint": "0 means no limit.",
+      "revokeInvitation": "Revoke",
+      "invitationSentDescription": "An email with the SSO link was sent to {login}.",
+      "inviteDescription": "Create the user if needed and send an email with a one-time link to link their SSO account.",
+      "invitations": "Pending invitations",
+      "invitationCopyNote": "The link works once and expires in 7 days. Anyone with the link can try to link the matching SSO account.",
+      "invitationExpires": "Expires {date}",
+      "invitationNotSentDescription": "The email to {login} could not be sent. Copy the link and share it securely.",
+      "invitationSentTitle": "Invitation sent",
+      "invitationRevoked": "Invitation for {login} revoked.",
+      "inviteTitle": "Invite a user to SSO",
+      "invitationsDescription": "Users who were invited but have not linked their SSO account yet.",
+      "invitationNotSentTitle": "Invitation created",
+      "inviteUser": "Invite user",
+      "confirmRevokeInvitation": "Revoke the invitation for {login}? Their link will stop working.",
+      "invitationExpired": "Expired — resend or revoke",
+      "resendInvitation": "Resend"
     },
     "appTokens": {
       "title": "App tokens",
@@ -3766,7 +3804,7 @@
       "userNotFound": "There is no such user",
       "invalidLogin": "Not a valid login. Use an address such as anna@example.com",
       "userDirectoryFailed": "The user list could not be read or changed. Try again later",
-      "rateLimited": "Too many users added, reset, deleted or exported in a short time. Wait a few minutes",
+      "rateLimited": "Too many user changes or invitations in a short time. Wait a few minutes",
       "mailAccessUnavailable": "This server cannot reach the mailboxes, so export and deletion are not available",
       "mailAccessFailed": "The mail server did not answer as expected. Try again later",
       "exportExpired": "The export link has expired. Start the export again",
@@ -3875,7 +3913,11 @@
       "notebookConflict": "The note was changed somewhere else",
       "notebookTooLarge": "That is too large",
       "notebookImportBusy": "An import is already running",
-      "ssoSession": "This is not available while signed in with single sign-on. Sign in with your password to change it."
+      "ssoSession": "This is not available while signed in with single sign-on. Sign in with your password to change it.",
+      "invitationInvalid": "That invitation is no longer pending. It may have been used, revoked or replaced.",
+      "ssoPrecondition": "The server is missing an SSO prerequisite (WEBAUTHN_RP_ORIGIN, a user directory or an SSO provider).",
+      "ssoRequired": "Sign in with single sign-on is required on this server.",
+      "ssoAdminLockout": "This is the last SSO provider or administrator link that can sign in; disable SSO-only sign-in first."
     }
   },
   "compose": {
@@ -4426,7 +4468,29 @@
     "ssoCancelled": "SSO sign-in was cancelled.",
     "ssoSignInFailed": "SSO sign-in did not complete. Try again.",
     "ssoExpired": "The SSO sign-in request expired. Try again.",
-    "ssoUnavailable": "That SSO provider is not available on this server."
+    "ssoUnavailable": "That SSO provider is not available on this server.",
+    "onboarding": {
+      "title": "Link your SSO account",
+      "description": "Continue with your identity provider to link your account.",
+      "descriptionFor": "Continue with your identity provider to link {login}.",
+      "expired": "This invitation link has expired. Ask your administrator to send a new one.",
+      "used": "This invitation link has already been used.",
+      "invalid": "This invitation link is not valid. Ask your administrator for a new one.",
+      "emailMismatch": "The identity provider signed you in with a different email address than the one this invitation is for. Ask your administrator for help.",
+      "disabled": "This account is disabled. Contact your administrator.",
+      "unavailable": "The identity provider is not available right now. Try again later.",
+      "noProvider": "No SSO provider is available. Contact your administrator.",
+      "linkedElsewhere": "This SSO account is already linked to another Rave account. Contact your administrator.",
+      "failed": "Sign-in did not complete. Try again or contact your administrator.",
+      "emailUnverified": "The identity provider did not confirm your email address. Ask your administrator for help."
+    },
+    "ssoRetry": "Try again with SSO",
+    "ssoOnlyTitle": "Sign in with single sign-on",
+    "ssoSignedOutTitle": "You are signed out",
+    "ssoRedirecting": "Redirecting to your identity provider…",
+    "ssoSignedOutDescription": "Sign in again with your identity provider to continue.",
+    "ssoOnlyDescription": "Only single sign-on is allowed on this server. Continue with your identity provider to sign in.",
+    "ssoNoProvider": "No SSO provider is available on this server."
   },
   "calendar": {
     "title": "Calendar",

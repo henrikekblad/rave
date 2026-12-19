@@ -14,8 +14,14 @@ GET /api/activity | restore_sessions csrf auth | rate - | demo read
 GET /api/activity/sources | restore_sessions csrf auth | rate - | demo read
 GET /api/activity/{id}/messages | restore_sessions csrf auth | rate - | demo read
 GET /api/admin/exports/{token} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+GET /api/admin/invitations | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+POST /api/admin/invitations | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+DELETE /api/admin/invitations/{id} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+POST /api/admin/invitations/{id}/resend | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 GET /api/admin/log | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 POST /api/admin/reauth | restore_sessions csrf auth admin | rate 4 | demo refused
+GET /api/admin/sso/policy | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+PUT /api/admin/sso/policy | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 GET /api/admin/sso/providers | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 POST /api/admin/sso/providers | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 DELETE /api/admin/sso/providers/{id} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
@@ -36,6 +42,8 @@ DELETE /api/admin/users/{login}/sso-links/{provider} | restore_sessions csrf aut
 GET /api/auth/accounts | restore_sessions | rate - | demo read
 DELETE /api/auth/accounts/{id} | restore_sessions csrf | rate - | demo write
 POST /api/auth/demo | restore_sessions csrf | rate 4 | demo write
+GET /api/auth/invitations/{token} | restore_sessions public_file | rate - | demo read
+GET /api/auth/invitations/{token}/start | restore_sessions public_file | rate 19 | demo read
 POST /api/auth/login | restore_sessions csrf | rate 4 | demo refused
 POST /api/auth/logout | restore_sessions csrf auth_allow_password_change | rate - | demo write
 POST /api/auth/mfa/passkey/login/begin | restore_sessions csrf | rate 4 | demo refused
@@ -563,6 +571,8 @@ ANY /dav/ | - | rate - | demo read / changes refused
 ANY /dav/{*rest} | - | rate - | demo read / changes refused
 GET /mail | - | rate - | demo read
 GET /mail/ | - | rate - | demo read
+GET /onboarding | public_file | rate - | demo read
+GET /onboarding/ | public_file | rate - | demo read
 GET /p-unknown | - | unmatched 200 | demo read
 POST /p-unknown | - | unmatched 405 | demo refused
 GET /s/{token} | public_file | rate - | demo read
