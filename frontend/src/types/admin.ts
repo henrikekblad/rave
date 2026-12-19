@@ -35,6 +35,8 @@ export interface AdminSsoLink {
 /** GET /api/admin/users. */
 export interface AdminUsers {
   users: AdminUser[];
+  /** SSO invitations can be created and completed on this server. */
+  inviteAvailable?: boolean;
   /** The server reaches the mailboxes (doveadm API): export and delete are offered. */
   mailAccess?: boolean;
   /** Days a deleted user's mail is kept (USER_DELETE_GRACE_DAYS). */
@@ -65,4 +67,22 @@ export interface AdminLogEntry {
 export interface OneTimePassword {
   login: string;
   password: string;
+}
+
+/** A pending SSO invitation (GET /api/admin/invitations). */
+export interface SsoInvitation {
+  id: string;
+  login: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  lastSentAt: number | null;
+  expired: boolean;
+}
+
+/** POST /api/admin/invitations and its resend. `sent` false: share `inviteUrl` securely. */
+export interface InvitationResult {
+  invitation: SsoInvitation;
+  sent: boolean;
+  inviteUrl: string;
 }

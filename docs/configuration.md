@@ -251,6 +251,19 @@ as [CasaOS and ZimaOS](casaos.md), [umbrelOS](umbrel.md), [Unraid](unraid.md),
   and the file names nobody.
 - Never in `DEMO_MODE`, and not without `USER_DIRECTORY_COMMAND`.
 
+## SSO invitations
+
+Administration → Users can invite users (existing or new) to link SSO when at
+least one SSO provider is enabled and the bundled-Dovecot SSO mailbox path is
+configured. An invitation creates the user directory account when needed,
+sends an email with a one-time link to `/onboarding?token=…` (valid 7 days,
+only its SHA-256 is stored), and can be resent or revoked. The invitation
+email uses the administrator's configured *Send through* SMTP server, else the
+account's own SMTP server; if it cannot be sent, the link is returned to the
+administrator to share securely. Accepting requires the provider's verified
+email to match the invited login and links the SSO subject to that account
+once.
+
 ## Cookies over http and https
 
 Rave's cookies are `HttpOnly` where scripts need not read them and always

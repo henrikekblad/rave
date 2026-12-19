@@ -2117,7 +2117,10 @@
         "addSsoProvider": "SSO-palvelu lisätty",
         "updateSsoProvider": "SSO-palvelu päivitetty",
         "deleteSsoProvider": "SSO-palvelu poistettu",
-        "removeSsoLink": "SSO-linkitys poistettu"
+        "removeSsoLink": "SSO-linkitys poistettu",
+        "resendInvitation": "Kutsu lähetetty uudelleen",
+        "revokeInvitation": "Kutsu peruttu",
+        "inviteUser": "Käyttäjä kutsuttu"
       },
       "twoStepTitle": "Ota kaksivaiheinen vahvistus käyttöön",
       "twoStepDescription": "Ylläpitäjät voivat muuttaa muiden käyttäjien tilejä. Todennussovelluksen koodi estää sen, että varastettu salasana yksin riittäisi.",
@@ -2155,7 +2158,23 @@
       "filesQuotaServer": "Palvelimen ({quota})",
       "filesQuotaOwn": "Oma",
       "filesQuotaMb": "Kiintiö (Mt)",
-      "filesQuotaHint": "0 tarkoittaa, ettei rajaa ole."
+      "filesQuotaHint": "0 tarkoittaa, ettei rajaa ole.",
+      "revokeInvitation": "Peru",
+      "invitationSentDescription": "Sähköposti SSO-linkillä lähetettiin osoitteeseen {login}.",
+      "inviteDescription": "Luo käyttäjä tarvittaessa ja lähetä sähköposti kertakäyttöisellä linkillä SSO-tilin yhdistämiseksi.",
+      "invitations": "Odottavat kutsut",
+      "invitationCopyNote": "Linkki toimii kerran ja vanhenee 7 päivässä. Kuka tahansa linkin saanut voi yrittää yhdistää vastaavan SSO-tilin.",
+      "invitationExpires": "Vanhenee {date}",
+      "invitationNotSentDescription": "Sähköpostia osoitteeseen {login} ei voitu lähettää. Kopioi linkki ja jaa se turvallisesti.",
+      "invitationSentTitle": "Kutsu lähetetty",
+      "invitationRevoked": "Käyttäjän {login} kutsu peruttu.",
+      "inviteTitle": "Kutsu käyttäjä SSO:hon",
+      "invitationsDescription": "Käyttäjät, jotka on kutsuttu mutta jotka eivät ole vielä yhdistäneet SSO-tiliään.",
+      "invitationNotSentTitle": "Kutsu luotu",
+      "inviteUser": "Kutsu käyttäjä",
+      "confirmRevokeInvitation": "Perutaanko käyttäjän {login} kutsu? Linkki lakkaa toimimasta.",
+      "invitationExpired": "Vanhentunut — lähetä uudelleen tai peru",
+      "resendInvitation": "Lähetä uudelleen"
     },
     "appTokens": {
       "title": "Sovellustunnukset",
@@ -3766,7 +3785,7 @@
       "userNotFound": "Käyttäjää ei ole olemassa",
       "invalidLogin": "Virheellinen kirjautumistunnus. Käytä osoitetta, kuten anna@example.com",
       "userDirectoryFailed": "Käyttäjäluetteloa ei voitu lukea tai muuttaa. Yritä myöhemmin uudelleen",
-      "rateLimited": "Liian monta käyttäjää lisätty, nollattu, poistettu tai viety lyhyessä ajassa. Odota muutama minuutti",
+      "rateLimited": "Liian monta käyttäjien muutosta tai kutsua lyhyessä ajassa. Odota muutama minuutti",
       "mailAccessUnavailable": "Tämä palvelin ei tavoita postilaatikoita, joten vienti ja poistaminen eivät ole käytettävissä",
       "mailAccessFailed": "Postipalvelin ei vastannut odotetusti. Yritä myöhemmin uudelleen",
       "exportExpired": "Vientilinkki on vanhentunut. Aloita vienti uudelleen",
@@ -3875,7 +3894,9 @@
       "notebookConflict": "Muistiinpanoa on muutettu muualla",
       "notebookTooLarge": "Se on liian suuri",
       "notebookImportBusy": "Tuonti on jo käynnissä",
-      "ssoSession": "Tämä ei ole käytettävissä, kun olet kirjautunut kertakirjautumisella. Vaihda se kirjautumalla salasanallasi."
+      "ssoSession": "Tämä ei ole käytettävissä, kun olet kirjautunut kertakirjautumisella. Vaihda se kirjautumalla salasanallasi.",
+      "invitationInvalid": "Kutsu ei ole enää odottamassa. Se on saatettu käyttää, perua tai korvata.",
+      "ssoPrecondition": "Palvelimelta puuttuu SSO-edellytys (WEBAUTHN_RP_ORIGIN, käyttäjähakemisto tai SSO-palveluntarjoaja)."
     }
   },
   "compose": {
@@ -4426,7 +4447,22 @@
     "ssoCancelled": "SSO-kirjautuminen peruutettiin.",
     "ssoSignInFailed": "SSO-kirjautuminen ei valmistunut. Yritä uudelleen.",
     "ssoExpired": "SSO-kirjautumispyyntö vanheni. Yritä uudelleen.",
-    "ssoUnavailable": "Tämä SSO-palvelu ei ole käytettävissä tällä palvelimella."
+    "ssoUnavailable": "Tämä SSO-palvelu ei ole käytettävissä tällä palvelimella.",
+    "onboarding": {
+      "title": "Yhdistä SSO-tilisi",
+      "description": "Jatka identiteetintarjoajasi kautta yhdistääksesi tilisi.",
+      "descriptionFor": "Jatka identiteetintarjoajasi kautta yhdistääksesi {login}.",
+      "expired": "Tämä kutsulinkki on vanhentunut. Pyydä ylläpitäjää lähettämään uusi.",
+      "used": "Tämä kutsulinkki on jo käytetty.",
+      "invalid": "Tämä kutsulinkki ei ole kelvollinen. Pyydä ylläpitäjältä uusi.",
+      "emailMismatch": "Identiteetintarjoaja kirjautti sinut eri sähköpostiosoitteella kuin mihin kutsu kohdistuu. Pyydä apua ylläpitäjältä.",
+      "disabled": "Tämä tili on poistettu käytöstä. Ota yhteyttä ylläpitäjään.",
+      "unavailable": "Identiteetintarjoaja ei ole juuri nyt saatavilla. Yritä myöhemmin uudelleen.",
+      "noProvider": "SSO-tarjoajaa ei ole saatavilla. Ota yhteyttä ylläpitäjään.",
+      "linkedElsewhere": "Tämä SSO-tili on jo yhdistetty toiseen Rave-tiliin. Ota yhteyttä ylläpitäjään.",
+      "failed": "Kirjautuminen ei valmistunut. Yritä uudelleen tai ota yhteyttä ylläpitäjään.",
+      "emailUnverified": "Identiteetintarjoaja ei vahvistanut sähköpostiosoitettasi. Pyydä apua ylläpitäjältä."
+    }
   },
   "calendar": {
     "title": "Kalenteri",

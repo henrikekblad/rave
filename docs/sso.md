@@ -3,9 +3,11 @@
 Rave can use an OpenID Connect (OIDC) identity provider for single sign-on.
 Administrators configure providers under **Administration → Single sign-on**,
 and each user links their existing Rave account to a provider from an
-authenticated session under **Settings → Security → Sign-in**. Sign-in never
-creates a new Rave account: only an identity that is already linked to an
-existing account can use it.
+authenticated session under **Settings → Security → Sign-in**. Administrators
+can also invite users by email from **Administration → Users**, with a
+one-time link to an onboarding page that links their SSO account and signs
+them in. Sign-in itself never creates a new Rave account: only an identity
+that is already linked to an existing account can use it.
 
 SSO sign-in and mailbox access work with the bundled Dovecot (the Docker stack,
 the all-in-one image and the Debian/Proxmox LXC install). On a server whose
@@ -100,7 +102,10 @@ tenant instead of `common`) and add
 the app registration. Request the scopes you need for the provider
 (`openid`, `email`, `profile`). Entra ID ID tokens do not carry
 `email_verified`; linking does not require that claim, since the link is keyed
-on the issuer and subject rather than the email address.
+on the issuer and subject rather than the email address. Invitation onboarding
+does require the provider's verified email to match the invited login, so a
+provider that never sends a verified email cannot complete an invitation;
+existing users can still link from Settings → Security → Sign-in.
 
 ### Other OpenID Connect providers
 
@@ -162,6 +167,43 @@ which provider account was connected.
 - **Disconnect** removes the link, signs out sessions created with that
   provider, and revokes the stored refresh token with the provider when it has
   a revocation endpoint.
+
+## Invitations
+
+Administrators can invite an existing user or a new email address from
+**Administration → Users** by choosing **Invite user**. For a new login, Rave
+adds the account to the user directory and sends no usable temporary password
+(the user signs in through SSO; an administrator can reset a password later if
+needed). For an existing login, the invitation asks the user to link their SSO
+account without changing their current sign-in methods.
+
+Rave sends an email with a one-time link to the onboarding page at
+`/onboarding?token=…`. On that page the user chooses an enabled provider and
+signs in there; the callback accepts the invitation only when the provider
+reports a **verified** email address that matches the invited login
+(case-insensitively), the invited account is still active, the invitation is
+still pending, and the provider identity is not linked to another Rave
+account. Rave then saves the SSO link, marks the invitation accepted and signs
+the user in. The link is single-use and lasts 7 days; only its SHA-256 hash is
+stored, so the raw token appears only in the email and in the administrator's
+create/resend response.
+
+Pending invitations are listed under **Administration → Users**. **Resend**
+rotates the token (the previous link stops working) and extends the expiry by
+7 days; **Revoke** invalidates the link immediately. Creating a new invitation
+for the same login revokes the previous pending one, and disabling or deleting
+a user revokes their pending invitations. When the invitation email cannot be
+sent (no SMTP transport is available or sending fails), the invitation is
+still created and the administrator is shown the link in the confirmation
+dialog to copy and share securely; the same dialog always shows the link once.
+
+Sending invitations needs `WEBAUTHN_RP_ORIGIN` set (so the link has an absolute
+public address), `USER_DIRECTORY_COMMAND` for Administration, at least one
+enabled SSO provider, and the bundled-Dovecot SSO mailbox path configured,
+since accepting an invitation signs the user in through SSO. When these are
+missing, the invitation actions are hidden; creating one for a new login
+creates no directory user. The onboarding page and public invitation responses
+are served with `no-store`, `no-referrer` and `noindex` headers.
 
 ## Sign in
 
@@ -287,6 +329,12 @@ always Dovecot).
 - The OIDC state is sealed and expiring; the nonce and PKCE verifier are kept
   in an HttpOnly cookie path-scoped to the auth API under the configured base
   path (`/api/auth`, or e.g. `/webmail/api/auth` with `BASE_PATH=/webmail`).
+- SSO invitations store only the token's SHA-256 hash; the raw token is shown
+  once in the invitation email and the administrator's create/resend response.
+  Resending rotates the hash so the previous link and any in-flight provider
+  flow started from it stop working. The callback re-checks the current token
+  hash, revocation, acceptance, expiry, active account and the provider's
+  verified matching email before accepting.
 - Only providers enabled by an administrator are offered to users.
 - The internal introspection listener reads its shared secret file on every
   request and compares the Basic auth password in constant time. Its response

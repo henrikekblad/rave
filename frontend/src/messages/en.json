@@ -2117,7 +2117,10 @@
         "addSsoProvider": "SSO provider added",
         "updateSsoProvider": "SSO provider updated",
         "deleteSsoProvider": "SSO provider deleted",
-        "removeSsoLink": "SSO link removed"
+        "removeSsoLink": "SSO link removed",
+        "resendInvitation": "Invitation resent",
+        "revokeInvitation": "Invitation revoked",
+        "inviteUser": "User invited"
       },
       "twoStepTitle": "Turn on two-step verification",
       "twoStepDescription": "Administrators can change other users' accounts. A code from an authenticator app keeps a stolen password from being enough.",
@@ -2155,7 +2158,23 @@
       "filesQuotaServer": "The server's ({quota})",
       "filesQuotaOwn": "Their own",
       "filesQuotaMb": "Quota in MB",
-      "filesQuotaHint": "0 means no limit."
+      "filesQuotaHint": "0 means no limit.",
+      "revokeInvitation": "Revoke",
+      "invitationSentDescription": "An email with the SSO link was sent to {login}.",
+      "inviteDescription": "Create the user if needed and send an email with a one-time link to link their SSO account.",
+      "invitations": "Pending invitations",
+      "invitationCopyNote": "The link works once and expires in 7 days. Anyone with the link can try to link the matching SSO account.",
+      "invitationExpires": "Expires {date}",
+      "invitationNotSentDescription": "The email to {login} could not be sent. Copy the link and share it securely.",
+      "invitationSentTitle": "Invitation sent",
+      "invitationRevoked": "Invitation for {login} revoked.",
+      "inviteTitle": "Invite a user to SSO",
+      "invitationsDescription": "Users who were invited but have not linked their SSO account yet.",
+      "invitationNotSentTitle": "Invitation created",
+      "inviteUser": "Invite user",
+      "confirmRevokeInvitation": "Revoke the invitation for {login}? Their link will stop working.",
+      "invitationExpired": "Expired — resend or revoke",
+      "resendInvitation": "Resend"
     },
     "appTokens": {
       "title": "App tokens",
@@ -3766,7 +3785,7 @@
       "userNotFound": "There is no such user",
       "invalidLogin": "Not a valid login. Use an address such as anna@example.com",
       "userDirectoryFailed": "The user list could not be read or changed. Try again later",
-      "rateLimited": "Too many users added, reset, deleted or exported in a short time. Wait a few minutes",
+      "rateLimited": "Too many user changes or invitations in a short time. Wait a few minutes",
       "mailAccessUnavailable": "This server cannot reach the mailboxes, so export and deletion are not available",
       "mailAccessFailed": "The mail server did not answer as expected. Try again later",
       "exportExpired": "The export link has expired. Start the export again",
@@ -3875,7 +3894,9 @@
       "notebookConflict": "The note was changed somewhere else",
       "notebookTooLarge": "That is too large",
       "notebookImportBusy": "An import is already running",
-      "ssoSession": "This is not available while signed in with single sign-on. Sign in with your password to change it."
+      "ssoSession": "This is not available while signed in with single sign-on. Sign in with your password to change it.",
+      "invitationInvalid": "That invitation is no longer pending. It may have been used, revoked or replaced.",
+      "ssoPrecondition": "The server is missing an SSO prerequisite (WEBAUTHN_RP_ORIGIN, a user directory or an SSO provider)."
     }
   },
   "compose": {
@@ -4426,7 +4447,22 @@
     "ssoCancelled": "SSO sign-in was cancelled.",
     "ssoSignInFailed": "SSO sign-in did not complete. Try again.",
     "ssoExpired": "The SSO sign-in request expired. Try again.",
-    "ssoUnavailable": "That SSO provider is not available on this server."
+    "ssoUnavailable": "That SSO provider is not available on this server.",
+    "onboarding": {
+      "title": "Link your SSO account",
+      "description": "Continue with your identity provider to link your account.",
+      "descriptionFor": "Continue with your identity provider to link {login}.",
+      "expired": "This invitation link has expired. Ask your administrator to send a new one.",
+      "used": "This invitation link has already been used.",
+      "invalid": "This invitation link is not valid. Ask your administrator for a new one.",
+      "emailMismatch": "The identity provider signed you in with a different email address than the one this invitation is for. Ask your administrator for help.",
+      "disabled": "This account is disabled. Contact your administrator.",
+      "unavailable": "The identity provider is not available right now. Try again later.",
+      "noProvider": "No SSO provider is available. Contact your administrator.",
+      "linkedElsewhere": "This SSO account is already linked to another Rave account. Contact your administrator.",
+      "failed": "Sign-in did not complete. Try again or contact your administrator.",
+      "emailUnverified": "The identity provider did not confirm your email address. Ask your administrator for help."
+    }
   },
   "calendar": {
     "title": "Calendar",

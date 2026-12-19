@@ -827,6 +827,178 @@ pub fn delete_oidc_link(c: &Connection, user_hash: &str, provider_id: &str) -> R
     Ok(n > 0)
 }
 
+// ---- SSO invitations -------------------------------------------------------
+
+/// One invitation to link an SSO account (only the token hash is stored).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SsoInvitation {
+    pub id: String,
+    pub token_sha256: String,
+    pub login: String,
+    pub created_by: String,
+    pub created_at: i64,
+    pub expires_at: i64,
+    pub last_sent_at: Option<i64>,
+    pub accepted_at: Option<i64>,
+    pub accepted_provider_id: Option<String>,
+    pub accepted_subject: Option<String>,
+    pub revoked_at: Option<i64>,
+}
+
+const INVITATION_COLUMNS: &str =
+    "id, token_sha256, login, created_by, created_at, expires_at, last_sent_at, accepted_at, accepted_provider_id, accepted_subject, revoked_at";
+
+fn row_invitation(r: &rusqlite::Row<'_>) -> rusqlite::Result<SsoInvitation> {
+    Ok(SsoInvitation {
+        id: r.get(0)?,
+        token_sha256: r.get(1)?,
+        login: r.get(2)?,
+        created_by: r.get(3)?,
+        created_at: r.get(4)?,
+        expires_at: r.get(5)?,
+        last_sent_at: r.get(6)?,
+        accepted_at: r.get(7)?,
+        accepted_provider_id: r.get(8)?,
+        accepted_subject: r.get(9)?,
+        revoked_at: r.get(10)?,
+    })
+}
+
+/// Create an invitation, revoking any still-pending one for the same login.
+pub fn create_sso_invitation(
+    c: &Connection,
+    id: &str,
+    token_sha256: &str,
+    login: &str,
+    created_by: &str,
+    created_at: i64,
+    expires_at: i64,
+) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+    tx.execute(
+        "UPDATE sso_invitations SET revoked_at = ?1
+         WHERE rave_lower(login) = rave_lower(?2) AND accepted_at IS NULL AND revoked_at IS NULL",
+        params![created_at, login],
+    )
+    .map_err(|e| format!("DB error: {e}"))?;
+    tx.execute(
+        "INSERT INTO sso_invitations (id, token_sha256, login, created_by, created_at, expires_at, last_sent_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5)",
+        params![id, token_sha256, login, created_by, created_at, expires_at],
+    )
+    .map_err(|e| format!("DB error: {e}"))?;
+    tx.commit().map_err(|e| format!("DB error: {e}"))
+}
+
+/// Pending invitations (not accepted, not revoked), including expired ones
+/// for the administrator to resend or revoke.
+pub fn list_sso_invitations(c: &Connection) -> Result<Vec<SsoInvitation>, String> {
+    let mut stmt = c
+        .prepare(&format!(
+            "SELECT {INVITATION_COLUMNS} FROM sso_invitations
+             WHERE accepted_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC"
+        ))
+        .map_err(|e| format!("DB error: {e}"))?;
+    let rows = stmt.query_map([], row_invitation).map_err(|e| format!("DB error: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn find_sso_invitation_by_token_hash(c: &Connection, token_sha256: &str) -> Result<Option<SsoInvitation>, String> {
+    c.query_row(
+        &format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE token_sha256 = ?1"),
+        [token_sha256],
+        row_invitation,
+    )
+    .optional()
+    .map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn find_sso_invitation_by_id(c: &Connection, id: &str) -> Result<Option<SsoInvitation>, String> {
+    c.query_row(&format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE id = ?1"), [id], row_invitation)
+        .optional()
+        .map_err(|e| format!("DB error: {e}"))
+}
+
+pub fn revoke_sso_invitation(c: &Connection, id: &str, now: i64) -> Result<bool, String> {
+    let n = c
+        .execute(
+            "UPDATE sso_invitations SET revoked_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND revoked_at IS NULL",
+            params![now, id],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    Ok(n > 0)
+}
+
+pub fn revoke_sso_invitations_for_login(c: &Connection, login: &str, now: i64) -> Result<usize, String> {
+    c.execute(
+        "UPDATE sso_invitations SET revoked_at = ?1 WHERE rave_lower(login) = rave_lower(?2) AND accepted_at IS NULL AND revoked_at IS NULL",
+        params![now, login],
+    )
+    .map_err(|e| format!("DB error: {e}"))
+}
+
+/// A resend: replace the token hash (the previous link stops working) and
+/// extend the expiry.
+pub fn rotate_sso_invitation_token(
+    c: &Connection,
+    id: &str,
+    token_sha256: &str,
+    now: i64,
+    expires_at: i64,
+) -> Result<bool, String> {
+    let n = c
+        .execute(
+            "UPDATE sso_invitations SET token_sha256 = ?1, last_sent_at = ?2, expires_at = ?3
+             WHERE id = ?4 AND accepted_at IS NULL AND revoked_at IS NULL",
+            params![token_sha256, now, expires_at, id],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    Ok(n > 0)
+}
+
+/// Accept an invitation and save the OIDC link in one transaction. Returns
+/// false without changing anything when the invitation is no longer usable
+/// (already accepted, revoked, expired, token rotated, or another login's).
+pub fn accept_sso_invitation_with_link(
+    c: &Connection,
+    invitation_id: &str,
+    token_sha256: &str,
+    link: &OidcLink,
+    now: i64,
+) -> Result<bool, String> {
+    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+    let invitation: Option<SsoInvitation> = tx
+        .query_row(
+            &format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE id = ?1"),
+            [invitation_id],
+            row_invitation,
+        )
+        .optional()
+        .map_err(|e| format!("DB error: {e}"))?;
+    let Some(invitation) = invitation else { return Ok(false) };
+    if invitation.accepted_at.is_some()
+        || invitation.revoked_at.is_some()
+        || invitation.expires_at <= now
+        || invitation.token_sha256 != token_sha256
+        || !invitation.login.eq_ignore_ascii_case(&link.login)
+    {
+        return Ok(false);
+    }
+    let changed = tx
+        .execute(
+            "UPDATE sso_invitations SET accepted_at = ?1, accepted_provider_id = ?2, accepted_subject = ?3
+             WHERE id = ?4 AND token_sha256 = ?5 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?1",
+            params![now, link.provider_id, link.subject, invitation_id, token_sha256],
+        )
+        .map_err(|e| format!("DB error: {e}"))?;
+    if changed != 1 {
+        return Ok(false);
+    }
+    save_oidc_link_tx(&tx, link, now)?;
+    tx.commit().map_err(|e| format!("DB error: {e}"))?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1159,5 +1331,91 @@ mod tests {
         assert!(with_server_db(&db, |c| find_oidc_link_by_user(c, "old-hash", "example")).await.unwrap().is_none());
         let moved = with_server_db(&db, |c| find_oidc_link_by_user(c, "new-hash", "example")).await.unwrap().unwrap();
         assert_eq!(moved.subject, "alice-sub");
+    }
+
+    #[tokio::test]
+    async fn sso_invitations_store_only_a_hash_and_are_single_use() {
+        let db = ServerDb::open_in_memory();
+        // A new invitation revokes a still-pending one for the same login.
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i1", "h1", "alice@example.com", "admin@example.com", 100, 200)
+        })
+        .await
+        .unwrap();
+        assert_eq!(with_server_db(&db, list_sso_invitations).await.unwrap().len(), 1);
+        let found = with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h1")).await.unwrap().unwrap();
+        assert_eq!((found.id.as_str(), found.token_sha256.as_str()), ("i1", "h1"));
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i2", "h2", "Alice@example.com", "admin@example.com", 101, 201)
+        })
+        .await
+        .unwrap();
+        let pending = with_server_db(&db, list_sso_invitations).await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, "i2");
+        let old = with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h1")).await.unwrap().unwrap();
+        assert!(old.revoked_at.is_some());
+
+        let link = OidcLink {
+            provider_id: "idp".into(),
+            issuer: "https://idp.example".into(),
+            subject: "sub-alice".into(),
+            user_hash: "alice-hash".into(),
+            login: "alice@example.com".into(),
+            email: Some("alice@example.com".into()),
+            refresh_sealed: Some(vec![9, 8, 7]),
+        };
+        // Expired invitations are listed but cannot be accepted.
+        let expired_link = link.clone();
+        assert!(!with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i2", "h2", &expired_link, 201)
+        })
+        .await
+        .unwrap());
+
+        // An invitation is accepted once with the current token hash and saves the link.
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i3", "h3", "alice@example.com", "admin@example.com", 300, 400)
+        })
+        .await
+        .unwrap();
+        let wrong_hash_link = link.clone();
+        assert!(!with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i3", "wrong", &wrong_hash_link, 350)
+        })
+        .await
+        .unwrap());
+        let mut link2 = link.clone();
+        link2.issuer = "https://idp2.example".into();
+        assert!(with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i3", "h3", &link2, 350)
+        })
+        .await
+        .unwrap());
+        let link_again = link.clone();
+        assert!(!with_server_db(&db, move |c| {
+            accept_sso_invitation_with_link(c, "i3", "h3", &link_again, 350)
+        })
+        .await
+        .unwrap());
+        assert!(with_server_db(&db, list_sso_invitations).await.unwrap().is_empty());
+        let saved = with_server_db(&db, |c| find_oidc_link_by_subject(c, "idp", "https://idp2.example", "sub-alice"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.login, "alice@example.com");
+
+        // Revoke and resend rotation.
+        with_server_db(&db, |c| {
+            create_sso_invitation(c, "i4", "h4", "bob@example.com", "admin@example.com", 500, 600)
+        })
+        .await
+        .unwrap();
+        assert!(with_server_db(&db, |c| rotate_sso_invitation_token(c, "i4", "h4b", 510, 610)).await.unwrap());
+        assert!(with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h4")).await.unwrap().is_none());
+        assert!(with_server_db(&db, |c| find_sso_invitation_by_token_hash(c, "h4b")).await.unwrap().is_some());
+        assert!(with_server_db(&db, |c| revoke_sso_invitation(c, "i4", 520)).await.unwrap());
+        assert!(!with_server_db(&db, |c| revoke_sso_invitation(c, "i4", 521)).await.unwrap());
+        assert!(with_server_db(&db, list_sso_invitations).await.unwrap().is_empty());
     }
 }

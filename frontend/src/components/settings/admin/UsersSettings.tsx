@@ -6,14 +6,18 @@ import { toast } from "sonner";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import {
   useAddUser,
+  useAdminInvitations,
   useAdminLog,
   useAdminUsers,
   useDeleteUser,
   useExportUser,
+  useInviteUser,
   usePurgeUser,
   useResetPassword,
   useResetTwoStep,
+  useResendInvitation,
   useRestoreUser,
+  useRevokeInvitation,
   useSetFilesQuota,
   useSetUserDisabled,
 } from "@/hooks/useAdmin";
@@ -22,16 +26,19 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n";
-import type { AdminUser, OneTimePassword } from "@/types/admin";
+import type { AdminUser, OneTimePassword, SsoInvitation } from "@/types/admin";
 import { formatAgo, formatDate, formatDateTime, formatSize } from "../format";
 import { SettingsCard, SettingsLoading, SettingsPage, SettingsSection, StatusBadge } from "../SettingsUi";
-import { AddUserDialog, DeleteUserDialog, FilesQuotaDialog, OneTimePasswordDialog, ReauthDialog, SsoLinksDialog } from "./AdminDialogs";
+import { AddUserDialog, DeleteUserDialog, FilesQuotaDialog, InvitationSentDialog, OneTimePasswordDialog, ReauthDialog, SsoLinksDialog } from "./AdminDialogs";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { PointMenu, type PointMenuItem } from "@/components/shared/PointMenu";
 
 /** Log actions (as the server writes them) with a text of their own; others are shown as they come. */
 const ACTIONS = {
   add_user: "addUser",
+  invite_user: "inviteUser",
+  resend_invitation: "resendInvitation",
+  revoke_invitation: "revokeInvitation",
   reset_password: "resetPassword",
   disable_user: "disableUser",
   enable_user: "enableUser",
@@ -67,8 +74,12 @@ export function UsersSettings() {
   const setSettingsTab = useUiStore((s) => s.setSettingsTab);
   const users = useAdminUsers();
   const log = useAdminLog();
+  const invitationsQuery = useAdminInvitations();
   const { data: mfa } = useMfaStatus();
   const add = useAddUser();
+  const invite = useInviteUser();
+  const resendInvite = useResendInvitation();
+  const revokeInvite = useRevokeInvitation();
   const reset = useResetPassword();
   const resetTwoStep = useResetTwoStep();
   const setDisabled = useSetUserDisabled();
@@ -78,17 +89,66 @@ export function UsersSettings() {
   const purgeUser = usePurgeUser();
   const [deleting, setDeleting] = useState<{ login: string; now: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [oneTime, setOneTime] = useState<OneTimePassword | null>(null);
+  const [inviteResult, setInviteResult] = useState<{ login: string; sent: boolean; inviteUrl: string } | null>(null);
   const [busyLogin, setBusyLogin] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ user: AdminUser; at: { x: number; y: number }; from: HTMLElement } | null>(null);
+  const [busyInvitation, setBusyInvitation] = useState<string | null>(null);
   const setFilesQuota = useSetFilesQuota();
   const [quotaFor, setQuotaFor] = useState<AdminUser | null>(null);
   const [ssoLinksFor, setSsoLinksFor] = useState<string | null>(null);
+
+  const inviteAvailable = users.data?.inviteAvailable ?? false;
+  const invitations = invitationsQuery.data?.invitations ?? [];
 
   async function addUser(login: string) {
     const otp = await add.mutateAsync(login);
     setAdding(false);
     setOneTime(otp);
+  }
+
+  async function inviteUser(login: string) {
+    const result = await invite.mutateAsync(login);
+    setInviting(false);
+    setInviteResult({ login: result.invitation.login, sent: result.sent, inviteUrl: result.inviteUrl });
+  }
+
+  async function inviteExisting(u: AdminUser) {
+    setBusyLogin(u.login);
+    try {
+      const result = await invite.mutateAsync(u.login);
+      setInviteResult({ login: result.invitation.login, sent: result.sent, inviteUrl: result.inviteUrl });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusyLogin(null);
+    }
+  }
+
+  async function resendInvitation(i: SsoInvitation) {
+    setBusyInvitation(i.id);
+    try {
+      const result = await resendInvite.mutateAsync(i.id);
+      setInviteResult({ login: result.invitation.login, sent: result.sent, inviteUrl: result.inviteUrl });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusyInvitation(null);
+    }
+  }
+
+  async function revokeInvitation(i: SsoInvitation) {
+    if (!(await confirmDialog({ message: t("confirmRevokeInvitation", { login: i.login }), confirmLabel: t("revokeInvitation"), destructive: true }))) return;
+    setBusyInvitation(i.id);
+    try {
+      await revokeInvite.mutateAsync(i.id);
+      toast.success(t("invitationRevoked", { login: i.login }));
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusyInvitation(null);
+    }
   }
 
   async function resetPassword(u: AdminUser) {
@@ -199,6 +259,7 @@ export function UsersSettings() {
     if (filesEnabled) items.push({ key: "quota", label: t("filesQuota"), icon: <HardDrive className="size-4" />, onSelect: () => setQuotaFor(u) });
     if (mailAccess) items.push({ key: "export", label: t("export"), icon: <Download className="size-4" />, onSelect: () => void exportMailbox(u) });
     if (protectedUser) return items;
+    if (inviteAvailable && !u.disabled) items.push({ key: "invite", label: t("inviteUser"), icon: <UserPlus className="size-4" />, onSelect: () => void inviteExisting(u) });
     items.push({ key: "reset", label: t("resetPassword"), icon: <KeyRound className="size-4" />, onSelect: () => void resetPassword(u) });
     if (u.twoStep) items.push({ key: "two-step", label: t("resetTwoStep"), icon: <ShieldOff className="size-4" />, onSelect: () => void removeTwoStep(u) });
     if ((u.ssoLinks ?? 0) > 0) items.push({ key: "sso-links", label: t("ssoLinks"), icon: <Link2Off className="size-4" />, onSelect: () => setSsoLinksFor(u.login) });
@@ -250,10 +311,18 @@ export function UsersSettings() {
         title={t("users")}
         card={false}
         actions={
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <UserPlus className="size-3.5" />
-            {t("addUser")}
-          </Button>
+          <>
+            {inviteAvailable && (
+              <Button variant="outline" size="sm" onClick={() => setInviting(true)}>
+                <UserPlus className="size-3.5" />
+                {t("inviteUser")}
+              </Button>
+            )}
+            <Button size="sm" onClick={() => setAdding(true)}>
+              <UserPlus className="size-3.5" />
+              {t("addUser")}
+            </Button>
+          </>
         }
       >
         {users.isLoading ? (
@@ -349,6 +418,31 @@ export function UsersSettings() {
         )}
       </SettingsSection>
 
+      {invitations.length > 0 && (
+        <SettingsSection id="setting-admin-invitations" title={t("invitations")} description={t("invitationsDescription")}>
+          {invitations.map((i) => {
+            const busy = busyInvitation === i.id;
+            return (
+              <div key={i.id} data-testid="pending-invitation" className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1 basis-48">
+                  <div className="text-sm font-medium break-all">{i.login}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {i.expired ? t("invitationExpired") : t("invitationExpires", { date: formatDateTime(i.expiresAt) })}
+                  </div>
+                </div>
+                {busy && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void resendInvitation(i)}>
+                  {t("resendInvitation")}
+                </Button>
+                <Button variant="destructive" size="sm" disabled={busy} onClick={() => void revokeInvitation(i)}>
+                  {t("revokeInvitation")}
+                </Button>
+              </div>
+            );
+          })}
+        </SettingsSection>
+      )}
+
       {pending.length > 0 && (
         <SettingsSection id="setting-admin-pending" title={t("pending")} description={t("pendingDescription")}>
           {pending.map((u) => {
@@ -411,7 +505,9 @@ export function UsersSettings() {
       )}
       {ssoLinksFor && <SsoLinksDialog login={ssoLinksFor} onClose={() => setSsoLinksFor(null)} />}
       {adding && <AddUserDialog onAdd={addUser} onClose={() => setAdding(false)} />}
+      {inviting && <AddUserDialog invite onAdd={inviteUser} onClose={() => setInviting(false)} />}
       {oneTime && <OneTimePasswordDialog otp={oneTime} onClose={() => setOneTime(null)} />}
+      {inviteResult && <InvitationSentDialog result={inviteResult} onClose={() => setInviteResult(null)} />}
       {deleting && (
         <DeleteUserDialog
           login={deleting.login}

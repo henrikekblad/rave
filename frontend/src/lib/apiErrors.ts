@@ -93,6 +93,8 @@ export const SERVER_ERROR_KEYS = {
   ACCOUNT_DISABLED: "accountDisabled",
   PASSWORD_CHANGE_REQUIRED: "passwordChangeRequired",
   SSO_SESSION: "ssoSession",
+  SSO_PRECONDITION: "ssoPrecondition",
+  INVITATION_INVALID: "invitationInvalid",
   NOT_ADMIN: "notAdmin",
   ADMIN_DISABLED: "adminDisabled",
   REAUTH_REQUIRED: "reauthRequired",
