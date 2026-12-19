@@ -117,8 +117,8 @@ impl AdminState {
         self.recently_authenticated(&session.account_id)
     }
 
-    /// Count one addition, reset or deletion for `admin`; false when over the limit.
-    fn take(&self, admin: &str) -> bool {
+    /// Count one addition, reset, invitation or deletion for `admin`; false when over the limit.
+    pub(crate) fn take(&self, admin: &str) -> bool {
         self.take_kind(admin, "change", RATE_LIMIT)
     }
 
@@ -653,8 +653,10 @@ pub async fn list_users(services: AppServices) -> Response {
     })
     .await
     .unwrap_or_default();
+    let invite_available = super::oidc::invitations_available(&services).await;
     let body = serde_json::json!({
         "users": users,
+        "inviteAvailable": invite_available,
         // Export and deletion need the doveadm API.
         "mailAccess": Doveadm::from_config(&services.config).is_some(),
         "deleteGraceDays": services.config.user_delete_grace_days,
@@ -701,7 +703,7 @@ pub(crate) fn clean_login(raw: &str) -> Result<String, Box<Response>> {
 }
 
 /// Not on oneself or another administrator (the command line can).
-fn check_target(config: &AppConfig, session: &SessionState, login: &str) -> Result<(), Box<Response>> {
+pub(crate) fn check_target(config: &AppConfig, session: &SessionState, login: &str) -> Result<(), Box<Response>> {
     if login == session.email.trim().to_lowercase() || config.is_admin(login) {
         return Err(Box::new(json_error(
             StatusCode::FORBIDDEN,
@@ -994,6 +996,14 @@ pub async fn disable_user(
     if let Err(e) = server::with_server_db(&services.server_db, move |c| server::set_disabled(c, &l, &hash, Some(now))).await {
         tracing::error!(error = %e, "Could not record the disabled user in the server database");
     }
+    let l = login.clone();
+    if let Err(e) = server::with_server_db(&services.server_db, move |c| {
+        server::revoke_sso_invitations_for_login(c, &l, now)
+    })
+    .await
+    {
+        tracing::warn!(error = %e, "Could not revoke the disabled user's pending SSO invitations");
+    }
     services.db_pool_manager.flags().set_disabled(&login, true);
     sign_out_user(&services, &login).await;
     log_action(&services, &session.email, "disable_user", &login).await;
@@ -1207,6 +1217,14 @@ pub async fn delete_user(
         tracing::error!(error = %e, "Could not mark the user for deletion");
         return json_error(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An internal error occurred");
     }
+    let l = login.clone();
+    if let Err(e) = server::with_server_db(&services.server_db, move |c| {
+        server::revoke_sso_invitations_for_login(c, &l, now)
+    })
+    .await
+    {
+        tracing::warn!(error = %e, "Could not revoke the deleted user's pending SSO invitations");
+    }
     services.db_pool_manager.flags().set_disabled(&login, true);
     // The first-run page's administrator, deleted: never one again by that
     // login (someone else may get it later).
@@ -1364,6 +1382,12 @@ pub(crate) fn routes(limits: &crate::routes::RateLimits) -> crate::routes::Route
         .route("/sso/providers", get(oidc::admin_list).post(oidc::admin_create))
         .demo_hidden()
         .route("/sso/providers/{id}", put(oidc::admin_update).delete(oidc::admin_delete))
+        .demo_hidden()
+        .route("/invitations", get(oidc::admin_list_invitations).post(oidc::admin_create_invitation))
+        .demo_hidden()
+        .route("/invitations/{id}/resend", post(oidc::admin_resend_invitation))
+        .demo_hidden()
+        .route("/invitations/{id}", delete(oidc::admin_revoke_invitation))
         .demo_hidden()
         .layer(middleware::from_fn(require_recent_auth))
         .layer(middleware::from_fn(require_two_step_session))

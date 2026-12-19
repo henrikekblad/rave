@@ -140,12 +140,17 @@ fn safe_return_to(raw: &str, base: &str) -> Option<String> {
 mod admin;
 mod callback;
 mod introspect;
+mod invitations;
 
 pub(crate) use admin::{admin_create, admin_delete, admin_list, admin_update, remove_user_links, user_links};
 pub(crate) use callback::{
     callback, link, providers, reauth_start, start, status, unlink,
 };
 pub(crate) use introspect::{InternalSso, internal_router};
+pub(crate) use invitations::{
+    admin_create_invitation, admin_list_invitations, admin_resend_invitation, admin_revoke_invitation,
+    invitation_start, invitations_available, public_invitation,
+};
 
 
 /// Generic OIDC SSO sign-in and linking (`routes::registry`; the callback
@@ -157,6 +162,7 @@ pub(crate) use introspect::{InternalSso, internal_router};
 pub(crate) fn public_routes(limits: &crate::routes::RateLimits) -> crate::routes::Routes {
     use std::time::Duration;
 
+    use axum::middleware;
     use axum::routing::get;
     use tower_governor::GovernorLayer;
 
@@ -168,6 +174,17 @@ pub(crate) fn public_routes(limits: &crate::routes::RateLimits) -> crate::routes
             Routes::new()
                 .route("/auth/oidc/{provider}/start", get(start))
                 .route("/auth/oidc/{provider}/callback", get(callback))
+                .layer(GovernorLayer::new(limits.config(Duration::from_secs(12), 20))),
+        )
+        .merge(
+            Routes::new()
+                .route("/auth/invitations/{token}", get(public_invitation))
+                .layer(middleware::from_fn(crate::routes::files_share::public_layer)),
+        )
+        .merge(
+            Routes::new()
+                .route("/auth/invitations/{token}/start", get(invitation_start))
+                .layer(middleware::from_fn(crate::routes::files_share::public_layer))
                 .layer(GovernorLayer::new(limits.config(Duration::from_secs(12), 20))),
         )
 }

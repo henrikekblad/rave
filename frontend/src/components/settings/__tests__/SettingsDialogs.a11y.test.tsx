@@ -6,7 +6,7 @@ import { createReauthStore } from "@/hooks/useReauth";
 
 vi.mock("@/hooks/useMfa", () => ({ useMfaStatus: () => ({ data: { totp_enabled: true, passkey_count: 0, second_factor_count: 0 } }) }));
 
-import { AddUserDialog, DeleteUserDialog, OneTimePasswordDialog } from "../admin/AdminDialogs";
+import { AddUserDialog, DeleteUserDialog, InvitationSentDialog, OneTimePasswordDialog } from "../admin/AdminDialogs";
 import { ReauthPrompt } from "../ReauthDialog";
 
 /** A button that opens `dialog`, so focus has somewhere to go back to. */
@@ -40,6 +40,18 @@ describe("Settings dialogs (shared Dialog)", () => {
     await checkDialog(
       (close) => <OneTimePasswordDialog otp={{ login: "anna@example.com", password: "s3cret-pass" }} onClose={close} />,
       /password/i,
+    );
+  });
+
+  it("Invitation link to share", async () => {
+    await checkDialog(
+      (close) => (
+        <InvitationSentDialog
+          result={{ login: "anna@example.com", sent: false, inviteUrl: "https://mail.example.com/onboarding?token=abc" }}
+          onClose={close}
+        />
+      ),
+      "Invitation created",
     );
   });
 

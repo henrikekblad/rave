@@ -2117,7 +2117,10 @@
         "addSsoProvider": "SSO-leverandør lagt til",
         "updateSsoProvider": "SSO-leverandør oppdatert",
         "deleteSsoProvider": "SSO-leverandør slettet",
-        "removeSsoLink": "SSO-kobling fjernet"
+        "removeSsoLink": "SSO-kobling fjernet",
+        "resendInvitation": "Invitasjon sendt på nytt",
+        "revokeInvitation": "Invitasjon tilbakekalt",
+        "inviteUser": "Bruker invitert"
       },
       "twoStepTitle": "Slå på totrinnsbekreftelse",
       "twoStepDescription": "Administratorer kan endre andre brukeres kontoer. En kode fra en autentiseringsapp gjør at et stjålet passord ikke er nok.",
@@ -2155,7 +2158,23 @@
       "filesQuotaServer": "Serverens ({quota})",
       "filesQuotaOwn": "Egen",
       "filesQuotaMb": "Kvote i MB",
-      "filesQuotaHint": "0 betyr ingen grense."
+      "filesQuotaHint": "0 betyr ingen grense.",
+      "revokeInvitation": "Tilbakekall",
+      "invitationSentDescription": "En e-post med SSO-lenken ble sendt til {login}.",
+      "inviteDescription": "Opprett brukeren ved behov og send en e-post med en engangslenke for å koble til SSO-kontoen.",
+      "invitations": "Ventende invitasjoner",
+      "invitationCopyNote": "Lenken virker én gang og utløper om 7 dager. Alle med lenken kan forsøke å koble til den matchende SSO-kontoen.",
+      "invitationExpires": "Utløper {date}",
+      "invitationNotSentDescription": "E-posten til {login} kunne ikke sendes. Kopier lenken og del den sikkert.",
+      "invitationSentTitle": "Invitasjon sendt",
+      "invitationRevoked": "Invitasjon for {login} tilbakekalt.",
+      "inviteTitle": "Inviter en bruker til SSO",
+      "invitationsDescription": "Brukere som er invitert, men som ennå ikke har koblet til SSO-kontoen sin.",
+      "invitationNotSentTitle": "Invitasjon opprettet",
+      "inviteUser": "Inviter bruker",
+      "confirmRevokeInvitation": "Tilbakekalle invitasjonen for {login}? Lenken slutter å virke.",
+      "invitationExpired": "Utløpt — send på nytt eller tilbakekall",
+      "resendInvitation": "Send på nytt"
     },
     "appTokens": {
       "title": "App-tokener",
@@ -3766,7 +3785,7 @@
       "userNotFound": "Brukeren finnes ikke",
       "invalidLogin": "Ikke en gyldig pålogging. Bruk en adresse som anna@example.com",
       "userDirectoryFailed": "Brukerlisten kunne ikke leses eller endres. Prøv igjen senere",
-      "rateLimited": "For mange brukere lagt til, tilbakestilt, slettet eller eksportert på kort tid. Vent noen minutter",
+      "rateLimited": "For mange brukerendringer eller invitasjoner på kort tid. Vent noen minutter",
       "mailAccessUnavailable": "Denne serveren når ikke postkassene, så eksport og sletting er ikke tilgjengelig",
       "mailAccessFailed": "E-postserveren svarte ikke som forventet. Prøv igjen senere",
       "exportExpired": "Eksportlenken er utløpt. Start eksporten på nytt",
@@ -3875,7 +3894,9 @@
       "notebookConflict": "Notatet er endret et annet sted",
       "notebookTooLarge": "Det er for stort",
       "notebookImportBusy": "En import pågår allerede",
-      "ssoSession": "Dette er ikke tilgjengelig mens du er pålogget med enkeltpålogging. Logg på med passordet ditt for å endre det."
+      "ssoSession": "Dette er ikke tilgjengelig mens du er pålogget med enkeltpålogging. Logg på med passordet ditt for å endre det.",
+      "invitationInvalid": "Invitasjonen er ikke lenger ventende. Den kan ha blitt brukt, tilbakekalt eller erstattet.",
+      "ssoPrecondition": "Serveren mangler en SSO-forutsetning (WEBAUTHN_RP_ORIGIN, en brukerkatalog eller en SSO-leverandør)."
     }
   },
   "compose": {
@@ -4426,7 +4447,22 @@
     "ssoCancelled": "SSO-innloggingen ble avbrutt.",
     "ssoSignInFailed": "SSO-innloggingen ble ikke fullført. Prøv igjen.",
     "ssoExpired": "SSO-innloggingsforespørselen utløp. Prøv igjen.",
-    "ssoUnavailable": "Den SSO-leverandøren er ikke tilgjengelig på denne serveren."
+    "ssoUnavailable": "Den SSO-leverandøren er ikke tilgjengelig på denne serveren.",
+    "onboarding": {
+      "title": "Koble til SSO-kontoen din",
+      "description": "Fortsett med identitetsleverandøren din for å koble til kontoen.",
+      "descriptionFor": "Fortsett med identitetsleverandøren din for å koble til {login}.",
+      "expired": "Denne invitasjonslenken har utløpt. Be administratoren sende en ny.",
+      "used": "Denne invitasjonslenken er allerede brukt.",
+      "invalid": "Denne invitasjonslenken er ikke gyldig. Be administratoren om en ny.",
+      "emailMismatch": "Identitetsleverandøren logget deg inn med en annen e-postadresse enn invitasjonen gjelder. Be administratoren om hjelp.",
+      "disabled": "Denne kontoen er deaktivert. Kontakt administratoren.",
+      "unavailable": "Identitetsleverandøren er ikke tilgjengelig akkurat nå. Prøv igjen senere.",
+      "noProvider": "Ingen SSO-leverandør er tilgjengelig. Kontakt administratoren.",
+      "linkedElsewhere": "Denne SSO-kontoen er allerede koblet til en annen Rave-konto. Kontakt administratoren.",
+      "failed": "Innloggingen ble ikke fullført. Prøv igjen eller kontakt administratoren.",
+      "emailUnverified": "Identitetsleverandøren bekreftet ikke e-postadressen din. Be administratoren om hjelp."
+    }
   },
   "calendar": {
     "title": "Kalender",

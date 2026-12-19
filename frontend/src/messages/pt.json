@@ -2117,7 +2117,10 @@
         "addSsoProvider": "Fornecedor SSO adicionado",
         "updateSsoProvider": "Fornecedor SSO atualizado",
         "deleteSsoProvider": "Fornecedor SSO removido",
-        "removeSsoLink": "Vínculo SSO removido"
+        "removeSsoLink": "Vínculo SSO removido",
+        "resendInvitation": "Convite reenviado",
+        "revokeInvitation": "Convite revogado",
+        "inviteUser": "Utilizador convidado"
       },
       "twoStepTitle": "Ative a verificação em duas etapas",
       "twoStepDescription": "Administradores podem alterar as contas de outros usuários. Um código de um app autenticador impede que uma senha roubada seja suficiente.",
@@ -2155,7 +2158,23 @@
       "filesQuotaServer": "A do servidor ({quota})",
       "filesQuotaOwn": "Uma própria",
       "filesQuotaMb": "Cota em MB",
-      "filesQuotaHint": "0 significa sem limite."
+      "filesQuotaHint": "0 significa sem limite.",
+      "revokeInvitation": "Revogar",
+      "invitationSentDescription": "Foi enviado um email com a ligação SSO para {login}.",
+      "inviteDescription": "Cria o utilizador se necessário e envia um email com uma ligação de utilização única para associar a conta SSO.",
+      "invitations": "Convites pendentes",
+      "invitationCopyNote": "A ligação funciona uma vez e expira em 7 dias. Qualquer pessoa com a ligação pode tentar associar a conta SSO correspondente.",
+      "invitationExpires": "Expira em {date}",
+      "invitationNotSentDescription": "Não foi possível enviar o email para {login}. Copie a ligação e partilhe-a em segurança.",
+      "invitationSentTitle": "Convite enviado",
+      "invitationRevoked": "Convite para {login} revogado.",
+      "inviteTitle": "Convidar um utilizador para SSO",
+      "invitationsDescription": "Utilizadores convidados que ainda não associaram a sua conta SSO.",
+      "invitationNotSentTitle": "Convite criado",
+      "inviteUser": "Convidar utilizador",
+      "confirmRevokeInvitation": "Revogar o convite para {login}? A ligação deixará de funcionar.",
+      "invitationExpired": "Expirado — reenviar ou revogar",
+      "resendInvitation": "Reenviar"
     },
     "appTokens": {
       "title": "Tokens de app",
@@ -3766,7 +3785,7 @@
       "userNotFound": "Este usuário não existe",
       "invalidLogin": "Login inválido. Use um endereço como anna@example.com",
       "userDirectoryFailed": "Não foi possível ler ou alterar a lista de usuários. Tente novamente mais tarde",
-      "rateLimited": "Muitos usuários adicionados, redefinidos, excluídos ou exportados em pouco tempo. Aguarde alguns minutos",
+      "rateLimited": "Muitas alterações de usuários ou convites em pouco tempo. Aguarde alguns minutos",
       "mailAccessUnavailable": "Este servidor não consegue acessar as caixas de e-mail, então exportação e exclusão não estão disponíveis",
       "mailAccessFailed": "O servidor de e-mail não respondeu como esperado. Tente novamente mais tarde",
       "exportExpired": "O link de exportação expirou. Inicie a exportação novamente",
@@ -3875,7 +3894,9 @@
       "notebookConflict": "A nota foi alterada noutro lado",
       "notebookTooLarge": "É demasiado grande",
       "notebookImportBusy": "Já há uma importação em curso",
-      "ssoSession": "Isso não está disponível enquanto você estiver conectado com login único. Entre com sua senha para alterá-lo."
+      "ssoSession": "Isso não está disponível enquanto você estiver conectado com login único. Entre com sua senha para alterá-lo.",
+      "invitationInvalid": "Esse convite já não está pendente. Pode ter sido utilizado, revogado ou substituído.",
+      "ssoPrecondition": "Falta ao servidor um pré-requisito de SSO (WEBAUTHN_RP_ORIGIN, um diretório de usuários ou um provedor de SSO)."
     }
   },
   "compose": {
@@ -4426,7 +4447,22 @@
     "ssoCancelled": "Login SSO cancelado.",
     "ssoSignInFailed": "O login SSO não foi concluído. Tente novamente.",
     "ssoExpired": "A solicitação de login SSO expirou. Tente novamente.",
-    "ssoUnavailable": "Esse provedor SSO não está disponível neste servidor."
+    "ssoUnavailable": "Esse provedor SSO não está disponível neste servidor.",
+    "onboarding": {
+      "title": "Associar a sua conta SSO",
+      "description": "Continue com o seu fornecedor de identidade para associar a sua conta.",
+      "descriptionFor": "Continue com o seu fornecedor de identidade para associar {login}.",
+      "expired": "Esta ligação de convite expirou. Peça ao administrador para enviar uma nova.",
+      "used": "Esta ligação de convite já foi utilizada.",
+      "invalid": "Esta ligação de convite não é válida. Peça uma nova ao administrador.",
+      "emailMismatch": "O fornecedor de identidade iniciou sessão com um endereço de email diferente do deste convite. Peça ajuda ao administrador.",
+      "disabled": "Esta conta está desativada. Contacte o administrador.",
+      "unavailable": "O fornecedor de identidade não está disponível de momento. Tente mais tarde.",
+      "noProvider": "Nenhum fornecedor SSO está disponível. Contacte o administrador.",
+      "linkedElsewhere": "Esta conta SSO já está associada a outra conta Rave. Contacte o administrador.",
+      "failed": "O início de sessão não foi concluído. Tente novamente ou contacte o administrador.",
+      "emailUnverified": "O fornecedor de identidade não confirmou o seu endereço de email. Peça ajuda ao administrador."
+    }
   },
   "calendar": {
     "title": "Agenda",

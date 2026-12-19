@@ -38,9 +38,12 @@ export function ReauthDialog() {
 export function AddUserDialog({
   onAdd,
   onClose,
+  invite = false,
 }: {
   onAdd: (login: string) => Promise<void>;
   onClose: () => void;
+  /** Invite to SSO instead of making a one-time password. */
+  invite?: boolean;
 }) {
   const t = useTranslations("settings.admin");
   const tc = useTranslations("common");
@@ -63,8 +66,8 @@ export function AddUserDialog({
 
   return (
     <Dialog
-      title={t("addTitle")}
-      description={t("addDescription")}
+      title={t(invite ? "inviteTitle" : "addTitle")}
+      description={t(invite ? "inviteDescription" : "addDescription")}
       onClose={onClose}
       size="sm"
       footer={
@@ -74,7 +77,7 @@ export function AddUserDialog({
           </Button>
           <Button type="submit" form="admin-add-form" size="sm" disabled={!login.trim() || busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {t("addUser")}
+            {t(invite ? "inviteUser" : "addUser")}
           </Button>
         </>
       }
@@ -142,6 +145,57 @@ export function OneTimePasswordDialog({ otp, onClose }: { otp: OneTimePassword; 
         <p role="note" className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
           {t("oneTimeNote")}
         </p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** An invitation was created: whether the email went out, and the link to copy. */
+export function InvitationSentDialog({
+  result,
+  onClose,
+}: {
+  result: { login: string; sent: boolean; inviteUrl: string };
+  onClose: () => void;
+}) {
+  const t = useTranslations("settings.admin");
+  const tc = useTranslations("common");
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    if (await copyText(result.inviteUrl)) setCopied(true);
+  }
+
+  return (
+    <Dialog
+      title={t(result.sent ? "invitationSentTitle" : "invitationNotSentTitle")}
+      description={t(result.sent ? "invitationSentDescription" : "invitationNotSentDescription", { login: result.login })}
+      onClose={onClose}
+      size="sm"
+      footer={
+        <Button size="sm" onClick={onClose}>
+          {tc("done")}
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <code
+            data-testid="invitation-url"
+            className="min-w-0 flex-1 select-all break-all rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs"
+          >
+            {result.inviteUrl}
+          </code>
+          <Button variant="outline" size="sm" onClick={copy} aria-label={tc("copy")}>
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? tc("copied") : tc("copy")}
+          </Button>
+        </div>
+        {!result.sent && (
+          <p role="note" className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+            {t("invitationCopyNote")}
+          </p>
+        )}
       </div>
     </Dialog>
   );

@@ -35,7 +35,19 @@ const USERS = [
 ];
 
 /** A server whose admin routes want a re-authentication until /admin/reauth got the password. */
-function stubServer({ reauthed, twoStepRequired = false, files = false }: { reauthed: boolean; twoStepRequired?: boolean; files?: boolean }) {
+function stubServer({
+  reauthed,
+  twoStepRequired = false,
+  files = false,
+  invitations = [] as unknown[],
+  inviteAvailable = true,
+}: {
+  reauthed: boolean;
+  twoStepRequired?: boolean;
+  files?: boolean;
+  invitations?: unknown[];
+  inviteAvailable?: boolean;
+}) {
   const state = { reauthed };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace(/^.*\/api/, "");
@@ -54,16 +66,34 @@ function stubServer({ reauthed, twoStepRequired = false, files = false }: { reau
     }
     if (!state.reauthed) return reauthRequired();
     if (path === "/admin/users" && method === "GET") {
-      if (!files) return json(200, { users: USERS });
+      if (!files) return json(200, { users: USERS, inviteAvailable });
       return json(200, {
         users: [{ ...USERS[0], filesBytes: 3 * 1024 * 1024, filesQuotaMb: null }, { ...USERS[1], filesBytes: 0, filesQuotaMb: 100 }],
         filesEnabled: true,
         filesQuotaMb: 5120,
+        inviteAvailable,
       });
     }
     if (path.endsWith("/files-quota") && method === "PUT") return json(200, { quotaMb: JSON.parse(String(init?.body)).quotaMb });
     if (path.startsWith("/admin/log")) return json(200, { entries: [{ id: 1, at: 1700000000, admin: "anna@example.com", action: "add_user", target: "carol@example.com", detail: null }] });
     if (path === "/admin/users" && method === "POST") return json(201, { login: JSON.parse(String(init?.body)).login, password: OTP });
+    if (path === "/admin/invitations" && method === "GET") return json(200, { invitations });
+    if (path === "/admin/invitations" && method === "POST") {
+      const login = JSON.parse(String(init?.body)).login;
+      return json(201, {
+        invitation: { id: "inv-1", login, createdBy: "anna@example.com", createdAt: 1700000000, expiresAt: 1700604800, lastSentAt: 1700000000, expired: false },
+        sent: false,
+        inviteUrl: "https://mail.example.com/onboarding?token=t0ken",
+      });
+    }
+    if (path === "/admin/invitations/inv-1/resend" && method === "POST") {
+      return json(200, {
+        invitation: { id: "inv-1", login: "carol@example.com", createdBy: "anna@example.com", createdAt: 1700000000, expiresAt: 1700604800, lastSentAt: 1700000100, expired: false },
+        sent: false,
+        inviteUrl: "https://mail.example.com/onboarding?token=new-t0ken",
+      });
+    }
+    if (path === "/admin/invitations/inv-1" && method === "DELETE") return json(200, { removed: true });
     return json(404, { error: { code: "NOT_FOUND", message: path, status: 404 } });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -155,6 +185,65 @@ describe("UsersSettings", () => {
 
     fireEvent.click(within(shown).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByText(OTP)).toBeNull());
+  });
+
+  it("invites a user and shows the link to share when the email could not be sent", async () => {
+    const fetchMock = stubServer({ reauthed: true });
+    renderUsers();
+    await screen.findByText("carol@example.com", { selector: "div" });
+    // Existing users can be invited from their row; new ones from the header.
+    const carolRow = screen.getAllByRole("row").find((r) => within(r).queryByText("carol@example.com", { selector: "div" }))!;
+    expect(actionNames(carolRow)).toContain("Invite user");
+    fireEvent.click(screen.getByRole("button", { name: "Invite user" }));
+
+    const inviteDialog = screen.getByRole("dialog", { name: "Invite a user to SSO" });
+    fireEvent.change(within(inviteDialog).getByLabelText("Login"), { target: { value: "Dave@Example.com" } });
+    fireEvent.click(within(inviteDialog).getByRole("button", { name: "Invite user" }));
+
+    const shown = await screen.findByRole("dialog", { name: "Invitation created" });
+    expect(within(shown).getByTestId("invitation-url").textContent).toBe("https://mail.example.com/onboarding?token=t0ken");
+    expect(within(shown).getByText(/share it securely/)).toBeDefined();
+    const post = fetchMock.mock.calls.find(([i, init]) => String(i).endsWith("/api/admin/invitations") && init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ login: "dave@example.com" });
+    expect(screen.queryByRole("dialog", { name: "One-time password" })).toBeNull();
+  });
+
+  it("resends and revokes pending invitations", async () => {
+    const pending = {
+      id: "inv-1",
+      login: "carol@example.com",
+      createdBy: "anna@example.com",
+      createdAt: 1700000000,
+      expiresAt: 1700604800,
+      lastSentAt: 1700000000,
+      expired: false,
+    };
+    const fetchMock = stubServer({ reauthed: true, invitations: [pending] });
+    renderUsers();
+    const row = await screen.findByTestId("pending-invitation");
+    expect(within(row).getByText("carol@example.com")).toBeDefined();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Resend" }));
+    const shown = await screen.findByRole("dialog", { name: "Invitation created" });
+    expect(within(shown).getByTestId("invitation-url").textContent).toContain("token=new-t0ken");
+    fireEvent.click(within(shown).getByRole("button", { name: "Done" }));
+
+    const refreshed = await screen.findByTestId("pending-invitation");
+    fireEvent.click(within(refreshed).getByRole("button", { name: "Revoke" }));
+    await answerConfirm("Revoke");
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([i, init]) => String(i).endsWith("/api/admin/invitations/inv-1") && init?.method === "DELETE")).toBe(true),
+    );
+  });
+
+  it("hides invitation actions when SSO invitations are not available", async () => {
+    stubServer({ reauthed: true, inviteAvailable: false });
+    renderUsers();
+    await screen.findByText("carol@example.com", { selector: "div" });
+    expect(screen.queryByRole("button", { name: "Invite user" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add user" })).toBeTruthy();
+    const carolRow = screen.getAllByRole("row").find((r) => within(r).queryByText("carol@example.com", { selector: "div" }))!;
+    expect(actionNames(carolRow)).not.toContain("Invite user");
   });
 
   it("shows that two-step verification is required, with the way to Security, instead of the users", async () => {

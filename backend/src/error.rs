@@ -166,6 +166,10 @@ pub mod codes {
     pub const ACCOUNT_DISABLED: &str = "ACCOUNT_DISABLED";
     /// The user must choose a new password before anything else.
     pub const PASSWORD_CHANGE_REQUIRED: &str = "PASSWORD_CHANGE_REQUIRED";
+    /// An SSO prerequisite is missing (for example WEBAUTHN_RP_ORIGIN for invitations).
+    pub const SSO_PRECONDITION: &str = "SSO_PRECONDITION";
+    /// The SSO invitation link is invalid, expired, used, or revoked.
+    pub const INVITATION_INVALID: &str = "INVITATION_INVALID";
 
     // First-run setup (routes/setup.rs)
     /// The first administrator exists (or users do): the page is gone for good.

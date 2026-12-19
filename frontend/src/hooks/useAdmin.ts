@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost, apiPut, downloadViaLink } from "@/lib/api";
-import type { AdminLogEntry, AdminSsoLink, AdminUsers, ExportTicket, OneTimePassword } from "@/types/admin";
+import type { AdminLogEntry, AdminSsoLink, AdminUsers, ExportTicket, InvitationResult, OneTimePassword, SsoInvitation } from "@/types/admin";
 import { createReauthStore, reauthAt, withReauth } from "@/hooks/useReauth";
 
 /**
@@ -52,6 +52,20 @@ function useAdminMutation<A, T>(fn: (arg: A) => Promise<T>) {
 const userPath = (login: string, action: string) => `/admin/users/${encodeURIComponent(login)}/${action}`;
 
 export const useAddUser = () => useAdminMutation((login: string) => apiPost<OneTimePassword>("/admin/users", { login }));
+/** Invite a user (existing or new) to link their SSO account. */
+export const useInviteUser = () =>
+  useAdminMutation((login: string) => apiPost<InvitationResult>("/admin/invitations", { login }));
+export function useAdminInvitations() {
+  return useQuery({
+    queryKey: ["admin", "invitations"],
+    queryFn: () => adminCall(() => apiGet<{ invitations: SsoInvitation[] }>("/admin/invitations")),
+    retry: false,
+  });
+}
+export const useResendInvitation = () =>
+  useAdminMutation((id: string) => apiPost<InvitationResult>(`/admin/invitations/${encodeURIComponent(id)}/resend`, {}));
+export const useRevokeInvitation = () =>
+  useAdminMutation((id: string) => apiDelete<{ removed: boolean }>(`/admin/invitations/${encodeURIComponent(id)}`));
 export const useResetPassword = () =>
   useAdminMutation((login: string) => apiPost<OneTimePassword>(userPath(login, "reset-password"), {}));
 /** Remove a user's two-step verification (they lost their authenticator). */

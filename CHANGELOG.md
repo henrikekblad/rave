@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Invite users to single sign-on.** Administration → Users can invite an existing user or a new email address by email with a one-time link to an onboarding page that links their SSO account and signs them in, when an SSO provider and the bundled-Dovecot SSO mailbox path are configured. Invitations last 7 days; only the token hash is stored, pending ones can be resent (rotating the link) or revoked, and accepting requires the provider's verified email to match the invited login. If the invitation email cannot be sent, the administrator gets the link to share securely. See [docs/sso.md](docs/sso.md#invitations).
+
 ## [0.22.0] – 2026-12-19
 
 ### Added
