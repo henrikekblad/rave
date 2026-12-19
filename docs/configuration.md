@@ -257,10 +257,10 @@ as [CasaOS and ZimaOS](casaos.md), [umbrelOS](umbrel.md), [Unraid](unraid.md),
 An administrator can enable *Only allow SSO for authentication* under
 Settings → Security → SSO administration. It needs a user directory,
 `WEBAUTHN_RP_ORIGIN` (a public URL), the bundled-Dovecot SSO mailbox path, at
-least one enabled SSO provider, an SSO link for every active administrator,
-and a session that signed in through SSO as an administrator whose link has
-completed a successful SSO sign-in (linking alone is not enough). While it is
-on, unauthenticated visits go straight to the identity provider (or a
+least one enabled SSO provider, and a session that signed in through SSO as
+an administrator whose link has completed a successful SSO sign-in (linking
+alone is not enough). Other administrators may stay unlinked; they cannot sign
+in while SSO-only is on. While it is on, unauthenticated visits go straight to the identity provider (or a
 provider-only choice when several are enabled), password, passkey,
 authenticator and MFA sign-in are refused (`SSO_REQUIRED`), existing non-SSO
 sessions are signed out, and an explicit sign-out shows a signed-out page

@@ -203,8 +203,7 @@ async fn policy_payload(services: &AppServices, session: &SessionState) -> Resul
             && public_url
             && mailbox_configured
             && enabled_providers > 0
-            && session_qualified
-            && unlinked_admins.is_empty());
+            && session_qualified);
 
     let links = db::server::with_server_db(&services.server_db, db::server::list_oidc_links).await?;
     let linked_logins: HashSet<String> = links.iter().map(|l| l.login.to_lowercase()).collect();
@@ -315,20 +314,6 @@ pub(crate) async fn put_policy(
             }
             Err(e) => {
                 tracing::error!(error = %e, "Could not check the administrator's SSO link");
-                return json_error(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An internal error occurred");
-            }
-        }
-        match unlinked_admins(&services).await {
-            Ok(admins) if admins.is_empty() => {}
-            Ok(_) => {
-                return json_error(
-                    StatusCode::CONFLICT,
-                    codes::SSO_PRECONDITION,
-                    "Every administrator must link an SSO account before enabling SSO-only sign-in",
-                );
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "Could not check the administrators' SSO links");
                 return json_error(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An internal error occurred");
             }
         }

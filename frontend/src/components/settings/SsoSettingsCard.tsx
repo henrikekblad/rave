@@ -585,13 +585,9 @@ export function SsoAdminSettings() {
                     {policy.data.currentAdminQualified && policy.data.currentSessionOidc ? "✓ " : "• "}
                     {t("preconditionAdmin")}
                   </li>
-                  <li className={policy.data.unlinkedAdmins.length === 0 ? "text-foreground" : ""}>
-                    {policy.data.unlinkedAdmins.length === 0 ? "✓ " : "• "}
-                    {t("preconditionAllAdmins")}
-                  </li>
                 </ul>
               )}
-              {!policy.data.ssoOnly && policy.data.unlinkedAdmins.length > 0 && (
+              {policy.data.unlinkedAdmins.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                   {t("unlinkedAdmins", { users: policy.data.unlinkedAdmins.join(", ") })}
                 </p>

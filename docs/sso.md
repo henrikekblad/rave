@@ -210,10 +210,10 @@ are served with `no-store`, `no-referrer` and `noindex` headers.
 An administrator can enable **Only allow SSO for authentication** under
 Settings → Security → SSO administration. It needs a user directory, a public
 URL (`WEBAUTHN_RP_ORIGIN`), the bundled-Dovecot SSO mailbox path, at least one
-enabled SSO provider, an SSO link for every active administrator, and a
-session that signed in through SSO as an administrator whose link has
-completed a successful SSO sign-in (linking alone is not enough). While it is
-on:
+enabled SSO provider, and a session that signed in through SSO as an
+administrator whose link has completed a successful SSO sign-in (linking
+alone is not enough). Other administrators may stay unlinked; they cannot sign
+in while SSO-only is on. While it is on:
 
 - Unauthenticated visits go straight to the identity provider, or show only a
   provider choice when several are enabled. Password, passkey, authenticator

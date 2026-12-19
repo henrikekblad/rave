@@ -202,7 +202,7 @@ async fn sso_only_requires_linked_admin_login_blocks_local_login_and_protects_lo
 }
 
 #[tokio::test]
-async fn sso_only_requires_every_administrator_to_have_an_sso_link() {
+async fn sso_only_allows_unlinked_administrators_but_keeps_a_linked_one() {
     let env = Env::with(|c| {
         c.rave_admin_require_2fa = false;
         c.rave_admins = format!("{ADMIN},frida@example.com");
@@ -223,33 +223,20 @@ async fn sso_only_requires_every_administrator_to_have_an_sso_link() {
 
     let (status, body) = env.send("GET", "/api/admin/sso/policy", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["canEnable"], false);
+    assert_eq!(body["canEnable"], true);
     assert_eq!(body["unlinkedAdmins"], json!(["frida@example.com"]));
 
     let (status, body) = env
         .send("PUT", "/api/admin/sso/policy", Some(&admin), Some(json!({ "ssoOnly": true })))
         .await;
-    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("SSO_PRECONDITION")), "{body}");
-
-    let frida_link = OidcLink {
-        provider_id: "test".into(),
-        issuer: "https://idp.example".into(),
-        subject: "frida-sub".into(),
-        user_hash: hash_email("frida@example.com"),
-        login: "frida@example.com".into(),
-        email: Some("frida@example.com".into()),
-        refresh_sealed: None,
-        last_login_at: None,
-    };
-    crate::db::server::with_server_db(&env.services.server_db, move |c| {
-        crate::db::server::save_oidc_link(c, &frida_link, 100)
-    })
-    .await
-    .unwrap();
-    let (status, body) = env
-        .send("PUT", "/api/admin/sso/policy", Some(&admin), Some(json!({ "ssoOnly": true })))
-        .await;
     assert_eq!((status, body["active"].as_bool()), (StatusCode::OK, Some(true)), "{body}");
+    assert_eq!(body["unlinkedAdmins"], json!(["frida@example.com"]));
+
+    // The only linked administrator still cannot remove their own link.
+    let (status, body) = env
+        .send("POST", "/api/auth/oidc/test/unlink", Some(&admin), Some(json!({})))
+        .await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("SSO_ADMIN_LOCKOUT")), "{body}");
 }
 
 #[tokio::test]

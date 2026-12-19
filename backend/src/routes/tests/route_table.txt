@@ -20,6 +20,8 @@ DELETE /api/admin/invitations/{id} | restore_sessions csrf auth admin two_step_s
 POST /api/admin/invitations/{id}/resend | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 GET /api/admin/log | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 POST /api/admin/reauth | restore_sessions csrf auth admin | rate 4 | demo refused
+GET /api/admin/sso/policy | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+PUT /api/admin/sso/policy | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 GET /api/admin/sso/providers | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 POST /api/admin/sso/providers | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 DELETE /api/admin/sso/providers/{id} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
