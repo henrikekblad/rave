@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Quali tasti fanno cosa: come in Gmail, Outlook o Thunderbird, oppure nessuna scorciatoia. Salvato con il tuo account.",
       "shortcuts": "Scorciatoie da tastiera",
       "shortcutsDescription": "Mostrate anche con il tasto ?.",
+      "shortcutsPageDescription": "Scegli il set e modifica i tasti nella loro pagina.",
       "darkenLightEmails": "Email chiare nel tema scuro",
       "darkenLightEmailsDescription": "Con il tema automatico delle email: la posta pensata per uno sfondo bianco (la maggior parte di newsletter e ricevute) può essere attenuata per ridurre l'abbagliamento, mostrata com'è stata progettata o invertita in scuro (loghi e immagini scuri potrebbero poi essere difficili da vedere).",
       "lightEmailsDim": "Attenua",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Inserisci un indirizzo (nome@example.com) o un intero dominio (@example.com).",
       "allowedSendersRemove": "Rimuovi {entry}",
       "remoteImagesSaveFailed": "Impossibile salvare: {error}"
+    },
+    "shortcuts": {
+      "title": "Scorciatoie da tastiera",
+      "description": "I tasti che conosci dal tuo programma di posta, e tasti tuoi per qualsiasi azione o comando. Salvati con il tuo account.",
+      "setDescription": "Scegli il programma di posta di cui conosci meglio i tasti. I tuoi tasti restano per ogni set.",
+      "hints": {
+        "gmail": "Tasti singoli: C scrive, E archivia, G poi I apre la Posta in arrivo.",
+        "outlook": "N scrive, Ctrl+R risponde, Q segna come letto.",
+        "thunderbird": "Ctrl+M scrive, A archivia, F e B scorrono l'elenco.",
+        "off": "Nessuna scorciatoia da tastiera."
+      },
+      "keys": "Azioni e comandi",
+      "searchPlaceholder": "Cerca azioni, comandi e tasti",
+      "noMatches": "Nessun risultato per «{query}».",
+      "offNote": "Le scorciatoie da tastiera sono disattivate. Scegli Gmail, Outlook o Thunderbird qui sopra per usare e modificare i tasti."
     },
     "composing": {
       "title": "Scrittura",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Aspetto",
       "reading": "Lettura",
+      "shortcuts": "Scorciatoie da tastiera",
       "composing": "Scrittura",
       "mobile": "Dispositivi mobili",
       "search": "Ricerca",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Segna tutta la posta come letta",
       "toggleTheme": "Attiva/disattiva tema scuro",
       "keyboardShortcuts": "Scorciatoie da tastiera",
+      "shortcutSettings": "Modifica scorciatoie da tastiera",
       "goToMail": "Vai a Posta",
       "goToInbox": "Vai a Posta in arrivo",
       "goToSent": "Vai a Inviata",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "non letti, posta in arrivo, letto",
       "toggleTheme": "tema, chiaro, scuro, aspetto",
       "keyboardShortcuts": "tasti, scorciatoie, aiuto",
+      "shortcutSettings": "associazioni tasti, tasti rapidi, tasti, riassegnare, personalizzare, impostazioni",
       "goToMail": "posta in arrivo, email, messaggi",
       "goToInbox": "posta, email",
       "goToSent": "posta, inviati",
@@ -4582,7 +4601,7 @@
     "advanced": "Scorciatoie avanzate",
     "advancedHint": "I tasti avanzati di Gmail: . ; : _ [ ] '{ }' e * seguito da r, u, s o t",
     "offTitle": "Le scorciatoie da tastiera sono disattivate.",
-    "offHint": "Attivale in Impostazioni → Lettura → Set di scorciatoie: scegli Gmail, Outlook o Thunderbird.",
+    "offHint": "Attivale in Impostazioni → Scorciatoie da tastiera: scegli Gmail, Outlook o Thunderbird.",
     "then": "poi",
     "or": "o",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Azioni",
       "selection": "Selezione",
       "jumping": "Vai a",
-      "notes": "Note"
+      "notes": "Note",
+      "commands": "Comandi"
     },
     "actions": {
       "compose": "Scrivi un nuovo messaggio",
@@ -4684,7 +4704,6 @@
       "title": "I tuoi tasti",
       "description": "Cambia singoli tasti del set {name}. Ogni set conserva le proprie modifiche, salvate con il tuo account.",
       "changedCount": "{count, plural, one {# modificato} other {# modificati}}",
-      "customize": "Personalizza",
       "howTo": "Fai clic su un tasto per registrarne uno nuovo al suo posto, × lo toglie, + ne aggiunge un altro. Due tasti premuti uno dopo l'altro formano una sequenza (come G e poi I). Esc annulla. I tasti che il browser o il sistema riservano (come Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V e Tab) non si possono usare.",
       "changed": "Modificato",
       "noKey": "Nessun tasto",

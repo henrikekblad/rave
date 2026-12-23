@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Quais teclas fazem o quê: como no Gmail, Outlook ou Thunderbird, ou nenhum atalho. Salvo com sua conta.",
       "shortcuts": "Atalhos de teclado",
       "shortcutsDescription": "Também exibidos com a tecla ?.",
+      "shortcutsPageDescription": "Escolha o conjunto e altere as teclas na sua própria página.",
       "darkenLightEmails": "E-mails claros no tema escuro",
       "darkenLightEmailsDescription": "Com o tema automático de e-mail: e-mails feitos para fundo branco (a maioria das newsletters e recibos) podem ser escurecidos contra o brilho, exibidos como foram feitos ou invertidos para escuro (logos e imagens escuras podem ficar difíceis de ver).",
       "lightEmailsDim": "Escurecer",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Digite um endereço (nome@example.com) ou um domínio inteiro (@example.com).",
       "allowedSendersRemove": "Remover {entry}",
       "remoteImagesSaveFailed": "Não foi possível salvar: {error}"
+    },
+    "shortcuts": {
+      "title": "Atalhos de teclado",
+      "description": "As teclas que conhece do seu programa de correio, e teclas próprias para qualquer ação ou comando. Guardadas com a sua conta.",
+      "setDescription": "Escolha o programa de correio cujas teclas conhece melhor. As suas teclas ficam guardadas para cada conjunto.",
+      "hints": {
+        "gmail": "Teclas simples: C escreve, E arquiva, G e depois I abre a Caixa de entrada.",
+        "outlook": "N escreve, Ctrl+R responde, Q marca como lido.",
+        "thunderbird": "Ctrl+M escreve, A arquiva, F e B percorrem a lista.",
+        "off": "Sem atalhos de teclado."
+      },
+      "keys": "Ações e comandos",
+      "searchPlaceholder": "Pesquisar ações, comandos e teclas",
+      "noMatches": "Nada corresponde a «{query}».",
+      "offNote": "Os atalhos de teclado estão desligados. Escolha Gmail, Outlook ou Thunderbird acima para usar e alterar teclas."
     },
     "composing": {
       "title": "Escrita",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Aparência",
       "reading": "Leitura",
+      "shortcuts": "Atalhos de teclado",
       "composing": "Escrita",
       "mobile": "Celular",
       "search": "Pesquisa",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Marcar todos os e-mails como lidos",
       "toggleTheme": "Alternar modo escuro",
       "keyboardShortcuts": "Atalhos de teclado",
+      "shortcutSettings": "Alterar atalhos de teclado",
       "goToMail": "Ir para E-mail",
       "goToInbox": "Ir para Caixa de entrada",
       "goToSent": "Ir para Enviados",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "não lido, caixa de entrada, lido",
       "toggleTheme": "tema, claro, escuro, aparência",
       "keyboardShortcuts": "teclas, atalhos, ajuda",
+      "shortcutSettings": "associações de teclas, teclas de atalho, teclas, reatribuir, personalizar, definições",
       "goToMail": "caixa de entrada, email, mensagens",
       "goToInbox": "e-mail, correio",
       "goToSent": "e-mail, enviados",
@@ -4582,7 +4601,7 @@
     "advanced": "Atalhos avançados",
     "advancedHint": "As teclas avançadas do Gmail: . ; : _ [ ] '{ }' e * seguido de r, u, s ou t",
     "offTitle": "Os atalhos de teclado estão desativados.",
-    "offHint": "Ative-os em Configurações → Leitura → Conjunto de atalhos: escolha Gmail, Outlook ou Thunderbird.",
+    "offHint": "Ative-os em Definições → Atalhos de teclado: escolha Gmail, Outlook ou Thunderbird.",
     "then": "depois",
     "or": "ou",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Ações",
       "selection": "Seleção",
       "jumping": "Ir para",
-      "notes": "Notas"
+      "notes": "Notas",
+      "commands": "Comandos"
     },
     "actions": {
       "compose": "Escrever uma nova mensagem",
@@ -4684,7 +4704,6 @@
       "title": "Suas próprias teclas",
       "description": "Altere teclas individuais do conjunto {name}. Cada conjunto guarda suas próprias alterações, salvas com sua conta.",
       "changedCount": "{count, plural, one {# alterada} other {# alteradas}}",
-      "customize": "Personalizar",
       "howTo": "Clique em uma tecla para gravar outra no lugar dela, × a remove, + adiciona outra. Duas teclas pressionadas uma após a outra formam uma sequência (como G e depois I). Esc cancela. As teclas que o navegador ou o sistema reservam (como Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V e Tab) não podem ser usadas.",
       "changed": "Alterado",
       "noKey": "Sem tecla",

@@ -16,11 +16,10 @@ const recorder = () => document.querySelector("[data-shortcut-recorder]") as HTM
 const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(recorder(), { key, ...init });
 
 function open(preset: "gmail" | "outlook" | "thunderbird" = "gmail") {
-  renderWithIntl(<ShortcutKeysEditor preset={preset} />);
-  fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+  renderWithIntl(<ShortcutKeysEditor preset={preset} paletteActions={["newTask", "goToTrash", "toggleTheme"]} />);
 }
 
-describe("Your own keys", () => {
+describe("Settings → Keyboard shortcuts: the keys", () => {
   beforeEach(() => {
     updatePrefs.mockClear();
     useUiStore.setState({ shortcutPreset: "gmail", shortcutOverrides: {} });
@@ -136,6 +135,51 @@ describe("Your own keys", () => {
     expect(createObjectURL).toHaveBeenCalled();
     expect(click).toHaveBeenCalled();
     click.mockRestore();
+  });
+
+  it("lists the palette's commands this account has under Commands, to give them keys (#168)", () => {
+    open();
+    const commands = screen.getByRole("region", { name: "Commands" });
+    expect(within(commands).getByText("New task")).toBeTruthy();
+    expect(within(row("newTask")).getByText("No key")).toBeTruthy();
+    expect(row("newChat")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a key for New task" }));
+    press("n", { code: "KeyN", altKey: true });
+    expect(updatePrefs).toHaveBeenLastCalledWith({ shortcut_overrides: { preset: "gmail", actions: { newTask: ["Alt+n"] } } });
+    expect(keysOf("newTask")).toEqual(["Alt", "N"]);
+  });
+
+  it("a command not offered here keeps its row while it has a key, so the key can be taken away", () => {
+    useUiStore.setState({ shortcutOverrides: { gmail: { newChat: ["Alt+c"] } } });
+    open();
+    expect(keysOf("newChat")).toEqual(["Alt", "C"]);
+  });
+
+  it("a key of a set's action given to a command is moved only after asking", async () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Add a key for Go to Trash" }));
+    // E then X: a sequence that starts with Archive's E would never run.
+    press("e", { code: "KeyE" });
+    press("x", { code: "KeyX" });
+    const text = await answerConfirm("Use it here");
+    expect(text).toBe("E is already used for Archive. Use it for Go to Trash instead? It is taken away from there.");
+    expect(updatePrefs).toHaveBeenLastCalledWith({ shortcut_overrides: { preset: "gmail", actions: { goToTrash: ["e x"], archive: [] } } });
+  });
+
+  it("the search finds actions and commands by name and by key", () => {
+    open();
+    const search = screen.getByTestId("shortcut-search");
+    fireEvent.change(search, { target: { value: "task" } });
+    expect(row("newTask")).toBeTruthy();
+    expect(row("makeTask")).toBeTruthy();
+    expect(row("archive")).toBeNull();
+    fireEvent.change(search, { target: { value: "g i" } });
+    expect(row("goInbox")).toBeTruthy();
+    expect(row("newTask")).toBeNull();
+    fireEvent.change(search, { target: { value: "ctrl enter" } });
+    expect(row("send")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "zzzz" } });
+    expect(screen.getByRole("status").textContent).toBe("Nothing matches “zzzz”.");
   });
 
   it("shows each set's own changes", () => {

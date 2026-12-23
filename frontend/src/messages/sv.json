@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Vilka tangenter som gör vad: som i Gmail, Outlook eller Thunderbird, eller inga kortkommandon alls. Sparas med ditt konto.",
       "shortcuts": "Kortkommandon",
       "shortcutsDescription": "Visas också med tangenten ?.",
+      "shortcutsPageDescription": "Välj uppsättning och ändra tangenter på en egen sida.",
       "darkenLightEmails": "Ljusa mejl i mörkt tema",
       "darkenLightEmailsDescription": "Med automatiskt e-posttema: mejl gjorda för vit bakgrund (de flesta nyhetsbrev och kvitton) kan dämpas mot bländning, visas som avsändaren tänkt eller inverteras till mörka (mörka loggor och bilder kan då bli svåra att se).",
       "lightEmailsDim": "Dämpa",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Ange en adress (namn@example.com) eller en hel domän (@example.com).",
       "allowedSendersRemove": "Ta bort {entry}",
       "remoteImagesSaveFailed": "Kunde inte spara: {error}"
+    },
+    "shortcuts": {
+      "title": "Kortkommandon",
+      "description": "Tangenterna du känner igen från ditt e-postprogram, och egna tangenter för alla åtgärder och kommandon. Sparas med ditt konto.",
+      "setDescription": "Välj det e-postprogram vars tangenter du kan bäst. Dina egna tangenter sparas för varje uppsättning.",
+      "hints": {
+        "gmail": "Enkla tangenter: C skriver, E arkiverar, G och sedan I öppnar Inkorgen.",
+        "outlook": "N skriver, Ctrl+R svarar, Q markerar som läst.",
+        "thunderbird": "Ctrl+M skriver, A arkiverar, F och B flyttar i listan.",
+        "off": "Inga kortkommandon."
+      },
+      "keys": "Åtgärder och kommandon",
+      "searchPlaceholder": "Sök åtgärder, kommandon och tangenter",
+      "noMatches": "Inget matchar ”{query}”.",
+      "offNote": "Kortkommandon är avstängda. Välj Gmail, Outlook eller Thunderbird ovan för att använda och ändra tangenter."
     },
     "composing": {
       "title": "Skriva",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Utseende",
       "reading": "Läsning",
+      "shortcuts": "Kortkommandon",
       "composing": "Skriva",
       "mobile": "Mobil",
       "search": "Sök",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Markera all e-post som läst",
       "toggleTheme": "Växla mörkt läge",
       "keyboardShortcuts": "Kortkommandon",
+      "shortcutSettings": "Ändra kortkommandon",
       "goToMail": "Gå till E-post",
       "goToInbox": "Gå till Inkorgen",
       "goToSent": "Gå till Skickat",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "oläst, inkorg, läst",
       "toggleTheme": "tema, ljust, mörkt, utseende",
       "keyboardShortcuts": "tangenter, snabbtangenter, hjälp",
+      "shortcutSettings": "tangentbindningar, snabbtangenter, tangenter, ändra, anpassa, inställningar",
       "goToMail": "inkorg, mejl, meddelanden",
       "goToInbox": "e-post, mejl",
       "goToSent": "e-post, skickade",
@@ -4582,7 +4601,7 @@
     "advanced": "Avancerade kortkommandon",
     "advancedHint": "Gmails avancerade tangenter: . ; : _ [ ] '{ }' och * följt av r, u, s eller t",
     "offTitle": "Kortkommandona är avstängda.",
-    "offHint": "Slå på dem i Inställningar → Läsning → Kortkommandon: välj Gmail, Outlook eller Thunderbird.",
+    "offHint": "Slå på dem i Inställningar → Kortkommandon: välj Gmail, Outlook eller Thunderbird.",
     "then": "sedan",
     "or": "eller",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Åtgärder",
       "selection": "Markering",
       "jumping": "Gå till",
-      "notes": "Anteckningar"
+      "notes": "Anteckningar",
+      "commands": "Kommandon"
     },
     "actions": {
       "compose": "Skriv ett nytt meddelande",
@@ -4684,7 +4704,6 @@
       "title": "Egna tangenter",
       "description": "Byt enstaka tangenter i {name}-uppsättningen. Varje uppsättning behåller sina egna ändringar, sparade med ditt konto.",
       "changedCount": "{count, plural, one {# ändrad} other {# ändrade}}",
-      "customize": "Anpassa",
       "howTo": "Klicka på en tangent för att spela in en ny i dess ställe, × tar bort den, + lägger till en till. Två tangenter tryckta efter varandra blir en följd (som G och sedan I). Esc avbryter. Tangenter som webbläsaren eller systemet behåller (som Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V och Tab) går inte att använda.",
       "changed": "Ändrad",
       "noKey": "Ingen tangent",

@@ -12,6 +12,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useUiStore } from "@/stores/useUiStore";
 import { useComposeStore } from "@/stores/useComposeStore";
+import { usePaletteKeysInUse } from "@/lib/shortcuts/useShortcutBindings";
 import { handleAssetLoadFailure, isAssetLoadError } from "@/lib/appBuild";
 
 /**
@@ -107,7 +108,9 @@ export function ComposeDialog() {
 
 export function CommandPalette() {
   const opened = useOpenedOnce(useUiStore((s) => s.commandPaletteOpen));
-  return opened ? <CommandPaletteImpl /> : null;
+  // Mounted (closed) while a palette command has a key of its own: it runs them.
+  const keys = usePaletteKeysInUse();
+  return opened || keys ? <CommandPaletteImpl /> : null;
 }
 
 export function GlobalSearch() {

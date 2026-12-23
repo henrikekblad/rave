@@ -52,7 +52,8 @@ import { EN_MESSAGES } from "@/lib/i18n/messages";
 import { NEW_FILE_KINDS, type NewFileType } from "@/lib/newFiles";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { availableGroups } from "@/lib/settingsRegistry";
-import type { ShortcutAction } from "@/lib/shortcuts/presets";
+import { COMMAND_ACTIONS, type CommandKey } from "@/lib/shortcuts/paletteActions";
+import type { BindableAction } from "@/lib/shortcuts/presets";
 import { useCalendarStore } from "@/stores/useCalendarStore";
 import { useChatNewStore } from "@/stores/useChatNewStore";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -67,8 +68,6 @@ import { useUiStore } from "@/stores/useUiStore";
 
 export type PaletteGroup = "create" | "actions" | "navigate" | "folders" | "settings";
 
-/** Commands with their own label and keywords in commandPalette.labels / .keywords. */
-type CommandKey = keyof (typeof EN_MESSAGES)["commandPalette"]["labels"];
 
 export interface PaletteCommand {
   id: string;
@@ -77,8 +76,8 @@ export interface PaletteCommand {
   /** Other words that find it, in the language shown and in English. */
   keywords: string[];
   icon: ReactNode;
-  /** Its key in the shortcut set in use, if it has one. */
-  shortcut?: ShortcutAction;
+  /** The action whose keys run it (lib/shortcuts/paletteActions), if it can have any. */
+  shortcut?: BindableAction;
   run: () => void;
 }
 
@@ -190,19 +189,14 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
   const en = EN_MESSAGES.commandPalette;
 
   const commands: PaletteCommand[] = [];
-  const add = (
-    key: CommandKey,
-    group: PaletteGroup,
-    icon: ReactNode,
-    run: () => void,
-    shortcut?: ShortcutAction,
-  ) => {
+  // Each command's key is that of its action (COMMAND_ACTIONS): the set's, or the user's own.
+  const add = (key: CommandKey, group: PaletteGroup, icon: ReactNode, run: () => void) => {
     const keywords = [...splitKeywords(t(`keywords.${key}`)), en.labels[key], ...splitKeywords(en.keywords[key])];
-    commands.push({ id: key, group, label: t(`labels.${key}`), keywords, icon, shortcut, run });
+    commands.push({ id: key, group, label: t(`labels.${key}`), keywords, icon, shortcut: COMMAND_ACTIONS[key], run });
   };
 
   // Create
-  add("newMail", "create", <PenSquare className="size-4" />, () => useComposeStore.getState().openCompose(), "compose");
+  add("newMail", "create", <PenSquare className="size-4" />, () => useComposeStore.getState().openCompose());
   add("newEvent", "create", <CalendarPlus className="size-4" />, () => {
     goToView("calendar");
     useCalendarStore.getState().openEventForm();
@@ -232,28 +226,29 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
   }
 
   // Actions
-  add("searchMail", "actions", <TextSearch className="size-4" />, () => void focusMailSearch(), "search");
-  add("searchEverything", "actions", <Search className="size-4" />, () => useUiStore.getState().setGlobalSearchOpen(true), "globalSearch");
+  add("searchMail", "actions", <TextSearch className="size-4" />, () => void focusMailSearch());
+  add("searchEverything", "actions", <Search className="size-4" />, () => useUiStore.getState().setGlobalSearchOpen(true));
   const markAll = mailBadge.items[0];
   if (markAll && !markAll.disabled) add("markAllMailRead", "actions", <MailOpen className="size-4" />, () => markAll.onSelect());
   add("toggleTheme", "actions", dark ? <Sun className="size-4" /> : <Moon className="size-4" />, toggleTheme);
-  add("keyboardShortcuts", "actions", <Keyboard className="size-4" />, () => useUiStore.getState().setShortcutsOpen(true), "help");
+  add("keyboardShortcuts", "actions", <Keyboard className="size-4" />, () => useUiStore.getState().setShortcutsOpen(true));
+  add("shortcutSettings", "actions", <Keyboard className="size-4" />, () => openSettingsTab("shortcuts"));
 
   // Navigate
-  add("goToMail", "navigate", <Mail className="size-4" />, () => goToView("mail"), "goMail");
-  add("goToInbox", "navigate", <Inbox className="size-4" />, () => goToFolder("INBOX"), "goInbox");
-  add("goToSent", "navigate", <Send className="size-4" />, () => goToFolder("Sent"), "goSent");
-  add("goToDrafts", "navigate", <FileText className="size-4" />, () => goToFolder("Drafts"), "goDrafts");
+  add("goToMail", "navigate", <Mail className="size-4" />, () => goToView("mail"));
+  add("goToInbox", "navigate", <Inbox className="size-4" />, () => goToFolder("INBOX"));
+  add("goToSent", "navigate", <Send className="size-4" />, () => goToFolder("Sent"));
+  add("goToDrafts", "navigate", <FileText className="size-4" />, () => goToFolder("Drafts"));
   add("goToTrash", "navigate", <Trash2 className="size-4" />, () => goToFolder("Trash"));
   if (chat) add("goToChat", "navigate", <MessageCircle className="size-4" />, () => goToView("chat"));
   if (files) add("goToFiles", "navigate", <FolderClosed className="size-4" />, () => goToView("files"));
   if (notes) {
     add("goToNotes", "navigate", <NotebookPen className="size-4" />, () => goToView("notes"));
-    add("jumpToNote", "navigate", <Compass className="size-4" />, () => void runViewAction("notes.jump"), "noteJump");
+    add("jumpToNote", "navigate", <Compass className="size-4" />, () => void runViewAction("notes.jump"));
   }
-  add("goToCalendar", "navigate", <CalendarDays className="size-4" />, () => goToView("calendar"), "goCalendar");
-  add("goToContacts", "navigate", <Users className="size-4" />, () => goToView("contacts"), "goContacts");
-  add("goToTasks", "navigate", <ListTodo className="size-4" />, () => goToView("tasks"), "goTasks");
+  add("goToCalendar", "navigate", <CalendarDays className="size-4" />, () => goToView("calendar"));
+  add("goToContacts", "navigate", <Users className="size-4" />, () => goToView("contacts"));
+  add("goToTasks", "navigate", <ListTodo className="size-4" />, () => goToView("tasks"));
   add("goToSettings", "navigate", <Settings className="size-4" />, () => goToView("settings"));
 
   // Mail folders and the accounts' inboxes, by name.

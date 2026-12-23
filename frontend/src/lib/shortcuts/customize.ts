@@ -1,15 +1,15 @@
 /**
- * The user's own keys on top of a shortcut set (Settings → Reading → Your
- * own keys, issue #39): recording a key from a keydown, the keys the
+ * The user's own keys on top of a shortcut set (Settings → Keyboard
+ * shortcuts, issues #39 and #168; the palette's commands included): recording a key from a keydown, the keys the
  * browser or the system keeps, conflicts with the other actions, and the
  * change sent to the server (only actions that differ from the set).
  */
 import { isDigit, isLetter, isModifierKey, isSymbol, parseBinding, type Chord } from "./engine";
 import {
-  SHORTCUT_ACTIONS,
+  BINDABLE_ACTIONS,
   presetBindings,
   resolveBindings,
-  type ShortcutAction,
+  type BindableAction,
   type ShortcutBindings,
   type ShortcutOverrides,
   type ShortcutOverridesBySet,
@@ -134,7 +134,7 @@ export function canStartSequence(binding: string): boolean {
 }
 
 export interface ShortcutConflict {
-  action: ShortcutAction;
+  action: BindableAction;
   binding: string;
 }
 
@@ -144,10 +144,10 @@ export interface ShortcutConflict {
  * so the sequence would never run), or a sequence that starts with another
  * action's single key (the same, the other way round).
  */
-export function findConflicts(bindings: ShortcutBindings, action: ShortcutAction, binding: string, mac: boolean): ShortcutConflict[] {
+export function findConflicts(bindings: ShortcutBindings, action: BindableAction, binding: string, mac: boolean): ShortcutConflict[] {
   const mine = parseBinding(binding).map((c) => chordId(c, mac));
   const out: ShortcutConflict[] = [];
-  for (const other of SHORTCUT_ACTIONS) {
+  for (const other of BINDABLE_ACTIONS) {
     if (other === action) continue;
     for (const b of bindings[other] ?? []) {
       const theirs = parseBinding(b).map((c) => chordId(c, mac));
@@ -162,7 +162,7 @@ export function findConflicts(bindings: ShortcutBindings, action: ShortcutAction
 /** A change of one set's keys, as the server takes it (null = the set's own keys again). */
 export interface ShortcutChange {
   preset: ShortcutPresetId;
-  actions?: Partial<Record<ShortcutAction, readonly string[] | null>>;
+  actions?: Partial<Record<BindableAction, readonly string[] | null>>;
   /** Drop all of the set's changes first. */
   reset?: boolean;
 }
@@ -184,7 +184,7 @@ const sameKeys = (a: readonly string[] | undefined, b: readonly string[] | undef
 export function planKeys(
   preset: ShortcutPresetId,
   overrides: ShortcutOverrides | undefined,
-  action: ShortcutAction,
+  action: BindableAction,
   keys: readonly string[],
   mac: boolean,
 ): ShortcutPlan {
@@ -192,13 +192,13 @@ export function planKeys(
   const before = new Set((bindings[action] ?? []).map((b) => bindingId(b, mac)));
   const conflicts = keys.filter((k) => !before.has(bindingId(k, mac))).flatMap((k) => findConflicts(bindings, action, k, mac));
   const defaults = presetBindings(preset);
-  const next: Partial<Record<ShortcutAction, string[]>> = { [action]: [...keys] };
+  const next: Partial<Record<BindableAction, string[]>> = { [action]: [...keys] };
   for (const c of conflicts) {
     const current = next[c.action] ?? [...(bindings[c.action] ?? [])];
     next[c.action] = current.filter((b) => b !== c.binding);
   }
-  const actions: Partial<Record<ShortcutAction, readonly string[] | null>> = {};
-  for (const [a, list] of Object.entries(next) as [ShortcutAction, string[]][]) {
+  const actions: Partial<Record<BindableAction, readonly string[] | null>> = {};
+  for (const [a, list] of Object.entries(next) as [BindableAction, string[]][]) {
     actions[a] = sameKeys(list, defaults[a]) ? null : list;
   }
   return { change: { preset, actions }, conflicts };
@@ -219,8 +219,8 @@ export function withKey(current: readonly string[] | undefined, binding: string,
 
 /** The overrides of every set after a change (what the server does with it, for the demo and at once on screen). */
 export function withShortcutChange(all: ShortcutOverridesBySet, change: ShortcutChange): ShortcutOverridesBySet {
-  const set: Partial<Record<ShortcutAction, readonly string[]>> = change.reset ? {} : { ...(all[change.preset] ?? {}) };
-  for (const [action, keys] of Object.entries(change.actions ?? {}) as [ShortcutAction, readonly string[] | null][]) {
+  const set: Partial<Record<BindableAction, readonly string[]>> = change.reset ? {} : { ...(all[change.preset] ?? {}) };
+  for (const [action, keys] of Object.entries(change.actions ?? {}) as [BindableAction, readonly string[] | null][]) {
     if (keys === null) delete set[action];
     else set[action] = [...new Set(keys.map((k) => k.trim()))];
   }
@@ -230,7 +230,7 @@ export function withShortcutChange(all: ShortcutOverridesBySet, change: Shortcut
   return out;
 }
 
-// ----- Export and import (Settings → Reading → Your own keys) -----
+// ----- Export and import (Settings → Keyboard shortcuts) -----
 
 /** What an exported file says it is. */
 const EXPORT_KIND = "rave-keyboard-shortcuts";
@@ -240,14 +240,14 @@ export interface ShortcutExport {
   kind: typeof EXPORT_KIND;
   version: 1;
   set: Exclude<ShortcutPresetId, "off">;
-  keys: Partial<Record<ShortcutAction, string[]>>;
+  keys: Partial<Record<BindableAction, string[]>>;
 }
 
 /** The keys of a set in use (the set's own with the user's changes), as a file. */
 export function exportShortcuts(preset: Exclude<ShortcutPresetId, "off">, overrides: ShortcutOverrides | undefined): ShortcutExport {
   const bindings = resolveBindings(preset, overrides);
-  const keys: Partial<Record<ShortcutAction, string[]>> = {};
-  for (const action of SHORTCUT_ACTIONS) keys[action] = [...(bindings[action] ?? [])];
+  const keys: Partial<Record<BindableAction, string[]>> = {};
+  for (const action of BINDABLE_ACTIONS) keys[action] = [...(bindings[action] ?? [])];
   return { kind: EXPORT_KIND, version: 1, set: preset, keys };
 }
 
@@ -276,7 +276,7 @@ export function importShortcuts(text: string, mac: boolean): ShortcutChange | nu
   const defaults = presetBindings(preset);
   // The set's own keys, then each action of the file given its keys.
   let all: ShortcutOverridesBySet = {};
-  for (const action of SHORTCUT_ACTIONS) {
+  for (const action of BINDABLE_ACTIONS) {
     const raw = (file.keys as Record<string, unknown>)[action];
     if (!Array.isArray(raw)) continue;
     const keys = raw
@@ -286,8 +286,8 @@ export function importShortcuts(text: string, mac: boolean): ShortcutChange | nu
     all = withShortcutChange(all, planKeys(preset, all[preset], action, keys, mac).change);
   }
   const overrides = all[preset] ?? {};
-  const actions: Partial<Record<ShortcutAction, readonly string[] | null>> = {};
-  for (const action of SHORTCUT_ACTIONS) {
+  const actions: Partial<Record<BindableAction, readonly string[] | null>> = {};
+  for (const action of BINDABLE_ACTIONS) {
     const keys = overrides[action];
     actions[action] = keys === undefined || sameKeys(keys, defaults[action]) ? null : [...keys];
   }

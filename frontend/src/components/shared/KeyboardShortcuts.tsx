@@ -5,7 +5,14 @@ import { Dialog, DialogClose } from "@/components/ui/Dialog";
 import { useUiStore } from "@/stores/useUiStore";
 import { useTranslations } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/shortcuts/engine";
-import { DEFAULT_SHORTCUT_PRESET, SHORTCUT_GROUPS } from "@/lib/shortcuts/presets";
+import {
+  DEFAULT_SHORTCUT_PRESET,
+  PALETTE_ACTIONS,
+  SHORTCUT_GROUPS,
+  isPaletteAction,
+  type BindableAction,
+  type BindableGroupId,
+} from "@/lib/shortcuts/presets";
 import { useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import { ShortcutKeys } from "./ShortcutKeys";
 import { Switch } from "@/components/ui/switch";
@@ -73,6 +80,7 @@ function TaskPanelKeys() {
 /** The ? dialog: the keys in use (the set with the user's own keys), grouped like Gmail's list. */
 export function KeyboardShortcuts() {
   const t = useTranslations("shortcuts");
+  const tp = useTranslations("commandPalette");
   const tc = useTranslations("common");
   const open = useUiStore((s) => s.shortcutsOpen);
   const setOpen = useUiStore((s) => s.setShortcutsOpen);
@@ -89,8 +97,11 @@ export function KeyboardShortcuts() {
     useUiStore.getState().setShortcutAdvanced(on);
     updatePrefs.mutate({ keyboard_advanced: on });
   };
-  // The note tabs' keys only in Notes, where they work.
-  const groups = SHORTCUT_GROUPS.filter((g) => g.id !== "notes" || viewMode === "notes")
+  // The note tabs' keys only in Notes, where they work; the palette's
+  // commands the user gave keys of their own last (#168).
+  const all: { id: BindableGroupId; actions: BindableAction[] }[] = [...SHORTCUT_GROUPS, { id: "commands", actions: [...PALETTE_ACTIONS] }];
+  const groups = all
+    .filter((g) => g.id !== "notes" || viewMode === "notes")
     .map((g) => ({ ...g, actions: g.actions.filter((a) => bindings[a]?.length) }))
     .filter((g) => g.actions.length > 0);
 
@@ -98,7 +109,7 @@ export function KeyboardShortcuts() {
     const ui = useUiStore.getState();
     setOpen(false);
     ui.setViewMode("settings");
-    ui.setSettingsTab("reading");
+    ui.setSettingsTab("shortcuts");
   };
 
   return (
@@ -150,7 +161,9 @@ export function KeyboardShortcuts() {
                   {/* The keys wrap before the name does: with three
                       alternatives (Delete) the name was squeezed
                       onto three lines. */}
-                  <span className="max-w-[60%] shrink-0 text-sm text-foreground">{t(`actions.${action}`)}</span>
+                  <span className="max-w-[60%] shrink-0 text-sm text-foreground">
+                    {isPaletteAction(action) ? tp(`labels.${action}`) : t(`actions.${action}`)}
+                  </span>
                   <span className="flex min-w-0 flex-wrap items-center justify-end gap-1">
                     {(bindings[action] ?? []).map((b, i) => (
                       <Fragment key={b}>

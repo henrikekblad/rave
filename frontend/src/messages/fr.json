@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Quelles touches font quoi : comme dans Gmail, Outlook ou Thunderbird, ou aucun raccourci. Enregistré avec votre compte.",
       "shortcuts": "Raccourcis clavier",
       "shortcutsDescription": "Également affichés avec la touche ?.",
+      "shortcutsPageDescription": "Choisissez le jeu et modifiez les touches sur leur propre page.",
       "darkenLightEmails": "E-mails clairs en thème sombre",
       "darkenLightEmailsDescription": "Avec le thème automatique des e-mails : les e-mails conçus pour un fond blanc (la plupart des newsletters et des reçus) peuvent être assombris pour éviter l’éblouissement, affichés tels quels ou inversés en sombre (les logos et images sombres peuvent alors être difficiles à voir).",
       "lightEmailsDim": "Assombrir",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Saisissez une adresse (nom@example.com) ou un domaine entier (@example.com).",
       "allowedSendersRemove": "Retirer {entry}",
       "remoteImagesSaveFailed": "Enregistrement impossible : {error}"
+    },
+    "shortcuts": {
+      "title": "Raccourcis clavier",
+      "description": "Les touches que vous connaissez de votre messagerie, et vos propres touches pour toute action ou commande. Enregistrées avec votre compte.",
+      "setDescription": "Choisissez la messagerie dont vous connaissez le mieux les touches. Vos propres touches sont gardées pour chaque jeu.",
+      "hints": {
+        "gmail": "Touches simples : C rédige, E archive, G puis I ouvre la boîte de réception.",
+        "outlook": "N rédige, Ctrl+R répond, Q marque comme lu.",
+        "thunderbird": "Ctrl+M rédige, A archive, F et B parcourent la liste.",
+        "off": "Aucun raccourci clavier."
+      },
+      "keys": "Actions et commandes",
+      "searchPlaceholder": "Rechercher actions, commandes et touches",
+      "noMatches": "Rien ne correspond à « {query} ».",
+      "offNote": "Les raccourcis clavier sont désactivés. Choisissez Gmail, Outlook ou Thunderbird ci-dessus pour utiliser et modifier les touches."
     },
     "composing": {
       "title": "Rédaction",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Apparence",
       "reading": "Lecture",
+      "shortcuts": "Raccourcis clavier",
       "composing": "Rédaction",
       "mobile": "Mobile",
       "search": "Recherche",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Marquer tous les e-mails comme lus",
       "toggleTheme": "Activer/désactiver le mode sombre",
       "keyboardShortcuts": "Raccourcis clavier",
+      "shortcutSettings": "Modifier les raccourcis clavier",
       "goToMail": "Aller à la Messagerie",
       "goToInbox": "Aller à la boîte de réception",
       "goToSent": "Aller aux Envoyés",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "non lu, boîte de réception, lu",
       "toggleTheme": "thème, clair, sombre, apparence",
       "keyboardShortcuts": "touches, raccourcis, aide",
+      "shortcutSettings": "raccourcis, touches, affectation, réaffecter, personnaliser, paramètres",
       "goToMail": "boîte de réception, courriel, messages",
       "goToInbox": "e-mail, courriel",
       "goToSent": "e-mail, envoyés",
@@ -4582,7 +4601,7 @@
     "advanced": "Raccourcis avancés",
     "advancedHint": "Les touches avancées de Gmail : . ; : _ [ ] '{ }' et * puis r, u, s ou t",
     "offTitle": "Les raccourcis clavier sont désactivés.",
-    "offHint": "Activez-les dans Paramètres → Lecture → Jeu de raccourcis : choisissez Gmail, Outlook ou Thunderbird.",
+    "offHint": "Activez-les dans Paramètres → Raccourcis clavier : choisissez Gmail, Outlook ou Thunderbird.",
     "then": "puis",
     "or": "ou",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Actions",
       "selection": "Sélection",
       "jumping": "Accès rapide",
-      "notes": "Notes"
+      "notes": "Notes",
+      "commands": "Commandes"
     },
     "actions": {
       "compose": "Nouveau message",
@@ -4684,7 +4704,6 @@
       "title": "Vos propres touches",
       "description": "Changez des touches du jeu {name} une à une. Chaque jeu garde ses propres modifications, enregistrées avec votre compte.",
       "changedCount": "{count, plural, one {# modifiée} other {# modifiées}}",
-      "customize": "Personnaliser",
       "howTo": "Cliquez sur une touche pour en enregistrer une nouvelle à sa place, × la retire, + en ajoute une autre. Deux touches pressées l'une après l'autre forment une séquence (comme G puis I). Échap annule. Les touches que le navigateur ou le système se réservent (comme Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V et Tab) ne peuvent pas être utilisées.",
       "changed": "Modifié",
       "noKey": "Aucune touche",

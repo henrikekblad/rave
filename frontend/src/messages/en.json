@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Which keys do what: like Gmail, Outlook or Thunderbird, or no shortcuts at all. Saved with your account.",
       "shortcuts": "Keyboard shortcuts",
       "shortcutsDescription": "Also shown with the ? key.",
+      "shortcutsPageDescription": "Choose the set and change keys on their own page.",
       "darkenLightEmails": "Light mail in the dark theme",
       "darkenLightEmailsDescription": "With the automatic email theme: mail designed for a white background (most newsletters and receipts) can be dimmed against glare, shown as designed, or inverted to dark (dark logos and images can then be hard to see).",
       "lightEmailsDim": "Dim",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Enter an address (name@example.com) or a whole domain (@example.com).",
       "allowedSendersRemove": "Remove {entry}",
       "remoteImagesSaveFailed": "Could not save: {error}"
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "description": "The keys you know from your mail program, and keys of your own for any action or command. Saved with your account.",
+      "setDescription": "Pick the mail program whose keys you know best. Your own keys are kept for each set.",
+      "hints": {
+        "gmail": "Single keys: C writes, E archives, G then I opens the Inbox.",
+        "outlook": "N writes, Ctrl+R replies, Q marks as read.",
+        "thunderbird": "Ctrl+M writes, A archives, F and B move through the list.",
+        "off": "No keyboard shortcuts."
+      },
+      "keys": "Actions and commands",
+      "searchPlaceholder": "Search actions, commands and keys",
+      "noMatches": "Nothing matches “{query}”.",
+      "offNote": "Keyboard shortcuts are off. Choose Gmail, Outlook or Thunderbird above to use and change keys."
     },
     "composing": {
       "title": "Composing",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Appearance",
       "reading": "Reading",
+      "shortcuts": "Keyboard shortcuts",
       "composing": "Composing",
       "mobile": "Mobile",
       "search": "Search",
@@ -1610,16 +1627,16 @@
       "shortcutSet": {
         "label": "Shortcut set",
         "description": "Gmail, Outlook or Thunderbird keys, or off",
-        "keywords": "shortcuts, keyboard, keys, hotkeys, thunderbird, off"
+        "keywords": "shortcuts, keyboard, keys, hotkeys, keybindings, gmail, outlook, thunderbird, off"
       },
       "shortcutKeys": {
         "label": "Your own keys",
         "description": "Change single keyboard shortcuts",
-        "keywords": "customize, remap, rebind, change, shortcuts, keys, hotkeys, keyboard, export, import, json, reset"
+        "keywords": "customize, remap, rebind, change, shortcuts, keys, hotkeys, keybindings, key bindings, keyboard, commands, command palette, export, import, json, reset"
       },
       "shortcuts": {
         "label": "Keyboard shortcuts",
-        "keywords": "hotkeys, keys, keyboard"
+        "keywords": "hotkeys, keybindings, keys, keyboard, shortcuts"
       },
       "password": {
         "label": "Password",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Mark all mail as read",
       "toggleTheme": "Toggle dark mode",
       "keyboardShortcuts": "Keyboard shortcuts",
+      "shortcutSettings": "Change keyboard shortcuts",
       "goToMail": "Go to Mail",
       "goToInbox": "Go to Inbox",
       "goToSent": "Go to Sent",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "unread, inbox, read",
       "toggleTheme": "theme, light, dark, appearance",
       "keyboardShortcuts": "keys, hotkeys, help",
+      "shortcutSettings": "keybindings, hotkeys, keys, rebind, remap, customize, settings",
       "goToMail": "inbox, email, messages",
       "goToInbox": "mail, email",
       "goToSent": "mail, sent mail",
@@ -4582,7 +4601,7 @@
     "advanced": "Advanced shortcuts",
     "advancedHint": "Gmail's advanced keys: . ; : _ [ ] '{ }' and * then r, u, s or t",
     "offTitle": "Keyboard shortcuts are off.",
-    "offHint": "Turn them on in Settings → Reading → Shortcut set: choose Gmail, Outlook or Thunderbird.",
+    "offHint": "Turn them on in Settings → Keyboard shortcuts: choose Gmail, Outlook or Thunderbird.",
     "then": "then",
     "or": "or",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Actions",
       "selection": "Selection",
       "jumping": "Jumping",
-      "notes": "Notes"
+      "notes": "Notes",
+      "commands": "Commands"
     },
     "actions": {
       "compose": "Compose a new message",
@@ -4684,7 +4704,6 @@
       "title": "Your own keys",
       "description": "Change single keys of the {name} set. Each set keeps its own changes, saved with your account.",
       "changedCount": "{count, plural, one {# changed} other {# changed}}",
-      "customize": "Customize",
       "howTo": "Click a key to record a new one in its place, × removes it, + adds another. Two keys pressed one after the other make a sequence (such as G then I). Esc cancels. Keys the browser or the system keeps (such as Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V and Tab) cannot be used.",
       "changed": "Changed",
       "noKey": "No key",

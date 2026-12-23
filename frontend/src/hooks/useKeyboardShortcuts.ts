@@ -12,7 +12,8 @@ import { isValidCommittedSearch, normalizeSearchQuery } from "@/lib/search-parse
 import type { MessageHeader } from "@/types/message";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { createMatcher, eventMatchesAny, isMacPlatform, isTypingTarget } from "@/lib/shortcuts/engine";
-import { ALLOWED_WHILE_TYPING, NOTES_ONLY, type ShortcutAction } from "@/lib/shortcuts/presets";
+import { ALLOWED_WHILE_TYPING, NOTES_ONLY, isPaletteAction, type BindableAction, type ShortcutAction } from "@/lib/shortcuts/presets";
+import { runPaletteAction } from "@/lib/shortcuts/paletteActions";
 import { useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import {
   isCursorSelection,
@@ -379,7 +380,9 @@ export function useKeyboardShortcuts() {
     }
 
     /** Carry out an action; false when it did nothing (the key then keeps its usual meaning). */
-    function run(action: ShortcutAction): boolean {
+    function run(action: BindableAction): boolean {
+      // A palette command with a key of its own runs as the palette runs it (issue #168).
+      if (isPaletteAction(action)) return runPaletteAction(action);
       const ui = useUiStore.getState();
       const { activeFolder, selectedMessageUid: uid, folderMessages, neighbour, goTo, reply } = state.current;
       if (MAIL_ONLY.has(action) && ui.viewMode !== "mail") return false;
