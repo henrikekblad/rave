@@ -7467,6 +7467,7 @@
         "size": "Større eller mindre end en størrelse (k, M, G)",
         "date": "Dokumentdato (ellers ændringsdato) efter eller før en dato",
         "docdate": "Dokumentdato på en dag, måned eller et år",
+        "created": "Dokumentdato i et interval, også relativt (added: hvornår den kom ind i Rave, modified: seneste ændring)",
         "sort": "Rækkefølgen af resultaterne (newest, oldest, name, largest, smallest, type)"
       }
     },
@@ -7847,7 +7848,9 @@
       "search": "Søgning:",
       "folderHint": "Skriv in:Mappe/Undermappe i søgningen for at holde visningen til én mappe.",
       "saved": "Visningen “{name}” er gemt",
-      "remove": "Fjern {name}"
+      "remove": "Fjern {name}",
+      "updateQuery": "Opdater til den aktuelle søgning",
+      "updated": "Visningen “{name}” er opdateret"
     },
     "document": {
       "title": "Dokument",

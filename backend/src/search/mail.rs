@@ -247,6 +247,17 @@ fn requote(token: &str) -> String {
 /// For example: `from:"John Doe" hello world` yields
 /// `["from:John Doe", "hello", "world"]`.
 pub(crate) fn tokenize_query(input: &str) -> Vec<String> {
+    tokenize(input, false)
+}
+
+/// [`tokenize_query`], and a `[...]` right after an operator's colon stays
+/// in the token whole, blanks and all (the Files search's date ranges,
+/// `created:[-1 month to now]`). The brackets stay in the value.
+pub(crate) fn tokenize_query_brackets(input: &str) -> Vec<String> {
+    tokenize(input, true)
+}
+
+fn tokenize(input: &str, brackets: bool) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut chars = input.chars().peekable();
     let mut current = String::new();
@@ -267,6 +278,14 @@ pub(crate) fn tokenize_query(input: &str) -> Vec<String> {
                 }
                 current.push(qch);
                 chars.next();
+            }
+        } else if ch == '[' && brackets && current.ends_with(':') {
+            // Up to the closing bracket (or the end).
+            for bch in chars.by_ref() {
+                current.push(bch);
+                if bch == ']' {
+                    break;
+                }
             }
         } else {
             current.push(ch);

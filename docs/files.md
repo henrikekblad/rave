@@ -296,11 +296,25 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
   (Settings → Status shows how many wait, and then how many have text that search finds).
   `sort:name`, `sort:newest`, `sort:oldest`, `sort:largest`, `sort:smallest` or `sort:type` lists
   the results in that order instead of the best match first.
+- **Dates as in Paperless-ngx**: `created:` is the document date (else the date the file was
+  last changed, as `date:`), `added:` when the file came into Rave (uploaded, saved or imported)
+  and `modified:` when it was last changed. Each takes a year, month or day (`created:2026`,
+  `created:2026-03`, `created:2026-03-14`), `today`, `yesterday`, `"this week"`, `"this month"`,
+  `"this year"`, `"previous week"`, `"previous month"`, `"previous quarter"`, `"previous
+  year"`, a time back from now (`created:-2weeks`: from then until now; units `days`, `weeks`,
+  `months`, `years`, `hours`, `minutes`, also `d`, `w`, `mo`, `y`, `h`, `min`) or a range
+  `[A to B]` of any of these and `now`, `to` in any case and either end open with `*` or left
+  out: `created:[-1 month to now]`, `added:[-1 week to now]`, `modified:[* to 2026-01-01]`,
+  `created:[2025 to 2026-02]`. A day is a whole day in UTC, as for `date:`; `date:` takes the
+  same values. A value that cannot be read is searched for as words.
 - **Saved views**: the bookmark beside the search keeps the search under a name, with its order
   (*Order* in the dialog writes `sort:`) and its folder (`in:Receipts/2026` in the search). The
   views are listed in the sidebar under *Saved views*, on every device; a click shows what
-  matches now, × removes one, and Settings → Files lists them too. They are saved searches of
-  their own kind, apart from mail's and chat's.
+  matches now. A view's ⋯ menu (shown on hover and focus; also a right-click, a long press or
+  Shift+F10 on the view) has *Rename*, *Update to the current search* (the view takes the
+  search shown now, for when you changed a view's search and want to keep it; greyed out when no
+  other search is shown) and *Delete*. Settings → Files lists them too. They are saved searches
+  of their own kind, apart from mail's and chat's.
 - **Mail attachments** as a place of their own: every attachment of the mail Rave has cached,
   newest first, by message (a row that opens) or as one list, filtered by type, sender, date and
   connected account, with the message's tags shown as inherited, *Show message* and *Save to
@@ -437,7 +451,7 @@ What comes over:
 | Custom fields: string, integer, float, monetary, date, boolean, url, select | Text, number, amount with currency (`SEK123.45`), date, yes/no, web address, choice; a text over 2,000 characters becomes a note |
 | Notes | Notes, with their author and time in the text |
 | Matching rules (Any, All, Exact, Regular expression) on tags, correspondents and types | [Document rules](#document-fields), made **turned off**, for you to check and turn on; one you delete is not made again by a later import of the server (saved views alike) |
-| Saved views | Saved views of Files, when Rave's search can say the same (title, content, tags, correspondent, type, ASN, dates); a second view of the same name gets a number (`This month (2)`), one whose search or name a saved view here has already is left out and listed |
+| Saved views | Saved views of Files, when Rave's search can say the same (title, content, tags, correspondent, type, ASN, dates: created, added and modified before, after, from and to, and the relative dates such as *Within 1 month* or *Previous quarter* as `created:[-1 month to now]`, `created:"previous quarter"`); a second view of the same name gets a number (`This month (2)`), one whose search or name a saved view here has already is left out and listed |
 
 Not imported, and listed in the summary: storage paths (all documents go into the target
 folder), *Fuzzy* and *Auto* matching (and rules Rave cannot express), custom fields of type

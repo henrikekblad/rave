@@ -731,6 +731,8 @@ pub(crate) async fn search(services: &AppServices, session: &SessionState, q: &s
                     // The document date where there is one, else when it last
                     // changed (as the Date sort, `fdb::Sort::Date`).
                     time: doc.and_then(|d| d.date).unwrap_or(f.modified_at),
+                    added: f.created_at,
+                    modified: f.modified_at,
                     folder: f.is_folder(),
                     path: &path,
                     tags: tags.get(&f.id).map(Vec::as_slice).unwrap_or_default(),

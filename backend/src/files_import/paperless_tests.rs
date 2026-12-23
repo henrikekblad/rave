@@ -1280,6 +1280,30 @@ fn a_views_free_text_never_reads_as_a_search_operator() {
 }
 
 #[test]
+fn a_views_date_filters_become_files_date_ranges() {
+    let lists = Lists::default();
+    let one = |t: i64, v: &str| pp::view_query(&json!({"name": "v", "filter_rules": [{"rule_type": t, "value": v}]}), &lists);
+    // Paperless's relative dates sit in the full-text query, comma-separated.
+    assert_eq!(one(20, "created:[-1 month to now]").unwrap(), "created:[-1 month to now]");
+    assert_eq!(one(20, "power bill,added:[-1 week to now]").unwrap(), "added:[-1 week to now] power bill");
+    assert_eq!(one(20, "created:\"previous quarter\",added:\"this year\"").unwrap(), "created:\"previous quarter\" added:\"this year\"");
+    assert_eq!(one(20, "created:[soon to now]").unwrap_err(), "rule 20");
+    // Before and after leave the day out, as Paperless does; to and from keep it.
+    assert_eq!(one(13, "2026-03-01").unwrap(), "added:[* to 2026-02-28]");
+    assert_eq!(one(14, "2026-12-31").unwrap(), "added:[2027-01-01 to *]");
+    assert_eq!(one(15, "2026-03-01").unwrap(), "modified:[* to 2026-02-28]");
+    assert_eq!(one(16, "2026-03-01").unwrap(), "modified:[2026-03-02 to *]");
+    assert_eq!(one(43, "2026-03-01").unwrap(), "created:[* to 2026-03-01]");
+    assert_eq!(one(44, "2026-03-01T00:00:00+01:00").unwrap(), "created:[2026-03-01 to *]");
+    assert_eq!(one(45, "2026-03-01").unwrap(), "added:[* to 2026-03-01]");
+    assert_eq!(one(46, "2026-03-01").unwrap(), "added:[2026-03-01 to *]");
+    assert_eq!(one(46, "soon").unwrap_err(), "rule 46");
+    // The ranges read back as the Files search has them.
+    let q = crate::files::query::parse("added:[* to 2026-02-28] created:[2026-03-01 to *]");
+    assert!(q.added.is_some() && q.date.is_some() && q.words.is_empty());
+}
+
+#[test]
 fn paperless_text_is_cut_to_what_the_index_keeps() {
     assert_eq!(pp::index_text("ab".into(), "  \n "), None);
     assert_eq!(pp::index_text("ab".into(), "Total 12"), Some(("ab".to_string(), "Total 12".to_string())));

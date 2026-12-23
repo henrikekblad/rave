@@ -44,7 +44,7 @@ const KNOWN_OPERATORS = new Set([
  * Tokenize a query string, respecting quoted values attached to operators.
  * E.g. `from:"John Doe" hello` => [{token: 'from:John Doe', raw: 'from:"John Doe"'}, ...]
  */
-function tokenize(input: string): Array<{ token: string; raw: string }> {
+function tokenize(input: string, brackets = false): Array<{ token: string; raw: string }> {
   const results: Array<{ token: string; raw: string }> = [];
   let i = 0;
 
@@ -70,6 +70,15 @@ function tokenize(input: string): Array<{ token: string; raw: string }> {
         if (i < input.length) {
           raw += '"';
           i++; // skip closing quote
+        }
+      } else if (brackets && input[i] === "[" && token.endsWith(":")) {
+        // Up to the closing bracket (or the end), blanks and all.
+        while (i < input.length) {
+          const ch = input[i];
+          token += ch;
+          raw += ch;
+          i++;
+          if (ch === "]") break;
         }
       } else {
         token += input[i];
@@ -102,10 +111,12 @@ export function isValidCommittedSearch(query: string): boolean {
 
 /**
  * Parse a search query string, extracting known operators into filters
- * and leaving the rest as free text.
+ * and leaving the rest as free text. `brackets`: a `[...]` right after an
+ * operator's colon is one value, blanks and all (the Files search's date
+ * ranges).
  */
-export function parseSearchQuery(input: string, operators: ReadonlySet<string> = KNOWN_OPERATORS): ParsedSearchQuery {
-  const tokens = tokenize(input);
+export function parseSearchQuery(input: string, operators: ReadonlySet<string> = KNOWN_OPERATORS, brackets = false): ParsedSearchQuery {
+  const tokens = tokenize(input, brackets);
   const filters: ParsedFilter[] = [];
   const textParts: string[] = [];
 

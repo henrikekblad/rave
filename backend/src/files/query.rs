@@ -17,12 +17,23 @@
 //! boolean, a date or month, or `>100`, `<=50`, ... on numbers, amounts and
 //! dates), `amount>100` (any amount field; also `amount:>100`), and
 //! `date:` (a day, month or year). `date:`, `after:` and `before:` use the
-//! document date where a file has one, else its last change. The text is the Files search index's (`crate::search::files`);
+//! document date where a file has one, else its last change.
+//!
+//! Paperless-ngx's (Whoosh) date forms: `created:` (as `date:`), `added:`
+//! (when the file came into Rave) and `modified:` (its last change) take a
+//! day, month or year, `today`, `yesterday`, `this month`, `previous
+//! quarter`, ... (quoted when there is a blank), a time relative to now
+//! (`-1 month`, `-2 weeks`: from then until now) or a range `[A to B]` of
+//! any of these and `now`, either end open with `*` or left out
+//! (`created:[-1 month to now]`, `added:[* to 2026-01-01]`). `date:` takes
+//! the same. The text is the Files search index's (`crate::search::files`);
 //! where there is none (mail attachments, chat files) free text is matched
 //! against the name only.
 
 use crate::db::tags::MessageTag;
-use crate::search::mail::{parse_date_range, parse_date_start, split_operator, tokenize_query};
+use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
+
+use crate::search::mail::{parse_date_range, parse_date_start, split_operator, tokenize_query_brackets};
 
 /// A comparison on a number or date (`>100`, `<=2026-12`, `=5`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,8 +107,13 @@ pub struct FileQuery {
     pub smaller: Option<u64>,
     pub after: Option<i64>,
     pub before: Option<i64>,
-    /// `date:`: [start, end] (seconds).
+    /// `date:`, `created:`: [start, end] (seconds), of the document date
+    /// (else the last change).
     pub date: Option<(i64, i64)>,
+    /// `added:`: [start, end] of when the file came into Rave.
+    pub added: Option<(i64, i64)>,
+    /// `modified:`: [start, end] of the last change.
+    pub modified: Option<(i64, i64)>,
     /// `correspondent:` (lower case, contained).
     pub correspondents: Vec<String>,
     pub not_correspondents: Vec<String>,
@@ -154,9 +170,123 @@ pub fn parse_size(value: &str) -> Option<u64> {
     (n.is_finite() && n >= 0.0).then_some((n * mult) as u64)
 }
 
+/// The UTC day's first second.
+fn day_start(d: NaiveDate) -> i64 {
+    d.and_hms_opt(0, 0, 0).map_or(0, |t| t.and_utc().timestamp())
+}
+
+/// `-1 month`, `-2 weeks`, `+3 days`, `-1year`: now moved so (the sign is
+/// needed; units: minute(s)/min, hour(s)/h, day(s)/d, week(s)/w, month(s)/mo,
+/// year(s)/y).
+fn relative_time(s: &str, now: DateTime<Utc>) -> Option<i64> {
+    let (back, rest) = match s.as_bytes().first()? {
+        b'-' => (true, &s[1..]),
+        b'+' => (false, &s[1..]),
+        _ => return None,
+    };
+    let rest = rest.trim_start();
+    let digits = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+    let n: u32 = rest[..digits].parse().ok()?;
+    let unit = rest[digits..].trim();
+    let t = match unit {
+        "min" | "mins" | "minute" | "minutes" => {
+            let d = chrono::Duration::minutes(n.into());
+            if back { now.checked_sub_signed(d) } else { now.checked_add_signed(d) }
+        }
+        "h" | "hour" | "hours" => {
+            let d = chrono::Duration::hours(n.into());
+            if back { now.checked_sub_signed(d) } else { now.checked_add_signed(d) }
+        }
+        "d" | "day" | "days" | "w" | "week" | "weeks" => {
+            let days = Days::new(if unit.starts_with('w') { u64::from(n) * 7 } else { n.into() });
+            if back { now.checked_sub_days(days) } else { now.checked_add_days(days) }
+        }
+        "mo" | "month" | "months" | "y" | "yr" | "year" | "years" => {
+            let months = Months::new(if unit.starts_with('y') { n.checked_mul(12)? } else { n });
+            if back { now.checked_sub_months(months) } else { now.checked_add_months(months) }
+        }
+        _ => None,
+    }?;
+    Some(t.timestamp())
+}
+
+/// One end of a Whoosh date, as [start, end]: `now`, `today`, `yesterday`,
+/// `this week|month|year`, `previous week|month|quarter|year`, a relative
+/// time (a single second), or what `date:` takes.
+fn date_point(value: &str, now: i64) -> Option<(i64, i64)> {
+    let s = value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let now_t = DateTime::from_timestamp(now, 0)?;
+    let today = now_t.date_naive();
+    // [a, b) as seconds.
+    let span = |a: NaiveDate, b: NaiveDate| Some((day_start(a), day_start(b) - 1));
+    let week = today - Days::new(today.weekday().num_days_from_monday().into());
+    let month = today.with_day(1)?;
+    let quarter = month.with_month0(month.month0() / 3 * 3)?;
+    let year = NaiveDate::from_ymd_opt(today.year(), 1, 1)?;
+    match s.as_str() {
+        "now" => return Some((now, now)),
+        "today" => return span(today, today + Days::new(1)),
+        "yesterday" => return span(today - Days::new(1), today),
+        "this week" => return span(week, week + Days::new(7)),
+        "this month" => return span(month, month + Months::new(1)),
+        "this quarter" => return span(quarter, quarter + Months::new(3)),
+        "this year" => return span(year, year + Months::new(12)),
+        "previous week" => return span(week - Days::new(7), week),
+        "previous month" => return span(month - Months::new(1), month),
+        "previous quarter" => return span(quarter - Months::new(3), quarter),
+        "previous year" => return span(year - Months::new(12), year),
+        _ => {}
+    }
+    if let Some(t) = relative_time(&s, now_t) {
+        return Some((t, t));
+    }
+    parse_date_range(&s)
+}
+
+/// A date operator's value as [start, end] at `now`: a [`date_point`], a
+/// relative time alone meaning from then until now, or `[A to B]` (`to` in
+/// any case; an end left out or `*` is open).
+fn date_value(value: &str, now: i64) -> Option<(i64, i64)> {
+    let v = value.trim();
+    let Some(inner) = v.strip_prefix('[') else {
+        if let Some(t) = DateTime::from_timestamp(now, 0).and_then(|n| relative_time(&v.to_lowercase(), n)) {
+            return Some((t.min(now), t.max(now)));
+        }
+        return date_point(v, now);
+    };
+    let inner = inner.strip_suffix(']').unwrap_or(inner);
+    let words: Vec<&str> = inner.split_whitespace().collect();
+    let at = words.iter().position(|w| w.eq_ignore_ascii_case("to"))?;
+    // `None`: open.
+    let end = |part: &[&str]| Some(part.join(" ")).filter(|p| !p.is_empty() && p != "*");
+    let start = match end(&words[..at]) {
+        None => i64::MIN,
+        Some(a) => date_point(&a, now)?.0,
+    };
+    let stop = match end(&words[at + 1..]) {
+        None => i64::MAX,
+        Some(b) => date_point(&b, now)?.1,
+    };
+    Some((start, stop))
+}
+
+/// Both of two [start, end] ranges.
+fn narrow(old: Option<(i64, i64)>, new: (i64, i64)) -> Option<(i64, i64)> {
+    Some(old.map_or(new, |(a, b)| (a.max(new.0), b.min(new.1))))
+}
+
+fn now_epoch() -> i64 {
+    Utc::now().timestamp()
+}
+
 pub fn parse(input: &str) -> FileQuery {
+    parse_at(input, now_epoch())
+}
+
+/// [`parse`] with relative dates (`-1 month`, `today`) from `now`.
+pub fn parse_at(input: &str, now: i64) -> FileQuery {
     let mut q = FileQuery::default();
-    for token in tokenize_query(input) {
+    for token in tokenize_query_brackets(input) {
         let (negated, bare) = match token.strip_prefix('-') {
             Some(rest) => (true, rest),
             None => (false, token.as_str()),
@@ -218,7 +348,9 @@ pub fn parse(input: &str) -> FileQuery {
                 }
                 named
             }
-            ("date", false) => parse_date_range(&value).map(|r| q.date = Some(r)).is_some(),
+            ("date" | "created", false) => date_value(&value, now).map(|r| q.date = narrow(q.date, r)).is_some(),
+            ("added", false) => date_value(&value, now).map(|r| q.added = narrow(q.added, r)).is_some(),
+            ("modified", false) => date_value(&value, now).map(|r| q.modified = narrow(q.modified, r)).is_some(),
             ("name" | "filename", false) => {
                 q.name_words.extend(lower.split_whitespace().map(str::to_string));
                 true
@@ -267,8 +399,13 @@ pub struct Candidate<'a> {
     pub name: &'a str,
     pub mime: &'a str,
     pub size: u64,
-    /// Seconds: the file's last change, the message's date.
+    /// Seconds: the file's document date or else its last change, the
+    /// message's date.
     pub time: i64,
+    /// Seconds: when the file came into Rave (the message's date).
+    pub added: i64,
+    /// Seconds: the file's last change (the message's date).
+    pub modified: i64,
     pub folder: bool,
     /// The folder path it is in, lower case, `/`-separated (empty at the top).
     pub path: &'a str,
@@ -369,7 +506,8 @@ impl FileQuery {
         if self.after.is_some_and(|a| c.time < a) || self.before.is_some_and(|b| c.time >= b) {
             return false;
         }
-        if self.date.is_some_and(|(start, end)| c.time < start || c.time > end) {
+        let outside = |range: Option<(i64, i64)>, t: i64| range.is_some_and(|(start, end)| t < start || t > end);
+        if outside(self.date, c.time) || outside(self.added, c.added) || outside(self.modified, c.modified) {
             return false;
         }
         if self.has_doc_filters() && (c.folder || !self.matches_doc(c.doc)) {
@@ -418,7 +556,7 @@ mod tests {
     use super::*;
 
     fn cand<'a>(name: &'a str, path: &'a str, tags: &'a [MessageTag]) -> Candidate<'a> {
-        Candidate { name, mime: "", size: 2048, time: 1_700_000_000, folder: false, path, tags, from: Some("Alice <alice@example.com>"), doc: None }
+        Candidate { name, mime: "", size: 2048, time: 1_700_000_000, added: 1_700_000_000, modified: 1_700_000_000, folder: false, path, tags, from: Some("Alice <alice@example.com>"), doc: None }
     }
 
     #[test]
@@ -569,5 +707,67 @@ mod tests {
         assert!(!parse("amount>0").matches(&cand("scan.pdf", "", &[])));
         let folder = Candidate { folder: true, doc: Some(&d), ..cand("Bills", "", &[]) };
         assert!(!parse("correspondent:energy").matches(&folder));
+    }
+
+    fn day(d: &str) -> i64 {
+        crate::files::docs::store::date_epoch(d).unwrap()
+    }
+
+    #[test]
+    fn paperless_date_forms() {
+        // Wednesday 2026-12-23, noon UTC.
+        let now = day("2026-12-23") + 12 * 3600;
+        let range = |q: &str| parse_at(q, now).date;
+        // Single values, as `date:`.
+        assert_eq!(range("created:2026"), Some((day("2026-01-01"), day("2027-01-01") - 1)));
+        assert_eq!(range("created:2026-03"), Some((day("2026-03-01"), day("2026-04-01") - 1)));
+        assert_eq!(range("created:2026-03-14"), Some((day("2026-03-14"), day("2026-03-15") - 1)));
+        assert_eq!(range("CREATED:today"), Some((day("2026-12-23"), day("2026-12-24") - 1)));
+        assert_eq!(range("created:yesterday"), Some((day("2026-12-22"), day("2026-12-23") - 1)));
+        // Paperless's named periods (quoted there).
+        assert_eq!(range(r#"created:"this year""#), Some((day("2026-01-01"), day("2027-01-01") - 1)));
+        assert_eq!(range(r#"created:"this month""#), Some((day("2026-12-01"), day("2027-01-01") - 1)));
+        assert_eq!(range(r#"created:"previous week""#), Some((day("2026-12-14"), day("2026-12-21") - 1)));
+        assert_eq!(range(r#"created:"previous month""#), Some((day("2026-11-01"), day("2026-12-01") - 1)));
+        assert_eq!(range(r#"created:"previous quarter""#), Some((day("2026-07-01"), day("2026-10-01") - 1)));
+        assert_eq!(range(r#"created:"previous year""#), Some((day("2025-01-01"), day("2026-01-01") - 1)));
+        // Ranges: `to` in any case, relative ends, open ends.
+        assert_eq!(range("created:[-1 month to now]"), Some((day("2026-11-23") + 12 * 3600, now)));
+        assert_eq!(range("created:[-1 week TO now]"), Some((day("2026-12-16") + 12 * 3600, now)));
+        assert_eq!(range("created:[-3 days to today]"), Some((day("2026-12-20") + 12 * 3600, day("2026-12-24") - 1)));
+        assert_eq!(range("created:[-1 year to -6 months]"), Some((day("2025-12-23") + 12 * 3600, day("2026-06-23") + 12 * 3600)));
+        assert_eq!(range("created:[-2weeks to now]"), Some((day("2026-12-09") + 12 * 3600, now)));
+        assert_eq!(range("created:[* to 2026-01-01]"), Some((i64::MIN, day("2026-01-02") - 1)));
+        assert_eq!(range("created:[2026-03 to]"), Some((day("2026-03-01"), i64::MAX)));
+        assert_eq!(range("created:[2025 to 2026-02]"), Some((day("2025-01-01"), day("2026-03-01") - 1)));
+        // A relative time alone: from then until now.
+        assert_eq!(range("created:-3d"), Some((day("2026-12-20") + 12 * 3600, now)));
+        // `date:` takes the same; two narrow each other.
+        assert_eq!(range("date:[-1 month to now]"), range("created:[-1 month to now]"));
+        assert_eq!(range("created:2026 date:2026-03"), Some((day("2026-03-01"), day("2026-04-01") - 1)));
+        // The rest of the query is untouched by the blanks in the brackets.
+        let q = parse_at("budget created:[-1 month to now] tag:bills", now);
+        assert_eq!((q.words.as_slice(), q.tags.as_slice()), (&["budget".to_string()][..], &["bills".to_string()][..]));
+        // added: and modified: have ranges of their own.
+        let q = parse_at("added:[-1 week to now] modified:2026-12", now);
+        assert_eq!((q.date, q.added), (None, Some((day("2026-12-16") + 12 * 3600, now))));
+        assert_eq!(q.modified, Some((day("2026-12-01"), day("2027-01-01") - 1)));
+        // What cannot be read is text, as other unknown values.
+        for bad in ["created:[soon to now]", "created:[-1 month]", "created:-1 fortnight", "created:someday"] {
+            let q = parse_at(bad, now);
+            assert!(q.date.is_none() && !q.words.is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn paperless_dates_match_their_own_times() {
+        let now = day("2026-12-23") + 12 * 3600;
+        let c = Candidate { time: day("2026-12-10"), added: day("2026-12-20"), modified: day("2026-06-01"), ..cand("scan.pdf", "", &[]) };
+        for yes in ["created:[-1 month to now]", "created:2026-12", "added:[-1 week to now]", "added:\"this month\"", "modified:[* to 2026-06-30]", "modified:2026"] {
+            assert!(parse_at(yes, now).matches(&c), "{yes}");
+        }
+        for no in ["created:[-1 week to now]", "created:2025", "added:[* to 2026-12-19]", "modified:[-1 month to now]", "modified:\"this month\""] {
+            assert!(!parse_at(no, now).matches(&c), "{no}");
+        }
     }
 }

@@ -7467,6 +7467,7 @@
         "size": "Larger or smaller than a size (k, M, G)",
         "date": "Document date (else the change date) after or before a date",
         "docdate": "Document date in a day, month or year",
+        "created": "Document date in a range, also relative (added: when it came into Rave, modified: its last change)",
         "sort": "The order of the results (newest, oldest, name, largest, smallest, type)"
       }
     },
@@ -7847,7 +7848,9 @@
       "search": "Search:",
       "folderHint": "To keep a view to one folder, put in:Folder/Subfolder in the search.",
       "saved": "View “{name}” saved",
-      "remove": "Remove {name}"
+      "remove": "Remove {name}",
+      "updateQuery": "Update to the current search",
+      "updated": "View “{name}” updated"
     },
     "document": {
       "title": "Document",

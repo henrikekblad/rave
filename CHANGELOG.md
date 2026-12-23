@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Paperless-ngx's date searches in Files**. The Files search reads the date forms Paperless-ngx users type: `created:` (the document date, else the date the file last changed), `added:` (when the file came into Rave) and `modified:` (when it last changed), each with a year, month or day (`created:2026-03`), `today`, `yesterday`, `"this month"`, `"previous quarter"` and the like, a time back from now (`created:-2weeks`) or a range such as `created:[-1 month to now]` or `added:[* to 2026-01-01]` (`to` in any case, `*` for an open end). They show as chips, and the search help has `created:`. `date:` takes the same values; mail search is unchanged. Saved views imported from Paperless-ngx now also bring their added and modified dates, the created from/to dates and Paperless' relative dates (*Within 1 month*, *Previous quarter*). See [Files](docs/files.md#working-with-files).
+
 ### Changed
 
 - **Save attachments to Files works with a server-side Sieve script**. The filter action was only offered for filters kept in Rave, so with `SIEVE_SCRIPT` set (as every bundled install does) it could not be used. It is now offered there too: Rave writes it into the rule in your Sieve script as a comment (`# rave:save_files` and its options), which the mail server skips while it runs the rule's other actions, and Rave saves the attachments of matching new mail, whether the server left it in the inbox or filed it into another folder. A change to the filters made in another Sieve editor counts within five minutes; another editor that rewrites the script may drop the comment, and the rule then stops saving. AI agents' filters still cannot save to Files. See [Mail](docs/mail.md#filters-and-vacation).
@@ -13,6 +17,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **Long tag names in a file's details.** Tags in a file's *Details*, a guest's details and a note were cut at 8rem even with room beside them; they now take the width of the line and are cut only when it ends. Lists keep the short chips.
+- **Files' saved views can be renamed**. A saved view in the Files sidebar could only be opened or removed. Its ⋯ menu (on hover and focus, and as the context menu: a right-click, a long press or Shift+F10) now has *Rename*, *Update to the current search*, which keeps the search shown now under the view's name, and *Delete*, which replaces the ×. See [Files](docs/files.md#working-with-files).
 - **The Files search's help lists the document fields' operators.** The *?* next to the Files search showed only the file operators; it now also has `correspondent:`, `doctype:`, `field:`, `amount>`, `asn:` and `date:`, says that `after:` and `before:` look at the document date when a file has one, and scrolls on small screens. Those operators (and `filename:`) also show as chips in the search field. See [Files](docs/files.md#document-fields).
 
 

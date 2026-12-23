@@ -2087,6 +2087,8 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
                 mime: &a.content_type,
                 size: a.size,
                 time: date,
+                added: date,
+                modified: date,
                 folder: false,
                 path: &folder_lower,
                 tags: &tags,

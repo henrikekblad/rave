@@ -7467,6 +7467,7 @@
         "size": "Größer oder kleiner als eine Größe (k, M, G)",
         "date": "Dokumentdatum (sonst Änderungsdatum) nach oder vor einem Datum",
         "docdate": "Dokumentdatum an einem Tag, in einem Monat oder Jahr",
+        "created": "Dokumentdatum in einem Zeitraum, auch relativ (added: wann sie in Rave kam, modified: letzte Änderung)",
         "sort": "Die Reihenfolge der Ergebnisse (newest, oldest, name, largest, smallest, type)"
       }
     },
@@ -7847,7 +7848,9 @@
       "search": "Suche:",
       "folderHint": "Für nur einen Ordner schreibe in:Ordner/Unterordner in die Suche.",
       "saved": "Ansicht „{name}“ gespeichert",
-      "remove": "{name} entfernen"
+      "remove": "{name} entfernen",
+      "updateQuery": "Auf die aktuelle Suche aktualisieren",
+      "updated": "Ansicht „{name}“ aktualisiert"
     },
     "document": {
       "title": "Dokument",
