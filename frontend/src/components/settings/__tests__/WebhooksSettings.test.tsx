@@ -32,7 +32,7 @@ vi.mock("@/hooks/useWebhooks", async (importOriginal) => {
     useTestWebhook: () => ({ mutate: h.test, isPending: false }),
     useWebhookDeliveries: () => ({ data: h.deliveries, isLoading: false, isError: false }),
     useRedeliverWebhook: () => ({ mutate: h.redeliver, isPending: false }),
-    useMailFolders: () => ({ names: h.folders, excluded: (f: string) => f === "Sent" }),
+    useMailFolders: () => ({ names: h.folders, excluded: (f: string) => f === "Sent" || f.startsWith("shared/"), isShared: (f: string) => f.startsWith("shared/") }),
   };
 });
 vi.mock("@/hooks/useAppTokens", () => ({
@@ -214,6 +214,19 @@ describe("WebhooksSection (Apps & access)", () => {
     expect(input.events).toEqual(["message.received"]);
     expect(input.options.mail_folders).toBe("picked");
     expect(input.options.mail_folder_list).toEqual(["Receipts", "Sent"]);
+  });
+
+  it("offers a shared mailbox's folders only to pick, saying when they are announced", () => {
+    h.list = list([]);
+    h.folders = ["INBOX", "Receipts", "shared/team@example.com"];
+    render(<WebhooksSection />);
+    fireEvent.click(screen.getByRole("button", { name: /New webhook/ }));
+    const opts = screen.getByTestId("webhook-mail-options");
+    fireEvent.click(within(opts).getByRole("radio", { name: "All folders" }));
+    expect(opts.textContent).not.toMatch(/administrator allows AI agents/);
+    fireEvent.click(within(opts).getByRole("radio", { name: "Folders I pick" }));
+    expect(opts.textContent).toMatch(/only while you are a member and an administrator allows AI agents there/);
+    h.folders = ["INBOX", "Receipts", "Sent", "Lists/Rust"];
   });
 
   it("shows a hook's folders and notes when more folders ask for the password", () => {

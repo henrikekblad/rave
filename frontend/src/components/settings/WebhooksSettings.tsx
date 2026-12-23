@@ -211,6 +211,7 @@ function HookForm({
             </div>
           )}
           {folderMode !== "inbox" && <p className="text-xs text-muted-foreground">{t("foldersMoves")}</p>}
+          {folderMode === "picked" && pickable.some(mailFolders.isShared) && <p className="text-xs text-muted-foreground">{t("foldersShared")}</p>}
         </div>
       )}
       {withChat && (

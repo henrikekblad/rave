@@ -50,6 +50,8 @@ export interface ActivityEntry {
     retention?: { folder_id?: number; from?: number | null; to?: number | null; by?: "owner" | "admin" };
     /** Files (`doc_rules`): document rule actions that could not be done on a new file (what they name was deleted). */
     doc_rules?: { file_id?: number; skipped?: { rule_id: number; rule: string; action: string; why: string }[] };
+    /** A shared mailbox's send (`member`/`send`) an AI agent made: its token's name. */
+    agent?: string;
   } | null;
   /** Messages listed under it. */
   messages: number;

@@ -29,6 +29,29 @@ export interface AppToken {
   expired?: boolean;
   /** A connection an app made by signing in with OAuth (claude.ai): no token to copy; revoking disconnects it. */
   oauth?: boolean;
+  /** An agent token's (or connection's): the shared mailboxes ticked on it (it reaches those that allow agents). */
+  shared_mailboxes?: number[];
+}
+
+/** A shared mailbox the user is a member of, as Apps & access offers it to agent tokens. */
+export interface TokenSharedMailbox {
+  id: number;
+  name: string;
+  address: string;
+  /** The user's role: an agent never does more there. */
+  role: "read" | "send";
+  /** An administrator lets members' agents reach it; only then can it be ticked. */
+  agents_allowed: boolean;
+}
+
+/** The shared mailboxes the user may tick on an agent token (none: the option is not shown). */
+export function useTokenSharedMailboxes(enabled = true) {
+  const account = useAuthStore((s) => s.activeAccountId);
+  return useQuery({
+    queryKey: ["app-tokens", account, "shared-mailboxes"],
+    queryFn: () => apiGet<{ mailboxes: TokenSharedMailbox[] }>("/tokens/shared-mailboxes").then((r) => r.mailboxes),
+    enabled: !!account && enabled,
+  });
 }
 
 export interface CreatedAppToken extends AppToken {
@@ -174,8 +197,8 @@ export function useCreateCaldavPassword() {
 export function useCreateMcpToken() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, scopes, expires_at = null }: { name: string; scopes: McpScope[]; expires_at?: number | null }) =>
-      withReauth(useAccessReauthStore, () => apiPost<CreatedAppToken>("/tokens", { name, scopes, expires_at })),
+    mutationFn: ({ name, scopes, expires_at = null, shared_mailboxes = [] }: { name: string; scopes: McpScope[]; expires_at?: number | null; shared_mailboxes?: number[] }) =>
+      withReauth(useAccessReauthStore, () => apiPost<CreatedAppToken>("/tokens", { name, scopes, expires_at, shared_mailboxes })),
     onSettled: () => qc.invalidateQueries({ queryKey: ["app-tokens"] }),
   });
 }
@@ -184,6 +207,11 @@ export function useCreateMcpToken() {
 export function widensScopes(old: string, next: readonly string[]): boolean {
   const had = old.split(/\s+/);
   return next.some((s) => !had.includes(s));
+}
+
+/** Whether going from shared mailboxes `old` to `next` adds one (the server then asks for the password again). */
+export function widensShared(old: readonly number[] | undefined, next: readonly number[]): boolean {
+  return next.some((m) => !(old ?? []).includes(m));
 }
 
 /** Whether going from end date `old` to `next` gives longer (a later date, or none): the server then asks for the password again. */
@@ -198,6 +226,8 @@ export interface TokenChange {
   scopes?: McpScope[];
   name?: string;
   expires_at?: number | null;
+  /** The shared mailboxes an agent token reaches (all of them; [] none). */
+  shared_mailboxes?: number[];
 }
 
 /**
@@ -210,7 +240,7 @@ export function useUpdateAppToken() {
   return useMutation({
     mutationFn: ({ id, ...change }: TokenChange) =>
       withReauth(useAccessReauthStore, () =>
-        apiPatch<{ id: string; scope: string; name: string; expires_at: number | null }>(`/tokens/${encodeURIComponent(id)}`, change),
+        apiPatch<{ id: string; scope: string; name: string; expires_at: number | null; shared_mailboxes?: number[] }>(`/tokens/${encodeURIComponent(id)}`, change),
       ),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["app-tokens"] });

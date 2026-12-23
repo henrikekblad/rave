@@ -30,8 +30,14 @@ function stubServer(list: unknown) {
     if (path === "/admin/shared-mailboxes" && method === "GET") return json(200, list);
     if (path.startsWith("/admin/shared-mailbox-accounts/fetch-accounts")) return json(200, { accounts: [], lmtp: true, allow_plain: false, oauth: [] });
     if (path.startsWith("/admin/shared-mailboxes/3/members/")) return json(200, { status: "ok" });
+    if (path === "/admin/shared-mailboxes/3/agents") return json(200, { status: "ok" });
     if (path === "/admin/shared-mailboxes/3/activity") {
-      return json(200, { entries: [{ id: 1, at: 1700000000, source: "member", source_name: "bob@example.com", kind: "send", summary: "Hello" }] });
+      return json(200, {
+        entries: [
+          { id: 1, at: 1700000000, source: "member", source_name: "bob@example.com", kind: "send", summary: "Hello" },
+          { id: 2, at: 1700000100, source: "member", source_name: "bob@example.com", kind: "send", summary: "Numbers", details: { agent: "Claude" } },
+        ],
+      });
     }
     return json(404, { error: { code: "NOT_FOUND", message: path, status: 404 } });
   });
@@ -100,5 +106,16 @@ describe("Administration: shared mailboxes", () => {
     renderSection();
     fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
     expect(await screen.findByText("bob@example.com sent “Hello”")).toBeDefined();
+    expect(screen.getByText("bob@example.com sent “Numbers” through the AI agent Claude")).toBeDefined();
+  });
+
+  it("lets AI agents in only when an administrator turns it on", async () => {
+    const fetchMock = stubServer({ available: true, mailboxes: [TEAM], maxMembers: 20 });
+    renderSection();
+    const toggle = await screen.findByRole("switch", { name: "Allow AI agents in Team" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(callsTo(fetchMock, "PUT", "/admin/shared-mailboxes/3/agents")).toHaveLength(1));
+    expect(JSON.parse(String(callsTo(fetchMock, "PUT", "/admin/shared-mailboxes/3/agents")[0][1]?.body))).toEqual({ allowed: true });
   });
 });

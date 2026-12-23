@@ -27,6 +27,8 @@ export interface SharedMailbox {
   createdAt: number;
   createdBy: string;
   members: SharedMember[];
+  /** Members' AI agents may reach it (each member still ticks it on a token). */
+  agentsAllowed?: boolean;
   /** Deleted: when, and when its mail is purged. */
   deletedAt?: number;
   purgeAt?: number;
@@ -96,3 +98,7 @@ export const useRemoveSharedMember = () =>
   useSharedMutation(({ id, login }: { id: number; login: string }) =>
     apiDelete<unknown>(`${base}/${id}/members/${encodeURIComponent(login)}`),
   );
+
+/** Let the members' AI agents reach the mailbox, or not. */
+export const useSetSharedAgents = () =>
+  useSharedMutation(({ id, allowed }: { id: number; allowed: boolean }) => apiPut<{ status: string }>(`${base}/${id}/agents`, { allowed }));

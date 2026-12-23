@@ -11,6 +11,7 @@ import {
   useCreateCaldavPassword,
   useCreateMcpToken,
   useCreateWebdavPassword,
+  useTokenSharedMailboxes,
   type CreatedAppToken,
   type McpScope,
 } from "@/hooks/useAppTokens";
@@ -19,7 +20,7 @@ import { useFilesEnabled } from "@/hooks/useFiles";
 import { useServerCapability } from "@/hooks/usePgp";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
-import { DEFAULT_SCOPES, ScopeFields, offeredScopes } from "./agents";
+import { DEFAULT_SCOPES, ScopeFields, SharedMailboxFields, offeredScopes } from "./agents";
 import { CaldavHowTo, WebdavHowTo } from "./dav";
 import { ExpiryField, NEVER, expiryAt, type Expiry } from "./ExpiryField";
 
@@ -163,6 +164,9 @@ export function AgentForm({ onCreated, onCancel }: FormProps) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<McpScope[]>(DEFAULT_SCOPES);
   const [expiry, setExpiry] = useState<Expiry>(NEVER);
+  // Shared mailboxes: none unless the user ticks them.
+  const sharedMailboxes = useTokenSharedMailboxes().data ?? [];
+  const [shared, setShared] = useState<number[]>([]);
   const at = expiryAt(expiry);
   const toggle = (s: McpScope) => setScopes((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
   return (
@@ -173,7 +177,7 @@ export function AgentForm({ onCreated, onCancel }: FormProps) {
       onCancel={onCancel}
       onSubmit={() =>
         create.mutate(
-          { name: name.trim(), scopes: MCP_SCOPES.filter((s) => scopes.includes(s)), expires_at: at ?? null },
+          { name: name.trim(), scopes: MCP_SCOPES.filter((s) => scopes.includes(s)), expires_at: at ?? null, shared_mailboxes: shared },
           { onSuccess: (token) => onCreated(token, "agent"), onError: failed((error) => t("createFailed", { error })) },
         )
       }
@@ -181,6 +185,7 @@ export function AgentForm({ onCreated, onCancel }: FormProps) {
       <p className="text-xs text-muted-foreground">{t("safety")}</p>
       <NameInput value={name} onChange={setName} label={t("name")} placeholder={t("namePlaceholder")} />
       <ScopeFields offered={offered} scopes={scopes} toggle={toggle} />
+      <SharedMailboxFields mailboxes={sharedMailboxes} ticked={shared} onChange={setShared} />
       <ExpiryField idPrefix="agent" value={expiry} onChange={setExpiry} neverHint />
     </FormShell>
   );

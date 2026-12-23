@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MCP_SCOPES, SCOPE_KEYS, SENDING, useMcpAudit, type McpScope } from "@/hooks/useAppTokens";
+import { MCP_SCOPES, SCOPE_KEYS, SENDING, useMcpAudit, type McpScope, type TokenSharedMailbox } from "@/hooks/useAppTokens";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -134,6 +134,76 @@ export function ScopeFields({ offered, scopes, toggle }: { offered: McpScope[]; 
       )}
       {scopes.length === 0 && <p className="text-xs text-destructive">{t("noScope")}</p>}
     </>
+  );
+}
+
+/**
+ * Shared mailboxes for an agent token: off by default. Ticked, the agent
+ * reaches the mailbox's mail only as far as the user's own role there, and
+ * only where an administrator allows agents (the others are shown, not
+ * tickable). Hidden when the user is in no shared mailbox.
+ */
+export function SharedMailboxFields({
+  mailboxes,
+  ticked,
+  onChange,
+}: {
+  mailboxes: TokenSharedMailbox[];
+  ticked: number[];
+  onChange: (next: number[]) => void;
+}) {
+  const t = useTranslations("settings.agents");
+  // Shown open when some are ticked (on a token that has them).
+  const [open, setOpen] = useState(ticked.length > 0);
+  if (mailboxes.length === 0 && ticked.length === 0) return null;
+  const toggle = (id: number) => onChange(ticked.includes(id) ? ticked.filter((x) => x !== id) : [...ticked, id]);
+  return (
+    <fieldset data-testid="agent-shared-mailboxes">
+      <CheckRow
+        checked={open}
+        onChange={() => {
+          // Turned off: none ticked.
+          if (open) onChange([]);
+          setOpen(!open);
+        }}
+      >
+        <span className="block">{t("sharedLabel")}</span>
+        <span className="block text-xs text-muted-foreground">{t("sharedHint")}</span>
+      </CheckRow>
+      {open && (
+        <div className="ml-7">
+          {mailboxes.map((m) => (
+            <CheckRow key={m.id} checked={ticked.includes(m.id)} disabled={!m.agents_allowed && !ticked.includes(m.id)} onChange={() => toggle(m.id)}>
+              <span className="block">
+                {m.name} <span className="text-xs text-muted-foreground">{m.address}</span>
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {!m.agents_allowed ? t("sharedNotAllowed") : m.role === "read" ? t("sharedReadOnly") : t("sharedMaySend")}
+              </span>
+            </CheckRow>
+          ))}
+          {ticked.length > 0 && <p className="text-xs text-muted-foreground">{t("sharedNote")}</p>}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** The shared mailboxes a token reaches, as chips (names where known). */
+export function SharedChips({ ids, mailboxes }: { ids: number[]; mailboxes: TokenSharedMailbox[] }) {
+  const t = useTranslations("settings.agents");
+  if (ids.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1" data-testid="agent-shared-chips">
+      {ids.map((id) => {
+        const m = mailboxes.find((x) => x.id === id);
+        return (
+          <span key={id} className="rounded border border-sky-500/40 px-1.5 py-0.5 text-[11px] text-sky-700 dark:text-sky-400">
+            {t("sharedChip", { name: m?.name ?? `#${id}` })}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
