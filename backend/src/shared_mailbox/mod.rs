@@ -30,6 +30,7 @@
 //!   mailbox's accounts (`routes::shared_mailboxes`). Only on the bundled
 //!   Dovecot (stack, all-in-one, LXC): elsewhere the feature is off.
 
+pub mod agents;
 pub mod names;
 pub mod rights;
 
@@ -258,6 +259,7 @@ pub async fn refresh_owners(ctx: &Ctx) -> Result<(), SharedError> {
     names::set_members(members.iter().filter(|m| !m.revoking).filter_map(|m| Some((owner(m.mailbox_id)?, m.login.clone(), m.role))));
     // A deleted mailbox stays known (refused to everyone) until it is purged.
     names::set_owners(all.iter().map(|m| (m.login.clone(), m.id, m.name.clone(), m.disabled_at.is_none())));
+    names::set_agents_allowed(all.iter().filter(|m| m.agents_allowed && m.disabled_at.is_none()).map(|m| m.login.clone()));
     Ok(())
 }
 
@@ -601,6 +603,7 @@ pub async fn reconcile_all(ctx: &Ctx) {
                     .filter(|m| active && m.mailbox_id == mailbox.id && !m.revoking)
                     .map(|m| (m.login.clone(), m.role));
                 names::put_owner(&mailbox.login, mailbox.id, &mailbox.name, active, of);
+                names::note_agents_allowed(&mailbox.login, active && mailbox.agents_allowed);
             }
         }
         Err(e) => tracing::warn!(error = %e, "Shared mailboxes: could not read the members"),
@@ -632,9 +635,9 @@ pub async fn send_credentials_now(
 }
 
 /// [`record_send`] with the server database [`spawn`] was given.
-pub async fn record_send_now(pools: &db::pool::DbPoolManager, mailbox_id: i64, member: &str, subject: &str) {
+pub async fn record_send_now(pools: &db::pool::DbPoolManager, mailbox_id: i64, member: &str, subject: &str, agent: Option<&str>) {
     if let Some(server) = GLOBAL.get().map(|c| &c.users.server_db) {
-        record_send(pools, server, mailbox_id, member, subject).await;
+        record_send(pools, server, mailbox_id, member, subject, agent).await;
     }
 }
 
@@ -968,6 +971,10 @@ async fn log_owner(ctx: &Ctx, mailbox: &SharedMailbox, kind: &str, summary: &str
 
 /// An entry in a shared mailbox's activity log (`user_hash` is the owner's).
 pub async fn record(pools: &db::pool::DbPoolManager, owner_hash: &str, member: &str, kind: &str, summary: &str) {
+    record_with(pools, owner_hash, member, kind, summary, serde_json::json!({})).await;
+}
+
+async fn record_with(pools: &db::pool::DbPoolManager, owner_hash: &str, member: &str, kind: &str, summary: &str, details: serde_json::Value) {
     let entry = db::activity_log::NewEntry {
         source: activity::SOURCE.into(),
         source_id: member.to_string(),
@@ -977,19 +984,31 @@ pub async fn record(pools: &db::pool::DbPoolManager, owner_hash: &str, member: &
         outcome: crate::activity_log::outcome::OK.into(),
         summary: crate::activity_log::clean(summary),
         checks: 1,
-        details: serde_json::json!({}),
+        details,
         ..Default::default()
     };
     let _ = crate::activity_log::record(pools, owner_hash, entry).await;
 }
 
 /// A member's send as a shared mailbox, in its activity log
-/// (`routes::send`): the member and the subject only.
-pub async fn record_send(pools: &db::pool::DbPoolManager, server: &db::server::ServerDb, mailbox_id: i64, member: &str, subject: &str) {
+/// (`routes::send`): the member and the subject only, and for a send an AI
+/// agent made, the agent's token name (`details.agent`).
+pub async fn record_send(
+    pools: &db::pool::DbPoolManager,
+    server: &db::server::ServerDb,
+    mailbox_id: i64,
+    member: &str,
+    subject: &str,
+    agent: Option<&str>,
+) {
     let Ok(Some(mailbox)) = db::server::with_server_db_as(server, move |c| store::get(c, mailbox_id)).await.map_err(|e: SharedDbError| e) else {
         return;
     };
-    record(pools, &mailbox.user_hash, member, activity::SEND, subject).await;
+    let details = match agent {
+        Some(name) => serde_json::json!({ "agent": crate::activity_log::clean(name) }),
+        None => serde_json::json!({}),
+    };
+    record_with(pools, &mailbox.user_hash, member, activity::SEND, subject, details).await;
 }
 
 #[cfg(test)]

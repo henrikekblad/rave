@@ -252,6 +252,38 @@ pub fn root_by_id(id: i64) -> Option<SharedRoot> {
         .map(|(owner, o)| SharedRoot { mailbox_id: o.id, owner: owner.clone(), name: o.name.clone() })
 }
 
+/// Owners of the mailboxes whose members' agents (and webhooks) may reach
+/// them (`shared_mailboxes.agents_allowed`, V026).
+static AGENTS_ALLOWED: LazyLock<RwLock<std::collections::HashSet<String>>> = LazyLock::new(Default::default);
+
+/// One mailbox allows agents, or not (at start, after an administrator's change).
+pub fn note_agents_allowed(owner: &str, allowed: bool) {
+    let mut set = AGENTS_ALLOWED.write().unwrap_or_else(|e| e.into_inner());
+    if allowed {
+        set.insert(owner.to_lowercase());
+    } else {
+        set.remove(&owner.to_lowercase());
+    }
+}
+
+/// Replace the mailboxes that allow agents (their owners).
+pub fn set_agents_allowed(owners: impl IntoIterator<Item = String>) {
+    *AGENTS_ALLOWED.write().unwrap_or_else(|e| e.into_inner()) = owners.into_iter().map(|o| o.to_lowercase()).collect();
+}
+
+/// Whether `folder` is in an active shared mailbox Rave manages that allows
+/// its members' agents (and webhooks picked for its folders).
+pub fn agents_allowed(folder: &str) -> bool {
+    let Some(root) = root_of(folder) else { return false };
+    root_by_id(root.mailbox_id).is_some() && AGENTS_ALLOWED.read().unwrap_or_else(|e| e.into_inner()).contains(&root.owner)
+}
+
+/// Whether `folder` names a shared mailbox's folder in the one spelling Rave
+/// uses (the owner in lower case, as [`role_in`] serves it).
+pub fn is_canonical(folder: &str) -> bool {
+    owner_segment(folder).is_some_and(|o| o == o.to_lowercase())
+}
+
 /// Whether `folder` is in a shared mailbox Rave manages: personal features
 /// (snooze, follow-up, mute, auto-empty, vacation, filter suggestions, the
 /// badge) leave it alone.

@@ -95,6 +95,11 @@ pub struct AccountSession {
     /// session. The session stays `Oidc` so its sealed mailbox marker,
     /// link/provider checks and SSO restrictions remain in force.
     pub local_step_up: Option<AuthMethod>,
+    /// An AI agent's session (MCP tool call, [`AccountSession::is_agent`]):
+    /// its token and the shared mailboxes it reaches
+    /// (`shared_mailbox::agents`). `None` for everyone else, and for an
+    /// agent's session it reaches none.
+    pub agent: Option<std::sync::Arc<crate::shared_mailbox::agents::AgentAccess>>,
 }
 
 /// The start of the account id of a session an AI agent's tool calls run as
@@ -140,6 +145,12 @@ impl AccountSession {
     /// the user: such actions are not taken as the user's habits (#89).
     pub fn is_agent(&self) -> bool {
         self.account_id.starts_with(AGENT_ACCOUNT_PREFIX)
+    }
+
+    /// For an agent's session: the shared mailbox `folder` is in, when its
+    /// token reaches it (`shared_mailbox::agents`).
+    pub fn agent_reaches(&self, folder: &str) -> Option<&crate::db::shared_mailboxes::Reached> {
+        self.agent.as_deref().and_then(|a| a.folder(folder))
     }
 
     /// The IMAP server this session signed in to.
@@ -361,6 +372,7 @@ impl SessionStore {
             folder_key: derive_folder_key(token),
             auth_method: saved.auth_method,
             local_step_up: saved.local_step_up,
+            agent: None,
         };
         self.sessions.insert(token.to_string(), session);
         self.account_to_session.insert(account_id.to_string(), token.to_string());
@@ -449,6 +461,7 @@ impl SessionStore {
             folder_key: derive_folder_key(&token),
             auth_method,
             local_step_up: None,
+            agent: None,
         };
 
         self.persist_save(&token, browser_id, &session);
@@ -839,6 +852,7 @@ impl SessionStore {
             folder_key: derive_folder_key(&token),
             auth_method: AuthMethod::Password,
             local_step_up: None,
+            agent: None,
         };
         self.sessions.insert(token.clone(), state);
         token
@@ -1029,6 +1043,7 @@ mod tests {
             folder_key: [0u8; 32],
             auth_method: AuthMethod::Password,
             local_step_up: None,
+            agent: None,
         }
     }
 

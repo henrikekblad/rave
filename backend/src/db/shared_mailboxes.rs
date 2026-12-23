@@ -85,6 +85,8 @@ pub struct SharedMailbox {
     pub created_at: i64,
     pub created_by: String,
     pub disabled_at: Option<i64>,
+    /// Members' AI agents may reach it (V026; an administrator's choice).
+    pub agents_allowed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -98,7 +100,7 @@ pub struct Member {
     pub added_by: String,
 }
 
-const MAILBOX_COLS: &str = "id, login, user_hash, name, password_enc, created_at, created_by, disabled_at";
+const MAILBOX_COLS: &str = "id, login, user_hash, name, password_enc, created_at, created_by, disabled_at, agents_allowed";
 
 fn mailbox(r: &rusqlite::Row<'_>) -> rusqlite::Result<SharedMailbox> {
     Ok(SharedMailbox {
@@ -110,6 +112,7 @@ fn mailbox(r: &rusqlite::Row<'_>) -> rusqlite::Result<SharedMailbox> {
         created_at: r.get(5)?,
         created_by: r.get(6)?,
         disabled_at: r.get(7)?,
+        agents_allowed: r.get(8)?,
     })
 }
 
@@ -204,7 +207,7 @@ pub fn memberships(c: &Connection, login: &str) -> Result<Vec<(SharedMailbox, Ro
     ))?;
     let rows = stmt
         .query_map([login], |r| {
-            let role: String = r.get(8)?;
+            let role: String = r.get(9)?;
             Ok((mailbox(r)?, Role::parse(&role).unwrap_or(Role::Read)))
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -249,12 +252,91 @@ pub fn set_member(c: &Connection, mailbox_id: i64, login: &str, role: Role, now:
 
 /// The first step of a removal: from now on no member (nothing is served or
 /// sent for them); the row stays until the rights are gone in Dovecot.
-/// Whether they were a member.
+/// Their agent tokens no longer reach the mailbox either (added again, they
+/// tick it again). Whether they were a member.
 pub fn mark_revoking(c: &Connection, mailbox_id: i64, login: &str) -> Result<bool> {
-    Ok(c.execute(
+    let tx = c.unchecked_transaction()?;
+    let n = tx.execute(
         "UPDATE shared_members SET state = 'revoking' WHERE mailbox_id = ?1 AND login = lower(?2)",
         params![mailbox_id, login],
-    )? > 0)
+    )?;
+    tx.execute(
+        "DELETE FROM app_token_shared_mailboxes WHERE mailbox_id = ?1
+         AND token_id IN (SELECT id FROM app_tokens WHERE lower(login) = lower(?2))",
+        params![mailbox_id, login],
+    )?;
+    tx.commit()?;
+    Ok(n > 0)
+}
+
+// --- AI agents (V026, `crate::shared_mailbox::agents`) -----------------------------------
+
+/// An administrator lets the members' agents reach the mailbox, or not.
+pub fn set_agents_allowed(c: &Connection, id: i64, allowed: bool) -> Result<bool> {
+    Ok(c.execute("UPDATE shared_mailboxes SET agents_allowed = ?2 WHERE id = ?1", params![id, allowed])? > 0)
+}
+
+/// A mailbox an agent token reaches: what its member may do there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reached {
+    pub mailbox_id: i64,
+    /// The owner's login (its folders are `shared/<owner>/…`).
+    pub owner: String,
+    pub name: String,
+    /// The member's role: the agent never does more.
+    pub role: Role,
+}
+
+/// The shared mailboxes token `token_id` of `login` reaches now: ticked on
+/// the token, the mailbox not deleted and allowing agents, and `login` an
+/// active member of it (with that role).
+pub fn agent_reach(c: &Connection, token_id: &str, login: &str) -> Result<Vec<Reached>> {
+    let mut stmt = c.prepare(
+        "SELECT b.id, b.login, b.name, m.role FROM app_token_shared_mailboxes t
+         JOIN app_tokens a ON a.id = t.token_id AND lower(a.login) = lower(?2)
+         JOIN shared_mailboxes b ON b.id = t.mailbox_id
+         JOIN shared_members m ON m.mailbox_id = b.id AND m.login = lower(?2) AND m.state = 'active'
+         WHERE t.token_id = ?1 AND b.agents_allowed = 1 AND b.disabled_at IS NULL
+         ORDER BY b.name COLLATE NOCASE, b.id",
+    )?;
+    let rows = stmt
+        .query_map(params![token_id, login], |r| {
+            let role: String = r.get(3)?;
+            Ok(Reached { mailbox_id: r.get(0)?, owner: r.get(1)?, name: r.get(2)?, role: Role::parse(&role).unwrap_or(Role::Read) })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// The mailboxes ticked on a token (whether or not they are reached now).
+pub fn token_mailboxes(c: &Connection, token_id: &str) -> Result<Vec<i64>> {
+    let mut stmt = c.prepare("SELECT mailbox_id FROM app_token_shared_mailboxes WHERE token_id = ?1 ORDER BY mailbox_id")?;
+    let rows = stmt.query_map([token_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// The ticked mailboxes of every token of a user: (token id, mailbox id).
+pub fn tokens_mailboxes(c: &Connection, user_hash: &str) -> Result<Vec<(String, i64)>> {
+    let mut stmt = c.prepare(
+        "SELECT t.token_id, t.mailbox_id FROM app_token_shared_mailboxes t JOIN app_tokens a ON a.id = t.token_id
+         WHERE a.user_hash = ?1 ORDER BY t.token_id, t.mailbox_id",
+    )?;
+    let rows = stmt.query_map([user_hash], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+/// Replace the mailboxes ticked on a token (the caller checked each).
+pub fn set_token_mailboxes(c: &Connection, token_id: &str, ids: &[i64]) -> Result<()> {
+    let tx = c.unchecked_transaction()?;
+    tx.execute("DELETE FROM app_token_shared_mailboxes WHERE token_id = ?1", [token_id])?;
+    for id in ids {
+        tx.execute(
+            "INSERT OR IGNORE INTO app_token_shared_mailboxes (token_id, mailbox_id) VALUES (?1, ?2)",
+            params![token_id, id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 /// The last step of a removal: the row goes, unless they were added again meanwhile.
@@ -321,6 +403,64 @@ mod tests {
         assert!(delete_by_login(&c, "team@example.com").unwrap());
         assert!(all_members(&c).unwrap().is_empty());
         assert!(list(&c).unwrap().is_empty());
+    }
+
+    fn token(c: &Connection, id: &str, login: &str) {
+        let row = crate::db::app_tokens::NewToken {
+            id,
+            user_hash: "hash",
+            login,
+            name: "Agent",
+            scope: "mail.read",
+            secret_sha256: "x",
+            created_at: 1,
+            expires_at: None,
+        };
+        assert!(crate::db::app_tokens::create(c, &row, 10).unwrap());
+    }
+
+    #[test]
+    fn an_agent_reaches_a_mailbox_only_through_every_gate() {
+        let c = db();
+        let id = create(&c, "team@example.com", "h1", "Team", b"s", 1, "a").unwrap();
+        set_member(&c, id, "alice@example.com", Role::Read, 2, "a").unwrap();
+        token(&c, "t1", "alice@example.com");
+        token(&c, "t2", "bob@example.com");
+        let reach = |t: &str, l: &str| agent_reach(&c, t, l).unwrap().into_iter().map(|r| (r.mailbox_id, r.role)).collect::<Vec<_>>();
+        // Not ticked, not allowed: nothing.
+        assert!(reach("t1", "alice@example.com").is_empty());
+        set_token_mailboxes(&c, "t1", &[id]).unwrap();
+        assert!(reach("t1", "alice@example.com").is_empty(), "agents not allowed");
+        assert!(set_agents_allowed(&c, id, true).unwrap());
+        assert!(get(&c, id).unwrap().unwrap().agents_allowed);
+        assert_eq!(reach("t1", "Alice@example.com"), [(id, Role::Read)], "the member's role, no more");
+        // Another user's token ticked on it does not reach it (not a member).
+        set_token_mailboxes(&c, "t2", &[id]).unwrap();
+        assert!(reach("t2", "bob@example.com").is_empty());
+        // Nor a token asked for as someone else.
+        assert!(reach("t1", "bob@example.com").is_empty());
+        set_member(&c, id, "alice@example.com", Role::Send, 3, "a").unwrap();
+        assert_eq!(reach("t1", "alice@example.com"), [(id, Role::Send)]);
+        // A deleted mailbox is reached by no one.
+        disable(&c, id, 9).unwrap();
+        assert!(reach("t1", "alice@example.com").is_empty());
+    }
+
+    #[test]
+    fn a_removed_member_s_tokens_lose_the_mailbox_and_a_revoked_token_its_ticks() {
+        let c = db();
+        let id = create(&c, "team@example.com", "h1", "Team", b"s", 1, "a").unwrap();
+        set_member(&c, id, "alice@example.com", Role::Send, 2, "a").unwrap();
+        set_member(&c, id, "bob@example.com", Role::Send, 2, "a").unwrap();
+        token(&c, "t1", "alice@example.com");
+        token(&c, "t2", "bob@example.com");
+        set_token_mailboxes(&c, "t1", &[id]).unwrap();
+        set_token_mailboxes(&c, "t2", &[id]).unwrap();
+        mark_revoking(&c, id, "alice@example.com").unwrap();
+        assert!(token_mailboxes(&c, "t1").unwrap().is_empty());
+        assert_eq!(token_mailboxes(&c, "t2").unwrap(), [id], "other members keep theirs");
+        assert!(crate::db::app_tokens::revoke(&c, "hash", "t2").unwrap());
+        assert!(tokens_mailboxes(&c, "hash").unwrap().is_empty());
     }
 
     #[test]

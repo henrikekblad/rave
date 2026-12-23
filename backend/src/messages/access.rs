@@ -57,7 +57,7 @@ pub(crate) fn cipher_for(session: &SessionState) -> crate::folder_cipher::Folder
 
 /// The folder a request names: its id decrypted, refused (404) when it is a
 /// shared mailbox's the user is not a member of (any more), or an agent's
-/// session asks for a shared mailbox's.
+/// session asks for a shared mailbox's its token does not reach.
 pub(crate) fn folder_for(session: &SessionState, folder_id: &crate::folder_cipher::FolderId) -> Result<String, AppError> {
     let folder = cipher_for(session).decrypt(folder_id)?;
     may_read(session, &folder)?;
@@ -74,10 +74,14 @@ pub(crate) fn folder_to_change(session: &SessionState, folder_id: &crate::folder
 
 /// Whether the session may read `folder` (a name, not an id): refused (404)
 /// in a shared mailbox the user is not a member of (any more), or for an
-/// agent's session in any shared mailbox (agents do not reach them in phase 1).
+/// agent's session in a shared mailbox its token does not reach
+/// (`shared_mailbox::agents`). A change there also needs the member's role
+/// ([`may_change`]): an agent never does more than its member.
 pub(crate) fn may_read(session: &SessionState, folder: &str) -> Result<(), AppError> {
     crate::shared_mailbox::guard(&session.email, folder)?;
-    if session.is_agent() && crate::shared_mailbox::is_shared(folder) {
+    // An agent reaches a shared mailbox only through its token's reach
+    // (ticked, allowed by an administrator, the user a member).
+    if session.is_agent() && crate::shared_mailbox::is_shared(folder) && session.agent_reaches(folder).is_none() {
         return Err(AppError::NotFound("Folder not found".into()));
     }
     Ok(())
