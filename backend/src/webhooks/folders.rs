@@ -63,15 +63,24 @@ fn leaf(folder: &str) -> String {
 /// Whether "All folders" leaves this folder out: Sent, Drafts, Trash, Spam
 /// (by special-use flag or common name), Gmail's virtual folders, an outbox
 /// or templates folder, Rave's Snoozed folder, and the folders of shared
-/// mailboxes (every member's hook would announce the same mail). Picking it
-/// still works, except for a shared mailbox's folders: webhooks never see
-/// those (see [`Webhooks::folder_mail_received`]).
+/// mailboxes (every member's hook would announce the same mail, and it is
+/// other people's too). Picking it still works; a shared mailbox's folder
+/// picked by name is announced only while the user is a member and an
+/// administrator allows agents on the mailbox ([`shared_folder_announced`]).
 pub fn excluded_from_all(folder: &str, flags_csv: &str) -> bool {
     crate::shared_mailbox::is_shared(folder)
         || has_flag(flags_csv, EXCLUDED_FLAGS)
         || crate::folder_kind::is_junk_or_trash_name(folder)
         || EXCLUDED_NAMES.contains(&leaf(folder).as_str())
         || leaf(folder) == crate::snooze::FOLDER.to_lowercase()
+}
+
+/// Whether new mail in a shared mailbox's folder goes to `login`'s hooks
+/// that picked it: they are a member now and the mailbox allows agents
+/// (webhooks pass mail to other programs as agents do). "All folders" never
+/// covers it ([`excluded_from_all`]).
+pub fn shared_folder_announced(login: &str, folder: &str) -> bool {
+    crate::shared_mailbox::names::may_open(login, folder) && crate::shared_mailbox::names::agents_allowed(folder)
 }
 
 fn is_inbox(folder: &str) -> bool {
@@ -232,9 +241,11 @@ impl Webhooks {
     /// per message for each hook that covers the folder, for mail that
     /// arrived since the hook's `mail_since`.
     pub async fn folder_mail_received(&self, user: &str, login: &str, folder: &str, messages: Vec<MailMeta>) {
-        // A shared mailbox's mail is other people's: never sent out, also
-        // not for a hook picked before the folder was one.
-        if messages.is_empty() || is_inbox(folder) || crate::shared_mailbox::is_shared(folder) || !self.wants_mail(user).await {
+        // A shared mailbox's mail is other people's too: only to hooks that
+        // picked the folder (never "all folders"), while the user is a member
+        // and the mailbox allows agents.
+        let shared = crate::shared_mailbox::is_shared(folder);
+        if messages.is_empty() || is_inbox(folder) || (shared && !shared_folder_announced(login, folder)) || !self.wants_mail(user).await {
             return;
         }
         let (login, folder) = (login.to_string(), folder.to_string());

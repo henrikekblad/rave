@@ -56,9 +56,12 @@ fn picked_folders_are_checked() {
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     assert!(opts(MailFolders::Picked, &many).normalized().is_err());
     assert!(opts(MailFolders::All, &["Receipts"]).normalized().unwrap().mail_folder_list.is_empty());
-    // A shared mailbox's folders are never a hook's, in any spelling.
+    // A shared mailbox's folders may be picked by name, only in Rave's spelling.
     crate::shared_mailbox::names::note_owner("hooks-team@example.com", 9601, "Team");
-    for f in ["shared/hooks-team@example.com", "shared/hooks-team@example.com/Sent", "shared/Hooks-Team@example.com"] {
+    for f in ["shared/hooks-team@example.com", "shared/hooks-team@example.com/Sent"] {
+        assert!(opts(MailFolders::Picked, &["Receipts", f]).normalized().is_ok(), "{f}");
+    }
+    for f in ["shared/Hooks-Team@example.com", "shared/HOOKS-TEAM@example.com/Sent"] {
         assert!(opts(MailFolders::Picked, &["Receipts", f]).normalized().is_err(), "{f}");
     }
     crate::shared_mailbox::names::forget_owner("hooks-team@example.com");
@@ -359,4 +362,26 @@ fn moves_are_only_remembered_for_hooks_beyond_the_inbox() {
     assert!(!left_recently(user, "<m1@x.example>"));
     note_left_ids(user, ["<m2@x.example>".to_string()]);
     assert!(left_recently(user, "<m2@x.example>"));
+}
+
+#[test]
+fn a_shared_folder_is_announced_only_when_picked_to_a_member_where_agents_are_allowed() {
+    use crate::db::shared_mailboxes::Role;
+    use crate::shared_mailbox::names;
+    let owner = "hooks-gate@example.com";
+    let (inbox, sent) = (format!("shared/{owner}"), format!("shared/{owner}/Projects"));
+    names::note_owner(owner, 9602, "Gate");
+    names::note_member(owner, "alice@example.com", Some(Role::Read));
+    // "All folders" never covers it.
+    assert!(!opts(MailFolders::All, &[]).covers(&inbox, "") && !opts(MailFolders::All, &[]).covers(&sent, ""));
+    assert!(opts(MailFolders::Picked, &[sent.as_str()]).covers(&sent, ""), "picked by name");
+    // Picked, but the mailbox does not allow agents: not announced.
+    assert!(!shared_folder_announced("alice@example.com", &sent));
+    names::note_agents_allowed(owner, true);
+    assert!(shared_folder_announced("alice@example.com", &sent));
+    assert!(!shared_folder_announced("bob@example.com", &sent), "not a member");
+    names::note_member(owner, "alice@example.com", None);
+    assert!(!shared_folder_announced("alice@example.com", &sent), "no longer a member");
+    names::note_agents_allowed(owner, false);
+    names::forget_owner(owner);
 }
