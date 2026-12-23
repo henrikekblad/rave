@@ -7459,8 +7459,14 @@
         "name": "Een woord in de naam",
         "content": "Een woord in de tekst van het bestand",
         "in": "In een map (het pad ervan), of in de prullenbak",
+        "correspondent": "Van een correspondent (deel van de naam)",
+        "doctype": "Van een documenttype, zoals Factuur",
+        "field": "Een documentveld: aanwezig, of de waarde (<, >, =)",
+        "amount": "Een bedragveld groter of kleiner dan",
+        "asn": "Het archiefserienummer (ASN)",
         "size": "Groter of kleiner dan een grootte (k, M, G)",
-        "date": "Gewijzigd na of voor een datum",
+        "date": "Documentdatum (anders wijzigingsdatum) na of voor een datum",
+        "docdate": "Documentdatum op een dag, in een maand of jaar",
         "sort": "De volgorde van de resultaten (newest, oldest, name, largest, smallest, type)"
       }
     },

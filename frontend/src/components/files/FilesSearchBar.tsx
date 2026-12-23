@@ -83,7 +83,7 @@ export function FilesSearchBar({ value, onSearch, canSaveView = false }: { value
             </button>
           </Popover.Trigger>
           <Popover.Portal>
-            <Popover.Content align="end" sideOffset={6} className="z-50 w-96 max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover p-2 shadow-md">
+            <Popover.Content align="end" sideOffset={6} className="z-50 max-h-[min(32rem,calc(100dvh-6rem))] w-96 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-border bg-popover p-2 shadow-md">
               {/* As the mail search's tips: the operator as code, then what it does. */}
               <p className="mb-1.5 text-xs font-medium text-foreground">{ts("operators")}</p>
               <ul className="space-y-1">

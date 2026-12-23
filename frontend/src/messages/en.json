@@ -7459,8 +7459,14 @@
         "name": "A word in the name",
         "content": "A word in the file's text",
         "in": "In a folder (its path), or in the trash",
+        "correspondent": "From a correspondent (part of the name)",
+        "doctype": "Of a document type, such as Invoice",
+        "field": "A document field: has it, or its value (<, >, =)",
+        "amount": "An amount field larger or smaller than",
+        "asn": "The archive serial number",
         "size": "Larger or smaller than a size (k, M, G)",
-        "date": "Changed after or before a date",
+        "date": "Document date (else the change date) after or before a date",
+        "docdate": "Document date in a day, month or year",
         "sort": "The order of the results (newest, oldest, name, largest, smallest, type)"
       }
     },

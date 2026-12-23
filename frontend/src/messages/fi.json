@@ -7459,8 +7459,14 @@
         "name": "Sana nimessä",
         "content": "Sana tiedoston tekstissä",
         "in": "Kansiossa (sen polku) tai roskakorissa",
+        "correspondent": "Kirjeenvaihtajalta (osa nimestä)",
+        "doctype": "Asiakirjatyyppiä, esimerkiksi Lasku",
+        "field": "Asiakirjakenttä: olemassa, tai sen arvo (<, >, =)",
+        "amount": "Summakenttä suurempi tai pienempi kuin",
+        "asn": "Arkistonumero (ASN)",
         "size": "Suurempi tai pienempi kuin annettu koko (k, M, G)",
-        "date": "Muutettu tietyn päivämäärän jälkeen tai ennen sitä",
+        "date": "Asiakirjan päiväys (muuten muutospäivä) ennen tai jälkeen päivämäärän",
+        "docdate": "Asiakirjan päiväys tiettynä päivänä, kuukautena tai vuonna",
         "sort": "Tulosten järjestys (newest, oldest, name, largest, smallest, type)"
       }
     },

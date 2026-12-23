@@ -7459,8 +7459,14 @@
         "name": "Una palabra del nombre",
         "content": "Una palabra en el texto del archivo",
         "in": "En una carpeta (su ruta) o en la papelera",
+        "correspondent": "De un corresponsal (parte del nombre)",
+        "doctype": "De un tipo de documento, como Factura",
+        "field": "Un campo del documento: existe, o su valor (<, >, =)",
+        "amount": "Un campo de importe mayor o menor que",
+        "asn": "El número de serie de archivo (ASN)",
         "size": "Mayor o menor que un tamaño (k, M, G)",
-        "date": "Modificado después o antes de una fecha",
+        "date": "Fecha del documento (si no, de modificación) después o antes de una fecha",
+        "docdate": "Fecha del documento en un día, mes o año",
         "sort": "El orden de los resultados (newest, oldest, name, largest, smallest, type)"
       }
     },

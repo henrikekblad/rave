@@ -7459,8 +7459,14 @@
         "name": "Et ord i navnet",
         "content": "Et ord i filens tekst",
         "in": "I en mappe (dens sti) eller i papirkurven",
+        "correspondent": "Fra en korrespondent (del af navnet)",
+        "doctype": "Af en dokumenttype, fx Faktura",
+        "field": "Et dokumentfelt: findes, eller dets værdi (<, >, =)",
+        "amount": "Et beløbsfelt større eller mindre end",
+        "asn": "Arkivnummeret (ASN)",
         "size": "Større eller mindre end en størrelse (k, M, G)",
-        "date": "Ændret efter eller før en dato",
+        "date": "Dokumentdato (ellers ændringsdato) efter eller før en dato",
+        "docdate": "Dokumentdato på en dag, måned eller et år",
         "sort": "Rækkefølgen af resultaterne (newest, oldest, name, largest, smallest, type)"
       }
     },

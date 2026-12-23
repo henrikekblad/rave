@@ -7459,8 +7459,14 @@
         "name": "Ett ord i namnet",
         "content": "Ett ord i filens text",
         "in": "I en mapp (dess sökväg), eller i papperskorgen",
+        "correspondent": "Från en korrespondent (del av namnet)",
+        "doctype": "Av en dokumenttyp, till exempel Faktura",
+        "field": "Ett dokumentfält: finns, eller dess värde (<, >, =)",
+        "amount": "Ett beloppsfält större eller mindre än",
+        "asn": "Arkivnumret (ASN)",
         "size": "Större eller mindre än en storlek (k, M, G)",
-        "date": "Ändrad efter eller före ett datum",
+        "date": "Dokumentdatum (annars ändringsdatum) efter eller före ett datum",
+        "docdate": "Dokumentdatum en dag, månad eller ett år",
         "sort": "Ordningen på resultaten (newest, oldest, name, largest, smallest, type)"
       }
     },

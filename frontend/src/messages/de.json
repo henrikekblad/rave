@@ -7459,8 +7459,14 @@
         "name": "Ein Wort im Namen",
         "content": "Ein Wort im Text der Datei",
         "in": "In einem Ordner (sein Pfad) oder im Papierkorb",
+        "correspondent": "Von einem Korrespondenten (Teil des Namens)",
+        "doctype": "Eines Dokumenttyps, etwa Rechnung",
+        "field": "Ein Dokumentfeld: vorhanden, oder sein Wert (<, >, =)",
+        "amount": "Ein Betragsfeld größer oder kleiner als",
+        "asn": "Die Archivseriennummer (ASN)",
         "size": "Größer oder kleiner als eine Größe (k, M, G)",
-        "date": "Nach oder vor einem Datum geändert",
+        "date": "Dokumentdatum (sonst Änderungsdatum) nach oder vor einem Datum",
+        "docdate": "Dokumentdatum an einem Tag, in einem Monat oder Jahr",
         "sort": "Die Reihenfolge der Ergebnisse (newest, oldest, name, largest, smallest, type)"
       }
     },

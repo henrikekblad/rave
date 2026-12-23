@@ -53,6 +53,12 @@ export const FILES_OPERATORS: ReadonlySet<string> = new Set([
   "after",
   "sort",
   "order",
+  "filename",
+  "doctype",
+  "correspondent",
+  "asn",
+  "field",
+  "date",
 ]);
 
 /** The operators are syntax (always English); their descriptions are files.search.tip.<desc>. */
@@ -62,8 +68,14 @@ export const FILES_SEARCH_TIPS = [
   { operator: "name:", example: "name:budget", desc: "name" },
   { operator: "content:", example: "content:invoice", desc: "content" },
   { operator: "in:", example: "in:Projects/Specs  or  in:trash", desc: "in" },
+  { operator: "correspondent:", example: 'correspondent:"Example Energy"', desc: "correspondent" },
+  { operator: "doctype:", example: "doctype:Invoice", desc: "doctype" },
+  { operator: "field:", example: 'field:"Due date":<2027-01-01  field:Paid:yes', desc: "field" },
+  { operator: "amount>", example: "amount>1000  amount:<=50", desc: "amount" },
+  { operator: "asn:", example: "asn:42", desc: "asn" },
   { operator: "larger: / smaller:", example: "larger:10M  smaller:500k", desc: "size" },
   { operator: "after: / before:", example: "after:2026-12-01  before:last-week", desc: "date" },
+  { operator: "date:", example: "date:2026-03", desc: "docdate" },
   { operator: "sort:", example: "sort:newest|oldest|name|largest|smallest|type", desc: "sort" },
 ] as const;
 
