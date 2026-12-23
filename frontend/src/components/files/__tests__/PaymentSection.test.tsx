@@ -94,6 +94,26 @@ describe("A file's Payment section", () => {
     await waitFor(() => expect(copyText).toHaveBeenCalledWith("ESSESESS"));
   });
 
+  it("names the Nordic and Swiss kinds of accounts and references", () => {
+    const kinds: [string, string, string][] = [
+      ["account", "no_account", "Account number"],
+      ["account", "dk_account", "Reg. and account no."],
+      ["account", "fik", "FI creditor"],
+      ["account", "dk_giro", "Giro account"],
+      ["reference", "kid", "KID"],
+      ["reference", "fi_reference", "Finnish reference"],
+      ["reference", "qr_reference", "QR reference"],
+      ["reference", "fik", "Payment ID"],
+      ["reference", "other", "Reference"],
+    ];
+    for (const [role, kind, label] of kinds) {
+      m.data.current = found([item({ role, value: "1234", copy: "1234", kind })]);
+      const { unmount } = render(<PaymentSection fileId={7} />);
+      expect(screen.getByTestId(`file-payment-${role}`).textContent).toContain(label);
+      unmount();
+    }
+  });
+
   it("saves weak finds to the fields on request, and tells about a value set by hand", () => {
     m.data.current = found(
       [item({ role: "amount", value: "99.00", copy: "99.00", currency: "SEK", saved: false }), item({ role: "payee", value: "Example Ltd", saved: false, other: "Someone else" })],
