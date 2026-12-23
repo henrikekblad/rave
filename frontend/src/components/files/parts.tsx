@@ -339,6 +339,7 @@ export function FileTags({
   onRemove,
   onPick,
   inherited = false,
+  wide = false,
   className,
 }: {
   tags: MessageTag[];
@@ -346,6 +347,8 @@ export function FileTags({
   /** A click on a tag's name (the Files search for it). */
   onPick?: (tag: MessageTag) => void;
   inherited?: boolean;
+  /** Where there is room (details, a note): a long name grows to the line's width instead of 8rem. */
+  wide?: boolean;
   className?: string;
 }) {
   const t = useTranslations("files");
@@ -356,7 +359,7 @@ export function FileTags({
         <Chip
           key={tag.id}
           variant="muted"
-          className={cn("max-w-32 text-foreground", inherited && "border border-dashed border-muted-foreground/40 bg-transparent")}
+          className={cn(wide ? "min-w-0 max-w-full" : "max-w-32", "text-foreground", inherited && "border border-dashed border-muted-foreground/40 bg-transparent")}
           icon={<Tag className="size-3 shrink-0" style={{ color: tag.color }} aria-hidden />}
           onRemove={onRemove ? () => onRemove(tag) : undefined}
           removeLabel={onRemove ? t("removeTag", { tag: tag.name }) : undefined}

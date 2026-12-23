@@ -12,6 +12,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Long tag names in a file's details.** Tags in a file's *Details*, a guest's details and a note were cut at 8rem even with room beside them; they now take the width of the line and are cut only when it ends. Lists keep the short chips.
 - **The Files search's help lists the document fields' operators.** The *?* next to the Files search showed only the file operators; it now also has `correspondent:`, `doctype:`, `field:`, `amount>`, `asn:` and `date:`, says that `after:` and `before:` look at the document date when a file has one, and scrolls on small screens. Those operators (and `filename:`) also show as chips in the search field. See [Files](docs/files.md#document-fields).
 
 
