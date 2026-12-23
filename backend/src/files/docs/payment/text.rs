@@ -1,7 +1,9 @@
 //! Payment details read from an invoice's text: IBANs and RF references
 //! anywhere (their check digits say they are ones), Bankgiro and PlusGiro
-//! numbers after their labels (Luhn), and the values after the labels in
-//! [`super::vocab`]: due date, amount to pay, OCR number or reference, payee.
+//! numbers (Luhn), Norwegian account numbers (mod 11) and Danish
+//! registration and account numbers after their labels, and the values
+//! after the labels in [`super::vocab`]: due date, amount to pay, OCR
+//! number, KID, Finnish or Swiss reference or another, payee.
 //!
 //! A value is looked for after its label on the same line (`Förfallodatum:
 //! 2026-12-31`), else on the next line under it (a table's header row:
@@ -94,8 +96,25 @@ fn value_start(text: &str, lower: &str, mut at: usize) -> usize {
 /// before `line_end`: a header row's next column.
 fn next_label_at(lower: &str, from: usize, line_end: usize) -> Option<usize> {
     let line = &lower[..line_end];
-    [vocab::DUE, vocab::AMOUNT, vocab::AMOUNT_TOTAL, vocab::AMOUNT_WEAK, vocab::OCR, vocab::REFERENCE, vocab::PAYEE, vocab::BANKGIRO, vocab::PLUSGIRO, vocab::BIC]
-        .iter()
+    [
+        vocab::DUE,
+        vocab::AMOUNT,
+        vocab::AMOUNT_TOTAL,
+        vocab::AMOUNT_WEAK,
+        vocab::OCR,
+        vocab::KID,
+        vocab::FI_REFERENCE,
+        vocab::FI_REFERENCE_CHECKED,
+        vocab::CH_REFERENCE_CHECKED,
+        vocab::REFERENCE,
+        vocab::PAYEE,
+        vocab::BANKGIRO,
+        vocab::PLUSGIRO,
+        vocab::NO_ACCOUNT,
+        vocab::DK_REG,
+        vocab::BIC,
+    ]
+    .iter()
         .flat_map(|list| labels_at(line, list))
         .map(|(s, _)| s)
         .filter(|s| *s > from)
@@ -120,6 +139,10 @@ struct Look {
     /// looked for (`Totalt exkl. moms`, `Summa moms`): the label is passed
     /// over, its line below too.
     not_after: &'static [&'static str],
+    /// Words that, right before the label, say its value is not the one
+    /// looked for (`Er referens`, `Ihre Referenz`): the label is passed
+    /// over.
+    not_before: &'static [&'static str],
 }
 
 /// Whether `rest` (lower case, right after a label) starts with one of
@@ -142,6 +165,13 @@ fn after_labels_with<T>(text: &str, lower: &str, labels: &[&str], parse: &dyn Fn
     for (start, end) in labels_at(lower, labels) {
         if starts_with_word(&lower[end..line_end(text, end)], look.not_after) {
             continue;
+        }
+        if !look.not_before.is_empty() {
+            let before = lower[..start].trim_end_matches([' ', '\t', '\u{a0}']);
+            let word: String = before.chars().rev().take_while(|c| c.is_alphabetic()).collect::<Vec<_>>().into_iter().rev().collect();
+            if look.not_before.contains(&word.as_str()) {
+                continue;
+            }
         }
         let from = value_start(text, lower, end);
         let le = line_end(text, end);
@@ -319,6 +349,62 @@ fn ocr_at_start(s: &str) -> Option<Reference> {
     (MIN_OCR..=25).contains(&first.len()).then(|| Reference { kind: ReferenceKind::Other, value: first.to_string() })
 }
 
+/// A KID number at the start of `s`: the most groups of digits that make
+/// a valid KID ([`checks::kid`], a mod 11 `-` at its end too); else the
+/// first group as a reference without a check digit (as an OCR number's).
+fn kid_at_start(s: &str) -> Option<Reference> {
+    let groups = digit_groups(s);
+    for n in (1..=groups.len()).rev() {
+        let digits: String = groups[..n].concat();
+        let after = &s.trim_start()[groups[..n].iter().map(|g| g.len()).sum::<usize>() + n - 1..];
+        if after.starts_with('-') && !after[1..].starts_with(|c: char| c.is_ascii_digit()) && checks::kid(&format!("{digits}-")) {
+            return Some(Reference { kind: ReferenceKind::Kid, value: format!("{digits}-") });
+        }
+        if digits.len() >= 2 && checks::kid(&digits) {
+            return Some(Reference { kind: ReferenceKind::Kid, value: digits });
+        }
+    }
+    let first = groups.first()?;
+    (MIN_OCR..=25).contains(&first.len()).then(|| Reference { kind: ReferenceKind::Other, value: first.to_string() })
+}
+
+/// The most groups of digits at the start of `s` that pass `valid`.
+fn checked_digits(s: &str, valid: impl Fn(&str) -> bool) -> Option<String> {
+    let groups = digit_groups(s);
+    (1..=groups.len()).rev().map(|n| groups[..n].concat()).find(|d| valid(d))
+}
+
+/// A Finnish reference at the start of `s` (or an RF reference), else a
+/// reference of another kind as [`reference_at_start`] reads it.
+fn fi_reference_at_start(s: &str) -> Option<Reference> {
+    fi_checked_at_start(s).or_else(|| reference_at_start(s))
+}
+
+/// Only a Finnish reference (7-3-1) or an RF reference at the start of `s`.
+fn fi_checked_at_start(s: &str) -> Option<Reference> {
+    if let Some(value) = checked_digits(s, checks::fi_reference) {
+        return Some(Reference { kind: ReferenceKind::FiReference, value });
+    }
+    rf_at_start(s)
+}
+
+/// Only a Swiss QR reference or an RF reference at the start of `s`.
+fn ch_checked_at_start(s: &str) -> Option<Reference> {
+    if let Some(value) = checked_digits(s, checks::qr_reference) {
+        return Some(Reference { kind: ReferenceKind::QrReference, value });
+    }
+    rf_at_start(s)
+}
+
+/// An RF reference at the very start of `s`.
+fn rf_at_start(s: &str) -> Option<Reference> {
+    let s = s.trim_start();
+    if !s.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("rf")) {
+        return None;
+    }
+    rf_in(s.lines().next().unwrap_or_default())
+}
+
 /// A date at the start of a value (`2026-01-02`, `02.01.2026`): not a
 /// reference (a table row's period stands before the reference under its
 /// header).
@@ -391,7 +477,24 @@ fn payee_at_start(s: &str) -> Option<String> {
         return None;
     }
     let lower = lower_same(s);
-    let others: [&[&str]; 8] = [vocab::DUE, vocab::AMOUNT, vocab::OCR, vocab::REFERENCE, vocab::BANKGIRO, vocab::PLUSGIRO, vocab::BIC, &["iban"]];
+    // An account on the line (the QR-bill's IBAN under `Konto / Zahlbar an`).
+    if IBAN_START.is_match(s) {
+        return None;
+    }
+    let others: [&[&str]; 12] = [
+        vocab::DUE,
+        vocab::AMOUNT,
+        vocab::OCR,
+        vocab::KID,
+        vocab::FI_REFERENCE,
+        vocab::REFERENCE,
+        vocab::BANKGIRO,
+        vocab::PLUSGIRO,
+        vocab::NO_ACCOUNT,
+        vocab::DK_REG,
+        vocab::BIC,
+        &["iban"],
+    ];
     let label = others
         .iter()
         .flat_map(|list| labels_at(&lower, list))
@@ -415,6 +518,11 @@ static BG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(\d{3,4})-(\d{
 static PG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(\d{1,7}(?: \d{1,2})*)-(\d)|(\d{2,8}))(?:$|[^\d-])").expect("regex"));
 static IBAN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[^A-Za-z0-9])([a-z]{2}\d{2}(?: ?[a-z0-9]){11,32})").expect("regex"));
 static RF_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^A-Za-z0-9])(RF\d{2}(?: ?[A-Za-z0-9]){1,21})").expect("regex"));
+static IBAN_START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z]{2}\d{2} ?[A-Za-z0-9]{4}").expect("regex"));
+static NO_ACCOUNT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})[. ]?(\d{2})[. ]?(\d{5})(?:$|[^\d.\-])").expect("regex"));
+static DK_REG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})(?:$|[^\d\-])").expect("regex"));
+static DK_REG_ACCOUNT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})(?: ?[-/] ?| )(\d{6,10})(?:$|[^\d\-])").expect("regex"));
+static DK_ACCOUNT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4,10})(?:$|[^\d\-])").expect("regex"));
 static BIC_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)(?:$|[^A-Za-z0-9])").expect("regex"));
 
 fn bankgiro_at_start(s: &str) -> Option<Account> {
@@ -435,6 +543,20 @@ fn plusgiro_at_start(s: &str) -> Option<Account> {
         _ => return None,
     };
     checks::plusgiro(&digits).then_some(Account { kind: AccountKind::Plusgiro, number: digits, bic: None })
+}
+
+/// A Norwegian account number at the start of `s` (`1234.56.78903`,
+/// `1234 56 78903`, `12345678903`).
+fn no_account_at_start(s: &str) -> Option<Account> {
+    let c = NO_ACCOUNT_RE.captures(s.trim_start())?;
+    let digits = format!("{}{}{}", &c[1], &c[2], &c[3]);
+    checks::no_account(&digits).then_some(Account { kind: AccountKind::NoAccount, number: digits, bic: None })
+}
+
+/// A Danish registration and account number at the start of `s`
+/// (`1234-0001234567`, `1234 0001234567`).
+fn dk_reg_account_at_start(s: &str) -> Option<(String, String)> {
+    DK_REG_ACCOUNT_RE.captures(s.trim_start()).map(|c| (c[1].to_string(), c[2].to_string()))
 }
 
 /// The longest valid one of the first `max` down to `min` characters of
@@ -462,7 +584,8 @@ fn rf_in(text: &str) -> Option<Reference> {
     })
 }
 
-/// Bankgiro and PlusGiro numbers after their labels (a Bankgiro first).
+/// Bankgiro and PlusGiro numbers after their labels (a Bankgiro first),
+/// else a Norwegian account number, else a Danish one.
 pub fn giro(text: &str) -> Details {
     let lower = lower_same(text);
     // A PlusGiro number is written in groups (`123 45 67-4`): one starts a run.
@@ -470,8 +593,25 @@ pub fn giro(text: &str) -> Details {
     let account = after_labels(text, &lower, vocab::BANKGIRO, &bankgiro_at_start)
         .into_iter()
         .next()
-        .or_else(|| after_labels_with(text, &lower, vocab::PLUSGIRO, &plusgiro_at_start, groups).into_iter().next());
+        .or_else(|| after_labels_with(text, &lower, vocab::PLUSGIRO, &plusgiro_at_start, groups).into_iter().next())
+        .or_else(|| after_labels_with(text, &lower, vocab::NO_ACCOUNT, &no_account_at_start, groups).into_iter().next())
+        .or_else(|| dk_account(text, &lower));
     Details { account, ..Default::default() }
+}
+
+/// A Danish account: both after their joint label (`Reg.nr./Kontonr.
+/// 1234-0001234567`), else the registration number after its label and
+/// the account number after its own (`Reg.nr. 1234 Kontonr. 0001234567`,
+/// or a table's). No check digit is common to all Danish banks, so this is
+/// the format alone, and never without the registration number.
+fn dk_account(text: &str, lower: &str) -> Option<Account> {
+    let account = |(reg, account): (String, String)| Account { kind: AccountKind::DkAccount, number: format!("{reg} {account}"), bic: None };
+    if let Some(both) = after_labels(text, lower, vocab::DK_REG_ACCOUNT, &dk_reg_account_at_start).into_iter().next() {
+        return Some(account(both));
+    }
+    let reg = after_labels(text, lower, vocab::DK_REG, &|s: &str| DK_REG_RE.captures(s.trim_start()).map(|c| c[1].to_string())).into_iter().next()?;
+    let number = after_labels(text, lower, vocab::DK_ACCOUNT, &|s: &str| DK_ACCOUNT_RE.captures(s.trim_start()).map(|c| c[1].to_string())).into_iter().next()?;
+    Some(account((reg, number)))
 }
 
 /// An IBAN (with the BIC after its label, if any) and an RF reference,
@@ -499,10 +639,15 @@ pub fn labelled(text: &str, today: NaiveDate) -> Details {
         // says what it is before a bare "Total".
         .or_else(|| after_labels_with(text, &lower, vocab::AMOUNT_TOTAL, &amount_at_start, sums).into_iter().last())
         .or_else(|| after_labels_with(text, &lower, vocab::AMOUNT_WEAK, &amount_at_start, sums).into_iter().last());
+    let persons = Look { not_before: vocab::NOT_PAYMENT_REFERENCE, ..Look::default() };
     let reference = after_labels(text, &lower, vocab::OCR, &ocr_at_start)
         .into_iter()
         .next()
-        .or_else(|| after_labels(text, &lower, vocab::REFERENCE, &reference_at_start).into_iter().next());
+        .or_else(|| after_labels(text, &lower, vocab::KID, &kid_at_start).into_iter().next())
+        .or_else(|| after_labels(text, &lower, vocab::FI_REFERENCE, &fi_reference_at_start).into_iter().next())
+        .or_else(|| after_labels(text, &lower, vocab::REFERENCE, &reference_at_start).into_iter().next())
+        .or_else(|| after_labels_with(text, &lower, vocab::FI_REFERENCE_CHECKED, &fi_checked_at_start, persons).into_iter().next())
+        .or_else(|| after_labels_with(text, &lower, vocab::CH_REFERENCE_CHECKED, &ch_checked_at_start, persons).into_iter().next());
     let payee = after_labels_with(text, &lower, vocab::PAYEE, &payee_at_start, Look { names: true, ..Look::default() }).into_iter().next();
     Details { due_date, amount, account: None, reference, payee }
 }

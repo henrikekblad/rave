@@ -17,18 +17,20 @@ pub const DUE: &[&str] = &[
     "due date", "payment due date", "payment due", "date due", "due by", "pay by", "please pay by", "payable by",
     // German
     "fälligkeitsdatum", "fällig am", "fällig bis", "fällig", "zahlbar bis", "zahlungsziel", "zahlbar am",
-    // Finnish
-    "eräpäivä", "erääntymispäivä", "maksettava viimeistään",
+    // Finnish (Finnish forms often give the Swedish label after a slash)
+    "eräpäivä", "erääntymispäivä", "maksettava viimeistään", "erääntyy", "eräpäivä / förfallodag", "eräpäivä/förfallodag",
+    "eräpäivä / förfallodatum", "eräpäivä/förfallodatum",
     // Danish
-    "forfaldsdato", "sidste rettidige betalingsdag", "betales senest", "betalingsfrist",
+    "forfaldsdato", "sidste rettidige betalingsdag", "sidste rettidige betalingsdato", "betales senest", "betalingsfrist", "betalingsdato",
     // Norwegian
-    "forfallsdato", "forfallsdag", "betalingsfrist",
+    "forfallsdato", "forfallsdag", "forfall", "betalingsfrist",
     // Dutch
     "vervaldatum", "uiterste betaaldatum", "te betalen vóór", "te betalen voor",
     // French
-    "date d'échéance", "date d’échéance", "échéance", "à payer avant le", "payable avant le", "date limite de paiement",
+    "date d'échéance", "date d’échéance", "échéance", "à payer avant le", "payable avant le", "date limite de paiement", "payable jusqu'au",
+    "payable jusqu’au", "à payer jusqu'au", "à payer jusqu’au",
     // Italian
-    "data di scadenza", "scadenza", "da pagare entro", "pagabile entro",
+    "data di scadenza", "scadenza", "da pagare entro", "pagabile entro", "pagabile fino al",
     // Spanish
     "fecha de vencimiento", "vencimiento", "fecha límite de pago", "pagar antes de",
     // Portuguese
@@ -84,7 +86,12 @@ pub const AMOUNT_TOTAL: &[&str] = &[
 
 /// Weaker labels of the amount (a total): the last one in the text counts,
 /// and only with the amount right after it.
-pub const AMOUNT_WEAK: &[&str] = &["totalt", "summa", "total", "gesamt", "summe", "yhteensä", "i alt", "totaal", "totale", "итого", "всего"];
+pub const AMOUNT_WEAK: &[&str] = &[
+    "totalt", "summa", "total", "gesamt", "summe", "yhteensä", "i alt", "totaal", "totale", "итого", "всего",
+    // The amount's box on a payment form: Finnish (Euro), Danish, Norwegian,
+    // the Swiss QR-bill's (German, French, Italian).
+    "euro", "beløb", "beløp", "betrag", "montant", "importo",
+];
 
 /// Words right after an amount's label that make it some other sum: one
 /// without VAT, or the VAT itself (`Totalt exkl. moms`, `Total ex. moms`,
@@ -114,10 +121,38 @@ pub const OCR: &[&str] = &[
     "ocr/referensnr", "ocr betalningsref",
 ];
 
+/// Labels of a Norwegian KID number (Luhn or mod 11 check digit).
+pub const KID: &[&str] = &["kid", "kid-nummer", "kidnummer", "kid nr", "kid nr.", "kid-nr", "kid-nr."];
+
+/// Labels of a Finnish reference (viitenumero, a 7-3-1 check digit; an RF
+/// reference too); a number without a right check digit is still a
+/// reference of another kind. Finnish forms often give the Swedish label
+/// after a slash.
+pub const FI_REFERENCE: &[&str] = &[
+    "viitenumero", "viite", "viitenro", "viitenumero / referensnummer", "viitenumero/referensnummer", "viitenumero / referens",
+    "viitenumero/referens", "viite / ref.nr", "viite/ref.nr", "viite / referens", "viite/referens", "viite / ref. nr", "viite/ref. nr",
+];
+
+/// Labels that give a reference only when its check digits say it is a
+/// Finnish reference or an RF reference (Swedish labels of Finnish
+/// invoices: `Referens` is a person's on a Swedish invoice).
+pub const FI_REFERENCE_CHECKED: &[&str] = &["referens", "ref.nr", "ref.nr.", "ref. nr", "ref. nr."];
+
+/// Labels that give a reference only when it is a Swiss QR reference or an
+/// RF reference (the QR-bill's, German, French, Italian).
+pub const CH_REFERENCE_CHECKED: &[&str] = &["referenz", "référence", "riferimento", "referenznummer", "numéro de référence", "numero di riferimento"];
+
+/// Words right before a reference's label that make it someone's, not a
+/// payment's (`Er referens`, `Ihre Referenz`, `Notre référence`).
+pub const NOT_PAYMENT_REFERENCE: &[&str] = &[
+    "er", "ert", "vår", "vårt", "your", "our", "customer", "kundens", "ihre", "unsere", "kunden", "votre", "notre", "vostra", "vostro", "nostra",
+    "nostro", "teidän", "meidän",
+];
+
 /// Labels of a payment reference of other kinds.
 pub const REFERENCE: &[&str] = &[
     "betalningsreferens", "betalningsref", "referensnummer", "payment reference", "reference number", "verwendungszweck", "zahlungsreferenz",
-    "viitenumero", "viite", "kid-nummer", "kid", "betalingsreference", "betalingsreferanse", "betalingskenmerk", "betaalkenmerk",
+    "betalingsreference", "betalingsreferanse", "betalingskenmerk", "betaalkenmerk",
     "référence de paiement", "référence du paiement", "riferimento di pagamento", "referencia de pago", "referência de pagamento",
     "платёжная ссылка", "номер для оплаты",
 ];
@@ -126,6 +161,10 @@ pub const REFERENCE: &[&str] = &[
 pub const PAYEE: &[&str] = &[
     "betalningsmottagare", "payee", "beneficiary", "zahlungsempfänger", "maksunsaaja", "saaja", "betalingsmodtager",
     "betalingsmottaker", "begunstigde", "bénéficiaire", "beneficiario", "beneficiário", "получатель платежа", "получатель",
+    // Finnish forms with the Swedish label; Norwegian giro
+    "saaja / mottagare", "saaja/mottagare", "mottaker", "betalt til",
+    // The Swiss QR-bill (its IBAN is on the line under it, then the name)
+    "zahlbar an", "konto / zahlbar an", "payable à", "compte / payable à", "pagabile a", "conto / pagabile a",
 ];
 
 /// Labels of a Bankgiro number.
@@ -134,6 +173,26 @@ pub const BANKGIRO: &[&str] = &["bankgironummer", "bankgironr", "bankgiro nr", "
 /// Labels of a PlusGiro number.
 pub const PLUSGIRO: &[&str] = &[
     "plusgironummer", "plusgiro nr", "plusgirokonto", "plusgiro", "postgironummer", "postgirokonto", "postgiro", "pg-nr", "pg nr", "pg",
+];
+
+/// Labels of a Norwegian account number (11 digits, mod 11).
+pub const NO_ACCOUNT: &[&str] = &[
+    "kontonummer", "kontonr", "kontonr.", "konto nr", "konto nr.", "til konto", "betal til konto", "mottakers kontonummer",
+    "kontonummer for betaling", "bankkonto",
+];
+
+/// Labels of a Danish registration number (the bank's 4 digits, before
+/// the account number).
+pub const DK_REG: &[&str] = &["reg.nr.", "reg.nr", "reg. nr.", "reg. nr", "regnr.", "regnr", "reg nr", "reg nr.", "registreringsnummer"];
+
+/// Labels of a Danish account number, after its registration number's.
+pub const DK_ACCOUNT: &[&str] = &["kontonr.", "kontonr", "kontonummer", "konto nr.", "konto nr"];
+
+/// Labels of a Danish registration and account number together
+/// (`Reg.nr./Kontonr. 1234-0001234567`).
+pub const DK_REG_ACCOUNT: &[&str] = &[
+    "reg.nr./kontonr.", "reg.nr. / kontonr.", "reg.nr. og kontonr.", "reg./kontonr.", "reg. og kontonr.", "regnr./kontonr.", "reg.nr./konto nr.",
+    "reg.nr. og kontonummer", "registreringsnummer og kontonummer",
 ];
 
 /// Labels of a BIC (SWIFT code).
@@ -198,8 +257,16 @@ pub const DIRECT_DEBIT: &[&str] = &[
     // German
     "sepa-lastschrift", "sepa lastschrift", "per lastschrift eingezogen", "per lastschrift abgebucht", "lastschrift eingezogen",
     "lastschriftverfahren", "wird von ihrem konto abgebucht", "zahlungsart: lastschrift", "zahlungsart lastschrift",
-    // Finnish, Danish, Norwegian
-    "suoraveloitus", "betalingsservice", "avtalegiro",
+    // Finnish
+    "suoraveloitus", "maksetaan suoramaksuna", "suoramaksulla",
+    // Danish (an FI card also offers to sign up: "Tilmelding til
+    // Betalingsservice" is not one)
+    "betales via betalingsservice", "betales med betalingsservice", "betales over betalingsservice", "betalt via betalingsservice",
+    "trækkes via betalingsservice", "trækkes automatisk via betalingsservice", "betaling via betalingsservice", "tilmeldt betalingsservice",
+    "betalingsmåde: betalingsservice", "betalingsform: betalingsservice", "opkræves via betalingsservice",
+    // Norwegian (a giro may offer AvtaleGiro too)
+    "betales med avtalegiro", "betales via avtalegiro", "betalt med avtalegiro", "trekkes via avtalegiro", "trekkes med avtalegiro",
+    "belastes via avtalegiro", "belastes med avtalegiro", "betaling via avtalegiro", "betalingsmåte: avtalegiro", "trekkes fra din konto",
     // Dutch, French
     "automatische incasso", "prélèvement automatique", "prélèvement sepa",
 ];
@@ -312,7 +379,7 @@ mod tests {
 
     #[test]
     fn labels_are_lower_case() {
-        for list in [DUE, AMOUNT, AMOUNT_TOTAL, AMOUNT_WEAK, NOT_TO_PAY, OCR, REFERENCE, PAYEE, BANKGIRO, PLUSGIRO, BIC, INVOICE_TYPES, RECEIPT_TYPES, RECEIPT, DIRECT_DEBIT, DIRECT_DEBIT_LINE, VAT, VAT_INCLUDED, VAT_TOTAL] {
+        for list in [DUE, AMOUNT, AMOUNT_TOTAL, AMOUNT_WEAK, NOT_TO_PAY, OCR, KID, FI_REFERENCE, FI_REFERENCE_CHECKED, CH_REFERENCE_CHECKED, NOT_PAYMENT_REFERENCE, REFERENCE, PAYEE, NO_ACCOUNT, DK_REG, DK_ACCOUNT, DK_REG_ACCOUNT, BANKGIRO, PLUSGIRO, BIC, INVOICE_TYPES, RECEIPT_TYPES, RECEIPT, DIRECT_DEBIT, DIRECT_DEBIT_LINE, VAT, VAT_INCLUDED, VAT_TOTAL] {
             for w in list {
                 assert_eq!(*w, w.to_lowercase(), "{w}");
             }
