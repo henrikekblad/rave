@@ -4,10 +4,13 @@
 //!
 //! Detectors each give what they find ([`Details`]); per field the first
 //! answer that passed its checks wins, in this order: QR codes ([`qr`]:
-//! EPC/GiroCode, the Swedish invoice QR), the payment slip's machine line
-//! ([`slip`]), then the text ([`text`]): Bankgiro/PlusGiro after their
-//! labels, IBAN and RF anywhere, and the values after their labels in
-//! [`vocab`]. No country setting: what an invoice carries decides.
+//! EPC/GiroCode, the Swedish invoice QR, the Swiss QR-bill), the machine
+//! lines (the Swedish payment slip's, [`slip`]; the Finnish virtual bar
+//! code and the Danish FI payment line, [`lines`]), then the text
+//! ([`text`]): Bankgiro/PlusGiro, Norwegian and Danish account numbers
+//! after their labels, IBAN and RF anywhere, and the values after their
+//! labels in [`vocab`] (KID, the Finnish and Swiss references among them).
+//! No country setting: what an invoice carries decides.
 //!
 //! What is reported depends on the document's [`Kind`]: a receipt (by
 //! its document type, or by its words with nothing of an invoice to pay)
@@ -21,6 +24,7 @@
 pub mod apply;
 pub mod checks;
 pub mod found;
+pub mod lines;
 pub mod qr;
 pub mod run;
 pub mod slip;
@@ -39,6 +43,15 @@ pub enum AccountKind {
     Bankgiro,
     Plusgiro,
     Iban,
+    /// A Norwegian account number (11 digits, mod 11).
+    NoAccount,
+    /// A Danish registration and account number (`number`: the 4-digit
+    /// reg. nr., a space, the account number); no common check digit, so
+    /// never strong by itself.
+    DkAccount,
+    /// A Danish FI payment line's creditor (card type 71, 73, 75: the
+    /// 8-digit FI creditor number) or giro account (01, 04, 15).
+    Fik(u8),
 }
 
 /// An account to pay to.
@@ -53,15 +66,51 @@ pub struct Account {
 
 impl Account {
     /// As written in the field: `Bankgiro 5050-5056`, `PlusGiro 123 45 67-4`,
-    /// `IBAN SE45 5000 0000 0583 9825 7466 (BIC ESSESESS)`.
+    /// `IBAN SE45 5000 0000 0583 9825 7466 (BIC ESSESESS)`, `Kontonummer
+    /// 1234.56.78903`, `Reg.nr. 1234 Kontonr. 0001234567`, `FIK +71 12345678`.
     pub fn display(&self) -> String {
         match self.kind {
+            AccountKind::NoAccount => format!("Kontonummer {}", checks::format_no_account(&self.number)),
+            AccountKind::DkAccount => {
+                let (reg, account) = self.number.split_once(' ').unwrap_or(("", &self.number));
+                format!("Reg.nr. {reg} Kontonr. {account}")
+            }
+            AccountKind::Fik(card @ (71 | 73 | 75)) => format!("FIK +{card} {}", self.number),
+            AccountKind::Fik(card) => format!("Giro +{card:02} {}", self.number),
             AccountKind::Bankgiro => format!("Bankgiro {}", checks::format_bankgiro(&self.number)),
             AccountKind::Plusgiro => format!("PlusGiro {}", checks::format_plusgiro(&self.number)),
             AccountKind::Iban => match &self.bic {
                 Some(bic) => format!("IBAN {} (BIC {bic})", checks::in_fours(&self.number)),
                 None => format!("IBAN {}", checks::in_fours(&self.number)),
             },
+        }
+    }
+
+    /// Its check digits say it is the account (every kind but a Danish
+    /// account number, which has none in common).
+    pub fn checked(&self) -> bool {
+        self.kind != AccountKind::DkAccount
+    }
+
+    /// What to paste in a bank's app: the number alone.
+    pub fn copy(&self) -> String {
+        match self.kind {
+            AccountKind::Bankgiro => checks::format_bankgiro(&self.number),
+            AccountKind::Plusgiro => checks::format_plusgiro(&self.number),
+            _ => self.number.clone(),
+        }
+    }
+
+    /// Its kind as the *Payment* section gets it.
+    pub fn kind_key(&self) -> &'static str {
+        match self.kind {
+            AccountKind::Bankgiro => "bankgiro",
+            AccountKind::Plusgiro => "plusgiro",
+            AccountKind::Iban => "iban",
+            AccountKind::NoAccount => "no_account",
+            AccountKind::DkAccount => "dk_account",
+            AccountKind::Fik(71 | 73 | 75) => "fik",
+            AccountKind::Fik(_) => "dk_giro",
         }
     }
 }
@@ -72,6 +121,14 @@ pub enum ReferenceKind {
     Ocr,
     /// An RF creditor reference (ISO 11649).
     Rf,
+    /// A Norwegian KID number (Luhn or mod 11).
+    Kid,
+    /// A Finnish national reference (viitenumero, 7-3-1).
+    FiReference,
+    /// A Swiss QR reference (27 digits, mod 10 recursive).
+    QrReference,
+    /// A Danish FI payment line's payment ID (betalings-ID).
+    Fik,
     /// Any other reference (as printed).
     Other,
 }
@@ -84,11 +141,27 @@ pub struct Reference {
 
 impl Reference {
     /// As written in the field: the OCR number's digits, an RF reference in
-    /// groups of four, another as it is.
+    /// groups of four, a Finnish reference in fives from the right, a QR
+    /// reference as the QR-bill prints it, another as it is.
     pub fn display(&self) -> String {
         match self.kind {
             ReferenceKind::Rf => checks::in_fours(&self.value),
+            ReferenceKind::FiReference => checks::format_fi_reference(&self.value),
+            ReferenceKind::QrReference => checks::format_qr_reference(&self.value),
             _ => self.value.clone(),
+        }
+    }
+
+    /// Its kind as the *Payment* section gets it.
+    pub fn kind_key(&self) -> &'static str {
+        match self.kind {
+            ReferenceKind::Ocr => "ocr",
+            ReferenceKind::Rf => "rf",
+            ReferenceKind::Kid => "kid",
+            ReferenceKind::FiReference => "fi_reference",
+            ReferenceKind::QrReference => "qr_reference",
+            ReferenceKind::Fik => "fik",
+            ReferenceKind::Other => "other",
         }
     }
 }
@@ -128,9 +201,10 @@ fn date_at_start(s: &str, today: NaiveDate) -> Option<NaiveDate> {
 /// Where a value was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// A QR code (EPC/GiroCode, the Swedish invoice QR).
+    /// A QR code (EPC/GiroCode, the Swedish invoice QR, the Swiss QR-bill).
     Qr,
-    /// The payment slip's machine line.
+    /// A machine line: the Swedish payment slip's, the Finnish virtual bar
+    /// code, the Danish FI payment line.
     Slip,
     /// The text (after a label, or an IBAN/RF found anywhere).
     Text,
@@ -223,17 +297,17 @@ impl Found {
     }
 
     /// Strong enough to be written to the fields without asking, whatever
-    /// the document's type: an invoice's account (every detector checks
-    /// its check digits) or a value from a QR code or the payment slip's
-    /// line, and an amount or a due date with it. A receipt or an invoice
-    /// paid by direct debit never is.
+    /// the document's type: an invoice's account checked by its check
+    /// digits (every kind but a Danish account number) or a value from a QR
+    /// code or a machine line, and an amount or a due date with it. A
+    /// receipt or an invoice paid by direct debit never is.
     pub fn strong(&self) -> bool {
         if self.kind != Kind::Invoice {
             return false;
         }
         let s = &self.sources;
         let machine = [s.due_date, s.amount, s.account, s.reference, s.payee].iter().any(|x| matches!(x, Some(Source::Qr | Source::Slip)));
-        (self.details.account.is_some() || machine) && (self.details.amount.is_some() || self.details.due_date.is_some())
+        (self.details.account.as_ref().is_some_and(Account::checked) || machine) && (self.details.amount.is_some() || self.details.due_date.is_some())
     }
 }
 
@@ -312,6 +386,8 @@ fn read_all(text: &str, qr_codes: &[String], today: NaiveDate) -> Found {
     let mut parts: Vec<(Source, Details)> = qr_codes.iter().filter_map(|p| qr::read(p, today)).map(|d| (Source::Qr, d)).collect();
     if !text.trim().is_empty() {
         parts.push((Source::Slip, slip::read(text)));
+        parts.push((Source::Slip, lines::fi_barcode(text, today)));
+        parts.push((Source::Slip, lines::fik(text)));
         parts.push((Source::Text, text::giro(text)));
         parts.push((Source::Text, text::iban_rf(text)));
         parts.push((Source::Text, text::labelled(text, today)));
