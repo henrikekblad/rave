@@ -80,6 +80,8 @@ struct MailboxView {
     created_at: i64,
     created_by: String,
     members: Vec<MemberView>,
+    /// Members' AI agents may reach it (each member still ticks it on a token).
+    agents_allowed: bool,
     /// Deleted: when, and when the mail is purged.
     #[serde(skip_serializing_if = "Option::is_none")]
     deleted_at: Option<i64>,
@@ -108,6 +110,7 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
             members: members.iter().filter(|x| x.mailbox_id == m.id).cloned().map(MemberView::from).collect(),
             purge_at: m.disabled_at.map(|at| crate::users::deletion::purge_at(&config, at)),
             deleted_at: m.disabled_at,
+            agents_allowed: m.agents_allowed,
             id: m.id,
             login: m.login,
             name: m.name,
@@ -153,6 +156,7 @@ pub async fn create(
                 created_at: m.created_at,
                 created_by: m.created_by,
                 members: Vec::new(),
+                agents_allowed: false,
                 deleted_at: None,
                 purge_at: None,
             };
@@ -267,6 +271,39 @@ pub async fn remove_member(
     }
 }
 
+#[derive(Deserialize)]
+pub struct AgentsRequest {
+    pub allowed: bool,
+}
+
+/// `PUT /api/admin/shared-mailboxes/{id}/agents` `{allowed}`: whether the
+/// members' AI agents may reach the mailbox (`shared_mailbox::agents`; off
+/// by default). Each member still ticks it on their own tokens; turned off,
+/// no agent reaches it from its next call, and agents' queued sends as it
+/// are refused when they would go.
+pub async fn set_agents(
+    Extension(session): Extension<SessionState>,
+    services: AppServices,
+    Path(id): Path<i64>,
+    Json(body): Json<AgentsRequest>,
+) -> Response {
+    let ctx = Ctx::from_app(&services);
+    let mailbox = match shared::get_active(&ctx, id).await {
+        Ok(m) => m,
+        Err(e) => return error(e),
+    };
+    let allowed = body.allowed;
+    if let Err(e) = db::server::with_server_db_as(&services.server_db, move |c| store::set_agents_allowed(c, id, allowed)).await {
+        return error(e.into());
+    }
+    crate::shared_mailbox::names::note_agents_allowed(&mailbox.login, allowed);
+    let detail = if allowed { "agents allowed" } else { "agents not allowed" };
+    log_action_detail(&services, &session.email, "set_shared_agents", &mailbox.login, Some(detail.to_string())).await;
+    let summary = format!("{}: {detail}", session.email);
+    shared::record(&services.db_pool_manager, &mailbox.user_hash, &session.email, shared::activity::MEMBER, &summary).await;
+    (StatusCode::OK, Json(serde_json::json!({ "status": "ok", "agentsAllowed": allowed }))).into_response()
+}
+
 /// `GET /api/admin/shared-mailboxes/{id}/activity`: the mailbox's own
 /// activity log, newest first (who sent what, who was added; its
 /// connected accounts' fetching).
@@ -352,6 +389,8 @@ pub(crate) fn admin_routes() -> crate::routes::Routes {
         .route("/shared-mailboxes/{id}/delete", post(delete_mailbox))
         .demo_hidden()
         .route("/shared-mailboxes/{id}/members/{login}", put(set_member).delete(remove_member))
+        .demo_hidden()
+        .route("/shared-mailboxes/{id}/agents", put(set_agents))
         .demo_hidden()
         .route("/shared-mailboxes/{id}/activity", get(activity))
         .demo_hidden()

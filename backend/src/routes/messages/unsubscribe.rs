@@ -105,6 +105,7 @@ pub async fn unsubscribe(
         from_identity_id: default_identity,
         pgp: None,
         calendar: None,
+        agent: None,
     };
     let creds = SendCredentials::for_session(&session);
     perform_send(

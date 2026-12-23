@@ -4,12 +4,14 @@ import { useState } from "react";
 import { Inbox, Loader2, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { PointMenu, type PointMenuItem } from "@/components/shared/PointMenu";
 import {
   useDeleteSharedMailbox,
   useRemoveSharedMember,
   useRenameSharedMailbox,
+  useSetSharedAgents,
   useSetSharedMember,
   useSharedMailboxActivity,
   useSharedMailboxes,
@@ -88,6 +90,7 @@ function MailboxCard({ mailbox, users, maxMembers, graceDays }: { mailbox: Share
   const t = useTranslations("settings.admin.shared");
   const ta = useTranslations("settings.admin");
   const setMember = useSetSharedMember();
+  const setAgents = useSetSharedAgents();
   const removeMember = useRemoveSharedMember();
   const rename = useRenameSharedMailbox();
   const remove = useDeleteSharedMailbox();
@@ -189,6 +192,23 @@ function MailboxCard({ mailbox, users, maxMembers, graceDays }: { mailbox: Share
             <p className="text-xs text-muted-foreground">{t("roleHint")}</p>
           </div>
 
+          <div className="space-y-1 px-4 py-3" data-testid="shared-agents">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="text-sm font-medium" aria-hidden>
+                {t("agentsAllowed")}
+              </h4>
+              <Switch
+                aria-label={t("agentsAllowedFor", { name: mailbox.name })}
+                checked={!!mailbox.agentsAllowed}
+                disabled={busy !== null}
+                onChange={(allowed) =>
+                  void run("agents", () => setAgents.mutateAsync({ id: mailbox.id, allowed }), allowed ? t("agentsOnToast", { name: mailbox.name }) : t("agentsOffToast", { name: mailbox.name }))
+                }
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">{t("agentsAllowedHint")}</p>
+          </div>
+
           <SharedMailboxAccounts mailbox={mailbox} />
 
           <div className="px-4 py-3">
@@ -206,7 +226,11 @@ function MailboxCard({ mailbox, users, maxMembers, graceDays }: { mailbox: Share
                     <li key={e.id} className="flex flex-wrap gap-x-3 text-xs" data-testid="shared-activity">
                       <span className="w-36 shrink-0 text-muted-foreground">{formatDateTime(e.at)}</span>
                       <span className="min-w-0 flex-1 break-words">
-                        {e.source === "member" && e.kind === "send" ? t("sentBy", { login: e.source_name, subject: e.summary }) : e.summary}
+                        {e.source === "member" && e.kind === "send"
+                          ? e.details?.agent
+                            ? t("sentByAgent", { login: e.source_name, agent: e.details.agent, subject: e.summary })
+                            : t("sentBy", { login: e.source_name, subject: e.summary })
+                          : e.summary}
                       </span>
                     </li>
                   ))}

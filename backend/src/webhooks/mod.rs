@@ -259,8 +259,10 @@ impl HookOptions {
                 if f.trim().is_empty() || f.len() > MAX_FOLDER_NAME {
                     return Err("Invalid folder name".into());
                 }
-                // Webhooks never see shared mailboxes (other people's mail).
-                if crate::shared_mailbox::is_shared(&f) {
+                // A shared mailbox's folder only in Rave's own spelling; it is
+                // announced only while the user is a member and the mailbox
+                // allows agents ([`folders`]).
+                if crate::shared_mailbox::is_shared(&f) && !crate::shared_mailbox::names::is_canonical(&f) {
                     return Err(format!("Not a folder webhooks can watch: {f}"));
                 }
                 if !list.contains(&f) {

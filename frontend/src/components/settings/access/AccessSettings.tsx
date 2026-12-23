@@ -12,9 +12,11 @@ import {
   isWebdavToken,
   useAppTokens,
   useRevokeAppToken,
+  useTokenSharedMailboxes,
   useUpdateAppToken,
   widensExpiry,
   widensScopes,
+  widensShared,
   type AccessKind,
   type AppToken,
   type CreatedAppToken,
@@ -35,7 +37,7 @@ import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatAgo, formatDate, formatDateTime } from "../format";
 import { ReauthPrompt } from "../ReauthDialog";
 import { LIST_FILTER_FROM, SegmentedControl, SettingsLoading, SettingsPage, SettingsSection } from "../SettingsUi";
-import { AgentAuditSection, AgentSetupSection, CopyButton, ScopeChips, ScopeFields, mcpEndpoint, offeredScopes, scopesOf } from "./agents";
+import { AgentAuditSection, AgentSetupSection, CopyButton, ScopeChips, ScopeFields, SharedChips, SharedMailboxFields, mcpEndpoint, offeredScopes, scopesOf } from "./agents";
 import { AgentForm, BadgeForm, CaldavForm, WebdavForm, type GiveKind } from "./AccessForms";
 import { CaldavHowTo, CopyField, WebdavHowTo, caldavUrl, raveUrl, webdavUrl } from "./dav";
 import { ExpiryField, expiryAt, expiryOf, type Expiry } from "./ExpiryField";
@@ -349,6 +351,8 @@ function AccessRow({
   const [shownAt] = useState(() => Date.now() / 1000);
   const ended = token.expires_at != null && token.expires_at <= shownAt;
   const idleText = kind === "webdav" ? tw("expired") : kind === "caldav" ? tcal("expired") : ta("expired");
+  const sharedIds = token.shared_mailboxes ?? [];
+  const sharedMailboxes = useTokenSharedMailboxes(sharedIds.length > 0).data ?? [];
   return (
     <div data-testid="access-row" data-kind={kind}>
       <div className="flex items-center gap-3 p-4">
@@ -363,6 +367,7 @@ function AccessRow({
             </span>
           </div>
           {(kind === "agent" || kind === "connection") && <ScopeChips scope={token.scope} />}
+          {(kind === "agent" || kind === "connection") && <SharedChips ids={sharedIds} mailboxes={sharedMailboxes} />}
           <p className="mt-1 text-xs text-muted-foreground">
             {t("created", { time: formatDateTime(token.created_at) })}
             {" · "}
@@ -406,6 +411,8 @@ function EditForm({ token, kind, onDone }: { token: AppToken; kind: AccessKind; 
   const editOffered = MCP_SCOPES.filter((s) => offered.includes(s) || scopesOf(token.scope).includes(s));
   const [name, setName] = useState(token.name);
   const [scopes, setScopes] = useState<McpScope[]>(scopesOf(token.scope));
+  const sharedMailboxes = useTokenSharedMailboxes(agent).data ?? [];
+  const [shared, setShared] = useState<number[]>(token.shared_mailboxes ?? []);
   const [expiry, setExpiry] = useState<Expiry>(expiryOf(token.expires_at));
   // The date is sent only once touched: a token made "in 30 days" ends at that hour, not at the end of the day shown.
   const [expiryTouched, setExpiryTouched] = useState(false);
@@ -416,8 +423,13 @@ function EditForm({ token, kind, onDone }: { token: AppToken; kind: AccessKind; 
   if (name.trim() && name.trim() !== token.name) change.name = name.trim();
   const ordered = MCP_SCOPES.filter((s) => scopes.includes(s));
   if (agent && ordered.join(" ") !== scopesOf(token.scope).join(" ")) change.scopes = ordered;
+  const sortedShared = [...shared].sort((a, b) => a - b);
+  if (agent && sortedShared.join(",") !== [...(token.shared_mailboxes ?? [])].sort((a, b) => a - b).join(",")) change.shared_mailboxes = sortedShared;
   if (expiryTouched && at !== undefined && at !== (token.expires_at ?? null)) change.expires_at = at;
-  const widens = (change.scopes !== undefined && widensScopes(token.scope, change.scopes)) || (change.expires_at !== undefined && widensExpiry(token.expires_at, change.expires_at));
+  const widens =
+    (change.scopes !== undefined && widensScopes(token.scope, change.scopes)) ||
+    (change.expires_at !== undefined && widensExpiry(token.expires_at, change.expires_at)) ||
+    (change.shared_mailboxes !== undefined && widensShared(token.shared_mailboxes, change.shared_mailboxes));
   const valid = !!name.trim() && (!agent || scopes.length > 0) && (!expiryTouched || at !== undefined);
 
   const save = (e: FormEvent) => {
@@ -441,6 +453,7 @@ function EditForm({ token, kind, onDone }: { token: AppToken; kind: AccessKind; 
     <form onSubmit={save} className={cn("space-y-4 px-4 pb-4")} data-testid="access-edit-form">
       <Input value={name} onChange={(e) => setName(e.target.value)} aria-label={t("name")} maxLength={64} />
       {agent && <ScopeFields offered={editOffered} scopes={scopes} toggle={toggle} />}
+      {agent && <SharedMailboxFields mailboxes={sharedMailboxes} ticked={shared} onChange={setShared} />}
       <ExpiryField
         idPrefix={`edit-${token.id}`}
         value={expiry}

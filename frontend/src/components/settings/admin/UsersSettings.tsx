@@ -61,6 +61,7 @@ const ACTIONS = {
   delete_shared_mailbox: "deleteSharedMailbox",
   set_shared_member: "setSharedMember",
   remove_shared_member: "removeSharedMember",
+  set_shared_agents: "setSharedAgents",
   shared_mailbox_accounts: "sharedMailboxAccounts",
   enable_sso_only: "enableSsoOnly",
   disable_sso_only: "disableSsoOnly",

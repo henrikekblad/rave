@@ -109,6 +109,8 @@ pub(crate) async fn enqueue(
     // Checked up front so a bad time is a 400, not an internal error.
     resolve_send_after(Utc::now(), 0, req.send_at.as_deref())?;
     let follow_up_days = send::follow_up_days(req.follow_up_days)?;
+    // Queued by an AI agent: its token, checked again when it goes.
+    let agent = send::AgentSender::of(session);
 
     let (entry, replaced) = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
         let replaced = match &draft_id {
@@ -139,6 +141,7 @@ pub(crate) async fn enqueue(
             send_after: &send_after,
             scheduled,
             calendar: None,
+            agent_token: agent.as_ref().map(|a| (a.token_id.as_str(), a.token_name.as_str())),
         })
         .and_then(|entry| {
             // "Remind me if no reply in N days": starts when the message goes.

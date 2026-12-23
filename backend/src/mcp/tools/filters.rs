@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::settings::{action_text, condition_text};
-use super::mailbox::folders;
+use super::mailbox::personal_folders;
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, outcome, user_db};
 use crate::auth::app_tokens::SCOPE_FILTERS_WRITE;
 use crate::db;
@@ -286,7 +286,8 @@ async fn actions(ctx: &ToolCtx, a: Map<String, Value>) -> Result<Vec<FilterActio
         out.push(FilterAction { action_type: "mark_starred".into(), action_value: None });
     }
     if let Some(folder) = move_to {
-        let all = folders(ctx).await?;
+        // The user's filters file into their own folders only.
+        let all = personal_folders(ctx).await?;
         let f = all
             .iter()
             .find(|f| f.name == folder)

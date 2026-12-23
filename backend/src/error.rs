@@ -302,6 +302,9 @@ pub mod codes {
     /// The shared mailbox has no Archive or Trash folder to move its mail
     /// to (`detail`: `archive` or `trash`); the member's own are not used.
     pub const SHARED_MAILBOX_NO_FOLDER: &str = "SHARED_MAILBOX_NO_FOLDER";
+    /// An AI agent's token does not reach the shared mailbox (not ticked on
+    /// the token, or the mailbox does not allow agents), or may not send as it.
+    pub const SHARED_MAILBOX_AGENTS: &str = "SHARED_MAILBOX_AGENTS";
 
     // Notification actions (`routes::push_actions`)
     /// A quick reply from a notification would go to several recipients, or

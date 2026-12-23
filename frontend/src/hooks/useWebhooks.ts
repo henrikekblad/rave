@@ -72,19 +72,21 @@ const EXCLUDED_FLAGS = ["\\sent", "\\drafts", "\\trash", "\\junk", "\\all", "\\f
 const EXCLUDED_NAMES = ["sent", "sent items", "sent messages", "drafts", "trash", "junk", "spam", "deleted items", "snoozed", "outbox", "templates"];
 
 /** The account's folders for the hook form's picker (from the folder list already loaded), and which "All folders" leaves out. */
-export function useMailFolders(): { names: string[]; excluded: (name: string) => boolean } {
+export function useMailFolders(): { names: string[]; excluded: (name: string) => boolean; isShared: (name: string) => boolean } {
   const queryClient = useQueryClient();
   const folders = queryClient.getQueryData<FoldersResponse>(["folders"])?.folders ?? [];
   const flags = new Map(folders.map((f) => [f.name, f.attributes.map((a) => a.toLowerCase())]));
+  // A shared mailbox's folders: never in "all folders", only picked by name.
+  const shared = new Set(folders.filter((f) => f.shared).map((f) => f.name));
   const names = folders
     .filter((f) => !f.attributes.some((a) => a.toLowerCase() === "\\noselect"))
     .map((f) => f.name)
     .sort((a, b) => (a.toUpperCase() === "INBOX" ? -1 : b.toUpperCase() === "INBOX" ? 1 : decodeImapUtf7(a).localeCompare(decodeImapUtf7(b))));
   const excluded = (name: string) => {
     const leaf = (name.split(/[/.]/).pop() ?? name).trim().toLowerCase();
-    return (flags.get(name) ?? []).some((a) => EXCLUDED_FLAGS.includes(a)) || EXCLUDED_NAMES.includes(leaf);
+    return shared.has(name) || (flags.get(name) ?? []).some((a) => EXCLUDED_FLAGS.includes(a)) || EXCLUDED_NAMES.includes(leaf);
   };
-  return { names, excluded };
+  return { names, excluded, isShared: (name: string) => shared.has(name) };
 }
 
 /** Whether `next` covers a folder `old` does not. */

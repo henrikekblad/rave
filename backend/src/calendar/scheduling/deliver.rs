@@ -213,6 +213,7 @@ pub fn queue(conn: &Connection, sender: &Sender, messages: &[Message], target: &
                     send_after: &due,
                     scheduled: false,
                     calendar: Some(&m.ics),
+                    agent_token: None,
                 },
             )?;
             tx.execute(

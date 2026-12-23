@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   caps: new Set<string>(),
   chat: false,
   files: false,
+  sharedMailboxes: [] as unknown[],
 }));
 
 vi.mock("@/hooks/useAppTokens", async (importOriginal) => ({
@@ -33,6 +34,7 @@ vi.mock("@/hooks/useAppTokens", async (importOriginal) => ({
   useCreateCaldavPassword: () => ({ mutate: h.createCaldav, isPending: false }),
   useRevokeAppToken: () => ({ mutate: h.revoke, isPending: false }),
   useUpdateAppToken: () => ({ mutate: h.update, isPending: false }),
+  useTokenSharedMailboxes: () => ({ data: h.sharedMailboxes }),
 }));
 vi.mock("@/hooks/usePgp", () => ({ useServerCapability: (cap: string) => h.caps.has(cap) }));
 vi.mock("@/hooks/useSettingsRequirements", () => ({ useSettingsRequirements: () => (r: string) => h.caps.has(r) }));
@@ -65,6 +67,7 @@ describe("AccessSettings", () => {
     h.caps = new Set(["mcp", "files_webdav", "calendar_dav", "webhooks"]);
     h.chat = false;
     h.files = false;
+    h.sharedMailboxes = [];
     h.tokens = [
       token({ id: "aa", name: "Claude laptop", scope: "mail.read mail.draft calendar.read", kind: "agent", last_used_at: now - 600 }),
       token({ id: "bb", name: "Badge script", scope: "unread:read", kind: "badge", created_at: now - 100 }),
@@ -292,6 +295,48 @@ describe("AccessSettings", () => {
     expect(h.update).toHaveBeenCalledWith({ id: "aa", name: "Claude work", scopes: ["mail.read", "mail.draft", "mail.send"] }, expect.anything());
     act(() => h.update.mock.calls[0][1].onSuccess());
     expect(screen.queryByTestId("access-edit-form")).toBeNull();
+  });
+
+  it("offers shared mailboxes on an agent token only when asked, and only those that allow agents", () => {
+    h.sharedMailboxes = [
+      { id: 3, name: "Team", address: "team@example.com", role: "send", agents_allowed: true },
+      { id: 4, name: "Board", address: "board@example.com", role: "read", agents_allowed: true },
+      { id: 5, name: "Family", address: "family@example.com", role: "send", agents_allowed: false },
+    ];
+    render(<AccessSettings />);
+    fireEvent.click(screen.getByTestId("give-access"));
+    fireEvent.click(give("agent")!);
+    const form = screen.getByTestId("mcp-token-form");
+    const include = within(form).getByRole("checkbox", { name: /Include shared mailboxes/ });
+    expect(include.getAttribute("aria-checked")).toBe("false");
+    // Off by default: the mailboxes are not even listed.
+    expect(within(form).queryByRole("checkbox", { name: /Team/ })).toBeNull();
+    fireEvent.click(include);
+    expect(within(form).getByRole("checkbox", { name: /Board/ }).textContent).toMatch(/only read it/);
+    const family = within(form).getByRole("checkbox", { name: /Family/ });
+    expect(family.hasAttribute("disabled")).toBe(true);
+    expect(family.textContent).toMatch(/administrator has not allowed/);
+    fireEvent.click(within(form).getByRole("checkbox", { name: /Team/ }));
+    fireEvent.change(within(form).getByLabelText("Token name"), { target: { value: "Team agent" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    expect(h.createMcp.mock.calls[0][0]).toMatchObject({ name: "Team agent", shared_mailboxes: [3] });
+  });
+
+  it("shows a token's shared mailboxes and unticks them without asking for the password", () => {
+    h.sharedMailboxes = [{ id: 3, name: "Team", address: "team@example.com", role: "send", agents_allowed: true }];
+    h.tokens = [token({ id: "aa", name: "Claude laptop", scope: "mail.read", kind: "agent", shared_mailboxes: [3] })];
+    render(<AccessSettings />);
+    expect(screen.getByTestId("agent-shared-chips").textContent).toBe("Shared: Team");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Claude laptop" }));
+    const form = screen.getByTestId("access-edit-form");
+    const team = within(form).getByRole("checkbox", { name: /Team/ });
+    expect(team.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(team);
+    expect(within(form).queryByText(/password again/)).toBeNull();
+    fireEvent.click(team);
+    fireEvent.click(team);
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(h.update).toHaveBeenCalledWith({ id: "aa", shared_mailboxes: [] }, expect.anything());
   });
 
   it("edits an app password's end date only, with no permissions to tick", () => {

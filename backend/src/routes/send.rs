@@ -83,6 +83,7 @@ pub async fn send_message_handler(
         from_identity_id: req.from_identity_id,
         pgp,
         calendar: None,
+        agent: None,
     };
 
     let Sent { message_id, copy } = send_and_keep(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;

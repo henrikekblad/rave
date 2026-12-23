@@ -24,6 +24,20 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   identity SMTP route after checking the member's role at send time. Admin routes
   `/api/admin/shared-mailboxes…` (administrator, two-step, recent sign-in; hidden in
   `DEMO_MODE`) and `/api/admin/shared-mailbox-accounts…?mailbox=` for its connected accounts.
+- **Shared mailboxes for AI agents** ([shared-mailboxes.md](shared-mailboxes.md#ai-agents)):
+  `shared_mailboxes.agents_allowed` (off by default) and `app_token_shared_mailboxes`
+  (token × mailbox, cascading on both sides) in the server database (V026); the outbox keeps
+  the sending token's id and name (`agent_token_id`, `agent_token_name`, per-user V161). An MCP
+  call loads what the token reaches (ticked, `agents_allowed`, an active member, token not
+  disabled) onto its session, and the existing shared-folder guards use the member's role.
+  Sending as the mailbox needs `mail.send`, the *send* role and `agents_allowed`, checked at
+  enqueue and again by the outbox worker; the activity entry carries `{"agent": <token name>}`.
+  Removing a member deletes their ticks for that mailbox. Routes:
+  `PUT /api/admin/shared-mailboxes/{id}/agents` (`{allowed}`), `GET /api/tokens/shared-mailboxes`
+  (what a member may tick), and `shared_mailboxes` on token create/update/list (adding one needs
+  a recent sign-in; refused for badge tokens, `400 SHARED_MAILBOX_AGENTS`). Webhooks: shared
+  folders are left out of `all` and only taken in their canonical `shared/<owner>/…` spelling
+  when picked; delivery needs membership and `agents_allowed`.
 - **First-run setup** ([configuration.md](configuration.md#first-run-setup)): `GET /api/setup`
   tells the sign-in page whether the server has a user directory that lists nobody;
   `POST /api/setup` (`code`, `login`, `password`; CSRF header, rate-limited per address) adds the

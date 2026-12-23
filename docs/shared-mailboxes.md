@@ -56,8 +56,10 @@ get no menus or drag and drop there.
   say they could not when it has none; *Reply* in the Android app's notification is refused
   for it (the app says it could not; answer in Rave, from the mailbox's address).
 - Snooze, mute, follow-up reminders, filters, filter suggestions and *Empty trash
-  automatically* apply only to your own mailbox. AI agents (MCP) and webhooks do not see shared
-  mailboxes, and addresses in them are not suggested as your own contacts.
+  automatically* apply only to your own mailbox, and addresses in shared mailboxes are not
+  suggested as your own contacts.
+- **AI agents and webhooks** see a shared mailbox only when its administrator allows it (below)
+  and a member picks it ([AI agents](#ai-agents)).
 - **Unsubscribe** takes the shared address off a mailing list, so only members with *Can edit*
   can use it there.
 
@@ -70,11 +72,35 @@ marked *Members send through it* is what members with *Can edit* send through. W
 one, members can read but not send. Only administrators connect, change or remove these
 accounts.
 
+## AI agents
+
+By default AI agents ([MCP](mcp.md)) never see a shared mailbox. Two things open it to one:
+
+1. An administrator turns on **AI agents** on the mailbox's card (off for new mailboxes). This
+   allows its members to give their agents access; it gives no agent access by itself.
+2. A member ticks the mailbox on one of their agent tokens or connections in Settings → Apps &
+   access (*Shared mailboxes*, nothing ticked by default). Ticking one asks for the password
+   again, as adding a permission does.
+
+An agent never gets more than its member: for a member with *Can view* it only reads the
+mailbox; with *Can edit* it can also move, file and tag mail there with `mail.organize`, write
+drafts from the mailbox's address with `mail.draft`, and send them with `mail.send`. Sending
+is checked again when the mail leaves the outbox, so turning **AI agents** off, removing the
+member, changing them to *Can view*, taking `mail.send` from the token or revoking it stops
+mail that is still waiting. Removing a member also unticks the mailbox on their tokens;
+turning **AI agents** off keeps the ticks but no agent reaches the mailbox until it is turned
+on again.
+
+Webhooks follow the same rule: a hook's *All folders* never includes a shared mailbox, but its
+folders can be picked under *Folders I pick*, and Rave announces new mail there only while the
+member is in the mailbox and its **AI agents** switch is on ([Webhooks](webhooks.md#which-folders)).
+
 ## Activity
 
 Each mailbox's card has an **Activity** list: who was added, changed or removed, and who sent
-which message (the subject, never the text). Recipients see only the shared address; who sent
-is not written into the message.
+which message (the subject, never the text). A message an agent sent says so, with the token's
+name next to the member (*… sent “…” through the AI agent Assistant*). Recipients see only the shared address;
+who sent is not written into the message.
 
 ## Mail server details
 

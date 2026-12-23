@@ -247,6 +247,7 @@ fn the_owners_password_is_sealed_to_its_login() {
         created_at: 0,
         created_by: String::new(),
         disabled_at: None,
+        agents_allowed: false,
     };
     assert_eq!(owner_password(&mailbox).as_deref(), Some("secret"));
     let moved = SharedMailbox { login: "tests-other@example.com".into(), ..mailbox };

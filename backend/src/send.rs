@@ -80,6 +80,9 @@ pub(crate) struct SendJob {
     pub pgp: Option<PgpSendParams>,
     /// iCalendar part (see `SendableMessage::calendar`).
     pub calendar: Option<String>,
+    /// Sent for an AI agent: as a shared mailbox only while its token may
+    /// (`shared_mailbox::agents::may_send_now`).
+    pub agent: Option<AgentSender>,
 }
 
 /// Convert a client-supplied `PgpSendRequest` into the internal `PgpSendParams`,
@@ -244,20 +247,52 @@ pub(crate) async fn perform_send(
     send_and_keep(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await.map(|s| s.message_id)
 }
 
-/// An AI agent (MCP) never sends as a shared mailbox's address: refused
-/// (403 `SHARED_MAILBOX_READ_ONLY`) before anything is sent or queued.
+/// An AI agent (MCP) sends as a shared mailbox's address only when its
+/// token reaches the mailbox, the member may send as it and the token has
+/// `mail.send` (`shared_mailbox::agents`): refused (403) otherwise, before
+/// anything is sent or queued. The Outbox checks again when it sends.
 pub(crate) async fn refuse_shared_for_agent(session: &SessionState, db_pool_manager: &db::pool::DbPoolManager, identity_id: Option<i64>) -> Result<(), AppError> {
     let Some(id) = identity_id.filter(|_| session.is_agent()) else { return Ok(()) };
     let identity = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| db::identities::get_identity(conn, id))
         .await
         .map_err(AppError::InternalError)?;
-    if identity.is_some_and(|i| i.shared_mailbox_id.is_some()) {
-        return Err(crate::shared_mailbox::forbidden(
+    let Some(mailbox_id) = identity.and_then(|i| i.shared_mailbox_id) else { return Ok(()) };
+    let agent = session.agent.as_deref();
+    match agent.and_then(|a| a.mailbox(mailbox_id)) {
+        None => Err(crate::shared_mailbox::agents::refused("This AI agent's token does not reach this shared mailbox")),
+        Some(r) if !r.role.may_send() => Err(crate::shared_mailbox::forbidden(
             crate::error::codes::SHARED_MAILBOX_READ_ONLY,
-            "AI agents cannot send as a shared mailbox",
-        ));
+            "You may read this shared mailbox but not send as it",
+        )),
+        Some(_) if !agent.is_some_and(|a| a.may_send) => {
+            Err(crate::shared_mailbox::agents::refused("This AI agent's token may not send (it lacks mail.send)"))
+        }
+        Some(_) => Ok(()),
     }
-    Ok(())
+}
+
+/// The AI agent token a send is made for (`outbox.agent_token_id`): checked
+/// again when it goes as a shared mailbox, and named in its activity log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentSender {
+    pub token_id: String,
+    pub token_name: String,
+}
+
+impl AgentSender {
+    /// The agent an agent's session acts for; `None` for the user's own.
+    pub fn of(session: &SessionState) -> Option<Self> {
+        if !session.is_agent() {
+            return None;
+        }
+        Some(match session.agent.as_deref() {
+            Some(a) => AgentSender { token_id: a.token_id.clone(), token_name: a.token_name.clone() },
+            None => AgentSender {
+                token_id: session.account_id.strip_prefix(crate::auth::session::AGENT_ACCOUNT_PREFIX).unwrap_or_default().to_string(),
+                token_name: String::new(),
+            },
+        })
+    }
 }
 
 /// A message sent: its Message-ID, and where its copy in the Sent folder
@@ -290,6 +325,10 @@ pub(crate) async fn send_and_keep(
     // through the mailbox's own account (never the member's login).
     let shared = identity.as_ref().and_then(|i| i.shared_mailbox_id.map(|id| (id, i.email.clone())));
     let smtp_creds = if let Some((mailbox_id, email)) = &shared {
+        // An agent's send: its token's gates as they are now, too.
+        if let Some(agent) = &job.agent {
+            crate::shared_mailbox::agents::may_send_now_global(&agent.token_id, &creds.email, *mailbox_id).await?;
+        }
         crate::shared_mailbox::send_credentials_now(db_pool_manager, config, *mailbox_id, &creds.email, email).await?
     } else {
         // The transport of the From identity (Settings → Identities → Send
@@ -361,7 +400,8 @@ pub(crate) async fn send_and_keep(
         .map_err(send_error)?;
     db_pool_manager.stats().sent_message(&creds.user_hash, &message);
     if let Some((mailbox_id, _)) = &shared {
-        crate::shared_mailbox::record_send_now(db_pool_manager, *mailbox_id, &creds.email, &message.subject).await;
+        let agent = job.agent.as_ref().map(|a| a.token_name.as_str());
+        crate::shared_mailbox::record_send_now(db_pool_manager, *mailbox_id, &creds.email, &message.subject, agent).await;
     }
 
     // Best-effort: append a copy to the Sent folder via IMAP.

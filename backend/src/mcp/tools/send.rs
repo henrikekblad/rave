@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::mail_draft::stored_bcc;
 use super::mail_read::address_list;
-use super::mailbox::{drafts_folder, message_detail, own_identity};
+use super::mailbox::{drafts_folder, message_detail, writes_as};
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, user_db, SEND_DELAY_SECS};
 use crate::auth::app_tokens::SCOPE_MAIL_SEND;
 use crate::db;
@@ -97,7 +97,9 @@ the user sends their own drafts from Rave."
     }
     let html = stored.text_html.as_deref().filter(|h| !h.trim().is_empty());
     let from = detail.from_address.to_lowercase();
-    let identity = identities.iter().find(|i| own_identity(i) && i.email.to_lowercase() == from).map(|i| i.id);
+    // The user's own address, or a shared mailbox's the agent may write as
+    // (sending as it is checked again when queued and when it goes).
+    let identity = identities.iter().find(|i| writes_as(ctx, i) && i.email.to_lowercase() == from).map(|i| i.id);
     let bcc = stored_bcc(raw);
     let (to, cc) = (address_list(&detail.to_addresses), address_list(&detail.cc_addresses));
     let text = stored.text_plain.clone().unwrap_or_else(|| crate::snippet::body_text(None, html));
