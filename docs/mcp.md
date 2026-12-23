@@ -171,6 +171,21 @@ New tokens have the reading scopes ticked (`mail.read`, `calendar.read`, `tasks.
 that change the calendar, tasks, contacts or filters are not ticked. Tokens made before a scope existed do
 not get it: add it with **Edit** on the token, or create a new token.
 
+### Shared mailboxes
+
+A token or connection sees only your own mailbox unless you tick [shared
+mailboxes](shared-mailboxes.md#ai-agents) under *Shared mailboxes* when you make it or with
+**Edit** (ticking one asks for the password again). Only mailboxes whose administrator turned on
+**AI agents** can be ticked, and the agent never gets more than you have there: with *Can view*
+it only reads, with *Can edit* the token's `mail.organize`, `mail.draft` and `mail.send` work
+there too. `list_folders` marks the mailbox's folders with `shared_mailbox` (and `read_only`
+when you may not change them), `list_accounts` lists its address with `shared_mailbox` when the
+agent may write as it, `search_mail` searches it, `draft_reply` to mail in it answers from its
+address, and `archive` there uses the mailbox's own Archive. Filters stay your own. A message
+the agent sends as the mailbox is in the mailbox's activity with the token's name, and sending
+is checked again when it leaves the outbox. A connection made through OAuth gets no shared
+mailbox at first; tick them with **Edit**.
+
 **Edit** on a token in Settings → Apps & access changes its name, scopes and end date; the token
 itself stays the same, so the agent keeps working with the new permissions from its next call.
 Removing a permission or moving the end date earlier takes effect at once. Adding a permission,
@@ -816,7 +831,10 @@ to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a 
 - **Suspension**: when the mail server rejects the login Rave keeps, agents are refused until
   you sign in to Rave again (see [The mail login](#the-mail-login)).
 - **Least privilege**: scopes per token; the default cannot send, organise, or change the
-  calendar, tasks or contacts.
+  calendar, tasks or contacts. Shared mailboxes are out of reach unless the mailbox allows
+  agents, the token has it ticked and you are still a member; the agent's rights there are the
+  lower of the token's scopes and your role, checked on every call (and for sending, again when
+  the mail leaves the outbox).
 - **Limits**: 60 tool calls per minute per token, counted before anything else (unknown tools
   and calls outside the token's scopes count too; an `update_tasks` call is one, however many
   changes it holds); 10 sends per hour per token (`send_draft`,

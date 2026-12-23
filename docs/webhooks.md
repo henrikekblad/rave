@@ -72,6 +72,11 @@ Each hook chooses which folders `message.received` covers:
 | **All folders** (`"all"`) | The inbox and every other folder except **Sent**, **Drafts**, **Trash** and **Spam** (by the server's special-use flags, else by the usual names), Gmail's virtual folders (*All Mail*, *Starred*, *Important*), an *Outbox* or *Templates* folder, and Rave's *Snoozed* folder. |
 | **Folders I pick** (`"picked"`, the IMAP names in `mail_folder_list`) | Exactly those, the inbox only if picked. Sent, Drafts, Trash and Spam can be picked too. |
 
+Folders of [shared mailboxes](shared-mailboxes.md) are never part of *All folders*. They can be
+picked (`shared/<owner>/INBOX` and the like), and Rave announces new mail in them only while
+you are a member and the mailbox's administrator has turned on **AI agents** for it
+([Shared mailboxes](shared-mailboxes.md#ai-agents)).
+
 In another folder than the inbox, an event means **new mail landed there**:
 
 - mail a filter files there: the server's Sieve filters, or one of Rave's own rules that moves it

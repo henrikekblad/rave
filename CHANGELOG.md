@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **AI agents in shared mailboxes**. An administrator can turn on *AI agents* on a shared mailbox's card (off by default), and its members can then tick it on their agent tokens and connections in Settings → Apps & access (*Shared mailboxes*, nothing ticked by default; ticking asks for the password again). The agent then searches and reads the mailbox, and with the member's *Can edit* role and the token's scopes it also files, drafts and sends as the mailbox's address; it never gets more than the member has, and a *Can view* member's agent only reads. Sending is checked again when the mail leaves the outbox, so turning the switch off, removing the member or taking the token's send right stops mail still waiting. The mailbox's activity names the agent next to the member for mail it sent. Webhooks leave shared mailboxes out of *All folders*, but their folders can be picked, and are announced only while the mailbox allows agents. See [Shared mailboxes](docs/shared-mailboxes.md#ai-agents).
+
 ### Changed
 
 - **Save attachments to Files works with a server-side Sieve script**. The filter action was only offered for filters kept in Rave, so with `SIEVE_SCRIPT` set (as every bundled install does) it could not be used. It is now offered there too: Rave writes it into the rule in your Sieve script as a comment (`# rave:save_files` and its options), which the mail server skips while it runs the rule's other actions, and Rave saves the attachments of matching new mail, whether the server left it in the inbox or filed it into another folder. A change to the filters made in another Sieve editor counts within five minutes; another editor that rewrites the script may drop the comment, and the rule then stops saving. AI agents' filters still cannot save to Files. See [Mail](docs/mail.md#filters-and-vacation).
