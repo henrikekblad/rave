@@ -15,7 +15,8 @@ use matrix_sdk::latest_events::LatestEventValue;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::room::member::MembershipState;
-use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, UserId};
+use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
+use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
 use matrix_sdk::{Client, Room};
 use serde_json::{json, Value};
 
@@ -33,6 +34,10 @@ const LAST_PAGES: usize = 3;
 const LAST_PAGINATION_TIMEOUT: Duration = Duration::from_secs(8);
 const LAST_PARALLEL: usize = 4;
 const LAST_RETRY: Duration = Duration::from_secs(600);
+/// How many read receipts' event times are remembered ([`RoomMeta::receipt_time`]).
+const MAX_RECEIPT_TIMES: usize = 4096;
+/// A read receipt's event not found is looked for again after this.
+const RECEIPT_TIME_RETRY: Duration = Duration::from_secs(600);
 /// How long a global profile (see `RoomMeta::profile`) is kept, and a failed
 /// lookup before it is tried again.
 const PROFILE_TTL: Duration = Duration::from_secs(3600);
@@ -381,10 +386,40 @@ impl QuietCalls {
         true
     }
 
+    /// One event the user's read receipt covers though the SDK counts it:
+    /// the receipt is on an event the SDK has not loaded (a bridge's
+    /// backfill, synced while the room was still an invite here), so the SDK
+    /// counts every loaded message. A message it counts (as
+    /// [`sdk_counts_unread`]) that was sent no later than the receipt's event
+    /// (`read_up_to`, its `origin_server_ts`) is read. `true` when counted.
+    pub fn read_by_receipt(&mut self, event: &Value, notifies: bool, own: Option<&str>, read_up_to: u64) -> bool {
+        if !sdk_counts_unread(event, own) || event["origin_server_ts"].as_u64().is_none_or(|ts| ts > read_up_to) {
+            return false;
+        }
+        self.unread += 1;
+        self.notifications += u64::from(notifies);
+        true
+    }
+
     /// The SDK's `(unread, notifications)` without these call notices.
     pub fn apply(&self, unread: u64, notifications: u64) -> (u64, u64) {
         (unread.saturating_sub(self.unread), notifications.saturating_sub(self.notifications))
     }
+}
+
+/// Whether matrix-sdk counts the event as an unread message (its
+/// `marks_as_unread`): a message-like event that shows (a message, sticker,
+/// poll start or end, or an encrypted one), not the user's own (`own`), not
+/// an edit, not redacted.
+pub fn sdk_counts_unread(event: &Value, own: Option<&str>) -> bool {
+    const COUNTED: [&str; 8] = [
+        "m.message", "m.room.message", "m.room.encrypted", "m.sticker",
+        "m.poll.start", "org.matrix.msc3381.poll.start", "m.poll.end", "org.matrix.msc3381.poll.end",
+    ];
+    event["type"].as_str().is_some_and(|t| COUNTED.contains(&t))
+        && (own.is_none() || event["sender"].as_str() != own)
+        && event["content"]["m.relates_to"]["rel_type"] != "m.replace"
+        && event["unsigned"]["redacted_because"].is_null()
 }
 
 /// An edit (`m.replace`) as the message it makes: its `m.new_content`;
@@ -445,6 +480,11 @@ pub struct RoomMeta {
     members_asked: Mutex<HashMap<OwnedRoomId, Instant>>,
     /// Custom emoji reactions seen (Slack): `mxc://` key → `:shortcode:`.
     shortcodes: Mutex<HashMap<String, String>>,
+    /// When the events the user's read receipts are on were sent
+    /// (`origin_server_ts`; `None`: not found, asked again after
+    /// [`RECEIPT_TIME_RETRY`]), for receipts the SDK could not place among
+    /// the loaded events ([`Self::receipt_time`]).
+    receipt_times: Mutex<HashMap<OwnedEventId, (Instant, Option<u64>)>>,
 }
 
 impl RoomMeta {
@@ -468,6 +508,7 @@ impl RoomMeta {
             paginating: tokio::sync::Semaphore::new(LAST_PARALLEL),
             members_asked: Mutex::new(HashMap::new()),
             shortcodes: Mutex::new(HashMap::new()),
+            receipt_times: Mutex::new(HashMap::new()),
         }
     }
 
@@ -1139,15 +1180,84 @@ impl RoomMeta {
     /// The room's unread messages and notifications, as the SDK counts them
     /// but without the bridges' notices of calls that were not missed
     /// ([`QuietCalls`]): a call answered on the phone leaves no unread chat.
-    /// Only bridged rooms with something unread look at their events, and
-    /// only at those in memory after the read receipt (the SDK counts the
-    /// same ones), so the chat list reads no more than before.
+    /// Nor messages the user's own read receipt covers when the SDK could
+    /// not place that receipt among the loaded events
+    /// ([`QuietCalls::read_by_receipt`]): a bridge that backfills old chats
+    /// marks them read through the user's double puppet, often while the
+    /// new room is still an invite here (sliding sync leaves out the join),
+    /// so the event the receipt is on never reaches the SDK's event cache
+    /// and the SDK counts every message it later loads.
+    /// Only rooms with something unread look at their events, and only at
+    /// those in memory after the read receipt (the SDK counts the same
+    /// ones), so the chat list reads no more than before.
     pub async fn unread_counts(&self, room: &Room) -> (u64, u64) {
         let counts = (room.num_unread_messages(), room.num_unread_notifications());
-        if counts == (0, 0) || self.bridge(room).await.info.is_none() {
+        if counts == (0, 0) {
             return counts;
         }
         self.quiet_calls(room).await.apply(counts.0, counts.1)
+    }
+
+    /// When the newest event the user's own read receipts are on was sent,
+    /// of the receipts the SDK has not placed among the room's loaded events
+    /// (`loaded`: whether an event is in memory). `None` when every receipt
+    /// is placed, or none is known. The receipts: the SDK's latest active
+    /// and pending ones, and the stored public and private ones.
+    async fn unplaced_receipt_time(&self, room: &Room, loaded: impl Fn(&EventId) -> bool) -> Option<u64> {
+        let me = self.client.user_id()?.to_owned();
+        let rr = room.read_receipts();
+        let mut ids: Vec<OwnedEventId> = rr.latest_active.map(|r| r.event_id).into_iter().chain(rr.pending.iter().cloned()).collect();
+        for ty in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            for thread in [ReceiptThread::Unthreaded, ReceiptThread::Main] {
+                if let Ok(Some((id, _))) = room.load_user_receipt(ty.clone(), &thread, &me).await {
+                    ids.push(id);
+                }
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        let mut newest = None;
+        for id in ids.into_iter().filter(|id| !loaded(id)) {
+            if let Some(ts) = self.receipt_time(room, &id).await {
+                newest = newest.max(Some(ts));
+            }
+        }
+        newest
+    }
+
+    /// When the event `id` was sent (`origin_server_ts`): from the event
+    /// cache's store, else asked of the homeserver (remembered; when not
+    /// found, asked again after [`RECEIPT_TIME_RETRY`]).
+    async fn receipt_time(&self, room: &Room, id: &EventId) -> Option<u64> {
+        if let Some((at, known)) = self.receipt_times.lock().unwrap().get(id)
+            && (known.is_some() || at.elapsed() < RECEIPT_TIME_RETRY)
+        {
+            return *known;
+        }
+        let ts_of = |ev: &matrix_sdk::deserialized_responses::TimelineEvent| ev.raw().get_field::<u64>("origin_server_ts").ok().flatten();
+        let stored = match self.client.event_cache() {
+            Some(cache) => match cache.room(room.room_id()).await {
+                Ok((cache, _handles)) => cache.find_event(id).await.ok().flatten().and_then(|ev| ts_of(&ev)),
+                Err(_) => None,
+            },
+            None => None,
+        };
+        let ts = match stored {
+            Some(ts) => Some(ts),
+            None => match room.event(id, Some(matrix_sdk::config::RequestConfig::short_retry())).await {
+                Ok(ev) => ts_of(&ev),
+                Err(e) => {
+                    tracing::debug!(error = %e, "Chat: the event of a read receipt");
+                    None
+                }
+            },
+        };
+        let mut times = self.receipt_times.lock().unwrap();
+        if times.len() >= MAX_RECEIPT_TIMES {
+            times.clear();
+        }
+        times.insert(id.to_owned(), (Instant::now(), ts));
+        ts
     }
 
     /// The call notices among the room's events in memory after the read
@@ -1161,6 +1271,19 @@ impl RoomMeta {
         let mut quiet = QuietCalls::default();
         let Some(event_cache) = self.client.event_cache() else { return quiet };
         let Ok((cache, _handles)) = event_cache.room(room.room_id()).await else { return quiet };
+        let bridged = self.bridge(room).await.info.is_some();
+        // The loaded events, to tell which receipts the SDK has placed.
+        let mut loaded: HashSet<OwnedEventId> = HashSet::new();
+        let _ = cache
+            .rfind_map_event_in_memory_by(|ev| {
+                loaded.extend(ev.event_id().map(|id| id.to_owned()));
+                None::<()>
+            })
+            .await;
+        let read_up_to = self.unplaced_receipt_time(room, |id| loaded.contains(id)).await;
+        if !bridged && read_up_to.is_none() {
+            return quiet;
+        }
         let receipt = room.read_receipts().latest_active.map(|r| r.event_id.to_string());
         let own = self.client.user_id().map(|u| u.to_string());
         let bot = self.bridge_bot(room).await;
@@ -1170,13 +1293,23 @@ impl RoomMeta {
                 if receipt.is_some() && ev.event_id().map(|id| id.as_str()) == receipt.as_deref() {
                     return Some(());
                 }
-                // Only messages can be call notices: other events are not parsed.
-                if ev.raw().get_field::<String>("type").ok().flatten().as_deref() != Some("m.room.message") {
+                let ty = ev.raw().get_field::<String>("type").ok().flatten();
+                // Only messages can be call notices: other events are not
+                // parsed, unless a receipt the SDK has not placed may cover them.
+                if ty.as_deref() != Some("m.room.message") && read_up_to.is_none() {
                     return None;
                 }
                 let mut v: Value = ev.raw().deserialize_as().ok()?;
                 self.vet_event(&mut v);
                 let notifies = ev.push_actions().is_some_and(|a| a.iter().any(|a| a.should_notify()));
+                if let Some(t) = read_up_to
+                    && quiet.read_by_receipt(&v, notifies, own.as_deref(), t)
+                {
+                    return None;
+                }
+                if !bridged {
+                    return None;
+                }
                 (!quiet.step(&v, notifies, receipt.as_deref(), own.as_deref(), Some(&from_bridge))).then_some(())
             })
             .await;
@@ -1824,6 +1957,37 @@ mod tests {
         assert_eq!(t.due(t0 + gap * 3), vec!["b"]);
     }
 
+    /// A read receipt the SDK could not place: the messages it counts that
+    /// were sent no later than the receipt's event are read.
+    #[test]
+    fn messages_before_an_unplaced_receipt_are_read() {
+        const ME: &str = "@alice:example.com";
+        let msg = |sender: &str, ts: u64, extra: Value| {
+            let mut v = json!({"type": "m.room.message", "event_id": format!("$e{ts}"), "sender": sender, "origin_server_ts": ts,
+                "content": {"msgtype": "m.text", "body": "hi"}});
+            if let (Some(v), Some(extra)) = (v.as_object_mut(), extra.as_object()) {
+                v.extend(extra.clone());
+            }
+            v
+        };
+        let bob = "@bob:example.com";
+        let mut q = QuietCalls::default();
+        assert!(q.read_by_receipt(&msg(bob, 100, json!({})), true, Some(ME), 300));
+        assert!(q.read_by_receipt(&msg(bob, 300, json!({})), false, Some(ME), 300), "the receipt's own time");
+        assert!(!q.read_by_receipt(&msg(bob, 301, json!({})), true, Some(ME), 300), "sent after");
+        assert!(!q.read_by_receipt(&msg(ME, 100, json!({})), true, Some(ME), 300), "own: the SDK does not count it");
+        let edit = msg(bob, 100, json!({"content": {"msgtype": "m.text", "body": "*", "m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}}));
+        assert!(!q.read_by_receipt(&edit, true, Some(ME), 300), "an edit");
+        let redacted = msg(bob, 100, json!({"unsigned": {"redacted_because": {}}}));
+        assert!(!q.read_by_receipt(&redacted, true, Some(ME), 300), "redacted");
+        let reaction = json!({"type": "m.reaction", "sender": bob, "origin_server_ts": 100});
+        assert!(!q.read_by_receipt(&reaction, true, Some(ME), 300), "not a message");
+        let sticker = json!({"type": "m.sticker", "sender": bob, "origin_server_ts": 100, "content": {}});
+        assert!(q.read_by_receipt(&sticker, false, Some(ME), 300));
+        assert_eq!(q, QuietCalls { unread: 3, notifications: 1 });
+        assert_eq!(q.apply(3, 1), (0, 0));
+    }
+
     /// What the chat list takes off the SDK's unread counts: the bridges'
     /// notices of calls not missed after the read receipt.
     #[test]
@@ -2071,5 +2235,99 @@ mod management_room_tests {
         let summary = meta.summary("u", &room("!call:chat.example.com"), None).await;
         assert_eq!((summary["unread"].clone(), summary["notifications"].clone()), (json!(0), json!(0)));
         assert_eq!(summary["last"]["kind"], "call", "the call stays in the timeline");
+    }
+    /// A bridge backfills old chats and marks them read through the user's
+    /// double puppet, but the event its receipt is on never reached the
+    /// SDK's event cache (synced while the new room was still an invite
+    /// here, or hidden behind a limited timeline). The SDK then counts every
+    /// loaded message as unread; the chat list counts those sent after the
+    /// receipt's event only (the homeserver gives its time).
+    #[tokio::test]
+    async fn a_backfilled_chat_marked_read_by_the_double_puppet_is_not_unread() {
+        const GHOST: &str = "@gmessages_1.2:chat.example.com";
+        let bridge = json!({"type": "m.bridge", "state_key": "x", "sender": BOT, "event_id": "$b", "origin_server_ts": 1,
+            "content": {"bridgebot": BOT, "protocol": {"id": "gmessages"}}});
+        let text = |id: &str, from: &str, ts: u64| json!({"type": "m.room.message", "event_id": id, "sender": from, "origin_server_ts": ts,
+            "content": {"msgtype": "m.text", "body": "old message"}});
+        // Each room: two backfilled messages loaded, the receipt on a third
+        // (`$read-…`, sent at 300) that is not, and maybe a newer one.
+        let room = |n: &str, members: &[&str], extra: Vec<Value>, from: &str, newer: bool| {
+            let mut room = joined(members, extra);
+            let mut events = vec![text(&format!("$old1-{n}"), from, 100), text(&format!("$old2-{n}"), from, 200)];
+            if newer {
+                events.push(text(&format!("$new-{n}"), from, 400));
+            }
+            room["timeline"] = json!({"events": events, "limited": true, "prev_batch": "p0"});
+            let read = format!("$read-{n}");
+            room["ephemeral"] = json!({"events": [{"type": "m.receipt", "content": {read: {"m.read": {ME: {"ts": 500}}}}}]});
+            room
+        };
+        let sync = json!({"next_batch": "s1", "rooms": {"join": {
+            "!portal:chat.example.com": room("portal", &[ME, BOT, GHOST], vec![bridge.clone()], GHOST, false),
+            "!newer:chat.example.com": room("newer", &[ME, BOT, GHOST], vec![bridge], GHOST, true),
+            "!dm:chat.example.com": room("dm", &[ME, "@bob:chat.example.com"], vec![], "@bob:chat.example.com", false),
+        }}});
+        let app = Router::new()
+            .route("/_matrix/client/versions", get(|| async { Json(json!({"versions": ["v1.11"]})) }))
+            .route("/_matrix/client/v3/sync", get(move || {
+                let sync = sync.clone();
+                async move { Json(sync) }
+            }))
+            // The receipt's event, asked by id.
+            .route("/_matrix/client/v3/rooms/{room}/event/{event}", get(|axum::extract::Path((_room, event)): axum::extract::Path<(String, String)>| async move {
+                if event.starts_with("$read-") {
+                    Ok(Json(json!({"type": "m.room.message", "event_id": event, "sender": GHOST, "origin_server_ts": 300,
+                        "room_id": "!x:chat.example.com", "content": {"msgtype": "m.text", "body": "old message"}})))
+                } else {
+                    Err((axum::http::StatusCode::NOT_FOUND, Json(json!({"errcode": "M_NOT_FOUND", "error": "no"}))))
+                }
+            }))
+            // History: none older (the SDK pages back for the receipt).
+            .route("/_matrix/client/v3/rooms/{room}/messages", get(|| async { Json(json!({"chunk": [], "start": "p0"})) }))
+            .route("/_matrix/client/v3/rooms/{room}/state", get(|| async { Json(json!([])) }))
+            .fallback(|| async { Json(json!({"one_time_key_counts": {}})) });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let client = Client::builder().homeserver_url(&url).build().await.unwrap();
+        let session = matrix_sdk::authentication::matrix::MatrixSession {
+            meta: matrix_sdk::SessionMeta { user_id: UserId::parse(ME).unwrap(), device_id: "DEV1".into() },
+            tokens: matrix_sdk::SessionTokens { access_token: "tok".into(), refresh_token: None },
+        };
+        client.restore_session(session).await.unwrap();
+        client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
+
+        let configs = super::super::bridges::parse_bridges(&super::super::bridges::tests::bridges_json("http://127.0.0.1:9")).unwrap();
+        let (bridges, _rx) = super::super::bridges::BridgeLogins::new(configs).unwrap();
+        let meta = RoomMeta::new(client.clone(), false, vec![BOT.to_string()], None).bridges(bridges);
+        let room = |id: &str| client.get_room(<&RoomId>::try_from(id).unwrap()).unwrap();
+        // The SDK (in the background) counts every loaded message: its
+        // receipt is not among them.
+        let ids = ["!portal:chat.example.com", "!newer:chat.example.com", "!dm:chat.example.com"];
+        let want = [2, 3, 2];
+        for _ in 0..100 {
+            if ids.iter().zip(want).all(|(id, n)| room(id).num_unread_messages() == n) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for (id, n) in ids.iter().zip(want) {
+            assert_eq!(room(id).num_unread_messages(), n, "the SDK counts every loaded message in {id}");
+        }
+        let counts = |id: &'static str| {
+            let (room, meta) = (room(id), &meta);
+            async move { (meta.unread_counts(&room).await, room.num_unread_notifications()) }
+        };
+        let ((unread, notifications), _) = counts("!portal:chat.example.com").await;
+        assert_eq!((unread, notifications), (0, 0), "backfilled and marked read: not unread");
+        let ((unread, notifications), sdk) = counts("!newer:chat.example.com").await;
+        assert_eq!(unread, 1, "a message after the receipt's event stays unread");
+        assert!(notifications <= 1 && notifications <= sdk);
+        let ((unread, notifications), _) = counts("!dm:chat.example.com").await;
+        assert_eq!((unread, notifications), (0, 0), "not only in bridged rooms");
+        // The list's summary says the same.
+        let summary = meta.summary("u", &room("!portal:chat.example.com"), None).await;
+        assert_eq!((summary["unread"].clone(), summary["notifications"].clone()), (json!(0), json!(0)));
     }
 }

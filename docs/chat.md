@@ -63,6 +63,8 @@ and search covers encrypted chats too. The other side of that is in
   They are kept on the server per user, apart from mail's saved searches.
 - Each chat shows its picture (from the network, else the person's), its network's icon, the
   latest message and its unread count. Unnamed group chats are named after the people in them.
+  Old chats a bridge brings in and marks read in your name (WhatsApp, Signal and Google Messages
+  do so for old history) are not counted as unread.
 - The **Chat icon** in the left rail (the bottom bar on a phone) counts the unread messages of
   the chats that notify you. From mail or another view a tap shows the chat list with no chat
   open (on a phone, the list), so nothing is read until you open a chat. A tap in chat goes back
