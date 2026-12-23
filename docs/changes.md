@@ -341,6 +341,20 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   matches first, then by score), `content:` in the text only, `name:` in the name only, and adds
   `snippet`/`snippet_highlights` to text matches; `GET /api/status` has `search.files_text`
   (`files`, `pending`).
+- **Payment details of Nordic and Swiss invoices** ([files.md](files.md#document-fields), board
+  card #237): `files::docs::payment` gains `lines` (the Finnish virtual bar code, versions 4 and 5,
+  and the Danish FI payment line `+71/73/75/01/04/15`, both `Source::Slip`), the Swiss QR-bill in
+  `qr` (`SPC` payload, QRR only with a QR-IBAN, SCOR, due date from the Swico `//S1` `/11/` date
+  and `/40/` net term), and in `text` Norwegian account numbers (mod 11), Danish reg. + account
+  numbers (no check digit, so `Account::checked` is false and they are never strong by
+  themselves), KID (Luhn or mod 11, `-` for 10), the Finnish reference (7-3-1) and labels that
+  only give a checked reference (`FI_REFERENCE_CHECKED`, `CH_REFERENCE_CHECKED`, passed over after
+  `NOT_PAYMENT_REFERENCE`). New `AccountKind`s `NoAccount`, `DkAccount`, `Fik(card)` and
+  `ReferenceKind`s `Kid`, `FiReference`, `QrReference`, `Fik`; their `kind` keys in the *Payment*
+  section are `no_account`, `dk_account`, `fik`, `dk_giro` and `kid`, `fi_reference`,
+  `qr_reference`, `fik`. `found::READERS` is 5, so kept results are read again. Bare
+  `betalingsservice` and `avtalegiro` no longer make an invoice a direct debit (FI cards and giros
+  offer them); phrases that say it is paid that way do. No migration.
 - **Searchable PDFs in Files** ([files.md](files.md)): `ocr::searchable` builds the PDF in
   Rust (lopdf) from Tesseract's hOCR, with Tesseract's glyphless font (Type0/Identity-H, render
   mode 3), JPEG passthrough and the image placement tracked by `ocr::pdf`'s page walk;
