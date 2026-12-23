@@ -404,3 +404,89 @@ async fn the_action_is_validated_when_a_rule_is_saved() {
     .unwrap();
     assert!(made.is_err());
 }
+
+// ---------------------------------------------------------------------------
+// A server-side Sieve script (SIEVE_SCRIPT)
+// ---------------------------------------------------------------------------
+
+/// The rules are the user's server-side script (seeded here as if read over
+/// ManageSieve). `email` keeps each test's cached script its own.
+fn script_fixture(email: &str) -> Fx {
+    let mut fx = fixture(None);
+    let mut config = (*fx.saver.config).clone();
+    config.sieve_script = Some("active".into());
+    fx.saver.config = Arc::new(config);
+    fx.creds.email = email.into();
+    fx
+}
+
+const SHOP_RULE: &str = "# rule:[Shop]\nif header :contains \"from\" \"shop@\"\n{\n    # rave:save_files {\"kinds\":\"pdf\"}\n    fileinto \"Bills\";\n}\n";
+const STOP_RULE: &str = "# rule:[Read and stop]\nif header :contains \"from\" \"shop@\"\n{\n    addflag \"\\\\Seen\";\n    stop;\n}\n";
+
+async fn cached(fx: &Fx, folder: &str, uid: u32) -> db::messages::CachedMessage {
+    let folder = folder.to_string();
+    fx.q(move |c| db::messages::get_single_message(c, &folder, uid)).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_script_rule_saves_mail_left_in_the_inbox_and_filed_elsewhere_once() {
+    let fx = script_fixture("script-once@example.com");
+    let now = chrono::Utc::now().timestamp();
+    crate::sieve::seed_script_rules(&fx.creds.email, &format!("require [\"fileinto\", \"imap4flags\"];\n\n{SHOP_RULE}"), now);
+
+    // Left in the inbox (the server's fileinto did not take it, or a rule that only saves).
+    fx.cache("INBOX", 7, "shop@example.com").await;
+    let m = cached(&fx, "INBOX", 7).await;
+    fx.saver.script_inbox_arrivals(fx.mb(), &[m]).await;
+    let files = fx.files().await;
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].2, "attachment:INBOX/7/0");
+    assert!(files[0].3.starts_with("filter:sieve-"), "{}", files[0].3);
+
+    // Filed into Bills by the server: the same invoice is not saved again,
+    // also after the rule moved in the script (another id) or was renamed.
+    fx.cache("Bills", 8, "shop@example.com").await;
+    fx.saver.folder_arrivals(fx.mb(), "Bills", &[header(8, "shop@example.com", now - 3600)], &HashSet::new()).await;
+    assert_eq!(fx.files().await.len(), 1);
+    let mut rule = crate::sieve::script::Script::parse(SHOP_RULE).rules().remove(0);
+    let key = save_key(&rule);
+    assert_eq!(files[0].3, created_by(&key));
+    rule.id = "s5".into();
+    rule.name = "Webshop".into();
+    rule.version = Some("other".into());
+    assert_eq!(save_key(&rule), key);
+    let o = fx.saver.run_rule(fx.mb(), "Bills", 8, &rule).await;
+    assert_eq!(o, Outcome { saved: 0, already: 1, duplicates: 0, quota_full: false });
+}
+
+#[tokio::test]
+async fn a_script_rule_counts_from_when_rave_first_read_it_and_stops_hold() {
+    let fx = script_fixture("script-new@example.com");
+    let now = chrono::Utc::now().timestamp();
+    fx.cache("Bills", 8, "shop@example.com").await;
+    let arrived_before = [header(8, "shop@example.com", now - 3600)];
+
+    // A rule above that stops: the server never ran the saving rule.
+    crate::sieve::seed_script_rules(&fx.creds.email, &format!("{STOP_RULE}\n{SHOP_RULE}"), now - 7200);
+    fx.saver.folder_arrivals(fx.mb(), "Bills", &arrived_before, &HashSet::new()).await;
+    assert!(fx.files().await.is_empty(), "below a stop");
+
+    // The saving rule changed since (new options): mail from before is not its.
+    let changed = SHOP_RULE.replace("\"pdf\"", "\"all\"");
+    crate::sieve::seed_script_rules(&fx.creds.email, &changed, now);
+    fx.saver.folder_arrivals(fx.mb(), "Bills", &arrived_before, &HashSet::new()).await;
+    assert!(fx.files().await.is_empty(), "older than the rule");
+    fx.saver.folder_arrivals(fx.mb(), "Bills", &[header(8, "shop@example.com", now + 5)], &HashSet::new()).await;
+    assert!(!fx.files().await.is_empty());
+}
+
+/// With Rave's own rules (no script), the inbox path for scripts does nothing.
+#[tokio::test]
+async fn the_script_inbox_path_needs_a_script() {
+    let fx = fixture(None);
+    fx.rule("Shop", "shop@", vec![save_action(&SaveFilesOptions::default())], false).await;
+    fx.cache("INBOX", 7, "shop@example.com").await;
+    let m = cached(&fx, "INBOX", 7).await;
+    fx.saver.script_inbox_arrivals(fx.mb(), &[m]).await;
+    assert!(fx.files().await.is_empty());
+}
