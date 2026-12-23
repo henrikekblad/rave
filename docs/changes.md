@@ -721,6 +721,11 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 - SQLite tuned (WAL with synchronous=NORMAL, larger cache, mmap) and synced headers written in
   one transaction; a folder with cached mail opens from the cache and is checked in the
   background.
+- For developers: debug builds and tests build SQLite and the picture and HEIC decoders optimised
+  (`[profile.dev.package.…] opt-level = 2` in `backend/Cargo.toml`); the backend tests start each
+  user database as a copy of one migrated once per process; the slowest tests (the route table,
+  the external listener's routes, the MCP audit row cap) no longer build a router per request or
+  record 50,000 rows one by one. CI runs actionlint when a workflow changes.
 
 *Fixes*
 
