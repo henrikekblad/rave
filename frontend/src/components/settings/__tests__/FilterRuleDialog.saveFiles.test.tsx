@@ -115,12 +115,24 @@ describe("FilterRuleDialog: Save attachments to Files", () => {
     expect(within(dialog).getByText(/are not saved to Files; the other actions apply/)).toBeTruthy();
   });
 
-  it("is not offered for a server-side Sieve script, nor without Files", () => {
-    let dialog = openCreate({ sieveMode: true });
-    expect(within(within(dialog).getAllByLabelText("Action")[0]).queryByRole("option", { name: "Save attachments to Files" })).toBeNull();
-    cleanup();
+  it("is offered for a server-side Sieve script too, where body conditions stay hidden", () => {
+    const dialog = openCreate({ sieveMode: true });
+    const action = within(dialog).getAllByLabelText("Action")[0];
+    expect(within(action).getByRole("option", { name: "Save attachments to Files" })).toBeTruthy();
+    const field = within(dialog).getAllByLabelText("Field")[0];
+    expect(within(field).queryByRole("option", { name: "Body (preview)" })).toBeNull();
+
+    fireEvent.change(action, { target: { value: "save_files" } });
+    fireEvent.change(within(dialog).getByLabelText("Which attachments"), { target: { value: "all" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save rule" }));
+    const action_ = saved().actions[0];
+    expect(action_.action_type).toBe("save_files");
+    expect(saveFilesOptions(action_)).toEqual({ kinds: "all" });
+  });
+
+  it("is not offered without Files", () => {
     files.enabled = false;
-    dialog = openCreate();
+    const dialog = openCreate();
     expect(within(within(dialog).getAllByLabelText("Action")[0]).queryByRole("option", { name: "Save attachments to Files" })).toBeNull();
   });
 

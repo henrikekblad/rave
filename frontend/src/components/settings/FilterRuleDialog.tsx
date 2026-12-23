@@ -346,7 +346,6 @@ function ActionRow({
   onChange,
   onRemove,
   canRemove,
-  sieveMode = false,
   filesEnabled = false,
 }: {
   action: FilterAction;
@@ -355,13 +354,14 @@ function ActionRow({
   onChange: (a: FilterAction) => void;
   onRemove: () => void;
   canRemove: boolean;
-  /** Server-side Sieve script: saving to Files is not offered (Rave does not run those rules). */
-  sieveMode?: boolean;
-  /** Files is on: "Save attachments to Files" is offered. */
+  /**
+   * Files is on: "Save attachments to Files" is offered, also for a
+   * server-side Sieve script (a comment there; Rave does the saving).
+   */
   filesEnabled?: boolean;
 }) {
   const t = useTranslations("settings.filters");
-  const offerSaveFiles = (filesEnabled && !sieveMode) || action.action_type === SAVE_FILES;
+  const offerSaveFiles = filesEnabled || action.action_type === SAVE_FILES;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select
@@ -769,7 +769,7 @@ export function FilterRuleDialog({
         </div>
         <div className="space-y-2">
           {actions.map((a, i) => (
-            <ActionRow key={i} action={a} folders={folders} tags={tags} sieveMode={sieveMode} filesEnabled={filesEnabled}
+            <ActionRow key={i} action={a} folders={folders} tags={tags} filesEnabled={filesEnabled}
               onChange={(u) => updateAction(i, u)} onRemove={() => removeAction(i)} canRemove={actions.length > 1} />
           ))}
         </div>
