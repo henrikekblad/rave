@@ -236,6 +236,35 @@ debug = "line-tables-only"
 # tests would otherwise stop at them).
 [profile.dev.package.zune-heic]
 debug-assertions = false
+opt-level = 2
 
 [profile.dev.package.heic-rs]
 debug-assertions = false
+opt-level = 2
+
+# Tests and debug builds spend their time in a few dependencies (SQLite, the
+# picture decoders and encoders): those are built optimised, which costs little
+# compile time once. Rave's own code stays unoptimised for quick rebuilds.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2
+
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
+[profile.dev.package.image-webp]
+opt-level = 2
+
+[profile.dev.package.tiff]
+opt-level = 2

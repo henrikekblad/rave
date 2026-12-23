@@ -930,12 +930,24 @@ impl Env {
     /// A request to the listener of people outside Rave (a router of its own
     /// each time: its sign-in limit is not what these tests are about).
     async fn ext(&self, headers: Vec<(&'static str, String)>, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {
+        self.ext_on(&self.ext_router(), headers, method, uri, body).await
+    }
+
+    /// Their listener's router (a new one: rate limits not shared with
+    /// earlier requests).
+    fn ext_router(&self) -> Router {
+        create_external_router(self.services.clone()).layer(axum::Extension(self.slow.clone()))
+    }
+
+    /// [`Env::ext`] through `app`, for a test sending many requests (a
+    /// router takes long to build in a debug build).
+    async fn ext_on(&self, app: &Router, headers: Vec<(&'static str, String)>, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value, axum::http::HeaderMap) {
         let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest").header("content-type", "application/json");
         for (n, v) in headers {
             req = req.header(n, v);
         }
         let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
-        let res = create_external_router(self.services.clone()).layer(axum::Extension(self.slow.clone())).oneshot(req.body(body).unwrap()).await.unwrap();
+        let res = app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
         let (s, h) = (res.status(), res.headers().clone());
         let b = res.into_body().collect().await.unwrap().to_bytes();
         (s, serde_json::from_slice(&b).unwrap_or(serde_json::Value::Null), h)
@@ -952,6 +964,7 @@ impl Env {
 #[tokio::test]
 async fn the_listener_has_only_their_routes() {
     let e = env(with_listener).await;
+    let app = e.ext_router();
     let table = include_str!("route_table.txt");
     let (mut absent, mut served) = (0, 0);
     for line in table.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
@@ -965,7 +978,7 @@ async fn the_listener_has_only_their_routes() {
             .collect::<Vec<_>>()
             .join("/");
         let m = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
-        let (s, v, _) = e.ext(vec![], method, &uri, Some(json!({}))).await;
+        let (s, v, _) = e.ext_on(&app, vec![], method, &uri, Some(json!({}))).await;
         if crate::auth::external_scope::on_listener(&m, path) {
             served += 1;
             assert_ne!(s, StatusCode::NOT_FOUND, "{method} {path} is theirs: {v}");
