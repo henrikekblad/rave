@@ -75,14 +75,14 @@ describe("settings in Swedish", () => {
     expect(screen.getByRole("switch", { name: "Klicka igen för nästa olästa" })).toBeDefined();
   });
 
-  it("the shortcut set is a choice saved with the account", () => {
+  it("Keyboard leads to the keyboard shortcuts' own page (#168)", () => {
+    useUiStore.setState({ settingsTab: "reading" });
     renderWithIntl(<ReadingSettings />);
-    const select = screen.getByRole("combobox", { name: "Shortcut set" }) as HTMLSelectElement;
-    expect(select.value).toBe("gmail");
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Gmail", "Outlook", "Thunderbird", "Off"]);
-    fireEvent.change(select, { target: { value: "thunderbird" } });
-    expect(updatePrefs).toHaveBeenCalledWith({ keyboard_shortcuts: "thunderbird" });
-    expect(useUiStore.getState().shortcutPreset).toBe("thunderbird");
+    const row = document.getElementById("setting-shortcuts-page") as HTMLElement;
+    expect(row.textContent).toContain("Shortcut set: Gmail");
+    expect(screen.queryByRole("combobox", { name: "Shortcut set" })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Open" }));
+    expect(useUiStore.getState().settingsTab).toBe("shortcuts");
   });
 
   it("quick filters: all chips by default, the row switched off or a chip left out is saved", () => {

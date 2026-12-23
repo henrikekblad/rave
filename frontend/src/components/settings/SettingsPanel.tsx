@@ -20,6 +20,7 @@ import { useSettingsRequirements } from "@/hooks/useSettingsRequirements";
 import { SettingsNav } from "./SettingsNav";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ReadingSettings } from "./ReadingSettings";
+import { ShortcutsSettings } from "./ShortcutsSettings";
 import { ComposingSettings } from "./ComposingSettings";
 import { MobileSettings } from "./MobileSettings";
 import { SearchSettings } from "./SearchSettings";
@@ -51,6 +52,7 @@ import { AccountSwitcher } from "@/components/accounts/AccountSwitcher";
 const TAB_CONTENT: Record<SettingsTabId, () => ReactNode> = {
   appearance: () => <AppearanceSettings />,
   reading: () => <ReadingSettings />,
+  shortcuts: () => <ShortcutsSettings />,
   composing: () => <ComposingSettings />,
   mobile: () => <MobileSettings />,
   search: () => <SearchSettings />,
