@@ -572,6 +572,33 @@ fn free_text(v: &str) -> Option<String> {
     (!words.is_empty() && words.iter().all(plain)).then(|| words.join(" "))
 }
 
+/// Paperless's relative dates in a full-text query (comma-separated
+/// arguments: `created:[-1 week to now]`, `added:"previous month"`) as Files
+/// search operators (which read them the same), and the other arguments,
+/// commas kept.
+fn split_date_args(v: &str) -> (Vec<String>, String) {
+    let mut dates = Vec::new();
+    let mut rest = Vec::new();
+    for arg in v.split(',') {
+        let a = arg.trim();
+        let lower = a.to_lowercase();
+        let dated = (lower.starts_with("created:") || lower.starts_with("added:")) && {
+            let q = crate::files::query::parse(a);
+            (q.date.is_some() || q.added.is_some()) && q == crate::files::query::FileQuery { date: q.date, added: q.added, ..Default::default() }
+        };
+        if dated { dates.push(a.to_string()) } else { rest.push(arg) }
+    }
+    (dates, rest.join(","))
+}
+
+/// A Paperless date rule as a Files date range: `op:[from to to]`, the
+/// day before or after for the exclusive `before`/`after`.
+fn date_rule(op: &str, raw: &str, shift: i64, open_start: bool) -> Option<String> {
+    let d = chrono::NaiveDate::parse_from_str(&created_date(&Value::String(raw.to_string()))?, "%Y-%m-%d").ok()?;
+    let d = d.checked_add_signed(chrono::Duration::days(shift))?.format("%Y-%m-%d");
+    Some(if open_start { format!("{op}:[* to {d}]") } else { format!("{op}:[{d} to *]") })
+}
+
 /// A saved view's filters as a Files search, or the filter that cannot be said.
 pub fn view_query(view: &Value, lists: &Lists) -> Result<String, String> {
     let rules = view["filter_rules"].as_array().cloned().unwrap_or_default();
@@ -589,7 +616,11 @@ pub fn view_query(view: &Value, lists: &Lists) -> Result<String, String> {
         let part = match t {
             0 => quoted(&raw).map(|v| format!("name:{v}")),
             1 => quoted(&raw).map(|v| format!("content:{v}")),
-            19 | 20 => free_text(&raw),
+            19 => free_text(&raw),
+            20 => match split_date_args(&raw) {
+                (dates, rest) if rest.trim().is_empty() && !dates.is_empty() => Some(dates.join(" ")),
+                (dates, rest) => free_text(&rest).map(|t| dates.into_iter().chain([t]).collect::<Vec<_>>().join(" ")),
+            },
             2 => raw.trim().parse::<i64>().ok().map(|n| format!("asn:{n}")),
             3 => name_in(&lists.correspondents).map(|v| format!("correspondent:{v}")),
             26 if count(26) == 1 => name_in(&lists.correspondents).map(|v| format!("correspondent:{v}")),
@@ -600,6 +631,15 @@ pub fn view_query(view: &Value, lists: &Lists) -> Result<String, String> {
             17 => name_in(&lists.tags).map(|v| format!("-tag:{v}")),
             8 => created_date(&Value::String(raw.clone())).map(|d| format!("before:{d}")),
             9 => created_date(&Value::String(raw.clone())).map(|d| format!("after:{d}")),
+            // Before and after leave the day out; to and from keep it.
+            13 => date_rule("added", &raw, -1, true),
+            14 => date_rule("added", &raw, 1, false),
+            15 => date_rule("modified", &raw, -1, true),
+            16 => date_rule("modified", &raw, 1, false),
+            43 => date_rule("created", &raw, 0, true),
+            44 => date_rule("created", &raw, 0, false),
+            45 => date_rule("added", &raw, 0, true),
+            46 => date_rule("added", &raw, 0, false),
             _ => None,
         };
         parts.push(part.ok_or_else(bad)?);
