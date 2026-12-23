@@ -525,6 +525,8 @@ pub async fn search(
                     mime: &f.mime,
                     size: f.size.max(0) as u64,
                     time: doc.and_then(|d| d.date).unwrap_or(f.modified_at),
+                    added: f.created_at,
+                    modified: f.modified_at,
                     folder: f.is_folder(),
                     path: &path,
                     tags: tags.get(&f.id).map(Vec::as_slice).unwrap_or_default(),

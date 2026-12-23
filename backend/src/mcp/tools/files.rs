@@ -70,7 +70,9 @@ type:docs|sheets|slides|pdf|images|other (and -type:), in:<folder name or path> 
 from:<sender> (files saved from mail), larger:/smaller: (500k, 10M, 1G), after:/before: (2026-12-01, 2026-12, 2026, today, \
 last-week). Document fields: correspondent:<name>, type:<document type> (doctype: too), asn:<number>, field:<name> and \
 field:<name>:<value> (>100, <=2026-12 on numbers, amounts and dates), amount>100, date:<day, month or year>; date:, after: \
-and before: use the document date where a file has one, else when the file last changed. Name matches come first, newest first, then text matches, best first, with a snippet of the text. An empty \
+and before: use the document date where a file has one, else when the file last changed. Paperless-style dates: \
+created: (as date:), added: (when the file came into Rave), modified: (its last change), each with a day, month or year, \
+today, \"previous month\", -2weeks (since then) or a range such as created:[-1 month to now] or added:[* to 2026-01-01]. Name matches come first, newest first, then text matches, best first, with a snippet of the text. An empty \
 query lists every file and folder, newest change first. A file's text is read in the background a little after it is \
 added: a new file is found by its name at first. Paged with offset.",
     schema: || {

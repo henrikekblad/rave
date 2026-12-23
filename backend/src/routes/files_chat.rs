@@ -253,6 +253,8 @@ pub(crate) fn page(docs: impl IntoIterator<Item = ChatDoc>, q: &ChatFilesQuery) 
             mime: &item.content_type,
             size: item.size,
             time: item.date,
+            added: item.date,
+            modified: item.date,
             folder: false,
             path: &room,
             tags: &[],
