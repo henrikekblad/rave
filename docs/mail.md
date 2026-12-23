@@ -340,8 +340,8 @@ key server) and to you; Rave asks before sending when some recipients have none.
 
 - Filters are your server-side Sieve script, so they run when Rave is closed
   (`SIEVE_HOST` and `SIEVE_SCRIPT`, set in the stack): conditions on sender, recipients, subject,
-  body, subject or body, size or attachments; actions move, tag, star, mark read, forward or delete
-  (and, with Rave's own filters, save attachments to Files).
+  body, subject or body, size or attachments; actions move, tag, star, mark read, forward, delete
+  or save attachments to Files.
 - *Create filter* in the search bar (and under the search tips) opens the filter editor with the
   search's operators as conditions: `from:`, `to:`, `cc:` and `subject:` become "contains" (negated,
   "does not contain"), `has:attachment` the attachment check, and free text "subject or body
@@ -400,14 +400,18 @@ key server) and to you; Rave asks before sending when some recipients have none.
   *Which attachments*: PDFs only (the default), PDFs and pictures, or all. Pictures shown in the
   message's text and pictures under 20 kB (signature logos, social icons) are never saved, nor
   S/MIME or PGP signature parts. Rave does the saving, on new mail: also when your filters run on
-  the mail server (ManageSieve), whose Sieve cannot save files; the rule's other actions still
-  run there, and mail the server filed into another folder is saved from there. Each attachment
+  the mail server (ManageSieve, or your server-side Sieve script), whose Sieve cannot save files;
+  the rule's other actions still run there, and mail the server filed into another folder is
+  saved from there. In a server-side script the action is a comment in the rule,
+  `# rave:save_files` and its options, which the server skips (a rule that only saves has an
+  empty block); another Sieve editor that rewrites the script may drop it, and the rule then just
+  stops saving. A change to the script made elsewhere counts for saving within five minutes, one
+  saved in Rave at once. Each attachment
   is saved once per rule: a restart, a second look at the folder or the same invoice sent again
   does not make a second file (as long as the first is in Files or its trash). *Apply to inbox*
   saves too; *Also apply to the N messages that match now* does not (like forwarding, it is for
   new mail). When Files is at its quota the attachments are skipped (the server log says so) and
-  the mail goes on as usual. Not available for a server-side Sieve script (`SIEVE_SCRIPT`), which
-  Rave does not run, nor for AI agents' filters.
+  the mail goes on as usual. Not available for AI agents' filters.
 - Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
   and tag, and change or delete only those ([MCP](mcp.md#filters)).
 - A vacation reply with a subject, a message, optional dates and how often one sender gets it.

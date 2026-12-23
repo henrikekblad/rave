@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Save attachments to Files works with a server-side Sieve script**. The filter action was only offered for filters kept in Rave, so with `SIEVE_SCRIPT` set (as every bundled install does) it could not be used. It is now offered there too: Rave writes it into the rule in your Sieve script as a comment (`# rave:save_files` and its options), which the mail server skips while it runs the rule's other actions, and Rave saves the attachments of matching new mail, whether the server left it in the inbox or filed it into another folder. A change to the filters made in another Sieve editor counts within five minutes; another editor that rewrites the script may drop the comment, and the rule then stops saving. AI agents' filters still cannot save to Files. See [Mail](docs/mail.md#filters-and-vacation).
+
 ## [0.26.0] – 2026-12-23
 
 Merry Christmas and happy holidays! 🎄 This one is mostly about Files: payment details read from invoices and receipts, a full Files page for the people you share with, and import from Paperless-ngx. Mail got a menu and Gmail-style selection on each row, buttons on notifications and arrival-time sorting.

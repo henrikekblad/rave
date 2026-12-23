@@ -32,15 +32,6 @@ fn refuse_forward_in_demo(config: &AppConfig, actions: Option<&[FilterAction]>) 
     Ok(())
 }
 
-/// Server-side Sieve mode: *Save attachments to Files* is Rave's own and
-/// the script is the rules there (Rave does not run them), so it is refused.
-fn refuse_save_files_in_server_script(config: &AppConfig, actions: Option<&[FilterAction]>) -> Result<(), AppError> {
-    if server_mode(config) && actions.is_some_and(|a| a.iter().any(|a| a.action_type == crate::files::filter_save::ACTION)) {
-        return Err(invalid_filter("Save attachments to Files works with Rave's own filters, not with filters kept on the mail server".into()));
-    }
-    Ok(())
-}
-
 /// The account's trash folder (its IMAP name): where Delete files mail.
 pub(crate) fn trash_folder(conn: &rusqlite::Connection) -> String {
     db::folders::find_folder_by_attribute(conn, "\\Trash").ok().flatten().unwrap_or_else(|| "Trash".to_string())
@@ -179,6 +170,22 @@ pub(crate) async fn sieve_rules_with_tag_ids(
     Ok(rules)
 }
 
+/// *Save attachments to Files* in a server-side script (a comment there,
+/// `sieve::script::SAVE_FILES_MARK`): its options checked as for Rave's own
+/// rules, and written as one line of JSON.
+fn checked_save_files(actions: Vec<FilterAction>) -> Result<Vec<FilterAction>, AppError> {
+    actions
+        .into_iter()
+        .map(|mut a| {
+            if a.action_type == crate::files::filter_save::ACTION {
+                let options = crate::files::filter_save::SaveFilesOptions::parse(a.action_value.as_deref()).map_err(invalid_filter)?;
+                a.action_value = Some(serde_json::to_string(&options).map_err(|e| AppError::InternalError(e.to_string()))?);
+            }
+            Ok(a)
+        })
+        .collect()
+}
+
 /// The editor's tag ids in "tag" actions as the keywords a Sieve script sets,
 /// and Delete as filing into the trash folder: mail a filter deletes goes to
 /// the Trash, as with Rave's own filters and "Also apply", not discarded for
@@ -188,6 +195,7 @@ async fn actions_with_keywords(
     user_hash: &str,
     actions: Vec<FilterAction>,
 ) -> Result<Vec<FilterAction>, AppError> {
+    let actions = checked_save_files(actions)?;
     if !actions.iter().any(|a| a.action_type == "tag" || a.action_type == "delete") {
         return Ok(actions);
     }
@@ -305,7 +313,6 @@ pub(crate) async fn create_filter(
         agent_actions_allowed(raw.is_some(), &body.actions)?;
     }
     refuse_forward_in_demo(config, Some(&body.actions))?;
-    refuse_save_files_in_server_script(config, Some(&body.actions))?;
     if config.demo.mode && raw.is_some() {
         return Err(demo_refused("Not available in the demo"));
     }
@@ -378,7 +385,6 @@ pub(crate) async fn update_filter(
         }
     }
     refuse_forward_in_demo(config, body.actions.as_deref())?;
-    refuse_save_files_in_server_script(config, body.actions.as_deref())?;
     if config.demo.mode && raw.is_some() {
         return Err(demo_refused("Not available in the demo"));
     }
@@ -575,6 +581,20 @@ pub(crate) fn forward_message(login: &str, to: &str, msg: &db::messages::CachedM
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In a server-side script the action's options are checked as for
+    /// Rave's own rules and written on one line (a Sieve comment).
+    #[test]
+    fn save_files_in_a_script_is_checked_and_one_line() {
+        let action = |v: Option<&str>| FilterAction { action_type: "save_files".into(), action_value: v.map(str::to_string) };
+        let out = checked_save_files(vec![action(Some("{\n  \"kinds\": \"all\",\n  \"folder_id\": 5\n}")), action(None)]).unwrap();
+        assert_eq!(out[0].action_value.as_deref(), Some(r#"{"folder_id":5,"kinds":"all"}"#));
+        assert_eq!(out[1].action_value.as_deref(), Some(r#"{"kinds":"pdf"}"#));
+        assert!(checked_save_files(vec![action(Some(r#"{"kinds":"everything"}"#))]).is_err());
+        assert!(checked_save_files(vec![action(Some(r#"{"folder_id":-1}"#))]).is_err());
+        // Agents still may not.
+        assert!(agent_actions_allowed(false, &[action(None)]).is_err());
+    }
 
     #[test]
     fn a_stale_version_is_refused() {

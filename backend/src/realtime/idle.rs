@@ -854,6 +854,10 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                 }
             }
         }
+    } else if crate::sieve::server_mode(config) {
+        // A server-side script: the server ran its rules, but saving
+        // attachments to Files is Rave's (files::filter_save).
+        crate::files::filter_save::script_inbox_arrivals(user_hash, creds, imap_client.as_ref(), new_messages).await;
     }
 
     db_pool_manager.stats().add(user_hash, crate::internal_stats::Key::FilterMoved, removed_uids.len() as u64);

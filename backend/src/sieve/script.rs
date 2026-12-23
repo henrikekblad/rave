@@ -12,6 +12,23 @@
 //! Rule names use the Roundcube convention (`# rule:[name]` before the command) and
 //! disabled rules its `if false # <test>` form, so scripts stay interchangeable with
 //! Roundcube's managesieve plugin.
+//!
+//! *Save attachments to Files* (`save_files`), which Sieve cannot do, is a comment in
+//! the rule's block, [`SAVE_FILES_MARK`] followed by the action's options as JSON on
+//! one line; Rave does the saving on new mail (`crate::files::filter_save`). The
+//! server ignores it, and a rule that only saves has an empty block:
+//!
+//! ```text
+//! # rule:[Invoices]
+//! if address :is "from" "billing@example.com"
+//! {
+//!     # rave:save_files {"folder_id":5,"kinds":"pdf"}
+//!     fileinto "Bills";
+//! }
+//! ```
+//!
+//! Another editor that rewrites the script may drop the comment; the rule then just
+//! stops saving (as [`AGENT_MARK`], a mark can be lost, never gained).
 
 use crate::db::filters::{FilterAction, FilterCondition, FilterRule};
 use crate::imap_utf7;
@@ -374,6 +391,10 @@ impl Script {
 /// may change or delete only rules with it. Other Sieve editors may drop it, which
 /// makes the rule the user's own: a mark can be lost, never gained.
 pub const AGENT_MARK: &str = "# rave:agent";
+
+/// The comment that holds a *Save attachments to Files* action in a rule's
+/// block, followed by its options as JSON (see the module notes).
+pub const SAVE_FILES_MARK: &str = "# rave:save_files";
 
 /// A rule's version (see `FilterRule::version`): a hash of its name, marks
 /// and text as they are in the script.
@@ -790,10 +811,45 @@ fn parse_rule(text: &str) -> Option<RuleData> {
             (if conds.len() > 1 { "any" } else { "all" }, conds)
         }
     };
+    // Rave's own actions, held as comments (Sieve skips them), come first, as
+    // `generate_rule` writes them.
+    let mut actions = actions;
+    let saves = save_files_actions(text);
+    if !saves.is_empty() {
+        actions.splice(0..0, saves);
+    }
     if actions.is_empty() {
         return None;
     }
     Some(RuleData { enabled, match_mode: match_mode.into(), conditions, actions, stop_processing: stop })
+}
+
+/// The `save_files` actions of a rule: its [`SAVE_FILES_MARK`] comments, each
+/// with the action's options (the rest of the line; none: the defaults).
+fn save_files_actions(text: &str) -> Vec<FilterAction> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match skip_lexeme(b, i) {
+            Some(end) if b[i] == b'#' => {
+                let comment = text[i..end].trim();
+                if let Some(rest) = comment.strip_prefix(SAVE_FILES_MARK)
+                    && (rest.is_empty() || rest.starts_with([' ', '\t']))
+                {
+                    let value = rest.trim();
+                    out.push(FilterAction {
+                        action_type: crate::files::filter_save::ACTION.into(),
+                        action_value: (!value.is_empty()).then(|| value.to_string()),
+                    });
+                }
+                i = end;
+            }
+            Some(end) => i = end,
+            None => i += 1,
+        }
+    }
+    out
 }
 
 fn parse_actions(toks: &[Tok]) -> Option<(Vec<FilterAction>, bool)> {
@@ -1012,7 +1068,21 @@ fn generate_rule(d: &RuleData) -> Result<String, String> {
     let ordered = d.actions.iter().filter(is_flag).chain(d.actions.iter().filter(|a| !is_flag(a)));
 
     let mut body = String::new();
-    for a in ordered {
+    // Rave's own actions first, as comments: the server skips them.
+    for a in d.actions.iter().filter(|a| a.action_type == crate::files::filter_save::ACTION) {
+        let value = a.action_value.as_deref().map(str::trim).unwrap_or("");
+        if value.contains(['\n', '\r']) {
+            return Err("The options of Save attachments to Files must be on one line".into());
+        }
+        body.push_str("    ");
+        body.push_str(SAVE_FILES_MARK);
+        if !value.is_empty() {
+            body.push(' ');
+            body.push_str(value);
+        }
+        body.push('\n');
+    }
+    for a in ordered.filter(|a| a.action_type != crate::files::filter_save::ACTION) {
         let line = match a.action_type.as_str() {
             "move" => {
                 let folder = a.action_value.as_deref().filter(|f| !f.is_empty()).ok_or("Move needs a folder")?;
@@ -1534,5 +1604,101 @@ if header :contains "subject" "x" {
         let moved = now.iter().find(|r| r.name == old.name).unwrap();
         assert_eq!(moved.version, old.version, "the rule itself keeps its version");
         assert!(old.version.is_some());
+    }
+
+    fn save_files(value: &str) -> FilterAction {
+        FilterAction { action_type: "save_files".into(), action_value: Some(value.into()) }
+    }
+
+    fn from_billing() -> Vec<FilterCondition> {
+        vec![FilterCondition { field: "from".into(), op: "equals".into(), value: "billing@example.com".into() }]
+    }
+
+    /// Save attachments to Files is a comment in the rule's block: the
+    /// server skips it, Rave reads it back as the action with its options.
+    #[test]
+    fn save_files_is_a_comment_in_the_block_and_parses_back() {
+        let mut s = Script::parse("");
+        let data = RuleData {
+            enabled: true,
+            match_mode: "all".into(),
+            conditions: from_billing(),
+            actions: vec![
+                FilterAction { action_type: "move".into(), action_value: Some("Bills".into()) },
+                save_files(r#"{"folder_id":5,"kinds":"pdf"}"#),
+            ],
+            stop_processing: false,
+        };
+        let id = s.add(RuleEdit::Structured { name: "Invoices".into(), data: data.clone() }).unwrap();
+        let out = s.to_text();
+        assert_eq!(
+            out,
+            "require [\"fileinto\"];\n# rule:[Invoices]\nif address :is \"from\" \"billing@example.com\"\n{\n    # rave:save_files {\"folder_id\":5,\"kinds\":\"pdf\"}\n    fileinto \"Bills\";\n}"
+        );
+        let mut again = Script::parse(&out);
+        let r = again.rules().into_iter().find(|r| r.id == id).unwrap();
+        assert!(r.raw.is_none());
+        // Rave's action first, as written.
+        assert_eq!(r.actions, vec![data.actions[1].clone(), data.actions[0].clone()]);
+        assert_eq!(r.conditions, data.conditions);
+
+        // Saved again unchanged (as the editor lists it): byte for byte.
+        let same = RuleData { actions: r.actions.clone(), ..data };
+        again.update(&r.id, RuleEdit::Structured { name: r.name.clone(), data: same }).unwrap();
+        assert_eq!(again.to_text(), out);
+    }
+
+    /// A rule that only saves has nothing for the server to do: an empty
+    /// block (valid Sieve), still a rule of the editor's. Disabled and CRLF
+    /// rules keep the comment too, and no `require` is added for it.
+    #[test]
+    fn a_rule_that_only_saves_has_an_empty_block() {
+        let mut s = Script::parse("");
+        let data = RuleData { enabled: true, match_mode: "all".into(), conditions: from_billing(), actions: vec![save_files(r#"{"kinds":"all"}"#)], stop_processing: false };
+        s.add(RuleEdit::Structured { name: "Receipts".into(), data: data.clone() }).unwrap();
+        let out = s.to_text();
+        assert_eq!(out, "\n# rule:[Receipts]\nif address :is \"from\" \"billing@example.com\"\n{\n    # rave:save_files {\"kinds\":\"all\"}\n}");
+        assert_eq!(Script::parse(&out).rules()[0].actions, data.actions);
+
+        // Without options: the defaults.
+        let r = Script::parse("if true {\n    # rave:save_files\n    stop;\n}\n").rules().remove(0);
+        assert_eq!(r.actions, vec![FilterAction { action_type: "save_files".into(), action_value: None }]);
+        assert!(r.stop_processing);
+
+        // Disabled (Roundcube's form) and CRLF.
+        let src = "require [\"fileinto\"];\r\n\r\n# rule:[Off]\r\nif false # address :is \"from\" \"billing@example.com\"\r\n{\r\n    # rave:save_files {\"kinds\":\"pdf\"}\r\n    fileinto \"Bills\";\r\n}\r\n";
+        let mut s = Script::parse(src);
+        let r = s.rules().remove(0);
+        assert!(!r.enabled);
+        assert_eq!(r.actions[0], save_files(r#"{"kinds":"pdf"}"#));
+        let mut data = RuleData { enabled: false, match_mode: "all".into(), conditions: r.conditions.clone(), actions: r.actions.clone(), stop_processing: false };
+        s.update(&r.id, RuleEdit::Structured { name: r.name.clone(), data: data.clone() }).unwrap();
+        assert_eq!(s.to_text(), src, "untouched");
+        data.enabled = true;
+        s.update(&r.id, RuleEdit::Structured { name: r.name.clone(), data }).unwrap();
+        let out = s.to_text();
+        assert!(out.contains("{\r\n    # rave:save_files {\"kinds\":\"pdf\"}\r\n    fileinto \"Bills\";\r\n}"), "{out:?}");
+        assert!(!out.replace("\r\n", "").contains('\n'));
+    }
+
+    /// Other comments are not the action, and an untouched script with the
+    /// comment (or a look-alike) round-trips exactly.
+    #[test]
+    fn only_raves_comment_is_the_action() {
+        let src = "# rave:save_files {\"kinds\":\"pdf\"}\n# rule:[A]\nif header :contains \"subject\" \"x\" {\n    # rave:save_filesX\n    # note: rave:save_files\n    /* # rave:save_files */\n    addflag \"\\\\Seen\";\n}\n";
+        let s = Script::parse(src);
+        assert_eq!(s.to_text(), src);
+        let r = &s.rules()[0];
+        assert_eq!(r.actions, vec![FilterAction { action_type: "mark_read".into(), action_value: None }], "a comment before the rule is not in it");
+        // An empty block without Rave's comment stays raw, as before.
+        assert!(Script::parse("if true {\n    # just a note\n}\n").rules()[0].raw.is_some());
+    }
+
+    #[test]
+    fn save_files_options_must_be_one_line() {
+        let mut s = Script::parse("");
+        let data = RuleData { enabled: true, match_mode: "all".into(), conditions: from_billing(), actions: vec![save_files("{\n\"kinds\":\"pdf\"}")], stop_processing: false };
+        assert!(s.add(RuleEdit::Structured { name: "x".into(), data }).is_err());
+        assert_eq!(s.to_text(), "");
     }
 }

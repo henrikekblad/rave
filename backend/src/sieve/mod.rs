@@ -35,6 +35,13 @@ pub fn server_mode(config: &AppConfig) -> bool {
     config.sieve_host.is_some() && config.sieve_script.is_some()
 }
 
+/// Whether the filters of this login are its server-side script
+/// ([`server_mode`] and a login to the configured mail server), which Rave
+/// can read ([`script_rules`]).
+pub fn edits_script(config: &AppConfig, imap: &ServerEndpoint) -> bool {
+    server_mode(config) && target_for(config, imap).is_some()
+}
+
 /// Whether Rave's own rules (database mode) are handed to the mail server as a
 /// Sieve script for this login: rules Sieve can hold then run there, the
 /// others ([`is_sieve_capable`]) only in Rave while it is connected.
@@ -134,6 +141,7 @@ pub struct ServerScript {
     _editing: tokio::sync::OwnedMutexGuard<()>,
     conn: SieveConn,
     name: String,
+    email: String,
     /// The script did not exist (or none was active): create and activate it on save.
     activate: bool,
     pub script: Script,
@@ -151,23 +159,21 @@ impl ServerScript {
         let mut conn = SieveConn::connect(&target, email, password).await?;
         let scripts = conn.list_scripts().await?;
         let follow_active = wanted.eq_ignore_ascii_case("active");
-        let name = if follow_active {
-            scripts.iter().find(|(_, active)| *active).map(|(n, _)| n.clone()).unwrap_or_else(|| "rav-filters".to_string())
-        } else {
-            wanted
-        };
+        let name = script_name(&wanted, &scripts);
         let exists = scripts.iter().any(|(n, _)| *n == name);
         let text = if exists { conn.get_script(&name).await? } else { String::new() };
         // Activate only a script Rav creates. A named existing script is left as it
         // is: it may be run another way (e.g. sieve-filter on a file) on purpose.
         let activate = !exists && (follow_active || !scripts.iter().any(|(_, active)| *active));
-        Ok(Self { _editing: editing, conn, name, activate, script: Script::parse(&text) })
+        Ok(Self { _editing: editing, conn, name, email: email.to_string(), activate, script: Script::parse(&text) })
     }
 
     /// Write the script back. The server validates it; a rejection is returned as-is.
     pub async fn save(mut self) -> Result<(), String> {
         let text = self.script.to_text();
         self.conn.put_script(&self.name, &text).await?;
+        // What new mail is matched against for Rave's own actions changes now.
+        forget_script_rules(&self.email);
         if self.activate {
             self.conn.set_active(&self.name).await?;
         }
@@ -178,6 +184,127 @@ impl ServerScript {
     pub async fn close(self) {
         self.conn.logout().await;
     }
+}
+
+/// The script SIEVE_SCRIPT names: a script's name, or for "active" the active
+/// one ("rav-filters" when none is).
+fn script_name(wanted: &str, scripts: &[(String, bool)]) -> String {
+    if wanted.eq_ignore_ascii_case("active") {
+        scripts.iter().find(|(_, active)| *active).map(|(n, _)| n.clone()).unwrap_or_else(|| "rav-filters".to_string())
+    } else {
+        wanted.to_string()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The script's rules for new mail
+// ---------------------------------------------------------------------------
+
+/// How long new mail uses the script's rules as read before it reads them
+/// again: a change made with another Sieve editor counts after this. A
+/// change saved through Rave counts at once ([`forget_script_rules`]).
+const SCRIPT_RULES_TTL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+/// After the script could not be read, new mail does not ask again for this long.
+const SCRIPT_RULES_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+
+struct CachedRules {
+    at: std::time::Instant,
+    /// None: the script could not be read.
+    rules: Option<Arc<Vec<FilterRule>>>,
+}
+
+static SCRIPT_RULES: std::sync::LazyLock<dashmap::DashMap<String, CachedRules>> = std::sync::LazyLock::new(dashmap::DashMap::new);
+/// Per login, how often Rave saved the script (a read that a save overtook is not cached).
+static SCRIPT_SAVES: std::sync::LazyLock<dashmap::DashMap<String, u64>> = std::sync::LazyLock::new(dashmap::DashMap::new);
+/// Per login, when Rave first read each of the script's rules that save to
+/// Files (by [`crate::files::filter_save::save_key`]), Unix time; 0 for the
+/// rules there at the first read since Rave started.
+static FIRST_SEEN: std::sync::LazyLock<dashmap::DashMap<String, std::collections::HashMap<String, i64>>> =
+    std::sync::LazyLock::new(dashmap::DashMap::new);
+
+/// The rules of a login's server-side script that Rave matches new mail
+/// against for its own actions (*Save attachments to Files*, which Sieve
+/// cannot do): the enabled rules the editor can show (raw Sieve is not
+/// evaluated), in the script's order. Read over ManageSieve at most every
+/// [`SCRIPT_RULES_TTL`] and again after Rave saved the script. A rule's
+/// `updated_at` is when Rave first read it (empty for the rules there when
+/// Rave started), as the database's rules have when they were last changed.
+/// None when the script cannot be read (logged; not asked again for
+/// [`SCRIPT_RULES_RETRY`]) or this login has no script ([`edits_script`]).
+pub async fn script_rules(config: &AppConfig, imap: &ServerEndpoint, email: &str, password: &str) -> Option<Arc<Vec<FilterRule>>> {
+    if !edits_script(config, imap) || password.is_empty() {
+        return None;
+    }
+    let key = email.to_lowercase();
+    if let Some(c) = SCRIPT_RULES.get(&key) {
+        let ttl = if c.rules.is_some() { SCRIPT_RULES_TTL } else { SCRIPT_RULES_RETRY };
+        if c.at.elapsed() < ttl {
+            return c.rules.clone();
+        }
+    }
+    let generation = SCRIPT_SAVES.get(&key).map_or(0, |g| *g);
+    let rules = match read_script(config, imap, email, password).await {
+        Ok(text) => Some(Arc::new(stamp_first_seen(&key, rules_for_new_mail(&text), chrono::Utc::now().timestamp()))),
+        Err(e) => {
+            tracing::warn!(error = %e, "Sieve script: could not read the filters for new mail");
+            None
+        }
+    };
+    // Not kept when Rave saved the script while it was being read.
+    if SCRIPT_SAVES.get(&key).map_or(0, |g| *g) == generation {
+        SCRIPT_RULES.insert(key, CachedRules { at: std::time::Instant::now(), rules: rules.clone() });
+    }
+    rules
+}
+
+/// Read the script again for new mail: Rave changed it.
+pub fn forget_script_rules(email: &str) {
+    let key = email.to_lowercase();
+    *SCRIPT_SAVES.entry(key.clone()).or_insert(0) += 1;
+    SCRIPT_RULES.remove(&key);
+}
+
+/// The text of the configured script, read without the edit lock ("" when it
+/// does not exist yet).
+async fn read_script(config: &AppConfig, imap: &ServerEndpoint, email: &str, password: &str) -> Result<String, String> {
+    let target = target_for(config, imap).ok_or("ManageSieve is only available for the configured mail server")?;
+    let wanted = config.sieve_script.clone().ok_or("SIEVE_SCRIPT is not set")?;
+    let mut conn = SieveConn::connect(&target, email, password).await?;
+    let scripts = conn.list_scripts().await?;
+    let name = script_name(&wanted, &scripts);
+    let text = if scripts.iter().any(|(n, _)| *n == name) { conn.get_script(&name).await } else { Ok(String::new()) };
+    conn.logout().await;
+    text
+}
+
+fn rules_for_new_mail(text: &str) -> Vec<FilterRule> {
+    Script::parse(text).rules().into_iter().filter(|r| r.enabled && r.raw.is_none()).collect()
+}
+
+/// Give the rules that save to Files the time Rave first read them as their
+/// `updated_at` (see [`script_rules`]), and remember it.
+fn stamp_first_seen(email: &str, mut rules: Vec<FilterRule>, now: i64) -> Vec<FilterRule> {
+    // None: the first read since Rave started, when every rule counts as old.
+    let before = FIRST_SEEN.get(email).map(|m| m.clone());
+    let mut seen = std::collections::HashMap::new();
+    for r in rules.iter_mut().filter(|r| crate::files::filter_save::saves(r)) {
+        let key = crate::files::filter_save::save_key(r);
+        let at = before.as_ref().map_or(0, |m| m.get(&key).copied().unwrap_or(now));
+        if at > 0 {
+            r.updated_at = chrono::DateTime::from_timestamp(at, 0).map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();
+        }
+        seen.insert(key, at);
+    }
+    FIRST_SEEN.insert(email.to_string(), seen);
+    rules
+}
+
+/// Tests: the script's rules as if read from the server now.
+#[cfg(test)]
+pub(crate) fn seed_script_rules(email: &str, text: &str, now: i64) {
+    let key = email.to_lowercase();
+    let rules = stamp_first_seen(&key, rules_for_new_mail(text), now);
+    SCRIPT_RULES.insert(key, CachedRules { at: std::time::Instant::now(), rules: Some(Arc::new(rules)) });
 }
 
 #[cfg(test)]
@@ -195,5 +322,58 @@ mod tests {
         assert!(target_for(&config, &ep("imap.example.com", 993)).is_some());
         assert!(target_for(&config, &ep("imap.own.example", 993)).is_none());
         assert!(target_for(&config, &ep("imap.example.com", 143)).is_none());
+    }
+
+    const SCRIPT: &str = "require [\"fileinto\"];\n\n# rule:[Invoices]\nif address :is \"from\" \"billing@example.com\"\n{\n    # rave:save_files {\"kinds\":\"pdf\"}\n    fileinto \"Bills\";\n}\n\n# rule:[Off]\nif false # header :contains \"subject\" \"x\"\n{\n    # rave:save_files\n}\n\n# rule:[Away]\nif true {\n    vacation \"Away\";\n}\n";
+
+    /// New mail is matched against the enabled rules the editor can show,
+    /// with Rave's own action read from its comment.
+    #[test]
+    fn the_scripts_rules_for_new_mail() {
+        let rules = rules_for_new_mail(SCRIPT);
+        assert_eq!(rules.len(), 1, "not the disabled one, nor raw Sieve");
+        assert_eq!(rules[0].name, "Invoices");
+        assert!(crate::files::filter_save::saves(&rules[0]));
+        assert_eq!(rules[0].actions[1].action_value.as_deref(), Some("Bills"));
+    }
+
+    /// A rule there when Rave first reads the script counts as old (it may
+    /// have saved before a restart); one that appears later counts from then,
+    /// and keeps that time while it is only moved or renamed.
+    #[test]
+    fn rules_count_from_when_rave_first_read_them() {
+        let email = "first-seen@example.com";
+        let first = stamp_first_seen(email, rules_for_new_mail(SCRIPT), 1_000);
+        assert_eq!(first[0].updated_at, "");
+
+        let added = format!("{SCRIPT}\n# rule:[Receipts]\nif header :contains \"subject\" \"Receipt\"\n{{\n    # rave:save_files {{\"kinds\":\"all\"}}\n}}\n");
+        let later = stamp_first_seen(email, rules_for_new_mail(&added), 2_000);
+        assert_eq!(later[0].updated_at, "", "still the old rule");
+        assert_eq!(later[1].updated_at, "1970-01-01 00:33:20");
+
+        let renamed = added.replace("# rule:[Receipts]", "# rule:[Kvitton]").replace("# rule:[Invoices]", "# rule:[Bills]");
+        let again = stamp_first_seen(email, rules_for_new_mail(&renamed), 3_000);
+        assert_eq!(again[0].updated_at, "");
+        assert_eq!(again[1].updated_at, "1970-01-01 00:33:20");
+    }
+
+    #[test]
+    fn rave_saving_the_script_reads_it_again() {
+        let config: AppConfig = figment::Figment::new()
+            .merge(("imap_host", "imap.example.com"))
+            .merge(("sieve_host", "imap.example.com"))
+            .merge(("sieve_script", "active"))
+            .extract()
+            .unwrap();
+        let ep = ServerEndpoint { host: "imap.example.com".into(), port: 993, tls: true };
+        let email = "forget@example.com";
+        seed_script_rules(email, SCRIPT, 1_000);
+        assert!(SCRIPT_RULES.contains_key(email));
+        forget_script_rules("Forget@Example.com");
+        assert!(!SCRIPT_RULES.contains_key(email));
+        // Another server's login has no script to read.
+        let other = ServerEndpoint { host: "imap.own.example".into(), port: 993, tls: true };
+        assert!(edits_script(&config, &ep));
+        assert!(!edits_script(&config, &other));
     }
 }

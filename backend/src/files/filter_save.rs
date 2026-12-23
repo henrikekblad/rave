@@ -16,11 +16,15 @@
 //!   actions, so a move does not take the message first), and, when Rave
 //!   pushes its rules to ManageSieve, new mail that the server's Sieve filed
 //!   into another folder ([`folder_arrivals`], from the sync that stores it).
-//!   *Apply to inbox* runs it too. Not in a server-side Sieve script
-//!   (`SIEVE_SCRIPT`): the script is the rules there, and Rave does not run
-//!   them.
+//!   *Apply to inbox* runs it too. With a server-side Sieve script
+//!   (`SIEVE_SCRIPT`) the action is a comment in the rule's block
+//!   (`crate::sieve::script::SAVE_FILES_MARK`) and the server runs the rest:
+//!   Rave matches the script's rules ([`crate::sieve::script_rules`]) against
+//!   new mail left in the inbox ([`script_inbox_arrivals`]) and mail the
+//!   server filed into another folder ([`folder_arrivals`]), in order with
+//!   their stops, as for pushed rules.
 //! - **Once**: each file saved records its rule (`created_by`
-//!   `filter:<rule id>`) on its version. An attachment whose bytes this rule
+//!   `filter:<key>`, [`save_key`]) on its version. An attachment whose bytes this rule
 //!   saved before (the file still in Files or its trash) is not saved again:
 //!   not by the other hook, a sync of the folder again, a restart, or the
 //!   same invoice sent again. No table of its own (no migration).
@@ -196,7 +200,33 @@ pub fn global() -> Option<&'static Arc<FilterSaver>> {
     GLOBAL.get()
 }
 
-/// The `created_by` of what rule `rule_id` saved.
+/// What a rule's files are recorded under (`created_by`, see the module
+/// notes): its id for Rave's own rules. A rule of a server-side script is
+/// known by its place there (`s<n>`), which another rule added above it
+/// changes; it is known instead by what it matches and how it saves (a hash),
+/// so moving or renaming it, or changing its other actions, does not save
+/// the same attachments again.
+pub fn save_key(rule: &FilterRule) -> String {
+    if rule.version.is_none() {
+        return rule.id.clone();
+    }
+    let mut h = Sha256::new();
+    h.update(rule.match_mode.as_bytes());
+    for c in &rule.conditions {
+        for part in [&c.field, &c.op, &c.value] {
+            h.update([0]);
+            h.update(part.as_bytes());
+        }
+    }
+    for a in rule.actions.iter().filter(|a| a.action_type == ACTION) {
+        h.update([1]);
+        h.update(a.action_value.as_deref().unwrap_or("").trim().as_bytes());
+    }
+    let hex: String = h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("sieve-{hex}")
+}
+
+/// The `created_by` of what rule `rule_id` ([`save_key`]) saved.
 pub fn created_by(rule_id: &str) -> String {
     format!("filter:{rule_id}")
 }
@@ -237,9 +267,10 @@ struct Part {
 
 impl FilterSaver {
     /// Run every *Save attachments to Files* action of `rule` on message
-    /// `uid` of `folder` (Rave's own rules only). Errors are logged.
+    /// `uid` of `folder`. Errors are logged.
     pub async fn run_rule(&self, mb: Mailbox<'_>, folder: &str, uid: u32, rule: &FilterRule) -> Outcome {
         let mut total = Outcome::default();
+        let key = save_key(rule);
         for action in rule.actions.iter().filter(|a| a.action_type == ACTION) {
             let opts = match SaveFilesOptions::parse(action.action_value.as_deref()) {
                 Ok(o) => o,
@@ -248,7 +279,7 @@ impl FilterSaver {
                     continue;
                 }
             };
-            let o = self.save(mb, folder, uid, &rule.id, &opts).await;
+            let o = self.save(mb, folder, uid, &key, &opts).await;
             total.saved += o.saved;
             total.already += o.already;
             total.duplicates += o.duplicates;
@@ -446,14 +477,15 @@ fn server_rules(rules: Vec<FilterRule>) -> Vec<FilterRule> {
     rules.into_iter().filter(|r| r.enabled && r.raw.is_none() && crate::sieve::is_sieve_capable(r)).collect()
 }
 
-/// New mail that a sync stored in `folder` (not the inbox) while Rave hands
-/// its rules to the mail server's Sieve: the server filed it there, so a
-/// rule it ran may save its attachments. The rules the server runs are
-/// matched again here in order (stopping where the server stopped), for
-/// mail that arrived after the rule was last changed and within
-/// [`ARRIVED_WITHIN_SECS`]. Sent, Drafts, Trash, Junk, Gmail's virtual
-/// folders and shared mailboxes are left out (as webhooks' *All folders*).
-/// `quiet`: UIDs that are no news (imported, muted).
+/// New mail that a sync stored in `folder` (not the inbox) while the mail
+/// server's Sieve runs the filters (Rave's rules pushed there, or the user's
+/// server-side script): the server filed it there, so a rule it ran may save
+/// its attachments. The rules the server runs are matched again here in
+/// order (stopping where the server stopped), for mail that arrived after
+/// the rule was last changed (for a script's rule: since Rave first read it)
+/// and within [`ARRIVED_WITHIN_SECS`]. Sent, Drafts, Trash, Junk, Gmail's
+/// virtual folders and shared mailboxes are left out (as webhooks' *All
+/// folders*). `quiet`: UIDs that are no news (imported, muted).
 pub async fn folder_arrivals(
     user: &str,
     creds: &ImapCredentials,
@@ -467,7 +499,36 @@ pub async fn folder_arrivals(
     }
 }
 
+/// New mail in the inbox with a server-side Sieve script (`SIEVE_SCRIPT`):
+/// the server ran the script's rules, and what it left in the inbox may
+/// match one that saves attachments (Rave runs no other action there).
+/// `messages` are those `realtime::idle::process_new_messages` handles.
+pub async fn script_inbox_arrivals(user: &str, creds: &ImapCredentials, imap: &dyn ImapClient, messages: &[db::messages::CachedMessage]) {
+    if let Some(saver) = global() {
+        saver.script_inbox_arrivals(Mailbox { imap, creds, user }, messages).await;
+    }
+}
+
 impl FilterSaver {
+    /// The rules of a server-side script, when this login has one and one of
+    /// them saves to Files (None otherwise; read only when needed).
+    async fn script_rules(&self, creds: &ImapCredentials) -> Option<Vec<FilterRule>> {
+        let ep = crate::auth::session::ServerEndpoint::of_imap(creds);
+        let rules = crate::sieve::script_rules(&self.config, &ep, &creds.email, &creds.password).await?;
+        rules.iter().any(saves).then(|| rules.as_ref().clone())
+    }
+
+    /// [`script_inbox_arrivals`] with this saver.
+    pub(crate) async fn script_inbox_arrivals(&self, mb: Mailbox<'_>, messages: &[db::messages::CachedMessage]) {
+        if !self.config.files_enabled || !messages.iter().any(|m| m.has_attachments) {
+            return;
+        }
+        let Some(rules) = self.script_rules(mb.creds).await else { return };
+        let messages: Vec<&db::messages::CachedMessage> = messages.iter().filter(|m| m.has_attachments).collect();
+        // New in the inbox: no time limit, as Rave's own rules there.
+        self.run_in_order(mb, "INBOX", &rules, &messages, None).await;
+    }
+
     /// [`folder_arrivals`] with this saver.
     pub(crate) async fn folder_arrivals(
         &self,
@@ -476,11 +537,13 @@ impl FilterSaver {
         headers: &[crate::imap::types::ImapMessageHeader],
         quiet: &std::collections::HashSet<u32>,
     ) {
-        let Mailbox { imap, creds, user } = mb;
+        let Mailbox { creds, user, .. } = mb;
         if folder.eq_ignore_ascii_case("INBOX") || headers.is_empty() {
             return;
         }
-        if !crate::sieve::pushes_filters(&self.config, &crate::auth::session::ServerEndpoint::of_imap(creds)) {
+        let ep = crate::auth::session::ServerEndpoint::of_imap(creds);
+        let script = crate::sieve::edits_script(&self.config, &ep);
+        if !script && !crate::sieve::pushes_filters(&self.config, &ep) {
             return;
         }
         let now = chrono::Utc::now().timestamp();
@@ -492,10 +555,22 @@ impl FilterSaver {
         if candidates.is_empty() {
             return;
         }
+        // The script's rules are read only now: there is mail to look at.
+        let script_rules = if script {
+            match self.script_rules(creds).await {
+                Some(r) => Some(r),
+                None => return,
+            }
+        } else {
+            None
+        };
         let arrived: std::collections::HashMap<u32, i64> = headers.iter().map(|h| (h.uid, h.arrived.unwrap_or(h.date_epoch))).collect();
         let f = folder.to_string();
         let found = db::pool::with_user_db(&self.pools, user, move |c| {
-            let rules = server_rules(db::filters::list_filters(c)?);
+            let rules = match script_rules {
+                Some(r) => r,
+                None => server_rules(db::filters::list_filters(c)?),
+            };
             if !rules.iter().any(saves) {
                 return Ok(None);
             }
@@ -520,17 +595,33 @@ impl FilterSaver {
                 return;
             }
         };
-        let spam = if db::filters::uses_marked_spam(&rules) {
+        let messages: Vec<&db::messages::CachedMessage> = messages.iter().collect();
+        self.run_in_order(mb, folder, &rules, &messages, Some(&arrived)).await;
+    }
+
+    /// Match `rules` (those the server ran) against each message in order,
+    /// stopping where the server stopped, and save for the matching rules
+    /// that save. With `arrived`, only for mail that came after the rule's
+    /// last change.
+    async fn run_in_order(
+        &self,
+        mb: Mailbox<'_>,
+        folder: &str,
+        rules: &[FilterRule],
+        messages: &[&db::messages::CachedMessage],
+        arrived: Option<&std::collections::HashMap<u32, i64>>,
+    ) {
+        let spam = if db::filters::uses_marked_spam(rules) {
             let uids: Vec<u32> = messages.iter().map(|m| m.uid).collect();
-            crate::realtime::idle::marked_spam_uids(imap, creds, folder, &uids).await
+            crate::realtime::idle::marked_spam_uids(mb.imap, mb.creds, folder, &uids).await
         } else {
             Default::default()
         };
-        for m in &messages {
-            let at = arrived.get(&m.uid).copied().unwrap_or(0);
+        for m in messages {
+            let at = arrived.map(|a| a.get(&m.uid).copied().unwrap_or(0));
             let ctx = message_context(m, spam.contains(&m.uid));
-            for rule in db::filters::matching_rules_in(rules.clone(), &ctx) {
-                if saves(&rule) && at >= changed_at(&rule) {
+            for rule in db::filters::matching_rules_in(rules.to_vec(), &ctx) {
+                if saves(&rule) && at.is_none_or(|at| at >= changed_at(&rule)) {
                     self.run_rule(mb, folder, m.uid, &rule).await;
                 }
                 // The server stopped there too.
