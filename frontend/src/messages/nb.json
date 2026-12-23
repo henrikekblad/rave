@@ -7467,6 +7467,7 @@
         "size": "Større eller mindre enn en størrelse (k, M, G)",
         "date": "Dokumentdato (ellers endringsdato) etter eller før en dato",
         "docdate": "Dokumentdato en dag, måned eller et år",
+        "created": "Dokumentdato i et intervall, også relativt (added: når den kom inn i Rave, modified: siste endring)",
         "sort": "Rekkefølgen på resultatene (newest, oldest, name, largest, smallest, type)"
       }
     },

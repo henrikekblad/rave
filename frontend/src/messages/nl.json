@@ -7467,6 +7467,7 @@
         "size": "Groter of kleiner dan een grootte (k, M, G)",
         "date": "Documentdatum (anders wijzigingsdatum) na of voor een datum",
         "docdate": "Documentdatum op een dag, in een maand of jaar",
+        "created": "Documentdatum in een periode, ook relatief (added: wanneer het in Rave kwam, modified: laatste wijziging)",
         "sort": "De volgorde van de resultaten (newest, oldest, name, largest, smallest, type)"
       }
     },

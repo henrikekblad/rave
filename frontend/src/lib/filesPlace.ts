@@ -59,6 +59,9 @@ export const FILES_OPERATORS: ReadonlySet<string> = new Set([
   "asn",
   "field",
   "date",
+  "created",
+  "added",
+  "modified",
 ]);
 
 /** The operators are syntax (always English); their descriptions are files.search.tip.<desc>. */
@@ -76,6 +79,7 @@ export const FILES_SEARCH_TIPS = [
   { operator: "larger: / smaller:", example: "larger:10M  smaller:500k", desc: "size" },
   { operator: "after: / before:", example: "after:2026-12-01  before:last-week", desc: "date" },
   { operator: "date:", example: "date:2026-03", desc: "docdate" },
+  { operator: "created:", example: "created:[-1 month to now]", desc: "created" },
   { operator: "sort:", example: "sort:newest|oldest|name|largest|smallest|type", desc: "sort" },
 ] as const;
 
@@ -99,7 +103,8 @@ export function withSort(q: string, sort: FilesSort | null): string {
 }
 
 export function parseFilesQuery(q: string): ParsedSearchQuery {
-  return parseSearchQuery(q, FILES_OPERATORS);
+  // `created:[-1 month to now]`: the brackets keep their blanks, as on the server.
+  return parseSearchQuery(q, FILES_OPERATORS, true);
 }
 
 /** The `file_type`s a search's `type:` takes, in the order the filters show them. */

@@ -7467,6 +7467,7 @@
         "size": "Suurempi tai pienempi kuin annettu koko (k, M, G)",
         "date": "Asiakirjan päiväys (muuten muutospäivä) ennen tai jälkeen päivämäärän",
         "docdate": "Asiakirjan päiväys tiettynä päivänä, kuukautena tai vuonna",
+        "created": "Asiakirjan päiväys välillä, myös suhteellisesti (added: milloin se tuli Raveen, modified: viimeisin muutos)",
         "sort": "Tulosten järjestys (newest, oldest, name, largest, smallest, type)"
       }
     },

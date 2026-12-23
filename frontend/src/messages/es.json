@@ -7467,6 +7467,7 @@
         "size": "Mayor o menor que un tamaño (k, M, G)",
         "date": "Fecha del documento (si no, de modificación) después o antes de una fecha",
         "docdate": "Fecha del documento en un día, mes o año",
+        "created": "Fecha del documento en un intervalo, también relativa (added: cuándo llegó a Rave, modified: último cambio)",
         "sort": "El orden de los resultados (newest, oldest, name, largest, smallest, type)"
       }
     },
