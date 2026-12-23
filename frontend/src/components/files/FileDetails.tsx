@@ -286,7 +286,7 @@ export function FileDetails({
       <section>
         <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("tags")}</h3>
         <div className="flex flex-wrap items-center gap-1">
-          <FileTags tags={file.tags} onRemove={(x) => tag.mutate({ ids: [file.id], tagId: x.id, on: false })} onPick={onFilter && ((x) => onFilter(tagTerm(x)))} />
+          <FileTags wide tags={file.tags} onRemove={(x) => tag.mutate({ ids: [file.id], tagId: x.id, on: false })} onPick={onFilter && ((x) => onFilter(tagTerm(x)))} />
           <TagMenu
             area="files"
             applied={applied}

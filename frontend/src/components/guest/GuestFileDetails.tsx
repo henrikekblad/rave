@@ -66,7 +66,7 @@ export function GuestFileDetails({
         <section>
           <h3 className={`mb-1.5 ${DETAILS_HEADING}`}>{t("tags")}</h3>
           <div className="flex flex-wrap items-center gap-1">
-            <FileTags tags={tags} onRemove={(x) => onTag(x, false)} />
+            <FileTags wide tags={tags} onRemove={(x) => onTag(x, false)} />
             {allowedTags.length > 0 && (
               <TagMenu
                 area="files"

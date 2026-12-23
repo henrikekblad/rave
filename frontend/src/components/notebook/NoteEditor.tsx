@@ -825,7 +825,7 @@ export function NoteEditor({
       )}
       <header className="flex min-h-10 items-center gap-1 border-b border-border px-3 py-1">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-          <FileTags tags={note.tags} onRemove={(tg) => tag.mutate({ id, tag: tg.id, on: false })} />
+          <FileTags wide tags={note.tags} onRemove={(tg) => tag.mutate({ id, tag: tg.id, on: false })} />
           <TagMenu
             area="notes"
             applied={new Set(note.tags.map((tg) => tg.id))}
