@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::mailbox::{check_uids, folders, require_folder, uids_schema};
+use super::mailbox::{check_uids, folders, personal_folders, require_folder, uids_schema};
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, outcome, user_configured, user_db};
 use crate::auth::app_tokens::SCOPE_MAIL_ORGANIZE;
 use crate::db;
@@ -156,7 +156,18 @@ struct UidsArgs {
 
 async fn archive(ctx: &ToolCtx, a: UidsArgs) -> Result<ToolOutput, ToolError> {
     check_uids(&a.uids)?;
-    let archive = crate::tag_jobs::find_archive(&folders(ctx).await?).ok_or_else(|| ToolError::from("The user has no archive folder"))?;
+    // A shared mailbox's mail goes to its own Archive (as in the web), the
+    // user's to theirs.
+    let archive = match crate::shared_mailbox::root_of(&a.folder) {
+        Some(root) => {
+            let theirs = root.special(crate::shared_mailbox::Kind::Archive);
+            if !folders(ctx).await?.iter().any(|f| f.name == theirs) {
+                return Err("The shared mailbox has no archive folder".into());
+            }
+            theirs
+        }
+        None => crate::tag_jobs::find_archive(&personal_folders(ctx).await?).ok_or_else(|| ToolError::from("The user has no archive folder"))?,
+    };
     if archive == a.folder {
         return Err("The messages are in the archive already".into());
     }

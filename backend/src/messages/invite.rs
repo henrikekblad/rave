@@ -304,6 +304,7 @@ pub(crate) async fn reply(
         from_identity_id: identity.map(|(_, _, id)| *id),
         pgp: None,
         calendar: Some(reply),
+        agent: crate::send::AgentSender::of(session),
     };
     let creds = SendCredentials::for_session(session);
     perform_send(
@@ -362,6 +363,7 @@ pub(crate) async fn mail_reply(
         from_identity_id: identity.map(|(_, _, id)| *id),
         pgp: None,
         calendar: Some(reply),
+        agent: crate::send::AgentSender::of(session),
     };
     let creds = SendCredentials::for_session(session);
     perform_send(&services.config, &services.transport, &services.smtp_client, &services.imap_client, &services.db_pool_manager, &creds, job).await?;

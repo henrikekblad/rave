@@ -5,7 +5,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::mailbox::{drafts_folder, folder_uid_props, message_detail, own_identity, require_folder, sees_folder};
+use super::mailbox::{drafts_folder, folder_uid_props, message_detail, require_folder, sees_folder, writes_as};
 use super::send::draft_of;
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, untrusted, user_configured, user_db, MAX_SEARCH, MAX_BODY_CHARS, MAX_THREAD, MAX_THREAD_BODY_CHARS, MAX_ATTACHMENT_CHARS, MAX_DATA_BYTES};
 use crate::auth::app_tokens::SCOPE_MAIL_READ;
@@ -102,7 +102,9 @@ pub(super) const LIST_FOLDERS: ToolDef = ToolDef {
     needs_login: false,
     read_only: true,
     description: "The user's mail folders (name, special use such as inbox/sent/drafts/archive/junk/trash, unread and \
-total counts) and tag names. Folder names are what the other tools take.",
+total counts) and tag names. Folder names are what the other tools take. Folders of a shared mailbox the user let this \
+token reach (when an administrator allows agents there) have shared_mailbox (its name) and read_only (the user may only \
+read it, so the agent may too).",
     schema: || json!({ "type": "object", "properties": {} }),
     run: run!(list_folders, no_args),
 };
@@ -114,7 +116,8 @@ pub(super) const LIST_ACCOUNTS: ToolDef = ToolDef {
     needs_login: false,
     read_only: true,
     description: "The user's own addresses: the mailbox login, their identities (From addresses, with ids for \
-create_draft and draft_reply; one is the default) and connected accounts.",
+create_draft and draft_reply; one is the default) and connected accounts. An address with shared_mailbox is a shared \
+mailbox's that this token reaches and the user may send as; draft_reply to mail in that mailbox picks it.",
     schema: || json!({ "type": "object", "properties": {} }),
     run: run!(list_accounts, no_args),
 };
@@ -203,7 +206,7 @@ async fn search_mail(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolErr
     let mut rows: Vec<Value> = found
         .results
         .iter()
-        .filter(|m| sees_folder(&m.folder_name))
+        .filter(|m| sees_folder(ctx, &m.folder_name))
         .take(limit)
         .map(|m| {
             let unread = !m.flags.split([',', ' ']).any(|f| f.eq_ignore_ascii_case("\\Seen"));
@@ -339,7 +342,7 @@ struct AttachmentArgs {
 }
 
 async fn get_attachment_text(ctx: &ToolCtx, a: AttachmentArgs) -> Result<ToolOutput, ToolError> {
-    // Only a folder the agent may see (never a shared mailbox's).
+    // Only a folder the agent may see (a shared mailbox's only when its token reaches it).
     require_folder(ctx, &a.folder).await?;
     let max = a.max_chars.unwrap_or(20_000).clamp(100, MAX_ATTACHMENT_CHARS);
     let engine = ctx.services.search_engine.clone();
@@ -395,12 +398,23 @@ fn special_use(f: &db::folders::CachedFolder) -> Option<&'static str> {
 
 async fn list_folders(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
     let (folders, tags) = user_db(ctx, |c| Ok((db::folders::get_all_folders(c)?, db::tags::list_tags(c)?))).await?;
-    let archive = crate::tag_jobs::find_archive(&folders);
+    let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
+    let archive = crate::tag_jobs::find_archive(&own);
     let rows: Vec<Value> = folders
         .iter()
         .filter(|f| !f.flags.to_ascii_lowercase().contains("\\noselect"))
-        .filter(|f| sees_folder(&f.name))
+        .filter(|f| sees_folder(ctx, &f.name))
         .map(|f| {
+            // A shared mailbox's folder: whose, and whether the agent may
+            // change it (only as far as the member may).
+            if let Some(r) = ctx.session.agent_reaches(&f.name) {
+                let root = crate::shared_mailbox::root_of(&f.name);
+                let special = root.and_then(|root| root.kind_of(&f.name)).map(|k| k.as_str());
+                return json!({
+                    "name": f.name, "special_use": special, "unread": f.unread_count, "total": f.total_count, "subscribed": f.is_subscribed,
+                    "shared_mailbox": r.name, "read_only": !r.role.may_send(),
+                });
+            }
             let special = special_use(f).or_else(|| (archive.as_deref() == Some(f.name.as_str())).then_some("archive"));
             json!({ "name": f.name, "special_use": special, "unread": f.unread_count, "total": f.total_count, "subscribed": f.is_subscribed })
         })
@@ -414,8 +428,8 @@ async fn list_folders(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
 async fn list_accounts(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
     let (mut identities, accounts) =
         user_db(ctx, |c| Ok((db::identities::list_identities(c)?, db::fetch_accounts::list_accounts(c)?))).await?;
-    // A shared mailbox's addresses are not the agent's to send as.
-    identities.retain(own_identity);
+    // A shared mailbox's addresses only where the agent may write as it.
+    identities.retain(|i| writes_as(ctx, i));
     let names: std::collections::HashMap<i64, String> = accounts.iter().map(|a| (a.id, a.name.clone())).collect();
     let ids: Vec<Value> = identities
         .iter()
@@ -426,6 +440,7 @@ async fn list_accounts(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
                 "address": i.email,
                 "default": i.is_default,
                 "connected_account": i.account_id.and_then(|a| names.get(&a).cloned()),
+                "shared_mailbox": i.shared_mailbox_id.and_then(|id| ctx.session.agent.as_deref().and_then(|a| a.mailbox(id)).map(|r| r.name.clone())),
             })
         })
         .collect();

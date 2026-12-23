@@ -1,5 +1,6 @@
 //! Which mail an agent's tools reach: the folders it sees and the
-//! identities it writes as (shared mailboxes are left out of both), folder
+//! identities it writes as (a shared mailbox's only when its token reaches
+//! it, `shared_mailbox::agents`), folder
 //! names to the web's encrypted ids, the messages a call names, and reading
 //! one message as the web does. The mail tools resolve folders, messages
 //! and identities through here only.
@@ -45,33 +46,53 @@ pub(super) fn check_uids(uids: &[u32]) -> Result<(), ToolError> {
     Ok(())
 }
 
-/// Whether an agent sees a folder: not a shared mailbox's (they are other
-/// people's mail too; an opt-in per token may come later).
-pub(super) fn sees_folder(name: &str) -> bool {
-    !crate::shared_mailbox::is_shared(name)
+/// Whether an agent sees a folder: the user's own, or one of a shared
+/// mailbox its token reaches (`shared_mailbox::agents`: ticked on the token,
+/// allowed by an administrator, the user a member). Other shared mailboxes
+/// are other people's mail.
+pub(super) fn sees_folder(ctx: &ToolCtx, name: &str) -> bool {
+    !crate::shared_mailbox::is_shared(name) || ctx.session.agent_reaches(name).is_some()
 }
 
-/// Whether an agent may write as an identity: the user's own, not a shared
-/// mailbox's (see [`sees_folder`]).
+/// Whether an identity is the user's own, not a shared mailbox's.
 pub(super) fn own_identity(identity: &db::identities::Identity) -> bool {
     identity.shared_mailbox_id.is_none()
 }
 
-/// An identity an agent may write as: the user's own, never a shared
-/// mailbox's (those are for the members themselves).
-pub(super) async fn personal_identity(ctx: &ToolCtx, id: Option<i64>) -> Result<(), ToolError> {
+/// Whether an agent may write (draft, and with `mail.send` send) as an
+/// identity: the user's own, or a shared mailbox's its token reaches where
+/// the member may send.
+pub(super) fn writes_as(ctx: &ToolCtx, identity: &db::identities::Identity) -> bool {
+    match identity.shared_mailbox_id {
+        None => true,
+        Some(id) => ctx.session.agent.as_deref().is_some_and(|a| a.writes_as(id)),
+    }
+}
+
+/// An identity an agent may write as ([`writes_as`]).
+pub(super) async fn writable_identity(ctx: &ToolCtx, id: Option<i64>) -> Result<(), ToolError> {
     let Some(id) = id else { return Ok(()) };
     match user_db(ctx, move |c| db::identities::get_identity(c, id)).await? {
-        Some(i) if own_identity(&i) => Ok(()),
-        Some(_) => Err("That address is a shared mailbox's; AI agents cannot write as it. list_accounts gives the user's own addresses.".into()),
+        Some(i) if writes_as(ctx, &i) => Ok(()),
+        Some(_) => Err("That address is a shared mailbox's this agent may not write as (the token does not reach the mailbox, \
+or the user may only read it). list_accounts gives the addresses the agent may use."
+            .into()),
         None => Err("No identity with that id; list_accounts gives the ids".into()),
     }
 }
 
-/// The user's folders an agent sees ([`sees_folder`]).
+/// The folders an agent sees ([`sees_folder`]): the user's own, and those
+/// of the shared mailboxes its token reaches.
 pub(super) async fn folders(ctx: &ToolCtx) -> Result<Vec<db::folders::CachedFolder>, ToolError> {
     let mut all = user_db(ctx, db::folders::get_all_folders).await?;
-    all.retain(|f| sees_folder(&f.name));
+    all.retain(|f| sees_folder(ctx, &f.name));
+    Ok(all)
+}
+
+/// The user's own folders only (their archive, their filters' targets).
+pub(super) async fn personal_folders(ctx: &ToolCtx) -> Result<Vec<db::folders::CachedFolder>, ToolError> {
+    let mut all = user_db(ctx, db::folders::get_all_folders).await?;
+    all.retain(|f| !crate::shared_mailbox::is_shared(&f.name));
     Ok(all)
 }
 

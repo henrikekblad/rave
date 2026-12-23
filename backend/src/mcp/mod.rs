@@ -149,7 +149,7 @@ impl McpState {
     /// agents use it; `None` when there is none for the configured server.
     pub fn kept_session(&self, token: &VerifiedToken, config: &crate::config::AppConfig) -> Option<SessionState> {
         match kept_login((self.creds)(&token.user_hash), (config.imap_host.as_deref(), config.imap_port, config.tls_enabled)) {
-            KeptLogin::Usable(c) => Some(session_for(token, Some(&c), config)),
+            KeptLogin::Usable(c) => Some(session_for(token, Some(&c), config, None)),
             KeptLogin::None | KeptLogin::OtherServer => None,
         }
     }
@@ -158,7 +158,7 @@ impl McpState {
     /// no kept login: the user and their login, no password. It never sends:
     /// its messages are held for the next sign-in (`scheduling::held`).
     pub fn login_less_session(&self, token: &VerifiedToken, config: &crate::config::AppConfig) -> SessionState {
-        session_for(token, None, config)
+        session_for(token, None, config, None)
     }
 
     pub fn new(creds: CredsSource) -> Self {
@@ -596,7 +596,14 @@ fn kept_login(creds: Option<ImapCredentials>, server: (Option<&str>, u16, bool))
     }
 }
 
-fn session_for(token: &VerifiedToken, creds: Option<&ImapCredentials>, config: &crate::config::AppConfig) -> SessionState {
+/// The session a tool call runs as; `agent`: the token's reach into shared
+/// mailboxes (`None`: none, as for an app password's).
+fn session_for(
+    token: &VerifiedToken,
+    creds: Option<&ImapCredentials>,
+    config: &crate::config::AppConfig,
+    agent: Option<Arc<crate::shared_mailbox::agents::AgentAccess>>,
+) -> SessionState {
     let mut folder_key = [0u8; 32];
     rand::rng().fill_bytes(&mut folder_key);
     SessionState {
@@ -619,6 +626,7 @@ fn session_for(token: &VerifiedToken, creds: Option<&ImapCredentials>, config: &
         // An app token is not a sign-in: never counts as two-step verified.
         auth_method: crate::auth::session::AuthMethod::Password,
         local_step_up: None,
+        agent,
     }
 }
 
@@ -795,7 +803,9 @@ async fn run_checked(services: &AppServices, token: &VerifiedToken, def: &'stati
         KeptLogin::OtherServer if def.needs_login => return Err(OTHER_SERVER.into()),
         KeptLogin::None | KeptLogin::OtherServer => None,
     };
-    let ctx = ToolCtx { services: services.clone(), session: session_for(token, login.as_ref(), &services.config), token: token.clone() };
+    // The shared mailboxes the token reaches now (`shared_mailbox::agents`).
+    let agent = Arc::new(crate::shared_mailbox::agents::load(&services.server_db, token).await);
+    let ctx = ToolCtx { services: services.clone(), session: session_for(token, login.as_ref(), &services.config, Some(agent)), token: token.clone() };
     // Card changes on shared boards are marked as an agent's (`db::pool::as_agent`).
     let outcome = crate::db::pool::as_agent(tools::run(def, &ctx, args)).await;
     // The agent counts as a client while it uses the mail login: the kept

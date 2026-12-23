@@ -42,6 +42,10 @@ pub struct OutboxEntry {
     #[serde(skip_serializing)]
     #[cfg_attr(feature = "ts-export", ts(skip))]
     pub calendar: Option<String>,
+    /// The AI agent token that queued it (V161): (id, name); `None`: the user.
+    #[serde(skip_serializing)]
+    #[cfg_attr(feature = "ts-export", ts(skip))]
+    pub agent_token: Option<(String, String)>,
 }
 
 /// Fields needed to enqueue a new send. `id` and `send_after` are supplied
@@ -64,17 +68,19 @@ pub struct NewOutboxEntry<'a> {
     pub scheduled: bool,
     /// See [`OutboxEntry::calendar`].
     pub calendar: Option<&'a str>,
+    /// See [`OutboxEntry::agent_token`].
+    pub agent_token: Option<(&'a str, &'a str)>,
 }
 
 const SELECT_COLUMNS: &str = "id, draft_id, to_addrs, cc_addrs, bcc_addrs, subject, text_body, \
      html_body, in_reply_to, references_hdr, from_identity_id, pgp_json, state, fail_reason, \
-     attempt_count, created_at, send_after, scheduled, pgp_json IS NOT NULL, calendar";
+     attempt_count, created_at, send_after, scheduled, pgp_json IS NOT NULL, calendar, agent_token_id, agent_token_name";
 
 /// The same without the PGP body (up to 128 MB with attachments): for the
 /// Outbox list, refreshed on every change.
 const LIST_COLUMNS: &str = "id, draft_id, to_addrs, cc_addrs, bcc_addrs, subject, text_body, \
      html_body, in_reply_to, references_hdr, from_identity_id, NULL, state, fail_reason, \
-     attempt_count, created_at, send_after, scheduled, pgp_json IS NOT NULL, NULL";
+     attempt_count, created_at, send_after, scheduled, pgp_json IS NOT NULL, NULL, agent_token_id, agent_token_name";
 
 fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<OutboxEntry> {
     let to_json: String = row.get(2)?;
@@ -102,6 +108,10 @@ fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<OutboxEntry> {
         pgp: row.get(18)?,
         draft_uid: None,
         calendar: row.get(19)?,
+        agent_token: match (row.get::<_, Option<String>>(20)?, row.get::<_, Option<String>>(21)?) {
+            (Some(id), name) => Some((id, name.unwrap_or_default())),
+            (None, _) => None,
+        },
     })
 }
 
@@ -114,8 +124,8 @@ pub fn enqueue(conn: &Connection, entry: &NewOutboxEntry) -> Result<OutboxEntry,
     conn.execute(
         "INSERT INTO outbox (id, draft_id, to_addrs, cc_addrs, bcc_addrs, subject, text_body,
                               html_body, in_reply_to, references_hdr, from_identity_id, pgp_json,
-                              send_after, scheduled, calendar)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                              send_after, scheduled, calendar, agent_token_id, agent_token_name)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             entry.id,
             entry.draft_id,
@@ -132,6 +142,8 @@ pub fn enqueue(conn: &Connection, entry: &NewOutboxEntry) -> Result<OutboxEntry,
             entry.send_after,
             entry.scheduled,
             entry.calendar,
+            entry.agent_token.map(|(id, _)| id),
+            entry.agent_token.map(|(_, name)| name),
         ],
     )
     .map_err(|e| format!("Failed to enqueue outbox entry: {e}"))?;
@@ -347,6 +359,7 @@ mod tests {
             send_after: "2026-01-01T00:00:05Z",
             scheduled: false,
             calendar: None,
+            agent_token: None,
         }
     }
 

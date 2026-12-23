@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::mail_organize::bulk_move;
 use super::mail_read::{address_list, body_text};
-use super::mailbox::{drafts_folder, folder_uid_props, message_detail, own_identity, personal_identity};
+use super::mailbox::{drafts_folder, folder_uid_props, message_detail, own_identity, writable_identity, writes_as};
 use super::send::{NO_SUCH_DRAFT, draft_of, staged_draft, stored_draft};
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, user_db, AUDIT_NAME_CHARS};
 use crate::auth::app_tokens::SCOPE_MAIL_DRAFT;
@@ -168,7 +168,7 @@ enum Target {
 /// does (the new version appended, the old one removed); the draft id and
 /// Drafts folder.
 async fn save_draft(ctx: &ToolCtx, d: NewDraft, target: Target) -> Result<(String, Value), ToolError> {
-    personal_identity(ctx, d.identity).await?;
+    writable_identity(ctx, d.identity).await?;
     check_addresses(&d.to)?;
     check_addresses(&d.cc)?;
     check_addresses(&d.bcc)?;
@@ -414,9 +414,19 @@ async fn draft_reply(ctx: &ToolCtx, a: ReplyArgs) -> Result<ToolOutput, ToolErro
     let mut recipients = to_list.clone();
     recipients.extend(cc_list.iter().cloned());
     let accounts: Vec<ReplyAccount> = accounts.into_iter().map(|a| ReplyAccount { id: a.id, name: a.name, username: a.username }).collect();
-    // Never a shared mailbox's address: an agent does not write as one.
-    let personal: Vec<_> = identities.iter().filter(|i| own_identity(i)).cloned().collect();
-    let picked = reply_identity_id(&recipients, Some(&raw), detail.fetched_from.as_deref(), &personal, &accounts);
+    // Mail in a shared mailbox the agent may write as is answered as the
+    // mailbox (the web's step 0): its address the mail was sent to, else its
+    // first. Otherwise one of the user's own addresses, never a shared one.
+    let mailbox = crate::shared_mailbox::root_of(&a.folder).map(|r| r.mailbox_id);
+    let theirs: Vec<_> = identities.iter().filter(|i| mailbox.is_some() && i.shared_mailbox_id == mailbox && writes_as(ctx, i)).collect();
+    let lowered: Vec<String> = recipients.iter().map(|r| r.trim().to_lowercase()).collect();
+    let picked = match theirs.iter().find(|i| lowered.contains(&i.email.trim().to_lowercase())).or(theirs.first()) {
+        Some(i) => Some(i.id),
+        None => {
+            let personal: Vec<_> = identities.iter().filter(|i| own_identity(i)).cloned().collect();
+            reply_identity_id(&recipients, Some(&raw), detail.fetched_from.as_deref(), &personal, &accounts)
+        }
+    };
     let identity = a.from_identity_id.or(picked);
 
     // Reply all: everyone else in To and Cc, without the user's own addresses or the sender.
@@ -578,7 +588,7 @@ is from ({} refused). Leave those out, or ask the user to change them in Rave.",
         return Err("The draft's In-Reply-To or References header is malformed; the user can change it in Rave".into());
     }
     // From: the identity named, else the one the draft is from.
-    personal_identity(ctx, a.from_identity_id).await?;
+    writable_identity(ctx, a.from_identity_id).await?;
     let identity = match a.from_identity_id {
         Some(id) => Some(id),
         None => {
@@ -586,7 +596,7 @@ is from ({} refused). Leave those out, or ask the user to change them in Rave.",
             user_db(ctx, db::identities::list_identities)
                 .await?
                 .into_iter()
-                .find(|i| own_identity(i) && i.email.to_lowercase() == from)
+                .find(|i| writes_as(ctx, i) && i.email.to_lowercase() == from)
                 .map(|i| i.id)
         }
     };

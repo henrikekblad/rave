@@ -322,6 +322,8 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
                 pgp,
                 // An invitation, update or cancellation (`calendar::scheduling`).
                 calendar: entry.calendar.clone(),
+                // Queued by an AI agent: its gates again for a shared mailbox.
+                agent: entry.agent_token.clone().map(|(token_id, token_name)| crate::send::AgentSender { token_id, token_name }),
             };
             send::send_and_keep(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await
         }
@@ -481,6 +483,7 @@ mod identity_transport_tests {
                     send_after: "2026-01-01T00:00:00Z",
                     scheduled: true,
                     calendar: None,
+                    agent_token: None,
                 },
             )
         })
