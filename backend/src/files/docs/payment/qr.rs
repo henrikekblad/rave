@@ -9,6 +9,14 @@
 //!   "idt":"20261201","ddt":"20261231","due":1250.5,"cur":"SEK","pt":"BG",
 //!   "acc":"5050-5056"}`. Read leniently: keys in any case, numbers as
 //!   numbers or text, dates with or without dashes, `pt` `BG`, `PG`, `IBAN`.
+//! - **The Swiss QR-bill** (Swiss Payments Code, SIX's implementation
+//!   guidelines): lines `SPC`, version `02xx`, coding `1`, the IBAN or
+//!   QR-IBAN, the creditor (address type, name, five address lines,
+//!   country), the ultimate creditor (seven lines, empty), amount,
+//!   currency (`CHF`/`EUR`), the debtor (seven), the reference type (`QRR`
+//!   a QR reference, only with a QR-IBAN; `SCOR` an RF reference; `NON`),
+//!   the reference, a message, `EPD`, and the billing information, whose
+//!   `/11/` invoice date and `/40/` terms (`0:30`) give the due date.
 //!
 //! Each value is checked as the text's are (IBAN mod 97, Bankgiro and
 //! PlusGiro Luhn, RF mod 97); one that fails is left out, the rest kept.
@@ -27,6 +35,9 @@ pub fn read(payload: &str, today: NaiveDate) -> Option<Details> {
     }
     if p.starts_with('{') {
         return uqr(p, today);
+    }
+    if p.starts_with("SPC") {
+        return spc(p, today);
     }
     None
 }
@@ -110,4 +121,68 @@ fn uqr(p: &str, today: NaiveDate) -> Option<Details> {
     let reference = text("iref").and_then(|r| reference(&r));
     let payee = text("nme");
     Some(Details { due_date, amount, account, reference, payee })
+}
+
+/// The Swiss QR-bill's lines: (line, what it holds).
+mod spc_line {
+    pub const VERSION: usize = 1;
+    pub const CODING: usize = 2;
+    pub const IBAN: usize = 3;
+    pub const NAME: usize = 5;
+    pub const AMOUNT: usize = 18;
+    pub const CURRENCY: usize = 19;
+    pub const REF_TYPE: usize = 27;
+    pub const REFERENCE: usize = 28;
+    pub const TRAILER: usize = 30;
+    pub const BILLING: usize = 31;
+}
+
+fn spc(p: &str, today: NaiveDate) -> Option<Details> {
+    let lines: Vec<&str> = p.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let line = |i: usize| lines.get(i).map(|l| l.trim()).unwrap_or_default();
+    if lines.len() <= spc_line::REFERENCE || line(0) != "SPC" || !line(spc_line::VERSION).starts_with("02") || line(spc_line::CODING) != "1" {
+        return None;
+    }
+    if lines.len() > spc_line::TRAILER && line(spc_line::TRAILER) != "EPD" {
+        return None;
+    }
+    let iban = clean(line(spc_line::IBAN));
+    let qr_iban = checks::qr_iban(&iban);
+    let account = ((iban.starts_with("CH") || iban.starts_with("LI")) && checks::iban(&iban)).then(|| Account { kind: AccountKind::Iban, number: iban, bic: None });
+    let currency = Some(line(spc_line::CURRENCY)).filter(|c| matches!(*c, "CHF" | "EUR")).unwrap_or("CHF");
+    let amount = line(spc_line::AMOUNT).parse::<f64>().ok().filter(|v| *v > 0.0).map(|value| Amount { value, currency: currency.into() });
+    let r = clean(line(spc_line::REFERENCE));
+    let reference = match line(spc_line::REF_TYPE) {
+        // A QR reference goes only with a QR-IBAN.
+        "QRR" if qr_iban && checks::qr_reference(&r) => Some(Reference { kind: ReferenceKind::QrReference, value: r }),
+        "SCOR" if !qr_iban && checks::rf(&r) => Some(Reference { kind: ReferenceKind::Rf, value: r }),
+        _ => None,
+    };
+    let payee = Some(line(spc_line::NAME).to_string()).filter(|n| !n.is_empty());
+    let due_date = swico_due(line(spc_line::BILLING)).filter(|d| super::plausible_due(*d, today));
+    Some(Details { due_date, amount, account, reference, payee })
+}
+
+/// The due date in the QR-bill's billing information (Swico S1 syntax):
+/// the `/11/` invoice date (`YYMMDD`) and the days of the `/40/` term
+/// without a discount (`0:30`; `2:10;0:30` is 2 % off within 10 days, net
+/// in 30).
+fn swico_due(billing: &str) -> Option<NaiveDate> {
+    // `/tag/value` pairs; a `\/` inside a value is a slash, not a break.
+    let body = billing.strip_prefix("//S1")?.replace("\\/", "\u{1}");
+    let mut tags: Vec<(&str, &str)> = Vec::new();
+    let parts: Vec<&str> = body.split('/').collect();
+    let mut i = 1;
+    while i + 1 < parts.len() {
+        tags.push((parts[i], parts[i + 1]));
+        i += 2;
+    }
+    let get = |t: &str| tags.iter().find(|(k, _)| *k == t).map(|(_, v)| *v);
+    let date = get("11")?;
+    let date = NaiveDate::parse_from_str(&format!("20{}", date.get(..6)?), "%Y%m%d").ok()?;
+    let days: i64 = get("40")?.split(';').find_map(|term| {
+        let (pct, days) = term.split_once(':')?;
+        (pct.trim().parse::<f64>().ok()? == 0.0).then(|| days.trim().parse().ok()).flatten()
+    })?;
+    date.checked_add_signed(chrono::Duration::days(days))
 }

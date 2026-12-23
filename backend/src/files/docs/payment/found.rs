@@ -31,14 +31,16 @@ pub struct PaymentItem {
     /// What to paste in a bank's app: the account's number alone (an IBAN
     /// without spaces), the reference, the date, the amount, the name.
     pub copy: String,
-    /// The account's kind (`bankgiro`, `plusgiro`, `iban`) or the
-    /// reference's (`ocr`, `rf`, `other`).
+    /// The account's kind (`bankgiro`, `plusgiro`, `iban`, `no_account`,
+    /// `dk_account`, `fik`, `dk_giro`) or the reference's (`ocr`, `rf`,
+    /// `kid`, `fi_reference`, `qr_reference`, `fik`, `other`).
     pub kind: Option<String>,
     /// The amount's currency (ISO 4217), when given.
     pub currency: Option<String>,
     /// An IBAN's BIC, when given.
     pub bic: Option<String>,
-    /// Where it was found: `qr`, `slip` (the payment slip's line) or `text`.
+    /// Where it was found: `qr`, `slip` (a machine line: the payment slip's,
+    /// the Finnish virtual bar code, the Danish FI line) or `text`.
     pub source: String,
     /// The file's payment field holds this value.
     #[serde(default)]
@@ -92,7 +94,7 @@ pub struct Cached {
 
 /// The readers' version, part of [`text_key`]: raised when they read
 /// differently, so what was kept is read again on the next look.
-const READERS: u32 = 4;
+const READERS: u32 = 5;
 
 /// A short key of a text (64-bit FNV-1a and its length), the readers'
 /// version and whether the file is a receipt by its document type: enough
@@ -144,20 +146,10 @@ pub fn items_of(f: &Found) -> Vec<PaymentItem> {
         out.push(PaymentItem { currency: Some(a.currency.clone()).filter(|c| !c.is_empty()), ..item("amount", v.clone(), v, s.amount) });
     }
     if let Some(a) = &d.account {
-        let (kind, copy) = match a.kind {
-            super::AccountKind::Bankgiro => ("bankgiro", super::checks::format_bankgiro(&a.number)),
-            super::AccountKind::Plusgiro => ("plusgiro", super::checks::format_plusgiro(&a.number)),
-            super::AccountKind::Iban => ("iban", a.number.clone()),
-        };
-        out.push(PaymentItem { kind: Some(kind.into()), bic: a.bic.clone(), ..item("account", a.display(), copy, s.account) });
+        out.push(PaymentItem { kind: Some(a.kind_key().into()), bic: a.bic.clone(), ..item("account", a.display(), a.copy(), s.account) });
     }
     if let Some(r) = &d.reference {
-        let kind = match r.kind {
-            super::ReferenceKind::Ocr => "ocr",
-            super::ReferenceKind::Rf => "rf",
-            super::ReferenceKind::Other => "other",
-        };
-        out.push(PaymentItem { kind: Some(kind.into()), ..item("reference", r.display(), r.value.clone(), s.reference) });
+        out.push(PaymentItem { kind: Some(r.kind_key().into()), ..item("reference", r.display(), r.value.clone(), s.reference) });
     }
     if let Some(p) = &d.payee {
         out.push(item("payee", p.clone(), p.clone(), s.payee));

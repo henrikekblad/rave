@@ -500,8 +500,13 @@ their name and text. All of it is per user and optional.
   choice from a list. Add one to a file with *Add field*.
 - **Payment details**: Rave looks in every file whose text is read for the **due date**, the
   **amount to pay** (with its currency), the **payment account** (`Bankgiro 5050-5056`, `PlusGiro
-  123 45 67-4`, `IBAN SE45 5000 0000 0583 9825 7466 (BIC ESSESESS)`), the **payment reference** (an
-  OCR number, an RF reference or another reference) and the **payee**.
+  123 45 67-4`, `IBAN SE45 5000 0000 0583 9825 7466 (BIC ESSESESS)`, a Norwegian `Kontonummer
+  1234.56.78903`, a Danish `Reg.nr. 1234 Kontonr. 0001234567`, a Danish FI creditor `FIK +71
+  12345678`), the **payment reference** (an OCR number, an RF reference, a Norwegian KID, a Finnish
+  reference `86851 62596 19897`, a Swiss QR reference `21 00000 00003 13947 14300 09017`, a Danish
+  payment ID, or another reference) and the **payee**. Invoices from Sweden, Norway, Finland,
+  Denmark and Switzerland are understood with their own numbers, and those of the euro area by
+  their IBAN and RF reference.
   - **The *Payment* section** of a file's details lists what was found, each value with a copy
     button (the account's number alone, the amount without thousands separators: ready to paste
     into a bank's app) and, in small letters, where it was found (*QR code*, *Payment slip*,
@@ -512,7 +517,7 @@ their name and text. All of it is per user and optional.
     /api/files/shared-with-me/{share}/payment?file=`); looking there finds and keeps the values
     as your own look does, and never writes them to the fields.
   - **Written to the fields by themselves** when the find is strong: a checked account number or
-    a value from a QR code or the payment slip's line, with an amount or a due date, whatever the
+    a value from a QR code or a machine line, with an amount or a due date, whatever the
     document's type. For an **invoice** everything found is written: a file whose document type is
     called *Invoice*, *Faktura*, *Rechnung*, *Lasku*, *Factuur*, *Facture*, *Fattura*, *Factura*,
     *Fatura* or *Счёт* (any case; set by hand before the text is read, or by a rule), or one a rule
@@ -530,11 +535,12 @@ their name and text. All of it is per user and optional.
     reference and no payment QR code or slip line.
   - **Invoices paid by direct debit**: when the text says it is paid by autogiro (*Betalas via
     autogiro*, *Dras via autogiro*, *Tack för att du betalar via autogiro*, *Betalningssätt:
-    Autogiro*), SEPA Direct Debit, Lastschrift, Direktdebitering and the like, only the **due date**
+    Autogiro*), SEPA Direct Debit, Lastschrift, Direktdebitering, Betalingsservice (*Trækkes via
+    Betalingsservice*), AvtaleGiro (*Trekkes via AvtaleGiro*) and the like, only the **due date**
     and the **amount** are shown, marked **Autogiro** (*Direct debit*), and never the account, the
     reference or the payee, which would only invite paying it twice. Such an invoice is never
     strong: its due date and amount are written only for an invoice by its type, a rule or *Save to
-    fields*. An offer to sign up for autogiro does not count.
+    fields*. An offer to sign up for autogiro (or Betalingsservice, AvtaleGiro) does not count.
   - **Read again as a receipt or direct debit** (a file typed a receipt later, or when Rave reads
     differently): what Rave wrote to the fields itself that is no longer reported is taken out
     again (all of a receipt's; a direct debit's account, reference and payee); values you set stay.
@@ -543,17 +549,31 @@ their name and text. All of it is per user and optional.
     is kept per file, so opening the details again reads nothing until the file or its text
     changes.
   - **Where from**, per field the first that has it: a **QR code** on the invoice (EPC QR/GiroCode,
-    the SEPA transfer code; the Swedish invoice QR that banks' apps scan), then the **payment
-    slip's machine line** (the `# reference # kronor öre check > account #41#` line at the foot of a
-    Swedish inbetalningskort), then the **text**: a Bankgiro or PlusGiro number after its label, an
-    IBAN or RF reference anywhere, and the values after labels such as *Förfallodatum*, *Att betala*,
-    *OCR*, *Due date*, *Amount due*, *Fällig am*, *Eräpäivä*, *Vervaldatum*, *Date d'échéance*,
-    *Scadenza*, *Срок оплаты* (on the same line, or under it in a table). There is no country
-    setting: what an invoice carries decides.
+    the SEPA transfer code; the Swedish invoice QR that banks' apps scan; the **Swiss QR-bill**,
+    whose billing information's invoice date and terms also give the due date), then a **machine
+    line** (shown as *Payment slip*): the `# reference # kronor öre check > account #41#` line at
+    the foot of a Swedish inbetalningskort, the Finnish **virtual bar code** (*virtuaaliviivakoodi*,
+    the 54 digits of versions 4 and 5: IBAN, amount, reference and due date) and the Danish **FI
+    payment line** (`+71<000000001234567+12345678<`, also `+73`, `+75` and the giro types `+01`,
+    `+04`, `+15`), then the **text**: a Bankgiro, PlusGiro, Norwegian or Danish account number after
+    its label (*Bankgiro*, *Kontonummer*, *Til konto*, *Reg.nr.* and *Kontonr.*), an IBAN or RF
+    reference anywhere, and the values after labels such as *Förfallodatum*, *Att betala*, *OCR*,
+    *Due date*, *Amount due*, *Fällig am*, *Eräpäivä*, *Viitenumero*, *Forfallsdato*, *Å betale*,
+    *KID*, *Betalingsdato*, *Beløb*, *Betrag*, *Referenz*, *Référence*, *Vervaldatum*, *Date
+    d'échéance*, *Scadenza*, *Срок оплаты* (on the same line, or under it in a table). Finnish forms'
+    two-language labels (*Eräpäivä / Förfallodag*, *Saaja / Mottagare*) count as one. There is no
+    country setting: what an invoice carries decides.
   - **Checked**: IBANs and RF references by their mod 97 check digits, Bankgiro and PlusGiro numbers
-    and OCR numbers by their Luhn digit, the slip's amount by its check digit; a number that fails is
-    not taken (an OCR number after its label without a right check digit is kept as a plain
-    reference). Due dates years away are passed over.
+    and OCR numbers by their Luhn digit, the slip's amount by its check digit, Norwegian account
+    numbers by mod 11, KID numbers by their mod 10 (Luhn) or mod 11 digit, Finnish references by
+    their 7-3-1 digit, Swiss QR references by mod 10 recursive (and only with a QR-IBAN), the
+    Danish payment ID by its Luhn digit (mod 11 also for the giro type 04), and a virtual bar code
+    by its IBAN and reference; a number that fails is not taken (an OCR number, KID or *Viitenumero*
+    after its label without a right check digit is kept as a plain reference). *Referens*
+    (Finnish invoices in Swedish), *Referenz*, *Référence* and *Riferimento* give a reference only
+    when it checks as one, and never after *Er*, *Vår*, *Ihre*, *Notre* and the like (a person's
+    reference). A Danish account number has no check digit common to all banks: it is read only with
+    its registration number, and is never strong by itself. Due dates years away are passed over.
   - **QR codes** are read from pictures (JPEG, PNG, TIFF, WebP) and from the first three pages of
     PDFs, rendered so codes drawn as vector graphics count too, in the same sandboxed worker
     process that reads scans (also without OCR); a few seconds after the text, as the worker is

@@ -717,3 +717,205 @@ fn a_receipt_is_never_written_to_the_fields_when_its_text_is_read() {
     // Kept apart from the same text read as an invoice.
     assert_ne!(found::text_key("x", true), found::text_key("x", false));
 }
+
+// --- Norway, Finland, Denmark, Switzerland (board card #237) ----------------
+//
+// Check digits from the published examples (Finance Finland's bank bar code
+// guide, Nets' FI card specifications, SIX's QR-bill guidelines); names,
+// addresses and the other numbers made up.
+
+fn eur(v: f64) -> Amount {
+    Amount { value: v, currency: "EUR".into() }
+}
+
+/// Finance Finland's test invoices 1 and 8 (version 4) and 2 (version 5).
+const FI_V4_1: &str = "479440520200360820048831500000000868516259619897100612";
+const FI_V4_8: &str = "439363630020924920000010300000000000000590738390230311";
+const FI_V5_2: &str = "558101710000001220004829906000000559582243294671100131";
+
+#[test]
+fn finnish_virtual_bar_code() {
+    let v4 = lines::barcode(FI_V4_1, today()).unwrap();
+    assert_eq!(v4.account.unwrap().display(), "IBAN FI79 4405 2020 0360 82");
+    assert_eq!(v4.amount, Some(eur(4883.15)));
+    let r = v4.reference.unwrap();
+    assert_eq!((r.kind, r.display()), (ReferenceKind::FiReference, "86851 62596 19897".to_string()));
+    // Its due date (2010) is years away; invoice 8's (2023) is not.
+    assert_eq!(v4.due_date, None);
+    assert_eq!(lines::barcode(FI_V4_8, today()).unwrap().due_date, Some(d(2023, 3, 11)));
+
+    let v5 = lines::barcode(FI_V5_2, today()).unwrap();
+    assert_eq!(v5.account.unwrap().number, "FI5810171000000122");
+    assert_eq!(v5.amount, Some(eur(482.99)));
+    assert_eq!(v5.reference.map(|r| r.display()), Some("RF06 5595 8224 3294 671".to_string()));
+
+    // In the text, spaced as printed under "Virtuaaliviivakoodi", with a due
+    // date next year and nothing to pay given (the payer fills it in).
+    let code = format!("{}00000000{}261231", &FI_V4_1[..17], &FI_V4_1[25..48]);
+    let spaced: String = code.as_bytes().chunks(6).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(" ");
+    let got = read_found(&format!("Lasku\nExample Oy\nVirtuaaliviivakoodi / Virtuell streckkod\n{spaced}\n"), &[], today());
+    assert_eq!(got.details.due_date, Some(d(2026, 12, 31)));
+    assert_eq!(got.details.amount, None);
+    assert_eq!(got.sources.account, Some(Source::Slip));
+    assert!(got.strong());
+
+    // A misread digit in the IBAN or the reference: not taken.
+    let bad_iban = format!("{}{}{}", &FI_V4_1[..5], "9", &FI_V4_1[6..]);
+    assert!(lines::barcode(&bad_iban, today()).is_none());
+    let bad_ref = format!("{}8", &FI_V4_1[..47]);
+    assert!(lines::barcode(&format!("{bad_ref}{}", &FI_V4_1[48..]), today()).is_none());
+    // Not version 4 or 5, or the reserve not zeros.
+    assert!(lines::barcode(&format!("2{}", &FI_V4_1[1..]), today()).is_none());
+    assert!(lines::fi_barcode(&format!("{}1{}", &FI_V4_1[..25], &FI_V4_1[26..]), today()).is_empty());
+    // 54 digits inside a longer number are not one.
+    assert!(lines::fi_barcode(&format!("1{FI_V4_1}"), today()).is_empty());
+}
+
+#[test]
+fn finnish_invoice_text() {
+    let text = "LASKU\nExample Oy\nSaajan tilinumero / Mottagarens kontonummer  FI58 1017 1000 0001 22\n\
+                Saaja / Mottagare  Example Oy\nViitenumero / Referensnummer  55958 22432 94671\n\
+                Eräpäivä / Förfallodag  31.12.2026\nEuro  482,99\n";
+    let got = read_found(text, &[], today());
+    let d0 = &got.details;
+    assert_eq!(d0.account.as_ref().map(|a| a.number.as_str()), Some("FI5810171000000122"));
+    assert_eq!(d0.reference.as_ref().map(|r| (r.kind, r.value.as_str())), Some((ReferenceKind::FiReference, "559582243294671")));
+    assert_eq!(d0.due_date, Some(d(2026, 12, 31)));
+    assert_eq!(d0.amount.as_ref().map(|a| a.value), Some(482.99));
+    assert_eq!(d0.payee.as_deref(), Some("Example Oy"));
+    assert!(got.strong());
+
+    // A Finnish invoice in Swedish: `Referens` gives a checked reference.
+    let sv = text::labelled("Faktura\nFörfallodag 31.12.2026\nReferens 55958 22432 94671\n", today());
+    assert_eq!(sv.reference.map(|r| r.kind), Some(ReferenceKind::FiReference));
+    // A person's reference, or digits without the check digit: none.
+    assert_eq!(text::labelled("Vår referens 55958 22432 94671", today()).reference, None);
+    assert_eq!(text::labelled("Referens 55958 22432 94672", today()).reference, None);
+    assert_eq!(text::labelled("Referens: Alice Example", today()).reference, None);
+}
+
+#[test]
+fn norwegian_kid_and_account() {
+    let text = "FAKTURA\nExample AS\nKontonummer  1234.56.78903\nKID  1234567890128\nForfallsdato  31.12.2026\nÅ betale  1 250,00 NOK\n";
+    let got = read_found(text, &[], today());
+    let d0 = &got.details;
+    let a = d0.account.as_ref().unwrap();
+    assert_eq!((a.kind, a.display()), (AccountKind::NoAccount, "Kontonummer 1234.56.78903".to_string()));
+    assert_eq!(d0.reference, Some(Reference { kind: ReferenceKind::Kid, value: "1234567890128".into() }));
+    assert_eq!(d0.amount, Some(Amount { value: 1250.0, currency: "NOK".into() }));
+    assert_eq!(d0.due_date, Some(d(2026, 12, 31)));
+    assert!(got.strong());
+    let items = found::items_of(&got);
+    let acc = items.iter().find(|i| i.role == "account").unwrap();
+    assert_eq!((acc.kind.as_deref(), acc.copy.as_str()), (Some("no_account"), "12345678903"));
+
+    // MOD11 KID, spaced account, a giro's table.
+    assert_eq!(text::labelled("KID-nummer: 12345678903", today()).reference.map(|r| r.kind), Some(ReferenceKind::Kid));
+    assert_eq!(text::giro("Til konto 1234 56 78903").account.map(|a| a.number), Some("12345678903".into()));
+    let giro = "Beløp            Til konto\n1 250,00         1234.56.78903\n";
+    assert_eq!(text::giro(giro).account.map(|a| a.number), Some("12345678903".into()));
+    // A wrong check digit: no account, and a KID without one is a plain reference.
+    assert_eq!(text::giro("Kontonummer 1234.56.78904").account, None);
+    assert_eq!(text::labelled("KID 1234567890127", today()).reference.map(|r| r.kind), Some(ReferenceKind::Other));
+    // A Swedish account number is not read as a Norwegian one.
+    assert_eq!(text::giro("Kontonummer 8327-9 123 456 789-0").account, None);
+}
+
+#[test]
+fn danish_fi_payment_line() {
+    // Nets' +71 example payment ID (its Luhn digit 8).
+    let line = "Indbetalingskort\n+71< 026840149965328 +12345678<\n";
+    let got = read_found(&format!("Faktura\nExample ApS\nBetalingsdato 31.12.2026\nBeløb 1.250,00 DKK\n{line}"), &[], today());
+    let d0 = &got.details;
+    let a = d0.account.as_ref().unwrap();
+    assert_eq!((a.kind, a.display(), a.copy()), (AccountKind::Fik(71), "FIK +71 12345678".to_string(), "12345678".to_string()));
+    assert_eq!(d0.reference, Some(Reference { kind: ReferenceKind::Fik, value: "026840149965328".into() }));
+    assert_eq!(d0.due_date, Some(d(2026, 12, 31)));
+    assert_eq!(d0.amount, Some(Amount { value: 1250.0, currency: "DKK".into() }));
+    assert_eq!((got.sources.account, got.sources.reference), (Some(Source::Slip), Some(Source::Slip)));
+    assert!(got.strong());
+
+    // The ID's 16th position as a zero, no spaces.
+    assert_eq!(lines::fik("+71<0026840149965328+12345678<").reference.map(|r| r.value), Some("026840149965328".into()));
+    // +75: 16 digits (Nets' example ID); +73 and +01: none.
+    assert_eq!(lines::fik("+75<0000010400012505+12345678<").reference.map(|r| r.value), Some("0000010400012505".into()));
+    let t73 = lines::fik("+73< +12345678<");
+    assert_eq!((t73.account.map(|a| a.display()), t73.reference), (Some("FIK +73 12345678".into()), None));
+    assert_eq!(lines::fik("+01<+1234567<").account.map(|a| (a.kind_key(), a.display())), Some(("dk_giro", "Giro +01 1234567".into())));
+    // Giro +04 and +15 with a 16-digit ID.
+    assert!(lines::fik("+04<1234567890123452+1234567<").account.is_some());
+    assert!(lines::fik("+15<1234567890123452+1234567<").account.is_some());
+    // A wrong check digit, an ID where none belongs, a short creditor.
+    assert!(lines::fik("+71<026840149965327+12345678<").is_empty());
+    assert!(lines::fik("+73<026840149965328+12345678<").is_empty());
+    assert!(lines::fik("+71<026840149965328+1234567<").is_empty());
+
+    // The Danish account by its registration number, never by itself.
+    let a = text::giro("Reg.nr. 1234 Kontonr. 0001234567").account.unwrap();
+    assert_eq!((a.kind, a.display()), (AccountKind::DkAccount, "Reg.nr. 1234 Kontonr. 0001234567".to_string()));
+    assert_eq!(text::giro("Reg.nr./Kontonr. 1234-0001234567").account.map(|a| a.number), Some("1234 0001234567".into()));
+    assert_eq!(text::giro("Kontonr. 0001234567").account, None);
+    // Not strong by itself: no check digit.
+    let weak = read_found("Faktura\nReg.nr. 1234 Kontonr. 0001234567\nAt betale 500,00 DKK\n", &[], today());
+    assert!(weak.details.account.is_some() && !weak.strong());
+    // An FI card offers Betalingsservice: not paid by direct debit.
+    assert_eq!(read_found(&format!("Tilmelding til Betalingsservice\n{line}"), &[], today()).kind, Kind::Invoice);
+    assert_eq!(read_found("Beløbet trækkes via Betalingsservice.\nAt betale 500,00 DKK", &[], today()).kind, Kind::DirectDebit);
+}
+
+/// A QR-bill's payload (SIX's example numbers): `iban`, the reference type
+/// and reference, the billing information.
+fn spc(iban: &str, ref_type: &str, reference: &str, billing: &str) -> String {
+    let creditor = ["S", "Example AG", "Examplestrasse", "1", "8000", "Zürich", "CH"].join("\n");
+    let debtor = ["S", "Alice Example", "Examplegasse", "2", "3000", "Bern", "CH"].join("\n");
+    format!("SPC\r\n0200\r\n1\r\n{iban}\r\n{}\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n1949.75\r\nCHF\r\n{}\r\n{ref_type}\r\n{reference}\r\nOrder of 15 December 2026\r\nEPD\r\n{billing}", creditor.replace('\n', "\r\n"), debtor.replace('\n', "\r\n"))
+}
+
+#[test]
+fn swiss_qr_bill() {
+    let qrr = spc("CH4431999123000889012", "QRR", "210000000003139471430009017", "//S1/10/10201409/11/261215/40/0:30");
+    let got = qr::read(&qrr, today()).unwrap();
+    assert_eq!(got.account.as_ref().map(|a| a.display()), Some("IBAN CH44 3199 9123 0008 8901 2".to_string()));
+    assert_eq!(got.amount, Some(Amount { value: 1949.75, currency: "CHF".into() }));
+    let r = got.reference.unwrap();
+    assert_eq!((r.kind, r.display(), r.value.as_str()), (ReferenceKind::QrReference, "21 00000 00003 13947 14300 09017".to_string(), "210000000003139471430009017"));
+    assert_eq!(got.payee.as_deref(), Some("Example AG"));
+    // Invoice date 2026-12-15, net in 30 days.
+    assert_eq!(got.due_date, Some(d(2027, 1, 14)));
+    // Kept as a payment code.
+    assert_eq!(found::payment_codes(vec![qrr.clone(), "https://example.com".into()], today()).len(), 1);
+
+    // An IBAN with an RF reference (SCOR), no billing information, LF lines.
+    let scor = spc("CH5800791123000889012", "SCOR", "RF18539007547034", "").replace("\r\n", "\n");
+    let got = qr::read(&scor, today()).unwrap();
+    assert_eq!(got.reference.map(|r| (r.kind, r.value)), Some((ReferenceKind::Rf, "RF18539007547034".into())));
+    assert_eq!(got.due_date, None);
+
+    // A QR reference needs a QR-IBAN, and its check digit.
+    assert_eq!(qr::read(&spc("CH5800791123000889012", "QRR", "210000000003139471430009017", ""), today()).unwrap().reference, None);
+    assert_eq!(qr::read(&spc("CH4431999123000889012", "QRR", "210000000003139471430009018", ""), today()).unwrap().reference, None);
+    // A wrong IBAN is left out, the rest kept; not a QR-bill: none.
+    assert_eq!(qr::read(&spc("CH4431999123000889013", "NON", "", ""), today()).unwrap().account, None);
+    assert!(qr::read("SPC\n0100\n1\nCH4431999123000889012", today()).is_none());
+
+    // Read with the text: the QR code wins, and it is strong.
+    let all = read_found("Rechnung\nExample AG\n", &[qrr], today());
+    assert_eq!(all.sources.reference, Some(Source::Qr));
+    assert!(all.strong());
+}
+
+#[test]
+fn swiss_payment_part_text() {
+    let text = "Zahlteil\nKonto / Zahlbar an\nCH44 3199 9123 0008 8901 2\nExample AG\nExamplestrasse 1\n8000 Zürich\n\
+                Referenz\n21 00000 00003 13947 14300 09017\nWährung  Betrag\nCHF      1 949.75\n";
+    let d0 = text::labelled(text, today());
+    assert_eq!(d0.reference.map(|r| r.kind), Some(ReferenceKind::QrReference));
+    assert_eq!(d0.amount.map(|a| a.value), Some(1949.75));
+    // Not the IBAN as the payee.
+    assert!(d0.payee.as_deref().is_none_or(|p| !p.starts_with("CH44")));
+    // Someone's reference is not one.
+    assert_eq!(text::labelled("Ihre Referenz 210000000003139471430009017", today()).reference, None);
+    // French and Italian.
+    assert_eq!(text::labelled("Référence\nRF18 5390 0754 7034", today()).reference.map(|r| r.kind), Some(ReferenceKind::Rf));
+    assert_eq!(text::labelled("Riferimento 21 00000 00003 13947 14300 09017\nImporto CHF 50.00", today()).amount.map(|a| a.value), Some(50.0));
+}

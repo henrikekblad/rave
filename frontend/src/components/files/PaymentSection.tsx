@@ -14,6 +14,25 @@ import type { PaymentItem } from "@/types/docFields";
 
 const OPEN_KEY = "rave.files.paymentOpen";
 
+/** The label of an account's kind and of a reference's (`PaymentItem.kind`). */
+const ACCOUNT_KINDS: Partial<Record<string, "bankgiro" | "plusgiro" | "iban" | "noAccount" | "dkAccount" | "fik" | "dkGiro">> = {
+  bankgiro: "bankgiro",
+  plusgiro: "plusgiro",
+  iban: "iban",
+  no_account: "noAccount",
+  dk_account: "dkAccount",
+  fik: "fik",
+  dk_giro: "dkGiro",
+};
+const REFERENCE_KINDS: Partial<Record<string, "ocr" | "rf" | "kid" | "fiReference" | "qrReference" | "fikId">> = {
+  ocr: "ocr",
+  rf: "rf",
+  kid: "kid",
+  fi_reference: "fiReference",
+  qr_reference: "qrReference",
+  fik: "fikId",
+};
+
 /** The receipt's or direct debit's marker by the title. */
 const MARKER = "mr-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground";
 
@@ -117,9 +136,9 @@ export function PaymentSection({ fileId, path, readOnly = false }: { fileId: num
       case "vat":
         return t("vat");
       case "account":
-        return item.kind === "bankgiro" ? t("bankgiro") : item.kind === "plusgiro" ? t("plusgiro") : item.kind === "iban" ? t("iban") : t("account");
+        return t(ACCOUNT_KINDS[item.kind ?? ""] ?? "account");
       case "reference":
-        return item.kind === "ocr" ? t("ocr") : item.kind === "rf" ? t("rf") : t("reference");
+        return t(REFERENCE_KINDS[item.kind ?? ""] ?? "reference");
       default:
         return t("payee");
     }
