@@ -26,6 +26,13 @@
 //!   fewer, or an earlier date, do not. Agents' scope and end date changes
 //!   go into the agents' audit log.
 //! - `DELETE /api/tokens/{id}`: revoke one; an open badge stream with it ends.
+//! - Shared mailboxes for agents (`shared_mailbox::agents`): `GET
+//!   /api/tokens/shared-mailboxes` lists those the user is a member of (role,
+//!   `agents_allowed`); `shared_mailboxes: [ids]` on create and PATCH sets
+//!   which an agent token or connection reaches (none by default; only
+//!   where an administrator allows agents; adding one needs a recent
+//!   re-authentication and goes into the agents' audit log). The list
+//!   gives each agent token its `shared_mailboxes`.
 //!
 //! Tokens are also revoked when an administrator disables the user, resets
 //! their password or deletes their data (`users::shutdown`). A badge token
@@ -62,8 +69,63 @@ pub async fn list_tokens(
     Extension(server_db): Extension<Arc<ServerDb>>,
 ) -> Result<Response, AppError> {
     let user_hash = session.user_hash.clone();
-    let tokens = with_server_db(&server_db, move |c| store::list(c, &user_hash)).await.map_err(db_error)?;
+    let (tokens, ticked) = with_server_db(&server_db, move |c| {
+        let tokens = store::list(c, &user_hash)?;
+        let ticked = crate::db::shared_mailboxes::tokens_mailboxes(c, &user_hash).map_err(|e| e.to_string())?;
+        Ok((tokens, ticked))
+    })
+    .await
+    .map_err(db_error)?;
+    // Each agent token (and connection) with the shared mailboxes ticked on it.
+    let tokens: Vec<serde_json::Value> = tokens
+        .into_iter()
+        .map(|t| {
+            let ids: Vec<i64> = ticked.iter().filter(|(id, _)| *id == t.id).map(|(_, m)| *m).collect();
+            let mut v = serde_json::to_value(&t).unwrap_or_default();
+            if app_tokens::is_mcp(&t.scope) {
+                v["shared_mailboxes"] = serde_json::json!(ids);
+            }
+            v
+        })
+        .collect();
     Ok(Json(serde_json::json!({ "tokens": tokens })).into_response())
+}
+
+/// `GET /api/tokens/shared-mailboxes`: the shared mailboxes the user may
+/// tick on an agent token: those they are a member of, with their role and
+/// whether an administrator allows agents there (only those can be ticked).
+pub async fn shared_mailboxes(
+    Extension(session): Extension<SessionState>,
+    Extension(server_db): Extension<Arc<ServerDb>>,
+) -> Result<Response, AppError> {
+    let rows = crate::shared_mailbox::agents::offered(&server_db, &session.email).await.map_err(db_error)?;
+    let mailboxes: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(m, role)| serde_json::json!({ "id": m.id, "name": m.name, "address": m.login, "role": role, "agents_allowed": m.agents_allowed }))
+        .collect();
+    Ok(Json(serde_json::json!({ "mailboxes": mailboxes })).into_response())
+}
+
+/// The shared mailboxes asked for on an agent token, checked: each one the
+/// user is a member of and where an administrator allows agents (refused
+/// 400 `SHARED_MAILBOX_AGENTS` otherwise); sorted, without duplicates.
+async fn shared_choice(server_db: &ServerDb, login: &str, asked: &[i64]) -> Result<Vec<i64>, AppError> {
+    let mut ids: Vec<i64> = asked.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(ids);
+    }
+    let offered = crate::shared_mailbox::agents::offered(server_db, login).await.map_err(db_error)?;
+    for id in &ids {
+        if !offered.iter().any(|(m, _)| m.id == *id && m.agents_allowed) {
+            return Err(AppError::BadRequest(
+                "A shared mailbox can be given to an agent only by its members, and only where an administrator allows agents".into(),
+            )
+            .with_code(codes::SHARED_MAILBOX_AGENTS));
+        }
+    }
+    Ok(ids)
 }
 
 /// The refusal of a Files scope on a server without Files.
@@ -82,6 +144,10 @@ pub struct CreateTokenRequest {
     /// When it stops working (Unix seconds); absent or null: never.
     #[serde(default)]
     pub expires_at: Option<i64>,
+    /// Shared mailboxes an MCP token may reach (`shared_mailbox::agents`);
+    /// absent or empty: none.
+    #[serde(default)]
+    pub shared_mailboxes: Option<Vec<i64>>,
 }
 
 /// A name for a token: trimmed, not empty, not too long, no control characters.
@@ -123,6 +189,10 @@ pub async fn create_token(
     let name = token_name(&req.name)?;
     let now = chrono::Utc::now().timestamp();
     check_expiry(req.expires_at, now)?;
+    if req.shared_mailboxes.as_ref().is_some_and(|l| !l.is_empty()) && req.scopes.is_none() {
+        return Err(AppError::BadRequest("Only an agent token can reach shared mailboxes".into()));
+    }
+    let shared = shared_choice(&server_db, &session.email, req.shared_mailboxes.as_deref().unwrap_or_default()).await?;
     let scope = match req.scopes {
         Some(scopes) => {
             if !config.mcp_enabled {
@@ -173,14 +243,15 @@ pub async fn create_token(
             }
         }
     };
-    if create_needs_reauth(&scope) && !admin.session_recently_authenticated(&session) {
+    // Other people's mail too: as a scope that sends, only after a recent sign-in.
+    if (create_needs_reauth(&scope) || !shared.is_empty()) && !admin.session_recently_authenticated(&session) {
         return Ok(json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
     }
 
     let minted = app_tokens::mint();
     let (id, user_hash, login, hash) =
         (minted.id.clone(), session.user_hash.clone(), session.email.clone(), minted.secret_sha256.clone());
-    let (n, s, expires_at) = (name.clone(), scope.clone(), req.expires_at);
+    let (n, s, expires_at, ticked) = (name.clone(), scope.clone(), req.expires_at, shared.clone());
     let created = with_server_db(&server_db, move |c| {
         let row = store::NewToken {
             id: &id,
@@ -192,7 +263,11 @@ pub async fn create_token(
             created_at: now,
             expires_at,
         };
-        store::create(c, &row, app_tokens::MAX_PER_USER)
+        let created = store::create(c, &row, app_tokens::MAX_PER_USER)?;
+        if created && !ticked.is_empty() {
+            crate::db::shared_mailboxes::set_token_mailboxes(c, &id, &ticked).map_err(|e| e.to_string())?;
+        }
+        Ok(created)
     })
     .await
     .map_err(db_error)?;
@@ -222,6 +297,7 @@ pub async fn create_token(
         "expires_at": req.expires_at,
         "expired": false,
         "token": minted.token,
+        "shared_mailboxes": if app_tokens::is_mcp(&scope) { serde_json::json!(shared) } else { serde_json::Value::Null },
         // The user name a WebDAV client signs in with (with the token as its password).
         "login": session.email,
     });
@@ -256,6 +332,9 @@ pub struct UpdateTokenRequest {
     /// A new end date: absent leaves it, `null` means never.
     #[serde(default, deserialize_with = "double_option")]
     pub expires_at: Option<Option<i64>>,
+    /// The shared mailboxes the agent token reaches (all of them; `[]`: none).
+    #[serde(default)]
+    pub shared_mailboxes: Option<Vec<i64>>,
 }
 
 /// Tells a field that is absent (`None`) from one that is `null` (`Some(None)`).
@@ -272,10 +351,10 @@ pub async fn update_token(
     Path(id): Path<String>,
     Json(req): Json<UpdateTokenRequest>,
 ) -> Result<Response, AppError> {
-    if req.scopes.is_none() && req.name.is_none() && req.expires_at.is_none() {
+    if req.scopes.is_none() && req.name.is_none() && req.expires_at.is_none() && req.shared_mailboxes.is_none() {
         return Err(AppError::BadRequest("Nothing to change".into()));
     }
-    if req.scopes.is_some() && !config.mcp_enabled {
+    if (req.scopes.is_some() || req.shared_mailboxes.is_some()) && !config.mcp_enabled {
         return Err(AppError::NotFound("AI agents (MCP) are turned off on this server".into()).with_code(codes::MCP_DISABLED));
     }
     let name = req.name.as_deref().map(token_name).transpose()?;
@@ -298,17 +377,42 @@ pub async fn update_token(
         }
         None => None,
     };
+    // The shared mailboxes: an agent token's only; a mailbox added widens it.
+    let (old_shared, new_shared) = {
+        let token_id = id.clone();
+        let old = with_server_db(&server_db, move |c| crate::db::shared_mailboxes::token_mailboxes(c, &token_id).map_err(|e| e.to_string()))
+            .await
+            .map_err(db_error)?;
+        let new = match &req.shared_mailboxes {
+            Some(asked) => {
+                if !app_tokens::is_mcp(&stored.scope) {
+                    return Err(AppError::BadRequest("Only an agent token can reach shared mailboxes".into()));
+                }
+                // Those already ticked stay allowed to untick or keep, even
+                // if the mailbox no longer allows agents (it is not reached then).
+                let added: Vec<i64> = asked.iter().copied().filter(|m| !old.contains(m)).collect();
+                shared_choice(&server_db, &session.email, &added).await?;
+                let mut all = asked.clone();
+                all.sort_unstable();
+                all.dedup();
+                all
+            }
+            None => old.clone(),
+        };
+        (old, new)
+    };
+    let shared_widens = new_shared.iter().any(|m| !old_shared.contains(m));
     let new_scope = scope.as_deref().unwrap_or(&stored.scope);
     let new_expiry = req.expires_at.unwrap_or(stored.expires_at);
     let new_name = name.as_deref().unwrap_or(&stored.name);
-    let unchanged = new_scope == stored.scope && new_expiry == stored.expires_at && new_name == stored.name;
-    let answer = |scope: &str, name: &str, expires_at: Option<i64>| {
-        Json(serde_json::json!({ "id": stored.id, "scope": scope, "name": name, "expires_at": expires_at })).into_response()
+    let unchanged = new_scope == stored.scope && new_expiry == stored.expires_at && new_name == stored.name && new_shared == old_shared;
+    let answer = |scope: &str, name: &str, expires_at: Option<i64>, shared: &[i64]| {
+        Json(serde_json::json!({ "id": stored.id, "scope": scope, "name": name, "expires_at": expires_at, "shared_mailboxes": shared })).into_response()
     };
     if unchanged {
-        return Ok(answer(&stored.scope, &stored.name, stored.expires_at));
+        return Ok(answer(&stored.scope, &stored.name, stored.expires_at, &old_shared));
     }
-    let widens = app_tokens::widens(&stored.scope, new_scope) || app_tokens::expiry_widens(stored.expires_at, new_expiry);
+    let widens = app_tokens::widens(&stored.scope, new_scope) || app_tokens::expiry_widens(stored.expires_at, new_expiry) || shared_widens;
     if widens && !admin.session_recently_authenticated(&session) {
         return Ok(json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
     }
@@ -316,6 +420,7 @@ pub async fn update_token(
     let (old_scope, old_expires_at) = (stored.scope.clone(), stored.expires_at);
     let (scope_set, name_set) = (scope.clone().filter(|s| *s != stored.scope), name.clone().filter(|n| *n != stored.name));
     let expiry_set = req.expires_at.filter(|e| *e != stored.expires_at);
+    let shared_set = (new_shared != old_shared).then(|| new_shared.clone());
     // A connection's refresh token was capped at its old end: a later end
     // carries over to it, or the app could not renew its access once the old
     // end has passed. One that has ended and cannot be brought back is refused.
@@ -333,6 +438,9 @@ pub async fn update_token(
         let done = crate::db::write_atomic_typed(c, |c| {
             if !store::update(c, &user_hash, &token_id, &change)? {
                 return Ok(false);
+            }
+            if let Some(ids) = &shared_set {
+                crate::db::shared_mailboxes::set_token_mailboxes(c, &token_id, ids).map_err(|e| NotUpdated::Db(e.to_string()))?;
             }
             if revive && !crate::db::oauth::extend_refresh(c, &token_id, new_expiry, crate::mcp::oauth::REFRESH_TTL, now).map_err(|e| NotUpdated::Db(e.to_string()))? && ended {
                 return Err(NotUpdated::ConnectionGone);
@@ -366,8 +474,12 @@ pub async fn update_token(
             let summary = serde_json::json!({ "from": stored.expires_at, "to": new_expiry });
             audit_change(&pool, &session.user_hash, &stored, EXPIRY_CHANGED, summary).await;
         }
+        if new_shared != old_shared {
+            let summary = serde_json::json!({ "from": old_shared, "to": new_shared });
+            audit_change(&pool, &session.user_hash, &stored, SHARED_MAILBOXES_CHANGED, summary).await;
+        }
     }
-    Ok(answer(new_scope, new_name, new_expiry))
+    Ok(answer(new_scope, new_name, new_expiry, &new_shared))
 }
 
 /// Why [`update_token`]'s write was undone.
@@ -436,6 +548,9 @@ pub const SCOPES_CHANGED: &str = "scopes_changed";
 /// The activity log's name for a change of a token's end date (not a tool).
 pub const EXPIRY_CHANGED: &str = "expiry_changed";
 
+/// The activity log's name for a change of the shared mailboxes a token reaches (not a tool).
+pub const SHARED_MAILBOXES_CHANGED: &str = "shared_mailboxes_changed";
+
 /// This module's routes (`routes::registry`): signed in, with CSRF.
 pub(crate) fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
@@ -443,6 +558,8 @@ pub(crate) fn routes() -> crate::routes::Routes {
 
     Routes::new()
         .route("/tokens", get(list_tokens).post(create_token))
+        .demo_hidden()
+        .route("/tokens/shared-mailboxes", get(shared_mailboxes))
         .demo_hidden()
         .route("/tokens/{id}", patch(update_token).delete(revoke_token))
         .demo_hidden()
