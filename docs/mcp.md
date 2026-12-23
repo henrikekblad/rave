@@ -715,7 +715,8 @@ so everything is wrapped as untrusted data. Items are named by their id.
   (`in:trash` searches the trash), `from:` (files saved from mail), `larger:` / `smaller:`,
   `after:` / `before:` (the document date when a file has one, else the date the file was last changed), and the [document
   fields](files.md#document-fields)' `correspondent:`, `type:` / `doctype:`, `asn:`,
-  `field:<name>[:<value>]` and `amount>100`. Results carry a file's `document` (date,
+  `field:<name>[:<value>]` and `amount>100`, and Paperless-ngx's `created:`, `added:` and
+  `modified:` with ranges (`created:[-1 month to now]`). Results carry a file's `document` (date,
   correspondent, type, ASN) when it has one. Name matches first, newest first, then text matches, best first, with a
   snippet of the text. Up to 50 per call, paged with `offset`. An empty query lists everything,
   newest change first.

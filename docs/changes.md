@@ -341,6 +341,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   matches first, then by score), `content:` in the text only, `name:` in the name only, and adds
   `snippet`/`snippet_highlights` to text matches; `GET /api/status` has `search.files_text`
   (`files`, `pending`).
+- **Paperless-ngx date syntax in the Files search** ([files.md](files.md#working-with-files)):
+  `files::query` reads `created:` (the same range as `date:`, which now takes the same values),
+  `added:` (`files.created_at`) and `modified:` (`files.modified_at`; mail attachments and chat
+  files use the message's date for both) with Whoosh's forms: a day, month or year, `today`,
+  `this|previous week|month|quarter|year`, a signed relative time (`-1 month`, `-2weeks`, alone
+  meaning from then until now) and `[A to B]` ranges with `now` and open ends (`*`). Relative
+  times use calendar months and years (chrono) from the request's time, days in UTC. The Files
+  query uses `search::mail::tokenize_query_brackets`, which keeps a `[...]` after an operator's
+  colon in one token; mail's `tokenize_query` and its `date:`/`after:`/`before:` are unchanged.
+  The Paperless import turns saved-view rules 13–16 (added/modified before/after, the day left
+  out) and 43–46 (created/added to/from) into such ranges, and the relative dates Paperless
+  keeps in the full-text rule (20, comma-separated, `created:[-1 week to now]`,
+  `added:"previous month"`) into the same operators.
 - **Searchable PDFs in Files** ([files.md](files.md)): `ocr::searchable` builds the PDF in
   Rust (lopdf) from Tesseract's hOCR, with Tesseract's glyphless font (Type0/Identity-H, render
   mode 3), JPEG passthrough and the image placement tracked by `ocr::pdf`'s page walk;
@@ -672,6 +685,11 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   folds it away, as in the folder list. `setActiveFolder` leaves the search alone, so the
   results and `?q=` stay. The lines are published as `searchOrder` in
   `useConversationRowsStore` for `j`/`k`. No hand expansion: search hits have no `thread_count`.
+
+- **Files' saved views can be renamed and updated** ([files.md](files.md#working-with-files)):
+  `SavedViewsList` has a ⋯ menu per view (also the context menu and Shift+F10) with *Rename*
+  (the Files `NameDialog`), *Update to the current search* and *Delete*, through the existing
+  `PUT`/`DELETE /api/search/saved/{id}?kind=files`; the × is folded into the menu.
 
 *Calendars*
 
