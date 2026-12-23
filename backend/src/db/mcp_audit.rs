@@ -167,11 +167,19 @@ mod tests {
     fn the_row_cap_keeps_the_newest() {
         let conn = db();
         let now = 2_000_000_000;
-        conn.execute_batch("BEGIN").unwrap();
-        for i in 0..MAX_ROWS + 5 {
+        // A full table in one statement, then calls past it: recording every
+        // row walks the table once per row and made this one of the suite's
+        // slowest tests.
+        conn.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?1)
+             INSERT INTO mcp_audit (at, token_id, token_name, tool, args_summary, outcome, result_count, error, duration_ms, detail)
+             SELECT ?2 - 1000 + i % 1000, 'ab', 'Laptop', 'list_folders', '{}', 'ok', 3, NULL, 12, NULL FROM n",
+            [MAX_ROWS, now],
+        )
+        .unwrap();
+        for i in MAX_ROWS..MAX_ROWS + 5 {
             record(&conn, &entry(now - 1000 + (i % 1000), "list_folders")).unwrap();
         }
-        conn.execute_batch("COMMIT").unwrap();
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM mcp_audit", [], |r| r.get(0)).unwrap();
         assert_eq!(n, MAX_ROWS);
         let min: i64 = conn.query_row("SELECT MIN(id) FROM mcp_audit", [], |r| r.get(0)).unwrap();
