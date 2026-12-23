@@ -1,6 +1,10 @@
 //! Check digits of payment numbers: mod 10 (Luhn) for Swedish OCR numbers,
 //! Bankgiro and PlusGiro numbers and the amount on a payment slip; mod 97
-//! (ISO 7064) for IBANs and RF creditor references (ISO 11649).
+//! (ISO 7064) for IBANs and RF creditor references (ISO 11649). For the
+//! Nordic neighbours and Switzerland: Norwegian KID numbers (Luhn or mod 11)
+//! and account numbers (mod 11), the Finnish reference (weights 7-3-1), the
+//! Danish FI payment ID (Luhn) and the Swiss QR reference (mod 10
+//! recursive).
 
 /// Whether the digits `s` end in a right Luhn (mod 10) check digit.
 pub fn luhn(s: &str) -> bool {
@@ -120,6 +124,112 @@ pub fn format_plusgiro(digits: &str) -> String {
     format!("{}-{check}", groups.join(" "))
 }
 
+/// Mod 11 with weights 2, 3, 4, 5, 6, 7, 2, 3… from the right over `body`:
+/// the check digit, or `None` when it would be 10 (no such number).
+fn mod11_digit(body: &str) -> Option<u32> {
+    let sum: u32 = body.bytes().rev().enumerate().map(|(i, b)| u32::from(b - b'0') * (2 + (i as u32 % 6))).sum();
+    match 11 - sum % 11 {
+        11 => Some(0),
+        10 => None,
+        d => Some(d),
+    }
+}
+
+/// Whether the digits `s` end in a right mod 11 check digit (weights 2–7
+/// from the right; a remainder that gives 10 has no number).
+pub fn mod11(s: &str) -> bool {
+    if s.len() < 2 || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let (body, check) = s.split_at(s.len() - 1);
+    mod11_digit(body).is_some_and(|d| u32::from(check.as_bytes()[0] - b'0') == d)
+}
+
+/// Whether `s` is a Norwegian KID number (Mastercard Payment Services,
+/// formerly Nets/BBS): 2 to 25 digits ending in a Luhn (MOD10) or a mod 11
+/// (MOD11) check digit; MOD11's 10 is written `-`.
+pub fn kid(s: &str) -> bool {
+    if !(2..=25).contains(&s.len()) {
+        return false;
+    }
+    match s.strip_suffix('-') {
+        Some(body) => body.bytes().all(|b| b.is_ascii_digit()) && !body.is_empty() && {
+            let sum: u32 = body.bytes().rev().enumerate().map(|(i, b)| u32::from(b - b'0') * (2 + (i as u32 % 6))).sum();
+            sum % 11 == 1
+        },
+        None => luhn(s) || mod11(s),
+    }
+}
+
+/// Whether `digits` is a Norwegian account number (Bits' standard): 11
+/// digits, the last a mod 11 check digit with weights 5, 4, 3, 2, 7, 6, 5,
+/// 4, 3, 2.
+pub fn no_account(digits: &str) -> bool {
+    digits.len() == 11 && digits.bytes().all(|b| b.is_ascii_digit()) && mod11(digits)
+}
+
+/// A Norwegian account number as written: `1234.56.78903`.
+pub fn format_no_account(digits: &str) -> String {
+    format!("{}.{}.{}", &digits[..4], &digits[4..6], &digits[6..])
+}
+
+/// Whether `digits` is a Finnish national reference (viitenumero, Finance
+/// Finland): 4 to 20 digits, the last a check digit over the others with
+/// weights 7, 3, 1 from the right (ten minus the sum's last digit).
+pub fn fi_reference(digits: &str) -> bool {
+    if !(4..=20).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) || digits.starts_with('0') {
+        return false;
+    }
+    let (body, check) = digits.split_at(digits.len() - 1);
+    let sum: u32 = body.bytes().rev().enumerate().map(|(i, b)| u32::from(b - b'0') * [7, 3, 1][i % 3]).sum();
+    (10 - sum % 10) % 10 == u32::from(check.as_bytes()[0] - b'0')
+}
+
+/// A Finnish reference as written: groups of five from the right
+/// (`86851 62596 19897`).
+pub fn format_fi_reference(digits: &str) -> String {
+    let first = digits.len() % 5;
+    let mut groups: Vec<&str> = Vec::new();
+    if first > 0 {
+        groups.push(&digits[..first]);
+    }
+    groups.extend(digits.as_bytes()[first..].chunks(5).map(|c| std::str::from_utf8(c).unwrap_or_default()));
+    groups.join(" ")
+}
+
+/// Mod 10 recursive (the Swiss QR reference's, SIX): the check digit for
+/// the digits `body`.
+fn mod10_recursive(body: &str) -> u32 {
+    const TABLE: [u32; 10] = [0, 9, 4, 6, 8, 2, 7, 1, 3, 5];
+    let carry = body.bytes().fold(0, |carry, b| TABLE[((carry + u32::from(b - b'0')) % 10) as usize]);
+    (10 - carry) % 10
+}
+
+/// Whether `digits` is a Swiss QR reference: 27 digits, the last a mod 10
+/// recursive check digit, not all zeros.
+pub fn qr_reference(digits: &str) -> bool {
+    if digits.len() != 27 || !digits.bytes().all(|b| b.is_ascii_digit()) || digits.bytes().all(|b| b == b'0') {
+        return false;
+    }
+    let (body, check) = digits.split_at(26);
+    mod10_recursive(body) == u32::from(check.as_bytes()[0] - b'0')
+}
+
+/// A QR reference as written: two digits, then groups of five
+/// (`21 00000 00003 13947 14300 09017`).
+pub fn format_qr_reference(digits: &str) -> String {
+    let (head, rest) = digits.split_at(2);
+    let groups: Vec<&str> = rest.as_bytes().chunks(5).map(|c| std::str::from_utf8(c).unwrap_or_default()).collect();
+    format!("{head} {}", groups.join(" "))
+}
+
+/// Whether `s` (an IBAN, upper case, no spaces) is a Swiss or
+/// Liechtenstein QR-IBAN: its bank's id (IID, the 5th to 9th digits)
+/// within 30000–31999, as only a QR reference may go with.
+pub fn qr_iban(s: &str) -> bool {
+    (s.starts_with("CH") || s.starts_with("LI")) && iban(s) && s[4..9].parse::<u32>().is_ok_and(|iid| (30000..=31999).contains(&iid))
+}
+
 /// An IBAN or RF reference in groups of four (`SE45 5000 0000 …`).
 pub fn in_fours(s: &str) -> String {
     s.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(" ")
@@ -156,6 +266,46 @@ mod tests {
         assert!(!rf("RF19539007547034"));
         assert!(!rf("RF18"));
         assert!(!rf("XX18539007547034"));
+    }
+
+    #[test]
+    fn kid_numbers() {
+        // MOD10 (Luhn) and MOD11, as Mastercard Payment Services publishes them.
+        assert!(kid("1234567890128") && kid("12345678903"));
+        assert!(!kid("1234567890127") && !kid("1") && !kid("12a"));
+        // MOD11 whose remainder gives 10 is written with `-`.
+        let dash = (100..999).map(|n| n.to_string()).find(|b| mod11_digit(b).is_none()).unwrap();
+        assert!(kid(&format!("{dash}-")) && !mod11(&format!("{dash}0")));
+    }
+
+    #[test]
+    fn norwegian_accounts() {
+        // Made up, with the right check digit.
+        assert!(no_account("12345678903"));
+        assert!(!no_account("12345678904") && !no_account("1234567890") && !no_account("1234567890a"));
+        assert_eq!(format_no_account("12345678903"), "1234.56.78903");
+    }
+
+    #[test]
+    fn finnish_references() {
+        // Finance Finland's bar code guide, test invoices 1–9.
+        for r in ["868516259619897", "559582243294671", "69875672083435364", "7758474790647489", "78777679656628687", "868624", "92125374252539897737", "590738390", "1357914"] {
+            assert!(fi_reference(r), "{r}");
+        }
+        assert!(!fi_reference("868516259619898") && !fi_reference("123") && !fi_reference("0123456"));
+        assert_eq!(format_fi_reference("868516259619897"), "86851 62596 19897");
+        assert_eq!(format_fi_reference("69875672083435364"), "69 87567 20834 35364");
+    }
+
+    #[test]
+    fn swiss_qr_references() {
+        // SIX's QR-bill implementation guidelines' example.
+        assert!(qr_reference("210000000003139471430009017"));
+        assert!(!qr_reference("210000000003139471430009018") && !qr_reference("21000000000313947143000901"));
+        assert!(!qr_reference("000000000000000000000000000"));
+        assert_eq!(format_qr_reference("210000000003139471430009017"), "21 00000 00003 13947 14300 09017");
+        assert!(qr_iban("CH4431999123000889012"));
+        assert!(!qr_iban("CH5800791123000889012") && iban("CH5800791123000889012"));
     }
 
     #[test]
