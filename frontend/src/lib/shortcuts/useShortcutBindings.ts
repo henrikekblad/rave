@@ -44,7 +44,8 @@ export function useShortcutBindings(): ShortcutBindings {
 export function usePaletteKeysInUse(): boolean {
   return useUiStore((s) => {
     if (s.shortcutPreset === "off") return false;
-    const own = s.shortcutOverrides[s.shortcutPreset];
+    // Before the preferences have loaded the overrides may not be there yet.
+    const own = s.shortcutOverrides?.[s.shortcutPreset];
     return PALETTE_ACTIONS.some((a) => (own?.[a]?.length ?? 0) > 0);
   });
 }
