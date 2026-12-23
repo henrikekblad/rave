@@ -724,6 +724,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Fixes*
 
+- Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
+  `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
+  messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join
+  when the double puppet joins the new portal, so the SDK keeps the room as an invite and drops its
+  timeline until Rave joins or settles it; the receipt is stored but its event never reaches the
+  SDK's event cache, and the SDK (`compute_unread_counts`) then counts every message it later loads
+  as unread (its back-pagination for the receipt does not recover from an empty cache).
+  `RoomMeta::unread_counts` now looks up the user's own receipts (`latest_active`, `pending`, the
+  stored `m.read` and `m.read.private`, unthreaded and main) that are not on a loaded event, takes
+  the newest one's `origin_server_ts` (event cache store, else `GET /rooms/{id}/event/{id}`,
+  remembered per event; not found: asked again after 10 minutes) and takes off the SDK's counts the
+  messages it counted that were sent no later than that (`QuietCalls::read_by_receipt`,
+  `sdk_counts_unread` mirrors the SDK's `marks_as_unread`). In every room, not only bridged ones;
+  only rooms the SDK counts something in are looked at. The chat list, the Chat badge and the
+  unread filter use these counts.
 - Indexing fetched bodies with `BODY[]` and so marked every indexed message read on the server; it
   uses `BODY.PEEK[]` now.
 - The deep indexer cached raw attachment data (gigabytes on a large archive) and left `cid:` images
