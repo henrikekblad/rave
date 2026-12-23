@@ -564,6 +564,7 @@ async fn agents_neither_read_attachments_of_nor_write_as_a_shared_mailbox() {
         folder_key: [0; 32],
         auth_method: crate::auth::session::AuthMethod::Password,
         local_step_up: None,
+        agent: None,
         created_at: chrono::Utc::now().timestamp_millis(),
     };
     let agent = session(format!("{}tok", crate::auth::session::AGENT_ACCOUNT_PREFIX));
@@ -4874,3 +4875,5 @@ async fn add_to_day_note_today_is_the_users_day() {
     assert_eq!(data_of(&text)["date"].as_str(), Some(today.as_str()));
     assert_eq!(ndb::day_note(&e.db(), &today).unwrap().unwrap().body, "Today");
 }
+
+mod shared_mailboxes;
