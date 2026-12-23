@@ -157,16 +157,23 @@ fn registered_paths() -> Vec<String> {
     paths
 }
 
-#[tokio::test]
+// The paths are probed a few at a time, each on its own routers (building
+// one is most of the time in a debug build).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn route_table() {
     let static_dir = setup_static_dir();
     let services = test_services(static_dir.path().to_str().unwrap());
-    let policy = policy();
+    let policy = Arc::new(policy());
     let lines = parse(SNAPSHOT);
 
-    let mut observed = Vec::new();
+    let mut probes = tokio::task::JoinSet::new();
     for path in registered_paths() {
-        observed.extend(lines_for(&services.config, &policy, &path).await);
+        let (config, policy) = (services.config.clone(), policy.clone());
+        probes.spawn(async move { lines_for(&config, &policy, &path).await });
+    }
+    let mut observed = Vec::new();
+    while let Some(lines) = probes.join_next().await {
+        observed.extend(lines.expect("probing a path"));
     }
     observed.extend(unmatched_lines(&services, &policy).await);
 
