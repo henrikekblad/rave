@@ -297,8 +297,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   again, checked again under the user's Files lock. The save goes through Files' ingest (upload
   slot, `FILES_MAX_UPLOAD_MB`, the quota: when full the rest is skipped and logged), with the
   `attachment:<folder>/<uid>/<n>` source, the message's tags and the action's tag, and the text
-  read for search. Refused for a server-side Sieve script (`SIEVE_SCRIPT`) and for agents
-  (`filters::AGENT_ACTIONS`).
+  read for search. Refused for agents (`filters::AGENT_ACTIONS`). In a server-side Sieve script
+  (`SIEVE_SCRIPT`) the action is a comment in the rule's block, `# rave:save_files <options JSON>`
+  (`sieve::script::SAVE_FILES_MARK`; first in the block, one line, the options checked and
+  compacted by `filters::checked_save_files`; a rule that only saves has an empty block, valid
+  Sieve); the parser reads it back as the action, and untouched rules keep their text. New mail
+  is matched against the script's enabled, non-raw rules (`sieve::script_rules`, read over
+  ManageSieve without the edit lock, only when new mail has attachments, cached 5 minutes per
+  login, 1 minute after a failed read, and dropped when Rave saves the script): in the inbox
+  (`filter_save::script_inbox_arrivals` from `process_new_messages`, which runs no other action
+  there) and in other folders as above. A script rule's `updated_at` is when Rave first read it
+  (empty for the rules there at the first read since start), and its files' `created_by` is
+  `filter:sieve-<hash>` of its match mode, conditions and save options (`filter_save::save_key`),
+  since its id is its place in the script.
 - **Global search** ([#116](https://github.com/henrikekblad/rave/issues/116),
   [search.md](search.md)): `GET /api/search/all?q=&limit=` asks each product's own
   search at once (the handlers of `POST /api/search` without the IMAP server, `GET /api/chat/search`,
