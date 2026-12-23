@@ -61,9 +61,13 @@ describe("settings registry", () => {
     expect(top("mailgun")).toBe("Accounts › Outgoing servers");
     expect(top("relay")).toBe("Accounts › Outgoing servers");
     expect(top("deliver folder")).toBe("Accounts › Deliver to folder");
-    expect(top("shortcuts")).toBe("Reading › Keyboard shortcuts");
-    expect(top("shortcut set")).toBe("Reading › Shortcut set");
-    expect(top("thunderbird")).toBe("Reading › Shortcut set");
+    expect(top("shortcuts")).toBe("Keyboard shortcuts › Keyboard shortcuts");
+    expect(top("shortcut set")).toBe("Keyboard shortcuts › Shortcut set");
+    expect(top("thunderbird")).toBe("Keyboard shortcuts › Shortcut set");
+    // Their own page (#168), by the words other apps use for it.
+    for (const q of ["shortcuts", "keybindings", "hotkeys", "rebind", "command palette"]) {
+      expect(searchSettings(q)[0]?.tab, q).toBe("shortcuts");
+    }
     for (const q of ["keyboard", "gmail", "outlook"]) {
       expect(searchSettings(q).some((e) => e.id === "setting-shortcut-set"), q).toBe(true);
     }

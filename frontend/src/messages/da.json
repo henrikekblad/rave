@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Hvilke taster der gør hvad: som i Gmail, Outlook eller Thunderbird, eller ingen genveje. Gemmes med din konto.",
       "shortcuts": "Tastaturgenveje",
       "shortcutsDescription": "Vises også med tasten ?.",
+      "shortcutsPageDescription": "Vælg sættet og skift taster på deres egen side.",
       "darkenLightEmails": "Lyse mails i det mørke tema",
       "darkenLightEmailsDescription": "Med det automatiske mailtema: mails designet til hvid baggrund (de fleste nyhedsbreve og kvitteringer) kan dæmpes mod blænding, vises som designet eller vendes til mørke (mørke logoer og billeder kan så være svære at se).",
       "lightEmailsDim": "Dæmp",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Angiv en adresse (navn@example.com) eller et helt domæne (@example.com).",
       "allowedSendersRemove": "Fjern {entry}",
       "remoteImagesSaveFailed": "Kunne ikke gemme: {error}"
+    },
+    "shortcuts": {
+      "title": "Tastaturgenveje",
+      "description": "Tasterne du kender fra dit mailprogram, og dine egne taster til alle handlinger og kommandoer. Gemmes med din konto.",
+      "setDescription": "Vælg det mailprogram, hvis taster du kender bedst. Dine egne taster gemmes for hvert sæt.",
+      "hints": {
+        "gmail": "Enkelte taster: C skriver, E arkiverer, G og så I åbner Indbakken.",
+        "outlook": "N skriver, Ctrl+R svarer, Q markerer som læst.",
+        "thunderbird": "Ctrl+M skriver, A arkiverer, F og B flytter i listen.",
+        "off": "Ingen tastaturgenveje."
+      },
+      "keys": "Handlinger og kommandoer",
+      "searchPlaceholder": "Søg i handlinger, kommandoer og taster",
+      "noMatches": "Intet matcher “{query}”.",
+      "offNote": "Tastaturgenveje er slået fra. Vælg Gmail, Outlook eller Thunderbird ovenfor for at bruge og ændre taster."
     },
     "composing": {
       "title": "Skrivning",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Udseende",
       "reading": "Læsning",
+      "shortcuts": "Tastaturgenveje",
       "composing": "Skrivning",
       "mobile": "Mobil",
       "search": "Søgning",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Markér alle mails som læst",
       "toggleTheme": "Slå mørk tilstand til/fra",
       "keyboardShortcuts": "Tastaturgenveje",
+      "shortcutSettings": "Skift tastaturgenveje",
       "goToMail": "Gå til Mail",
       "goToInbox": "Gå til Indbakke",
       "goToSent": "Gå til Sendt",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "ulæst, indbakke, læst",
       "toggleTheme": "tema, lys, mørk, udseende",
       "keyboardShortcuts": "taster, genveje, hjælp",
+      "shortcutSettings": "tastebindinger, genvejstaster, taster, ændre, tilpas, indstillinger",
       "goToMail": "indbakke, e-mail, beskeder",
       "goToInbox": "mail, e-mail",
       "goToSent": "mail, sendte",
@@ -4582,7 +4601,7 @@
     "advanced": "Avancerede genveje",
     "advancedHint": "Gmails avancerede taster: . ; : _ [ ] '{ }' og * efterfulgt af r, u, s eller t",
     "offTitle": "Tastaturgenvejene er slået fra.",
-    "offHint": "Slå dem til under Indstillinger → Læsning → Genvejssæt: vælg Gmail, Outlook eller Thunderbird.",
+    "offHint": "Slå dem til under Indstillinger → Tastaturgenveje: vælg Gmail, Outlook eller Thunderbird.",
     "then": "derefter",
     "or": "eller",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Handlinger",
       "selection": "Markering",
       "jumping": "Gå til",
-      "notes": "Noter"
+      "notes": "Noter",
+      "commands": "Kommandoer"
     },
     "actions": {
       "compose": "Skriv en ny besked",
@@ -4684,7 +4704,6 @@
       "title": "Dine egne taster",
       "description": "Skift enkelte taster i {name}-sættet. Hvert sæt beholder sine egne ændringer, gemt med din konto.",
       "changedCount": "{count, plural, one {# ændret} other {# ændret}}",
-      "customize": "Tilpas",
       "howTo": "Klik på en tast for at optage en ny i stedet, × fjerner den, + tilføjer en mere. To taster trykket efter hinanden bliver en sekvens (som G og så I). Esc annullerer. Taster, som browseren eller systemet beholder (som Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V og Tab), kan ikke bruges.",
       "changed": "Ændret",
       "noKey": "Ingen tast",

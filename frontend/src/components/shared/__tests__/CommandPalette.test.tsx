@@ -112,6 +112,7 @@ import { CommandPalette } from "../CommandPalette";
 import { usePaletteCommands } from "../paletteCommands";
 import { useViewActions } from "@/lib/crossView";
 import { useUiStore } from "@/stores/useUiStore";
+import { runPaletteAction } from "@/lib/shortcuts/paletteActions";
 import { useCalendarStore } from "@/stores/useCalendarStore";
 import { useChatNewStore } from "@/stores/useChatNewStore";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -449,6 +450,30 @@ describe("CommandPalette", () => {
     useUiStore.setState({ shortcutPreset: "off" });
     render(<CommandPalette />);
     expect(screen.getByTestId("command-goToInbox").querySelector("kbd")).toBeNull();
+  });
+
+  it("a command no set has a key for shows the user's own and runs from it, closed too (#168)", () => {
+    useUiStore.setState({ shortcutOverrides: { gmail: { goToTrash: ["Alt+t"] } } });
+    try {
+      render(<CommandPalette />);
+      expect(screen.getByTestId("command-goToTrash").querySelector("kbd")?.textContent).toBe("Alt+T");
+      act(() => useUiStore.getState().setCommandPaletteOpen(false));
+      act(() => {
+        expect(runPaletteAction("goToTrash")).toBe(true);
+      });
+      expect(useUiStore.getState().activeFolder).toBe("Trash");
+      expect(useUiStore.getState().viewMode).toBe("mail");
+    } finally {
+      useUiStore.setState({ shortcutOverrides: {} });
+    }
+  });
+
+  it("Change keyboard shortcuts opens their page in Settings", () => {
+    render(<CommandPalette />);
+    fireEvent.change(screen.getByPlaceholderText(/Type a command/), { target: { value: "keybindings" } });
+    fireEvent.click(command("Change keyboard shortcuts"));
+    expect(useUiStore.getState().viewMode).toBe("settings");
+    expect(useUiStore.getState().settingsTab).toBe("shortcuts");
   });
 
   it("finds commands by their keywords, in the language shown and in English", async () => {

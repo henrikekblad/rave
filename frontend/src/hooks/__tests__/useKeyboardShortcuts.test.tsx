@@ -87,6 +87,7 @@ vi.mock("@/hooks/useReplyIdentity", () => ({
 import { useKeyboardShortcuts } from "../useKeyboardShortcuts";
 import { useConversationRowsStore } from "@/stores/useConversationRowsStore";
 import { isSingleMessageSelection, takeImplicitSelection, useShortcutHandlers } from "@/lib/shortcuts/handlers";
+import { clearPaletteRunners, setPaletteRunners } from "@/lib/shortcuts/paletteActions";
 
 const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => {
@@ -1230,6 +1231,42 @@ describe("useKeyboardShortcuts", () => {
         press("a");
         expect(archive).toHaveBeenCalledTimes(1);
       } finally {
+        mockUiState.shortcutOverrides = {};
+      }
+    });
+
+    it("a palette command with a key of its own runs as the palette runs it, but not while typing (#168)", () => {
+      const newTask = vi.fn();
+      const goToTrash = vi.fn();
+      mockUiState.shortcutOverrides = { gmail: { newTask: ["Alt+n"], goToTrash: ["g x"], newChat: ["Alt+c"] } };
+      try {
+        // A key pressed before the palette's code is there runs once it is.
+        renderHook(() => useKeyboardShortcuts());
+        press("n", { code: "KeyN", altKey: true });
+        expect(newTask).not.toHaveBeenCalled();
+        act(() => setPaletteRunners([{ id: "newTask", run: newTask }, { id: "goToTrash", run: goToTrash }, { id: "newMail", run: vi.fn() }]));
+        expect(newTask).toHaveBeenCalledTimes(1);
+
+        press("n", { code: "KeyN", altKey: true });
+        expect(newTask).toHaveBeenCalledTimes(2);
+        press("g");
+        press("x");
+        expect(goToTrash).toHaveBeenCalledTimes(1);
+        // A command this account does not have (no chat): its key does nothing.
+        const chat = new KeyboardEvent("keydown", { key: "c", code: "KeyC", altKey: true, bubbles: true, cancelable: true });
+        act(() => {
+          document.dispatchEvent(chat);
+        });
+        expect(chat.defaultPrevented).toBe(false);
+
+        const field = document.createElement("input");
+        document.body.appendChild(field);
+        field.focus();
+        press("n", { code: "KeyN", altKey: true });
+        expect(newTask).toHaveBeenCalledTimes(2);
+        field.remove();
+      } finally {
+        clearPaletteRunners();
         mockUiState.shortcutOverrides = {};
       }
     });

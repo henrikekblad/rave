@@ -166,11 +166,24 @@ describe("KeyboardShortcuts dialog", () => {
     expect(document.querySelector("[data-shortcut-action]")).toBeNull();
   });
 
-  it("Change opens Settings → Reading", () => {
+  it("lists the palette's commands that have keys of the user's own, under Commands (#168)", () => {
+    mockUiState.shortcutOverrides = { gmail: { newTask: ["Alt+n"] } };
+    try {
+      render(<KeyboardShortcuts />);
+      const group = screen.getByRole("region", { name: "Commands" });
+      expect(within(group).getByText("New task")).toBeTruthy();
+      expect(keysOf("newTask")).toEqual(["Alt", "N"]);
+      expect(row("goToTrash")).toBeNull();
+    } finally {
+      mockUiState.shortcutOverrides = {};
+    }
+  });
+
+  it("Change opens Settings → Keyboard shortcuts", () => {
     render(<KeyboardShortcuts />);
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(mockUiState.setShortcutsOpen).toHaveBeenCalledWith(false);
     expect(mockUiState.setViewMode).toHaveBeenCalledWith("settings");
-    expect(mockUiState.setSettingsTab).toHaveBeenCalledWith("reading");
+    expect(mockUiState.setSettingsTab).toHaveBeenCalledWith("shortcuts");
   });
 });

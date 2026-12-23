@@ -3,7 +3,15 @@
 import { useMemo } from "react";
 import { useUiStore } from "@/stores/useUiStore";
 import { bindingText, chordMatches, hasCommandModifier, isMacPlatform, parseBinding } from "./engine";
-import { DEFAULT_SHORTCUT_PRESET, presetBindings, resolveBindings, withoutAdvanced, type ShortcutAction, type ShortcutBindings } from "./presets";
+import {
+  DEFAULT_SHORTCUT_PRESET,
+  PALETTE_ACTIONS,
+  presetBindings,
+  resolveBindings,
+  withoutAdvanced,
+  type BindableAction,
+  type ShortcutBindings,
+} from "./presets";
 
 /**
  * The keys in use now: the chosen set with the user's own keys on top (and
@@ -28,8 +36,22 @@ export function useShortcutBindings(): ShortcutBindings {
   }, [preset, overrides, advanced]);
 }
 
+/**
+ * Whether any of the palette's own commands has a key now (the user's own,
+ * issue #168): the palette is then mounted (closed) from the start, so its
+ * commands can run from their keys.
+ */
+export function usePaletteKeysInUse(): boolean {
+  return useUiStore((s) => {
+    if (s.shortcutPreset === "off") return false;
+    // Before the preferences have loaded the overrides may not be there yet.
+    const own = s.shortcutOverrides?.[s.shortcutPreset];
+    return PALETTE_ACTIONS.some((a) => (own?.[a]?.length ?? 0) > 0);
+  });
+}
+
 /** The first key of an action as plain text for a tooltip ("B", "Ctrl+Enter"), or null when it has none. */
-export function shortcutHint(bindings: ShortcutBindings, action: ShortcutAction, mac = isMacPlatform()): string | null {
+export function shortcutHint(bindings: ShortcutBindings, action: BindableAction, mac = isMacPlatform()): string | null {
   const first = bindings[action]?.[0];
   if (!first) return null;
   return bindingText(first, mac);
@@ -43,7 +65,7 @@ export function shortcutHint(bindings: ShortcutBindings, action: ShortcutAction,
  * key (the Off set, or the user's own keys), the default set's count, so
  * Ctrl/⌘+P still closes the palette instead of printing the page.
  */
-export function isDialogKey(bindings: ShortcutBindings, action: ShortcutAction, e: KeyboardEvent): boolean {
+export function isDialogKey(bindings: ShortcutBindings, action: BindableAction, e: KeyboardEvent): boolean {
   const commandKeys = (list: readonly string[] | undefined) =>
     (list ?? []).map(parseBinding).filter((chords) => chords.length === 1 && hasCommandModifier(chords[0]));
   let keys = commandKeys(bindings[action]);

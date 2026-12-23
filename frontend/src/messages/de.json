@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Welche Tasten was tun: wie in Gmail, Outlook oder Thunderbird, oder gar keine. Wird mit deinem Konto gespeichert.",
       "shortcuts": "Tastenkombinationen",
       "shortcutsDescription": "Auch mit der Taste ? anzeigen.",
+      "shortcutsPageDescription": "Set wählen und Tasten auf einer eigenen Seite ändern.",
       "darkenLightEmails": "Helle E-Mails im dunklen Design",
       "darkenLightEmailsDescription": "Mit dem automatischen E-Mail-Design: E-Mails, die für einen weißen Hintergrund gestaltet sind (die meisten Newsletter und Belege), können gegen Blendung abgedunkelt, wie gestaltet angezeigt oder dunkel invertiert werden (dunkle Logos und Bilder sind dann eventuell schwer zu erkennen).",
       "lightEmailsDim": "Abdunkeln",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Gib eine Adresse (name@example.com) oder eine ganze Domain (@example.com) ein.",
       "allowedSendersRemove": "{entry} entfernen",
       "remoteImagesSaveFailed": "Speichern fehlgeschlagen: {error}"
+    },
+    "shortcuts": {
+      "title": "Tastenkombinationen",
+      "description": "Die Tasten, die Sie aus Ihrem Mailprogramm kennen, und eigene Tasten für jede Aktion und jeden Befehl. Mit Ihrem Konto gespeichert.",
+      "setDescription": "Wählen Sie das Mailprogramm, dessen Tasten Sie am besten kennen. Eigene Tasten bleiben je Set erhalten.",
+      "hints": {
+        "gmail": "Einzelne Tasten: C schreibt, E archiviert, G dann I öffnet den Posteingang.",
+        "outlook": "N schreibt, Strg+R antwortet, Q markiert als gelesen.",
+        "thunderbird": "Strg+M schreibt, A archiviert, F und B bewegen sich durch die Liste.",
+        "off": "Keine Tastenkombinationen."
+      },
+      "keys": "Aktionen und Befehle",
+      "searchPlaceholder": "Aktionen, Befehle und Tasten suchen",
+      "noMatches": "Nichts passt zu „{query}“.",
+      "offNote": "Tastenkombinationen sind aus. Wählen Sie oben Gmail, Outlook oder Thunderbird, um Tasten zu nutzen und zu ändern."
     },
     "composing": {
       "title": "Verfassen",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Darstellung",
       "reading": "Lesen",
+      "shortcuts": "Tastenkombinationen",
       "composing": "Verfassen",
       "mobile": "Mobil",
       "search": "Suche",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Alle E-Mails als gelesen markieren",
       "toggleTheme": "Dunklen Modus umschalten",
       "keyboardShortcuts": "Tastenkombinationen",
+      "shortcutSettings": "Tastenkombinationen ändern",
       "goToMail": "Zu E-Mail",
       "goToInbox": "Zum Posteingang",
       "goToSent": "Zu Gesendet",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "ungelesen, Posteingang, gelesen",
       "toggleTheme": "Design, hell, dunkel, Darstellung",
       "keyboardShortcuts": "Tasten, Kürzel, Hilfe",
+      "shortcutSettings": "Tastenbelegung, Hotkeys, Tasten, neu belegen, anpassen, Einstellungen",
       "goToMail": "Posteingang, Mail, Nachrichten",
       "goToInbox": "E-Mail, Mail",
       "goToSent": "E-Mail, gesendet",
@@ -4582,7 +4601,7 @@
     "advanced": "Erweiterte Tastenkürzel",
     "advancedHint": "Gmails erweiterte Tasten: . ; : _ [ ] '{ }' und * gefolgt von r, u, s oder t",
     "offTitle": "Tastenkombinationen sind ausgeschaltet.",
-    "offHint": "Einschalten unter Einstellungen → Lesen → Tastenkombinationen: Gmail, Outlook oder Thunderbird wählen.",
+    "offHint": "Einschalten unter Einstellungen → Tastenkombinationen: Gmail, Outlook oder Thunderbird wählen.",
     "then": "dann",
     "or": "oder",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Aktionen",
       "selection": "Auswahl",
       "jumping": "Springen",
-      "notes": "Notizen"
+      "notes": "Notizen",
+      "commands": "Befehle"
     },
     "actions": {
       "compose": "Neue Nachricht verfassen",
@@ -4684,7 +4704,6 @@
       "title": "Eigene Tasten",
       "description": "Ändere einzelne Tasten des Satzes {name}. Jeder Satz behält seine eigenen Änderungen, gespeichert mit deinem Konto.",
       "changedCount": "{count, plural, one {# geändert} other {# geändert}}",
-      "customize": "Anpassen",
       "howTo": "Klicke auf eine Taste, um an ihrer Stelle eine neue aufzunehmen, × entfernt sie, + fügt eine weitere hinzu. Zwei nacheinander gedrückte Tasten ergeben eine Folge (etwa G, dann I). Esc bricht ab. Tasten, die der Browser oder das System behält (etwa Strg+W, Strg+T, Strg+C, Strg+V und Tab), sind nicht möglich.",
       "changed": "Geändert",
       "noKey": "Keine Taste",

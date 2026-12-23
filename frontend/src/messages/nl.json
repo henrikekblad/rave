@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Welke toetsen wat doen: zoals in Gmail, Outlook of Thunderbird, of helemaal geen sneltoetsen. Opgeslagen bij je account.",
       "shortcuts": "Sneltoetsen",
       "shortcutsDescription": "Ook te zien met de toets ?.",
+      "shortcutsPageDescription": "Kies de set en wijzig toetsen op een eigen pagina.",
       "darkenLightEmails": "Lichte e-mail in het donkere thema",
       "darkenLightEmailsDescription": "Met het automatische e-mailthema: e-mail die voor een witte achtergrond is ontworpen (de meeste nieuwsbrieven en bonnetjes) kan worden gedimd tegen verblinding, getoond zoals ontworpen, of donker worden omgekeerd (donkere logo's en afbeeldingen zijn dan soms slecht te zien).",
       "lightEmailsDim": "Dimmen",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Voer een adres (naam@example.com) of een heel domein (@example.com) in.",
       "allowedSendersRemove": "{entry} verwijderen",
       "remoteImagesSaveFailed": "Opslaan mislukt: {error}"
+    },
+    "shortcuts": {
+      "title": "Sneltoetsen",
+      "description": "De toetsen die je kent van je mailprogramma, en eigen toetsen voor elke actie of opdracht. Opgeslagen bij je account.",
+      "setDescription": "Kies het mailprogramma waarvan je de toetsen het best kent. Je eigen toetsen blijven per set bewaard.",
+      "hints": {
+        "gmail": "Losse toetsen: C schrijft, E archiveert, G en dan I opent het Postvak IN.",
+        "outlook": "N schrijft, Ctrl+R beantwoordt, Q markeert als gelezen.",
+        "thunderbird": "Ctrl+M schrijft, A archiveert, F en B lopen door de lijst.",
+        "off": "Geen sneltoetsen."
+      },
+      "keys": "Acties en opdrachten",
+      "searchPlaceholder": "Zoek acties, opdrachten en toetsen",
+      "noMatches": "Niets komt overeen met ‘{query}’.",
+      "offNote": "Sneltoetsen staan uit. Kies hierboven Gmail, Outlook of Thunderbird om toetsen te gebruiken en te wijzigen."
     },
     "composing": {
       "title": "Opstellen",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Weergave",
       "reading": "Lezen",
+      "shortcuts": "Sneltoetsen",
       "composing": "Opstellen",
       "mobile": "Mobiel",
       "search": "Zoeken",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Alle e-mail als gelezen markeren",
       "toggleTheme": "Donkere modus aan/uit",
       "keyboardShortcuts": "Sneltoetsen",
+      "shortcutSettings": "Sneltoetsen wijzigen",
       "goToMail": "Naar E-mail",
       "goToInbox": "Naar Inbox",
       "goToSent": "Naar Verzonden",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "ongelezen, inbox, gelezen",
       "toggleTheme": "thema, licht, donker, weergave",
       "keyboardShortcuts": "toetsen, sneltoetsen, hulp",
+      "shortcutSettings": "toetsbindingen, sneltoetsen, toetsen, toewijzen, aanpassen, instellingen",
       "goToMail": "inbox, mail, berichten",
       "goToInbox": "e-mail, mail",
       "goToSent": "e-mail, verzonden",
@@ -4582,7 +4601,7 @@
     "advanced": "Geavanceerde sneltoetsen",
     "advancedHint": "De geavanceerde toetsen van Gmail: . ; : _ [ ] '{ }' en * gevolgd door r, u, s of t",
     "offTitle": "Sneltoetsen staan uit.",
-    "offHint": "Zet ze aan in Instellingen → Lezen → Sneltoetsenset: kies Gmail, Outlook of Thunderbird.",
+    "offHint": "Zet ze aan in Instellingen → Sneltoetsen: kies Gmail, Outlook of Thunderbird.",
     "then": "dan",
     "or": "of",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Acties",
       "selection": "Selectie",
       "jumping": "Naar",
-      "notes": "Notities"
+      "notes": "Notities",
+      "commands": "Opdrachten"
     },
     "actions": {
       "compose": "Nieuw bericht opstellen",
@@ -4684,7 +4704,6 @@
       "title": "Eigen toetsen",
       "description": "Wijzig losse toetsen van de set {name}. Elke set houdt zijn eigen wijzigingen, opgeslagen bij je account.",
       "changedCount": "{count, plural, one {# gewijzigd} other {# gewijzigd}}",
-      "customize": "Aanpassen",
       "howTo": "Klik op een toets om er een nieuwe voor op te nemen, × verwijdert hem, + voegt er een toe. Twee toetsen na elkaar vormen een reeks (zoals G en dan I). Esc annuleert. Toetsen die de browser of het systeem houdt (zoals Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V en Tab) kunnen niet.",
       "changed": "Gewijzigd",
       "noKey": "Geen toets",

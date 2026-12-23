@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Mitkä näppäimet tekevät mitäkin: kuten Gmailissa, Outlookissa tai Thunderbirdissä, tai ei pikanäppäimiä lainkaan. Tallennetaan tiliisi.",
       "shortcuts": "Pikanäppäimet",
       "shortcutsDescription": "Näytetään myös ?-näppäimellä.",
+      "shortcutsPageDescription": "Valitse sarja ja muuta näppäimiä omalla sivullaan.",
       "darkenLightEmails": "Vaalea posti tummassa teemassa",
       "darkenLightEmailsDescription": "Automaattisella sähköpostiteemalla: valkoiselle taustalle suunniteltu posti (useimmat uutiskirjeet ja kuitit) voidaan himmentää häikäisyn välttämiseksi, näyttää sellaisenaan tai muuttaa tummaksi (tummia logoja ja kuvia voi silloin olla vaikea nähdä).",
       "lightEmailsDim": "Himmennä",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Anna osoite (nimi@example.com) tai koko verkkotunnus (@example.com).",
       "allowedSendersRemove": "Poista {entry}",
       "remoteImagesSaveFailed": "Tallennus epäonnistui: {error}"
+    },
+    "shortcuts": {
+      "title": "Pikanäppäimet",
+      "description": "Sähköpostiohjelmastasi tutut näppäimet ja omat näppäimet mille tahansa toiminnolle tai komennolle. Tallennetaan tiliisi.",
+      "setDescription": "Valitse sähköpostiohjelma, jonka näppäimet tunnet parhaiten. Omat näppäimesi säilyvät sarjakohtaisesti.",
+      "hints": {
+        "gmail": "Yksittäiset näppäimet: C kirjoittaa, E arkistoi, G ja sitten I avaa Saapuneet.",
+        "outlook": "N kirjoittaa, Ctrl+R vastaa, Q merkitsee luetuksi.",
+        "thunderbird": "Ctrl+M kirjoittaa, A arkistoi, F ja B liikkuvat listassa.",
+        "off": "Ei pikanäppäimiä."
+      },
+      "keys": "Toiminnot ja komennot",
+      "searchPlaceholder": "Hae toimintoja, komentoja ja näppäimiä",
+      "noMatches": "Mikään ei vastaa hakua ”{query}”.",
+      "offNote": "Pikanäppäimet ovat pois päältä. Valitse yltä Gmail, Outlook tai Thunderbird käyttääksesi ja muuttaaksesi näppäimiä."
     },
     "composing": {
       "title": "Kirjoittaminen",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Ulkoasu",
       "reading": "Lukeminen",
+      "shortcuts": "Pikanäppäimet",
       "composing": "Kirjoittaminen",
       "mobile": "Mobiili",
       "search": "Haku",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Merkitse kaikki sähköpostit luetuiksi",
       "toggleTheme": "Vaihda tumma tila",
       "keyboardShortcuts": "Pikanäppäimet",
+      "shortcutSettings": "Muuta pikanäppäimiä",
       "goToMail": "Siirry: Sähköposti",
       "goToInbox": "Siirry: Saapuneet",
       "goToSent": "Siirry: Lähetetyt",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "lukematon, saapuneet, luettu",
       "toggleTheme": "teema, vaalea, tumma, ulkoasu",
       "keyboardShortcuts": "näppäimet, pikanäppäimet, ohje",
+      "shortcutSettings": "näppäinsidonnat, pikanäppäimet, näppäimet, muuta, mukauta, asetukset",
       "goToMail": "saapuneet, posti, viestit",
       "goToInbox": "sähköposti, posti",
       "goToSent": "sähköposti, lähetetyt",
@@ -4582,7 +4601,7 @@
     "advanced": "Lisäpikanäppäimet",
     "advancedHint": "Gmailin lisänäppäimet: . ; : _ [ ] '{ }' ja * jonka jälkeen r, u, s tai t",
     "offTitle": "Pikanäppäimet ovat pois päältä.",
-    "offHint": "Ota ne käyttöön kohdassa Asetukset → Lukeminen → Pikanäppäinsarja: valitse Gmail, Outlook tai Thunderbird.",
+    "offHint": "Ota ne käyttöön kohdassa Asetukset → Pikanäppäimet: valitse Gmail, Outlook tai Thunderbird.",
     "then": "sitten",
     "or": "tai",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Toiminnot",
       "selection": "Valinta",
       "jumping": "Siirry",
-      "notes": "Muistiinpanot"
+      "notes": "Muistiinpanot",
+      "commands": "Komennot"
     },
     "actions": {
       "compose": "Kirjoita uusi viesti",
@@ -4684,7 +4704,6 @@
       "title": "Omat näppäimet",
       "description": "Vaihda yksittäisiä näppäimiä sarjassa {name}. Kukin sarja säilyttää omat muutoksensa, tallennettuina tiliisi.",
       "changedCount": "{count, plural, one {# muutettu} other {# muutettu}}",
-      "customize": "Mukauta",
       "howTo": "Napsauta näppäintä tallentaaksesi uuden sen tilalle, × poistaa sen, + lisää toisen. Kaksi peräkkäin painettua näppäintä muodostavat sarjan (kuten G ja sitten I). Esc peruuttaa. Näppäimiä, jotka selain tai järjestelmä pitää itsellään (kuten Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V ja Tab), ei voi käyttää.",
       "changed": "Muutettu",
       "noKey": "Ei näppäintä",

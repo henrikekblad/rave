@@ -19,6 +19,7 @@ import {
   PenLine,
   Plane,
   Inbox,
+  Keyboard,
   Search,
   Shield,
   Smartphone,
@@ -44,6 +45,7 @@ import {
 export const TAB_ICONS: Record<SettingsTabId, ComponentType<{ className?: string }>> = {
   appearance: Palette,
   reading: BookOpen,
+  shortcuts: Keyboard,
   composing: PenLine,
   mobile: Smartphone,
   search: Search,

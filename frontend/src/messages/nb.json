@@ -213,6 +213,7 @@
       "shortcutSetDescription": "Hvilke taster som gjør hva: som i Gmail, Outlook eller Thunderbird, eller ingen hurtigtaster. Lagres med kontoen din.",
       "shortcuts": "Hurtigtaster",
       "shortcutsDescription": "Vises også med ?-tasten.",
+      "shortcutsPageDescription": "Velg sett og endre taster på en egen side.",
       "darkenLightEmails": "Lys e-post i mørkt tema",
       "darkenLightEmailsDescription": "Med automatisk e-posttema: e-post laget for hvit bakgrunn (de fleste nyhetsbrev og kvitteringer) kan dempes mot gjenskinn, vises slik den er laget, eller inverteres til mørk (mørke logoer og bilder kan da bli vanskelige å se).",
       "lightEmailsDim": "Demp",
@@ -246,6 +247,21 @@
       "allowedSendersInvalid": "Skriv inn en adresse (navn@example.com) eller et helt domene (@example.com).",
       "allowedSendersRemove": "Fjern {entry}",
       "remoteImagesSaveFailed": "Kunne ikke lagre: {error}"
+    },
+    "shortcuts": {
+      "title": "Hurtigtaster",
+      "description": "Tastene du kjenner fra e-postprogrammet ditt, og egne taster for alle handlinger og kommandoer. Lagres med kontoen din.",
+      "setDescription": "Velg e-postprogrammet hvis taster du kan best. Dine egne taster beholdes for hvert sett.",
+      "hints": {
+        "gmail": "Enkelttaster: C skriver, E arkiverer, G og så I åpner Innboksen.",
+        "outlook": "N skriver, Ctrl+R svarer, Q merker som lest.",
+        "thunderbird": "Ctrl+M skriver, A arkiverer, F og B flytter i listen.",
+        "off": "Ingen hurtigtaster."
+      },
+      "keys": "Handlinger og kommandoer",
+      "searchPlaceholder": "Søk i handlinger, kommandoer og taster",
+      "noMatches": "Ingenting samsvarer med «{query}».",
+      "offNote": "Hurtigtaster er slått av. Velg Gmail, Outlook eller Thunderbird ovenfor for å bruke og endre taster."
     },
     "composing": {
       "title": "Skrive",
@@ -1263,6 +1279,7 @@
     "tabs": {
       "appearance": "Utseende",
       "reading": "Lesing",
+      "shortcuts": "Hurtigtaster",
       "composing": "Skrive",
       "mobile": "Mobil",
       "search": "Søk",
@@ -4496,6 +4513,7 @@
       "markAllMailRead": "Merk all e-post som lest",
       "toggleTheme": "Slå mørk modus av/på",
       "keyboardShortcuts": "Hurtigtaster",
+      "shortcutSettings": "Endre hurtigtaster",
       "goToMail": "Gå til E-post",
       "goToInbox": "Gå til Innboks",
       "goToSent": "Gå til Sendt",
@@ -4528,6 +4546,7 @@
       "markAllMailRead": "ulest, innboks, lest",
       "toggleTheme": "tema, lys, mørk, utseende",
       "keyboardShortcuts": "taster, snarveier, hjelp",
+      "shortcutSettings": "tastebindinger, hurtigtaster, taster, endre, tilpass, innstillinger",
       "goToMail": "innboks, e-post, meldinger",
       "goToInbox": "e-post, mail",
       "goToSent": "e-post, sendte",
@@ -4582,7 +4601,7 @@
     "advanced": "Avanserte snarveier",
     "advancedHint": "Gmails avanserte taster: . ; : _ [ ] '{ }' og * fulgt av r, u, s eller t",
     "offTitle": "Hurtigtastene er slått av.",
-    "offHint": "Slå dem på under Innstillinger → Lesing → Hurtigtastsett: velg Gmail, Outlook eller Thunderbird.",
+    "offHint": "Slå dem på under Innstillinger → Hurtigtaster: velg Gmail, Outlook eller Thunderbird.",
     "then": "deretter",
     "or": "eller",
     "presets": {
@@ -4597,7 +4616,8 @@
       "actions": "Handlinger",
       "selection": "Merking",
       "jumping": "Gå til",
-      "notes": "Notater"
+      "notes": "Notater",
+      "commands": "Kommandoer"
     },
     "actions": {
       "compose": "Skriv en ny melding",
@@ -4684,7 +4704,6 @@
       "title": "Dine egne taster",
       "description": "Bytt enkelttaster i {name}-settet. Hvert sett beholder sine egne endringer, lagret med kontoen din.",
       "changedCount": "{count, plural, one {# endret} other {# endret}}",
-      "customize": "Tilpass",
       "howTo": "Klikk på en tast for å ta opp en ny i stedet, × fjerner den, + legger til en til. To taster trykket etter hverandre blir en sekvens (som G og så I). Esc avbryter. Taster som nettleseren eller systemet beholder (som Ctrl+W, Ctrl+T, Ctrl+C, Ctrl+V og Tab), kan ikke brukes.",
       "changed": "Endret",
       "noKey": "Ingen tast",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Command } from "cmdk";
 import { Search, TextSearch } from "lucide-react";
 import { useUiStore } from "@/stores/useUiStore";
@@ -10,6 +10,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
 import { isDialogKey, shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import { showAllIn } from "@/lib/globalSearch";
+import { clearPaletteRunners, setPaletteRunners } from "@/lib/shortcuts/paletteActions";
 import { usePaletteCommands, type PaletteCommand, type PaletteGroup } from "./paletteCommands";
 import { rankPalette } from "./paletteMatch";
 import { loadRecent, noteRecent } from "./paletteRecent";
@@ -105,6 +106,9 @@ export function CommandPalette() {
   };
 
   const { commands, mailBadge } = usePaletteCommands({ toggleTheme, dark: resolvedTheme === "dark" });
+  // The commands the user gave keys of their own run from here (lib/shortcuts/paletteActions).
+  useEffect(() => setPaletteRunners(commands));
+  useEffect(() => clearPaletteRunners, []);
 
   const typed = search.trim();
   // "/is:unread": a mail search, the rest of the text.

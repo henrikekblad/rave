@@ -8,9 +8,9 @@ import { useDisplayPreferences, useUpdateDisplayPreferences } from "@/hooks/useD
 import { Switch } from "@/components/ui/switch";
 import { useLayoutPrefs } from "@/hooks/useLayoutPrefs";
 import { useTranslations } from "@/lib/i18n";
-import { ResetButton, SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection, selectClass } from "./SettingsUi";
+import { ResetButton, SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection } from "./SettingsUi";
 import { QUICK_FILTERS, parseQuickFilterSetting, quickFilterSetting } from "@/lib/quickFilters";
-import { DEFAULT_SHORTCUT_PRESET, SHORTCUT_PRESETS, isShortcutPreset, type ShortcutPresetId } from "@/lib/shortcuts/presets";
+import { DEFAULT_SHORTCUT_PRESET, isShortcutPreset } from "@/lib/shortcuts/presets";
 import {
   DEFAULT_SENDER_IMAGES,
   SENDER_IMAGE_SOURCES,
@@ -23,7 +23,6 @@ import { useServerCapability } from "@/hooks/usePgp";
 import { RemoteImagesSection } from "./RemoteImagesSection";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
 import { goToView } from "@/lib/crossView";
-import { ShortcutKeysEditor } from "./ShortcutKeysEditor";
 
 /** Mark-as-read choices: seconds, 0 = when opened, -1 = never. */
 const MARK_READ_SECONDS = [2, 5, 10];
@@ -41,11 +40,6 @@ export function ReadingSettings() {
   const tm = useTranslations("mailList");
   const avatarsOnServer = useServerCapability("avatars", true);
   const demo = useServerCapability("demo", false);
-  const setShortcutPreset = (preset: ShortcutPresetId) => {
-    // At once on this device; saved with the account for the others.
-    useUiStore.getState().setShortcutPreset(preset);
-    updatePrefs.mutate({ keyboard_shortcuts: preset });
-  };
   const markReadOptions = [
     { value: "0", label: t("markReadOnOpen") },
     ...MARK_READ_SECONDS.map((s) => ({ value: String(s), label: t("seconds", { count: s }) })),
@@ -66,7 +60,6 @@ export function ReadingSettings() {
     if (prefs?.light_emails_dark && prefs.light_emails_dark !== "dim") updatePrefs.mutate({ light_emails_dark: "dim" });
     setEmailDim(DEFAULT_EMAIL_DIM);
     if (prefs?.quick_filters != null) updatePrefs.mutate({ quick_filters: null });
-    if (prefs?.keyboard_shortcuts && prefs.keyboard_shortcuts !== DEFAULT_SHORTCUT_PRESET) setShortcutPreset(DEFAULT_SHORTCUT_PRESET);
     const defaultSources = senderImagesSetting(DEFAULT_SENDER_IMAGES);
     if (prefs?.sender_images != null && prefs.sender_images !== defaultSources) updatePrefs.mutate({ sender_images: defaultSources });
     if (prefs?.nav_next_unread === true) updatePrefs.mutate({ nav_next_unread: false });
@@ -306,27 +299,19 @@ export function ReadingSettings() {
 
       <RemoteImagesSection />
 
+      {/* The keys have a page of their own (#168): this row leads there. */}
       <SettingsSection title={t("keyboard")}>
-        <SettingsRow id="setting-shortcut-set" label={t("shortcutSet")} description={t("shortcutSetDescription")}>
-          <select
-            aria-label={t("shortcutSet")}
-            value={shortcutPreset}
-            onChange={(e) => {
-              if (isShortcutPreset(e.target.value)) setShortcutPreset(e.target.value);
-            }}
-            className={selectClass}
-          >
-            {SHORTCUT_PRESETS.map((p) => (
-              <option key={p} value={p}>
-                {ts(`presets.${p}`)}
-              </option>
-            ))}
-          </select>
-        </SettingsRow>
-        {shortcutPreset !== "off" && <ShortcutKeysEditor preset={shortcutPreset} />}
-        <SettingsRow id="setting-shortcuts" label={t("shortcuts")} description={t("shortcutsDescription")}>
-          <Button variant="outline" size="sm" onClick={() => useUiStore.getState().setShortcutsOpen(true)}>
-            <Keyboard className="size-4" /> {tc("show")}
+        <SettingsRow
+          id="setting-shortcuts-page"
+          label={t("shortcuts")}
+          description={
+            <>
+              {ts("activeSet", { name: ts(`presets.${shortcutPreset}`) })}. {t("shortcutsPageDescription")}
+            </>
+          }
+        >
+          <Button variant="outline" size="sm" onClick={() => useUiStore.getState().setSettingsTab("shortcuts")}>
+            <Keyboard className="size-4" /> {tc("open")}
           </Button>
         </SettingsRow>
       </SettingsSection>

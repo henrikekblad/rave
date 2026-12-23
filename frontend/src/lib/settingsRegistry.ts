@@ -16,6 +16,7 @@ import { getI18nState } from "@/lib/i18n/runtime";
 export type SettingsTabId =
   | "appearance"
   | "reading"
+  | "shortcuts"
   | "composing"
   | "mobile"
   | "search"
@@ -129,6 +130,8 @@ const GROUPS: { id: SettingsGroupId; tabs: TabDef[] }[] = [
     tabs: [
       { id: "appearance" },
       { id: "reading" },
+      // Keyboard shortcuts: the set and every action's and palette command's keys (#168; once under Reading).
+      { id: "shortcuts" },
       { id: "composing" },
       { id: "mobile" },
       { id: "search" },
@@ -324,10 +327,10 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "notifications", id: "setting-reminder-notifications", key: "reminderNotifications" },
   { tab: "notifications", id: "setting-board-notifications", key: "boardNotifications", requires: "chat" },
   { tab: "notifications", id: "setting-account-notices", key: "accountNotices" },
-  // Reading (keyboard)
-  { tab: "reading", id: "setting-shortcut-set", key: "shortcutSet" },
-  { tab: "reading", id: "setting-shortcut-keys", key: "shortcutKeys" },
-  { tab: "reading", id: "setting-shortcuts", key: "shortcuts" },
+  // Keyboard shortcuts (once at the end of Reading)
+  { tab: "shortcuts", id: "setting-shortcut-set", key: "shortcutSet" },
+  { tab: "shortcuts", id: "setting-shortcut-keys", key: "shortcutKeys" },
+  { tab: "shortcuts", id: "setting-shortcuts", key: "shortcuts" },
   // Accounts
   { tab: "accounts", id: "setting-accounts-overview", key: "accountsOverview" },
   { tab: "accounts", id: "setting-accounts-overview", key: "identities" },

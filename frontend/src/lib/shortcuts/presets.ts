@@ -80,6 +80,46 @@ export const SHORTCUT_ACTIONS = [
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
+/**
+ * The command palette's commands that no set has a key for (issue #168): the
+ * user can give them keys of their own (Settings → Keyboard shortcuts), as
+ * any action above. Their ids are the palette's own (paletteCommands);
+ * lib/shortcuts/paletteActions maps every palette command to the action its
+ * key belongs to, so the palette and the keys cannot drift apart. They never
+ * run while typing in a text field.
+ */
+export const PALETTE_ACTIONS = [
+  "newEvent",
+  "newTask",
+  "newContact",
+  "newChat",
+  "newDocument",
+  "newSpreadsheet",
+  "newPresentation",
+  "uploadFiles",
+  "newNote",
+  "todaysNote",
+  "markAllMailRead",
+  "toggleTheme",
+  "shortcutSettings",
+  "goToTrash",
+  "goToChat",
+  "goToFiles",
+  "goToNotes",
+  "goToSettings",
+] as const;
+
+export type PaletteAction = (typeof PALETTE_ACTIONS)[number];
+
+/** Everything a key can be given to: the sets' actions and the palette's other commands. */
+export type BindableAction = ShortcutAction | PaletteAction;
+
+export const BINDABLE_ACTIONS: readonly BindableAction[] = [...SHORTCUT_ACTIONS, ...PALETTE_ACTIONS];
+
+export function isPaletteAction(v: unknown): v is PaletteAction {
+  return typeof v === "string" && (PALETTE_ACTIONS as readonly string[]).includes(v);
+}
+
 export const SHORTCUT_PRESETS = ["gmail", "outlook", "thunderbird", "off"] as const;
 export type ShortcutPresetId = (typeof SHORTCUT_PRESETS)[number];
 export const DEFAULT_SHORTCUT_PRESET: ShortcutPresetId = "gmail";
@@ -88,7 +128,7 @@ export function isShortcutPreset(v: unknown): v is ShortcutPresetId {
   return typeof v === "string" && (SHORTCUT_PRESETS as readonly string[]).includes(v);
 }
 
-export type ShortcutBindings = BindingMap<ShortcutAction>;
+export type ShortcutBindings = BindingMap<BindableAction>;
 
 /**
  * The Notes view's keys, the same in every set. The tabs of open notes: Ctrl+W,
@@ -256,12 +296,17 @@ const PRESETS: Record<ShortcutPresetId, ShortcutBindings> = {
 };
 
 /** The user's own keys for some actions of a set ([] = the action has no key). */
-export type ShortcutOverrides = Partial<Record<ShortcutAction, readonly string[]>>;
+export type ShortcutOverrides = Partial<Record<BindableAction, readonly string[]>>;
 /** The user's own keys, per set (saved with the account; "off" has none). */
 export type ShortcutOverridesBySet = Partial<Record<ShortcutPresetId, ShortcutOverrides>>;
 
 export function isShortcutAction(v: unknown): v is ShortcutAction {
   return typeof v === "string" && (SHORTCUT_ACTIONS as readonly string[]).includes(v);
+}
+
+/** A set's action or a palette command (what a key can be given to). */
+export function isBindableAction(v: unknown): v is BindableAction {
+  return isShortcutAction(v) || isPaletteAction(v);
 }
 
 /** A set's own keys, without the user's changes. */
@@ -279,9 +324,9 @@ export function parseShortcutOverrides(raw: unknown): ShortcutOverridesBySet {
   if (!raw || typeof raw !== "object") return out;
   for (const [preset, actions] of Object.entries(raw as Record<string, unknown>)) {
     if (!isShortcutPreset(preset) || preset === "off" || !actions || typeof actions !== "object") continue;
-    const set: Partial<Record<ShortcutAction, readonly string[]>> = {};
+    const set: Partial<Record<BindableAction, readonly string[]>> = {};
     for (const [action, keys] of Object.entries(actions as Record<string, unknown>)) {
-      if (!isShortcutAction(action) || !Array.isArray(keys)) continue;
+      if (!isBindableAction(action) || !Array.isArray(keys)) continue;
       set[action] = keys.filter((k): k is string => typeof k === "string" && k.trim() !== "");
     }
     if (Object.keys(set).length > 0) out[preset] = set;
@@ -321,14 +366,14 @@ export function resolveBindings(preset: ShortcutPresetId, overrides?: ShortcutOv
   if (preset === "off") return {};
   const base = presetBindings(preset);
   const out: ShortcutBindings = { ...base };
-  for (const [action, keys] of Object.entries(overrides ?? {}) as [ShortcutAction, readonly string[] | undefined][]) {
-    if (isShortcutAction(action) && keys) out[action] = keys;
+  for (const [action, keys] of Object.entries(overrides ?? {}) as [BindableAction, readonly string[] | undefined][]) {
+    if (isBindableAction(action) && keys) out[action] = keys;
   }
   return out;
 }
 
 /** Actions that may run from a text field (with Ctrl/⌘/Alt): the searches, the command palette and the Notes keys (writing in a note). */
-export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>([
+export const ALLOWED_WHILE_TYPING: ReadonlySet<BindableAction> = new Set<BindableAction>([
   "globalSearch",
   "search",
   "commandPalette",
@@ -343,6 +388,8 @@ export const ALLOWED_WHILE_TYPING: ReadonlySet<ShortcutAction> = new Set<Shortcu
 export const NOTES_ONLY: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(["noteTabClose", "noteTabNext", "noteTabPrev", "noteTabReopen", "noteJump"]);
 
 export type ShortcutGroupId = "compose" | "navigation" | "actions" | "selection" | "jumping" | "notes";
+/** The groups of Settings → Keyboard shortcuts: the sets' groups, then the palette's other commands. */
+export type BindableGroupId = ShortcutGroupId | "commands";
 
 /** How the ? dialog groups the actions (like Gmail's own list). */
 export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }[] = [
