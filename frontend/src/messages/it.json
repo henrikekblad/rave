@@ -7848,7 +7848,9 @@
       "search": "Ricerca:",
       "folderHint": "Per limitare la vista a una cartella, metti in:Cartella/Sottocartella nella ricerca.",
       "saved": "Vista «{name}» salvata",
-      "remove": "Rimuovi {name}"
+      "remove": "Rimuovi {name}",
+      "updateQuery": "Aggiorna alla ricerca attuale",
+      "updated": "Vista «{name}» aggiornata"
     },
     "document": {
       "title": "Documento",

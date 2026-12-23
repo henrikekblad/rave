@@ -7848,7 +7848,9 @@
       "search": "Recherche :",
       "folderHint": "Pour limiter la vue à un dossier, mettez in:Dossier/Sous-dossier dans la recherche.",
       "saved": "Vue « {name} » enregistrée",
-      "remove": "Retirer {name}"
+      "remove": "Retirer {name}",
+      "updateQuery": "Mettre à jour avec la recherche actuelle",
+      "updated": "Vue « {name} » mise à jour"
     },
     "document": {
       "title": "Document",

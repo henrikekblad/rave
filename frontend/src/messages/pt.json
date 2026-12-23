@@ -7848,7 +7848,9 @@
       "search": "Busca:",
       "folderHint": "Para limitar a visualização a uma pasta, coloque in:Pasta/Subpasta na busca.",
       "saved": "Visualização “{name}” salva",
-      "remove": "Remover {name}"
+      "remove": "Remover {name}",
+      "updateQuery": "Atualizar para a pesquisa atual",
+      "updated": "Vista «{name}» atualizada"
     },
     "document": {
       "title": "Documento",

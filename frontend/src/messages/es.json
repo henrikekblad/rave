@@ -7848,7 +7848,9 @@
       "search": "Búsqueda:",
       "folderHint": "Para limitar la vista a una carpeta, pon in:Carpeta/Subcarpeta en la búsqueda.",
       "saved": "Vista «{name}» guardada",
-      "remove": "Quitar {name}"
+      "remove": "Quitar {name}",
+      "updateQuery": "Actualizar a la búsqueda actual",
+      "updated": "Vista «{name}» actualizada"
     },
     "document": {
       "title": "Documento",

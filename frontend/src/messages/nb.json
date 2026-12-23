@@ -7848,7 +7848,9 @@
       "search": "Søk:",
       "folderHint": "Skriv in:Mappe/Undermappe i søket for å holde visningen til én mappe.",
       "saved": "Visningen «{name}» er lagret",
-      "remove": "Fjern {name}"
+      "remove": "Fjern {name}",
+      "updateQuery": "Oppdater til gjeldende søk",
+      "updated": "Visningen «{name}» er oppdatert"
     },
     "document": {
       "title": "Dokument",

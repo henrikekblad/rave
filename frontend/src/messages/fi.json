@@ -7848,7 +7848,9 @@
       "search": "Haku:",
       "folderHint": "Rajaa näkymä yhteen kansioon lisäämällä hakuun in:Kansio/Alikansio.",
       "saved": "Näkymä ”{name}” tallennettu",
-      "remove": "Poista {name}"
+      "remove": "Poista {name}",
+      "updateQuery": "Päivitä nykyiseen hakuun",
+      "updated": "Näkymä ”{name}” päivitetty"
     },
     "document": {
       "title": "Asiakirja",

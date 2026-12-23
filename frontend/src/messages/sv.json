@@ -7848,7 +7848,9 @@
       "search": "Sökning:",
       "folderHint": "Lägg in:Mapp/Undermapp i sökningen för att begränsa vyn till en mapp.",
       "saved": "Vyn ”{name}” sparad",
-      "remove": "Ta bort {name}"
+      "remove": "Ta bort {name}",
+      "updateQuery": "Uppdatera till nuvarande sökning",
+      "updated": "Vyn ”{name}” uppdaterad"
     },
     "document": {
       "title": "Dokument",

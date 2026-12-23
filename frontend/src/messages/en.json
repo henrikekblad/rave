@@ -7848,7 +7848,9 @@
       "search": "Search:",
       "folderHint": "To keep a view to one folder, put in:Folder/Subfolder in the search.",
       "saved": "View “{name}” saved",
-      "remove": "Remove {name}"
+      "remove": "Remove {name}",
+      "updateQuery": "Update to the current search",
+      "updated": "View “{name}” updated"
     },
     "document": {
       "title": "Document",

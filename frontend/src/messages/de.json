@@ -7848,7 +7848,9 @@
       "search": "Suche:",
       "folderHint": "Für nur einen Ordner schreibe in:Ordner/Unterordner in die Suche.",
       "saved": "Ansicht „{name}“ gespeichert",
-      "remove": "{name} entfernen"
+      "remove": "{name} entfernen",
+      "updateQuery": "Auf die aktuelle Suche aktualisieren",
+      "updated": "Ansicht „{name}“ aktualisiert"
     },
     "document": {
       "title": "Dokument",
