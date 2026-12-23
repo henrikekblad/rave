@@ -403,6 +403,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   keys and conflicts (same key, or a single key that starts another action's sequence) are in
   `lib/shortcuts/customize.ts`; everything that handles or shows a key reads
   `useShortcutBindings`/`currentShortcutBindings`.
+- **Keyboard shortcuts page and keys for palette commands**
+  ([keyboard-shortcuts.md](keyboard-shortcuts.md#your-own-keys), issue #168): Settings →
+  Keyboard shortcuts (tab `shortcuts`, `ShortcutsSettings`) holds the set (radio cards by
+  familiarity), the `?` list and the key editor with a search over names and keys; Reading keeps a
+  link row. The palette's commands no set has an action for are actions too (`PALETTE_ACTIONS`,
+  ids as the palette's, e.g. `newTask`, `goToTrash`), stored with the set's own keys in
+  `display.shortcuts.<set>` (no migration, no server change: the server takes any ASCII action
+  name). `lib/shortcuts/paletteActions.ts` maps every palette command to its action
+  (`COMMAND_ACTIONS`, a `Record` over the palette's labels, so a new command cannot be left out);
+  the palette shows that action's key. The keydown handler runs a palette action through the
+  palette's own `run` (`runPaletteAction`; the palette is mounted closed while any of them has a
+  key, a key pressed while its code loads runs once it has, within 5 s); palette actions are never
+  allowed while typing. Conflicts, export and import cover them like the set's actions.
 - **Unread count on the app icon on Linux**: Chrome ignores web app badges there;
   [`contrib/linux-badge`](../contrib/linux-badge) shows it on the icon in Dash to Panel, Dash to
   Dock, Plank or KDE. It asks Rave with an app token (`--rave`), or counts over IMAP (IDLE) itself.

@@ -1,10 +1,13 @@
 # Keyboard shortcuts
 
 Rave has three sets of keyboard shortcuts, like Outlook on the web: **Gmail** (the default),
-**Outlook** and **Thunderbird**, or **Off**. Choose one in Settings → Reading → *Shortcut set*; the
-choice is saved with your account, so every browser and device you sign in on follows it. You can
-also [change single keys](#your-own-keys) of a set. Press `?` to see the keys in use, your own
-included (the list has a *Change* link to the setting).
+**Outlook** and **Thunderbird**, or **Off**. Choose one in Settings → **Keyboard shortcuts** (by the
+mail program whose keys you know best; each choice says what its main keys are); the choice is
+saved with your account, so every browser and device you sign in on follows it. On the same page
+you can [change single keys](#your-own-keys) of a set and give keys to the command palette's
+commands. Press `?` to see the keys in use, your own included (the list has a *Change* link to the
+page). Settings → Reading → *Keyboard* links there too, and the command palette has *Change
+keyboard shortcuts*; the settings search finds it as shortcuts, keybindings or hotkeys.
 
 Ctrl+K (⌘K on a Mac) opens the [global search](search.md) in every set but *Off*: mail, chats,
 files, contacts, calendar and tasks at once, with *Show all in …* for a product's own search. In
@@ -59,8 +62,13 @@ message instead, as Gmail does in a conversation.
 
 ## Your own keys
 
-Settings → Reading → *Your own keys* → *Customize* lists every action of the set in use with its
-keys:
+Settings → Keyboard shortcuts lists every action of the set in use with its keys, as VS Code's
+keyboard shortcuts editor does, and under **Commands** every command of the [command
+palette](#keyboard-shortcuts) that no set has a key for (New task, New event, New contact, New
+note, Go to Trash, Go to Files, Toggle dark mode and so on; chat, Files and Notes commands only
+where those are on). Commands a set already has an action for share its keys: *New mail* is
+*Compose*, *Go to Inbox* is `g i`. The **search** above the list finds actions and commands by name
+(in your language or English) and by key (`ctrl`, `g i`, `shift t`).
 
 - **Click a key** and press the new one: it takes the old key's place. **+** adds a key (up to
   four per action), **×** takes one away (an action can be left without a key).
@@ -78,10 +86,13 @@ keys:
 
 Your keys are saved with your account and belong to the set they were made in: switching to
 another set uses that set's keys (with your changes to it), and switching back brings yours back.
-*Off* stays off. The `?` list, the command palette and the tooltips show the keys in use. As with
-the sets, single keys without Ctrl, ⌘ or Alt do nothing while you type, so a letter you chose types
-that letter in a draft. The *Reset* button at the end of Settings → Reading leaves your own keys
-alone.
+*Off* stays off (and has no keys to change). The `?` list, the command palette and the tooltips
+show the keys in use; the `?` list shows the commands you gave keys under *Commands*. As with the
+sets, single keys without Ctrl, ⌘ or Alt do nothing while you type, so a letter you chose types
+that letter in a draft. A command's key never runs while you type in a text field or an editor,
+not even with Ctrl, ⌘ or Alt, and a command this account does not have (New chat without chat)
+does nothing. The *Reset* button at the end of the page puts back the Gmail set and leaves your
+own keys alone.
 
 Some keys cannot be used, because the browser or the system keeps them or they must keep their
 usual job: Tab and Shift+Tab, Ctrl+C, Ctrl+X and Ctrl+V, Ctrl+N, Ctrl+T, Ctrl+W (with or without
@@ -289,4 +300,4 @@ when marks would be lost) instead of closing the preview.
 ## Off
 
 No shortcuts at all, also not `?`, Esc in the message list or Ctrl+Enter in compose. Turn them
-back on in Settings → Reading; your own keys of the other sets are kept.
+back on in Settings → Keyboard shortcuts; your own keys of the other sets are kept.

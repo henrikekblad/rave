@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Keyboard shortcuts have their own page, and every command of the command palette can have a key**. Settings → **Keyboard shortcuts** lists every action and, under *Commands*, every command of the command palette that no set has a key for (New task, New event, New contact, New note, Go to Trash, Go to Files, Toggle dark mode…), each with its keys, as VS Code's keyboard shortcuts editor does: search by name or by key, click a key to change it, × to clear it, + to add one, and a key another action already has is moved only after asking. The shortcut set is chosen there too, by the mail program whose keys you know best. Reading → *Keyboard*, the *Change* link in the `?` list and the palette's new *Change keyboard shortcuts* lead there, and the settings search finds it as shortcuts, keybindings or hotkeys. A command's key never runs while you type in a text field or an editor; the `?` list and the palette show the keys you gave. See [Keyboard shortcuts](docs/keyboard-shortcuts.md#your-own-keys). ([#168](https://github.com/henrikekblad/rave/issues/168))
+
 ### Changed
 
 - **Save attachments to Files works with a server-side Sieve script**. The filter action was only offered for filters kept in Rave, so with `SIEVE_SCRIPT` set (as every bundled install does) it could not be used. It is now offered there too: Rave writes it into the rule in your Sieve script as a comment (`# rave:save_files` and its options), which the mail server skips while it runs the rule's other actions, and Rave saves the attachments of matching new mail, whether the server left it in the inbox or filed it into another folder. A change to the filters made in another Sieve editor counts within five minutes; another editor that rewrites the script may drop the comment, and the rule then stops saving. AI agents' filters still cannot save to Files. See [Mail](docs/mail.md#filters-and-vacation).
