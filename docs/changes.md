@@ -337,6 +337,16 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   an overlay (Ctrl/⌘+K, `/`, the rail's search button, the phones' *Search* tab) with the groups,
   *Show all in …* and quick jumps (chats and folders by name; commands are in the command palette,
   which the overlay's *Commands* link opens); mail search no longer shows chat hits.
+- **Command palette context actions** ([keyboard-shortcuts.md](keyboard-shortcuts.md), board card
+  #245 from issue #167): `lib/paletteContext.ts` keeps what mounted components offer
+  (`usePaletteContext`, refs as `useViewActions`): the reading pane's action bar for the open
+  message, `useBulkActions` for the selection, `TaskDetail` for the open task
+  (`components/mail/paletteMailContext.tsx`, `components/tasks/paletteTaskContext.tsx`). The
+  palette shows one context, the selection before the message, only in its own view, as the
+  `context` group before every other (typed or not); entries run the component's own handlers
+  once the palette's dialog is gone (`whenFound`), are not noted as recent, and show the key of
+  their shortcut action (or the task panel's fixed key). Prefix modes (board card #224) are not
+  part of it.
 - **Command palette from any view**: every command of the Ctrl/⌘+P palette works wherever you
   are; one for another product switches to it and acts once it is on screen (`lib/crossView.ts`:
   views offer New/Upload with `useViewActions`, `runViewAction` waits for them). New commands for

@@ -28,6 +28,18 @@ a leading `/` turns the palette into the mail search (`/is:unread from:anna`, En
 mail folders and the connected accounts' inboxes open by name. With nothing typed, what you used
 last comes first. See [Search](search.md).
 
+**Context actions.** With a message open, the palette lists what can be done with it first,
+under *This message*: Reply, Reply all, Forward, Archive, Delete, Mark as junk (*Not junk* in the
+spam folder), Star or Unstar, Mark as read or unread, Move to folder…, Tags…, Snooze… (and
+Unsnooze in Snoozed), Mute or Unmute the conversation, Make task and Print. With messages selected,
+the selection's actions take their place under *N selected*, as the keys then act on the
+selection too. With a task open in Tasks, *This task* has Mark as done (on a board: into its done
+column) or Mark as not done, Move to each other column, Assign to me or Assignees, Due date,
+Labels, Milestone, Edit the notes, Write a comment, Move to another list…, Copy link, Archive,
+Delete and Close the task. Each shows its key (your own keys included; the task panel's fixed
+keys unless shortcuts are *Off*) and does what its button and key do. Typing finds them first
+too, also by their name in the shortcut list (*Report spam*). They are not kept as recently used.
+
 While messages are selected (with `x`, the `*` keys or the checkboxes), archive, delete, spam,
 star, read/unread, move, tags, snooze and mute act on the selection instead of the open message.
 Archiving, moving, deleting or reporting spam several at once says how many went where, with
