@@ -31,33 +31,19 @@ import { MoveToFolderMenu } from "./MoveToFolderMenu";
 import { TagPicker } from "./TagPicker";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip, ActionTooltipProvider } from "./ActionTooltip";
-import { useComposeStore } from "@/stores/useComposeStore";
-import { parseDraftPgp } from "@/lib/pgp/draftPgp";
-import { messageHasInlinePgp } from "@/lib/pgp/inlineParse";
 import { useReportSpam, useReportHam } from "@/hooks/useSpamReport";
 import { useAuthStore } from "@/stores/useAuthStore";
-import {
-  extractHeader,
-  buildReplySubject,
-  buildForwardSubject,
-  buildReplyQuoteHtml,
-  buildReplyQuoteText,
-  buildForwardBody,
-  buildForwardBodyHtml,
-  buildReferences,
-} from "@/lib/email-utils";
-import type { EmailAddress, MessageDetail } from "@/types/message";
-import { useReplyIdentity } from "@/hooks/useReplyIdentity";
+import { extractHeader } from "@/lib/email-utils";
+import { useReplyActions } from "@/hooks/useReplyActions";
 import { useMyAddresses } from "@/hooks/useMyAddresses";
 import { formatRecipients, replyRecipients } from "@/lib/replyRecipients";
 import { useReplyDraft } from "@/hooks/useCompose";
-import { apiGet } from "@/lib/api";
 import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { usePrintMessage } from "@/hooks/usePrintMessage";
 import { useDownloadEml } from "@/hooks/useDownloadEml";
 import { useExportMbox } from "@/hooks/useExportMbox";
-import { useForwardAsAttachment, useForwardAttachments } from "@/hooks/useForwardAsAttachment";
+import { useForwardAsAttachment } from "@/hooks/useForwardAsAttachment";
 import { ForwardMenu } from "./ForwardMenu";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useJunkSender } from "@/hooks/useFilters";
@@ -75,13 +61,6 @@ import { rememberUndo, useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import type { ShortcutAction } from "@/lib/shortcuts/presets";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
-
-/** Find the identity whose email matches one of the To/CC addresses. */
-function formatAddressList(addresses: EmailAddress[]): string {
-  return addresses
-    .map((a) => (a.name ? `${a.name} <${a.address}>` : a.address))
-    .join(", ");
-}
 
 /**
  * Below this width (of the bar itself, as the reading pane's width varies)
@@ -115,7 +94,6 @@ export function MessageActionBar() {
   const reportHam = useReportHam();
 
   const { data } = useMessage(activeFolder, selectedMessageUid ?? 0);
-  const replyIdentity = useReplyIdentity();
   const myAddresses = useMyAddresses();
   const messageId = data ? extractHeader(data.raw_headers, "Message-ID") : null;
   const { data: replyDraft } = useReplyDraft(messageId);
@@ -140,7 +118,6 @@ export function MessageActionBar() {
   const downloadEml = useDownloadEml();
   const exportMbox = useExportMbox();
   const forwardAsAttachment = useForwardAsAttachment();
-  const forwardAttachments = useForwardAttachments();
 
   // Settings → Appearance → Reading pane buttons: which buttons show their text.
   const { data: prefs } = useDisplayPreferences();
@@ -172,108 +149,15 @@ export function MessageActionBar() {
     return all.cc.length === 0 && formatRecipients(all.to) === formatRecipients(replyRecipients(data, myAddresses).to);
   })();
 
-  // Open an existing reply draft, reusing the already-loaded original message for the quote.
-  // `replyDraft` is pre-fetched by useReplyDraft so this is synchronous in the common case.
-  const openExistingReplyDraft = async (
-    refs: string | null,
-    originalData: MessageDetail,
-  ) => {
-    const existing = replyDraft ?? null;
-    if (!existing || existing.imap_uid == null) return false;
-
-    const hasOrigHtml = !!(originalData.html && originalData.html.trim());
-    const [draftDetail, attachmentsRes] = await Promise.all([
-      apiGet<MessageDetail>(`/messages/${encodeURIComponent(existing.draft_folder_id)}/${existing.imap_uid}`),
-      apiGet<{ attachments: { id: string; filename: string; content_type: string; size: number }[] }>(
-        `/drafts/${existing.uuid}/attachments`,
-      ).catch(() => ({ attachments: [] })),
-    ]);
-
-    useComposeStore.getState().openDraft({
-      id: existing.uuid,
-      to: draftDetail.to_addresses.map((a) => a.address).join(", "),
-      cc: draftDetail.cc_addresses.map((a) => a.address).join(", "),
-      bcc: extractHeader(draftDetail.raw_headers, "Bcc") ?? "",
-      subject: draftDetail.subject,
-      body: draftDetail.html ?? draftDetail.text ?? "",
-      inReplyTo: messageId,
-      references: buildReferences(refs, messageId),
-      attachments: attachmentsRes.attachments.map((a) => ({
-        id: a.id,
-        filename: a.filename,
-        contentType: a.content_type,
-        size: a.size,
-      })),
-      isHtml: !!draftDetail.html,
-      pgp: parseDraftPgp(extractHeader(draftDetail.raw_headers, "X-Rave-Pgp")),
-      quotedHtml: hasOrigHtml
-        ? buildReplyQuoteHtml(originalData.html!, originalData.from_address, originalData.date)
-        : null,
-      quotedText: buildReplyQuoteText(originalData.text, originalData.from_address, originalData.date),
-    });
-    return true;
-  };
-
+  const { reply: replyTo, forward } = useReplyActions();
   const handleReply = async () => {
-    if (!data) return;
-    const refs = extractHeader(data.raw_headers, "References");
-
-    if (await openExistingReplyDraft(refs, data)) return;
-
-    const matchedId = replyIdentity(data);
-    const hasHtml = !!(data.html && data.html.trim());
-    const { to } = replyRecipients(data, myAddresses);
-    useComposeStore.getState().openReply({
-      to: formatRecipients(to),
-      cc: "",
-      subject: buildReplySubject(data.subject),
-      body: hasHtml ? "<p></p>" : "",
-      quotedHtml: hasHtml ? buildReplyQuoteHtml(data.html!, data.from_address, data.date) : null,
-      quotedText: buildReplyQuoteText(data.text, data.from_address, data.date),
-      inReplyTo: messageId,
-      references: buildReferences(refs, messageId),
-      fromIdentityId: matchedId,
-      isHtml: hasHtml,
-      pgpInline: messageHasInlinePgp(data),
-    });
+    if (data) await replyTo(data, { all: false, existing: replyDraft ?? null });
   };
-
   const handleReplyAll = async () => {
-    if (!data) return;
-    const refs = extractHeader(data.raw_headers, "References");
-
-    if (await openExistingReplyDraft(refs, data)) return;
-
-    const { to, cc } = replyRecipients(data, myAddresses, { all: true });
-    const matchedId = replyIdentity(data);
-    const hasHtml = !!(data.html && data.html.trim());
-    useComposeStore.getState().openReply({
-      to: formatRecipients(to),
-      cc: formatRecipients(cc),
-      subject: buildReplySubject(data.subject),
-      body: hasHtml ? "<p></p>" : "",
-      quotedHtml: hasHtml ? buildReplyQuoteHtml(data.html!, data.from_address, data.date) : null,
-      quotedText: buildReplyQuoteText(data.text, data.from_address, data.date),
-      inReplyTo: messageId,
-      references: buildReferences(refs, messageId),
-      fromIdentityId: matchedId,
-      isHtml: hasHtml,
-      pgpInline: messageHasInlinePgp(data),
-    });
+    if (data) await replyTo(data, { all: true, existing: replyDraft ?? null });
   };
-
   const handleForward = () => {
-    if (!data) return;
-    const toList = formatAddressList(data.to_addresses);
-    const hasHtml = !!(data.html && data.html.trim());
-    useComposeStore.getState().openForward({
-      subject: buildForwardSubject(data.subject),
-      body: hasHtml
-        ? buildForwardBodyHtml(data.html!, data.from_address, data.date, data.subject, toList)
-        : buildForwardBody(data.text, data.from_address, data.date, data.subject, toList),
-      isHtml: hasHtml,
-    });
-    forwardAttachments(data);
+    if (data) forward(data);
   };
 
   /**
