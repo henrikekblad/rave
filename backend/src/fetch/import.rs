@@ -931,6 +931,8 @@ impl<'a> Ctx<'a> {
         self.db(move |c| fi::log_bytes(c, id, at, bytes)).await?;
 
         let mut message = gmail::import_headers(&self.account.name, &map.labels, g.msgid, g.thrid);
+        // The split inbox's Gmail category header is Rave's to write, never the sender's.
+        let raw = super::deliver::strip_header(raw, crate::inbox_tabs::signals::GMAIL_CATEGORY_HEADER);
         message.extend_from_slice(&raw);
         drop(raw);
         let mut flags: Vec<String> = map.flags.iter().map(|f| f.to_string()).collect();
