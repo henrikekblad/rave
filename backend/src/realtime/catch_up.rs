@@ -108,6 +108,9 @@ pub enum CatchUp {
     Throttled,
     /// Not done within [`WAIT_AT_MOST`]: the cache is read as it is.
     TimedOut,
+    /// The cache was behind, but the user's sync worker was stopped (signed
+    /// out, shut down) while it was waited for: the cache is read as it is.
+    Stopped,
 }
 
 /// A folder's state in the cache, as a sync cycle compares it.
@@ -289,8 +292,7 @@ impl SyncWorkerManager {
                     return CatchUp::Throttled;
                 }
                 tracing::debug!(folder = %folder, "Catch-up: the cache is behind, syncing first");
-                self.sync_now(user_hash, creds).await;
-                return CatchUp::Synced;
+                return if self.sync_now(user_hash, creds).await { CatchUp::Synced } else { CatchUp::Stopped };
             }
         }
         CatchUp::Current

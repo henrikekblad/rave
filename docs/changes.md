@@ -939,6 +939,11 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   suspended) and catch-up keeps the password's SHA-256 per user and asks nothing with it again
   (`CatchUp::LoginRejected`) until another password is used or a sign-in calls
   `SyncWorkerManager::login_accepted` (from `record_sign_in`).
+  `sync_now` could not see its worker stop: it held the old `Passes`, whose sender `stop` never
+  dropped, and a ring to a worker ending on its idle timeout went unheard. Each worker now holds a
+  `watch` sender for its life (`lives`); `sync_now` returns false once its worker is gone and its
+  passes were forgotten or the user shut down, and replaces a worker that ended on its idle timeout
+  once (`ensure_worker` no longer hands out the bell of a worker whose life has ended).
 - Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
   `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
   messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join

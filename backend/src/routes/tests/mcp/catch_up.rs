@@ -156,7 +156,7 @@ async fn a_deleted_newest_message_does_not_keep_the_cache_behind() {
     let e = env(Setup { mock, sync_with_mock: true, ..Setup::default() }).await;
     let mgr = &e.t.services.sync_worker_manager;
     mgr.clock().stop();
-    assert!(tokio::time::timeout(std::time::Duration::from_secs(30), mgr.sync_now(&e.user_hash, kept_login())).await.is_ok());
+    assert!(matches!(tokio::time::timeout(std::time::Duration::from_secs(30), mgr.sync_now(&e.user_hash, kept_login())).await, Ok(true)));
     assert_eq!(cached_uids(&e, "INBOX"), [1, 2], "the cycle took the deletion in");
 
     // UIDNEXT is past the newest cached message for good, yet nothing is
@@ -176,7 +176,7 @@ async fn an_emptied_folder_does_not_keep_the_cache_behind() {
     mgr.clock().stop();
     // Before any cycle the cache is compared: three cached, UIDNEXT 4 — no news.
     assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Current);
-    assert!(tokio::time::timeout(std::time::Duration::from_secs(30), mgr.sync_now(&e.user_hash, kept_login())).await.is_ok());
+    assert!(matches!(tokio::time::timeout(std::time::Duration::from_secs(30), mgr.sync_now(&e.user_hash, kept_login())).await, Ok(true)));
     assert!(cached_uids(&e, "INBOX").is_empty());
     for _ in 0..3 {
         later(&e);
@@ -245,4 +245,37 @@ async fn a_rejected_login_is_not_tried_again() {
     mgr.login_accepted(&e.user_hash);
     later(&e);
     assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Current);
+}
+
+#[tokio::test]
+async fn a_wait_for_a_stopped_worker_ends() {
+    let mock = MockImapClient::new().with_mailbox(&[("INBOX", 3), ("Drafts", 0), ("Archive", 0), ("Work", 0)]);
+    // The cycle hangs on its first STATUS, so it never reconciles.
+    mock.hang_status(true);
+    let e = env(Setup { mock, sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = e.t.services.sync_worker_manager.clone();
+    let user = e.user_hash.clone();
+    let waiting = tokio::spawn(async move { mgr.sync_now(&user, kept_login()).await });
+    // The worker began its cycle (it asked for STATUS) before it is stopped.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while e.mock.statuses.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the cycle began");
+    e.t.services.sync_worker_manager.stop(&e.user_hash);
+    let synced = tokio::time::timeout(std::time::Duration::from_secs(10), waiting).await.expect("the wait ended").unwrap();
+    assert!(!synced, "no cycle reconciled");
+}
+
+#[tokio::test]
+async fn a_wait_for_a_shut_down_user_ends_at_once() {
+    let e = env(Setup { mock: server_with_new_mail(), sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = &e.t.services.sync_worker_manager;
+    e.pool.gate().close(&e.user_hash);
+    // No worker starts for the user: there is nothing to wait for.
+    let synced = tokio::time::timeout(std::time::Duration::from_secs(10), mgr.sync_now(&e.user_hash, kept_login())).await.expect("the wait ended");
+    assert!(!synced);
+    assert!(!mgr.is_running(&e.user_hash));
 }

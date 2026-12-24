@@ -61,6 +61,10 @@ pub struct SyncWorkerManager {
     /// Credentials of each running worker, read at the start of every cycle
     /// so `update_password` reaches a worker without restarting it.
     creds: DashMap<String, Arc<RwLock<ImapCredentials>>>,
+    /// Each worker's life: the worker holds the sender until it ends (on
+    /// its idle timeout, or aborted by `stop`), so whoever waits on it
+    /// (`sync_now`) learns when it is gone.
+    lives: DashMap<String, tokio::sync::watch::Receiver<()>>,
     /// How far each user's cycles have got (kept across worker restarts,
     /// so the numbers only grow), for callers waiting on a cycle.
     passes: DashMap<String, Arc<Passes>>,
@@ -139,6 +143,7 @@ impl SyncWorkerManager {
             bells: DashMap::new(),
             tasks: DashMap::new(),
             creds: DashMap::new(),
+            lives: DashMap::new(),
             passes: DashMap::new(),
             checked: DashMap::new(),
             clock: Arc::default(),
@@ -151,24 +156,34 @@ impl SyncWorkerManager {
     /// idle timeout or a panic), and return its wake-up bell. Ringing the
     /// bell (`Notify::notify_one`) schedules a sync cycle.
     pub fn ensure_worker(&self, user_hash: String, creds: ImapCredentials) -> Arc<Notify> {
+        self.ensure_worker_life(user_hash, creds).0
+    }
+
+    /// [`Self::ensure_worker`], with the worker's life: it changes (as
+    /// closed) once that worker is gone.
+    fn ensure_worker_life(&self, user_hash: String, creds: ImapCredentials) -> (Arc<Notify>, tokio::sync::watch::Receiver<()>) {
         // The shard lock is held from the check to the insert, so `stop`
         // cannot slip in between and leave a worker behind.
         let entry = self.tasks.entry(user_hash.clone());
         if let dashmap::mapref::entry::Entry::Occupied(task) = &entry
             && !task.get().is_finished()
+            // Not one ending (its idle timeout): a ring now would go unheard.
+            && let Some(life) = self.lives.get(&user_hash).filter(|l| l.has_changed().is_ok())
             && let Some(bell) = self.bells.get(&user_hash)
         {
-            return bell.clone();
+            return (bell.clone(), life.clone());
         }
-        // Shut down: a bell nobody listens to.
+        // Shut down: a bell nobody listens to, of a worker already gone.
         if self.user_closed(&user_hash) {
-            return Arc::new(Notify::new());
+            return (Arc::new(Notify::new()), tokio::sync::watch::channel(()).1);
         }
 
         let bell = Arc::new(Notify::new());
         self.bells.insert(user_hash.clone(), bell.clone());
         let creds = Arc::new(RwLock::new(creds));
         self.creds.insert(user_hash.clone(), creds.clone());
+        let (alive, life) = tokio::sync::watch::channel(());
+        self.lives.insert(user_hash.clone(), life.clone());
 
         let worker_user_hash = user_hash.clone();
         let worker_bell = bell.clone();
@@ -184,11 +199,13 @@ impl SyncWorkerManager {
             clock: self.clock.clone(),
         };
         let handle = tokio::spawn(async move {
+            // Dropped when the worker ends or is aborted.
+            let _alive = alive;
             worker_loop(worker_user_hash, creds, deps, worker_bell).await;
         });
         entry.insert(handle);
 
-        bell
+        (bell, life)
     }
 
     /// Whether the user is shut down (see `crate::users::shutdown`): no
@@ -206,6 +223,7 @@ impl SyncWorkerManager {
         }
         self.bells.remove(user_hash);
         self.creds.remove(user_hash);
+        self.lives.remove(user_hash);
         self.passes.remove(user_hash);
         SYNC_STATE.remove(user_hash);
         BELLS.remove(user_hash);
@@ -304,17 +322,38 @@ impl SyncWorkerManager {
     /// Have the user's worker (started with `creds` if none runs) begin a
     /// cycle now, and wait until a cycle begun after this call has brought
     /// every folder up to date with the server. Mail older than the cache
-    /// and the body index may still be filling in after it returns. No time
-    /// limit here: the caller sets one; the cycle goes on without it.
-    pub async fn sync_now(&self, user_hash: &str, creds: ImapCredentials) {
+    /// and the body index may still be filling in after it returns.
+    ///
+    /// Returns whether such a cycle got that far (or ended, failed or cut
+    /// short: there is nothing more to wait for), and false at once when
+    /// the user's worker is stopped (`stop`: signed out, deleted) or the
+    /// user is shut down. A worker ending on its idle timeout just as it was
+    /// rung is replaced, once. No time limit here: the caller sets one; the
+    /// cycle goes on without it.
+    pub async fn sync_now(&self, user_hash: &str, creds: ImapCredentials) -> bool {
         let passes = self.passes_of(user_hash);
         let mut done = passes.reconciled.subscribe();
         // Any cycle numbered past this one begins after this point.
         let wanted = passes.started.load(Ordering::SeqCst) + 1;
-        let bell = self.ensure_worker(user_hash.to_string(), creds);
-        ring_urgent(user_hash, &bell);
-        // Err: the user's worker was stopped (signed out, shut down).
-        let _ = done.wait_for(|n| *n >= wanted).await;
+        for _ in 0..2 {
+            let (bell, mut life) = self.ensure_worker_life(user_hash.to_string(), creds.clone());
+            ring_urgent(user_hash, &bell);
+            tokio::select! {
+                // (Never Err: `passes` holds the sender.)
+                reached = done.wait_for(|n| *n >= wanted) => return reached.is_ok(),
+                // The worker never sends: this is it ending.
+                _ = life.changed() => {}
+            }
+            if *done.borrow() >= wanted {
+                return true;
+            }
+            // `stop` forgets the passes: no cycle of this count is coming.
+            let current = self.passes.get(user_hash).is_some_and(|p| Arc::ptr_eq(&p, &passes));
+            if !current || self.user_closed(user_hash) {
+                return false;
+            }
+        }
+        false
     }
 }
 
