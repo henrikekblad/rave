@@ -1,0 +1,796 @@
+{
+  "comment": "Generated from frontend/src/lib/shortcuts/presets.ts (shortcutTable.ts); do not edit. UPDATE_SHORTCUT_TABLE=1 bunx vitest run src/lib/shortcuts writes it.",
+  "default_set": "gmail",
+  "sets": [
+    "gmail",
+    "outlook",
+    "thunderbird",
+    "off"
+  ],
+  "advanced": [
+    "archivePrev",
+    "archiveNext",
+    "removePrev",
+    "removeNext",
+    "markUnreadFrom",
+    "moreActions",
+    "expandAll",
+    "collapseAll",
+    "selectRead",
+    "selectUnread",
+    "selectStarred",
+    "selectUnstarred"
+  ],
+  "actions": [
+    {
+      "id": "compose",
+      "group": "compose",
+      "name": "Compose a new message"
+    },
+    {
+      "id": "reply",
+      "group": "compose",
+      "name": "Reply"
+    },
+    {
+      "id": "replyAll",
+      "group": "compose",
+      "name": "Reply all"
+    },
+    {
+      "id": "forward",
+      "group": "compose",
+      "name": "Forward"
+    },
+    {
+      "id": "send",
+      "group": "compose",
+      "name": "Send (while writing)"
+    },
+    {
+      "id": "next",
+      "group": "navigation",
+      "name": "Next message (older)"
+    },
+    {
+      "id": "prev",
+      "group": "navigation",
+      "name": "Previous message (newer)"
+    },
+    {
+      "id": "nextInThread",
+      "group": "navigation",
+      "name": "Next message in the conversation"
+    },
+    {
+      "id": "prevInThread",
+      "group": "navigation",
+      "name": "Previous message in the conversation"
+    },
+    {
+      "id": "open",
+      "group": "navigation",
+      "name": "Open message"
+    },
+    {
+      "id": "backToList",
+      "group": "navigation",
+      "name": "Back to the list / clear search"
+    },
+    {
+      "id": "globalSearch",
+      "group": "navigation",
+      "name": "Search everything (mail, chat, files, contacts, calendar, tasks)"
+    },
+    {
+      "id": "search",
+      "group": "navigation",
+      "name": "Search in the view (mail; in Settings: the settings)"
+    },
+    {
+      "id": "commandPalette",
+      "group": "navigation",
+      "name": "Command palette"
+    },
+    {
+      "id": "help",
+      "group": "navigation",
+      "name": "Show keyboard shortcuts"
+    },
+    {
+      "id": "archive",
+      "group": "actions",
+      "name": "Archive"
+    },
+    {
+      "id": "archivePrev",
+      "group": "actions",
+      "name": "Archive and open the newer message"
+    },
+    {
+      "id": "archiveNext",
+      "group": "actions",
+      "name": "Archive and open the older message"
+    },
+    {
+      "id": "removePrev",
+      "group": "actions",
+      "name": "Remove from the view (a tag's list: the tag; elsewhere: archive) and open the newer message"
+    },
+    {
+      "id": "removeNext",
+      "group": "actions",
+      "name": "The same, and open the older message"
+    },
+    {
+      "id": "delete",
+      "group": "actions",
+      "name": "Delete (move to Trash)"
+    },
+    {
+      "id": "spam",
+      "group": "actions",
+      "name": "Report spam"
+    },
+    {
+      "id": "undo",
+      "group": "actions",
+      "name": "Undo the last action"
+    },
+    {
+      "id": "star",
+      "group": "actions",
+      "name": "Star / unstar"
+    },
+    {
+      "id": "markRead",
+      "group": "actions",
+      "name": "Mark as read"
+    },
+    {
+      "id": "markUnread",
+      "group": "actions",
+      "name": "Mark as unread"
+    },
+    {
+      "id": "toggleRead",
+      "group": "actions",
+      "name": "Mark as read / unread"
+    },
+    {
+      "id": "markUnreadFrom",
+      "group": "actions",
+      "name": "Mark unread from this message on"
+    },
+    {
+      "id": "moveTo",
+      "group": "actions",
+      "name": "Move to folder"
+    },
+    {
+      "id": "label",
+      "group": "actions",
+      "name": "Tags"
+    },
+    {
+      "id": "snooze",
+      "group": "actions",
+      "name": "Snooze"
+    },
+    {
+      "id": "mute",
+      "group": "actions",
+      "name": "Mute / unmute the conversation"
+    },
+    {
+      "id": "makeTask",
+      "group": "actions",
+      "name": "Make a task from the message"
+    },
+    {
+      "id": "moreActions",
+      "group": "actions",
+      "name": "More actions"
+    },
+    {
+      "id": "expandAll",
+      "group": "actions",
+      "name": "Show the conversation's messages"
+    },
+    {
+      "id": "collapseAll",
+      "group": "actions",
+      "name": "Hide the conversation's messages"
+    },
+    {
+      "id": "select",
+      "group": "selection",
+      "name": "Select message"
+    },
+    {
+      "id": "selectAll",
+      "group": "selection",
+      "name": "Select all"
+    },
+    {
+      "id": "selectNone",
+      "group": "selection",
+      "name": "Select none"
+    },
+    {
+      "id": "selectRead",
+      "group": "selection",
+      "name": "Select read"
+    },
+    {
+      "id": "selectUnread",
+      "group": "selection",
+      "name": "Select unread"
+    },
+    {
+      "id": "selectStarred",
+      "group": "selection",
+      "name": "Select starred"
+    },
+    {
+      "id": "selectUnstarred",
+      "group": "selection",
+      "name": "Select unstarred"
+    },
+    {
+      "id": "goInbox",
+      "group": "jumping",
+      "name": "Go to Inbox"
+    },
+    {
+      "id": "goStarred",
+      "group": "jumping",
+      "name": "Go to Starred"
+    },
+    {
+      "id": "goSnoozed",
+      "group": "jumping",
+      "name": "Go to Snoozed"
+    },
+    {
+      "id": "goSent",
+      "group": "jumping",
+      "name": "Go to Sent"
+    },
+    {
+      "id": "goDrafts",
+      "group": "jumping",
+      "name": "Go to Drafts"
+    },
+    {
+      "id": "goAllMail",
+      "group": "jumping",
+      "name": "Go to All mail (every folder but Trash and Spam)"
+    },
+    {
+      "id": "goArchive",
+      "group": "jumping",
+      "name": "Go to Archive"
+    },
+    {
+      "id": "goLabel",
+      "group": "jumping",
+      "name": "Go to a tag (the mail search with label:)"
+    },
+    {
+      "id": "goMail",
+      "group": "jumping",
+      "name": "Go to Mail"
+    },
+    {
+      "id": "goContacts",
+      "group": "jumping",
+      "name": "Go to Contacts"
+    },
+    {
+      "id": "goCalendar",
+      "group": "jumping",
+      "name": "Go to Calendar"
+    },
+    {
+      "id": "goTasks",
+      "group": "jumping",
+      "name": "Go to Tasks"
+    },
+    {
+      "id": "noteJump",
+      "group": "notes",
+      "name": "Jump to note",
+      "notes_only": true
+    },
+    {
+      "id": "noteTabClose",
+      "group": "notes",
+      "name": "Close note tab",
+      "notes_only": true
+    },
+    {
+      "id": "noteTabNext",
+      "group": "notes",
+      "name": "Next note tab",
+      "notes_only": true
+    },
+    {
+      "id": "noteTabPrev",
+      "group": "notes",
+      "name": "Previous note tab",
+      "notes_only": true
+    },
+    {
+      "id": "noteTabReopen",
+      "group": "notes",
+      "name": "Reopen closed note tab",
+      "notes_only": true
+    },
+    {
+      "id": "newEvent",
+      "group": "commands",
+      "name": "New event"
+    },
+    {
+      "id": "newTask",
+      "group": "commands",
+      "name": "New task"
+    },
+    {
+      "id": "newContact",
+      "group": "commands",
+      "name": "New contact"
+    },
+    {
+      "id": "newChat",
+      "group": "commands",
+      "name": "New chat"
+    },
+    {
+      "id": "newDocument",
+      "group": "commands",
+      "name": "New document"
+    },
+    {
+      "id": "newSpreadsheet",
+      "group": "commands",
+      "name": "New spreadsheet"
+    },
+    {
+      "id": "newPresentation",
+      "group": "commands",
+      "name": "New presentation"
+    },
+    {
+      "id": "uploadFiles",
+      "group": "commands",
+      "name": "Upload files"
+    },
+    {
+      "id": "newNote",
+      "group": "commands",
+      "name": "New note"
+    },
+    {
+      "id": "todaysNote",
+      "group": "commands",
+      "name": "Today's note"
+    },
+    {
+      "id": "markAllMailRead",
+      "group": "commands",
+      "name": "Mark all mail as read"
+    },
+    {
+      "id": "toggleTheme",
+      "group": "commands",
+      "name": "Toggle dark mode"
+    },
+    {
+      "id": "shortcutSettings",
+      "group": "commands",
+      "name": "Change keyboard shortcuts"
+    },
+    {
+      "id": "goToTrash",
+      "group": "commands",
+      "name": "Go to Trash"
+    },
+    {
+      "id": "goToChat",
+      "group": "commands",
+      "name": "Go to Chat"
+    },
+    {
+      "id": "goToFiles",
+      "group": "commands",
+      "name": "Go to Files"
+    },
+    {
+      "id": "goToNotes",
+      "group": "commands",
+      "name": "Go to Notes"
+    },
+    {
+      "id": "goToSettings",
+      "group": "commands",
+      "name": "Go to Settings"
+    }
+  ],
+  "bindings": {
+    "gmail": {
+      "compose": [
+        "c"
+      ],
+      "reply": [
+        "r"
+      ],
+      "replyAll": [
+        "a"
+      ],
+      "forward": [
+        "f"
+      ],
+      "send": [
+        "Mod+Enter"
+      ],
+      "next": [
+        "j",
+        "ArrowDown"
+      ],
+      "prev": [
+        "k",
+        "ArrowUp"
+      ],
+      "nextInThread": [
+        "n"
+      ],
+      "prevInThread": [
+        "p"
+      ],
+      "open": [
+        "o",
+        "Enter"
+      ],
+      "backToList": [
+        "u",
+        "Escape"
+      ],
+      "globalSearch": [
+        "Mod+k"
+      ],
+      "search": [
+        "/"
+      ],
+      "commandPalette": [
+        "Mod+p",
+        "Mod+Shift+P"
+      ],
+      "help": [
+        "?"
+      ],
+      "archive": [
+        "e"
+      ],
+      "archivePrev": [
+        "}"
+      ],
+      "archiveNext": [
+        "{"
+      ],
+      "removePrev": [
+        "]"
+      ],
+      "removeNext": [
+        "["
+      ],
+      "delete": [
+        "#",
+        "Delete",
+        "Backspace"
+      ],
+      "spam": [
+        "!"
+      ],
+      "undo": [
+        "z"
+      ],
+      "star": [
+        "s"
+      ],
+      "markRead": [
+        "Shift+I"
+      ],
+      "markUnread": [
+        "Shift+U"
+      ],
+      "markUnreadFrom": [
+        "_"
+      ],
+      "moveTo": [
+        "v"
+      ],
+      "label": [
+        "l"
+      ],
+      "snooze": [
+        "b"
+      ],
+      "mute": [
+        "m"
+      ],
+      "makeTask": [
+        "Shift+T"
+      ],
+      "moreActions": [
+        "."
+      ],
+      "expandAll": [
+        ";"
+      ],
+      "collapseAll": [
+        ":"
+      ],
+      "select": [
+        "x"
+      ],
+      "selectAll": [
+        "* a"
+      ],
+      "selectNone": [
+        "* n"
+      ],
+      "selectRead": [
+        "* r"
+      ],
+      "selectUnread": [
+        "* u"
+      ],
+      "selectStarred": [
+        "* s"
+      ],
+      "selectUnstarred": [
+        "* t"
+      ],
+      "goInbox": [
+        "g i"
+      ],
+      "goStarred": [
+        "g s"
+      ],
+      "goSnoozed": [
+        "g b"
+      ],
+      "goSent": [
+        "g t"
+      ],
+      "goDrafts": [
+        "g d"
+      ],
+      "goAllMail": [
+        "g a"
+      ],
+      "goArchive": [
+        "g Shift+A"
+      ],
+      "goLabel": [
+        "g l"
+      ],
+      "goContacts": [
+        "g c"
+      ],
+      "goTasks": [
+        "g k"
+      ],
+      "noteJump": [
+        "Mod+j"
+      ],
+      "noteTabClose": [
+        "Alt+w"
+      ],
+      "noteTabNext": [
+        "Alt+ArrowRight"
+      ],
+      "noteTabPrev": [
+        "Alt+ArrowLeft"
+      ],
+      "noteTabReopen": [
+        "Alt+Shift+T"
+      ]
+    },
+    "outlook": {
+      "compose": [
+        "n"
+      ],
+      "reply": [
+        "r",
+        "Ctrl+r"
+      ],
+      "replyAll": [
+        "Shift+R",
+        "Ctrl+Shift+R"
+      ],
+      "forward": [
+        "Shift+F",
+        "Ctrl+Shift+F"
+      ],
+      "send": [
+        "Mod+Enter"
+      ],
+      "next": [
+        "ArrowDown",
+        "Ctrl+."
+      ],
+      "prev": [
+        "ArrowUp",
+        "Ctrl+,"
+      ],
+      "open": [
+        "Enter"
+      ],
+      "backToList": [
+        "Escape"
+      ],
+      "globalSearch": [
+        "Mod+k",
+        "/"
+      ],
+      "search": [
+        "Alt+q"
+      ],
+      "commandPalette": [
+        "Mod+p",
+        "Mod+Shift+P"
+      ],
+      "help": [
+        "?"
+      ],
+      "archive": [
+        "e"
+      ],
+      "delete": [
+        "Delete",
+        "Backspace"
+      ],
+      "undo": [
+        "Ctrl+z"
+      ],
+      "star": [
+        "Insert"
+      ],
+      "markRead": [
+        "q",
+        "Ctrl+q"
+      ],
+      "markUnread": [
+        "u",
+        "Ctrl+u"
+      ],
+      "moveTo": [
+        "Ctrl+Shift+V"
+      ],
+      "makeTask": [
+        "Shift+T"
+      ],
+      "selectAll": [
+        "Ctrl+a"
+      ],
+      "goMail": [
+        "Ctrl+Alt+1"
+      ],
+      "goContacts": [
+        "Ctrl+Alt+4"
+      ],
+      "goCalendar": [
+        "Ctrl+Alt+2"
+      ],
+      "noteJump": [
+        "Mod+j"
+      ],
+      "noteTabClose": [
+        "Alt+w"
+      ],
+      "noteTabNext": [
+        "Alt+ArrowRight"
+      ],
+      "noteTabPrev": [
+        "Alt+ArrowLeft"
+      ],
+      "noteTabReopen": [
+        "Alt+Shift+T"
+      ]
+    },
+    "thunderbird": {
+      "compose": [
+        "Ctrl+m"
+      ],
+      "reply": [
+        "Ctrl+r"
+      ],
+      "replyAll": [
+        "Ctrl+Shift+R"
+      ],
+      "forward": [
+        "Ctrl+l"
+      ],
+      "send": [
+        "Mod+Enter"
+      ],
+      "next": [
+        "f",
+        "ArrowDown"
+      ],
+      "prev": [
+        "b",
+        "ArrowUp"
+      ],
+      "open": [
+        "Enter"
+      ],
+      "backToList": [
+        "Escape"
+      ],
+      "globalSearch": [
+        "Mod+k",
+        "/"
+      ],
+      "search": [
+        "Ctrl+Shift+K"
+      ],
+      "commandPalette": [
+        "Mod+p",
+        "Mod+Shift+P"
+      ],
+      "help": [
+        "?"
+      ],
+      "archive": [
+        "a"
+      ],
+      "delete": [
+        "Delete",
+        "Backspace"
+      ],
+      "spam": [
+        "j"
+      ],
+      "undo": [
+        "Ctrl+z"
+      ],
+      "star": [
+        "s"
+      ],
+      "toggleRead": [
+        "m"
+      ],
+      "mute": [
+        "k"
+      ],
+      "makeTask": [
+        "Shift+T"
+      ],
+      "selectAll": [
+        "Ctrl+a"
+      ],
+      "goContacts": [
+        "Ctrl+Shift+B"
+      ],
+      "noteJump": [
+        "Mod+j"
+      ],
+      "noteTabClose": [
+        "Alt+w"
+      ],
+      "noteTabNext": [
+        "Alt+ArrowRight"
+      ],
+      "noteTabPrev": [
+        "Alt+ArrowLeft"
+      ],
+      "noteTabReopen": [
+        "Alt+Shift+T"
+      ]
+    }
+  }
+}
