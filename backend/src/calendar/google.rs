@@ -808,6 +808,19 @@ fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace
     }
 }
 
+/// Mark the account's grant refused ([`REFUSED`]), its access token gone,
+/// if it still holds the refresh token Google refused (`sealed`, as read
+/// before the renewal): a sign-in that stored a new grant meanwhile keeps
+/// it. Returns whether the mark was written.
+fn mark_refused(conn: &Connection, account_id: i64, sealed: &[u8]) -> Result<bool, String> {
+    conn.execute(
+        "UPDATE google_accounts SET access_token = NULL, access_expires = ?2 WHERE id = ?1 AND refresh_token_enc = ?3",
+        params![account_id, REFUSED, sealed],
+    )
+    .map(|n| n > 0)
+    .map_err(|e| e.to_string())
+}
+
 /// A connected account as the settings page shows it.
 #[derive(Serialize)]
 pub struct AccountView {
@@ -1156,12 +1169,7 @@ impl GoogleCalendar {
             // of its own, can say so too (`db::sync_problems`).
             let refused = resp.text().await.unwrap_or_default().contains("invalid_grant");
             if refused {
-                db::pool::with_user_db(pool, user_hash, move |conn| {
-                    conn.execute("UPDATE google_accounts SET access_token = NULL, access_expires = ?2 WHERE id = ?1", params![account_id, REFUSED])
-                        .map(|_| ())
-                        .map_err(|e| e.to_string())
-                })
-                .await?;
+                db::pool::with_user_db(pool, user_hash, move |conn| mark_refused(conn, account_id, &sealed).map(|_| ())).await?;
             }
             return Err(format!("Google token refresh refused (reconnect the account): {status}{}", if refused { " invalid_grant" } else { "" }));
         }
@@ -1169,9 +1177,11 @@ impl GoogleCalendar {
         let token = tokens.access_token.clone();
         let expires = now() + tokens.expires_in - 60;
         db::pool::with_user_db(pool, user_hash, move |conn| {
+            // Only for the grant it was renewed with: a sign-in meanwhile
+            // stored a new one, with its own access token and scopes.
             conn.execute(
-                "UPDATE google_accounts SET access_token = ?2, access_expires = ?3, scopes = COALESCE(?4, scopes) WHERE id = ?1",
-                params![account_id, tokens.access_token, expires, tokens.scope],
+                "UPDATE google_accounts SET access_token = ?2, access_expires = ?3, scopes = COALESCE(?4, scopes) WHERE id = ?1 AND refresh_token_enc = ?5",
+                params![account_id, tokens.access_token, expires, tokens.scope, sealed],
             )
             .map_err(|e| e.to_string())?;
             Ok(())
@@ -2158,6 +2168,20 @@ mod tests {
         assert_eq!(g.open_state(&state_of(&url)).unwrap().asked, Features { calendar: true, tasks: true, ..Default::default() }, "only what was asked for is turned on");
         assert_eq!(Features::held(None), Features { calendar: true, ..Default::default() }, "kept before scopes were: the calendar");
         assert_eq!(Features::held(Some(&format!("openid {TASKS_SCOPE}"))).scopes(), [TASKS_SCOPE]);
+    }
+
+    /// A refresh Google refuses with the old grant, answered after a new
+    /// sign-in stored another: the new grant's access token stays.
+    #[test]
+    fn a_late_refusal_of_the_old_grant_keeps_a_new_sign_in() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE google_accounts (id INTEGER PRIMARY KEY, refresh_token_enc BLOB, access_token TEXT, access_expires INTEGER)").unwrap();
+        c.execute("INSERT INTO google_accounts VALUES (1, x'0102', 'fresh-access', 9999999999)", []).unwrap();
+        let row = |c: &Connection| c.query_row("SELECT access_token, access_expires FROM google_accounts WHERE id = 1", [], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?))).unwrap();
+        assert!(!mark_refused(&c, 1, &[0x09]).unwrap(), "refused the old grant: not this one");
+        assert_eq!(row(&c), (Some("fresh-access".into()), 9999999999));
+        assert!(mark_refused(&c, 1, &[0x01, 0x02]).unwrap());
+        assert_eq!(row(&c), (None, REFUSED));
     }
 
     #[test]

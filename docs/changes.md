@@ -959,7 +959,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   user unticked Calendar on Google's page) leaves a working token alone, and one that replaces a
   refused token is stored as listed, so the parts it lacks show `needs_scope` with their button.
   The calendar's own connect and `adopt` (a mail sign-in with parts picked) always replace it. A refresh Google refuses with `invalid_grant` marks
-  the account (`access_expires = -1`, `google::REFUSED`, no migration): `GET /api/calendar/google`
+  the account (`access_expires = -1`, `google::REFUSED`, no migration; written, like a renewed
+  access token, only while the row still holds the refresh token that was used, so a late answer
+  for the old grant leaves a new sign-in alone): `GET /api/calendar/google`
   says `needs_sign_in`, the sync problems list the calendar (`calendar`/`google`/`sign_in`), and
   the Tasks and Contacts views give `error_code: "sign_in"`. Calendar, Tasks, Contacts and a Drive
   import stopped with `FILES_IMPORT_SIGN_IN` offer *Sign in again* (`useConnectGoogle` with the
