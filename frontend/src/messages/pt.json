@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "Pesquisar «{query}» nos e-mails",
     "searchEverythingFor": "Pesquisar «{query}» em tudo",
-    "mailSearchHint": "Pesquisa de e-mails: palavras, \"uma frase\" ou operadores como from:, is:unread e has:attachment. Enter pesquisa."
+    "mailSearchHint": "Pesquisa de e-mails: palavras, \"uma frase\" ou operadores como from:, is:unread e has:attachment. Enter pesquisa.",
+    "context": {
+      "message": "Esta mensagem",
+      "task": "Esta tarefa",
+      "labelWords": "etiqueta, etiquetas, marcador",
+      "markDone": "Marcar como concluída",
+      "markOpen": "Marcar como não concluída",
+      "unassignMe": "Remover a minha atribuição",
+      "moveToColumn": "Mover para {column}"
+    }
   },
   "globalSearch": {
     "title": "Pesquisar tudo",

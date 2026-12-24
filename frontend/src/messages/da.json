@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "Søg i mails efter “{query}”",
     "searchEverythingFor": "Søg i alt efter “{query}”",
-    "mailSearchHint": "Mailsøgning: ord, \"en frase\" eller operatorer som from:, is:unread og has:attachment. Enter søger."
+    "mailSearchHint": "Mailsøgning: ord, \"en frase\" eller operatorer som from:, is:unread og has:attachment. Enter søger.",
+    "context": {
+      "message": "Denne besked",
+      "task": "Denne opgave",
+      "labelWords": "etiket, etiketter, label",
+      "markDone": "Markér som udført",
+      "markOpen": "Markér som ikke udført",
+      "unassignMe": "Fjern mig som ansvarlig",
+      "moveToColumn": "Flyt til {column}"
+    }
   },
   "globalSearch": {
     "title": "Søg i alt",

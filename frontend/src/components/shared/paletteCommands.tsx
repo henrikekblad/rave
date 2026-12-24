@@ -67,7 +67,8 @@ import { useUiStore } from "@/stores/useUiStore";
  * not set up, no Files, the demo's locks) are left out.
  */
 
-export type PaletteGroup = "create" | "actions" | "navigate" | "folders" | "settings";
+/** "context": what can be done with the open message, the selection or the open task (lib/paletteContext). */
+export type PaletteGroup = "context" | "create" | "actions" | "navigate" | "folders" | "settings";
 
 
 export interface PaletteCommand {
@@ -79,6 +80,8 @@ export interface PaletteCommand {
   icon: ReactNode;
   /** The action whose keys run it (lib/shortcuts/paletteActions), if it can have any. */
   shortcut?: BindableAction;
+  /** A fixed key shown instead (the open task's own keys), unless shortcuts are off. */
+  keys?: string;
   run: () => void;
 }
 

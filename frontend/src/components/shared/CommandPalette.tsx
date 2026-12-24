@@ -11,6 +11,10 @@ import { useTranslations } from "@/lib/i18n";
 import { isDialogKey, shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import { showAllIn } from "@/lib/globalSearch";
 import { clearPaletteRunners, setPaletteRunners } from "@/lib/shortcuts/paletteActions";
+import { currentPaletteContext, type PaletteContext } from "@/lib/paletteContext";
+import { whenFound } from "@/lib/crossView";
+import { EN_MESSAGES } from "@/lib/i18n/messages";
+import { isShortcutAction, type ShortcutAction } from "@/lib/shortcuts/presets";
 import { usePaletteCommands, type PaletteCommand, type PaletteGroup } from "./paletteCommands";
 import { rankPalette } from "./paletteMatch";
 import { loadRecent, noteRecent } from "./paletteRecent";
@@ -37,6 +41,9 @@ const SEARCH_MIN_CHARS = 2;
 /** Fuzzy-only matches shown at most, under the search fallbacks. */
 const MAX_WEAK = 5;
 
+const PALETTE_TEST_ID = "command-palette-content-transition";
+const CONTEXT_PREFIX = "context:";
+
 /** A heading and its entries, in the order shown. */
 interface Section {
   key: string;
@@ -44,7 +51,10 @@ interface Section {
   items: PaletteCommand[];
 }
 
-/** Entries by group, the groups in the order their first entry comes (best first). */
+/**
+ * Entries by group, the groups in the order their first entry comes (best
+ * first), but the context actions always first.
+ */
 function byGroup(items: PaletteCommand[], heading: (group: PaletteGroup) => string): Section[] {
   const sections = new Map<PaletteGroup, Section>();
   for (const item of items) {
@@ -55,7 +65,30 @@ function byGroup(items: PaletteCommand[], heading: (group: PaletteGroup) => stri
     }
     section.items.push(item);
   }
-  return [...sections.values()];
+  return [...sections.values()].sort((a, b) => Number(b.key === "context") - Number(a.key === "context"));
+}
+
+/**
+ * The context's actions as palette entries. Found by their label, the words
+ * given, and their action's name in the shortcut list, in the language shown
+ * and in English ("Report spam" finds Mark as junk).
+ */
+function contextEntries(context: PaletteContext | null, actionName: (action: ShortcutAction) => string): PaletteCommand[] {
+  if (!context) return [];
+  const en = EN_MESSAGES.shortcuts.actions as Record<string, string>;
+  return context.commands.map((c) => {
+    const names = c.shortcut && isShortcutAction(c.shortcut) ? [actionName(c.shortcut), en[c.shortcut]] : [];
+    return {
+      id: `${CONTEXT_PREFIX}${c.id}`,
+      group: "context",
+      label: c.label,
+      keywords: [...(c.keywords ?? []), ...names],
+      icon: c.icon,
+      shortcut: c.shortcut,
+      keys: c.keys,
+      run: c.run,
+    };
+  });
 }
 
 const GROUP_CLASS =
@@ -70,6 +103,8 @@ const GROUP_CLASS =
  * first when none does (paletteMatch). A leading `/` makes it a mail search
  * (operators included) that Enter runs.
  * With nothing typed, the last few entries used come first (paletteRecent).
+ * Before all of them, the actions of the open message, the selection or the
+ * open task (lib/paletteContext).
  */
 export function CommandPalette() {
   const t = useTranslations("commandPalette");
@@ -80,6 +115,9 @@ export function CommandPalette() {
   const updatePrefs = useUpdateDisplayPreferences();
   const resolvedTheme = useResolvedTheme();
   const bindings = useShortcutBindings();
+  const ts = useTranslations("shortcuts");
+  const viewMode = useUiStore((s) => s.viewMode);
+  const shortcutsOff = useUiStore((s) => s.shortcutPreset === "off");
   const [search, setSearch] = useState("");
   // Opened from the global search with its key: starts with what was typed there.
   const seed = useUiStore((s) => s.commandPaletteSeed);
@@ -132,7 +170,10 @@ export function CommandPalette() {
     run: () => useUiStore.getState().setGlobalSearchOpen(true, q),
   });
 
-  const heading = (group: PaletteGroup) => t(`groups.${group}`);
+  // What the open message, the selection or the open task offers (lib/paletteContext).
+  const context = open ? currentPaletteContext(viewMode) : null;
+  const contextCommands = contextEntries(context, (action) => ts(`actions.${action}`));
+  const heading = (group: PaletteGroup) => (group === "context" ? (context?.heading ?? "") : t(`groups.${group}`));
   let sections: Section[];
   if (mailMode) {
     // Too short to search yet: Search mail, which puts the cursor in Mail's search field.
@@ -143,6 +184,7 @@ export function CommandPalette() {
     const used = recent.flatMap((id) => commands.filter((c) => c.id === id));
     const usedIds = new Set(used.map((c) => c.id));
     sections = [
+      ...(contextCommands.length > 0 ? [{ key: "context", heading: heading("context"), items: contextCommands }] : []),
       ...(used.length > 0 ? [{ key: "recent", heading: t("groups.recent"), items: used }] : []),
       ...GROUPS.filter((g) => !ON_SEARCH.has(g)).flatMap((group) => {
         const items = commands.filter((c) => c.group === group && !usedIds.has(c.id));
@@ -150,7 +192,7 @@ export function CommandPalette() {
       }),
     ];
   } else {
-    const { strong, weak } = rankPalette(typed, commands);
+    const { strong, weak } = rankPalette(typed, [...contextCommands, ...commands]);
     const fallback: Section[] =
       typed.length >= SEARCH_MIN_CHARS ? [{ key: "search", heading: t("groups.search"), items: [searchMailFor(typed), searchEverythingFor(typed)] }] : [];
     sections = strong.length > 0 ? [...byGroup(strong, heading), ...fallback] : [...fallback, ...byGroup(weak.slice(0, MAX_WEAK), heading)];
@@ -162,10 +204,15 @@ export function CommandPalette() {
   };
 
   // Closed first: a command may open a dialog of its own or put the focus in a field.
+  // A context action waits until the palette is gone: it may open a menu by
+  // the message or the task, which the closing dialog would take as a click
+  // outside it (and the focus it gives back would close).
   const run = (command: PaletteCommand) => {
-    if (!SEARCH_IDS.has(command.id)) setRecent(noteRecent(command.id));
+    const inContext = command.id.startsWith(CONTEXT_PREFIX);
+    if (!SEARCH_IDS.has(command.id) && !inContext) setRecent(noteRecent(command.id));
     close();
-    command.run();
+    if (inContext) void whenFound(() => !document.querySelector(`[data-testid="${PALETTE_TEST_ID}"]`), () => command.run(), 2000);
+    else command.run();
   };
 
   return (
@@ -179,7 +226,7 @@ export function CommandPalette() {
         // Top-aligned, so the list grows downwards under the search field.
         className="top-[20%] translate-y-0 overflow-hidden md:top-[20%] md:max-w-lg md:translate-y-0"
         bodyClassName="overflow-visible p-0"
-        testId="command-palette-content-transition"
+        testId={PALETTE_TEST_ID}
       >
         <Command
           className="flex flex-col"
@@ -218,7 +265,7 @@ export function CommandPalette() {
                   <CommandItem
                     key={command.id}
                     command={command}
-                    shortcut={command.shortcut ? shortcutHint(bindings, command.shortcut) : null}
+                    shortcut={command.shortcut ? shortcutHint(bindings, command.shortcut) : command.keys && !shortcutsOff ? command.keys : null}
                     onSelect={() => run(command)}
                   />
                 ))}

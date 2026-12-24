@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "Hae sähköposteista: ”{query}”",
     "searchEverythingFor": "Hae kaikesta: ”{query}”",
-    "mailSearchHint": "Sähköpostihaku: sanoja, \"fraasi\" tai operaattoreita, kuten from:, is:unread ja has:attachment. Enter hakee."
+    "mailSearchHint": "Sähköpostihaku: sanoja, \"fraasi\" tai operaattoreita, kuten from:, is:unread ja has:attachment. Enter hakee.",
+    "context": {
+      "message": "Tämä viesti",
+      "task": "Tämä tehtävä",
+      "labelWords": "tunniste, tunnisteet, nimiö",
+      "markDone": "Merkitse tehdyksi",
+      "markOpen": "Merkitse tekemättömäksi",
+      "unassignMe": "Poista minut vastuuhenkilöistä",
+      "moveToColumn": "Siirrä sarakkeeseen {column}"
+    }
   },
   "globalSearch": {
     "title": "Hae kaikesta",
