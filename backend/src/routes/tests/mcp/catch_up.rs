@@ -279,3 +279,43 @@ async fn a_wait_for_a_shut_down_user_ends_at_once() {
     assert!(!synced);
     assert!(!mgr.is_running(&e.user_hash));
 }
+
+fn quiet_server() -> MockImapClient {
+    MockImapClient::new().with_mailbox(&[("INBOX", 3), ("Drafts", 0), ("Archive", 0), ("Work", 0)])
+}
+
+#[tokio::test]
+async fn folders_an_agent_makes_up_are_not_remembered() {
+    let e = env(Setup { mock: quiet_server(), sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = &e.t.services.sync_worker_manager;
+    mgr.clock().stop();
+    for i in 0..50 {
+        let (err, _) = tool(&e, "get_message", json!({ "folder": format!("Invented {i}"), "uid": 1 })).await;
+        assert!(err, "no such message");
+    }
+    let long = "x".repeat(5000);
+    assert_eq!(check(&e, &[long.as_str()]).await, CatchUp::Recent);
+    assert_eq!(mgr.checks_remembered(), 0);
+    assert!(e.mock.statuses.lock().unwrap().is_empty(), "the server was not asked about them");
+
+    // A folder in the cache is.
+    assert_eq!(check(&e, &["Work", "Invented"]).await, CatchUp::Current);
+    assert_eq!(mgr.checks_remembered(), 1);
+    assert_eq!(*e.mock.statuses.lock().unwrap(), ["Work"]);
+}
+
+#[tokio::test]
+async fn old_checks_are_forgotten() {
+    let e = env(Setup { mock: quiet_server(), sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = &e.t.services.sync_worker_manager;
+    mgr.clock().stop();
+    assert_eq!(check(&e, &["INBOX", "Work"]).await, CatchUp::Current);
+    assert_eq!(mgr.checks_remembered(), 2);
+    // Once they are older than the debounce window, the next check prunes them.
+    mgr.clock().advance(CHECK_EVERY);
+    assert_eq!(check(&e, &["Archive"]).await, CatchUp::Current);
+    assert_eq!(mgr.checks_remembered(), 1);
+    // Stopping the user's worker forgets the rest.
+    mgr.stop(&e.user_hash);
+    assert_eq!(mgr.checks_remembered(), 0);
+}

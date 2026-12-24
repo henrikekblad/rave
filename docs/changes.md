@@ -944,6 +944,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `watch` sender for its life (`lives`); `sync_now` returns false once its worker is gone and its
   passes were forgotten or the user shut down, and replaces a worker that ended on its idle timeout
   once (`ensure_worker` no longer hands out the bell of a worker whose life has ended).
+  The debounce map took any folder name an agent gave (`get_message`) and was pruned only above
+  10,000 entries: only names up to 1,024 bytes that are in the user's cache are claimed now, entries
+  older than 5 s go at most every 5 s, and `stop` forgets the user's.
 - Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
   `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
   messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join

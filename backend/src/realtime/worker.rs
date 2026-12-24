@@ -71,6 +71,8 @@ pub struct SyncWorkerManager {
     /// When each (user, folder) was last checked against the server by
     /// `catch_up` (see `super::catch_up`).
     pub(super) checked: DashMap<(String, String), Instant>,
+    /// When `checked` was last pruned.
+    pub(super) checks_pruned: Mutex<Option<Instant>>,
     /// The time `catch_up` and the cycles' marks go by (tests stop it).
     pub(super) clock: Arc<Clock>,
     /// Users whose login the mail server rejected on a `catch_up` check:
@@ -146,6 +148,7 @@ impl SyncWorkerManager {
             lives: DashMap::new(),
             passes: DashMap::new(),
             checked: DashMap::new(),
+            checks_pruned: Mutex::new(None),
             clock: Arc::default(),
             rejected: DashMap::new(),
         }
@@ -225,6 +228,7 @@ impl SyncWorkerManager {
         self.creds.remove(user_hash);
         self.lives.remove(user_hash);
         self.passes.remove(user_hash);
+        self.forget_checks(user_hash);
         SYNC_STATE.remove(user_hash);
         BELLS.remove(user_hash);
         URGENT.remove(user_hash);

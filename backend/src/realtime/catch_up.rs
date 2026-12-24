@@ -38,6 +38,9 @@
 //! reconciled the folders within that time (a window or the background watch
 //! keeps it current). Concurrent reads of the same folder do not wait for
 //! each other: the first one checks, the rest read the cache as it is.
+//! Only folders in the user's cache are checked and remembered (agents name
+//! folders), and checks older than [`CHECK_EVERY`] are forgotten every
+//! [`CHECK_EVERY`] at most, and all of a user's when their worker stops.
 
 use std::time::{Duration, Instant};
 
@@ -50,8 +53,9 @@ use crate::realtime::worker::SyncWorkerManager;
 pub const CHECK_EVERY: Duration = Duration::from_secs(5);
 /// The longest a read waits for the checks and the sync together.
 pub const WAIT_AT_MOST: Duration = Duration::from_secs(5);
-/// Above this many remembered checks, those older than [`CHECK_EVERY`] go.
-const MAX_REMEMBERED: usize = 10_000;
+/// The longest folder name checked (an agent names the folder of
+/// `get_message`; longer ones are not in the cache anyway).
+const MAX_FOLDER_NAME: usize = 1024;
 /// The least time between two cycles a read has begin at once, per user
 /// (the keepalive gap of the worker, which these cycles skip).
 pub const FORCE_EVERY: Duration = Duration::from_secs(20);
@@ -182,7 +186,8 @@ impl SyncWorkerManager {
         if self.user_closed(user_hash) || self.reconciled_within(user_hash, CHECK_EVERY) {
             return CatchUp::Recent;
         }
-        let due = self.claim_checks(user_hash, folders);
+        let known = self.known_folders(user_hash, folders).await;
+        let due = self.claim_checks(user_hash, &known);
         if due.is_empty() {
             return CatchUp::Recent;
         }
@@ -195,13 +200,60 @@ impl SyncWorkerManager {
         }
     }
 
+    /// Those of `folders` in the user's cache (once each): a folder the
+    /// cache does not know is not synced by a cycle either, and is not
+    /// remembered as checked.
+    async fn known_folders(&self, user_hash: &str, folders: &[String]) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for f in folders {
+            if f.len() <= MAX_FOLDER_NAME && !names.contains(f) {
+                names.push(f.clone());
+            }
+        }
+        if names.is_empty() {
+            return names;
+        }
+        db::pool::with_user_db(&self.db_pool_manager, user_hash, move |conn| {
+            let mut known = Vec::with_capacity(names.len());
+            for name in names {
+                if db::folders::get_folder(conn, &name)?.is_some() {
+                    known.push(name);
+                }
+            }
+            Ok(known)
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    /// Forget checks older than [`CHECK_EVERY`], at most once in that time.
+    fn prune_checks(&self, now: Instant) {
+        {
+            let mut pruned = self.checks_pruned.lock().unwrap_or_else(|e| e.into_inner());
+            if pruned.is_some_and(|at| now.saturating_duration_since(at) < CHECK_EVERY) {
+                return;
+            }
+            *pruned = Some(now);
+        }
+        self.checked.retain(|_, at| now.saturating_duration_since(*at) < CHECK_EVERY);
+    }
+
+    /// The user's worker stopped (signed out, deleted): forget their checks.
+    pub(super) fn forget_checks(&self, user_hash: &str) {
+        self.checked.retain(|(user, _), _| user != user_hash);
+    }
+
+    /// How many checks are remembered, of every user.
+    #[cfg(test)]
+    pub(crate) fn checks_remembered(&self) -> usize {
+        self.checked.len()
+    }
+
     /// The folders not checked within [`CHECK_EVERY`], marked as checked now
     /// (before asking, so concurrent reads do not ask too).
     fn claim_checks(&self, user_hash: &str, folders: &[String]) -> Vec<String> {
         let now = self.clock.now();
-        if self.checked.len() > MAX_REMEMBERED {
-            self.checked.retain(|_, at| now.saturating_duration_since(*at) < CHECK_EVERY);
-        }
+        self.prune_checks(now);
         let mut due = Vec::new();
         for folder in folders {
             if due.contains(folder) {
