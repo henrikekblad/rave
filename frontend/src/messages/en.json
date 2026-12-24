@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "Search mail for “{query}”",
     "searchEverythingFor": "Search everything for “{query}”",
-    "mailSearchHint": "Mail search: words, \"a phrase\" or operators such as from:, is:unread and has:attachment. Enter searches."
+    "mailSearchHint": "Mail search: words, \"a phrase\" or operators such as from:, is:unread and has:attachment. Enter searches.",
+    "context": {
+      "message": "This message",
+      "task": "This task",
+      "labelWords": "label, labels",
+      "markDone": "Mark as done",
+      "markOpen": "Mark as not done",
+      "unassignMe": "Unassign me",
+      "moveToColumn": "Move to {column}"
+    }
   },
   "globalSearch": {
     "title": "Search everything",

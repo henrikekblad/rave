@@ -144,15 +144,14 @@ export function BulkActionBar() {
     setMoveMenuOpen(false);
     moveTo(folder);
   };
+  // Tags keep the selection; a row selected only for the key is let go by the action itself.
   const handleBulkTag = (tagId: string) => {
-    takeImplicitSelection();
-    setTagMenuOpen(false);
     addTag(tagId);
+    setTagMenuOpen(false);
   };
   const handleBulkUntag = (tagId: string) => {
-    takeImplicitSelection();
-    setTagMenuOpen(false);
     removeTag(tagId);
+    setTagMenuOpen(false);
   };
 
   // Closed without a pick: a row selected only for the key is let go. The
@@ -164,7 +163,7 @@ export function BulkActionBar() {
       morePicked.current = false;
     });
   };
-  /** An item of the ⋯ menu: with `keep` the row selected for the key stays (a menu of the bar lets it go itself). */
+  /** An item of the ⋯ menu: with `keep` the row selected for the key stays (a menu of the bar, or an action that keeps the selection, lets it go itself). */
   const pick = (run: () => void, keep = false) => () => {
     morePicked.current = true;
     if (!keep) takeImplicitSelection();
@@ -172,9 +171,10 @@ export function BulkActionBar() {
   };
   const moreItems: PointMenuItem[] = [
     ...(canArchive ? [{ key: "archive", label: tl("archive"), icon: <Archive className="size-4" />, onSelect: pick(handleArchive) }] : []),
-    { key: "read", label: t("markAsRead"), icon: <MailOpen className="size-4" />, onSelect: pick(handleMarkRead) },
-    { key: "unread", label: t("markAsUnread"), icon: <Mail className="size-4" />, onSelect: pick(handleMarkUnread) },
-    { key: "star", label: t("star"), icon: <Star className="size-4" />, onSelect: pick(handleStar) },
+    // These keep the selection; they let go of a row selected only for the key themselves.
+    { key: "read", label: t("markAsRead"), icon: <MailOpen className="size-4" />, onSelect: pick(handleMarkRead, true) },
+    { key: "unread", label: t("markAsUnread"), icon: <Mail className="size-4" />, onSelect: pick(handleMarkUnread, true) },
+    { key: "star", label: t("star"), icon: <Star className="size-4" />, onSelect: pick(handleStar, true) },
     ...(canSnooze ? [{ key: "snooze", label: t("snoozeMore"), icon: <AlarmClock className="size-4" />, onSelect: pick(() => setSnoozeMenuOpen(true), true) }] : []),
     { key: "tags", label: t("addTagMore"), icon: <Tag className="size-4" />, onSelect: pick(() => setTagMenuOpen(true), true) },
     { key: "move", label: t("moveToFolderMore"), icon: <FolderInput className="size-4" />, onSelect: pick(() => setMoveMenuOpen(true), true) },

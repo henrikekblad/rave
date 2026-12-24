@@ -41,6 +41,8 @@ edge, as mail's panes can.
 ## The task panel
 
 A task opens in a panel beside the list or board (on a phone, full screen with the same parts).
+Its actions are also in the command palette (Ctrl/⌘+P) under *This task*, and the panel has keys
+of its own (see [Keyboard shortcuts](keyboard-shortcuts.md#tasks)).
 
 - **Header:** the card number (*#12*, on a board), a status button and *⋯*. The status button
   shows the card's column ("○ In progress ▾") and moves it to another column of the board,

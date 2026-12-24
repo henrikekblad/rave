@@ -20,12 +20,13 @@ import { useSnoozedFolder } from "@/hooks/useSnooze";
 import { useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
 import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
 import { translate, useTranslations } from "@/lib/i18n";
-import { isSingleMessageSelection, rememberUndo, takeImplicitSelection, useShortcutHandlers } from "@/lib/shortcuts/handlers";
+import { isCursorSelection, isSingleMessageSelection, rememberUndo, takeImplicitSelection, useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { findSpecialFolder } from "@/lib/swipe";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatFolderName } from "./FolderTree";
 import { useExportMbox } from "@/hooks/useExportMbox";
+import { usePaletteSelectionContext } from "./paletteMailContext";
 
 /** What the keyboard shortcuts open in whichever selection bar is showing. */
 export type BulkMenuOpeners = {
@@ -34,6 +35,12 @@ export type BulkMenuOpeners = {
   openSnooze: () => void;
   /** The ⋯ menu of all the actions (Gmail's .), where the bar has one. */
   openMore?: () => void;
+  /**
+   * The phone's selection bar: every action ends the selection there, as in
+   * Gmail's app (the selection mode closes); only the desktop keeps it after
+   * read, star and tags.
+   */
+  endsAlways?: boolean;
 };
 
 /**
@@ -53,6 +60,9 @@ type MoveUndo = {
   label: (count: number) => string;
   each?: (folder: string, uid: number) => void;
 };
+
+/** The jobs over all matching that leave the mail where it is: the selection stays (#156). */
+const KEEPS_SELECTION: ReadonlySet<StartBulkJob["action"]> = new Set<StartBulkJob["action"]>(["read", "unread", "star", "unstar", "tag", "untag"]);
 
 const refKey = (folder: string, uid: number) => `${folder}\n${uid}`;
 const noneMissing = new Set<string>();
@@ -91,6 +101,19 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const selectedUids = useUiStore((s) => s.selectedMessageUids);
   const activeFolder = useUiStore((s) => s.activeFolder);
   const clearBulkSelection = useUiStore((s) => s.clearBulkSelection);
+  /**
+   * After an action that leaves the mail where it is (read, unread, star,
+   * tags): the selection stays, as in Gmail (#156). A row selected only so a
+   * key could act on it (Shift+I or l on the list's cursor, nothing selected)
+   * is let go again.
+   */
+  const endsAlways = !!openers.endsAlways;
+  const afterKeptAction = useCallback(() => {
+    const implicit = takeImplicitSelection();
+    const selected = useUiStore.getState().selectedMessageUids;
+    const forKey = isCursorSelection(selected) || (implicit !== null && selected.length === 1 && selected[0] === implicit);
+    if (forKey || endsAlways) clearBulkSelection();
+  }, [clearBulkSelection, endsAlways]);
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
   const selectMessage = useUiStore((s) => s.selectMessage);
   const allMatching = useUiStore(selectsAllMatching);
@@ -159,14 +182,17 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   };
 
   /**
-   * Run `action` per folder on a resolved selection, then end the selection.
-   * A move (`undo`) then says so with Undo, as a single message's move does:
-   * back from where each message went, by the UIDs the server gave them there.
+   * Run `action` per folder on a resolved selection, then end the selection
+   * (but not after an action that leaves the mail where it is: `keep`, see
+   * afterKeptAction). A move (`undo`) then says so with Undo, as a single
+   * message's move does: back from where each message went, by the UIDs the
+   * server gave them there.
    */
   const runOn = async (
     { groups }: Selection,
     action: (folder: string, uids: number[]) => Promise<BulkMessageOpResponse>,
     undo?: MoveUndo,
+    keep = false,
   ) => {
     setIsBusy(true);
     try {
@@ -183,7 +209,8 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       if (undo) offerMoveUndo(undo, sources, results);
     } finally {
       setIsBusy(false);
-      clearBulkSelection();
+      if (keep) afterKeptAction();
+      else clearBulkSelection();
     }
   };
 
@@ -238,11 +265,12 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     whole = true,
     before?: (selection: Selection) => void,
     undo?: MoveUndo,
+    keep = false,
   ) => {
     const selection = whole ? await resolved() : { groups: byFolder, missing: noneMissing };
     if (!selection) return;
     before?.(selection);
-    await runOn(selection, action, undo);
+    await runOn(selection, action, undo, keep);
   };
 
   /**
@@ -251,13 +279,14 @@ export function useBulkActions(openers: BulkMenuOpeners) {
    * so with the new count, and the user is asked again.
    */
   const runOnAllMatching = (job: Omit<StartBulkJob, "set" | "expected">, expected = matchingCount?.count) => {
+    const keep = KEEPS_SELECTION.has(job.action);
     if (!matchingSet) return;
     if (selectedMessageUid !== null && job.to && job.to !== activeFolder) selectMessage(null);
     setIsBusy(true);
     startBulkJob.mutate(
       { ...job, set: matchingSet, expected },
       {
-        onSuccess: () => clearBulkSelection(),
+        onSuccess: () => (keep ? afterKeptAction() : clearBulkSelection()),
         onError: (e) => {
           const count = e instanceof ApiRequestError && e.code === "BULK_SET_CHANGED" ? Number(e.detail) : NaN;
           if (!Number.isFinite(count)) return void toast.error(errorMessage(e));
@@ -273,8 +302,9 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   };
 
   // Star marks the row's own message; read and unread the whole conversation.
+  // The mail stays where it is, and so does the selection (#156).
   const setFlag = (flag: string, add: boolean, whole: boolean) =>
-    runBulkAction((folder, uids) => bulkUpdateFlags.mutateAsync({ folder, uids, flags: [flag], add }), whole);
+    runBulkAction((folder, uids) => bulkUpdateFlags.mutateAsync({ folder, uids, flags: [flag], add }), whole, undefined, undefined, true);
   const handleMarkRead = () => (allMatching ? runOnAllMatching({ action: "read" }) : setFlag("\\Seen", true, true));
   const handleMarkUnread = () => (allMatching ? runOnAllMatching({ action: "unread" }) : setFlag("\\Seen", false, true));
   const handleStar = () => (allMatching ? runOnAllMatching({ action: "star" }) : setFlag("\\Flagged", true, false));
@@ -385,12 +415,12 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const handleBulkTag = (tagId: string) => {
     if (allMatching) return runOnAllMatching({ action: "tag", tagId });
     bulkAddTag.mutate({ tagId, messages: selectedMessages });
-    clearBulkSelection();
+    afterKeptAction();
   };
   const handleBulkUntag = (tagId: string) => {
     if (allMatching) return runOnAllMatching({ action: "untag", tagId });
     bulkRemoveTag.mutate({ tagId, messages: selectedMessages });
-    clearBulkSelection();
+    afterKeptAction();
   };
 
   // Snoozing stays with the loaded rows (each gets its own wake-up).
@@ -476,6 +506,27 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     mute: handleMute,
     moreActions: () => (openMore ? openMore() : false),
   });
+
+  // The command palette lists the same actions for the selection (board card #245).
+  usePaletteSelectionContext(
+    selectedUids.length > 0
+      ? {
+          count: selectedUids.length,
+          allMatching: allMatching ? (matchingCount?.count ?? null) : false,
+          archive: canArchive ? handleArchive : undefined,
+          delete: handleDelete,
+          spam: canSpam ? handleSpam : undefined,
+          markRead: handleMarkRead,
+          markUnread: handleMarkUnread,
+          star: handleStar,
+          moveTo: openMove,
+          tags: openTags,
+          snooze: canSnooze ? openSnooze : undefined,
+          unsnooze: canUnsnooze ? handleUnsnooze : undefined,
+          mute: allMatching ? undefined : { muted: allMuted, run: handleMute },
+        }
+      : null,
+  );
 
   return {
     selectedUids,

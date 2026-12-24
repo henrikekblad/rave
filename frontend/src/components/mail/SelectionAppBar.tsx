@@ -71,6 +71,7 @@ export function SelectionAppBar() {
     openMove: useCallback(() => setPanel("move"), []),
     openTags: useCallback(() => setPanel("tags"), []),
     openSnooze: useCallback(() => setPanel("snooze"), []),
+    endsAlways: true,
   });
   const { selectedUids, activeFolder, folders, allTags, isBusy } = actions;
 

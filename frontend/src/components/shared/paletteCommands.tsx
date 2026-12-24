@@ -47,6 +47,7 @@ import { useFilesEnabled } from "@/hooks/useFiles";
 import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { useSettingsRequirements } from "@/hooks/useSettingsRequirements";
 import { focusMailSearch, goToView, openSettingsTab, runViewAction } from "@/lib/crossView";
+import { showFolder } from "@/lib/showFolder";
 import { useTranslations } from "@/lib/i18n";
 import { EN_MESSAGES } from "@/lib/i18n/messages";
 import { NEW_FILE_KINDS, type NewFileType } from "@/lib/newFiles";
@@ -66,7 +67,8 @@ import { useUiStore } from "@/stores/useUiStore";
  * not set up, no Files, the demo's locks) are left out.
  */
 
-export type PaletteGroup = "create" | "actions" | "navigate" | "folders" | "settings";
+/** "context": what can be done with the open message, the selection or the open task (lib/paletteContext). */
+export type PaletteGroup = "context" | "create" | "actions" | "navigate" | "folders" | "settings";
 
 
 export interface PaletteCommand {
@@ -78,6 +80,8 @@ export interface PaletteCommand {
   icon: ReactNode;
   /** The action whose keys run it (lib/shortcuts/paletteActions), if it can have any. */
   shortcut?: BindableAction;
+  /** A fixed key shown instead (the open task's own keys), unless shortcuts are off. */
+  keys?: string;
   run: () => void;
 }
 
@@ -93,13 +97,8 @@ const NEW_FILE: Record<NewFileType, { key: CommandKey; action: "files.newDocumen
   presentation: { key: "newPresentation", action: "files.newPresentation", icon: <Presentation className="size-4" /> },
 };
 
-/** Show a mail folder, as a click on it in the folder list does (a search ends). */
-function goToFolder(folder: string) {
-  goToView("mail");
-  const ui = useUiStore.getState();
-  ui.clearSearch();
-  ui.setActiveFolder(folder);
-}
+/** Show a mail folder, as a click on it in the folder list does (a search ends; lib/showFolder). */
+const goToFolder = showFolder;
 
 /** The folders the Go to commands open already (Inbox, Sent, Drafts, Trash): not listed again. */
 const GO_TO_FOLDERS = new Set(["inbox", "Sent", "Drafts", "Trash"]);

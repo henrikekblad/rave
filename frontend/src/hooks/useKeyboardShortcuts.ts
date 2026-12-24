@@ -27,6 +27,7 @@ import {
 } from "@/lib/shortcuts/handlers";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
 import { focusMailSearch } from "@/lib/crossView";
+import { showFolder } from "@/lib/showFolder";
 import { isPhoneLayout } from "@/lib/layout";
 import { useConversationRowsStore } from "@/stores/useConversationRowsStore";
 
@@ -244,6 +245,20 @@ export function useKeyboardShortcuts() {
     const before = shownBefore.current;
     shownBefore.current = { listId, rows: shownRows };
     const ui = useUiStore.getState();
+    // Selected rows that left the list (read under the Unread filter, unstarred
+    // in Starred: actions that keep the selection, #156) are no longer
+    // selected, so a later key never takes mail that is not shown.
+    if (before && before.listId === listId && shownRows.length > 0 && ui.selectedMessageUids.length > 0) {
+      const across = selectsAcrossFolders(ui);
+      const keyOf = (r: Target) => messageSelectionKey({ uid: r.uid, folder_name: r.folder }, across);
+      const shownKeys = new Set<unknown>([...shownRows.map(keyOf), ...hits.map((m) => messageSelectionKey(m, across))]);
+      const gone = new Set<unknown>(before.rows.map(keyOf).filter((k) => !shownKeys.has(k)));
+      if (gone.size > 0 && ui.selectedMessageUids.some((k) => gone.has(k))) {
+        const left = ui.selectedMessageUids.filter((k) => !gone.has(k));
+        if (left.length > 0) ui.selectAllMessages(left);
+        else ui.clearBulkSelection();
+      }
+    }
     const cursor = ui.listCursorUid;
     // A list still loading (no rows) says nothing yet.
     if (!before || before.listId !== listId || cursor === null || ui.selectedMessageUid !== null || shownRows.length === 0) return;
@@ -270,13 +285,9 @@ export function useKeyboardShortcuts() {
       updateFlags.mutate({ folder: activeFolder, uid, flags: [flag], add });
     }
 
-    function goFolder(folder: string) {
-      const ui = useUiStore.getState();
-      ui.setViewMode("mail");
-      // As a click on the folder does: out of a search, into the folder.
-      if (ui.searchActive) ui.clearSearch();
-      ui.setActiveFolder(folder);
-    }
+    // As a click on the folder does: out of a search, into the folder; the
+    // folder shown already keeps its selection (lib/showFolder).
+    const goFolder = showFolder;
 
     /**
      * Show the mail a search finds as the list (Gmail's g s, g a): the

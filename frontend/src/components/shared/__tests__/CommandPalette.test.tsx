@@ -113,6 +113,9 @@ import { usePaletteCommands } from "../paletteCommands";
 import { useViewActions } from "@/lib/crossView";
 import { useUiStore } from "@/stores/useUiStore";
 import { runPaletteAction } from "@/lib/shortcuts/paletteActions";
+import { usePaletteContext, type PaletteContext } from "@/lib/paletteContext";
+import { usePaletteMessageContext, usePaletteSelectionContext, type MessageContextActions } from "@/components/mail/paletteMailContext";
+import { usePaletteTaskContext, type TaskContextActions } from "@/components/tasks/paletteTaskContext";
 import { useCalendarStore } from "@/stores/useCalendarStore";
 import { useChatNewStore } from "@/stores/useChatNewStore";
 import { useComposeStore } from "@/stores/useComposeStore";
@@ -550,5 +553,189 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("button", { name: "Gå till Inkorgen" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Kortkommandon" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ny uppgift" })).toBeTruthy();
+  });
+});
+
+// Board card #245 (issue #167): what the open message, the selection or the
+// open task offers comes first, under a heading of its own, with its key.
+describe("CommandPalette: context actions", () => {
+  function Offer({ context }: { context: PaletteContext | null }) {
+    usePaletteContext(context);
+    return null;
+  }
+  function OpenMessage(props: { actions: MessageContextActions | null }) {
+    usePaletteMessageContext(props.actions);
+    return null;
+  }
+  function OpenTask(props: { actions: TaskContextActions }) {
+    usePaletteTaskContext(props.actions);
+    return null;
+  }
+  const message = (over: Partial<MessageContextActions> = {}): MessageContextActions => ({
+    reply: vi.fn(),
+    replyAll: vi.fn(),
+    forward: vi.fn(),
+    archive: vi.fn(),
+    delete: { label: "Move to Trash", run: vi.fn() },
+    spam: vi.fn(),
+    star: { on: false, run: vi.fn() },
+    read: { seen: true, run: vi.fn() },
+    moveTo: vi.fn(),
+    tags: vi.fn(),
+    snooze: vi.fn(),
+    mute: { muted: false, run: vi.fn() },
+    makeTask: vi.fn(),
+    print: vi.fn(),
+    ...over,
+  });
+  const task = (over: Partial<TaskContextActions> = {}): TaskContextActions => ({
+    done: vi.fn(),
+    columns: [{ id: "doing", name: "Doing", run: vi.fn() }],
+    assign: { kind: "toggle", mine: false },
+    runAssign: vi.fn(),
+    due: vi.fn(),
+    edit: vi.fn(),
+    comment: vi.fn(),
+    copyLink: vi.fn(),
+    delete: vi.fn(),
+    close: vi.fn(),
+    ...over,
+  });
+  const groups = () => screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
+  const key = (id: string) => screen.getByTestId(`command-context:${id}`).querySelector("kbd")?.textContent ?? null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.removeItem("rav-palette-recent");
+    useUiStore.setState({ commandPaletteOpen: false, viewMode: "mail", shortcutPreset: "gmail", shortcutOverrides: {}, globalSearchOpen: false, shortcutsOpen: false, searchActive: false });
+  });
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  });
+
+  it("with a message open: its actions first, each with its key, run once the palette is gone", () => {
+    const actions = message();
+    render(
+      <>
+        <OpenMessage actions={actions} />
+        <CommandPalette />
+      </>,
+    );
+    reopen();
+    expect(groups()[0]).toBe("This message");
+    expect(shown().slice(0, 4)).toEqual(["context:reply", "context:replyAll", "context:forward", "context:archive"]);
+    expect(key("reply")).toBe("R");
+    expect(key("archive")).toBe("E");
+    expect(key("tags")).toBe("L");
+    // The message is starred or not, read or not: the action that changes it.
+    expect(command("Star")).toBeTruthy();
+    expect(command("Mark as unread")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
+
+    fireEvent.click(command("Archive"));
+    expect(useUiStore.getState().commandPaletteOpen).toBe(false);
+    settle();
+    expect(actions.archive).toHaveBeenCalledTimes(1);
+    // Not kept as recently used: it belongs to that message.
+    expect(localStorage.getItem("rav-palette-recent")).toBeNull();
+  });
+
+  it("typed text finds them first, also by the shortcut list's name (Report spam)", () => {
+    render(
+      <>
+        <OpenMessage actions={message({ star: { on: true, run: vi.fn() } })} />
+        <CommandPalette />
+      </>,
+    );
+    reopen();
+    type("report spam");
+    expect(shown()[0]).toBe("context:spam");
+    type("star");
+    expect(groups()[0]).toBe("This message");
+    expect(shown()[0]).toBe("context:unstar");
+  });
+
+  it("the selection wins over the open message, as the keys do", () => {
+    render(
+      <>
+        <OpenMessage actions={message()} />
+        <Offer context={{ kind: "selection", heading: "2 selected", commands: [{ id: "markRead", label: "Mark as read", icon: null, shortcut: "markRead", run: vi.fn() }] }} />
+        <CommandPalette />
+      </>,
+    );
+    reopen();
+    expect(groups()[0]).toBe("2 selected");
+    expect(key("markRead")).toBe("Shift+I");
+    expect(screen.queryByTestId("command-context:reply")).toBeNull();
+  });
+
+  it("the selection's own heading and actions come from the selection bar's hook", () => {
+    function Selected() {
+      usePaletteSelectionContext({ count: 3, allMatching: false, delete: vi.fn(), markRead: vi.fn(), markUnread: vi.fn(), star: vi.fn(), moveTo: vi.fn(), tags: vi.fn() });
+      return null;
+    }
+    render(
+      <>
+        <Selected />
+        <CommandPalette />
+      </>,
+    );
+    reopen();
+    expect(groups()[0]).toBe("3 selected");
+    expect(shown().slice(0, 3)).toEqual(["context:delete", "context:markRead", "context:markUnread"]);
+  });
+
+  it("only in their own view: a message's actions are not listed in Tasks", () => {
+    useUiStore.setState({ viewMode: "tasks" });
+    render(
+      <>
+        <OpenMessage actions={message()} />
+        <CommandPalette />
+      </>,
+    );
+    reopen();
+    expect(screen.queryByTestId("command-context:reply")).toBeNull();
+    expect(groups()[0]).not.toBe("This message");
+  });
+
+  it("with a task open: Done, Move to a column, Assign, Due date and the rest, with the panel's keys", () => {
+    useUiStore.setState({ viewMode: "tasks" });
+    const actions = task();
+    render(
+      <>
+        <OpenTask actions={actions} />
+        <CommandPalette />
+      </>,
+    );
+    reopen();
+    expect(groups()[0]).toBe("This task");
+    expect(shown().slice(0, 4)).toEqual(["context:done", "context:column:doing", "context:assign", "context:due"]);
+    expect(command("Move to Doing")).toBeTruthy();
+    expect(command("Assign to me")).toBeTruthy();
+    expect(key("assign")).toBe("a");
+    expect(key("due")).toBe("d");
+    expect(key("done")).toBeNull();
+
+    fireEvent.click(command("Mark as done"));
+    settle();
+    expect(actions.done).toHaveBeenCalledTimes(1);
+
+    // Shortcuts off: the panel's keys are off too, and not shown.
+    act(() => useUiStore.setState({ shortcutPreset: "off" }));
+    reopen();
+    expect(key("assign")).toBeNull();
+  });
+
+  it("shows them in Swedish", () => {
+    renderWithIntl(
+      <>
+        <OpenMessage actions={message()} />
+        <CommandPalette />
+      </>,
+      { locale: "sv" },
+    );
+    reopen();
+    expect(screen.getByRole("group", { name: "Det här meddelandet" })).toBeTruthy();
   });
 });

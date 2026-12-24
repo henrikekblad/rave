@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "E-mails doorzoeken op ‘{query}’",
     "searchEverythingFor": "Alles doorzoeken op ‘{query}’",
-    "mailSearchHint": "E-mails zoeken: woorden, \"een zinsdeel\" of operatoren zoals from:, is:unread en has:attachment. Enter zoekt."
+    "mailSearchHint": "E-mails zoeken: woorden, \"een zinsdeel\" of operatoren zoals from:, is:unread en has:attachment. Enter zoekt.",
+    "context": {
+      "message": "Dit bericht",
+      "task": "Deze taak",
+      "labelWords": "label, labels",
+      "markDone": "Markeren als klaar",
+      "markOpen": "Markeren als niet klaar",
+      "unassignMe": "Mij niet meer toewijzen",
+      "moveToColumn": "Verplaatsen naar {column}"
+    }
   },
   "globalSearch": {
     "title": "Alles doorzoeken",

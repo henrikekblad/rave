@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "E-Mails nach „{query}“ durchsuchen",
     "searchEverythingFor": "Alles nach „{query}“ durchsuchen",
-    "mailSearchHint": "E-Mail-Suche: Wörter, \"eine Wortgruppe\" oder Operatoren wie from:, is:unread und has:attachment. Enter sucht."
+    "mailSearchHint": "E-Mail-Suche: Wörter, \"eine Wortgruppe\" oder Operatoren wie from:, is:unread und has:attachment. Enter sucht.",
+    "context": {
+      "message": "Diese Nachricht",
+      "task": "Diese Aufgabe",
+      "labelWords": "Label, Labels, Etikett",
+      "markDone": "Als erledigt markieren",
+      "markOpen": "Als nicht erledigt markieren",
+      "unassignMe": "Mich nicht mehr zuweisen",
+      "moveToColumn": "Verschieben nach {column}"
+    }
   },
   "globalSearch": {
     "title": "Alles durchsuchen",

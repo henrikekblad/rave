@@ -97,6 +97,7 @@ import { MessageActionBar, NARROW_ACTION_BAR_PX, TIGHT_ACTION_BAR_PX } from "../
 import { useUiStore } from "@/stores/useUiStore";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { runShortcutHandler } from "@/lib/shortcuts/handlers";
+import { currentPaletteContext } from "@/lib/paletteContext";
 
 /** ResizeObserver stand-in: the test says how wide the bar is. */
 let observed: ((width: number) => void) | null = null;
@@ -345,6 +346,23 @@ describe("MessageActionBar buttons", () => {
     expect(screen.getByText("Work")).toBeTruthy();
     act(() => useUiStore.getState().setMoveMenuOpen(true));
     expect(screen.getByRole("button", { name: "Move to..." }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("offers its actions to the command palette, which run what the buttons run (#245)", () => {
+    render(<MessageActionBar />);
+    const context = currentPaletteContext("mail");
+    expect(context?.heading).toBe("This message");
+    const ids = context!.commands.map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(["reply", "replyAll", "forward", "delete", "spam", "star", "markUnread", "moveTo", "tags", "snooze", "mute", "makeTask", "print"]));
+    const run = (id: string) => act(() => context!.commands.find((c) => c.id === id)!.run());
+    run("print");
+    expect(printMessage).toHaveBeenCalledTimes(1);
+    run("makeTask");
+    expect(useUiStore.getState().makeTaskFor?.uid).toBe(7);
+    run("tags");
+    expect(useUiStore.getState().tagMenuOpen).toBe(true);
+    run("snooze");
+    expect(screen.getByRole("menu", { name: "Snooze until" })).toBeTruthy();
   });
 
   it("tooltips name the keyboard shortcut", () => {

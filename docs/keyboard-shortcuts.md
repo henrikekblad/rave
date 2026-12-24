@@ -28,10 +28,28 @@ a leading `/` turns the palette into the mail search (`/is:unread from:anna`, En
 mail folders and the connected accounts' inboxes open by name. With nothing typed, what you used
 last comes first. See [Search](search.md).
 
+**Context actions.** With a message open, the palette lists what can be done with it first,
+under *This message*: Reply, Reply all, Forward, Archive, Delete, Mark as junk (*Not junk* in the
+spam folder), Star or Unstar, Mark as read or unread, Move to folder…, Tags…, Snooze… (and
+Unsnooze in Snoozed), Mute or Unmute the conversation, Make task and Print. With messages selected,
+the selection's actions take their place under *N selected*, as the keys then act on the
+selection too. With a task open in Tasks, *This task* has Mark as done (on a board: into its done
+column) or Mark as not done, Move to each other column, Assign to me or Assignees, Due date,
+Labels, Milestone, Edit the notes, Write a comment, Move to another list…, Copy link, Archive,
+Delete and Close the task. Each shows its key (your own keys included; the task panel's fixed
+keys unless shortcuts are *Off*) and does what its button and key do. Typing finds them first
+too, also by their name in the shortcut list (*Report spam*). They are not kept as recently used.
+
 While messages are selected (with `x`, the `*` keys or the checkboxes), archive, delete, spam,
 star, read/unread, move, tags, snooze and mute act on the selection instead of the open message.
 Archiving, moving, deleting or reporting spam several at once says how many went where, with
 *Undo* (or `z`) for a few seconds, as for one message.
+Actions that leave the mail where it is (read/unread, star and tags) keep the selection, as Gmail
+does, so you can go on with another action; those that move it (archive, delete, spam, move,
+snooze, mute) end it. A selected row that leaves the list afterwards (marked read under the
+*Unread* filter, unstarred in Starred) is no longer selected, so a later key never takes mail you
+cannot see. A row selected only for a key on the cursor (`Shift+I` or `l` with nothing selected)
+is let go again after the action. On a phone every action ends the selection, as in Gmail's app.
 
 ## The list's cursor
 
@@ -192,7 +210,10 @@ saved with your account and is on to begin with.
 | `g` then `c` | Contacts |
 | `g` then `k` | Tasks |
 
-Press the second key of a pair within 1.5 seconds. Inbox, Sent, Drafts, Snoozed and Archive open
+Press the second key of a pair within 1.5 seconds. A jump to the folder already shown (`g` `i`
+in the inbox) keeps the selection: the open message closes and the cursor goes to the first row,
+as in Gmail. A jump to another folder, a search, or the same folder from a quick filter, one year
+or one account, ends the selection. Inbox, Sent, Drafts, Snoozed and Archive open
 the folder itself (with conversations, quick filters and the reading pane), not a search; Starred
 and All mail are searches, as Rave has no such folders, listed with the same rows as a folder (with
 the folder each message is in before its tags), not as search results. So is any search made only

@@ -4583,7 +4583,16 @@
     },
     "searchMailFor": "Искать в письмах: «{query}»",
     "searchEverythingFor": "Искать везде: «{query}»",
-    "mailSearchHint": "Поиск писем: слова, \"фраза\" или операторы, например from:, is:unread и has:attachment. Enter — искать."
+    "mailSearchHint": "Поиск писем: слова, \"фраза\" или операторы, например from:, is:unread и has:attachment. Enter — искать.",
+    "context": {
+      "message": "Это письмо",
+      "task": "Эта задача",
+      "labelWords": "метка, метки, ярлык",
+      "markDone": "Отметить как выполненную",
+      "markOpen": "Отметить как невыполненную",
+      "unassignMe": "Снять с меня",
+      "moveToColumn": "Переместить в {column}"
+    }
   },
   "globalSearch": {
     "title": "Искать везде",
