@@ -29,7 +29,10 @@ the words inside attachments, scans and photos.
   Any text also offers *Search mail for "…"* and *Search everything for "…"*, after the commands
   that match it, or first when none does (so `ChatGPT` searches your mail instead of opening
   *Settings › Chat*). Start with `/` to search mail straight away: `/is:unread from:anna` and Enter
-  runs that search in Mail, operators and all. Mail folders open by name too, nested ones by their
+  runs that search in Mail, operators and all. Start with `@` to search contacts, `#` notes and
+  `!` tasks (`@anna`, `#recipes`, `!invoice`): the hits are listed as in the global search, Enter
+  opens the first, and *Show all in …* opens that product's own search. With nothing typed, a line
+  under the list names these prefixes (`#` only with Notes on). Mail folders open by name too, nested ones by their
   path (*Projects / Alpha*) and a shared mailbox's under its name, and with the inbox shown by
   account (Settings → Reading) each connected account's inbox by the account's name or address
   (*Inbox · Work*); like the Settings sections they show once you type. With nothing typed, the

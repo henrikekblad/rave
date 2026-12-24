@@ -3015,7 +3015,7 @@
         "mailDraft": "Escrever rascunhos",
         "mailDraftHint": "Criar rascunhos novos e de resposta em Rascunhos; nunca envia",
         "mailOrganize": "Organizar e-mails",
-        "mailOrganizeHint": "Mover, arquivar, marcar como lido ou com estrela, etiquetar (também criar novas etiquetas) e adiar",
+        "mailOrganizeHint": "Mover, arquivar, marcar como lido ou com estrela (também pastas inteiras), etiquetar (também criar novas etiquetas), adiar, trazer de volta e silenciar",
         "mailSend": "Enviar rascunhos",
         "mailSendHint": "Enviar rascunhos escritos pelo próprio agente e responder a convites por e-mail (esperam primeiro um minuto na caixa de saída). Um agente nunca envia os seus próprios rascunhos.",
         "calendarRead": "Ler a agenda",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Alterar contatos",
         "contactsWriteHint": "Criar, alterar e excluir contatos, também nos seus catálogos de endereços sincronizados (não nos somente leitura)",
         "settingsRead": "Ler configurações",
-        "settingsReadHint": "Ver sua resposta automática de férias, seus filtros e marcadores; nunca os altera",
+        "settingsReadHint": "Ver sua resposta automática de férias, seus filtros, marcadores e atalhos de teclado; nunca os altera",
         "filtersWrite": "Alterar filtros",
         "filtersWriteHint": "Criar filtros que arquivam e etiquetam o correio novo (mover para uma pasta, etiquetar, marcar como lido, marcar com estrela), e alterar ou eliminar os que um agente criou; nunca reencaminhar, responder ou eliminar, e nunca os seus próprios filtros",
         "filesRead": "Ler arquivos",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Pesquisar «{query}» nos e-mails",
     "searchEverythingFor": "Pesquisar «{query}» em tudo",
     "mailSearchHint": "Pesquisa de e-mails: palavras, \"uma frase\" ou operadores como from:, is:unread e has:attachment. Enter pesquisa.",
+    "prefixHint": "Pesquisar:",
+    "prefixes": {
+      "contacts": "Digite um nome ou um endereço para pesquisar contatos",
+      "notes": "Digite palavras de um título ou do texto para pesquisar notas",
+      "tasks": "Digite palavras de um título ou das notas para pesquisar tarefas"
+    },
     "context": {
       "message": "Esta mensagem",
       "task": "Esta tarefa",
@@ -5799,7 +5805,12 @@
       "failed": "O início de sessão não foi concluído. Tente novamente ou contacte o administrador.",
       "emailUnverified": "O fornecedor de identidade não confirmou o seu endereço de email. Peça ajuda ao administrador.",
       "alreadyLinked": "Esta conta Rave já está ligada a este provedor SSO. Remova primeiro a ligação existente em Definições → Segurança.",
-      "accountUsed": "Esta conta já foi utilizada, por isso o convite já não a pode ligar. Inicie sessão como habitualmente e ligue a sua conta SSO em Definições → Segurança, ou peça ajuda ao administrador."
+      "accountUsed": "Esta conta já foi utilizada, por isso o convite já não a pode ligar. Inicie sessão como habitualmente e ligue a sua conta SSO em Definições → Segurança, ou peça ajuda ao administrador.",
+      "shortcutsTitle": "Atalhos de teclado",
+      "shortcutsDescription": "Opcional: de qual programa de e-mail você conhece melhor os atalhos? O Rave usa os mesmos.",
+      "shortcutsLater": "Você pode mudar isso depois em Configurações → Atalhos de teclado.",
+      "shortcutsSkip": "Pule esta etapa para manter os atalhos do Gmail. Você pode mudá-los depois em Configurações → Atalhos de teclado.",
+      "shortcutsClear": "Limpar a escolha"
     },
     "ssoRetry": "Tentar novamente com SSO",
     "ssoOnlyTitle": "Iniciar sessão com autenticação única",

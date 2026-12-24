@@ -3015,7 +3015,7 @@
         "mailDraft": "Rédiger des brouillons",
         "mailDraftHint": "Créer des brouillons et des brouillons de réponse dans Brouillons ; n’envoie jamais",
         "mailOrganize": "Ranger les e-mails",
-        "mailOrganizeHint": "Déplacer, archiver, marquer comme lu ou suivi, étiqueter (et créer de nouvelles étiquettes) et mettre en attente",
+        "mailOrganizeHint": "Déplacer, archiver, marquer comme lu ou suivi (aussi des dossiers entiers), étiqueter (et créer de nouvelles étiquettes), mettre en attente, reprendre et mettre en sourdine",
         "mailSend": "Envoyer des brouillons",
         "mailSendHint": "Envoyer les brouillons écrits par l’agent lui-même et répondre aux invitations par e-mail (ils attendent d’abord une minute dans la boîte d’envoi). Un agent n’envoie jamais vos propres brouillons.",
         "calendarRead": "Lire l’agenda",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Modifier les contacts",
         "contactsWriteHint": "Créer, modifier et supprimer des contacts, aussi dans vos carnets d’adresses synchronisés (pas ceux en lecture seule)",
         "settingsRead": "Lire les réglages",
-        "settingsReadHint": "Voir votre réponse d’absence, vos filtres et vos étiquettes ; ne les modifie jamais",
+        "settingsReadHint": "Voir votre réponse d’absence, vos filtres, vos étiquettes et vos raccourcis clavier ; ne les modifie jamais",
         "filtersWrite": "Modifier les filtres",
         "filtersWriteHint": "Créer des filtres qui classent et étiquettent le nouveau courrier (déplacer dans un dossier, étiqueter, marquer comme lu, suivre), et modifier ou supprimer ceux qu'un agent a créés ; jamais de transfert, de réponse ni de suppression, et jamais vos propres filtres",
         "filesRead": "Lire les fichiers",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Rechercher « {query} » dans les e-mails",
     "searchEverythingFor": "Rechercher « {query} » partout",
     "mailSearchHint": "Recherche d’e-mails : des mots, \"une expression\" ou des opérateurs comme from:, is:unread et has:attachment. Entrée lance la recherche.",
+    "prefixHint": "Rechercher :",
+    "prefixes": {
+      "contacts": "Tapez un nom ou une adresse pour rechercher dans les contacts",
+      "notes": "Tapez des mots d’un titre ou du texte pour rechercher dans les notes",
+      "tasks": "Tapez des mots d’un titre ou des notes pour rechercher dans les tâches"
+    },
     "context": {
       "message": "Ce message",
       "task": "Cette tâche",
@@ -5799,7 +5805,12 @@
       "failed": "La connexion n’a pas abouti. Réessayez ou contactez votre administrateur.",
       "emailUnverified": "Le fournisseur d’identité n’a pas confirmé votre adresse e-mail. Demandez de l’aide à votre administrateur.",
       "alreadyLinked": "Ce compte Rave est déjà lié à ce fournisseur SSO. Supprimez d'abord le lien existant dans Paramètres → Sécurité.",
-      "accountUsed": "Ce compte a déjà été utilisé, l'invitation ne peut donc plus le lier. Connectez-vous comme d'habitude et liez votre compte SSO dans Paramètres → Sécurité, ou demandez à votre administrateur."
+      "accountUsed": "Ce compte a déjà été utilisé, l'invitation ne peut donc plus le lier. Connectez-vous comme d'habitude et liez votre compte SSO dans Paramètres → Sécurité, ou demandez à votre administrateur.",
+      "shortcutsTitle": "Raccourcis clavier",
+      "shortcutsDescription": "Facultatif : quel logiciel de messagerie connaissez-vous le mieux par ses raccourcis ? Rave utilise les mêmes.",
+      "shortcutsLater": "Vous pourrez le changer plus tard dans Paramètres → Raccourcis clavier.",
+      "shortcutsSkip": "Passez cette étape pour garder les raccourcis de Gmail. Vous pourrez les changer plus tard dans Paramètres → Raccourcis clavier.",
+      "shortcutsClear": "Annuler le choix"
     },
     "ssoRetry": "Réessayer avec SSO",
     "ssoOnlyTitle": "Se connecter avec l’authentification unique",

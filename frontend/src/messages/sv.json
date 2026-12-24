@@ -3015,7 +3015,7 @@
         "mailDraft": "Skriva utkast",
         "mailDraftHint": "Skapa nya utkast och svarsutkast i Utkast; skickar aldrig",
         "mailOrganize": "Ordna post",
-        "mailOrganizeHint": "Flytta, arkivera, markera som läst eller stjärnmärkt, tagga (och skapa nya taggar) och snooza",
+        "mailOrganizeHint": "Flytta, arkivera, markera som läst eller stjärnmärkt (även hela mappar), tagga (och skapa nya taggar), snooza, väcka och tysta",
         "mailSend": "Skicka utkast",
         "mailSendHint": "Skicka utkast som agenten själv skrivit, och svara på inbjudningar med e-post (de väntar en minut i Utkorgen först). Dina egna utkast skickas aldrig av en agent.",
         "calendarRead": "Läsa kalendern",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Ändra kontakter",
         "contactsWriteHint": "Skapa, ändra och ta bort kontakter, även i dina synkade adressböcker (inte skrivskyddade)",
         "settingsRead": "Läsa inställningar",
-        "settingsReadHint": "Se ditt frånvarosvar, dina filter och taggar; ändrar dem aldrig",
+        "settingsReadHint": "Se ditt frånvarosvar, dina filter, taggar och kortkommandon; ändrar dem aldrig",
         "filtersWrite": "Ändra filter",
         "filtersWriteHint": "Skapa filter som sorterar och taggar ny post (flytta till en mapp, tagga, markera som läst, stjärnmärka), och ändra eller ta bort dem som en agent har gjort; aldrig vidarebefordran, svar eller radering, och aldrig dina egna filter",
         "filesRead": "Läsa filer",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Sök i e-post efter ”{query}”",
     "searchEverythingFor": "Sök i allt efter ”{query}”",
     "mailSearchHint": "E-postsökning: ord, \"en fras\" eller operatorer som from:, is:unread och has:attachment. Enter söker.",
+    "prefixHint": "Sök:",
+    "prefixes": {
+      "contacts": "Skriv ett namn eller en adress för att söka bland kontakterna",
+      "notes": "Skriv ord ur en rubrik eller texten för att söka i anteckningarna",
+      "tasks": "Skriv ord ur en rubrik eller anteckningarna för att söka bland uppgifterna"
+    },
     "context": {
       "message": "Det här meddelandet",
       "task": "Den här uppgiften",
@@ -5799,7 +5805,12 @@
       "failed": "Inloggningen slutfördes inte. Försök igen eller kontakta din administratör.",
       "emailUnverified": "Identitetsleverantören bekräftade inte din e-postadress. Kontakta din administratör.",
       "alreadyLinked": "Detta Rave-konto är redan kopplat till den här SSO-leverantören. Ta bort den befintliga kopplingen i Inställningar → Säkerhet först.",
-      "accountUsed": "Det här kontot har redan använts, så inbjudan kan inte längre koppla det. Logga in som vanligt och koppla ditt SSO-konto i Inställningar → Säkerhet, eller fråga din administratör."
+      "accountUsed": "Det här kontot har redan använts, så inbjudan kan inte längre koppla det. Logga in som vanligt och koppla ditt SSO-konto i Inställningar → Säkerhet, eller fråga din administratör.",
+      "shortcutsTitle": "Kortkommandon",
+      "shortcutsDescription": "Valfritt: vilket e-postprograms kortkommandon kan du bäst? Rave använder samma.",
+      "shortcutsLater": "Du kan ändra det senare i Inställningar → Kortkommandon.",
+      "shortcutsSkip": "Hoppa över för att behålla Gmails kortkommandon. Du kan ändra dem senare i Inställningar → Kortkommandon.",
+      "shortcutsClear": "Ta bort valet"
     },
     "ssoRetry": "Försök igen med SSO",
     "ssoOnlyTitle": "Logga in med enkel inloggning",

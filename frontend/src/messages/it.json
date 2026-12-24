@@ -3015,7 +3015,7 @@
         "mailDraft": "Scrivere bozze",
         "mailDraftHint": "Creare nuove bozze e bozze di risposta in Bozze; non invia mai",
         "mailOrganize": "Organizzare la posta",
-        "mailOrganizeHint": "Spostare, archiviare, segnare come letto o speciale, etichettare (anche creare nuove etichette) e posticipare",
+        "mailOrganizeHint": "Spostare, archiviare, segnare come letto o speciale (anche cartelle intere), etichettare (anche creare nuove etichette), posticipare, riprendere e silenziare",
         "mailSend": "Inviare bozze",
         "mailSendHint": "Inviare le bozze scritte dall’agente stesso e rispondere agli inviti per e-mail (attendono prima un minuto nella posta in uscita). Un agente non invia mai le tue bozze.",
         "calendarRead": "Leggere il calendario",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Modificare i contatti",
         "contactsWriteHint": "Creare, modificare ed eliminare contatti, anche nelle rubriche sincronizzate (non in quelle di sola lettura)",
         "settingsRead": "Leggere le impostazioni",
-        "settingsReadHint": "Vedere la risposta automatica per le ferie, i filtri e le etichette; non li modifica mai",
+        "settingsReadHint": "Vedere la risposta automatica per le ferie, i filtri, le etichette e le scorciatoie da tastiera; non li modifica mai",
         "filtersWrite": "Modificare i filtri",
         "filtersWriteHint": "Creare filtri che archiviano ed etichettano la nuova posta (spostare in una cartella, etichettare, segnare come letto, aggiungere la stella), e modificare o eliminare quelli creati da un agente; mai inoltri, risposte o eliminazioni, e mai i tuoi filtri",
         "filesRead": "Leggere i file",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Cerca «{query}» nelle email",
     "searchEverythingFor": "Cerca «{query}» ovunque",
     "mailSearchHint": "Ricerca email: parole, \"una frase\" o operatori come from:, is:unread e has:attachment. Invio avvia la ricerca.",
+    "prefixHint": "Cerca:",
+    "prefixes": {
+      "contacts": "Digita un nome o un indirizzo per cercare nei contatti",
+      "notes": "Digita parole di un titolo o del testo per cercare nelle note",
+      "tasks": "Digita parole di un titolo o delle note per cercare nelle attività"
+    },
     "context": {
       "message": "Questo messaggio",
       "task": "Questa attività",
@@ -5799,7 +5805,12 @@
       "failed": "Accesso non completato. Riprova o contatta l’amministratore.",
       "emailUnverified": "Il provider di identità non ha confermato il tuo indirizzo email. Chiedi aiuto all’amministratore.",
       "alreadyLinked": "Questo account Rave è già collegato a questo provider SSO. Rimuovi prima il collegamento esistente in Impostazioni → Sicurezza.",
-      "accountUsed": "Questo account è già stato usato, quindi l'invito non può più collegarlo. Accedi come al solito e collega il tuo account SSO in Impostazioni → Sicurezza, oppure chiedi al tuo amministratore."
+      "accountUsed": "Questo account è già stato usato, quindi l'invito non può più collegarlo. Accedi come al solito e collega il tuo account SSO in Impostazioni → Sicurezza, oppure chiedi al tuo amministratore.",
+      "shortcutsTitle": "Scorciatoie da tastiera",
+      "shortcutsDescription": "Facoltativo: di quale programma di posta conosci meglio i tasti? Rave usa gli stessi.",
+      "shortcutsLater": "Puoi cambiarlo in seguito in Impostazioni → Scorciatoie da tastiera.",
+      "shortcutsSkip": "Salta questo passaggio per mantenere i tasti di Gmail. Puoi cambiarli in seguito in Impostazioni → Scorciatoie da tastiera.",
+      "shortcutsClear": "Annulla la scelta"
     },
     "ssoRetry": "Riprova con SSO",
     "ssoOnlyTitle": "Accedi con l’accesso singolo",

@@ -5,6 +5,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { apiGet } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
+import { rememberOnboardingShortcuts } from "@/lib/shortcuts/onboardingChoice";
+import { SHORTCUT_PRESETS, type ShortcutPresetId } from "@/lib/shortcuts/presets";
+import { cn } from "@/lib/utils";
 
 interface InvitationStatus {
   valid: boolean;
@@ -19,6 +22,11 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
  * The page an SSO invitation email links to. The server checks the token
  * again when the SSO flow starts and when the provider callback returns;
  * this page only shows the state and starts the provider flow.
+ *
+ * Before that, the new user may pick a keyboard shortcut set by the mail
+ * program they know best (board card #250, issue #168); it is optional, no
+ * choice keeps the default, and it is saved to the account after sign-in
+ * (lib/shortcuts/onboardingChoice).
  */
 export default function OnboardingPage() {
   const t = useTranslations("auth.onboarding");
@@ -33,6 +41,7 @@ export default function OnboardingPage() {
   });
   const [loading, setLoading] = useState(Boolean(token));
   const [status, setStatus] = useState<InvitationStatus | null>(null);
+  const [shortcutSet, setShortcutSet] = useState<ShortcutPresetId | null>(null);
 
   // Read the token once, then take it out of the address bar (and browser
   // history) so it is not left on screen or sent on with later navigations.
@@ -61,6 +70,7 @@ export default function OnboardingPage() {
 
   function start(providerId: string) {
     if (!token) return;
+    if (shortcutSet) rememberOnboardingShortcuts(shortcutSet);
     window.location.assign(
       `${BASE}/api/auth/invitations/${encodeURIComponent(token)}/start?provider=${encodeURIComponent(providerId)}`,
     );
@@ -128,6 +138,7 @@ export default function OnboardingPage() {
                     {t(errorKey(effectiveError))}
                   </div>
                 )}
+                {canRetry && provider && <ShortcutSetStep value={shortcutSet} onChange={setShortcutSet} />}
                 {canRetry ? (
                   provider ? (
                     <Button
@@ -156,5 +167,53 @@ export default function OnboardingPage() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/**
+ * The optional step: which mail program's keys the user knows best. Nothing
+ * is picked at first (the default set stays); a picked one can be taken back.
+ */
+function ShortcutSetStep({ value, onChange }: { value: ShortcutPresetId | null; onChange: (v: ShortcutPresetId | null) => void }) {
+  const t = useTranslations("auth.onboarding");
+  const ts = useTranslations("shortcuts");
+  const th = useTranslations("settings.shortcuts");
+  return (
+    <fieldset className="mb-2 flex flex-col gap-2" data-testid="onboarding-shortcuts">
+      <legend className="mb-1 text-sm font-medium text-foreground">{t("shortcutsTitle")}</legend>
+      <p className="text-xs text-muted-foreground">{t("shortcutsDescription")}</p>
+      <div role="radiogroup" aria-label={t("shortcutsTitle")} className="grid gap-2">
+        {SHORTCUT_PRESETS.map((p) => (
+          <label
+            key={p}
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 text-sm transition-colors",
+              p === value ? "border-primary bg-primary/5" : "border-border hover:bg-accent/50",
+            )}
+          >
+            <input
+              type="radio"
+              name="onboarding-shortcut-set"
+              value={p}
+              checked={p === value}
+              onChange={() => onChange(p)}
+              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-primary"
+            />
+            <span>
+              <span className="block font-medium">{ts(`presets.${p}`)}</span>
+              <span className="block text-xs text-muted-foreground">{th(`hints.${p}`)}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {value ? t("shortcutsLater") : t("shortcutsSkip")}{" "}
+        {value && (
+          <button type="button" className="underline hover:text-foreground" onClick={() => onChange(null)}>
+            {t("shortcutsClear")}
+          </button>
+        )}
+      </p>
+    </fieldset>
   );
 }

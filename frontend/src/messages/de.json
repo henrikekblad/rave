@@ -3015,7 +3015,7 @@
         "mailDraft": "Entwürfe schreiben",
         "mailDraftHint": "Neue Entwürfe und Antwortentwürfe in Entwürfe anlegen; sendet nie",
         "mailOrganize": "E-Mails ordnen",
-        "mailOrganizeHint": "Verschieben, archivieren, als gelesen oder markiert kennzeichnen, taggen (auch neue Tags anlegen) und zurückstellen",
+        "mailOrganizeHint": "Verschieben, archivieren, als gelesen oder markiert kennzeichnen (auch ganze Ordner), taggen (auch neue Tags anlegen), zurückstellen, zurückholen und stummschalten",
         "mailSend": "Entwürfe senden",
         "mailSendHint": "Entwürfe senden, die der Agent selbst geschrieben hat, und Einladungen per E-Mail beantworten (sie warten erst eine Minute im Postausgang). Deine eigenen Entwürfe sendet nie ein Agent.",
         "calendarRead": "Kalender lesen",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Kontakte ändern",
         "contactsWriteHint": "Kontakte erstellen, ändern und löschen, auch in synchronisierten Adressbüchern (nicht in schreibgeschützten)",
         "settingsRead": "Einstellungen lesen",
-        "settingsReadHint": "Abwesenheitsnotiz, Filter und Tags ansehen; ändert sie nie",
+        "settingsReadHint": "Abwesenheitsnotiz, Filter, Tags und Tastenkombinationen ansehen; ändert sie nie",
         "filtersWrite": "Filter ändern",
         "filtersWriteHint": "Filter anlegen, die neue Mail ablegen und taggen (in einen Ordner verschieben, taggen, als gelesen markieren, markieren), und die von einem Agenten angelegten ändern oder löschen; nie weiterleiten, antworten oder löschen, und nie deine eigenen Filter",
         "filesRead": "Dateien lesen",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "E-Mails nach „{query}“ durchsuchen",
     "searchEverythingFor": "Alles nach „{query}“ durchsuchen",
     "mailSearchHint": "E-Mail-Suche: Wörter, \"eine Wortgruppe\" oder Operatoren wie from:, is:unread und has:attachment. Enter sucht.",
+    "prefixHint": "Suchen:",
+    "prefixes": {
+      "contacts": "Namen oder Adresse eingeben, um Kontakte zu durchsuchen",
+      "notes": "Wörter aus Titel oder Text eingeben, um Notizen zu durchsuchen",
+      "tasks": "Wörter aus Titel oder Notizen eingeben, um Aufgaben zu durchsuchen"
+    },
     "context": {
       "message": "Diese Nachricht",
       "task": "Diese Aufgabe",
@@ -5799,7 +5805,12 @@
       "failed": "Die Anmeldung wurde nicht abgeschlossen. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.",
       "emailUnverified": "Der Identitätsanbieter hat Ihre E-Mail-Adresse nicht bestätigt. Wenden Sie sich an Ihren Administrator.",
       "alreadyLinked": "Dieses Rave-Konto ist bereits mit diesem SSO-Anbieter verknüpft. Entferne zuerst die bestehende Verknüpfung unter Einstellungen → Sicherheit.",
-      "accountUsed": "Dieses Konto wurde bereits verwendet, daher kann die Einladung es nicht mehr verknüpfen. Melde dich wie gewohnt an und verknüpfe dein SSO-Konto unter Einstellungen → Sicherheit, oder wende dich an deinen Administrator."
+      "accountUsed": "Dieses Konto wurde bereits verwendet, daher kann die Einladung es nicht mehr verknüpfen. Melde dich wie gewohnt an und verknüpfe dein SSO-Konto unter Einstellungen → Sicherheit, oder wende dich an deinen Administrator.",
+      "shortcutsTitle": "Tastenkombinationen",
+      "shortcutsDescription": "Optional: Die Tasten welches E-Mail-Programms kennst du am besten? Rave verwendet dieselben.",
+      "shortcutsLater": "Du kannst das später unter Einstellungen → Tastenkombinationen ändern.",
+      "shortcutsSkip": "Überspringen, um die Tasten von Gmail zu behalten. Du kannst sie später unter Einstellungen → Tastenkombinationen ändern.",
+      "shortcutsClear": "Auswahl aufheben"
     },
     "ssoRetry": "Erneut mit SSO versuchen",
     "ssoOnlyTitle": "Mit Single Sign-on anmelden",

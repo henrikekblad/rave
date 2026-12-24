@@ -3015,7 +3015,7 @@
         "mailDraft": "Concepten schrijven",
         "mailDraftHint": "Nieuwe concepten en antwoordconcepten maken in Concepten; verstuurt nooit",
         "mailOrganize": "Mail ordenen",
-        "mailOrganizeHint": "Verplaatsen, archiveren, als gelezen of met ster markeren, labelen (ook nieuwe labels maken) en sluimeren",
+        "mailOrganizeHint": "Verplaatsen, archiveren, als gelezen of met ster markeren (ook hele mappen), labelen (ook nieuwe labels maken), sluimeren, terughalen en dempen",
         "mailSend": "Concepten versturen",
         "mailSendHint": "Concepten versturen die de agent zelf schreef, en uitnodigingen per e-mail beantwoorden (ze wachten eerst een minuut in de Postvak UIT). Je eigen concepten worden nooit door een agent verstuurd.",
         "calendarRead": "Agenda lezen",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Contacten wijzigen",
         "contactsWriteHint": "Contacten maken, wijzigen en verwijderen, ook in gesynchroniseerde adresboeken (niet in alleen-lezen)",
         "settingsRead": "Instellingen lezen",
-        "settingsReadHint": "Je afwezigheidsbericht, filters en labels bekijken; wijzigt ze nooit",
+        "settingsReadHint": "Je afwezigheidsbericht, filters, labels en sneltoetsen bekijken; wijzigt ze nooit",
         "filtersWrite": "Filters wijzigen",
         "filtersWriteHint": "Filters maken die nieuwe mail opbergen en labelen (naar een map verplaatsen, labelen, als gelezen markeren, een ster geven), en de filters die een agent maakte wijzigen of verwijderen; nooit doorsturen, beantwoorden of verwijderen, en nooit je eigen filters",
         "filesRead": "Bestanden lezen",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "E-mails doorzoeken op ‘{query}’",
     "searchEverythingFor": "Alles doorzoeken op ‘{query}’",
     "mailSearchHint": "E-mails zoeken: woorden, \"een zinsdeel\" of operatoren zoals from:, is:unread en has:attachment. Enter zoekt.",
+    "prefixHint": "Zoeken:",
+    "prefixes": {
+      "contacts": "Typ een naam of een adres om contacten te zoeken",
+      "notes": "Typ woorden uit een titel of de tekst om notities te zoeken",
+      "tasks": "Typ woorden uit een titel of de notities om taken te zoeken"
+    },
     "context": {
       "message": "Dit bericht",
       "task": "Deze taak",
@@ -5799,7 +5805,12 @@
       "failed": "Aanmelden is niet voltooid. Probeer het opnieuw of neem contact op met je beheerder.",
       "emailUnverified": "De identiteitsprovider heeft je e-mailadres niet bevestigd. Vraag je beheerder om hulp.",
       "alreadyLinked": "Dit Rave-account is al gekoppeld aan deze SSO-provider. Verwijder eerst de bestaande koppeling in Instellingen → Beveiliging.",
-      "accountUsed": "Dit account is al gebruikt, dus de uitnodiging kan het niet meer koppelen. Meld je zoals gewoonlijk aan en koppel je SSO-account in Instellingen → Beveiliging, of vraag het je beheerder."
+      "accountUsed": "Dit account is al gebruikt, dus de uitnodiging kan het niet meer koppelen. Meld je zoals gewoonlijk aan en koppel je SSO-account in Instellingen → Beveiliging, of vraag het je beheerder.",
+      "shortcutsTitle": "Sneltoetsen",
+      "shortcutsDescription": "Optioneel: van welk mailprogramma ken je de toetsen het best? Rave gebruikt dezelfde.",
+      "shortcutsLater": "Je kunt dit later wijzigen in Instellingen → Sneltoetsen.",
+      "shortcutsSkip": "Sla dit over om de toetsen van Gmail te houden. Je kunt ze later wijzigen in Instellingen → Sneltoetsen.",
+      "shortcutsClear": "Keuze wissen"
     },
     "ssoRetry": "Opnieuw proberen met SSO",
     "ssoOnlyTitle": "Aanmelden met single sign-on",

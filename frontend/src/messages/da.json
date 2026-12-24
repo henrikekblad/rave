@@ -3015,7 +3015,7 @@
         "mailDraft": "Skrive kladder",
         "mailDraftHint": "Oprette nye kladder og svarkladder i Kladder; sender aldrig",
         "mailOrganize": "Ordne post",
-        "mailOrganizeHint": "Flytte, arkivere, markere som læst eller stjernemarkeret, tagge (også oprette nye tags) og udsætte",
+        "mailOrganizeHint": "Flytte, arkivere, markere som læst eller stjernemarkeret (også hele mapper), tagge (også oprette nye tags), udsætte, hente tilbage og slå lyden fra",
         "mailSend": "Sende kladder",
         "mailSendHint": "Send kladder, som agenten selv har skrevet, og besvar invitationer med mail (de venter et minut i Udbakken først). Dine egne kladder sendes aldrig af en agent.",
         "calendarRead": "Læse kalenderen",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Ændre kontakter",
         "contactsWriteHint": "Oprette, ændre og slette kontakter, også i dine synkroniserede adressebøger (ikke skrivebeskyttede)",
         "settingsRead": "Læse indstillinger",
-        "settingsReadHint": "Se dit fraværssvar, dine filtre og etiketter; ændrer dem aldrig",
+        "settingsReadHint": "Se dit fraværssvar, dine filtre, etiketter og tastaturgenveje; ændrer dem aldrig",
         "filtersWrite": "Ændre filtre",
         "filtersWriteHint": "Oprette filtre, der sorterer og mærker ny post (flytte til en mappe, mærke, markere som læst, stjernemarkere), og ændre eller slette dem, en agent har lavet; aldrig videresendelse, svar eller sletning, og aldrig dine egne filtre",
         "filesRead": "Læse filer",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Søg i mails efter “{query}”",
     "searchEverythingFor": "Søg i alt efter “{query}”",
     "mailSearchHint": "Mailsøgning: ord, \"en frase\" eller operatorer som from:, is:unread og has:attachment. Enter søger.",
+    "prefixHint": "Søg:",
+    "prefixes": {
+      "contacts": "Skriv et navn eller en adresse for at søge i kontakter",
+      "notes": "Skriv ord fra en titel eller teksten for at søge i noter",
+      "tasks": "Skriv ord fra en titel eller noterne for at søge i opgaver"
+    },
     "context": {
       "message": "Denne besked",
       "task": "Denne opgave",
@@ -5799,7 +5805,12 @@
       "failed": "Login blev ikke gennemført. Prøv igen, eller kontakt din administrator.",
       "emailUnverified": "Identitetsudbyderen bekræftede ikke din e-mailadresse. Spørg din administrator om hjælp.",
       "alreadyLinked": "Denne Rave-konto er allerede tilknyttet denne SSO-udbyder. Fjern den eksisterende tilknytning i Indstillinger → Sikkerhed først.",
-      "accountUsed": "Denne konto er allerede blevet brugt, så invitationen kan ikke længere tilknytte den. Log ind som normalt, og tilknyt din SSO-konto i Indstillinger → Sikkerhed, eller spørg din administrator."
+      "accountUsed": "Denne konto er allerede blevet brugt, så invitationen kan ikke længere tilknytte den. Log ind som normalt, og tilknyt din SSO-konto i Indstillinger → Sikkerhed, eller spørg din administrator.",
+      "shortcutsTitle": "Tastaturgenveje",
+      "shortcutsDescription": "Valgfrit: hvilket mailprograms genveje kender du bedst? Rave bruger de samme.",
+      "shortcutsLater": "Du kan ændre det senere i Indstillinger → Tastaturgenveje.",
+      "shortcutsSkip": "Spring over for at beholde Gmails genveje. Du kan ændre dem senere i Indstillinger → Tastaturgenveje.",
+      "shortcutsClear": "Fjern valget"
     },
     "ssoRetry": "Prøv igen med SSO",
     "ssoOnlyTitle": "Log ind med single sign-on",

@@ -3015,7 +3015,7 @@
         "mailDraft": "Kirjoittaa luonnoksia",
         "mailDraftHint": "Luoda uusia luonnoksia ja vastausluonnoksia Luonnokset-kansioon; ei koskaan lähetä",
         "mailOrganize": "Järjestää postia",
-        "mailOrganizeHint": "Siirtää, arkistoida, merkitä luetuksi tai tähdellä, merkitä tunnisteilla (myös luoda uusia tunnisteita) ja torkuttaa",
+        "mailOrganizeHint": "Siirtää, arkistoida, merkitä luetuksi tai tähdellä (myös kokonaisia kansioita), merkitä tunnisteilla (myös luoda uusia tunnisteita), torkuttaa, palauttaa torkusta ja mykistää",
         "mailSend": "Lähettää luonnoksia",
         "mailSendHint": "Lähettää agentin itse kirjoittamia luonnoksia ja vastata kutsuihin sähköpostilla (ne odottavat ensin minuutin Lähtevät-kansiossa). Agentti ei koskaan lähetä omia luonnoksiasi.",
         "calendarRead": "Lukea kalenteria",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Muuttaa yhteystietoja",
         "contactsWriteHint": "Luoda, muuttaa ja poistaa yhteystietoja, myös synkronoiduissa osoitekirjoissa (ei vain luku -osoitekirjoissa)",
         "settingsRead": "Lukea asetuksia",
-        "settingsReadHint": "Nähdä lomavastaajasi, suodattimesi ja tunnisteesi; ei koskaan muuta niitä",
+        "settingsReadHint": "Nähdä lomavastaajasi, suodattimesi, tunnisteesi ja pikanäppäimesi; ei koskaan muuta niitä",
         "filtersWrite": "Muuttaa suodattimia",
         "filtersWriteHint": "Luoda suodattimia, jotka lajittelevat ja merkitsevät uutta postia (siirto kansioon, tunniste, merkintä luetuksi, tähti), ja muuttaa tai poistaa agentin tekemiä suodattimia; ei koskaan edelleenlähetystä, vastauksia tai poistoa, eikä koskaan omia suodattimiasi",
         "filesRead": "Lukea tiedostoja",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Hae sähköposteista: ”{query}”",
     "searchEverythingFor": "Hae kaikesta: ”{query}”",
     "mailSearchHint": "Sähköpostihaku: sanoja, \"fraasi\" tai operaattoreita, kuten from:, is:unread ja has:attachment. Enter hakee.",
+    "prefixHint": "Hae:",
+    "prefixes": {
+      "contacts": "Kirjoita nimi tai osoite hakeaksesi yhteystiedoista",
+      "notes": "Kirjoita sanoja otsikosta tai tekstistä hakeaksesi muistiinpanoista",
+      "tasks": "Kirjoita sanoja otsikosta tai muistiinpanoista hakeaksesi tehtävistä"
+    },
     "context": {
       "message": "Tämä viesti",
       "task": "Tämä tehtävä",
@@ -5799,7 +5805,12 @@
       "failed": "Kirjautuminen ei valmistunut. Yritä uudelleen tai ota yhteyttä ylläpitäjään.",
       "emailUnverified": "Identiteetintarjoaja ei vahvistanut sähköpostiosoitettasi. Pyydä apua ylläpitäjältä.",
       "alreadyLinked": "Tämä Rave-tili on jo yhdistetty tähän SSO-tarjoajaan. Poista olemassa oleva yhteys ensin kohdasta Asetukset → Tietoturva.",
-      "accountUsed": "Tätä tiliä on jo käytetty, joten kutsu ei voi enää yhdistää sitä. Kirjaudu sisään tavalliseen tapaan ja yhdistä SSO-tilisi kohdassa Asetukset → Tietoturva, tai kysy ylläpitäjältäsi."
+      "accountUsed": "Tätä tiliä on jo käytetty, joten kutsu ei voi enää yhdistää sitä. Kirjaudu sisään tavalliseen tapaan ja yhdistä SSO-tilisi kohdassa Asetukset → Tietoturva, tai kysy ylläpitäjältäsi.",
+      "shortcutsTitle": "Pikanäppäimet",
+      "shortcutsDescription": "Valinnainen: minkä sähköpostiohjelman pikanäppäimet tunnet parhaiten? Rave käyttää samoja.",
+      "shortcutsLater": "Voit muuttaa tätä myöhemmin kohdassa Asetukset → Pikanäppäimet.",
+      "shortcutsSkip": "Ohita, niin Gmailin pikanäppäimet pysyvät. Voit muuttaa niitä myöhemmin kohdassa Asetukset → Pikanäppäimet.",
+      "shortcutsClear": "Poista valinta"
     },
     "ssoRetry": "Yritä uudelleen SSO:lla",
     "ssoOnlyTitle": "Kirjaudu kertakirjautumisella",

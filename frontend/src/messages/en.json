@@ -3015,7 +3015,7 @@
         "mailDraft": "Write drafts",
         "mailDraftHint": "Create new drafts and reply drafts in Drafts; never sends",
         "mailOrganize": "Organise mail",
-        "mailOrganizeHint": "Move, archive, mark read or starred, tag (also making new tags) and snooze",
+        "mailOrganizeHint": "Move, archive, mark read or starred (also whole folders), tag (also making new tags), snooze, unsnooze and mute",
         "mailSend": "Send drafts",
         "mailSendHint": "Send drafts the agent wrote itself, and answer invitations by mail (they wait a minute in the Outbox first). Your own drafts are never sent by an agent.",
         "calendarRead": "Read calendar",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Change contacts",
         "contactsWriteHint": "Create, change and delete contacts, also in your synced address books (not read-only ones)",
         "settingsRead": "Read settings",
-        "settingsReadHint": "See your vacation reply, filters and tags; never changes them",
+        "settingsReadHint": "See your vacation reply, filters, tags and keyboard shortcuts; never changes them",
         "filtersWrite": "Change filters",
         "filtersWriteHint": "Create filters that file and tag new mail (move to a folder, tag, mark read, star), and change or delete the ones an agent made; never forwarding, replies or deleting, and never your own filters",
         "filesRead": "Read files",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Search mail for “{query}”",
     "searchEverythingFor": "Search everything for “{query}”",
     "mailSearchHint": "Mail search: words, \"a phrase\" or operators such as from:, is:unread and has:attachment. Enter searches.",
+    "prefixHint": "Search:",
+    "prefixes": {
+      "contacts": "Type a name or an address to search contacts",
+      "notes": "Type words from a title or the text to search notes",
+      "tasks": "Type words from a title or the notes to search tasks"
+    },
     "context": {
       "message": "This message",
       "task": "This task",
@@ -5799,7 +5805,12 @@
       "failed": "Sign-in did not complete. Try again or contact your administrator.",
       "emailUnverified": "The identity provider did not confirm your email address. Ask your administrator for help.",
       "alreadyLinked": "This Rave account is already linked to this SSO provider. Remove the existing link in Settings → Security first.",
-      "accountUsed": "This account has already been used, so this invitation can no longer link it. Sign in as usual and link your SSO account in Settings → Security, or ask your administrator."
+      "accountUsed": "This account has already been used, so this invitation can no longer link it. Sign in as usual and link your SSO account in Settings → Security, or ask your administrator.",
+      "shortcutsTitle": "Keyboard shortcuts",
+      "shortcutsDescription": "Optional: which mail program's keys do you know best? Rave uses the same ones.",
+      "shortcutsLater": "You can change this later in Settings → Keyboard shortcuts.",
+      "shortcutsSkip": "Skip this to keep Gmail's keys. You can change them later in Settings → Keyboard shortcuts.",
+      "shortcutsClear": "Clear the choice"
     },
     "ssoRetry": "Try again with SSO",
     "ssoOnlyTitle": "Sign in with single sign-on",

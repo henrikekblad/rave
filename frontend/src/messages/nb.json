@@ -3015,7 +3015,7 @@
         "mailDraft": "Skrive utkast",
         "mailDraftHint": "Lage nye utkast og svarutkast i Utkast; sender aldri",
         "mailOrganize": "Ordne e-post",
-        "mailOrganizeHint": "Flytte, arkivere, merke som lest eller stjernemerket, merke med etiketter (også lage nye etiketter) og utsette",
+        "mailOrganizeHint": "Flytte, arkivere, merke som lest eller stjernemerket (også hele mapper), merke med etiketter (også lage nye etiketter), utsette, hente tilbake og dempe",
         "mailSend": "Sende utkast",
         "mailSendHint": "Sende utkast agenten selv har skrevet, og svare på invitasjoner med e-post (de venter et minutt i Utboksen først). Dine egne utkast sendes aldri av en agent.",
         "calendarRead": "Lese kalenderen",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Endre kontakter",
         "contactsWriteHint": "Opprette, endre og slette kontakter, også i synkroniserte adressebøker (ikke skrivebeskyttede)",
         "settingsRead": "Lese innstillinger",
-        "settingsReadHint": "Se fraværssvaret, filtrene og etikettene dine; endrer dem aldri",
+        "settingsReadHint": "Se fraværssvaret, filtrene, etikettene og hurtigtastene dine; endrer dem aldri",
         "filtersWrite": "Endre filtre",
         "filtersWriteHint": "Opprette filtre som sorterer og merker ny e-post (flytte til en mappe, merke, merke som lest, stjernemerke), og endre eller slette dem en agent har laget; aldri videresending, svar eller sletting, og aldri dine egne filtre",
         "filesRead": "Lese filer",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Søk i e-post etter «{query}»",
     "searchEverythingFor": "Søk i alt etter «{query}»",
     "mailSearchHint": "E-postsøk: ord, \"en frase\" eller operatorer som from:, is:unread og has:attachment. Enter søker.",
+    "prefixHint": "Søk:",
+    "prefixes": {
+      "contacts": "Skriv et navn eller en adresse for å søke i kontakter",
+      "notes": "Skriv ord fra en tittel eller teksten for å søke i notater",
+      "tasks": "Skriv ord fra en tittel eller notatene for å søke i oppgaver"
+    },
     "context": {
       "message": "Denne meldingen",
       "task": "Denne oppgaven",
@@ -5799,7 +5805,12 @@
       "failed": "Innloggingen ble ikke fullført. Prøv igjen eller kontakt administratoren.",
       "emailUnverified": "Identitetsleverandøren bekreftet ikke e-postadressen din. Be administratoren om hjelp.",
       "alreadyLinked": "Denne Rave-kontoen er allerede koblet til denne SSO-leverandøren. Fjern den eksisterende koblingen i Innstillinger → Sikkerhet først.",
-      "accountUsed": "Denne kontoen er allerede brukt, så invitasjonen kan ikke lenger koble den. Logg inn som vanlig og koble SSO-kontoen din i Innstillinger → Sikkerhet, eller spør administratoren din."
+      "accountUsed": "Denne kontoen er allerede brukt, så invitasjonen kan ikke lenger koble den. Logg inn som vanlig og koble SSO-kontoen din i Innstillinger → Sikkerhet, eller spør administratoren din.",
+      "shortcutsTitle": "Hurtigtaster",
+      "shortcutsDescription": "Valgfritt: hvilket e-postprograms hurtigtaster kan du best? Rave bruker de samme.",
+      "shortcutsLater": "Du kan endre dette senere i Innstillinger → Hurtigtaster.",
+      "shortcutsSkip": "Hopp over for å beholde Gmails hurtigtaster. Du kan endre dem senere i Innstillinger → Hurtigtaster.",
+      "shortcutsClear": "Fjern valget"
     },
     "ssoRetry": "Prøv igjen med SSO",
     "ssoOnlyTitle": "Logg inn med enkelt pålogging",

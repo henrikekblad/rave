@@ -1790,6 +1790,113 @@ async fn snooze_moves_conversations_away_until_later() {
     assert_eq!(d, json!({ "snoozed": 1, "folder": "INBOX", "until": until }));
 }
 
+#[tokio::test]
+async fn mute_unmute_and_unsnooze_as_the_message_actions_do() {
+    let e = env(Setup { mock: mailbox_mock(), ..Default::default() }).await;
+    let to = r#"[{"name":"Support","address":"support@example.com"}]"#;
+    message(&e.db(), "Work", 9, "Offsite", "bob@example.com", to, Some("<offsite@example.com>"));
+    let muted = || -> i64 { e.db().query_row("SELECT COUNT(*) FROM muted_threads", [], |r| r.get(0)).unwrap() };
+
+    let (err, text) = tool(&e, "mute", json!({ "folder": "Work", "uids": [9] })).await;
+    assert!(!err, "{text}");
+    // Counts only: no Message-IDs (they come from mail).
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), json!({ "muted_conversations": 1, "archived": 0 }));
+    assert_eq!(muted(), 1);
+    let (err, text) = tool(&e, "unmute", json!({ "folder": "Work", "uids": [9] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(muted(), 0);
+    let (err, text) = tool(&e, "mute", json!({ "folder": "Nowhere", "uids": [1] })).await;
+    assert!(err && text.contains("No folder"), "{text}");
+
+    // Unsnooze works on the Snoozed folder only.
+    let (err, text) = tool(&e, "unsnooze", json!({ "folder": "INBOX", "uids": [1] })).await;
+    assert!(err && text.contains("no Snoozed folder"), "{text}");
+    folder(&e.db(), "Snoozed", "");
+    let (err, text) = tool(&e, "unsnooze", json!({ "folder": "INBOX", "uids": [1] })).await;
+    assert!(err && text.contains("\"Snoozed\""), "{text}");
+    let (err, text) = tool(&e, "unsnooze", json!({ "folder": "Snoozed", "uids": [1] })).await;
+    assert!(!err, "{text}");
+}
+
+#[tokio::test]
+async fn mark_folder_read_one_folder_or_all_the_unread_mail() {
+    let e = env(Setup { mock: mailbox_mock(), ..Default::default() }).await;
+    let to = r#"[{"name":"Support","address":"support@example.com"}]"#;
+    message(&e.db(), "Work", 9, "Offsite", "bob@example.com", to, None);
+
+    let (err, text) = tool(&e, "mark_folder_read", json!({ "folder": "Work" })).await;
+    assert!(!err, "{text}");
+    assert_eq!(*e.mock.marked_all_read.lock().unwrap(), ["Work"]);
+    let unread: i64 = e.db().query_row("SELECT COUNT(*) FROM messages WHERE folder = 'Work' AND flags NOT LIKE '%\\Seen%'", [], |r| r.get(0)).unwrap();
+    assert_eq!(unread, 0, "the cache follows");
+
+    // Without a folder: the folders Mail's unread count counts with unread mail (Work is read now, Drafts never counts).
+    let (err, text) = tool(&e, "mark_folder_read", json!({})).await;
+    assert!(!err, "{text}");
+    let marked = e.mock.marked_all_read.lock().unwrap().clone();
+    assert!(marked[1..].contains(&"INBOX".to_string()), "{marked:?}");
+    assert!(!marked[1..].iter().any(|f| f == "Work" || f == "Drafts"), "{marked:?}");
+    let d: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(d["folders_marked_read"], (marked.len() - 1) as u64);
+    assert_eq!(d["failed"], 0);
+
+    let (err, text) = tool(&e, "mark_folder_read", json!({ "folder": "Nowhere" })).await;
+    assert!(err && text.contains("No folder"), "{text}");
+}
+
+#[tokio::test]
+async fn list_shortcuts_gives_the_keys_as_the_web_resolves_them() {
+    let e = env(Setup::default()).await;
+    let action = |d: &Value, id: &str| d["actions"].as_array().unwrap().iter().find(|a| a["action"] == id).unwrap().clone();
+
+    let (err, text) = tool(&e, "list_shortcuts", json!({})).await;
+    assert!(!err, "{text}");
+    let d = data_of(&text);
+    assert_eq!(d["set"], "gmail");
+    let archive = action(&d, "archive");
+    assert_eq!(archive["keys"], json!(["e"]));
+    assert_eq!(archive["tool"], "archive");
+    assert_eq!(archive["own"], false);
+    assert_eq!(action(&d, "newTask")["group"], "commands");
+    assert_eq!(action(&d, "newTask")["tool"], "create_task");
+    assert_eq!(action(&d, "next")["tool"], Value::Null, "navigation is the web's own");
+    assert_eq!(action(&d, "archivePrev")["keys"], json!(["}"]));
+
+    // The user's set, their own keys, and Gmail's advanced keys off.
+    {
+        use crate::db::display_preferences::{UpdateDisplayPreferences, update_preferences};
+        let conn = e.db();
+        let change: UpdateDisplayPreferences =
+            serde_json::from_value(json!({ "shortcut_overrides": { "preset": "gmail", "actions": { "archive": ["y"], "newTask": ["Alt+t"] } }, "keyboard_advanced": false })).unwrap();
+        update_preferences(&conn, &change).unwrap();
+    }
+    let d = data_of(&tool(&e, "list_shortcuts", json!({})).await.1);
+    assert_eq!(action(&d, "archive")["keys"], json!(["y"]));
+    assert_eq!(action(&d, "archive")["own"], true);
+    assert_eq!(action(&d, "newTask")["keys"], json!(["Alt+t"]));
+    assert_eq!(action(&d, "archivePrev")["keys"], json!([]));
+    assert_eq!(d["advanced_keys"], false);
+
+    {
+        use crate::db::display_preferences::{UpdateDisplayPreferences, update_preferences};
+        update_preferences(&e.db(), &UpdateDisplayPreferences { keyboard_shortcuts: Some("off".into()), ..Default::default() }).unwrap();
+    }
+    let (_, text) = tool(&e, "list_shortcuts", json!({})).await;
+    assert!(text.contains("Keyboard shortcuts are off"), "{text}");
+    assert_eq!(action(&data_of(&text), "archive")["keys"], json!([]));
+}
+
+#[tokio::test]
+async fn list_shortcuts_names_only_the_tools_the_token_may_use() {
+    let e = env(Setup { scopes: "settings.read", ..Default::default() }).await;
+    let d = data_of(&tool(&e, "list_shortcuts", json!({})).await.1);
+    let archive = d["actions"].as_array().unwrap().iter().find(|a| a["action"] == "archive").unwrap().clone();
+    assert_eq!(archive["keys"], json!(["e"]));
+    assert_eq!(archive["tool"], Value::Null, "no mail.organize");
+    let (err, text) = tool(&e, "mute", json!({ "folder": "INBOX", "uids": [1] })).await;
+    assert!(err && text.contains("mail.organize"), "{text}");
+}
+
 // ---------------------------------------------------------------------------
 // Calendar
 // ---------------------------------------------------------------------------
@@ -3387,7 +3494,7 @@ async fn each_new_tool_needs_its_scope() {
     let (err, text) = tool(&e, "lookup_contact", json!({ "query": "zoe" })).await;
     assert!(err && text.contains("mail.read"), "{text}");
     let e = env(Setup { scopes: "settings.read", ..Setup::default() }).await;
-    assert_eq!(tool_names(&rpc(&e, "tools/list", json!({})).await), ["get_vacation", "list_filters", "list_tags"]);
+    assert_eq!(tool_names(&rpc(&e, "tools/list", json!({})).await), ["get_vacation", "list_filters", "list_tags", "list_shortcuts"]);
     let e = env(Setup { scopes: "mail.read", ..Setup::default() }).await;
     let (err, text) = tool(&e, "lookup_contact", json!({ "query": "zoe" })).await;
     assert!(!err, "existing mail.read tokens keep lookup_contact: {text}");

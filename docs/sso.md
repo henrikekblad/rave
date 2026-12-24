@@ -184,7 +184,11 @@ signs in (for example with a password) while the invitation is pending, the
 link can no longer be used.
 
 Rave sends an email with a one-time link to the onboarding page at
-`/onboarding?token=…`. The invitation is pinned to the provider the
+`/onboarding?token=…`. Besides the provider's button, the page lets the new
+user pick a [keyboard shortcut set](keyboard-shortcuts.md) by the mail program
+they know best (optional; without a choice the default stays). The choice
+waits in the browser's local storage until the first sign-in and is then
+saved to the account; nothing of it is sent before. The invitation is pinned to the provider the
 administrator chose: the onboarding page offers only that provider, and a
 callback from another provider is refused (and the start link refuses a
 mismatching `?provider=`). The callback accepts the invitation only when the

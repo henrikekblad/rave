@@ -3015,7 +3015,7 @@
         "mailDraft": "Escribir borradores",
         "mailDraftHint": "Crear borradores nuevos y de respuesta en Borradores; nunca envía",
         "mailOrganize": "Organizar el correo",
-        "mailOrganizeHint": "Mover, archivar, marcar como leído o destacado, etiquetar (también crear etiquetas nuevas) y posponer",
+        "mailOrganizeHint": "Mover, archivar, marcar como leído o destacado (también carpetas enteras), etiquetar (también crear etiquetas nuevas), posponer, recuperar y silenciar",
         "mailSend": "Enviar borradores",
         "mailSendHint": "Enviar borradores que el propio agente escribió y responder a invitaciones por correo (esperan un minuto en la bandeja de salida). Un agente nunca envía tus propios borradores.",
         "calendarRead": "Leer el calendario",
@@ -3031,7 +3031,7 @@
         "contactsWrite": "Cambiar contactos",
         "contactsWriteHint": "Crear, cambiar y eliminar contactos, también en tus libretas de direcciones sincronizadas (no en las de solo lectura)",
         "settingsRead": "Leer ajustes",
-        "settingsReadHint": "Ver tu respuesta automática de vacaciones, tus filtros y etiquetas; nunca los cambia",
+        "settingsReadHint": "Ver tu respuesta automática de vacaciones, tus filtros, etiquetas y combinaciones de teclas; nunca los cambia",
         "filtersWrite": "Cambiar filtros",
         "filtersWriteHint": "Crear filtros que archivan y etiquetan el correo nuevo (mover a una carpeta, etiquetar, marcar como leído, destacar), y cambiar o eliminar los que haya creado un agente; nunca reenviar, responder ni eliminar, y nunca tus propios filtros",
         "filesRead": "Leer archivos",
@@ -4626,6 +4626,12 @@
     "searchMailFor": "Buscar «{query}» en los correos",
     "searchEverythingFor": "Buscar «{query}» en todo",
     "mailSearchHint": "Búsqueda de correo: palabras, \"una frase\" u operadores como from:, is:unread y has:attachment. Intro busca.",
+    "prefixHint": "Buscar:",
+    "prefixes": {
+      "contacts": "Escribe un nombre o una dirección para buscar contactos",
+      "notes": "Escribe palabras de un título o del texto para buscar notas",
+      "tasks": "Escribe palabras de un título o de las notas para buscar tareas"
+    },
     "context": {
       "message": "Este mensaje",
       "task": "Esta tarea",
@@ -5799,7 +5805,12 @@
       "failed": "No se completó el inicio de sesión. Inténtalo de nuevo o contacta con tu administrador.",
       "emailUnverified": "El proveedor de identidad no confirmó tu dirección de correo. Pide ayuda a tu administrador.",
       "alreadyLinked": "Esta cuenta de Rave ya está vinculada a este proveedor de SSO. Elimina primero el vínculo existente en Ajustes → Seguridad.",
-      "accountUsed": "Esta cuenta ya se ha usado, así que la invitación ya no puede vincularla. Inicia sesión como de costumbre y vincula tu cuenta de SSO en Ajustes → Seguridad, o pregunta a tu administrador."
+      "accountUsed": "Esta cuenta ya se ha usado, así que la invitación ya no puede vincularla. Inicia sesión como de costumbre y vincula tu cuenta de SSO en Ajustes → Seguridad, o pregunta a tu administrador.",
+      "shortcutsTitle": "Combinaciones de teclas",
+      "shortcutsDescription": "Opcional: ¿qué programa de correo conoces mejor por sus teclas? Rave usa las mismas.",
+      "shortcutsLater": "Puedes cambiarlo más tarde en Ajustes → Combinaciones de teclas.",
+      "shortcutsSkip": "Omite este paso para mantener las teclas de Gmail. Puedes cambiarlas más tarde en Ajustes → Combinaciones de teclas.",
+      "shortcutsClear": "Quitar la elección"
     },
     "ssoRetry": "Reintentar con SSO",
     "ssoOnlyTitle": "Iniciar sesión con inicio de sesión único",

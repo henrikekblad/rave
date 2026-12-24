@@ -149,7 +149,7 @@ agents, so your password is never sent to another server.
 |---|---|---|
 | `mail.read` | Read mail | `search_mail`, `get_message`, `get_thread`, `get_attachment`, `get_attachment_text`, `list_folders`, `list_accounts`, `lookup_contact` |
 | `mail.draft` | Write drafts | `create_draft`, `draft_reply`, `update_draft`, `delete_draft` (attaching files from your mail also needs `mail.read`) |
-| `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `add_tags`, `remove_tags`, `create_tag`, `snooze` |
+| `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `mark_folder_read`, `add_tags`, `remove_tags`, `create_tag`, `snooze`, `unsnooze`, `mute`, `unmute` |
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail and for telling an event's guests |
 | `calendar.read` | Read calendar | `list_calendars`, `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
@@ -157,7 +157,7 @@ agents, so your password is never sent to another server.
 | `tasks.write` | Change tasks | `create_task`, `complete_task`, `update_task`, `update_tasks`, `claim_task`, `delete_task`, `set_board_columns`, `set_board_labels`, `set_board_milestones`, `release_board`, `add_task_comment` |
 | `contacts.read` | Read contacts | `search_contacts`, `get_contact` |
 | `contacts.write` | Change contacts | `create_contact`, `update_contact`, `delete_contact` |
-| `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags` |
+| `settings.read` | Read settings | `get_vacation`, `list_filters`, `list_tags`, `list_shortcuts` |
 | `filters.write` | Change filters | `create_filter`, `update_filter`, `delete_filter` (filters that file and tag; only those an agent made) |
 | `files.read` | Read files | `list_files`, `search_files`, `get_file`, `read_file_text`, `get_file_content`, `get_document_fields` (servers with Files only) |
 | `files.write` | Change files | `create_folder`, `create_text_file`, `move_file`, `add_file_tags`, `remove_file_tags`, `set_document_fields` (never deleting or overwriting; servers with Files only) |
@@ -356,6 +356,16 @@ UID.
   **`remove_tags`**, **`snooze`**: at most 100 messages per call. `add_tags` takes tag names
   in any case; with `create_missing: true` a name no tag has becomes a new tag first, as
   `create_tag` makes it (same checks and limits).
+- **`unsnooze`**, **`mute`**, **`unmute`**: what the message's *Unsnooze* and *Mute* do, at
+  most 100 messages per call. `unsnooze` takes messages of the Snoozed folder and brings their
+  conversations back now, to the folder they were snoozed from. `mute` mutes the messages'
+  conversations (new replies skip the inbox and are archived; muted in the inbox, the
+  conversation's messages there are archived now too) and `unmute` undoes it, without moving
+  anything back. Muting works in your own folders only, not a shared mailbox's. The answers
+  are counts, never the conversations' Message-IDs.
+- **`mark_folder_read`**: marks every message of a folder read, as *Mark all as read* does.
+  Without `folder` it marks the folders Mail's unread count counts (subscribed, not spam,
+  trash, drafts or sent), your own only, as the command palette's *Mark all mail as read* does.
 - **`create_tag`**: makes a tag (`name`, and `color` from the colours Rave offers for tags:
   `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `violet`, `pink`, `gray`, the default),
   so an agent that sorts mail by topic can tag it without you making each tag first. Tags are
@@ -613,8 +623,17 @@ telling the guests are yours to tell them about.
   as their Sieve text.
 - **`list_tags`**: your tags with their colours, how many messages, files and notes (not in the
   trash) have each, and `agent` (`true`: an agent made it with `create_tag`).
+- **`list_shortcuts`**: your [keyboard shortcuts](keyboard-shortcuts.md): your set (`gmail`,
+  `outlook`, `thunderbird` or `off`) and every action of it and every command of the command
+  palette, each with its `name`, `group`, `keys` as they work now (the set's own keys with your
+  own changes on top, without Gmail's advanced keys when you turned them off, none with *Off*),
+  `own` (you changed its keys) and `tool`: the MCP tool that does the same thing, where there is
+  one the token may use (`archive` → `archive`, *New task* → `create_task`, *Mark all mail as
+  read* → `mark_folder_read`). An agent can then do it, or tell you which key does it. Keys are
+  written as in Rave's settings: `Mod` is Ctrl (⌘ on a Mac), `+` joins keys pressed together, a
+  space separates keys pressed one after another (`g i`). Read only.
 
-  These three are your own configuration, so they are wrapped with the neutral header that
+  These four are your own configuration, so they are wrapped with the neutral header that
   `list_accounts` uses.
 
 ### Filters
@@ -791,6 +810,11 @@ a text file's content only as its first 80 characters, never file contents read)
 - **Sending without a draft**: there is no tool that sends text in one step, and none that
   forwards. An agent writes a draft; `send_draft` sends only drafts agents made, through the
   Outbox.
+- **The app's own commands**: going to a view or folder, selecting and moving through the
+  list, the theme and the shortcut list are the app's; `list_shortcuts` names the tool for each
+  action an agent can do too. Agents also do not report spam to the server's spam filter (they
+  can `move` mail to Junk), make empty office documents or search everything at once (each
+  product has its own search tool).
 - **Invitations by Rave itself**: agents, like the app, never mail invitations, updates or
   cancellations from Rave; only a calendar that sends its own does (see
   [Events with guests](#events-with-guests)).

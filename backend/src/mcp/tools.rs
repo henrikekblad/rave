@@ -61,6 +61,7 @@ mod marks;
 mod notebook;
 mod send;
 mod settings;
+mod shortcuts;
 mod tasks;
 
 /// Most messages one organising call acts on.
@@ -154,6 +155,10 @@ pub static TOOLS: &[ToolDef] = &[
     mail_organize::REMOVE_TAGS,
     mail_organize::CREATE_TAG,
     mail_organize::SNOOZE,
+    mail_organize::UNSNOOZE,
+    mail_organize::MUTE,
+    mail_organize::UNMUTE,
+    mail_organize::MARK_FOLDER_READ,
     send::SEND_DRAFT,
     events::LIST_EVENTS,
     events::FIND_FREE_TIME,
@@ -185,6 +190,7 @@ pub static TOOLS: &[ToolDef] = &[
     settings::GET_VACATION,
     settings::LIST_FILTERS,
     settings::LIST_TAGS,
+    shortcuts::LIST_SHORTCUTS,
     filters::CREATE,
     filters::UPDATE,
     filters::DELETE,

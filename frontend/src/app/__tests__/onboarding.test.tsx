@@ -6,6 +6,7 @@ const { apiGet, assign } = vi.hoisted(() => ({ apiGet: vi.fn(), assign: vi.fn() 
 vi.mock("@/lib/api", () => ({ apiGet }));
 
 import OnboardingPage from "../onboarding/page";
+import { ONBOARDING_SHORTCUTS_KEY, takeOnboardingShortcuts } from "@/lib/shortcuts/onboardingChoice";
 
 afterEach(() => {
   apiGet.mockReset();
@@ -103,5 +104,44 @@ describe("SSO onboarding page", () => {
     expect(await screen.findByText(/different email address/i)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Continue with Example IdP" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/api/auth/invitations/abc/start?provider=idp"));
+  });
+});
+
+describe("SSO onboarding: the shortcut set (#250)", () => {
+  afterEach(() => localStorage.removeItem(ONBOARDING_SHORTCUTS_KEY));
+
+  function invited() {
+    window.history.replaceState(null, "", "/onboarding?token=abc");
+    vi.stubGlobal("location", { ...window.location, assign });
+    apiGet.mockImplementation(async () => ({ valid: true, reason: null, login: "new@example.com", provider: { id: "idp", display_name: "Example IdP" } }));
+    renderWithIntl(<OnboardingPage />);
+  }
+
+  it("keeps the set picked until the account is signed in, and says where to change it", async () => {
+    invited();
+    expect(await screen.findByText(/Skip this to keep Gmail's keys/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Outlook/ }));
+    expect(screen.getByText("You can change this later in Settings → Keyboard shortcuts.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Example IdP" }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(takeOnboardingShortcuts()).toBe("outlook");
+  });
+
+  it("can be skipped, or the choice taken back: the default set stays", async () => {
+    invited();
+    fireEvent.click(await screen.findByRole("radio", { name: /Thunderbird/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear the choice" }));
+    expect((screen.getByRole("radio", { name: /Thunderbird/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Continue with Example IdP" }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(localStorage.getItem(ONBOARDING_SHORTCUTS_KEY)).toBeNull();
+  });
+
+  it("is not offered when the invitation cannot be used", async () => {
+    window.history.replaceState(null, "", "/onboarding?token=old");
+    apiGet.mockImplementation(async () => ({ valid: false, reason: "expired", login: null, provider: null }));
+    renderWithIntl(<OnboardingPage />);
+    expect(await screen.findByText(/expired/i)).toBeTruthy();
+    expect(screen.queryByTestId("onboarding-shortcuts")).toBeNull();
   });
 });

@@ -9,6 +9,16 @@ commands. Press `?` to see the keys in use, your own included (the list has a *C
 page). Settings → Reading → *Keyboard* links there too, and the command palette has *Change
 keyboard shortcuts*; the settings search finds it as shortcuts, keybindings or hotkeys.
 
+Someone invited to Rave by email picks a set on the invitation's onboarding page too, before
+signing in: optional, *Gmail* stays without a choice, and the page says the set can be changed
+later on the Keyboard shortcuts page. The choice is kept in that browser and saved to the account
+when it is first signed in.
+
+AI agents can read your keys with the MCP tool `list_shortcuts` (scope `settings.read`): every
+action and palette command with its keys as they work for you, and the agent tool that does the
+same where there is one, so an agent can do it for you or tell you the key. See
+[AI agents](mcp.md#tools).
+
 Ctrl+K (⌘K on a Mac) opens the [global search](search.md) in every set but *Off*: mail, chats,
 files, contacts, calendar and tasks at once, with *Show all in …* for a product's own search. In
 the Outlook and Thunderbird sets `/` opens it too; in the Gmail set `/` is the search of the view
@@ -24,8 +34,9 @@ private window, so use Ctrl+P there). Its key again (or Esc) closes it. The pale
 search switch to each other with their keys: Ctrl+K in the palette closes it and opens the global
 search, Ctrl+P in the global search does the opposite, and what you had typed comes along. Text
 that no command matches well offers *Search mail for "…"* and *Search everything for "…"* first,
-a leading `/` turns the palette into the mail search (`/is:unread from:anna`, Enter searches), and
-mail folders and the connected accounts' inboxes open by name. With nothing typed, what you used
+a leading `/` turns the palette into the mail search (`/is:unread from:anna`, Enter searches),
+`@` searches contacts, `#` notes and `!` tasks (with nothing typed, a line under the list names
+these prefixes), and mail folders and the connected accounts' inboxes open by name. With nothing typed, what you used
 last comes first. See [Search](search.md).
 
 **Context actions.** With a message open, the palette lists what can be done with it first,
