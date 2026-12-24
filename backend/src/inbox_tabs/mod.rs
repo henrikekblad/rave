@@ -339,10 +339,12 @@ pub fn unclassified_batch(conn: &Connection, folder: &str, before: u32, limit: u
 
 /// Classify and store what the backfill read, in one transaction. Only rows
 /// still unclassified change (a sync or a move may have got there first).
+/// The sender rules are read inside it, so a "Move to tab" committed while
+/// the headers were being fetched is not overwritten by the rules before it.
 /// Returns how many changed.
 pub fn store_backfill(conn: &Connection, folder: &str, found: &[(u32, HeaderSignals)]) -> Result<usize, String> {
-    let facts = sender_facts(conn)?;
     crate::db::write_atomic(conn, |conn| {
+        let facts = sender_facts(conn)?;
         let mut changed = 0;
         let mut read = conn
             .prepare_cached(
