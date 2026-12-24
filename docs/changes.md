@@ -895,6 +895,27 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Fixes*
 
+- Mail fetched from a connected account while no Rave window was open reached the mailbox but not
+  the cache: AI agents' `search_mail` and `list_folders` (and the folder counts, push and webhooks)
+  missed it until a window opened (#172). The cache is written only by the per-user sync worker,
+  which runs for a WebSocket client or the background watch, and the watch held the mailbox only
+  for a badge client, push, mail webhooks, the vacation responder, snoozes and follow-ups.
+  `BackgroundWatch::wanted` now also holds it while `fetch::user_fetches` (the feature on and an
+  enabled account), and `check` keeps the stored login past the session timeout in that case with
+  LMTP delivery too (`user_has_accounts` only did for APPEND). `cycle::fetch_folder` wakes the
+  user's worker after a run that delivered anything (`fetch::delivered`, a drop guard so a run cut
+  short counts too): `BackgroundWatch::wake_sync` starts it with the stored login and rings it as
+  urgent. The MCP read tools catch up first (`realtime::catch_up`): `search_mail` (the `in:` folder,
+  else INBOX and enabled accounts' `deliver_folder`s), `list_folders`, `get_thread` (those and the
+  message's folder) and `get_message` (its folder) compare IMAP `STATUS` with the cache as a sync
+  cycle does (UIDVALIDITY; with CONDSTORE HIGHESTMODSEQ and the message count; else UIDNEXT past
+  the newest cached UID). When behind they ring the worker and wait, at most 5 s, for a cycle
+  begun after the ring to reconcile every folder (`SyncWorkerManager::sync_now`; `run_sync_then`
+  reports the point after the folder pass, before gap fill, backfills and the body index). Checks
+  are debounced per user and folder (5 s, marked before asking, kept in the manager) and skipped
+  while a cycle reconciled within 5 s; without a kept login nothing is asked. `wake_pending` no
+  longer takes the urgent flag, so the cycle after the deep indexer hands over to news begins at
+  once instead of waiting out the 20-second keepalive gap.
 - Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
   `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
   messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join

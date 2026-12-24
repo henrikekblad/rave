@@ -325,9 +325,14 @@ entered for: change the server, port, security or username and it must be typed 
     mailbox, a message too large), until you dismiss it on that device (it comes back with the next
     one);
   - your own mailbox's connection failing for over 5 minutes, when no new mail arrives at all.
-- Without LMTP, fetched mail is stored with your own IMAP login. The server keeps it while you have
-  other accounts (with `BACKGROUND_WATCH`, the default), so fetching goes on when no window is
-  open. With LMTP, Rave needs no login of yours.
+- While you have an enabled account, the server keeps your own IMAP login (with
+  `BACKGROUND_WATCH`, the default; encrypted under `DATA_DIR`, as for push notifications) and
+  watches your mailbox, also when no Rave window is open and after the session timeout. Without
+  LMTP, fetched mail is stored with that login, so fetching goes on. With LMTP or without, each
+  delivery wakes Rave's sync, so fetched mail shows in the folder counts, search, push
+  notifications, webhooks and AI agents' results within seconds, not only once you open Rave.
+  Signing out of your last session deletes the login; turning off or removing your last account
+  lets it go after the session timeout without a Rave window, as without accounts.
 
 ### Activity log
 
