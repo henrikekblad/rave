@@ -9,11 +9,16 @@ ALTER TABLE messages ADD COLUMN category INTEGER NOT NULL DEFAULT 0;
 
 -- The header facts the category came from (`inbox_tabs::signals` bits: list
 -- headers, Precedence, Auto-Submitted, bulk-mail service markers, Gmail's
--- category, a per-message choice). NULL: the headers were not read yet (cached
--- before V162; the sync worker fills them in while the split inbox is on). A
--- sender rule or a new contact is applied again from these, without asking the
--- server.
+-- category). NULL: the headers were not read yet (cached before V162; the
+-- sync worker fills them in while the split inbox is on). A sender rule or a
+-- new contact is applied again from these, without asking the server.
 ALTER TABLE messages ADD COLUMN mail_signals INTEGER;
+
+-- 1: the user put this message in its tab themselves ("Only this message"),
+-- so sender rules, the backfill and reclassifying leave its category alone.
+-- Apart from mail_signals, so a message chosen before its headers were read
+-- still has them read, and an Undo never touches the facts.
+ALTER TABLE messages ADD COLUMN category_manual INTEGER NOT NULL DEFAULT 0;
 
 -- The List-Id of list mail (the id inside the angle brackets), for per-list
 -- rules and a list: search later. NULL for other mail.
@@ -33,9 +38,16 @@ CREATE INDEX IF NOT EXISTS idx_messages_category_folder_date
 -- Unread messages per tab come from V074's partial index of unread messages
 -- (idx_messages_folder_unread_date), as the per-account counts do (V085).
 
--- Messages whose headers were not read yet: what the backfill has left to do.
+-- Inbox messages whose headers were not read yet: what the backfill has left
+-- to do there, and the "sorting" count the tabs show. Only the inbox: every
+-- message cached before V162 is NULL, and outside the folders with tabs (the
+-- inbox and the folders accounts deliver into) none is ever read, so an index
+-- of all of them would keep most of the mailbox (Sent, Archive, All Mail) in
+-- it for good. A partial index cannot name the delivery folders (they are
+-- rows of fetch_accounts); those are few and small, and their own folder
+-- indexes serve them. Queries use the literal folder = 'INBOX' to match.
 CREATE INDEX IF NOT EXISTS idx_messages_folder_unclassified
-    ON messages(folder, uid) WHERE mail_signals IS NULL;
+    ON messages(folder, uid) WHERE mail_signals IS NULL AND folder = 'INBOX';
 
 -- "Move to tab" teaches the sender: their later mail goes to that tab.
 -- sender: a lower-case address. by_agent: set by an AI agent (none yet).

@@ -326,6 +326,13 @@ pub struct MessageSummary {
     /// Plaintext, stable folder name. Use for display, comparisons, and
     /// cache keys - never send this back to the server as a path/body value.
     pub folder_name: String,
+    /// The conversation the row stands for (opaque): every row of one
+    /// conversation in a folder has the same, also when the row's own
+    /// message changes (a reply came in, the newest went), so the client
+    /// keeps a selected conversation selected. Not in tag lists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub thread_key: Option<String>,
     pub subject: String,
     pub from_address: String,
     pub from_name: String,

@@ -129,6 +129,7 @@ fn build_summary(
         // before serializing (the plaintext must never reach the response).
         folder_id: FolderId::default(),
         folder_name: m.folder,
+        thread_key: None,
         subject: m.subject,
         from_address: m.from_address,
         from_name: m.from_name,

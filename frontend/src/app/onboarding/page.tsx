@@ -70,7 +70,7 @@ export default function OnboardingPage() {
 
   function start(providerId: string) {
     if (!token) return;
-    if (shortcutSet) rememberOnboardingShortcuts(shortcutSet);
+    if (shortcutSet && status?.login) rememberOnboardingShortcuts(shortcutSet, status.login);
     window.location.assign(
       `${BASE}/api/auth/invitations/${encodeURIComponent(token)}/start?provider=${encodeURIComponent(providerId)}`,
     );

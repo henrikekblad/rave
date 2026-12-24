@@ -35,7 +35,9 @@
 //! account that has it on gets Rspamd's verdict in `X-Rave-Spam` and
 //! `X-Rave-Spam-Score` at the very top, above `X-Rave-Fetched-From` (the
 //! sender check reads what is below that line). Copies of those headers a
-//! message brings are removed from all fetched mail, scanned or not.
+//! message brings are removed from all fetched mail, scanned or not, and so
+//! is `X-Rave-Gmail-Category` (the split inbox's Gmail category,
+//! `crate::inbox_tabs::signals`), which only Rave may write.
 
 use super::lmtp::{self, LmtpOutcome};
 use super::remote::RemoteMeta;
@@ -249,8 +251,8 @@ impl FetchService {
     /// `token`: the delivery's trust token from the ledger (see the module docs).
     pub async fn deliver(&self, t: &Target<'_>, role: Role, meta: &RemoteMeta, raw: Vec<u8>, token: Option<&str>) -> Result<Delivered, FetchError> {
         let sender = return_path(&raw);
-        // Rave's spam headers are never the sender's.
-        let mut message = spam_scan::strip_reserved(raw);
+        // Rave's spam headers and the split inbox's Gmail category are never the sender's.
+        let mut message = strip_header(spam_scan::strip_reserved(raw), crate::inbox_tabs::signals::GMAIL_CATEGORY_HEADER);
         // Inbox mail only: the source's spam folder is spam already.
         let verdict = match (&self.spam_scan, role) {
             (Some(scanner), Role::Inbox) if t.spam_scan => scanner.scan(&message, &sender, t.local_login).await,

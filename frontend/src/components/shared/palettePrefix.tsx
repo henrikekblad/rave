@@ -107,7 +107,8 @@ export function PrefixResults({ kind, query, groupClass, fallback, onRun }: Prop
     staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
-  const { data: lists } = useTaskLists();
+  // The lists name a task's list: only the tasks search needs them.
+  const { data: lists } = useTaskLists(kind === "tasks");
   const describe = useDescribeHit(query);
   const heading = tn(kind);
 

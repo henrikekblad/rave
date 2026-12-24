@@ -76,6 +76,8 @@ interface PersistedSettings {
   conversationView: boolean;
   /** The split inbox's tabs as last seen here (null: off), so a reload lists the right tab at once. */
   inboxTabs: InboxTab[] | null;
+  /** Whose tabs those are (the login, lower case): another account signing in on this browser does not use them. */
+  inboxTabsFor: string | null;
 }
 
 const DEFAULT_SETTINGS: PersistedSettings = {
@@ -103,6 +105,7 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   lastReadingPane: "right",
   conversationView: true,
   inboxTabs: null,
+  inboxTabsFor: null,
 };
 
 function loadSettings(): PersistedSettings {
@@ -141,6 +144,7 @@ function loadSettings(): PersistedSettings {
         lastReadingPane: parsed.lastReadingPane === "bottom" ? "bottom" : "right",
         conversationView: parsed.conversationView !== false,
         inboxTabs: Array.isArray(parsed.inboxTabs) ? parsed.inboxTabs.filter(isInboxTab) : null,
+        inboxTabsFor: typeof parsed.inboxTabsFor === "string" ? parsed.inboxTabsFor : null,
       };
     }
   } catch {
@@ -355,7 +359,14 @@ export interface UiState {
   /** Switch a quick filter on or off. */
   toggleListFilter: (filter: QuickFilter) => void;
   setActiveTab: (tab: InboxTab | null) => void;
-  setInboxTabs: (tabs: InboxTab[] | null) => void;
+  /** The account's split inbox tabs, as its preferences say (`login`: whose they are). */
+  setInboxTabs: (tabs: InboxTab[] | null, login?: string | null) => void;
+  /**
+   * `login` signed in: tabs cached here for another account are dropped
+   * until this one's preferences have loaded, so its list never asks for a
+   * tab it does not have.
+   */
+  claimInboxTabs: (login: string) => void;
   setTabFolder: (folder: string, hasTabs: boolean) => void;
   setListFilters: (filters: readonly QuickFilter[]) => void;
   /** Open a message (null: none). `openedBy` "step" when the list was stepped through (see openedBy). */
@@ -564,11 +575,19 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setActiveSource: (folder, source) =>
     set({ activeFolder: folder, activeYear: null, activeSource: source, listFilters: [], activeTab: null, activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
   setActiveTab: (tab) => set({ activeTab: tab === "primary" ? null : tab, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false }),
-  setInboxTabs: (tabs) => {
+  setInboxTabs: (tabs, login) => {
+    const owner = login ? login.trim().toLowerCase() : null;
+    if (owner && loadSettings().inboxTabsFor !== owner) saveSettings({ inboxTabsFor: owner });
     const now = useUiStore.getState().inboxTabs;
     if (JSON.stringify(now) === JSON.stringify(tabs)) return;
     saveSettings({ inboxTabs: tabs });
     set({ inboxTabs: tabs });
+  },
+  claimInboxTabs: (login) => {
+    const owner = login.trim().toLowerCase();
+    if (loadSettings().inboxTabsFor === owner || useUiStore.getState().inboxTabs === null) return;
+    saveSettings({ inboxTabs: null, inboxTabsFor: null });
+    set({ inboxTabs: null });
   },
   setTabFolder: (folder, hasTabs) =>
     set((s) => {

@@ -9,6 +9,7 @@ import { useMailSourceSettings } from "@/hooks/useMailSources";
 import { resolveMotionConfig } from "@/lib/motion/config";
 import { clearThemeTransitionArtifacts } from "@/lib/motion/theme-spread";
 import { useUiStore } from "@/stores/useUiStore";
+import { useAuthStore } from "@/stores/useAuthStore";
 import type { ThemeMode } from "@/stores/useUiStore";
 import { getDateFormat, setDateFormat } from "@/lib/dateLocale";
 import { applyPalette, type PaletteId, type TextContrast, type Tint } from "@/lib/palette";
@@ -37,6 +38,8 @@ const THEME_STORAGE_KEY = "rav-theme";
 
 export function PreferencesLoader() {
   const { data } = useDisplayPreferences();
+  // The signed-in account (its login).
+  const login = useAuthStore((s) => s.activeAccount()?.email ?? null);
   const setDensity = useUiStore((s) => s.setDensity);
   const setTheme = useUiStore((s) => s.setTheme);
   const setComposeFormat = useUiStore((s) => s.setComposeFormat);
@@ -98,13 +101,18 @@ export function PreferencesLoader() {
   }, [markReadDelay]);
 
   // The split inbox and its tabs: the list asks for the right tab at once.
+  // Tabs cached on this browser for another account are not used for this
+  // one's list until its own preferences say (a shared browser).
   const splitInbox = data?.split_inbox;
   const inboxTabs = data?.inbox_tabs;
   const prefsLoaded = data !== undefined;
   useEffect(() => {
+    if (login) useUiStore.getState().claimInboxTabs(login);
+  }, [login]);
+  useEffect(() => {
     if (!prefsLoaded) return;
-    useUiStore.getState().setInboxTabs(splitInbox ? parseInboxTabs(inboxTabs) : null);
-  }, [prefsLoaded, splitInbox, inboxTabs]);
+    useUiStore.getState().setInboxTabs(splitInbox ? parseInboxTabs(inboxTabs) : null, login);
+  }, [prefsLoaded, splitInbox, inboxTabs, login]);
 
   // After Delete or Junk: the next message or the list.
   const afterDelete = data?.after_delete;
@@ -135,18 +143,20 @@ export function PreferencesLoader() {
     if (shortcutPreset === undefined) return;
     useUiStore.getState().setShortcutPreset(isShortcutPreset(shortcutPreset) ? shortcutPreset : DEFAULT_SHORTCUT_PRESET);
   }, [shortcutPreset]);
-  // The set picked on the onboarding page (board card #250): saved to the account once, after sign-in.
+  // The set picked on the onboarding page (board card #250): saved once, after
+  // sign-in, to the account it was picked for (not to another one signing in
+  // on this browser).
   const updatePrefs = useUpdateDisplayPreferences();
   const loaded = data !== undefined;
   useEffect(() => {
-    if (!loaded) return;
-    const picked = takeOnboardingShortcuts();
+    if (!loaded || !login) return;
+    const picked = takeOnboardingShortcuts(login);
     if (!picked) return;
     useUiStore.getState().setShortcutPreset(picked);
     updatePrefs.mutate({ keyboard_shortcuts: picked });
     // Once, when the preferences have loaded (mutate is not a stable reference).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded]);
+  }, [loaded, login]);
   // Gmail's advanced keys on or off (the ? list's switch).
   const shortcutAdvanced = data?.keyboard_advanced;
   useEffect(() => {

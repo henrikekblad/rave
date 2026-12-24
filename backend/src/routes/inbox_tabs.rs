@@ -15,7 +15,7 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
 use crate::folder_cipher::{FolderCipher, FolderId};
-use crate::inbox_tabs::{Category, MessageBefore, MoveUndo, RuleBefore};
+use crate::inbox_tabs::{Category, MAX_SENDERS, MessageBefore, MoveError, MoveUndo, RuleBefore};
 use crate::realtime::events::{EventBus, MailEvent};
 
 fn db_err(e: String) -> AppError {
@@ -70,7 +70,7 @@ pub async fn folder_tabs(
             id.parse::<i64>().ok().filter(|id| *id > 0).ok_or_else(|| AppError::BadRequest("source must be an account id or direct".into()))?,
         )),
     };
-    let response = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+    let response: InboxTabsResponse = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
         let (on, shown_tabs) = crate::inbox_tabs::settings(conn)?;
         if !on || !crate::inbox_tabs::tab_folders(conn)?.contains(&folder) {
             return Ok(InboxTabsResponse { shown: false, tabs: Vec::new(), unclassified: 0 });
@@ -91,6 +91,10 @@ pub async fn folder_tabs(
     })
     .await
     .map_err(db_err)?;
+    if response.unclassified > 0 {
+        // Mail the backfill has not read (yet): it goes round again if it was done.
+        crate::realtime::sync::rearm_category_backfill(&session.user_hash);
+    }
     Ok(Json(response).into_response())
 }
 
@@ -124,9 +128,9 @@ pub struct TabRuleBefore {
 pub struct TabMessageBefore {
     pub uid: u32,
     pub tab: Category,
-    /// The stored header facts (opaque; null: not read yet).
-    #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
-    pub signals: Option<i64>,
+    /// It was put in its tab on its own ("Only this message").
+    #[serde(default)]
+    pub manual: bool,
 }
 
 /// What `POST /api/inbox-tabs/undo` needs to put a move back: given by the
@@ -152,7 +156,8 @@ pub struct MoveToTabResponse {
     pub undo: MoveToTabUndo,
 }
 
-/// The most messages one move takes.
+/// The most messages one move takes (and the most distinct senders a sender
+/// move teaches is `inbox_tabs::MAX_SENDERS`).
 const MAX_UIDS: usize = 5000;
 
 /// `POST /api/inbox-tabs/move`
@@ -175,10 +180,16 @@ pub async fn move_to_tab(
     let undo = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let folders = crate::inbox_tabs::tab_folders(conn)?;
         let messages: Vec<(String, u32)> = uids.into_iter().map(|u| (name.clone(), u)).collect();
-        crate::inbox_tabs::move_to(conn, &folders, &messages, tab, only, now)
+        // A refused move is not a database failure: Ok(Err(…)).
+        match crate::inbox_tabs::move_to(conn, &folders, &messages, tab, only, now) {
+            Ok(undo) => Ok(Ok(undo)),
+            Err(MoveError::TooManySenders(n)) => Ok(Err(n)),
+            Err(MoveError::Db(e)) => Err(e),
+        }
     })
     .await
-    .map_err(db_err)?;
+    .map_err(db_err)?
+    .map_err(|n| AppError::BadRequest(format!("These messages have {n} senders; move messages from at most {MAX_SENDERS} senders at a time")))?;
     let changed = if undo.rules.is_empty() { Some(folder) } else { None };
     event_bus.publish(&session.user_hash, MailEvent::FolderUpdated { folder: changed }).await;
     Ok(Json(MoveToTabResponse {
@@ -187,7 +198,7 @@ pub async fn move_to_tab(
         undo: MoveToTabUndo {
             folder_id: body.folder_id,
             rules: undo.rules.into_iter().map(|r| TabRuleBefore { sender: r.sender, tab: r.category }).collect(),
-            messages: undo.messages.into_iter().map(|m| TabMessageBefore { uid: m.uid, tab: m.category, signals: m.signals }).collect(),
+            messages: undo.messages.into_iter().map(|m| TabMessageBefore { uid: m.uid, tab: m.category, manual: m.manual }).collect(),
         },
     })
     .into_response())
@@ -200,7 +211,7 @@ pub async fn undo_move_to_tab(
     Extension(event_bus): Extension<Arc<EventBus>>,
     Json(body): Json<MoveToTabUndo>,
 ) -> Result<Response, AppError> {
-    if body.messages.len() > MAX_UIDS || body.rules.len() > MAX_UIDS {
+    if body.messages.len() > MAX_UIDS || body.rules.len() > MAX_SENDERS {
         return Err(AppError::BadRequest("Too much to undo".into()));
     }
     let folder = FolderCipher::new(&session.folder_key).decrypt(&body.folder_id)?;
@@ -208,7 +219,7 @@ pub async fn undo_move_to_tab(
     crate::shared_mailbox::personal_only(&folder)?;
     let before = MoveUndo {
         rules: body.rules.into_iter().map(|r| RuleBefore { sender: r.sender, category: r.tab }).collect(),
-        messages: body.messages.into_iter().map(|m| MessageBefore { folder: folder.clone(), uid: m.uid, category: m.tab, signals: m.signals }).collect(),
+        messages: body.messages.into_iter().map(|m| MessageBefore { folder: folder.clone(), uid: m.uid, category: m.tab, manual: m.manual }).collect(),
     };
     let rules = !before.rules.is_empty();
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {

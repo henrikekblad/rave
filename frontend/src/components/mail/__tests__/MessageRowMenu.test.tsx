@@ -16,6 +16,8 @@ const m = vi.hoisted(() => ({
   ensureMessage: vi.fn(),
   ensureReplyDraft: vi.fn(),
   toastError: vi.fn(),
+  moveToTab: vi.fn(),
+  tabs: [] as string[],
   folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; rights: string; kind?: string } | null }[],
 }));
 
@@ -26,8 +28,12 @@ vi.mock("@/hooks/useSwipeActions", () => ({
     moveTo: m.moveTo,
     notSpam: m.notSpam,
   }),
+  conversationUids: (row: MessageHeader, detail: { thread?: { uid: number; folder_name: string }[] } | null) => [
+    row.uid,
+    ...(detail?.thread ?? []).filter((t) => t.folder_name === row.folder_name && t.uid !== row.uid).map((t) => t.uid),
+  ],
 }));
-vi.mock("@/hooks/useInboxTabs", () => ({ useShownTabs: () => [], useMoveToTab: () => vi.fn() }));
+vi.mock("@/hooks/useInboxTabs", () => ({ useShownTabs: () => m.tabs, useMoveToTab: () => m.moveToTab }));
 vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: m.folders } }) }));
 vi.mock("@/hooks/useTags", () => ({
   useTags: () => ({ data: { tags: [{ id: "t1", name: "Receipts", color: "#0a0" }, { id: "t2", name: "Travel", color: "#00a" }] } }),
@@ -59,6 +65,7 @@ vi.mock("../FolderTree", () => ({
 }));
 
 import { MessageRowMenu, threadMessageAsRow, type RowMenuTarget } from "../MessageRowMenu";
+import { useUiStore } from "@/stores/useUiStore";
 
 function header(over: Partial<MessageHeader> = {}): MessageHeader {
   return {
@@ -99,6 +106,7 @@ describe("MessageRowMenu", () => {
     m.folders = ["INBOX", "Archive", "Trash", "Spam", "Snoozed", "Work"].map((name) => ({ name, attributes: [] }));
     m.folders.push({ name: "Shared/team/INBOX", attributes: [], shared: { mailbox_id: 1, rights: "read", kind: "inbox" } });
     m.confirm.mockResolvedValue(true);
+    m.tabs = [];
   });
   afterEach(() => vi.useRealTimers());
 
@@ -216,6 +224,30 @@ describe("MessageRowMenu", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Work" }));
     expect(m.moveTo).toHaveBeenCalledWith(expect.objectContaining({ uid: 10 }), "Work");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Move to tab takes a conversation's messages in the folder; a line of it just its own", async () => {
+    m.tabs = ["primary", "promotions"];
+    useUiStore.setState({ activeFolder: "INBOX", searchActive: false, activeTagId: null });
+    m.ensureMessage.mockResolvedValue({
+      uid: 10,
+      thread: [
+        { uid: 10, folder_name: "INBOX" },
+        { uid: 11, folder_name: "INBOX" },
+        { uid: 4, folder_name: "Sent" },
+      ],
+    });
+    const { unmount } = open();
+    fireEvent.click(screen.getByTestId("row-menu-inboxTab"));
+    fireEvent.click(screen.getByTestId("row-menu-tab-promotions"));
+    await vi.waitFor(() => expect(m.moveToTab).toHaveBeenCalledWith({ folder: "INBOX", uids: [10, 11], tab: "promotions" }));
+    unmount();
+
+    m.moveToTab.mockClear();
+    open({ message: header({ uid: 11, thread_count: 1 }), single: true });
+    fireEvent.click(screen.getByTestId("row-menu-inboxTab"));
+    fireEvent.click(screen.getByTestId("row-menu-tab-promotions"));
+    await vi.waitFor(() => expect(m.moveToTab).toHaveBeenCalledWith({ folder: "INBOX", uids: [11], tab: "promotions" }));
   });
 
   it("Tags toggles the row's own message's tags and stays open", () => {

@@ -23,13 +23,16 @@ pub const AUTO_GENERATED: i64 = 1 << 5;
 pub const AUTO_REPLIED: i64 = 1 << 6;
 /// A bulk-mail service's marker ([`ESP_FIELDS`]).
 pub const ESP: i64 = 1 << 7;
-/// Gmail's category (`X-Rave-Gmail-Category`), 3 bits from here: 0 none,
+/// Gmail's category ([`GMAIL_CATEGORY_HEADER`]), 3 bits from here: 0 none,
 /// else 1 + the category's code.
 pub const GMAIL_SHIFT: u32 = 8;
 const GMAIL_MASK: i64 = 0b111 << GMAIL_SHIFT;
-/// The user put this message in its tab themselves ("Only this message"):
-/// rules and reclassification leave it alone.
-pub const MANUAL: i64 = 1 << 12;
+
+/// The header that carries Gmail's category of fetched mail. Only Rave may
+/// write it: fetching and importing remove any copy a message brings
+/// (`fetch::deliver`), and the rules never let it put mail into Primary
+/// (`classify`).
+pub const GMAIL_CATEGORY_HEADER: &str = "X-Rave-Gmail-Category";
 
 /// Any of the list headers: list mail, whoever sent it.
 pub const LIST_ANY: i64 = LIST_ID | LIST_UNSUBSCRIBE | LIST_POST | PRECEDENCE_BULK | PRECEDENCE_LIST;

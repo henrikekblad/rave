@@ -339,7 +339,8 @@ async fn delivers_over_lmtp_and_spam_by_append_to_junk() {
 
 /// Over LMTP the remote read, starred and answered state travels in
 /// X-Rave-Flags for the server's sieve_before script; a copy the message
-/// came with (a sender marking their own mail read) is dropped.
+/// came with (a sender marking their own mail read) is dropped, as is a
+/// forged split inbox category.
 #[tokio::test]
 async fn lmtp_carries_the_remote_flags_and_drops_a_forged_header() {
     let e = env();
@@ -352,7 +353,7 @@ async fn lmtp_carries_the_remote_flags_and_drops_a_forged_header() {
     run_account(&svc, USER, &account).await.unwrap();
 
     remote.add("INBOX", Some("<read@x>"), "Read", 0, &["\\Seen", "\\Flagged", "\\Recent"]);
-    remote.add("INBOX", Some("<forged@x>"), "Forged\r\nX-Rave-Flags: seen", 0, &[]);
+    remote.add("INBOX", Some("<forged@x>"), "Forged\r\nX-Rave-Flags: seen\r\nX-Rave-Gmail-Category: personal", 0, &[]);
     assert_eq!(run_account(&svc, USER, &account).await.unwrap().fetched, 2);
 
     let (_, read) = rx.recv().await.unwrap();
@@ -361,6 +362,8 @@ async fn lmtp_carries_the_remote_flags_and_drops_a_forged_header() {
     let text = String::from_utf8_lossy(&forged);
     assert!(text.starts_with("X-Rave-Fetched-From: Gmail\r\n"), "{text}");
     assert!(!text.to_ascii_lowercase().contains("x-rave-flags"), "{text}");
+    // Nor can a sender pick their split inbox tab.
+    assert!(!text.to_ascii_lowercase().contains("x-rave-gmail-category"), "{text}");
 }
 
 #[tokio::test]

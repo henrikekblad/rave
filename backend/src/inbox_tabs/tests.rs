@@ -70,7 +70,8 @@ fn categories_follow_the_rules_in_order() {
         ("alice@example.com", list | signals::LIST_POST, false, false, Forums, "a known person posting to a list goes with the list"),
         ("alice@example.com", list, false, false, Promotions, "a known person's newsletter"),
         ("news@shop.example", list | gmail_promo, true, false, Promotions, "Gmail's category on fetched mail"),
-        ("news@shop.example", list | gmail_personal, true, false, Primary, "Gmail's Primary beats the list headers"),
+        ("news@shop.example", list | gmail_personal, true, false, Promotions, "Gmail's Primary never promotes (the header may be the sender's)"),
+        ("carol@example.net", gmail_personal | signals::ESP, true, false, Updates, "nor beats a mail service's marker"),
         ("news@shop.example", gmail_personal | list, false, false, Promotions, "Gmail's category only counts on fetched mail"),
         ("notification@facebookmail.com", list, false, false, Social, "a social network"),
         ("jobs@mail.linkedin.com", 0, false, false, Social, "a social network's subdomain"),
@@ -175,6 +176,7 @@ fn the_sync_classifies_with_the_users_own_data() {
     folder(&conn, "INBOX", "");
     folder(&conn, "Sent", "\\Sent");
     message(&conn, "Sent", 1, "me@example.com", true);
+    conn.execute(r#"UPDATE messages SET to_addresses = '[{"name":null,"address":"Stranger@Example.net"}]' WHERE folder = 'Sent'"#, []).unwrap();
     conn.execute("INSERT INTO contacts (id, email, name) VALUES ('c1', 'alice@example.com', 'Alice')", []).unwrap();
     conn.execute("INSERT INTO known_addresses (email, last_sent) VALUES ('bob@example.org', 5)", []).unwrap();
     conn.execute("INSERT INTO identities (email) VALUES ('me@example.com')", []).unwrap();
@@ -182,7 +184,11 @@ fn the_sync_classifies_with_the_users_own_data() {
     let list = b"List-Id: <news.shop.example>\r\nList-Unsubscribe: <https://shop.example/u>\r\n";
     let mut reply = header(5, "stranger@example.net", list);
     reply.in_reply_to = Some("<Sent-1@example.com>".into());
+    // Bulk mail quoting the same Message-ID: the user never wrote to it.
+    let mut forged = header(10, "offers@bulk.example", list);
+    forged.references = Some("<other@example.com> <Sent-1@example.com>".into());
     let headers = vec![
+        forged,
         header(1, "alice@example.com", b""),
         header(2, "bob@example.org", b""),
         header(3, "news@shop.example", list),
@@ -197,9 +203,11 @@ fn the_sync_classifies_with_the_users_own_data() {
         message(&conn, "INBOX", h.uid, &h.from[0].address, false);
         store_for_header(&conn, &facts, "INBOX", h, Some("")).unwrap();
     }
-    let got: Vec<Category> = [1, 2, 3, 4, 5, 6, 8, 9].into_iter().map(|u| category(&conn, "INBOX", u)).collect();
+    let got: Vec<Category> = [1, 2, 3, 4, 5, 6, 8, 9, 10].into_iter().map(|u| category(&conn, "INBOX", u)).collect();
     use Category::*;
-    assert_eq!(got, vec![Primary, Primary, Promotions, Promotions, Primary, Primary, Promotions, Primary]);
+    assert_eq!(got, vec![Primary, Primary, Promotions, Promotions, Primary, Primary, Promotions, Primary, Promotions]);
+    assert!(!reply_to_user(&conn, "stranger@example.net", Some("<nothing@example.com>"), None).unwrap());
+    assert!(reply_to_user(&conn, "<STRANGER@example.net>", None, Some("<Sent-1@example.com>")).unwrap(), "the last References entry, any case");
     let list_id: Option<String> = conn.query_row("SELECT list_id FROM messages WHERE uid = 3 AND folder = 'INBOX'", [], |r| r.get(0)).unwrap();
     assert_eq!(list_id.as_deref(), Some("news.shop.example"));
 
@@ -208,7 +216,7 @@ fn the_sync_classifies_with_the_users_own_data() {
     store_for_header(&conn, &facts, "INBOX", &crate::imap::types::ImapMessageHeader { signals: None, ..header(7, "dana@example.net", b"") }, None).unwrap();
     let unread = unread_by_category(&conn, "INBOX", None).unwrap();
     assert_eq!(unread.1, 1, "one not classified yet");
-    assert_eq!(unread.0.get(&Promotions), Some(&3));
+    assert_eq!(unread.0.get(&Promotions), Some(&4));
     assert_eq!(unread.0.get(&Primary), Some(&6), "unclassified mail counts as Primary");
 }
 
@@ -275,8 +283,19 @@ fn tab_queries_walk_indexes_in_list_order() {
     unread_by_category(&conn, "INBOX", Some("")).unwrap();
     let counts = plan("SELECT category, COUNT(*) FROM messages INDEXED BY idx_messages_folder_unread_date WHERE folder = 'INBOX' AND flags NOT LIKE '%\\Seen%' GROUP BY category");
     assert!(counts.contains("idx_messages_folder_unread_date"), "{counts}");
-    let left = plan("SELECT COUNT(*) FROM messages WHERE folder = 'INBOX' AND mail_signals IS NULL");
+    // The inbox's unclassified mail has its index; other folders' rows are
+    // not in it.
+    let bound_plan = |sql: &str, folder: &str| -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let rows = stmt.query_map([folder], |r| r.get::<_, String>(3)).unwrap();
+        rows.map(Result::unwrap).collect::<Vec<_>>().join("; ")
+    };
+    let left = bound_plan(&format!("SELECT COUNT(*) FROM messages WHERE {}", unclassified_in("INBOX")), "INBOX");
     assert!(left.contains("idx_messages_folder_unclassified"), "{left}");
+    let batch = bound_plan(&format!("SELECT uid FROM messages WHERE {} AND uid < 9 ORDER BY uid DESC LIMIT 5", unclassified_in("INBOX")), "INBOX");
+    assert!(batch.contains("idx_messages_folder_unclassified") && !batch.contains("TEMP B-TREE"), "{batch}");
+    let elsewhere = bound_plan(&format!("SELECT COUNT(*) FROM messages WHERE {}", unclassified_in("Archive")), "Archive");
+    assert!(!elsewhere.contains("idx_messages_folder_unclassified"), "{elsewhere}");
     for other in [
         "SELECT COUNT(*) FROM messages WHERE folder = 'INBOX'",
         "SELECT COUNT(*) FROM messages WHERE folder = 'INBOX' AND fetched_from IS NULL",
@@ -331,8 +350,8 @@ fn moving_teaches_the_sender_and_undo_puts_it_back() {
     assert_eq!(category(&conn, "INBOX", 3), Category::Updates);
     undo(&conn, &folders, &one).unwrap();
     assert_eq!(category(&conn, "INBOX", 3), Category::Promotions, "the one message back as it was");
-    let bits: i64 = conn.query_row("SELECT mail_signals FROM messages WHERE folder = 'INBOX' AND uid = 3", [], |r| r.get(0)).unwrap();
-    assert_eq!(bits & signals::MANUAL, 0);
+    let manual: bool = conn.query_row("SELECT category_manual FROM messages WHERE folder = 'INBOX' AND uid = 3", [], |r| r.get(0)).unwrap();
+    assert!(!manual);
     assert_eq!(category(&conn, "INBOX", 4), Category::Primary, "other senders untouched");
 }
 
@@ -353,4 +372,58 @@ fn the_backfill_stores_only_rows_still_unclassified() {
     assert_eq!(category(&conn, "INBOX", 1), Category::Promotions);
     assert_eq!(category(&conn, "INBOX", 4), Category::Social, "not read again");
     assert!(unclassified_batch(&conn, "INBOX", u32::MAX, 10).unwrap().is_empty());
+}
+
+/// "Only this message" on mail whose headers were not read yet keeps it for
+/// the backfill: the facts are read, the user's choice stays. Undo puts the
+/// tab back and leaves the facts as they are by then.
+#[test]
+fn a_one_message_choice_before_the_headers_were_read_keeps_them_for_the_backfill() {
+    let conn = crate::db::pool::open_test_db();
+    folder(&conn, "INBOX", "");
+    message(&conn, "INBOX", 1, "news@shop.example", false);
+    let folders = vec!["INBOX".to_string()];
+    let one = move_to(&conn, &folders, &[("INBOX".into(), 1)], Category::Forums, true, 10).unwrap();
+    assert_eq!(one.messages, vec![MessageBefore { folder: "INBOX".into(), uid: 1, category: Category::Primary, manual: false }]);
+    assert_eq!(unclassified_batch(&conn, "INBOX", u32::MAX, 10).unwrap().len(), 1, "still to be read");
+
+    let bulk = HeaderSignals::from_header_block(b"Precedence: bulk\r\n");
+    assert_eq!(store_backfill(&conn, "INBOX", &[(1, bulk.clone())]).unwrap(), 1);
+    assert_eq!(category(&conn, "INBOX", 1), Category::Forums, "the user's choice stays");
+    let bits = || -> Option<i64> { conn.query_row("SELECT mail_signals FROM messages WHERE folder = 'INBOX' AND uid = 1", [], |r| r.get(0)).unwrap() };
+    assert_eq!(bits(), Some(bulk.bits), "the facts are read");
+    // The sync storing the header again keeps the choice too.
+    store(&conn, "INBOX", 1, &bulk, Category::Promotions).unwrap();
+    assert_eq!(category(&conn, "INBOX", 1), Category::Forums);
+
+    undo(&conn, &folders, &one).unwrap();
+    assert_eq!(category(&conn, "INBOX", 1), Category::Primary);
+    assert_eq!(bits(), Some(bulk.bits), "undo keeps the facts read since: the row is not left unclassified");
+    assert_eq!(unread_by_category(&conn, "INBOX", None).unwrap().1, 0);
+}
+
+/// A move teaches at most `MAX_SENDERS` senders; past that nothing changes.
+#[test]
+fn a_move_with_too_many_senders_changes_nothing() {
+    let conn = crate::db::pool::open_test_db();
+    folder(&conn, "INBOX", "");
+    let n = MAX_SENDERS as u32 + 1;
+    for uid in 1..=n {
+        message(&conn, "INBOX", uid, &format!("sender{uid}@example.com"), false);
+    }
+    let folders = vec!["INBOX".to_string()];
+    let all: Vec<(String, u32)> = (1..=n).map(|u| ("INBOX".to_string(), u)).collect();
+    assert_eq!(move_to(&conn, &folders, &all, Category::Updates, false, 10), Err(MoveError::TooManySenders(n as usize)));
+    assert!(sender_rules(&conn).unwrap().is_empty());
+    assert_eq!(category(&conn, "INBOX", 1), Category::Primary);
+    // One by one is not a sender move: no limit but the request's.
+    move_to(&conn, &folders, &all, Category::Updates, true, 10).unwrap();
+    assert_eq!(category(&conn, "INBOX", n), Category::Updates);
+    // At the limit, every sender's mail moves in one pass per folder.
+    let some = &all[..MAX_SENDERS];
+    let undo_some = move_to(&conn, &folders, some, Category::Social, false, 20).unwrap();
+    assert_eq!(undo_some.rules.len(), MAX_SENDERS);
+    assert_eq!(category(&conn, "INBOX", 1), Category::Social);
+    undo(&conn, &folders, &undo_some).unwrap();
+    assert_eq!(category(&conn, "INBOX", 1), Category::Updates, "back to the one-message choice");
 }

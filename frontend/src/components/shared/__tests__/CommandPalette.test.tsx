@@ -803,6 +803,7 @@ describe("CommandPalette prefix searches", () => {
     await waitFor(() => expect(screen.getAllByTestId("command-hit-contacts")).toHaveLength(1));
     expect(requested("/contacts")[0].searchParams.get("q")).toBe("carol");
     expect(requested("/search/all")).toHaveLength(0);
+    expect(requested("/tasks/lists")).toHaveLength(0);
     expect(screen.getByTestId("command-showAll-contacts").textContent).toBe("Show all in Contacts");
 
     fireEvent.click(screen.getByTestId("command-hit-contacts"));

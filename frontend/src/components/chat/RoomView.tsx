@@ -398,6 +398,9 @@ function MessageRow({
   const canAct = selectable && !m.deleted && !actions.selected;
   // The reactions sheet: open at a reaction's tab (key) or at All (null).
   const [reactionsAt, setReactionsAt] = useState<{ key: string | null } | null>(null);
+  // The last reaction went while it was open: it closes for good, rather
+  // than opening again by itself when someone reacts later.
+  if (reactionsAt && !m.reactions?.length) setReactionsAt(null);
   const all = actions.handlersFor(m);
   const showReactions = m.reactions?.length ? () => setReactionsAt({ key: null }) : null;
   const h = inThread ? { ...all, thread: null, reply: null, reactions: showReactions } : { ...all, reactions: showReactions };

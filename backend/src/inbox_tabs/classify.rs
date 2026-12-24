@@ -1,15 +1,19 @@
 //! The category rules: a pure function of a message's header facts and what
 //! the user's data says about its sender. First match wins:
 //!
-//! 1. The user's choice for this one message (`signals::MANUAL`; kept by the
-//!    callers, which never classify such a row again).
+//! 1. The user's choice for this one message (`messages.category_manual`;
+//!    kept by the callers, which never classify such a row again).
 //! 2. A sender rule ("Move to tab" taught it the sender's address).
-//! 3. A reply to the user (In-Reply-To or References names mail they sent):
-//!    Primary.
+//! 3. A reply to the user (In-Reply-To or References names mail they sent
+//!    to this sender, `super::reply_to_user`): Primary.
 //! 4. A known person (a contact, someone written to, an own address) without
 //!    list headers: Primary. A known person posting to a list goes with the
 //!    list (5–8).
-//! 5. Gmail's category, for mail fetched from a connected account.
+//! 5. Gmail's category, for mail fetched from a connected account, and only
+//!    away from Primary (Promotions, Social, Updates, Forums): Gmail's
+//!    Primary decides nothing. Rave does not write the header yet, and any
+//!    copy a fetched message brings is removed on delivery, so a copy in
+//!    older mail is the sender's; one that could only demote does no harm.
 //! 6. A social network's address ([`SOCIAL_DOMAINS`]): Social.
 //! 7. `Auto-Submitted: auto-generated`: Updates.
 //! 8. List headers: a discussion list (List-Post, `Precedence: list`) is
@@ -20,8 +24,7 @@
 //! 10. A no-reply sender: Updates.
 //! 11. Everything else: Primary.
 //!
-//! No header puts mail into Primary over the user's own data except Gmail's
-//! own category (5), which only counts on mail a connected account fetched.
+//! No header puts mail into Primary over the user's own data.
 
 use std::collections::{HashMap, HashSet};
 
@@ -81,7 +84,7 @@ pub struct MessageFacts<'a> {
     /// Fetched from a connected account (its `fetched_from` is not empty):
     /// only then does Gmail's category count.
     pub fetched: bool,
-    /// In-Reply-To or References names mail the user sent.
+    /// In-Reply-To or References names mail the user sent to this sender.
     pub reply_to_user: bool,
 }
 
@@ -109,7 +112,7 @@ pub fn classify(m: &MessageFacts<'_>, s: &SenderFacts) -> Category {
         return Category::Primary;
     }
     if m.fetched
-        && let Some(c) = signals::gmail(bits)
+        && let Some(c) = signals::gmail(bits).filter(|c| *c != Category::Primary)
     {
         return c;
     }

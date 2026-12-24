@@ -28,7 +28,7 @@ import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
-import { useSwipeActions } from "@/hooks/useSwipeActions";
+import { conversationUids, useSwipeActions } from "@/hooks/useSwipeActions";
 import { useFolders } from "@/hooks/useFolders";
 import { ensureMessage } from "@/hooks/useMessages";
 import { ensureReplyDraft } from "@/hooks/useCompose";
@@ -45,7 +45,7 @@ import { formatFolderName, isDraftsFolder } from "./FolderTree";
 import { SnoozePicker, useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
 import { TAB_ICONS } from "./InboxTabs";
 import { useMoveToTab, useShownTabs } from "@/hooks/useInboxTabs";
-import { listTab } from "@/lib/inboxTabs";
+import { listTab, type InboxTab } from "@/lib/inboxTabs";
 import { useUiStore } from "@/stores/useUiStore";
 
 /** What the menu is open on, and where. */
@@ -169,6 +169,20 @@ export function MessageRowMenu({
     } catch (e) {
       toast.error(t("openFailed", { error: e instanceof Error ? e.message : String(e) }));
     }
+  };
+
+  // Move to tab: a conversation's row takes its messages in the folder, as
+  // its other actions do; a line of an expanded conversation just its own.
+  const moveRowToTab = async (tab: InboxTab) => {
+    let uids = [message.uid];
+    if (!single && message.thread_count > 1) {
+      try {
+        uids = conversationUids(message, await ensureMessage(queryClient, folder, message.uid));
+      } catch {
+        // Not loadable: the row's own message.
+      }
+    }
+    moveToTab({ folder, uids, tab });
   };
 
   const perform = (action: RowMenuAction) => {
@@ -338,7 +352,7 @@ export function MessageRowMenu({
               data-testid={`row-menu-tab-${tab}`}
               onClick={() => {
                 close();
-                if (tab !== currentTab) moveToTab({ folder, uids: [message.uid], tab });
+                if (tab !== currentTab) void moveRowToTab(tab);
               }}
               className={item}
             >

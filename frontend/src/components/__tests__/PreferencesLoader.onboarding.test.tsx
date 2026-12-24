@@ -18,6 +18,9 @@ vi.mock("@/components/mail/SelectHint", () => ({ useSelectHintSync: () => {} }))
 import { PreferencesLoader } from "../PreferencesLoader";
 import { ONBOARDING_SHORTCUTS_KEY, rememberOnboardingShortcuts } from "@/lib/shortcuts/onboardingChoice";
 import { useUiStore } from "@/stores/useUiStore";
+import { useAuthStore } from "@/stores/useAuthStore";
+
+const signedIn = (email: string) => useAuthStore.setState({ accounts: [{ id: email, email, imapHost: "", smtpHost: "" }], activeAccountId: email });
 
 const client = new QueryClient();
 const tree = () => (
@@ -32,10 +35,12 @@ describe("PreferencesLoader: the onboarding shortcut set", () => {
     mutate.mockReset();
     localStorage.removeItem(ONBOARDING_SHORTCUTS_KEY);
     prefs.data = undefined;
+    useAuthStore.setState({ accounts: [], activeAccountId: null });
   });
 
   it("saves the set picked on the onboarding page once the preferences have loaded", async () => {
-    rememberOnboardingShortcuts("outlook");
+    rememberOnboardingShortcuts("outlook", "new@example.com");
+    signedIn("New@example.com");
     prefs.data = undefined;
     const view = show();
     expect(mutate).not.toHaveBeenCalled();
@@ -44,6 +49,16 @@ describe("PreferencesLoader: the onboarding shortcut set", () => {
     await waitFor(() => expect(mutate).toHaveBeenCalledWith({ keyboard_shortcuts: "outlook" }));
     expect(useUiStore.getState().shortcutPreset).toBe("outlook");
     expect(localStorage.getItem(ONBOARDING_SHORTCUTS_KEY)).toBeNull();
+  });
+
+  it("leaves the choice alone for another account signing in on the same browser", () => {
+    rememberOnboardingShortcuts("outlook", "new@example.com");
+    signedIn("other@example.com");
+    prefs.data = { theme: "system", density: "comfortable", keyboard_shortcuts: "thunderbird" };
+    show();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(useUiStore.getState().shortcutPreset).toBe("thunderbird");
+    expect(localStorage.getItem(ONBOARDING_SHORTCUTS_KEY)).not.toBeNull();
   });
 
   it("changes nothing without a choice", () => {
