@@ -20,7 +20,7 @@ Rave is blazingly fast self-hosted webmail: it fetches mail from all your accoun
 on your own server, sends through each of them, and searches the whole archive as you type, like
 Gmail, in milliseconds. Your calendars, contacts and tasks sit next to the mail, and with chat on,
 so do WhatsApp, Signal, Slack, Telegram and Matrix. A self-hosted replacement for Gmail's *Check
-mail from other accounts* and *Send mail as*, which Google removes in January 2027. No mail server
+mail from other accounts*, which Google removes in January 2027. No mail server
 to expose: no MX record, no port 25.
 
 **Try it first:** [demo.rave.sensnology.se](https://demo.rave.sensnology.se) is a live Rave with a made-up

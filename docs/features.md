@@ -11,9 +11,9 @@ with made-up people, reset every hour.</sub>
 
 Many people use Gmail as the one place for all their mail: it fetches the work address and the old
 ISP account, and *Send mail as* answers from the right address. According to
-[Gmail Help](https://support.google.com/mail/answer/17101213) (as of December 2026), Gmail on the
-web removes POP fetching from other accounts, Gmailify and *Send mail as* through other providers
-in January 2027. Google's suggested replacements are the Gmail mobile app, each provider's own
+[Gmail Help](https://support.google.com/mail/answer/17101213) (updated 16 December 2026), Gmail on
+the web removes POP fetching from other accounts and Gmailify in January 2027. *Send mail as*
+through other providers stays: Google withdrew that part of the change. Google's suggested replacements are the Gmail mobile app, each provider's own
 app, or a mail client that connects to every account over IMAP and SMTP. Rave is such a mail
 client, in the browser and on your own server:
 
