@@ -24,6 +24,8 @@ pub(crate) fn upsert_and_index_headers(
     let tx = crate::db::write_tx(conn).map_err(|e| format!("Database error: {e}"))?;
     // Which connected account each message belongs to (`fetch::source`).
     let sources = crate::fetch::source::SourceMatcher::load(conn, folder).unwrap_or_default();
+    // What the split inbox's categories need (`inbox_tabs`).
+    let senders = crate::inbox_tabs::sender_facts(conn).unwrap_or_default();
     for header in headers {
         let from_address = header.from.first().map(|a| a.address.as_str()).unwrap_or("");
         let from_name = header.from.first().and_then(|a| a.name.as_deref()).unwrap_or("");
@@ -37,6 +39,8 @@ pub(crate) fn upsert_and_index_headers(
         .map_err(|e| format!("Database error: {e}"))?;
         let source = crate::fetch::source::SourceFacts::from_header(header).map(|f| sources.classify(&f));
         db::messages::set_fetched_from(conn, folder, header.uid, source.as_deref())?;
+        // Best effort: a row left unclassified is Primary, and the backfill reads it again.
+        let _ = crate::inbox_tabs::store_for_header(conn, &senders, folder, header, source.as_deref());
 
         // Populate denormalized known_addresses table.
         db::contacts::populate_known_addresses(conn, from_address, from_name, &to_json, &cc_json, header.date_epoch, direction)

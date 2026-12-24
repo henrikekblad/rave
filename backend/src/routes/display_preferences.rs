@@ -50,6 +50,7 @@ pub async fn update_display_preferences(
 ) -> Result<Response, AppError> {
     #[cfg(feature = "matrix")]
     let media_retention = data.chat_media_retention.is_some();
+    let split_inbox_on = data.split_inbox == Some(true);
     let prefs = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         Ok(db::write_atomic_typed(conn, |conn| db::display_preferences::update_preferences(conn, &data)))
     })
@@ -58,6 +59,10 @@ pub async fn update_display_preferences(
     .map_err(map_update_error)?;
     // Pushes are in the interface language.
     crate::push_text::forget(&session.user_hash);
+    // The split inbox turned on: its backfill reads older mail's headers.
+    if split_inbox_on {
+        crate::realtime::sync::restart_category_backfill(&session.user_hash);
+    }
 
     // Chat's media cache follows "Keep media" at once.
     #[cfg(feature = "matrix")]
