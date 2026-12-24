@@ -8,6 +8,7 @@ import type { Board, BoardCard, BoardMembers, Task, TaskList, TaskListShared, Ta
 import { patchedTask } from "@/hooks/useTasks";
 import { TasksPanel } from "../TasksPanel";
 import { githubLink } from "../TaskDetail";
+import { currentPaletteContext } from "@/lib/paletteContext";
 import { closesOnEscape, expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }));
@@ -470,6 +471,29 @@ describe("the task panel", () => {
     act(() => useUiStore.setState({ shortcutPreset: "gmail" }));
     key("Escape");
     expect(useUiStore.getState().taskId).toBeNull();
+  });
+
+  it("offers its actions to the command palette: Done into the done column, the other columns, Due date (#245)", async () => {
+    setup();
+    await open("b");
+    const context = () => currentPaletteContext("tasks");
+    await waitFor(() => expect(context()?.heading).toBe("This task"));
+    const ids = context()!.commands.map((c) => c.id);
+    expect(ids.slice(0, 4)).toEqual(["done", "column:doing", "column:done", "assign"]);
+    expect(ids).toEqual(expect.arrayContaining(["due", "labels", "milestone", "edit", "comment", "copyLink", "archive", "delete", "close"]));
+    expect(context()!.commands.find((c) => c.id === "due")?.keys).toBe("d");
+    // Not in another view.
+    expect(currentPaletteContext("mail")).toBeNull();
+
+    act(() => context()!.commands.find((c) => c.id === "due")!.run());
+    expect(await screen.findByTestId("task-due-editor")).toBeDefined();
+    fireEvent.keyDown(screen.getByLabelText("Due", { selector: "input" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("task-due-editor")).toBeNull());
+
+    act(() => context()!.commands.find((c) => c.id === "column:doing")!.run());
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/b/place", expect.objectContaining({ column: "doing" })));
+    act(() => context()!.commands.find((c) => c.id === "done")!.run());
+    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith("/tasks/b/place", expect.objectContaining({ column: "done" })));
   });
 
   it("shows a read-only card without anything to change", async () => {

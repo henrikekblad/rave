@@ -42,6 +42,7 @@ import { CardProperties, duePatch } from "./CardProperties";
 import { NotesEditor } from "./NotesEditor";
 import { CardSaveProvider, MenuPopover, type CardSave, type MenuItem, type PropertyKey } from "./Pickers";
 import { PRIORITY_VALUES } from "./taskUtils";
+import { usePaletteTaskContext } from "./paletteTaskContext";
 
 /** How long "Saved" shows after a change. */
 const SAVED_MS = 2000;
@@ -361,6 +362,32 @@ export function TaskDetail({
     ...(!readOnly ? [{ key: "delete", testId: "task-menu-delete", label: tc("delete"), icon: <Trash2 className="size-4" aria-hidden />, destructive: true, onSelect: () => void del() }] : []),
   ];
 
+  // The keys' actions, also listed by the command palette (board card #245).
+  const assign = () => {
+    if (assignable.shared) setOpen("assignees");
+    else if (task.assigned_to_me) save({ assignees: [] }, { assignees: [ME] });
+    else save({ assignees: [ME] }, { assignees: [] });
+  };
+  const commentBox = () => footerRef.current?.querySelector<HTMLElement>("textarea, [contenteditable=true]") ?? null;
+  const doneColumn = asBoard ? board.columns.find((c) => c.role === "done") : undefined;
+  usePaletteTaskContext({
+    done: readOnly || task.completed ? undefined : () => void (doneColumn ? moveTo(doneColumn) : setDone(true)),
+    reopen: readOnly || !task.completed || asBoard ? undefined : () => void setDone(false),
+    columns: asBoard && !readOnly ? board.columns.filter((c) => c.id !== card.column).map((c) => ({ id: c.id, name: columnName(c), run: () => void moveTo(c) })) : [],
+    assign: readOnly ? undefined : assignable.shared ? { kind: "pick" } : { kind: "toggle", mine: !!task.assigned_to_me },
+    runAssign: assign,
+    labels: readOnly || !hasLabels ? undefined : () => setOpen("labels"),
+    milestone: readOnly || !hasMilestones ? undefined : () => setOpen("milestone"),
+    due: readOnly ? undefined : () => setOpen("due"),
+    edit: readOnly ? undefined : startEditing,
+    comment: () => commentBox()?.focus(),
+    copyLink: () => void copyLink(),
+    moveToList: !readOnly && writableElsewhere ? () => setDialog("move") : undefined,
+    archive: canArchive && !card.archived ? () => archive.mutate({ id, archived: true }, { onSuccess: () => { flashSaved(); offerUndo(() => archive.mutate({ id, archived: false })); } }) : undefined,
+    delete: readOnly ? undefined : () => void del(),
+    close: onClose,
+  });
+
   // The panel's keys, while the focus is in it and not in a field (the shortcut set "Off" turns them off).
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (preset === "off" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -376,16 +403,14 @@ export function TaskDetail({
         else startEditing();
         break;
       case "c": {
-        const box = footerRef.current?.querySelector<HTMLElement>("textarea, [contenteditable=true]");
+        const box = commentBox();
         if (box) box.focus();
         else handled = false;
         break;
       }
       case "a":
         if (readOnly) handled = false;
-        else if (assignable.shared) setOpen("assignees");
-        else if (task.assigned_to_me) save({ assignees: [] }, { assignees: [ME] });
-        else save({ assignees: [ME] }, { assignees: [] });
+        else assign();
         break;
       case "l":
         if (readOnly || !hasLabels) handled = false;
