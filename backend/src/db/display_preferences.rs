@@ -93,6 +93,16 @@ const META_AFTER_DELETE: &str = "display.after_delete";
 pub const LONG_PRESS_CHOICES: &[&str] = &["menu", "select"];
 pub const DEFAULT_LONG_PRESS: &str = "menu";
 const META_LONG_PRESS: &str = "display.long_press";
+/// The buttons of a mail notification (Settings → Mobile, issue #170), in
+/// their order: at most [`MAX_NOTIFICATION_ACTIONS`] of these, a comma list
+/// ("" = none). The Android app shows them all (Reply as a quick reply);
+/// browsers have no quick reply and show the first two of the others. A
+/// notification about several mails offers only Mark as read. Sent in mail
+/// pushes ([`crate::web_push`]). In `user_meta`.
+pub const NOTIFICATION_ACTIONS: &[&str] = &["reply", "read", "archive", "delete"];
+pub const MAX_NOTIFICATION_ACTIONS: usize = 3;
+pub const DEFAULT_NOTIFICATION_ACTIONS: &str = "reply,read,archive";
+const META_NOTIFICATION_ACTIONS: &str = "display.notification_actions";
 /// The reading pane's action buttons (Settings → Appearance): text on Reply,
 /// Reply all and Forward only ("auto"), on all of them ("text"), or icons only
 /// ("icons"). In `user_meta`.
@@ -296,6 +306,30 @@ fn normalize_sender_images(value: &str) -> Result<String, PrefsError> {
     Ok(SENDER_IMAGE_SOURCES.iter().copied().filter(|f| chosen.contains(f)).collect::<Vec<_>>().join(","))
 }
 
+/// Checks a mail notification's buttons (a comma list, "" = none): known,
+/// none twice, at most [`MAX_NOTIFICATION_ACTIONS`]; kept in the order given.
+fn normalize_notification_actions(value: &str) -> Result<String, PrefsError> {
+    let mut chosen: Vec<&str> = Vec::new();
+    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        if !NOTIFICATION_ACTIONS.contains(&part) || chosen.contains(&part) {
+            return Err(PrefsError::invalid("notification_actions", value));
+        }
+        chosen.push(part);
+    }
+    if chosen.len() > MAX_NOTIFICATION_ACTIONS {
+        return Err(PrefsError::invalid("notification_actions", value));
+    }
+    Ok(chosen.join(","))
+}
+
+/// The buttons a mail notification shows, in order (see NOTIFICATION_ACTIONS).
+pub fn notification_actions(conn: &Connection) -> Result<Vec<String>, String> {
+    let value = meta_get(conn, META_NOTIFICATION_ACTIONS)?
+        .and_then(|v| normalize_notification_actions(&v).ok())
+        .unwrap_or_else(|| DEFAULT_NOTIFICATION_ACTIONS.to_string());
+    Ok(value.split(',').filter(|p| !p.is_empty()).map(str::to_string).collect())
+}
+
 /// One set's changed actions: action → its keys ([] = no key).
 pub type ShortcutOverrides = BTreeMap<String, Vec<String>>;
 
@@ -441,6 +475,7 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
     prefs.long_press = meta_get(conn, META_LONG_PRESS)?
         .filter(|v| LONG_PRESS_CHOICES.contains(&v.as_str()))
         .unwrap_or_else(|| DEFAULT_LONG_PRESS.to_string());
+    prefs.notification_actions = notification_actions(conn)?.join(",");
     prefs.reading_pane_buttons = meta_get(conn, META_READING_PANE_BUTTONS)?
         .filter(|v| READING_PANE_BUTTONS_CHOICES.contains(&v.as_str()))
         .unwrap_or_else(|| DEFAULT_READING_PANE_BUTTONS.to_string());
@@ -569,6 +604,8 @@ pub struct DisplayPreferences {
     pub after_delete: String,
     /// Press and hold on a message row: "menu" or "select" (see LONG_PRESS_CHOICES).
     pub long_press: String,
+    /// A mail notification's buttons in order, a comma list (see NOTIFICATION_ACTIONS).
+    pub notification_actions: String,
     /// Text or icons on the reading pane's buttons (see READING_PANE_BUTTONS_CHOICES).
     pub reading_pane_buttons: String,
     /// Chat message layout (see CHAT_LAYOUT_CHOICES).
@@ -700,6 +737,9 @@ pub struct UpdateDisplayPreferences {
     pub after_delete: Option<String>,
     #[serde(default)]
     pub long_press: Option<String>,
+    /// A comma list of NOTIFICATION_ACTIONS ("" = no buttons).
+    #[serde(default)]
+    pub notification_actions: Option<String>,
     #[serde(default)]
     pub reading_pane_buttons: Option<String>,
     #[serde(default)]
@@ -826,6 +866,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
                 list_avatars_wide: false,
                 after_delete: String::new(),
                 long_press: String::new(),
+                notification_actions: String::new(),
                 reading_pane_buttons: String::new(),
                 chat_layout: String::new(),
                 text_contrast: String::new(),
@@ -884,6 +925,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
             list_avatars_wide: false,
             after_delete: String::new(),
             long_press: String::new(),
+            notification_actions: String::new(),
             reading_pane_buttons: String::new(),
             chat_layout: String::new(),
             text_contrast: String::new(),
@@ -1124,6 +1166,9 @@ pub fn update_preferences(
             return Err(PrefsError::invalid("long_press", v));
         }
         meta_set(conn, META_LONG_PRESS, v)?;
+    }
+    if let Some(v) = data.notification_actions.as_deref() {
+        meta_set(conn, META_NOTIFICATION_ACTIONS, &normalize_notification_actions(v)?)?;
     }
     if let Some(v) = data.reading_pane_buttons.as_deref() {
         if !READING_PANE_BUTTONS_CHOICES.contains(&v) {
@@ -2171,6 +2216,28 @@ mod tests {
         assert!(err.starts_with("Invalid long_press:"), "{err}");
         assert_eq!(get_preferences(&conn).unwrap().long_press, "select", "a rejected value changes nothing");
         assert_eq!(set("menu").unwrap().long_press, "menu");
+    }
+
+    #[test]
+    fn notification_actions_default_to_reply_read_archive_and_keep_their_order() {
+        let conn = crate::db::pool::open_test_db();
+        assert_eq!(get_preferences(&conn).unwrap().notification_actions, "reply,read,archive", "what 0.26 showed on phones");
+        assert_eq!(notification_actions(&conn).unwrap(), vec!["reply", "read", "archive"]);
+        let set = |v: &str| update_preferences(&conn, &UpdateDisplayPreferences { notification_actions: Some(v.into()), ..Default::default() });
+        assert_eq!(set("delete, read").unwrap().notification_actions, "delete,read", "the order given, trimmed");
+        assert_eq!(notification_actions(&conn).unwrap(), vec!["delete", "read"]);
+        let prefs = update_preferences(&conn, &UpdateDisplayPreferences { theme: Some("dark".into()), ..Default::default() }).unwrap();
+        assert_eq!(prefs.notification_actions, "delete,read", "other updates leave it alone");
+        for bad in ["star", "read,read", "reply,read,archive,delete"] {
+            let err = set(bad).unwrap_err().to_string();
+            assert!(err.starts_with("Invalid notification_actions:"), "{bad}: {err}");
+        }
+        assert_eq!(get_preferences(&conn).unwrap().notification_actions, "delete,read", "a rejected value changes nothing");
+        assert_eq!(set("").unwrap().notification_actions, "", "no buttons");
+        assert!(notification_actions(&conn).unwrap().is_empty());
+        // An unreadable stored value (edited by hand) counts as the default.
+        conn.execute("UPDATE user_meta SET value = 'launch' WHERE key = ?1", [META_NOTIFICATION_ACTIONS]).unwrap();
+        assert_eq!(notification_actions(&conn).unwrap(), vec!["reply", "read", "archive"]);
     }
 
     #[test]

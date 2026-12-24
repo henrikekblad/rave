@@ -69,5 +69,6 @@
   "test.body": "Lähetetty {time}",
   "action.markRead": "Merkitse luetuksi",
   "action.archive": "Arkistoi",
+  "action.delete": "Poista",
   "reply.wrote": "{from} kirjoitti {date}:"
 }

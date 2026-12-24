@@ -69,5 +69,6 @@
   "test.body": "Verzonden om {time}",
   "action.markRead": "Markeren als gelezen",
   "action.archive": "Archiveren",
+  "action.delete": "Verwijderen",
   "reply.wrote": "Op {date} schreef {from}:"
 }

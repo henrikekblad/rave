@@ -69,5 +69,6 @@
   "test.body": "Skickad {time}",
   "action.markRead": "Markera som läst",
   "action.archive": "Arkivera",
+  "action.delete": "Radera",
   "reply.wrote": "Den {date} skrev {from}:"
 }
