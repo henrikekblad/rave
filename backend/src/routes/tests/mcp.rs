@@ -43,6 +43,9 @@ struct Setup {
     /// The mail server of the kept login.
     kept_host: &'static str,
     config: fn(&mut AppConfig),
+    /// The sync worker talks to `mock` too and writes the test's cache and
+    /// index (else it has a mock and directories of its own).
+    sync_with_mock: bool,
 }
 
 impl Default for Setup {
@@ -55,6 +58,7 @@ impl Default for Setup {
             login_kept: true,
             kept_host: "imap.example.com",
             config: |_| {},
+            sync_with_mock: false,
         }
     }
 }
@@ -141,6 +145,18 @@ async fn env(setup: Setup) -> Env {
     let smtp = Arc::new(crate::smtp::client::mock::MockSmtpClient::new());
     t.services.smtp_client = smtp.clone();
     t.services.mcp = Arc::new(mcp);
+    if setup.sync_with_mock {
+        let s = &t.services;
+        t.services.sync_worker_manager = Arc::new(crate::realtime::worker::SyncWorkerManager::new(
+            s.config.clone(),
+            mock.clone(),
+            s.event_bus.clone(),
+            s.search_engine.clone(),
+            s.smtp_client.clone(),
+            s.transport.clone(),
+            s.db_pool_manager.clone(),
+        ));
+    }
     let app = create_router(t.services.clone());
     Env {
         app,
@@ -4983,4 +4999,5 @@ async fn add_to_day_note_today_is_the_users_day() {
     assert_eq!(ndb::day_note(&e.db(), &today).unwrap().unwrap().body, "Today");
 }
 
+mod catch_up;
 mod shared_mailboxes;
