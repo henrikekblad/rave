@@ -20,8 +20,9 @@ value: string,
  */
 copy: string, 
 /**
- * The account's kind (`bankgiro`, `plusgiro`, `iban`) or the
- * reference's (`ocr`, `rf`, `other`).
+ * The account's kind (`bankgiro`, `plusgiro`, `iban`, `no_account`,
+ * `dk_account`, `fik`, `dk_giro`) or the reference's (`ocr`, `rf`,
+ * `kid`, `fi_reference`, `qr_reference`, `fik`, `other`).
  */
 kind: string | null, 
 /**
@@ -33,7 +34,8 @@ currency: string | null,
  */
 bic: string | null, 
 /**
- * Where it was found: `qr`, `slip` (the payment slip's line) or `text`.
+ * Where it was found: `qr`, `slip` (a machine line: the payment slip's,
+ * the Finnish virtual bar code, the Danish FI line) or `text`.
  */
 source: string, 
 /**

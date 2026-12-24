@@ -148,7 +148,7 @@ fn spc(p: &str, today: NaiveDate) -> Option<Details> {
     }
     let iban = clean(line(spc_line::IBAN));
     let qr_iban = checks::qr_iban(&iban);
-    let account = ((iban.starts_with("CH") || iban.starts_with("LI")) && checks::iban(&iban)).then(|| Account { kind: AccountKind::Iban, number: iban, bic: None });
+    let account = ((iban.starts_with("CH") || iban.starts_with("LI")) && checks::iban(&iban)).then_some(Account { kind: AccountKind::Iban, number: iban, bic: None });
     let currency = Some(line(spc_line::CURRENCY)).filter(|c| matches!(*c, "CHF" | "EUR")).unwrap_or("CHF");
     let amount = line(spc_line::AMOUNT).parse::<f64>().ok().filter(|v| *v > 0.0).map(|value| Amount { value, currency: currency.into() });
     let r = clean(line(spc_line::REFERENCE));

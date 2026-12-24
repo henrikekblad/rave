@@ -105,7 +105,7 @@ fn fik_line(card: &str, id: &str, creditor: &str) -> Option<Details> {
     }
     Some(Details {
         account: Some(Account { kind: AccountKind::Fik(card), number: creditor.to_string(), bic: None }),
-        reference: (!id.is_empty()).then(|| Reference { kind: ReferenceKind::Fik, value: id }),
+        reference: (!id.is_empty()).then_some(Reference { kind: ReferenceKind::Fik, value: id }),
         ..Default::default()
     })
 }
