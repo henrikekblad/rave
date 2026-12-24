@@ -346,6 +346,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `context` group before every other (typed or not); entries run the component's own handlers
   once the palette's dialog is gone (`whenFound`), are not noted as recent, and show the key of
   their shortcut action (or the task panel's fixed key).
+- **MCP: the command palette's actions and `list_shortcuts`** ([mcp.md](mcp.md), board card
+  #251 from issue #168): `unsnooze`, `mute`, `unmute` and `mark_folder_read` (`mail.organize`)
+  run the web's own routes (`routes::snooze::unsnooze_messages`, `routes::mute`,
+  `routes::messages::mark_all_read`) with the agent's session; mute only in the user's own
+  folders, `unsnooze` only in the Snoozed folder, answers are counts. `mark_folder_read` without
+  a folder marks the badge's folders (`unread_badge::counts`) one by one, shared mailboxes left
+  out. `list_shortcuts` (`settings.read`, `mcp/tools/shortcuts.rs`) resolves the user's keys as
+  `resolveBindings`/`withoutAdvanced` do, from `backend/src/mcp/shortcuts.json`: the frontend's
+  sets written out by `frontend/src/lib/shortcuts/shortcutTable.ts`, whose test fails when the
+  file differs (`UPDATE_SHORTCUT_TABLE=1` rewrites it). `ACTION_TOOLS` maps actions to tools; a
+  tool is named only when the token has its scope and the server offers it. Not added: forward,
+  report spam (rspamd training), empty office documents, global search.
 - **Shortcut set on the onboarding page** ([keyboard-shortcuts.md](keyboard-shortcuts.md),
   [sso.md](sso.md), board card #250 from issue #168): the SSO invitation page
   (`app/onboarding/page.tsx`) offers the four sets as radio cards, none picked (the default

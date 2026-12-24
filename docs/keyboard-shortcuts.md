@@ -14,6 +14,11 @@ signing in: optional, *Gmail* stays without a choice, and the page says the set 
 later on the Keyboard shortcuts page. The choice is kept in that browser and saved to the account
 when it is first signed in.
 
+AI agents can read your keys with the MCP tool `list_shortcuts` (scope `settings.read`): every
+action and palette command with its keys as they work for you, and the agent tool that does the
+same where there is one, so an agent can do it for you or tell you the key. See
+[AI agents](mcp.md#tools).
+
 Ctrl+K (⌘K on a Mac) opens the [global search](search.md) in every set but *Off*: mail, chats,
 files, contacts, calendar and tasks at once, with *Show all in …* for a product's own search. In
 the Outlook and Thunderbird sets `/` opens it too; in the Gmail set `/` is the search of the view
