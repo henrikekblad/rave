@@ -61,6 +61,7 @@ mod marks;
 mod notebook;
 mod send;
 mod settings;
+mod shortcuts;
 mod tasks;
 
 /// Most messages one organising call acts on.
@@ -189,6 +190,7 @@ pub static TOOLS: &[ToolDef] = &[
     settings::GET_VACATION,
     settings::LIST_FILTERS,
     settings::LIST_TAGS,
+    shortcuts::LIST_SHORTCUTS,
     filters::CREATE,
     filters::UPDATE,
     filters::DELETE,
