@@ -345,8 +345,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   palette shows one context, the selection before the message, only in its own view, as the
   `context` group before every other (typed or not); entries run the component's own handlers
   once the palette's dialog is gone (`whenFound`), are not noted as recent, and show the key of
-  their shortcut action (or the task panel's fixed key). Prefix modes (board card #224) are not
-  part of it.
+  their shortcut action (or the task panel's fixed key).
+- **Command palette prefix searches** ([search.md](search.md), board card #224): a leading `@`
+  searches contacts, `#` notes and `!` tasks (`components/shared/palettePrefix.tsx`), through
+  each product's own search as the global search's groups do (`GET /api/contacts?q=`, one row
+  per person; `GET /api/notebook/search`; `GET /api/tasks?q=&status=all`, open cards and title
+  matches first, the list name from `/api/tasks/lists`), at most 8 hits and *Show all in …*. A
+  prefix is plain text while its product is off. Rows are drawn by `useDescribeHit`
+  (`components/shared/searchHitRow.tsx`), shared with the global search. The prefixes are fixed;
+  with nothing typed a hint line under the list names them (`/` included).
 - **Command palette from any view**: every command of the Ctrl/⌘+P palette works wherever you
   are; one for another product switches to it and acts once it is on screen (`lib/crossView.ts`:
   views offer New/Upload with `useViewActions`, `runViewAction` waits for them). New commands for

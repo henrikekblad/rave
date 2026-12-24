@@ -24,8 +24,9 @@ private window, so use Ctrl+P there). Its key again (or Esc) closes it. The pale
 search switch to each other with their keys: Ctrl+K in the palette closes it and opens the global
 search, Ctrl+P in the global search does the opposite, and what you had typed comes along. Text
 that no command matches well offers *Search mail for "…"* and *Search everything for "…"* first,
-a leading `/` turns the palette into the mail search (`/is:unread from:anna`, Enter searches), and
-mail folders and the connected accounts' inboxes open by name. With nothing typed, what you used
+a leading `/` turns the palette into the mail search (`/is:unread from:anna`, Enter searches),
+`@` searches contacts, `#` notes and `!` tasks (with nothing typed, a line under the list names
+these prefixes), and mail folders and the connected accounts' inboxes open by name. With nothing typed, what you used
 last comes first. See [Search](search.md).
 
 **Context actions.** With a message open, the palette lists what can be done with it first,
