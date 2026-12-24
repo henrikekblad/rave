@@ -23,6 +23,16 @@ import {
   READER_SWIPE_ACTIONS,
 } from "@/lib/swipe";
 import { DEFAULT_LONG_PRESS, LONG_PRESS_ACTIONS, parseLongPress } from "@/lib/rowMenu";
+import {
+  browserNotificationActions,
+  DEFAULT_NOTIFICATION_ACTIONS,
+  MAX_NOTIFICATION_ACTIONS,
+  NOTIFICATION_ACTIONS,
+  parseNotificationActions,
+  serializeNotificationActions,
+  setNotificationActionSlot,
+  type NotificationAction,
+} from "@/lib/notificationActions";
 import { CheckRow, ResetButton, SettingsBlock, SettingsLoading, SettingsPage, SettingsRow, SettingsSection, selectClass } from "./SettingsUi";
 import { useSavePrefs, type PrefsPatch } from "./useSavePrefs";
 import { useTranslations } from "@/lib/i18n";
@@ -34,7 +44,7 @@ import { cn } from "@/lib/utils";
 const moveButtonClass =
   "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
 
-/** Settings → Mobile: swipes, press and hold, and the bottom navigation on phones. */
+/** Settings → Mobile: swipes, press and hold, notification buttons, and the bottom navigation on phones. */
 export function MobileSettings() {
   const { data: prefs, isLoading } = useDisplayPreferences();
   const save = useSavePrefs();
@@ -53,6 +63,20 @@ export function MobileSettings() {
   const listOptions = SWIPE_ACTIONS.map((a) => ({ value: a, label: swipeActionLabel(a) }));
   const holdOptions = LONG_PRESS_ACTIONS.map((a) => ({ value: a, label: t(a === "menu" ? "pressAndHoldMenu" : "pressAndHoldSelect") }));
   const readerOptions = READER_SWIPE_ACTIONS.map((a) => ({ value: a, label: readerSwipeActionLabel(a) }));
+  // A mail notification's buttons (#170): one select per place, an action taken from another place swaps.
+  const notifyButtons = parseNotificationActions(prefs.notification_actions);
+  const notifyLabel = (a: NotificationAction) => t(`notificationAction.${a}`);
+  const notifyOptions = [
+    { value: "none", label: t("notificationAction.none") },
+    ...NOTIFICATION_ACTIONS.map((a) => ({ value: a, label: notifyLabel(a) })),
+  ];
+  const setNotifyButton = (index: number, value: string) =>
+    save({
+      notification_actions: serializeNotificationActions(
+        setNotificationActionSlot(notifyButtons, index, value === "none" ? null : (value as NotificationAction)),
+      ),
+    });
+  const inBrowser = browserNotificationActions(notifyButtons);
 
   const composeInTabs = (prefs.mobile_compose ?? "fab") === "tab";
   // The chosen tabs in their order; Files and Notes kept even when the server has them off, so saving keeps them.
@@ -103,6 +127,7 @@ export function MobileSettings() {
       reader_swipe_right: DEFAULT_READER_SWIPE_RIGHT,
       reader_swipe_left: DEFAULT_READER_SWIPE_LEFT,
       long_press: DEFAULT_LONG_PRESS,
+      notification_actions: serializeNotificationActions(DEFAULT_NOTIFICATION_ACTIONS),
       mobile_nav_tabs: null,
       mobile_compose: null,
     });
@@ -149,6 +174,41 @@ export function MobileSettings() {
             t("swipeLeftReader"),
           )}
         </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection
+        id="setting-notification-actions"
+        title={t("notificationActions")}
+        description={
+          <>
+            {t("notificationActionsDescription")}{" "}
+            <span data-testid="notification-actions-browser">
+              {inBrowser.length > 0
+                ? t("notificationActionsBrowser", { buttons: inBrowser.map(notifyLabel).join(", ") })
+                : t("notificationActionsBrowserNone")}
+            </span>
+          </>
+        }
+      >
+        {Array.from({ length: MAX_NOTIFICATION_ACTIONS }, (_, i) => {
+          const label = t("notificationButton", { n: i + 1 });
+          return (
+            <SettingsRow key={i} label={label}>
+              <select
+                aria-label={label}
+                value={notifyButtons[i] ?? "none"}
+                onChange={(e) => setNotifyButton(i, e.target.value)}
+                className={selectClass}
+              >
+                {notifyOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </SettingsRow>
+          );
+        })}
       </SettingsSection>
 
       <SettingsSection title={t("bottomNav")} description={t("bottomNavDescription")}>

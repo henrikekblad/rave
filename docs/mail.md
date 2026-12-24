@@ -139,15 +139,26 @@ The view and pins follow your mailbox across browsers and the Android app.
   as junk, and tagged or untagged (the minus next to a tag in the tag menu).
 - A message's own menu, as in Gmail: press and hold a row on a phone or tablet (unless *Press and
   hold* is set to *Select*), right-click it, or press Shift+F10 (or the menu key) on it. It has
-  *Archive*, *Delete*, *Move to…*, *Tags…*,
+  *Reply*, *Reply all* and *Forward* (not on drafts), which open the composer without opening the
+  message first (a reply draft already saved for it opens again), then *Archive*, *Delete*,
+  *Move to…*, *Tags…*,
   *Snooze…*, *Mark as read* or *unread*, *Star* or *Unstar*, *Mark as spam* (*Not spam* in the
   spam folder) and *Select*, which starts selecting with that row selected; only what works where
   the message is (no *Archive* in the archive, no *Snooze* in the trash, in a shared mailbox you
-  may only read just *Mark as read*/*unread* and *Select*). On a phone it opens as a sheet from
-  the bottom. A conversation's row acts as its swipes do (archive, delete, spam, read and move take
-  its messages in the folder; star and tags the row's own message); the menu of a message listed
+  may only read just *Reply*, *Reply all*, *Forward*, *Mark as read*/*unread* and *Select*). On a
+  phone it opens as a sheet from the bottom. A conversation's row replies to and forwards the
+  row's message (the newest of the conversation in the folder) and otherwise acts as its swipes
+  do (archive, delete, spam, read and move take its messages in the folder; star and tags the
+  row's own message); the menu of a message listed
   under an expanded conversation acts on that message alone. Settings → Mobile → *Swipe actions*
   can open the same menu with a swipe (*Menu (more actions)*). Deleting from the trash asks first.
+- Buttons on new-mail notifications: Settings → Mobile → *Notification buttons* picks up to three,
+  in order, from *Reply*, *Mark as read*, *Archive* and *Delete* (*Reply*, *Mark as read* and
+  *Archive* unless changed; picking one another place has swaps the two). The
+  [Android app](android.md#buttons-on-notifications) shows all three, *Reply* as a reply typed in
+  the notification; browsers have no quick reply and show the first two of the others. *Delete*
+  moves the mail to the trash. A notification about several mails has only *Mark as read*, if
+  chosen.
 - *Select all N matching*, as in Gmail: once every loaded row of a folder (with its year, account
   and quick filters) or of a search (operators included) is selected and there are more, a line
   above the list offers to select all of them. The selection's actions (all but snooze) then run

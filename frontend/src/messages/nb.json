@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Forrige og neste følger rekkefølgen i listen meldingen ble åpnet fra.",
       "swipeRightReader": "Sveip mot høyre i en åpen melding",
       "swipeLeftReader": "Sveip mot venstre i en åpen melding",
+      "notificationActions": "Knapper på varsler",
+      "notificationActionsDescription": "Knappene på varselet om ny e-post, i denne rekkefølgen. Android-appen viser alle tre, med Svar som hurtigsvar. Et varsel om flere e-poster har bare Merk som lest.",
+      "notificationActionsBrowser": "Nettlesere viser {buttons} (ikke hurtigsvar, høyst to knapper).",
+      "notificationActionsBrowserNone": "Nettlesere viser ingen knapper.",
+      "notificationButton": "Knapp {n}",
+      "notificationAction": {
+        "none": "Ingen",
+        "reply": "Svar",
+        "read": "Merk som lest",
+        "archive": "Arkiver",
+        "delete": "Slett"
+      },
       "bottomNav": "Navigasjon nederst",
       "bottomNavDescription": "Fanelinjen på små skjermer.",
       "tabs": "Faner",
@@ -1499,6 +1511,11 @@
         "label": "Sveip i en åpen melding",
         "description": "Sveip i en åpnet melding",
         "keywords": "sveip, bevegelse, neste melding, forrige melding, telefon"
+      },
+      "notificationActions": {
+        "label": "Knapper på varsler",
+        "description": "Knappene på e-postvarsler",
+        "keywords": "varsel, handlinger, knapper, slett, arkiver, merk som lest, svar, hurtigsvar, telefon, android"
       },
       "mobileNav": {
         "label": "Navigasjon nederst",
@@ -8726,6 +8743,9 @@
   "rowMenu": {
     "label": "Handlinger for «{subject}»",
     "moreActions": "Flere handlinger",
+    "reply": "Svar",
+    "replyAll": "Svar alle",
+    "forward": "Videresend",
     "archive": "Arkiver",
     "delete": "Slett",
     "deleteForever": "Slett permanent",
@@ -8742,7 +8762,8 @@
     "select": "Velg",
     "noSubject": "(uten emne)",
     "movedTo": "Flyttet til {folder}",
-    "confirmDeleteForever": "Slette permanent? Dette kan ikke angres."
+    "confirmDeleteForever": "Slette permanent? Dette kan ikke angres.",
+    "openFailed": "Kunne ikke åpne meldingen: {error}"
   },
   "guest": {
     "filesTitle": "Delte filer",

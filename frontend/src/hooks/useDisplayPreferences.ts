@@ -81,6 +81,8 @@ export interface DisplayPreferences {
   after_delete?: AfterDelete;
   /** Press and hold on a message row (touch): open its menu (default) or select it. */
   long_press?: LongPressAction;
+  /** A mail notification's buttons in order, a comma list (lib/notificationActions.ts, #170). */
+  notification_actions?: string;
   /** The phone hint "Tap the circle to select" was dismissed (issue #166). */
   hint_select_seen?: boolean;
   /** Settings → Files → Document fields → Review tag: a tag's id, "" for none (the default). */
@@ -182,6 +184,7 @@ interface UpdateDisplayPreferences {
   list_avatars_wide?: boolean;
   after_delete?: AfterDelete;
   long_press?: LongPressAction;
+  notification_actions?: string;
   /** The phone hint "Tap the circle to select" was dismissed (issue #166). */
   hint_select_seen?: boolean;
   /** A tag's id, or "" for none. */

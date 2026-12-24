@@ -7,6 +7,9 @@
 import type { SwipeFolders } from "@/lib/swipe";
 
 export type RowMenuAction =
+  | "reply"
+  | "replyAll"
+  | "forward"
   | "archive"
   | "delete"
   | "move"
@@ -38,8 +41,9 @@ export interface RowMenuContext {
 }
 
 /**
- * The actions offered, in the menu's order. Only what works on this message:
- * no archive in Archive (nor without one), no spam in Spam (Not spam there
+ * The actions offered, in the menu's order. Reply, Reply all and Forward come
+ * first (#171), on any message but a draft, also in a shared folder the user
+ * may only read. Then only what works on this message: no archive in Archive (nor without one), no spam in Spam (Not spam there
  * instead), no snooze in Trash, unsnooze only in Snoozed, and in a read-only
  * shared folder nothing but read/unread (and Select). Drafts are not snoozed
  * or reported as spam.
@@ -53,7 +57,7 @@ export function rowMenuActions({
   single = false,
   drafts = false,
 }: RowMenuContext): RowMenuAction[] {
-  const out: RowMenuAction[] = [];
+  const out: RowMenuAction[] = drafts ? [] : ["reply", "replyAll", "forward"];
   if (!readOnly) {
     if (folders.archive && folder !== folders.archive) out.push("archive");
     out.push("delete", "move", "tag");

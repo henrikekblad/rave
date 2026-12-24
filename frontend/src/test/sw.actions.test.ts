@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * The service worker's notification buttons (public/sw.js, #170): Mark as read and Archive on
- * mail, Mark as read on chat, done without opening Rave as the account the push is for; Rave
+ * The service worker's notification buttons (public/sw.js, #170): Mark as read, Archive and
+ * Delete on mail as the user chose them, Mark as read on chat, done without opening Rave as the account the push is for; Rave
  * opens instead when that fails.
  */
 import { readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ const SCOPE = "https://mail.example.com/rave/";
 const source = readFileSync(path.resolve(__dirname, "../../public/sw.js"), "utf8");
 // web_push::short_key(hash_email("alice@example.com")), as the app's test has it.
 const ALICE = "39b74a37f3";
-const LABELS = { read: "Markera som läst", archive: "Arkivera" };
+const LABELS = { read: "Markera som läst", archive: "Arkivera", delete: "Radera" };
 
 type Opts = { tag: string; data: Record<string, unknown>; actions: { action: string; title: string }[] };
 let listeners: Record<string, (e: unknown) => void>;
@@ -120,6 +120,29 @@ describe("the service worker's notification buttons", () => {
   it("archives one mail", async () => {
     await click(await push(mail(3)), "archive");
     expect(calls.at(-1)?.body).toEqual({ action: "archive", folder: "INBOX", uids: [3] });
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it("shows the buttons the user chose, without Reply, two at most (#170)", async () => {
+    let opts = await push(mail(3, { mail_actions: ["reply", "delete", "read", "archive"] }));
+    expect(opts.actions).toEqual([
+      { action: "delete", title: "Radera" },
+      { action: "read", title: "Markera som läst" },
+    ]);
+    // Several mails: only Mark as read, if chosen.
+    opts = await push(mail(4, { mail_actions: ["delete", "read"] }));
+    expect(opts.actions).toEqual([{ action: "read", title: "Markera som läst" }]);
+    shown = {};
+    expect((await push(mail(5, { mail_actions: ["reply"] }))).actions).toEqual([]);
+    shown = {};
+    expect((await push(mail(6, { mail_actions: [] }))).actions).toEqual([]);
+    shown = {};
+    expect((await push(mail(7, { mail_actions: ["archive", "star", "archive"] }))).actions).toEqual([{ action: "archive", title: "Arkivera" }]);
+  });
+
+  it("deletes one mail to the trash", async () => {
+    await click(await push(mail(3, { mail_actions: ["delete"] })), "delete");
+    expect(calls.at(-1)?.body).toEqual({ action: "trash", folder: "INBOX", uids: [3] });
     expect(openWindow).not.toHaveBeenCalled();
   });
 

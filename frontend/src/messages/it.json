@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Precedente e successivo seguono l'ordine dell'elenco da cui è stato aperto il messaggio.",
       "swipeRightReader": "Scorri a destra in un messaggio aperto",
       "swipeLeftReader": "Scorri a sinistra in un messaggio aperto",
+      "notificationActions": "Pulsanti delle notifiche",
+      "notificationActionsDescription": "I pulsanti della notifica di una nuova email, in questo ordine. L’app Android li mostra tutti e tre, con Rispondi come risposta rapida. Una notifica di più email ha solo Segna come letto.",
+      "notificationActionsBrowser": "I browser mostrano {buttons} (niente risposta rapida, al massimo due pulsanti).",
+      "notificationActionsBrowserNone": "I browser non mostrano pulsanti.",
+      "notificationButton": "Pulsante {n}",
+      "notificationAction": {
+        "none": "Nessuno",
+        "reply": "Rispondi",
+        "read": "Segna come letto",
+        "archive": "Archivia",
+        "delete": "Elimina"
+      },
       "bottomNav": "Navigazione inferiore",
       "bottomNavDescription": "La barra delle schede sugli schermi piccoli.",
       "tabs": "Schede",
@@ -1499,6 +1511,11 @@
         "label": "Scorri in un messaggio aperto",
         "description": "Scorrere un messaggio aperto",
         "keywords": "scorri, swipe, gesto, messaggio successivo, messaggio precedente, telefono"
+      },
+      "notificationActions": {
+        "label": "Pulsanti delle notifiche",
+        "description": "I pulsanti delle notifiche email",
+        "keywords": "notifica, azioni, pulsanti, elimina, archivia, segna come letto, rispondi, risposta rapida, telefono, android"
       },
       "mobileNav": {
         "label": "Navigazione inferiore",
@@ -8726,6 +8743,9 @@
   "rowMenu": {
     "label": "Azioni per «{subject}»",
     "moreActions": "Altre azioni",
+    "reply": "Rispondi",
+    "replyAll": "Rispondi a tutti",
+    "forward": "Inoltra",
     "archive": "Archivia",
     "delete": "Elimina",
     "deleteForever": "Elimina definitivamente",
@@ -8742,7 +8762,8 @@
     "select": "Seleziona",
     "noSubject": "(nessun oggetto)",
     "movedTo": "Spostato in {folder}",
-    "confirmDeleteForever": "Eliminare definitivamente? L’operazione non può essere annullata."
+    "confirmDeleteForever": "Eliminare definitivamente? L’operazione non può essere annullata.",
+    "openFailed": "Impossibile aprire il messaggio: {error}"
   },
   "guest": {
     "filesTitle": "File condivisi",

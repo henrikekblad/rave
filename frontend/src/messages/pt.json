@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Anterior e próxima seguem a ordem da lista de onde a mensagem foi aberta.",
       "swipeRightReader": "Deslizar para a direita em uma mensagem aberta",
       "swipeLeftReader": "Deslizar para a esquerda em uma mensagem aberta",
+      "notificationActions": "Botões das notificações",
+      "notificationActionsDescription": "Os botões da notificação de novo e-mail, por esta ordem. A app Android mostra os três, com Responder como resposta rápida. Uma notificação de vários e-mails só tem Marcar como lido.",
+      "notificationActionsBrowser": "Os navegadores mostram {buttons} (sem resposta rápida, dois botões no máximo).",
+      "notificationActionsBrowserNone": "Os navegadores não mostram botões.",
+      "notificationButton": "Botão {n}",
+      "notificationAction": {
+        "none": "Nenhum",
+        "reply": "Responder",
+        "read": "Marcar como lido",
+        "archive": "Arquivar",
+        "delete": "Eliminar"
+      },
       "bottomNav": "Navegação inferior",
       "bottomNavDescription": "A barra de abas em telas pequenas.",
       "tabs": "Abas",
@@ -1499,6 +1511,11 @@
         "label": "Deslizar em uma mensagem aberta",
         "description": "Deslizar uma mensagem aberta",
         "keywords": "deslizar, gesto, próxima mensagem, mensagem anterior, celular"
+      },
+      "notificationActions": {
+        "label": "Botões das notificações",
+        "description": "Os botões das notificações de e-mail",
+        "keywords": "notificação, ações, botões, eliminar, apagar, arquivar, marcar como lido, responder, resposta rápida, telemóvel, android"
       },
       "mobileNav": {
         "label": "Navegação inferior",
@@ -8726,6 +8743,9 @@
   "rowMenu": {
     "label": "Ações para “{subject}”",
     "moreActions": "Mais ações",
+    "reply": "Responder",
+    "replyAll": "Responder a todos",
+    "forward": "Encaminhar",
     "archive": "Arquivar",
     "delete": "Excluir",
     "deleteForever": "Excluir definitivamente",
@@ -8742,7 +8762,8 @@
     "select": "Selecionar",
     "noSubject": "(sem assunto)",
     "movedTo": "Movida para {folder}",
-    "confirmDeleteForever": "Excluir definitivamente? Não é possível desfazer."
+    "confirmDeleteForever": "Excluir definitivamente? Não é possível desfazer.",
+    "openFailed": "Não foi possível abrir a mensagem: {error}"
   },
   "guest": {
     "filesTitle": "Arquivos compartilhados",

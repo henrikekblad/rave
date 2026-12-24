@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Vorherige und nächste folgen der Reihenfolge der Liste, aus der die Nachricht geöffnet wurde.",
       "swipeRightReader": "In einer geöffneten Nachricht nach rechts wischen",
       "swipeLeftReader": "In einer geöffneten Nachricht nach links wischen",
+      "notificationActions": "Schaltflächen in Benachrichtigungen",
+      "notificationActionsDescription": "Die Schaltflächen in der Benachrichtigung über neue E-Mails, in dieser Reihenfolge. Die Android-App zeigt alle drei, Antworten als Schnellantwort. Eine Benachrichtigung über mehrere E-Mails hat nur Als gelesen markieren.",
+      "notificationActionsBrowser": "Browser zeigen {buttons} (keine Schnellantwort, höchstens zwei Schaltflächen).",
+      "notificationActionsBrowserNone": "Browser zeigen keine Schaltflächen.",
+      "notificationButton": "Schaltfläche {n}",
+      "notificationAction": {
+        "none": "Keine",
+        "reply": "Antworten",
+        "read": "Als gelesen markieren",
+        "archive": "Archivieren",
+        "delete": "Löschen"
+      },
       "bottomNav": "Untere Navigation",
       "bottomNavDescription": "Die Tableiste auf kleinen Bildschirmen.",
       "tabs": "Tabs",
@@ -1499,6 +1511,11 @@
         "label": "Wischen in einer geöffneten Nachricht",
         "description": "Wischen über eine geöffnete Nachricht",
         "keywords": "wischen, Geste, nächste Nachricht, vorherige Nachricht, Telefon, Handy"
+      },
+      "notificationActions": {
+        "label": "Schaltflächen in Benachrichtigungen",
+        "description": "Die Schaltflächen in E-Mail-Benachrichtigungen",
+        "keywords": "Benachrichtigung, Aktionen, Schaltflächen, Buttons, löschen, archivieren, als gelesen markieren, antworten, Schnellantwort, Handy, Android"
       },
       "mobileNav": {
         "label": "Untere Navigation",
@@ -8726,6 +8743,9 @@
   "rowMenu": {
     "label": "Aktionen für „{subject}“",
     "moreActions": "Weitere Aktionen",
+    "reply": "Antworten",
+    "replyAll": "Allen antworten",
+    "forward": "Weiterleiten",
     "archive": "Archivieren",
     "delete": "Löschen",
     "deleteForever": "Endgültig löschen",
@@ -8742,7 +8762,8 @@
     "select": "Auswählen",
     "noSubject": "(kein Betreff)",
     "movedTo": "Nach {folder} verschoben",
-    "confirmDeleteForever": "Endgültig löschen? Das kann nicht rückgängig gemacht werden."
+    "confirmDeleteForever": "Endgültig löschen? Das kann nicht rückgängig gemacht werden.",
+    "openFailed": "Die Nachricht konnte nicht geöffnet werden: {error}"
   },
   "guest": {
     "filesTitle": "Geteilte Dateien",

@@ -11,6 +11,11 @@ const m = vi.hoisted(() => ({
   addTag: vi.fn(),
   removeTag: vi.fn(),
   confirm: vi.fn(),
+  reply: vi.fn(),
+  forward: vi.fn(),
+  ensureMessage: vi.fn(),
+  ensureReplyDraft: vi.fn(),
+  toastError: vi.fn(),
   folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; rights: string; kind?: string } | null }[],
 }));
 
@@ -38,6 +43,14 @@ vi.mock("../SnoozeMenu", () => ({
   useSnoozeWithUndo: () => m.snooze,
   useUnsnoozeNow: () => m.unsnooze,
 }));
+vi.mock("@tanstack/react-query", async (orig) => ({
+  ...(await orig<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({}),
+}));
+vi.mock("@/hooks/useMessages", () => ({ ensureMessage: m.ensureMessage }));
+vi.mock("@/hooks/useCompose", () => ({ ensureReplyDraft: m.ensureReplyDraft }));
+vi.mock("@/hooks/useReplyActions", () => ({ useReplyActions: () => ({ reply: m.reply, forward: m.forward }) }));
+vi.mock("sonner", () => ({ toast: { error: m.toastError } }));
 vi.mock("@/components/shared/ConfirmDialog", () => ({ confirmDialog: m.confirm }));
 vi.mock("../FolderTree", () => ({
   formatFolderName: (name: string) => (name === "INBOX" ? "Inbox" : name),
@@ -92,7 +105,7 @@ describe("MessageRowMenu", () => {
     open();
     expect(screen.getByTestId("row-menu").style.left).toBe("40px");
     expect(screen.getByRole("menu", { name: "Actions for “Quarterly report”" })).toBeTruthy();
-    expect(items()).toEqual(["archive", "delete", "move", "tag", "snooze", "unread", "star", "spam", "select"]);
+    expect(items()).toEqual(["reply", "replyAll", "forward", "archive", "delete", "move", "tag", "snooze", "unread", "star", "spam", "select"]);
   });
 
   it("hides what does not apply: archive in Archive, spam in Spam (Not spam there)", () => {
@@ -108,7 +121,7 @@ describe("MessageRowMenu", () => {
 
   it("offers only read/unread and Select in a read-only shared folder", () => {
     open({ message: header({ folder_name: "Shared/team/INBOX" }) });
-    expect(items()).toEqual(["unread", "select"]);
+    expect(items()).toEqual(["reply", "replyAll", "forward", "unread", "select"]);
   });
 
   it("runs an action on the row and closes", () => {
@@ -116,6 +129,53 @@ describe("MessageRowMenu", () => {
     fireEvent.click(screen.getByTestId("row-menu-archive"));
     expect(m.run).toHaveBeenCalledWith("archive", expect.objectContaining({ uid: 10, thread_count: 3 }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Reply, Reply all and Forward load the row's message and open the composer (#171)", async () => {
+    const detail = { uid: 10, subject: "Quarterly report", raw_headers: "Message-ID: <q4@example.com>\r\nSubject: x" };
+    const draft = { uuid: "d1", imap_uid: 3, draft_folder_id: "f2" };
+    m.ensureMessage.mockResolvedValue(detail);
+    m.ensureReplyDraft.mockResolvedValue(draft);
+
+    let utils = open();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("row-menu-reply"));
+    });
+    expect(utils.onClose).toHaveBeenCalled();
+    expect(m.ensureMessage).toHaveBeenCalledWith(expect.anything(), "INBOX", 10);
+    expect(m.ensureReplyDraft).toHaveBeenCalledWith(expect.anything(), "<q4@example.com>");
+    expect(m.reply).toHaveBeenLastCalledWith(detail, { all: false, existing: draft });
+    utils.unmount();
+
+    utils = open();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("row-menu-replyAll"));
+    });
+    expect(m.reply).toHaveBeenLastCalledWith(detail, { all: true, existing: draft });
+    utils.unmount();
+
+    open();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("row-menu-forward"));
+    });
+    expect(m.forward).toHaveBeenCalledWith(detail);
+    expect(m.reply).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when the message cannot be loaded to reply", async () => {
+    m.ensureMessage.mockRejectedValue(new Error("not found"));
+    open();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("row-menu-reply"));
+    });
+    expect(m.reply).not.toHaveBeenCalled();
+    expect(m.toastError).toHaveBeenCalledWith("Could not open the message: not found");
+  });
+
+  it("offers no Reply or Forward on a draft", () => {
+    open({ message: header({ folder_name: "Drafts" }) });
+    expect(items()).not.toContain("reply");
+    expect(items()).not.toContain("forward");
   });
 
   it("Mark as unread and Unstar go through the swipe's toggles", () => {

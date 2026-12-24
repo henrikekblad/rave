@@ -248,9 +248,18 @@ struct Payload {
     #[serde(skip_serializing_if = "Option::is_none")]
     event: Option<String>,
     /// The notification actions' labels in `lang`, for the service worker
-    /// (`{"read": …, "archive": …}`). Not sent to the app (it has its own).
+    /// (`{"read": …, "archive": …, "delete": …}`). Not sent to the app (it
+    /// has its own).
     #[serde(skip_serializing_if = "Option::is_none")]
     actions: Option<serde_json::Value>,
+    /// Mail: the buttons the user chose for mail notifications, in order
+    /// (Settings → Mobile, [`db::display_preferences::NOTIFICATION_ACTIONS`]).
+    /// The app shows them (at most three, Reply as a quick reply), the
+    /// service worker the first two it can (no Reply); about several mails
+    /// both offer only Mark as read. Without it (an older server) they show
+    /// their own defaults.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mail_actions: Option<Vec<String>>,
 }
 
 /// Where subscriptions are kept: each user's database, plus the set of users
@@ -674,6 +683,9 @@ impl WebPush {
         let tx = self.texts(user_hash).await;
         let mut payload = build_payload(&tx, &folder, count, sender.as_deref(), subject.as_deref(), uid);
         payload.uids = self.new_uids(user_hash, &folder, count, uid).await;
+        if payload.uids.is_some() {
+            payload.mail_actions = self.mail_buttons(user_hash).await;
+        }
         payload.unread = self.unread(user_hash).await;
         payload.silent = !prefs.sound;
         if prefs.pictures && let Some(email) = email.as_deref().and_then(crate::avatars::normalize_email) {
@@ -807,6 +819,16 @@ impl WebPush {
         Some((unread.total(), keys, has_chat))
     }
 
+    /// The buttons the user chose for mail notifications
+    /// ([`db::display_preferences::notification_actions`]). None when they
+    /// cannot be read: the devices show their defaults.
+    async fn mail_buttons(&self, user_hash: &str) -> Option<Vec<String>> {
+        db::pool::with_user_db(&self.db_pool_manager, user_hash, db::display_preferences::notification_actions)
+            .await
+            .inspect_err(|e| tracing::debug!(error = %e, "Push: could not read the notification buttons"))
+            .ok()
+    }
+
     /// The user's push texts ([`crate::push_text`]).
     async fn texts(&self, user_hash: &str) -> crate::push_text::Texts {
         crate::push_text::Texts::new(crate::push_text::lang_for(&self.db_pool_manager, self.server_db.as_deref(), user_hash).await)
@@ -871,6 +893,9 @@ impl WebPush {
         let Some(prefs) = self.gate(user_hash, Kind::Mail).await else { return Ok(()) };
         let tx = self.texts(user_hash).await;
         let mut payload = snoozed_payload(&tx, group_id, folder, uid, subject);
+        if payload.uids.is_some() {
+            payload.mail_actions = self.mail_buttons(user_hash).await;
+        }
         payload.unread = self.unread(user_hash).await;
         payload.silent = !prefs.sound;
         self.deliver(user_hash, &subs, &payload).await
@@ -886,6 +911,9 @@ impl WebPush {
         let Some(prefs) = self.gate(user_hash, Kind::Mail).await else { return Ok(()) };
         let tx = self.texts(user_hash).await;
         let mut payload = follow_up_payload(&tx, id, uid, subject, days);
+        if payload.uids.is_some() {
+            payload.mail_actions = self.mail_buttons(user_hash).await;
+        }
         payload.unread = self.unread(user_hash).await;
         payload.silent = !prefs.sound;
         self.deliver(user_hash, &subs, &payload).await
@@ -1374,7 +1402,11 @@ fn build_payload(tx: &crate::push_text::Texts, folder: &str, count: u32, sender:
 
 /// The labels of a mail notification's actions in the service worker.
 fn mail_actions(tx: &crate::push_text::Texts) -> serde_json::Value {
-    serde_json::json!({ "read": tx.get("action.markRead", &[]), "archive": tx.get("action.archive", &[]) })
+    serde_json::json!({
+        "read": tx.get("action.markRead", &[]),
+        "archive": tx.get("action.archive", &[]),
+        "delete": tx.get("action.delete", &[]),
+    })
 }
 
 /// A count-only push for the app's icon badge: shows nothing. `rooms`: the
@@ -2463,7 +2495,7 @@ mod tests {
         let p = build_payload(&EN, "Work/Clients", 1, Some("A"), Some("S"), Some(42));
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!((v["folder"].as_str(), v["uids"].clone()), (Some("Work/Clients"), serde_json::json!([42])));
-        assert_eq!(v["actions"], serde_json::json!({ "read": "Mark as read", "archive": "Archive" }));
+        assert_eq!(v["actions"], serde_json::json!({ "read": "Mark as read", "archive": "Archive", "delete": "Delete" }));
         let sv = crate::push_text::Texts::new("sv");
         assert_eq!(serde_json::to_value(build_payload(&sv, "INBOX", 1, None, None, Some(1))).unwrap()["actions"]["read"], "Markera som läst");
         let app: serde_json::Value = serde_json::from_slice(&fit_native(&p).unwrap()).unwrap();
@@ -2484,6 +2516,33 @@ mod tests {
         assert!(serde_json::to_value(badge_payload(1, None)).unwrap().get("account").is_none());
         // The app and the service worker work the key out from the login the same way.
         assert_eq!(short_key(&crate::auth::user_data::hash_email("alice@example.com")), "39b74a37f3");
+    }
+
+    #[tokio::test]
+    async fn mail_pushes_carry_the_users_notification_buttons() {
+        let (_tmp, dir, pool) = setup();
+        let store = PushStore::new(&dir, Arc::clone(&pool));
+        let vapid = SecretKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        let push = WebPush::with_parts(store, vapid, String::new(), reqwest::Client::new(), None, Arc::clone(&pool));
+        assert_eq!(push.mail_buttons(USER).await, Some(vec!["reply".into(), "read".into(), "archive".into()]), "the default");
+        db::pool::with_user_db(&pool, USER, |c| {
+            let change = db::display_preferences::UpdateDisplayPreferences { notification_actions: Some("delete,read".into()), ..Default::default() };
+            db::display_preferences::update_preferences(c, &change).map(|_| ()).map_err(String::from)
+        })
+        .await
+        .unwrap();
+        let buttons = push.mail_buttons(USER).await;
+        assert_eq!(buttons, Some(vec!["delete".into(), "read".into()]));
+        // The app gets them too (its labels are its own), the browser with Delete's label.
+        let mut p = build_payload(&EN, "INBOX", 1, Some("A"), Some("S"), Some(9));
+        p.mail_actions = buttons;
+        let web = serde_json::to_value(&p).unwrap();
+        assert_eq!(web["mail_actions"], serde_json::json!(["delete", "read"]));
+        assert_eq!(web["actions"]["delete"], "Delete");
+        let app: serde_json::Value = serde_json::from_slice(&fit_native(&p).unwrap()).unwrap();
+        assert_eq!(app["mail_actions"], serde_json::json!(["delete", "read"]));
+        // Not on pushes without mails to act on.
+        assert!(serde_json::to_value(build_payload(&EN, "INBOX", 1, None, None, None)).unwrap().get("mail_actions").is_none());
     }
 
     #[tokio::test]

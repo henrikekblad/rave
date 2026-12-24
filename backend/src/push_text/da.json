@@ -69,5 +69,6 @@
   "test.body": "Sendt {time}",
   "action.markRead": "Markér som læst",
   "action.archive": "Arkivér",
+  "action.delete": "Slet",
   "reply.wrote": "{date} skrev {from}:"
 }

@@ -19,6 +19,7 @@ import se.sensnology.rave.Prefs
 import se.sensnology.rave.R
 import se.sensnology.rave.core.NotificationActions
 import se.sensnology.rave.core.NotificationActions.MailAction
+import se.sensnology.rave.core.NotificationActions.MailButton
 import se.sensnology.rave.core.NotificationActions.MailRefs
 import se.sensnology.rave.core.NotificationActions.Outcome
 import se.sensnology.rave.core.Origin
@@ -64,35 +65,31 @@ object NotificationAction {
     private const val SIGNED_OUT_TAG = "rave-signed-out"
 
     /**
-     * The mail notification's buttons: Mark as read on all it lists; with exactly one mail also
-     * Reply, Archive and Delete. Phones show the first three (Reply, Mark as read, Archive);
-     * Delete shows on watches and where the system shows more.
+     * The mail notification's buttons, as the user chose them in Settings → Mobile (the push's
+     * `mail_actions`, see [NotificationActions.mailButtons]): Mark as read on all it lists; with
+     * exactly one mail also Reply, Archive and Delete. From an older server: Reply, Mark as read,
+     * Archive and Delete, of which phones show the first three.
      */
     fun addMail(context: Context, b: NotificationCompat.Builder, tag: String, p: PushPayload, refs: MailRefs) {
         if (!refs.actionable) return
         val base = extras(tag, p).apply { putStringArray(EXTRA_REFS, refs.encode()) }
-        val single = refs.single
-        if (single != null) b.addAction(replyAction(context, MAIL_REPLY, tag, base))
-        b.addAction(
-            NotificationCompat.Action.Builder(R.drawable.ic_stat_mail, context.getString(R.string.action_mark_read), broadcast(context, MAIL_READ, tag, base))
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-                .setShowsUserInterface(false)
-                .build(),
-        )
-        if (single == null) return
-        b.addAction(
-            NotificationCompat.Action.Builder(R.drawable.ic_stat_mail, context.getString(R.string.action_archive), broadcast(context, MAIL_ARCHIVE, tag, base))
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_ARCHIVE)
-                .setShowsUserInterface(false)
-                .build(),
-        )
-        b.addAction(
-            NotificationCompat.Action.Builder(R.drawable.ic_stat_mail, context.getString(R.string.action_delete), broadcast(context, MAIL_DELETE, tag, base))
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_DELETE)
-                .setShowsUserInterface(false)
-                .build(),
-        )
+        for (button in NotificationActions.mailButtons(p.mailActions, refs.single != null)) {
+            b.addAction(
+                when (button) {
+                    MailButton.REPLY -> replyAction(context, MAIL_REPLY, tag, base)
+                    MailButton.READ -> mailAction(context, R.string.action_mark_read, MAIL_READ, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ, tag, base)
+                    MailButton.ARCHIVE -> mailAction(context, R.string.action_archive, MAIL_ARCHIVE, NotificationCompat.Action.SEMANTIC_ACTION_ARCHIVE, tag, base)
+                    MailButton.DELETE -> mailAction(context, R.string.action_delete, MAIL_DELETE, NotificationCompat.Action.SEMANTIC_ACTION_DELETE, tag, base)
+                },
+            )
+        }
     }
+
+    private fun mailAction(context: Context, label: Int, action: String, semantic: Int, tag: String, extras: Bundle): NotificationCompat.Action =
+        NotificationCompat.Action.Builder(R.drawable.ic_stat_mail, context.getString(label), broadcast(context, action, tag, extras))
+            .setSemanticAction(semantic)
+            .setShowsUserInterface(false)
+            .build()
 
     /** A chat conversation's buttons: Reply and Mark as read. */
     fun addChat(context: Context, b: NotificationCompat.Builder, tag: String, p: PushPayload) {

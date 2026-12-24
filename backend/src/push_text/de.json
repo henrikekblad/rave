@@ -69,5 +69,6 @@
   "test.body": "Gesendet {time}",
   "action.markRead": "Als gelesen markieren",
   "action.archive": "Archivieren",
+  "action.delete": "Löschen",
   "reply.wrote": "Am {date} schrieb {from}:"
 }

@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Forrige og næste følger rækkefølgen på den liste, beskeden blev åbnet fra.",
       "swipeRightReader": "Stryg til højre i en åben besked",
       "swipeLeftReader": "Stryg til venstre i en åben besked",
+      "notificationActions": "Knapper på notifikationer",
+      "notificationActionsDescription": "Knapperne på notifikationen om ny mail, i denne rækkefølge. Android-appen viser alle tre, med Svar som hurtigt svar. En notifikation om flere mails har kun Markér som læst.",
+      "notificationActionsBrowser": "Browsere viser {buttons} (intet hurtigt svar, højst to knapper).",
+      "notificationActionsBrowserNone": "Browsere viser ingen knapper.",
+      "notificationButton": "Knap {n}",
+      "notificationAction": {
+        "none": "Ingen",
+        "reply": "Svar",
+        "read": "Markér som læst",
+        "archive": "Arkivér",
+        "delete": "Slet"
+      },
       "bottomNav": "Navigation nederst",
       "bottomNavDescription": "Fanelinjen på små skærme.",
       "tabs": "Faner",
@@ -1499,6 +1511,11 @@
         "label": "Stryg i en åben besked",
         "description": "Når du stryger en åbnet besked",
         "keywords": "stryg, swipe, bevægelse, næste besked, forrige besked, telefon"
+      },
+      "notificationActions": {
+        "label": "Knapper på notifikationer",
+        "description": "Knapperne på mailnotifikationer",
+        "keywords": "notifikation, handlinger, knapper, slet, arkivér, markér som læst, svar, hurtigt svar, telefon, android"
       },
       "mobileNav": {
         "label": "Navigation nederst",
@@ -8726,6 +8743,9 @@
   "rowMenu": {
     "label": "Handlinger for “{subject}”",
     "moreActions": "Flere handlinger",
+    "reply": "Svar",
+    "replyAll": "Svar alle",
+    "forward": "Videresend",
     "archive": "Arkivér",
     "delete": "Slet",
     "deleteForever": "Slet permanent",
@@ -8742,7 +8762,8 @@
     "select": "Vælg",
     "noSubject": "(intet emne)",
     "movedTo": "Flyttet til {folder}",
-    "confirmDeleteForever": "Slet permanent? Det kan ikke fortrydes."
+    "confirmDeleteForever": "Slet permanent? Det kan ikke fortrydes.",
+    "openFailed": "Kunne ikke åbne beskeden: {error}"
   },
   "guest": {
     "filesTitle": "Delte filer",

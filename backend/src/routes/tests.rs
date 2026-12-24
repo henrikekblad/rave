@@ -2901,6 +2901,17 @@
         let body = r#"{"reader_swipe_left":"archive"}"#.to_string();
         let (status, json) = send_json(app.clone(), "PUT", "/api/settings/display", Some(body), auth).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+
+        // A mail notification's buttons (#170), next to the swipes.
+        let (_, json) = send_json(app.clone(), "GET", "/api/settings/display", None, auth).await;
+        assert_eq!(json["notification_actions"], "reply,read,archive");
+        let body = r#"{"notification_actions":"reply,delete,read"}"#.to_string();
+        let (status, json) = send_json(app.clone(), "PUT", "/api/settings/display", Some(body), auth).await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert_eq!(json["notification_actions"], "reply,delete,read");
+        let body = r#"{"notification_actions":"snooze"}"#.to_string();
+        let (status, json) = send_json(app.clone(), "PUT", "/api/settings/display", Some(body), auth).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
     }
 
     #[tokio::test]

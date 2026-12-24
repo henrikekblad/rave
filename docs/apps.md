@@ -55,7 +55,7 @@ platform documents, not something Rave has been tried on.
 | **Updates** | with your server | with your server [^updates] | with your server | with your server | Rave itself with your server; the app shell through Play |
 | **Notifications with Rave closed** | ✓ while the browser runs [^push-desktop] | ✓ while the browser runs [^push-desktop] | ✓ Web Push | ✓ iOS/iPadOS 16.4+, home-screen app only *(not yet tested)* | ✓ needs `NATIVE_PUSH_RELAY` on the server [^relay] |
 | **Pictures in notifications** | sender's picture; chat thumbnails in Chrome and Edge [^pictures] | ✓ | ✓ | *unknown* | ✓ sender's picture, chat thumbnails [^pictures] |
-| **Buttons on notifications** | *Mark as read* on mail and chat, *Archive* on one mail [^actions] | ✓ | ✓ | *unknown* | ✓ also Reply, Delete, Snooze and Done [^actions] |
+| **Buttons on notifications** | *Mark as read* on mail and chat, *Archive* or *Delete* on one mail [^actions] | ✓ | ✓ | *unknown* | ✓ also Reply, Delete, Snooze and Done [^actions] |
 | **Notifications off on one device only** | ✓ *On this device* in Settings › Notifications | ✓ | ✓ | ✓ | ✓ the app's own switch |
 | **Unread count on the icon** | count in the tab title | ✓ Windows, macOS, ChromeOS; Linux with [`rave-badge`](../contrib/linux-badge/README.md) [^badge] | *partial*: a dot or count from the notification [^android-badge] | ✓ iOS/iPadOS 16.4+ *(not yet tested)* | ✓ count on launchers that show numbers, a dot on others [^android-badge] |
 | **Opens `mailto:` links** | – | ✓ Chromium 96+ [^mailto] | – | – | ✓ choose Rave Mail and *Always* |
@@ -119,10 +119,13 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
     (the sender's thumbnail or the homeserver's, never the original). A message that could not be
     decrypted gets no picture. Slow or missing pictures leave the text alone.
 
-[^actions]: The browser's notifications get *Mark as read* (mail and chat) and, for one mail,
-    *Archive*; they act without opening Rave and open it at the message when that fails (signed
-    out, say). The Android app also has *Reply* and *Delete* on one mail, *Reply* on chat, *Snooze*
-    on calendar reminders and *Done* on tasks. See [Android app](android.md#buttons-on-notifications).
+[^actions]: Which buttons mail notifications have is chosen in Settings → Mobile →
+    *Notification buttons* (*Reply*, *Mark as read* and *Archive* unless changed). The browser's
+    notifications show the first two of them other than *Reply* (browsers have no quick reply),
+    *Archive* and *Delete* only for one mail, and *Mark as read* on chat; they act without
+    opening Rave and open it at the message when that fails (signed out, say). The Android app
+    shows all three, *Reply* as a quick reply, and also has *Reply* on chat, *Snooze* on calendar
+    reminders and *Done* on tasks. See [Android app](android.md#buttons-on-notifications).
 
 [^mailto]: The manifest registers Rave for `mailto:` (`protocol_handlers`). Chrome and Edge ask
     the first time a `mailto:` link is opened. Not supported by Chrome on Android, Firefox or

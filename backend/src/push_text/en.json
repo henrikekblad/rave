@@ -69,5 +69,6 @@
   "test.body": "Sent {time}",
   "action.markRead": "Mark as read",
   "action.archive": "Archive",
+  "action.delete": "Delete",
   "reply.wrote": "On {date}, {from} wrote:"
 }

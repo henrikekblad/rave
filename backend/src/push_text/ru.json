@@ -93,5 +93,6 @@
   "test.body": "Отправлено в {time}",
   "action.markRead": "Отметить как прочитанное",
   "action.archive": "Архивировать",
+  "action.delete": "Удалить",
   "reply.wrote": "{date}, {from} написал(а):"
 }

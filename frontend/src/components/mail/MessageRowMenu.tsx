@@ -10,8 +10,11 @@ import {
   CheckSquare,
   ChevronLeft,
   FolderInput,
+  Forward,
   Mail,
   MailOpen,
+  Reply,
+  ReplyAll,
   ShieldAlert,
   ShieldCheck,
   Star,
@@ -19,11 +22,17 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
 import { useSwipeActions } from "@/hooks/useSwipeActions";
 import { useFolders } from "@/hooks/useFolders";
+import { ensureMessage } from "@/hooks/useMessages";
+import { ensureReplyDraft } from "@/hooks/useCompose";
+import { useReplyActions } from "@/hooks/useReplyActions";
+import { extractHeader } from "@/lib/email-utils";
 import { useAddTagToMessage, useMessageTags, useRemoveTagFromMessage, useTags } from "@/hooks/useTags";
 import type { MenuPoint } from "@/hooks/useRowMenuTrigger";
 import { deletesForever, rowMenuActions, type RowMenuAction } from "@/lib/rowMenu";
@@ -82,9 +91,11 @@ const SHEET_ITEM =
   "flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none active:bg-accent/70";
 
 /**
- * The action menu of a message row: Archive, Delete, Move to…, Tags…,
- * Snooze…, read/unread, star, spam and Select, only those that work on the
- * row's message where it is (see rowMenuActions). A conversation's row acts
+ * The action menu of a message row: Reply, Reply all, Forward, Archive,
+ * Delete, Move to…, Tags…, Snooze…, read/unread, star, spam and Select, only
+ * those that work on the row's message where it is (see rowMenuActions).
+ * Reply, Reply all and Forward take the row's message (the newest of a
+ * conversation here), loaded first when it was not opened. A conversation's row acts
  * on the conversation as its swipes do (archive, delete, spam, read and move
  * take its messages in the folder; star and tags the row's own message); a
  * line of an expanded conversation on that message alone. On a phone it is a
@@ -119,6 +130,8 @@ export function MessageRowMenu({
   const readOnly = allFolders.find((f) => f.name === folder)?.shared?.rights === "read";
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
+  const queryClient = useQueryClient();
+  const { reply, forward } = useReplyActions();
 
   const unread = message.unread_count > 0;
   const flagged = message.flags.split(/[ ,]+/).includes("\\Flagged");
@@ -130,6 +143,22 @@ export function MessageRowMenu({
     if (!sheet) target.returnFocus?.focus?.({ preventScroll: true });
   }, [onClose, sheet, target.returnFocus]);
 
+  // Reply, Reply all, Forward: the message's details (and a reply draft saved for it), then the composer.
+  const compose = async (action: "reply" | "replyAll" | "forward") => {
+    try {
+      const data = await ensureMessage(queryClient, folder, message.uid);
+      if (action === "forward") {
+        forward(data);
+        return;
+      }
+      const messageId = extractHeader(data.raw_headers, "Message-ID");
+      const existing = messageId ? await ensureReplyDraft(queryClient, messageId) : null;
+      await reply(data, { all: action === "replyAll", existing });
+    } catch (e) {
+      toast.error(t("openFailed", { error: e instanceof Error ? e.message : String(e) }));
+    }
+  };
+
   const perform = (action: RowMenuAction) => {
     switch (action) {
       case "move":
@@ -140,6 +169,11 @@ export function MessageRowMenu({
     }
     close();
     switch (action) {
+      case "reply":
+      case "replyAll":
+      case "forward":
+        void compose(action);
+        return;
       case "archive":
       case "spam":
       case "star":
@@ -170,6 +204,9 @@ export function MessageRowMenu({
   };
 
   const look: Record<RowMenuAction, { label: string; icon: ReactNode; destructive?: boolean }> = {
+    reply: { label: t("reply"), icon: <Reply className="size-4" /> },
+    replyAll: { label: t("replyAll"), icon: <ReplyAll className="size-4" /> },
+    forward: { label: t("forward"), icon: <Forward className="size-4" /> },
     archive: { label: t("archive"), icon: <Archive className="size-4" /> },
     delete: deletesForever(folder, folders)
       ? { label: t("deleteForever"), icon: <Trash2 className="size-4" />, destructive: true }

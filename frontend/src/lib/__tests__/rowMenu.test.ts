@@ -8,11 +8,17 @@ const base = { unread: false, flagged: false, folders };
 describe("rowMenuActions", () => {
   it("offers everything in the inbox, read/unread and star following the row", () => {
     expect(rowMenuActions({ ...base, folder: "INBOX" })).toEqual([
-      "archive", "delete", "move", "tag", "snooze", "unread", "star", "spam", "select",
+      "reply", "replyAll", "forward", "archive", "delete", "move", "tag", "snooze", "unread", "star", "spam", "select",
     ]);
     expect(rowMenuActions({ ...base, folder: "INBOX", unread: true, flagged: true })).toEqual([
-      "archive", "delete", "move", "tag", "snooze", "read", "unstar", "spam", "select",
+      "reply", "replyAll", "forward", "archive", "delete", "move", "tag", "snooze", "read", "unstar", "spam", "select",
     ]);
+  });
+
+  it("puts Reply, Reply all and Forward first, also in Trash and Spam (#171)", () => {
+    for (const folder of ["INBOX", "Archive", "Trash", "Spam", "Snoozed"]) {
+      expect(rowMenuActions({ ...base, folder }).slice(0, 3)).toEqual(["reply", "replyAll", "forward"]);
+    }
   });
 
   it("has no archive in Archive, nor without an archive folder", () => {
@@ -38,7 +44,7 @@ describe("rowMenuActions", () => {
   });
 
   it("leaves only read/unread and Select in a read-only shared folder", () => {
-    expect(rowMenuActions({ ...base, folder: "Shared/team/INBOX", readOnly: true })).toEqual(["unread", "select"]);
+    expect(rowMenuActions({ ...base, folder: "Shared/team/INBOX", readOnly: true })).toEqual(["reply", "replyAll", "forward", "unread", "select"]);
   });
 
   it("has no Select on a line of a conversation", () => {
@@ -50,6 +56,9 @@ describe("rowMenuActions", () => {
     expect(drafts).not.toContain("snooze");
     expect(drafts).not.toContain("spam");
     expect(drafts).toContain("delete");
+    expect(drafts).not.toContain("reply");
+    expect(drafts).not.toContain("replyAll");
+    expect(drafts).not.toContain("forward");
   });
 });
 

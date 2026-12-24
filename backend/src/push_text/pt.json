@@ -69,5 +69,6 @@
   "test.body": "Enviada às {time}",
   "action.markRead": "Marcar como lida",
   "action.archive": "Arquivar",
+  "action.delete": "Eliminar",
   "reply.wrote": "Em {date}, {from} escreveu:"
 }

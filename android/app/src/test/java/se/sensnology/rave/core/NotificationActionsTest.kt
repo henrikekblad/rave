@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import se.sensnology.rave.core.NotificationActions.MailAction
+import se.sensnology.rave.core.NotificationActions.MailButton
 import se.sensnology.rave.core.NotificationActions.MailRef
 import se.sensnology.rave.core.NotificationActions.MailRefs
 import se.sensnology.rave.core.NotificationActions.Outcome
@@ -163,5 +164,31 @@ class NotificationActionsTest {
         val ok = PushPayload.parse("""{"title":"t","body":"b","tag":"x","hash":"#/chat/!r:x","event":"${'$'}abc:example.org","uids":[]}""")!!
         assertEquals("\$abc:example.org", ok.event)
         assertNull("none listed", ok.uids)
+    }
+
+    @Test
+    fun theMailButtonsAreTheUsersChoiceElseTheAppsOwn() {
+        val (reply, read, archive, delete) = MailButton.entries
+        // An older server sends no choice: Reply, Mark as read, Archive, Delete as before.
+        assertEquals(listOf(reply, read, archive, delete), NotificationActions.mailButtons(null, single = true))
+        assertEquals(listOf(read), NotificationActions.mailButtons(null, single = false))
+        // The user's, in their order: Delete in Archive's place.
+        assertEquals(listOf(reply, read, delete), NotificationActions.mailButtons(listOf("reply", "read", "delete"), single = true))
+        assertEquals(listOf(delete, archive), NotificationActions.mailButtons(listOf("delete", "archive"), single = true))
+        // Unknown ones and repeats dropped, three at most.
+        assertEquals(listOf(delete, read, archive), NotificationActions.mailButtons(listOf("star", "delete", "read", "delete", "archive", "reply"), single = true))
+        // Several mails: only Mark as read, if chosen.
+        assertEquals(listOf(read), NotificationActions.mailButtons(listOf("delete", "read"), single = false))
+        assertEquals(emptyList<MailButton>(), NotificationActions.mailButtons(listOf("reply", "delete"), single = false))
+        assertEquals(emptyList<MailButton>(), NotificationActions.mailButtons(emptyList(), single = true))
+    }
+
+    @Test
+    fun theChosenButtonsComeWithThePush() {
+        val p = PushPayload.parse("""{"title":"Ann – Hi","body":"Inbox","tag":"rav-INBOX","hash":"#/mail/INBOX/3","folder":"INBOX","uids":[3],"mail_actions":["reply","delete",7,"read"]}""")!!
+        assertEquals(listOf("reply", "delete", "read"), p.mailActions)
+        assertEquals(p, PushPayload.parse(p.toJson()))
+        assertNull("an older server", PushPayload.parse("""{"title":"t","body":"b","tag":"x","hash":"#/mail/INBOX/3"}""")!!.mailActions)
+        assertEquals(emptyList<String>(), PushPayload.parse("""{"title":"t","body":"b","tag":"x","hash":"#/mail/INBOX/3","mail_actions":[]}""")!!.mailActions)
     }
 }

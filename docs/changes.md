@@ -449,6 +449,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   click that switches into the view never opens one (the `useOpen…` hooks check the view), and a
   click on the same icon within 400 ms of the one before is ignored whole
   (`hooks/useNavDoubleClick.ts`), so a double-click is one click in both modes.
+- **Reply from a row's menu** ([mail.md](mail.md#reading-and-writing), issue #171): the row
+  menu (`MessageRowMenu`, `lib/rowMenu.ts`) starts with *Reply*, *Reply all* and *Forward*
+  (not on drafts). They load the row's message through the message cache (`ensureMessage`) and
+  its saved reply draft (`ensureReplyDraft`), then run the same code as the reading pane's
+  buttons, which moved into `hooks/useReplyActions.ts`. No server change.
+- **Notification buttons** ([mail.md](mail.md#reading-and-writing),
+  [android.md](android.md#buttons-on-notifications), issue #170): Settings → Mobile, saved as
+  `display.notification_actions` in `user_meta` (no migration), `notification_actions` in
+  `GET`/`PUT /api/settings/display`: a comma list of `reply`, `read`, `archive`, `delete`, each
+  once, at most three, in order ("" for none; default `reply,read,archive`). Mail pushes that name
+  their mails (new mail, a snoozed mail back, a follow-up) carry it as `mail_actions`, to the app
+  too; the web payload's labels gained `delete`. The service worker shows the first two it can
+  (no `reply`), the app all of them (`NotificationActions.mailButtons`); about several mails both
+  keep only `read`. Without `mail_actions` (an older server) both keep their 0.26 buttons. Delete
+  is `POST /api/push/actions/mail` with `trash`, as the app already sent it.
 - **Hint to tap the circle** ([mail.md](mail.md#reading-and-writing), issue #166):
   `components/mail/SelectHint.tsx`, a line above the rows of the phone list (sender circles on,
   rows loaded, nothing selected). Seen is `display.hint_select_seen` in `user_meta` (no

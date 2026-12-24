@@ -1,7 +1,7 @@
 "use client";
 
 import { cleanRecipient } from "@/lib/recipients";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { PgpSendRequest } from "@/types/pgp";
 import type { FolderId } from "@/types/folder";
 import type { SendRequest } from "@/types/generated/SendRequest";
@@ -272,11 +272,24 @@ export type ReplyDraftRef = {
 export function useReplyDraft(messageId: string | null) {
   return useQuery({
     queryKey: ["reply-draft", messageId],
-    queryFn: () =>
-      apiPost<ReplyDraftRef>(`/drafts/reply-for`, { message_id: messageId! }).catch(
-        () => null,
-      ),
+    queryFn: () => loadReplyDraft(messageId!),
     enabled: !!messageId,
+    staleTime: 30_000,
+  });
+}
+
+function loadReplyDraft(messageId: string): Promise<ReplyDraftRef | null> {
+  return apiPost<ReplyDraftRef>(`/drafts/reply-for`, { message_id: messageId }).catch(() => null);
+}
+
+/**
+ * The reply draft for a message, from the cache or asked for now (a reply
+ * from a row's menu, where the message was not opened). Null: none.
+ */
+export function ensureReplyDraft(queryClient: QueryClient, messageId: string): Promise<ReplyDraftRef | null> {
+  return queryClient.fetchQuery({
+    queryKey: ["reply-draft", messageId],
+    queryFn: () => loadReplyDraft(messageId),
     staleTime: 30_000,
   });
 }
