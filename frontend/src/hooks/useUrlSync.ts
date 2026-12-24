@@ -12,6 +12,7 @@ function currentView(s: UiState): UrlView {
     year: s.activeYear,
     source: s.activeSource,
     filters: s.listFilters,
+    tab: s.activeTab,
     tagId: s.activeTagId,
     uid: s.selectedMessageUid,
     query: s.searchActive && s.searchQuery ? s.searchQuery : null,
@@ -83,6 +84,7 @@ function applyView(v: UrlView) {
     else s.setActiveFolder(v.folder);
   }
   if (!v.tagId && v.filters.join(",") !== useUiStore.getState().listFilters.join(",")) s.setListFilters(v.filters);
+  if (!v.tagId && v.tab !== useUiStore.getState().activeTab) s.setActiveTab(v.tab);
   if (v.query) {
     if (v.query !== s.searchQuery || !s.searchActive) {
       s.setSearchQuery(v.query);

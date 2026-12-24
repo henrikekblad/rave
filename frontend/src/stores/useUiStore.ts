@@ -6,6 +6,7 @@ import type { MessageSelectionKey } from "@/lib/messageSelection";
 import type { AnimationMode } from "@/lib/motion/config";
 import { isPhoneLayout } from "@/lib/layout";
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
+import { isInboxTab, type InboxTab } from "@/lib/inboxTabs";
 import { DEFAULT_LONG_PRESS, type LongPressAction } from "@/lib/rowMenu";
 import { DEFAULT_SHORTCUT_PRESET, type ShortcutOverridesBySet, type ShortcutPresetId } from "@/lib/shortcuts/presets";
 import type { SharedContacts } from "@/lib/vcardShare";
@@ -73,6 +74,8 @@ interface PersistedSettings {
   /** Where the pane goes when it is shown again (the list's pane button). */
   lastReadingPane: "right" | "bottom";
   conversationView: boolean;
+  /** The split inbox's tabs as last seen here (null: off), so a reload lists the right tab at once. */
+  inboxTabs: InboxTab[] | null;
 }
 
 const DEFAULT_SETTINGS: PersistedSettings = {
@@ -99,6 +102,7 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   readingPane: "right",
   lastReadingPane: "right",
   conversationView: true,
+  inboxTabs: null,
 };
 
 function loadSettings(): PersistedSettings {
@@ -136,6 +140,7 @@ function loadSettings(): PersistedSettings {
         readingPane: pane === "bottom" || pane === "off" ? pane : "right",
         lastReadingPane: parsed.lastReadingPane === "bottom" ? "bottom" : "right",
         conversationView: parsed.conversationView !== false,
+        inboxTabs: Array.isArray(parsed.inboxTabs) ? parsed.inboxTabs.filter(isInboxTab) : null,
       };
     }
   } catch {
@@ -180,6 +185,10 @@ export interface UiState {
   activeSource: string | null;
   /** Quick filters on the list (Unread, Starred, Attachments), in QUICK_FILTERS order. */
   listFilters: QuickFilter[];
+  /** The inbox tab picked (split inbox), or null for Primary (see lib/inboxTabs listTab). */
+  activeTab: InboxTab | null;
+  /** Folders besides the inbox that have tabs (a connected account's own inbox), as the server said. */
+  tabFolders: string[];
   selectedMessageUid: number | null;
   /** The list's keyboard cursor while no message is open: j/k move it without
    *  opening (Gmail's list), o/Enter open its row, x selects it and the actions
@@ -223,6 +232,8 @@ export interface UiState {
   lastReadingPane: "right" | "bottom";
   /** The list groups messages into conversations (else one row per message). */
   conversationView: boolean;
+  /** The split inbox's tabs (Settings → Reading, the optional ones), or null while it is off. */
+  inboxTabs: InboxTab[] | null;
   /** Seconds before an opened message is marked read: 0 = when opened, -1 = never. */
   markReadDelay: number;
   /** After Delete or Junk in the reader (account setting): open the next message or go back to the list. */
@@ -342,6 +353,9 @@ export interface UiState {
   setActiveSource: (folder: string, source: string | null) => void;
   /** Switch a quick filter on or off. */
   toggleListFilter: (filter: QuickFilter) => void;
+  setActiveTab: (tab: InboxTab | null) => void;
+  setInboxTabs: (tabs: InboxTab[] | null) => void;
+  setTabFolder: (folder: string, hasTabs: boolean) => void;
   setListFilters: (filters: readonly QuickFilter[]) => void;
   /** Open a message (null: none). `openedBy` "step" when the list was stepped through (see openedBy). */
   selectMessage: (uid: number | null, folder?: string, openedBy?: OpenedBy) => void;
@@ -465,6 +479,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   activeYear: null,
   activeSource: null,
   listFilters: [],
+  activeTab: null,
+  tabFolders: [],
   selectedMessageUid: null,
   listCursorUid: null,
   listCursorToFirst: true,
@@ -493,6 +509,7 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   readingPane: initial.readingPane,
   lastReadingPane: initial.lastReadingPane,
   conversationView: initial.conversationView,
+  inboxTabs: initial.inboxTabs,
   markReadDelay: 0,
   afterDelete: "next",
   longPress: DEFAULT_LONG_PRESS,
@@ -532,13 +549,25 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   readingShowHeaders: false,
 
   setActiveTag: (tagId) =>
-    set({ activeTagId: tagId, activeYear: null, activeSource: null, listFilters: [], selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
+    set({ activeTagId: tagId, activeYear: null, activeSource: null, listFilters: [], activeTab: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
   setActiveFolder: (folder) =>
-    set({ activeFolder: folder, activeYear: null, activeSource: null, listFilters: [], activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
+    set({ activeFolder: folder, activeYear: null, activeSource: null, listFilters: [], activeTab: null, activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
   setActiveYear: (folder, year) =>
-    set({ activeFolder: folder, activeYear: year, activeSource: null, listFilters: [], activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
+    set({ activeFolder: folder, activeYear: year, activeSource: null, listFilters: [], activeTab: null, activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
   setActiveSource: (folder, source) =>
-    set({ activeFolder: folder, activeYear: null, activeSource: source, listFilters: [], activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
+    set({ activeFolder: folder, activeYear: null, activeSource: source, listFilters: [], activeTab: null, activeTagId: null, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false, mobilePanelView: "list" }),
+  setActiveTab: (tab) => set({ activeTab: tab === "primary" ? null : tab, selectedMessageUid: null, listCursorUid: null, listCursorToFirst: true, selectedMessageUids: [], bulkSelectMode: false }),
+  setInboxTabs: (tabs) => {
+    const now = useUiStore.getState().inboxTabs;
+    if (JSON.stringify(now) === JSON.stringify(tabs)) return;
+    saveSettings({ inboxTabs: tabs });
+    set({ inboxTabs: tabs });
+  },
+  setTabFolder: (folder, hasTabs) =>
+    set((s) => {
+      if (folder === "INBOX" || s.tabFolders.includes(folder) === hasTabs) return s;
+      return { tabFolders: hasTabs ? [...s.tabFolders, folder] : s.tabFolders.filter((f) => f !== folder) };
+    }),
   toggleListFilter: (filter) =>
     set((s) => {
       const on = s.listFilters.includes(filter);

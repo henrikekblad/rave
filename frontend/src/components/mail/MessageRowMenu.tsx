@@ -10,6 +10,7 @@ import {
   CheckSquare,
   ChevronLeft,
   FolderInput,
+  LayoutList,
   Mail,
   MailOpen,
   ShieldAlert,
@@ -33,6 +34,10 @@ import { cn } from "@/lib/utils";
 import type { MessageHeader, ThreadMessage } from "@/types/message";
 import { formatFolderName, isDraftsFolder } from "./FolderTree";
 import { SnoozePicker, useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
+import { TAB_ICONS } from "./InboxTabs";
+import { useMoveToTab, useShownTabs } from "@/hooks/useInboxTabs";
+import { listTab } from "@/lib/inboxTabs";
+import { useUiStore } from "@/stores/useUiStore";
 
 /** What the menu is open on, and where. */
 export interface RowMenuTarget {
@@ -74,7 +79,7 @@ export function threadMessageAsRow(m: ThreadMessage): MessageHeader {
   };
 }
 
-type Panel = "main" | "move" | "tags" | "snooze";
+type Panel = "main" | "move" | "tags" | "snooze" | "inboxTab";
 
 const POPOVER_ITEM =
   "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none active:bg-accent/70";
@@ -108,6 +113,7 @@ export function MessageRowMenu({
   const t = useTranslations("rowMenu");
   const tm = useTranslations("moveTo");
   const tg = useTranslations("tags");
+  const ti = useTranslations("inboxTabs");
   const tc = useTranslations("common");
   const { message, single } = target;
   const folder = message.folder_name;
@@ -119,10 +125,16 @@ export function MessageRowMenu({
   const readOnly = allFolders.find((f) => f.name === folder)?.shared?.rights === "read";
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
+  // The tabs of the list the row is in (split inbox), and the one shown.
+  const listTabs = useShownTabs();
+  const inTabList = useUiStore((s) => s.activeFolder === folder && !s.searchActive && s.activeTagId === null);
+  const tabs = inTabList ? listTabs : [];
+  const currentTab = useUiStore((s) => listTab(s.inboxTabs, s.activeFolder, s.tabFolders, s.activeTab));
+  const moveToTab = useMoveToTab();
 
   const unread = message.unread_count > 0;
   const flagged = message.flags.split(/[ ,]+/).includes("\\Flagged");
-  const actions = rowMenuActions({ folder, unread, flagged, folders, readOnly, single, drafts: isDraftsFolder(folder) });
+  const actions = rowMenuActions({ folder, unread, flagged, folders, readOnly, single, drafts: isDraftsFolder(folder), tabs: tabs.length > 0 });
 
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => {
@@ -135,6 +147,7 @@ export function MessageRowMenu({
       case "move":
       case "tag":
       case "snooze":
+      case "inboxTab":
         setPanel(action === "tag" ? "tags" : action);
         return;
     }
@@ -175,6 +188,7 @@ export function MessageRowMenu({
       ? { label: t("deleteForever"), icon: <Trash2 className="size-4" />, destructive: true }
       : { label: t("delete"), icon: <Trash2 className="size-4" /> },
     move: { label: t("move"), icon: <FolderInput className="size-4" /> },
+    inboxTab: { label: ti("moveToTab"), icon: <LayoutList className="size-4" /> },
     tag: { label: t("tags"), icon: <Tag className="size-4" /> },
     snooze: { label: t("snooze"), icon: <AlarmClock className="size-4" /> },
     unsnooze: { label: t("unsnooze"), icon: <AlarmClockOff className="size-4" /> },
@@ -236,7 +250,7 @@ export function MessageRowMenu({
             key={a}
             type="button"
             role="menuitem"
-            aria-haspopup={a === "move" || a === "tag" || a === "snooze" ? "menu" : undefined}
+            aria-haspopup={a === "move" || a === "tag" || a === "snooze" || a === "inboxTab" ? "menu" : undefined}
             data-menu-item
             data-testid={`row-menu-${a}`}
             onClick={() => perform(a)}
@@ -270,6 +284,33 @@ export function MessageRowMenu({
             </button>
           ))
         )}
+      </div>
+    ) : panel === "inboxTab" ? (
+      <div role="menu" aria-label={ti("moveToTab")} data-state="open">
+        {back}
+        <div className="my-1 border-t border-border" />
+        {tabs.map((tab) => {
+          const Icon = TAB_ICONS[tab];
+          return (
+            <button
+              key={tab}
+              type="button"
+              role="menuitemradio"
+              aria-checked={tab === currentTab}
+              data-menu-item
+              data-testid={`row-menu-tab-${tab}`}
+              onClick={() => {
+                close();
+                if (tab !== currentTab) moveToTab({ folder, uids: [message.uid], tab });
+              }}
+              className={item}
+            >
+              <Icon className="size-4" />
+              <span className="min-w-0 flex-1 truncate">{ti(tab)}</span>
+              <Check className={cn("size-4 shrink-0 text-primary", tab !== currentTab && "invisible")} aria-hidden />
+            </button>
+          );
+        })}
       </div>
     ) : panel === "tags" ? (
       <div role="menu" aria-label={t("tags")} data-state="open">

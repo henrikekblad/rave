@@ -22,6 +22,7 @@ vi.mock("@/hooks/useSwipeActions", () => ({
     notSpam: m.notSpam,
   }),
 }));
+vi.mock("@/hooks/useInboxTabs", () => ({ useShownTabs: () => [], useMoveToTab: () => vi.fn() }));
 vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: m.folders } }) }));
 vi.mock("@/hooks/useTags", () => ({
   useTags: () => ({ data: { tags: [{ id: "t1", name: "Receipts", color: "#0a0" }, { id: "t2", name: "Travel", color: "#00a" }] } }),
