@@ -618,6 +618,19 @@ pub fn restart_category_backfill(user_hash: &str) {
     }
 }
 
+/// Mail is still unclassified in a folder with tabs (the tab counts saw
+/// some): a category backfill that got to the end goes round again, so mail
+/// the sync stored without its header facts since is read too. One that is
+/// still going is left alone. Costs nothing per sync cycle once done.
+pub fn rearm_category_backfill(user_hash: &str) {
+    if let Ok(mut m) = CATEGORY_BACKFILL.lock()
+        && let Some(entry) = m.get_mut(user_hash)
+        && entry.folder == usize::MAX
+    {
+        *entry = SourceBackfill { generation: entry.generation.wrapping_add(1), ..Default::default() };
+    }
+}
+
 fn note_category_backfill(user_hash: &str, progress: SourceBackfill) {
     if let Ok(mut m) = CATEGORY_BACKFILL.lock() {
         let entry = m.entry(user_hash.to_string()).or_default();
@@ -674,16 +687,15 @@ async fn backfill_categories(ctx: SyncCtx<'_>) -> Option<String> {
         }
     }
     remote.sort_unstable();
+    let mut consecutive_failures = 0u32;
     let mut next_before = lowest;
     for chunk in remote.rchunks(BACKFILL_CHUNK) {
-        match imap_client.fetch_mail_signals(creds, &folder, &to_uid_set(chunk)).await {
-            Ok(fetched) => found.extend(fetched),
-            Err(e) => {
-                // This chunk again next cycle.
-                tracing::debug!(folder = %folder, error = %e, "Category backfill: fetch failed, retrying next cycle");
-                next_before = chunk[chunk.len() - 1].saturating_add(1);
-                break;
-            }
+        let (fetched, gave_up) = fetch_signals_resilient(imap_client, creds, &folder, chunk, &mut consecutive_failures).await;
+        found.extend(fetched);
+        if gave_up {
+            // The server is not answering: what is left of this chunk next cycle.
+            next_before = chunk[chunk.len() - 1].saturating_add(1);
+            break;
         }
     }
     note_category_backfill(user_hash, SourceBackfill { before: next_before, ..progress });
@@ -700,6 +712,52 @@ async fn backfill_categories(ctx: SyncCtx<'_>) -> Option<String> {
     } else {
         None
     }
+}
+
+/// The split inbox's header facts of `uids` (ascending), read without
+/// letting one bad message hold up the rest (as `fetch_headers_resilient`):
+/// a failed fetch is split in halves and retried, and a single UID that
+/// still fails gets no facts, as does a UID the server does not answer for
+/// (gone there, or no header). Such mail is classified on what Rave knows
+/// of its sender rather than asked for again every cycle, which would also
+/// keep the inbox "sorting" for good. Returns the facts and whether it gave
+/// up after too many failures in a row (the server is likely unreachable;
+/// the rest is left for the next cycle).
+async fn fetch_signals_resilient(
+    imap_client: &dyn ImapClient,
+    creds: &ImapCredentials,
+    folder_name: &str,
+    uids: &[u32],
+    consecutive_failures: &mut u32,
+) -> (Vec<(u32, crate::inbox_tabs::HeaderSignals)>, bool) {
+    let mut found = Vec::with_capacity(uids.len());
+    let mut pending: Vec<&[u32]> = vec![uids];
+    while let Some(set) = pending.pop() {
+        match imap_client.fetch_mail_signals(creds, folder_name, &to_uid_set(set)).await {
+            Ok(fetched) => {
+                *consecutive_failures = 0;
+                let answered: HashSet<u32> = fetched.iter().map(|(uid, _)| *uid).collect();
+                found.extend(fetched.into_iter().filter(|(uid, _)| set.binary_search(uid).is_ok()));
+                found.extend(set.iter().filter(|uid| !answered.contains(uid)).map(|uid| (*uid, Default::default())));
+            }
+            Err(e) => {
+                *consecutive_failures += 1;
+                if *consecutive_failures >= BACKFILL_MAX_CONSECUTIVE_FAILURES {
+                    tracing::warn!(folder = %folder_name, error = %e, "Category backfill: too many failed fetches, retrying next cycle");
+                    return (found, true);
+                }
+                if set.len() > 1 {
+                    let (first, second) = set.split_at(set.len() / 2);
+                    pending.push(first);
+                    pending.push(second);
+                } else {
+                    tracing::warn!(folder = %folder_name, uid = set[0], error = %e, "Category backfill: a message's headers cannot be fetched; classified without them");
+                    found.push((set[0], Default::default()));
+                }
+            }
+        }
+    }
+    (found, false)
 }
 
 /// What fetching and indexing a body (or its attachments) needs.
@@ -2408,6 +2466,68 @@ mod tests {
             got,
             vec![(1, Category::Primary.code(), Some(0)), (2, Category::Updates.code(), Some(a)), (3, Category::Promotions.code(), Some(b))]
         );
+    }
+
+    /// A message whose headers the server will not give, or one it no longer
+    /// has, is classified without them instead of being asked for every
+    /// cycle; mail left unclassified after the end starts the backfill again.
+    #[tokio::test]
+    async fn category_backfill_skips_what_cannot_be_read_and_goes_round_again() {
+        use crate::inbox_tabs::HeaderSignals;
+        let data_dir = TempDir::new().unwrap();
+        let user_hash = crate::auth::user_data::hash_email("categories-skip@example.com");
+        crate::auth::user_data::provision_user_data(data_dir.path().to_str().unwrap(), &user_hash).unwrap();
+        let db_pool_manager = test_db_pool_manager(data_dir.path());
+        let add = |uids: std::ops::RangeInclusive<u32>| {
+            db::pool::with_user_db(&db_pool_manager, &user_hash, move |conn| {
+                for uid in uids {
+                    db::messages::upsert_message(conn, "INBOX", uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Old", from_address: "news@shop.example", from_name: "Shop", to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })?;
+                }
+                Ok(())
+            })
+        };
+        db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            db::folders::upsert_folder(conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 4, unread_count: 4, uid_validity: 1, highest_modseq: 0 })?;
+            db::display_preferences::update_preferences(conn, &db::display_preferences::UpdateDisplayPreferences { split_inbox: Some(true), ..Default::default() })
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        add(1..=4).await.unwrap();
+        // 2 always fails to fetch; 4 is not on the server any more.
+        let bulk = || Some(HeaderSignals::from_header_block(b"Precedence: bulk\r\n"));
+        let mock = Arc::new(
+            MockImapClient::new()
+                .with_headers((1..=5).filter(|u| *u != 4).map(|u| ImapMessageHeader { signals: bulk(), ..new_header(u, "Old", "news") }).collect())
+                .with_unparseable_uids(vec![2]),
+        );
+        let creds = test_creds();
+        let event_bus = EventBus::new();
+        let search_engine = crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf());
+        let ctx = SyncCtx { user_hash: &user_hash, creds: &creds, imap_client: mock.as_ref(), event_bus: &event_bus, search_engine: &search_engine, db_pool_manager: &db_pool_manager };
+        let left = || db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| crate::inbox_tabs::unread_by_category(conn, "INBOX", None).map(|c| c.1));
+        assert_eq!(backfill_categories(ctx).await.as_deref(), Some("INBOX"));
+        assert!(backfill_categories(ctx).await.is_none());
+        assert_eq!(left().await.unwrap(), 0, "nothing left: the tabs stop showing \"sorting\"");
+        let bits: Vec<Option<i64>> = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            let mut stmt = conn.prepare("SELECT mail_signals FROM messages ORDER BY uid").map_err(|e| e.to_string())?;
+            let rows = stmt.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        let b = crate::inbox_tabs::signals::PRECEDENCE_BULK;
+        assert_eq!(bits, vec![Some(b), Some(0), Some(b), Some(0)]);
+
+        // The sync stored mail without its facts after the end: done stays
+        // done until the tab counts see it.
+        add(5..=5).await.unwrap();
+        assert!(backfill_categories(ctx).await.is_none());
+        assert_eq!(left().await.unwrap(), 1);
+        rearm_category_backfill(&user_hash);
+        assert_eq!(backfill_categories(ctx).await.as_deref(), Some("INBOX"));
+        assert_eq!(left().await.unwrap(), 0);
     }
 
     /// Mail addressed to a connected account is its mail, whichever way it

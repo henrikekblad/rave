@@ -70,7 +70,7 @@ pub async fn folder_tabs(
             id.parse::<i64>().ok().filter(|id| *id > 0).ok_or_else(|| AppError::BadRequest("source must be an account id or direct".into()))?,
         )),
     };
-    let response = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+    let response: InboxTabsResponse = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
         let (on, shown_tabs) = crate::inbox_tabs::settings(conn)?;
         if !on || !crate::inbox_tabs::tab_folders(conn)?.contains(&folder) {
             return Ok(InboxTabsResponse { shown: false, tabs: Vec::new(), unclassified: 0 });
@@ -91,6 +91,10 @@ pub async fn folder_tabs(
     })
     .await
     .map_err(db_err)?;
+    if response.unclassified > 0 {
+        // Mail the backfill has not read (yet): it goes round again if it was done.
+        crate::realtime::sync::rearm_category_backfill(&session.user_hash);
+    }
     Ok(Json(response).into_response())
 }
 
