@@ -19,7 +19,7 @@ interface Row {
  *
  * Nothing changes while a message is open (the folder's newest one opened by
  * itself, or one the user opened: j/k step through messages), while a
- * selection is made, without keyboard shortcuts, on a phone (no keyboard
+ * selection is made (but for the one g i keeps in the folder shown already), without keyboard shortcuts, on a phone (no keyboard
  * cursor there) or outside the mail. A cursor already on a row of this list
  * stays (`onScreen`); one left on a row the list does not show (the folder's,
  * under a search) moves to the first row. The focus and the scroll position
@@ -35,7 +35,9 @@ export function useFirstRowCursor(first: Row | null | undefined, ready: boolean,
     ui.setListCursorToFirst(false);
     if (firstFolder === undefined || firstUid === undefined) return;
     if (ui.viewMode !== "mail" || ui.shortcutPreset === "off" || isPhoneLayout()) return;
-    if (ui.selectedMessageUid !== null || ui.selectedMessageUids.length > 0 || ui.bulkSelectMode) return;
+    if (ui.selectedMessageUid !== null) return;
+    // A selection kept by g i in the folder shown (backToListTop) does not hold it back.
+    if (pending !== "withSelection" && (ui.selectedMessageUids.length > 0 || ui.bulkSelectMode)) return;
     if (ui.listCursorUid !== null && onScreen(ui.listCursorUid)) return;
     ui.setListCursor(firstUid, firstFolder === ui.activeFolder ? undefined : firstFolder);
     // onScreen is read when the request is taken, not a reason to run again.

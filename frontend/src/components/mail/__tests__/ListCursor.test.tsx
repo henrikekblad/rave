@@ -291,3 +291,51 @@ describe("a list just entered puts the cursor on its first row", () => {
     }
   });
 });
+
+describe("g i and the selection (#156)", () => {
+  it("in the Inbox already: the selection stays, the open message closes and the cursor goes to the first row", () => {
+    useUiStore.setState({ selectedMessageUids: [8, 7], bulkSelectMode: true, listCursorUid: 8 });
+    render(<Mail />);
+    pressKey("g");
+    pressKey("i");
+    expect(useUiStore.getState().selectedMessageUids).toEqual([8, 7]);
+    expect(useUiStore.getState().listCursorUid).toBe(10);
+    expect(cursorRows()).toEqual(["10"]);
+
+    // With a message open beside the list, too.
+    act(() => useUiStore.setState({ readingPane: "right", selectedMessageUid: 9, listCursorUid: null }));
+    pressKey("g");
+    pressKey("i");
+    expect(useUiStore.getState().selectedMessageUid).toBeNull();
+    expect(useUiStore.getState().selectedMessageUids).toEqual([8, 7]);
+    expect(useUiStore.getState().listCursorUid).toBe(10);
+  });
+
+  it("from another folder, a search or a quick filter: the selection ends", () => {
+    useUiStore.setState({ activeFolder: "Archive", selectedMessageUids: [8], bulkSelectMode: true });
+    const { unmount } = render(<Mail />);
+    pressKey("g");
+    pressKey("i");
+    expect(useUiStore.getState().activeFolder).toBe("INBOX");
+    expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+    unmount();
+
+    useUiStore.setState({ activeFolder: "INBOX", listFilters: ["unread"], selectedMessageUids: [8], bulkSelectMode: true });
+    render(<Mail />);
+    pressKey("g");
+    pressKey("i");
+    expect(useUiStore.getState().listFilters).toEqual([]);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+  });
+
+  it("selected rows that leave the list (read under the Unread filter) are no longer selected", () => {
+    useUiStore.setState({ selectedMessageUids: [10, 8, 9], bulkSelectMode: true });
+    const { rerender } = render(<Mail />);
+    setMessages([message(9), message(7, ["\\Seen", "\\Flagged"])]);
+    rerender(<Mail />);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([9]);
+    setMessages([message(7, ["\\Seen", "\\Flagged"])]);
+    rerender(<Mail />);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+  });
+});

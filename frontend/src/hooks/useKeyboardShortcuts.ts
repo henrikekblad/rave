@@ -27,6 +27,7 @@ import {
 } from "@/lib/shortcuts/handlers";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
 import { focusMailSearch } from "@/lib/crossView";
+import { showFolder } from "@/lib/showFolder";
 import { isPhoneLayout } from "@/lib/layout";
 import { useConversationRowsStore } from "@/stores/useConversationRowsStore";
 
@@ -284,13 +285,9 @@ export function useKeyboardShortcuts() {
       updateFlags.mutate({ folder: activeFolder, uid, flags: [flag], add });
     }
 
-    function goFolder(folder: string) {
-      const ui = useUiStore.getState();
-      ui.setViewMode("mail");
-      // As a click on the folder does: out of a search, into the folder.
-      if (ui.searchActive) ui.clearSearch();
-      ui.setActiveFolder(folder);
-    }
+    // As a click on the folder does: out of a search, into the folder; the
+    // folder shown already keeps its selection (lib/showFolder).
+    const goFolder = showFolder;
 
     /**
      * Show the mail a search finds as the list (Gmail's g s, g a): the

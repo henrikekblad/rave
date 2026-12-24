@@ -189,8 +189,9 @@ export interface UiState {
   listCursorUid: number | null;
   /** The list entered next (page load, another folder or tag, a g-jump) puts its
    *  cursor on its first row once the rows are there, as Gmail does, so x, o and
-   *  e act at once (useFirstRowCursor). Cleared when a list takes it. */
-  listCursorToFirst: boolean;
+   *  e act at once (useFirstRowCursor). Cleared when a list takes it.
+   *  "withSelection": the folder shown again with its selection kept (backToListTop). */
+  listCursorToFirst: boolean | "withSelection";
   /** The selected message was opened automatically (newest on folder open), not by the user. */
   selectedAutoOpened: boolean;
   /** How the open message was reached: "step" by moving through the list with the
@@ -350,6 +351,12 @@ export interface UiState {
   /** Put the list's cursor on a row (a message in `folder`, by default the folder shown) without opening it. */
   setListCursor: (uid: number | null, folder?: string) => void;
   setListCursorToFirst: (pending: boolean) => void;
+  /**
+   * The folder's list shown already, asked for again (g i in the Inbox): the
+   * open message closes and the cursor goes to the first row, while the
+   * selection stays (Gmail). See showFolder (lib/showFolder).
+   */
+  backToListTop: () => void;
   /** Show a message without the user picking it; it is not marked read until they do. */
   autoOpenMessage: (uid: number) => void;
   setSidebarWidth: (width: number) => void;
@@ -561,6 +568,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   setListCursor: (uid, folder) =>
     set({ ...(folder === undefined ? {} : { activeFolder: folder }), selectedMessageUid: null, listCursorUid: uid, selectedAutoOpened: false }),
   setListCursorToFirst: (pending) => set({ listCursorToFirst: pending }),
+  backToListTop: () =>
+    set({ selectedMessageUid: null, listCursorUid: null, listCursorToFirst: "withSelection", selectedAutoOpened: false, mobilePanelView: "list", readingShowHeaders: false, moveMenuOpen: false, tagMenuOpen: false }),
   autoOpenMessage: (uid) => set({ selectedMessageUid: uid, listCursorUid: null, selectedAutoOpened: true, openedBy: "step", readingShowHeaders: false }),
   setSidebarWidth: (width) => {
     saveSettings({ sidebarWidth: width });

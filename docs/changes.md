@@ -421,6 +421,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   Esc, giving the focus back to the element that had it. A name no tag has (any case) offers
   *Create tag "…"*, which uses the existing `POST /api/tags` (`useCreateTag`) and then applies the
   new tag to the same target. The field is not focused on phones or touch screens.
+- **The selection after an action** ([keyboard-shortcuts.md](keyboard-shortcuts.md), issue
+  #156): `useBulkActions` keeps the selection after read, unread, star, unstar, tag and untag (also
+  as jobs over *all matching*, `KEEPS_SELECTION`); moves end it as before. `afterKeptAction` lets
+  go of a row selected only for a key (`isCursorSelection`, or the `l`/`.` menus' implicit row).
+  The keyboard hook drops selected keys whose rows left the same list on the next load. `g`
+  jumps and the palette's folder commands go through `lib/showFolder.ts`: the plain list of that
+  folder shown already (`isShowingFolder`: no search, tag, year, account or quick filter) calls
+  `useUiStore.backToListTop`, which closes the open message and sets `listCursorToFirst` to
+  `"withSelection"` so `useFirstRowCursor` moves the cursor despite the selection.
 - **Click again for the next unread** ([mail.md](mail.md#reading-and-writing), issue #164): a
   second click on the Mail, Chat or Tasks icon (rail and bottom bar) opening the oldest unread
   message, the next unread chat or the next changed board is now a setting, off by default and
