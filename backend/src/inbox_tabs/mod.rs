@@ -289,7 +289,7 @@ pub fn list_filter(conn: &Connection, folder: &str, tab: Option<Category>) -> Re
 /// Unread messages of `folder` per category (of one account's mail with
 /// `source`), and how many of its messages were not classified yet. The
 /// unread ones from V074's partial index of unread messages (as
-/// `unread_by_source`), the rest from V162's partial index.
+/// `unread_by_source`), the rest from V162's partial index (the inbox's).
 pub fn unread_by_category(conn: &Connection, folder: &str, source: Option<&str>) -> Result<(HashMap<Category, u32>, u32), String> {
     let mut args: Vec<rusqlite::types::Value> = vec![folder.to_string().into()];
     let sql = match source {
@@ -309,7 +309,8 @@ pub fn unread_by_category(conn: &Connection, folder: &str, source: Option<&str>)
         *unread.entry(Category::from_code(code).unwrap_or(Category::Primary)).or_insert(0) += n;
     }
     let unclassified = conn
-        .query_row("SELECT COUNT(*) FROM messages WHERE folder = ?1 AND mail_signals IS NULL", [folder], |r| r.get(0))
+        .prepare_cached(&format!("SELECT COUNT(*) FROM messages WHERE {}", unclassified_in(folder)))
+        .and_then(|mut stmt| stmt.query_row([folder], |r| r.get(0)))
         .map_err(|e| format!("Failed to count unclassified mail: {e}"))?;
     Ok((unread, unclassified))
 }
@@ -325,15 +326,27 @@ pub struct Unclassified {
     pub raw_headers: Option<String>,
 }
 
+/// The condition for `folder`'s (`?1`) messages whose headers were not read
+/// yet. V162's partial index has only the inbox's, and SQLite uses it only
+/// when the query names the inbox as its condition does: literally.
+fn unclassified_in(folder: &str) -> &'static str {
+    if folder == crate::fetch::source::BACKFILL_FOLDER {
+        "folder = ?1 AND folder = 'INBOX' AND mail_signals IS NULL"
+    } else {
+        "folder = ?1 AND mail_signals IS NULL"
+    }
+}
+
 /// Up to `limit` messages of `folder` below uid `before` whose headers were
 /// not read yet, newest first: the backfill's next batch.
 pub fn unclassified_batch(conn: &Connection, folder: &str, before: u32, limit: u32) -> Result<Vec<Unclassified>, String> {
     let mut stmt = conn
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT uid, raw_headers FROM messages
-             WHERE folder = ?1 AND mail_signals IS NULL AND uid < ?2
+             WHERE {} AND uid < ?2
              ORDER BY uid DESC LIMIT ?3",
-        )
+            unclassified_in(folder)
+        ))
         .map_err(|e| format!("Failed to prepare the category backfill: {e}"))?;
     let rows = stmt
         .query_map(params![folder, i64::from(before), limit], |r| Ok(Unclassified { uid: r.get(0)?, raw_headers: r.get(1)? }))

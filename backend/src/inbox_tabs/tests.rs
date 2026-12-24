@@ -283,8 +283,19 @@ fn tab_queries_walk_indexes_in_list_order() {
     unread_by_category(&conn, "INBOX", Some("")).unwrap();
     let counts = plan("SELECT category, COUNT(*) FROM messages INDEXED BY idx_messages_folder_unread_date WHERE folder = 'INBOX' AND flags NOT LIKE '%\\Seen%' GROUP BY category");
     assert!(counts.contains("idx_messages_folder_unread_date"), "{counts}");
-    let left = plan("SELECT COUNT(*) FROM messages WHERE folder = 'INBOX' AND mail_signals IS NULL");
+    // The inbox's unclassified mail has its index; other folders' rows are
+    // not in it.
+    let bound_plan = |sql: &str, folder: &str| -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let rows = stmt.query_map([folder], |r| r.get::<_, String>(3)).unwrap();
+        rows.map(Result::unwrap).collect::<Vec<_>>().join("; ")
+    };
+    let left = bound_plan(&format!("SELECT COUNT(*) FROM messages WHERE {}", unclassified_in("INBOX")), "INBOX");
     assert!(left.contains("idx_messages_folder_unclassified"), "{left}");
+    let batch = bound_plan(&format!("SELECT uid FROM messages WHERE {} AND uid < 9 ORDER BY uid DESC LIMIT 5", unclassified_in("INBOX")), "INBOX");
+    assert!(batch.contains("idx_messages_folder_unclassified") && !batch.contains("TEMP B-TREE"), "{batch}");
+    let elsewhere = bound_plan(&format!("SELECT COUNT(*) FROM messages WHERE {}", unclassified_in("Archive")), "Archive");
+    assert!(!elsewhere.contains("idx_messages_folder_unclassified"), "{elsewhere}");
     for other in [
         "SELECT COUNT(*) FROM messages WHERE folder = 'INBOX'",
         "SELECT COUNT(*) FROM messages WHERE folder = 'INBOX' AND fetched_from IS NULL",

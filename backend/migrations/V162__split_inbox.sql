@@ -38,9 +38,16 @@ CREATE INDEX IF NOT EXISTS idx_messages_category_folder_date
 -- Unread messages per tab come from V074's partial index of unread messages
 -- (idx_messages_folder_unread_date), as the per-account counts do (V085).
 
--- Messages whose headers were not read yet: what the backfill has left to do.
+-- Inbox messages whose headers were not read yet: what the backfill has left
+-- to do there, and the "sorting" count the tabs show. Only the inbox: every
+-- message cached before V162 is NULL, and outside the folders with tabs (the
+-- inbox and the folders accounts deliver into) none is ever read, so an index
+-- of all of them would keep most of the mailbox (Sent, Archive, All Mail) in
+-- it for good. A partial index cannot name the delivery folders (they are
+-- rows of fetch_accounts); those are few and small, and their own folder
+-- indexes serve them. Queries use the literal folder = 'INBOX' to match.
 CREATE INDEX IF NOT EXISTS idx_messages_folder_unclassified
-    ON messages(folder, uid) WHERE mail_signals IS NULL;
+    ON messages(folder, uid) WHERE mail_signals IS NULL AND folder = 'INBOX';
 
 -- "Move to tab" teaches the sender: their later mail goes to that tab.
 -- sender: a lower-case address. by_agent: set by an AI agent (none yet).
