@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.27.0] – 2026-12-24
+
+Merry Christmas Eve! 🎄 The inbox can now be split into tabs as in Gmail (off unless you turn it on), keyboard shortcuts got a page of their own with a key for any palette command, and the command palette acts on what is open and finds contacts, notes and tasks. On a phone a message's menu has Reply, Reply all and Forward, you choose the buttons on mail notifications, and you can see who reacted in chat. AI agents now work in shared mailboxes and see mail that arrived while Rave was closed.
+
 ### Added
 
 - **Split inbox, as in Gmail**. Settings → Reading → *Split inbox* (off by default) sorts the inbox into tabs: Primary, and the kinds you tick, Promotions, Social, Updates and Forums (Promotions and Social at first). A kind without a tab stays in Primary, and each tab shows its unread count; on a phone the tabs are a row that scrolls sideways. Rave sorts each message on the server by its list and bulk-mail headers and by whether you know the sender (replies to you, contacts and people you have written to go to Primary unless they post to a mailing list), with nothing looked up elsewhere. *Move to tab* in a message's menu teaches Rave the sender, so their other and later mail follows, with *Undo* and *Only this message*. Mail from before is sorted in the background once you turn it on. See [Mail](docs/mail.md#split-inbox). ([#70](https://github.com/henrikekblad/rave/issues/70))

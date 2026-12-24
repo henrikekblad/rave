@@ -43,7 +43,7 @@
 
 services:
 #[casaos]   rave:
-#[casaos]     image: ghcr.io/henrikekblad/rave:0.26.0
+#[casaos]     image: ghcr.io/henrikekblad/rave:0.27.0
 #[casaos]     container_name: rave
 #[casaos]     restart: unless-stopped
 #[umbrel]   app_proxy:
@@ -288,7 +288,7 @@ services:
     # command-line tools (deploy/stack/compose.convert.yml): only the
     # converter, not the document editors. The rave-office image of the
 #[casaos]     # same release as rave above.
-#[casaos]     image: ghcr.io/henrikekblad/rave-office:0.26.0
+#[casaos]     image: ghcr.io/henrikekblad/rave-office:0.27.0
 #[casaos]     container_name: rave-office-convert
 #[casaos]     restart: unless-stopped
 #[umbrel]     # same release as web above.
@@ -335,7 +335,7 @@ services:
 #[casaos]     # RAVE_EDITORS=on and RAVE_ORIGIN (the address you open Rave at)
 #[casaos]     # here, and OFFICE_EDITOR_URL (the editors' address) on rave.
 #[casaos]     # Settings -> Status then shows whether the browser reaches them.
-#[casaos]     image: ghcr.io/henrikekblad/rave-office:0.26.0
+#[casaos]     image: ghcr.io/henrikekblad/rave-office:0.27.0
 #[casaos]     container_name: rave-office-editors
 #[casaos]     restart: unless-stopped
 #[casaos]     # Serves the editors when RAVE_EDITORS is on; otherwise it only
@@ -668,7 +668,7 @@ configs:
 #[casaos]   repo: https://github.com/henrikekblad/rave
 #[casaos]   docs: https://rave.sensnology.se/docs/casaos
 #[casaos]   support: https://github.com/henrikekblad/rave/issues
-#[casaos]   version: "0.26.0"
-#[casaos]   update_at: "2026-12-23"
+#[casaos]   version: "0.27.0"
+#[casaos]   update_at: "2026-12-24"
 #[casaos]   release_notes:
 #[casaos]     en_US: First version in the App Store.
