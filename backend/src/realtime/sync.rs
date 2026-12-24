@@ -197,6 +197,11 @@ pub(crate) async fn run_sync(ctx: SyncCtx<'_>) -> Result<(), String> {
         event_bus.publish(user_hash, MailEvent::FolderUpdated { folder: Some(folder) }).await;
     }
 
+    // ── Inbox tabs for mail cached before V162 (split inbox on) ──────
+    if let Some(folder) = backfill_categories(ctx).await {
+        event_bus.publish(user_hash, MailEvent::FolderUpdated { folder: Some(folder) }).await;
+    }
+
     // ── Deep index phase: fetch & index bodies if enabled ────────────
     let readers = crate::search::extract::global().map(|t| t.as_ref());
     match index_message_bodies(user_hash, creds, imap_client, search_engine, db_pool_manager, readers).await {
@@ -503,6 +508,8 @@ pub fn restart_source_backfill(user_hash: &str) {
         let entry = m.entry(user_hash.to_string()).or_default();
         *entry = SourceBackfill { generation: entry.generation.wrapping_add(1), ..Default::default() };
     }
+    // An account change can add a folder with tabs.
+    restart_category_backfill(user_hash);
 }
 
 /// Record the backfill's progress, unless it was restarted meanwhile.
@@ -590,6 +597,105 @@ async fn backfill_sources(ctx: SyncCtx<'_>) -> Option<String> {
     .unwrap_or(0);
     if stored > 0 {
         tracing::info!(stored, folder = %folder, "Mail sources filled in");
+        Some(folder)
+    } else {
+        None
+    }
+}
+
+/// How far each user's category backfill has got (as `SOURCE_BACKFILL`:
+/// a generation, the folder of `inbox_tabs::tab_folders`, the lowest uid
+/// done there).
+static CATEGORY_BACKFILL: std::sync::LazyLock<std::sync::Mutex<HashMap<String, SourceBackfill>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The split inbox was turned on, or the folders with tabs changed: the
+/// category backfill starts over from the top on its next cycle.
+pub fn restart_category_backfill(user_hash: &str) {
+    if let Ok(mut m) = CATEGORY_BACKFILL.lock() {
+        let entry = m.entry(user_hash.to_string()).or_default();
+        *entry = SourceBackfill { generation: entry.generation.wrapping_add(1), ..Default::default() };
+    }
+}
+
+fn note_category_backfill(user_hash: &str, progress: SourceBackfill) {
+    if let Ok(mut m) = CATEGORY_BACKFILL.lock() {
+        let entry = m.entry(user_hash.to_string()).or_default();
+        if entry.generation == progress.generation {
+            *entry = progress;
+        }
+    }
+}
+
+/// Classify mail cached before V162 (`messages.mail_signals` NULL) for the
+/// split inbox, while it is on: the inbox first, then each folder an account
+/// delivers into (`inbox_tabs::tab_folders`), newest first, a bounded batch
+/// per cycle (as `backfill_sources`). The header facts come from the cached
+/// raw headers where the body was opened, else from the server with a narrow
+/// fetch of just those fields (`ImapClient::fetch_mail_signals`). Mail
+/// classified meanwhile by the sync is left alone. The folder whose
+/// categories were stored, if any.
+async fn backfill_categories(ctx: SyncCtx<'_>) -> Option<String> {
+    use crate::inbox_tabs::HeaderSignals;
+    let SyncCtx { user_hash, creds, imap_client, db_pool_manager, .. } = ctx;
+    let on = db::pool::with_user_db(db_pool_manager, user_hash, crate::db::display_preferences::split_inbox).await.unwrap_or(false);
+    if !on {
+        return None;
+    }
+    let mut progress = CATEGORY_BACKFILL.lock().map_or_else(|_| SourceBackfill::default(), |m| m.get(user_hash).copied().unwrap_or_default());
+    if progress.folder == usize::MAX {
+        return None;
+    }
+    let folders = db::pool::with_user_db(db_pool_manager, user_hash, crate::inbox_tabs::tab_folders).await.unwrap_or_default();
+    let (folder, batch) = loop {
+        let Some(folder) = folders.get(progress.folder).cloned() else {
+            note_category_backfill(user_hash, SourceBackfill { folder: usize::MAX, ..progress });
+            return None;
+        };
+        let (name, before) = (folder.clone(), progress.before);
+        let batch = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+            crate::inbox_tabs::unclassified_batch(conn, &name, before, SOURCE_BACKFILL_PER_CYCLE)
+        })
+        .await
+        .unwrap_or_default();
+        if before > 0 && !batch.is_empty() {
+            break (folder, batch);
+        }
+        progress = SourceBackfill { folder: progress.folder + 1, before: u32::MAX, ..progress };
+    };
+    let lowest = batch.iter().map(|m| m.uid).min()?;
+
+    let mut found: Vec<(u32, HeaderSignals)> = Vec::with_capacity(batch.len());
+    let mut remote: Vec<u32> = Vec::new();
+    for m in batch {
+        match m.raw_headers.as_deref() {
+            Some(raw) if !raw.is_empty() => found.push((m.uid, HeaderSignals::from_header_block(raw.as_bytes()))),
+            _ => remote.push(m.uid),
+        }
+    }
+    remote.sort_unstable();
+    let mut next_before = lowest;
+    for chunk in remote.rchunks(BACKFILL_CHUNK) {
+        match imap_client.fetch_mail_signals(creds, &folder, &to_uid_set(chunk)).await {
+            Ok(fetched) => found.extend(fetched),
+            Err(e) => {
+                // This chunk again next cycle.
+                tracing::debug!(folder = %folder, error = %e, "Category backfill: fetch failed, retrying next cycle");
+                next_before = chunk[chunk.len() - 1].saturating_add(1);
+                break;
+            }
+        }
+    }
+    note_category_backfill(user_hash, SourceBackfill { before: next_before, ..progress });
+    if found.is_empty() {
+        return None;
+    }
+    let name = folder.clone();
+    let stored = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| crate::inbox_tabs::store_backfill(conn, &name, &found))
+        .await
+        .unwrap_or(0);
+    if stored > 0 {
+        tracing::info!(stored, folder = %folder, "Inbox tabs filled in");
         Some(folder)
     } else {
         None
@@ -1057,6 +1163,8 @@ fn upsert_headers(conn: &rusqlite::Connection, folder_name: &str, headers: &[Ima
     let tx = crate::db::write_tx(conn).ok();
     // Which connected account each message belongs to (`fetch::source`).
     let sources = crate::fetch::source::SourceMatcher::load(conn, folder_name).unwrap_or_default();
+    // What the split inbox's categories need (`inbox_tabs`).
+    let senders = crate::inbox_tabs::sender_facts(conn).unwrap_or_default();
     for header in headers {
         let from_address = header.from.first().map(|a| a.address.as_str()).unwrap_or("");
         let from_name = header.from.first().and_then(|a| a.name.as_deref()).unwrap_or("");
@@ -1071,6 +1179,7 @@ fn upsert_headers(conn: &rusqlite::Connection, folder_name: &str, headers: &[Ima
         }
         let source = crate::fetch::source::SourceFacts::from_header(header).map(|f| sources.classify(&f));
         let _ = db::messages::set_fetched_from(conn, folder_name, header.uid, source.as_deref());
+        let _ = crate::inbox_tabs::store_for_header(conn, &senders, folder_name, header, source.as_deref());
         let _ = db::messages::set_arrived(conn, folder_name, header.uid, header.arrived);
 
         let _ = db::contacts::populate_known_addresses(conn, from_address, from_name, &to_json, &cc_json, header.date_epoch, direction);
@@ -1975,6 +2084,7 @@ mod tests {
             reaction: None,
             fetched_from: None,
             delivered_to: vec![], arrived: None,
+            signals: None,
         }
     }
 
@@ -2244,6 +2354,60 @@ mod tests {
         .unwrap();
         let s = |v: &str| Some(v.to_string());
         assert_eq!(sources, vec![(1, s("")), (2, s("")), (3, s("Work")), (4, s("Known")), (5, s("Gmail"))]);
+    }
+
+    /// The split inbox's backfill runs only while it is on, reads cached
+    /// headers locally and asks the server for the rest.
+    #[tokio::test]
+    async fn category_backfill_reads_cached_headers_then_the_server() {
+        use crate::inbox_tabs::{Category, HeaderSignals};
+        let data_dir = TempDir::new().unwrap();
+        let user_hash = crate::auth::user_data::hash_email("categories-backfill@example.com");
+        crate::auth::user_data::provision_user_data(data_dir.path().to_str().unwrap(), &user_hash).unwrap();
+        let db_pool_manager = test_db_pool_manager(data_dir.path());
+        db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            db::folders::upsert_folder(conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 3, unread_count: 3, uid_validity: 1, highest_modseq: 0 })?;
+            for uid in 1..=3u32 {
+                db::messages::upsert_message(conn, "INBOX", uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Old", from_address: "news@shop.example", from_name: "Shop", to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })?;
+            }
+            conn.execute("UPDATE messages SET raw_headers = 'From: news@shop.example\r\nPrecedence: bulk\r\n' WHERE uid = 3", [])
+                .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let signals = |raw: &[u8]| Some(HeaderSignals::from_header_block(raw));
+        let mock = Arc::new(MockImapClient::new().with_headers(vec![
+            ImapMessageHeader { signals: signals(b"Auto-Submitted: auto-generated\r\n"), ..new_header(2, "Old", "news") },
+            ImapMessageHeader { signals: signals(b""), ..new_header(1, "Old", "news") },
+        ]));
+        let creds = test_creds();
+        let event_bus = EventBus::new();
+        let search_engine = crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf());
+        let ctx = SyncCtx { user_hash: &user_hash, creds: &creds, imap_client: mock.as_ref(), event_bus: &event_bus, search_engine: &search_engine, db_pool_manager: &db_pool_manager };
+        assert!(backfill_categories(ctx).await.is_none(), "off by default: nothing is read");
+        db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            db::display_preferences::update_preferences(conn, &db::display_preferences::UpdateDisplayPreferences { split_inbox: Some(true), ..Default::default() })
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        assert_eq!(backfill_categories(ctx).await.as_deref(), Some("INBOX"));
+        assert!(backfill_categories(ctx).await.is_none(), "done: nothing is asked again");
+
+        let got: Vec<(u32, i64, Option<i64>)> = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
+            let mut stmt = conn.prepare("SELECT uid, category, mail_signals FROM messages ORDER BY uid").map_err(|e| e.to_string())?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        let (b, a) = (crate::inbox_tabs::signals::PRECEDENCE_BULK, crate::inbox_tabs::signals::AUTO_GENERATED);
+        assert_eq!(
+            got,
+            vec![(1, Category::Primary.code(), Some(0)), (2, Category::Updates.code(), Some(a)), (3, Category::Promotions.code(), Some(b))]
+        );
     }
 
     /// Mail addressed to a connected account is its mail, whichever way it

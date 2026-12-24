@@ -190,6 +190,9 @@
       "archiveByYearDescription": "Muestra los años de la carpeta Archivo debajo de ella en la lista de carpetas, cada uno con su número de mensajes. Un año abre los mensajes archivados de ese año.",
       "inboxByAccount": "Mostrar la bandeja de entrada por cuenta",
       "inboxByAccountDescription": "Las cuentas conectadas que entregan en la bandeja de entrada aparecen debajo de ella en la lista de carpetas, cada una con sus mensajes no leídos. Una cuenta abre el correo de la bandeja de entrada que le pertenece: el enviado a una de sus direcciones o, si no, el que ella recogió. Desactivado, cada mensaje muestra en su lugar su cuenta.",
+      "splitInbox": "Bandeja dividida",
+      "splitInboxDescription": "Divide la bandeja de entrada en pestañas, como Gmail: Principal y los tipos de correo que elijas abajo. Rave clasifica cada mensaje en el servidor por sus cabeceras y por si conoces al remitente; no se envía nada a ningún sitio. Un tipo sin pestaña propia se queda en Principal. Mueve un mensaje a otra pestaña para que Rave aprenda adónde va el correo de ese remitente.",
+      "splitInboxTabs": "Pestañas",
       "accountDots": "Colores de cuenta",
       "accountDotsDescription": "Donde la bandeja de entrada mezcla correo de varias cuentas, un punto de color al inicio de cada fila indica a qué cuenta llegó. El color de cada cuenta se elige en su tarjeta en Ajustes → Cuentas; desactivado, no se muestran puntos y los colores se conservan.",
       "markRead": "Marcar como leído",
@@ -1456,6 +1459,11 @@
         "label": "Mostrar la bandeja de entrada por cuenta",
         "description": "El correo de la bandeja de entrada por cuenta conectada en la lista de carpetas",
         "keywords": "bandeja de entrada, cuentas, orígenes, carpetas"
+      },
+      "splitInbox": {
+        "label": "Bandeja dividida",
+        "description": "Pestañas de la bandeja: Principal, Promociones, Social, Notificaciones, Foros",
+        "keywords": "pestañas, categorías, promociones, social, notificaciones, foros, boletines, principal, dividida"
       },
       "accountDots": {
         "label": "Colores de cuenta",
@@ -4057,6 +4065,23 @@
     "circleHint": "Toca el círculo para seleccionar",
     "circleHintHold": "Toca el círculo o mantén pulsado para seleccionar",
     "circleHintHide": "Ocultar el consejo"
+  },
+  "inboxTabs": {
+    "label": "Pestañas de la bandeja",
+    "primary": "Principal",
+    "promotions": "Promociones",
+    "social": "Social",
+    "updates": "Notificaciones",
+    "forums": "Foros",
+    "tabUnread": "{tab}: {count} sin leer",
+    "sorting": "Ordenando {count, plural, one {# mensaje} other {# mensajes}}…",
+    "moveToTab": "Mover a pestaña",
+    "moved": "{count, plural, one {Movido a {tab}} other {# mensajes movidos a {tab}}}",
+    "movedSender": "El correo de {sender} va ahora a {tab}",
+    "movedSenders": "El correo de {count} remitentes va ahora a {tab}",
+    "onlyThisMessage": "Solo este mensaje",
+    "undoFailed": "No se pudo deshacer: {error}",
+    "moveFailed": "No se pudo mover a la pestaña: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {¿Eliminar este mensaje definitivamente? No se puede deshacer.} other {¿Eliminar estos # mensajes definitivamente? No se puede deshacer.}}",

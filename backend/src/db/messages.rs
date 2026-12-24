@@ -338,14 +338,25 @@ impl DateRange {
     }
 }
 
+/// One tab of the split inbox (`crate::inbox_tabs`): the messages of one
+/// category (`messages.category` codes, V162), or Primary: the categories
+/// without a tab of their own (always Primary itself).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CategoryFilter {
+    Only(i64),
+    AnyOf(Vec<i64>),
+}
+
 /// Which of a folder's messages a list shows: a date range (archive by year),
 /// one account's mail (`source`, the cached `fetched_from`: an account's
-/// header name, or "" for mail that arrived directly) and the quick filters.
-/// `ListFilter::default()` is the whole folder.
+/// header name, or "" for mail that arrived directly), one inbox tab
+/// (`category`) and the quick filters. `ListFilter::default()` is the whole
+/// folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListFilter {
     pub range: DateRange,
     pub source: Option<String>,
+    pub category: Option<CategoryFilter>,
     pub unread: bool,
     pub flagged: bool,
     pub has_attachments: bool,
@@ -353,7 +364,7 @@ pub struct ListFilter {
 
 impl Default for ListFilter {
     fn default() -> Self {
-        ListFilter { range: DateRange::ALL, source: None, unread: false, flagged: false, has_attachments: false }
+        ListFilter { range: DateRange::ALL, source: None, category: None, unread: false, flagged: false, has_attachments: false }
     }
 }
 
@@ -385,6 +396,18 @@ impl ListFilter {
         if let Some(source) = &self.source {
             sql.push_str(" AND fetched_from = ?");
             args.push(Value::from(source.clone()));
+        }
+        // Codes are written into the SQL (they are numbers): a tab is one
+        // range of idx_messages_category_folder_date in list order; Primary's
+        // page walks the folder in list order (idx_messages_folder_date_thread)
+        // and skips the other tabs' rows, its count reads a range per category.
+        match &self.category {
+            Some(CategoryFilter::Only(code)) => sql.push_str(&format!(" AND category = {code}")),
+            Some(CategoryFilter::AnyOf(codes)) if !codes.is_empty() => {
+                let list = codes.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+                sql.push_str(&format!(" AND category IN ({list})"));
+            }
+            _ => {}
         }
         if self.unread {
             sql.push_str(" AND flags NOT LIKE '%\\Seen%'");

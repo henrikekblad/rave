@@ -445,6 +445,7 @@ POST /api/folders/{folder}/empty | restore_sessions csrf auth | rate - | demo re
 POST /api/folders/{folder}/mark-all-read | restore_sessions csrf auth | rate - | demo write
 GET /api/folders/{folder}/messages | restore_sessions csrf auth | rate - | demo read
 GET /api/folders/{folder}/sources | restore_sessions csrf auth | rate - | demo read
+GET /api/folders/{folder}/tabs | restore_sessions csrf auth | rate - | demo read
 GET /api/folders/{folder}/years | restore_sessions csrf auth | rate - | demo read
 DELETE /api/folders/{name} | restore_sessions csrf auth | rate - | demo write
 PATCH /api/folders/{name} | restore_sessions csrf auth | rate - | demo write
@@ -461,6 +462,8 @@ GET /api/identities/{id} | restore_sessions csrf auth | rate - | demo read
 PUT /api/identities/{id} | restore_sessions csrf auth | rate - | demo write
 PUT /api/identities/{id}/smtp | restore_sessions csrf auth | rate - | demo refused
 GET /api/img/{user}/{exp}/{sig}/{u} | restore_sessions | rate - | demo refused
+POST /api/inbox-tabs/move | restore_sessions csrf auth | rate - | demo refused
+POST /api/inbox-tabs/undo | restore_sessions csrf auth | rate - | demo refused
 GET /api/inline/{key}/{part}/{name} | restore_sessions csrf auth | rate - | demo read
 GET /api/link/{user} | restore_sessions | rate - | demo refused
 GET /api/mail-import | restore_sessions csrf auth | rate - | demo refused

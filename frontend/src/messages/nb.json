@@ -190,6 +190,9 @@
       "archiveByYearDescription": "List opp årene i Arkiv-mappen under den i mappelisten, hvert med antall meldinger. Et år åpner arkivets meldinger fra det året.",
       "inboxByAccount": "Vis innboksen etter konto",
       "inboxByAccountDescription": "Vis de tilkoblede kontoene som leverer til innboksen, under den i mappelisten, hver med sine uleste meldinger. En konto åpner innboksens e-post som hører til den: e-post til en av adressene dens, ellers e-post den har hentet. Slått av viser i stedet hver melding kontoen sin.",
+      "splitInbox": "Delt innboks",
+      "splitInboxDescription": "Del innboksen i faner som i Gmail: Primær og de typene e-post du velger nedenfor. Rave sorterer hver melding på serveren etter hodene og etter om du kjenner avsenderen; ingenting sendes noe sted. En type uten egen fane blir i Primær. Flytt en melding til en annen fane, så lærer Rave hvor avsenderens e-post skal.",
+      "splitInboxTabs": "Faner",
       "accountDots": "Kontofarger",
       "accountDotsDescription": "Der innboksen blander e-post fra flere kontoer, viser en farget prikk i starten av hver rad hvilken konto den kom til. Hver kontos farge velges på kortet under Innstillinger → Kontoer; slått av vises ingen prikker, og fargene beholdes.",
       "markRead": "Merk som lest",
@@ -1456,6 +1459,11 @@
         "label": "Vis innboksen etter konto",
         "description": "Innboksens e-post per tilkoblet konto i mappelisten",
         "keywords": "innboks, kontoer, kilder, mapper"
+      },
+      "splitInbox": {
+        "label": "Delt innboks",
+        "description": "Innboksfaner: Primær, Kampanjer, Sosialt, Oppdateringer, Forumer",
+        "keywords": "faner, kategorier, kampanjer, sosialt, oppdateringer, forumer, nyhetsbrev, primær, delt"
       },
       "accountDots": {
         "label": "Kontofarger",
@@ -4057,6 +4065,23 @@
     "circleHint": "Trykk på sirkelen for å velge",
     "circleHintHold": "Trykk på sirkelen eller hold inne for å velge",
     "circleHintHide": "Skjul tipset"
+  },
+  "inboxTabs": {
+    "label": "Innboksfaner",
+    "primary": "Primær",
+    "promotions": "Kampanjer",
+    "social": "Sosialt",
+    "updates": "Oppdateringer",
+    "forums": "Forumer",
+    "tabUnread": "{tab}: {count} uleste",
+    "sorting": "Sorterer {count, plural, one {# melding} other {# meldinger}}…",
+    "moveToTab": "Flytt til fane",
+    "moved": "{count, plural, one {Flyttet til {tab}} other {# meldinger flyttet til {tab}}}",
+    "movedSender": "E-post fra {sender} havner nå i {tab}",
+    "movedSenders": "E-post fra {count} avsendere havner nå i {tab}",
+    "onlyThisMessage": "Bare denne meldingen",
+    "undoFailed": "Kunne ikke angre: {error}",
+    "moveFailed": "Kunne ikke flytte til fanen: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Slette denne meldingen permanent? Det kan ikke angres.} other {Slette disse # meldingene permanent? Det kan ikke angres.}}",

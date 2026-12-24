@@ -10,6 +10,7 @@ import { useLayoutPrefs } from "@/hooks/useLayoutPrefs";
 import { useTranslations } from "@/lib/i18n";
 import { ResetButton, SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection } from "./SettingsUi";
 import { QUICK_FILTERS, parseQuickFilterSetting, quickFilterSetting } from "@/lib/quickFilters";
+import { DEFAULT_TABS, OPTIONAL_TABS, parseInboxTabs } from "@/lib/inboxTabs";
 import { DEFAULT_SHORTCUT_PRESET, isShortcutPreset } from "@/lib/shortcuts/presets";
 import {
   DEFAULT_SENDER_IMAGES,
@@ -38,6 +39,7 @@ export function ReadingSettings() {
   const tc = useTranslations("common");
   const ts = useTranslations("shortcuts");
   const tm = useTranslations("mailList");
+  const ti = useTranslations("inboxTabs");
   const avatarsOnServer = useServerCapability("avatars", true);
   const demo = useServerCapability("demo", false);
   const markReadOptions = [
@@ -56,6 +58,8 @@ export function ReadingSettings() {
     }
     if (prefs?.archive_by_year === false) updatePrefs.mutate({ archive_by_year: true });
     if (prefs?.inbox_by_account === false) updatePrefs.mutate({ inbox_by_account: true });
+    if (prefs?.split_inbox === true) updatePrefs.mutate({ split_inbox: false });
+    if (prefs?.inbox_tabs !== undefined && prefs.inbox_tabs !== DEFAULT_TABS.join(",")) updatePrefs.mutate({ inbox_tabs: DEFAULT_TABS.join(",") });
     if (prefs?.account_dots === false) updatePrefs.mutate({ account_dots: true });
     if (prefs?.light_emails_dark && prefs.light_emails_dark !== "dim") updatePrefs.mutate({ light_emails_dark: "dim" });
     setEmailDim(DEFAULT_EMAIL_DIM);
@@ -75,6 +79,7 @@ export function ReadingSettings() {
   // One setting: no chips = the row off; switched on again, all of them.
   const quickFilters = parseQuickFilterSetting(prefs.quick_filters);
   const quickFilterLabels = { unread: tm("filterUnread"), flagged: tm("filterStarred"), attachments: tm("filterAttachments") };
+  const inboxTabs = parseInboxTabs(prefs.inbox_tabs);
   const senderImages = parseSenderImages(prefs.sender_images);
   const senderImageLabels: Record<SenderImageSource, string> = {
     contacts: t("senderImagesContacts"),
@@ -125,6 +130,42 @@ export function ReadingSettings() {
             onChange={(on) => updatePrefs.mutate({ inbox_by_account: on })}
           />
         </SettingsRow>
+        {/* One child of the section, so the tab choices sit under the switch's row. */}
+        <div>
+          <SettingsRow id="setting-split-inbox" label={t("splitInbox")} description={t("splitInboxDescription")}>
+            <Switch
+              aria-label={t("splitInbox")}
+              checked={prefs.split_inbox === true}
+              onChange={(on) => updatePrefs.mutate({ split_inbox: on })}
+            />
+          </SettingsRow>
+          {prefs.split_inbox === true && (
+            <fieldset className="-mt-2 px-4 pb-4">
+              <legend className="mb-2 text-xs text-muted-foreground">{t("splitInboxTabs")}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                  <input type="checkbox" checked disabled className="rounded border-border" />
+                  {ti("primary")}
+                </label>
+                {OPTIONAL_TABS.map((tab) => (
+                  <label key={tab} className="inline-flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={inboxTabs.includes(tab)}
+                      onChange={(e) =>
+                        updatePrefs.mutate({
+                          inbox_tabs: OPTIONAL_TABS.filter((x) => (x === tab ? e.target.checked : inboxTabs.includes(x))).join(","),
+                        })
+                      }
+                      className="rounded border-border"
+                    />
+                    {ti(tab)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+        </div>
         <SettingsRow id="setting-account-dots" label={t("accountDots")} description={t("accountDotsDescription")}>
           <Switch
             aria-label={t("accountDots")}

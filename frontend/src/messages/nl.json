@@ -190,6 +190,9 @@
       "archiveByYearDescription": "De jaren van de map Archief eronder in de mappenlijst tonen, elk met het aantal berichten. Een jaar opent de berichten uit het archief van dat jaar.",
       "inboxByAccount": "Postvak IN per account tonen",
       "inboxByAccountDescription": "De gekoppelde accounts die in Postvak IN bezorgen, staan eronder in de mappenlijst, elk met zijn ongelezen berichten. Een account opent de mail in Postvak IN die erbij hoort: mail aan een van zijn adressen, anders mail die het heeft opgehaald. Uitgeschakeld toont elk bericht in plaats daarvan zijn account.",
+      "splitInbox": "Gesplitste inbox",
+      "splitInboxDescription": "Verdeel de inbox in tabbladen, zoals Gmail: Primair en de soorten mail die je hieronder kiest. Rave sorteert elk bericht op de server op basis van de headers en of je de afzender kent; er wordt niets ergens naartoe gestuurd. Een soort zonder eigen tabblad blijft in Primair. Verplaats een bericht naar een ander tabblad, dan leert Rave waar de mail van die afzender heen moet.",
+      "splitInboxTabs": "Tabbladen",
       "accountDots": "Accountkleuren",
       "accountDotsDescription": "Waar het Postvak IN mail van meerdere accounts mengt, toont een gekleurde stip aan het begin van elke rij bij welk account die binnenkwam. De kleur van elk account kies je op de kaart in Instellingen → Accounts; uitgeschakeld worden geen stippen getoond en blijven de kleuren bewaard.",
       "markRead": "Markeren als gelezen",
@@ -1456,6 +1459,11 @@
         "label": "Postvak IN per account tonen",
         "description": "De mail in Postvak IN per gekoppeld account in de mappenlijst",
         "keywords": "postvak in, accounts, bronnen, mappen"
+      },
+      "splitInbox": {
+        "label": "Gesplitste inbox",
+        "description": "Inboxtabbladen: Primair, Reclame, Sociaal, Updates, Forums",
+        "keywords": "tabbladen, categorieën, reclame, sociaal, updates, forums, nieuwsbrieven, primair, gesplitst"
       },
       "accountDots": {
         "label": "Accountkleuren",
@@ -4057,6 +4065,23 @@
     "circleHint": "Tik op de cirkel om te selecteren",
     "circleHintHold": "Tik op de cirkel of houd ingedrukt om te selecteren",
     "circleHintHide": "Tip verbergen"
+  },
+  "inboxTabs": {
+    "label": "Inboxtabbladen",
+    "primary": "Primair",
+    "promotions": "Reclame",
+    "social": "Sociaal",
+    "updates": "Updates",
+    "forums": "Forums",
+    "tabUnread": "{tab}: {count} ongelezen",
+    "sorting": "{count, plural, one {# bericht} other {# berichten}} sorteren…",
+    "moveToTab": "Naar tabblad verplaatsen",
+    "moved": "{count, plural, one {Verplaatst naar {tab}} other {# berichten verplaatst naar {tab}}}",
+    "movedSender": "Mail van {sender} gaat nu naar {tab}",
+    "movedSenders": "Mail van {count} afzenders gaat nu naar {tab}",
+    "onlyThisMessage": "Alleen dit bericht",
+    "undoFailed": "Ongedaan maken mislukt: {error}",
+    "moveFailed": "Verplaatsen naar het tabblad mislukt: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Dit bericht definitief verwijderen? Dit kan niet ongedaan worden gemaakt.} other {Deze # berichten definitief verwijderen? Dit kan niet ongedaan worden gemaakt.}}",

@@ -174,9 +174,11 @@ fn bulk_busy() -> AppError {
 }
 
 /// The list filter a folder list's query string asks for, with the source
-/// resolved to the cached `fetched_from` (None: an account no longer there).
-pub(crate) fn list_filter(conn: &rusqlite::Connection, query: &ListMessagesQuery) -> Result<Option<db::messages::ListFilter>, String> {
+/// resolved to the cached `fetched_from` (None: an account no longer there)
+/// and the inbox tab to the categories it shows in `folder`.
+pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, query: &ListMessagesQuery) -> Result<Option<db::messages::ListFilter>, String> {
     let range = query.date_range().map_err(|e| e.to_string())?;
+    let category = crate::inbox_tabs::list_filter(conn, folder, query.list_tab().map_err(|e| e.to_string())?)?;
     let source = match query.list_source().map_err(|e| e.to_string())? {
         None => None,
         Some(ListSource::Direct) => Some(String::new()),
@@ -188,6 +190,7 @@ pub(crate) fn list_filter(conn: &rusqlite::Connection, query: &ListMessagesQuery
     Ok(Some(db::messages::ListFilter {
         range,
         source,
+        category,
         unread: query.unread,
         flagged: query.flagged,
         has_attachments: query.has_attachment,
@@ -201,6 +204,7 @@ pub(crate) fn parse_list(list: &str) -> Result<ListMessagesQuery, AppError> {
     // Checked here so a bad value is a 400, not a database error.
     query.date_range()?;
     query.list_source()?;
+    query.list_tab()?;
     Ok(query)
 }
 
@@ -270,7 +274,7 @@ async fn resolve_any(
             let query = parse_list(&set.list)?;
             let f = folder.clone();
             let cached = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-                let Some(filter) = list_filter(conn, &query)? else { return Ok(None) };
+                let Some(filter) = list_filter(conn, &f, &query)? else { return Ok(None) };
                 if filter.is_all() {
                     return Ok(Some(None));
                 }
@@ -445,8 +449,9 @@ async fn whole_folder_count(services: &AppServices, session: &SessionState, set:
     let folder = FolderCipher::new(&session.folder_key).decrypt(folder_id)?;
     crate::routes::messages::may_read(session, &folder)?;
     let query = parse_list(&set.list)?;
+    let name = folder.clone();
     let all = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
-        Ok(list_filter(conn, &query)?.is_some_and(|f| f.is_all()))
+        Ok(list_filter(conn, &name, &query)?.is_some_and(|f| f.is_all()))
     })
     .await
     .map_err(db_err)?;

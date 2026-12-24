@@ -12,7 +12,7 @@ pub fn default_per_page() -> u32 {
 }
 
 /// Query parameters for `GET /api/folders/:folder/messages`.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub(crate) struct ListMessagesQuery {
@@ -40,6 +40,11 @@ pub(crate) struct ListMessagesQuery {
     /// that arrived in this mailbox itself (the per-account inbox).
     #[serde(default)]
     pub(crate) source: Option<String>,
+    /// One tab of the split inbox (`primary`, `promotions`, `social`,
+    /// `updates`, `forums`; `crate::inbox_tabs`). Only while the split inbox
+    /// is on and in a folder with tabs; otherwise the whole folder.
+    #[serde(default)]
+    pub(crate) tab: Option<String>,
     /// Quick filters (`1`/`true`): only unread, starred (flagged) or messages
     /// with attachments; they combine with each other, `year` and `source`.
     #[serde(default, deserialize_with = "query_flag")]
@@ -107,6 +112,15 @@ impl ListMessagesQuery {
                 .filter(|id| *id > 0)
                 .map(|id| Some(ListSource::Account(id)))
                 .ok_or_else(|| crate::error::AppError::BadRequest("source must be an account id or direct".to_string())),
+        }
+    }
+    /// The `tab` asked for, or a 400 for a name that is not a category.
+    pub(crate) fn list_tab(&self) -> Result<Option<crate::inbox_tabs::Category>, crate::error::AppError> {
+        match self.tab.as_deref() {
+            None | Some("") => Ok(None),
+            Some(name) => crate::inbox_tabs::Category::parse(name)
+                .map(Some)
+                .ok_or_else(|| crate::error::AppError::BadRequest("tab must be primary, promotions, social, updates or forums".to_string())),
         }
     }
 }

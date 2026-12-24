@@ -13,6 +13,7 @@ export type RowMenuAction =
   | "archive"
   | "delete"
   | "move"
+  | "inboxTab"
   | "tag"
   | "snooze"
   | "unsnooze"
@@ -38,6 +39,8 @@ export interface RowMenuContext {
   single?: boolean;
   /** The drafts folder: not snoozed or reported as spam. */
   drafts?: boolean;
+  /** The folder shows inbox tabs (split inbox): "Move to tab". */
+  tabs?: boolean;
 }
 
 /**
@@ -56,11 +59,14 @@ export function rowMenuActions({
   readOnly = false,
   single = false,
   drafts = false,
+  tabs = false,
 }: RowMenuContext): RowMenuAction[] {
   const out: RowMenuAction[] = drafts ? [] : ["reply", "replyAll", "forward"];
   if (!readOnly) {
     if (folders.archive && folder !== folders.archive) out.push("archive");
-    out.push("delete", "move", "tag");
+    out.push("delete", "move");
+    if (tabs) out.push("inboxTab");
+    out.push("tag");
     if (folder === folders.snoozed) out.push("unsnooze");
     if (folder !== folders.trash && !drafts) out.push("snooze");
   }

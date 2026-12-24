@@ -108,6 +108,8 @@ vi.mock("@/hooks/useFolderSources", () => ({
   useFolderSources: () => ({ data: undefined }),
 }));
 
+vi.mock("@/components/mail/InboxTabs", () => ({ InboxTabs: () => null }));
+
 vi.mock("@/stores/useUiStore", () => {
   const useUiStore = (selector: (state: typeof mockUiState) => unknown) => selector(mockUiState);
   useUiStore.getState = () => mockUiState;

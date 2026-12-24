@@ -30,6 +30,12 @@ tz_offset: number | null,
  */
 source: string | null, 
 /**
+ * One tab of the split inbox (`primary`, `promotions`, `social`,
+ * `updates`, `forums`; `crate::inbox_tabs`). Only while the split inbox
+ * is on and in a folder with tabs; otherwise the whole folder.
+ */
+tab: string | null, 
+/**
  * Quick filters (`1`/`true`): only unread, starred (flagged) or messages
  * with attachments; they combine with each other, `year` and `source`.
  */

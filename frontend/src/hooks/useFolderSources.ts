@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import { resolveFolderId } from "@/lib/folders";
 import { folderSourcesKey, withYear, type ListScope } from "@/lib/messageLists";
+import { listTab } from "@/lib/inboxTabs";
 import { useFolders } from "@/hooks/useFolders";
 import { useUiStore } from "@/stores/useUiStore";
 import { useTranslations } from "@/lib/i18n";
@@ -34,12 +35,13 @@ export function useFolderSources(folder: string | null, enabled: boolean) {
   });
 }
 
-/** The part of the open folder shown: year, account, quick filters. */
+/** The part of the open folder shown: year, account, quick filters, inbox tab. */
 export function useListScope(): ListScope {
   const year = useUiStore((s) => s.activeYear);
   const source = useUiStore((s) => s.activeSource);
   const filters = useUiStore((s) => s.listFilters);
-  return useMemo(() => ({ year, source, filters }), [year, source, filters]);
+  const tab = useUiStore((s) => (s.activeYear === null ? listTab(s.inboxTabs, s.activeFolder, s.tabFolders, s.activeTab) : null));
+  return useMemo(() => ({ year, source, filters, tab }), [year, source, filters, tab]);
 }
 
 /**

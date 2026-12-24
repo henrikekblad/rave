@@ -190,6 +190,9 @@
       "archiveByYearDescription": "Näytä Arkisto-kansion vuodet sen alla kansioluettelossa, kunkin viestimäärän kanssa. Vuosi avaa arkiston viestit kyseiseltä vuodelta.",
       "inboxByAccount": "Näytä saapuneet tileittäin",
       "inboxByAccountDescription": "Saapuneisiin toimittavat yhdistetyt tilit näkyvät kansioluettelossa sen alla, kukin lukemattomine viesteineen. Tili avaa saapuneiden viestit, jotka kuuluvat sille: sen osoitteisiin lähetetyt, muuten sen noutamat. Pois päältä jokainen viesti näyttää sen sijaan tilinsä.",
+      "splitInbox": "Jaettu saapuneet-kansio",
+      "splitInboxDescription": "Jaa saapuneet välilehtiin kuten Gmailissa: Ensisijainen ja alla valitsemasi postityypit. Rave lajittelee jokaisen viestin palvelimella sen otsakkeiden perusteella ja sen mukaan, tunnetko lähettäjän; mitään ei lähetetä minnekään. Tyyppi, jolla ei ole omaa välilehteä, jää Ensisijaiseen. Siirrä viesti toiselle välilehdelle, niin Rave oppii, minne lähettäjän posti kuuluu.",
+      "splitInboxTabs": "Välilehdet",
       "accountDots": "Tilien värit",
       "accountDotsDescription": "Kun saapuneet-kansio sekoittaa usean tilin postia, värillinen piste rivin alussa näyttää, mille tilille viesti tuli. Kunkin tilin väri valitaan sen kortilla kohdassa Asetukset → Tilit; pois päältä pisteitä ei näytetä ja värit säilyvät.",
       "markRead": "Merkitse luetuksi",
@@ -1456,6 +1459,11 @@
         "label": "Näytä saapuneet tileittäin",
         "description": "Saapuneiden viestit yhdistetyn tilin mukaan kansioluettelossa",
         "keywords": "saapuneet, tilit, lähteet, kansiot"
+      },
+      "splitInbox": {
+        "label": "Jaettu saapuneet-kansio",
+        "description": "Saapuneet-välilehdet: Ensisijainen, Tarjoukset, Sosiaalinen, Päivitykset, Keskustelupalstat",
+        "keywords": "välilehdet, luokat, tarjoukset, sosiaalinen, päivitykset, keskustelupalstat, uutiskirjeet, ensisijainen, jaettu"
       },
       "accountDots": {
         "label": "Tilien värit",
@@ -4057,6 +4065,23 @@
     "circleHint": "Valitse napauttamalla palloa",
     "circleHintHold": "Valitse napauttamalla palloa tai painamalla pitkään",
     "circleHintHide": "Piilota vinkki"
+  },
+  "inboxTabs": {
+    "label": "Saapuneet-välilehdet",
+    "primary": "Ensisijainen",
+    "promotions": "Tarjoukset",
+    "social": "Sosiaalinen",
+    "updates": "Päivitykset",
+    "forums": "Keskustelupalstat",
+    "tabUnread": "{tab}: {count} lukematonta",
+    "sorting": "Lajitellaan {count, plural, one {# viesti} other {# viestiä}}…",
+    "moveToTab": "Siirrä välilehdelle",
+    "moved": "{count, plural, one {Siirretty: {tab}} other {# viestiä siirretty: {tab}}}",
+    "movedSender": "Lähettäjän {sender} posti menee nyt välilehdelle {tab}",
+    "movedSenders": "{count} lähettäjän posti menee nyt välilehdelle {tab}",
+    "onlyThisMessage": "Vain tämä viesti",
+    "undoFailed": "Kumoaminen epäonnistui: {error}",
+    "moveFailed": "Siirto välilehdelle epäonnistui: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Poistetaanko viesti pysyvästi? Tätä ei voi perua.} other {Poistetaanko nämä # viestiä pysyvästi? Tätä ei voi perua.}}",

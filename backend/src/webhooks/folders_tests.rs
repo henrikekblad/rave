@@ -286,6 +286,7 @@ fn header(uid: u32, mid: &str) -> ImapMessageHeader {
         fetched_from: Some(String::new()),
         delivered_to: vec![],
         arrived: Some(2_000),
+        signals: None,
     }
 }
 

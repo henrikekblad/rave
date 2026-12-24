@@ -108,6 +108,8 @@ The view and pins follow your mailbox across browsers and the Android app.
   field; each chip's tooltip names its operator. Settings → Reading → *Quick filters* hides the
   row or chooses which chips it has (saved with your account); a filter that is on, say from a
   link, still shows its chip so it can be cleared.
+- [Split inbox](#split-inbox): the inbox in tabs (Primary, Promotions, Social, Updates,
+  Forums), off by default.
 - The Mail icon (the left rail, or the bottom bar on a phone) shows the unread count of every
   subscribed folder except Junk, Trash, Drafts and Sent, as the tab title does. Right-click it,
   long-press it or press Shift+F10 on it for *Mark all as read*, which asks first and leaves those
@@ -284,6 +286,31 @@ sign*. Next to it, while it is on, *PGP/MIME* / *Inline* chooses how for this me
 Drafts keep the choice (sign or encrypt, PGP/MIME or inline), and a reply to a message with
 inline PGP is set to inline. Encrypted mail goes to every recipient whose key is found (WKD or a
 key server) and to you; Rave asks before sending when some recipients have none.
+
+
+## Split inbox
+
+Settings → Reading → *Split inbox* (off by default) sorts the inbox into tabs, as Gmail does:
+**Primary**, and the kinds of mail you tick under the switch, **Promotions** (newsletters and
+offers), **Social** (social networks' notifications), **Updates** (receipts, confirmations,
+bills, statements and other automatic mail) and **Forums** (mailing lists and discussion
+groups). Promotions and Social are ticked at first. A kind without a tab of its own stays in
+Primary, so no mail is ever out of sight, and changing the tabs takes effect at once. Each tab
+shows its unread count; on a phone the tabs are a compact row that scrolls sideways. The folders
+connected accounts deliver into have the same tabs.
+
+The server sorts every message as it arrives, from a few header fields (list headers,
+`Precedence`, `Auto-Submitted`, bulk-mail services' markers) and from what it knows about the
+sender: a reply to mail you sent, a contact or someone you have written to goes to Primary, unless
+they post to a mailing list, which goes with the list. Mail from social networks' own addresses
+goes to Social. Nothing is looked up elsewhere and nothing leaves the server. Mail that was in the
+inbox before you turned the split on is sorted in the background ("Sorting N messages…" next to
+the tabs); until then it shows under Primary.
+
+A message in the wrong tab: its menu (right-click, press and hold, or Shift+F10) has *Move to
+tab*. That teaches Rave the sender: their other mail in the inbox moves too, and so does what they
+send later. The notice that follows has *Undo* and *Only this message*, which moves just that one
+and leaves the sender as they were.
 
 ## Mute and follow-up reminders
 

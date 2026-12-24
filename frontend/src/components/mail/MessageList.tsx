@@ -39,6 +39,7 @@ import { useRowSwipe } from "@/hooks/useSwipeActions";
 import { formatFolderName, isDraftsFolder } from "./FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
+import { InboxTabs } from "@/components/mail/InboxTabs";
 import { BulkActionBar } from "./BulkActionBar";
 import { SelectAllCheckbox } from "./SelectAllCheckbox";
 import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
@@ -254,7 +255,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     // useIsMobile is false during the first render, so read the layout directly.
     const phone = isMobile || isPhoneLayout();
     if (isTagView || phone || newestUid === undefined) return;
-    const visit = `${activeFolder}\n${activeYear ?? ""}\n${activeSource ?? ""}\n${listFilters.join(",")}`;
+    const visit = `${activeFolder}\n${activeYear ?? ""}\n${activeSource ?? ""}\n${listFilters.join(",")}\n${scope.tab ?? ""}`;
     if (autoOpenedFor.current === visit) return;
     autoOpenedFor.current = visit;
     // Not without a reading pane: the message would cover the list.
@@ -264,7 +265,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     if (current !== null || cursor !== null || readingPane === "off" || bulk) return;
     if (isDraftsFolder(activeFolder)) return;
     autoOpenMessage(newestUid);
-  }, [activeFolder, activeYear, activeSource, listFilters, newestUid, isTagView, isMobile, autoOpenMessage]);
+  }, [activeFolder, activeYear, activeSource, listFilters, scope.tab, newestUid, isTagView, isMobile, autoOpenMessage]);
 
   // Otherwise the list's cursor starts on its first row (after the effect
   // above, which may have opened the newest message instead).
@@ -429,7 +430,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     scrolledToRef.current = null;
     // Conversations expanded by hand belong to the list they were expanded in.
     useConversationRowsStore.getState().resetExpanded();
-  }, [listLocation, activeYear, activeSource, listFilters]);
+  }, [listLocation, activeYear, activeSource, listFilters, scope.tab]);
 
   // Scroll the virtualizer to keep the open message (or the cursor's row once
   // it is closed) visible with a 3-row buffer so the user can preview upcoming
@@ -964,6 +965,9 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
           more={!!hasNextPage || totalCount > messages.length}
         />
       )}
+
+      {/* Inbox tabs (split inbox; not on a tag's list) */}
+      {!isTagView && <InboxTabs />}
 
       {/* Quick filters (not on a tag's list) */}
       {!isTagView && (

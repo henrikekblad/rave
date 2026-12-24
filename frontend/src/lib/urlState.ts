@@ -2,7 +2,7 @@
  * The navigable part of the UI state, mirrored in the URL hash so a reload keeps the
  * open folder, message, search or settings tab, and the browser's Back/Forward work.
  *
- *   #/mail/<folder>[/<uid>][?year=<year>][&source=<account id|direct>][&filter=unread,flagged,attachments][&q=<search>]
+ *   #/mail/<folder>[/<uid>][?year=<year>][&source=<account id|direct>][&tab=<inbox tab>][&filter=unread,flagged,attachments][&q=<search>]
  *   #/tag/<tagId>[/<uid>][?q=<search>]
  *   #/settings/<tab>[?<the tab's own state, e.g. the Activity log's filters>]
  *   #/contacts[/<contactId>]
@@ -15,13 +15,15 @@
  * Folder names are the raw IMAP names, URI-encoded (a "/" in a path becomes %2F).
  * `year` is one year of the archive (archive by year); it is a parameter, not a
  * path segment, because the segment after the folder is a message's uid.
- * `source` is one connected account's mail (per-account inbox), `filter` the
- * quick filters on the list.
+ * `source` is one connected account's mail (per-account inbox), `tab` an
+ * inbox tab other than Primary (split inbox), `filter` the quick filters on
+ * the list.
  */
 
 import { LEGACY_SETTINGS_ANCHORS, normalizeSettingsTab } from "@/lib/settingsRegistry";
 import { parseQuickFilters, type QuickFilter } from "@/lib/quickFilters";
 import { notesPlaceFromPath } from "@/lib/notesPlace";
+import { isInboxTab, type InboxTab } from "@/lib/inboxTabs";
 
 export type ViewMode = "mail" | "contacts" | "settings" | "calendar" | "tasks" | "chat" | "files" | "notes";
 
@@ -34,6 +36,8 @@ export interface UrlView {
   source: string | null;
   /** Quick filters on the list. */
   filters: QuickFilter[];
+  /** The inbox tab picked (split inbox), or null for Primary. */
+  tab: InboxTab | null;
   tagId: string | null;
   uid: number | null;
   query: string | null;
@@ -65,6 +69,7 @@ export const DEFAULT_VIEW: UrlView = {
   year: null,
   source: null,
   filters: [],
+  tab: null,
   tagId: null,
   uid: null,
   query: null,
@@ -111,6 +116,7 @@ export function viewToHash(v: UrlView): string {
       const params: string[] = [];
       if (v.year !== null && !v.tagId) params.push(`year=${v.year}`);
       if (v.source !== null && !v.tagId) params.push(`source=${encodeURIComponent(v.source)}`);
+      if (v.tab !== null && v.tab !== "primary" && !v.tagId) params.push(`tab=${v.tab}`);
       if (v.filters.length && !v.tagId) params.push(`filter=${v.filters.join(",")}`);
       if (v.query) params.push(`q=${encodeURIComponent(v.query)}`);
       if (params.length) h += `?${params.join("&")}`;
@@ -138,6 +144,8 @@ export function hashToView(hash: string): UrlView | null {
   const sourceParam = searchParams.get("source");
   const source = sourceParam !== null && /^(direct|[1-9]\d{0,15})$/.test(sourceParam) ? sourceParam : null;
   const filters = parseQuickFilters(searchParams.get("filter"));
+  const tabParam = searchParams.get("tab");
+  const tab = isInboxTab(tabParam) && tabParam !== "primary" ? tabParam : null;
 
   switch (decoded[0]) {
     case "settings":
@@ -182,6 +190,7 @@ export function hashToView(hash: string): UrlView | null {
         year: decoded[0] === "mail" ? year : null,
         source: decoded[0] === "mail" ? source : null,
         filters: decoded[0] === "mail" ? filters : [],
+        tab: decoded[0] === "mail" ? tab : null,
         tagId: decoded[0] === "tag" ? decoded[1] : null,
         uid,
         query: query || null,

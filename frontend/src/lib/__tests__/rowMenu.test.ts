@@ -21,6 +21,13 @@ describe("rowMenuActions", () => {
     }
   });
 
+  it("offers Move to tab after Move where the list has inbox tabs", () => {
+    expect(rowMenuActions({ ...base, folder: "INBOX", tabs: true })).toEqual([
+      "reply", "replyAll", "forward", "archive", "delete", "move", "inboxTab", "tag", "snooze", "unread", "star", "spam", "select",
+    ]);
+    expect(rowMenuActions({ ...base, folder: "INBOX", tabs: true, readOnly: true })).not.toContain("inboxTab");
+  });
+
   it("has no archive in Archive, nor without an archive folder", () => {
     expect(rowMenuActions({ ...base, folder: "Archive" })).not.toContain("archive");
     expect(rowMenuActions({ ...base, folder: "INBOX", folders: { ...folders, archive: null } })).not.toContain("archive");

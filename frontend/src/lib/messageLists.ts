@@ -12,6 +12,7 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
+import { listTab, type InboxTab } from "@/lib/inboxTabs";
 import { useUiStore } from "@/stores/useUiStore";
 import type { MessagesResponse } from "@/types/message";
 
@@ -23,18 +24,20 @@ export { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
  * Which part of a folder a list shows: one year (archive by year), one
  * connected account's mail (`source`: an account id, or "direct" for mail
  * that arrived in the mailbox itself; the per-account inbox) and the quick
- * filters. A bare year (or null) is the same as `{ year }`.
+ * filters, and the inbox tab (split inbox; null: no tabs, the whole folder).
+ * A bare year (or null) is the same as `{ year }`.
  */
 export interface ListScope {
   year?: number | null;
   source?: string | null;
   filters?: readonly QuickFilter[];
+  tab?: InboxTab | null;
 }
 
-function scopeOf(scope: ListScope | number | null | undefined): { year: number | null; source: string | null; filters: QuickFilter[] } {
-  if (scope === null || scope === undefined || typeof scope === "number") return { year: scope ?? null, source: null, filters: [] };
+function scopeOf(scope: ListScope | number | null | undefined): { year: number | null; source: string | null; filters: QuickFilter[]; tab: InboxTab | null } {
+  if (scope === null || scope === undefined || typeof scope === "number") return { year: scope ?? null, source: null, filters: [], tab: null };
   const filters = QUICK_FILTERS.filter((f) => scope.filters?.includes(f));
-  return { year: scope.year ?? null, source: scope.source ?? null, filters };
+  return { year: scope.year ?? null, source: scope.source ?? null, filters, tab: scope.tab ?? null };
 }
 
 /**
@@ -42,18 +45,20 @@ function scopeOf(scope: ListScope | number | null | undefined): { year: number |
  * (["messages", folder, "view", "<year>|<source>|<filters>"]).
  */
 export function messageListKey(folder: string, scope: ListScope | number | null = null): QueryKey {
-  const { year, source, filters } = scopeOf(scope);
-  if (source === null && filters.length === 0) {
+  const { year, source, filters, tab } = scopeOf(scope);
+  if (source === null && filters.length === 0 && tab === null) {
     return year === null ? ["messages", folder] : ["messages", folder, "year", year];
   }
-  return ["messages", folder, "view", `${year ?? ""}|${source ?? ""}|${filters.join(",")}`];
+  const view = `${year ?? ""}|${source ?? ""}|${filters.join(",")}`;
+  return ["messages", folder, "view", tab === null ? view : `${view}|${tab}`];
 }
 
 /** The query parameters of a list's part of the folder ("" for all of it), each starting with "&". */
 export function listScopeParams(scope: ListScope | number | null = null): string {
-  const { year, source, filters } = scopeOf(scope);
+  const { year, source, filters, tab } = scopeOf(scope);
   let q = year === null ? "" : `&year=${year}&tz_offset=${newYearTzOffset()}`;
   if (source !== null) q += `&source=${encodeURIComponent(source)}`;
+  if (tab !== null) q += `&tab=${tab}`;
   for (const f of filters) q += f === "attachments" ? "&has_attachment=1" : `&${f}=1`;
   return q;
 }
@@ -68,10 +73,16 @@ export function folderSourcesKey(folder: string): QueryKey {
   return ["messages", folder, "sources"];
 }
 
-/** The part of the open folder shown (year, account, quick filters). */
+/** The inbox tabs of `folder` with their unread counts (of one account's mail with `source`). */
+export function folderTabsKey(folder: string, source: string | null = null): QueryKey {
+  return ["messages", folder, "tabs", source ?? ""];
+}
+
+/** The part of the open folder shown (year, account, quick filters, inbox tab). */
 export function shownScope(): ListScope {
-  const { activeYear, activeSource, listFilters } = useUiStore.getState();
-  return { year: activeYear, source: activeSource, filters: listFilters };
+  const { activeFolder, activeYear, activeSource, listFilters, activeTab, inboxTabs, tabFolders } = useUiStore.getState();
+  const tab = activeYear === null ? listTab(inboxTabs, activeFolder, tabFolders, activeTab) : null;
+  return { year: activeYear, source: activeSource, filters: listFilters, tab };
 }
 
 /** The list of `folder` on screen: the part shown when that is the open folder. */

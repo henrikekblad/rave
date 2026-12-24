@@ -56,6 +56,10 @@ export interface DisplayPreferences {
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
+  /** The split inbox: the inbox in tabs by category (off unless switched on). */
+  split_inbox?: boolean;
+  /** The categories with a tab of their own, a comma list ("promotions,social" by default; "" only Primary). */
+  inbox_tabs?: string;
   /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
   account_dots?: boolean;
   /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
@@ -165,6 +169,10 @@ interface UpdateDisplayPreferences {
   archive_by_year?: boolean;
   /** The inbox's mail per connected account under it in the folder tree (on unless switched off). */
   inbox_by_account?: boolean;
+  /** The split inbox: the inbox in tabs by category (off unless switched on). */
+  split_inbox?: boolean;
+  /** The categories with a tab of their own, a comma list ("promotions,social" by default; "" only Primary). */
+  inbox_tabs?: string;
   /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
   account_dots?: boolean;
   /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
