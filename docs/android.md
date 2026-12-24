@@ -80,10 +80,14 @@ reading mail in the app updates the icon at once.
 
 The app's notifications have buttons that act without opening Rave (#170):
 
-- **Mail**: *Mark as read* marks the mails the notification lists. When it lists one mail, also
-  *Reply* (a plain-text reply typed in the notification), *Archive* and *Delete* (to the trash,
-  never for good). Phones show three buttons (Reply, Mark as read, Archive); Delete shows where the
-  system shows more, such as on a watch. A reply goes as the web's Reply writes it: to the
+- **Mail**: the buttons chosen in Settings → Mobile → *Notification buttons* (up to three, in
+  that order; *Reply*, *Mark as read* and *Archive* unless changed), so *Delete* can take
+  *Archive*'s place. *Mark as read* marks the mails the notification lists. *Reply* (a plain-text
+  reply typed in the notification), *Archive* and *Delete* (to the trash, never for good) are
+  only on a notification about one mail; one about several has only *Mark as read*, if chosen.
+  The server sends the choice in each mail push (`mail_actions`); from a server older than the
+  setting the app shows Reply, Mark as read, Archive and Delete as before (phones show the first
+  three, a watch all four). A reply goes as the web's Reply writes it: to the
   Reply-To or the sender, `Re:` subject, `In-Reply-To` and `References`, the original quoted
   below *On <date>, <sender> wrote:* in the user's language (the date in the calendar's time
   zone), from the identity the web would pick, through the Outbox after the undo-send delay; it

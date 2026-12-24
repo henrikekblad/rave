@@ -152,6 +152,13 @@ The view and pins follow your mailbox across browsers and the Android app.
   row's own message); the menu of a message listed
   under an expanded conversation acts on that message alone. Settings → Mobile → *Swipe actions*
   can open the same menu with a swipe (*Menu (more actions)*). Deleting from the trash asks first.
+- Buttons on new-mail notifications: Settings → Mobile → *Notification buttons* picks up to three,
+  in order, from *Reply*, *Mark as read*, *Archive* and *Delete* (*Reply*, *Mark as read* and
+  *Archive* unless changed; picking one another place has swaps the two). The
+  [Android app](android.md#buttons-on-notifications) shows all three, *Reply* as a reply typed in
+  the notification; browsers have no quick reply and show the first two of the others. *Delete*
+  moves the mail to the trash. A notification about several mails has only *Mark as read*, if
+  chosen.
 - *Select all N matching*, as in Gmail: once every loaded row of a folder (with its year, account
   and quick filters) or of a search (operators included) is selected and there are more, a line
   above the list offers to select all of them. The selection's actions (all but snooze) then run
