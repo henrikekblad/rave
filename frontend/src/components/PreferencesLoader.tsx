@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
+import { useDisplayPreferences, useUpdateDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useSenderImageSettings } from "@/hooks/useSenderImage";
 import { useRelaySenderSettings } from "@/hooks/useRelaySenders";
 import { useMailSourceSettings } from "@/hooks/useMailSources";
@@ -16,6 +16,7 @@ import { applyConversationView } from "@/lib/layoutPrefs";
 import { getI18nState, setLanguagePref } from "@/lib/i18n/runtime";
 import { isLanguagePref } from "@/lib/i18n/languages";
 import { DEFAULT_SHORTCUT_PRESET, isShortcutPreset, parseShortcutOverrides } from "@/lib/shortcuts/presets";
+import { takeOnboardingShortcuts } from "@/lib/shortcuts/onboardingChoice";
 import { parseLongPress } from "@/lib/rowMenu";
 import { useSelectHintSync } from "@/components/mail/SelectHint";
 
@@ -124,6 +125,18 @@ export function PreferencesLoader() {
     if (shortcutPreset === undefined) return;
     useUiStore.getState().setShortcutPreset(isShortcutPreset(shortcutPreset) ? shortcutPreset : DEFAULT_SHORTCUT_PRESET);
   }, [shortcutPreset]);
+  // The set picked on the onboarding page (board card #250): saved to the account once, after sign-in.
+  const updatePrefs = useUpdateDisplayPreferences();
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (!loaded) return;
+    const picked = takeOnboardingShortcuts();
+    if (!picked) return;
+    useUiStore.getState().setShortcutPreset(picked);
+    updatePrefs.mutate({ keyboard_shortcuts: picked });
+    // Once, when the preferences have loaded (mutate is not a stable reference).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
   // Gmail's advanced keys on or off (the ? list's switch).
   const shortcutAdvanced = data?.keyboard_advanced;
   useEffect(() => {
