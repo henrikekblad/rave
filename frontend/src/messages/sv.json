@@ -4584,6 +4584,12 @@
     "searchMailFor": "Sök i e-post efter ”{query}”",
     "searchEverythingFor": "Sök i allt efter ”{query}”",
     "mailSearchHint": "E-postsökning: ord, \"en fras\" eller operatorer som from:, is:unread och has:attachment. Enter söker.",
+    "prefixHint": "Sök:",
+    "prefixes": {
+      "contacts": "Skriv ett namn eller en adress för att söka bland kontakterna",
+      "notes": "Skriv ord ur en rubrik eller texten för att söka i anteckningarna",
+      "tasks": "Skriv ord ur en rubrik eller anteckningarna för att söka bland uppgifterna"
+    },
     "context": {
       "message": "Det här meddelandet",
       "task": "Den här uppgiften",

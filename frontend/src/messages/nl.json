@@ -4584,6 +4584,12 @@
     "searchMailFor": "E-mails doorzoeken op ‘{query}’",
     "searchEverythingFor": "Alles doorzoeken op ‘{query}’",
     "mailSearchHint": "E-mails zoeken: woorden, \"een zinsdeel\" of operatoren zoals from:, is:unread en has:attachment. Enter zoekt.",
+    "prefixHint": "Zoeken:",
+    "prefixes": {
+      "contacts": "Typ een naam of een adres om contacten te zoeken",
+      "notes": "Typ woorden uit een titel of de tekst om notities te zoeken",
+      "tasks": "Typ woorden uit een titel of de notities om taken te zoeken"
+    },
     "context": {
       "message": "Dit bericht",
       "task": "Deze taak",

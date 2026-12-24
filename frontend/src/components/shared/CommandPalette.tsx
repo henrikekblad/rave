@@ -17,6 +17,7 @@ import { EN_MESSAGES } from "@/lib/i18n/messages";
 import { isShortcutAction, type ShortcutAction } from "@/lib/shortcuts/presets";
 import { usePaletteCommands, type PaletteCommand, type PaletteGroup } from "./paletteCommands";
 import { rankPalette } from "./paletteMatch";
+import { parsePrefix, PALETTE_PREFIXES, PREFIX_GO_TO, PrefixResults } from "./palettePrefix";
 import { loadRecent, noteRecent } from "./paletteRecent";
 
 function useResolvedTheme() {
@@ -40,6 +41,9 @@ const ON_SEARCH: ReadonlySet<PaletteGroup> = new Set(["folders", "settings"]);
 const SEARCH_MIN_CHARS = 2;
 /** Fuzzy-only matches shown at most, under the search fallbacks. */
 const MAX_WEAK = 5;
+
+/** What each prefix searches, by its name in the navigation (the hint under an empty palette). */
+const PREFIX_HINT: Record<string, "mail" | "contacts" | "notes" | "tasks"> = { "/": "mail", "@": "contacts", "#": "notes", "!": "tasks" };
 
 const PALETTE_TEST_ID = "command-palette-content-transition";
 const CONTEXT_PREFIX = "context:";
@@ -101,7 +105,10 @@ const GROUP_CLASS =
  * once something is typed. Typed text always offers *Search mail for …*
  * and *Search everything for …*: after the commands that match it well, or
  * first when none does (paletteMatch). A leading `/` makes it a mail search
- * (operators included) that Enter runs.
+ * (operators included) that Enter runs; a leading `@` searches contacts,
+ * `#` notes and `!` tasks (palettePrefix), each product's hits listed as
+ * the global search lists them. With nothing typed, a line under the list
+ * names the prefixes.
  * With nothing typed, the last few entries used come first (paletteRecent).
  * Before all of them, the actions of the open message, the selection or the
  * open task (lib/paletteContext).
@@ -116,6 +123,7 @@ export function CommandPalette() {
   const resolvedTheme = useResolvedTheme();
   const bindings = useShortcutBindings();
   const ts = useTranslations("shortcuts");
+  const tn = useTranslations("nav");
   const viewMode = useUiStore((s) => s.viewMode);
   const shortcutsOff = useUiStore((s) => s.shortcutPreset === "off");
   const [search, setSearch] = useState("");
@@ -152,6 +160,13 @@ export function CommandPalette() {
   // "/is:unread": a mail search, the rest of the text.
   const mailMode = search.trimStart().startsWith("/");
   const mailQuery = mailMode ? search.trimStart().slice(1).trim() : "";
+  // "@alex", "#recipes", "!invoice": a product's search, while the product is on.
+  const parsed = mailMode ? null : parsePrefix(search);
+  const prefixMode = parsed && commands.some((c) => c.id === PREFIX_GO_TO[parsed.kind]) ? parsed : null;
+  const prefixes = [
+    "/",
+    ...PALETTE_PREFIXES.filter((p) => commands.some((c) => c.id === PREFIX_GO_TO[p.kind])).map((p) => p.prefix),
+  ];
 
   const searchMailFor = (q: string): PaletteCommand => ({
     id: "searchMailFor",
@@ -175,7 +190,9 @@ export function CommandPalette() {
   const contextCommands = contextEntries(context, (action) => ts(`actions.${action}`));
   const heading = (group: PaletteGroup) => (group === "context" ? (context?.heading ?? "") : t(`groups.${group}`));
   let sections: Section[];
-  if (mailMode) {
+  if (prefixMode) {
+    sections = [];
+  } else if (mailMode) {
     // Too short to search yet: Search mail, which puts the cursor in Mail's search field.
     const searchMail = commands.filter((c) => c.id === "searchMail");
     sections = [{ key: "search", heading: t("groups.search"), items: mailQuery.length >= SEARCH_MIN_CHARS ? [searchMailFor(mailQuery)] : searchMail }];
@@ -241,7 +258,7 @@ export function CommandPalette() {
             } else if (isDialogKey(bindings, "globalSearch", e.nativeEvent)) {
               // The global search's key goes on to it, with what was typed.
               e.preventDefault();
-              const text = mailMode ? mailQuery : typed;
+              const text = mailMode ? mailQuery : prefixMode ? prefixMode.query : typed;
               close();
               useUiStore.getState().setGlobalSearchOpen(true, text);
             }
@@ -271,10 +288,37 @@ export function CommandPalette() {
                 ))}
               </Command.Group>
             ))}
+            {prefixMode && (
+              <PrefixResults
+                kind={prefixMode.kind}
+                query={prefixMode.query}
+                groupClass={GROUP_CLASS}
+                fallback={commands
+                  .filter((c) => c.id === PREFIX_GO_TO[prefixMode.kind])
+                  .map((command) => (
+                    <CommandItem key={command.id} command={command} shortcut={command.shortcut ? shortcutHint(bindings, command.shortcut) : null} onSelect={() => run(command)} />
+                  ))}
+                onRun={(action) => {
+                  close();
+                  action();
+                }}
+              />
+            )}
           </Command.List>
           {mailMode && (
             <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground" data-testid="command-palette-mail-hint">
               {t("mailSearchHint")}
+            </p>
+          )}
+          {!typed && (
+            <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground" data-testid="command-palette-prefix-hint">
+              <span className="mr-2">{t("prefixHint")}</span>
+              {prefixes.map((p) => (
+                <span key={p} className="mr-3 inline-block">
+                  <kbd className="mr-1 rounded border border-border bg-muted px-1 font-sans text-[11px]">{p}</kbd>
+                  {tn(PREFIX_HINT[p])}
+                </span>
+              ))}
             </p>
           )}
         </Command>

@@ -4584,6 +4584,12 @@
     "searchMailFor": "E-Mails nach „{query}“ durchsuchen",
     "searchEverythingFor": "Alles nach „{query}“ durchsuchen",
     "mailSearchHint": "E-Mail-Suche: Wörter, \"eine Wortgruppe\" oder Operatoren wie from:, is:unread und has:attachment. Enter sucht.",
+    "prefixHint": "Suchen:",
+    "prefixes": {
+      "contacts": "Namen oder Adresse eingeben, um Kontakte zu durchsuchen",
+      "notes": "Wörter aus Titel oder Text eingeben, um Notizen zu durchsuchen",
+      "tasks": "Wörter aus Titel oder Notizen eingeben, um Aufgaben zu durchsuchen"
+    },
     "context": {
       "message": "Diese Nachricht",
       "task": "Diese Aufgabe",

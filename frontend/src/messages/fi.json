@@ -4584,6 +4584,12 @@
     "searchMailFor": "Hae sähköposteista: ”{query}”",
     "searchEverythingFor": "Hae kaikesta: ”{query}”",
     "mailSearchHint": "Sähköpostihaku: sanoja, \"fraasi\" tai operaattoreita, kuten from:, is:unread ja has:attachment. Enter hakee.",
+    "prefixHint": "Hae:",
+    "prefixes": {
+      "contacts": "Kirjoita nimi tai osoite hakeaksesi yhteystiedoista",
+      "notes": "Kirjoita sanoja otsikosta tai tekstistä hakeaksesi muistiinpanoista",
+      "tasks": "Kirjoita sanoja otsikosta tai muistiinpanoista hakeaksesi tehtävistä"
+    },
     "context": {
       "message": "Tämä viesti",
       "task": "Tämä tehtävä",

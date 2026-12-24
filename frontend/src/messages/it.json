@@ -4584,6 +4584,12 @@
     "searchMailFor": "Cerca «{query}» nelle email",
     "searchEverythingFor": "Cerca «{query}» ovunque",
     "mailSearchHint": "Ricerca email: parole, \"una frase\" o operatori come from:, is:unread e has:attachment. Invio avvia la ricerca.",
+    "prefixHint": "Cerca:",
+    "prefixes": {
+      "contacts": "Digita un nome o un indirizzo per cercare nei contatti",
+      "notes": "Digita parole di un titolo o del testo per cercare nelle note",
+      "tasks": "Digita parole di un titolo o delle note per cercare nelle attività"
+    },
     "context": {
       "message": "Questo messaggio",
       "task": "Questa attività",

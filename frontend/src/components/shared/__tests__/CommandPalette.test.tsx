@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, act, renderHook } from "@testing-library/react";
+import { render, screen, fireEvent, act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -737,5 +738,96 @@ describe("CommandPalette: context actions", () => {
     );
     reopen();
     expect(screen.getByRole("group", { name: "Det här meddelandet" })).toBeTruthy();
+  });
+});
+
+// #224: a leading @ searches contacts, # notes and ! tasks, through each
+// product's own search; with nothing typed a line names the prefixes.
+describe("CommandPalette prefix searches", () => {
+  const contact = (id: string, name: string, person?: { id: string; primary: boolean }) => ({
+    id, email: `${id}@example.com`, name, company: "", notes: "", is_favorite: false, last_contacted: null, contact_count: 0, source: "manual", created_at: "", updated_at: "", person,
+  });
+  const task = (id: string, title: string, completed = false, notes = "") => ({
+    id, list_id: 3, uid: id, title, notes, due: null, due_all_day: false, due_zone: null, priority: 0, completed, completed_at: null, parent_id: null,
+    reminder_minutes: null, mail: null, created_at: null, updated_at: null, can_write: true, position: 0, assignees: [], assigned_to_me: false,
+  });
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    Object.assign(env, { files: false, chat: false, demo: false, editors: false, unread: 0, folders: [], accounts: [], inboxByAccount: true });
+    localStorage.removeItem("rav-palette-recent");
+    useUiStore.setState({ commandPaletteOpen: true, viewMode: "mail", shortcutPreset: "gmail", contactId: null, taskListId: null, taskId: null, searchSeed: null });
+    fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const path = url.pathname.replace(/^.*\/api/, "");
+      const body = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (path === "/contacts") return body({ contacts: [contact("carol", "Carol Example"), contact("carol2", "Carol Example", { id: "p1", primary: false })], total_count: 2 });
+      if (path === "/tasks/lists") return body({ lists: [{ id: 3, name: "Garden party" }] });
+      if (path === "/tasks") return body({ tasks: [task("t1", "Old picnic", true), task("t2", "Buy bread", false, "for the picnic"), task("t3", "Pack the picnic basket")] });
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function show() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CommandPalette />
+      </QueryClientProvider>,
+    );
+  }
+  const requested = (path: string) =>
+    fetchMock.mock.calls.map(([u]) => new URL(String(u), "http://localhost")).filter((u) => u.pathname.replace(/^.*\/api/, "") === path);
+
+  it("names the prefixes while nothing is typed (notes only when Notes is on)", () => {
+    show();
+    const hint = screen.getByTestId("command-palette-prefix-hint").textContent;
+    expect(hint).toContain("/Mail");
+    expect(hint).toContain("@Contacts");
+    expect(hint).toContain("!Tasks");
+    expect(hint).not.toContain("#Notes");
+    type("new");
+    expect(screen.queryByTestId("command-palette-prefix-hint")).toBeNull();
+  });
+
+  it("@ searches contacts, one row per person, and opens the one chosen", async () => {
+    show();
+    type("@");
+    // Nothing to search yet: Go to Contacts, under what to type.
+    expect(shown()).toEqual(["goToContacts"]);
+    expect(screen.getByRole("group", { name: "Type a name or an address to search contacts" })).toBeTruthy();
+
+    type("@ carol");
+    await waitFor(() => expect(screen.getAllByTestId("command-hit-contacts")).toHaveLength(1));
+    expect(requested("/contacts")[0].searchParams.get("q")).toBe("carol");
+    expect(requested("/search/all")).toHaveLength(0);
+    expect(screen.getByTestId("command-showAll-contacts").textContent).toBe("Show all in Contacts");
+
+    fireEvent.click(screen.getByTestId("command-hit-contacts"));
+    expect(useUiStore.getState()).toMatchObject({ commandPaletteOpen: false, contactId: "carol" });
+  });
+
+  it("! searches tasks: open ones first, a title match first, with the list's name", async () => {
+    show();
+    type("!picnic");
+    await waitFor(() => expect(screen.getAllByTestId("command-hit-tasks")).toHaveLength(3));
+    const rows = screen.getAllByTestId("command-hit-tasks").map((r) => r.textContent);
+    expect(rows[0]).toContain("Pack the picnic basket");
+    expect(rows[0]).toContain("Garden party");
+    expect(rows[1]).toContain("Buy bread");
+    expect(rows[2]).toContain("Old picnic");
+    expect(requested("/tasks")[0].searchParams.get("status")).toBe("all");
+
+    fireEvent.click(screen.getByTestId("command-showAll-tasks"));
+    expect(useUiStore.getState()).toMatchObject({ commandPaletteOpen: false, viewMode: "tasks", searchSeed: { view: "tasks", query: "picnic" } });
+  });
+
+  it("# is plain text while Notes is off", () => {
+    show();
+    type("#notes");
+    expect(screen.queryByTestId("command-showAll-notes")).toBeNull();
+    expect(requested("/notebook/search")).toHaveLength(0);
   });
 });
