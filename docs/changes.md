@@ -952,8 +952,13 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   its cached access token. Both sign-ins ask again for what the address holds (`oauth_start` adds
   the `google_accounts` scopes of the `login_hint`; `/api/calendar/google/connect` adds them and,
   for an address whose mail signs in with Google, the mail scope), without `ask:` flags, so nothing
-  is switched on. Stored scopes are merged, never narrowed, by a new sign-in (`merge_scopes`; the
-  next renewal stores what the token holds). A refresh Google refuses with `invalid_grant` marks
+  is switched on. A sign-in stores the scopes Google lists for the new token, never ones it lacks
+  (`store_grant`; only a grant Google lists no scopes for keeps what was held, with what was asked
+  added). The mail's sign-in replaces the `google_accounts` copy only when the new grant holds every
+  part that row holds, or when the row is refused (`access_expires = -1`): a narrower grant (the
+  user unticked Calendar on Google's page) leaves a working token alone, and one that replaces a
+  refused token is stored as listed, so the parts it lacks show `needs_scope` with their button.
+  The calendar's own connect and `adopt` (a mail sign-in with parts picked) always replace it. A refresh Google refuses with `invalid_grant` marks
   the account (`access_expires = -1`, `google::REFUSED`, no migration): `GET /api/calendar/google`
   says `needs_sign_in`, the sync problems list the calendar (`calendar`/`google`/`sign_in`), and
   the Tasks and Contacts views give `error_code: "sign_in"`. Calendar, Tasks, Contacts and a Drive
