@@ -8,8 +8,9 @@ import java.security.MessageDigest
 /**
  * The buttons on the app's notifications (#170), what they act on and the requests they make,
  * without Android: [se.sensnology.rave.push.NotificationAction] runs them.
- * - Mail: Mark as read on the mails the notification lists; with exactly one, also Archive,
- *   Delete (to the trash) and Reply. The server's `POST /api/push/actions/mail` and
+ * - Mail: the buttons the user chose ([mailButtons]): Mark as read on the mails the notification
+ *   lists; with exactly one, also Archive, Delete (to the trash) and Reply. The server's
+ *   `POST /api/push/actions/mail` and
  *   `/api/push/actions/reply` take the folder by name, as the push gives it.
  * - Chat: Reply and Mark as read, through the web's own chat routes.
  * - Calendar: Snooze (shown again here after [SNOOZE_MINUTES]); a task's reminder or card: Done
@@ -149,6 +150,28 @@ object NotificationActions {
     }
 
     enum class MailAction(val wire: String) { READ("read"), ARCHIVE("archive"), TRASH("trash") }
+
+    /** A mail notification's button, by its name in the push's `mail_actions`. */
+    enum class MailButton(val wire: String) { REPLY("reply"), READ("read"), ARCHIVE("archive"), DELETE("delete") }
+
+    /** Most buttons Android shows on a notification. */
+    const val MAX_MAIL_BUTTONS = 3
+
+    /**
+     * A mail notification's buttons, in order (#170). [chosen] is the push's `mail_actions`, the
+     * user's choice in Settings → Mobile: the known ones, each once, at most [MAX_MAIL_BUTTONS].
+     * Without it (an older server) the app's own: Reply, Mark as read, Archive and Delete (phones
+     * show the first three, watches all). Reply, Archive and Delete only when it is about one mail
+     * ([single]); about several only Mark as read, if chosen.
+     */
+    fun mailButtons(chosen: List<String>?, single: Boolean): List<MailButton> {
+        val buttons = if (chosen == null) {
+            MailButton.entries.toList()
+        } else {
+            chosen.mapNotNull { name -> MailButton.entries.firstOrNull { it.wire == name } }.distinct().take(MAX_MAIL_BUTTONS)
+        }
+        return if (single) buttons else buttons.filter { it == MailButton.READ }
+    }
 
     /** One request: method, path on the server, JSON body. */
     data class Request(val method: String, val path: String, val body: String)

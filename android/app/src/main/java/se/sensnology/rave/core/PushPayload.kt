@@ -40,6 +40,11 @@ data class PushPayload(
     val uids: List<Long>? = null,
     /** Chat: the message's event id. */
     val event: String? = null,
+    /**
+     * Mail: the buttons the user chose for mail notifications, in order (Settings → Mobile, #170);
+     * null from older servers, which leaves the app's own ([NotificationActions.mailButtons]).
+     */
+    val mailActions: List<String>? = null,
 ) {
     val isChat: Boolean get() = kind == "chat"
 
@@ -72,6 +77,7 @@ data class PushPayload(
         folder?.let { put("folder", it) }
         uids?.let { put("uids", org.json.JSONArray(it)) }
         event?.let { put("event", it) }
+        mailActions?.let { put("mail_actions", org.json.JSONArray(it)) }
     }.toString()
 
     companion object {
@@ -79,6 +85,7 @@ data class PushPayload(
         private val KEY = Regex("^[0-9a-f]{6,32}$")
         private const val MAX_ROOMS = 200
         private const val MAX_UIDS = 100
+        private const val MAX_MAIL_ACTIONS = 10
 
         /** An IMAP UID: 1 to 2³²−1. */
         private fun uid(v: Any?): Long? = (v as? Number)?.toLong()?.takeIf { it in 1..0xFFFF_FFFFL }
@@ -110,6 +117,7 @@ data class PushPayload(
                 uids = o.optJSONArray("uids")?.let { a -> (0 until minOf(a.length(), MAX_UIDS)).mapNotNull { i -> uid(a.opt(i)) } }
                     ?.takeIf { it.isNotEmpty() },
                 event = o.optString("event", "").takeIf { it.length in 2..255 && it.startsWith("$") && it.none { c -> c.isWhitespace() || c.isISOControl() } },
+                mailActions = o.optJSONArray("mail_actions")?.let { a -> (0 until minOf(a.length(), MAX_MAIL_ACTIONS)).mapNotNull { i -> a.opt(i) as? String } },
             )
         } catch (_: JSONException) {
             null
