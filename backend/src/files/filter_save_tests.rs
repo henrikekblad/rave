@@ -182,6 +182,7 @@ fn header(uid: u32, from: &str, arrived: i64) -> ImapMessageHeader {
         fetched_from: None,
         delivered_to: vec![],
         arrived: Some(arrived),
+        signals: None,
     }
 }
 

@@ -32,6 +32,7 @@ mod avatars;
 mod inline_parts;
 mod internal_stats;
 mod imap;
+mod inbox_tabs;
 use rave_sieve::imap_utf7;
 mod tag_jobs;
 mod tags;

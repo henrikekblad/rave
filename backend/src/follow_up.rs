@@ -391,6 +391,7 @@ mod tests {
             fetched_from: None,
             delivered_to: vec![],
             arrived: None,
+            signals: None,
         };
         let imap = MockImapClient::new().with_raw_messages(vec![("Sent", 4, raw("<other@example.com>", "alice@example.com"))]);
         imap.add_server_message("Sent", forged);

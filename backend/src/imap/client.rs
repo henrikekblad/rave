@@ -24,7 +24,9 @@ pub(crate) use super::connection::connect;
 pub(crate) const HEADER_FETCH_ITEMS: &str =
     "(UID ENVELOPE INTERNALDATE FLAGS BODYSTRUCTURE RFC822.SIZE BODY.PEEK[HEADER.FIELDS \
      (Message-ID In-Reply-To References Content-Class x-ms-exchange-generated-message-class \
-     X-Rave-Fetched-From Delivered-To X-Original-To)])";
+     X-Rave-Fetched-From Delivered-To X-Original-To \
+     List-Id List-Unsubscribe List-Post Precedence Auto-Submitted X-Rave-Gmail-Category \
+     Feedback-ID X-CSA-Complaints X-Mailgun-Sid X-SG-EID X-MC-User X-PM-Message-Id X-SES-Outgoing)])";
 
 /// Fallback for `HEADER_FETCH_ITEMS` without BODYSTRUCTURE. Some messages have
 /// a BODYSTRUCTURE the IMAP parser rejects (e.g. raw 8-bit bytes in an
@@ -33,7 +35,9 @@ pub(crate) const HEADER_FETCH_ITEMS: &str =
 pub(crate) const HEADER_FETCH_ITEMS_BASIC: &str =
     "(UID ENVELOPE INTERNALDATE FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS \
      (Message-ID In-Reply-To References Content-Class x-ms-exchange-generated-message-class \
-     X-Rave-Fetched-From Delivered-To X-Original-To)])";
+     X-Rave-Fetched-From Delivered-To X-Original-To \
+     List-Id List-Unsubscribe List-Post Precedence Auto-Submitted X-Rave-Gmail-Category \
+     Feedback-ID X-CSA-Complaints X-Mailgun-Sid X-SG-EID X-MC-User X-PM-Message-Id X-SES-Outgoing)])";
 
 #[cfg(test)]
 #[path = "mock.rs"]
@@ -82,6 +86,23 @@ pub trait ImapClient: Send + Sync {
         folder: &str,
         uid_range: &str,
     ) -> Result<Vec<ImapMessageHeader>, ImapError>;
+
+    /// The header facts the split inbox reads (`crate::inbox_tabs::signals`)
+    /// of the messages in `uid_range`, by UID: only those header fields, no
+    /// ENVELOPE or BODYSTRUCTURE (its backfill of older mail).
+    async fn fetch_mail_signals(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        uid_range: &str,
+    ) -> Result<Vec<(u32, crate::inbox_tabs::HeaderSignals)>, ImapError> {
+        Ok(self
+            .fetch_headers(creds, folder, uid_range)
+            .await?
+            .into_iter()
+            .map(|h| (h.uid, h.signals.unwrap_or_default()))
+            .collect())
+    }
 
     /// Fetch the full body of a single message by UID.
     async fn fetch_body(
@@ -782,6 +803,7 @@ fn headers_from_fetches(fetches: &[async_imap::types::Fetch], folder: &str) -> V
             fetched_from: raw_header_bytes.map(crate::fetch::deliver::fetched_from_in),
             delivered_to: raw_header_bytes.map(crate::fetch::source::envelope_recipients_in).unwrap_or_default(),
             arrived: arrival.map(|d| d.timestamp()),
+            signals: raw_header_bytes.map(crate::inbox_tabs::HeaderSignals::from_header_block),
         });
     }
     headers
@@ -911,6 +933,30 @@ impl ImapClient for RealImapClient {
         uid_range: &str,
     ) -> Result<Vec<ImapMessageHeader>, ImapError> {
         self.fetch_headers_with_items(creds, folder, uid_range, HEADER_FETCH_ITEMS_BASIC).await
+    }
+
+    async fn fetch_mail_signals(
+        &self,
+        creds: &ImapCredentials,
+        folder: &str,
+        uid_range: &str,
+    ) -> Result<Vec<(u32, crate::inbox_tabs::HeaderSignals)>, ImapError> {
+        let mut session = self.session(creds).await?;
+        session.select(folder).await.map_err(|e| select_error(e, folder))?;
+        let items = format!("(UID BODY.PEEK[HEADER.FIELDS ({})])", crate::inbox_tabs::signals::FETCH_FIELDS);
+        let found = {
+            let mut stream = session.uid_fetch(uid_range, &items).await.map_err(map_imap_error)?;
+            let mut found = Vec::new();
+            while let Some(result) = stream.next().await {
+                let fetch = result.map_err(map_imap_error)?;
+                if let Some(uid) = fetch.uid {
+                    found.push((uid, crate::inbox_tabs::HeaderSignals::from_header_block(fetch.header().unwrap_or_default())));
+                }
+            }
+            found
+        };
+        self.cache.release(creds, session);
+        Ok(found)
     }
 
     async fn fetch_body(

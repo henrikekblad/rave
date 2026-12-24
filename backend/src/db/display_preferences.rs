@@ -120,6 +120,14 @@ const META_CHAT_MEDIA_RETENTION: &str = "display.chat_media_retention";
 const META_FOLDER_VIEW: &str = "display.folder_view";
 const PIN_PREFIX: &str = "display.folder_pin.";
 const META_INBOX_BY_ACCOUNT: &str = "display.inbox_by_account";
+/// The split inbox (inbox tabs, `crate::inbox_tabs`): off by default.
+const META_SPLIT_INBOX: &str = "display.split_inbox";
+/// The categories with an inbox tab of their own (a comma list, see
+/// `normalize_inbox_tabs`); Primary always has one.
+const META_INBOX_TABS: &str = "display.inbox_tabs";
+/// Gmail's default: Promotions and Social have tabs, Updates and Forums go
+/// under Primary.
+pub const DEFAULT_INBOX_TABS: &str = "promotions,social";
 /// Whether the people in a chat see that the user is typing (Settings →
 /// Chat, default on). In `user_meta`.
 const META_CHAT_SEND_TYPING: &str = "display.chat_send_typing";
@@ -454,6 +462,8 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
     prefs.folder_view = meta_get(conn, META_FOLDER_VIEW)?.unwrap_or_else(|| "all".into());
     prefs.pinned_folders = folder_pins(conn)?;
     prefs.inbox_by_account = meta_get(conn, META_INBOX_BY_ACCOUNT)?.is_none_or(|v| v != "0");
+    prefs.split_inbox = split_inbox(conn)?;
+    prefs.inbox_tabs = inbox_tabs(conn)?.iter().map(|c| c.name()).collect::<Vec<_>>().join(",");
     prefs.chat_send_typing = chat_send_typing(conn)?;
     prefs.chat_status_updates = chat_status_updates(conn)?;
     prefs.mailbox_colour = meta_get(conn, META_MAILBOX_COLOUR)?
@@ -468,6 +478,32 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
     prefs.calendar_quick_hidden = calendar_quick_hidden(conn)?;
     prefs.keyboard_shortcut_overrides = shortcut_overrides(conn)?;
     Ok(prefs)
+}
+
+/// Whether the split inbox is on (default off).
+pub fn split_inbox(conn: &Connection) -> Result<bool, String> {
+    Ok(meta_get(conn, META_SPLIT_INBOX)?.is_some_and(|v| v == "1"))
+}
+
+/// The categories with an inbox tab of their own, in tab order.
+pub fn inbox_tabs(conn: &Connection) -> Result<Vec<crate::inbox_tabs::Category>, String> {
+    let value = meta_get(conn, META_INBOX_TABS)?.and_then(|v| normalize_inbox_tabs(&v).ok()).unwrap_or_else(|| DEFAULT_INBOX_TABS.to_string());
+    Ok(value.split(',').filter_map(crate::inbox_tabs::Category::parse).collect())
+}
+
+/// Checks an inbox tab list ("" = only Primary, otherwise a comma list of
+/// promotions, social, updates and forums) and returns it in tab order
+/// without repeats.
+fn normalize_inbox_tabs(value: &str) -> Result<String, PrefsError> {
+    use crate::inbox_tabs::Category;
+    let mut chosen = Vec::new();
+    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        match Category::parse(part).filter(|c| *c != Category::Primary) {
+            Some(c) => chosen.push(c),
+            None => return Err(PrefsError::invalid("inbox_tabs", value)),
+        }
+    }
+    Ok(Category::TABS.iter().filter(|c| chosen.contains(c)).map(|c| c.name()).collect::<Vec<_>>().join(","))
 }
 
 /// How long chat media are kept in the cache (see CHAT_MEDIA_RETENTION_CHOICES).
@@ -583,6 +619,11 @@ pub struct DisplayPreferences {
     /// The inbox's mail per connected account, as entries under it in the
     /// folder tree (default on).
     pub inbox_by_account: bool,
+    /// The split inbox: the inbox in tabs by category (default off).
+    pub split_inbox: bool,
+    /// The categories with a tab of their own, a comma list in tab order
+    /// (`promotions,social` by default; Primary always has one).
+    pub inbox_tabs: String,
     /// The people in a chat see that the user is typing (default on).
     pub chat_send_typing: bool,
     /// Status update rooms (WhatsApp's status broadcast) are in the chat
@@ -709,6 +750,11 @@ pub struct UpdateDisplayPreferences {
     #[serde(default)]
     pub inbox_by_account: Option<bool>,
     #[serde(default)]
+    pub split_inbox: Option<bool>,
+    /// A comma list of promotions, social, updates and forums ("" = only Primary).
+    #[serde(default)]
+    pub inbox_tabs: Option<String>,
+    #[serde(default)]
     pub folder_view: Option<String>,
     /// Pins or unpins one folder; other pins are left as they are.
     #[serde(default)]
@@ -833,6 +879,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
                 folder_view: "all".into(),
                 pinned_folders: Vec::new(),
                 inbox_by_account: true,
+                split_inbox: false,
+                inbox_tabs: DEFAULT_INBOX_TABS.into(),
                 chat_send_typing: true,
                 chat_status_updates: false,
                 mailbox_colour: String::new(),
@@ -891,6 +939,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
             folder_view: "all".into(),
             pinned_folders: Vec::new(),
             inbox_by_account: true,
+            split_inbox: false,
+            inbox_tabs: DEFAULT_INBOX_TABS.into(),
             chat_send_typing: true,
             chat_status_updates: false,
             mailbox_colour: String::new(),
@@ -1172,6 +1222,7 @@ pub fn update_preferences(
         (META_LIST_AVATARS_PHONE, data.list_avatars_phone),
         (META_LIST_AVATARS_WIDE, data.list_avatars_wide),
         (META_INBOX_BY_ACCOUNT, data.inbox_by_account),
+        (META_SPLIT_INBOX, data.split_inbox),
         (META_CHAT_SEND_TYPING, data.chat_send_typing),
         (META_CHAT_STATUS_UPDATES, data.chat_status_updates),
         (META_ACCOUNT_DOTS, data.account_dots),
@@ -1184,6 +1235,10 @@ pub fn update_preferences(
         }
     }
 
+    if let Some(v) = data.inbox_tabs.as_deref() {
+        let tabs = normalize_inbox_tabs(v)?;
+        meta_set(conn, META_INBOX_TABS, &tabs)?;
+    }
     if let Some(view) = &data.folder_view {
         meta_set(conn, META_FOLDER_VIEW, view)?;
     }
@@ -2117,6 +2172,26 @@ mod tests {
         assert!(!set(UpdateDisplayPreferences { inbox_by_account: Some(false), ..Default::default() }).inbox_by_account);
         assert!(!set(UpdateDisplayPreferences { theme: Some("dark".into()), ..Default::default() }).inbox_by_account, "other updates leave it alone");
         assert!(set(UpdateDisplayPreferences { inbox_by_account: Some(true), ..Default::default() }).inbox_by_account);
+    }
+
+    #[test]
+    fn split_inbox_is_off_by_default_and_its_tabs_round_trip() {
+        use crate::inbox_tabs::Category;
+        let conn = crate::db::pool::open_test_db();
+        let prefs = get_preferences(&conn).unwrap();
+        assert!(!prefs.split_inbox, "off by default, for existing and new users");
+        assert_eq!(prefs.inbox_tabs, "promotions,social", "Gmail's default tabs");
+        let set = |u: UpdateDisplayPreferences| update_preferences(&conn, &u);
+        assert!(set(UpdateDisplayPreferences { split_inbox: Some(true), ..Default::default() }).unwrap().split_inbox);
+        let prefs = set(UpdateDisplayPreferences { inbox_tabs: Some("forums, updates,forums".into()), ..Default::default() }).unwrap();
+        assert_eq!(prefs.inbox_tabs, "updates,forums", "tab order, no repeats");
+        assert_eq!(inbox_tabs(&conn).unwrap(), vec![Category::Updates, Category::Forums]);
+        assert!(set(UpdateDisplayPreferences { inbox_tabs: Some("primary".into()), ..Default::default() }).is_err(), "Primary always has its tab");
+        assert!(set(UpdateDisplayPreferences { inbox_tabs: Some("spam".into()), ..Default::default() }).is_err());
+        assert_eq!(get_preferences(&conn).unwrap().inbox_tabs, "updates,forums", "a rejected value changes nothing");
+        assert_eq!(set(UpdateDisplayPreferences { inbox_tabs: Some(String::new()), ..Default::default() }).unwrap().inbox_tabs, "", "only Primary");
+        assert!(inbox_tabs(&conn).unwrap().is_empty());
+        assert!(!set(UpdateDisplayPreferences { split_inbox: Some(false), ..Default::default() }).unwrap().split_inbox);
     }
 
     #[test]

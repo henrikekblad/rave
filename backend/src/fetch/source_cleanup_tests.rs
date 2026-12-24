@@ -164,6 +164,7 @@ fn header(message_id: &str, from: &str, date_epoch: i64, size: u32) -> crate::im
         reaction: None,
         fetched_from: None,
         delivered_to: Vec::new(), arrived: None,
+        signals: None,
     }
 }
 

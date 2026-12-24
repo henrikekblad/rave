@@ -206,6 +206,7 @@ async fn backfill_skips_mail_already_here() {
         uid: 1, subject: None, from: vec![crate::imap::client::EmailAddress { name: None, address: from }], to: vec![],
         date: None, date_epoch: date, flags: vec![], has_attachments: false, size, message_id: Some("<searched@x>".into()),
         in_reply_to: None, references: None, cc: vec![], reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
+        signals: None,
     };
     let local = Arc::new(MockImapClient::new().with_server_message_id("Archive", "<searched@x>").with_headers(vec![header]));
     let svc = service_with(Arc::clone(&e.db), remote.clone(), None, local.clone());
@@ -1182,6 +1183,7 @@ async fn another_accounts_sent_copy_does_not_keep_a_deletion_at_the_source() {
         uid: 1, subject: None, from: vec![crate::imap::client::EmailAddress { name: None, address: "carol@example.com".into() }], to: vec![],
         date: None, date_epoch: 1, flags: vec![], has_attachments: false, size: 10, message_id: Some("<kept@x>".into()),
         in_reply_to: None, references: None, cc: vec![], reaction: None, fetched_from: None, delivered_to: vec![], arrived: None,
+        signals: None,
     };
     // The Sent copy is also found by a search on the server here (Sent is not
     // fully loaded), as is a copy of the other message in Archive.
