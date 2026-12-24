@@ -27,9 +27,6 @@ pub const ESP: i64 = 1 << 7;
 /// else 1 + the category's code.
 pub const GMAIL_SHIFT: u32 = 8;
 const GMAIL_MASK: i64 = 0b111 << GMAIL_SHIFT;
-/// The user put this message in its tab themselves ("Only this message"):
-/// rules and reclassification leave it alone.
-pub const MANUAL: i64 = 1 << 12;
 
 /// The header that carries Gmail's category of fetched mail. Only Rave may
 /// write it: fetching and importing remove any copy a message brings

@@ -339,8 +339,8 @@ fn moving_teaches_the_sender_and_undo_puts_it_back() {
     assert_eq!(category(&conn, "INBOX", 3), Category::Updates);
     undo(&conn, &folders, &one).unwrap();
     assert_eq!(category(&conn, "INBOX", 3), Category::Promotions, "the one message back as it was");
-    let bits: i64 = conn.query_row("SELECT mail_signals FROM messages WHERE folder = 'INBOX' AND uid = 3", [], |r| r.get(0)).unwrap();
-    assert_eq!(bits & signals::MANUAL, 0);
+    let manual: bool = conn.query_row("SELECT category_manual FROM messages WHERE folder = 'INBOX' AND uid = 3", [], |r| r.get(0)).unwrap();
+    assert!(!manual);
     assert_eq!(category(&conn, "INBOX", 4), Category::Primary, "other senders untouched");
 }
 
@@ -361,4 +361,32 @@ fn the_backfill_stores_only_rows_still_unclassified() {
     assert_eq!(category(&conn, "INBOX", 1), Category::Promotions);
     assert_eq!(category(&conn, "INBOX", 4), Category::Social, "not read again");
     assert!(unclassified_batch(&conn, "INBOX", u32::MAX, 10).unwrap().is_empty());
+}
+
+/// "Only this message" on mail whose headers were not read yet keeps it for
+/// the backfill: the facts are read, the user's choice stays. Undo puts the
+/// tab back and leaves the facts as they are by then.
+#[test]
+fn a_one_message_choice_before_the_headers_were_read_keeps_them_for_the_backfill() {
+    let conn = crate::db::pool::open_test_db();
+    folder(&conn, "INBOX", "");
+    message(&conn, "INBOX", 1, "news@shop.example", false);
+    let folders = vec!["INBOX".to_string()];
+    let one = move_to(&conn, &folders, &[("INBOX".into(), 1)], Category::Forums, true, 10).unwrap();
+    assert_eq!(one.messages, vec![MessageBefore { folder: "INBOX".into(), uid: 1, category: Category::Primary, manual: false }]);
+    assert_eq!(unclassified_batch(&conn, "INBOX", u32::MAX, 10).unwrap().len(), 1, "still to be read");
+
+    let bulk = HeaderSignals::from_header_block(b"Precedence: bulk\r\n");
+    assert_eq!(store_backfill(&conn, "INBOX", &[(1, bulk.clone())]).unwrap(), 1);
+    assert_eq!(category(&conn, "INBOX", 1), Category::Forums, "the user's choice stays");
+    let bits = || -> Option<i64> { conn.query_row("SELECT mail_signals FROM messages WHERE folder = 'INBOX' AND uid = 1", [], |r| r.get(0)).unwrap() };
+    assert_eq!(bits(), Some(bulk.bits), "the facts are read");
+    // The sync storing the header again keeps the choice too.
+    store(&conn, "INBOX", 1, &bulk, Category::Promotions).unwrap();
+    assert_eq!(category(&conn, "INBOX", 1), Category::Forums);
+
+    undo(&conn, &folders, &one).unwrap();
+    assert_eq!(category(&conn, "INBOX", 1), Category::Primary);
+    assert_eq!(bits(), Some(bulk.bits), "undo keeps the facts read since: the row is not left unclassified");
+    assert_eq!(unread_by_category(&conn, "INBOX", None).unwrap().1, 0);
 }

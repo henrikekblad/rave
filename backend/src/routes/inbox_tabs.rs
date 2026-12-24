@@ -124,9 +124,9 @@ pub struct TabRuleBefore {
 pub struct TabMessageBefore {
     pub uid: u32,
     pub tab: Category,
-    /// The stored header facts (opaque; null: not read yet).
-    #[cfg_attr(feature = "ts-export", ts(type = "number | null"))]
-    pub signals: Option<i64>,
+    /// It was put in its tab on its own ("Only this message").
+    #[serde(default)]
+    pub manual: bool,
 }
 
 /// What `POST /api/inbox-tabs/undo` needs to put a move back: given by the
@@ -187,7 +187,7 @@ pub async fn move_to_tab(
         undo: MoveToTabUndo {
             folder_id: body.folder_id,
             rules: undo.rules.into_iter().map(|r| TabRuleBefore { sender: r.sender, tab: r.category }).collect(),
-            messages: undo.messages.into_iter().map(|m| TabMessageBefore { uid: m.uid, tab: m.category, signals: m.signals }).collect(),
+            messages: undo.messages.into_iter().map(|m| TabMessageBefore { uid: m.uid, tab: m.category, manual: m.manual }).collect(),
         },
     })
     .into_response())
@@ -208,7 +208,7 @@ pub async fn undo_move_to_tab(
     crate::shared_mailbox::personal_only(&folder)?;
     let before = MoveUndo {
         rules: body.rules.into_iter().map(|r| RuleBefore { sender: r.sender, category: r.tab }).collect(),
-        messages: body.messages.into_iter().map(|m| MessageBefore { folder: folder.clone(), uid: m.uid, category: m.tab, signals: m.signals }).collect(),
+        messages: body.messages.into_iter().map(|m| MessageBefore { folder: folder.clone(), uid: m.uid, category: m.tab, manual: m.manual }).collect(),
     };
     let rules = !before.rules.is_empty();
     db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {

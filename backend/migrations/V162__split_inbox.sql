@@ -9,11 +9,16 @@ ALTER TABLE messages ADD COLUMN category INTEGER NOT NULL DEFAULT 0;
 
 -- The header facts the category came from (`inbox_tabs::signals` bits: list
 -- headers, Precedence, Auto-Submitted, bulk-mail service markers, Gmail's
--- category, a per-message choice). NULL: the headers were not read yet (cached
--- before V162; the sync worker fills them in while the split inbox is on). A
--- sender rule or a new contact is applied again from these, without asking the
--- server.
+-- category). NULL: the headers were not read yet (cached before V162; the
+-- sync worker fills them in while the split inbox is on). A sender rule or a
+-- new contact is applied again from these, without asking the server.
 ALTER TABLE messages ADD COLUMN mail_signals INTEGER;
+
+-- 1: the user put this message in its tab themselves ("Only this message"),
+-- so sender rules, the backfill and reclassifying leave its category alone.
+-- Apart from mail_signals, so a message chosen before its headers were read
+-- still has them read, and an Undo never touches the facts.
+ALTER TABLE messages ADD COLUMN category_manual INTEGER NOT NULL DEFAULT 0;
 
 -- The List-Id of list mail (the id inside the angle brackets), for per-list
 -- rules and a list: search later. NULL for other mail.

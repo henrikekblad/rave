@@ -1,8 +1,8 @@
 //! The category rules: a pure function of a message's header facts and what
 //! the user's data says about its sender. First match wins:
 //!
-//! 1. The user's choice for this one message (`signals::MANUAL`; kept by the
-//!    callers, which never classify such a row again).
+//! 1. The user's choice for this one message (`messages.category_manual`;
+//!    kept by the callers, which never classify such a row again).
 //! 2. A sender rule ("Move to tab" taught it the sender's address).
 //! 3. A reply to the user (In-Reply-To or References names mail they sent
 //!    to this sender, `super::reply_to_user`): Primary.

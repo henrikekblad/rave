@@ -6,6 +6,6 @@ import type { Category } from "./Category";
  */
 export type TabMessageBefore = { uid: number, tab: Category, 
 /**
- * The stored header facts (opaque; null: not read yet).
+ * It was put in its tab on its own ("Only this message").
  */
-signals: number | null, };
+manual: boolean, };

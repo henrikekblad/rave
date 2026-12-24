@@ -21,7 +21,7 @@
 //!
 //! "Move to tab" teaches the sender (`sender_tabs`): the sender's mail in
 //! those folders follows at once, and later mail is classified by the rule.
-//! "Only this message" marks the one message (`signals::MANUAL`).
+//! "Only this message" marks the one message (`messages.category_manual`).
 
 pub mod classify;
 pub mod signals;
@@ -226,9 +226,13 @@ pub fn category_of(conn: &Connection, facts: &SenderFacts, from_address: &str, b
 }
 
 /// Store a message's header facts and the category they give (a row the
-/// sync just stored).
+/// sync just stored, or the backfill read). A message the user put in its
+/// tab themselves keeps its category; its facts are stored all the same.
 pub fn store(conn: &Connection, folder: &str, uid: u32, signals: &HeaderSignals, category: Category) -> Result<(), String> {
-    conn.prepare_cached("UPDATE messages SET mail_signals = ?1, category = ?2, list_id = ?3 WHERE folder = ?4 AND uid = ?5")
+    conn.prepare_cached(
+        "UPDATE messages SET mail_signals = ?1, category = CASE WHEN category_manual = 0 THEN ?2 ELSE category END, list_id = ?3
+         WHERE folder = ?4 AND uid = ?5",
+    )
         .and_then(|mut stmt| stmt.execute(params![signals.bits, category.code(), signals.list_id, folder, uid]))
         .map_err(|e| format!("Failed to store the message's category: {e}"))?;
     Ok(())
@@ -392,8 +396,8 @@ pub struct MessageBefore {
     pub folder: String,
     pub uid: u32,
     pub category: Category,
-    /// `mail_signals` (None: headers not read yet).
-    pub signals: Option<i64>,
+    /// It was put in its tab on its own ("Only this message").
+    pub manual: bool,
 }
 
 /// The longest sender address a rule is made for.
@@ -416,14 +420,14 @@ pub fn move_to(conn: &Connection, folders: &[String], messages: &[(String, u32)]
         for (folder, uid) in messages {
             let row = conn
                 .query_row(
-                    "SELECT category, mail_signals, from_address FROM messages WHERE folder = ?1 AND uid = ?2",
+                    "SELECT category, category_manual != 0, from_address FROM messages WHERE folder = ?1 AND uid = ?2",
                     params![folder, uid],
-                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, String>(2)?)),
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?, r.get::<_, String>(2)?)),
                 )
                 .optional()
                 .map_err(|e| e.to_string())?;
-            let Some((code, signals, from)) = row else { continue };
-            out.messages.push(MessageBefore { folder: folder.clone(), uid: *uid, category: Category::from_code(code).unwrap_or(Category::Primary), signals });
+            let Some((code, manual, from)) = row else { continue };
+            out.messages.push(MessageBefore { folder: folder.clone(), uid: *uid, category: Category::from_code(code).unwrap_or(Category::Primary), manual });
             if !only_message
                 && let Some(sender) = rule_key(&from)
                 && !senders.contains(&sender)
@@ -446,9 +450,8 @@ pub fn move_to(conn: &Connection, folders: &[String], messages: &[(String, u32)]
             for folder in folders {
                 conn.execute(
                     "UPDATE messages SET category = ?1
-                     WHERE folder = ?2 AND from_address = ?3 COLLATE NOCASE
-                       AND (mail_signals IS NULL OR mail_signals & ?4 = 0)",
-                    params![category.code(), folder, sender, signals::MANUAL],
+                     WHERE folder = ?2 AND from_address = ?3 COLLATE NOCASE AND category_manual = 0",
+                    params![category.code(), folder, sender],
                 )
                 .map_err(|e| format!("Failed to apply the sender rule: {e}"))?;
             }
@@ -456,14 +459,14 @@ pub fn move_to(conn: &Connection, folders: &[String], messages: &[(String, u32)]
         for m in &out.messages {
             if only_message {
                 conn.execute(
-                    "UPDATE messages SET category = ?1, mail_signals = COALESCE(mail_signals, 0) | ?2 WHERE folder = ?3 AND uid = ?4",
-                    params![category.code(), signals::MANUAL, m.folder, m.uid],
+                    "UPDATE messages SET category = ?1, category_manual = 1 WHERE folder = ?2 AND uid = ?3",
+                    params![category.code(), m.folder, m.uid],
                 )
             } else {
                 // The sender's rule decides now: a one-message choice made before goes.
                 conn.execute(
-                    "UPDATE messages SET category = ?1, mail_signals = mail_signals & ~?2 WHERE folder = ?3 AND uid = ?4",
-                    params![category.code(), signals::MANUAL, m.folder, m.uid],
+                    "UPDATE messages SET category = ?1, category_manual = 0 WHERE folder = ?2 AND uid = ?3",
+                    params![category.code(), m.folder, m.uid],
                 )
             }
             .map_err(|e| format!("Failed to move the message to its tab: {e}"))?;
@@ -473,7 +476,9 @@ pub fn move_to(conn: &Connection, folders: &[String], messages: &[(String, u32)]
 }
 
 /// Undo a [`move_to`]: the sender rules as they were, those senders' mail in
-/// `folders` classified again by them, and the moved messages as they were.
+/// `folders` classified again by them, and the moved messages' tabs as they
+/// were. The header facts are the server's, not the move's: they stay as
+/// they are now (the backfill may have read them since).
 pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> Result<(), String> {
     crate::db::write_atomic(conn, |conn| {
         let mut senders = Vec::new();
@@ -493,8 +498,8 @@ pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> Result<
         reclassify_senders(conn, folders, &senders)?;
         for m in &before.messages {
             conn.execute(
-                "UPDATE messages SET category = ?1, mail_signals = ?2 WHERE folder = ?3 AND uid = ?4",
-                params![m.category.code(), m.signals, m.folder, m.uid],
+                "UPDATE messages SET category = ?1, category_manual = ?2 WHERE folder = ?3 AND uid = ?4",
+                params![m.category.code(), m.manual, m.folder, m.uid],
             )
             .map_err(|e| format!("Failed to restore the message's tab: {e}"))?;
         }
@@ -520,12 +525,11 @@ pub fn reclassify_senders(conn: &Connection, folders: &[String], senders: &[Stri
                         "SELECT uid, from_address, COALESCE(mail_signals, 0), in_reply_to, references_header,
                                 COALESCE(fetched_from, '') != '', category
                          FROM messages
-                         WHERE folder = ?1 AND from_address = ?2 COLLATE NOCASE
-                           AND (mail_signals IS NULL OR mail_signals & ?3 = 0)",
+                         WHERE folder = ?1 AND from_address = ?2 COLLATE NOCASE AND category_manual = 0",
                     )
                     .map_err(|e| e.to_string())?;
                 let rows = stmt
-                    .query_map(params![folder, sender, signals::MANUAL], |r| {
+                    .query_map(params![folder, sender], |r| {
                         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
                     })
                     .map_err(|e| e.to_string())?;
