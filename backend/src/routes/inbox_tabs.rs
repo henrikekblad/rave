@@ -15,7 +15,7 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
 use crate::folder_cipher::{FolderCipher, FolderId};
-use crate::inbox_tabs::{Category, MessageBefore, MoveUndo, RuleBefore};
+use crate::inbox_tabs::{Category, MAX_SENDERS, MessageBefore, MoveError, MoveUndo, RuleBefore};
 use crate::realtime::events::{EventBus, MailEvent};
 
 fn db_err(e: String) -> AppError {
@@ -156,7 +156,8 @@ pub struct MoveToTabResponse {
     pub undo: MoveToTabUndo,
 }
 
-/// The most messages one move takes.
+/// The most messages one move takes (and the most distinct senders a sender
+/// move teaches is `inbox_tabs::MAX_SENDERS`).
 const MAX_UIDS: usize = 5000;
 
 /// `POST /api/inbox-tabs/move`
@@ -179,10 +180,16 @@ pub async fn move_to_tab(
     let undo = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let folders = crate::inbox_tabs::tab_folders(conn)?;
         let messages: Vec<(String, u32)> = uids.into_iter().map(|u| (name.clone(), u)).collect();
-        crate::inbox_tabs::move_to(conn, &folders, &messages, tab, only, now)
+        // A refused move is not a database failure: Ok(Err(…)).
+        match crate::inbox_tabs::move_to(conn, &folders, &messages, tab, only, now) {
+            Ok(undo) => Ok(Ok(undo)),
+            Err(MoveError::TooManySenders(n)) => Ok(Err(n)),
+            Err(MoveError::Db(e)) => Err(e),
+        }
     })
     .await
-    .map_err(db_err)?;
+    .map_err(db_err)?
+    .map_err(|n| AppError::BadRequest(format!("These messages have {n} senders; move messages from at most {MAX_SENDERS} senders at a time")))?;
     let changed = if undo.rules.is_empty() { Some(folder) } else { None };
     event_bus.publish(&session.user_hash, MailEvent::FolderUpdated { folder: changed }).await;
     Ok(Json(MoveToTabResponse {
@@ -204,7 +211,7 @@ pub async fn undo_move_to_tab(
     Extension(event_bus): Extension<Arc<EventBus>>,
     Json(body): Json<MoveToTabUndo>,
 ) -> Result<Response, AppError> {
-    if body.messages.len() > MAX_UIDS || body.rules.len() > MAX_UIDS {
+    if body.messages.len() > MAX_UIDS || body.rules.len() > MAX_SENDERS {
         return Err(AppError::BadRequest("Too much to undo".into()));
     }
     let folder = FolderCipher::new(&session.folder_key).decrypt(&body.folder_id)?;

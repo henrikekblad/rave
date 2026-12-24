@@ -390,3 +390,29 @@ fn a_one_message_choice_before_the_headers_were_read_keeps_them_for_the_backfill
     assert_eq!(bits(), Some(bulk.bits), "undo keeps the facts read since: the row is not left unclassified");
     assert_eq!(unread_by_category(&conn, "INBOX", None).unwrap().1, 0);
 }
+
+/// A move teaches at most `MAX_SENDERS` senders; past that nothing changes.
+#[test]
+fn a_move_with_too_many_senders_changes_nothing() {
+    let conn = crate::db::pool::open_test_db();
+    folder(&conn, "INBOX", "");
+    let n = MAX_SENDERS as u32 + 1;
+    for uid in 1..=n {
+        message(&conn, "INBOX", uid, &format!("sender{uid}@example.com"), false);
+    }
+    let folders = vec!["INBOX".to_string()];
+    let all: Vec<(String, u32)> = (1..=n).map(|u| ("INBOX".to_string(), u)).collect();
+    assert_eq!(move_to(&conn, &folders, &all, Category::Updates, false, 10), Err(MoveError::TooManySenders(n as usize)));
+    assert!(sender_rules(&conn).unwrap().is_empty());
+    assert_eq!(category(&conn, "INBOX", 1), Category::Primary);
+    // One by one is not a sender move: no limit but the request's.
+    move_to(&conn, &folders, &all, Category::Updates, true, 10).unwrap();
+    assert_eq!(category(&conn, "INBOX", n), Category::Updates);
+    // At the limit, every sender's mail moves in one pass per folder.
+    let some = &all[..MAX_SENDERS];
+    let undo_some = move_to(&conn, &folders, some, Category::Social, false, 20).unwrap();
+    assert_eq!(undo_some.rules.len(), MAX_SENDERS);
+    assert_eq!(category(&conn, "INBOX", 1), Category::Social);
+    undo(&conn, &folders, &undo_some).unwrap();
+    assert_eq!(category(&conn, "INBOX", 1), Category::Updates, "back to the one-message choice");
+}
