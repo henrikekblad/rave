@@ -142,6 +142,16 @@ describe("Files → Import", () => {
     await waitFor(() => expect(window.location.href).toContain("accounts.google.com"));
   });
 
+  it("offers Sign in again when Google no longer accepts the sign-in, asking for Drive and the parts that are on (#173)", async () => {
+    const calls = stub({ jobs: [job({ id: 7, state: "error", error_code: "FILES_IMPORT_SIGN_IN", error: "Google no longer accepts the sign-in; connect the account again" })] });
+    renderDialog();
+    const failed = await screen.findByTestId("files-import-7");
+    expect(within(failed).getByRole("alert").textContent).toBe("Google no longer accepts Rave's sign-in for this account. Sign in again, then choose Resume.");
+    fireEvent.click(within(failed).getByRole("button", { name: "Sign in again" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/calendar/google/connect?hint=alice%40example.com&calendar=1&drive=1&return=files-import")).toBe(true));
+    await waitFor(() => expect(window.location.href).toContain("accounts.google.com"));
+  });
+
   it("explains a stopped job's error and offers Resume; a done Takeout import can be removed", async () => {
     const calls = stub({
       jobs: [

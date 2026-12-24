@@ -785,6 +785,43 @@ describe("Accounts", () => {
     expect(within(g2).getByText("Tasks not synced: Google task lists: refused (403)")).toBeDefined();
   });
 
+  it("Google refused the sign-in (#173): the calendar, Tasks and Contacts each offer Sign in again, asking once for every part that is on", async () => {
+    const refused = "Google token refresh refused (reconnect the account): 400 Bad Request invalid_grant";
+    const tasks = { enabled: true, status: "error" as const, error: refused, error_code: "sign_in", error_detail: null, last_ok_at: 1, lists: [] };
+    const contacts = { enabled: true, status: "error" as const, error: refused, error_code: "sign_in", error_detail: null, last_ok_at: 1 };
+    calendars = [{ ...gmailCalendar, tasks_scope: true, contacts_scope: true, drive_scope: true, needs_sign_in: true, tasks, contacts }, workCalendar];
+    const assign = vi.fn();
+    const loc = window.location;
+    Object.defineProperty(window, "location", { configurable: true, value: { ...loc, search: "", set href(v: string) { assign(v); } } });
+    try {
+      const view = renderIt();
+      const g = await card("Gmail");
+      for (const part of ["service-calendar", "service-google-tasks", "service-google-contacts"]) {
+        const row = within(g).getByTestId(part);
+        expect(within(row).getByTestId(`${part}-sign-in`).textContent).toContain("Google no longer accepts Rave's sign-in for anna@gmail.com");
+        expect(within(row).getByRole("button", { name: "Sign in again" })).toBeDefined();
+      }
+      // The raw error is not repeated, and the calendar list waits for the new sign-in.
+      expect(within(g).queryByText(/Tasks not synced/)).toBeNull();
+      expect(within(g).queryByText("Anna")).toBeNull();
+      fireEvent.click(within(within(g).getByTestId("service-google-tasks")).getByRole("button", { name: "Sign in again" }));
+      await waitFor(() => expect(api.get).toHaveBeenCalledWith("/calendar/google/connect?hint=anna%40gmail.com&calendar=1&tasks=1&contacts=1&drive=1"));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?x=2"));
+      view.unmount();
+
+      // Only Contacts' sync said so (the account is not marked yet): only Contacts offers it.
+      calendars = [{ ...gmailCalendar, contacts_scope: true, contacts }, workCalendar];
+      renderIt();
+      const g2 = await card("Gmail");
+      expect(within(g2).queryByTestId("service-calendar-sign-in")).toBeNull();
+      const row = within(g2).getByTestId("service-google-contacts");
+      fireEvent.click(within(row).getByRole("button", { name: "Sign in again" }));
+      await waitFor(() => expect(api.get).toHaveBeenCalledWith("/calendar/google/connect?hint=anna%40gmail.com&calendar=1&contacts=1"));
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: loc });
+    }
+  });
+
   it("Google Contacts: switched on asks Google for the contacts scope when it is missing", async () => {
     api.put.mockResolvedValueOnce({ contacts: { enabled: true, status: "needs_scope", error: null, last_ok_at: null }, needs_scope: true });
     const base = api.get.getMockImplementation()!;

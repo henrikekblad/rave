@@ -13,6 +13,8 @@ import { useCalDavAccounts, useCalDavDialog, type CalDavAccount } from "@/hooks/
 import { useOAuthStart } from "@/hooks/useFetchAccounts";
 import {
   calendarOn,
+  needsSignIn,
+  signInAgainParts,
   useConnectGoogle,
   useDismissGoogleContactsSummary,
   useGoogleCalendarSwitch,
@@ -31,6 +33,7 @@ import { formatAgo } from "../format";
 import { caldavError } from "./CalDavAccountCard";
 import { ServiceRow } from "./ServiceRow";
 import type { AccountsContext, ConnectedAccount } from "./model";
+import type { GoogleAccount } from "@/hooks/useGoogleCalendars";
 
 /*
  * The calendar, contacts and tasks services of an account card (split from
@@ -247,6 +250,28 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
   );
 }
 
+/**
+ * Google refused the account's sign-in (its password changed, or Rave's
+ * access was removed): what stopped, and "Sign in again", which asks Google
+ * once for every part that is on (the mail of the same address takes the
+ * new sign-in too).
+ */
+function GoogleSignInAgain({ cal, testId }: { cal: GoogleAccount; testId: string }) {
+  const t = useTranslations("settings.accounts");
+  const connect = useConnectGoogle();
+  return (
+    <>
+      <p className="text-xs text-destructive" role="status" data-testid={`${testId}-sign-in`}>
+        {t("googleSignIn", { email: cal.email })}
+      </p>
+      <Button variant="outline" size="sm" onClick={() => connect.mutate(signInAgainParts(cal), { onError: (e) => toast.error(errorMessage(e)) })} disabled={connect.isPending}>
+        {connect.isPending && <Loader2 className="size-4 animate-spin" />}
+        {t("signInAgain")}
+      </Button>
+    </>
+  );
+}
+
 /** Calendar: Google's calendar connection (one sign-in with mail), Outlook's through Microsoft Graph, else a calendar & contacts account. */
 export function CalendarService({ account, ctx }: { account: ConnectedAccount; ctx: AccountsContext }) {
   const t = useTranslations("settings.accounts");
@@ -323,7 +348,9 @@ export function CalendarService({ account, ctx }: { account: ConnectedAccount; c
           labels={{ legend: tg("detachLegend"), keep: tg("detachKeep"), keepHint: tg("detachKeepHint"), remove: tg("detachRemove"), removeHint: tg("detachRemoveHint") }}
         />
       )}
+      {calendarOn(cal) && cal.needs_sign_in && <GoogleSignInAgain cal={cal} testId="service-calendar" />}
       {calendarOn(cal) &&
+        !cal.needs_sign_in &&
         (cal.calendars.length === 0 ? (
           <p className="text-xs text-muted-foreground">{tcal("fetching")}</p>
         ) : (
@@ -410,8 +437,11 @@ export function GoogleTasksService({ account, ctx }: { account: ConnectedAccount
     else list.mutate({ id: cal.id, list: asking.list, enabled: false, keep }, done);
   };
   let status: ReactNode = null;
+  const signIn = on && !needsScope && needsSignIn(cal, tasks);
   const enableUrl = tasks?.error_code === "api_disabled" ? safeConsoleUrl(tasks.error_detail) : null;
-  if (on && needsScope) status = t("needsScope");
+  // A refused sign-in is said, with its button, by GoogleSignInAgain.
+  if (signIn) status = null;
+  else if (on && needsScope) status = t("needsScope");
   else if (on && tasks.status === "pending") status = tdav("pending");
   else if (on && tasks.status === "error" && enableUrl)
     status = t.rich("apiDisabled", {
@@ -453,6 +483,7 @@ export function GoogleTasksService({ account, ctx }: { account: ConnectedAccount
           {status}
         </p>
       )}
+      {signIn && <GoogleSignInAgain cal={cal} testId="service-google-tasks" />}
       {on && needsScope && (
         <Button variant="outline" size="sm" onClick={approve} disabled={connect.isPending}>
           {connect.isPending && <Loader2 className="size-4 animate-spin" />}
@@ -522,8 +553,11 @@ function GoogleContactsService({ account, ctx }: { account: ConnectedAccount; ct
   const confirmOff = (keep: boolean) =>
     toggle.mutate({ id: cal.id, enabled: false, keep }, { onSettled: () => setAsking(false), onError: (e: Error) => toast.error(errorMessage(e)) });
   let status: ReactNode = null;
+  const signIn = on && !needsScope && needsSignIn(cal, contacts);
   const enableUrl = contacts?.error_code === "api_disabled" ? safeConsoleUrl(contacts.error_detail) : null;
-  if (on && needsScope) status = t("needsScope");
+  // A refused sign-in is said, with its button, by GoogleSignInAgain.
+  if (signIn) status = null;
+  else if (on && needsScope) status = t("needsScope");
   else if (on && contacts.status === "pending") status = tdav("pending");
   else if (on && contacts.status === "error" && enableUrl)
     status = t.rich("apiDisabled", {
@@ -562,6 +596,7 @@ function GoogleContactsService({ account, ctx }: { account: ConnectedAccount; ct
           {status}
         </p>
       )}
+      {signIn && <GoogleSignInAgain cal={cal} testId="service-google-contacts" />}
       {on && needsScope && (
         <Button variant="outline" size="sm" onClick={approve} disabled={connect.isPending}>
           {connect.isPending && <Loader2 className="size-4 animate-spin" />}
