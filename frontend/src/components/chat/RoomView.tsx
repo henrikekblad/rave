@@ -45,7 +45,7 @@ import { useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { usePersonLinkItems } from "./ContactLink";
 import { isSnoozed, notifyMark } from "@/lib/chatNotify";
-import { MessageReactions } from "./MessageReactions";
+import { MessageReactions, ReactionsDialog, ReactorAvatars } from "./MessageReactions";
 import { MessageActionSheet, MessageToolbar, ToolbarSlot, type MenuRequest } from "./MessageToolbar";
 import { useMessageActions } from "./useMessageActions";
 import { useQuoteSelection, type QuoteSelection } from "./useQuoteSelection";
@@ -396,8 +396,11 @@ function MessageRow({
   // A kept deleted message: nothing to answer, react to or delete any more.
   const selectable = !!m.event_id && !m.event_id.startsWith("~");
   const canAct = selectable && !m.deleted && !actions.selected;
+  // The reactions sheet: open at a reaction's tab (key) or at All (null).
+  const [reactionsAt, setReactionsAt] = useState<{ key: string | null } | null>(null);
   const all = actions.handlersFor(m);
-  const h = inThread ? { ...all, thread: null, reply: null } : all;
+  const showReactions = m.reactions?.length ? () => setReactionsAt({ key: null }) : null;
+  const h = inThread ? { ...all, thread: null, reply: null, reactions: showReactions } : { ...all, reactions: showReactions };
   const [menuRequest, setMenuRequest] = useState<MenuRequest | null>(null);
   // A snippet shows the toolbar in its header (beside its own buttons) instead of over its corner.
   const [slotClaimed, setSlotClaimed] = useState(false);
@@ -413,7 +416,15 @@ function MessageRow({
       </div>
     );
   }
-  const reactions = <ReactionsUnder m={m} features={room.features} align={layout === "bubbles" && m.own ? "end" : "start"} onToggle={h.react} />;
+  const reactions = (
+    <ReactionsUnder
+      m={m}
+      features={room.features}
+      align={layout === "bubbles" && m.own ? "end" : "start"}
+      onToggle={h.react}
+      onShowAll={(key) => setReactionsAt({ key })}
+    />
+  );
   // A right-click, long press or Shift+F10 on a picture: the message's menu
   // (Save to Files, Save as, Copy image and the rest).
   // `at`: where the menu opens (the pointer, or below the picture from the keyboard).
@@ -429,66 +440,72 @@ function MessageRow({
     return true;
   };
   return (
-    <div
-      className={actions.selected ? "group relative rounded-md pl-9" : "group relative rounded-md"}
-      data-event-id={m.event_id}
-      onMouseEnter={() => actions.setCurrent(m)}
-      onMouseLeave={() => actions.setCurrent(null)}
-      onFocus={() => actions.setCurrent(m)}
-      onKeyDown={(e) => {
-        if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && pictureMenu(e.target)) e.preventDefault();
-      }}
-      onContextMenu={(e) => {
-        if (pictureMenu(e.target, { x: e.clientX, y: e.clientY })) {
+    <>
+      <div
+        className={actions.selected ? "group relative rounded-md pl-9" : "group relative rounded-md"}
+        data-event-id={m.event_id}
+        onMouseEnter={() => actions.setCurrent(m)}
+        onMouseLeave={() => actions.setCurrent(null)}
+        onFocus={() => actions.setCurrent(m)}
+        onKeyDown={(e) => {
+          if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && pictureMenu(e.target)) e.preventDefault();
+        }}
+        onContextMenu={(e) => {
+          if (pictureMenu(e.target, { x: e.clientX, y: e.clientY })) {
+            e.preventDefault();
+            return;
+          }
+          if (!canAct) return;
+          // A long press on a phone (or a right click): the actions, not the browser's menu.
+          if ((e.target as HTMLElement).closest("a, img, video, audio")) return;
+          // Selected text: the browser's menu, to copy it.
+          if (!mobile && window.getSelection()?.toString()) return;
           e.preventDefault();
-          return;
-        }
-        if (!canAct) return;
-        // A long press on a phone (or a right click): the actions, not the browser's menu.
-        if ((e.target as HTMLElement).closest("a, img, video, audio")) return;
-        // Selected text: the browser's menu, to copy it.
-        if (!mobile && window.getSelection()?.toString()) return;
-        e.preventDefault();
-        if (mobile) actions.setSheetFor(m.event_id);
-        else onActions(m.event_id);
-      }}
-    >
-      {selectable && actions.selected && (
-        <label className="absolute inset-y-0 left-0 flex w-9 cursor-pointer items-center justify-center">
-          <input type="checkbox" className="size-5" aria-label={t("selectMessages")} checked={actions.selected.has(m.event_id)}
-            disabled={actions.removing} onChange={() => actions.toggleSelection(m.event_id)} />
-        </label>
-      )}
-      {selectable && m.deleted && !actions.selected && (
-        <button className="text-xs text-muted-foreground hover:underline" onClick={h.select}>{t("selectMessages")}</button>
-      )}
-      <ToolbarSlot.Provider value={slot}>
-        {m.kind === "system" ? (
-          <SystemLine m={m} />
-        ) : layout === "bubbles" ? (
-          <Bubble m={m} room={room.id} group={room.is_group} showSender={newDay || !sameRun(prev, m)} below={reactions} />
-        ) : (
-          <CompactRow m={m} room={room.id} header={newRun} below={reactions} />
+          if (mobile) actions.setSheetFor(m.event_id);
+          else onActions(m.event_id);
+        }}
+      >
+        {selectable && actions.selected && (
+          <label className="absolute inset-y-0 left-0 flex w-9 cursor-pointer items-center justify-center">
+            <input type="checkbox" className="size-5" aria-label={t("selectMessages")} checked={actions.selected.has(m.event_id)}
+              disabled={actions.removing} onChange={() => actions.toggleSelection(m.event_id)} />
+          </label>
         )}
-      </ToolbarSlot.Provider>
-      {replies > 0 && onThread && (
-        <div className={cn("mt-0.5 flex", layout === "bubbles" ? (m.own ? "justify-end" : "justify-start") : "pl-10")}>
-          <button
-            type="button"
-            onClick={onThread}
-            data-testid="chat-thread-summary"
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-accent"
-          >
-            <MessageSquareText className="size-3.5" aria-hidden />
-            {t("replies", { count: replies })}
-          </button>
-        </div>
-      )}
-      {canAct && !mobile && !slotClaimed && <MessageToolbar h={h} features={room.features} open={actionsOpen} menuRequest={menuRequest} />}
-      {canAct && mobile && actions.sheetFor === m.event_id && (
-        <MessageActionSheet h={h} features={room.features} allowed={allowedReactions(room.features)} onClose={() => actions.setSheetFor(null)} />
-      )}
-    </div>
+        {selectable && m.deleted && !actions.selected && (
+          <button className="text-xs text-muted-foreground hover:underline" onClick={h.select}>{t("selectMessages")}</button>
+        )}
+        <ToolbarSlot.Provider value={slot}>
+          {m.kind === "system" ? (
+            <SystemLine m={m} />
+          ) : layout === "bubbles" ? (
+            <Bubble m={m} room={room.id} group={room.is_group} showSender={newDay || !sameRun(prev, m)} below={reactions} />
+          ) : (
+            <CompactRow m={m} room={room.id} header={newRun} below={reactions} />
+          )}
+        </ToolbarSlot.Provider>
+        {replies > 0 && onThread && (
+          <div className={cn("mt-0.5 flex", layout === "bubbles" ? (m.own ? "justify-end" : "justify-start") : "pl-10")}>
+            <button
+              type="button"
+              onClick={onThread}
+              data-testid="chat-thread-summary"
+              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-accent"
+            >
+              <MessageSquareText className="size-3.5" aria-hidden />
+              {t("replies", { count: replies })}
+            </button>
+          </div>
+        )}
+        {canAct && !mobile && !slotClaimed && <MessageToolbar h={h} features={room.features} open={actionsOpen} menuRequest={menuRequest} />}
+        {canAct && mobile && actions.sheetFor === m.event_id && (
+          <MessageActionSheet h={h} features={room.features} allowed={allowedReactions(room.features)} onClose={() => actions.setSheetFor(null)} />
+        )}
+      </div>
+      {/* Outside the row: its right-click and focus handlers are not the sheet's. */}
+      {reactionsAt && m.reactions?.length ? (
+        <ReactionsDialog reactions={m.reactions} initialKey={reactionsAt.key} onClose={() => setReactionsAt(null)} />
+      ) : null}
+    </>
   );
 }
 
@@ -498,14 +515,16 @@ function ReactionsUnder({
   features,
   align,
   onToggle,
+  onShowAll,
 }: {
   m: ChatMessage;
   features: RoomFeatures | null | undefined;
   align: "start" | "end";
   onToggle: ((key: string) => void) | null;
+  onShowAll: (key: string) => void;
 }) {
   if (!m.reactions?.length) return null;
-  return <MessageReactions m={m} features={features} align={align} onToggle={(k) => onToggle?.(k)} />;
+  return <MessageReactions m={m} features={features} align={align} onToggle={(k) => onToggle?.(k)} onShowAll={onShowAll} />;
 }
 
 /** Messages on their way (text and files), until the timeline has them. */
@@ -907,6 +926,12 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
     }
     return map;
   }, [all]);
+  // People's pictures as the timeline has them (not a bot's own profile), for the reactions sheet.
+  const avatars = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const m of all) if (!m.profile_id && m.sender_avatar && !map.has(m.sender)) map.set(m.sender, m.sender_avatar);
+    return map;
+  }, [all]);
   const root = threadRoot ? (all.find((m) => m.event_id === threadRoot) ?? null) : null;
 
   // Something shared to this chat: its text and files wait in the composer.
@@ -1242,13 +1267,15 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   return (
     <MentionContext.Provider value={onMention}>
       <SenderContext.Provider value={senders}>
-        <EmailPanelContext.Provider value={openEmail}>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {view}
-            {actions.selectionBar}
-          </div>
-          {directDialog}
-        </EmailPanelContext.Provider>
+        <ReactorAvatars.Provider value={avatars}>
+          <EmailPanelContext.Provider value={openEmail}>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {view}
+              {actions.selectionBar}
+            </div>
+            {directDialog}
+          </EmailPanelContext.Provider>
+        </ReactorAvatars.Provider>
       </SenderContext.Provider>
     </MentionContext.Provider>
   );
