@@ -32,11 +32,11 @@ mod avatars;
 mod inline_parts;
 mod internal_stats;
 mod imap;
-mod imap_utf7;
+use rave_sieve::imap_utf7;
 mod tag_jobs;
 mod tags;
 mod bulk_jobs;
-mod tag_keywords;
+use rave_sieve::tag_keywords;
 mod link_proxy;
 mod mail_transport;
 mod mfa;
@@ -101,8 +101,9 @@ use crate::smtp::client::RealSmtpClient;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `rav-email-server ocr-worker ...`: one file on stdin, its text on
-    // stdout (ocr/worker.rs). Started by the server itself with resource
-    // limits; it runs before (and without) the async runtime, on one thread.
+    // stdout (crates/decode/src/ocr/worker.rs). Started by the server
+    // itself with resource limits; it runs before (and without) the async
+    // runtime, on one thread.
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("ocr-worker") {
         std::process::exit(ocr::worker::run(&args[2..]));

@@ -26,13 +26,16 @@ ts-rs = { version = "12.0.1" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp", "gif"] }
 lopdf = { version = "0.48", default-features = false }
 cfb = "0.17"
-refinery = { version = "0.10", features = ["rusqlite"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rave-decode = { path = "crates/decode" }
+rave-sieve = { path = "crates/sieve" }
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
 # attachment text readers (crates/decode).
 rave-decode = { workspace = true }
+# Filter rules as Sieve scripts (crates/sieve).
+rave-sieve = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
@@ -57,7 +60,7 @@ sha2 = "0.11"
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
-refinery = { workspace = true }
+refinery = { version = "0.10", features = ["rusqlite"] }
 async-trait = "0.1.89"
 mail-parser = { workspace = true }
 # Contacts CSV import/export (Gmail, Outlook and spreadsheet layouts): quoted
@@ -83,7 +86,7 @@ ical = "0.11"
 regex = { workspace = true }
 # Where a note's Markdown has code (sanitiser, backlinks); no HTML output.
 pulldown-cmark = { version = "0.13", default-features = false }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { workspace = true }
 rrule = "0.11"
 chrono-tz = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
@@ -153,7 +156,7 @@ stickers = []
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]

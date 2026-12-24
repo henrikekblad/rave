@@ -5171,6 +5171,7 @@ dependencies = [
  "r2d2_sqlite",
  "rand 0.9.4",
  "rave-decode",
+ "rave-sieve",
  "refinery",
  "regex",
  "reqwest 0.12.28",
@@ -5240,6 +5241,15 @@ dependencies = [
  "whatlang",
  "zip",
  "zune-heic",
+]
+
+[[package]]
+name = "rave-sieve"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "ts-rs",
 ]
 
 [[package]]

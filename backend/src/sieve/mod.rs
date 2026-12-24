@@ -1,6 +1,7 @@
 mod client;
-mod generator;
-pub mod script;
+// The script parser and generator are in the rave-sieve crate (crates/sieve).
+use rave_sieve::generator;
+pub use rave_sieve::script;
 
 pub use generator::is_sieve_capable;
 

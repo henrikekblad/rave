@@ -53,8 +53,8 @@ use crate::files::{kinds, names};
 use crate::imap::client::{ImapClient, ImapCredentials};
 use crate::realtime::events::{EventBus, MailEvent};
 
-/// The action's type.
-pub const ACTION: &str = "save_files";
+/// The action's type (in the rave-sieve crate, whose Sieve code leaves it to Rave).
+pub use rave_sieve::rules::SAVE_FILES_ACTION as ACTION;
 
 /// Pictures smaller than this are not saved: signature logos, social icons
 /// and tracking pixels. A photographed or scanned receipt is far larger.

@@ -30,7 +30,7 @@
 //! Another editor that rewrites the script may drop the comment; the rule then just
 //! stops saving (as [`AGENT_MARK`], a mark can be lost, never gained).
 
-use crate::db::filters::{FilterAction, FilterCondition, FilterRule};
+use crate::rules::{FilterAction, FilterCondition, FilterRule};
 use crate::imap_utf7;
 
 #[derive(Debug, Clone)]
@@ -839,7 +839,7 @@ fn save_files_actions(text: &str) -> Vec<FilterAction> {
                 {
                     let value = rest.trim();
                     out.push(FilterAction {
-                        action_type: crate::files::filter_save::ACTION.into(),
+                        action_type: crate::rules::SAVE_FILES_ACTION.into(),
                         action_value: (!value.is_empty()).then(|| value.to_string()),
                     });
                 }
@@ -948,8 +948,8 @@ fn test_conditions(t: &Test, allow_list: bool) -> Option<Vec<FilterCondition>> {
         "header"
             if !negated
                 && tags.as_slice() == [":is"]
-                && matches!(strs.as_slice(), [h, k] if h.len() == 1 && h[0].eq_ignore_ascii_case(crate::fetch::spam_scan::SPAM_HEADER)
-                    && k.len() == 1 && k[0].eq_ignore_ascii_case(crate::fetch::spam_scan::SPAM_YES)) =>
+                && matches!(strs.as_slice(), [h, k] if h.len() == 1 && h[0].eq_ignore_ascii_case(crate::rules::SPAM_HEADER)
+                    && k.len() == 1 && k[0].eq_ignore_ascii_case(crate::rules::SPAM_YES)) =>
         {
             Some(vec![cond("marked_spam", "contains", String::new())])
         }
@@ -1069,7 +1069,7 @@ fn generate_rule(d: &RuleData) -> Result<String, String> {
 
     let mut body = String::new();
     // Rave's own actions first, as comments: the server skips them.
-    for a in d.actions.iter().filter(|a| a.action_type == crate::files::filter_save::ACTION) {
+    for a in d.actions.iter().filter(|a| a.action_type == crate::rules::SAVE_FILES_ACTION) {
         let value = a.action_value.as_deref().map(str::trim).unwrap_or("");
         if value.contains(['\n', '\r']) {
             return Err("The options of Save attachments to Files must be on one line".into());
@@ -1082,7 +1082,7 @@ fn generate_rule(d: &RuleData) -> Result<String, String> {
         }
         body.push('\n');
     }
-    for a in ordered.filter(|a| a.action_type != crate::files::filter_save::ACTION) {
+    for a in ordered.filter(|a| a.action_type != crate::rules::SAVE_FILES_ACTION) {
         let line = match a.action_type.as_str() {
             "move" => {
                 let folder = a.action_value.as_deref().filter(|f| !f.is_empty()).ok_or("Move needs a folder")?;

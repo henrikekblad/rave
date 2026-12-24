@@ -1,0 +1,21 @@
+[package]
+name = "rave-sieve"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's mail filter rules as Sieve scripts: parser, editor and generator"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+base64 = { workspace = true }
+serde = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[features]
+# TypeScript bindings (rules::FilterCondition, FilterAction), as the server's `ts-export`.
+ts-export = ["dep:ts-rs"]

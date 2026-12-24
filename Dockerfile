@@ -80,6 +80,7 @@ COPY backend/vendor/ vendor/
 # The workspace's other crates (backend/crates/*): their manifests and build
 # scripts only, so a change to their code keeps the dependency layer below.
 COPY backend/crates/decode/Cargo.toml backend/crates/decode/build.rs crates/decode/
+COPY backend/crates/sieve/Cargo.toml crates/sieve/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
 # This layer is cached as long as Cargo.toml / Cargo.lock don't change. The

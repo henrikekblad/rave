@@ -36,12 +36,11 @@ use serde::Deserialize;
 use super::deliver::strip_header;
 use crate::config::AppConfig;
 
-/// `Yes` when the scanner took the message for spam, else `No`.
-pub const SPAM_HEADER: &str = "X-Rave-Spam";
+/// `Yes` when the scanner took the message for spam, else `No`; and its
+/// value for spam (in the rave-sieve crate, whose Sieve code reads them too).
+pub use rave_sieve::rules::{SPAM_HEADER, SPAM_YES};
 /// The scanner's score and verdict, for people: `7.42 (rspamd: add header)`.
 pub const SCORE_HEADER: &str = "X-Rave-Spam-Score";
-/// The value of [`SPAM_HEADER`] for spam.
-pub const SPAM_YES: &str = "Yes";
 
 /// Rspamd actions that mean spam. `soft reject` (greylisting, rate limits)
 /// and `no action` do not.

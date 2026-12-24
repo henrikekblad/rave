@@ -1,4 +1,4 @@
-use crate::db::filters::{FilterRule, FilterCondition, FilterAction};
+use crate::rules::{FilterRule, FilterCondition, FilterAction};
 
 /// Returns true if the rule can be fully represented as a Sieve script: it
 /// has conditions and each of its conditions and actions has a Sieve form.
@@ -17,7 +17,7 @@ pub fn is_sieve_capable(rule: &FilterRule) -> bool {
 
 /// An action Rave runs itself even for a rule the server runs.
 fn rave_only(action: &FilterAction) -> bool {
-    action.action_type == crate::files::filter_save::ACTION
+    action.action_type == crate::rules::SAVE_FILES_ACTION
 }
 
 /// Generate a Sieve script from all enabled, Sieve-capable rules. Delete
@@ -124,7 +124,7 @@ fn condition_to_sieve(cond: &FilterCondition) -> Option<String> {
         "is_reply" => {
             return Some("exists \"In-Reply-To\"".to_string());
         }
-        "marked_spam" => return Some(crate::sieve::script::MARKED_SPAM_TEST.to_string()),
+        "marked_spam" => return Some(crate::script::MARKED_SPAM_TEST.to_string()),
         "size" => {
             let n: u64 = cond.value.parse().ok()?;
             return match cond.op.as_str() {
