@@ -38,6 +38,8 @@ const THEME_STORAGE_KEY = "rav-theme";
 
 export function PreferencesLoader() {
   const { data } = useDisplayPreferences();
+  // The signed-in account (its login).
+  const login = useAuthStore((s) => s.activeAccount()?.email ?? null);
   const setDensity = useUiStore((s) => s.setDensity);
   const setTheme = useUiStore((s) => s.setTheme);
   const setComposeFormat = useUiStore((s) => s.setComposeFormat);
@@ -99,13 +101,18 @@ export function PreferencesLoader() {
   }, [markReadDelay]);
 
   // The split inbox and its tabs: the list asks for the right tab at once.
+  // Tabs cached on this browser for another account are not used for this
+  // one's list until its own preferences say (a shared browser).
   const splitInbox = data?.split_inbox;
   const inboxTabs = data?.inbox_tabs;
   const prefsLoaded = data !== undefined;
   useEffect(() => {
+    if (login) useUiStore.getState().claimInboxTabs(login);
+  }, [login]);
+  useEffect(() => {
     if (!prefsLoaded) return;
-    useUiStore.getState().setInboxTabs(splitInbox ? parseInboxTabs(inboxTabs) : null);
-  }, [prefsLoaded, splitInbox, inboxTabs]);
+    useUiStore.getState().setInboxTabs(splitInbox ? parseInboxTabs(inboxTabs) : null, login);
+  }, [prefsLoaded, splitInbox, inboxTabs, login]);
 
   // After Delete or Junk: the next message or the list.
   const afterDelete = data?.after_delete;
@@ -141,7 +148,6 @@ export function PreferencesLoader() {
   // on this browser).
   const updatePrefs = useUpdateDisplayPreferences();
   const loaded = data !== undefined;
-  const login = useAuthStore((s) => s.activeAccount()?.email ?? null);
   useEffect(() => {
     if (!loaded || !login) return;
     const picked = takeOnboardingShortcuts(login);
