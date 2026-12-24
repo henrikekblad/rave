@@ -93,6 +93,12 @@ pub fn compute_thread_id(
     message_id.filter(|s| !s.is_empty()).map(|s| s.to_string())
 }
 
+/// The conversation key a list groups a message by (`COALESCE(thread_id,
+/// uid)`, `thread_id` being [`compute_thread_id`] of the stored headers).
+pub fn thread_key(m: &CachedMessage) -> String {
+    compute_thread_id(m.message_id.as_deref(), m.in_reply_to.as_deref(), m.references_header.as_deref()).unwrap_or_else(|| m.uid.to_string())
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -1959,6 +1965,28 @@ mod tests {
         assert_eq!(newest_unread_uids(&conn, "INBOX", 4, 3).unwrap(), vec![4, 3, 1]);
         assert_eq!(newest_unread_uids(&conn, "INBOX", 4, 1).unwrap(), vec![4]);
         assert!(newest_unread_uids(&conn, "Archive", 4, 3).unwrap().is_empty());
+    }
+
+    /// The key a row carries for its conversation is the one the list
+    /// groups by.
+    #[test]
+    fn thread_key_is_the_lists_conversation_key() {
+        let conn = open_test_db();
+        ensure_folder(&conn, "INBOX");
+        let add = |uid: u32, message_id: Option<&str>, in_reply_to: Option<&str>, references_header: Option<&str>| {
+            upsert_message(&conn, "INBOX", uid, UpsertMessageParams { message_id, in_reply_to, references_header, subject: "S", from_address: "a@example.com", from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })
+                .unwrap();
+        };
+        add(1, Some("<root@example.com>"), None, None);
+        add(2, Some("<reply@example.com>"), Some("<root@example.com>"), Some("<root@example.com>"));
+        add(3, None, None, None);
+        for uid in 1..=3 {
+            let m = get_single_message(&conn, "INBOX", uid).unwrap().unwrap();
+            let grouped: String = conn
+                .query_row("SELECT COALESCE(thread_id, CAST(uid AS TEXT)) FROM messages WHERE folder = 'INBOX' AND uid = ?1", [uid], |r| r.get(0))
+                .unwrap();
+            assert_eq!(thread_key(&m), grouped, "{uid}");
+        }
     }
 
     #[test]

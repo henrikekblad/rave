@@ -328,6 +328,7 @@ pub async fn list_messages(
                 uid: t.msg.uid,
                 folder_id: cipher.encrypt(&t.msg.folder),
                 folder_name: t.msg.folder.clone(),
+                thread_key: Some(db::messages::thread_key(&t.msg)),
                 subject: t.msg.subject,
                 from_address: t.msg.from_address,
                 from_name: t.msg.from_name,

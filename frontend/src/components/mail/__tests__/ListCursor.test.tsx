@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/stores/useUiStore";
+import { selectsAllMatching } from "@/lib/messageSelection";
 
 // The list's keyboard cursor (#156): drawn over the row, so it shows on
 // unread, read, starred and selected rows in every layout; and a list just
@@ -150,6 +151,7 @@ beforeEach(() => {
     listCursorUid: null,
     listCursorToFirst: false,
     selectedMessageUids: [],
+    selectAllMatchingFor: null,
     bulkSelectMode: false,
     searchActive: false,
     searchQuery: "",
@@ -337,5 +339,24 @@ describe("g i and the selection (#156)", () => {
     setMessages([message(7, ["\\Seen", "\\Flagged"])]);
     rerender(<Mail />);
     expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+  });
+
+  it("a conversation whose row now stands for a newer message stays selected, and Select all N matching stays on", () => {
+    const conversation = (uid: number) => ({ ...message(uid), thread_count: 2, thread_key: "<root@example.com>" });
+    setMessages([conversation(10), message(9), message(8)]);
+    useUiStore.setState({ selectedMessageUids: [10, 9], bulkSelectMode: true });
+    const { rerender } = render(<Mail />);
+    act(() => useUiStore.getState().setSelectAllMatching(true));
+    expect(selectsAllMatching(useUiStore.getState())).toBe(true);
+    // A reply came in (the conversation's row is 11 now) and 8 left the list.
+    setMessages([conversation(11), message(9)]);
+    rerender(<Mail />);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([11, 9]);
+    expect(selectsAllMatching(useUiStore.getState())).toBe(true);
+    // A selected row that left for good still goes, and all matching stays on.
+    setMessages([conversation(11)]);
+    rerender(<Mail />);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([11]);
+    expect(selectsAllMatching(useUiStore.getState())).toBe(true);
   });
 });

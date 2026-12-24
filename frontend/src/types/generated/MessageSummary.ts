@@ -18,7 +18,14 @@ folder_id: FolderId,
  * Plaintext, stable folder name. Use for display, comparisons, and
  * cache keys - never send this back to the server as a path/body value.
  */
-folder_name: string, subject: string, from_address: string, from_name: string, to_addresses: string, date: string, flags: string, size: number, has_attachments: boolean, snippet: string, reaction: string | null, tags: Array<MessageTag>, 
+folder_name: string, 
+/**
+ * The conversation the row stands for (opaque): every row of one
+ * conversation in a folder has the same, also when the row's own
+ * message changes (a reply came in, the newest went), so the client
+ * keeps a selected conversation selected. Not in tag lists.
+ */
+thread_key?: string, subject: string, from_address: string, from_name: string, to_addresses: string, date: string, flags: string, size: number, has_attachments: boolean, snippet: string, reaction: string | null, tags: Array<MessageTag>, 
 /**
  * Total number of messages in this thread within the folder.
  */

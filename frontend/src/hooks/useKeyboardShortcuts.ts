@@ -3,7 +3,7 @@
 import { useEffect, useCallback, useMemo, useRef } from "react";
 import { useUiStore, type OpenedBy } from "@/stores/useUiStore";
 import { useUpdateFlags, useMessages } from "@/hooks/useMessages";
-import { messageSelectionKey, selectsAcrossFolders } from "@/lib/messageSelection";
+import { messageSelectionKey, selectsAcrossFolders, selectsAllMatching, type MessageSelectionKey } from "@/lib/messageSelection";
 import { useRemoveTagFromMessage, useTagMessages } from "@/hooks/useTags";
 import { useSearch } from "@/hooks/useSearch";
 import { useListScope } from "@/hooks/useFolderSources";
@@ -236,27 +236,44 @@ export function useKeyboardShortcuts() {
   // sets them in its own effect, which runs first); subscribing to them here
   // would render the whole mail view again each time the list sets them.
   const listId = hasActiveSearch ? `search\n${searchQuery}` : `folder\n${activeFolder}\n${activeTagId ?? ""}`;
-  const shownBefore = useRef<{ listId: string; rows: Target[] } | null>(null);
+  const shownBefore = useRef<{ listId: string; rows: Target[]; threads: Map<unknown, string> } | null>(null);
   useEffect(() => {
     const { order, searchOrder } = useConversationRowsStore.getState();
     const hits = hasActiveSearch ? searchResults : folderMessages;
     const lines = hasActiveSearch ? searchOrder : activeTagId ? null : order;
     const shownRows: Target[] = lines && lines.length > 0 ? lines : hits.map((m) => ({ folder: m.folder_name, uid: m.uid }));
     const before = shownBefore.current;
-    shownBefore.current = { listId, rows: shownRows };
     const ui = useUiStore.getState();
+    const across = selectsAcrossFolders(ui);
+    // Each conversation row's conversation, by its selection key.
+    const threads = new Map<unknown, string>();
+    for (const m of hits) {
+      const thread = (m as { thread_key?: string }).thread_key;
+      if (thread) threads.set(messageSelectionKey(m, across), `${m.folder_name}\n${thread}`);
+    }
+    shownBefore.current = { listId, rows: shownRows, threads };
     // Selected rows that left the list (read under the Unread filter, unstarred
     // in Starred: actions that keep the selection, #156) are no longer
-    // selected, so a later key never takes mail that is not shown.
+    // selected, so a later key never takes mail that is not shown. A
+    // conversation whose row now stands for another of its messages (a reply
+    // came in) stays selected, as that row; "Select all N matching" stays on.
     if (before && before.listId === listId && shownRows.length > 0 && ui.selectedMessageUids.length > 0) {
-      const across = selectsAcrossFolders(ui);
       const keyOf = (r: Target) => messageSelectionKey({ uid: r.uid, folder_name: r.folder }, across);
       const shownKeys = new Set<unknown>([...shownRows.map(keyOf), ...hits.map((m) => messageSelectionKey(m, across))]);
       const gone = new Set<unknown>(before.rows.map(keyOf).filter((k) => !shownKeys.has(k)));
       if (gone.size > 0 && ui.selectedMessageUids.some((k) => gone.has(k))) {
-        const left = ui.selectedMessageUids.filter((k) => !gone.has(k));
-        if (left.length > 0) ui.selectAllMessages(left);
-        else ui.clearBulkSelection();
+        const rowOfThread = new Map<string, MessageSelectionKey>();
+        for (const [key, thread] of threads) rowOfThread.set(thread, key as MessageSelectionKey);
+        const next: MessageSelectionKey[] = [];
+        for (const k of ui.selectedMessageUids) {
+          const now = gone.has(k) ? rowOfThread.get(before.threads.get(k) ?? "") : k;
+          if (now !== undefined && !next.includes(now)) next.push(now);
+        }
+        const allMatching = selectsAllMatching(ui);
+        if (next.length > 0) {
+          ui.selectAllMessages(next);
+          if (allMatching) useUiStore.getState().setSelectAllMatching(true);
+        } else ui.clearBulkSelection();
       }
     }
     const cursor = ui.listCursorUid;
