@@ -79,8 +79,9 @@ Remove an item here once that part is done.
 | `backend/src/messages*`, `send.rs`, `drafts*` | Mail features for the web, MCP and workers: access checks, cache and index, invitations, sending, drafts |
 | `backend/src/imap/`, `smtp/`, `fetch/` | Mail server access, sending, fetching other accounts |
 | `backend/src/db/`, `backend/migrations/` | Per-user SQLite and its migrations |
-| `backend/src/search/` | Tantivy index; attachment text read in-process (`builtin/`) |
+| `backend/src/search/` | Tantivy index; attachment text readers' limits and worker (`builtin/`) |
 | `backend/src/ocr/` | Built-in OCR (Tesseract in a worker process, feature `ocr`) for attachments |
+| `backend/crates/` | Crates split out of the server, re-exported at their old `crate::` paths: `decode` (OCR decoders, the worker process, attachment text readers, picture edits), `sieve` (filter rules as Sieve scripts), `doc-fields` (dates and payment details read from documents); see docs/development.md, "Backend layout" |
 | `backend/src/realtime/` | WebSocket events and background sync |
 | `backend/src/mcp/` | MCP server for AI agents; its tools in `tools/`, a file per domain |
 | `frontend/src/app`, `components`, `hooks`, `lib` | Web app |

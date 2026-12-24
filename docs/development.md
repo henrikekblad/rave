@@ -88,6 +88,35 @@ lines. Commit messages say what changed and why, in English.
 The Android app lives in [`android/`](../android/README.md) (Kotlin, built with Gradle); its
 server side is described in [android.md](android.md). Translations: [translating.md](translating.md).
 
+## Backend layout
+
+`backend/` is a Cargo workspace. The server, `rav-email-server` (the binary, the root package in
+`backend/Cargo.toml`, `backend/src/`), uses crates split out of it in `backend/crates/`, so a
+change to one of them rebuilds only that crate and the server, they build in parallel with the
+rest, and no single `rustc` holds all the code at once:
+
+| Crate | What | The server's paths |
+|---|---|---|
+| `rave-decode` (`crates/decode`) | The OCR worker's decoders and the `ocr-worker` process, the attachment text readers (PDF text layers, Office, OpenDocument, RTF), the picture edits of Files, the snippet and MIME helpers | `crate::ocr::{pdf, heif, worker, …}`, `crate::search::builtin`, `crate::search::mime`, `crate::files::image_edit`, `crate::snippet` |
+| `rave-sieve` (`crates/sieve`) | Filter rule types, the Sieve script parser, editor and generator, IMAP modified UTF-7, tag keywords | `crate::db::filters::{FilterRule, …}`, `crate::sieve::script`, `crate::imap_utf7`, `crate::tag_keywords` |
+| `rave-doc-fields` (`crates/doc-fields`) | Dates and payment details read from documents' text and QR codes | `crate::files::docs::date`, `crate::files::docs::payment`, `crate::files::docs::store::parse_decimal` |
+
+The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
+so the rest of its code does not know the difference. What the crates need of the server stays in
+the server (the OCR worker's limits and slots, the database, routes): a crate never depends on the
+server. A crate has only the dependencies and features it uses; the server's features `ocr`,
+`heic` and `ts-export` turn on the crates' own. Dependencies used by more than one member are
+`[workspace.dependencies]` in `backend/Cargo.toml`, profiles and `[patch]` stay there too. The
+crates have the fixed version `0.0.0` (never published; a release bumps only the server).
+
+`cargo build`, `cargo test` and `cargo clippy` in `backend/` take every member;
+`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`) runs one crate's tests
+without building the server. `cargo test --bins` runs only the server's: add `--lib` for the
+crates'. A crate's test fixtures the server's tests use are behind its `test-support` feature
+(the server's dev-dependency turns it on). To split out another crate, move leaf modules (few
+`use crate::` edges into the rest of the server), make what the server uses `pub`, and re-export
+it at the old path; add the crate's manifest to the dependency layer of the `Dockerfile`.
+
 ## Adding an MCP tool
 
 The tools AI agents use ([mcp.md](mcp.md)) live in `backend/src/mcp/tools/`, a file per domain
@@ -157,7 +186,7 @@ the server would index for a file.
 ## craft-libs readers and the corpus check
 
 The `.xlsb` reader and the second try at `.doc`/`.ppt` files come from
-[craft-libs](https://github.com/storytold/craft-libs) (`backend/src/search/builtin/craft.rs`),
+[craft-libs](https://github.com/storytold/craft-libs) (`backend/crates/decode/src/search/builtin/craft.rs`),
 which is not on crates.io: `backend/Cargo.toml` pins it by `rev`. Bump the `rev` on purpose (once
 per release cycle at most) and check it against a corpus of old Office files first: upstream
 moves fast, and its document models are an editor's, not a stable reading API.

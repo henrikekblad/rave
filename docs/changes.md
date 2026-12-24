@@ -785,6 +785,14 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   user database as a copy of one migrated once per process; the slowest tests (the route table,
   the external listener's routes, the MCP audit row cap) no longer build a router per request or
   record 50,000 rows one by one. CI runs actionlint when a workflow changes.
+- For developers: `backend/` is a Cargo workspace (issue #241, [development.md](development.md#backend-layout)).
+  The readers of untrusted files (`rave-decode`: OCR decoders, the `ocr-worker` process, the
+  attachment text readers, picture edits), the Sieve rules (`rave-sieve`) and the document field
+  readers (`rave-doc-fields`: dates, payment details) are crates of their own under
+  `backend/crates/`, re-exported at their old `crate::` paths; the binary is still
+  `rav-email-server`. Their tests run alone in seconds (`cargo test -p rave-doc-fields`); the
+  server crate itself is about 4 % smaller, so its own build changes little so far (peak `rustc`
+  memory 10.3 → 10.1 GB for a clean all-features build, 14.9 → 14.8 GB for its tests).
 
 *Fixes*
 
