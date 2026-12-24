@@ -301,16 +301,19 @@ connected accounts deliver into have the same tabs.
 
 The server sorts every message as it arrives, from a few header fields (list headers,
 `Precedence`, `Auto-Submitted`, bulk-mail services' markers) and from what it knows about the
-sender: a reply to mail you sent, a contact or someone you have written to goes to Primary, unless
-they post to a mailing list, which goes with the list. Mail from social networks' own addresses
+sender: a reply from someone you wrote that mail to, a contact or someone you have written to goes
+to Primary, unless they post to a mailing list, which goes with the list. No header a sender writes
+can put mail into Primary. Mail from social networks' own addresses
 goes to Social. Nothing is looked up elsewhere and nothing leaves the server. Mail that was in the
 inbox before you turned the split on is sorted in the background ("Sorting N messages…" next to
-the tabs); until then it shows under Primary.
+the tabs); until then it shows under Primary. A message whose headers the server will not give is
+sorted by its sender alone.
 
 A message in the wrong tab: its menu (right-click, press and hold, or Shift+F10) has *Move to
-tab*. That teaches Rave the sender: their other mail in the inbox moves too, and so does what they
-send later. The notice that follows has *Undo* and *Only this message*, which moves just that one
-and leaves the sender as they were.
+tab*. On a conversation's row it moves the conversation. That teaches Rave the sender: their
+other mail in the inbox moves too, and so does what they send later. The notice that follows has
+*Undo* and *Only this message*, which moves just that one and leaves the sender as they were. One
+move teaches at most 500 senders; select fewer messages to move more.
 
 ## Mute and follow-up reminders
 
