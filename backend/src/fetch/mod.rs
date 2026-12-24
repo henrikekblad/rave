@@ -514,24 +514,6 @@ impl FetchService {
         }
     }
 
-    /// See `user_has_accounts`.
-    pub async fn needs_login(&self, db: &db::pool::DbPoolManager, user_hash: &str) -> bool {
-        if self.lmtp.is_some() && self.lmtp_skip.is_none() {
-            return false;
-        }
-        let logins = db::pool::with_user_db(db, user_hash, |c| {
-            if !db::fetch_accounts::has_enabled(c) {
-                return Ok(Vec::new());
-            }
-            let mut st = c.prepare("SELECT DISTINCT local_login FROM fetch_accounts WHERE enabled = 1").map_err(|e| e.to_string())?;
-            let rows = st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
-        })
-        .await
-        .unwrap_or_default();
-        logins.iter().any(|l| self.lmtp_for(l).is_none())
-    }
-
     /// Drop the logins of users without a live session (signed out, or timed
     /// out: called after the session store's periodic purge).
     pub fn retain_sessions(&self, alive: impl Fn(&str) -> bool) {
@@ -684,14 +666,30 @@ impl FetchService {
     }
 }
 
-/// Whether fetching needs the user's background login beyond the session
-/// timeout: only when mail is appended with it (no LMTP) and the user has an
-/// account to fetch from. Removing the last account (or signing out of the
-/// last session) lets it go as usual.
-pub async fn user_has_accounts(db: &db::pool::DbPoolManager, user_hash: &str) -> bool {
-    match global() {
-        Some(svc) => svc.needs_login(db, user_hash).await,
-        None => false,
+/// Whether the user fetches mail from other accounts here: the feature is on
+/// and they have an enabled account. Such a user's login is kept beyond the
+/// session timeout and their mailbox watched by the background watch
+/// (`realtime::background`), whether the mail is stored with that login
+/// (APPEND) or over LMTP: fetched mail reaches the cache, the counts,
+/// push and webhooks without a Rave window open (#172). Turning off or
+/// removing the last account (or signing out of the last session) lets the
+/// login go as usual.
+pub async fn user_fetches(db: &db::pool::DbPoolManager, user_hash: &str) -> bool {
+    if global().is_none() {
+        return false;
+    }
+    db::pool::with_user_db(db, user_hash, |c| Ok(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false)
+}
+
+/// Fetched mail was delivered for the user: have their sync worker take it
+/// in now (cache, folder counts, search, push, webhooks), not at the next
+/// keepalive or IDLE news (which does not come for a folder other than the
+/// inbox, nor without a watch). Uses the background watch's login; with
+/// none, rings a worker only if one runs.
+pub fn delivered(user_hash: &str) {
+    match crate::realtime::background::global() {
+        Some(watch) => watch.wake_sync(user_hash),
+        None => crate::realtime::worker::ring_after_append(user_hash),
     }
 }
 
@@ -795,20 +793,6 @@ mod tests {
         svc.retain_sessions(|user| user == "cd34");
         assert!(svc.local_login("ab12").is_none());
         assert!(svc.local_login("cd34").is_some());
-
-        assert!(!svc.needs_login(&db, "ab12").await, "no accounts");
-        db::pool::with_user_db(&db, "ab12", |c| {
-            c.execute(
-                "INSERT INTO fetch_accounts (name, host, username, password_enc, created_at, updated_at) VALUES ('g', 'h', 'u', x'00', 1, 1)",
-                [],
-            )
-            .map_err(|e| e.to_string())
-        })
-        .await
-        .unwrap();
-        assert!(svc.needs_login(&db, "ab12").await, "APPEND needs it");
-        let with_lmtp = fake::service(Arc::clone(&db), fake::FakeRemote::new(), Some(LmtpTarget { host: "m".into(), port: 24, recipient: "{login}".into() }));
-        assert!(!with_lmtp.needs_login(&db, "ab12").await, "LMTP does not");
     }
 
     /// MAIL_PROXY_LOGIN handed on to MAIL_PROXY_USER: the other account for

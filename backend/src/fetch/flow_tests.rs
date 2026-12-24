@@ -161,6 +161,33 @@ async fn first_connection_fetches_only_new_mail_and_appends_with_internaldate() 
     assert_eq!(db::pool::with_user_db(&svc.db, USER, move |c| Ok(fa::fetched_since(c, account.id, 0))).await.unwrap(), 1);
 }
 
+/// Delivered mail wakes the user's sync worker, so it reaches the cache, the
+/// counts and search within seconds without a Rave window (#172); a run
+/// that delivers nothing leaves it be.
+#[tokio::test]
+async fn a_delivery_wakes_the_users_sync() {
+    // A user of its own: the worker bells are process-wide.
+    const WOKEN: &str = "ab12ee";
+    let e = env();
+    crate::auth::user_data::provision_user_data(e._tmp.path().to_str().unwrap(), WOKEN).unwrap();
+    let remote = FakeRemote::new();
+    let local = Arc::new(MockImapClient::new());
+    let svc = service_with(Arc::clone(&e.db), remote.clone(), None, local.clone());
+    svc.note_session(WOKEN, local_creds());
+    let seal = svc.sealer(WOKEN);
+    let f = fields(false, None);
+    let id = db::pool::with_user_db(&svc.db, WOKEN, move |c| fa::insert_account_sealed(c, &f, |id| seal(id, b"secret"), now() - 3600)).await.unwrap();
+    let account = svc.load(WOKEN, id).await.unwrap();
+    let bell = crate::realtime::worker::test_bell(WOKEN);
+
+    run_account(&svc, WOKEN, &account).await.unwrap();
+    assert!(tokio::time::timeout(Duration::from_millis(50), bell.notified()).await.is_err(), "nothing delivered");
+
+    remote.add("INBOX", Some("<new@x>"), "New", 0, &[]);
+    assert_eq!(run_account(&svc, WOKEN, &account).await.unwrap().fetched, 1);
+    tokio::time::timeout(Duration::from_secs(1), bell.notified()).await.expect("the sync was rung");
+}
+
 #[tokio::test]
 async fn ledger_dedups_by_message_id_and_hash_also_across_uidvalidity() {
     let e = env();
@@ -305,8 +332,6 @@ async fn the_proxied_login_is_stored_by_append_not_lmtp() {
     assert_eq!(run_account(&svc, USER, &account).await.unwrap().fetched, 1);
     assert_eq!(local.appended_dated.lock().unwrap().len(), 1, "stored by APPEND");
     assert!(rx.try_recv().is_err(), "nothing over LMTP");
-    // The login is kept for it, as without LMTP.
-    assert!(svc.needs_login(&e.db, USER).await);
 }
 
 #[tokio::test]

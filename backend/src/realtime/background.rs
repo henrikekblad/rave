@@ -14,7 +14,8 @@
 //!   (`data_dir/<user_hash>/background.bin`) are moved into the database at
 //!   startup; the file is deleted once the row is stored.
 //! - Every minute each remembered user is checked: watched while they have a
-//!   push subscription, the vacation responder on or snoozed mail, released
+//!   push subscription, the vacation responder on, snoozed mail, or enabled
+//!   connected accounts to fetch from (`crate::fetch`, #172), released
 //!   otherwise; the outbox worker is (re)started while they have scheduled
 //!   mail waiting, and when a snooze is due the user's sync worker is rung at
 //!   once (it moves the mail back, see `crate::snooze`; so is the daily
@@ -26,6 +27,16 @@
 //!   accounts, see `crate::fetch`), and when the server rejects the stored
 //!   password (changed elsewhere). Mail scheduled by a forgotten user waits
 //!   for their next sign-in.
+//! - Connected accounts keep the login whether fetched mail is stored with
+//!   it (APPEND) or over LMTP, which needs no login of the user's: without
+//!   the watch, mail fetched while no window is open reached the mailbox but
+//!   not the cache, the folder counts, push, webhooks or AI agents' search
+//!   (#172). The price is the same as for push: the login stays stored
+//!   (encrypted, see above) for as long as the user has an enabled account,
+//!   not only until the session timeout. Signing out of the last session
+//!   still deletes it; so does turning off or removing the last account,
+//!   once the session timeout has passed without a client. A delivery wakes
+//!   the user's sync at once (`wake_sync`).
 //! - A badge client (an app token on `/api/badge`, see `routes::badge`) counts
 //!   as a connected client: it keeps the login from being dropped, and the
 //!   mail is watched while it asked within `BADGE_HOLD_SECS`, so the unread
@@ -414,6 +425,19 @@ impl BackgroundWatch {
         self.users.lock().unwrap().get(user_hash).map(|w| w.creds.clone())
     }
 
+    /// Mail was just delivered for the user (fetched from a connected
+    /// account): have their sync worker, with the stored login, take it in
+    /// now, whether or not the mailbox is watched yet. Without a stored
+    /// login, only a worker already running is rung.
+    pub fn wake_sync(&self, user_hash: &str) {
+        let Some(creds) = self.creds(user_hash) else {
+            crate::realtime::worker::ring_after_append(user_hash);
+            return;
+        };
+        let bell = self.sync_worker_manager.ensure_worker(user_hash.to_string(), creds);
+        crate::realtime::worker::ring_urgent(user_hash, &bell);
+    }
+
     /// Look at one user now, not at the next tick: a webhook for new mail
     /// was added or turned on, and mail arriving before the watch holds the
     /// login would be taken as already there.
@@ -441,7 +465,8 @@ impl BackgroundWatch {
     }
 
     /// Whether the user wants mail watched without a client (push, vacation
-    /// responder, or snoozed mail or follow-up reminders to bring back).
+    /// responder, snoozed mail or follow-up reminders to bring back, or mail
+    /// fetched from connected accounts to take in).
     async fn wanted(&self, user_hash: &str) -> bool {
         let badge = self.users.lock().unwrap().get(user_hash).is_some_and(|w| badge_recent(w.badge_seen, now()));
         if badge {
@@ -455,6 +480,11 @@ impl BackgroundWatch {
         if let Some(hooks) = crate::webhooks::global()
             && hooks.wants_mail(user_hash).await
         {
+            return true;
+        }
+        // Fetched mail is taken into the cache, counts and search as it comes
+        // (#172), with LMTP delivery too.
+        if crate::fetch::user_fetches(&self.db_pool_manager, user_hash).await {
             return true;
         }
         db::pool::with_user_db(&self.db_pool_manager, user_hash, |conn| {
@@ -508,7 +538,7 @@ impl BackgroundWatch {
             Some(h) => h.wants_mail(user_hash).await,
             None => false,
         };
-        if expired && !scheduled && !hooked && !crate::fetch::user_has_accounts(&self.db_pool_manager, user_hash).await {
+        if expired && !scheduled && !hooked && !crate::fetch::user_fetches(&self.db_pool_manager, user_hash).await {
             tracing::info!("Background watch: no client for the session timeout, login dropped");
             self.forget(user_hash).await;
             return;
