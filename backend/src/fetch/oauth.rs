@@ -425,9 +425,16 @@ impl FetchService {
     }
 
     /// The provider's login page for this user, and the value of the cookie
-    /// (nonce and PKCE verifier) for the browser that starts.
-    pub fn oauth_start(&self, provider: &str, user: &str, login: &str, options: Options, app: bool) -> Result<(String, String), FetchError> {
+    /// (nonce and PKCE verifier) for the browser that starts. Google, signing
+    /// in again (`login_hint`) as an address whose Calendar, Tasks, Contacts
+    /// or Drive are connected: their scopes are asked for again too (none
+    /// is turned on), so the new token serves every part.
+    pub async fn oauth_start(&self, provider: &str, user: &str, login: &str, options: Options, app: bool) -> Result<(String, String), FetchError> {
         let p = self.provider(provider).ok_or_else(|| FetchError::new(codes::INVALID, "This sign-in is not set up").with_detail("provider"))?;
+        let held = match options.login_hint.as_deref().map(str::trim).filter(|h| p.id == "google" && h.contains('@')) {
+            Some(hint) => self.google_held_scopes(user, hint).await?,
+            None => Vec::new(),
+        };
         let (nonce, _) = pkce_pair();
         let (verifier, challenge) = pkce_pair();
         let state = State { user: user.into(), provider: p.id.into(), exp: now() + STATE_TTL_SECS, nonce: nonce.clone(), login: login.into(), options, app };
@@ -436,7 +443,7 @@ impl FetchService {
         // One Google sign-in for mail and calendar when both are asked for;
         // Microsoft: consent for Graph calendars added to the mail scopes.
         let o = &state.options;
-        let scope = if p.id == "google" && (o.calendar || o.tasks || o.contacts || o.drive) {
+        let mut scope = if p.id == "google" && (o.calendar || o.tasks || o.contacts || o.drive) {
             // Only the parts picked (Settings → Accounts, what the account is used for).
             use crate::calendar::google::{CALENDAR_SCOPE, CONTACTS_SCOPE, DRIVE_SCOPE, TASKS_SCOPE};
             let mut scope = p.scope.to_string();
@@ -451,6 +458,12 @@ impl FetchService {
         } else {
             p.scope.to_string()
         };
+        // Signing in again: what the address's other Google parts hold.
+        for s in held {
+            if !scope.split(' ').any(|x| x == s) {
+                scope = format!("{scope} {s}");
+            }
+        }
         let mut q = vec![
             ("client_id", p.client_id.as_str()),
             ("redirect_uri", p.redirect_uri.as_str()),
@@ -544,6 +557,48 @@ impl FetchService {
 
     pub fn cache_token(&self, user: &str, id: i64, token: &str, expires_in: i64) {
         self.tokens.put(&(user.into(), id), Resource::Mail, token, expires_in);
+    }
+
+    /// The scopes of the Google parts (`calendar::google`) the address holds
+    /// for this user; none when it has no Google connection.
+    async fn google_held_scopes(&self, user: &str, address: &str) -> Result<Vec<&'static str>, FetchError> {
+        let address = address.to_string();
+        let held: Option<Option<String>> = crate::db::pool::with_user_db(&self.db, user, move |c| {
+            use rusqlite::OptionalExtension;
+            c.query_row("SELECT scopes FROM google_accounts WHERE lower(email) = lower(?1)", [&address], |r| r.get(0))
+                .optional()
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+        Ok(held.map(|s| crate::calendar::google::Features::held(s.as_deref()).scopes()).unwrap_or_default())
+    }
+
+    /// A Google sign-in made for Calendar, Tasks, Contacts or Drive whose
+    /// grant also holds the mail scope: the connected account signed in with
+    /// Google as that address takes the new refresh token too, and its access
+    /// token (so mail works again at once after "Sign in again" there).
+    /// `false`: no such account.
+    pub async fn google_signed_in(self: &Arc<Self>, user: &str, address: &str, grant: &crate::calendar::google::Grant) -> Result<bool, FetchError> {
+        let seal = self.sealer(user);
+        let (address, refresh, now) = (address.to_string(), grant.refresh.clone(), super::now());
+        let id = crate::db::pool::with_user_db(&self.db, user, move |c| {
+            let Some(a) = crate::db::fetch_accounts::list_accounts(c)?
+                .into_iter()
+                .find(|a| a.auth == "google" && a.username.eq_ignore_ascii_case(&address))
+            else {
+                return Ok(None);
+            };
+            c.execute("UPDATE fetch_accounts SET password_enc = ?2, updated_at = ?3 WHERE id = ?1", rusqlite::params![a.id, seal(a.id, refresh.as_bytes()), now])
+                .map_err(|e| e.to_string())?;
+            Ok(Some(a.id))
+        })
+        .await
+        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+        let Some(id) = id else { return Ok(false) };
+        self.cache_token(user, id, &grant.access, grant.expires_in);
+        self.accounts_changed(user).await;
+        Ok(true)
     }
 
     /// A valid access token for an OAuth account, renewed when needed. One
@@ -653,8 +708,11 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    fn svc_with_providers() -> FetchService {
+    /// A service with Google set up, its user "ab12" provisioned (the
+    /// directory lives as long as the guard).
+    fn svc_with_providers() -> (tempfile::TempDir, FetchService) {
         let tmp = tempfile::tempdir().unwrap();
+        crate::auth::user_data::provision_user_data(tmp.path().to_str().unwrap(), "ab12").unwrap();
         let db = Arc::new(crate::db::pool::DbPoolManager::new(tmp.path().to_str().unwrap().into(), 2, Duration::from_secs(60), 10));
         let mut svc = super::super::fake::service(db, super::super::fake::FakeRemote::new(), None);
         svc.oauth = vec![
@@ -670,14 +728,14 @@ mod tests {
                 imap_port: 993,
             },
         ];
-        svc
+        (tmp, svc)
     }
 
-    #[test]
-    fn states_are_sealed_bound_to_the_browser_and_expire() {
-        let svc = svc_with_providers();
+    #[tokio::test]
+    async fn states_are_sealed_bound_to_the_browser_and_expire() {
+        let (_tmp, svc) = svc_with_providers();
         let opts = Options { fetch_spam: true, cleanup_days: Some(7), ..Options::default() };
-        let (url, cookie) = svc.oauth_start("google", "ab12", "anna@here", opts.clone(), false).unwrap();
+        let (url, cookie) = svc.oauth_start("google", "ab12", "anna@here", opts.clone(), false).await.unwrap();
         assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=cid&"));
         assert!(url.contains("scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F"));
         assert!(url.contains("access_type=offline"));
@@ -695,33 +753,33 @@ mod tests {
         assert!(svc.oauth_verify_state(&state, Some(cookie.split('.').next().unwrap())).is_none(), "no verifier");
         assert!(svc.oauth_verify_state(&state, None).is_none());
         assert!(!svc.oauth_open_state(&state).unwrap().app, "not started in the app");
-        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", Options::default(), true).unwrap();
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", Options::default(), true).await.unwrap();
         let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap().replace("%2E", ".");
         assert!(svc.oauth_open_state(&state).unwrap().app);
         assert!(svc.oauth_open_state("m.garbage").is_none());
-        assert!(svc.oauth_start("microsoft", "ab12", "a", Options::default(), false).is_err(), "not set up");
+        assert!(svc.oauth_start("microsoft", "ab12", "a", Options::default(), false).await.is_err(), "not set up");
     }
 
-    #[test]
-    fn one_google_sign_in_for_mail_and_calendar() {
-        let svc = svc_with_providers();
-        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", Options::default(), false).unwrap();
+    #[tokio::test]
+    async fn one_google_sign_in_for_mail_and_calendar() {
+        let (_tmp, svc) = svc_with_providers();
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", Options::default(), false).await.unwrap();
         assert!(!url.contains("auth%2Fcalendar"), "mail only: no calendar scope");
         let opts = Options { calendar: true, login_hint: Some("anna@gmail.com".into()), ..Options::default() };
-        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", opts, false).unwrap();
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", opts, false).await.unwrap();
         assert!(url.contains("scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar&"));
         assert!(url.contains("login_hint=anna%40gmail.com"));
         // The parts picked on the connect screen, and only those: contacts without the calendar.
         let opts = Options { contacts: true, tasks: true, ..Options::default() };
-        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", opts, false).unwrap();
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", opts, false).await.unwrap();
         assert!(!url.contains("auth%2Fcalendar&") && !url.contains("auth%2Fcalendar%20"), "{url}");
         assert!(url.contains("auth%2Ftasks%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcontacts&"), "{url}");
         assert!(!url.contains("drive"), "{url}");
     }
 
-    #[test]
-    fn microsoft_calendar_asks_for_the_graph_scope_too() {
-        let mut svc = svc_with_providers();
+    #[tokio::test]
+    async fn microsoft_calendar_asks_for_the_graph_scope_too() {
+        let (_tmp, mut svc) = svc_with_providers();
         svc.oauth.push(Provider {
             id: "microsoft",
             client_id: "mcid".into(),
@@ -733,12 +791,88 @@ mod tests {
             imap_host: "outlook.office365.com",
             imap_port: 993,
         });
-        let (url, _) = svc.oauth_start("microsoft", "ab12", "anna@here", Options::default(), false).unwrap();
+        let (url, _) = svc.oauth_start("microsoft", "ab12", "anna@here", Options::default(), false).await.unwrap();
         assert!(!url.contains("graph.microsoft.com"), "mail only: no calendar consent asked");
         let opts = Options { calendar: true, login_hint: Some("anna@outlook.example".into()), ..Options::default() };
-        let (url, _) = svc.oauth_start("microsoft", "ab12", "anna@here", opts, false).unwrap();
+        let (url, _) = svc.oauth_start("microsoft", "ab12", "anna@here", opts, false).await.unwrap();
         assert!(url.contains("SMTP.Send%20https%3A%2F%2Fgraph.microsoft.com%2FCalendars.ReadWrite&"), "{url}");
         assert!(url.contains("login_hint=anna%40outlook.example"));
+    }
+
+    /// Signing in again as an address whose Calendar, Tasks, Contacts or
+    /// Drive are connected (#173): their scopes are asked for again, so the
+    /// one new token serves every part; nothing is turned on by it.
+    #[tokio::test]
+    async fn signing_in_again_asks_for_what_the_google_account_holds() {
+        use crate::calendar::google::{CALENDAR_SCOPE, CONTACTS_SCOPE, DRIVE_SCOPE, TASKS_SCOPE};
+        let (_tmp, svc) = svc_with_providers();
+        let held = format!("openid email https://mail.google.com/ {CALENDAR_SCOPE} {TASKS_SCOPE} {DRIVE_SCOPE}");
+        crate::db::pool::with_user_db(&svc.db, "ab12", move |c| {
+            c.execute("INSERT INTO google_accounts (email, refresh_token_enc, scopes) VALUES ('anna@gmail.com', x'00', ?1)", [held])
+                .and_then(|_| c.execute("INSERT INTO google_accounts (email, refresh_token_enc) VALUES ('old@gmail.com', x'00')", []))
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        let again = |hint: &str| Options { login_hint: Some(hint.into()), ..Options::default() };
+        let enc = |s: &str| url_encode(s);
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", again("Anna@Gmail.com"), false).await.unwrap();
+        let scope = url.split("scope=").nth(1).unwrap().split('&').next().unwrap().to_string();
+        assert_eq!(scope, enc(&format!("openid email https://mail.google.com/ {CALENDAR_SCOPE} {TASKS_SCOPE} {DRIVE_SCOPE}")), "the address in any case");
+        assert!(!scope.contains(&enc(CONTACTS_SCOPE)), "not held: not asked for");
+        // Asked for only: the state turns nothing on.
+        let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap().replace("%2E", ".");
+        let o = svc.oauth_open_state(&state).unwrap().options;
+        assert!(!o.calendar && !o.tasks && !o.contacts && !o.drive);
+        // Held and picked: once.
+        let opts = Options { tasks: true, contacts: true, ..again("anna@gmail.com") };
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", opts, false).await.unwrap();
+        assert_eq!(url.matches(&enc(TASKS_SCOPE)).count(), 1, "{url}");
+        assert!(url.contains(&enc(CONTACTS_SCOPE)) && url.contains(&enc(DRIVE_SCOPE)));
+        // Connected before scopes were kept: the calendar's.
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", again("old@gmail.com"), false).await.unwrap();
+        assert!(url.contains(&format!("{}&", enc(&format!("https://mail.google.com/ {CALENDAR_SCOPE}")))), "{url}");
+        // An address without Google parts: mail alone, as before.
+        let (url, _) = svc.oauth_start("google", "ab12", "anna@here", again("bo@gmail.com"), false).await.unwrap();
+        assert!(url.contains("scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F&"), "{url}");
+    }
+
+    /// The reverse of #173: Calendar, Tasks or Contacts signed in again with
+    /// a grant that holds the mail scope; the address's mail account takes
+    /// the new refresh token and its access token too.
+    #[tokio::test]
+    async fn a_google_sign_in_for_the_other_parts_replaces_the_mail_copy() {
+        let (_tmp, svc) = svc_with_providers();
+        let svc = Arc::new(svc);
+        let f = crate::db::fetch_accounts::AccountFields {
+            name: "Gmail".into(),
+            host: "imap.gmail.com".into(),
+            port: 993,
+            security: "tls".into(),
+            username: "anna@gmail.com".into(),
+            auth: "google".into(),
+            fetch_spam: false,
+            enabled: false,
+            apply_filters: true,
+            cleanup_days: None,
+            backfill_days: None,
+            local_login: "anna@here".into(),
+            deliver_folder: None,
+            mirror_deletes: None,
+        };
+        let seal = svc.sealer("ab12");
+        let id = crate::db::pool::with_user_db(&svc.db, "ab12", move |c| crate::db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, b"old-refresh"), 1))
+            .await
+            .unwrap();
+        svc.cache_token("ab12", id, "stale-access", 3600);
+        let grant = crate::calendar::google::Grant { refresh: "new-refresh".into(), access: "fresh-access".into(), expires_in: 3600 };
+        assert!(!svc.google_signed_in("ab12", "bo@gmail.com", &grant).await.unwrap(), "no mail account for that address");
+        assert!(svc.google_signed_in("ab12", "ANNA@gmail.com", &grant).await.unwrap());
+        let account = svc.load("ab12", id).await.unwrap();
+        assert_eq!(svc.open_secret("ab12", &account).unwrap().0, "new-refresh");
+        // The new access token, from the cache (no request to Google).
+        assert_eq!(svc.access_token("ab12", &account).await.unwrap(), "fresh-access");
     }
 
     #[test]

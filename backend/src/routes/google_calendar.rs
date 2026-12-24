@@ -6,7 +6,9 @@
 //!   calendar's; `calendar=0`: not the calendar's either, `calendar=1`: the calendar's by name, needed to turn on the
 //!   calendar of a hinted account that has it off when asking for another part; `return`: where the browser goes
 //!   afterwards, `settings` (default) or `files-import`). Calendar, Tasks and Contacts asked for and granted are turned
-//!   on.
+//!   on. What the hinted address already holds (its other parts' scopes, and the mail's when its mail
+//!   signs in with Google) is asked for again without being turned on, and a grant that holds the mail
+//!   scope replaces the mail account's copy too (one sign-in, both copies, #173).
 //! - `GET  /api/calendar/google/callback`        where Google returns the browser (no session header)
 //! - `PUT  /api/calendar/google/calendars`       show or hide a calendar
 //! - `POST /api/calendar/google/sync`            sync now
@@ -94,6 +96,22 @@ pub(crate) fn leaves_out_calendar(conn: &rusqlite::Connection, calendar: Option<
     Ok(account.is_some_and(|(on, scopes)| !on || !google::has_calendar_scope(scopes.as_deref())))
 }
 
+/// What a hinted address already holds, asked for again when it signs in
+/// again (nothing is turned on): the scopes of its Google parts, and whether
+/// its mail is signed in with Google too (one grant serves both).
+pub(crate) fn held_by(conn: &rusqlite::Connection, hint: Option<&str>) -> Result<(google::Features, bool), String> {
+    use rusqlite::OptionalExtension;
+    let Some(hint) = hint.map(str::trim).filter(|h| h.contains('@')) else { return Ok((google::Features::default(), false)) };
+    let scopes: Option<Option<String>> = conn
+        .query_row("SELECT scopes FROM google_accounts WHERE lower(email) = lower(?1)", [hint], |r| r.get(0))
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let mail: bool = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM fetch_accounts WHERE auth = 'google' AND lower(username) = lower(?1))", [hint], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    Ok((scopes.map(|s| google::Features::held(s.as_deref())).unwrap_or_default(), mail))
+}
+
 pub async fn connect(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
@@ -108,16 +126,18 @@ pub async fn connect(
     let (app, tasks, contacts, drive) = (yes(&q.app), yes(&q.tasks), yes(&q.contacts), yes(&q.drive));
     let (calendar, hint) = (q.calendar.clone(), q.hint.clone());
     let others = tasks || contacts || drive;
-    let no_calendar = db::pool::with_user_db(&pool, &session.user_hash, move |c| leaves_out_calendar(c, calendar.as_deref(), hint.as_deref(), others))
-        .await
-        .map_err(AppError::InternalError)?;
+    let (no_calendar, (held, mail)) = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
+        Ok((leaves_out_calendar(c, calendar.as_deref(), hint.as_deref(), others)?, held_by(c, hint.as_deref())?))
+    })
+    .await
+    .map_err(AppError::InternalError)?;
     if no_calendar && !tasks && !contacts && !drive {
         return Err(AppError::BadRequest("Nothing to connect".to_string()));
     }
     let to = return_target(q.return_to.as_deref())?;
     let svc = service()?;
     let flow = google::Flow { app, to };
-    let url = svc.auth_url_with(&session.user_hash, &nonce, &challenge, q.hint.as_deref(), flow, google::Extra { tasks, contacts, drive, no_calendar });
+    let url = svc.auth_url_with(&session.user_hash, &nonce, &challenge, q.hint.as_deref(), flow, google::Extra { tasks, contacts, drive, no_calendar, held, mail });
     // Lax, so it comes back with Google's top-level redirect to the callback.
     let secure = if secure { " Secure;" } else { "" };
     let base = config.base_path.clone().unwrap_or_default();
@@ -230,6 +250,12 @@ pub async fn callback(
     match svc.connect(&pool, &st.user_hash, &code, &verifier, st.asked).await {
         Ok(c) => {
             tracing::info!(account = %c.email, connected = %c.features.names(), "Google account connected");
+            // The grant serves the address's mail too: its copy takes the new token.
+            if let (Some(grant), Some(fetch)) = (&c.grant, &fetch)
+                && let Err(e) = fetch.google_signed_in(&st.user_hash, &c.email, grant).await
+            {
+                tracing::warn!(error = %e, "Accounts: keeping a new Google sign-in for the mail failed");
+            }
             let svc = Arc::clone(svc);
             let user_hash = st.user_hash.clone();
             let (email, asked, granted) = (c.email.clone(), st.asked, c.granted);
@@ -429,6 +455,24 @@ mod tests {
     }
 
     #[test]
+    fn signing_in_again_asks_for_what_the_address_holds_and_its_mail() {
+        let conn = db::pool::open_test_db();
+        conn.execute_batch(&format!(
+            "INSERT INTO google_accounts (email, refresh_token_enc, scopes) VALUES ('alice@example.com', x'00', 'openid {} {}');
+             INSERT INTO fetch_accounts (name, host, username, auth, password_enc, created_at, updated_at) VALUES ('Gmail', 'imap.gmail.com', 'alice@example.com', 'google', x'00', 1, 1);
+             INSERT INTO fetch_accounts (name, host, username, auth, password_enc, created_at, updated_at) VALUES ('Work', 'imap.example.com', 'bob@example.com', 'password', x'00', 1, 1);",
+            google::TASKS_SCOPE,
+            google::DRIVE_SCOPE
+        ))
+        .unwrap();
+        let (held, mail) = held_by(&conn, Some("ALICE@example.com")).unwrap();
+        assert_eq!(held, Features { tasks: true, drive: true, ..Default::default() });
+        assert!(mail, "its mail signs in with Google: the mail scope too");
+        assert_eq!(held_by(&conn, Some("bob@example.com")).unwrap(), (Features::default(), false), "a password account");
+        assert_eq!(held_by(&conn, None).unwrap(), (Features::default(), false));
+    }
+
+    #[test]
     fn a_connect_returns_only_to_an_allow_listed_target() {
         assert_eq!(return_target(None).unwrap(), ReturnTo::Settings);
         assert_eq!(return_target(Some("")).unwrap(), ReturnTo::Settings);
@@ -445,6 +489,7 @@ mod tests {
             email: "anna+x@example.com".into(),
             features: Features { drive: true, ..Default::default() },
             granted: Features { calendar: true, drive: true, ..Default::default() },
+            grant: None,
         };
         assert_eq!(
             return_location("/rave", ReturnTo::FilesImport, "connected", Some(&c)),
@@ -464,7 +509,7 @@ mod tests {
     fn a_drive_connect_without_the_drive_grant_says_so() {
         let asked = Features { drive: true, ..Default::default() };
         let granted = Features { calendar: true, ..Default::default() };
-        let c = Connected { email: "a@example.com".into(), features: Features::connected(asked, granted, Some(granted)), granted };
+        let c = Connected { email: "a@example.com".into(), features: Features::connected(asked, granted, Some(granted)), granted, grant: None };
         assert_eq!(connected_status(ReturnTo::FilesImport, asked, &c), "no_drive");
         let c = Connected { granted: Features { drive: true, ..granted }, ..c };
         assert_eq!(connected_status(ReturnTo::FilesImport, asked, &c), "connected");

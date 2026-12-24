@@ -1302,7 +1302,7 @@ pub async fn oauth_start(
     if deliver_folder(options.deliver_folder.as_deref()).is_none() {
         return Err(invalid("deliver_folder"));
     }
-    let (url, cookie_val) = svc.oauth_start(&provider, &session.user_hash, &session.email, options, app.is_app())?;
+    let (url, cookie_val) = svc.oauth_start(&provider, &session.user_hash, &session.email, options, app.is_app()).await?;
     // Lax, so it comes back with the provider's top-level redirect.
     let secure = if secure { " Secure;" } else { "" };
     let base = config.base_path.clone().unwrap_or_default();
@@ -1486,9 +1486,29 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
             .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
     }
     // Google: the other parts picked (calendar, tasks, contacts, Drive) with the same sign-in.
+    let google = crate::calendar::google::global().filter(|_| p.id == "google");
+    if !(o.calendar || o.tasks || o.contacts || o.drive)
+        && let Some(g) = google
+    {
+        // Signed in again for mail alone: the address's Calendar, Tasks,
+        // Contacts and Drive hold the same grant, so they take the new token
+        // too (nothing is turned on), and sync again to say how they are.
+        let tokens = crate::calendar::google::SignInTokens { refresh: refresh_for_calendar.clone(), access: access.clone(), expires_in, scope: granted_scope.clone() };
+        match g.signed_in_again(&svc.db, &user, &email, &tokens, id).await {
+            Ok(true) => {
+                let (g, db, user) = (Arc::clone(g), Arc::clone(&svc.db), user.clone());
+                tokio::spawn(async move {
+                    if let Err(e) = g.sync_user(&db, &user).await {
+                        tracing::warn!(error = %e, "Google sync after signing in again failed");
+                    }
+                });
+            }
+            Ok(false) => {}
+            Err(e) => tracing::warn!(error = %e, "Accounts: keeping a new Google sign-in for its other parts failed"),
+        }
+    }
     if (o.calendar || o.tasks || o.contacts || o.drive)
-        && p.id == "google"
-        && let Some(g) = crate::calendar::google::global()
+        && let Some(g) = google
     {
         let g = Arc::clone(g);
         let asked = crate::calendar::google::Features { calendar: o.calendar, tasks: o.tasks, contacts: o.contacts, drive: o.drive };
