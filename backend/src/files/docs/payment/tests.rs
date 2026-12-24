@@ -905,6 +905,19 @@ fn swiss_qr_bill() {
 }
 
 #[test]
+fn swiss_qr_bill_with_a_huge_payment_term_has_no_due_date() {
+    // A term past i64 seconds would overflow chrono's Duration; past ten
+    // years it is no due date either. The rest of the bill is kept.
+    for term in ["0:9223372036854775807", "0:-9223372036854775808", "0:3651", "0:-1"] {
+        let got = qr::read(&spc("CH4431999123000889012", "NON", "", &format!("//S1/11/261215/40/{term}")), today()).unwrap();
+        assert_eq!(got.due_date, None, "{term}");
+        assert!(got.account.is_some(), "{term}");
+    }
+    let got = qr::read(&spc("CH4431999123000889012", "NON", "", "//S1/11/261215/40/0:10"), today()).unwrap();
+    assert_eq!(got.due_date, Some(d(2026, 12, 25)));
+}
+
+#[test]
 fn swiss_payment_part_text() {
     let text = "Zahlteil\nKonto / Zahlbar an\nCH44 3199 9123 0008 8901 2\nExample AG\nExamplestrasse 1\n8000 Zürich\n\
                 Referenz\n21 00000 00003 13947 14300 09017\nWährung  Betrag\nCHF      1 949.75\n";

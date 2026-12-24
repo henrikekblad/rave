@@ -184,5 +184,10 @@ fn swico_due(billing: &str) -> Option<NaiveDate> {
         let (pct, days) = term.split_once(':')?;
         (pct.trim().parse::<f64>().ok()? == 0.0).then(|| days.trim().parse().ok()).flatten()
     })?;
-    date.checked_add_signed(chrono::Duration::days(days))
+    // A term past ten years is no due date (and a huge one would overflow).
+    let days = chrono::Duration::try_days(days).filter(|_| (0..=MAX_TERM_DAYS).contains(&days))?;
+    date.checked_add_signed(days)
 }
+
+/// The longest payment term a QR-bill's `/40/` is read with.
+const MAX_TERM_DAYS: i64 = 3650;
