@@ -99,7 +99,7 @@ the user sends their own drafts from Rave."
     // The user's own address, or a shared mailbox's the agent may write as
     // (sending as it is checked again when queued and when it goes); one it
     // may not is refused, not sent from the user's own address.
-    let identity = draft_identity(ctx, &identities, &detail.from_address)?;
+    let identity = draft_identity(ctx, &identities, &detail.from_address).await?;
     let bcc = stored_bcc(raw);
     let (to, cc) = (address_list(&detail.to_addresses), address_list(&detail.cc_addresses));
     let text = stored.text_plain.clone().unwrap_or_else(|| crate::snippet::body_text(None, html));

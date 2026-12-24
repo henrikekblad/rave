@@ -33,8 +33,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   Sending as the mailbox needs `mail.send`, the *send* role and `agents_allowed`, checked at
   enqueue and again by the outbox worker; the activity entry carries `{"agent": <token name>}`.
   Removing a member deletes their ticks for that mailbox. A stored draft From an identity the
-  token may not write as is refused by `send_draft` and `update_draft` (`mailbox::draft_identity`),
-  never sent or saved again without an identity. Routes:
+  token may not write as, or from a shared mailbox's address that is no longer the user's identity
+  (`shared_mailbox::is_mailbox_address`: its login or an address it sends as), is refused by
+  `send_draft` and `update_draft` (`mailbox::draft_identity`), never sent or saved again without
+  an identity. Routes:
   `PUT /api/admin/shared-mailboxes/{id}/agents` (`{allowed}`), `GET /api/tokens/shared-mailboxes`
   (what a member may tick), and `shared_mailboxes` on token create/update/list (adding one needs
   a recent sign-in; refused for badge tokens, `400 SHARED_MAILBOX_AGENTS`). Webhooks: shared

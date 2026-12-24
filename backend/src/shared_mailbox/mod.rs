@@ -792,6 +792,29 @@ async fn sending_addresses(ctx: &Ctx, mailbox: &SharedMailbox) -> Vec<(String, S
     .unwrap_or_default()
 }
 
+/// Whether `email` is an address of a shared mailbox on this server, deleted
+/// ones too: its login, or one its connected accounts send as. For an agent's
+/// draft from an address that is none of the user's identities (a member
+/// removed from the mailbox no longer has its identity): such a draft is
+/// never sent from the user's own address instead. Err when the server
+/// database cannot be read.
+pub async fn is_mailbox_address(ctx: &Ctx, email: &str) -> Result<bool, String> {
+    let email = email.trim().to_lowercase();
+    if email.is_empty() {
+        return Ok(false);
+    }
+    let all = server_db(ctx, store::list).await.map_err(|e| e.to_string())?;
+    if all.iter().any(|m| m.login.trim().eq_ignore_ascii_case(&email)) {
+        return Ok(true);
+    }
+    for mailbox in &all {
+        if sending_addresses(ctx, mailbox).await.iter().any(|(a, _)| a.trim().eq_ignore_ascii_case(&email)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// New mail in the mailbox's Inbox notifies the new member (push on); the
 /// unread badge leaves it out (`unread_badge`).
 async fn notify_inbox(ctx: &Ctx, user_hash: &str, mailbox: &SharedMailbox) {

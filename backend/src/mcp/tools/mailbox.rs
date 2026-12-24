@@ -72,21 +72,31 @@ pub(super) fn writes_as(ctx: &ToolCtx, identity: &db::identities::Identity) -> b
 /// The identity a stored draft is from, for an agent saving it again or
 /// sending it: one with the draft's From address it writes as
 /// ([`writes_as`]). A From of an identity it may not write as (a shared
-/// mailbox its token no longer reaches, or the member may only read) is
-/// refused rather than left out: without an identity the mail would go
-/// from the user's own address instead, past the shared-mailbox checks.
-/// None when the address is no identity's.
-pub(super) fn draft_identity(ctx: &ToolCtx, identities: &[db::identities::Identity], from: &str) -> Result<Option<i64>, ToolError> {
+/// mailbox its token no longer reaches, or the member may only read), or of
+/// a shared mailbox that is no longer the user's identity at all (the
+/// member removed), is refused rather than left out: without an identity
+/// the mail would go from the user's own address instead, past the
+/// shared-mailbox checks. None when the address is no identity's and no
+/// shared mailbox's.
+pub(super) async fn draft_identity(ctx: &ToolCtx, identities: &[db::identities::Identity], from: &str) -> Result<Option<i64>, ToolError> {
+    const REFUSED: &str = "This draft is from a shared mailbox's address this agent may not write as (the token no longer reaches \
+the mailbox, the user may only read it, or is no longer a member). The user can change or send it in Rave.";
     let from = from.trim().to_lowercase();
-    let mut matching = identities.iter().filter(|i| i.email.trim().to_lowercase() == from).peekable();
-    if matching.peek().is_none() {
-        return Ok(None);
+    let matching: Vec<&db::identities::Identity> = identities.iter().filter(|i| i.email.trim().to_lowercase() == from).collect();
+    if matching.is_empty() {
+        let ctx = crate::shared_mailbox::Ctx::from_app(&ctx.services);
+        return match crate::shared_mailbox::is_mailbox_address(&ctx, &from).await {
+            Ok(false) => Ok(None),
+            Ok(true) => Err(REFUSED.into()),
+            Err(e) => {
+                tracing::warn!(error = %e, "MCP: could not check a draft's From against the shared mailboxes");
+                Err("Rave could not check the draft's From address; try again later".into())
+            }
+        };
     }
-    match matching.find(|i| writes_as(ctx, i)) {
+    match matching.into_iter().find(|i| writes_as(ctx, i)) {
         Some(i) => Ok(Some(i.id)),
-        None => Err("This draft is from a shared mailbox's address this agent may not write as (the token no longer reaches \
-the mailbox, or the user may only read it). The user can change or send it in Rave."
-            .into()),
+        None => Err(REFUSED.into()),
     }
 }
 

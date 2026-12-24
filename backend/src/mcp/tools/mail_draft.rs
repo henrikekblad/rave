@@ -591,7 +591,7 @@ is from ({} refused). Leave those out, or ask the user to change them in Rave.",
     writable_identity(ctx, a.from_identity_id).await?;
     let identity = match a.from_identity_id {
         Some(id) => Some(id),
-        None => draft_identity(ctx, &user_db(ctx, db::identities::list_identities).await?, &detail.from_address)?,
+        None => draft_identity(ctx, &user_db(ctx, db::identities::list_identities).await?, &detail.from_address).await?,
     };
 
     // The files: those given replace the draft's, or with keep_attachments join them.
