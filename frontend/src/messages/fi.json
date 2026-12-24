@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Edellinen ja seuraava noudattavat sen luettelon järjestystä, josta viesti avattiin.",
       "swipeRightReader": "Pyyhkäisy oikealle avatussa viestissä",
       "swipeLeftReader": "Pyyhkäisy vasemmalle avatussa viestissä",
+      "notificationActions": "Ilmoitusten painikkeet",
+      "notificationActionsDescription": "Uuden sähköpostin ilmoituksen painikkeet tässä järjestyksessä. Android-sovellus näyttää kaikki kolme, Vastaa pikavastauksena. Useasta viestistä kertovassa ilmoituksessa on vain Merkitse luetuksi.",
+      "notificationActionsBrowser": "Selaimet näyttävät {buttons} (ei pikavastausta, enintään kaksi painiketta).",
+      "notificationActionsBrowserNone": "Selaimet eivät näytä painikkeita.",
+      "notificationButton": "Painike {n}",
+      "notificationAction": {
+        "none": "Ei mitään",
+        "reply": "Vastaa",
+        "read": "Merkitse luetuksi",
+        "archive": "Arkistoi",
+        "delete": "Poista"
+      },
       "bottomNav": "Alanavigointi",
       "bottomNavDescription": "Välilehtipalkki pienillä näytöillä.",
       "tabs": "Välilehdet",
@@ -1499,6 +1511,11 @@
         "label": "Pyyhkäisy avatussa viestissä",
         "description": "Avatun viestin pyyhkäiseminen",
         "keywords": "pyyhkäisy, ele, seuraava viesti, edellinen viesti, puhelin"
+      },
+      "notificationActions": {
+        "label": "Ilmoitusten painikkeet",
+        "description": "Sähköposti-ilmoitusten painikkeet",
+        "keywords": "ilmoitus, toiminnot, painikkeet, poista, arkistoi, merkitse luetuksi, vastaa, pikavastaus, puhelin, android"
       },
       "mobileNav": {
         "label": "Alanavigointi",

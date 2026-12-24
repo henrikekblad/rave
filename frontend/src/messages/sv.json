@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Föregående och nästa följer ordningen i listan som meddelandet öppnades från.",
       "swipeRightReader": "Svep åt höger i ett öppet meddelande",
       "swipeLeftReader": "Svep åt vänster i ett öppet meddelande",
+      "notificationActions": "Notisknappar",
+      "notificationActionsDescription": "Knapparna på notisen om nytt mejl, i den här ordningen. Android-appen visar alla tre, med Svara som snabbsvar. En notis om flera mejl har bara Markera som läst.",
+      "notificationActionsBrowser": "Webbläsare visar {buttons} (inget snabbsvar, högst två knappar).",
+      "notificationActionsBrowserNone": "Webbläsare visar inga knappar.",
+      "notificationButton": "Knapp {n}",
+      "notificationAction": {
+        "none": "Ingen",
+        "reply": "Svara",
+        "read": "Markera som läst",
+        "archive": "Arkivera",
+        "delete": "Radera"
+      },
       "bottomNav": "Navigering nederst",
       "bottomNavDescription": "Flikraden på små skärmar.",
       "tabs": "Flikar",
@@ -1499,6 +1511,11 @@
         "label": "Svep i ett öppet meddelande",
         "description": "När du sveper i ett öppnat meddelande",
         "keywords": "svep, svepa, gest, nästa meddelande, föregående meddelande, telefon, mobil"
+      },
+      "notificationActions": {
+        "label": "Notisknappar",
+        "description": "Knapparna på mejlnotiser",
+        "keywords": "notis, notifikation, åtgärder, knappar, radera, ta bort, arkivera, markera som läst, svara, snabbsvar, mobil, android"
       },
       "mobileNav": {
         "label": "Navigering nederst",

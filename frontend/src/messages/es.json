@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Anterior y siguiente siguen el orden de la lista desde la que se abrió el mensaje.",
       "swipeRightReader": "Deslizar a la derecha en un mensaje abierto",
       "swipeLeftReader": "Deslizar a la izquierda en un mensaje abierto",
+      "notificationActions": "Botones de las notificaciones",
+      "notificationActionsDescription": "Los botones de la notificación de correo nuevo, en este orden. La app de Android muestra los tres, con Responder como respuesta rápida. Una notificación de varios correos solo tiene Marcar como leído.",
+      "notificationActionsBrowser": "Los navegadores muestran {buttons} (sin respuesta rápida, dos botones como máximo).",
+      "notificationActionsBrowserNone": "Los navegadores no muestran botones.",
+      "notificationButton": "Botón {n}",
+      "notificationAction": {
+        "none": "Ninguno",
+        "reply": "Responder",
+        "read": "Marcar como leído",
+        "archive": "Archivar",
+        "delete": "Eliminar"
+      },
       "bottomNav": "Navegación inferior",
       "bottomNavDescription": "La barra de pestañas en pantallas pequeñas.",
       "tabs": "Pestañas",
@@ -1499,6 +1511,11 @@
         "label": "Deslizar en un mensaje abierto",
         "description": "Al deslizar un mensaje abierto",
         "keywords": "deslizar, gesto, mensaje siguiente, mensaje anterior, teléfono"
+      },
+      "notificationActions": {
+        "label": "Botones de las notificaciones",
+        "description": "Los botones de las notificaciones de correo",
+        "keywords": "notificación, acciones, botones, eliminar, archivar, marcar como leído, responder, respuesta rápida, móvil, android"
       },
       "mobileNav": {
         "label": "Navegación inferior",

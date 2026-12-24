@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Vorige en volgende volgen de volgorde van de lijst waaruit het bericht is geopend.",
       "swipeRightReader": "Naar rechts vegen in een geopend bericht",
       "swipeLeftReader": "Naar links vegen in een geopend bericht",
+      "notificationActions": "Knoppen in meldingen",
+      "notificationActionsDescription": "De knoppen in de melding van nieuwe e-mail, in deze volgorde. De Android-app toont ze alle drie, met Beantwoorden als snel antwoord. Een melding over meerdere e-mails heeft alleen Markeren als gelezen.",
+      "notificationActionsBrowser": "Browsers tonen {buttons} (geen snel antwoord, hooguit twee knoppen).",
+      "notificationActionsBrowserNone": "Browsers tonen geen knoppen.",
+      "notificationButton": "Knop {n}",
+      "notificationAction": {
+        "none": "Geen",
+        "reply": "Beantwoorden",
+        "read": "Markeren als gelezen",
+        "archive": "Archiveren",
+        "delete": "Verwijderen"
+      },
       "bottomNav": "Navigatie onderaan",
       "bottomNavDescription": "De tabbalk op kleine schermen.",
       "tabs": "Tabbladen",
@@ -1499,6 +1511,11 @@
         "label": "Vegen in een geopend bericht",
         "description": "Een geopend bericht vegen",
         "keywords": "vegen, gebaar, volgend bericht, vorig bericht, telefoon"
+      },
+      "notificationActions": {
+        "label": "Knoppen in meldingen",
+        "description": "De knoppen in e-mailmeldingen",
+        "keywords": "melding, notificatie, acties, knoppen, verwijderen, archiveren, markeren als gelezen, beantwoorden, snel antwoord, telefoon, android"
       },
       "mobileNav": {
         "label": "Navigatie onderaan",

@@ -306,6 +306,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "mobile", id: "setting-swipe-list", key: "swipeList" },
   { tab: "mobile", id: "setting-press-and-hold", key: "pressAndHold" },
   { tab: "mobile", id: "setting-swipe-reader", key: "swipeReader" },
+  { tab: "mobile", id: "setting-notification-actions", key: "notificationActions" },
   { tab: "mobile", id: "setting-mobile-nav", key: "mobileNav" },
   { tab: "mobile", id: "setting-mobile-compose", key: "mobileCompose" },
   // Search

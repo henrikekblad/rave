@@ -305,6 +305,18 @@
       "swipeReaderDescription": "Précédent et suivant suivent l’ordre de la liste depuis laquelle le message a été ouvert.",
       "swipeRightReader": "Balayer vers la droite dans un message ouvert",
       "swipeLeftReader": "Balayer vers la gauche dans un message ouvert",
+      "notificationActions": "Boutons des notifications",
+      "notificationActionsDescription": "Les boutons de la notification d’un nouveau message, dans cet ordre. L’app Android les affiche tous les trois, Répondre en réponse rapide. Une notification de plusieurs messages n’a que Marquer comme lu.",
+      "notificationActionsBrowser": "Les navigateurs affichent {buttons} (pas de réponse rapide, deux boutons au plus).",
+      "notificationActionsBrowserNone": "Les navigateurs n’affichent aucun bouton.",
+      "notificationButton": "Bouton {n}",
+      "notificationAction": {
+        "none": "Aucun",
+        "reply": "Répondre",
+        "read": "Marquer comme lu",
+        "archive": "Archiver",
+        "delete": "Supprimer"
+      },
       "bottomNav": "Navigation inférieure",
       "bottomNavDescription": "La barre d’onglets sur les petits écrans.",
       "tabs": "Onglets",
@@ -1499,6 +1511,11 @@
         "label": "Balayer dans un message ouvert",
         "description": "Balayer un message ouvert",
         "keywords": "balayer, glisser, geste, message suivant, message précédent, téléphone"
+      },
+      "notificationActions": {
+        "label": "Boutons des notifications",
+        "description": "Les boutons des notifications de messages",
+        "keywords": "notification, actions, boutons, supprimer, archiver, marquer comme lu, répondre, réponse rapide, téléphone, android"
       },
       "mobileNav": {
         "label": "Navigation inférieure",
