@@ -411,6 +411,12 @@ impl BackgroundWatch {
         }
     }
 
+    /// The user signed in (their mail login works): what was held back
+    /// after the server rejected an earlier one may try again.
+    pub fn login_accepted(&self, user_hash: &str) {
+        self.sync_worker_manager.login_accepted(user_hash);
+    }
+
     /// Whether the user's login is remembered and whether it is being
     /// watched now, with the last time a client was connected (Unix seconds).
     pub fn status(&self, user_hash: &str) -> Option<WatchStatus> {

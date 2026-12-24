@@ -934,6 +934,11 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   remains only before a folder's first cycle since startup. Forced cycles are limited to one per
   20 s per user (`FORCE_EVERY`, the keepalive gap); within it the worker is rung without the
   urgent flag and the read takes the cache.
+  A rejected login (`ImapError::AuthenticationFailed` on a check) went on failing one `LOGIN` per
+  folder every 5 s; now it calls `BackgroundWatch::login_rejected` (the stored login dropped, agents
+  suspended) and catch-up keeps the password's SHA-256 per user and asks nothing with it again
+  (`CatchUp::LoginRejected`) until another password is used or a sign-in calls
+  `SyncWorkerManager::login_accepted` (from `record_sign_in`).
 - Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
   `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
   messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join

@@ -215,3 +215,34 @@ async fn reads_force_a_cycle_at_most_every_twenty_seconds() {
     assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Synced);
     assert!(cached_uids(&e, "INBOX").contains(&5));
 }
+
+#[tokio::test]
+async fn a_rejected_login_is_not_tried_again() {
+    let e = env(Setup { mock: server_with_new_mail(), sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = &e.t.services.sync_worker_manager;
+    mgr.clock().stop();
+    // The password was changed elsewhere: the server refuses the kept one.
+    e.mock.fail_with(Some(crate::imap::error::ImapError::AuthenticationFailed));
+    assert_eq!(check(&e, &["INBOX", "Work"]).await, CatchUp::LoginRejected);
+    assert_eq!(e.mock.statuses.lock().unwrap().len(), 1, "no second folder tried with it");
+
+    // Every later read, past every window, takes the cache without a login.
+    for _ in 0..3 {
+        later(&e);
+        assert_eq!(check(&e, &["INBOX"]).await, CatchUp::LoginRejected);
+        let (err, text) = tool(&e, "search_mail", json!({ "query": "invoice" })).await;
+        assert!(!err, "{text}");
+    }
+    assert_eq!(e.mock.statuses.lock().unwrap().len(), 1, "never asked again");
+    assert!(!mgr.is_running(&e.user_hash));
+
+    // Another password (the user signed in with the new one) is tried.
+    e.mock.fail_with(None);
+    let new = crate::imap::client::ImapCredentials { password: "new-password".into(), ..kept_login() };
+    later(&e);
+    assert_eq!(mgr.catch_up(&e.user_hash, Some(new), &["INBOX".to_string()]).await, CatchUp::Synced);
+    // So is the same one once a sign-in shows it works again.
+    mgr.login_accepted(&e.user_hash);
+    later(&e);
+    assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Current);
+}

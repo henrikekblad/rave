@@ -160,6 +160,9 @@ does the same for its folder, so a new message comes with its full headers.
   regular syncs of an open window). Within that time the tool answers from the cache as it is, and
   Rave syncs again once the gap has passed.
 - It needs the kept mail login (see above). Without one the tools answer from the cache as before.
+  When the mail server rejects the kept login, Rave never tries it again for these checks (repeated
+  failed logins could get Rave's address blocked by the mail server): the login is forgotten and
+  agents are suspended, as described above, until you sign in to Rave again.
 
 Agents use only the server's configured mail server. If you sign in to Rave with a mail server of
 your own (`ALLOW_CUSTOM_MAIL_SERVERS`), the tools that need the mail server are not available to

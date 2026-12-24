@@ -25,6 +25,14 @@
 //! within it the worker is rung as for a keepalive and the read takes the
 //! cache as it is.
 //!
+//! A login the mail server rejects is never tried by catch-up again: the
+//! user's stored login is dropped and their agents suspended as when IDLE
+//! is refused (`BackgroundWatch::login_rejected`), and reads take the cache
+//! until another password is used or the user signs in again
+//! ([`SyncWorkerManager::login_accepted`]). Retrying a stale password on
+//! every read would earn Rave's address a ban (auth penalties, fail2ban)
+//! for every user.
+//!
 //! Checks are debounced: a folder checked within [`CHECK_EVERY`] is not asked
 //! about again, and nothing is asked while a cycle of the user's worker has
 //! reconciled the folders within that time (a window or the background watch
@@ -34,7 +42,7 @@
 use std::time::{Duration, Instant};
 
 use crate::db;
-use crate::imap::client::ImapCredentials;
+use crate::imap::client::{ImapCredentials, ImapError};
 use crate::imap::types::FolderStatusExtended;
 use crate::realtime::worker::SyncWorkerManager;
 
@@ -85,6 +93,9 @@ impl Clock {
 pub enum CatchUp {
     /// No login to ask the server with: the cache is read as it is.
     NoLogin,
+    /// The mail server rejected the login (now, or on an earlier check
+    /// with the same password): the cache is read as it is.
+    LoginRejected,
     /// Checked or synced within [`CHECK_EVERY`]: nothing asked.
     Recent,
     /// The server has nothing the cache lacks.
@@ -162,6 +173,9 @@ impl SyncWorkerManager {
         let Some(creds) = creds.filter(|c| !c.password.is_empty()) else {
             return CatchUp::NoLogin;
         };
+        if self.rejected.get(user_hash).is_some_and(|d| *d == password_digest(&creds.password)) {
+            return CatchUp::LoginRejected;
+        }
         if self.user_closed(user_hash) || self.reconciled_within(user_hash, CHECK_EVERY) {
             return CatchUp::Recent;
         }
@@ -209,6 +223,22 @@ impl SyncWorkerManager {
         due
     }
 
+    /// The server rejected `password`: catch-up does not try it again, and
+    /// the stored login goes the way IDLE's does when it is refused.
+    async fn login_rejected(&self, user_hash: &str, password: &str) {
+        tracing::warn!("Catch-up: the mail server rejected the login; not asked again until another one is used");
+        self.rejected.insert(user_hash.to_string(), password_digest(password));
+        if let Some(watch) = crate::realtime::background::global() {
+            watch.login_rejected(user_hash, password).await;
+        }
+    }
+
+    /// The user signed in to Rave (their mail login works): catch-up may
+    /// use a login it saw rejected again.
+    pub fn login_accepted(&self, user_hash: &str) {
+        self.rejected.remove(user_hash);
+    }
+
     /// Whether a cycle may begin at once for a read now (none did within
     /// [`FORCE_EVERY`]); if so, marked as begun.
     fn claim_forced(&self, user_hash: &str) -> bool {
@@ -241,6 +271,10 @@ impl SyncWorkerManager {
         for (folder, cached) in cached {
             let status = match self.imap_client.folder_status_extended(&creds, &folder).await {
                 Ok(s) => s,
+                Err(ImapError::AuthenticationFailed) => {
+                    self.login_rejected(user_hash, &creds.password).await;
+                    return CatchUp::LoginRejected;
+                }
                 Err(e) => {
                     tracing::debug!(folder = %folder, error = %e, "Catch-up: STATUS failed");
                     continue;
@@ -261,6 +295,11 @@ impl SyncWorkerManager {
         }
         CatchUp::Current
     }
+}
+
+fn password_digest(password: &str) -> Vec<u8> {
+    use sha2::Digest;
+    sha2::Sha256::digest(password.as_bytes()).to_vec()
 }
 
 #[cfg(test)]

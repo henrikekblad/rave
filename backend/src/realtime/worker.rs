@@ -69,6 +69,10 @@ pub struct SyncWorkerManager {
     pub(super) checked: DashMap<(String, String), Instant>,
     /// The time `catch_up` and the cycles' marks go by (tests stop it).
     pub(super) clock: Arc<Clock>,
+    /// Users whose login the mail server rejected on a `catch_up` check:
+    /// the SHA-256 of that password, never tried by catch-up again (see
+    /// `super::catch_up`).
+    pub(super) rejected: DashMap<String, Vec<u8>>,
 }
 
 /// How far a user's sync cycles have got: those begun, and the last one
@@ -138,6 +142,7 @@ impl SyncWorkerManager {
             passes: DashMap::new(),
             checked: DashMap::new(),
             clock: Arc::default(),
+            rejected: DashMap::new(),
         }
     }
 
