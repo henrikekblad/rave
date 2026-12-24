@@ -368,10 +368,11 @@ fn kid_at_start(s: &str) -> Option<Reference> {
     (MIN_OCR..=25).contains(&first.len()).then(|| Reference { kind: ReferenceKind::Other, value: first.to_string() })
 }
 
-/// The most groups of digits at the start of `s` that pass `valid`.
+/// The groups of digits at the start of `s`, all of them, when they pass
+/// `valid`: not the first few of them, whose check digit would pass one
+/// time in ten by chance (`55958` of `55958 22432 94672`).
 fn checked_digits(s: &str, valid: impl Fn(&str) -> bool) -> Option<String> {
-    let groups = digit_groups(s);
-    (1..=groups.len()).rev().map(|n| groups[..n].concat()).find(|d| valid(d))
+    Some(digit_groups(s).concat()).filter(|d| !d.is_empty() && valid(d))
 }
 
 /// A Finnish reference at the start of `s` (or an RF reference), else a
