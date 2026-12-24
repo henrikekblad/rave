@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -12,6 +13,7 @@ use crate::imap::client::{ImapClient, ImapCredentials};
 use crate::mail_transport::MailTransport;
 use crate::realtime::events::EventBus;
 use crate::realtime::idle;
+use crate::realtime::catch_up::{Clock, Seen};
 use crate::realtime::new_mail_mark;
 use crate::realtime::sync::run_sync_then;
 use crate::search::engine::SearchEngine;
@@ -65,6 +67,8 @@ pub struct SyncWorkerManager {
     /// When each (user, folder) was last checked against the server by
     /// `catch_up` (see `super::catch_up`).
     pub(super) checked: DashMap<(String, String), Instant>,
+    /// The time `catch_up` and the cycles' marks go by (tests stop it).
+    pub(super) clock: Arc<Clock>,
 }
 
 /// How far a user's sync cycles have got: those begun, and the last one
@@ -78,12 +82,27 @@ pub(super) struct Passes {
     reconciled: tokio::sync::watch::Sender<u64>,
     /// When that was.
     reconciled_at: Mutex<Option<Instant>>,
+    /// Each folder's STATUS as the last cycle that brought it up to date
+    /// saw it (what `catch_up` compares the server's answer with).
+    seen: Mutex<HashMap<String, Seen>>,
+    /// When `catch_up` last had a cycle begin at once (see `super::catch_up`).
+    pub(super) forced_at: Mutex<Option<Instant>>,
 }
 
 impl Passes {
+    /// A cycle brought `folder` up to date with the server as `status` showed it.
+    fn saw(&self, folder: &str, status: &crate::imap::types::FolderStatusExtended) {
+        self.seen.lock().unwrap_or_else(|e| e.into_inner()).insert(folder.to_string(), Seen::from(status));
+    }
+
+    /// The folder's STATUS as the last cycle that brought it up to date saw it.
+    pub(super) fn seen(&self, folder: &str) -> Option<Seen> {
+        self.seen.lock().unwrap_or_else(|e| e.into_inner()).get(folder).copied()
+    }
+
     /// Cycle `n` has reconciled the folders (or ended, failed or cut short:
-    /// nobody waits on it any longer).
-    fn reconciled(&self, n: u64) {
+    /// nobody waits on it any longer), at `at`.
+    fn reconciled(&self, n: u64, at: Instant) {
         self.reconciled.send_if_modified(|last| {
             let newer = n > *last;
             if newer {
@@ -91,7 +110,7 @@ impl Passes {
             }
             newer
         });
-        *self.reconciled_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        *self.reconciled_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
     }
 }
 
@@ -118,6 +137,7 @@ impl SyncWorkerManager {
             creds: DashMap::new(),
             passes: DashMap::new(),
             checked: DashMap::new(),
+            clock: Arc::default(),
         }
     }
 
@@ -156,6 +176,7 @@ impl SyncWorkerManager {
             transport: self.transport.clone(),
             db_pool_manager: self.db_pool_manager.clone(),
             passes: self.passes_of(&user_hash),
+            clock: self.clock.clone(),
         };
         let handle = tokio::spawn(async move {
             worker_loop(worker_user_hash, creds, deps, worker_bell).await;
@@ -209,6 +230,7 @@ struct WorkerDeps {
     transport: Arc<MailTransport>,
     db_pool_manager: Arc<db::pool::DbPoolManager>,
     passes: Arc<Passes>,
+    clock: Arc<Clock>,
 }
 
 /// Outcome of a user's sync cycles, for Settings → Account → Status.
@@ -248,18 +270,31 @@ impl SyncWorkerManager {
         self.tasks.get(user_hash).is_some_and(|t| !t.is_finished())
     }
 
-    fn passes_of(&self, user_hash: &str) -> Arc<Passes> {
+    pub(super) fn passes_of(&self, user_hash: &str) -> Arc<Passes> {
         self.passes.entry(user_hash.to_string()).or_default().clone()
     }
 
     /// Whether one of the user's cycles reconciled the folders within `d`
     /// (a worker that is live and current).
     pub fn reconciled_within(&self, user_hash: &str, d: Duration) -> bool {
+        let now = self.clock.now();
         self.passes
             .get(user_hash)
             .and_then(|p| *p.reconciled_at.lock().unwrap_or_else(|e| e.into_inner()))
-            .is_some_and(|at| at.elapsed() <= d)
+            .is_some_and(|at| now.saturating_duration_since(at) <= d)
     }
+
+    /// The user's existing passes, if any (not made for asking).
+    pub(super) fn passes_if_any(&self, user_hash: &str) -> Option<Arc<Passes>> {
+        self.passes.get(user_hash).map(|p| p.clone())
+    }
+
+    /// The time catch-up and the cycles' marks go by, for tests to stop.
+    #[cfg(test)]
+    pub(crate) fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
 
     /// Have the user's worker (started with `creds` if none runs) begin a
     /// cycle now, and wait until a cycle begun after this call has brought
@@ -330,7 +365,7 @@ pub(crate) fn wake_pending(user_hash: &str) -> bool {
 }
 
 async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials>>, deps: WorkerDeps, bell: Arc<Notify>) {
-    let WorkerDeps { config, imap_client, event_bus, search_engine, smtp_client, transport, db_pool_manager, passes } = deps;
+    let WorkerDeps { config, imap_client, event_bus, search_engine, smtp_client, transport, db_pool_manager, passes, clock } = deps;
     BELLS.insert(user_hash.clone(), bell.clone());
     let mut last_cycle_end: Option<std::time::Instant> = None;
     loop {
@@ -398,12 +433,13 @@ async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials
                     search_engine: &search_engine,
                     db_pool_manager: &db_pool_manager,
                 },
-                || passes.reconciled(pass),
+                |folder, status| passes.saw(folder, status),
+                || passes.reconciled(pass, clock.now()),
             ),
         )
         .await;
         // Failed or cut short before the folders were done: nobody waits longer.
-        passes.reconciled(pass);
+        passes.reconciled(pass, clock.now());
         match cycle {
             Ok(Ok(())) => record_sync(&user_hash, Ok(())),
             Ok(Err(e)) => {

@@ -7,12 +7,23 @@
 //!
 //! [`SyncWorkerManager::catch_up`] asks the server for the state of the
 //! folders a read covers (IMAP STATUS: UIDVALIDITY, UIDNEXT, MESSAGES and
-//! HIGHESTMODSEQ, which needs no SELECT) and compares it with the cache the
-//! way a sync cycle does. When the cache is behind, it rings the user's sync
-//! worker (starting one with the given login if none runs) and waits until a
-//! cycle begun after the ring has brought every folder up to date, at most
-//! [`WAIT_AT_MOST`]; then, or on the time limit, the caller reads the cache.
-//! The cycle goes on after a time-out, so a later read finds the mail.
+//! HIGHESTMODSEQ, which needs no SELECT) and compares it with what the last
+//! cycle that brought the folder up to date saw ([`Seen`]): any difference
+//! is news. (Before any cycle since the server started, it compares with
+//! the cache the way a cycle does, [`is_behind`].) When the cache is
+//! behind, it rings the user's sync worker (starting one with the given
+//! login if none runs) and waits until a cycle begun after the ring has
+//! brought every folder up to date, at most [`WAIT_AT_MOST`]; then, or on
+//! the time limit, the caller reads the cache. The cycle goes on after a
+//! time-out, so a later read finds the mail.
+//!
+//! Comparing with the cache itself would not do: older mail a cycle is
+//! still filling in, or a deleted newest message on a server without
+//! CONDSTORE, would make the cache look behind after every cycle, and every
+//! read a forced cycle. Even so, a cycle begins at once for agents' reads
+//! at most every [`FORCE_EVERY`] per user (as a window's keepalive does);
+//! within it the worker is rung as for a keepalive and the read takes the
+//! cache as it is.
 //!
 //! Checks are debounced: a folder checked within [`CHECK_EVERY`] is not asked
 //! about again, and nothing is asked while a cycle of the user's worker has
@@ -33,6 +44,41 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(5);
 pub const WAIT_AT_MOST: Duration = Duration::from_secs(5);
 /// Above this many remembered checks, those older than [`CHECK_EVERY`] go.
 const MAX_REMEMBERED: usize = 10_000;
+/// The least time between two cycles a read has begin at once, per user
+/// (the keepalive gap of the worker, which these cycles skip).
+pub const FORCE_EVERY: Duration = Duration::from_secs(20);
+
+/// The time catch-up goes by. Tests stop it and move it on, so nothing
+/// depends on how fast they run.
+#[derive(Default)]
+pub(crate) struct Clock {
+    #[cfg(test)]
+    stopped: std::sync::Mutex<Option<Instant>>,
+}
+
+impl Clock {
+    pub(crate) fn now(&self) -> Instant {
+        #[cfg(test)]
+        if let Some(at) = *self.stopped.lock().unwrap_or_else(|e| e.into_inner()) {
+            return at;
+        }
+        Instant::now()
+    }
+
+    /// Stop the clock (at now, or where it stands).
+    #[cfg(test)]
+    pub(crate) fn stop(&self) {
+        let mut at = self.stopped.lock().unwrap();
+        at.get_or_insert_with(Instant::now);
+    }
+
+    /// Move the stopped clock on by `d` (stopping it first).
+    #[cfg(test)]
+    pub(crate) fn advance(&self, d: Duration) {
+        let mut at = self.stopped.lock().unwrap();
+        *at = Some(at.unwrap_or_else(Instant::now) + d);
+    }
+}
 
 /// What [`SyncWorkerManager::catch_up`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +91,10 @@ pub enum CatchUp {
     Current,
     /// The cache was behind and a sync cycle brought it up to date.
     Synced,
+    /// The cache was behind, but a cycle began at once within
+    /// [`FORCE_EVERY`]: the worker is rung without hurry, and the cache is
+    /// read as it is.
+    Throttled,
     /// Not done within [`WAIT_AT_MOST`]: the cache is read as it is.
     TimedOut,
 }
@@ -58,6 +108,33 @@ pub(crate) struct Cached {
     pub count: u32,
     /// The highest UID cached (0: none).
     pub max_uid: u32,
+}
+
+/// A folder's STATUS as the last cycle that brought it up to date saw it
+/// (UNSEEN left out: the mod-sequence covers flags where the server has it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Seen {
+    pub uid_validity: u32,
+    pub uid_next: u32,
+    pub exists: u32,
+    pub highest_modseq: u64,
+}
+
+impl From<&FolderStatusExtended> for Seen {
+    fn from(s: &FolderStatusExtended) -> Self {
+        Seen { uid_validity: s.uid_validity, uid_next: s.uid_next, exists: s.exists, highest_modseq: s.highest_modseq }
+    }
+}
+
+/// Whether the server has news since the cache was last brought up to
+/// date: STATUS differs from what that cycle saw (`seen`). Without such a
+/// record (no cycle for the folder since the server started), by the cache
+/// itself ([`is_behind`]).
+pub(crate) fn has_news(seen: Option<Seen>, cached: &Cached, server: &FolderStatusExtended) -> bool {
+    match seen {
+        Some(seen) => seen != Seen::from(server),
+        None => is_behind(cached, server),
+    }
 }
 
 /// Whether the server has news the cache lacks, by the tests a sync cycle
@@ -104,9 +181,9 @@ impl SyncWorkerManager {
     /// The folders not checked within [`CHECK_EVERY`], marked as checked now
     /// (before asking, so concurrent reads do not ask too).
     fn claim_checks(&self, user_hash: &str, folders: &[String]) -> Vec<String> {
-        let now = Instant::now();
+        let now = self.clock.now();
         if self.checked.len() > MAX_REMEMBERED {
-            self.checked.retain(|_, at| now.duration_since(*at) < CHECK_EVERY);
+            self.checked.retain(|_, at| now.saturating_duration_since(*at) < CHECK_EVERY);
         }
         let mut due = Vec::new();
         for folder in folders {
@@ -115,7 +192,7 @@ impl SyncWorkerManager {
             }
             // The entry's lock is held from the look to the mark.
             let claimed = match self.checked.entry((user_hash.to_string(), folder.clone())) {
-                dashmap::mapref::entry::Entry::Occupied(mut at) if now.duration_since(*at.get()) >= CHECK_EVERY => {
+                dashmap::mapref::entry::Entry::Occupied(mut at) if now.saturating_duration_since(*at.get()) >= CHECK_EVERY => {
                     at.insert(now);
                     true
                 }
@@ -130,6 +207,19 @@ impl SyncWorkerManager {
             }
         }
         due
+    }
+
+    /// Whether a cycle may begin at once for a read now (none did within
+    /// [`FORCE_EVERY`]); if so, marked as begun.
+    fn claim_forced(&self, user_hash: &str) -> bool {
+        let now = self.clock.now();
+        let passes = self.passes_of(user_hash);
+        let mut at = passes.forced_at.lock().unwrap_or_else(|e| e.into_inner());
+        if at.is_some_and(|at| now.saturating_duration_since(at) < FORCE_EVERY) {
+            return false;
+        }
+        *at = Some(now);
+        true
     }
 
     async fn check_and_sync(&self, user_hash: &str, creds: ImapCredentials, folders: &[String]) -> CatchUp {
@@ -147,6 +237,7 @@ impl SyncWorkerManager {
         })
         .await
         .unwrap_or_default();
+        let passes = self.passes_if_any(user_hash);
         for (folder, cached) in cached {
             let status = match self.imap_client.folder_status_extended(&creds, &folder).await {
                 Ok(s) => s,
@@ -155,9 +246,15 @@ impl SyncWorkerManager {
                     continue;
                 }
             };
-            if is_behind(&cached, &status) {
-                tracing::debug!(folder = %folder, "Catch-up: the cache is behind, syncing first");
+            if has_news(passes.as_ref().and_then(|p| p.seen(&folder)), &cached, &status) {
                 // One cycle brings every folder up to date: the rest need no STATUS.
+                if !self.claim_forced(user_hash) {
+                    tracing::debug!(folder = %folder, "Catch-up: the cache is behind, a cycle began just now");
+                    let bell = self.ensure_worker(user_hash.to_string(), creds);
+                    bell.notify_one();
+                    return CatchUp::Throttled;
+                }
+                tracing::debug!(folder = %folder, "Catch-up: the cache is behind, syncing first");
                 self.sync_now(user_hash, creds).await;
                 return CatchUp::Synced;
             }
@@ -191,5 +288,29 @@ mod tests {
         // The newest message was deleted long ago: UIDNEXT stays ahead, but
         // the mod-sequence says nothing changed.
         assert!(!is_behind(&Cached { max_uid: 2, count: 2, ..condstore }, &server(7, 2, 4, 50)));
+    }
+
+    #[test]
+    fn news_is_what_differs_from_the_last_cycle() {
+        // With CONDSTORE, older mail still loading (3 of 5 cached): the cache
+        // looks behind, but the server has nothing since the cycle.
+        let loading = Cached { uid_validity: 7, highest_modseq: 50, count: 3, max_uid: 5 };
+        let now = server(7, 5, 6, 50);
+        assert!(is_behind(&loading, &now));
+        assert!(!has_news(Some(Seen::from(&now)), &loading, &now));
+        assert!(has_news(Some(Seen::from(&now)), &loading, &server(7, 5, 6, 51)), "flags changed");
+        assert!(has_news(Some(Seen::from(&now)), &loading, &server(7, 6, 7, 52)), "new mail");
+
+        // Without CONDSTORE, the newest message deleted (or every one): UIDNEXT
+        // stays past the newest cached for good.
+        let emptied = Cached { uid_validity: 7, highest_modseq: 0, count: 0, max_uid: 0 };
+        let now = server(7, 0, 4, 0);
+        assert!(is_behind(&emptied, &now));
+        assert!(!has_news(Some(Seen::from(&now)), &emptied, &now));
+        assert!(has_news(Some(Seen::from(&now)), &emptied, &server(7, 1, 5, 0)), "new mail");
+        assert!(has_news(Some(Seen::from(&now)), &emptied, &server(8, 0, 1, 0)), "UIDVALIDITY changed");
+
+        // No cycle yet: the cache is compared.
+        assert!(has_news(None, &emptied, &now));
     }
 }

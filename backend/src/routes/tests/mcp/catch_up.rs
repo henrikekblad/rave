@@ -121,3 +121,97 @@ async fn a_burst_of_reads_asks_the_server_once() {
     assert_eq!(e.mock.logins.lock().unwrap().len(), 1, "one check in the window");
     assert!(!e.t.services.sync_worker_manager.is_running(&e.user_hash), "the cache was current: no sync");
 }
+
+// ── What the last cycle saw (review of #172) ─────────────────────────
+
+use crate::realtime::catch_up::{CHECK_EVERY, CatchUp, FORCE_EVERY};
+
+fn kept_login() -> crate::imap::client::ImapCredentials {
+    crate::imap::client::ImapCredentials { host: "imap.example.com".into(), port: 993, tls: true, email: LOGIN.into(), password: PASSWORD.into() }
+}
+
+/// `catch_up` of these folders with the kept login, as a read tool does.
+async fn check(e: &Env, folders: &[&str]) -> CatchUp {
+    let folders: Vec<String> = folders.iter().map(|f| f.to_string()).collect();
+    e.t.services.sync_worker_manager.catch_up(&e.user_hash, Some(kept_login()), &folders).await
+}
+
+/// Past every window: the per-folder check, the last cycle, the forced cycle.
+fn later(e: &Env) {
+    e.t.services.sync_worker_manager.clock().advance(FORCE_EVERY + CHECK_EVERY);
+}
+
+fn cached_uids(e: &Env, folder: &str) -> Vec<u32> {
+    let conn = e.db();
+    let mut stmt = conn.prepare("SELECT uid FROM messages WHERE folder = ?1 ORDER BY uid").unwrap();
+    stmt.query_map([folder], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+}
+
+#[tokio::test]
+async fn a_deleted_newest_message_does_not_keep_the_cache_behind() {
+    // Another mail program deleted the newest INBOX message: the server has
+    // UIDs 1 and 2, and UIDNEXT stays at 4 (no CONDSTORE).
+    let mock = MockImapClient::new().with_mailbox(&[("INBOX", 2), ("Drafts", 0), ("Archive", 0), ("Work", 0)]);
+    mock.set_uid_next("INBOX", 4);
+    let e = env(Setup { mock, sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = &e.t.services.sync_worker_manager;
+    mgr.clock().stop();
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(30), mgr.sync_now(&e.user_hash, kept_login())).await.is_ok());
+    assert_eq!(cached_uids(&e, "INBOX"), [1, 2], "the cycle took the deletion in");
+
+    // UIDNEXT is past the newest cached message for good, yet nothing is
+    // new since the cycle: no cycle is forced on every read.
+    for _ in 0..3 {
+        later(&e);
+        assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Current);
+    }
+}
+
+#[tokio::test]
+async fn an_emptied_folder_does_not_keep_the_cache_behind() {
+    let mock = MockImapClient::new().with_mailbox(&[("INBOX", 0), ("Drafts", 0), ("Archive", 0), ("Work", 0)]);
+    mock.set_uid_next("INBOX", 4);
+    let e = env(Setup { mock, sync_with_mock: true, ..Setup::default() }).await;
+    let mgr = &e.t.services.sync_worker_manager;
+    mgr.clock().stop();
+    // Before any cycle the cache is compared: three cached, UIDNEXT 4 — no news.
+    assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Current);
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(30), mgr.sync_now(&e.user_hash, kept_login())).await.is_ok());
+    assert!(cached_uids(&e, "INBOX").is_empty());
+    for _ in 0..3 {
+        later(&e);
+        assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Current);
+    }
+    // New mail is still news.
+    e.mock.put_dated("INBOX", 4, &[], chrono::NaiveDate::from_ymd_opt(2026, 11, 3).unwrap(), None);
+    e.mock.add_server_message("INBOX", header(4, "Quarterly invoice"));
+    later(&e);
+    assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Synced);
+    // (A folder with nothing cached is loaded by the gap fill, after the
+    // point the read waits for.)
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while cached_uids(&e, "INBOX") != [4] {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the new mail cached");
+}
+
+#[tokio::test]
+async fn reads_force_a_cycle_at_most_every_twenty_seconds() {
+    let e = env(Setup { mock: server_with_new_mail(), sync_with_mock: true, ..Setup::default() }).await;
+    e.t.services.sync_worker_manager.clock().stop();
+    assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Synced);
+
+    // More mail soon after: past the per-folder check, but within the
+    // forced-cycle gap. The worker is rung without hurry; the read does not wait.
+    e.mock.put_dated("INBOX", 5, &[], chrono::NaiveDate::from_ymd_opt(2026, 11, 3).unwrap(), None);
+    e.mock.add_server_message("INBOX", header(5, "Second reminder"));
+    e.t.services.sync_worker_manager.clock().advance(CHECK_EVERY + std::time::Duration::from_secs(1));
+    assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Throttled);
+
+    e.t.services.sync_worker_manager.clock().advance(FORCE_EVERY);
+    assert_eq!(check(&e, &["INBOX"]).await, CatchUp::Synced);
+    assert!(cached_uids(&e, "INBOX").contains(&5));
+}

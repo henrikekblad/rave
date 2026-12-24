@@ -926,6 +926,14 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   while a cycle reconciled within 5 s; without a kept login nothing is asked. `wake_pending` no
   longer takes the urgent flag, so the cycle after the deep indexer hands over to news begins at
   once instead of waiting out the 20-second keepalive gap.
+  Review fixes: the cache is behind when `STATUS` differs from what the last cycle that brought the
+  folder up to date saw (`Seen`, kept per folder in the user's `Passes` and reported by
+  `run_sync_then`), not when it differs from the cache itself: UIDNEXT stays past the newest cached
+  UID after the newest message is deleted or a folder emptied, and with CONDSTORE the count differs
+  while older mail is still loading, which made every read a forced cycle. The cache comparison
+  remains only before a folder's first cycle since startup. Forced cycles are limited to one per
+  20 s per user (`FORCE_EVERY`, the keepalive gap); within it the worker is rung without the
+  urgent flag and the read takes the cache.
 - Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
   `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
   messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join

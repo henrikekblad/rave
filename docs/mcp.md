@@ -146,8 +146,8 @@ tokens are not revoked; signing in to Rave with the current password lifts the s
 search index, which Rave keeps up to date while a Rave window is open or the background watch holds
 your mailbox. So that an agent also sees mail that arrived while nothing was open (fetched from a
 connected account, filed by a server-side filter), these tools first ask the mail server for the
-state of the folders they read (IMAP `STATUS`, which is cheap) and compare it with the cache. When
-the server has news, Rave syncs first and the tool waits for it, at most 5 seconds; after that it
+state of the folders they read (IMAP `STATUS`, which is cheap) and compare it with what Rave's last
+sync of those folders saw. When the server has news, Rave syncs first and the tool waits for it, at most 5 seconds; after that it
 answers from the cache as it is (the sync goes on, so the next call has the mail). `get_message`
 does the same for its folder, so a new message comes with its full headers.
 
@@ -156,6 +156,9 @@ does the same for its folder, so a new message comes with its full headers.
 - Each folder is checked at most once every 5 seconds per user, and not at all while a sync has
   just run (an open window or the background watch keeps the cache current), so an agent calling
   many times in a row does not keep asking the mail server.
+- A sync begins at once for agents at most every 20 seconds per user (the least gap between the
+  regular syncs of an open window). Within that time the tool answers from the cache as it is, and
+  Rave syncs again once the gap has passed.
 - It needs the kept mail login (see above). Without one the tools answer from the cache as before.
 
 Agents use only the server's configured mail server. If you sign in to Rave with a mail server of
