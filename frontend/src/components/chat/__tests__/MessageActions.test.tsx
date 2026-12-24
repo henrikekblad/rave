@@ -6,7 +6,7 @@ import { RoomList } from "../RoomList";
 import { CHAT_ON, callsTo, json, stubChatServer } from "@/test/chatServer";
 import { fakeViewport, resetViewport } from "@/test/viewport";
 import { refreshLayout } from "@/lib/layout";
-import type { ChatMessage, ChatRoom } from "@/types/chat";
+import type { ChatMessage, ChatReaction, ChatRoom } from "@/types/chat";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import { closesOnEscape, expectFocusTrapped, expectNoAxeViolations, openDialog } from "@/test/dialog";
@@ -106,7 +106,7 @@ function setup(initial: ChatMessage[], room: ChatRoom = ROOM, extra: Parameters<
       <RoomView room={room} />
     </QueryClientProvider>,
   );
-  return { fetchMock, bodies };
+  return { fetchMock, bodies, client };
 }
 
 const rowOf = (text: string) => screen.getByText(text).closest("[data-event-id]") as HTMLElement;
@@ -214,6 +214,31 @@ describe("message actions", () => {
     expect(within(all).getByRole("tab", { selected: true }).textContent).toBe("All 5");
     expect(names()).toEqual(["YYou👍", "BBob👍🎉", "CCarol👍"]);
     expect(bodies["react $e1"]).toBeUndefined();
+  });
+
+  it("a reactions sheet whose last reaction went stays closed when someone reacts later", async () => {
+    const alice = { user_id: "@alice:chat.example.com", name: "Alice", own: true };
+    let reactions: ChatReaction[] = [{ key: "👍", count: 1, own: true, senders: [alice] }];
+    const { client } = setup([msg(1, { reactions })], ROOM, {
+      [`GET /chat/rooms/${enc}/timeline?back=50`]: () => json(200, { messages: [msg(1, { reactions })], utd: 0, prev_available: false }),
+      [`DELETE ${ev("$e1")}/reactions?key=${encodeURIComponent("👍")}`]: () => {
+        reactions = [];
+        return json(200, { status: "ok" });
+      },
+    });
+    await screen.findByText("message 1");
+    const chips = () => within(rowOf("message 1")).queryAllByTestId("chat-reaction");
+    fireEvent.contextMenu(chips()[0]);
+    await screen.findByTestId("chat-reactions-sheet");
+    // The user takes theirs back with the sheet open: no reactions, no sheet.
+    fireEvent.click(chips()[0]);
+    await waitFor(() => expect(chips()).toHaveLength(0));
+    expect(screen.queryByTestId("chat-reactions-sheet")).toBeNull();
+    // Someone reacts later: a chip, and still no sheet.
+    reactions = [{ key: "🎉", count: 1, own: false, senders: [{ user_id: "@bob:chat.example.com", name: "Bob" }] }];
+    await client.invalidateQueries({ queryKey: ["chat", "timeline"] });
+    await waitFor(() => expect(chips()).toHaveLength(1));
+    expect(screen.queryByTestId("chat-reactions-sheet")).toBeNull();
   });
 
   it("the phone's message sheet offers Reactions too", async () => {
