@@ -5763,7 +5763,12 @@
       "failed": "Inloggningen slutfördes inte. Försök igen eller kontakta din administratör.",
       "emailUnverified": "Identitetsleverantören bekräftade inte din e-postadress. Kontakta din administratör.",
       "alreadyLinked": "Detta Rave-konto är redan kopplat till den här SSO-leverantören. Ta bort den befintliga kopplingen i Inställningar → Säkerhet först.",
-      "accountUsed": "Det här kontot har redan använts, så inbjudan kan inte längre koppla det. Logga in som vanligt och koppla ditt SSO-konto i Inställningar → Säkerhet, eller fråga din administratör."
+      "accountUsed": "Det här kontot har redan använts, så inbjudan kan inte längre koppla det. Logga in som vanligt och koppla ditt SSO-konto i Inställningar → Säkerhet, eller fråga din administratör.",
+      "shortcutsTitle": "Kortkommandon",
+      "shortcutsDescription": "Valfritt: vilket e-postprograms kortkommandon kan du bäst? Rave använder samma.",
+      "shortcutsLater": "Du kan ändra det senare i Inställningar → Kortkommandon.",
+      "shortcutsSkip": "Hoppa över för att behålla Gmails kortkommandon. Du kan ändra dem senare i Inställningar → Kortkommandon.",
+      "shortcutsClear": "Ta bort valet"
     },
     "ssoRetry": "Försök igen med SSO",
     "ssoOnlyTitle": "Logga in med enkel inloggning",

@@ -5763,7 +5763,12 @@
       "failed": "La connexion n’a pas abouti. Réessayez ou contactez votre administrateur.",
       "emailUnverified": "Le fournisseur d’identité n’a pas confirmé votre adresse e-mail. Demandez de l’aide à votre administrateur.",
       "alreadyLinked": "Ce compte Rave est déjà lié à ce fournisseur SSO. Supprimez d'abord le lien existant dans Paramètres → Sécurité.",
-      "accountUsed": "Ce compte a déjà été utilisé, l'invitation ne peut donc plus le lier. Connectez-vous comme d'habitude et liez votre compte SSO dans Paramètres → Sécurité, ou demandez à votre administrateur."
+      "accountUsed": "Ce compte a déjà été utilisé, l'invitation ne peut donc plus le lier. Connectez-vous comme d'habitude et liez votre compte SSO dans Paramètres → Sécurité, ou demandez à votre administrateur.",
+      "shortcutsTitle": "Raccourcis clavier",
+      "shortcutsDescription": "Facultatif : quel logiciel de messagerie connaissez-vous le mieux par ses raccourcis ? Rave utilise les mêmes.",
+      "shortcutsLater": "Vous pourrez le changer plus tard dans Paramètres → Raccourcis clavier.",
+      "shortcutsSkip": "Passez cette étape pour garder les raccourcis de Gmail. Vous pourrez les changer plus tard dans Paramètres → Raccourcis clavier.",
+      "shortcutsClear": "Annuler le choix"
     },
     "ssoRetry": "Réessayer avec SSO",
     "ssoOnlyTitle": "Se connecter avec l’authentification unique",

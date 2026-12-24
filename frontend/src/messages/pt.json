@@ -5763,7 +5763,12 @@
       "failed": "O início de sessão não foi concluído. Tente novamente ou contacte o administrador.",
       "emailUnverified": "O fornecedor de identidade não confirmou o seu endereço de email. Peça ajuda ao administrador.",
       "alreadyLinked": "Esta conta Rave já está ligada a este provedor SSO. Remova primeiro a ligação existente em Definições → Segurança.",
-      "accountUsed": "Esta conta já foi utilizada, por isso o convite já não a pode ligar. Inicie sessão como habitualmente e ligue a sua conta SSO em Definições → Segurança, ou peça ajuda ao administrador."
+      "accountUsed": "Esta conta já foi utilizada, por isso o convite já não a pode ligar. Inicie sessão como habitualmente e ligue a sua conta SSO em Definições → Segurança, ou peça ajuda ao administrador.",
+      "shortcutsTitle": "Atalhos de teclado",
+      "shortcutsDescription": "Opcional: de qual programa de e-mail você conhece melhor os atalhos? O Rave usa os mesmos.",
+      "shortcutsLater": "Você pode mudar isso depois em Configurações → Atalhos de teclado.",
+      "shortcutsSkip": "Pule esta etapa para manter os atalhos do Gmail. Você pode mudá-los depois em Configurações → Atalhos de teclado.",
+      "shortcutsClear": "Limpar a escolha"
     },
     "ssoRetry": "Tentar novamente com SSO",
     "ssoOnlyTitle": "Iniciar sessão com autenticação única",

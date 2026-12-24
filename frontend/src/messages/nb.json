@@ -5763,7 +5763,12 @@
       "failed": "Innloggingen ble ikke fullført. Prøv igjen eller kontakt administratoren.",
       "emailUnverified": "Identitetsleverandøren bekreftet ikke e-postadressen din. Be administratoren om hjelp.",
       "alreadyLinked": "Denne Rave-kontoen er allerede koblet til denne SSO-leverandøren. Fjern den eksisterende koblingen i Innstillinger → Sikkerhet først.",
-      "accountUsed": "Denne kontoen er allerede brukt, så invitasjonen kan ikke lenger koble den. Logg inn som vanlig og koble SSO-kontoen din i Innstillinger → Sikkerhet, eller spør administratoren din."
+      "accountUsed": "Denne kontoen er allerede brukt, så invitasjonen kan ikke lenger koble den. Logg inn som vanlig og koble SSO-kontoen din i Innstillinger → Sikkerhet, eller spør administratoren din.",
+      "shortcutsTitle": "Hurtigtaster",
+      "shortcutsDescription": "Valgfritt: hvilket e-postprograms hurtigtaster kan du best? Rave bruker de samme.",
+      "shortcutsLater": "Du kan endre dette senere i Innstillinger → Hurtigtaster.",
+      "shortcutsSkip": "Hopp over for å beholde Gmails hurtigtaster. Du kan endre dem senere i Innstillinger → Hurtigtaster.",
+      "shortcutsClear": "Fjern valget"
     },
     "ssoRetry": "Prøv igjen med SSO",
     "ssoOnlyTitle": "Logg inn med enkelt pålogging",

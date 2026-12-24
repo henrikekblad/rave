@@ -5763,7 +5763,12 @@
       "failed": "Sign-in did not complete. Try again or contact your administrator.",
       "emailUnverified": "The identity provider did not confirm your email address. Ask your administrator for help.",
       "alreadyLinked": "This Rave account is already linked to this SSO provider. Remove the existing link in Settings → Security first.",
-      "accountUsed": "This account has already been used, so this invitation can no longer link it. Sign in as usual and link your SSO account in Settings → Security, or ask your administrator."
+      "accountUsed": "This account has already been used, so this invitation can no longer link it. Sign in as usual and link your SSO account in Settings → Security, or ask your administrator.",
+      "shortcutsTitle": "Keyboard shortcuts",
+      "shortcutsDescription": "Optional: which mail program's keys do you know best? Rave uses the same ones.",
+      "shortcutsLater": "You can change this later in Settings → Keyboard shortcuts.",
+      "shortcutsSkip": "Skip this to keep Gmail's keys. You can change them later in Settings → Keyboard shortcuts.",
+      "shortcutsClear": "Clear the choice"
     },
     "ssoRetry": "Try again with SSO",
     "ssoOnlyTitle": "Sign in with single sign-on",

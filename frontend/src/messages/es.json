@@ -5763,7 +5763,12 @@
       "failed": "No se completó el inicio de sesión. Inténtalo de nuevo o contacta con tu administrador.",
       "emailUnverified": "El proveedor de identidad no confirmó tu dirección de correo. Pide ayuda a tu administrador.",
       "alreadyLinked": "Esta cuenta de Rave ya está vinculada a este proveedor de SSO. Elimina primero el vínculo existente en Ajustes → Seguridad.",
-      "accountUsed": "Esta cuenta ya se ha usado, así que la invitación ya no puede vincularla. Inicia sesión como de costumbre y vincula tu cuenta de SSO en Ajustes → Seguridad, o pregunta a tu administrador."
+      "accountUsed": "Esta cuenta ya se ha usado, así que la invitación ya no puede vincularla. Inicia sesión como de costumbre y vincula tu cuenta de SSO en Ajustes → Seguridad, o pregunta a tu administrador.",
+      "shortcutsTitle": "Combinaciones de teclas",
+      "shortcutsDescription": "Opcional: ¿qué programa de correo conoces mejor por sus teclas? Rave usa las mismas.",
+      "shortcutsLater": "Puedes cambiarlo más tarde en Ajustes → Combinaciones de teclas.",
+      "shortcutsSkip": "Omite este paso para mantener las teclas de Gmail. Puedes cambiarlas más tarde en Ajustes → Combinaciones de teclas.",
+      "shortcutsClear": "Quitar la elección"
     },
     "ssoRetry": "Reintentar con SSO",
     "ssoOnlyTitle": "Iniciar sesión con inicio de sesión único",

@@ -5763,7 +5763,12 @@
       "failed": "Login blev ikke gennemført. Prøv igen, eller kontakt din administrator.",
       "emailUnverified": "Identitetsudbyderen bekræftede ikke din e-mailadresse. Spørg din administrator om hjælp.",
       "alreadyLinked": "Denne Rave-konto er allerede tilknyttet denne SSO-udbyder. Fjern den eksisterende tilknytning i Indstillinger → Sikkerhed først.",
-      "accountUsed": "Denne konto er allerede blevet brugt, så invitationen kan ikke længere tilknytte den. Log ind som normalt, og tilknyt din SSO-konto i Indstillinger → Sikkerhed, eller spørg din administrator."
+      "accountUsed": "Denne konto er allerede blevet brugt, så invitationen kan ikke længere tilknytte den. Log ind som normalt, og tilknyt din SSO-konto i Indstillinger → Sikkerhed, eller spørg din administrator.",
+      "shortcutsTitle": "Tastaturgenveje",
+      "shortcutsDescription": "Valgfrit: hvilket mailprograms genveje kender du bedst? Rave bruger de samme.",
+      "shortcutsLater": "Du kan ændre det senere i Indstillinger → Tastaturgenveje.",
+      "shortcutsSkip": "Spring over for at beholde Gmails genveje. Du kan ændre dem senere i Indstillinger → Tastaturgenveje.",
+      "shortcutsClear": "Fjern valget"
     },
     "ssoRetry": "Prøv igen med SSO",
     "ssoOnlyTitle": "Log ind med single sign-on",

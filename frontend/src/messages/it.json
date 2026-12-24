@@ -5763,7 +5763,12 @@
       "failed": "Accesso non completato. Riprova o contatta l’amministratore.",
       "emailUnverified": "Il provider di identità non ha confermato il tuo indirizzo email. Chiedi aiuto all’amministratore.",
       "alreadyLinked": "Questo account Rave è già collegato a questo provider SSO. Rimuovi prima il collegamento esistente in Impostazioni → Sicurezza.",
-      "accountUsed": "Questo account è già stato usato, quindi l'invito non può più collegarlo. Accedi come al solito e collega il tuo account SSO in Impostazioni → Sicurezza, oppure chiedi al tuo amministratore."
+      "accountUsed": "Questo account è già stato usato, quindi l'invito non può più collegarlo. Accedi come al solito e collega il tuo account SSO in Impostazioni → Sicurezza, oppure chiedi al tuo amministratore.",
+      "shortcutsTitle": "Scorciatoie da tastiera",
+      "shortcutsDescription": "Facoltativo: di quale programma di posta conosci meglio i tasti? Rave usa gli stessi.",
+      "shortcutsLater": "Puoi cambiarlo in seguito in Impostazioni → Scorciatoie da tastiera.",
+      "shortcutsSkip": "Salta questo passaggio per mantenere i tasti di Gmail. Puoi cambiarli in seguito in Impostazioni → Scorciatoie da tastiera.",
+      "shortcutsClear": "Annulla la scelta"
     },
     "ssoRetry": "Riprova con SSO",
     "ssoOnlyTitle": "Accedi con l’accesso singolo",

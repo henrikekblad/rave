@@ -5763,7 +5763,12 @@
       "failed": "Die Anmeldung wurde nicht abgeschlossen. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.",
       "emailUnverified": "Der Identitätsanbieter hat Ihre E-Mail-Adresse nicht bestätigt. Wenden Sie sich an Ihren Administrator.",
       "alreadyLinked": "Dieses Rave-Konto ist bereits mit diesem SSO-Anbieter verknüpft. Entferne zuerst die bestehende Verknüpfung unter Einstellungen → Sicherheit.",
-      "accountUsed": "Dieses Konto wurde bereits verwendet, daher kann die Einladung es nicht mehr verknüpfen. Melde dich wie gewohnt an und verknüpfe dein SSO-Konto unter Einstellungen → Sicherheit, oder wende dich an deinen Administrator."
+      "accountUsed": "Dieses Konto wurde bereits verwendet, daher kann die Einladung es nicht mehr verknüpfen. Melde dich wie gewohnt an und verknüpfe dein SSO-Konto unter Einstellungen → Sicherheit, oder wende dich an deinen Administrator.",
+      "shortcutsTitle": "Tastenkombinationen",
+      "shortcutsDescription": "Optional: Die Tasten welches E-Mail-Programms kennst du am besten? Rave verwendet dieselben.",
+      "shortcutsLater": "Du kannst das später unter Einstellungen → Tastenkombinationen ändern.",
+      "shortcutsSkip": "Überspringen, um die Tasten von Gmail zu behalten. Du kannst sie später unter Einstellungen → Tastenkombinationen ändern.",
+      "shortcutsClear": "Auswahl aufheben"
     },
     "ssoRetry": "Erneut mit SSO versuchen",
     "ssoOnlyTitle": "Mit Single Sign-on anmelden",

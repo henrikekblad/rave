@@ -5763,7 +5763,12 @@
       "failed": "Kirjautuminen ei valmistunut. Yritä uudelleen tai ota yhteyttä ylläpitäjään.",
       "emailUnverified": "Identiteetintarjoaja ei vahvistanut sähköpostiosoitettasi. Pyydä apua ylläpitäjältä.",
       "alreadyLinked": "Tämä Rave-tili on jo yhdistetty tähän SSO-tarjoajaan. Poista olemassa oleva yhteys ensin kohdasta Asetukset → Tietoturva.",
-      "accountUsed": "Tätä tiliä on jo käytetty, joten kutsu ei voi enää yhdistää sitä. Kirjaudu sisään tavalliseen tapaan ja yhdistä SSO-tilisi kohdassa Asetukset → Tietoturva, tai kysy ylläpitäjältäsi."
+      "accountUsed": "Tätä tiliä on jo käytetty, joten kutsu ei voi enää yhdistää sitä. Kirjaudu sisään tavalliseen tapaan ja yhdistä SSO-tilisi kohdassa Asetukset → Tietoturva, tai kysy ylläpitäjältäsi.",
+      "shortcutsTitle": "Pikanäppäimet",
+      "shortcutsDescription": "Valinnainen: minkä sähköpostiohjelman pikanäppäimet tunnet parhaiten? Rave käyttää samoja.",
+      "shortcutsLater": "Voit muuttaa tätä myöhemmin kohdassa Asetukset → Pikanäppäimet.",
+      "shortcutsSkip": "Ohita, niin Gmailin pikanäppäimet pysyvät. Voit muuttaa niitä myöhemmin kohdassa Asetukset → Pikanäppäimet.",
+      "shortcutsClear": "Poista valinta"
     },
     "ssoRetry": "Yritä uudelleen SSO:lla",
     "ssoOnlyTitle": "Kirjaudu kertakirjautumisella",
