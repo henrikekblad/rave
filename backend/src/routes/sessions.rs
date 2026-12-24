@@ -96,6 +96,10 @@ pub(crate) async fn record_sign_in(
     if let Err(e) = db::pool::with_user_db(db_pool_manager, user_hash, db::mcp_audit::clear_suspension).await {
         tracing::warn!(error = %e, "Could not lift the AI agents' suspension");
     }
+    // Agents' reads may check the mail server with it again (`realtime::catch_up`).
+    if let Some(watch) = crate::realtime::background::global() {
+        watch.login_accepted(user_hash);
+    }
 }
 
 /// The browser of the current session opened the app (`GET /api/auth/session`):

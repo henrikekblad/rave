@@ -35,7 +35,7 @@ pub(crate) struct SyncCtx<'a> {
 /// [`run_sync_then`] with nothing to call once the folders are reconciled.
 #[cfg(test)]
 pub(crate) async fn run_sync(ctx: SyncCtx<'_>) -> Result<(), String> {
-    run_sync_then(ctx, || {}).await
+    run_sync_then(ctx, |_, _| {}, || {}).await
 }
 
 /// Reconcile all of a user's folders using a 3-tier strategy per folder:
@@ -47,12 +47,19 @@ pub(crate) async fn run_sync(ctx: SyncCtx<'_>) -> Result<(), String> {
 /// (IDLE new data, the periodic keepalive, or a stale-folder request) —
 /// this is the single place that owns writing the per-user cache.
 ///
+/// `seen` is called for each folder brought up to date, with the STATUS
+/// the cycle compared it by: what the cache now reflects of the server
+/// (`super::catch_up` compares later STATUS answers with it).
 /// `reconciled` is called once every folder has been brought up to date
 /// with the server (new mail, flags, deletions), before the slower work
 /// after it: older mail missing from the cache, backfills and the body
 /// index. Whoever waits for a cycle (`SyncWorkerManager::sync_now`) waits
 /// for this point.
-pub(crate) async fn run_sync_then(ctx: SyncCtx<'_>, reconciled: impl FnOnce()) -> Result<(), String> {
+pub(crate) async fn run_sync_then(
+    ctx: SyncCtx<'_>,
+    seen: impl Fn(&str, &crate::imap::types::FolderStatusExtended),
+    reconciled: impl FnOnce(),
+) -> Result<(), String> {
     let SyncCtx { user_hash, creds, imap_client, event_bus, search_engine, db_pool_manager } = ctx;
     // Collect folder metadata via a pooled connection.
     let mut folder_snapshots: Vec<FolderSnapshot> = db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
@@ -131,6 +138,7 @@ pub(crate) async fn run_sync_then(ctx: SyncCtx<'_>, reconciled: impl FnOnce()) -
                     modseq = status.highest_modseq,
                     "Skipping unchanged folder"
                 );
+                seen(folder_name, &status);
                 continue;
             }
         }
@@ -145,6 +153,7 @@ pub(crate) async fn run_sync_then(ctx: SyncCtx<'_>, reconciled: impl FnOnce()) -
         if folder_changed {
             any_changes = true;
         }
+        seen(folder_name, &status);
 
         // ── Gap fill: older messages missing from the cache ──────────
         // Tiers 2/3 only fetch mail newer than the cache, so an interrupted

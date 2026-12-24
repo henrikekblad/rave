@@ -91,6 +91,13 @@ pub struct MockImapClient {
     pub flag_changes: Mutex<Vec<KeywordStore>>,
     /// UIDVALIDITY per folder for `folder_status_extended` (else 1).
     uid_validities: Mutex<std::collections::HashMap<String, u32>>,
+    /// UIDNEXT per folder for `folder_status_extended` (else past the
+    /// highest UID): a server whose newest messages were deleted.
+    uid_nexts: Mutex<std::collections::HashMap<String, u32>>,
+    /// The folder of every `folder_status_extended` call, in order.
+    pub statuses: Mutex<Vec<String>>,
+    /// `folder_status_extended` never answers (a hung connection).
+    status_hangs: Mutex<bool>,
     /// Moves on the stateful mailbox copy the messages but then fail, as a
     /// server without MOVE whose STORE or EXPUNGE fails after the COPY.
     copy_then_fail: Mutex<bool>,
@@ -159,6 +166,9 @@ impl MockImapClient {
             raw_fetches: Mutex::new(Vec::new()),
             flag_changes: Mutex::new(Vec::new()),
             uid_validities: Mutex::new(std::collections::HashMap::new()),
+            uid_nexts: Mutex::new(std::collections::HashMap::new()),
+            statuses: Mutex::new(Vec::new()),
+            status_hangs: Mutex::new(false),
             copy_then_fail: Mutex::new(false),
             mail_dates: Mutex::new(std::collections::HashMap::new()),
             savedate: Mutex::new(false),
@@ -172,6 +182,17 @@ impl MockImapClient {
     /// The folder's UIDVALIDITY as `folder_status_extended` reports it.
     pub fn set_uid_validity(&self, folder: &str, value: u32) {
         self.uid_validities.lock().unwrap().insert(folder.to_string(), value);
+    }
+
+    /// The folder's UIDNEXT as `folder_status_extended` reports it (it never
+    /// goes back below the highest UID + 1 on a real server).
+    pub fn set_uid_next(&self, folder: &str, value: u32) {
+        self.uid_nexts.lock().unwrap().insert(folder.to_string(), value);
+    }
+
+    /// Whether `folder_status_extended` hangs (never answers) from now on.
+    pub fn hang_status(&self, on: bool) {
+        *self.status_hangs.lock().unwrap() = on;
     }
 
     /// Moves copy the messages, then fail without removing them (see
@@ -1079,6 +1100,11 @@ impl ImapClient for MockImapClient {
         folder: &str,
     ) -> Result<FolderStatusExtended, ImapError> {
         self.note_login(creds);
+        self.statuses.lock().unwrap().push(folder.to_string());
+        let hangs = *self.status_hangs.lock().unwrap();
+        if hangs {
+            std::future::pending::<()>().await;
+        }
         {
             let fail = self.should_fail.lock().unwrap();
             if let Some(ref err) = *fail {
@@ -1101,6 +1127,9 @@ impl ImapClient for MockImapClient {
         }
         if let Some(v) = self.uid_validities.lock().unwrap().get(folder) {
             status.uid_validity = *v;
+        }
+        if let Some(n) = self.uid_nexts.lock().unwrap().get(folder) {
+            status.uid_next = status.uid_next.max(*n);
         }
         Ok(status)
     }

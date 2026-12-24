@@ -926,6 +926,27 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   while a cycle reconciled within 5 s; without a kept login nothing is asked. `wake_pending` no
   longer takes the urgent flag, so the cycle after the deep indexer hands over to news begins at
   once instead of waiting out the 20-second keepalive gap.
+  Review fixes: the cache is behind when `STATUS` differs from what the last cycle that brought the
+  folder up to date saw (`Seen`, kept per folder in the user's `Passes` and reported by
+  `run_sync_then`), not when it differs from the cache itself: UIDNEXT stays past the newest cached
+  UID after the newest message is deleted or a folder emptied, and with CONDSTORE the count differs
+  while older mail is still loading, which made every read a forced cycle. The cache comparison
+  remains only before a folder's first cycle since startup. Forced cycles are limited to one per
+  20 s per user (`FORCE_EVERY`, the keepalive gap); within it the worker is rung without the
+  urgent flag and the read takes the cache.
+  A rejected login (`ImapError::AuthenticationFailed` on a check) went on failing one `LOGIN` per
+  folder every 5 s; now it calls `BackgroundWatch::login_rejected` (the stored login dropped, agents
+  suspended) and catch-up keeps the password's SHA-256 per user and asks nothing with it again
+  (`CatchUp::LoginRejected`) until another password is used or a sign-in calls
+  `SyncWorkerManager::login_accepted` (from `record_sign_in`).
+  `sync_now` could not see its worker stop: it held the old `Passes`, whose sender `stop` never
+  dropped, and a ring to a worker ending on its idle timeout went unheard. Each worker now holds a
+  `watch` sender for its life (`lives`); `sync_now` returns false once its worker is gone and its
+  passes were forgotten or the user shut down, and replaces a worker that ended on its idle timeout
+  once (`ensure_worker` no longer hands out the bell of a worker whose life has ended).
+  The debounce map took any folder name an agent gave (`get_message`) and was pruned only above
+  10,000 entries: only names up to 1,024 bytes that are in the user's cache are claimed now, entries
+  older than 5 s go at most every 5 s, and `stop` forgets the user's.
 - Old chats a bridge backfilled and marked read through the user's double puppet (mautrix
   `mark_read`, or history past `unread_hours_threshold`) showed as unread with all their old
   messages. Continuwuity's sliding sync (list `timeline_limit` 1) does not send the user's own join
