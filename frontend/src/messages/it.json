@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Azioni per «{subject}»",
     "moreActions": "Altre azioni",
+    "reply": "Rispondi",
+    "replyAll": "Rispondi a tutti",
+    "forward": "Inoltra",
     "archive": "Archivia",
     "delete": "Elimina",
     "deleteForever": "Elimina definitivamente",
@@ -8733,7 +8736,8 @@
     "select": "Seleziona",
     "noSubject": "(nessun oggetto)",
     "movedTo": "Spostato in {folder}",
-    "confirmDeleteForever": "Eliminare definitivamente? L’operazione non può essere annullata."
+    "confirmDeleteForever": "Eliminare definitivamente? L’operazione non può essere annullata.",
+    "openFailed": "Impossibile aprire il messaggio: {error}"
   },
   "guest": {
     "filesTitle": "File condivisi",

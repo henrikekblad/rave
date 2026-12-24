@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Действия для «{subject}»",
     "moreActions": "Другие действия",
+    "reply": "Ответить",
+    "replyAll": "Ответить всем",
+    "forward": "Переслать",
     "archive": "Архивировать",
     "delete": "Удалить",
     "deleteForever": "Удалить навсегда",
@@ -8733,7 +8736,8 @@
     "select": "Выбрать",
     "noSubject": "(без темы)",
     "movedTo": "Перемещено в {folder}",
-    "confirmDeleteForever": "Удалить навсегда? Это нельзя отменить."
+    "confirmDeleteForever": "Удалить навсегда? Это нельзя отменить.",
+    "openFailed": "Не удалось открыть сообщение: {error}"
   },
   "guest": {
     "filesTitle": "Общие файлы",

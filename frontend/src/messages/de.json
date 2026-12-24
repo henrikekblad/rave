@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Aktionen für „{subject}“",
     "moreActions": "Weitere Aktionen",
+    "reply": "Antworten",
+    "replyAll": "Allen antworten",
+    "forward": "Weiterleiten",
     "archive": "Archivieren",
     "delete": "Löschen",
     "deleteForever": "Endgültig löschen",
@@ -8733,7 +8736,8 @@
     "select": "Auswählen",
     "noSubject": "(kein Betreff)",
     "movedTo": "Nach {folder} verschoben",
-    "confirmDeleteForever": "Endgültig löschen? Das kann nicht rückgängig gemacht werden."
+    "confirmDeleteForever": "Endgültig löschen? Das kann nicht rückgängig gemacht werden.",
+    "openFailed": "Die Nachricht konnte nicht geöffnet werden: {error}"
   },
   "guest": {
     "filesTitle": "Geteilte Dateien",

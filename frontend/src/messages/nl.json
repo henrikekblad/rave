@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Acties voor ‘{subject}’",
     "moreActions": "Meer acties",
+    "reply": "Beantwoorden",
+    "replyAll": "Allen beantwoorden",
+    "forward": "Doorsturen",
     "archive": "Archiveren",
     "delete": "Verwijderen",
     "deleteForever": "Definitief verwijderen",
@@ -8733,7 +8736,8 @@
     "select": "Selecteren",
     "noSubject": "(geen onderwerp)",
     "movedTo": "Verplaatst naar {folder}",
-    "confirmDeleteForever": "Definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
+    "confirmDeleteForever": "Definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "openFailed": "Kan het bericht niet openen: {error}"
   },
   "guest": {
     "filesTitle": "Gedeelde bestanden",

@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Toiminnot: ”{subject}”",
     "moreActions": "Lisää toimintoja",
+    "reply": "Vastaa",
+    "replyAll": "Vastaa kaikille",
+    "forward": "Välitä",
     "archive": "Arkistoi",
     "delete": "Poista",
     "deleteForever": "Poista pysyvästi",
@@ -8733,7 +8736,8 @@
     "select": "Valitse",
     "noSubject": "(ei aihetta)",
     "movedTo": "Siirretty kansioon {folder}",
-    "confirmDeleteForever": "Poistetaanko pysyvästi? Tätä ei voi perua."
+    "confirmDeleteForever": "Poistetaanko pysyvästi? Tätä ei voi perua.",
+    "openFailed": "Viestiä ei voitu avata: {error}"
   },
   "guest": {
     "filesTitle": "Jaetut tiedostot",

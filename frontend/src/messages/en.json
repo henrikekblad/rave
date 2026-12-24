@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Actions for “{subject}”",
     "moreActions": "More actions",
+    "reply": "Reply",
+    "replyAll": "Reply all",
+    "forward": "Forward",
     "archive": "Archive",
     "delete": "Delete",
     "deleteForever": "Delete for good",
@@ -8733,7 +8736,8 @@
     "select": "Select",
     "noSubject": "(no subject)",
     "movedTo": "Moved to {folder}",
-    "confirmDeleteForever": "Delete this for good? This can't be undone."
+    "confirmDeleteForever": "Delete this for good? This can't be undone.",
+    "openFailed": "Could not open the message: {error}"
   },
   "guest": {
     "filesTitle": "Shared files",

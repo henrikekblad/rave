@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Åtgärder för ”{subject}”",
     "moreActions": "Fler åtgärder",
+    "reply": "Svara",
+    "replyAll": "Svara alla",
+    "forward": "Vidarebefordra",
     "archive": "Arkivera",
     "delete": "Ta bort",
     "deleteForever": "Radera för gott",
@@ -8733,7 +8736,8 @@
     "select": "Markera",
     "noSubject": "(inget ämne)",
     "movedTo": "Flyttat till {folder}",
-    "confirmDeleteForever": "Radera för gott? Det går inte att ångra."
+    "confirmDeleteForever": "Radera för gott? Det går inte att ångra.",
+    "openFailed": "Kunde inte öppna meddelandet: {error}"
   },
   "guest": {
     "filesTitle": "Delade filer",

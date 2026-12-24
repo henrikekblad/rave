@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Actions pour « {subject} »",
     "moreActions": "Plus d’actions",
+    "reply": "Répondre",
+    "replyAll": "Répondre à tous",
+    "forward": "Transférer",
     "archive": "Archiver",
     "delete": "Supprimer",
     "deleteForever": "Supprimer définitivement",
@@ -8733,7 +8736,8 @@
     "select": "Sélectionner",
     "noSubject": "(sans objet)",
     "movedTo": "Déplacé vers {folder}",
-    "confirmDeleteForever": "Supprimer définitivement ? Cette action est irréversible."
+    "confirmDeleteForever": "Supprimer définitivement ? Cette action est irréversible.",
+    "openFailed": "Impossible d’ouvrir le message : {error}"
   },
   "guest": {
     "filesTitle": "Fichiers partagés",

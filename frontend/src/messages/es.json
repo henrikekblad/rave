@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Acciones para «{subject}»",
     "moreActions": "Más acciones",
+    "reply": "Responder",
+    "replyAll": "Responder a todos",
+    "forward": "Reenviar",
     "archive": "Archivar",
     "delete": "Eliminar",
     "deleteForever": "Eliminar definitivamente",
@@ -8733,7 +8736,8 @@
     "select": "Seleccionar",
     "noSubject": "(sin asunto)",
     "movedTo": "Movido a {folder}",
-    "confirmDeleteForever": "¿Eliminar definitivamente? No se puede deshacer."
+    "confirmDeleteForever": "¿Eliminar definitivamente? No se puede deshacer.",
+    "openFailed": "No se pudo abrir el mensaje: {error}"
   },
   "guest": {
     "filesTitle": "Archivos compartidos",

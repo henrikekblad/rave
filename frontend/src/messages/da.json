@@ -8717,6 +8717,9 @@
   "rowMenu": {
     "label": "Handlinger for “{subject}”",
     "moreActions": "Flere handlinger",
+    "reply": "Svar",
+    "replyAll": "Svar alle",
+    "forward": "Videresend",
     "archive": "Arkivér",
     "delete": "Slet",
     "deleteForever": "Slet permanent",
@@ -8733,7 +8736,8 @@
     "select": "Vælg",
     "noSubject": "(intet emne)",
     "movedTo": "Flyttet til {folder}",
-    "confirmDeleteForever": "Slet permanent? Det kan ikke fortrydes."
+    "confirmDeleteForever": "Slet permanent? Det kan ikke fortrydes.",
+    "openFailed": "Kunne ikke åbne beskeden: {error}"
   },
   "guest": {
     "filesTitle": "Delte filer",
