@@ -75,7 +75,7 @@ fn epc(p: &str) -> Option<Details> {
     let amount = {
         let a = line(7);
         let (cur, num) = if a.len() > 3 && a[..3].chars().all(|c| c.is_ascii_uppercase()) { a.split_at(3) } else { ("EUR", a) };
-        num.trim().parse::<f64>().ok().filter(|v| *v > 0.0).map(|value| Amount { value, currency: cur.to_string() })
+        qr_amount(num).map(|value| Amount { value, currency: cur.to_string() })
     };
     let reference = reference(line(9)).or_else(|| reference(line(10)));
     let payee = Some(line(5).to_string()).filter(|n| !n.is_empty());
@@ -150,7 +150,7 @@ fn spc(p: &str, today: NaiveDate) -> Option<Details> {
     let qr_iban = checks::qr_iban(&iban);
     let account = ((iban.starts_with("CH") || iban.starts_with("LI")) && checks::iban(&iban)).then_some(Account { kind: AccountKind::Iban, number: iban, bic: None });
     let currency = Some(line(spc_line::CURRENCY)).filter(|c| matches!(*c, "CHF" | "EUR")).unwrap_or("CHF");
-    let amount = line(spc_line::AMOUNT).parse::<f64>().ok().filter(|v| *v > 0.0).map(|value| Amount { value, currency: currency.into() });
+    let amount = qr_amount(line(spc_line::AMOUNT)).map(|value| Amount { value, currency: currency.into() });
     let r = clean(line(spc_line::REFERENCE));
     let reference = match line(spc_line::REF_TYPE) {
         // A QR reference goes only with a QR-IBAN.
@@ -184,5 +184,20 @@ fn swico_due(billing: &str) -> Option<NaiveDate> {
         let (pct, days) = term.split_once(':')?;
         (pct.trim().parse::<f64>().ok()? == 0.0).then(|| days.trim().parse().ok()).flatten()
     })?;
-    date.checked_add_signed(chrono::Duration::days(days))
+    // A term past ten years is no due date (and a huge one would overflow).
+    let days = chrono::Duration::try_days(days).filter(|_| (0..=MAX_TERM_DAYS).contains(&days))?;
+    date.checked_add_signed(days)
+}
+
+/// The longest payment term a QR-bill's `/40/` is read with.
+const MAX_TERM_DAYS: i64 = 3650;
+
+/// The most a QR code's amount is: the Swiss QR-bill's own limit
+/// (999 999 999.99), well above the EPC code's.
+const MAX_AMOUNT: f64 = 999_999_999.99;
+
+/// A QR code's amount (`12.50`): a finite number above zero and at most
+/// [`MAX_AMOUNT`], never `inf`, `NaN` or `1e300`.
+fn qr_amount(s: &str) -> Option<f64> {
+    s.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0 && *v <= MAX_AMOUNT)
 }

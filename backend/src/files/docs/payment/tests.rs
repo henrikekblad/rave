@@ -817,6 +817,14 @@ fn norwegian_kid_and_account() {
     // A wrong check digit: no account, and a KID without one is a plain reference.
     assert_eq!(text::giro("Kontonummer 1234.56.78904").account, None);
     assert_eq!(text::labelled("KID 1234567890127", today()).reference.map(|r| r.kind), Some(ReferenceKind::Other));
+    // A KID is the whole run of digits, and at least five long: not the
+    // first groups whose check digit happens to pass, nor a short number.
+    assert_eq!(
+        text::labelled("KID 1234567890128 5555", today()).reference.map(|r| (r.kind, r.value)),
+        Some((ReferenceKind::Other, "1234567890128".into()))
+    );
+    assert_ne!(text::labelled("KID 18", today()).reference.map(|r| r.kind), Some(ReferenceKind::Kid));
+    assert_ne!(text::labelled("KID 300-", today()).reference.map(|r| r.kind), Some(ReferenceKind::Kid));
     // A Swedish account number is not read as a Norwegian one.
     assert_eq!(text::giro("Kontonummer 8327-9 123 456 789-0").account, None);
 }
@@ -902,6 +910,33 @@ fn swiss_qr_bill() {
     let all = read_found("Rechnung\nExample AG\n", &[qrr], today());
     assert_eq!(all.sources.reference, Some(Source::Qr));
     assert!(all.strong());
+}
+
+#[test]
+fn swiss_qr_bill_with_a_huge_payment_term_has_no_due_date() {
+    // A term past i64 seconds would overflow chrono's Duration; past ten
+    // years it is no due date either. The rest of the bill is kept.
+    for term in ["0:9223372036854775807", "0:-9223372036854775808", "0:3651", "0:-1"] {
+        let got = qr::read(&spc("CH4431999123000889012", "NON", "", &format!("//S1/11/261215/40/{term}")), today()).unwrap();
+        assert_eq!(got.due_date, None, "{term}");
+        assert!(got.account.is_some(), "{term}");
+    }
+    let got = qr::read(&spc("CH4431999123000889012", "NON", "", "//S1/11/261215/40/0:10"), today()).unwrap();
+    assert_eq!(got.due_date, Some(d(2026, 12, 25)));
+}
+
+#[test]
+fn qr_amounts_are_finite_and_at_most_999_999_999_99() {
+    for bad in ["inf", "-inf", "NaN", "1e300", "1000000000.00", "0", "-5"] {
+        let swiss = spc("CH4431999123000889012", "NON", "", "").replace("1949.75", bad);
+        let got = qr::read(&swiss, today()).unwrap();
+        assert_eq!(got.amount, None, "QR-bill {bad}");
+        assert!(got.account.is_some(), "the rest kept: {bad}");
+        let got = qr::read(&EPC.replace("EUR12.50", &format!("EUR{bad}")), today()).unwrap();
+        assert_eq!(got.amount, None, "EPC {bad}");
+    }
+    let swiss = spc("CH4431999123000889012", "NON", "", "").replace("1949.75", "999999999.99");
+    assert_eq!(qr::read(&swiss, today()).unwrap().amount, Some(Amount { value: 999_999_999.99, currency: "CHF".into() }));
 }
 
 #[test]

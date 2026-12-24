@@ -41,6 +41,21 @@ const KNOWN_OPERATORS = new Set([
 ]);
 
 /**
+ * The operators whose value may be a `[A to B]` range (the Files search's
+ * dates): after any other one a `[` is an ordinary character
+ * (`name:[draft tag:bills` keeps its `tag:`). As `RANGE_OPERATORS` on the
+ * server (backend/src/search/mail.rs).
+ */
+const RANGE_OPERATORS: ReadonlySet<string> = new Set(["date", "created", "added", "modified"]);
+
+/** Whether `token` (a token so far) is a range operator and its colon. */
+function opensRange(token: string): boolean {
+  if (!token.endsWith(":")) return false;
+  const op = token.slice(0, -1).replace(/^-/, "").toLowerCase();
+  return RANGE_OPERATORS.has(op);
+}
+
+/**
  * Tokenize a query string, respecting quoted values attached to operators.
  * E.g. `from:"John Doe" hello` => [{token: 'from:John Doe', raw: 'from:"John Doe"'}, ...]
  */
@@ -71,7 +86,7 @@ function tokenize(input: string, brackets = false): Array<{ token: string; raw: 
           raw += '"';
           i++; // skip closing quote
         }
-      } else if (brackets && input[i] === "[" && token.endsWith(":")) {
+      } else if (brackets && input[i] === "[" && opensRange(token)) {
         // Up to the closing bracket (or the end), blanks and all.
         while (i < input.length) {
           const ch = input[i];

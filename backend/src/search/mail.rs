@@ -257,11 +257,24 @@ pub(crate) fn tokenize_query(input: &str) -> Vec<String> {
     tokenize(input, false)
 }
 
-/// [`tokenize_query`], and a `[...]` right after an operator's colon stays
-/// in the token whole, blanks and all (the Files search's date ranges,
-/// `created:[-1 month to now]`). The brackets stay in the value.
+/// [`tokenize_query`], and a `[...]` right after a date operator's colon
+/// ([`RANGE_OPERATORS`]) stays in the token whole, blanks and all (the Files
+/// search's date ranges, `created:[-1 month to now]`). The brackets stay in
+/// the value.
 pub(crate) fn tokenize_query_brackets(input: &str) -> Vec<String> {
     tokenize(input, true)
+}
+
+/// The operators whose value may be a `[A to B]` range: after any other
+/// one a `[` is an ordinary character (`name:[draft tag:bills` keeps its
+/// `tag:`). Mirrored in the frontend's `search-parser.ts`.
+const RANGE_OPERATORS: [&str; 4] = ["date", "created", "added", "modified"];
+
+/// Whether `current` (a token so far) is a range operator and its colon.
+fn opens_range(current: &str) -> bool {
+    let Some(op) = current.strip_suffix(':') else { return false };
+    let op = op.strip_prefix('-').unwrap_or(op);
+    RANGE_OPERATORS.iter().any(|r| op.eq_ignore_ascii_case(r))
 }
 
 fn tokenize(input: &str, brackets: bool) -> Vec<String> {
@@ -286,7 +299,7 @@ fn tokenize(input: &str, brackets: bool) -> Vec<String> {
                 current.push(qch);
                 chars.next();
             }
-        } else if ch == '[' && brackets && current.ends_with(':') {
+        } else if ch == '[' && brackets && opens_range(&current) {
             // Up to the closing bracket (or the end).
             for bch in chars.by_ref() {
                 current.push(bch);

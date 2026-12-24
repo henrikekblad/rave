@@ -748,6 +748,12 @@ mod tests {
         // The rest of the query is untouched by the blanks in the brackets.
         let q = parse_at("budget created:[-1 month to now] tag:bills", now);
         assert_eq!((q.words.as_slice(), q.tags.as_slice()), (&["budget".to_string()][..], &["bills".to_string()][..]));
+        // Only the date operators take a bracket: after another one it is a
+        // character, and the rest of the query stays its own.
+        let q = parse_at("name:[draft tag:bills", now);
+        assert_eq!(q.tags, ["bills".to_string()]);
+        let q = parse_at("Modified:[2026-01 to 2026-02] tag:bills", now);
+        assert_eq!((q.modified, q.tags.as_slice()), (Some((day("2026-01-01"), day("2026-03-01") - 1)), &["bills".to_string()][..]));
         // added: and modified: have ranges of their own.
         let q = parse_at("added:[-1 week to now] modified:2026-12", now);
         assert_eq!((q.date, q.added), (None, Some((day("2026-12-16") + 12 * 3600, now))));

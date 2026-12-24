@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::mail_organize::bulk_move;
 use super::mail_read::{address_list, body_text};
-use super::mailbox::{drafts_folder, folder_uid_props, message_detail, own_identity, writable_identity, writes_as};
+use super::mailbox::{draft_identity, drafts_folder, folder_uid_props, message_detail, own_identity, writable_identity, writes_as};
 use super::send::{NO_SUCH_DRAFT, draft_of, staged_draft, stored_draft};
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, user_db, AUDIT_NAME_CHARS};
 use crate::auth::app_tokens::SCOPE_MAIL_DRAFT;
@@ -591,14 +591,7 @@ is from ({} refused). Leave those out, or ask the user to change them in Rave.",
     writable_identity(ctx, a.from_identity_id).await?;
     let identity = match a.from_identity_id {
         Some(id) => Some(id),
-        None => {
-            let from = detail.from_address.to_lowercase();
-            user_db(ctx, db::identities::list_identities)
-                .await?
-                .into_iter()
-                .find(|i| writes_as(ctx, i) && i.email.to_lowercase() == from)
-                .map(|i| i.id)
-        }
+        None => draft_identity(ctx, &user_db(ctx, db::identities::list_identities).await?, &detail.from_address).await?,
     };
 
     // The files: those given replace the draft's, or with keep_attachments join them.

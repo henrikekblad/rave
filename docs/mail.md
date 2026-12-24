@@ -449,8 +449,10 @@ move teaches at most 500 senders; select fewer messages to move more.
   saved from there. In a server-side script the action is a comment in the rule,
   `# rave:save_files` and its options, which the server skips (a rule that only saves has an
   empty block); another Sieve editor that rewrites the script may drop it, and the rule then just
-  stops saving. A change to the script made elsewhere counts for saving within five minutes, one
-  saved in Rave at once. Each attachment
+  stops saving. Rave cannot tell whether a rule kept as Sieve text (one the editor cannot show)
+  matched, so a saving rule below such a rule with `stop` in it does not save: Rave does not
+  know whether the server got that far. A change to the script made elsewhere counts for saving
+  within five minutes, one saved in Rave at once. Each attachment
   is saved once per rule: a restart, a second look at the folder or the same invoice sent again
   does not make a second file (as long as the first is in Files or its trash). *Apply to inbox*
   saves too; *Also apply to the N messages that match now* does not (like forwarding, it is for

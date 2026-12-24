@@ -23,6 +23,13 @@ describe("the Files search's operators", () => {
     // An unclosed bracket runs to the end; the mail search keeps its own reading.
     expect(parseFilesQuery("created:[-1 week").filters[0].value).toBe("[-1 week");
     expect(parseSearchQuery("date:[a b]").text).toBe("b]");
+    // Only after a date operator: elsewhere a bracket is a character.
+    const name = parseFilesQuery("name:[draft tag:bills");
+    expect(name.filters.map((f) => [f.operator, f.value])).toEqual([
+      ["name", "[draft"],
+      ["tag", "bills"],
+    ]);
+    expect(parseFilesQuery("modified:[2026 to 2027] x").filters.map((f) => f.value)).toEqual(["[2026 to 2027]"]);
   });
 
   it("explains every operator in the help, each with its text", () => {

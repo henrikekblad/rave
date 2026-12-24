@@ -349,22 +349,24 @@ fn ocr_at_start(s: &str) -> Option<Reference> {
     (MIN_OCR..=25).contains(&first.len()).then(|| Reference { kind: ReferenceKind::Other, value: first.to_string() })
 }
 
-/// A KID number at the start of `s`: the most groups of digits that make
-/// a valid KID ([`checks::kid`], a mod 11 `-` at its end too); else the
-/// first group as a reference without a check digit (as an OCR number's).
+/// A KID number at the start of `s`: all its groups of digits, when they
+/// make a valid KID ([`checks::kid`], a mod 11 `-` at its end too) of at
+/// least [`MIN_OCR`] characters. Not the first few groups only, nor a short
+/// number: a check digit passes one time in ten by chance (as
+/// [`checked_digits`]). Else the first group as a reference without a check
+/// digit (as an OCR number's).
 fn kid_at_start(s: &str) -> Option<Reference> {
     let groups = digit_groups(s);
-    for n in (1..=groups.len()).rev() {
-        let digits: String = groups[..n].concat();
-        let after = &s.trim_start()[groups[..n].iter().map(|g| g.len()).sum::<usize>() + n - 1..];
-        if after.starts_with('-') && !after[1..].starts_with(|c: char| c.is_ascii_digit()) && checks::kid(&format!("{digits}-")) {
-            return Some(Reference { kind: ReferenceKind::Kid, value: format!("{digits}-") });
-        }
-        if digits.len() >= 2 && checks::kid(&digits) {
-            return Some(Reference { kind: ReferenceKind::Kid, value: digits });
-        }
-    }
     let first = groups.first()?;
+    let digits = groups.concat();
+    let after = &s.trim_start()[digits.len() + groups.len() - 1..];
+    let kid = if after.starts_with('-') && !after[1..].starts_with(|c: char| c.is_ascii_digit()) { format!("{digits}-") } else { digits.clone() };
+    if (MIN_OCR..=25).contains(&kid.len()) && checks::kid(&kid) {
+        return Some(Reference { kind: ReferenceKind::Kid, value: kid });
+    }
+    if kid != digits && (MIN_OCR..=25).contains(&digits.len()) && checks::kid(&digits) {
+        return Some(Reference { kind: ReferenceKind::Kid, value: digits });
+    }
     (MIN_OCR..=25).contains(&first.len()).then(|| Reference { kind: ReferenceKind::Other, value: first.to_string() })
 }
 

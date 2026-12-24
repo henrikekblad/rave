@@ -278,8 +278,35 @@ async fn read_script(config: &AppConfig, imap: &ServerEndpoint, email: &str, pas
     text
 }
 
+/// The enabled rules of `text` Rave replays on new mail, in order. Rave
+/// never matches a raw rule (Sieve the editor cannot show), so it cannot
+/// tell whether one stopped the script: the rules below a raw rule that has
+/// `stop` (or `return`) in it are left out, since saving attachments the
+/// server never got to is worse than not saving them.
 fn rules_for_new_mail(text: &str) -> Vec<FilterRule> {
-    Script::parse(text).rules().into_iter().filter(|r| r.enabled && r.raw.is_none()).collect()
+    let mut rules = Vec::new();
+    for r in Script::parse(text).rules() {
+        match r.raw.as_deref() {
+            Some(raw) if may_stop(raw) => break,
+            Some(_) => {}
+            None if r.enabled => rules.push(r),
+            None => {}
+        }
+    }
+    rules
+}
+
+/// Whether Sieve text has a `stop;` or `return;` command (case and spaces
+/// aside; also one in a string or comment, which only leaves more out).
+fn may_stop(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    ["stop", "return"].iter().any(|word| {
+        lower.match_indices(word).any(|(at, _)| {
+            let before = lower[..at].chars().next_back();
+            let after = lower[at + word.len()..].trim_start();
+            !before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == ':') && after.starts_with(';')
+        })
+    })
 }
 
 /// Give the rules that save to Files the time Rave first read them as their
@@ -336,6 +363,23 @@ mod tests {
         assert_eq!(rules[0].name, "Invoices");
         assert!(crate::files::filter_save::saves(&rules[0]));
         assert_eq!(rules[0].actions[1].action_value.as_deref(), Some("Bills"));
+    }
+
+    /// A raw rule that may stop the script hides the rules below it: Rave
+    /// cannot tell whether the server reached them.
+    #[test]
+    fn rules_below_a_raw_rule_that_may_stop_are_not_replayed() {
+        let raw_stop = "# rule:[Raw]\nif header :contains \"list-id\" \"example\" {\n    if size :over 1K {\n        fileinto \"Lists\";\n    }\n    STOP ;\n}\n";
+        let rules = rules_for_new_mail(&format!("require [\"fileinto\"];\n\n{raw_stop}\n{}", &SCRIPT[SCRIPT.find("# rule:[Invoices]").unwrap()..]));
+        assert!(Script::parse(raw_stop).rules()[0].raw.is_some(), "the test rule is raw Sieve");
+        assert!(rules.is_empty(), "{rules:?}");
+        // A raw rule without stop leaves them, and one below them changes nothing.
+        let raw_keep = raw_stop.replace("STOP ;", "");
+        let rules = rules_for_new_mail(&format!("require [\"fileinto\"];\n\n{raw_keep}\n{}", &SCRIPT[SCRIPT.find("# rule:[Invoices]").unwrap()..]));
+        assert_eq!(rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Invoices"]);
+        let rules = rules_for_new_mail(&format!("{SCRIPT}\n{raw_stop}"));
+        assert_eq!(rules.len(), 1);
+        assert!(may_stop("if true { return; }") && may_stop("stop;") && !may_stop("fileinto \"stopped\";") && !may_stop("# nonstop"));
     }
 
     /// A rule there when Rave first reads the script counts as old (it may
