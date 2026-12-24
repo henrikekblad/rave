@@ -19,11 +19,8 @@ use std::time::Duration;
 use super::{OcrError, WorkerLimits};
 use crate::config::AppConfig;
 
-/// The long side of a browser preview, pixels (a 48 MP iPhone photo is
-/// 8064 px wide; a screen needs less).
-pub const PREVIEW_SIDE: u32 = 4096;
-/// JPEG quality of a preview.
-pub const PREVIEW_QUALITY: u8 = 85;
+// The preview's size and quality: defaults of the worker process too.
+pub use rave_decode::ocr::render::{PREVIEW_QUALITY, PREVIEW_SIDE};
 /// Largest picture or PDF converted, bytes.
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// Largest JPEG a worker may write.

@@ -147,13 +147,16 @@ fn check(w: u64, h: u64, max_pixels: u64) -> Result<(), DecodeError> {
     Ok(())
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Also built with the feature `test-support`: the server's tests use the
+// fixtures and helpers here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
     /// A HEIC test file (testdata/heic, made by its make.sh).
-    pub(crate) fn fixture(name: &str) -> Vec<u8> {
-        std::fs::read(format!("{}/testdata/heic/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    pub fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!("{}/testdata/heic/{name}", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))).unwrap()
     }
 
     #[test]

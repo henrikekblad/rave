@@ -114,17 +114,20 @@ pub fn pages_gray(data: &[u8], max_pages: usize, side: u32, page: &mut dyn FnMut
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Also built with the feature `test-support`: the server's tests use the
+// fixtures and helpers here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
     use lopdf::{Document, Object, Stream, dictionary};
 
-    pub(crate) fn fixture(name: &str) -> Vec<u8> {
-        std::fs::read(format!("{}/testdata/pdf/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    pub fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!("{}/testdata/pdf/{name}", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))).unwrap()
     }
 
     /// A one-page PDF of the given size, its page filled black.
-    pub(crate) fn sized_page(w: i64, h: i64) -> Vec<u8> {
+    pub fn sized_page(w: i64, h: i64) -> Vec<u8> {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
         let content = doc.add_object(Stream::new(dictionary! {}, format!("0 0 0 rg 0 0 {w} {h} re f").into_bytes()));

@@ -27,7 +27,7 @@ impl std::fmt::Display for DecodeError {
     }
 }
 
-pub(crate) fn invalid(e: impl std::fmt::Display) -> DecodeError {
+pub fn invalid(e: impl std::fmt::Display) -> DecodeError {
     DecodeError::Invalid(e.to_string())
 }
 
@@ -366,11 +366,11 @@ fn tiff_fax_page(dec: &mut tiff::decoder::Decoder<Cursor<&[u8]>>, file: &[u8], w
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
 
     /// A test page: black bars (rows `y % 8 < 3`, columns `x % 16 < 8`).
-    pub(crate) fn bars(w: u32, h: u32) -> Gray {
+    pub fn bars(w: u32, h: u32) -> Gray {
         let mut g = Gray::white(w, h);
         for y in 0..h {
             for x in 0..w {
@@ -383,7 +383,7 @@ pub(crate) mod tests {
     }
 
     /// `g` (black and white) coded as CCITT Group 4 with the `fax` crate's encoder.
-    pub(crate) fn g4(g: &Gray) -> Vec<u8> {
+    pub fn g4(g: &Gray) -> Vec<u8> {
         use fax::{Color, VecWriter, encoder::Encoder};
         let mut enc = Encoder::new(VecWriter::new());
         for row in g.data.chunks(g.width as usize) {
@@ -393,7 +393,7 @@ pub(crate) mod tests {
     }
 
     /// A one-page little-endian TIFF with Group 4 (compression 4) data.
-    pub(crate) fn g4_tiff(g: &Gray, pages: usize) -> Vec<u8> {
+    pub fn g4_tiff(g: &Gray, pages: usize) -> Vec<u8> {
         let strip = g4(g);
         let mut out = b"II*\0".to_vec();
         out.extend_from_slice(&8u32.to_le_bytes());

@@ -200,12 +200,12 @@ fn cmyk_rgb(c: u8, m: u8, y: u8, k: u8) -> [u8; 3] {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
 
     /// A file of testdata/jpx (see make.sh there).
-    pub(crate) fn fixture(name: &str) -> Vec<u8> {
-        std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/jpx").join(name)).unwrap()
+    pub fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("testdata/jpx").join(name)).unwrap()
     }
 
     #[test]

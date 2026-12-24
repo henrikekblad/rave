@@ -43,12 +43,15 @@ WORKDIR /app/backend
 # Dependency caching layer (see top-level Dockerfile for rationale)
 COPY backend/Cargo.toml backend/Cargo.lock backend/rust-toolchain.toml ./
 COPY backend/migrations/ migrations/
+# The workspace's other crates (backend/crates/*), whole: their changes
+# rebuild this layer too.
+COPY backend/crates/ crates/
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && cargo build --release \
     && rm -rf src
 
 COPY backend/src/ src/
-RUN touch src/main.rs && cargo build --release && strip target/release/rav-email-server
+RUN touch src/main.rs crates/*/src/lib.rs && cargo build --release && strip target/release/rav-email-server
 
 # ---------------------------------------------------------------------------
 # Stage 3 — Export: only the files to install on the VPS

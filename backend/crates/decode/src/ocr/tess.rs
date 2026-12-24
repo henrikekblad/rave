@@ -136,7 +136,7 @@ impl Engine {
 
 /// Leptonica's rotation as the deskew uses it (tests: which way it turns).
 #[cfg(test)]
-pub(crate) fn rotate_like_deskew(page: &Gray, radians: f32) -> Gray {
+pub fn rotate_like_deskew(page: &Gray, radians: f32) -> Gray {
     let pix = Pix::from_gray(page).expect("image");
     // SAFETY: as in `layout`; the result is read back within its bounds.
     unsafe {

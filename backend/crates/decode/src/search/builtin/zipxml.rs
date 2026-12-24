@@ -14,7 +14,7 @@ use super::{Fail, Out};
 
 /// Entries a document may have (a large deck with its media has a few
 /// thousand).
-pub(crate) const MAX_ENTRIES: usize = 10_000;
+pub const MAX_ENTRIES: usize = 10_000;
 /// Inflated bytes read from one part, at most.
 const MAX_PART_BYTES: u64 = 64 << 20;
 /// Inflated bytes read from the whole file, at most.
@@ -282,7 +282,7 @@ pub fn docx(data: &[u8], out: &mut Out) -> Result<(), Fail> {
 }
 
 /// `docx` with another inflate budget (the tests' zip bombs).
-pub(crate) fn docx_capped(data: &[u8], out: &mut Out, total: u64) -> Result<(), Fail> {
+pub fn docx_capped(data: &[u8], out: &mut Out, total: u64) -> Result<(), Fail> {
     let mut zip = Zip::open_capped(data, total)?;
     if !zip.has("word/document.xml") {
         return Err(Fail::bad("no word/document.xml"));
@@ -577,7 +577,7 @@ const MAX_META_BYTES: u64 = 1 << 20;
 /// `Pages` (Word) or `Slides` (PowerPoint), `meta.xml`'s
 /// `meta:document-statistic meta:page-count` (LibreOffice). Only that small
 /// part is inflated; nothing when the file has none (spreadsheets).
-pub(crate) fn office_pages(data: &[u8], kind: super::Kind) -> Option<u32> {
+pub fn office_pages(data: &[u8], kind: super::Kind) -> Option<u32> {
     use super::Kind;
     let (part, element, attribute) = match kind {
         Kind::Docx => ("docProps/app.xml", "Pages", None),
@@ -613,7 +613,7 @@ pub(crate) fn office_pages(data: &[u8], kind: super::Kind) -> Option<u32> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
 
     #[test]

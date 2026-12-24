@@ -1,0 +1,9 @@
+// Tesseract is C++: with the `ocr` feature this crate's test binaries link the
+// C++ runtime (the static libtesseract does not say so itself). The server's
+// build.rs does the same for its binary.
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    if std::env::var_os("CARGO_FEATURE_OCR").is_some() {
+        println!("cargo:rustc-link-arg=-lstdc++");
+    }
+}

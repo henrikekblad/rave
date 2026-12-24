@@ -77,6 +77,9 @@ ARG CARGO_FEATURES="matrix ocr heic"
 COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
 # Patched crates ([patch.crates-io] in Cargo.toml), needed to resolve dependencies.
 COPY backend/vendor/ vendor/
+# The workspace's other crates (backend/crates/*): their manifests and build
+# scripts only, so a change to their code keeps the dependency layer below.
+COPY backend/crates/decode/Cargo.toml backend/crates/decode/build.rs crates/decode/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
 # This layer is cached as long as Cargo.toml / Cargo.lock don't change. The
@@ -84,15 +87,17 @@ COPY backend/vendor/ vendor/
 # embed_migrations!), and copying them here would rebuild every dependency
 # whenever a migration is added.
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
+    && for c in crates/*/; do mkdir -p "$c/src" && touch "$c/src/lib.rs"; done \
     && cargo build --release --locked --features "$CARGO_FEATURES" \
-    && rm -rf src
+    && rm -rf src crates/*/src
 
 # Copy real source and migrations, then rebuild. Cargo detects the source
 # change and recompiles only the project crate, reusing cached dependencies.
 COPY backend/src/ src/
+COPY backend/crates/ crates/
 COPY backend/migrations/ migrations/
 COPY backend/migrations_server/ migrations_server/
-RUN touch src/main.rs && cargo build --release --locked --features "$CARGO_FEATURES"
+RUN touch src/main.rs crates/*/src/lib.rs && cargo build --release --locked --features "$CARGO_FEATURES"
 
 # ---------------------------------------------------------------------------
 # Stage 4 — ffmpeg and ffprobe for the video previews: frames of videos as

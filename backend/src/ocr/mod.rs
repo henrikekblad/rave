@@ -10,25 +10,13 @@
 //! (and tested) without the feature; only the worker's Tesseract (`tess`)
 //! needs it.
 
-pub mod decode;
-pub mod gray;
-pub mod heif;
-pub mod jpx;
+// The decoders and the worker process's side live in the rave-decode crate
+// (backend/crates/decode); they are re-exported here so `crate::ocr::pdf`
+// and the like keep working.
+pub use rave_decode::ocr::{IMAGE_TESSDATA, heif, jpx, order, pdf_thumb, psd, qr, worker};
 pub mod langs;
-// Used by the worker's Tesseract (feature `ocr`); tested without it.
-#[cfg_attr(not(feature = "ocr"), allow(dead_code))]
-pub mod merge;
-pub mod order;
-pub mod pdf;
-pub mod pdf_thumb;
-pub mod psd;
-pub mod qr;
 pub mod render;
-pub mod searchable;
-#[cfg(feature = "ocr")]
-mod tess;
 pub mod video;
-pub mod worker;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -54,10 +42,6 @@ pub const HEIC_KEY: &str = ";heic=1";
 pub fn adds_only_heic(known: &str, key: &str) -> bool {
     key.strip_suffix(HEIC_KEY) == Some(known)
 }
-
-/// Where the language data is looked for when `OCR_TESSDATA` is not set:
-/// the Docker image's, then the release tarball's (next to `bin/`).
-pub const IMAGE_TESSDATA: &str = "/usr/share/rave/tessdata";
 
 /// Why a file gave no text.
 #[derive(Debug, PartialEq, Eq)]

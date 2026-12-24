@@ -728,14 +728,14 @@ impl LayoutReader for NoOcr {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
     use crate::ocr::decode::tests::{bars, g4_tiff};
     use crate::ocr::pdf::tests::{jbig2_mmr, pdf_with_images};
     use lopdf::{Stream, dictionary};
 
     /// Reports each page's size and how much of it is dark.
-    pub(crate) struct Fake;
+    pub struct Fake;
     impl PageReader for Fake {
         fn read(&mut self, page: &Gray) -> String {
             format!("page {}x{} dark {:.2}", page.width, page.height, page.dark_share())
@@ -841,7 +841,7 @@ pub(crate) mod tests {
     }
 
     /// Lays out one line on each page: "Kvitto" and the page's size as read.
-    pub(crate) struct FakeLayout;
+    pub struct FakeLayout;
     impl LayoutReader for FakeLayout {
         fn layout(&mut self, page: &Gray) -> Layout {
             let (w, h) = (f64::from(page.width), f64::from(page.height));
@@ -864,7 +864,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn make_fake(data: &[u8], kind: Kind) -> Made {
+    pub fn make_fake(data: &[u8], kind: Kind) -> Made {
         make_searchable(data, &opts(kind), || Ok(FakeLayout))
     }
 
@@ -985,7 +985,7 @@ mod tesseract_tests {
     }
 
     fn fixture(name: &str) -> Vec<u8> {
-        std::fs::read(format!("{}/testdata/ocr/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+        std::fs::read(format!("{}/testdata/ocr/{name}", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))).unwrap()
     }
 
     /// Share of the expected words (with repeats) found in `got`.

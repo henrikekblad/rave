@@ -69,12 +69,12 @@ pub fn codes(data: &[u8], pdf: bool) -> Result<Vec<String>, DecodeError> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
 
     /// A QR code of `text` as a grey image, `scale` pixels a module, with a
     /// quiet zone, on a white page of `page` pixels (0: just the code).
-    pub(crate) fn qr_image(text: &str, scale: u32, page: u32) -> Gray {
+    pub fn qr_image(text: &str, scale: u32, page: u32) -> Gray {
         let code = qrcode::QrCode::new(text.as_bytes()).unwrap();
         let n = code.width() as u32;
         let colors = code.to_colors();
@@ -92,7 +92,7 @@ pub(crate) mod tests {
         g
     }
 
-    pub(crate) fn png(g: &Gray) -> Vec<u8> {
+    pub fn png(g: &Gray) -> Vec<u8> {
         let img = image::GrayImage::from_raw(g.width, g.height, g.data.clone()).unwrap();
         let mut out = Vec::new();
         image::DynamicImage::ImageLuma8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
@@ -101,7 +101,7 @@ pub(crate) mod tests {
 
     /// A one-page A4 PDF with `g` drawn as an image of `pt` points at its
     /// lower right (as invoices place the payment QR code).
-    pub(crate) fn pdf_with(g: &Gray, pt: i64) -> Vec<u8> {
+    pub fn pdf_with(g: &Gray, pt: i64) -> Vec<u8> {
         use lopdf::{Document, Object, Stream, dictionary};
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();

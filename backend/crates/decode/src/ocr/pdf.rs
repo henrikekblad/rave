@@ -194,7 +194,7 @@ fn page_resources(doc: &Document, page_id: ObjectId) -> Vec<Dictionary> {
 }
 
 /// A page attribute, from the page or the nearest ancestor that has it.
-pub(crate) fn inherited<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
+pub fn inherited<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
     let mut node = doc.get_dictionary(page_id).ok()?;
     for _ in 0..32 {
         if let Ok(v) = node.get(key) {
@@ -346,7 +346,7 @@ fn filter_name(name: &[u8]) -> &[u8] {
     }
 }
 
-pub(crate) fn decode_stream(doc: &Document, stream: &Stream) -> Result<Gray, DecodeError> {
+pub fn decode_stream(doc: &Document, stream: &Stream) -> Result<Gray, DecodeError> {
     let dict = &stream.dict;
     let filters: Vec<Vec<u8>> = match entry(doc, dict, b"Filter", b"F") {
         Some(Object::Name(n)) => vec![filter_name(n).to_vec()],
@@ -553,14 +553,14 @@ fn color_space(doc: &Document, cs: Option<&Object>, depth: usize) -> Space {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
     use crate::ocr::decode::tests::{bars, g4};
     use lopdf::dictionary;
 
     /// A one- or more-page PDF; each page shows the given image XObject
     /// (and text, when `text` is given).
-    pub(crate) fn pdf_with_images(images: Vec<Stream>, text: Option<&str>) -> Vec<u8> {
+    pub fn pdf_with_images(images: Vec<Stream>, text: Option<&str>) -> Vec<u8> {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
         let font = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
@@ -610,7 +610,7 @@ pub(crate) mod tests {
     /// A JBIG2 embedded stream (no file header) holding `g` as one page:
     /// a page-information segment and an immediate lossless generic region
     /// coded with MMR, which is CCITT Group 4 (T.88 6.2.6).
-    pub(crate) fn jbig2_mmr(g: &Gray) -> Vec<u8> {
+    pub fn jbig2_mmr(g: &Gray) -> Vec<u8> {
         let mut out = Vec::new();
         let segment = |out: &mut Vec<u8>, number: u32, kind: u8, data: &[u8]| {
             out.extend_from_slice(&number.to_be_bytes());

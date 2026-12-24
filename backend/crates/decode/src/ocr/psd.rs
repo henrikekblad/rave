@@ -386,15 +386,18 @@ pub fn to_jpeg(data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, Decod
     Ok(out)
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Also built with the feature `test-support`: the server's tests use the
+// fixtures and helpers here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
     /// A PSD (or PSB) of `(w, h)` in `(mode, depth)` (3 RGB, 1 grey, 4 CMYK) at
     /// `depth` bits, its channels `planes` (each `h` rows of samples),
     /// RLE-coded when `rle`, with the version info resource saying
     /// `merged` when given.
-    pub(crate) fn make(psb: bool, (w, h): (u32, u32), (mode, depth): (u16, u16), planes: &[Vec<u8>], rle: bool, merged: Option<bool>) -> Vec<u8> {
+    pub fn make(psb: bool, (w, h): (u32, u32), (mode, depth): (u16, u16), planes: &[Vec<u8>], rle: bool, merged: Option<bool>) -> Vec<u8> {
         let mut f = b"8BPS".to_vec();
         f.extend_from_slice(&(if psb { 2u16 } else { 1 }).to_be_bytes());
         f.extend_from_slice(&[0; 6]);
@@ -444,14 +447,14 @@ pub(crate) mod tests {
     }
 
     /// A 300x200 red RGB PSD with a blue left half, RLE-coded.
-    pub(crate) fn red_and_blue() -> Vec<u8> {
+    pub fn red_and_blue() -> Vec<u8> {
         let (w, h) = (300usize, 200usize);
         let plane = |left: u8, right: u8| (0..w * h).map(|i| if i % w < w / 2 { left } else { right }).collect::<Vec<u8>>();
         make(false, (w as u32, h as u32), (3, 8), &[plane(0, 255), plane(0, 0), plane(255, 0)], true, Some(true))
     }
 
-    pub(crate) fn fixture() -> Vec<u8> {
-        std::fs::read(format!("{}/testdata/psd/red-blue.psd", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    pub fn fixture() -> Vec<u8> {
+        std::fs::read(format!("{}/testdata/psd/red-blue.psd", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))).unwrap()
     }
 
     #[test]

@@ -53,7 +53,7 @@ static RUNNING: LazyLock<Arc<tokio::sync::Semaphore>> = LazyLock::new(|| Arc::ne
 
 /// Why [`in_turn`] did not run its work.
 #[derive(Debug)]
-pub(crate) enum TurnError {
+pub enum TurnError {
     Closed,
     Panicked(String),
 }
@@ -73,7 +73,7 @@ impl std::error::Error for TurnError {}
 /// the blocking closure: a request dropped while it waits for the result
 /// (the client went away) does not free the turn while the work still runs
 /// on the blocking pool.
-pub(crate) async fn in_turn<T, F>(turns: &Arc<tokio::sync::Semaphore>, work: F) -> Result<T, TurnError>
+pub async fn in_turn<T, F>(turns: &Arc<tokio::sync::Semaphore>, work: F) -> Result<T, TurnError>
 where
     T: Send + 'static,
     F: FnOnce() -> T + Send + 'static,
@@ -235,7 +235,7 @@ pub fn decode_fitting(data: &[u8], side: u32) -> Result<(DynamicImage, ImageForm
 
 /// The most bytes a decoded picture may take for `max_pixels`: 8-bit RGBA
 /// at the pixel limit (a 16-bit or float picture gets fewer pixels).
-pub(crate) fn decode_budget(max_pixels: u64) -> u64 {
+pub fn decode_budget(max_pixels: u64) -> u64 {
     max_pixels.saturating_mul(4)
 }
 
@@ -466,8 +466,11 @@ pub fn converted_name(name: &str, ext: &str) -> String {
     format!("{stem}.{ext}")
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Also built with the feature `test-support`: the server's tests use the
+// fixtures and helpers here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
     use image::{GenericImageView, Rgb, RgbImage, Rgba, RgbaImage};
 
@@ -599,7 +602,7 @@ pub(crate) mod tests {
 
     /// A JPEG (`width`×`height`, left half dark) with an EXIF APP1 segment
     /// giving `orientation`.
-    pub(crate) fn jpeg_with_orientation(width: u32, height: u32, orientation: u16) -> Vec<u8> {
+    pub fn jpeg_with_orientation(width: u32, height: u32, orientation: u16) -> Vec<u8> {
         let img = DynamicImage::ImageRgb8(RgbImage::from_fn(width, height, |x, _| if x < width / 2 { Rgb([0, 0, 0]) } else { Rgb([255, 255, 255]) }));
         let (jpeg, _) = encode(&img, ImageFormat::Jpeg).unwrap();
         // Big-endian TIFF with one IFD entry: Orientation (0x0112), SHORT, 1.
@@ -713,7 +716,7 @@ pub(crate) mod tests {
     }
 
     /// A PNG whose header claims `w`×`h`, with no pixel data to speak of.
-    pub(crate) fn png_claiming(w: u32, h: u32) -> Vec<u8> {
+    pub fn png_claiming(w: u32, h: u32) -> Vec<u8> {
         fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
             out.extend_from_slice(&(data.len() as u32).to_be_bytes());
             let mut c = kind.to_vec();
@@ -807,7 +810,7 @@ pub(crate) mod tests {
         assert_eq!(converted_name(".gif", "png"), ".gif.png");
     }
 
-    pub(crate) fn crc32(data: &[u8]) -> u32 {
+    pub fn crc32(data: &[u8]) -> u32 {
         let mut crc = 0xFFFF_FFFFu32;
         for &b in data {
             crc ^= u32::from(b);

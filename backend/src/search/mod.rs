@@ -6,5 +6,5 @@ pub mod extract;
 pub mod files;
 pub mod highlight;
 pub mod mail;
-pub mod mime;
+pub use rave_decode::search::mime;
 pub mod rebuild;

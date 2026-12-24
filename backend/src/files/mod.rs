@@ -34,7 +34,7 @@ pub mod docs;
 pub mod external;
 pub mod external_digest;
 pub mod filter_save;
-pub mod image_edit;
+pub use rave_decode::files::image_edit;
 pub mod ingest;
 pub mod kinds;
 pub mod mail_thumbs;

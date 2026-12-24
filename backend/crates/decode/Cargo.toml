@@ -1,0 +1,109 @@
+[package]
+name = "rave-decode"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's readers of untrusted files: the OCR worker's decoders and the attachment text readers"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+libc = { workspace = true }
+base64 = { workspace = true }
+# Attached e-mails' text (search::builtin::text).
+mail-parser = { workspace = true }
+encoding_rs = { workspace = true }
+flate2 = { workspace = true }
+zip = { workspace = true }
+regex = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+# The language of a mail's text or of what the OCR read, to read a scan in
+# its own language first (ocr/order.rs): offline trigram profiles, MIT.
+whatlang = "0.18"
+# OCR for the search index (src/ocr/, docs/search.md): the
+# inputs are decoded in Rust, in the OCR worker process. Images: PNG, JPEG,
+# WebP and TIFF (every page); scanned PDF pages: lopdf for the page tree and
+# the embedded images. CCITT G3/G4 (fax TIFFs, CCITTFaxDecode) through
+# hayro-ccitt and JBIG2Decode through hayro-jbig2: pure Rust, no unsafe code,
+# MIT/Apache (jbig2dec, the C alternative, is AGPL).
+# The same crate does the quick edits of pictures in Files (rotate, flip,
+# resize, crop: src/files/image_edit.rs); `gif` so a GIF can be edited too
+# (saved as PNG next to it).
+image = { workspace = true }
+tiff = "0.11"
+lopdf = { workspace = true }
+# QR codes on invoices (the payment details of Files' document fields:
+# EPC/GiroCode and the Swedish invoice QR), read in the OCR worker process from
+# pictures and rendered PDF pages. Pure Rust (a port of quirc), MIT/Apache and
+# ISC, no image dependency (default features off: Rave hands it grey pixels).
+rqrr = { version = "0.11", default-features = false }
+hayro-ccitt = "0.6"
+hayro-jbig2 = { version = "0.5", default-features = false, features = ["std"] }
+# JPEG 2000 (JPXDecode in scanned PDFs, JP2/J2K files): hayro-jpeg2000, the
+# decoder the PDF renderer below already uses. Pure Rust, MIT/Apache, unsafe
+# code forbidden (its `simd` feature, which would bring some, is left off).
+# Pinned: a decoder of untrusted data. (OpenJPEG, the C alternative, is
+# BSD-2 but a C library with a long CVE history.)
+hayro-jpeg2000 = { version = "=0.6.0", default-features = false, features = ["std"] }
+# Attachment text for the search index without Tika (src/search/builtin/,
+# docs/search.md): OOXML and OpenDocument are zip + XML, read
+# with quick-xml (streamed, no DTDs or entity expansion); the legacy binary
+# Office files (doc, xls, ppt) are OLE compound files, read with cfb; PDF
+# text layers through hayro-interpret, which runs the page's content and
+# maps glyphs to Unicode (ToUnicode, encodings, CID fonts; the standard 14
+# fonts and CMaps are embedded). All pure Rust, MIT or MIT/Apache.
+quick-xml = "0.42"
+cfb = { workspace = true }
+hayro-syntax = "0.10"
+hayro-interpret = "0.10"
+# Readers from craft-libs (src/search/builtin/craft.rs) for what Rave's own
+# readers do not take: .xlsb (craft-xlsx) and, run in the worker process,
+# the Word and PowerPoint files Rave's doc/ppt readers give up on (Word 6/95
+# among them). Pure Rust, MIT OR Apache-2.0, unsafe code forbidden; not on
+# crates.io, so pinned to a commit of main: bump on purpose, with the corpus
+# run in docs/development.md as the check.
+craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-opc = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-ppt-binary = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+# First-page thumbnails of PDFs in Files (src/ocr/pdf_thumb.rs), rendered in
+# the OCR worker process only: hayro, the renderer on top of
+# hayro-interpret (vello_cpu for the rasterising). Pure Rust, MIT/Apache.
+# Pinned: a renderer of untrusted data.
+hayro = "=0.10.0"
+# Tesseract and Leptonica (feature `ocr`), linked statically from
+# scripts/build-tesseract.sh: the safe wrapper under the `tesseract` crate,
+# which takes Leptonica images (cleaned up with Leptonica first).
+tesseract-plumbing = { version = "0.11", optional = true }
+# HEIC/HEIF photos (feature `heic`: iPhone photos) for the OCR, Files
+# thumbnails and JPEG previews, decoded only in the OCR worker process:
+# zune-heic (MIT/Apache/Zlib, its own HEVC decoder), with heic-rs
+# (MIT/Apache, no unsafe code) for what zune-heic does not decode (10-bit).
+# Pure Rust, no libheif/libde265 (LGPL). Pinned: decoders of untrusted data.
+zune-heic = { version = "=0.5.1", optional = true }
+heic-rs = { version = "=0.1.5", optional = true, default-features = false, features = ["std"] }
+
+[features]
+# Tesseract and HEIC/HEIF: the server's features `ocr` and `heic` turn these on.
+ocr = ["dep:tesseract-plumbing"]
+heic = ["dep:zune-heic", "dep:heic-rs"]
+# TypeScript bindings (files::image_edit::ImageOp), as the server's `ts-export`.
+ts-export = ["dep:ts-rs"]
+# The test fixtures and helpers (`ocr::heif::tests`, `ocr::pdf_thumb::tests`,
+# `ocr::psd::tests`, `files::image_edit::tests`) for the server's tests.
+test-support = []
+
+[dev-dependencies]
+# CCITT Group 4 encoder for the OCR tests' fax fixtures (the decoder is in the tree via tiff).
+fax = "0.2"
+# QR code encoder for the payment details' QR tests (the decoder is rqrr).
+qrcode = { version = "0.15", default-features = false, features = ["std"] }

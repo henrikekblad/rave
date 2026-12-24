@@ -32,7 +32,7 @@ use super::{Fail, Out};
 const MAX_PAGES: usize = 2000;
 
 /// The panic payload that stops the interpreter at the deadline.
-pub(crate) struct DeadlinePassed;
+pub struct DeadlinePassed;
 
 pub fn read(data: &[u8], out: &mut Out) -> Result<(), Fail> {
     let pdf = Pdf::new(data.to_vec()).map_err(|e| match e {
@@ -78,7 +78,7 @@ struct Last {
 }
 
 /// The letters of a typographic ligature (ﬁ, ﬂ, ...), as search needs them.
-pub(crate) fn ligature(c: char) -> Option<&'static str> {
+pub fn ligature(c: char) -> Option<&'static str> {
     Some(match c {
         '\u{FB00}' => "ff",
         '\u{FB01}' => "fi",

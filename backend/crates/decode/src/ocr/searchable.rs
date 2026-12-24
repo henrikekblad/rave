@@ -528,10 +528,10 @@ pub fn add_text_layers(mut doc: Document, texts: Vec<(ObjectId, Vec<ImageText>)>
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
 
-    pub(crate) const HOCR: &str = r#"<div class='ocr_page' id='page_1' title='image ""; bbox 0 0 1000 800; ppageno 0'>
+    pub const HOCR: &str = r#"<div class='ocr_page' id='page_1' title='image ""; bbox 0 0 1000 800; ppageno 0'>
    <div class='ocr_carea' id='block_1_1' title="bbox 100 100 900 300">
     <p class='ocr_par' id='par_1_1' lang='swe' title="bbox 100 100 900 300">
      <span class='ocr_line' id='line_1_1' title="bbox 100 100 600 140; baseline 0.01 -8; x_size 40; x_descenders 8; x_ascenders 10">
@@ -581,7 +581,7 @@ pub(crate) mod tests {
     }
 
     /// The text layer as Rave's PDF reader (the Files search) finds it.
-    pub(crate) fn pdf_text(pdf: &[u8]) -> String {
+    pub fn pdf_text(pdf: &[u8]) -> String {
         crate::search::builtin::pdf_text(pdf, 1 << 20, std::time::Instant::now() + std::time::Duration::from_secs(30)).unwrap()
     }
 
