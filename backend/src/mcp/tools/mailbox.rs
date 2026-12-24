@@ -69,6 +69,27 @@ pub(super) fn writes_as(ctx: &ToolCtx, identity: &db::identities::Identity) -> b
     }
 }
 
+/// The identity a stored draft is from, for an agent saving it again or
+/// sending it: one with the draft's From address it writes as
+/// ([`writes_as`]). A From of an identity it may not write as (a shared
+/// mailbox its token no longer reaches, or the member may only read) is
+/// refused rather than left out: without an identity the mail would go
+/// from the user's own address instead, past the shared-mailbox checks.
+/// None when the address is no identity's.
+pub(super) fn draft_identity(ctx: &ToolCtx, identities: &[db::identities::Identity], from: &str) -> Result<Option<i64>, ToolError> {
+    let from = from.trim().to_lowercase();
+    let mut matching = identities.iter().filter(|i| i.email.trim().to_lowercase() == from).peekable();
+    if matching.peek().is_none() {
+        return Ok(None);
+    }
+    match matching.find(|i| writes_as(ctx, i)) {
+        Some(i) => Ok(Some(i.id)),
+        None => Err("This draft is from a shared mailbox's address this agent may not write as (the token no longer reaches \
+the mailbox, or the user may only read it). The user can change or send it in Rave."
+            .into()),
+    }
+}
+
 /// An identity an agent may write as ([`writes_as`]).
 pub(super) async fn writable_identity(ctx: &ToolCtx, id: Option<i64>) -> Result<(), ToolError> {
     let Some(id) = id else { return Ok(()) };

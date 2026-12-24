@@ -309,6 +309,40 @@ async fn with_every_gate_an_agent_reads_answers_and_sends_as_the_mailbox() {
 }
 
 #[tokio::test]
+async fn a_draft_from_a_mailbox_the_agent_no_longer_reaches_is_neither_sent_nor_resaved_from_the_users_address() {
+    let mock = MockImapClient::new().with_bodies(vec![ImapMessageBody {
+        uid: 7,
+        text_plain: Some("Here they are.".into()),
+        text_html: None,
+        attachments: vec![],
+        raw_headers: "From: agents-gone@example.com\r\nTo: bob@example.com\r\n".into(),
+        pgp_status: None,
+    }]);
+    let e = env(Setup { mock, config: |c| c.smtp_host = Some("smtp.example.com".into()), ..Default::default() }).await;
+    let m = mailbox(&e, "agents-gone@example.com", 9881, Role::Send, true, true).await;
+    let id = uuid::Uuid::new_v4().to_string();
+    {
+        let conn = e.db();
+        message(&conn, "Drafts", 7, "Re: Team budget", "Agents-Gone@example.com", r#"[{"name":null,"address":"bob@example.com"}]"#, None);
+        crate::db::drafts::upsert_staging(&conn, &id, Some(7), None).unwrap();
+        crate::db::drafts::set_mcp_token(&conn, &id, "an-agent").unwrap();
+    }
+    // The agent made it while it reached the mailbox; now agents are no
+    // longer allowed there.
+    set_allowed(&e, m.id, &m.owner, false).await;
+
+    let (err, text) = tool(&e, "send_draft", json!({ "draft_id": id })).await;
+    assert!(err && text.contains("may not write as"), "{text}");
+    let queued: i64 = e.db().query_row("SELECT COUNT(*) FROM outbox", [], |r| r.get(0)).unwrap();
+    assert_eq!(queued, 0, "nothing queued, not from the user's own address either");
+
+    let (err, text) = tool(&e, "update_draft", json!({ "draft_id": id, "body": "New text" })).await;
+    assert!(err && text.contains("may not write as"), "{text}");
+    assert!(e.mock.appended.lock().unwrap().is_empty(), "not saved again from another address");
+    forget(&m);
+}
+
+#[tokio::test]
 async fn the_mailboxs_activity_log_names_the_agent_next_to_the_member() {
     let e = env(Setup::default()).await;
     let m = mailbox(&e, "agents-log@example.com", 9881, Role::Send, true, true).await;
