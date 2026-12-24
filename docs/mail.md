@@ -297,7 +297,9 @@ bills, statements and other automatic mail) and **Forums** (mailing lists and di
 groups). Promotions and Social are ticked at first. A kind without a tab of its own stays in
 Primary, so no mail is ever out of sight, and changing the tabs takes effect at once. Each tab
 shows its unread count; on a phone the tabs are a compact row that scrolls sideways. The folders
-connected accounts deliver into have the same tabs.
+connected accounts deliver into have the same tabs. Turning the switch off brings back the one
+list of today, with every message in it; the sorting and your choices for senders are kept, so
+turning it on again needs no new sorting.
 
 The server sorts every message as it arrives, from a few header fields (list headers,
 `Precedence`, `Auto-Submitted`, bulk-mail services' markers) and from what it knows about the
