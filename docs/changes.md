@@ -429,6 +429,11 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   click that switches into the view never opens one (the `useOpen…` hooks check the view), and a
   click on the same icon within 400 ms of the one before is ignored whole
   (`hooks/useNavDoubleClick.ts`), so a double-click is one click in both modes.
+- **Reply from a row's menu** ([mail.md](mail.md#reading-and-writing), issue #171): the row
+  menu (`MessageRowMenu`, `lib/rowMenu.ts`) starts with *Reply*, *Reply all* and *Forward*
+  (not on drafts). They load the row's message through the message cache (`ensureMessage`) and
+  its saved reply draft (`ensureReplyDraft`), then run the same code as the reading pane's
+  buttons, which moved into `hooks/useReplyActions.ts`. No server change.
 - **Hint to tap the circle** ([mail.md](mail.md#reading-and-writing), issue #166):
   `components/mail/SelectHint.tsx`, a line above the rows of the phone list (sender circles on,
   rows loaded, nothing selected). Seen is `display.hint_select_seen` in `user_meta` (no
