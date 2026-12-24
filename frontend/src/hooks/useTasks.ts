@@ -13,10 +13,11 @@ const LISTS = ["task-lists"];
 const BOARDS = ["task-board"];
 const boardKey = (listId: number) => [...BOARDS, listId];
 
-export function useTaskLists() {
+export function useTaskLists(enabled = true) {
   return useQuery({
     queryKey: LISTS,
     queryFn: () => apiGet<{ lists: TaskList[] }>("/tasks/lists"),
+    enabled,
     // A list being shared: its progress is asked for again until all cards are out.
     refetchInterval: (q) => (q.state.data?.lists.some((l) => l.shared?.sharing) ? 3000 : false),
   });
