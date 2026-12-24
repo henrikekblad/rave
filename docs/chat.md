@@ -197,7 +197,12 @@ The ☰ above the chat list (the **+** beside *Chat* on a wide screen) has two e
 
 **Acting on a message** (hover on a computer, long press on a phone)
 
-- **Reactions** as chips under the message; a click adds or takes back yours.
+- **Reactions** as chips under the message; a click or tap adds or takes back yours. Hover a chip
+  on a computer to see who reacted. To see everyone, press and hold a chip on a phone, right-click
+  it on a computer, or pick **Reactions** in the message's menu: a sheet (a dialog on a computer)
+  lists every emoji with the people who reacted with it, under *All* and a tab per emoji, you
+  first. A chat network that sends very many reactions names up to 30 people per emoji; the rest
+  show as a count.
 - **Reply**, or **Reply in thread** in a panel beside the chat (a plain reply where the network has
   no threads). Drag the panel's left edge to make it wider or narrower.
 - **Quote** part of a message: select text inside one message and a small *Quote* button appears
