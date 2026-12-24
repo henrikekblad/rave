@@ -547,6 +547,10 @@ pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> Result<
     })
 }
 
+/// A row [`reclassify_senders`] reads: uid, From, header facts, In-Reply-To,
+/// References, fetched, category.
+type SenderRow = (u32, String, i64, Option<String>, Option<String>, bool, i64);
+
 /// Classify the mail of `senders` in `folders` again from the stored header
 /// facts (messages put in a tab one by one keep theirs), one pass over each
 /// folder ([`MAX_SENDERS`] at a time). Mail whose headers were not read yet
@@ -569,7 +573,7 @@ pub fn reclassify_senders(conn: &Connection, folders: &[String], senders: &[Stri
         for folder in folders {
             let mut args: Vec<rusqlite::types::Value> = vec![folder.clone().into()];
             args.extend(chunk.iter().map(|s| s.clone().into()));
-            let rows: Vec<(u32, String, i64, Option<String>, Option<String>, bool, i64)> = stmt
+            let rows: Vec<SenderRow> = stmt
                 .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
                 .map_err(|e| e.to_string())?
                 .collect::<Result<_, _>>()
