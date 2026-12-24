@@ -1,7 +1,8 @@
 //! Background syncs of calendars, contacts and tasks that keep failing, for
 //! the warnings in the view each belongs to (`GET /api/status/sync-problems`).
 //! Their state is on the sources' own rows (written by the syncs); this only
-//! reads it. Google Calendar keeps no sync state, so it is not here.
+//! reads it. Google Calendar keeps no sync state: it is here only when Google
+//! refused the account's sign-in (`calendar::google::REFUSED`).
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -31,11 +32,6 @@ pub struct SyncProblem {
 
 fn lasting(status: Option<&str>, last_ok_at: Option<i64>, now: i64) -> bool {
     status == Some("error") && last_ok_at.is_none_or(|t| now - t >= LASTING_AFTER_SECONDS)
-}
-
-/// Google's refresh refused (revoked, expired): the account must be connected again.
-fn google_sign_in(error: Option<&str>) -> bool {
-    error.is_some_and(|e| e.contains("reconnect the account") || e.contains("invalid_grant"))
 }
 
 fn sql(e: rusqlite::Error) -> String {
@@ -144,11 +140,11 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
     let mut stmt = conn
         .prepare(
             "SELECT id, email, fetch_account_id, contacts, contact_status, contact_error, contact_last_ok_at,
-                    tasks, task_status, task_error, task_last_ok_at
+                    tasks, task_status, task_error, task_last_ok_at, calendar, scopes, access_expires
              FROM google_accounts ORDER BY id",
         )
         .map_err(sql)?;
-    type GRow = (i64, String, Option<i64>, bool, Option<String>, Option<String>, Option<i64>, bool, Option<String>, Option<String>, Option<i64>);
+    type GRow = (i64, String, Option<i64>, bool, Option<String>, Option<String>, Option<i64>, bool, Option<String>, Option<String>, Option<i64>, bool, Option<String>, i64);
     let rows: Vec<GRow> = stmt
         .query_map([], |r| {
             Ok((
@@ -163,21 +159,37 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
                 r.get(8)?,
                 r.get(9)?,
                 r.get(10)?,
+                r.get::<_, i64>(11)? != 0,
+                r.get(12)?,
+                r.get(13)?,
             ))
         })
         .map_err(sql)?
         .collect::<rusqlite::Result<_>>()
         .map_err(sql)?;
-    for (id, email, fetch_account_id, contacts, contact_status, contact_error, contact_last_ok_at, tasks, task_status, task_error, task_last_ok_at) in rows {
+    for (id, email, fetch_account_id, contacts, contact_status, contact_error, contact_last_ok_at, tasks, task_status, task_error, task_last_ok_at, calendar, scopes, access_expires) in rows {
         let target = match fetch_account_id {
             Some(f) => format!("account-card-mail-{f}"),
             None => format!("account-card-calendar-{id}"),
         };
+        // The calendar's sync only logs its failures; a refused sign-in is marked on the account.
+        if calendar && access_expires == crate::calendar::google::REFUSED && crate::calendar::google::has_calendar_scope(scopes.as_deref()) {
+            out.push(SyncProblem {
+                area: "calendar",
+                source: "google",
+                id,
+                name: email.clone(),
+                reason: "sign_in",
+                error: Some("Google token refresh refused (reconnect the account): invalid_grant".into()),
+                last_ok_at: None,
+                settings_target: target.clone(),
+            });
+        }
         for (on, area, status, error, ok_at) in [(contacts, "contacts", contact_status, contact_error, contact_last_ok_at), (tasks, "tasks", task_status, task_error, task_last_ok_at)] {
             if !on {
                 continue;
             }
-            let reason = if status.as_deref() == Some("needs_scope") || (status.as_deref() == Some("error") && google_sign_in(error.as_deref())) {
+            let reason = if status.as_deref() == Some("needs_scope") || (status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(error.as_deref())) {
                 "sign_in"
             } else if lasting(status.as_deref(), ok_at, now) {
                 "failing"

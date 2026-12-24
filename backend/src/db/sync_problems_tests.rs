@@ -101,3 +101,19 @@ fn google_contacts_and_tasks() {
     assert_eq!(p[0].settings_target, format!("account-card-calendar-{a}"));
     assert_eq!(p[2].name, "bo@example.com");
 }
+
+#[test]
+fn a_google_calendar_whose_sign_in_was_refused_asks_to_sign_in_again() {
+    let c = open_test_db();
+    let a = google(&c, "anna@example.com");
+    assert!(problems(&c, NOW).unwrap().is_empty(), "never refused: nothing to say");
+    c.execute("UPDATE google_accounts SET access_expires = ?2 WHERE id = ?1", rusqlite::params![a, crate::calendar::google::REFUSED]).unwrap();
+    let p = problems(&c, NOW).unwrap();
+    assert_eq!(brief(&p), [("calendar", "google", "sign_in")]);
+    assert_eq!((p[0].name.as_str(), p[0].settings_target.clone()), ("anna@example.com", format!("account-card-calendar-{a}")));
+    // Its calendar off, or connected for Drive alone: not in the calendar, no warning there.
+    c.execute("UPDATE google_accounts SET calendar = 0 WHERE id = ?1", [a]).unwrap();
+    assert!(problems(&c, NOW).unwrap().is_empty());
+    c.execute("UPDATE google_accounts SET calendar = 1, scopes = ?2 WHERE id = ?1", rusqlite::params![a, crate::calendar::google::DRIVE_SCOPE]).unwrap();
+    assert!(problems(&c, NOW).unwrap().is_empty());
+}
