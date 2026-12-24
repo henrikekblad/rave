@@ -77,9 +77,10 @@ pub async fn list_messages(
         ..
     } = services;
     let folder = folder_for(&session, &folder_id)?;
-    let range = query.date_range()?;
-    let source = query.list_source()?;
-    let quick = (query.unread, query.flagged, query.has_attachment);
+    // Checked here so a bad value is a 400 (list_filter reads them again).
+    query.date_range()?;
+    query.list_source()?;
+    query.list_tab()?;
     let mut syncing = false;
 
     // Check the cache and, if the folder isn't fresh, gather what we need to
@@ -258,16 +259,11 @@ pub async fn list_messages(
 
     let PageResult { threaded, total_count, tags_map, folder_unread } = {
         let folder = folder.clone();
+        let query = query.clone();
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-            let source = match source {
-                None => None,
-                Some(ListSource::Direct) => Some(String::new()),
-                Some(ListSource::Account(id)) => match db::fetch_accounts::get_account(conn, id)? {
-                    Some(a) => Some(crate::fetch::deliver::fetched_from_value(&a.name)),
-                    None => return Ok(None),
-                },
+            let Some(filter) = crate::routes::bulk_jobs::list_filter(conn, &folder, &query)? else {
+                return Ok(None);
             };
-            let filter = db::messages::ListFilter { range, source, unread: quick.0, flagged: quick.1, has_attachments: quick.2 };
             let (threaded, total_count) = if query.threads {
                 let threaded = db::messages::get_threaded_messages_in(conn, &folder, filter.clone(), query.page, query.per_page)?;
                 let total_count = db::messages::count_threads_in(conn, &folder, filter.clone())?;
@@ -515,7 +511,7 @@ pub async fn conversation_uids(
     let folder = folder_for(&session, &folder_id)?;
     let query = crate::routes::bulk_jobs::parse_list(&body.list)?;
     let (uids, missing) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        match crate::routes::bulk_jobs::list_filter(conn, &query)? {
+        match crate::routes::bulk_jobs::list_filter(conn, &folder, &query)? {
             Some(filter) => db::messages::conversation_uids_in(conn, &folder, filter, &body.uids),
             // A connected account no longer there: just the rows themselves.
             None => {
