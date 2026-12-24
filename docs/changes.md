@@ -475,6 +475,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   click that switches into the view never opens one (the `useOpen…` hooks check the view), and a
   click on the same icon within 400 ms of the one before is ignored whole
   (`hooks/useNavDoubleClick.ts`), so a double-click is one click in both modes.
+- **Who reacted, in full** ([chat.md](chat.md#what-you-can-do), board card #252): a long press
+  (touch, 500 ms, `hooks/useLongPress.ts`) or a right-click on a reaction chip opens
+  `ReactionsDialog` (`components/chat/MessageReactions.tsx`; the shared Dialog, a bottom sheet on
+  phones), as does *Reactions* in the message's ⋮ menu and phone sheet (`MessageHandlers.reactions`,
+  only with reactions). It has an *All* tab and one per emoji; `reactorList` (`lib/chatActions.ts`)
+  lists each person once, the user first as *You*, and counts those the server did not name. The
+  chip's `contextmenu` is prevented and stopped (no browser menu, no message sheet), the click that
+  ends a long press does not toggle, and the chip is `select-none` with no touch callout; a chip the
+  user may not toggle is `aria-disabled` instead of `disabled`, so it still opens the sheet. Avatars
+  come from the loaded timeline (`ReactorAvatars`, `sender_avatar` by user ID). No server change:
+  the timeline already names up to 30 people per reaction (`MAX_REACTORS` in
+  `matrix/chat/render.rs`), with `count` for all.
 - **Reply from a row's menu** ([mail.md](mail.md#reading-and-writing), issue #171): the row
   menu (`MessageRowMenu`, `lib/rowMenu.ts`) starts with *Reply*, *Reply all* and *Forward*
   (not on drafts). They load the row's message through the message cache (`ensureMessage`) and

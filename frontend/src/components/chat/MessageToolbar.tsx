@@ -23,6 +23,7 @@ import {
   MoreVertical,
   NotebookPen,
   Pencil,
+  Smile,
   SmilePlus,
   Trash2,
 } from "lucide-react";
@@ -67,6 +68,8 @@ export interface MessageHandlers {
   saveAsNote?: (() => void) | null;
   /** Add to note…: pick a note, the message goes at its end (Notes on). */
   addToNote?: (() => void) | null;
+  /** Who reacted: the reactions sheet (only when the message has reactions). */
+  reactions?: (() => void) | null;
 }
 
 /** The menu's shortcuts (active while the message is hovered or focused), as shown beside each entry. */
@@ -195,6 +198,7 @@ function MoreItems({ h, close }: { h: MessageHandlers; close: () => void }) {
   };
   return (
     <>
+      {h.reactions && <MenuItem icon={<Smile className="size-4" />} label={t("reactions")} onClick={run(h.reactions)} testId="chat-menu-reactions" />}
       {h.reply && <MenuItem icon={<CornerUpLeft className="size-4" />} label={t("reply")} onClick={run(h.reply)} testId="chat-menu-reply" />}
       {h.edit && <MenuItem icon={<Pencil className="size-4" />} label={t("editMessage")} shortcut={SHORTCUT_LABELS.edit} onClick={run(h.edit)} testId="chat-menu-edit" />}
       {h.markUnread && (

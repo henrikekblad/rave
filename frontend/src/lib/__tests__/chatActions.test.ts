@@ -10,6 +10,7 @@ import {
   raveMessageLink,
   reactionAllowed,
   reactionLimit,
+  reactorList,
   reactorNames,
   reminderTime,
   removeInParts,
@@ -102,6 +103,31 @@ describe("chat message actions", () => {
     };
     expect(reactorNames(r, "You")).toEqual({ names: ["You", "Bob", "Carol"], others: 5 });
     expect(reactorNames({ ...r, own: false, count: 1, senders: [r.senders[0]] }, "You")).toEqual({ names: ["Bob"], others: 0 });
+  });
+
+  it("lists everyone who reacted, per key or all, the user first and once", () => {
+    const a = { user_id: "@a:example.com", name: "Alice" };
+    const b = { user_id: "@b:example.com", name: "" };
+    const list: ChatReaction[] = [
+      { key: "👍", count: 3, own: true, senders: [a, { user_id: "@me:example.com", name: "Me", own: true }] },
+      { key: "🎉", count: 2, own: true, senders: [b] },
+    ];
+    expect(reactorList(list, "You", "👍")).toEqual({
+      people: [
+        { user_id: "@me:example.com", name: "You", own: true, keys: ["👍"] },
+        { user_id: "@a:example.com", name: "Alice", own: false, keys: ["👍"] },
+      ],
+      unlisted: 1,
+    });
+    // The user past the names the server sent: still there, as You.
+    expect(reactorList(list, "You", "🎉").people.map((p) => p.name)).toEqual(["You", "@b:example.com"]);
+    const all = reactorList(list, "You");
+    expect(all.people.map((p) => [p.name, p.keys])).toEqual([
+      ["You", ["👍", "🎉"]],
+      ["Alice", ["👍"]],
+      ["@b:example.com", ["🎉"]],
+    ]);
+    expect(all.unlisted).toBe(1);
   });
 
   it("links to a message in Rave and on matrix.to", () => {

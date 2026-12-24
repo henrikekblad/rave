@@ -143,6 +143,90 @@ describe("message actions", () => {
     await waitFor(() => expect(callsTo(fetchMock, "DELETE", `${ev("$e1")}/reactions?key=${encodeURIComponent("🤣")}`)).toHaveLength(1));
   });
 
+  const many = [
+    {
+      key: "👍",
+      count: 4,
+      own: true,
+      senders: [
+        { user_id: "@bob:chat.example.com", name: "Bob" },
+        { user_id: "@alice:chat.example.com", name: "Alice", own: true },
+        { user_id: "@carol:chat.example.com", name: "Carol" },
+      ],
+    },
+    { key: "🎉", count: 1, own: false, senders: [{ user_id: "@bob:chat.example.com", name: "Bob" }] },
+  ];
+  const names = () => within(screen.getByTestId("chat-reactors")).getAllByTestId("chat-reactor").map((r) => r.textContent);
+
+  it("a long press on a chip shows everyone who reacted, without toggling; a tap still toggles", async () => {
+    fakeViewport(390, 844);
+    const { bodies } = setup([msg(1, { reactions: many })]);
+    await screen.findByText("message 1");
+    const chip = () => within(rowOf("message 1")).getAllByTestId("chat-reaction").find((c) => c.dataset.key === "🎉") as HTMLElement;
+
+    fireEvent.pointerDown(chip(), { pointerType: "touch", clientX: 10, clientY: 10 });
+    const sheet = await screen.findByTestId("chat-reactions-sheet", undefined, { timeout: 2000 });
+    // The browser's long-press menu after it: neither its menu nor the message's sheet.
+    const menu = createEvent.contextMenu(chip());
+    fireEvent(chip(), menu);
+    expect(menu.defaultPrevented).toBe(true);
+    fireEvent.pointerUp(chip(), { pointerType: "touch" });
+    fireEvent.click(chip());
+    expect(screen.queryByTestId("chat-message-sheet")).toBeNull();
+    // Opened at the pressed emoji's tab, then All: each person once, the user first as You.
+    expect(within(sheet).getByRole("tab", { selected: true }).textContent).toContain("🎉");
+    expect(names()).toEqual(["BBob"]);
+    fireEvent.click(within(sheet).getByRole("tab", { name: /All/ }));
+    expect(names()).toEqual(["YYou👍", "BBob👍🎉", "CCarol👍"]);
+    // The server counted one more than it named.
+    expect(screen.getByTestId("chat-reactors-unlisted").textContent).toBe("1 more not listed");
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("chat-reactions-sheet")).toBeNull());
+    expect(bodies["react $e1"]).toBeUndefined();
+
+    // A plain tap toggles, as before.
+    fireEvent.click(chip());
+    await waitFor(() => expect(bodies["react $e1"]).toEqual([{ key: "🎉" }]));
+    expect(screen.queryByTestId("chat-reactions-sheet")).toBeNull();
+  });
+
+  it("a right-click on a chip opens the sheet on a computer, and the message's menu offers Reactions when there are some", async () => {
+    const { bodies } = setup([msg(1, { reactions: many }), msg(2)]);
+    await screen.findByText("message 1");
+    const chip = within(rowOf("message 1")).getAllByTestId("chat-reaction")[0];
+    fireEvent.contextMenu(chip);
+    const sheet = await screen.findByTestId("chat-reactions-sheet");
+    expect(within(sheet).getByRole("tab", { selected: true }).textContent).toContain("👍");
+    expect(names()).toEqual(["YYou", "BBob", "CCarol"]);
+    // Not the message's menu as well.
+    expect(screen.queryByTestId("chat-message-menu")).toBeNull();
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("chat-reactions-sheet")).toBeNull());
+
+    fireEvent.click(within(rowOf("message 2")).getByTestId("chat-action-more"));
+    expect(screen.queryByTestId("chat-menu-reactions")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(within(rowOf("message 1")).getByTestId("chat-action-more"));
+    expect(within(screen.getByTestId("chat-message-menu")).getAllByRole("menuitem")[0].textContent).toBe("Reactions");
+    fireEvent.click(screen.getByTestId("chat-menu-reactions"));
+    const all = await screen.findByTestId("chat-reactions-sheet");
+    expect(within(all).getByRole("tab", { selected: true }).textContent).toBe("All 5");
+    expect(names()).toEqual(["YYou👍", "BBob👍🎉", "CCarol👍"]);
+    expect(bodies["react $e1"]).toBeUndefined();
+  });
+
+  it("the phone's message sheet offers Reactions too", async () => {
+    fakeViewport(390, 844);
+    setup([msg(1, { reactions: many })]);
+    await screen.findByText("message 1");
+    fireEvent.contextMenu(rowOf("message 1"));
+    fireEvent.click(await screen.findByTestId("chat-menu-reactions"));
+    await screen.findByTestId("chat-reactions-sheet");
+    await waitFor(() => expect(screen.queryByTestId("chat-message-sheet")).toBeNull());
+    expect(names()).toEqual(["YYou👍", "BBob👍🎉", "CCarol👍"]);
+  });
+
   it("right-click shows the message's actions, but leaves selected text to the browser's menu", async () => {
     setup([own(1), msg(2)]);
     await screen.findByText("message 2");
