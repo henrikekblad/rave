@@ -128,7 +128,7 @@ async fn assert_not_reached(e: &Env, m: &Mailbox) {
     assert!(!has_folder(&folders, &m.inbox), "{folders:?}");
     let (err, text) = tool(e, "get_message", json!({ "folder": m.inbox, "uid": 1 })).await;
     assert!(err, "{text}");
-    let (err, text) = tool(e, "move_messages", json!({ "folder": m.inbox, "uids": [1], "to_folder": "Work" })).await;
+    let (err, text) = tool(e, "move", json!({ "folder": m.inbox, "uids": [1], "to_folder": "Work" })).await;
     assert!(err, "{text}");
     assert!(!identity_ids(e).await.contains(&m.identity), "the mailbox's address is not offered");
     let (err, text) = tool(e, "create_draft", json!({ "to": ["bob@example.com"], "subject": "Hi", "body": "x", "from_identity_id": m.identity })).await;
@@ -194,7 +194,7 @@ async fn a_read_only_members_agent_only_reads() {
     // Nothing the member could not do: no star, no move, no archive.
     let (err, text) = tool(&e, "set_flags", json!({ "folder": m.inbox, "uids": [1], "starred": true })).await;
     assert!(err, "{text}");
-    let (err, text) = tool(&e, "move_messages", json!({ "folder": m.inbox, "uids": [1], "to_folder": format!("{}/Archive", m.inbox) })).await;
+    let (err, text) = tool(&e, "move", json!({ "folder": m.inbox, "uids": [1], "to_folder": format!("{}/Archive", m.inbox) })).await;
     assert!(err, "{text}");
     let (err, text) = tool(&e, "archive", json!({ "folder": m.inbox, "uids": [1] })).await;
     assert!(err, "{text}");

@@ -326,17 +326,28 @@ pub fn tokens_mailboxes(c: &Connection, user_hash: &str) -> Result<Vec<(String, 
 }
 
 /// Replace the mailboxes ticked on a token (the caller checked each).
+///
+/// A savepoint, not a transaction: callers may already be in one (the token
+/// update writes the ticks in the same transaction as the token).
 pub fn set_token_mailboxes(c: &Connection, token_id: &str, ids: &[i64]) -> Result<()> {
-    let tx = c.unchecked_transaction()?;
-    tx.execute("DELETE FROM app_token_shared_mailboxes WHERE token_id = ?1", [token_id])?;
-    for id in ids {
-        tx.execute(
-            "INSERT OR IGNORE INTO app_token_shared_mailboxes (token_id, mailbox_id) VALUES (?1, ?2)",
-            params![token_id, id],
-        )?;
+    c.execute_batch("SAVEPOINT token_mailboxes")?;
+    let set = || -> Result<()> {
+        c.execute("DELETE FROM app_token_shared_mailboxes WHERE token_id = ?1", [token_id])?;
+        for id in ids {
+            c.execute(
+                "INSERT OR IGNORE INTO app_token_shared_mailboxes (token_id, mailbox_id) VALUES (?1, ?2)",
+                params![token_id, id],
+            )?;
+        }
+        Ok(())
+    };
+    match set() {
+        Ok(()) => c.execute_batch("RELEASE token_mailboxes").map_err(Into::into),
+        Err(e) => {
+            let _ = c.execute_batch("ROLLBACK TO token_mailboxes; RELEASE token_mailboxes");
+            Err(e)
+        }
     }
-    tx.commit()?;
-    Ok(())
 }
 
 /// The last step of a removal: the row goes, unless they were added again meanwhile.

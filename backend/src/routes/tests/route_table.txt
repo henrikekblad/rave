@@ -47,6 +47,7 @@ GET /api/admin/shared-mailboxes | restore_sessions csrf auth admin two_step_sess
 POST /api/admin/shared-mailboxes | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 PUT /api/admin/shared-mailboxes/{id} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 GET /api/admin/shared-mailboxes/{id}/activity | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
+PUT /api/admin/shared-mailboxes/{id}/agents | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 POST /api/admin/shared-mailboxes/{id}/delete | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 DELETE /api/admin/shared-mailboxes/{id}/members/{login} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
 PUT /api/admin/shared-mailboxes/{id}/members/{login} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused
@@ -696,6 +697,7 @@ DELETE /api/templates/{id} | restore_sessions csrf auth | rate - | demo write
 PUT /api/templates/{id} | restore_sessions csrf auth | rate - | demo write
 GET /api/tokens | restore_sessions csrf auth | rate - | demo refused
 POST /api/tokens | restore_sessions csrf auth | rate - | demo refused
+GET /api/tokens/shared-mailboxes | restore_sessions csrf auth | rate - | demo refused
 DELETE /api/tokens/{id} | restore_sessions csrf auth | rate - | demo refused
 PATCH /api/tokens/{id} | restore_sessions csrf auth | rate - | demo refused
 GET /api/webhooks | restore_sessions csrf auth | rate - | demo refused
