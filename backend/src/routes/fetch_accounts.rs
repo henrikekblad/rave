@@ -1492,7 +1492,8 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
     {
         // Signed in again for mail alone: the address's Calendar, Tasks,
         // Contacts and Drive hold the same grant, so they take the new token
-        // too (nothing is turned on), and sync again to say how they are.
+        // too (nothing is turned on) when it holds their parts or theirs was
+        // refused, and sync again to say how they are (`signed_in_again`).
         let tokens = crate::calendar::google::SignInTokens { refresh: refresh_for_calendar.clone(), access: access.clone(), expires_in, scope: granted_scope.clone() };
         match g.signed_in_again(&svc.db, &user, &email, &tokens, id).await {
             Ok(true) => {

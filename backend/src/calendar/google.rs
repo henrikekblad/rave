@@ -52,10 +52,10 @@ pub const MAIL_SCOPE: &str = "https://mail.google.com/";
 /// real expiry. No column of its own: the access token is useless then.
 pub const REFUSED: i64 = -1;
 
-/// The scopes `held` with those of `granted` added, each once. Signing in
-/// again never narrows what an account holds (`held` NULL: an account
-/// connected before scopes were kept, for the calendar); the next renewal
-/// stores what the token really holds (`access_token`).
+/// The scopes `held` with those of `granted` added, each once (`held`
+/// NULL: an account connected before scopes were kept, for the calendar).
+/// Only for a grant whose scopes Google did not list: what was asked for is
+/// assumed added (`store_grant`); a listed grant is stored as listed.
 pub fn merge_scopes(held: Option<&str>, granted: &str) -> String {
     let mut out: Vec<&str> = held.unwrap_or(CALENDAR_SCOPE).split_whitespace().collect();
     for s in granted.split_whitespace() {
@@ -67,9 +67,12 @@ pub fn merge_scopes(held: Option<&str>, granted: &str) -> String {
 }
 
 /// Whether a Google sync's error says the sign-in was refused (the refresh
-/// token revoked or expired): only signing in again fixes it.
-pub fn is_sign_in_error(error: Option<&str>) -> bool {
-    error.is_some_and(|e| e.contains("reconnect the account") || e.contains("invalid_grant"))
+/// token revoked or expired, `invalid_grant`), or the account is marked so
+/// (`access_expires`, [`REFUSED`]): only signing in again fixes it. Other
+/// refusals of the token endpoint (`invalid_client` after the client secret
+/// changed, 429) are not the user's to fix by signing in.
+pub fn is_sign_in_error(error: Option<&str>, access_expires: i64) -> bool {
+    access_expires == REFUSED || error.is_some_and(|e| e.contains("invalid_grant"))
 }
 
 /// Scopes asked for on top of the calendar's (an added grant).
@@ -145,6 +148,11 @@ impl Features {
 
     pub fn is_empty(self) -> bool {
         self == Features::default()
+    }
+
+    /// Whether these parts include all of `o`.
+    pub fn covers(self, o: Self) -> bool {
+        o.minus(self).is_empty()
     }
 
     /// As the callback's query names them: `calendar,tasks,contacts,drive`.
@@ -737,28 +745,51 @@ struct GrantRow<'a> {
     expires: i64,
     /// The connected account to link to (`None`: left as it is).
     fetch_account_id: Option<i64>,
-    /// The scopes Google listed (`None`: those held are kept).
+    /// The scopes Google listed: what the token holds, stored as they are
+    /// (`None`: not listed; those held are kept, with `assumed` added).
     scope: Option<&'a str>,
+    /// Asked for, so taken as granted when Google lists no scopes.
+    assumed: &'a str,
+}
+
+/// How [`store_grant`] treats an account that is already there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Replace {
+    /// Its grant is replaced: the sign-in was made for its parts (`connect`,
+    /// `adopt`), and what the new token holds is what it holds now.
+    Always,
+    /// Only when the new grant holds every part the account holds, or Google
+    /// refused the account's token ([`REFUSED`]): a sign-in made for mail
+    /// alone (`signed_in_again`) never takes a working token's parts away.
+    IfCovers,
 }
 
 /// Keep a sign-in's tokens for the account of `row.email` (matched ignoring
 /// case): its refresh and access tokens replaced (a [`REFUSED`] mark goes
-/// with them), the scopes Google listed merged into those it holds
-/// ([`merge_scopes`]: signing in again never narrows them). `insert`: an
-/// account not there yet is added; otherwise only one already there is
-/// updated. Returns whether an account has them now, and the scopes it held
-/// before (`None`: it was not there; `Some(None)`: NULL).
-fn store_grant(conn: &Connection, row: &GrantRow, insert: bool) -> Result<(bool, Option<Option<String>>), String> {
-    let existing: Option<(i64, Option<String>)> = conn
-        .query_row("SELECT id, scopes FROM google_accounts WHERE lower(email) = lower(?1)", [row.email], |r| Ok((r.get(0)?, r.get(1)?)))
+/// with them) and its scopes set to those the new token holds, never to ones
+/// it lacks (a part it lost shows `needs_scope`). `replace`: whether an
+/// account already there takes them. `insert`: an account not there yet is
+/// added; otherwise only one already there is updated. Returns whether the
+/// account has them now, and the scopes it held before (`None`: it was not
+/// there; `Some(None)`: NULL).
+fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace) -> Result<(bool, Option<Option<String>>), String> {
+    let existing: Option<(i64, Option<String>, i64)> = conn
+        .query_row("SELECT id, scopes, access_expires FROM google_accounts WHERE lower(email) = lower(?1)", [row.email], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
         .optional()
         .map_err(|e| e.to_string())?;
     match existing {
-        Some((id, held)) => {
+        Some((id, held, access_expires)) => {
             let scopes = match row.scope {
-                Some(granted) => Some(merge_scopes(held.as_deref(), granted)),
-                None => held.clone(),
+                Some(granted) => Some(granted.to_string()),
+                None if row.assumed.is_empty() => held.clone(),
+                None => Some(merge_scopes(held.as_deref(), row.assumed)),
             };
+            let covers = scopes.as_deref().is_none_or(|s| Features::held(Some(s)).covers(Features::held(held.as_deref())));
+            if replace == Replace::IfCovers && !covers && access_expires != REFUSED {
+                return Ok((false, Some(held)));
+            }
             conn.execute(
                 "UPDATE google_accounts SET refresh_token_enc = ?2, access_token = ?3, access_expires = ?4, scopes = ?5,
                      fetch_account_id = COALESCE(?6, fetch_account_id) WHERE id = ?1",
@@ -768,15 +799,29 @@ fn store_grant(conn: &Connection, row: &GrantRow, insert: bool) -> Result<(bool,
             Ok((true, Some(held)))
         }
         None if insert => {
+            let scopes = row.scope.or(Some(row.assumed).filter(|s| !s.is_empty()));
             conn.execute(
                 "INSERT INTO google_accounts (email, refresh_token_enc, access_token, access_expires, fetch_account_id, scopes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![row.email, row.sealed, row.access, row.expires, row.fetch_account_id, row.scope],
+                params![row.email, row.sealed, row.access, row.expires, row.fetch_account_id, scopes],
             )
             .map_err(|e| e.to_string())?;
             Ok((true, None))
         }
         None => Ok((false, None)),
     }
+}
+
+/// Mark the account's grant refused ([`REFUSED`]), its access token gone,
+/// if it still holds the refresh token Google refused (`sealed`, as read
+/// before the renewal): a sign-in that stored a new grant meanwhile keeps
+/// it. Returns whether the mark was written.
+fn mark_refused(conn: &Connection, account_id: i64, sealed: &[u8]) -> Result<bool, String> {
+    conn.execute(
+        "UPDATE google_accounts SET access_token = NULL, access_expires = ?2 WHERE id = ?1 AND refresh_token_enc = ?3",
+        params![account_id, REFUSED, sealed],
+    )
+    .map(|n| n > 0)
+    .map_err(|e| e.to_string())
 }
 
 /// A connected account as the settings page shows it.
@@ -922,8 +967,8 @@ impl GoogleCalendar {
         let (email2, access, scope) = (email.clone(), tokens.access_token.clone(), tokens.scope.clone());
         let before = db::pool::with_user_db(pool, user_hash, move |conn| {
             crate::db::write_atomic(conn, |conn| {
-                let row = GrantRow { email: &email2, sealed: &sealed, access: &access, expires, fetch_account_id: None, scope: scope.as_deref() };
-                let (_, before) = store_grant(conn, &row, true)?;
+                let row = GrantRow { email: &email2, sealed: &sealed, access: &access, expires, fetch_account_id: None, scope: scope.as_deref(), assumed: "" };
+                let (_, before) = store_grant(conn, &row, true, Replace::Always)?;
                 db::fetch_accounts::link_calendars(conn)?;
                 Ok(before)
             })
@@ -963,18 +1008,32 @@ impl GoogleCalendar {
         // Google said what it granted (the parts picked, see `fetch::oauth`),
         // else the calendar was asked for: added to what the account holds
         // (an account connected for Drive alone gets the calendar's).
-        let scope = tokens.scope.clone().unwrap_or_else(|| CALENDAR_SCOPE.to_string());
+        let scope = tokens.scope.clone();
         db::pool::with_user_db(pool, user_hash, move |conn| {
-            let row = GrantRow { email: &email, sealed: &sealed, access: &access, expires, fetch_account_id: Some(fetch_account_id), scope: Some(&scope) };
-            store_grant(conn, &row, true).map(|_| ())
+            let row = GrantRow {
+                email: &email,
+                sealed: &sealed,
+                access: &access,
+                expires,
+                fetch_account_id: Some(fetch_account_id),
+                scope: scope.as_deref(),
+                assumed: CALENDAR_SCOPE,
+            };
+            // One write: a sign-in for the same new address at the same time
+            // waits, then finds the row and updates it (`UNIQUE(email)`).
+            crate::db::write_atomic(conn, |conn| store_grant(conn, &row, true, Replace::Always).map(|_| ()))
         })
         .await
     }
 
     /// A Google sign-in made for mail (Settings → Accounts, "Sign in again")
     /// for an address whose Calendar, Tasks, Contacts or Drive are connected:
-    /// their copy of the grant is replaced by the new one too, its scopes
-    /// merged (nothing is turned on). `false`: no such account.
+    /// their copy of the grant is replaced by the new one too (nothing is
+    /// turned on) when the new grant holds every part theirs holds, or when
+    /// Google refused theirs. A narrower grant never replaces a working token
+    /// (the user unticked a part on Google's page); one that replaces a
+    /// refused token is kept with the scopes it holds, so the parts it lacks
+    /// ask for them. `false`: no such account, or its token was kept.
     pub async fn signed_in_again(
         &self,
         pool: &db::pool::DbPoolManager,
@@ -987,8 +1046,8 @@ impl GoogleCalendar {
         let expires = now() + tokens.expires_in - 60;
         let (email, access, scope) = (email.to_string(), tokens.access.clone(), tokens.scope.clone());
         db::pool::with_user_db(pool, user_hash, move |conn| {
-            let row = GrantRow { email: &email, sealed: &sealed, access: &access, expires, fetch_account_id: Some(fetch_account_id), scope: scope.as_deref() };
-            store_grant(conn, &row, false).map(|(stored, _)| stored)
+            let row = GrantRow { email: &email, sealed: &sealed, access: &access, expires, fetch_account_id: Some(fetch_account_id), scope: scope.as_deref(), assumed: "" };
+            crate::db::write_atomic(conn, |conn| store_grant(conn, &row, false, Replace::IfCovers).map(|(stored, _)| stored))
         })
         .await
     }
@@ -1113,24 +1172,24 @@ impl GoogleCalendar {
             // invalid_grant: access removed, or the Google password changed.
             // Marked (`REFUSED`) so the calendar, which keeps no sync state
             // of its own, can say so too (`db::sync_problems`).
-            let refused = resp.text().await.unwrap_or_default().contains("invalid_grant");
-            if refused {
-                db::pool::with_user_db(pool, user_hash, move |conn| {
-                    conn.execute("UPDATE google_accounts SET access_token = NULL, access_expires = ?2 WHERE id = ?1", params![account_id, REFUSED])
-                        .map(|_| ())
-                        .map_err(|e| e.to_string())
-                })
-                .await?;
+            let body = resp.text().await.unwrap_or_default();
+            let code = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["error"].as_str().map(str::to_string));
+            if code.as_deref() != Some("invalid_grant") {
+                // Not the user's sign-in: the client set up (invalid_client), or too many requests.
+                return Err(format!("Google token refresh failed: {status}{}", code.filter(|c| c.len() <= 40 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).map(|c| format!(" {c}")).unwrap_or_default()));
             }
-            return Err(format!("Google token refresh refused (reconnect the account): {status}{}", if refused { " invalid_grant" } else { "" }));
+            db::pool::with_user_db(pool, user_hash, move |conn| mark_refused(conn, account_id, &sealed).map(|_| ())).await?;
+            return Err(format!("Google token refresh refused (reconnect the account): {status} invalid_grant"));
         }
         let tokens: TokenResponse = resp.json().await.map_err(|e| format!("Google token refresh response: {e}"))?;
         let token = tokens.access_token.clone();
         let expires = now() + tokens.expires_in - 60;
         db::pool::with_user_db(pool, user_hash, move |conn| {
+            // Only for the grant it was renewed with: a sign-in meanwhile
+            // stored a new one, with its own access token and scopes.
             conn.execute(
-                "UPDATE google_accounts SET access_token = ?2, access_expires = ?3, scopes = COALESCE(?4, scopes) WHERE id = ?1",
-                params![account_id, tokens.access_token, expires, tokens.scope],
+                "UPDATE google_accounts SET access_token = ?2, access_expires = ?3, scopes = COALESCE(?4, scopes) WHERE id = ?1 AND refresh_token_enc = ?5",
+                params![account_id, tokens.access_token, expires, tokens.scope, sealed],
             )
             .map_err(|e| e.to_string())?;
             Ok(())
@@ -2119,19 +2178,40 @@ mod tests {
         assert_eq!(Features::held(Some(&format!("openid {TASKS_SCOPE}"))).scopes(), [TASKS_SCOPE]);
     }
 
+    /// A refresh Google refuses with the old grant, answered after a new
+    /// sign-in stored another: the new grant's access token stays.
+    #[test]
+    fn a_late_refusal_of_the_old_grant_keeps_a_new_sign_in() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE google_accounts (id INTEGER PRIMARY KEY, refresh_token_enc BLOB, access_token TEXT, access_expires INTEGER)").unwrap();
+        c.execute("INSERT INTO google_accounts VALUES (1, x'0102', 'fresh-access', 9999999999)", []).unwrap();
+        let row = |c: &Connection| c.query_row("SELECT access_token, access_expires FROM google_accounts WHERE id = 1", [], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?))).unwrap();
+        assert!(!mark_refused(&c, 1, &[0x09]).unwrap(), "refused the old grant: not this one");
+        assert_eq!(row(&c), (Some("fresh-access".into()), 9999999999));
+        assert!(mark_refused(&c, 1, &[0x01, 0x02]).unwrap());
+        assert_eq!(row(&c), (None, REFUSED));
+    }
+
     #[test]
     fn scopes_merge_without_narrowing() {
         assert_eq!(merge_scopes(Some(&format!("openid email {TASKS_SCOPE}")), &format!("openid email {MAIL_SCOPE}")), format!("openid email {TASKS_SCOPE} {MAIL_SCOPE}"));
         assert_eq!(merge_scopes(None, MAIL_SCOPE), format!("{CALENDAR_SCOPE} {MAIL_SCOPE}"), "NULL held the calendar");
         assert_eq!(merge_scopes(Some(""), "a  b a"), "a b");
-        assert!(is_sign_in_error(Some("Google token refresh refused (reconnect the account): 400 Bad Request invalid_grant")));
-        assert!(!is_sign_in_error(Some("Google token refresh failed: 503 Service Unavailable")) && !is_sign_in_error(None));
+        assert!(is_sign_in_error(Some("Google token refresh refused (reconnect the account): 400 Bad Request invalid_grant"), 0));
+        assert!(!is_sign_in_error(Some("Google token refresh failed: 503 Service Unavailable"), 0) && !is_sign_in_error(None, 0));
+        // The client secret changed, or too many requests: not the user's sign-in.
+        assert!(!is_sign_in_error(Some("Google token refresh failed: 401 Unauthorized invalid_client"), 0));
+        assert!(!is_sign_in_error(Some("Google token refresh failed: 429 Too Many Requests"), 0));
+        assert!(!is_sign_in_error(Some("Google token refresh refused (reconnect the account): 401 Unauthorized"), 0), "an error stored before this, without invalid_grant");
+        assert!(is_sign_in_error(Some("HTTP 401"), REFUSED), "the account is marked refused");
     }
 
     /// #173: Google password changed, signed in again from the mail account
     /// for mail alone. Calendar, Tasks, Contacts and Drive hold the same
-    /// grant: their copy takes the new token, keeps what it held (and adds
-    /// what the new grant lists), and the refusal mark goes.
+    /// grant, refused by Google: their copy takes the new token and the
+    /// refusal mark goes. The new grant lists fewer scopes than they held (the
+    /// user ticked Gmail alone): stored as listed, never claiming the parts
+    /// the token lacks, so those ask for their scope.
     #[tokio::test]
     async fn signing_in_again_for_mail_replaces_the_other_parts_token() {
         const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -2158,10 +2238,11 @@ mod tests {
         assert!(before[0].needs_sign_in);
         assert_eq!(before[0].tasks.error_code.as_deref(), Some("sign_in"), "Tasks offers signing in again");
 
-        // Google lists fewer scopes than held (the mail sign-in asked for mail).
-        let tokens = SignInTokens { refresh: "new-refresh".into(), access: "fresh-access".into(), expires_in: 3600, scope: Some(format!("openid email {MAIL_SCOPE}")) };
+        // Google lists fewer scopes than held (the user ticked Gmail alone).
+        let mail_only = format!("openid email {MAIL_SCOPE}");
+        let tokens = SignInTokens { refresh: "new-refresh".into(), access: "fresh-access".into(), expires_in: 3600, scope: Some(mail_only.clone()) };
         assert!(!g.signed_in_again(&pool, USER, "bo@example.com", &tokens, 7).await.unwrap(), "no such account: nothing added");
-        assert!(g.signed_in_again(&pool, USER, "Alice@Example.com", &tokens, 7).await.unwrap());
+        assert!(g.signed_in_again(&pool, USER, "Alice@Example.com", &tokens, 7).await.unwrap(), "refused: replaced");
         let (sealed, scopes, linked, n): (Vec<u8>, String, Option<i64>, i64) = db::pool::with_user_db(&pool, USER, |c| {
             c.query_row("SELECT refresh_token_enc, scopes, fetch_account_id, (SELECT COUNT(*) FROM google_accounts) FROM google_accounts WHERE id = 1", [], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
@@ -2171,20 +2252,83 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(g.open(&sealed).unwrap(), b"new-refresh");
-        assert_eq!(scopes, format!("openid email {CALENDAR_SCOPE} {TASKS_SCOPE} {CONTACTS_SCOPE} {MAIL_SCOPE}"), "kept, merged");
+        assert_eq!(scopes, mail_only, "what the token holds, not what the account held");
         assert_eq!((linked, n), (Some(7), 1));
         // The new access token is used at once (no renewal with the old grant).
         assert_eq!(g.access_token(&pool, USER, 1).await.unwrap(), "fresh-access");
         let after = db::pool::with_user_db(&pool, USER, list_accounts).await.unwrap();
-        assert!(!after[0].needs_sign_in && after[0].tasks_scope && after[0].contacts_scope && after[0].calendar_scope);
+        assert!(!after[0].needs_sign_in);
+        assert!(!after[0].tasks_scope && !after[0].contacts_scope && !after[0].calendar_scope, "the parts it lacks ask for their scope");
         assert!(after[0].tasks.enabled && !after[0].contacts.enabled, "switches untouched: nothing turned on");
 
-        // Connected again with the parts picked (`adopt`): merged as well, never narrowed.
-        let tokens = SignInTokens { refresh: "third".into(), access: "a3".into(), expires_in: 3600, scope: Some(format!("openid email {MAIL_SCOPE} {DRIVE_SCOPE}")) };
+        // Signed in again with every part held: replaced, as listed.
+        let all = format!("openid email {MAIL_SCOPE} {CALENDAR_SCOPE} {TASKS_SCOPE}");
+        let tokens = SignInTokens { refresh: "second".into(), access: "a2".into(), expires_in: 3600, scope: Some(all.clone()) };
+        assert!(g.signed_in_again(&pool, USER, "alice@example.com", &tokens, 7).await.unwrap());
+        assert_eq!(g.access_token(&pool, USER, 1).await.unwrap(), "a2");
+
+        // Its token works now; a narrower grant (Gmail alone again) leaves it
+        // alone: the working token and the scopes it holds are kept.
+        let tokens = SignInTokens { refresh: "narrow".into(), access: "a-narrow".into(), expires_in: 3600, scope: Some(mail_only) };
+        assert!(!g.signed_in_again(&pool, USER, "alice@example.com", &tokens, 7).await.unwrap(), "working and narrower: kept");
+        let scopes_of = || {
+            db::pool::with_user_db(&pool, USER, |c| {
+                c.query_row("SELECT scopes, refresh_token_enc FROM google_accounts WHERE id = 1", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))
+                    .map_err(|e| e.to_string())
+            })
+        };
+        let (scopes, sealed) = scopes_of().await.unwrap();
+        assert_eq!((scopes, g.open(&sealed).unwrap()), (all, b"second".to_vec()));
+        assert_eq!(g.access_token(&pool, USER, 1).await.unwrap(), "a2");
+
+        // Connected again with the parts picked (`adopt`): the sign-in was for
+        // them, so it replaces the token, stored with the scopes it holds.
+        let listed = format!("openid email {MAIL_SCOPE} {DRIVE_SCOPE}");
+        let tokens = SignInTokens { refresh: "third".into(), access: "a3".into(), expires_in: 3600, scope: Some(listed.clone()) };
         g.adopt(&pool, USER, "alice@example.com", &tokens, 7).await.unwrap();
-        let scopes: String = db::pool::with_user_db(&pool, USER, |c| c.query_row("SELECT scopes FROM google_accounts WHERE id = 1", [], |r| r.get(0)).map_err(|e| e.to_string()))
-            .await
-            .unwrap();
-        assert_eq!(scopes, format!("openid email {CALENDAR_SCOPE} {TASKS_SCOPE} {CONTACTS_SCOPE} {MAIL_SCOPE} {DRIVE_SCOPE}"));
+        assert_eq!(scopes_of().await.unwrap().0, listed);
+        // Google listed no scopes: the calendar asked for is added to what it holds.
+        let tokens = SignInTokens { refresh: "fourth".into(), access: "a4".into(), expires_in: 3600, scope: None };
+        g.adopt(&pool, USER, "alice@example.com", &tokens, 7).await.unwrap();
+        assert_eq!(scopes_of().await.unwrap().0, format!("{listed} {CALENDAR_SCOPE}"));
+    }
+
+    /// Sign-ins for a new address at the same time (two tabs, a retried
+    /// callback): one account, none of them failing on `UNIQUE(email)`.
+    #[tokio::test]
+    async fn concurrent_sign_ins_for_a_new_address_make_one_account() {
+        const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_string_lossy().to_string();
+        crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+        let pool = Arc::new(db::pool::DbPoolManager::new(dir, 8, Duration::from_secs(600), 10));
+        let g = Arc::new(GoogleCalendar::for_tests(API));
+        db::pool::with_user_db(&pool, USER, |c| {
+            c.execute("INSERT INTO fetch_accounts (id, name, host, username, auth, password_enc, created_at, updated_at) VALUES (7, 'Gmail', 'imap.gmail.com', 'new@example.com', 'google', x'00', 1, 1)", [])
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        for round in 0..5 {
+            let email = format!("new{round}@example.com");
+            let runs: Vec<_> = (0..8)
+                .map(|i| {
+                    let (g, pool, email) = (Arc::clone(&g), Arc::clone(&pool), email.clone());
+                    tokio::spawn(async move {
+                        let tokens = SignInTokens { refresh: format!("r{i}"), access: format!("a{i}"), expires_in: 3600, scope: Some(format!("openid email {MAIL_SCOPE} {CALENDAR_SCOPE}")) };
+                        g.adopt(&pool, USER, &email, &tokens, 7).await
+                    })
+                })
+                .collect();
+            for r in runs {
+                r.await.unwrap().unwrap();
+            }
+            let email2 = email.clone();
+            let n: i64 = db::pool::with_user_db(&pool, USER, move |c| c.query_row("SELECT COUNT(*) FROM google_accounts WHERE email = ?1", [email2], |r| r.get(0)).map_err(|e| e.to_string()))
+                .await
+                .unwrap();
+            assert_eq!(n, 1, "{email}");
+        }
     }
 }

@@ -157,17 +157,24 @@ pub struct GoogleContactsView {
 }
 
 pub fn view(conn: &Connection, account: i64) -> Result<GoogleContactsView, String> {
-    let Some(mut v) = conn
-        .query_row("SELECT contacts, contact_status, contact_error, contact_last_ok_at, contact_summary FROM google_accounts WHERE id = ?1", [account], |r| {
-            Ok(GoogleContactsView {
-                enabled: r.get::<_, i64>(0)? != 0,
-                status: r.get(1)?,
-                error: r.get(2)?,
-                last_ok_at: r.get(3)?,
-                summary: r.get::<_, Option<String>>(4)?.and_then(|s| serde_json::from_str(&s).ok()),
-                ..GoogleContactsView::default()
-            })
-        })
+    let Some((mut v, refused)) = conn
+        .query_row(
+            "SELECT contacts, contact_status, contact_error, contact_last_ok_at, contact_summary, access_expires FROM google_accounts WHERE id = ?1",
+            [account],
+            |r| {
+                Ok((
+                    GoogleContactsView {
+                        enabled: r.get::<_, i64>(0)? != 0,
+                        status: r.get(1)?,
+                        error: r.get(2)?,
+                        last_ok_at: r.get(3)?,
+                        summary: r.get::<_, Option<String>>(4)?.and_then(|s| serde_json::from_str(&s).ok()),
+                        ..GoogleContactsView::default()
+                    },
+                    r.get::<_, i64>(5)?,
+                ))
+            },
+        )
         .optional()
         .map_err(sql)?
     else {
@@ -176,7 +183,7 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleContactsView, Strin
     if let Some(url) = v.error.as_deref().and_then(api_error::disabled_url) {
         v.error_code = Some("api_disabled".into());
         v.error_detail = Some(url);
-    } else if v.status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(v.error.as_deref()) {
+    } else if v.status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(v.error.as_deref(), refused) {
         v.error_code = Some("sign_in".into());
     }
     v.book = conn

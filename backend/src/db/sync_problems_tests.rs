@@ -85,7 +85,7 @@ fn google_contacts_and_tasks() {
     let c = open_test_db();
     let a = google(&c, "anna@example.com");
     c.execute(
-        "UPDATE google_accounts SET contacts = 1, contact_status = 'error', contact_error = 'Google token refresh refused (reconnect the account)', contact_last_ok_at = ?2,
+        "UPDATE google_accounts SET contacts = 1, contact_status = 'error', contact_error = 'Google token refresh refused (reconnect the account): 400 Bad Request invalid_grant', contact_last_ok_at = ?2,
                 tasks = 1, task_status = 'needs_scope' WHERE id = ?1",
         rusqlite::params![a, NOW - HOUR],
     )
@@ -100,6 +100,13 @@ fn google_contacts_and_tasks() {
     assert_eq!(brief(&p), [("contacts", "google", "sign_in"), ("tasks", "google", "sign_in"), ("contacts", "google", "failing")]);
     assert_eq!(p[0].settings_target, format!("account-card-calendar-{a}"));
     assert_eq!(p[2].name, "bo@example.com");
+    // Google refused Rave's client (its secret changed), not the user's
+    // sign-in: a plain failure once it lasts, no "Sign in again".
+    c.execute("UPDATE google_accounts SET contact_error = 'Google token refresh failed: 401 Unauthorized invalid_client' WHERE id = ?1", [a]).unwrap();
+    assert_eq!(brief(&problems(&c, NOW).unwrap()), [("tasks", "google", "sign_in"), ("contacts", "google", "failing")]);
+    // The account marked refused: whatever the error says, signing in fixes it.
+    c.execute("UPDATE google_accounts SET access_expires = ?2 WHERE id = ?1", rusqlite::params![a, crate::calendar::google::REFUSED]).unwrap();
+    assert_eq!(brief(&problems(&c, NOW).unwrap()), [("calendar", "google", "sign_in"), ("contacts", "google", "sign_in"), ("tasks", "google", "sign_in"), ("contacts", "google", "failing")]);
 }
 
 #[test]

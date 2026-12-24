@@ -995,7 +995,9 @@ account) brings everything back with one sign-in, whichever *Sign in again* you 
 account's, or the one Calendar, Tasks, Contacts or a Drive import shows when Google refuses the
 sign-in. Rave asks Google again for every part the account already has, so the new token serves
 them all, and both copies (the mail's and the other parts') take it at once; nothing that was off
-is turned on. Calendar, Tasks and Contacts then sync again and say how it went. Until then the
+is turned on. If you untick a part on Google's page, the mail's sign-in does not take it away from
+a Calendar, Tasks or Contacts that still works; when theirs was refused, the parts you unticked ask
+for access again on the card. Calendar, Tasks and Contacts then sync again and say how it went. Until then the
 account's card shows the parts that stopped in red, and the calendar, contacts and task views
 show a bar that leads to the account.
 
