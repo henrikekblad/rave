@@ -149,13 +149,13 @@ pub fn suggest(
         let carried_holders = carried
             .as_ref()
             .filter(|n| !shared.contains(&format!("p:{}", duplicates::phone_key(n))))
-            .map(&holders)
+            .map(holders)
             .unwrap_or_default();
         // A WhatsApp LID ghost named after its number by the bridge: the network's.
         let named_holders = claimed
             .as_ref()
             .filter(|n| person.network == "whatsapp" && carried.is_none() && !shared.contains(&format!("p:{}", duplicates::phone_key(n))))
-            .map(&holders)
+            .map(holders)
             .unwrap_or_default();
         let me = duplicates::prepare_person(&person.name, claimed.clone().into_iter().collect());
         let mut candidates: BTreeSet<usize> = carried_holders.iter().chain(&named_holders).copied().collect();

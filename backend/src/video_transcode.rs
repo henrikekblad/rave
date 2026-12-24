@@ -438,7 +438,7 @@ pub async fn probe(ffprobe: &Path, input: &Path) -> Result<Probe, OcrError> {
 /// (`out_time_us=`; `N/A` before the first packet).
 pub fn progress_time(line: &str) -> Option<f64> {
     let us = line.trim().strip_prefix("out_time_us=")?.parse::<i64>().ok()?;
-    (us >= 0).then(|| us as f64 / 1e6)
+    (us >= 0).then_some(us as f64 / 1e6)
 }
 
 /// A line of ffmpeg's `-progress` (`key=value`), not an error message.
