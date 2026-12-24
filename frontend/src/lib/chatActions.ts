@@ -96,6 +96,43 @@ export function reactorNames(r: ChatReaction, you: string, max = 5): { names: st
   return { names: shown, others: Math.max(0, r.count - shown.length) };
 }
 
+/** Someone who reacted, as the reactions sheet lists them. */
+export interface Reactor {
+  user_id: string;
+  name: string;
+  own: boolean;
+  /** The keys they reacted with, in the message's order. */
+  keys: string[];
+}
+
+/**
+ * Everyone who reacted, for the reactions sheet: per key (`key` given) or for all keys, the user
+ * first (as `you`), then the others in the order the server gave them, each person once; and how
+ * many more the server counted but did not name (it names a limited number per key).
+ */
+export function reactorList(reactions: ChatReaction[], you: string, key?: string): { people: Reactor[]; unlisted: number } {
+  const byId = new Map<string, Reactor>();
+  let unlisted = 0;
+  for (const r of reactions) {
+    if (key !== undefined && r.key !== key) continue;
+    const named = r.senders.map((s) => ({ user_id: s.user_id, name: s.name || s.user_id, own: !!s.own }));
+    // The user among them but past the names the server sent: still listed, as `you`.
+    if (r.own && !named.some((s) => s.own)) named.unshift({ user_id: "", name: you, own: true });
+    unlisted += Math.max(0, r.count - named.length);
+    for (const s of named) {
+      const id = s.own ? "\u0000own" : s.user_id;
+      const seen = byId.get(id);
+      if (seen) {
+        if (!seen.keys.includes(r.key)) seen.keys.push(r.key);
+      } else {
+        byId.set(id, { ...s, name: s.own ? you : s.name, keys: [r.key] });
+      }
+    }
+  }
+  const people = [...byId.values()];
+  return { people: [...people.filter((p) => p.own), ...people.filter((p) => !p.own)], unlisted };
+}
+
 /** A link to a message that opens it in Rave. */
 export function raveMessageLink(room: string, eventId: string, origin = typeof window !== "undefined" ? window.location.origin : ""): string {
   return `${origin}/mail#/chat/${encodeURIComponent(room)}/${encodeURIComponent(eventId)}`;
