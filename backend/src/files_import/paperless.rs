@@ -575,20 +575,26 @@ fn free_text(v: &str) -> Option<String> {
 /// Paperless's relative dates in a full-text query (comma-separated
 /// arguments: `created:[-1 week to now]`, `added:"previous month"`) as Files
 /// search operators (which read them the same), and the other arguments,
-/// commas kept.
-fn split_date_args(v: &str) -> (Vec<String>, String) {
+/// commas kept. `None`: a `created:` or `added:` the Files search cannot
+/// read (it would search for its words instead).
+fn split_date_args(v: &str) -> Option<(Vec<String>, String)> {
     let mut dates = Vec::new();
     let mut rest = Vec::new();
     for arg in v.split(',') {
         let a = arg.trim();
         let lower = a.to_lowercase();
-        let dated = (lower.starts_with("created:") || lower.starts_with("added:")) && {
+        if lower.starts_with("created:") || lower.starts_with("added:") {
             let q = crate::files::query::parse(a);
-            (q.date.is_some() || q.added.is_some()) && q == crate::files::query::FileQuery { date: q.date, added: q.added, ..Default::default() }
-        };
-        if dated { dates.push(a.to_string()) } else { rest.push(arg) }
+            let read = (q.date.is_some() || q.added.is_some()) && q == crate::files::query::FileQuery { date: q.date, added: q.added, ..Default::default() };
+            if !read {
+                return None;
+            }
+            dates.push(a.to_string());
+        } else {
+            rest.push(arg);
+        }
     }
-    (dates, rest.join(","))
+    Some((dates, rest.join(",")))
 }
 
 /// A Paperless date rule as a Files date range: `op:[from to to]`, the
@@ -618,8 +624,9 @@ pub fn view_query(view: &Value, lists: &Lists) -> Result<String, String> {
             1 => quoted(&raw).map(|v| format!("content:{v}")),
             19 => free_text(&raw),
             20 => match split_date_args(&raw) {
-                (dates, rest) if rest.trim().is_empty() && !dates.is_empty() => Some(dates.join(" ")),
-                (dates, rest) => free_text(&rest).map(|t| dates.into_iter().chain([t]).collect::<Vec<_>>().join(" ")),
+                None => None,
+                Some((dates, rest)) if rest.trim().is_empty() && !dates.is_empty() => Some(dates.join(" ")),
+                Some((dates, rest)) => free_text(&rest).map(|t| dates.into_iter().chain([t]).collect::<Vec<_>>().join(" ")),
             },
             2 => raw.trim().parse::<i64>().ok().map(|n| format!("asn:{n}")),
             3 => name_in(&lists.correspondents).map(|v| format!("correspondent:{v}")),
