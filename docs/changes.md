@@ -32,7 +32,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   disabled) onto its session, and the existing shared-folder guards use the member's role.
   Sending as the mailbox needs `mail.send`, the *send* role and `agents_allowed`, checked at
   enqueue and again by the outbox worker; the activity entry carries `{"agent": <token name>}`.
-  Removing a member deletes their ticks for that mailbox. Routes:
+  Removing a member deletes their ticks for that mailbox. A stored draft From an identity the
+  token may not write as is refused by `send_draft` and `update_draft` (`mailbox::draft_identity`),
+  never sent or saved again without an identity. Routes:
   `PUT /api/admin/shared-mailboxes/{id}/agents` (`{allowed}`), `GET /api/tokens/shared-mailboxes`
   (what a member may tick), and `shared_mailboxes` on token create/update/list (adding one needs
   a recent sign-in; refused for badge tokens, `400 SHARED_MAILBOX_AGENTS`). Webhooks: shared
@@ -316,7 +318,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`sieve::script::SAVE_FILES_MARK`; first in the block, one line, the options checked and
   compacted by `filters::checked_save_files`; a rule that only saves has an empty block, valid
   Sieve); the parser reads it back as the action, and untouched rules keep their text. New mail
-  is matched against the script's enabled, non-raw rules (`sieve::script_rules`, read over
+  is matched against the script's enabled, non-raw rules down to the first raw rule with `stop`
+  or `return` in it (`sieve::script_rules`, read over
   ManageSieve without the edit lock, only when new mail has attachments, cached 5 minutes per
   login, 1 minute after a failed read, and dropped when Rave saves the script): in the inbox
   (`filter_save::script_inbox_arrivals` from `process_new_messages`, which runs no other action
@@ -398,8 +401,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `this|previous week|month|quarter|year`, a signed relative time (`-1 month`, `-2weeks`, alone
   meaning from then until now) and `[A to B]` ranges with `now` and open ends (`*`). Relative
   times use calendar months and years (chrono) from the request's time, days in UTC. The Files
-  query uses `search::mail::tokenize_query_brackets`, which keeps a `[...]` after an operator's
-  colon in one token; mail's `tokenize_query` and its `date:`/`after:`/`before:` are unchanged.
+  query uses `search::mail::tokenize_query_brackets`, which keeps a `[...]` after the colon of
+  `date:`, `created:`, `added:` or `modified:` in one token (as `search-parser.ts`); mail's `tokenize_query` and its `date:`/`after:`/`before:` are unchanged.
   The Paperless import turns saved-view rules 13–16 (added/modified before/after, the day left
   out) and 43–46 (created/added to/from) into such ranges, and the relative dates Paperless
   keeps in the full-text rule (20, comma-separated, `created:[-1 week to now]`,
@@ -408,9 +411,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   card #237): `files::docs::payment` gains `lines` (the Finnish virtual bar code, versions 4 and 5,
   and the Danish FI payment line `+71/73/75/01/04/15`, both `Source::Slip`), the Swiss QR-bill in
   `qr` (`SPC` payload, QRR only with a QR-IBAN, SCOR, due date from the Swico `//S1` `/11/` date
-  and `/40/` net term), and in `text` Norwegian account numbers (mod 11), Danish reg. + account
+  and `/40/` net term, at most 3650 days; QR amounts finite and at most 999 999 999.99, EPC's too), and in `text` Norwegian account numbers (mod 11), Danish reg. + account
   numbers (no check digit, so `Account::checked` is false and they are never strong by
-  themselves), KID (Luhn or mod 11, `-` for 10), the Finnish reference (7-3-1) and labels that
+  themselves), KID (Luhn or mod 11, `-` for 10; the whole run of digits, at least 5), the Finnish reference (7-3-1) and labels that
   only give a checked reference (`FI_REFERENCE_CHECKED`, `CH_REFERENCE_CHECKED`, passed over after
   `NOT_PAYMENT_REFERENCE`). New `AccountKind`s `NoAccount`, `DkAccount`, `Fik(card)` and
   `ReferenceKind`s `Kid`, `FiReference`, `QrReference`, `Fik`; their `kind` keys in the *Payment*
