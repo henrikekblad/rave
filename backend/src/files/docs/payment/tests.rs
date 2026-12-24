@@ -918,6 +918,20 @@ fn swiss_qr_bill_with_a_huge_payment_term_has_no_due_date() {
 }
 
 #[test]
+fn qr_amounts_are_finite_and_at_most_999_999_999_99() {
+    for bad in ["inf", "-inf", "NaN", "1e300", "1000000000.00", "0", "-5"] {
+        let swiss = spc("CH4431999123000889012", "NON", "", "").replace("1949.75", bad);
+        let got = qr::read(&swiss, today()).unwrap();
+        assert_eq!(got.amount, None, "QR-bill {bad}");
+        assert!(got.account.is_some(), "the rest kept: {bad}");
+        let got = qr::read(&EPC.replace("EUR12.50", &format!("EUR{bad}")), today()).unwrap();
+        assert_eq!(got.amount, None, "EPC {bad}");
+    }
+    let swiss = spc("CH4431999123000889012", "NON", "", "").replace("1949.75", "999999999.99");
+    assert_eq!(qr::read(&swiss, today()).unwrap().amount, Some(Amount { value: 999_999_999.99, currency: "CHF".into() }));
+}
+
+#[test]
 fn swiss_payment_part_text() {
     let text = "Zahlteil\nKonto / Zahlbar an\nCH44 3199 9123 0008 8901 2\nExample AG\nExamplestrasse 1\n8000 Zürich\n\
                 Referenz\n21 00000 00003 13947 14300 09017\nWährung  Betrag\nCHF      1 949.75\n";
