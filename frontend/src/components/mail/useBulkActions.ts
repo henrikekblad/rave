@@ -35,6 +35,12 @@ export type BulkMenuOpeners = {
   openSnooze: () => void;
   /** The ⋯ menu of all the actions (Gmail's .), where the bar has one. */
   openMore?: () => void;
+  /**
+   * The phone's selection bar: every action ends the selection there, as in
+   * Gmail's app (the selection mode closes); only the desktop keeps it after
+   * read, star and tags.
+   */
+  endsAlways?: boolean;
 };
 
 /**
@@ -101,12 +107,13 @@ export function useBulkActions(openers: BulkMenuOpeners) {
    * key could act on it (Shift+I or l on the list's cursor, nothing selected)
    * is let go again.
    */
+  const endsAlways = !!openers.endsAlways;
   const afterKeptAction = useCallback(() => {
     const implicit = takeImplicitSelection();
     const selected = useUiStore.getState().selectedMessageUids;
     const forKey = isCursorSelection(selected) || (implicit !== null && selected.length === 1 && selected[0] === implicit);
-    if (forKey) clearBulkSelection();
-  }, [clearBulkSelection]);
+    if (forKey || endsAlways) clearBulkSelection();
+  }, [clearBulkSelection, endsAlways]);
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
   const selectMessage = useUiStore((s) => s.selectMessage);
   const allMatching = useUiStore(selectsAllMatching);

@@ -49,7 +49,7 @@ does, so you can go on with another action; those that move it (archive, delete,
 snooze, mute) end it. A selected row that leaves the list afterwards (marked read under the
 *Unread* filter, unstarred in Starred) is no longer selected, so a later key never takes mail you
 cannot see. A row selected only for a key on the cursor (`Shift+I` or `l` with nothing selected)
-is let go again after the action.
+is let go again after the action. On a phone every action ends the selection, as in Gmail's app.
 
 ## The list's cursor
 

@@ -433,7 +433,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   new tag to the same target. The field is not focused on phones or touch screens.
 - **The selection after an action** ([keyboard-shortcuts.md](keyboard-shortcuts.md), issue
   #156): `useBulkActions` keeps the selection after read, unread, star, unstar, tag and untag (also
-  as jobs over *all matching*, `KEEPS_SELECTION`); moves end it as before. `afterKeptAction` lets
+  as jobs over *all matching*, `KEEPS_SELECTION`); moves end it as before, and the phone's `SelectionAppBar` ends it after every action
+  (`endsAlways`). `afterKeptAction` lets
   go of a row selected only for a key (`isCursorSelection`, or the `l`/`.` menus' implicit row).
   The keyboard hook drops selected keys whose rows left the same list on the next load. `g`
   jumps and the palette's folder commands go through `lib/showFolder.ts`: the plain list of that
