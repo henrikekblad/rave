@@ -193,7 +193,7 @@ not get it: add it with **Edit** on the token, or create a new token.
 ### Shared mailboxes
 
 A token or connection sees only your own mailbox unless you tick [shared
-mailboxes](shared-mailboxes.md#ai-agents) under *Shared mailboxes* when you make it or with
+mailboxes](shared-mailboxes.md#ai-agents) under *Include shared mailboxes* when you make it or with
 **Edit** (ticking one asks for the password again). Only mailboxes whose administrator turned on
 **AI agents** can be ticked, and the agent never gets more than you have there: with *Can view*
 it only reads, with *Can edit* the token's `mail.organize`, `mail.draft` and `mail.send` work

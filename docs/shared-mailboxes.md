@@ -79,7 +79,7 @@ By default AI agents ([MCP](mcp.md)) never see a shared mailbox. Two things open
 1. An administrator turns on **AI agents** on the mailbox's card (off for new mailboxes). This
    allows its members to give their agents access; it gives no agent access by itself.
 2. A member ticks the mailbox on one of their agent tokens or connections in Settings → Apps &
-   access (*Shared mailboxes*, nothing ticked by default). Ticking one asks for the password
+   access (*Include shared mailboxes*, nothing ticked by default). Ticking one asks for the password
    again, as adding a permission does.
 
 An agent never gets more than its member: for a member with *Can view* it only reads the
