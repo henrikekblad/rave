@@ -46,7 +46,8 @@ and [Coming from Gmail or Outlook](moving-to-rave.md).
 ### Mail
 
 Conversations as a tree or one row per conversation, a compose window you can move, attachment
-and PDF previews, quick filters, selecting thousands of messages at once, mute and follow-up
+and PDF previews, quick filters, a [split inbox](mail.md#split-inbox) with Gmail's tabs,
+selecting thousands of messages at once, mute and follow-up
 reminders, tags that other mail programs see, and filters and a vacation reply that run on the
 server. More in [Mail](mail.md).
 

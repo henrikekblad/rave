@@ -367,9 +367,12 @@ at the bottom on phones (Settings → Mobile). Its sidebar has *My files* (a tre
     me* comes only when ticked, into a folder of its own; shared drives are not imported.
     Comments, suggestions, version history and sharing are not imported. Modification times are
     kept. When Google limits the requests the import waits (a minute and longer, or what Google
-    says) and goes on by itself. *Import again* brings only what is new or changed at Google
-    since: a changed file becomes a new version of its file here only when you have not changed
-    that one here (otherwise it is skipped with a note), and nothing else is downloaded again.
+    says) and goes on by itself. When Google refuses Rave's sign-in (the Google password was
+    changed, or Rave's access removed), the import stops and says so, with *Sign in again*; after
+    that, *Resume* goes on (see [Signing in
+    again](other-accounts.md#sign-in-with-google--microsoft-oauth-20)). *Import again* brings
+    only what is new or changed at Google since: a changed file becomes a new version of its
+    file here only when you have not changed that one here (otherwise it is skipped with a note), and nothing else is downloaded again.
   - **With a Google Takeout archive** (no Google sign-in): export Drive at takeout.google.com as
     .zip, with a file size up to the upload limit, and upload each part under *Google Takeout
     archive*. Parts uploaded the same day go into the same folder, and a file one archive

@@ -55,8 +55,9 @@ author on a 125,000-message archive; expect configuration changes between minor 
   import; optional in-browser editors for Word, Excel, PowerPoint, PDF and pictures (beta)
   ([Files](docs/files.md)).
 - **Feels familiar:** keyboard shortcuts as in Gmail, Outlook or Thunderbird
-  ([list](docs/keyboard-shortcuts.md)), the inbox split per account, quick filters, sender
-  images (BIMI logos, Gravatar, site icons, fetched by your server), 12 languages.
+  ([list](docs/keyboard-shortcuts.md)), a [split inbox](docs/mail.md#split-inbox) with Gmail's
+  tabs (Primary, Promotions, Social…), the inbox by account, quick filters, sender images
+  (BIMI logos, Gravatar, site icons, fetched by your server), 12 languages.
 - **AI agents (MCP):** Claude and other MCP clients can search, read, draft replies and organise
   mail with the permissions you give each token; sending is off unless you allow it
   ([how it works](docs/mcp.md)).
