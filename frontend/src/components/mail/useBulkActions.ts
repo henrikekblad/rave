@@ -26,6 +26,7 @@ import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpRespo
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatFolderName } from "./FolderTree";
 import { useExportMbox } from "@/hooks/useExportMbox";
+import { usePaletteSelectionContext } from "./paletteMailContext";
 
 /** What the keyboard shortcuts open in whichever selection bar is showing. */
 export type BulkMenuOpeners = {
@@ -498,6 +499,27 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     mute: handleMute,
     moreActions: () => (openMore ? openMore() : false),
   });
+
+  // The command palette lists the same actions for the selection (board card #245).
+  usePaletteSelectionContext(
+    selectedUids.length > 0
+      ? {
+          count: selectedUids.length,
+          allMatching: allMatching ? (matchingCount?.count ?? null) : false,
+          archive: canArchive ? handleArchive : undefined,
+          delete: handleDelete,
+          spam: canSpam ? handleSpam : undefined,
+          markRead: handleMarkRead,
+          markUnread: handleMarkUnread,
+          star: handleStar,
+          moveTo: openMove,
+          tags: openTags,
+          snooze: canSnooze ? openSnooze : undefined,
+          unsnooze: canUnsnooze ? handleUnsnooze : undefined,
+          mute: allMatching ? undefined : { muted: allMuted, run: handleMute },
+        }
+      : null,
+  );
 
   return {
     selectedUids,

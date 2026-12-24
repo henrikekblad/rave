@@ -67,6 +67,7 @@ import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hoo
 import { useFollowUpFor, useRemoveFollowUp, useSetFollowUp } from "@/hooks/useFollowUps";
 import { useIdentities } from "@/hooks/useIdentities";
 import { MessageMoreMenu } from "./MessageMoreMenu";
+import { usePaletteMessageContext } from "./paletteMailContext";
 import { useNoteFromMail } from "@/components/notebook/NoteFromMail";
 import { CreateFilterDialog } from "./CreateFilterDialog";
 import { sourceFromSender, type FilterSource } from "@/lib/filterFromSearch";
@@ -473,6 +474,30 @@ export function MessageActionBar() {
     makeTask: handleMakeTask,
     mute: handleToggleMute,
   });
+
+  // The command palette lists the same actions for the open message (board card #245).
+  usePaletteMessageContext(
+    data
+      ? {
+          reply: () => void handleReply(),
+          replyAll: () => void handleReplyAll(),
+          forward: handleForward,
+          archive: archiveFolder && activeFolder !== archiveFolder ? handleArchive : undefined,
+          delete: { label: deleteLabel, run: handleDelete },
+          spam: inSpam ? undefined : () => void handleJunk(),
+          notJunk: inSpam ? () => void handleNotJunk() : undefined,
+          star: { on: isFlagged, run: handleToggleStar },
+          read: { seen: isSeen, run: handleToggleRead },
+          moveTo: () => setMoveMenuOpen(true),
+          tags: () => setTagMenuOpen(true),
+          snooze: activeFolder === "Trash" ? undefined : () => setSnoozeMenuOpen(true),
+          unsnooze: inSnoozed ? () => unsnoozeNow([data.uid]) : undefined,
+          mute: { muted: !!mutedThread, run: handleToggleMute },
+          makeTask: handleMakeTask,
+          print: () => printMessage(data),
+        }
+      : null,
+  );
 
   const moveLabel = t("moveTo");
   const moveTip = tip(moveLabel, "moveTo");
