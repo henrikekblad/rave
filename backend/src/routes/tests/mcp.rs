@@ -46,6 +46,10 @@ struct Setup {
     /// The sync worker talks to `mock` too and writes the test's cache and
     /// index (else it has a mock and directories of its own).
     sync_with_mock: bool,
+    /// The user's login. Tests whose sync workers run side by side give
+    /// each its own: a worker's bell and urgent flag are kept per user
+    /// for the whole process (`realtime::worker`).
+    login: &'static str,
 }
 
 impl Default for Setup {
@@ -59,6 +63,7 @@ impl Default for Setup {
             kept_host: "imap.example.com",
             config: |_| {},
             sync_with_mock: false,
+            login: LOGIN,
         }
     }
 }
@@ -101,7 +106,7 @@ fn folder(conn: &rusqlite::Connection, name: &str, flags: &str) {
 /// identities (the default and support@), a tag, a contact; and a token.
 async fn env(setup: Setup) -> Env {
     let mock = Arc::new(setup.mock);
-    let mut t = TestEnv::builder(LOGIN).config(|c| c.files_enabled = true).config(setup.config).imap(mock.clone()).build();
+    let mut t = TestEnv::builder(setup.login).config(|c| c.files_enabled = true).config(setup.config).imap(mock.clone()).build();
     let user_hash = t.hash.clone();
     {
         let conn = test_open_db(&t.data, &user_hash);
@@ -131,13 +136,13 @@ async fn env(setup: Setup) -> Env {
 
     let server_db = t.services.server_db.clone();
     let token = mint(&server_db, &user_hash, setup.scopes).await;
-    let (login_kept, kept_host) = (setup.login_kept, setup.kept_host);
+    let (login_kept, kept_host, login) = (setup.login_kept, setup.kept_host, setup.login);
     let mcp = McpState::new(Arc::new(move |_: &str| {
         login_kept.then(|| crate::imap::client::ImapCredentials {
             host: kept_host.into(),
             port: 993,
             tls: true,
-            email: LOGIN.into(),
+            email: login.into(),
             password: PASSWORD.into(),
         })
     }))
