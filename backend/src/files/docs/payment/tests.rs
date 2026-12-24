@@ -817,6 +817,14 @@ fn norwegian_kid_and_account() {
     // A wrong check digit: no account, and a KID without one is a plain reference.
     assert_eq!(text::giro("Kontonummer 1234.56.78904").account, None);
     assert_eq!(text::labelled("KID 1234567890127", today()).reference.map(|r| r.kind), Some(ReferenceKind::Other));
+    // A KID is the whole run of digits, and at least five long: not the
+    // first groups whose check digit happens to pass, nor a short number.
+    assert_eq!(
+        text::labelled("KID 1234567890128 5555", today()).reference.map(|r| (r.kind, r.value)),
+        Some((ReferenceKind::Other, "1234567890128".into()))
+    );
+    assert_ne!(text::labelled("KID 18", today()).reference.map(|r| r.kind), Some(ReferenceKind::Kid));
+    assert_ne!(text::labelled("KID 300-", today()).reference.map(|r| r.kind), Some(ReferenceKind::Kid));
     // A Swedish account number is not read as a Norwegian one.
     assert_eq!(text::giro("Kontonummer 8327-9 123 456 789-0").account, None);
 }
