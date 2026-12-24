@@ -152,6 +152,7 @@ beforeEach(() => {
     listCursorToFirst: false,
     selectedMessageUids: [],
     selectAllMatchingFor: null,
+    activeTab: null,
     bulkSelectMode: false,
     searchActive: false,
     searchQuery: "",
@@ -323,10 +324,19 @@ describe("g i and the selection (#156)", () => {
     unmount();
 
     useUiStore.setState({ activeFolder: "INBOX", listFilters: ["unread"], selectedMessageUids: [8], bulkSelectMode: true });
-    render(<Mail />);
+    const second = render(<Mail />);
     pressKey("g");
     pressKey("i");
     expect(useUiStore.getState().listFilters).toEqual([]);
+    expect(useUiStore.getState().selectedMessageUids).toEqual([]);
+    second.unmount();
+
+    // An inbox tab other than Primary: g i goes to Primary.
+    useUiStore.setState({ activeFolder: "INBOX", activeTab: "promotions", selectedMessageUids: [8], bulkSelectMode: true });
+    render(<Mail />);
+    pressKey("g");
+    pressKey("i");
+    expect(useUiStore.getState().activeTab).toBeNull();
     expect(useUiStore.getState().selectedMessageUids).toEqual([]);
   });
 

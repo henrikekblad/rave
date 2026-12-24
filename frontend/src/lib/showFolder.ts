@@ -2,7 +2,7 @@ import { useUiStore } from "@/stores/useUiStore";
 
 type ListState = Pick<
   ReturnType<typeof useUiStore.getState>,
-  "viewMode" | "activeFolder" | "activeTagId" | "activeYear" | "activeSource" | "listFilters" | "searchActive"
+  "viewMode" | "activeFolder" | "activeTagId" | "activeYear" | "activeSource" | "listFilters" | "searchActive" | "activeTab"
 >;
 
 /** The IMAP inbox's name is the same in any case; other folders' names are not. */
@@ -12,7 +12,8 @@ function sameFolder(a: string, b: string): boolean {
 
 /**
  * Whether the mail view shows this folder's whole list already: not a
- * search, a tag, one year, one account or a quick filter of it.
+ * search, a tag, one year, one account, a quick filter or an inbox tab
+ * other than Primary (g i from Promotions goes to Primary) of it.
  */
 export function isShowingFolder(ui: ListState, folder: string): boolean {
   return (
@@ -22,6 +23,7 @@ export function isShowingFolder(ui: ListState, folder: string): boolean {
     ui.activeYear === null &&
     ui.activeSource === null &&
     ui.listFilters.length === 0 &&
+    (ui.activeTab === null || ui.activeTab === "primary") &&
     sameFolder(ui.activeFolder, folder)
   );
 }
