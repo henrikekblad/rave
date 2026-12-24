@@ -458,16 +458,30 @@ function chatRoom(hash) {
   }
 }
 
-// The notification's buttons, labelled in the user's language by the server: Mark as read (and
-// Archive for one mail) on mail, Mark as read on chat. None without labels or anything to act on.
+// The buttons a mail notification can have here (browsers have no quick reply), and how many
+// it shows (most browsers show two).
+const MAIL_BUTTONS = ["read", "archive", "delete"];
+const MAX_BUTTONS = 2;
+
+// A mail notification's buttons (#170): the ones the user chose (`mail_actions`, Settings →
+// Mobile) that work here, else Mark as read and Archive (an older server). Archive and Delete
+// only for one mail; a notification about several has only Mark as read.
+function mailButtons(data, mails) {
+  const chosen = Array.isArray(data.mail_actions) ? data.mail_actions : ["read", "archive"];
+  const usable = chosen.filter((a, i) => MAIL_BUTTONS.includes(a) && chosen.indexOf(a) === i && (a === "read" || mails.length === 1));
+  return usable.slice(0, MAX_BUTTONS);
+}
+
+// The notification's buttons, labelled in the user's language by the server: on mail the ones
+// mailButtons picks, Mark as read on chat. None without labels or anything to act on.
 function pushActions(data, mails) {
   const labels = data.actions && typeof data.actions === "object" ? data.actions : null;
   if (!labels || typeof labels.read !== "string") return [];
   if (data.kind === "chat") return typeof data.event === "string" && chatRoom(data.hash) ? [{ action: "read", title: labels.read }] : [];
   if (!mails) return [];
-  const actions = [{ action: "read", title: labels.read }];
-  if (mails.length === 1 && typeof labels.archive === "string") actions.push({ action: "archive", title: labels.archive });
-  return actions;
+  return mailButtons(data, mails)
+    .filter((a) => typeof labels[a] === "string")
+    .map((a) => ({ action: a, title: labels[a] }));
 }
 
 async function sha256Hex(text) {
@@ -509,11 +523,13 @@ async function notificationAction(action, data) {
   const room = chatRoom(data.hash);
   if (room) return action === "read" && typeof data.event === "string" && post(`/api/chat/rooms/${encodeURIComponent(room)}/read`, { event_id: data.event });
   if (!Array.isArray(data.mails) || !data.mails.length) return false;
-  if (action === "archive" && data.mails.length !== 1) return false;
+  if ((action === "archive" || action === "delete") && data.mails.length !== 1) return false;
+  // Delete moves to the trash (the server's "trash", never for good).
+  const wire = action === "archive" ? "archive" : action === "delete" ? "trash" : "read";
   const byFolder = new Map();
   for (const [folder, uid] of data.mails) byFolder.set(folder, [...(byFolder.get(folder) || []), uid]);
   for (const [folder, uids] of byFolder) {
-    if (!(await post("/api/push/actions/mail", { action: action === "archive" ? "archive" : "read", folder, uids }))) return false;
+    if (!(await post("/api/push/actions/mail", { action: wire, folder, uids }))) return false;
   }
   return true;
 }
@@ -602,15 +618,15 @@ function reminderBody(data) {
 }
 
 // A notification click opens the message: in an open Rav window if there is one,
-// otherwise in a new one. Its buttons (Mark as read, Archive) act without opening it, unless
-// that fails.
+// otherwise in a new one. Its buttons (Mark as read, Archive, Delete) act without opening it,
+// unless that fails.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   const hash = data.hash || "";
   event.waitUntil(
     (async () => {
-      if (event.action === "read" || event.action === "archive") {
+      if (event.action === "read" || event.action === "archive" || event.action === "delete") {
         const done = await notificationAction(event.action, data).catch(() => false);
         if (done) return;
       }
