@@ -230,6 +230,13 @@ async fn parse_for_user(db_pool_manager: &db::pool::DbPoolManager, user_hash: &s
     .map_err(|e| AppError::InternalError(format!("Search error: {e}")))
 }
 
+/// The one folder `query` searches (`in:` or `folder:`, a role word such as
+/// `in:sent` settled to the user's folder), `None` when it searches more
+/// (no `in:`, `in:all`) or cannot be read.
+pub(crate) async fn query_folder(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str, query: &str) -> Option<String> {
+    parse_for_user(db_pool_manager, user_hash, query).await.ok()?.folder
+}
+
 /// A quoted phrase (a token with spaces: the quotes were taken off) quoted
 /// again, so the index searches the words in a row.
 fn requote(token: &str) -> String {

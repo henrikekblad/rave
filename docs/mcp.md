@@ -127,8 +127,9 @@ OAuth is off by default while it is new (beta): set `MCP_OAUTH_ENABLED=true` to 
 The token itself cannot log in to your mail server. Tools that need the mail server (reading a
 message, saving a draft, moving mail) use the login Rave already keeps for background work (push
 notifications, scheduled sending; see `BACKGROUND_WATCH` in [configuration](configuration.md)):
-the one from your last Rave session. An agent that uses the mail server counts as a client, so
-that login is kept while it does (only tool calls that need the mail server and succeed count;
+the one from your last Rave session. While you have an enabled connected account, Rave keeps
+that login beyond the session timeout (see [Other accounts](other-accounts.md)). An agent that uses
+the mail server counts as a client, so that login is kept while it does (only tool calls that need the mail server and succeed count;
 `ping`, searching and the calendar do not keep it alive). If Rave holds no login (you signed out
 everywhere, your session timed out, or the server runs with `BACKGROUND_WATCH=false`), those tools
 tell the agent to ask you to sign in to Rave once; searching, folders, contacts and the calendar
@@ -138,6 +139,24 @@ still work. So do contacts, tasks and the settings tools, except filters kept on
 If the mail server **rejects** the kept login (your password was changed somewhere else), agents
 are suspended: every tool is refused, telling the agent to ask you to sign in to Rave again. Your
 tokens are not revoked; signing in to Rave with the current password lifts the suspension.
+
+### Fresh results without a Rave window
+
+`search_mail`, `list_folders` and the conversation in `get_thread` come from Rave's own cache and
+search index, which Rave keeps up to date while a Rave window is open or the background watch holds
+your mailbox. So that an agent also sees mail that arrived while nothing was open (fetched from a
+connected account, filed by a server-side filter), these tools first ask the mail server for the
+state of the folders they read (IMAP `STATUS`, which is cheap) and compare it with the cache. When
+the server has news, Rave syncs first and the tool waits for it, at most 5 seconds; after that it
+answers from the cache as it is (the sync goes on, so the next call has the mail). `get_message`
+does the same for its folder, so a new message comes with its full headers.
+
+- A search with `in:` checks that folder; one without it, `list_folders` and `get_thread` check the
+  inbox and the folders your connected accounts deliver into. News there syncs every folder.
+- Each folder is checked at most once every 5 seconds per user, and not at all while a sync has
+  just run (an open window or the background watch keeps the cache current), so an agent calling
+  many times in a row does not keep asking the mail server.
+- It needs the kept mail login (see above). Without one the tools answer from the cache as before.
 
 Agents use only the server's configured mail server. If you sign in to Rave with a mail server of
 your own (`ALLOW_CUSTOM_MAIL_SERVERS`), the tools that need the mail server are not available to

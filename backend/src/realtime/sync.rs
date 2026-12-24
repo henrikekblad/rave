@@ -32,6 +32,12 @@ pub(crate) struct SyncCtx<'a> {
     pub db_pool_manager: &'a db::pool::DbPoolManager,
 }
 
+/// [`run_sync_then`] with nothing to call once the folders are reconciled.
+#[cfg(test)]
+pub(crate) async fn run_sync(ctx: SyncCtx<'_>) -> Result<(), String> {
+    run_sync_then(ctx, || {}).await
+}
+
 /// Reconcile all of a user's folders using a 3-tier strategy per folder:
 /// 1. STATUS pre-check (cheap, no SELECT)
 /// 2. CONDSTORE incremental fetch (only changed flags)
@@ -40,7 +46,13 @@ pub(crate) struct SyncCtx<'a> {
 /// Called by `SyncWorkerManager`'s worker loop in response to a wake-up
 /// (IDLE new data, the periodic keepalive, or a stale-folder request) —
 /// this is the single place that owns writing the per-user cache.
-pub(crate) async fn run_sync(ctx: SyncCtx<'_>) -> Result<(), String> {
+///
+/// `reconciled` is called once every folder has been brought up to date
+/// with the server (new mail, flags, deletions), before the slower work
+/// after it: older mail missing from the cache, backfills and the body
+/// index. Whoever waits for a cycle (`SyncWorkerManager::sync_now`) waits
+/// for this point.
+pub(crate) async fn run_sync_then(ctx: SyncCtx<'_>, reconciled: impl FnOnce()) -> Result<(), String> {
     let SyncCtx { user_hash, creds, imap_client, event_bus, search_engine, db_pool_manager } = ctx;
     // Collect folder metadata via a pooled connection.
     let mut folder_snapshots: Vec<FolderSnapshot> = db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
@@ -150,6 +162,8 @@ pub(crate) async fn run_sync(ctx: SyncCtx<'_>) -> Result<(), String> {
             gaps.push(folder_name);
         }
     }
+
+    reconciled();
 
     // ── Gap fill, second pass ────────────────────────────────────────
     // After the reconcile, so a large folder loading does not hold up the

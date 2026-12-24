@@ -195,10 +195,44 @@ struct SearchArgs {
     offset: Option<usize>,
 }
 
+/// Bring Rave's cache of `folders` up to date with the mail server before a
+/// tool reads it (#172, `realtime::catch_up`): mail that arrived while no
+/// Rave window was open is synced first, waiting a few seconds at most.
+/// With no kept login (or one for another server) the cache is read as it is.
+async fn catch_up(ctx: &ToolCtx, folders: &[String]) {
+    // The session carries the kept login's password only when agents may use it.
+    let creds = (!ctx.session.password.is_empty()).then(|| ctx.session.imap_creds());
+    // Only folders the agent may see (a shared mailbox's when its token reaches it).
+    let folders: Vec<String> = folders.iter().filter(|f| sees_folder(ctx, f)).cloned().collect();
+    let done = ctx.services.sync_worker_manager.catch_up(&ctx.session.user_hash, creds, &folders).await;
+    tracing::debug!(?done, "MCP: cache catch-up");
+}
+
+/// The folders new mail lands in: INBOX, and the folders the user's enabled
+/// connected accounts deliver into. What a read of every folder checks:
+/// any news there brings every folder up to date (one sync cycle), and
+/// other folders are not asked about on every call.
+async fn arrival_folders(ctx: &ToolCtx) -> Vec<String> {
+    let mut folders = vec!["INBOX".to_string()];
+    let accounts = user_db(ctx, db::fetch_accounts::list_accounts).await.unwrap_or_default();
+    for folder in accounts.into_iter().filter(|a| a.enabled).filter_map(|a| a.deliver_folder) {
+        if !folder.trim().is_empty() && !folders.iter().any(|f| f.eq_ignore_ascii_case(&folder)) {
+            folders.push(folder);
+        }
+    }
+    folders
+}
+
 async fn search_mail(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolError> {
     if a.query.trim().is_empty() {
         return Err("Give a query".into());
     }
+    // The folder the query names, else the folders new mail arrives in.
+    let folders = match crate::search::mail::query_folder(&ctx.services.db_pool_manager, &ctx.session.user_hash, &a.query).await {
+        Some(folder) => vec![folder],
+        None => arrival_folders(ctx).await,
+    };
+    catch_up(ctx, &folders).await;
     let limit = a.limit.unwrap_or(20).clamp(1, MAX_SEARCH);
     let offset = a.offset.unwrap_or(0).min(10_000);
     let params = crate::search::mail::SearchParams::query(a.query, limit, offset);
@@ -247,6 +281,8 @@ struct MessageArgs {
 
 async fn get_message_tool(ctx: &ToolCtx, a: MessageArgs) -> Result<ToolOutput, ToolError> {
     let max = a.max_body_chars.unwrap_or(20_000).clamp(100, MAX_BODY_CHARS);
+    // A message that arrived without a window open has its headers cached first.
+    catch_up(ctx, std::slice::from_ref(&a.folder)).await;
     let detail = message_detail(ctx, &a.folder, a.uid).await?;
     let in_drafts = drafts_folder(ctx).await? == a.folder;
     let mut view = message_view(&detail, max, in_drafts);
@@ -289,6 +325,13 @@ struct ThreadArgs {
 async fn get_thread(ctx: &ToolCtx, a: ThreadArgs) -> Result<ToolOutput, ToolError> {
     let max_messages = a.max_messages.unwrap_or(15).clamp(1, MAX_THREAD);
     let max_body = a.max_body_chars_per_message.unwrap_or(3000).clamp(100, MAX_THREAD_BODY_CHARS);
+    // The conversation comes from the cache: replies that arrived without a
+    // window open are synced first.
+    let mut folders = arrival_folders(ctx).await;
+    if !folders.contains(&a.folder) {
+        folders.push(a.folder.clone());
+    }
+    catch_up(ctx, &folders).await;
     let anchor = message_detail(ctx, &a.folder, a.uid).await?;
     let mut members: Vec<(String, u32)> = anchor.thread.iter().map(|m| (m.folder_name.clone(), m.uid)).collect();
     if members.is_empty() {
@@ -397,6 +440,9 @@ fn special_use(f: &db::folders::CachedFolder) -> Option<&'static str> {
 }
 
 async fn list_folders(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
+    // The counts come from the cache: mail that arrived without a window
+    // open is synced first.
+    catch_up(ctx, &arrival_folders(ctx).await).await;
     let (folders, tags) = user_db(ctx, |c| Ok((db::folders::get_all_folders(c)?, db::tags::list_tags(c)?))).await?;
     let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
     let archive = crate::tag_jobs::find_archive(&own);

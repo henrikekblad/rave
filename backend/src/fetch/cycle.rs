@@ -235,6 +235,8 @@ pub async fn fetch_folder(
         spam_scan: account.spam_scan,
     };
     let mut report = Report::default();
+    // Rings the user's sync when the run is over, also one cut short.
+    let mut wake = WakeAfterDelivery { user_hash, delivered: 0 };
     let mut local_searches = 0usize;
     let mut own: Option<HashSet<String>> = None;
     for chunk in candidates.chunks(META_CHUNK) {
@@ -316,6 +318,7 @@ pub async fn fetch_folder(
                             report.rejected += 1;
                         } else {
                             report.fetched += 1;
+                            wake.delivered += 1;
                             dbm.stats().messages(user_hash, crate::internal_stats::Key::MailFetched, crate::internal_stats::Key::MailFetchedBytes, 1, n);
                         }
                         Some(d.ledger_result())
@@ -354,6 +357,22 @@ pub async fn fetch_folder(
         tracing::info!(account = id, folder = remote_name, "Other accounts: more to fetch, continuing next run");
     }
     Ok(report)
+}
+
+/// Once dropped (the folder's run is over, however it ended), wakes the
+/// user's sync if mail was delivered, so it shows up within seconds
+/// without a Rave window open (#172, see `super::delivered`).
+struct WakeAfterDelivery<'a> {
+    user_hash: &'a str,
+    delivered: u32,
+}
+
+impl Drop for WakeAfterDelivery<'_> {
+    fn drop(&mut self) {
+        if self.delivered > 0 {
+            super::delivered(self.user_hash);
+        }
+    }
 }
 
 fn ledger_entry(account_id: i64, remote_folder: &str, meta: &RemoteMeta, uid_validity: u32, key: &str, result: &str) -> LedgerEntry {
