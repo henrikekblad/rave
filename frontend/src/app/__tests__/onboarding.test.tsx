@@ -124,7 +124,9 @@ describe("SSO onboarding: the shortcut set (#250)", () => {
     expect(screen.getByText("You can change this later in Settings → Keyboard shortcuts.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue with Example IdP" }));
     await waitFor(() => expect(assign).toHaveBeenCalled());
-    expect(takeOnboardingShortcuts()).toBe("outlook");
+    // For the invited account only.
+    expect(takeOnboardingShortcuts("someone@example.com")).toBeNull();
+    expect(takeOnboardingShortcuts("new@example.com")).toBe("outlook");
   });
 
   it("can be skipped, or the choice taken back: the default set stays", async () => {
