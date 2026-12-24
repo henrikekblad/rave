@@ -1,11 +1,18 @@
 //! Organising mail (`mail.organize`): moving, archiving, read/starred,
-//! tags (and making new ones) and snoozing.
+//! marking a whole folder read, tags (and making new ones), snoozing and
+//! unsnoozing, muting and unmuting conversations. The last few run the
+//! web's own routes (`routes::messages`, `routes::snooze`, `routes::mute`)
+//! with the agent's session, as the command palette and the message's
+//! actions do (board card #251).
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::mailbox::{check_uids, folders, personal_folders, require_folder, uids_schema};
-use super::{ToolCtx, ToolDef, ToolError, ToolOutput, outcome, user_configured, user_db};
+use axum::extract::Path;
+use axum::{Extension, Json};
+
+use super::mailbox::{check_uids, fid, folders, personal_folders, require_folder, uids_schema};
+use super::{ToolCtx, ToolDef, ToolError, ToolOutput, answer, outcome, user_configured, user_db};
 use crate::auth::app_tokens::SCOPE_MAIL_ORGANIZE;
 use crate::db;
 
@@ -122,6 +129,61 @@ pub(super) const SNOOZE: ToolDef = ToolDef {
         )
     },
     run: run!(snooze),
+};
+
+pub(super) const UNSNOOZE: ToolDef = ToolDef {
+    name: "unsnooze",
+    title: "Unsnooze messages",
+    scope: SCOPE_MAIL_ORGANIZE,
+    needs_login: true,
+    read_only: false,
+    description: "Bring snoozed conversations back now, as Unsnooze in Rave does: they go back to the folder they were \
+snoozed from (the inbox for one put in Snoozed by hand). folder is the Snoozed folder (list_folders), uids its messages.",
+    schema: || uids_schema(json!({}), &[]),
+    run: run!(unsnooze),
+};
+
+pub(super) const MUTE: ToolDef = ToolDef {
+    name: "mute",
+    title: "Mute conversations",
+    scope: SCOPE_MAIL_ORGANIZE,
+    needs_login: true,
+    read_only: false,
+    description: "Mute the conversations of these messages, as Mute in Rave does: new replies skip the inbox and go \
+straight to the archive. Muted in the inbox, the conversation's messages there are archived now too. The user's own \
+folders only (not a shared mailbox's). unmute undoes it.",
+    schema: || uids_schema(json!({}), &[]),
+    run: run!(mute, true),
+};
+
+pub(super) const UNMUTE: ToolDef = ToolDef {
+    name: "unmute",
+    title: "Unmute conversations",
+    scope: SCOPE_MAIL_ORGANIZE,
+    needs_login: true,
+    read_only: false,
+    description: "Unmute the conversations of these messages: new replies come to the inbox again. Messages mute \
+archived stay in the archive (move brings them back).",
+    schema: || uids_schema(json!({}), &[]),
+    run: run!(mute, false),
+};
+
+pub(super) const MARK_FOLDER_READ: ToolDef = ToolDef {
+    name: "mark_folder_read",
+    title: "Mark a folder read",
+    scope: SCOPE_MAIL_ORGANIZE,
+    needs_login: true,
+    read_only: false,
+    description: "Mark every message of a folder read, as Mark all as read in Rave does (set_flags marks some \
+messages). Without folder: every folder the unread count of Mail counts (subscribed, not spam, trash, drafts or sent), \
+as the command palette's Mark all mail as read does; the user's own folders only.",
+    schema: || {
+        json!({
+            "type": "object",
+            "properties": { "folder": { "type": "string", "description": "Folder name as list_folders gives it; leave out for all the mail Rave counts as unread" } }
+        })
+    },
+    run: run!(mark_folder_read),
 };
 
 #[derive(Deserialize)]
@@ -342,4 +404,129 @@ async fn snooze(ctx: &ToolCtx, a: SnoozeArgs) -> Result<ToolOutput, ToolError> {
     // Message-IDs, which come from mail.
     let n = a.uids.len();
     Ok(ToolOutput { text: json!({ "snoozed": n, "folder": a.folder, "until": a.until }).to_string(), count: Some(n as i64), detail: None })
+}
+
+async fn unsnooze(ctx: &ToolCtx, a: UidsArgs) -> Result<ToolOutput, ToolError> {
+    check_uids(&a.uids)?;
+    let snoozed = user_db(ctx, |c| Ok(crate::snooze::find_folder(c))).await?;
+    if snoozed.as_deref() != Some(a.folder.as_str()) {
+        return Err(match snoozed {
+            Some(f) => format!("Snoozed messages are in the folder \"{f}\"; give that folder and its uids"),
+            None => "The user has no snoozed messages (no Snoozed folder)".to_string(),
+        }
+        .into());
+    }
+    let s = &ctx.services;
+    let body = crate::routes::snooze::UnsnoozeRequest { uids: a.uids.clone(), message_ids: Vec::new() };
+    let done = answer(
+        crate::routes::snooze::unsnooze_messages(
+            Extension(ctx.session.clone()),
+            Extension(s.imap_client.clone()),
+            Extension(s.db_pool_manager.clone()),
+            Extension(s.search_engine.clone()),
+            Extension(s.event_bus.clone()),
+            Json(body),
+        )
+        .await,
+    )
+    .await?;
+    let moved = done["moved"].as_i64().unwrap_or(0);
+    Ok(ToolOutput { text: json!({ "unsnoozed": moved }).to_string(), count: Some(moved), detail: None })
+}
+
+async fn mute(ctx: &ToolCtx, a: UidsArgs, on: bool) -> Result<ToolOutput, ToolError> {
+    check_uids(&a.uids)?;
+    if crate::shared_mailbox::is_shared(&a.folder) {
+        return Err("Conversations are muted in the user's own folders only, not a shared mailbox's".into());
+    }
+    require_folder(ctx, &a.folder).await?;
+    let s = &ctx.services;
+    let n = a.uids.len() as i64;
+    if on {
+        let body = crate::routes::mute::MuteRequest { folder_id: fid(ctx, &a.folder), uids: a.uids };
+        let done = answer(
+            crate::routes::mute::mute_conversations(
+                Extension(ctx.session.clone()),
+                Extension(s.imap_client.clone()),
+                Extension(s.db_pool_manager.clone()),
+                Extension(s.search_engine.clone()),
+                Extension(s.event_bus.clone()),
+                Json(body),
+            )
+            .await,
+        )
+        .await?;
+        // Counts only: the answer's Message-IDs come from mail.
+        let muted = done["thread_ids"].as_array().map_or(0, Vec::len);
+        let archived = done["archived_message_ids"].as_array().map_or(0, Vec::len);
+        Ok(ToolOutput { text: json!({ "muted_conversations": muted, "archived": archived }).to_string(), count: Some(n), detail: None })
+    } else {
+        let body = crate::routes::mute::UnmuteRequest { thread_ids: Vec::new(), folder_id: Some(fid(ctx, &a.folder)), uids: a.uids, restore_message_ids: Vec::new() };
+        let done = answer(
+            crate::routes::mute::unmute_conversations(
+                Extension(ctx.session.clone()),
+                Extension(s.imap_client.clone()),
+                Extension(s.db_pool_manager.clone()),
+                Extension(s.event_bus.clone()),
+                Json(body),
+            )
+            .await,
+        )
+        .await?;
+        Ok(ToolOutput { text: json!({ "unmuted_conversations": done["unmuted"] }).to_string(), count: Some(n), detail: None })
+    }
+}
+
+#[derive(Deserialize)]
+struct MarkReadArgs {
+    folder: Option<String>,
+}
+
+async fn mark_folder_read(ctx: &ToolCtx, a: MarkReadArgs) -> Result<ToolOutput, ToolError> {
+    let s = &ctx.services;
+    match a.folder {
+        Some(folder) => {
+            require_folder(ctx, &folder).await?;
+            answer(
+                crate::routes::messages::mark_all_read(
+                    Extension(ctx.session.clone()),
+                    Extension(s.imap_client.clone()),
+                    Extension(s.db_pool_manager.clone()),
+                    Path(fid(ctx, &folder)),
+                )
+                .await,
+            )
+            .await?;
+            Ok(ToolOutput { text: json!({ "marked_read": folder }).to_string(), count: Some(1), detail: None })
+        }
+        None => {
+            // The web's Mark all mail as read goes through every folder the
+            // badge counts; an agent's session may also hold shared
+            // mailboxes' folders, so the user's own are marked here one by one.
+            let own: Vec<String> = user_db(ctx, |c| {
+                db::folders::refresh_unread_counts(c)?;
+                Ok(db::folders::get_all_folders(c)?
+                    .into_iter()
+                    .filter(|f| f.unread_count > 0 && crate::unread_badge::counts(f) && !crate::shared_mailbox::is_shared(&f.name))
+                    .map(|f| f.name)
+                    .collect())
+            })
+            .await?;
+            let (mut done, mut failed) = (0i64, 0i64);
+            for folder in own {
+                let r = crate::routes::messages::mark_all_read(
+                    Extension(ctx.session.clone()),
+                    Extension(s.imap_client.clone()),
+                    Extension(s.db_pool_manager.clone()),
+                    Path(fid(ctx, &folder)),
+                )
+                .await;
+                if answer(r).await.is_ok() { done += 1 } else { failed += 1 }
+            }
+            if failed > 0 && done == 0 {
+                return Err("The mail server refused to mark the folders read".into());
+            }
+            Ok(ToolOutput { text: json!({ "folders_marked_read": done, "failed": failed }).to_string(), count: Some(done), detail: None })
+        }
+    }
 }
