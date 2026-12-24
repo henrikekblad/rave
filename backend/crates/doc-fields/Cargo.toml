@@ -1,0 +1,17 @@
+[package]
+name = "rave-doc-fields"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's readers of document fields: dates and payment details in documents' text and QR codes"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+chrono = { workspace = true }
+regex = { workspace = true }
+serde_json = { workspace = true }

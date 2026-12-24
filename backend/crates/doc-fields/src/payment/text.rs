@@ -294,7 +294,7 @@ pub fn amount_at_start(s: &str) -> Option<Amount> {
             return None;
         }
     }
-    let value = crate::files::docs::store::parse_decimal(&c[2])?;
+    let value = crate::number::parse_decimal(&c[2])?;
     if !(value > 0.0 && value < 1e10) {
         return None;
     }

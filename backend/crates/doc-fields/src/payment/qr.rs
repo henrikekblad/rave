@@ -100,7 +100,7 @@ fn uqr(p: &str, today: NaiveDate) -> Option<Details> {
     });
     let due_date = due_date.filter(|d| super::plausible_due(*d, today));
     let amount = text("due")
-        .and_then(|a| crate::files::docs::store::parse_decimal(&a))
+        .and_then(|a| crate::number::parse_decimal(&a))
         .filter(|v| *v > 0.0)
         .map(|value| Amount { value, currency: text("cur").map(|c| c.to_uppercase()).filter(|c| c.len() == 3).unwrap_or_else(|| "SEK".into()) });
     let account = match (text("pt").map(|t| t.to_uppercase()), text("acc")) {

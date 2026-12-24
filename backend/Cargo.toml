@@ -29,6 +29,7 @@ cfb = "0.17"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rave-decode = { path = "crates/decode" }
 rave-sieve = { path = "crates/sieve" }
+rave-doc-fields = { path = "crates/doc-fields" }
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -36,6 +37,8 @@ rave-sieve = { path = "crates/sieve" }
 rave-decode = { workspace = true }
 # Filter rules as Sieve scripts (crates/sieve).
 rave-sieve = { workspace = true }
+# Dates and payment details read from documents (crates/doc-fields).
+rave-doc-fields = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }

@@ -13,7 +13,9 @@
 //! - [`Doc`]: what the Files search (`crate::files::query`) matches.
 
 pub mod auto;
-pub mod date;
+// The readers of dates and payment details are in the rave-doc-fields crate
+// (crates/doc-fields); `payment` adds the server's side to them.
+pub use rave_doc_fields::date;
 pub mod payment;
 pub mod rules;
 pub mod store;

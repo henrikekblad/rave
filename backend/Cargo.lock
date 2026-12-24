@@ -5171,6 +5171,7 @@ dependencies = [
  "r2d2_sqlite",
  "rand 0.9.4",
  "rave-decode",
+ "rave-doc-fields",
  "rave-sieve",
  "refinery",
  "regex",
@@ -5241,6 +5242,15 @@ dependencies = [
  "whatlang",
  "zip",
  "zune-heic",
+]
+
+[[package]]
+name = "rave-doc-fields"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
