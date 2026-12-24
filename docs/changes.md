@@ -346,6 +346,13 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `context` group before every other (typed or not); entries run the component's own handlers
   once the palette's dialog is gone (`whenFound`), are not noted as recent, and show the key of
   their shortcut action (or the task panel's fixed key).
+- **Shortcut set on the onboarding page** ([keyboard-shortcuts.md](keyboard-shortcuts.md),
+  [sso.md](sso.md), board card #250 from issue #168): the SSO invitation page
+  (`app/onboarding/page.tsx`) offers the four sets as radio cards, none picked (the default
+  stays). A pick is kept in `localStorage` (`rav-onboarding-shortcuts`, with its time; dropped
+  after 8 days, `lib/shortcuts/onboardingChoice.ts`) because the page has no session; the first
+  `PreferencesLoader` load after sign-in takes it once and saves it as `keyboard_shortcuts`, the
+  setting Settings → Keyboard shortcuts writes. No server change.
 - **Command palette prefix searches** ([search.md](search.md), board card #224): a leading `@`
   searches contacts, `#` notes and `!` tasks (`components/shared/palettePrefix.tsx`), through
   each product's own search as the global search's groups do (`GET /api/contacts?q=`, one row
