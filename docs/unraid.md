@@ -8,10 +8,10 @@ You need Unraid 6.12 or later on amd64, and about 500 MB of free memory (more wi
 
 ## Installing
 
-**From Community Applications**, once Rave is listed there: the *Apps* tab, search for *Rave*,
+**From Community Applications**: the *Apps* tab, search for *Rave*,
 *Install*.
 
-**From the template**, until then:
+**From the template**, without Community Applications:
 
 1. Open a terminal on the server (the `>_` icon at the top right) and fetch the template:
 
