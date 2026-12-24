@@ -1019,7 +1019,9 @@ impl GoogleCalendar {
                 scope: scope.as_deref(),
                 assumed: CALENDAR_SCOPE,
             };
-            store_grant(conn, &row, true, Replace::Always).map(|_| ())
+            // One write: a sign-in for the same new address at the same time
+            // waits, then finds the row and updates it (`UNIQUE(email)`).
+            crate::db::write_atomic(conn, |conn| store_grant(conn, &row, true, Replace::Always).map(|_| ()))
         })
         .await
     }
@@ -1045,7 +1047,7 @@ impl GoogleCalendar {
         let (email, access, scope) = (email.to_string(), tokens.access.clone(), tokens.scope.clone());
         db::pool::with_user_db(pool, user_hash, move |conn| {
             let row = GrantRow { email: &email, sealed: &sealed, access: &access, expires, fetch_account_id: Some(fetch_account_id), scope: scope.as_deref(), assumed: "" };
-            store_grant(conn, &row, false, Replace::IfCovers).map(|(stored, _)| stored)
+            crate::db::write_atomic(conn, |conn| store_grant(conn, &row, false, Replace::IfCovers).map(|(stored, _)| stored))
         })
         .await
     }
@@ -2289,5 +2291,44 @@ mod tests {
         let tokens = SignInTokens { refresh: "fourth".into(), access: "a4".into(), expires_in: 3600, scope: None };
         g.adopt(&pool, USER, "alice@example.com", &tokens, 7).await.unwrap();
         assert_eq!(scopes_of().await.unwrap().0, format!("{listed} {CALENDAR_SCOPE}"));
+    }
+
+    /// Sign-ins for a new address at the same time (two tabs, a retried
+    /// callback): one account, none of them failing on `UNIQUE(email)`.
+    #[tokio::test]
+    async fn concurrent_sign_ins_for_a_new_address_make_one_account() {
+        const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_string_lossy().to_string();
+        crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+        let pool = Arc::new(db::pool::DbPoolManager::new(dir, 8, Duration::from_secs(600), 10));
+        let g = Arc::new(GoogleCalendar::for_tests(API));
+        db::pool::with_user_db(&pool, USER, |c| {
+            c.execute("INSERT INTO fetch_accounts (id, name, host, username, auth, password_enc, created_at, updated_at) VALUES (7, 'Gmail', 'imap.gmail.com', 'new@example.com', 'google', x'00', 1, 1)", [])
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap();
+        for round in 0..5 {
+            let email = format!("new{round}@example.com");
+            let runs: Vec<_> = (0..8)
+                .map(|i| {
+                    let (g, pool, email) = (Arc::clone(&g), Arc::clone(&pool), email.clone());
+                    tokio::spawn(async move {
+                        let tokens = SignInTokens { refresh: format!("r{i}"), access: format!("a{i}"), expires_in: 3600, scope: Some(format!("openid email {MAIL_SCOPE} {CALENDAR_SCOPE}")) };
+                        g.adopt(&pool, USER, &email, &tokens, 7).await
+                    })
+                })
+                .collect();
+            for r in runs {
+                r.await.unwrap().unwrap();
+            }
+            let email2 = email.clone();
+            let n: i64 = db::pool::with_user_db(&pool, USER, move |c| c.query_row("SELECT COUNT(*) FROM google_accounts WHERE email = ?1", [email2], |r| r.get(0)).map_err(|e| e.to_string()))
+                .await
+                .unwrap();
+            assert_eq!(n, 1, "{email}");
+        }
     }
 }
