@@ -174,26 +174,54 @@ pub fn sender_rules(conn: &Connection) -> Result<HashMap<String, Category>, Stri
 }
 
 /// Whether In-Reply-To or the last References entry names mail the user
-/// sent (a copy of it in Sent or Drafts, `sender_trust::sent_by_user`).
-pub fn reply_to_user(conn: &Connection, in_reply_to: Option<&str>, references: Option<&str>) -> Result<bool, String> {
+/// sent to `from`: a copy in Sent or Drafts with that Message-ID whose To or
+/// Cc has the sender's address. Both headers are the sender's to write, so
+/// naming a sent message is not enough: bulk mail could quote any Message-ID
+/// it saw. Only someone the user wrote to can answer it.
+pub fn reply_to_user(conn: &Connection, from: &str, in_reply_to: Option<&str>, references: Option<&str>) -> Result<bool, String> {
+    let from = from.trim().trim_matches(['<', '>']).to_ascii_lowercase();
+    if !from.contains('@') {
+        return Ok(false);
+    }
     let last_ref = references.and_then(|r| r.split_whitespace().last());
     let mut ids: Vec<&str> = Vec::with_capacity(2);
     for id in [in_reply_to.and_then(|v| v.split_whitespace().next()), last_ref].into_iter().flatten() {
-        if !ids.contains(&id) {
+        let id = id.trim().trim_start_matches('<').trim_end_matches('>');
+        if !id.is_empty() && !ids.contains(&id) {
             ids.push(id);
         }
     }
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT m.folder, COALESCE(f.flags, ''), m.to_addresses, m.cc_addresses
+             FROM messages m LEFT JOIN folders f ON f.name = m.folder
+             WHERE m.message_id IN (?1, ?2) LIMIT 50",
+        )
+        .map_err(|e| e.to_string())?;
     for id in ids {
-        if crate::sender_trust::sent_by_user(conn, "", Some(id))? {
-            return Ok(true);
+        let rows = stmt
+            .query_map(params![format!("<{id}>"), id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (folder, flags, to, cc) = row.map_err(|e| e.to_string())?;
+            if crate::sender_trust::sent_or_drafts(&folder, &flags) && (addressed_to(&to, &from) || addressed_to(&cc, &from)) {
+                return Ok(true);
+            }
         }
     }
     Ok(false)
 }
 
+/// Whether a stored To or Cc list (JSON, `EmailAddress`es) has `address`
+/// (lower case).
+fn addressed_to(list: &str, address: &str) -> bool {
+    serde_json::from_str::<Vec<crate::imap::types::EmailAddress>>(list)
+        .is_ok_and(|list| list.iter().any(|a| a.address.trim().trim_matches(['<', '>']).eq_ignore_ascii_case(address)))
+}
+
 /// A message's category and what to store with it.
 pub fn category_of(conn: &Connection, facts: &SenderFacts, from_address: &str, bits: i64, fetched: bool, in_reply_to: Option<&str>, references: Option<&str>) -> Result<Category, String> {
-    let reply = reply_to_user(conn, in_reply_to, references)?;
+    let reply = reply_to_user(conn, from_address, in_reply_to, references)?;
     Ok(classify::classify(&MessageFacts { from_address, signals: bits, fetched, reply_to_user: reply }, facts))
 }
 

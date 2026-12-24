@@ -176,6 +176,7 @@ fn the_sync_classifies_with_the_users_own_data() {
     folder(&conn, "INBOX", "");
     folder(&conn, "Sent", "\\Sent");
     message(&conn, "Sent", 1, "me@example.com", true);
+    conn.execute(r#"UPDATE messages SET to_addresses = '[{"name":null,"address":"Stranger@Example.net"}]' WHERE folder = 'Sent'"#, []).unwrap();
     conn.execute("INSERT INTO contacts (id, email, name) VALUES ('c1', 'alice@example.com', 'Alice')", []).unwrap();
     conn.execute("INSERT INTO known_addresses (email, last_sent) VALUES ('bob@example.org', 5)", []).unwrap();
     conn.execute("INSERT INTO identities (email) VALUES ('me@example.com')", []).unwrap();
@@ -183,7 +184,11 @@ fn the_sync_classifies_with_the_users_own_data() {
     let list = b"List-Id: <news.shop.example>\r\nList-Unsubscribe: <https://shop.example/u>\r\n";
     let mut reply = header(5, "stranger@example.net", list);
     reply.in_reply_to = Some("<Sent-1@example.com>".into());
+    // Bulk mail quoting the same Message-ID: the user never wrote to it.
+    let mut forged = header(10, "offers@bulk.example", list);
+    forged.references = Some("<other@example.com> <Sent-1@example.com>".into());
     let headers = vec![
+        forged,
         header(1, "alice@example.com", b""),
         header(2, "bob@example.org", b""),
         header(3, "news@shop.example", list),
@@ -198,9 +203,11 @@ fn the_sync_classifies_with_the_users_own_data() {
         message(&conn, "INBOX", h.uid, &h.from[0].address, false);
         store_for_header(&conn, &facts, "INBOX", h, Some("")).unwrap();
     }
-    let got: Vec<Category> = [1, 2, 3, 4, 5, 6, 8, 9].into_iter().map(|u| category(&conn, "INBOX", u)).collect();
+    let got: Vec<Category> = [1, 2, 3, 4, 5, 6, 8, 9, 10].into_iter().map(|u| category(&conn, "INBOX", u)).collect();
     use Category::*;
-    assert_eq!(got, vec![Primary, Primary, Promotions, Promotions, Primary, Primary, Promotions, Primary]);
+    assert_eq!(got, vec![Primary, Primary, Promotions, Promotions, Primary, Primary, Promotions, Primary, Promotions]);
+    assert!(!reply_to_user(&conn, "stranger@example.net", Some("<nothing@example.com>"), None).unwrap());
+    assert!(reply_to_user(&conn, "<STRANGER@example.net>", None, Some("<Sent-1@example.com>")).unwrap(), "the last References entry, any case");
     let list_id: Option<String> = conn.query_row("SELECT list_id FROM messages WHERE uid = 3 AND folder = 'INBOX'", [], |r| r.get(0)).unwrap();
     assert_eq!(list_id.as_deref(), Some("news.shop.example"));
 
@@ -209,7 +216,7 @@ fn the_sync_classifies_with_the_users_own_data() {
     store_for_header(&conn, &facts, "INBOX", &crate::imap::types::ImapMessageHeader { signals: None, ..header(7, "dana@example.net", b"") }, None).unwrap();
     let unread = unread_by_category(&conn, "INBOX", None).unwrap();
     assert_eq!(unread.1, 1, "one not classified yet");
-    assert_eq!(unread.0.get(&Promotions), Some(&3));
+    assert_eq!(unread.0.get(&Promotions), Some(&4));
     assert_eq!(unread.0.get(&Primary), Some(&6), "unclassified mail counts as Primary");
 }
 

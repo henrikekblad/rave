@@ -602,7 +602,7 @@ pub fn for_message(conn: &Connection, admin_ids: &[String], login: &str, m: &Mes
 }
 
 /// Whether a folder is Sent or Drafts (by its special-use flag, else its name).
-fn sent_or_drafts(name: &str, flags: &str) -> bool {
+pub(crate) fn sent_or_drafts(name: &str, flags: &str) -> bool {
     crate::db::fetch_accounts::is_sent_folder(name, flags)
         || flags.split(',').any(|f| f.trim().eq_ignore_ascii_case("\\Drafts"))
         || ["drafts", "draft", "utkast"].contains(&name.to_lowercase().as_str())

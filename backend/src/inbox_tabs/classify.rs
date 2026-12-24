@@ -4,8 +4,8 @@
 //! 1. The user's choice for this one message (`signals::MANUAL`; kept by the
 //!    callers, which never classify such a row again).
 //! 2. A sender rule ("Move to tab" taught it the sender's address).
-//! 3. A reply to the user (In-Reply-To or References names mail they sent):
-//!    Primary.
+//! 3. A reply to the user (In-Reply-To or References names mail they sent
+//!    to this sender, `super::reply_to_user`): Primary.
 //! 4. A known person (a contact, someone written to, an own address) without
 //!    list headers: Primary. A known person posting to a list goes with the
 //!    list (5–8).
@@ -84,7 +84,7 @@ pub struct MessageFacts<'a> {
     /// Fetched from a connected account (its `fetched_from` is not empty):
     /// only then does Gmail's category count.
     pub fetched: bool,
-    /// In-Reply-To or References names mail the user sent.
+    /// In-Reply-To or References names mail the user sent to this sender.
     pub reply_to_user: bool,
 }
 
