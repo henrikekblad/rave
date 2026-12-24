@@ -189,7 +189,7 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
             if !on {
                 continue;
             }
-            let reason = if status.as_deref() == Some("needs_scope") || (status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(error.as_deref())) {
+            let reason = if status.as_deref() == Some("needs_scope") || (status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(error.as_deref(), access_expires)) {
                 "sign_in"
             } else if lasting(status.as_deref(), ok_at, now) {
                 "failing"

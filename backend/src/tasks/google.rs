@@ -68,9 +68,12 @@ pub struct GoogleTasksView {
 }
 
 pub fn view(conn: &Connection, account: i64) -> Result<GoogleTasksView, String> {
-    let Some(mut v) = conn
-        .query_row("SELECT tasks, task_status, task_error, task_last_ok_at FROM google_accounts WHERE id = ?1", [account], |r| {
-            Ok(GoogleTasksView { enabled: r.get::<_, i64>(0)? != 0, status: r.get(1)?, error: r.get(2)?, last_ok_at: r.get(3)?, ..GoogleTasksView::default() })
+    let Some((mut v, refused)) = conn
+        .query_row("SELECT tasks, task_status, task_error, task_last_ok_at, access_expires FROM google_accounts WHERE id = ?1", [account], |r| {
+            Ok((
+                GoogleTasksView { enabled: r.get::<_, i64>(0)? != 0, status: r.get(1)?, error: r.get(2)?, last_ok_at: r.get(3)?, ..GoogleTasksView::default() },
+                r.get::<_, i64>(4)?,
+            ))
         })
         .optional()
         .map_err(store::sql)?
@@ -80,7 +83,7 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleTasksView, String> 
     if let Some(url) = v.error.as_deref().and_then(api_error::disabled_url) {
         v.error_code = Some("api_disabled".into());
         v.error_detail = Some(url);
-    } else if v.status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(v.error.as_deref()) {
+    } else if v.status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(v.error.as_deref(), refused) {
         v.error_code = Some("sign_in".into());
     }
     v.lists = store::card_lists(conn, "google", account)?;

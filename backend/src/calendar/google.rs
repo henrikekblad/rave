@@ -67,9 +67,12 @@ pub fn merge_scopes(held: Option<&str>, granted: &str) -> String {
 }
 
 /// Whether a Google sync's error says the sign-in was refused (the refresh
-/// token revoked or expired): only signing in again fixes it.
-pub fn is_sign_in_error(error: Option<&str>) -> bool {
-    error.is_some_and(|e| e.contains("reconnect the account") || e.contains("invalid_grant"))
+/// token revoked or expired, `invalid_grant`), or the account is marked so
+/// (`access_expires`, [`REFUSED`]): only signing in again fixes it. Other
+/// refusals of the token endpoint (`invalid_client` after the client secret
+/// changed, 429) are not the user's to fix by signing in.
+pub fn is_sign_in_error(error: Option<&str>, access_expires: i64) -> bool {
+    access_expires == REFUSED || error.is_some_and(|e| e.contains("invalid_grant"))
 }
 
 /// Scopes asked for on top of the calendar's (an added grant).
@@ -1167,11 +1170,14 @@ impl GoogleCalendar {
             // invalid_grant: access removed, or the Google password changed.
             // Marked (`REFUSED`) so the calendar, which keeps no sync state
             // of its own, can say so too (`db::sync_problems`).
-            let refused = resp.text().await.unwrap_or_default().contains("invalid_grant");
-            if refused {
-                db::pool::with_user_db(pool, user_hash, move |conn| mark_refused(conn, account_id, &sealed).map(|_| ())).await?;
+            let body = resp.text().await.unwrap_or_default();
+            let code = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["error"].as_str().map(str::to_string));
+            if code.as_deref() != Some("invalid_grant") {
+                // Not the user's sign-in: the client set up (invalid_client), or too many requests.
+                return Err(format!("Google token refresh failed: {status}{}", code.filter(|c| c.len() <= 40 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).map(|c| format!(" {c}")).unwrap_or_default()));
             }
-            return Err(format!("Google token refresh refused (reconnect the account): {status}{}", if refused { " invalid_grant" } else { "" }));
+            db::pool::with_user_db(pool, user_hash, move |conn| mark_refused(conn, account_id, &sealed).map(|_| ())).await?;
+            return Err(format!("Google token refresh refused (reconnect the account): {status} invalid_grant"));
         }
         let tokens: TokenResponse = resp.json().await.map_err(|e| format!("Google token refresh response: {e}"))?;
         let token = tokens.access_token.clone();
@@ -2189,8 +2195,13 @@ mod tests {
         assert_eq!(merge_scopes(Some(&format!("openid email {TASKS_SCOPE}")), &format!("openid email {MAIL_SCOPE}")), format!("openid email {TASKS_SCOPE} {MAIL_SCOPE}"));
         assert_eq!(merge_scopes(None, MAIL_SCOPE), format!("{CALENDAR_SCOPE} {MAIL_SCOPE}"), "NULL held the calendar");
         assert_eq!(merge_scopes(Some(""), "a  b a"), "a b");
-        assert!(is_sign_in_error(Some("Google token refresh refused (reconnect the account): 400 Bad Request invalid_grant")));
-        assert!(!is_sign_in_error(Some("Google token refresh failed: 503 Service Unavailable")) && !is_sign_in_error(None));
+        assert!(is_sign_in_error(Some("Google token refresh refused (reconnect the account): 400 Bad Request invalid_grant"), 0));
+        assert!(!is_sign_in_error(Some("Google token refresh failed: 503 Service Unavailable"), 0) && !is_sign_in_error(None, 0));
+        // The client secret changed, or too many requests: not the user's sign-in.
+        assert!(!is_sign_in_error(Some("Google token refresh failed: 401 Unauthorized invalid_client"), 0));
+        assert!(!is_sign_in_error(Some("Google token refresh failed: 429 Too Many Requests"), 0));
+        assert!(!is_sign_in_error(Some("Google token refresh refused (reconnect the account): 401 Unauthorized"), 0), "an error stored before this, without invalid_grant");
+        assert!(is_sign_in_error(Some("HTTP 401"), REFUSED), "the account is marked refused");
     }
 
     /// #173: Google password changed, signed in again from the mail account
