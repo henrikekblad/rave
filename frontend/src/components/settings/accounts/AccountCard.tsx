@@ -423,13 +423,15 @@ function accountParts(
     out.push({ part: "mail", tone: "muted", title: offTitle });
   }
   const cal = account.calendar;
-  if (calendarOn(cal)) out.push({ part: "calendar", tone: "ok" });
+  // Google refused the sign-in: every part that is on has stopped.
+  const refused = cal?.needs_sign_in ? { tone: "error" as const, title: t("signInAgain") } : null;
+  if (calendarOn(cal)) out.push({ part: "calendar", tone: "ok", ...refused });
   else if (google) out.push({ part: "calendar", tone: "muted", title: offTitle });
   if (google) {
     const c = cal?.contacts;
-    out.push(c?.enabled ? { part: "contacts", tone: c.status === "error" ? "error" : "ok" } : { part: "contacts", tone: "muted", title: offTitle });
+    out.push(c?.enabled ? { part: "contacts", tone: c.status === "error" ? "error" : "ok", ...refused } : { part: "contacts", tone: "muted", title: offTitle });
     const k = cal?.tasks;
-    out.push(k?.enabled ? { part: "tasks", tone: k.status === "error" ? "error" : "ok" } : { part: "tasks", tone: "muted", title: offTitle });
+    out.push(k?.enabled ? { part: "tasks", tone: k.status === "error" ? "error" : "ok", ...refused } : { part: "tasks", tone: "muted", title: offTitle });
   }
   return out;
 }
@@ -445,13 +447,16 @@ export function accountProblem(account: ConnectedAccount): string | null {
 /**
  * How an account's row looks (the list sorts by it): red when only a new
  * sign-in fixes it, yellow while fetching fails for another reason or a
- * Google part reports an error, grey when nothing of it is on, else green.
+ * Google part reports an error (red when Google refused its sign-in), grey
+ * when nothing of it is on, else green.
  */
 export function accountTone(account: ConnectedAccount, ctx: AccountsContext, demo: boolean): RowTone {
   const mail = account.mail;
   if (demo && !mail?.enabled) return "ok";
   if (accountProblem(account) != null) return isSignInError(mail?.last_error_code) ? "broken" : "attention";
   const cal = account.calendar;
+  // Google refused the sign-in of a part that is on: only signing in again fixes it.
+  if (cal?.needs_sign_in && (cal.contacts?.enabled || cal.tasks?.enabled || calendarOn(cal))) return "broken";
   if (cal?.contacts?.enabled && cal.contacts.status === "error") return "attention";
   if (cal?.tasks?.enabled && cal.tasks.status === "error") return "attention";
   if (!mail?.enabled && !sendsThrough(account, ctx.identities) && !account.calendar) return "off";

@@ -941,6 +941,25 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `sdk_counts_unread` mirrors the SDK's `marks_as_unread`). In every room, not only bridged ones;
   only rooms the SDK counts something in are looked at. The chat list, the Chat badge and the
   unread filter use these counts.
+- After a Google password change (issue #173), signing in again on the mail account brought the
+  mail back but Calendar, Tasks, Contacts and Drive stayed stopped: one grant's refresh token is
+  kept twice (`fetch_accounts.password_enc` for mail, `google_accounts.refresh_token_enc` for the
+  rest) and the mail's *Sign in again* replaced only its own copy, asking Google for the mail scope
+  alone. Now both copies follow every sign-in of an address: `connect_oauth` (mail) stores the
+  grant on the address's `google_accounts` row too (`GoogleCalendar::signed_in_again`, update only,
+  nothing turned on) and starts a Google sync; the calendar callback hands a grant that holds
+  `https://mail.google.com/` to `FetchService::google_signed_in`, which replaces the mail copy and
+  its cached access token. Both sign-ins ask again for what the address holds (`oauth_start` adds
+  the `google_accounts` scopes of the `login_hint`; `/api/calendar/google/connect` adds them and,
+  for an address whose mail signs in with Google, the mail scope), without `ask:` flags, so nothing
+  is switched on. Stored scopes are merged, never narrowed, by a new sign-in (`merge_scopes`; the
+  next renewal stores what the token holds). A refresh Google refuses with `invalid_grant` marks
+  the account (`access_expires = -1`, `google::REFUSED`, no migration): `GET /api/calendar/google`
+  says `needs_sign_in`, the sync problems list the calendar (`calendar`/`google`/`sign_in`), and
+  the Tasks and Contacts views give `error_code: "sign_in"`. Calendar, Tasks, Contacts and a Drive
+  import stopped with `FILES_IMPORT_SIGN_IN` offer *Sign in again* (`useConnectGoogle` with the
+  parts that are on); the account card's chips turn red. A 5xx from Google's token endpoint is no
+  longer reported as a refusal.
 - Indexing fetched bodies with `BODY[]` and so marked every indexed message read on the server; it
   uses `BODY.PEEK[]` now.
 - The deep indexer cached raw attachment data (gigabytes on a large archive) and left `cid:` images

@@ -145,7 +145,8 @@ pub struct GoogleContactsView {
     pub error: Option<String>,
     /// `api_disabled`: the People API is not enabled in the Google Cloud
     /// project of Rave's OAuth client; `error_detail` is the console page
-    /// that enables it.
+    /// that enables it. `sign_in`: Google refused the account's sign-in;
+    /// signing in again fixes it.
     pub error_code: Option<String>,
     pub error_detail: Option<String>,
     pub last_ok_at: Option<i64>,
@@ -175,6 +176,8 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleContactsView, Strin
     if let Some(url) = v.error.as_deref().and_then(api_error::disabled_url) {
         v.error_code = Some("api_disabled".into());
         v.error_detail = Some(url);
+    } else if v.status.as_deref() == Some("error") && crate::calendar::google::is_sign_in_error(v.error.as_deref()) {
+        v.error_code = Some("sign_in".into());
     }
     v.book = conn
         .query_row(

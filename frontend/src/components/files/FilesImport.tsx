@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
 import { DemoLocked, DemoNote, LOCKED_CLASS, useDemo } from "@/components/shared/DemoLocked";
-import { useConnectGoogle, useGoogleCalendars } from "@/hooks/useGoogleCalendars";
+import { signInAgainParts, useConnectGoogle, useGoogleCalendars } from "@/hooks/useGoogleCalendars";
 import {
   driveImportOf,
   FILES_IMPORT,
@@ -134,6 +134,29 @@ function ApproveButton({ email }: { email: string }) {
     >
       {connect.isPending && <Loader2 className="size-4 animate-spin" />}
       {t("approve")}
+    </Button>
+  );
+}
+
+/**
+ * Google refused the account's sign-in (its password changed, or access was
+ * removed): sign in again, asking for Drive and every part of the account
+ * that is on, back to this dialog.
+ */
+function SignInAgainButton({ email }: { email: string }) {
+  const t = useTranslations("files.import");
+  const connect = useConnectGoogle();
+  const account = useGoogleCalendars().data?.accounts.find((a) => a.email.toLowerCase() === email.toLowerCase());
+  const parts = account ? signInAgainParts(account) : { hint: email };
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={connect.isPending}
+      onClick={() => connect.mutate({ ...parts, drive: true, returnTo: "files-import" }, { onError: (e) => toast.error(errorMessage(e)) })}
+    >
+      {connect.isPending && <Loader2 className="size-4 animate-spin" />}
+      {t("signInAgain")}
     </Button>
   );
 }
@@ -275,6 +298,7 @@ export function ImportJobCard({ job, onOpenFolder }: { job: FilesImportView; onO
       {job.needs_token && job.state !== "error" && <p className="text-xs text-muted-foreground">{t("paperless.errTokenNeeded")}</p>}
       {job.kind === "paperless" && r && <PaperlessReportView job={job} report={r} onOpenFolder={onOpenFolder} />}
       {job.state === "error" && job.error_code === "FILES_IMPORT_NEEDS_SCOPE" && job.account_email && <ApproveButton email={job.account_email} />}
+      {job.state === "error" && job.error_code === "FILES_IMPORT_SIGN_IN" && job.account_email && <SignInAgainButton email={job.account_email} />}
       {(c.skipped > 0 || c.failed > 0 || job.shared_left_out > 0) && (
         <div className="space-y-1 text-xs text-muted-foreground">
           <p>

@@ -990,6 +990,15 @@ under each feature's key). Turning the calendar on later for a mail account (or 
 calendar account) signs in again with that address filled in. Disconnecting only the calendar
 does not revoke the token at Google while the mail still uses it (a revoke ends the whole grant).
 
+**Signing in again** (after changing the Google password, or removing Rave's access in the Google
+account) brings everything back with one sign-in, whichever *Sign in again* you use: the mail
+account's, or the one Calendar, Tasks, Contacts or a Drive import shows when Google refuses the
+sign-in. Rave asks Google again for every part the account already has, so the new token serves
+them all, and both copies (the mail's and the other parts') take it at once; nothing that was off
+is turned on. Calendar, Tasks and Contacts then sync again and say how it went. Until then the
+account's card shows the parts that stopped in red, and the calendar, contacts and task views
+show a bar that leads to the account.
+
 1. In Google Cloud Console, enable the **Gmail API** for the project too (IMAP access is granted
    by the `https://mail.google.com/` scope).
 2. Add the scope `https://mail.google.com/` to the OAuth consent screen. It is a *restricted*

@@ -395,7 +395,11 @@ has never synced, shows a yellow bar at the top of the calendar naming it and si
 that needs you to sign in again (a refused password, Microsoft asking for consent) shows at
 once. *Details* or *Fix* opens its card in Settings → Accounts; a failing one can be dismissed
 until it has worked and fails again. The bar goes by itself once the sync works. Contacts and
-tasks have the same bar in their views. Google calendars are not covered yet.
+tasks have the same bar in their views. A Google calendar is there only when Google refuses the
+account's sign-in (its password changed, or Rave's access was removed); other Google calendar
+failures are not covered yet. *Sign in again* on the account's card, or on its Calendar, Tasks or
+Contacts, brings all of them back with one sign-in (see
+[Signing in again](other-accounts.md#sign-in-with-google--microsoft-oauth-20)).
 
 ## Calendar & contacts accounts (CalDAV/CardDAV: Nextcloud, iCloud, Fastmail, Radicale)
 

@@ -37,6 +37,8 @@ export interface GoogleAccount {
   calendar_scope?: boolean;
   /** Its calendar is switched on (false: turned off without disconnecting; absent from older servers: true). */
   calendar?: boolean;
+  /** Google refused its sign-in (password changed, access removed): every part has stopped until it signs in again. */
+  needs_sign_in?: boolean;
 }
 
 /** Whether the account's calendar is on (it may be connected for Drive alone, or switched off). */
@@ -44,12 +46,28 @@ export function calendarOn(a: GoogleAccount | null | undefined): a is GoogleAcco
   return a != null && a.calendar_scope !== false && a.calendar !== false;
 }
 
+/**
+ * What "Sign in again" asks Google for: the account's parts that are on, so
+ * the one new sign-in serves them all (the server adds what else it holds,
+ * and the mail of the same address takes the new sign-in too).
+ */
+export function signInAgainParts(a: GoogleAccount) {
+  const on = { calendar: calendarOn(a), tasks: !!a.tasks?.enabled, contacts: !!a.contacts?.enabled, drive: a.drive_scope === true };
+  // Nothing on to name: the server's default (the calendar, unless it is off).
+  return on.calendar || on.tasks || on.contacts || on.drive ? { hint: a.email, ...on } : { hint: a.email };
+}
+
+/** Whether an account's part stopped because Google refused its sign-in (a "Sign in again" button fixes it). */
+export function needsSignIn(a: GoogleAccount, part?: { status: string | null; error_code?: string | null } | null): boolean {
+  return !!a.needs_sign_in || (part?.status === "error" && part.error_code === "sign_in");
+}
+
 /** An account's Google Contacts (backend contacts/google.rs `GoogleContactsView`). */
 export interface GoogleContactsView {
   enabled: boolean;
   status: "pending" | "ok" | "error" | "needs_scope" | null;
   error: string | null;
-  /** `api_disabled`: the People API is off in the Cloud project; `error_detail` enables it. */
+  /** `api_disabled`: the People API is off in the Cloud project (`error_detail` enables it); `sign_in`: Google refused the sign-in. */
   error_code?: string | null;
   error_detail?: string | null;
   last_ok_at: number | null;
