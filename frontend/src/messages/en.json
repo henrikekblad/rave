@@ -190,6 +190,9 @@
       "archiveByYearDescription": "List the years of the Archive folder under it in the folder list, each with its number of messages. A year opens the archive's messages from that year.",
       "inboxByAccount": "Show the inbox by account",
       "inboxByAccountDescription": "List the connected accounts that deliver into the Inbox under it in the folder list, each with its unread messages. An account opens the Inbox's mail that belongs to it: mail sent to one of its addresses, else mail it fetched. Switched off, each message shows its account instead.",
+      "splitInbox": "Split inbox",
+      "splitInboxDescription": "Sort the Inbox into tabs, as Gmail does: Primary, and the kinds of mail you pick below. Rave sorts each message on the server by its headers and by whether you know the sender; nothing is sent anywhere. A kind without a tab of its own stays in Primary. Move a message to another tab to teach Rave where that sender's mail goes.",
+      "splitInboxTabs": "Tabs",
       "accountDots": "Account colours",
       "accountDotsDescription": "Where the inbox mixes mail of several accounts, a coloured dot at the start of each row shows which account it came to. Each account's colour is chosen on its card in Settings → Accounts; switched off, no dots are shown and the colours are kept.",
       "markRead": "Mark as read",
@@ -1444,6 +1447,11 @@
         "label": "Show the inbox by account",
         "description": "The Inbox's mail per connected account in the folder list",
         "keywords": "inbox, accounts, sources, folders"
+      },
+      "splitInbox": {
+        "label": "Split inbox",
+        "description": "Inbox tabs: Primary, Promotions, Social, Updates, Forums",
+        "keywords": "tabs, categories, promotions, social, updates, forums, newsletters, primary, split"
       },
       "accountDots": {
         "label": "Account colours",
@@ -4040,6 +4048,23 @@
     "circleHint": "Tap the circle to select",
     "circleHintHold": "Tap the circle or press and hold to select",
     "circleHintHide": "Hide this tip"
+  },
+  "inboxTabs": {
+    "label": "Inbox tabs",
+    "primary": "Primary",
+    "promotions": "Promotions",
+    "social": "Social",
+    "updates": "Updates",
+    "forums": "Forums",
+    "tabUnread": "{tab}: {count} unread",
+    "sorting": "Sorting {count, plural, one {# message} other {# messages}}…",
+    "moveToTab": "Move to tab",
+    "moved": "{count, plural, one {Moved to {tab}} other {# messages moved to {tab}}}",
+    "movedSender": "Mail from {sender} now goes to {tab}",
+    "movedSenders": "Mail from {count} senders now goes to {tab}",
+    "onlyThisMessage": "Only this message",
+    "undoFailed": "Couldn't undo: {error}",
+    "moveFailed": "Couldn't move to the tab: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Delete this message for good? This can't be undone.} other {Delete these # messages for good? This can't be undone.}}",

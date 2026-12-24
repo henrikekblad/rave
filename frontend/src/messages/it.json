@@ -190,6 +190,9 @@
       "archiveByYearDescription": "Elenca gli anni della cartella Archivio sotto di essa nell'elenco delle cartelle, ognuno con il numero di messaggi. Un anno apre i messaggi dell'archivio di quell'anno.",
       "inboxByAccount": "Mostra la posta in arrivo per account",
       "inboxByAccountDescription": "Gli account collegati che consegnano nella posta in arrivo compaiono sotto di essa nell'elenco delle cartelle, ciascuno con i suoi messaggi non letti. Un account apre la posta in arrivo che gli appartiene: quella inviata a uno dei suoi indirizzi, altrimenti quella che ha scaricato. Disattivato, ogni messaggio mostra invece il suo account.",
+      "splitInbox": "Posta in arrivo divisa",
+      "splitInboxDescription": "Dividi la posta in arrivo in schede come Gmail: Principale e i tipi di posta che scegli qui sotto. Rave ordina ogni messaggio sul server in base alle sue intestazioni e al fatto che tu conosca il mittente; nulla viene inviato altrove. Un tipo senza una scheda propria resta in Principale. Sposta un messaggio in un'altra scheda per insegnare a Rave dove va la posta di quel mittente.",
+      "splitInboxTabs": "Schede",
       "accountDots": "Colori degli account",
       "accountDotsDescription": "Dove la posta in arrivo mescola la posta di più account, un punto colorato all'inizio di ogni riga indica a quale account è arrivata. Il colore di ogni account si sceglie nella sua scheda in Impostazioni → Account; disattivato, i punti non vengono mostrati e i colori restano salvati.",
       "markRead": "Segna come letto",
@@ -1444,6 +1447,11 @@
         "label": "Mostra la posta in arrivo per account",
         "description": "La posta in arrivo per account collegato nell'elenco delle cartelle",
         "keywords": "posta in arrivo, account, origini, cartelle"
+      },
+      "splitInbox": {
+        "label": "Posta in arrivo divisa",
+        "description": "Schede della posta in arrivo: Principale, Promozioni, Social, Aggiornamenti, Forum",
+        "keywords": "schede, categorie, promozioni, social, aggiornamenti, forum, newsletter, principale, divisa"
       },
       "accountDots": {
         "label": "Colori degli account",
@@ -4040,6 +4048,23 @@
     "circleHint": "Tocca il cerchio per selezionare",
     "circleHintHold": "Tocca il cerchio o tieni premuto per selezionare",
     "circleHintHide": "Nascondi il suggerimento"
+  },
+  "inboxTabs": {
+    "label": "Schede della posta in arrivo",
+    "primary": "Principale",
+    "promotions": "Promozioni",
+    "social": "Social",
+    "updates": "Aggiornamenti",
+    "forums": "Forum",
+    "tabUnread": "{tab}: {count} da leggere",
+    "sorting": "Ordinamento di {count, plural, one {# messaggio} other {# messaggi}}…",
+    "moveToTab": "Sposta nella scheda",
+    "moved": "{count, plural, one {Spostato in {tab}} other {# messaggi spostati in {tab}}}",
+    "movedSender": "La posta di {sender} ora va in {tab}",
+    "movedSenders": "La posta di {count} mittenti ora va in {tab}",
+    "onlyThisMessage": "Solo questo messaggio",
+    "undoFailed": "Impossibile annullare: {error}",
+    "moveFailed": "Impossibile spostare nella scheda: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Eliminare definitivamente questo messaggio? Non si può annullare.} other {Eliminare definitivamente questi # messaggi? Non si può annullare.}}",

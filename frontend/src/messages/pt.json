@@ -190,6 +190,9 @@
       "archiveByYearDescription": "Listar os anos da pasta Arquivo abaixo dela na lista de pastas, cada um com seu número de mensagens. Um ano abre as mensagens do arquivo daquele ano.",
       "inboxByAccount": "Mostrar a caixa de entrada por conta",
       "inboxByAccountDescription": "As contas conectadas que entregam na caixa de entrada aparecem abaixo dela na lista de pastas, cada uma com suas mensagens não lidas. Uma conta abre os e-mails da caixa de entrada que pertencem a ela: os enviados a um de seus endereços, senão os que ela buscou. Desativado, cada mensagem mostra em vez disso a sua conta.",
+      "splitInbox": "Caixa de entrada dividida",
+      "splitInboxDescription": "Dividir a caixa de entrada em separadores, como no Gmail: Principal e os tipos de correio que escolher abaixo. O Rave ordena cada mensagem no servidor pelos cabeçalhos e por conhecer ou não o remetente; nada é enviado para lado nenhum. Um tipo sem separador próprio fica em Principal. Mova uma mensagem para outro separador para o Rave aprender para onde vai o correio desse remetente.",
+      "splitInboxTabs": "Separadores",
       "accountDots": "Cores das contas",
       "accountDotsDescription": "Onde a caixa de entrada mistura correio de várias contas, um ponto colorido no início de cada linha mostra a que conta chegou. A cor de cada conta escolhe-se no seu cartão em Definições → Contas; desligado, não são mostrados pontos e as cores são mantidas.",
       "markRead": "Marcar como lida",
@@ -1444,6 +1447,11 @@
         "label": "Mostrar a caixa de entrada por conta",
         "description": "Os e-mails da caixa de entrada por conta conectada na lista de pastas",
         "keywords": "caixa de entrada, contas, origens, pastas"
+      },
+      "splitInbox": {
+        "label": "Caixa de entrada dividida",
+        "description": "Separadores da caixa de entrada: Principal, Promoções, Social, Atualizações, Fóruns",
+        "keywords": "separadores, categorias, promoções, social, atualizações, fóruns, newsletters, principal, dividida"
       },
       "accountDots": {
         "label": "Cores das contas",
@@ -4040,6 +4048,23 @@
     "circleHint": "Toque no círculo para selecionar",
     "circleHintHold": "Toque no círculo ou mantenha premido para selecionar",
     "circleHintHide": "Ocultar a dica"
+  },
+  "inboxTabs": {
+    "label": "Separadores da caixa de entrada",
+    "primary": "Principal",
+    "promotions": "Promoções",
+    "social": "Social",
+    "updates": "Atualizações",
+    "forums": "Fóruns",
+    "tabUnread": "{tab}: {count} por ler",
+    "sorting": "A ordenar {count, plural, one {# mensagem} other {# mensagens}}…",
+    "moveToTab": "Mover para separador",
+    "moved": "{count, plural, one {Movida para {tab}} other {# mensagens movidas para {tab}}}",
+    "movedSender": "O correio de {sender} vai agora para {tab}",
+    "movedSenders": "O correio de {count} remetentes vai agora para {tab}",
+    "onlyThisMessage": "Só esta mensagem",
+    "undoFailed": "Não foi possível anular: {error}",
+    "moveFailed": "Não foi possível mover para o separador: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Excluir esta mensagem permanentemente? Não é possível desfazer.} other {Excluir estas # mensagens permanentemente? Não é possível desfazer.}}",

@@ -406,6 +406,32 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   mail's text chose the order: the page itself decides). `Ocr::key` keeps the configured list, and a change that
   only drops or reorders languages reads nothing again (mail and Files).
 
+- **Split inbox** ([mail.md](mail.md#split-inbox), board card #50, issue #70): Gmail's five
+  categories (Primary, Promotions, Social, Updates, Forums), one per message in
+  `messages.category` (V162, 0 = Primary, also for mail not classified yet). `inbox_tabs`
+  classifies when the sync stores a row (`upsert_headers`, the cold-start path too) from header
+  facts kept as bits in `messages.mail_signals` (List-Id, List-Unsubscribe, List-Post,
+  Precedence, Auto-Submitted, bulk-mail service headers, `X-Rave-Gmail-Category`; `list_id` is
+  stored too) and the user's data: sender rules (`sender_tabs`), a reply to mail in Sent, a
+  contact, someone written to or an own identity (cached per `sender_trust_version`). First
+  match wins: per-message choice, sender rule, reply to the user, known person without list
+  headers, Gmail's category on fetched mail, a social network's domain (compiled-in list),
+  auto-generated, list headers (List-Post or `Precedence: list` = Forums, a no-reply sender =
+  Updates, else Promotions), a bulk-mail marker or no-reply sender = Updates, else Primary.
+  No DNS lookups, no lists fetched. The header fetch asks for the extra fields; older mail is
+  filled in by `backfill_categories` only while the user has the split inbox on (the inbox,
+  then folders accounts deliver into; cached raw headers first, else a narrow
+  `UID FETCH (BODY.PEEK[HEADER.FIELDS (…)])`, 2000 rows per cycle). Which categories have a tab
+  is the setting `display.inbox_tabs` (`display.split_inbox` turns it on, off by default): a tab
+  is `category = ?` (`idx_messages_category_folder_date`, category first so that queries without a
+  category term keep their older indexes), Primary `category IN (the categories without a tab)`,
+  whose page walks `idx_messages_folder_date_thread` in list order and whose count reads a range
+  per category, so changing the tabs changes no row and needs no backfill; unread per tab comes
+  from V074's partial unread index, as the per-account counts. Routes: `tab=` on the folder
+  list (and *Select all N matching*), `GET /api/folders/{folder}/tabs?source=`, `POST /api/inbox-tabs/move` (teaches
+  the senders by default, `only_message` marks the messages) and `POST /api/inbox-tabs/undo`
+  with what the move returned.
+
 *In the app*
 
 - **Keyboard shortcut sets** ([keyboard-shortcuts.md](keyboard-shortcuts.md)): Gmail (default),

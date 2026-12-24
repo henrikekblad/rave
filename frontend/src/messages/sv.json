@@ -190,6 +190,9 @@
       "archiveByYearDescription": "Visa arkivmappens år under den i mapplistan, vart och ett med antal meddelanden. Ett år öppnar arkivets meddelanden från det året.",
       "inboxByAccount": "Visa inkorgen per konto",
       "inboxByAccountDescription": "Lista de anslutna konton som levererar till Inkorgen under den i mapplistan, vart och ett med sina olästa meddelanden. Ett konto öppnar inkorgens e-post som hör till det: e-post till någon av dess adresser, annars e-post det hämtat. Avstängt visar i stället varje meddelande sitt konto.",
+      "splitInbox": "Delad inkorg",
+      "splitInboxDescription": "Dela upp inkorgen i flikar som i Gmail: Primär och de sorters post du väljer nedan. Rave sorterar varje meddelande på servern utifrån dess huvuden och om du känner avsändaren; inget skickas någonstans. En sort utan egen flik stannar i Primär. Flytta ett meddelande till en annan flik så lär sig Rave vart avsändarens post ska.",
+      "splitInboxTabs": "Flikar",
       "accountDots": "Färgprickar per konto",
       "accountDotsDescription": "Där inkorgen blandar post från flera konton visar en färgad prick i början av varje rad vilket konto den kom till. Varje kontos färg väljs på dess kort under Inställningar → Konton; avslaget visas inga prickar och färgerna sparas.",
       "markRead": "Markera som läst",
@@ -1444,6 +1447,11 @@
         "label": "Visa inkorgen per konto",
         "description": "Inkorgens e-post per anslutet konto i mapplistan",
         "keywords": "inkorg, konton, källor, mappar"
+      },
+      "splitInbox": {
+        "label": "Delad inkorg",
+        "description": "Inkorgsflikar: Primär, Kampanjer, Socialt, Uppdateringar, Forum",
+        "keywords": "flikar, kategorier, kampanjer, socialt, uppdateringar, forum, nyhetsbrev, primär, delad"
       },
       "accountDots": {
         "label": "Färgprickar per konto",
@@ -4040,6 +4048,23 @@
     "circleHint": "Tryck på cirkeln för att markera",
     "circleHintHold": "Tryck på cirkeln eller håll inne för att markera",
     "circleHintHide": "Dölj tipset"
+  },
+  "inboxTabs": {
+    "label": "Inkorgsflikar",
+    "primary": "Primär",
+    "promotions": "Kampanjer",
+    "social": "Socialt",
+    "updates": "Uppdateringar",
+    "forums": "Forum",
+    "tabUnread": "{tab}: {count} olästa",
+    "sorting": "Sorterar {count, plural, one {# meddelande} other {# meddelanden}}…",
+    "moveToTab": "Flytta till flik",
+    "moved": "{count, plural, one {Flyttat till {tab}} other {# meddelanden flyttade till {tab}}}",
+    "movedSender": "Post från {sender} hamnar nu i {tab}",
+    "movedSenders": "Post från {count} avsändare hamnar nu i {tab}",
+    "onlyThisMessage": "Bara det här meddelandet",
+    "undoFailed": "Kunde inte ångra: {error}",
+    "moveFailed": "Kunde inte flytta till fliken: {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Radera meddelandet för gott? Det går inte att ångra.} other {Radera de # meddelandena för gott? Det går inte att ångra.}}",

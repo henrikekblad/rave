@@ -190,6 +190,9 @@
       "archiveByYearDescription": "Lister les années du dossier Archives sous celui-ci dans la liste des dossiers, chacune avec son nombre de messages. Une année ouvre les messages archivés de cette année.",
       "inboxByAccount": "Afficher la boîte de réception par compte",
       "inboxByAccountDescription": "Les comptes connectés qui distribuent dans la boîte de réception figurent sous celle-ci dans la liste des dossiers, chacun avec ses messages non lus. Un compte ouvre les messages de la boîte de réception qui lui appartiennent : ceux envoyés à l'une de ses adresses, sinon ceux qu'il a relevés. Désactivé, chaque message indique à la place son compte.",
+      "splitInbox": "Boîte de réception divisée",
+      "splitInboxDescription": "Répartir la boîte de réception en onglets, comme Gmail : Principale et les types de messages choisis ci-dessous. Rave trie chaque message sur le serveur d'après ses en-têtes et selon que vous connaissez l'expéditeur ; rien n'est envoyé ailleurs. Un type sans onglet à lui reste dans Principale. Déplacez un message vers un autre onglet pour apprendre à Rave où vont les messages de cet expéditeur.",
+      "splitInboxTabs": "Onglets",
       "accountDots": "Couleurs des comptes",
       "accountDotsDescription": "Là où la boîte de réception mélange le courrier de plusieurs comptes, un point de couleur en début de ligne indique à quel compte il est arrivé. La couleur de chaque compte se choisit sur sa carte dans Paramètres → Comptes ; désactivé, aucun point n'est affiché et les couleurs sont conservées.",
       "markRead": "Marquer comme lu",
@@ -1444,6 +1447,11 @@
         "label": "Afficher la boîte de réception par compte",
         "description": "Les messages de la boîte de réception par compte connecté dans la liste des dossiers",
         "keywords": "boîte de réception, comptes, sources, dossiers"
+      },
+      "splitInbox": {
+        "label": "Boîte de réception divisée",
+        "description": "Onglets de la boîte : Principale, Promotions, Réseaux sociaux, Notifications, Forums",
+        "keywords": "onglets, catégories, promotions, réseaux sociaux, notifications, forums, newsletters, principale, divisée"
       },
       "accountDots": {
         "label": "Couleurs des comptes",
@@ -4040,6 +4048,23 @@
     "circleHint": "Touchez la pastille pour sélectionner",
     "circleHintHold": "Touchez la pastille ou appuyez longuement pour sélectionner",
     "circleHintHide": "Masquer l’astuce"
+  },
+  "inboxTabs": {
+    "label": "Onglets de la boîte",
+    "primary": "Principale",
+    "promotions": "Promotions",
+    "social": "Réseaux sociaux",
+    "updates": "Notifications",
+    "forums": "Forums",
+    "tabUnread": "{tab} : {count} non lus",
+    "sorting": "Tri de {count, plural, one {# message} other {# messages}}…",
+    "moveToTab": "Déplacer vers l'onglet",
+    "moved": "{count, plural, one {Déplacé vers {tab}} other {# messages déplacés vers {tab}}}",
+    "movedSender": "Les messages de {sender} vont désormais dans {tab}",
+    "movedSenders": "Les messages de {count} expéditeurs vont désormais dans {tab}",
+    "onlyThisMessage": "Seulement ce message",
+    "undoFailed": "Impossible d'annuler : {error}",
+    "moveFailed": "Impossible de déplacer vers l'onglet : {error}"
   },
   "bulk": {
     "confirmDeleteForever": "{count, plural, one {Supprimer définitivement ce message ? Cette action est irréversible.} other {Supprimer définitivement ces # messages ? Cette action est irréversible.}}",
