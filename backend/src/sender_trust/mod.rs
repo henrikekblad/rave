@@ -45,6 +45,16 @@
 //! An authserv-id matches a trusted one when they are equal or share their
 //! registrable domain (`mx1.example.com` and `mx2.example.com`).
 //!
+//! # S/MIME
+//!
+//! A valid S/MIME signature (`crate::smime`: unchanged since it was signed,
+//! the certificate chained to a trusted root and made out to the From
+//! address) also shows the sender as verified: an authority vouched for the
+//! address, and the signature covers the message. It is one signal next to
+//! DKIM and DMARC, not more: the warnings still come first, and any other
+//! S/MIME verdict adds nothing here (the S/MIME line above the body says
+//! what it found).
+//!
 //! When no header can be believed the message is "not checked". Rave does not
 //! verify DKIM itself: the public key would have to be looked up in DNS when
 //! the message is opened, which tells the sender's DNS server that (and
@@ -121,6 +131,22 @@ pub struct SenderTrust {
     /// choose to trust if it is their receiving server (or the account's).
     pub candidate: Option<String>,
     pub warnings: Vec<TrustWarning>,
+    /// The From address, when a valid S/MIME signature is made out to it
+    /// ([`with_smime`]); `None` otherwise.
+    pub smime_signer: Option<String>,
+}
+
+/// Adds a valid S/MIME signature to the sender trust (see the module
+/// comment): only `valid`, and only when the certificate names `from`.
+pub fn with_smime(trust: &mut SenderTrust, smime: Option<&rave_smime::SmimeStatus>, from: &str) {
+    let from = from.trim().to_ascii_lowercase();
+    let Some(s) = smime else { return };
+    if s.verdict == Some(rave_smime::SmimeVerdict::Valid)
+        && !from.is_empty()
+        && s.signer.as_ref().is_some_and(|c| c.emails.contains(&from))
+    {
+        trust.smime_signer = Some(from);
+    }
 }
 
 /// A trusted authserv-id. `""` stands for "a header without one" (Microsoft).
@@ -379,6 +405,7 @@ pub fn evaluate(raw_headers: &str, from_name: &str, from_address: &str, scope: &
         dmarc: sel.results.dmarc,
         candidate: sel.candidate,
         warnings,
+        smime_signer: None,
     }
 }
 

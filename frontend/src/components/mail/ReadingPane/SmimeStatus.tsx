@@ -1,7 +1,7 @@
 "use client";
 
 import { Popover } from "radix-ui";
-import { Lock, ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
+import { ShieldAlert, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { appLocale } from "@/lib/dateLocale";
@@ -56,8 +56,8 @@ function Row({ label, children, mono }: { label: string; children: React.ReactNo
 
 /**
  * The S/MIME notice above the body: who signed it and whether the signature
- * holds (click for the certificate), or that the message is encrypted and
- * cannot be opened yet. Nothing for other mail.
+ * holds (click for the certificate). Nothing for other mail, nor for
+ * encrypted mail (`SmimeEncryptedView`).
  */
 export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_status" | "from_address"> }) {
   const t = useTranslations("reader.smime");
@@ -65,17 +65,8 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
   const status = message.smime_status;
   if (!status) return null;
 
-  if (status.kind === "encrypted") {
-    return (
-      <div className="mx-4 mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950" data-testid="smime-encrypted">
-        <div className="flex items-center gap-2">
-          <Lock className="size-4 text-blue-600 dark:text-blue-400" />
-          <span className="text-sm font-medium text-blue-800 dark:text-blue-200">{t("encrypted")}</span>
-        </div>
-        <p className="mt-1 text-xs text-blue-700 dark:text-blue-300">{t("encryptedLater")}</p>
-      </div>
-    );
-  }
+  // Encrypted: SmimeEncryptedView (SmimeDecrypt.tsx) says so and opens it.
+  if (status.kind === "encrypted") return null;
 
   const verdict = status.verdict;
   const tone = verdictTone(verdict);
@@ -101,6 +92,8 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
 
   // Valid when it was signed, expired since: the verdict holds, with a note.
   const expiredNote = status.expired_on != null ? t("expiredSince", { date: formatDate(status.expired_on) }) : null;
+  // Changed after it was signed: often a mailing list or a forwarder, not an attack.
+  const invalidHint = verdict === "invalid" ? t("invalidHint") : null;
 
   return (
     <Popover.Root>
@@ -116,6 +109,11 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
           <span className="text-xs font-medium">
             {summary}
             {expiredNote && <span className="block font-normal text-muted-foreground">{expiredNote}</span>}
+            {invalidHint && (
+              <span className="block font-normal text-muted-foreground" data-testid="smime-invalid-hint">
+                {invalidHint}
+              </span>
+            )}
           </span>
         </button>
       </Popover.Trigger>

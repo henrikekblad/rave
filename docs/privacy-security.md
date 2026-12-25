@@ -29,7 +29,8 @@
   database, are never sent anywhere, are part of a user export and are deleted with the user.
   `INTERNAL_STATS=false` turns counting off for the whole server.
 - In-browser [PGP](mail.md#pgp) (PGP/MIME and inline; [key lookups](#pgp-key-lookups)),
-  [S/MIME signatures](mail.md#smime) checked on the server (no private key needed), passkeys and TOTP. Passwords and tokens of connected accounts are stored
+  [S/MIME](mail.md#smime) (signatures checked on the server, no private key needed; encrypted
+  mail opened in the browser with your own certificate, its key sealed there), passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Files can be shared read-only with other users and by public link, with expiry, password,
   download limit and one place to remove them ([details](#public-links-to-files)).
@@ -169,13 +170,17 @@ The shield next to the sender in the reading pane:
 
 | Mark | Meaning |
 |---|---|
-| Green shield with a tick | A trusted server checked the message and DMARC passed (or, without DMARC, a DKIM signature of the From domain). |
+| Green shield with a tick | A trusted server checked the message and DMARC passed (or, without DMARC, a DKIM signature of the From domain), or the message has a valid [S/MIME signature](mail.md#smime) made out to the From address. |
 | Grey shield | A trusted server checked it, but nothing proves the sender (no DMARC, or a signature of another domain). |
 | Grey shield with a question mark | Not checked: no results from a server Rave trusts. |
 | Amber shield, and a note above the message | A warning (below). |
 
 A click shows DMARC, each DKIM signature and SPF with their results and domains, which server
-checked them and why Rave trusts it. Mail you sent yourself (in Sent or Drafts, or with a copy
+checked them and why Rave trusts it, and the S/MIME signature when it counts. An S/MIME signature
+counts only when it is valid: the message is unchanged, the certificate leads to an authority the
+server trusts and names the From address. It is one sign among the others, not more: a warning
+still comes first, and any other S/MIME result (self-signed, expired, another address) adds
+nothing to the shield (the S/MIME line above the message says what it found). Mail you sent yourself (in Sent or Drafts, or with a copy
 there) has no shield; mail that only claims to come from your address (a classic of extortion
 spam) is checked like any other, so a failed DMARC or "not checked" shows on it.
 

@@ -1093,6 +1093,45 @@
       "removedToast": "PGP-Schlüssel entfernt",
       "removeFailed": "Schlüssel konnte nicht entfernt werden"
     },
+    "smime": {
+      "title": "S/MIME-Zertifikate",
+      "description": "Mit Ihrem eigenen Zertifikat öffnen Sie per S/MIME an Sie verschlüsselte Mail. Sein privater Schlüssel wird hier im Browser mit Ihrer Passphrase versiegelt und erreicht den Server nie im Klartext.",
+      "yourCertificates": "Ihre Zertifikate",
+      "loading": "Wird geladen…",
+      "none": "Noch kein Zertifikat.",
+      "validUntil": "Gültig bis {date}",
+      "expired": "Abgelaufen am {date}",
+      "removeConfirm": "Dieses Zertifikat und seinen privaten Schlüssel entfernen?",
+      "removeWarning": "An dieses Zertifikat verschlüsselte Mail lässt sich in Rave nicht mehr öffnen, bis Sie es erneut importieren.",
+      "removedToast": "Zertifikat entfernt",
+      "removeFailed": "Das Zertifikat konnte nicht entfernt werden",
+      "import": "Zertifikat importieren",
+      "importHelp": "Eine .p12- oder .pfx-Datei mit Ihrem Zertifikat und privaten Schlüssel, wie Ihr Mailprogramm oder Ihre Zertifizierungsstelle sie exportiert.",
+      "file": "Zertifikatsdatei",
+      "chooseFileButton": "Datei wählen",
+      "noFile": "Keine Datei gewählt",
+      "chooseFile": "Wählen Sie zuerst die .p12- oder .pfx-Datei",
+      "filePassword": "Passwort der Datei",
+      "passphrase": "Passphrase in Rave",
+      "passphraseMin": "Mindestens 8 Zeichen",
+      "confirmPassphrase": "Passphrase wiederholen",
+      "passphraseHelp": "Sie geben sie jedes Mal ein, wenn Sie verschlüsselte Mail öffnen. Sie darf das Passwort der Datei sein; Rave kann sie nicht für Sie wiederherstellen.",
+      "passphraseTooShort": "Die Passphrase muss mindestens 8 Zeichen lang sein",
+      "passphrasesDoNotMatch": "Die Passphrasen stimmen nicht überein",
+      "importButton": "Importieren",
+      "importing": "Wird importiert…",
+      "importedToast": "Zertifikat importiert",
+      "errors": {
+        "wrongPassword": "Falsches Passwort für diese Datei.",
+        "legacyPkcs12": "Diese Datei verwendet eine alte Verschlüsselung (3DES oder RC2), die Browser nicht lesen können. Exportieren Sie sie erneut mit AES (in OpenSSL: openssl pkcs12 ohne -legacy; in Windows: AES256-SHA256).",
+        "notPkcs12": "Das ist keine .p12- oder .pfx-Datei.",
+        "noPrivateKey": "Die Datei enthält keinen privaten Schlüssel: Exportieren Sie das Zertifikat mit seinem privaten Schlüssel.",
+        "noCertificate": "Die Datei enthält kein Zertifikat.",
+        "insecureContext": "Zum Importieren muss Rave über https (oder auf localhost) geöffnet sein.",
+        "failed": "Das Zertifikat konnte nicht importiert werden.",
+        "failedWith": "Das Zertifikat konnte nicht importiert werden: {error}"
+      }
+    },
     "filters": {
       "title": "Filter",
       "loading": "Filter werden geladen...",
@@ -1692,6 +1731,11 @@
         "label": "PGP-Schlüssel",
         "description": "E-Mails verschlüsseln und signieren",
         "keywords": "OpenPGP, GPG, Verschlüsselung, signieren"
+      },
+      "smimeCerts": {
+        "label": "S/MIME-Zertifikate",
+        "description": "Mit S/MIME verschlüsselte Mail öffnen",
+        "keywords": "smime, s/mime, zertifikat, p12, pfx, pkcs12, verschlüsselung, entschlüsseln, privater schlüssel"
       },
       "syncStatus": {
         "label": "Synchronisierung",
@@ -4310,6 +4354,7 @@
     "smime": {
       "valid": "Mit S/MIME signiert von {address}",
       "invalid": "Ungültige S/MIME-Signatur: Die Nachricht wurde nach dem Signieren verändert",
+      "invalidHint": "Das passiert auch, wenn eine Mailingliste oder ein Weiterleitungsdienst Nachrichten unterwegs verändert (eine Fußzeile, eine Markierung im Betreff).",
       "unknownIssuer": "Mit S/MIME signiert von {address}, aber das Zertifikat stammt nicht von einer Stelle, der dieser Server vertraut",
       "expired": "Mit S/MIME signiert von {address}, aber das Zertifikat ist abgelaufen oder noch nicht gültig",
       "addressMismatch": "Mit S/MIME signiert von {address}, nicht vom Absender {from}",
@@ -4317,7 +4362,19 @@
       "notChecked": "Mit S/MIME signiert: Die Signatur konnte gerade nicht geprüft werden",
       "unknownSigner": "einem unbekannten Unterzeichner",
       "encrypted": "Mit S/MIME verschlüsselt",
-      "encryptedLater": "Zum Öffnen wird dein Zertifikat benötigt, das Rave noch nicht verwenden kann. Kommt später.",
+      "decrypt": "Entschlüsseln",
+      "passphrase": "Passphrase Ihres S/MIME-Schlüssels",
+      "decrypted": "Hier in Ihrem Browser mit Ihrem S/MIME-Zertifikat entschlüsselt",
+      "needsCertificate": "Zum Öffnen brauchen Sie Ihr Zertifikat und Ihren privaten Schlüssel: Importieren Sie sie unter Einstellungen → Sicherheit → S/MIME-Zertifikate.",
+      "errors": {
+        "wrongPassphrase": "Falsche Passphrase.",
+        "notForYou": "Diese Nachricht ist für keines Ihrer S/MIME-Zertifikate verschlüsselt.",
+        "unsupportedCipher": "Diese Nachricht verwendet ein altes Verfahren (etwa 3DES), das Rave nicht entschlüsseln kann.",
+        "unsupportedFormat": "Diese Nachricht ist in einer Form verschlüsselt, die Rave noch nicht öffnen kann (AES-GCM, authentifizierter Umschlag).",
+        "insecureContext": "Zum Entschlüsseln muss Rave über https (oder auf localhost) geöffnet sein.",
+        "unreadable": "Der verschlüsselte Teil dieser Nachricht kann nicht gelesen werden.",
+        "failed": "Die Nachricht konnte nicht entschlüsselt werden."
+      },
       "showDetails": "Details der Signatur anzeigen",
       "detailsTitle": "S/MIME-Signatur",
       "issuedTo": "Ausgestellt für",
@@ -4462,6 +4519,7 @@
       "dmarc": "DMARC",
       "dkim": "DKIM-Signatur",
       "spf": "SPF",
+      "smime": "S/MIME-Signatur",
       "outcome": {
         "pass": "Bestanden",
         "fail": "Fehlgeschlagen",

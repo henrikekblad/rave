@@ -25,4 +25,9 @@ via_account: string | null, dkim: Array<MethodResult>, spf: MethodResult | null,
  * Not checked: the authserv-id of the newest header, which the user may
  * choose to trust if it is their receiving server (or the account's).
  */
-candidate: string | null, warnings: Array<TrustWarning>, };
+candidate: string | null, warnings: Array<TrustWarning>, 
+/**
+ * The From address, when a valid S/MIME signature is made out to it
+ * ([`with_smime`]); `None` otherwise.
+ */
+smime_signer: string | null, };

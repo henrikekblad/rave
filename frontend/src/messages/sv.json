@@ -1093,6 +1093,45 @@
       "removedToast": "PGP-nyckeln har tagits bort",
       "removeFailed": "Det gick inte att ta bort nyckeln"
     },
+    "smime": {
+      "title": "S/MIME-certifikat",
+      "description": "Ditt eget certifikat öppnar post som är krypterad till dig med S/MIME. Den privata nyckeln förseglas med din lösenfras här i webbläsaren och når aldrig servern okrypterad.",
+      "yourCertificates": "Dina certifikat",
+      "loading": "Läser in…",
+      "none": "Inget certifikat än.",
+      "validUntil": "Giltigt till {date}",
+      "expired": "Gick ut {date}",
+      "removeConfirm": "Ta bort det här certifikatet och dess privata nyckel?",
+      "removeWarning": "Post som är krypterad till det går inte längre att öppna i Rave om du inte importerar det igen.",
+      "removedToast": "Certifikatet har tagits bort",
+      "removeFailed": "Det gick inte att ta bort certifikatet",
+      "import": "Importera certifikat",
+      "importHelp": "En .p12- eller .pfx-fil med ditt certifikat och din privata nyckel, som ditt e-postprogram eller din certifikatutfärdare exporterar den.",
+      "file": "Certifikatfil",
+      "chooseFileButton": "Välj fil",
+      "noFile": "Ingen fil vald",
+      "chooseFile": "Välj .p12- eller .pfx-filen först",
+      "filePassword": "Filens lösenord",
+      "passphrase": "Lösenfras i Rave",
+      "passphraseMin": "Minst 8 tecken",
+      "confirmPassphrase": "Upprepa lösenfrasen",
+      "passphraseHelp": "Du skriver den varje gång du öppnar krypterad post. Den får vara filens lösenord; Rave kan inte återställa den åt dig.",
+      "passphraseTooShort": "Lösenfrasen måste vara minst 8 tecken",
+      "passphrasesDoNotMatch": "Lösenfraserna stämmer inte överens",
+      "importButton": "Importera",
+      "importing": "Importerar…",
+      "importedToast": "Certifikatet har importerats",
+      "errors": {
+        "wrongPassword": "Fel lösenord för filen.",
+        "legacyPkcs12": "Filen använder gammal kryptering (3DES eller RC2) som webbläsare inte kan läsa. Exportera den igen med AES (i OpenSSL: openssl pkcs12 utan -legacy; i Windows: AES256-SHA256).",
+        "notPkcs12": "Det här är inte en .p12- eller .pfx-fil.",
+        "noPrivateKey": "Filen har ingen privat nyckel: exportera certifikatet med dess privata nyckel.",
+        "noCertificate": "Filen har inget certifikat.",
+        "insecureContext": "Import kräver att Rave är öppnat via https (eller på localhost).",
+        "failed": "Det gick inte att importera certifikatet.",
+        "failedWith": "Det gick inte att importera certifikatet: {error}"
+      }
+    },
     "filters": {
       "title": "Filter",
       "loading": "Läser in filter…",
@@ -1692,6 +1731,11 @@
         "label": "PGP-nycklar",
         "description": "Kryptera och signera e-post",
         "keywords": "openpgp, gpg, kryptering, kryptera, signera, signatur, offentlig nyckel, privat nyckel"
+      },
+      "smimeCerts": {
+        "label": "S/MIME-certifikat",
+        "description": "Öppna post som är krypterad med S/MIME",
+        "keywords": "smime, s/mime, certifikat, p12, pfx, pkcs12, kryptering, dekryptera, privat nyckel"
       },
       "syncStatus": {
         "label": "Synkronisering",
@@ -4310,6 +4354,7 @@
     "smime": {
       "valid": "Signerat med S/MIME av {address}",
       "invalid": "Ogiltig S/MIME-signatur: meddelandet har ändrats efter att det signerades",
+      "invalidHint": "Det händer också när en e-postlista eller vidarebefordringstjänst ändrar meddelanden på vägen (en sidfot, en märkning i ämnesraden).",
       "unknownIssuer": "Signerat med S/MIME av {address}, men certifikatet kommer inte från en utfärdare som servern litar på",
       "expired": "Signerat med S/MIME av {address}, men certifikatet har gått ut eller gäller inte än",
       "addressMismatch": "Signerat med S/MIME av {address}, inte av avsändaren {from}",
@@ -4317,7 +4362,19 @@
       "notChecked": "Signerat med S/MIME: signaturen kunde inte kontrolleras just nu",
       "unknownSigner": "en okänd avsändare",
       "encrypted": "Krypterat med S/MIME",
-      "encryptedLater": "För att öppna det behövs ditt certifikat, som Rave inte kan använda än. Kommer senare.",
+      "decrypt": "Dekryptera",
+      "passphrase": "Lösenfras för din S/MIME-nyckel",
+      "decrypted": "Dekrypterat här i din webbläsare med ditt S/MIME-certifikat",
+      "needsCertificate": "För att öppna det behövs ditt certifikat och din privata nyckel: importera dem under Inställningar → Säkerhet → S/MIME-certifikat.",
+      "errors": {
+        "wrongPassphrase": "Fel lösenfras.",
+        "notForYou": "Meddelandet är inte krypterat till något av dina S/MIME-certifikat.",
+        "unsupportedCipher": "Meddelandet använder ett gammalt chiffer (som 3DES) som Rave inte kan dekryptera.",
+        "unsupportedFormat": "Meddelandet är krypterat i en form som Rave inte kan öppna än (AES-GCM, autentiserat kuvert).",
+        "insecureContext": "Dekryptering kräver att Rave är öppnat via https (eller på localhost).",
+        "unreadable": "Den krypterade delen av meddelandet går inte att läsa.",
+        "failed": "Det gick inte att dekryptera meddelandet."
+      },
       "showDetails": "Visa signaturens detaljer",
       "detailsTitle": "S/MIME-signatur",
       "issuedTo": "Utfärdat till",
@@ -4462,6 +4519,7 @@
       "dmarc": "DMARC",
       "dkim": "DKIM-signatur",
       "spf": "SPF",
+      "smime": "S/MIME-signatur",
       "outcome": {
         "pass": "Godkänd",
         "fail": "Underkänd",

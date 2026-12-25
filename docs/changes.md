@@ -514,6 +514,37 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `backend/testdata/smime` (`make.sh`, a self-signed certificate); the crate's tests make a
   root, an intermediate and end-entity certificates as they run.
 
+- **S/MIME, phase 2** ([mail.md](mail.md#smime), board card #258): per-user migration V163
+  adds `smime_certs` (senders' certificates: one row per address, keyed by SHA-256 fingerprint
+  and address, the DER, subject, issuer, serial, validity, the signature's SMIMECapabilities
+  attribute as DER, a `trust` column for a later "trust this certificate", first and last
+  seen) and `smime_identities` (the user's own: certificate and issuer chain as DER, addresses,
+  details, and `private_key_enc`, the browser's sealed PKCS#8), so encrypting and signing need
+  no migration. `smime::status` keeps a `valid` signature's certificate (`keepable`,
+  `db::smime::record_seen`; last seen only moves forward); no backfill (it would read every
+  signed message whole from IMAP). `TrustStore::system` adds `MOZILLA_EMAIL_ROOTS`
+  (`crates/smime/roots/mozilla-email.pem`, 83 roots with `CKA_TRUST_EMAIL_PROTECTION
+  CKT_NSS_TRUSTED_DELEGATOR` from NSS 3.135's certdata.txt, roots with an email distrust-after
+  date left out; `roots/generate.py` checks the pinned SHA-256 and writes the bundle; MPL 2.0,
+  in NOTICE). `sender_trust::with_smime` sets `SenderTrust::smime_signer` for a `valid`
+  signature whose certificate names From; the web's `trustLevel` shows it as verified after
+  the warnings and lists it in the details. The reading pane's invalid line adds the mailing
+  list hint. Decrypting: `GET/POST /api/smime/identities`, `GET/DELETE
+  /api/smime/identities/{id}` (the server reads the certificate itself, refuses a key that is
+  not a sealed JSON envelope or a certificate without an address); `GET
+  /api/messages/{folder}/{uid}/smime-envelope` (the enveloped-data read by OpenSSL CMS and
+  written as DER, so BER from NSS reaches the browser definite-length) and `POST
+  /api/messages/{folder}/{uid}/smime-inner` (the decrypted entity; verified against the cached
+  From, an opaque one's content returned, nothing stored but a valid certificate). The browser
+  (`lib/smime`, PKI.js 4 and asn1js, BSD-3-Clause, loaded on demand) reads PKCS#12 (PBES2 only;
+  3DES/RC2 files throw `legacy-pkcs12`), seals the key (PBKDF2-SHA-256 600,000 rounds,
+  AES-256-GCM), picks the identity a recipient info names (issuer and serial or key id) and
+  decrypts: RSA PKCS#1 v1.5 key transport in `rsa.ts` (WebCrypto lacks it; BigInt CRT with
+  blinding, a padding failure gives a random key, RFC 3218), RSA-OAEP through PKI.js, ECDH
+  key agreement in `decrypt.ts` (X9.63 KDF, AES key wrap; PKI.js puts an absent ukm into the
+  shared info as an empty one), AES-CBC content. Test data: `src/lib/smime/__tests__`
+  (`make-fixtures.sh`), the crate's tests (BER envelope, capabilities).
+
 *In the app*
 
 - **Keyboard shortcut sets** ([keyboard-shortcuts.md](keyboard-shortcuts.md)): Gmail (default),

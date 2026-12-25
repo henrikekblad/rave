@@ -1093,6 +1093,45 @@
       "removedToast": "PGP key removed",
       "removeFailed": "Failed to remove key"
     },
+    "smime": {
+      "title": "S/MIME certificates",
+      "description": "Your own certificate opens mail encrypted to you with S/MIME. Its private key is sealed with your passphrase here in the browser and never reaches the server in clear.",
+      "yourCertificates": "Your certificates",
+      "loading": "Loading…",
+      "none": "No certificate yet.",
+      "validUntil": "Valid until {date}",
+      "expired": "Expired on {date}",
+      "removeConfirm": "Remove this certificate and its private key?",
+      "removeWarning": "Mail encrypted to it can no longer be opened in Rave unless you import it again.",
+      "removedToast": "Certificate removed",
+      "removeFailed": "Could not remove the certificate",
+      "import": "Import certificate",
+      "importHelp": "A .p12 or .pfx file with your certificate and private key, as your mail program or certificate authority exports it.",
+      "file": "Certificate file",
+      "chooseFileButton": "Choose file",
+      "noFile": "No file chosen",
+      "chooseFile": "Choose the .p12 or .pfx file first",
+      "filePassword": "The file's password",
+      "passphrase": "Passphrase in Rave",
+      "passphraseMin": "At least 8 characters",
+      "confirmPassphrase": "Repeat the passphrase",
+      "passphraseHelp": "You type it each time you open encrypted mail. It may be the file's password; Rave cannot recover it for you.",
+      "passphraseTooShort": "The passphrase must be at least 8 characters",
+      "passphrasesDoNotMatch": "The passphrases do not match",
+      "importButton": "Import",
+      "importing": "Importing…",
+      "importedToast": "Certificate imported",
+      "errors": {
+        "wrongPassword": "Wrong password for this file.",
+        "legacyPkcs12": "This file uses old encryption (3DES or RC2) that browsers cannot read. Export it again with AES (in OpenSSL: openssl pkcs12 without -legacy; in Windows: AES256-SHA256).",
+        "notPkcs12": "This is not a .p12 or .pfx file.",
+        "noPrivateKey": "The file has no private key: export the certificate with its private key.",
+        "noCertificate": "The file has no certificate.",
+        "insecureContext": "Importing needs Rave opened over https (or on localhost).",
+        "failed": "Could not import the certificate.",
+        "failedWith": "Could not import the certificate: {error}"
+      }
+    },
     "filters": {
       "title": "Filters",
       "loading": "Loading filters...",
@@ -1692,6 +1731,11 @@
         "label": "PGP keys",
         "description": "Encrypt and sign mail",
         "keywords": "openpgp, gpg, encryption, encrypt, sign, signature, public key, private key"
+      },
+      "smimeCerts": {
+        "label": "S/MIME certificates",
+        "description": "Open mail encrypted with S/MIME",
+        "keywords": "smime, s/mime, certificate, p12, pfx, pkcs12, encryption, decrypt, private key"
       },
       "syncStatus": {
         "label": "Sync",
@@ -4310,6 +4354,7 @@
     "smime": {
       "valid": "Signed with S/MIME by {address}",
       "invalid": "Invalid S/MIME signature: the message was changed after it was signed",
+      "invalidHint": "A mailing list or forwarding service that changes messages on the way (a footer, a tag in the subject) also causes this.",
       "unknownIssuer": "Signed with S/MIME by {address}, but the certificate is not from an authority this server trusts",
       "expired": "Signed with S/MIME by {address}, but the certificate has expired or is not valid yet",
       "addressMismatch": "Signed with S/MIME by {address}, not by the sender {from}",
@@ -4317,7 +4362,19 @@
       "notChecked": "Signed with S/MIME: the signature could not be checked right now",
       "unknownSigner": "an unknown signer",
       "encrypted": "Encrypted with S/MIME",
-      "encryptedLater": "Opening it needs your certificate, which Rave cannot use yet. Coming later.",
+      "decrypt": "Decrypt",
+      "passphrase": "Passphrase of your S/MIME key",
+      "decrypted": "Decrypted here in your browser with your S/MIME certificate",
+      "needsCertificate": "Opening it needs your certificate and private key: import them under Settings → Security → S/MIME certificates.",
+      "errors": {
+        "wrongPassphrase": "Wrong passphrase.",
+        "notForYou": "This message is not encrypted to any of your S/MIME certificates.",
+        "unsupportedCipher": "This message uses an old cipher (such as 3DES) that Rave cannot decrypt.",
+        "unsupportedFormat": "This message is encrypted in a form Rave cannot open yet (AES-GCM, authenticated envelope).",
+        "insecureContext": "Decrypting needs Rave opened over https (or on localhost).",
+        "unreadable": "The encrypted part of this message cannot be read.",
+        "failed": "Could not decrypt the message."
+      },
       "showDetails": "Show the signature's details",
       "detailsTitle": "S/MIME signature",
       "issuedTo": "Issued to",
@@ -4462,6 +4519,7 @@
       "dmarc": "DMARC",
       "dkim": "DKIM signature",
       "spf": "SPF",
+      "smime": "S/MIME signature",
       "outcome": {
         "pass": "Pass",
         "fail": "Fail",

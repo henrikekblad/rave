@@ -61,6 +61,12 @@ async fn a_signed_message_is_checked_each_time_it_is_opened() {
     }
     assert_eq!(t.mock.body_fetches.lock().unwrap().len(), 1, "the body is cached as usual");
     assert_eq!(t.mock.raw_fetches.lock().unwrap().len(), 2, "the signature is checked each time");
+    // Self-signed: neither kept for encrypting later nor a sign of the sender.
+    let conn = test_open_db(t.data_dir.path().to_str().unwrap(), &t.user_hash);
+    let kept: i64 = conn.query_row("SELECT COUNT(*) FROM smime_certs", [], |r| r.get(0)).unwrap();
+    assert_eq!(kept, 0);
+    let msg = open(&t).await;
+    assert!(msg["sender_trust"]["smime_signer"].is_null(), "{}", msg["sender_trust"]);
 }
 
 #[tokio::test]
@@ -157,4 +163,106 @@ async fn a_signed_message_with_a_real_attachment_keeps_its_mark() {
     conn.execute("UPDATE messages SET has_attachments = 1 WHERE uid = 1", []).unwrap();
     let msg = open(&t).await;
     assert_eq!(msg["has_attachments"], true, "{msg}");
+}
+
+/// A request with raw bytes (or none), the response whole.
+async fn send(t: &TagTestApp, method: &str, uri: &str, body: Vec<u8>) -> (StatusCode, Vec<u8>) {
+    let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest").header("content-type", "application/octet-stream");
+    for (name, value) in &t.auth {
+        req = req.header(*name, value);
+    }
+    let response = t.app.clone().oneshot(req.body(Body::from(body)).unwrap()).await.unwrap();
+    let status = response.status();
+    (status, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+}
+
+/// The test messages' certificate (DER, base64).
+fn alice_cert_b64() -> String {
+    use base64::Engine;
+    let none = rave_smime::TrustStore::from_certs(&[]).unwrap();
+    let der = rave_smime::verify(DETACHED, "alice@example.com", &none).unwrap().signer_der.unwrap();
+    base64::engine::general_purpose::STANDARD.encode(der)
+}
+
+const SEALED: &str = r#"{"v":1,"kdf":"PBKDF2-SHA-256","iter":600000,"salt":"c2FsdA==","iv":"aXY=","ct":"Y3Q="}"#;
+
+#[tokio::test]
+async fn own_certificates_are_stored_with_their_sealed_key_and_deleted() {
+    let t = app(body(DETACHED, Some("Hello"), vec![]), Some(DETACHED));
+    let cert = alice_cert_b64();
+    let store = |key: &str, chain: Vec<String>| serde_json::json!({ "id": "4f9c2d1e-0000-4000-8000-000000000001", "certificate": cert, "chain": chain, "private_key_enc": key });
+
+    // A key in clear, a broken certificate, no id: refused.
+    let (status, _) = t.call("POST", "/api/smime/identities", Some(store("-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----", vec![]))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = t.call("POST", "/api/smime/identities", Some(serde_json::json!({ "id": "x", "certificate": "AAAA", "private_key_enc": SEALED }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = t.call("POST", "/api/smime/identities", Some(serde_json::json!({ "id": "", "certificate": cert, "private_key_enc": SEALED }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, stored) = t.call("POST", "/api/smime/identities", Some(store(SEALED, vec![cert.clone()]))).await;
+    assert_eq!(status, StatusCode::CREATED, "{stored}");
+    // The server read the certificate itself.
+    assert_eq!(stored["emails"], serde_json::json!(["alice@example.com"]));
+    assert!(stored["subject"].as_str().unwrap().starts_with("CN=Alice Example"));
+    assert!(stored.get("private_key_enc").is_none());
+
+    let (_, list) = t.call("GET", "/api/smime/identities", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert!(list[0].get("private_key_enc").is_none(), "the list has no keys");
+    let id = list[0]["id"].as_str().unwrap().to_string();
+    let (status, rec) = t.call("GET", &format!("/api/smime/identities/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(rec["private_key_enc"], SEALED);
+    assert_eq!(rec["certificate"], cert);
+    assert_eq!(rec["chain"], serde_json::json!([cert]));
+    assert_eq!(rec["fingerprint"], stored["fingerprint"]);
+
+    let (status, _) = t.call("DELETE", &format!("/api/smime/identities/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = t.call("GET", &format!("/api/smime/identities/{id}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn an_encrypted_message_gives_its_envelope_when_asked() {
+    let t = app(body(ENCRYPTED, None, vec![attachment("smime.p7m", "application/pkcs7-mime")]), Some(ENCRYPTED));
+    let (status, der) = send(&t, "GET", &format!("/api/messages/{}/1/smime-envelope", t.folder_id), vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(der[0], 0x30);
+    // ContentInfo with the envelopedData type (1.2.840.113549.1.7.3).
+    const ENVELOPED: &[u8] = &[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x03];
+    assert!(der.windows(ENVELOPED.len()).take(8).any(|w| w == ENVELOPED), "{:02x?}", &der[..16]);
+    assert_eq!(t.mock.raw_fetches.lock().unwrap().len(), 1);
+    // A signed message has none.
+    let t = app(body(DETACHED, Some("Hello"), vec![]), Some(DETACHED));
+    let (status, _) = send(&t, "GET", &format!("/api/messages/{}/1/smime-envelope", t.folder_id), vec![]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn a_decrypted_message_has_its_signature_checked_against_the_cached_from() {
+    let t = app(body(ENCRYPTED, None, vec![]), Some(ENCRYPTED));
+    let uri = format!("/api/messages/{}/1/smime-inner", t.folder_id);
+    // Signed inside (as Outlook signs, then encrypts): checked.
+    let (status, out) = send(&t, "POST", &uri, DETACHED.to_vec()).await;
+    assert_eq!(status, StatusCode::OK);
+    let out: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(out["status"]["kind"], "signed", "{out}");
+    assert_eq!(out["status"]["verdict"], "unknown_issuer");
+    assert!(out["content"].is_null());
+    // Opaque inside: its content comes back to show.
+    let (_, out) = send(&t, "POST", &uri, OPAQUE.to_vec()).await;
+    let out: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(out["status"]["opaque"], true);
+    use base64::Engine;
+    let content = base64::engine::general_purpose::STANDARD.decode(out["content"].as_str().unwrap()).unwrap();
+    assert!(String::from_utf8_lossy(&content).contains("Hello Bob, this is signed."));
+    // Not signed: nothing.
+    let (_, out) = send(&t, "POST", &uri, b"Content-Type: text/plain\r\n\r\nHi\r\n".to_vec()).await;
+    let out: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert!(out["status"].is_null(), "{out}");
+    // Another message than the cached one: not found.
+    let (status, _) = send(&t, "POST", &format!("/api/messages/{}/77/smime-inner", t.folder_id), DETACHED.to_vec()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

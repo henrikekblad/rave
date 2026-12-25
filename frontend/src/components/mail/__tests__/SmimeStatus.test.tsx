@@ -63,16 +63,23 @@ describe("SmimeBanner", () => {
     }
   });
 
+  it("says a mailing list or forwarder may have changed an invalid one, and only then", () => {
+    const { unmount } = banner(signed("invalid"));
+    expect(screen.getByTestId("smime-invalid-hint").textContent).toMatch(/mailing list or forwarding service/);
+    unmount();
+    banner(signed("unknown_issuer"));
+    expect(screen.queryByTestId("smime-invalid-hint")).toBeNull();
+  });
+
   it("shows the reason when the signature carries no certificate", () => {
     banner(signed("invalid", { signer: null, reason: "signature too large" }));
     fireEvent.click(screen.getByTestId("smime-signed"));
     expect(screen.getByTestId("smime-details").textContent).toContain("signature too large");
   });
 
-  it("says an encrypted message cannot be opened yet", () => {
-    banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null });
-    expect(screen.getByTestId("smime-encrypted").textContent).toContain("Encrypted with S/MIME");
-    expect(screen.queryByTestId("smime-signed")).toBeNull();
+  it("leaves an encrypted message to the decrypt view", () => {
+    const { container } = banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null });
+    expect(container.innerHTML).toBe("");
   });
 
   it("is not there for other mail", () => {

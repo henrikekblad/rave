@@ -1093,6 +1093,45 @@
       "removedToast": "Clé PGP supprimée",
       "removeFailed": "Impossible de supprimer la clé"
     },
+    "smime": {
+      "title": "Certificats S/MIME",
+      "description": "Votre propre certificat ouvre le courrier chiffré pour vous avec S/MIME. Sa clé privée est scellée avec votre phrase secrète ici, dans le navigateur, et n'atteint jamais le serveur en clair.",
+      "yourCertificates": "Vos certificats",
+      "loading": "Chargement…",
+      "none": "Aucun certificat pour l'instant.",
+      "validUntil": "Valable jusqu'au {date}",
+      "expired": "Expiré le {date}",
+      "removeConfirm": "Supprimer ce certificat et sa clé privée ?",
+      "removeWarning": "Le courrier chiffré pour lui ne pourra plus être ouvert dans Rave, sauf si vous l'importez à nouveau.",
+      "removedToast": "Certificat supprimé",
+      "removeFailed": "Impossible de supprimer le certificat",
+      "import": "Importer un certificat",
+      "importHelp": "Un fichier .p12 ou .pfx avec votre certificat et votre clé privée, tel que l'exporte votre logiciel de messagerie ou votre autorité de certification.",
+      "file": "Fichier du certificat",
+      "chooseFileButton": "Choisir un fichier",
+      "noFile": "Aucun fichier choisi",
+      "chooseFile": "Choisissez d'abord le fichier .p12 ou .pfx",
+      "filePassword": "Mot de passe du fichier",
+      "passphrase": "Phrase secrète dans Rave",
+      "passphraseMin": "Au moins 8 caractères",
+      "confirmPassphrase": "Répétez la phrase secrète",
+      "passphraseHelp": "Vous la saisissez chaque fois que vous ouvrez du courrier chiffré. Elle peut être le mot de passe du fichier ; Rave ne peut pas la retrouver pour vous.",
+      "passphraseTooShort": "La phrase secrète doit comporter au moins 8 caractères",
+      "passphrasesDoNotMatch": "Les phrases secrètes ne correspondent pas",
+      "importButton": "Importer",
+      "importing": "Importation…",
+      "importedToast": "Certificat importé",
+      "errors": {
+        "wrongPassword": "Mot de passe incorrect pour ce fichier.",
+        "legacyPkcs12": "Ce fichier utilise un ancien chiffrement (3DES ou RC2) que les navigateurs ne savent pas lire. Exportez-le à nouveau avec AES (dans OpenSSL : openssl pkcs12 sans -legacy ; dans Windows : AES256-SHA256).",
+        "notPkcs12": "Ce n'est pas un fichier .p12 ou .pfx.",
+        "noPrivateKey": "Le fichier ne contient pas de clé privée : exportez le certificat avec sa clé privée.",
+        "noCertificate": "Le fichier ne contient pas de certificat.",
+        "insecureContext": "L'importation exige que Rave soit ouvert en https (ou sur localhost).",
+        "failed": "Impossible d'importer le certificat.",
+        "failedWith": "Impossible d'importer le certificat : {error}"
+      }
+    },
     "filters": {
       "title": "Filtres",
       "loading": "Chargement des filtres…",
@@ -1692,6 +1731,11 @@
         "label": "Clés PGP",
         "description": "Chiffrer et signer les e-mails",
         "keywords": "openpgp, gpg, chiffrement, signer"
+      },
+      "smimeCerts": {
+        "label": "Certificats S/MIME",
+        "description": "Ouvrir le courrier chiffré avec S/MIME",
+        "keywords": "smime, s/mime, certificat, p12, pfx, pkcs12, chiffrement, déchiffrer, clé privée"
       },
       "syncStatus": {
         "label": "Synchronisation",
@@ -4310,6 +4354,7 @@
     "smime": {
       "valid": "Signé avec S/MIME par {address}",
       "invalid": "Signature S/MIME non valide : le message a été modifié après sa signature",
+      "invalidHint": "Une liste de diffusion ou un service de transfert qui modifie les messages en chemin (un pied de page, une étiquette dans l'objet) provoque aussi cela.",
       "unknownIssuer": "Signé avec S/MIME par {address}, mais le certificat ne vient pas d'une autorité reconnue par ce serveur",
       "expired": "Signé avec S/MIME par {address}, mais le certificat a expiré ou n'est pas encore valide",
       "addressMismatch": "Signé avec S/MIME par {address}, et non par l'expéditeur {from}",
@@ -4317,7 +4362,19 @@
       "notChecked": "Signé avec S/MIME : la signature n'a pas pu être vérifiée pour le moment",
       "unknownSigner": "un signataire inconnu",
       "encrypted": "Chiffré avec S/MIME",
-      "encryptedLater": "Pour l'ouvrir, il faut votre certificat, que Rave ne sait pas encore utiliser. Bientôt disponible.",
+      "decrypt": "Déchiffrer",
+      "passphrase": "Phrase secrète de votre clé S/MIME",
+      "decrypted": "Déchiffré ici, dans votre navigateur, avec votre certificat S/MIME",
+      "needsCertificate": "Pour l'ouvrir, il faut votre certificat et votre clé privée : importez-les dans Paramètres → Sécurité → Certificats S/MIME.",
+      "errors": {
+        "wrongPassphrase": "Phrase secrète incorrecte.",
+        "notForYou": "Ce message n'est chiffré pour aucun de vos certificats S/MIME.",
+        "unsupportedCipher": "Ce message utilise un ancien chiffrement (comme 3DES) que Rave ne sait pas déchiffrer.",
+        "unsupportedFormat": "Ce message est chiffré sous une forme que Rave ne sait pas encore ouvrir (AES-GCM, enveloppe authentifiée).",
+        "insecureContext": "Le déchiffrement exige que Rave soit ouvert en https (ou sur localhost).",
+        "unreadable": "La partie chiffrée de ce message est illisible.",
+        "failed": "Impossible de déchiffrer le message."
+      },
       "showDetails": "Afficher les détails de la signature",
       "detailsTitle": "Signature S/MIME",
       "issuedTo": "Délivré à",
@@ -4462,6 +4519,7 @@
       "dmarc": "DMARC",
       "dkim": "Signature DKIM",
       "spf": "SPF",
+      "smime": "Signature S/MIME",
       "outcome": {
         "pass": "Réussi",
         "fail": "Échec",

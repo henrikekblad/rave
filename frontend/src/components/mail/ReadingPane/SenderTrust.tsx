@@ -19,11 +19,13 @@ export type TrustLevel = "warning" | "verified" | "checked" | "unchecked";
 
 /**
  * How the mark looks: a warning first; verified when DMARC passed (or, without
- * DMARC, a DKIM signature of the From domain passed); checked when a trusted
- * server reported but proved nothing; unchecked without trusted results.
+ * DMARC, a DKIM signature of the From domain passed), or a valid S/MIME
+ * signature is made out to the From address; checked when a trusted server
+ * reported but proved nothing; unchecked without trusted results.
  */
 export function trustLevel(trust: SenderTrust, fromAddress: string): TrustLevel {
   if (trust.warnings.length > 0) return "warning";
+  if (trust.smime_signer) return "verified";
   if (!trust.checked) return "unchecked";
   if (trust.dmarc?.result === "pass") return "verified";
   const fromDomain = fromAddress.split("@").pop()?.toLowerCase() ?? "";
@@ -201,6 +203,16 @@ export function SenderTrustMark({ message }: { message: MessageDetail }) {
                 </li>
               ))}
             </ul>
+          )}
+
+          {trust.smime_signer && (
+            <div className="mt-2 flex items-baseline justify-between gap-3 text-xs" data-testid="sender-trust-smime">
+              <span className="text-muted-foreground">{t("smime")}</span>
+              <span className="text-right font-medium break-all text-emerald-600 dark:text-emerald-400">
+                {t("outcome.pass")}
+                <span className="font-normal text-muted-foreground"> · {trust.smime_signer}</span>
+              </span>
+            </div>
           )}
 
           {trust.checked ? (

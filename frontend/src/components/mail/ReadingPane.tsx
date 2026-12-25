@@ -78,6 +78,7 @@ import {
 } from "./ReadingPane/index";
 import { SenderTrustBanner, SenderTrustMark } from "./ReadingPane/SenderTrust";
 import { SmimeBanner } from "./ReadingPane/SmimeStatus";
+import { SmimeEncryptedView } from "./ReadingPane/SmimeDecrypt";
 import { isSmimePart } from "@/lib/smime";
 import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./ReadingPane/InlinePgp";
 
@@ -244,8 +245,11 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
 
   return (
     <>
-      {/* S/MIME: the signature as the server checked it, or encrypted (not opened yet) */}
+      {/* S/MIME: the signature as the server checked it, or encrypted (opened here with your certificate) */}
       <SmimeBanner message={message} />
+      {message.smime_status?.kind === "encrypted" && (
+        <SmimeEncryptedView message={message} emailTheme={emailTheme} lightEmailsDark={lightEmailsDark} />
+      )}
 
       {message.pgp_status?.kind === "encrypted" && !pgpDecrypted && (
         <div className="m-4 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-4">

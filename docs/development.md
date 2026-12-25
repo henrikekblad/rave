@@ -132,7 +132,7 @@ rest, and no single `rustc` holds all the code at once:
 | `rave-doc-fields` (`crates/doc-fields`) | Dates and payment details read from documents' text and QR codes | `crate::files::docs::date`, `crate::files::docs::payment`, `crate::files::docs::store::parse_decimal` |
 | `rave-db` (`crates/db`) | The per-user and server SQLite databases: the pool, the queries, the migrations (`crates/db/migrations/`, `crates/db/migrations_server/`), and the small rules the queries share with the rest of the server (folder kinds, token scopes, the shared-mailbox registry, signature sanitising, usage counters) | `crate::db::*` (but `db::calendar`, `calendar_series`, `calendars`, `tag_jobs`), `crate::auth::user_data`, `crate::folder_kind`, `crate::users::{flags, gate}`, `crate::shared_mailbox::names`, `crate::internal_stats` |
 | `rave-text` (`crates/text`) | The plain text of mail bodies: message snippets, HTML made plain (used by `rave-decode` and `rave-db`) | `crate::snippet` |
-| `rave-smime` (`crates/smime`) | S/MIME in received mail: which messages are S/MIME, signatures checked (OpenSSL), the content of opaque signed mail | `crate::smime` uses it |
+| `rave-smime` (`crates/smime`) | S/MIME in received mail: which messages are S/MIME, signatures checked (OpenSSL) against the system's roots and Mozilla's email roots (`roots/mozilla-email.pem`, made by `roots/generate.py` from a pinned NSS `certdata.txt`, MPL 2.0), the content of opaque signed mail, an encrypted message's envelope as DER for the browser | `crate::smime` and `routes::smime` use it |
 
 The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
 so the rest of its code does not know the difference: `src/db/mod.rs` is `pub use rave_db::*` plus

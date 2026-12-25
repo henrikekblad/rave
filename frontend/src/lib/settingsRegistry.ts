@@ -450,6 +450,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "security", id: "setting-sessions", key: "sessions" },
   // PGP keys (once a tab of their own): a section of Security, same row id.
   { tab: "security", id: "setting-pgp-keys", key: "pgpKeys", requires: "pgp" },
+  { tab: "security", id: "setting-smime-certs", key: "smimeCerts" },
   // Apps & access (row ids as they were under Security and AI agents, so old searches land on the same rows)
   { tab: "access", id: "setting-access", key: "appsAccess" },
   { tab: "access", id: "setting-app-tokens", key: "appTokens" },

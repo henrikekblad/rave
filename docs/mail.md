@@ -299,16 +299,19 @@ key server) and to you; Rave asks before sending when some recipients have none.
 
 S/MIME is the other way mail is signed and encrypted, with certificates from an authority (as
 Outlook, Apple Mail and many companies and public agencies use it) rather than PGP keys. Rave
-reads signed S/MIME mail; it does not decrypt, sign or encrypt S/MIME yet.
+checks signed S/MIME mail and opens encrypted S/MIME mail with your own certificate; it does not
+sign or encrypt S/MIME yet.
 
 **Signed mail.** The server checks the signature each time the message is opened, so the web,
 the Android app and AI agents see the same result. A line above the message says what it found:
 
 - *Signed with S/MIME by …* (green): the message is unchanged since it was signed, the
   certificate is made out to the sender's address, and it leads to an authority the server
-  trusts.
+  trusts. The [sender check](privacy-security.md#sender-check) shield then shows the sender as
+  verified too.
 - *Invalid S/MIME signature* (red): the message was changed after it was signed, or the
-  signature cannot be read.
+  signature cannot be read. Often nobody tampered with it: a mailing list or a forwarding service
+  that adds a footer or tags the subject changes the message on the way, and the line says so.
 - Amber when the signature matches but the certificate does not hold up: it is not from an
   authority the server trusts (self-signed, or a company's own authority), it has expired (or is
   not valid yet), or it is made out to another address than the sender's.
@@ -327,14 +330,45 @@ the signature). The signature part (`smime.p7s`) is not listed as an attachment.
 signed as one opaque part (`smime.p7m` with *signed-data*) is shown as its content, text and
 attachments, with the same line above it; search finds its text too.
 
-The authorities trusted are the server's operating system's (the `ca-certificates` bundle in
-the image; `SSL_CERT_FILE` or `SSL_CERT_DIR` point it at another). That bundle holds the
-authorities web browsers trust; most S/MIME certificates come from those, but a certificate
-from an authority that issues only mail certificates shows as not from a trusted authority.
+**Senders' certificates.** S/MIME has no key lookup like PGP's: a sender's certificate comes with
+their signed mail. When you open a message with a valid signature, Rave keeps its certificate in
+your database (with its addresses, validity, issuer and when it was first and last seen), to
+encrypt to that sender once Rave can encrypt S/MIME. Only certificates of valid signatures are
+kept; mail opened before this version adds its certificate when you open it again.
 
-**Encrypted mail** (`smime.p7m` with *enveloped-data*) shows *Encrypted with S/MIME* instead
-of a file nobody can open: opening it needs your own certificate and private key, which Rave
-cannot use yet.
+**Trusted authorities.** The server's operating system's (the `ca-certificates` bundle in the
+image; `SSL_CERT_FILE` or `SSL_CERT_DIR` point it at another), which are the authorities web
+browsers trust for websites, and the authorities Mozilla trusts for email, which come with Rave:
+some issue only mail certificates and are not in the system's bundle. That list is made from
+Mozilla's root store (NSS's `certdata.txt`, the certificates with the email trust bit, under the
+[Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/)) by
+`backend/crates/smime/roots/generate.py` from a pinned NSS release; nothing is downloaded when
+Rave is built or runs. A new Rave release brings the updates.
+
+**Encrypted mail** (`smime.p7m` with *enveloped-data*) is opened in your browser, as PGP mail is:
+
+1. Import your certificate under Settings → Security → *S/MIME certificates*: the `.p12` or
+   `.pfx` file your mail program or certificate authority exports, with its password, and a
+   passphrase for Rave (at least 8 characters; it may be the file's password). The browser
+   reads the file and seals the private key with the passphrase (PBKDF2-SHA-256, 600,000
+   rounds, and AES-256-GCM); the server stores the certificate and the sealed key, never the
+   key in clear, and cannot open it.
+2. An encrypted message shows *Encrypted with S/MIME* with a passphrase box. Rave picks the
+   certificate the message is encrypted to, the browser opens the key with your passphrase and
+   decrypts the message there, and it is shown with its attachments (remote images blocked).
+   Nothing decrypted is cached or stored.
+3. A message signed and then encrypted (as Outlook sends it) has its signature checked like any
+   signed message: the browser sends the decrypted message to the server for the check, which
+   keeps nothing of it but a valid signature's certificate, and the line above the message
+   shows the result.
+
+What it opens: RSA certificates (PKCS#1 v1.5 key transport, which most mail uses, and RSA-OAEP)
+and EC certificates (ECDH), with AES-CBC content. Not yet: AES-GCM mail in the newer
+*authEnveloped-data* form, and the old 3DES and RC2 ciphers (Rave says so). The `.p12` file must
+use AES encryption, as current programs write it (OpenSSL 3, Windows' *AES256-SHA256*,
+Thunderbird, macOS); an old 3DES or RC2 file is refused with how to export it again. Decrypting
+and importing need Rave opened over https (or on localhost): browsers offer their cryptography
+only there.
 
 
 ## Split inbox

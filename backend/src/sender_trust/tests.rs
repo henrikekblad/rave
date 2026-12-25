@@ -541,3 +541,42 @@ fn correspondent_domains_follow_changes() {
     // Another database has its own entry.
     assert!(correspondent_domains(&open_test_db()).unwrap().is_empty());
 }
+
+#[test]
+fn only_a_valid_smime_signature_made_out_to_from_counts() {
+    use rave_smime::{SmimeKind, SmimeSigner, SmimeStatus, SmimeVerdict};
+    let status = |verdict: SmimeVerdict, emails: &[&str]| SmimeStatus {
+        kind: SmimeKind::Signed,
+        verdict: Some(verdict),
+        signer: Some(SmimeSigner {
+            subject: "CN=Alice Example".into(),
+            issuer: "CN=Example CA".into(),
+            emails: emails.iter().map(|e| e.to_string()).collect(),
+            not_before: 0,
+            not_after: 1,
+            fingerprint: "AA".into(),
+            serial: "01".into(),
+        }),
+        opaque: false,
+        reason: None,
+        signed_at: None,
+        expired_on: None,
+        signer_der: None,
+        capabilities: None,
+    };
+    let signed = |s: Option<&SmimeStatus>, from: &str| {
+        let mut t = SenderTrust::default();
+        with_smime(&mut t, s, from);
+        t.smime_signer
+    };
+    let valid = status(SmimeVerdict::Valid, &["alice@example.com"]);
+    assert_eq!(signed(Some(&valid), " Alice@Example.com"), Some("alice@example.com".into()));
+    assert_eq!(signed(Some(&valid), "bob@example.com"), None, "another address");
+    assert_eq!(signed(Some(&valid), ""), None);
+    assert_eq!(signed(None, "alice@example.com"), None);
+    for v in [SmimeVerdict::Invalid, SmimeVerdict::UnknownIssuer, SmimeVerdict::Expired, SmimeVerdict::AddressMismatch, SmimeVerdict::NotChecked] {
+        assert_eq!(signed(Some(&status(v, &["alice@example.com"])), "alice@example.com"), None, "{v:?}");
+    }
+    // Encrypted mail has no verdict.
+    assert_eq!(signed(Some(&rave_smime::encrypted()), "alice@example.com"), None);
+}
