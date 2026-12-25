@@ -4823,6 +4823,7 @@
       "label": "Tunnisteet",
       "snooze": "Torkuta",
       "mute": "Mykistä keskustelu / poista mykistys",
+      "assign": "Osoita keskustelu (jaettu postilaatikko)",
       "select": "Valitse viesti",
       "selectAll": "Valitse kaikki",
       "selectNone": "Poista valinnat",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "Kutsu on juuri lähetetty useita kertoja. Odota muutama minuutti ennen kuin lähetät sen uudelleen.",
       "docRegexInvalid": "Säännöllistä lauseketta ei voi käyttää.",
       "docRegexGroup": "Säännöllinen lauseke tarvitsee ryhmän, ( ), arvon ympärille.",
-      "zipTooLarge": "Liian paljon yhteen zip-tiedostoon: valitse vähemmän tiedostoja tai lataa pienempi kansio."
+      "zipTooLarge": "Liian paljon yhteen zip-tiedostoon: valitse vähemmän tiedostoja tai lataa pienempi kansio.",
+      "sharedMailboxOnly": "Keskusteluja voi osoittaa vain jaetussa postilaatikossa, ja vain kun niiden viesteillä on Message-ID",
+      "sharedMailboxAssignee": "Keskusteluja voi osoittaa vain jäsenille, jotka voivat muokata jaettua postilaatikkoa"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Kirjauduttu ulos kaikkialla muualla",
       "signOutDevice": "Kirjaa ulos {device}"
     }
+  },
+  "sharedMail": {
+    "assign": "Osoita",
+    "assignEllipsis": "Osoita…",
+    "assignTitle": "{count, plural, one {Osoita keskustelu} other {Osoita # keskustelua}}",
+    "assignToMe": "Osoita minulle",
+    "unassign": "Poista osoitus",
+    "loading": "Haetaan jäseniä…",
+    "assignedTo": "{count, plural, one {Osoitettu: {name}} other {# keskustelua osoitettu: {name}}}",
+    "unassigned": "{count, plural, one {Osoitus poistettu} other {Osoitus poistettu # keskustelulta}}",
+    "assignedToYou": "Osoitettu sinulle",
+    "assignedToTitle": "Osoitettu: {name}, osoittaja {by}",
+    "nobody": "Ei osoitettu",
+    "me": "Minä",
+    "answeredBy": "Vastannut: {names}",
+    "answeredByTitle": "Vastannut Ravesta: {names}",
+    "replying": "{count, plural, one {{names} kirjoittaa vastausta} other {{names} kirjoittavat vastauksia}}",
+    "viewing": "{count, plural, one {{names} lukee tätä} other {{names} lukevat tätä}}",
+    "notice": "{name} osoitti sinulle keskustelun",
+    "noticeMany": "{count, plural, one {{name} osoitti sinulle # keskustelun} other {{name} osoitti sinulle # keskustelua}}",
+    "open": "Avaa",
+    "filterLabel": "Osoitus",
+    "filterMine": "Osoitettu minulle",
+    "filterNobody": "Ei osoitettu"
   }
 }

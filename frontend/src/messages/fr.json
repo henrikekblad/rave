@@ -4823,6 +4823,7 @@
       "label": "Étiquettes",
       "snooze": "Mettre en attente",
       "mute": "Ignorer / ne plus ignorer la conversation",
+      "assign": "Attribuer la conversation (boîte partagée)",
       "select": "Sélectionner le message",
       "selectAll": "Tout sélectionner",
       "selectNone": "Ne rien sélectionner",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "L’invitation vient d’être envoyée plusieurs fois. Attendez quelques minutes avant de la renvoyer.",
       "docRegexInvalid": "L'expression régulière ne peut pas être utilisée.",
       "docRegexGroup": "L'expression régulière doit avoir un groupe, ( ), autour de la valeur.",
-      "zipTooLarge": "Trop volumineux pour un seul fichier zip : choisissez moins de fichiers ou téléchargez un dossier plus petit."
+      "zipTooLarge": "Trop volumineux pour un seul fichier zip : choisissez moins de fichiers ou téléchargez un dossier plus petit.",
+      "sharedMailboxOnly": "Les conversations ne s’attribuent que dans une boîte partagée, et seulement si leurs messages ont un Message-ID",
+      "sharedMailboxAssignee": "Les conversations ne s’attribuent qu’aux membres qui peuvent modifier la boîte partagée"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Déconnecté partout ailleurs",
       "signOutDevice": "Déconnecter {device}"
     }
+  },
+  "sharedMail": {
+    "assign": "Attribuer",
+    "assignEllipsis": "Attribuer…",
+    "assignTitle": "{count, plural, one {Attribuer la conversation} other {Attribuer # conversations}}",
+    "assignToMe": "M’attribuer",
+    "unassign": "Retirer l’attribution",
+    "loading": "Chargement des membres…",
+    "assignedTo": "{count, plural, one {Attribuée à {name}} other {# conversations attribuées à {name}}}",
+    "unassigned": "{count, plural, one {Attribution retirée} other {Attribution retirée pour # conversations}}",
+    "assignedToYou": "Attribuée à vous",
+    "assignedToTitle": "Attribuée à {name} par {by}",
+    "nobody": "Non attribuée",
+    "me": "Moi",
+    "answeredBy": "Répondu par {names}",
+    "answeredByTitle": "Répondu depuis Rave par {names}",
+    "replying": "{count, plural, one {{names} écrit une réponse} other {{names} écrivent des réponses}}",
+    "viewing": "{count, plural, one {{names} lit ce message} other {{names} lisent ce message}}",
+    "notice": "{name} vous a attribué une conversation",
+    "noticeMany": "{count, plural, one {{name} vous a attribué # conversation} other {{name} vous a attribué # conversations}}",
+    "open": "Ouvrir",
+    "filterLabel": "Attribution",
+    "filterMine": "Attribuées à moi",
+    "filterNobody": "Non attribuées"
   }
 }

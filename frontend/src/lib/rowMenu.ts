@@ -15,6 +15,7 @@ export type RowMenuAction =
   | "move"
   | "inboxTab"
   | "tag"
+  | "assign"
   | "snooze"
   | "unsnooze"
   | "read"
@@ -41,6 +42,8 @@ export interface RowMenuContext {
   drafts?: boolean;
   /** The folder shows inbox tabs (split inbox): "Move to tab". */
   tabs?: boolean;
+  /** A shared mailbox's folder: "Assign…" (where the user may change it). */
+  shared?: boolean;
 }
 
 /**
@@ -60,6 +63,7 @@ export function rowMenuActions({
   single = false,
   drafts = false,
   tabs = false,
+  shared = false,
 }: RowMenuContext): RowMenuAction[] {
   const out: RowMenuAction[] = drafts ? [] : ["reply", "replyAll", "forward"];
   if (!readOnly) {
@@ -67,6 +71,7 @@ export function rowMenuActions({
     out.push("delete", "move");
     if (tabs) out.push("inboxTab");
     out.push("tag");
+    if (shared && !drafts) out.push("assign");
     if (folder === folders.snoozed) out.push("unsnooze");
     if (folder !== folders.trash && !drafts) out.push("snooze");
   }

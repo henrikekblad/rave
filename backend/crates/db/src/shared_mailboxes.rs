@@ -178,6 +178,9 @@ pub fn disable(c: &Connection, id: i64, now: i64) -> Result<()> {
 pub fn delete_by_login(c: &Connection, login: &str) -> Result<bool> {
     let tx = c.unchecked_transaction()?;
     tx.execute("DELETE FROM shared_members WHERE mailbox_id IN (SELECT id FROM shared_mailboxes WHERE login = lower(?1))", [login])?;
+    // Its assignments and answers (V027).
+    tx.execute("DELETE FROM shared_assignments WHERE mailbox_id IN (SELECT id FROM shared_mailboxes WHERE login = lower(?1))", [login])?;
+    tx.execute("DELETE FROM shared_answers WHERE mailbox_id IN (SELECT id FROM shared_mailboxes WHERE login = lower(?1))", [login])?;
     let n = tx.execute("DELETE FROM shared_mailboxes WHERE login = lower(?1)", [login])?;
     tx.commit()?;
     Ok(n > 0)

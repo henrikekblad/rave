@@ -4823,6 +4823,7 @@
       "label": "Marcadores",
       "snooze": "Adiar",
       "mute": "Silenciar / reativar a conversa",
+      "assign": "Atribuir a conversa (caixa partilhada)",
       "select": "Selecionar a mensagem",
       "selectAll": "Selecionar todas",
       "selectNone": "Desmarcar todas",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "O convite acabou de ser enviado várias vezes. Aguarde alguns minutos antes de enviá-lo novamente.",
       "docRegexInvalid": "A expressão regular não pode ser usada.",
       "docRegexGroup": "A expressão regular precisa de um grupo, ( ), à volta do valor.",
-      "zipTooLarge": "Demasiado para um único ficheiro zip: escolha menos ficheiros ou transfira uma pasta mais pequena."
+      "zipTooLarge": "Demasiado para um único ficheiro zip: escolha menos ficheiros ou transfira uma pasta mais pequena.",
+      "sharedMailboxOnly": "As conversas só podem ser atribuídas numa caixa partilhada, e só se as suas mensagens tiverem Message-ID",
+      "sharedMailboxAssignee": "As conversas só podem ser atribuídas a membros que podem editar a caixa partilhada"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Sessão terminada em todos os outros locais",
       "signOutDevice": "Terminar a sessão de {device}"
     }
+  },
+  "sharedMail": {
+    "assign": "Atribuir",
+    "assignEllipsis": "Atribuir…",
+    "assignTitle": "{count, plural, one {Atribuir conversa} other {Atribuir # conversas}}",
+    "assignToMe": "Atribuir a mim",
+    "unassign": "Remover atribuição",
+    "loading": "A carregar membros…",
+    "assignedTo": "{count, plural, one {Atribuída a {name}} other {# conversas atribuídas a {name}}}",
+    "unassigned": "{count, plural, one {Atribuição removida} other {Atribuição removida de # conversas}}",
+    "assignedToYou": "Atribuída a si",
+    "assignedToTitle": "Atribuída a {name} por {by}",
+    "nobody": "Não atribuída",
+    "me": "Eu",
+    "answeredBy": "Respondida por {names}",
+    "answeredByTitle": "Respondida no Rave por {names}",
+    "replying": "{count, plural, one {{names} está a escrever uma resposta} other {{names} estão a escrever respostas}}",
+    "viewing": "{count, plural, one {{names} está a ler isto} other {{names} estão a ler isto}}",
+    "notice": "{name} atribuiu-lhe uma conversa",
+    "noticeMany": "{count, plural, one {{name} atribuiu-lhe # conversa} other {{name} atribuiu-lhe # conversas}}",
+    "open": "Abrir",
+    "filterLabel": "Atribuição",
+    "filterMine": "Atribuídas a mim",
+    "filterNobody": "Não atribuídas"
   }
 }

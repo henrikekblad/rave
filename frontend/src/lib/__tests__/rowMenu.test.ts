@@ -54,6 +54,13 @@ describe("rowMenuActions", () => {
     expect(rowMenuActions({ ...base, folder: "Shared/team/INBOX", readOnly: true })).toEqual(["reply", "replyAll", "forward", "unread", "select"]);
   });
 
+  it("offers Assign in a shared folder the user can edit, after Tags", () => {
+    const actions = rowMenuActions({ ...base, folder: "shared/team@example.com", shared: true });
+    expect(actions.indexOf("assign")).toBe(actions.indexOf("tag") + 1);
+    expect(rowMenuActions({ ...base, folder: "shared/team@example.com", shared: true, readOnly: true })).not.toContain("assign");
+    expect(rowMenuActions({ ...base, folder: "INBOX" })).not.toContain("assign");
+  });
+
   it("has no Select on a line of a conversation", () => {
     expect(rowMenuActions({ ...base, folder: "INBOX", single: true })).not.toContain("select");
   });

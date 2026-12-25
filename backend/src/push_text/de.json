@@ -70,5 +70,8 @@
   "action.markRead": "Als gelesen markieren",
   "action.archive": "Archivieren",
   "action.delete": "Löschen",
-  "reply.wrote": "Am {date} schrieb {from}:"
+  "reply.wrote": "Am {date} schrieb {from}:",
+  "shared.assigned": "{by} hat dir eine Unterhaltung zugewiesen",
+  "shared.assignedMany.one": "{by} hat dir {count} Unterhaltung zugewiesen",
+  "shared.assignedMany.other": "{by} hat dir {count} Unterhaltungen zugewiesen"
 }

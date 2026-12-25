@@ -53,6 +53,11 @@ pub(crate) struct ListMessagesQuery {
     pub(crate) flagged: bool,
     #[serde(default, deserialize_with = "query_flag")]
     pub(crate) has_attachment: bool,
+    /// In a shared mailbox's folder: only the conversations assigned to the
+    /// member (`me`) or to nobody (`none`; `crate::shared_mailbox::assign`).
+    /// Elsewhere it changes nothing.
+    #[serde(default)]
+    pub(crate) assigned: Option<String>,
 }
 
 /// A query switch: `1`/`true` on, `0`/`false`/empty off.
@@ -112,6 +117,15 @@ impl ListMessagesQuery {
                 .filter(|id| *id > 0)
                 .map(|id| Some(ListSource::Account(id)))
                 .ok_or_else(|| crate::error::AppError::BadRequest("source must be an account id or direct".to_string())),
+        }
+    }
+    /// The `assigned` asked for, or a 400 for a value that is neither `me` nor `none`.
+    pub(crate) fn list_assigned(&self) -> Result<Option<crate::shared_mailbox::assign::Which>, crate::error::AppError> {
+        match self.assigned.as_deref() {
+            None | Some("") => Ok(None),
+            Some(v) => crate::shared_mailbox::assign::Which::parse(v)
+                .map(Some)
+                .ok_or_else(|| crate::error::AppError::BadRequest("assigned must be me or none".to_string())),
         }
     }
     /// The `tab` asked for, or a 400 for a name that is not a category.

@@ -305,6 +305,11 @@ pub mod codes {
     /// An AI agent's token does not reach the shared mailbox (not ticked on
     /// the token, or the mailbox does not allow agents), or may not send as it.
     pub const SHARED_MAILBOX_AGENTS: &str = "SHARED_MAILBOX_AGENTS";
+    /// Conversations are assigned in a shared mailbox only, and only those
+    /// whose messages have a Message-ID.
+    pub const SHARED_MAILBOX_ONLY: &str = "SHARED_MAILBOX_ONLY";
+    /// A conversation is assigned to a member who can edit the mailbox.
+    pub const SHARED_MAILBOX_ASSIGNEE: &str = "SHARED_MAILBOX_ASSIGNEE";
 
     // Notification actions (`routes::push_actions`)
     /// A quick reply from a notification would go to several recipients, or

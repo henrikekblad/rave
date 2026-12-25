@@ -353,11 +353,20 @@ pub enum CategoryFilter {
     AnyOf(Vec<i64>),
 }
 
+/// Conversations a list is limited to by their thread key
+/// (`messages.thread_id`): a shared mailbox's *Assigned to me* (`Only` those
+/// assigned to the member) or *Unassigned* (`Except` the assigned ones).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThreadFilter {
+    Only(Vec<String>),
+    Except(Vec<String>),
+}
+
 /// Which of a folder's messages a list shows: a date range (archive by year),
 /// one account's mail (`source`, the cached `fetched_from`: an account's
 /// header name, or "" for mail that arrived directly), one inbox tab
-/// (`category`) and the quick filters. `ListFilter::default()` is the whole
-/// folder.
+/// (`category`), the quick filters and some conversations (`threads`).
+/// `ListFilter::default()` is the whole folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListFilter {
     pub range: DateRange,
@@ -366,11 +375,12 @@ pub struct ListFilter {
     pub unread: bool,
     pub flagged: bool,
     pub has_attachments: bool,
+    pub threads: Option<ThreadFilter>,
 }
 
 impl Default for ListFilter {
     fn default() -> Self {
-        ListFilter { range: DateRange::ALL, source: None, category: None, unread: false, flagged: false, has_attachments: false }
+        ListFilter { range: DateRange::ALL, source: None, category: None, unread: false, flagged: false, has_attachments: false, threads: None }
     }
 }
 
@@ -423,6 +433,18 @@ impl ListFilter {
         }
         if self.has_attachments {
             sql.push_str(" AND has_attachments = 1");
+        }
+        // One JSON array of keys, whatever their number.
+        match &self.threads {
+            Some(ThreadFilter::Only(keys)) => {
+                sql.push_str(" AND thread_id IN (SELECT value FROM json_each(?))");
+                args.push(Value::from(serde_json::to_string(keys).unwrap_or_else(|_| "[]".into())));
+            }
+            Some(ThreadFilter::Except(keys)) => {
+                sql.push_str(" AND (thread_id IS NULL OR thread_id NOT IN (SELECT value FROM json_each(?)))");
+                args.push(Value::from(serde_json::to_string(keys).unwrap_or_else(|_| "[]".into())));
+            }
+            None => {}
         }
         (sql, args)
     }
@@ -2249,6 +2271,11 @@ mod tests {
             (ListFilter { source: Some(String::new()), unread: true, ..Default::default() }, expect(&|u| (31..=50).contains(&u) && u % 2 == 0)),
             (ListFilter { source: Some("Other".into()), ..Default::default() }, vec![]),
             (ListFilter { range: DateRange { after: 1000, before: 2000 }, has_attachments: true, ..Default::default() }, vec![15, 10]),
+            // Some conversations (a shared mailbox's Assigned to me / Unassigned).
+            (ListFilter { threads: Some(ThreadFilter::Only(vec!["<s7@example.com>".into(), "<s12@example.com>".into(), "<none@example.com>".into()])), ..Default::default() }, vec![12, 7]),
+            (ListFilter { threads: Some(ThreadFilter::Only(vec![])), ..Default::default() }, vec![]),
+            (ListFilter { threads: Some(ThreadFilter::Except((3..=60).map(|u| format!("<s{u}@example.com>")).collect())), unread: true, ..Default::default() }, vec![2]),
+            (ListFilter { threads: Some(ThreadFilter::Except(vec![])), ..Default::default() }, expect(&|_| true)),
         ];
         for (filter, uids) in cases {
             assert_eq!(count_messages_in(&conn, "INBOX", filter.clone()).unwrap() as usize, uids.len(), "{filter:?}");

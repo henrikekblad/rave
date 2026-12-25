@@ -41,7 +41,8 @@ export function useListScope(): ListScope {
   const source = useUiStore((s) => s.activeSource);
   const filters = useUiStore((s) => s.listFilters);
   const tab = useUiStore((s) => (s.activeYear === null ? listTab(s.inboxTabs, s.activeFolder, s.tabFolders, s.activeTab) : null));
-  return useMemo(() => ({ year, source, filters, tab }), [year, source, filters, tab]);
+  const assigned = useUiStore((s) => s.listAssigned);
+  return useMemo(() => ({ year, source, filters, tab, assigned }), [year, source, filters, tab, assigned]);
 }
 
 /**

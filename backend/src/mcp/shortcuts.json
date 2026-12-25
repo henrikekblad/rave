@@ -183,6 +183,11 @@
       "name": "Mute / unmute the conversation"
     },
     {
+      "id": "assign",
+      "group": "actions",
+      "name": "Assign the conversation (shared mailbox)"
+    },
+    {
       "id": "makeTask",
       "group": "actions",
       "name": "Make a task from the message"
@@ -520,6 +525,9 @@
       "mute": [
         "m"
       ],
+      "assign": [
+        "Shift+A"
+      ],
       "makeTask": [
         "Shift+T"
       ],
@@ -670,6 +678,9 @@
       "moveTo": [
         "Ctrl+Shift+V"
       ],
+      "assign": [
+        "Shift+A"
+      ],
       "makeTask": [
         "Shift+T"
       ],
@@ -766,6 +777,9 @@
       ],
       "mute": [
         "k"
+      ],
+      "assign": [
+        "Shift+A"
       ],
       "makeTask": [
         "Shift+T"

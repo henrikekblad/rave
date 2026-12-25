@@ -12,7 +12,7 @@ export function showMessage(folderName: string, uid: number): void {
   const ui = useUiStore.getState();
   ui.clearSearch();
   ui.setViewMode("mail");
-  if (folderName !== ui.activeFolder || ui.activeTagId !== null || ui.activeYear !== null || ui.activeSource !== null || ui.listFilters.length > 0) {
+  if (folderName !== ui.activeFolder || ui.activeTagId !== null || ui.activeYear !== null || ui.activeSource !== null || ui.listFilters.length > 0 || ui.listAssigned !== null) {
     ui.setActiveFolder(folderName);
   }
   useUiStore.getState().selectMessage(uid);

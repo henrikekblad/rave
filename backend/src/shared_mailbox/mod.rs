@@ -31,7 +31,9 @@
 //!   Dovecot (stack, all-in-one, LXC): elsewhere the feature is off.
 
 pub mod agents;
+pub mod assign;
 pub use crate::db::shared_mailbox_names as names;
+pub mod presence;
 pub mod rights;
 
 use std::sync::{Arc, Mutex, OnceLock};
@@ -472,6 +474,8 @@ pub async fn remove_member(ctx: &Ctx, id: i64, login: &str) -> Result<(), Shared
         tracing::warn!(error = %e, "Shared mailbox: rights not removed yet; the member is refused meanwhile and the hourly pass retries");
     }
     after_removal(ctx, &mailbox, login).await;
+    // What they were assigned goes back to nobody; their open windows go.
+    assign::forget_assignee(&ctx.users.server_db, &ctx.users.event_bus, mailbox.id, login).await;
     log_owner(ctx, &mailbox, "member", &format!("{login} removed")).await;
     Ok(())
 }
@@ -570,6 +574,9 @@ pub async fn on_purge(server: &db::server::ServerDb, doveadm: &Doveadm, login: &
 /// mailbox and its members are forgotten.
 pub async fn after_purge(server: &db::server::ServerDb, login: &str) -> Result<(), String> {
     let l = login.trim().to_lowercase();
+    if let Some(root) = names::root_of(&format!("{}{l}", names::PREFIX)) {
+        assign::forget_mailbox(root.mailbox_id);
+    }
     names::forget_owner(&l);
     on(server, move |c| store::delete_by_login(c, &l)).await.map(|_| ()).map_err(|e| e.to_string())
 }
@@ -653,13 +660,27 @@ pub async fn start(ctx: Ctx) {
             false
         }
     };
+    // The conversations' assignments into memory (the lists' filters), retried with the owners.
+    let mut assigned = match assign::load_from(&ctx.users.server_db).await {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!(error = %e, "Shared mailboxes: could not read the assignments; retried in 30 s");
+            false
+        }
+    };
+    presence::spawn_sweeper(ctx.clone());
     tokio::spawn(async move {
-        while !loaded {
+        while !loaded || !assigned {
             tokio::time::sleep(Duration::from_secs(30)).await;
             if crate::shutdown::is_requested() {
                 return;
             }
-            loaded = refresh_owners(&ctx).await.is_ok();
+            if !loaded {
+                loaded = refresh_owners(&ctx).await.is_ok();
+            }
+            if !assigned {
+                assigned = assign::load_from(&ctx.users.server_db).await.is_ok();
+            }
         }
         if ctx.doveadm.is_none() || ctx.config.user_directory_command.is_none() {
             return;

@@ -81,6 +81,7 @@ pub async fn list_messages(
     query.date_range()?;
     query.list_source()?;
     query.list_tab()?;
+    query.list_assigned()?;
     let mut syncing = false;
 
     // Check the cache and, if the folder isn't fresh, gather what we need to
@@ -260,8 +261,9 @@ pub async fn list_messages(
     let PageResult { threaded, total_count, tags_map, folder_unread } = {
         let folder = folder.clone();
         let query = query.clone();
+        let login = session.email.clone();
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-            let Some(filter) = crate::routes::bulk_jobs::list_filter(conn, &folder, &query)? else {
+            let Some(filter) = crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query)? else {
                 return Ok(None);
             };
             let (threaded, total_count) = if query.threads {
@@ -511,8 +513,9 @@ pub async fn conversation_uids(
 ) -> Result<Json<ConversationUidsResponse>, AppError> {
     let folder = folder_for(&session, &folder_id)?;
     let query = crate::routes::bulk_jobs::parse_list(&body.list)?;
+    let login = session.email.clone();
     let (uids, missing) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        match crate::routes::bulk_jobs::list_filter(conn, &folder, &query)? {
+        match crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query)? {
             Some(filter) => db::messages::conversation_uids_in(conn, &folder, filter, &body.uids),
             // A connected account no longer there: just the rows themselves.
             None => {

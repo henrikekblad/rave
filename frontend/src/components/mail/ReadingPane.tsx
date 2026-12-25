@@ -8,6 +8,7 @@ import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import type { LightEmailsDark } from "./EmailRenderer";
 import { InviteCard } from "./InviteCard";
 import { ConversationNotes } from "./ConversationNotes";
+import { SharedConversationBar } from "./SharedConversation";
 import { cn } from "@/lib/utils";
 import { dragOutHandler } from "@/lib/dragOut";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode } from "react";
@@ -878,6 +879,9 @@ export function ReadingPane() {
 
       {/* Follow-up reminder and muted conversation */}
       <ConversationNotes folder={data.folder_name} uid={data.uid} />
+
+      {/* A shared mailbox: who else is reading or replying, who it is assigned to and who answered */}
+      <SharedConversationBar key={`shared-${data.folder_name}-${data.uid}`} folder={data.folder_name} uid={data.uid} />
 
       {/* Sender warnings (look-alike domain, DMARC fail, borrowed name): never blocking */}
       <SenderTrustBanner message={data} />

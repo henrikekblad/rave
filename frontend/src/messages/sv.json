@@ -4823,6 +4823,7 @@
       "label": "Etiketter",
       "snooze": "Snooza",
       "mute": "Tysta / slå på konversationen",
+      "assign": "Tilldela konversationen (delad brevlåda)",
       "select": "Markera meddelandet",
       "selectAll": "Markera alla",
       "selectNone": "Avmarkera alla",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "Inbjudan har skickats flera gånger nyss. Vänta några minuter innan du skickar den igen.",
       "docRegexInvalid": "Det reguljära uttrycket kan inte användas.",
       "docRegexGroup": "Det reguljära uttrycket behöver en grupp, ( ), runt värdet.",
-      "zipTooLarge": "För mycket för en zip-fil: välj färre filer eller ladda ner en mindre mapp."
+      "zipTooLarge": "För mycket för en zip-fil: välj färre filer eller ladda ner en mindre mapp.",
+      "sharedMailboxOnly": "Konversationer kan bara tilldelas i en delad brevlåda, och bara när deras meddelanden har ett Message-ID",
+      "sharedMailboxAssignee": "Konversationer kan bara tilldelas medlemmar som kan redigera den delade brevlådan"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Utloggad överallt annars",
       "signOutDevice": "Logga ut {device}"
     }
+  },
+  "sharedMail": {
+    "assign": "Tilldela",
+    "assignEllipsis": "Tilldela…",
+    "assignTitle": "{count, plural, one {Tilldela konversation} other {Tilldela # konversationer}}",
+    "assignToMe": "Tilldela mig",
+    "unassign": "Ta bort tilldelning",
+    "loading": "Hämtar medlemmar…",
+    "assignedTo": "{count, plural, one {Tilldelad {name}} other {# konversationer tilldelade {name}}}",
+    "unassigned": "{count, plural, one {Tilldelning borttagen} other {Tilldelning borttagen för # konversationer}}",
+    "assignedToYou": "Tilldelad dig",
+    "assignedToTitle": "Tilldelad {name} av {by}",
+    "nobody": "Inte tilldelad",
+    "me": "Jag",
+    "answeredBy": "Besvarad av {names}",
+    "answeredByTitle": "Besvarad från Rave av {names}",
+    "replying": "{count, plural, one {{names} skriver ett svar} other {{names} skriver svar}}",
+    "viewing": "{count, plural, one {{names} läser detta} other {{names} läser detta}}",
+    "notice": "{name} tilldelade dig en konversation",
+    "noticeMany": "{count, plural, one {{name} tilldelade dig # konversation} other {{name} tilldelade dig # konversationer}}",
+    "open": "Öppna",
+    "filterLabel": "Tilldelning",
+    "filterMine": "Tilldelade mig",
+    "filterNobody": "Inte tilldelade"
   }
 }

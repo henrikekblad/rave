@@ -27,6 +27,7 @@ import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatFolderName } from "./FolderTree";
 import { useExportMbox } from "@/hooks/useExportMbox";
 import { usePaletteSelectionContext } from "./paletteMailContext";
+import { openAssignPicker } from "./SharedConversation";
 
 /** What the keyboard shortcuts open in whichever selection bar is showing. */
 export type BulkMenuOpeners = {
@@ -384,6 +385,11 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     void moveTo(targetFolder, label ?? ((count) => t("movedCount", { count, folder: formatFolderName(targetFolder) })));
   };
 
+  // A shared mailbox's folder the user can edit: the rows' conversations can be assigned (the rows on screen, not all matching).
+  const sharedFolder = byFolder.size === 1 ? folders.find((f) => f.name === selectedMessages[0].folder)?.shared : undefined;
+  const canAssign = !allMatching && sharedFolder?.rights === "send";
+  const handleAssign = () => (canAssign ? openAssignPicker(selectedMessages[0].folder, selectedMessages.map((m) => m.uid), true) : false);
+
   const archiveFolder = findSpecialFolder(folders, "archive", activeFolder);
   const canArchive = !!archiveFolder && selectedMessages.some(({ folder }) => folder !== archiveFolder);
   const handleArchive = () => {
@@ -504,6 +510,7 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       if (canSnooze) openSnooze();
     },
     mute: handleMute,
+    assign: handleAssign,
     moreActions: () => (openMore ? openMore() : false),
   });
 
@@ -555,6 +562,8 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     handleUnsnooze,
     allMuted,
     handleMute,
+    canAssign,
+    handleAssign,
     handleExportMbox,
     releaseImplicitSelection,
   };

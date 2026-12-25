@@ -43,6 +43,7 @@ pub mod pool;
 pub mod push;
 pub mod server;
 pub mod shared_mailboxes;
+pub mod shared_assignments;
 pub mod sessions;
 pub mod snooze;
 pub mod sync_problems;

@@ -70,5 +70,8 @@
   "action.markRead": "Markera som läst",
   "action.archive": "Arkivera",
   "action.delete": "Radera",
-  "reply.wrote": "Den {date} skrev {from}:"
+  "reply.wrote": "Den {date} skrev {from}:",
+  "shared.assigned": "{by} tilldelade dig en konversation",
+  "shared.assignedMany.one": "{by} tilldelade dig {count} konversation",
+  "shared.assignedMany.other": "{by} tilldelade dig {count} konversationer"
 }

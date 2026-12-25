@@ -81,7 +81,7 @@ export function useOpenOldestUnread(): () => Promise<boolean> {
     const now = useUiStore.getState();
     now.clearSearch();
     now.setViewMode("mail");
-    if (next.folder !== now.activeFolder || now.activeTagId !== null || now.activeYear !== null || now.activeSource !== null || now.listFilters.length > 0) {
+    if (next.folder !== now.activeFolder || now.activeTagId !== null || now.activeYear !== null || now.activeSource !== null || now.listFilters.length > 0 || now.listAssigned !== null) {
       now.setActiveFolder(next.folder);
     }
     useUiStore.getState().selectMessage(next.uid);

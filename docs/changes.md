@@ -24,6 +24,25 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   identity SMTP route after checking the member's role at send time. Admin routes
   `/api/admin/shared-mailboxes…` (administrator, two-step, recent sign-in; hidden in
   `DEMO_MODE`) and `/api/admin/shared-mailbox-accounts…?mailbox=` for its connected accounts.
+- **Shared mailboxes: presence, assignments, answered by** ([shared-mailboxes.md](shared-mailboxes.md#working-together),
+  board #262): `shared_assignments` (mailbox × thread key → assignee, by, at) and
+  `shared_answers` (mailbox × answered Message-ID × member, with the thread key and an agent's
+  token name) in the server database (V027), gone with the mailbox; a removed member's
+  assignments are dropped. The thread key is `messages.thread_id` (the References root), the same
+  in every member's cache. A process-wide copy of the assignments (`shared_mailbox::assign`,
+  loaded at start with the owners) lets `list_filter` take `assigned=me|none`
+  (`ListFilter.threads`, one `json_each` parameter) for lists, *Select all N matching* and
+  conversation rows alike. Presence (`shared_mailbox::presence`) lives in memory only: a window
+  heartbeats every 15 s, an entry not heard from for 45 s goes (a 5 s sweeper tells the
+  members). A reply sent as the mailbox records the answer and sets `\Answered` on the answered
+  message with the member's login. WebSocket events `SharedConversations` (with `assigned` for the
+  new assignee) and `SharedPresence`; the assignee's push is a `notice` gated by the mail
+  notifications' switch. Routes (members only, 404 otherwise; not in the demo):
+  `GET /api/shared-mailboxes/{id}/members`, `POST /api/shared-mailboxes/{id}/conversations`
+  (`threads`, or `folder_id` + `uids`), `POST /api/shared-mailboxes/assign`
+  (`{folder_id, uids, assignee}`, *Can edit* only, assignee with *Can edit*), `GET`/`POST
+  /api/shared-mailboxes/{id}/presence` and `…/presence/leave`. MCP: `get_assignments`
+  (`mail.read`) and `assign_conversations` (`mail.organize`); the `assign` shortcut (Shift+A).
 - **Shared mailboxes for AI agents** ([shared-mailboxes.md](shared-mailboxes.md#ai-agents)):
   `shared_mailboxes.agents_allowed` (off by default) and `app_token_shared_mailboxes`
   (token × mailbox, cascading on both sides) in the server database (V026); the outbox keeps

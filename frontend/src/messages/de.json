@@ -4823,6 +4823,7 @@
       "label": "Tags",
       "snooze": "Zurückstellen",
       "mute": "Unterhaltung stummschalten / Stummschaltung aufheben",
+      "assign": "Unterhaltung zuweisen (geteiltes Postfach)",
       "select": "Nachricht auswählen",
       "selectAll": "Alle auswählen",
       "selectNone": "Keine auswählen",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "Die Einladung wurde gerade mehrmals gesendet. Warte ein paar Minuten, bevor du sie erneut sendest.",
       "docRegexInvalid": "Der reguläre Ausdruck kann nicht verwendet werden.",
       "docRegexGroup": "Der reguläre Ausdruck braucht eine Gruppe, ( ), um den Wert.",
-      "zipTooLarge": "Zu viel für eine ZIP-Datei: wähle weniger Dateien oder lade einen kleineren Ordner herunter."
+      "zipTooLarge": "Zu viel für eine ZIP-Datei: wähle weniger Dateien oder lade einen kleineren Ordner herunter.",
+      "sharedMailboxOnly": "Unterhaltungen lassen sich nur in einem geteilten Postfach zuweisen, und nur wenn ihre Nachrichten eine Message-ID haben",
+      "sharedMailboxAssignee": "Unterhaltungen lassen sich nur Mitgliedern zuweisen, die das geteilte Postfach bearbeiten können"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Überall sonst abgemeldet",
       "signOutDevice": "{device} abmelden"
     }
+  },
+  "sharedMail": {
+    "assign": "Zuweisen",
+    "assignEllipsis": "Zuweisen…",
+    "assignTitle": "{count, plural, one {Unterhaltung zuweisen} other {# Unterhaltungen zuweisen}}",
+    "assignToMe": "Mir zuweisen",
+    "unassign": "Zuweisung aufheben",
+    "loading": "Mitglieder werden geladen…",
+    "assignedTo": "{count, plural, one {{name} zugewiesen} other {# Unterhaltungen {name} zugewiesen}}",
+    "unassigned": "{count, plural, one {Zuweisung aufgehoben} other {Zuweisung für # Unterhaltungen aufgehoben}}",
+    "assignedToYou": "Dir zugewiesen",
+    "assignedToTitle": "{name} zugewiesen von {by}",
+    "nobody": "Nicht zugewiesen",
+    "me": "Ich",
+    "answeredBy": "Beantwortet von {names}",
+    "answeredByTitle": "In Rave beantwortet von {names}",
+    "replying": "{count, plural, one {{names} schreibt eine Antwort} other {{names} schreiben Antworten}}",
+    "viewing": "{count, plural, one {{names} liest das gerade} other {{names} lesen das gerade}}",
+    "notice": "{name} hat dir eine Unterhaltung zugewiesen",
+    "noticeMany": "{count, plural, one {{name} hat dir # Unterhaltung zugewiesen} other {{name} hat dir # Unterhaltungen zugewiesen}}",
+    "open": "Öffnen",
+    "filterLabel": "Zuweisung",
+    "filterMine": "Mir zugewiesen",
+    "filterNobody": "Nicht zugewiesen"
   }
 }

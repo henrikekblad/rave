@@ -4823,6 +4823,7 @@
       "label": "Etiketter",
       "snooze": "Udsæt",
       "mute": "Gør samtalen lydløs / slå lyd til",
+      "assign": "Tildel samtalen (delt postkasse)",
       "select": "Markér beskeden",
       "selectAll": "Markér alle",
       "selectNone": "Fjern markering",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "Invitationen er sendt flere gange lige nu. Vent et par minutter, før du sender den igen.",
       "docRegexInvalid": "Det regulære udtryk kan ikke bruges.",
       "docRegexGroup": "Det regulære udtryk skal have en gruppe, ( ), om værdien.",
-      "zipTooLarge": "For meget til én zip-fil: vælg færre filer eller download en mindre mappe."
+      "zipTooLarge": "For meget til én zip-fil: vælg færre filer eller download en mindre mappe.",
+      "sharedMailboxOnly": "Samtaler kan kun tildeles i en delt postkasse, og kun når deres beskeder har et Message-ID",
+      "sharedMailboxAssignee": "Samtaler kan kun tildeles medlemmer, der kan redigere den delte postkasse"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Logget ud alle andre steder",
       "signOutDevice": "Log {device} ud"
     }
+  },
+  "sharedMail": {
+    "assign": "Tildel",
+    "assignEllipsis": "Tildel…",
+    "assignTitle": "{count, plural, one {Tildel samtale} other {Tildel # samtaler}}",
+    "assignToMe": "Tildel til mig",
+    "unassign": "Fjern tildeling",
+    "loading": "Henter medlemmer…",
+    "assignedTo": "{count, plural, one {Tildelt {name}} other {# samtaler tildelt {name}}}",
+    "unassigned": "{count, plural, one {Tildeling fjernet} other {Tildeling fjernet fra # samtaler}}",
+    "assignedToYou": "Tildelt dig",
+    "assignedToTitle": "Tildelt {name} af {by}",
+    "nobody": "Ikke tildelt",
+    "me": "Mig",
+    "answeredBy": "Besvaret af {names}",
+    "answeredByTitle": "Besvaret fra Rave af {names}",
+    "replying": "{count, plural, one {{names} skriver et svar} other {{names} skriver svar}}",
+    "viewing": "{count, plural, one {{names} læser dette} other {{names} læser dette}}",
+    "notice": "{name} har tildelt dig en samtale",
+    "noticeMany": "{count, plural, one {{name} har tildelt dig # samtale} other {{name} har tildelt dig # samtaler}}",
+    "open": "Åbn",
+    "filterLabel": "Tildeling",
+    "filterMine": "Tildelt mig",
+    "filterNobody": "Ikke tildelt"
   }
 }

@@ -4823,6 +4823,7 @@
       "label": "Etichette",
       "snooze": "Posticipa",
       "mute": "Silenzia / riattiva la conversazione",
+      "assign": "Assegna la conversazione (casella condivisa)",
       "select": "Seleziona il messaggio",
       "selectAll": "Seleziona tutti",
       "selectNone": "Deseleziona tutti",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "L’invito è stato appena inviato più volte. Attendi qualche minuto prima di inviarlo di nuovo.",
       "docRegexInvalid": "L'espressione regolare non può essere usata.",
       "docRegexGroup": "L'espressione regolare richiede un gruppo, ( ), intorno al valore.",
-      "zipTooLarge": "Troppo per un unico file zip: scegli meno file o scarica una cartella più piccola."
+      "zipTooLarge": "Troppo per un unico file zip: scegli meno file o scarica una cartella più piccola.",
+      "sharedMailboxOnly": "Le conversazioni si possono assegnare solo in una casella condivisa, e solo se i loro messaggi hanno un Message-ID",
+      "sharedMailboxAssignee": "Le conversazioni si possono assegnare solo ai membri che possono modificare la casella condivisa"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Disconnesso ovunque altrove",
       "signOutDevice": "Disconnetti {device}"
     }
+  },
+  "sharedMail": {
+    "assign": "Assegna",
+    "assignEllipsis": "Assegna…",
+    "assignTitle": "{count, plural, one {Assegna conversazione} other {Assegna # conversazioni}}",
+    "assignToMe": "Assegna a me",
+    "unassign": "Rimuovi assegnazione",
+    "loading": "Caricamento membri…",
+    "assignedTo": "{count, plural, one {Assegnata a {name}} other {# conversazioni assegnate a {name}}}",
+    "unassigned": "{count, plural, one {Assegnazione rimossa} other {Assegnazione rimossa da # conversazioni}}",
+    "assignedToYou": "Assegnata a te",
+    "assignedToTitle": "Assegnata a {name} da {by}",
+    "nobody": "Non assegnata",
+    "me": "Io",
+    "answeredBy": "Risposto da {names}",
+    "answeredByTitle": "Risposto da Rave da {names}",
+    "replying": "{count, plural, one {{names} sta scrivendo una risposta} other {{names} stanno scrivendo risposte}}",
+    "viewing": "{count, plural, one {{names} sta leggendo} other {{names} stanno leggendo}}",
+    "notice": "{name} ti ha assegnato una conversazione",
+    "noticeMany": "{count, plural, one {{name} ti ha assegnato # conversazione} other {{name} ti ha assegnato # conversazioni}}",
+    "open": "Apri",
+    "filterLabel": "Assegnazione",
+    "filterMine": "Assegnate a me",
+    "filterNobody": "Non assegnate"
   }
 }

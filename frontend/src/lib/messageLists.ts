@@ -15,6 +15,7 @@ import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import { listTab, type InboxTab } from "@/lib/inboxTabs";
 import { useUiStore } from "@/stores/useUiStore";
 import type { MessagesResponse } from "@/types/message";
+import type { AssignedFilter } from "@/lib/sharedConversations";
 
 export type MessageListData = InfiniteData<MessagesResponse>;
 
@@ -32,34 +33,40 @@ export interface ListScope {
   source?: string | null;
   filters?: readonly QuickFilter[];
   tab?: InboxTab | null;
+  /** A shared mailbox's Assigned to me / Unassigned. */
+  assigned?: AssignedFilter | null;
 }
 
-function scopeOf(scope: ListScope | number | null | undefined): { year: number | null; source: string | null; filters: QuickFilter[]; tab: InboxTab | null } {
-  if (scope === null || scope === undefined || typeof scope === "number") return { year: scope ?? null, source: null, filters: [], tab: null };
+function scopeOf(scope: ListScope | number | null | undefined): { year: number | null; source: string | null; filters: QuickFilter[]; tab: InboxTab | null; assigned: AssignedFilter | null } {
+  if (scope === null || scope === undefined || typeof scope === "number") return { year: scope ?? null, source: null, filters: [], tab: null, assigned: null };
   const filters = QUICK_FILTERS.filter((f) => scope.filters?.includes(f));
-  return { year: scope.year ?? null, source: scope.source ?? null, filters, tab: scope.tab ?? null };
+  return { year: scope.year ?? null, source: scope.source ?? null, filters, tab: scope.tab ?? null, assigned: scope.assigned ?? null };
 }
 
 /**
  * The list of `folder`, of one year of it, or of another part of it
- * (["messages", folder, "view", "<year>|<source>|<filters>"]).
+ * (["messages", folder, "view", "<year>|<source>|<filters>"], then the inbox
+ * tab and a shared mailbox's assignment filter when there are).
  */
 export function messageListKey(folder: string, scope: ListScope | number | null = null): QueryKey {
-  const { year, source, filters, tab } = scopeOf(scope);
-  if (source === null && filters.length === 0 && tab === null) {
+  const { year, source, filters, tab, assigned } = scopeOf(scope);
+  if (source === null && filters.length === 0 && tab === null && assigned === null) {
     return year === null ? ["messages", folder] : ["messages", folder, "year", year];
   }
-  const view = `${year ?? ""}|${source ?? ""}|${filters.join(",")}`;
-  return ["messages", folder, "view", tab === null ? view : `${view}|${tab}`];
+  let view = `${year ?? ""}|${source ?? ""}|${filters.join(",")}`;
+  if (tab !== null) view += `|${tab}`;
+  if (assigned !== null) view += `|assigned:${assigned}`;
+  return ["messages", folder, "view", view];
 }
 
 /** The query parameters of a list's part of the folder ("" for all of it), each starting with "&". */
 export function listScopeParams(scope: ListScope | number | null = null): string {
-  const { year, source, filters, tab } = scopeOf(scope);
+  const { year, source, filters, tab, assigned } = scopeOf(scope);
   let q = year === null ? "" : `&year=${year}&tz_offset=${newYearTzOffset()}`;
   if (source !== null) q += `&source=${encodeURIComponent(source)}`;
   if (tab !== null) q += `&tab=${tab}`;
   for (const f of filters) q += f === "attachments" ? "&has_attachment=1" : `&${f}=1`;
+  if (assigned !== null) q += `&assigned=${assigned}`;
   return q;
 }
 
@@ -80,9 +87,9 @@ export function folderTabsKey(folder: string, source: string | null = null): Que
 
 /** The part of the open folder shown (year, account, quick filters, inbox tab). */
 export function shownScope(): ListScope {
-  const { activeFolder, activeYear, activeSource, listFilters, activeTab, inboxTabs, tabFolders } = useUiStore.getState();
+  const { activeFolder, activeYear, activeSource, listFilters, listAssigned, activeTab, inboxTabs, tabFolders } = useUiStore.getState();
   const tab = activeYear === null ? listTab(inboxTabs, activeFolder, tabFolders, activeTab) : null;
-  return { year: activeYear, source: activeSource, filters: listFilters, tab };
+  return { year: activeYear, source: activeSource, filters: listFilters, tab, assigned: listAssigned };
 }
 
 /** The list of `folder` on screen: the part shown when that is the open folder. */

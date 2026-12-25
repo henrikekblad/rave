@@ -94,5 +94,10 @@
   "action.markRead": "Отметить как прочитанное",
   "action.archive": "Архивировать",
   "action.delete": "Удалить",
-  "reply.wrote": "{date}, {from} написал(а):"
+  "reply.wrote": "{date}, {from} написал(а):",
+  "shared.assigned": "{by} назначил(а) вам разговор",
+  "shared.assignedMany.one": "{by} назначил(а) вам {count} разговор",
+  "shared.assignedMany.few": "{by} назначил(а) вам {count} разговора",
+  "shared.assignedMany.many": "{by} назначил(а) вам {count} разговоров",
+  "shared.assignedMany.other": "{by} назначил(а) вам {count} разговора"
 }

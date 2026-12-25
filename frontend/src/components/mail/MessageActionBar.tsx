@@ -62,6 +62,8 @@ import { rememberUndo, useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import type { ShortcutAction } from "@/lib/shortcuts/presets";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
+import { useSharedFolder } from "@/hooks/useSharedConversations";
+import { openAssignPicker } from "./SharedConversation";
 
 /**
  * Below this width (of the bar itself, as the reading pane's width varies)
@@ -95,6 +97,8 @@ export function MessageActionBar() {
   const reportHam = useReportHam();
 
   const { data } = useMessage(activeFolder, selectedMessageUid ?? 0);
+  // A shared mailbox's folder the user can edit: Assign in the ⋯ menu (and its key).
+  const sharedFolder = useSharedFolder(data?.folder_name);
   const myAddresses = useMyAddresses();
   const messageId = data ? extractHeader(data.raw_headers, "Message-ID") : null;
   const { data: replyDraft } = useReplyDraft(messageId);
@@ -357,6 +361,7 @@ export function MessageActionBar() {
     star: handleToggleStar,
     makeTask: handleMakeTask,
     mute: handleToggleMute,
+    assign: () => (data ? openAssignPicker(data.folder_name, [data.uid], !!sharedFolder?.canEdit) : false),
   });
 
   // The command palette lists the same actions for the open message (board card #245).
@@ -675,6 +680,7 @@ export function MessageActionBar() {
             : undefined
         }
         mute={data ? { muted: !!mutedThread, onToggle: handleToggleMute } : undefined}
+        onAssign={data && sharedFolder?.canEdit ? () => openAssignPicker(data.folder_name, [data.uid], true) : undefined}
         followUp={
           data
             ? {
