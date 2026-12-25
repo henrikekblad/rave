@@ -102,13 +102,15 @@ export function rsaRaw(key: RsaPrivate, c: bigint): bigint {
 /**
  * The content key in `encrypted`, `keyLength` bytes long. A ciphertext that
  * does not decrypt to a well-formed padding, or to a key of another length,
- * gives a random key of that length (see the module comment).
+ * gives a random key of that length (see the module comment). A ciphertext
+ * shorter than the modulus is read as if left-padded with zeros, as OpenSSL
+ * reads it (some writers drop leading zero bytes); a longer one is refused.
  */
 export function rsaPkcs1Decrypt(key: RsaPrivate, encrypted: Uint8Array, keyLength: number): Uint8Array {
   const k = Math.ceil(key.n.toString(16).length / 2);
   const fallback = crypto.getRandomValues(new Uint8Array(keyLength));
   const c = bytesToBig(encrypted);
-  if (encrypted.length !== k || c >= key.n) return fallback;
+  if (encrypted.length > k || c >= key.n) return fallback;
   const em = bigToBytes(rsaRaw(key, c), k);
   // 0x00 0x02 PS (8 or more non-zero bytes) 0x00 M
   let sep = -1;

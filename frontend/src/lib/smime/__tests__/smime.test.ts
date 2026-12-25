@@ -86,7 +86,7 @@ describe("rsaPkcs1Decrypt", () => {
 
   it("gives a random key of the length asked for when the padding is wrong", () => {
     const k = Math.ceil(key.n.toString(16).length / 2);
-    // Not even the modulus' length: random, not an error.
+    // Shorter than the modulus (read as left-padded), no valid padding with this stand-in key: random, not an error.
     const a = rsaPkcs1Decrypt(key, new Uint8Array(3), 32);
     const b = rsaPkcs1Decrypt(key, new Uint8Array(3), 32);
     expect(a.length).toBe(32);
