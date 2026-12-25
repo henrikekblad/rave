@@ -50,6 +50,7 @@ export type SettingsTabId =
 /** "webhooks": outgoing webhooks are on (not in the demo, nor with WEBHOOKS_ENABLED=false). */
 /** "files_webdav": Files over WebDAV (FILES_ENABLED, not in the demo). */
 /** "calendar_dav": Rave's calendars over CalDAV (CALDAV_SERVER_ENABLED, not in the demo). */
+/** "contacts_dav": Rave's contacts over CardDAV (CARDDAV_SERVER_ENABLED, not in the demo). */
 /** "notebook": Notes (NOTES_ENABLED, not in the demo). */
 /** "files_sharing": Files shared between users (FILES_SHARING, not in the demo). */
 /** "public_links": public links to Files items (FILES_PUBLIC_LINKS, not in the demo). */
@@ -68,6 +69,7 @@ export type SettingsRequirement =
   | "webhooks"
   | "files_webdav"
   | "calendar_dav"
+  | "contacts_dav"
   | "notebook"
   | "files_sharing"
   | "public_links"
@@ -453,6 +455,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "access", id: "setting-app-tokens", key: "appTokens" },
   { tab: "access", id: "setting-files-webdav", key: "filesWebdav", requires: "files_webdav" },
   { tab: "access", id: "setting-calendar-dav", key: "calendarDav", requires: "calendar_dav" },
+  { tab: "access", id: "setting-contacts-dav", key: "contactsDav", requires: "contacts_dav" },
   { tab: "access", id: "setting-mcp", key: "mcp", requires: "mcp" },
   // Sharing (each kind's place is findable here, and from its own app's tab)
   { tab: "sharing", id: "setting-sharing-overview", key: "sharingOverview" },

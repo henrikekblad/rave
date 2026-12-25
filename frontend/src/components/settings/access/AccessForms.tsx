@@ -121,38 +121,54 @@ export function WebdavForm({ onCreated, onCancel }: FormProps) {
   );
 }
 
-/** An app password for a phone's or computer's calendar app (CalDAV), optionally for Files too. */
+/** An app password for a phone's or computer's calendar and address-book apps (CalDAV, CardDAV), optionally for Files too. */
 export function CaldavForm({ onCreated, onCancel }: FormProps) {
   const t = useTranslations("settings.caldav");
   const files = useServerCapability("files_webdav", false);
+  const calendarsOn = useServerCapability("calendar_dav", false);
+  const contactsOn = useServerCapability("contacts_dav", false);
   const create = useCreateCaldavPassword();
   const [name, setName] = useState("");
+  const [calendars, setCalendars] = useState(true);
+  const [contacts, setContacts] = useState(true);
   const [withFiles, setWithFiles] = useState(false);
   const [expiry, setExpiry] = useState<Expiry>(NEVER);
   const at = expiryAt(expiry);
+  const reaches = { calendars: calendarsOn && calendars, contacts: contactsOn && contacts };
   return (
     <FormShell
       testId="caldav-form"
-      canSubmit={!!name.trim() && at !== undefined}
+      canSubmit={!!name.trim() && at !== undefined && (reaches.calendars || reaches.contacts)}
       pending={create.isPending}
       onCancel={onCancel}
       onSubmit={() =>
         create.mutate(
-          { name: name.trim(), withFiles: files && withFiles, expires_at: at ?? null },
+          { name: name.trim(), ...reaches, withFiles: files && withFiles, expires_at: at ?? null },
           { onSuccess: (token) => onCreated(token, "caldav"), onError: failed((error) => t("createFailed", { error })) },
         )
       }
     >
       <CaldavHowTo />
       <NameInput value={name} onChange={setName} label={t("name")} placeholder={t("namePlaceholder")} />
-      {files && (
-        <div className="flex items-center gap-2 text-sm">
-          <Switch aria-label={t("withFiles")} checked={withFiles} onChange={setWithFiles} />
-          <span aria-hidden>{t("withFiles")}</span>
-        </div>
+      {calendarsOn && contactsOn && (
+        <>
+          <SwitchRow label={t("calendars")} checked={calendars} onChange={setCalendars} />
+          <SwitchRow label={t("contacts")} checked={contacts} onChange={setContacts} />
+          {!calendars && !contacts && <p className="text-xs text-destructive">{t("pickOne")}</p>}
+        </>
       )}
+      {files && <SwitchRow label={t("withFiles")} checked={withFiles} onChange={setWithFiles} />}
       <ExpiryField idPrefix="caldav" value={expiry} onChange={setExpiry} neverHint />
     </FormShell>
+  );
+}
+
+function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <Switch aria-label={label} checked={checked} onChange={onChange} />
+      <span aria-hidden>{label}</span>
+    </div>
   );
 }
 

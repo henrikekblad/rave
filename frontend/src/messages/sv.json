@@ -1790,6 +1790,11 @@
         "description": "Synka kalendrar med CalDAV: ett applösenord per enhet",
         "keywords": "caldav, kalender, telefon, mobil, davx5, android, iphone, ios, mac, thunderbird, synk, applösenord"
       },
+      "contactsDav": {
+        "label": "Kontakter i telefonen",
+        "description": "Synka kontakter med CardDAV: ett applösenord per enhet",
+        "keywords": "carddav, kontakter, adressbok, telefon, mobil, davx5, android, iphone, ios, mac, thunderbird, synk, applösenord"
+      },
       "mcp": {
         "label": "AI-agenter (MCP)",
         "description": "Låt AI-assistenter som Claude söka i posten och skriva utkast",
@@ -2973,15 +2978,23 @@
       "description": "Synka dina kalendrar, och kalendrarna som delas med dig, åt båda hållen med DAVx⁵ på Android, Kalender på iPhone, iPad och Mac eller Thunderbird. Varje enhet får ett eget applösenord; kontots lösenord fungerar inte där.",
       "address": "Serveradress",
       "userName": "Användarnamn",
-      "howToDavx": "DAVx⁵ (Android): lägg till ett konto med \"Logga in med URL och användarnamn\" och välj sedan kalendrarna som ska synkas.",
+      "howToDavx": "DAVx⁵ (Android): lägg till ett konto med \"Logga in med URL och användarnamn\" och välj sedan kalendrarna och adressböckerna som ska synkas.",
       "howToApple": "iPhone, iPad och Mac: Inställningar → Kalender → Konton → Lägg till konto → Annat → Lägg till CalDAV-konto; Server är adressen ovan.",
+      "howToAppleContacts": "Kontakter på iPhone, iPad och Mac: Inställningar → Kontakter → Konton → Lägg till konto → Annat → Lägg till CardDAV-konto; Server är adressen ovan.",
       "howToThunderbird": "Thunderbird: Ny kalender → I nätverket, ange användarnamnet och adressen; den hittar dina kalendrar.",
+      "howToThunderbirdContacts": "Kontakter i Thunderbird: Adressbok → Ny adressbok → Lägg till CardDAV-adressbok, ange användarnamnet och adressen.",
       "whatSyncs": "Bara händelser (inga uppgifter). Kalendrar som delas med dig med läsrätt förblir skrivskyddade i telefonen. Rave skickar inbjudningarna till möten du skapar i telefonen.",
+      "whatSyncsContacts": "Kontakter åt båda hållen: de som finns i Rave, med sina grupper, och adressböckerna från dina andra konton så som Rave synkar dem (skrivskyddade där Rave inte kan skriva tillbaka). iPhone och iPad visar bara den första adressboken, Raves egen.",
       "create": "Skapa applösenord",
       "name": "Enhetens namn",
       "namePlaceholder": "Enhet, t.ex. Min telefon",
       "withFiles": "Även för Filer (WebDAV)",
+      "calendars": "Kalendrar",
+      "contacts": "Kontakter",
+      "pickOne": "Välj kalendrar, kontakter eller båda.",
       "alsoFiles": "även Filer",
+      "calendarsShort": "kalendrar",
+      "contactsShort": "kontakter",
       "passwordFor": "Applösenord för {name}",
       "shownOnce": "Kopiera det nu: det visas bara en gång. Rave sparar bara ett fingeravtryck av det. Byter du lösenord återkallas applösenorden.",
       "createFailed": "Kunde inte skapa applösenordet: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Ge åtkomst",
       "chooseTitle": "Vad är det för?",
       "choose": {
-        "caldav": "Kalendrar i min telefon",
-        "caldavHint": "Ett applösenord för DAVx⁵, Kalender på iPhone, iPad och Mac, eller Thunderbird",
+        "caldav": "Kalendrar och kontakter i min telefon",
+        "caldavHint": "Ett applösenord för DAVx⁵, Kalender och Kontakter på iPhone, iPad och Mac, eller Thunderbird",
         "webdav": "Mina filer på en dator",
         "webdavHint": "Ett applösenord för att öppna Mina filer som en enhet i Finder, Utforskaren, en Linux-filhanterare eller rclone",
         "agent": "En AI-agent",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "AI-agent",
         "connection": "Ansluten app",
-        "caldav": "Kalendrar i telefon (CalDAV)",
+        "caldav": "Kalendrar och kontakter i telefon",
         "webdav": "Filer på en dator (WebDAV)",
         "badge": "Oläst-räknare"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Ange ditt lösenord igen, och ditt andra steg om du har ett, för att ge en app eller agent åtkomst, eller mer av den. Du tillfrågas inte igen på tio minuter.",
       "addressesTitle": "Adresser",
       "addressesDescription": "Dit dina appar ansluter. Var och en behöver också en egen åtkomst i listan ovan.",
+      "calendarsAddress": "Kalendrar i telefon (CalDAV)",
+      "contactsAddress": "Kontakter i telefon (CardDAV)",
       "badgeAddressHint": "Raves adress, för skriptet rave-badge och andra program som läser antalet olästa.",
       "expiry": {
         "label": "Upphör",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Släpp in en agent, app eller ett program utan ditt lösenord, eller skicka ut nyheter med en webhook.",
       "group": {
         "agents": "AI-agenter",
-        "apps": "Kalendrar och filer i andra appar",
+        "apps": "Kalendrar, kontakter och filer i andra appar",
         "unread": "Antal olästa",
         "out": "Skickar ut"
       }

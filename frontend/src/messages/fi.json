@@ -1790,6 +1790,11 @@
         "description": "Synkronoi kalenterit CalDAVilla: sovellussalasana laitetta kohden",
         "keywords": "caldav, kalenteri, puhelin, davx5, android, iphone, ios, mac, thunderbird, synkronointi, sovellussalasana"
       },
+      "contactsDav": {
+        "label": "Yhteystiedot puhelimessa",
+        "description": "Synkronoi yhteystiedot CardDAVilla: yksi sovellussalasana laitetta kohden",
+        "keywords": "carddav, yhteystiedot, osoitekirja, puhelin, davx5, android, iphone, ios, mac, thunderbird, synkronointi, sovellussalasana"
+      },
       "mcp": {
         "label": "Tekoälyagentit (MCP)",
         "description": "Anna Clauden kaltaisten tekoälyavustajien hakea postista ja kirjoittaa luonnoksia",
@@ -2973,15 +2978,23 @@
       "description": "Synkronoi kalenterisi ja kanssasi jaetut kalenterit molempiin suuntiin DAVx⁵:llä Androidissa, Kalenterilla iPhonessa, iPadissa ja Macissa tai Thunderbirdillä. Jokainen laite saa oman sovellussalasanan; tilisi salasana ei toimi siellä.",
       "address": "Palvelimen osoite",
       "userName": "Käyttäjätunnus",
-      "howToDavx": "DAVx⁵ (Android): lisää tili valinnalla \"Kirjaudu URL-osoitteella ja käyttäjätunnuksella\" ja valitse sitten synkronoitavat kalenterit.",
+      "howToDavx": "DAVx⁵ (Android): lisää tili valinnalla \"Kirjaudu URL-osoitteella ja käyttäjänimellä\" ja valitse sitten synkronoitavat kalenterit ja osoitekirjat.",
       "howToApple": "iPhone, iPad ja Mac: Asetukset → Kalenteri → Tilit → Lisää tili → Muu → Lisää CalDAV-tili; Palvelin on yllä oleva osoite.",
+      "howToAppleContacts": "Yhteystiedot iPhonessa, iPadissa ja Macissa: Asetukset → Yhteystiedot → Tilit → Lisää tili → Muu → Lisää CardDAV-tili; palvelin on yllä oleva osoite.",
       "howToThunderbird": "Thunderbird: Uusi kalenteri → Verkossa, anna käyttäjätunnus ja osoite; se löytää kalenterisi.",
+      "howToThunderbirdContacts": "Yhteystiedot Thunderbirdissä: Osoitekirja → Uusi osoitekirja → Lisää CardDAV-osoitekirja, ja anna käyttäjänimi ja osoite.",
       "whatSyncs": "Vain tapahtumat (ei tehtäviä). Vain luku -oikeudella jaetut kalenterit pysyvät puhelimessa vain luku -tilassa. Rave lähettää kutsut puhelimessa luomiisi kokouksiin.",
+      "whatSyncsContacts": "Yhteystiedot molempiin suuntiin: Raveen tallennetut ryhmineen sekä muiden tiliesi osoitekirjat sellaisina kuin Rave ne synkronoi (vain luku, jos Rave ei voi kirjoittaa takaisin). iPhone ja iPad näyttävät vain ensimmäisen osoitekirjan, Raven oman.",
       "create": "Luo sovellussalasana",
       "name": "Laitteen nimi",
       "namePlaceholder": "Laite, esim. Puhelimeni",
       "withFiles": "Myös Tiedostoille (WebDAV)",
+      "calendars": "Kalenterit",
+      "contacts": "Yhteystiedot",
+      "pickOne": "Valitse kalenterit, yhteystiedot tai molemmat.",
       "alsoFiles": "myös Tiedostot",
+      "calendarsShort": "kalenterit",
+      "contactsShort": "yhteystiedot",
       "passwordFor": "Sovellussalasana laitteelle {name}",
       "shownOnce": "Kopioi se nyt: se näytetään vain kerran. Rave säilyttää siitä vain sormenjäljen. Salasanan vaihto peruuttaa sovellussalasanat.",
       "createFailed": "Sovellussalasanan luonti epäonnistui: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Anna pääsy",
       "chooseTitle": "Mihin se on?",
       "choose": {
-        "caldav": "Kalenterit puhelimessani",
-        "caldavHint": "Sovellussalasana DAVx⁵:lle, iPhonen, iPadin ja Macin Kalenterille tai Thunderbirdille",
+        "caldav": "Kalenterit ja yhteystiedot puhelimessani",
+        "caldavHint": "Sovellussalasana DAVx⁵:lle, iPhonen, iPadin ja Macin Kalenterille ja Yhteystiedoille tai Thunderbirdille",
         "webdav": "Tiedostoni tietokoneella",
         "webdavHint": "Sovellussalasana, jolla Omat tiedostot avautuvat asemana Finderissa, Resurssienhallinnassa, Linuxin tiedostonhallinnassa tai rclonessa",
         "agent": "Tekoälyagentti",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "Tekoälyagentti",
         "connection": "Yhdistetty sovellus",
-        "caldav": "Puhelimen kalenterit (CalDAV)",
+        "caldav": "Puhelimen kalenterit ja yhteystiedot",
         "webdav": "Tiedostot tietokoneella (WebDAV)",
         "badge": "Lukemattomien laskuri"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Anna salasanasi uudelleen ja toinen vaiheesi, jos sinulla on sellainen, antaaksesi sovellukselle tai agentille pääsyn tai lisää sitä. Sitä ei kysytä uudelleen kymmeneen minuuttiin.",
       "addressesTitle": "Osoitteet",
       "addressesDescription": "Mihin sovelluksesi yhdistävät. Jokainen tarvitsee myös oman pääsyn yllä olevasta luettelosta.",
+      "calendarsAddress": "Puhelimen kalenterit (CalDAV)",
+      "contactsAddress": "Puhelimen yhteystiedot (CardDAV)",
       "badgeAddressHint": "Raven osoite rave-badge-skriptille ja muille ohjelmille, jotka lukevat lukemattomien määrän.",
       "expiry": {
         "label": "Vanhenee",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Päästä agentti, sovellus tai ohjelma sisään ilman salasanaasi, tai lähetä uutisia ulos webhookilla.",
       "group": {
         "agents": "Tekoälyagentit",
-        "apps": "Kalenterit ja tiedostot muissa sovelluksissa",
+        "apps": "Kalenterit, yhteystiedot ja tiedostot muissa sovelluksissa",
         "unread": "Lukemattomien määrä",
         "out": "Lähettää ulos"
       }

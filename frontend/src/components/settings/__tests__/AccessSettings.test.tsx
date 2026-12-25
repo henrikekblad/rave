@@ -7,7 +7,7 @@ import { mcpEndpoint, offeredScopes, setupSnippets } from "../access/agents";
 import { endOfDay, expiryAt, expiryOf, localDay } from "../access/ExpiryField";
 import { useUiStore } from "@/stores/useUiStore";
 import { installFakeBridge } from "@/test/fakeNativeBridge";
-import { accessKind, widensExpiry, type AppToken } from "@/hooks/useAppTokens";
+import { accessKind, phoneScope, widensExpiry, type AppToken } from "@/hooks/useAppTokens";
 
 const h = vi.hoisted(() => ({
   createMcp: vi.fn(),
@@ -91,7 +91,7 @@ describe("AccessSettings", () => {
     expect(within(rows[2]).getByText(/Last used 10 min ago/)).toBeDefined();
     expect(within(rows[2]).queryByTestId("access-expires")).toBeNull();
     expect(within(rows[3]).getByTestId("access-expired").textContent).toMatch(/^Expired .*later date/);
-    expect(within(rows[4]).getByText(/also Files/)).toBeDefined();
+    expect(within(rows[4]).getByText(/calendars, also Files/)).toBeDefined();
     // No filter for a short list.
     expect(screen.queryByRole("group", { name: "Show" })).toBeNull();
   });
@@ -158,7 +158,7 @@ describe("AccessSettings", () => {
     const chooser = screen.getByTestId("give-chooser");
     const groups = within(chooser).getAllByTestId("add-group");
     expect(groups.map((g) => g.getAttribute("data-group"))).toEqual(["agents", "apps", "unread", "out"]);
-    expect(groups.map((g) => g.querySelector("h3")?.textContent)).toEqual(["AI agents", "Calendars & files in other apps", "Unread count", "Sending out"]);
+    expect(groups.map((g) => g.querySelector("h3")?.textContent)).toEqual(["AI agents", "Calendars, contacts & files in other apps", "Unread count", "Sending out"]);
     expect(within(groups[1]).getAllByTestId("add-choice").map((c) => c.getAttribute("data-choice"))).toEqual(["caldav", "webdav"]);
     expect(give("webhook")!.textContent).toMatch(/nothing gets in/);
     expect(screen.getByTestId("webhooks-section").getAttribute("data-add")).toBe("0");
@@ -245,7 +245,7 @@ describe("AccessSettings", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: /name/i }), { target: { value: "Phone" } });
     fireEvent.click(within(form).getByRole("switch"));
     fireEvent.click(within(form).getByRole("button", { name: "Create" }));
-    expect(h.createCaldav).toHaveBeenCalledWith({ name: "Phone", withFiles: true, expires_at: null }, expect.anything());
+    expect(h.createCaldav).toHaveBeenCalledWith({ name: "Phone", calendars: true, contacts: false, withFiles: true, expires_at: null }, expect.anything());
     act(() => h.createCaldav.mock.calls[0][1].onSuccess({ id: "p", name: "Phone", scope: "calendar:dav", created_at: now, last_used_at: null, token: "pw", login: "alice@example.com" }));
     expect(within(screen.getByTestId("new-caldav-password")).getByTestId("caldav-password").textContent).toContain("pw");
 
@@ -267,6 +267,27 @@ describe("AccessSettings", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: /name/i }), { target: { value: "Panel" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create" }));
     expect(h.createBadge).toHaveBeenCalledWith({ name: "Panel", expires_at: null }, expect.anything());
+  });
+
+  it("makes a phone's app password for calendars, contacts or both, where the server offers them", () => {
+    h.caps = new Set(["calendar_dav", "contacts_dav"]);
+    h.tokens = [token({ id: "ph", name: "Phone", scope: "contacts:dav", kind: "caldav" })];
+    render(<AccessSettings />);
+    expect(within(screen.getByTestId("access-row")).getByText(/· contacts/)).toBeDefined();
+    expect(screen.getByTestId("carddav-url").textContent).toMatch(/\/dav\/$/);
+    fireEvent.click(screen.getByTestId("give-access"));
+    fireEvent.click(give("caldav")!);
+    const form = screen.getByTestId("caldav-form");
+    expect(within(form).getByText(/Add CardDAV Account/)).toBeDefined();
+    fireEvent.change(within(form).getByRole("textbox", { name: /name/i }), { target: { value: "Phone" } });
+    const create = within(form).getByRole("button", { name: "Create" }) as HTMLButtonElement;
+    fireEvent.click(within(form).getByRole("switch", { name: "Calendars" }));
+    fireEvent.click(within(form).getByRole("switch", { name: "Contacts" }));
+    expect(create.disabled).toBe(true);
+    expect(within(form).getByText("Pick calendars, contacts or both.")).toBeDefined();
+    fireEvent.click(within(form).getByRole("switch", { name: "Contacts" }));
+    fireEvent.click(create);
+    expect(h.createCaldav).toHaveBeenCalledWith({ name: "Phone", calendars: false, contacts: true, withFiles: false, expires_at: null }, expect.anything());
   });
 
   it("revokes after confirming, saying a connected app is disconnected", async () => {
@@ -431,6 +452,9 @@ describe("helpers", () => {
     expect(accessKind({ scope: "mail.read", oauth: true })).toBe("connection");
     expect(accessKind({ scope: "mail.read" })).toBe("agent");
     expect(accessKind({ scope: "files:webdav calendar:dav" })).toBe("caldav");
+    expect(accessKind({ scope: "contacts:dav" })).toBe("caldav");
+    expect(phoneScope({ calendars: true, contacts: true, files: true })).toBe("files:webdav calendar:dav contacts:dav");
+    expect(phoneScope({ calendars: false, contacts: true, files: false })).toBe("contacts:dav");
     expect(accessKind({ scope: "files:webdav" })).toBe("webdav");
     expect(accessKind({ scope: "unread:read" })).toBe("badge");
   });

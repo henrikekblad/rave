@@ -19,6 +19,7 @@ function useCapabilityRequirements(): Met {
   const webhooks = useServerCapability("webhooks", false);
   const filesWebdav = useServerCapability("files_webdav", false);
   const calendarDav = useServerCapability("calendar_dav", false);
+  const contactsDav = useServerCapability("contacts_dav", false);
   const notebook = useServerCapability("notebook", false);
   const filesSharing = useServerCapability("files_sharing", false);
   const publicLinks = useServerCapability("files_public_links", false);
@@ -38,6 +39,7 @@ function useCapabilityRequirements(): Met {
     webhooks,
     files_webdav: filesWebdav,
     calendar_dav: calendarDav,
+    contacts_dav: contactsDav,
     notebook,
     files_sharing: filesSharing,
     public_links: publicLinks,
