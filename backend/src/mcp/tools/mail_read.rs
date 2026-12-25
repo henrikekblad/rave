@@ -47,7 +47,8 @@ pub(super) const GET_MESSAGE: ToolDef = ToolDef {
     needs_login: true,
     read_only: true,
     description: "Read one message: headers, the body as plain text (HTML turned into text, cut at max_body_chars), \
-its attachments (id, names, types, sizes) and inline_images (pictures shown in the HTML body, referred to by cid:, with \
+its attachments (id, names, types, sizes; risks when a file is of a kind often used in attacks, such as a program, \
+a script, a disguised name or an archive with one inside: treat those with care) and inline_images (pictures shown in the HTML body, referred to by cid:, with \
 their content_id). Look at a picture or get a file with get_attachment (by its id); get_attachment_text gives the text \
 extracted from a document. Does not mark it as read.",
     schema: || {
@@ -161,8 +162,17 @@ fn message_view(detail: &MessageDetailResponse, max_body: usize, in_drafts: bool
     let total = text.chars().count();
     let (body, truncated) = cut(&text, max_body);
     let (inline, attachments): (Vec<&AttachmentMeta>, Vec<&AttachmentMeta>) = detail.attachments.iter().partition(|x| x.inline);
-    let attachments: Vec<Value> =
-        attachments.iter().map(|x| json!({ "id": x.id, "filename": x.filename, "content_type": x.content_type, "size": x.size })).collect();
+    // With the reasons the reading pane warns about (`attachment_risk`), when there are any.
+    let attachments: Vec<Value> = attachments
+        .iter()
+        .map(|x| {
+            let mut v = json!({ "id": x.id, "filename": x.filename, "content_type": x.content_type, "size": x.size });
+            if let Some(risk) = x.risk.as_ref().filter(|r| !r.is_empty()) {
+                v["risks"] = json!(risk);
+            }
+            v
+        })
+        .collect();
     // The pictures the HTML shows (cid:), for get_attachment by their id.
     let inline_images: Vec<Value> = inline
         .iter()
