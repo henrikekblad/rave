@@ -208,9 +208,11 @@ the phone is in Rave at once, and the other way round at the phone's next sync.
 
 - **Rave's own contacts** are the address book *Rave*, first in the list (iPhone and iPad show
   only the first address book of an account). Names, email addresses, phone numbers and postal
-  addresses with their kinds, company, notes, birthday and photo sync both ways; other things an
-  app keeps on a contact (a nickname, a website, a second photo) are not kept. The star, the
-  counts and the chat links stay as they are in Rave.
+  addresses with their kinds, company, notes, birthday and photo sync both ways. Other things an
+  app keeps on a contact (a nickname, a website, categories, another app's own fields) are kept
+  as the app wrote them and given back with the contact, also after you change it in Rave: what
+  Rave shows is always as Rave has it, the rest as the app left it. The star, the counts and the
+  chat links stay as they are in Rave.
 - **Groups** are group cards in that address book, as iPhone, Mac and DAVx⁵ write them: a group
   made, renamed, filled or deleted in the app is the same in Rave, and the other way round. Only
   Rave's own contacts can be in a group there. Categories on a contact are not read as groups.
@@ -226,6 +228,9 @@ the phone is in Rave at once, and the other way round at the phone's next sync.
 - An app password stops working as the calendar ones do (a changed password, revoked, 90 days
   unused), and has the same limits: 300 requests per 5 minutes and 4 at once. One contact may be
   2 MB as the app sends it, and one answer at most 16 MB; apps that ask for more get it in parts.
+- After a restart of the server, apps carry on syncing only what changed. An app that has not
+  synced for a long time (or since more than 1,000 contacts were deleted) syncs again from the
+  start, which fetches only the contacts it does not already have as they are.
 
 An administrator turns this off with `CARDDAV_SERVER_ENABLED=false`. It is never on in the public
 demo. Behind a reverse proxy, `/.well-known/carddav` and the DAV methods must reach Rave: see

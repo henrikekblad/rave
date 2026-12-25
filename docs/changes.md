@@ -933,11 +933,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   DELETE with `If-Match`/`If-None-Match`; MKCOL and collection DELETE refused. Writes go through
   `contacts::write::save_contact` (`Replacing::Never`) and `delete_contact`, so the same
   conflict rules (409 duplicate address, 412 remote change) and the write-back to the book's server
-  apply; lines of a book card Rave does not model are carried with `Books::apply_carry`. ETags
-  are hashes of the served card; sync tokens are a fingerprint of the collection's `{href → etag}`
-  state, with recent states kept in memory (6 per book) so a known token gets a delta and an
-  unknown one (after a restart) gets `valid-sync-token`, which makes clients resync in full. No
-  migration.
+  apply; lines of a book card Rave does not model are carried with `Books::apply_carry`. For
+  Rave's own contacts the card a client wrote is kept in `own_cards` (V164: contact id → the card
+  without its photo, and its `UID` when not the id; cascades with the contact) and its unmodelled
+  lines (`vcard::unread_lines`) are appended to the card rendered from the contact's fields, so
+  an edit in Rave wins for what Rave models; group cards name members by that `UID`. ETags are
+  hashes of the served card. Sync tokens (`<coll>/<epoch>-<seq>`) are numbers in a change log
+  per collection (V164 `carddav_sync`, `carddav_changes`: one row per card with its last ETag or
+  a removal, and its change number), brought up to the served state whenever a client asks for
+  it (a write only when something differs), so a token outlives a restart; removals are pruned
+  after 90 days or beyond 1,000 per book, and a token before the newest one pruned (or of
+  another epoch, or ahead of the log) gets `valid-sync-token`, which makes clients resync in
+  full.
 
 *Speed*
 
