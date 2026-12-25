@@ -437,6 +437,12 @@ pub(crate) struct MessageDetailResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub(crate) smime_status: Option<rave_smime::SmimeStatus>,
+    /// How many bookings (flights, hotel stays, tickets...) were found in
+    /// the mail (`crate::bookings`; `GET .../bookings` lists them); `None`
+    /// for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) bookings: Option<u32>,
 }
 
 /// Response for `GET /api/messages/:folder/:uid/thread`: the message's

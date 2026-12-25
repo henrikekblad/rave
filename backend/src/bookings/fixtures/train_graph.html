@@ -1,0 +1,25 @@
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TrainReservation",
+      "reservationNumber": "RAIL-5521",
+      "underName": { "@type": "Person", "givenName": "Bob", "familyName": "Example" },
+      "reservedTicket": { "@type": "Ticket", "ticketedSeat": { "@type": "Seat", "seatSection": "Coach 4", "seatNumber": "61" } },
+      "reservationFor": {
+        "@type": "TrainTrip",
+        "provider": { "@type": "Organization", "name": "Example Rail" },
+        "trainNumber": "421",
+        "departureStation": { "@type": "TrainStation", "name": "Example Central" },
+        "departurePlatform": "7",
+        "departureTime": "2027-03-01T09:12",
+        "arrivalStation": { "@type": "TrainStation", "name": "Sample Junction" },
+        "arrivalTime": "2027-03-01T13:45"
+      }
+    },
+    { "@type": "Organization", "name": "Example Rail", "url": "https://rail.example.com" }
+  ]
+}
+</script></head><body><p>Your journey with Example Rail.</p></body></html>

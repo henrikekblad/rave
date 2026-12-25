@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<script type="application/ld+json">
+[
+  {
+    "@context": "http://schema.org",
+    "@type": "FlightReservation",
+    "reservationNumber": "XK4P2Q",
+    "reservationStatus": "http://schema.org/ReservationConfirmed",
+    "underName": { "@type": "Person", "name": "Alice Example" },
+    "airplaneSeat": "12A",
+    "url": "https://air.example.com/manage/XK4P2Q",
+    "reservationFor": {
+      "@type": "Flight",
+      "flightNumber": "EX1415",
+      "airline": { "@type": "Airline", "name": "Example Air", "iataCode": "EX" },
+      "departureAirport": { "@type": "Airport", "name": "Stockholm Arlanda", "iataCode": "ARN" },
+      "departureTime": "2027-01-12T07:05:00+01:00",
+      "departureTerminal": "5",
+      "arrivalAirport": { "@type": "Airport", "name": "Copenhagen Kastrup", "iataCode": "CPH" },
+      "arrivalTime": "2027-01-12T08:15:00+01:00"
+    }
+  },
+  {
+    "@context": "http://schema.org",
+    "@type": "FlightReservation",
+    "reservationNumber": "XK4P2Q",
+    "underName": { "@type": "Person", "name": "Bob Example" },
+    "airplaneSeat": "12B",
+    "reservationFor": {
+      "@type": "Flight",
+      "flightNumber": "EX1415",
+      "airline": { "@type": "Airline", "name": "Example Air", "iataCode": "EX" },
+      "departureAirport": { "@type": "Airport", "name": "Stockholm Arlanda", "iataCode": "ARN" },
+      "departureTime": "2027-01-12T07:05:00+01:00",
+      "arrivalAirport": { "@type": "Airport", "name": "Copenhagen Kastrup", "iataCode": "CPH" },
+      "arrivalTime": "2027-01-12T08:15:00+01:00"
+    }
+  },
+  {
+    "@context": "http://schema.org",
+    "@type": "FlightReservation",
+    "reservationNumber": "XK4P2Q",
+    "underName": { "@type": "Person", "name": "Alice Example" },
+    "reservationFor": {
+      "@type": "Flight",
+      "flightNumber": "1416",
+      "airline": { "@type": "Airline", "name": "Example Air", "iataCode": "EX" },
+      "departureAirport": { "@type": "Airport", "name": "Copenhagen Kastrup", "iataCode": "CPH" },
+      "departureTime": "2027-01-15 18:40",
+      "arrivalAirport": { "@type": "Airport", "name": "Stockholm Arlanda", "iataCode": "ARN" },
+      "arrivalTime": "2027-01-15 19:50"
+    }
+  }
+]
+</script>
+</head>
+<body>
+<p>Dear Alice, thank you for flying with Example Air. Your booking reference is XK4P2Q.</p>
+</body></html>
