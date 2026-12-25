@@ -4,12 +4,17 @@
 //! - **Rave's own contacts** (`contacts.book_id IS NULL`) are written as
 //!   vCard 3.0 from their fields ([`own_card`]): the same card the contact
 //!   form's book writes ([`vcard::new_card`]) without `REV`, so a card
-//!   changes only when what it shows does. `UID` is the contact's id. The
-//!   photo (`contact_photos`) goes inline when the card is sent; the ETag
-//!   counts its version, not its bytes.
+//!   changes only when what it shows does. `UID` is the contact's id, or the
+//!   one a phone gave the card when that differs (`own_cards.uid`). What a
+//!   phone wrote that Rave does not model (a nickname, a website, other
+//!   apps' X- properties) is kept (`own_cards.raw`, V164) and carried onto
+//!   the card ([`own_card`]), so what Rave models is always as Rave has it
+//!   (an edit in Rave wins) and the rest as the phone left it. The photo
+//!   (`contact_photos`) goes inline when the card is sent; the ETag counts
+//!   its version, not its bytes.
 //! - **Groups** (`contact_groups`) are cards of their own in that book, as
 //!   Apple writes them (`X-ADDRESSBOOKSERVER-KIND:group`, a
-//!   `X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:<id>` per member of Rave's own;
+//!   `X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:<uid>` per member of Rave's own;
 //!   members in other books are Rave's only, see the module docs).
 //! - **Address-book contacts** (a CardDAV account's book, a Google account's)
 //!   are their stored vCard (`card_objects.raw`) as the book's server keeps
@@ -111,16 +116,61 @@ pub fn fields_of(c: &Contact) -> Fields {
     .cleaned()
 }
 
+/// What a phone wrote on one of Rave's own contacts that Rave keeps
+/// (`own_cards`, V164).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Kept {
+    /// The card's `UID`, when it is not the contact's id.
+    pub uid: Option<String>,
+    /// The card as the phone sent it, without its photo.
+    pub raw: String,
+}
+
 /// The vCard of one of Rave's own contacts, without its photo: what the
 /// contact form's book writes for it, without `REV` (a card that changes
-/// only when the contact does).
-pub fn own_card(c: &Contact) -> String {
-    let card = vcard::new_card(&c.id, &fields_of(c), chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap_or_default());
-    card.split("\r\n").filter(|l| !l.is_empty() && !l.starts_with("REV:")).fold(String::new(), |mut out, l| {
+/// only when the contact does), with the phone's `UID` and the lines Rave
+/// does not model of the card it wrote (`kept`).
+pub fn own_card(c: &Contact, kept: Option<&Kept>) -> String {
+    let uid = kept.and_then(|k| k.uid.as_deref()).unwrap_or(&c.id);
+    let card = vcard::new_card(uid, &fields_of(c), chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap_or_default());
+    let card = card.split("\r\n").filter(|l| !l.is_empty() && !l.starts_with("REV:")).fold(String::new(), |mut out, l| {
         out.push_str(l);
         out.push_str("\r\n");
         out
-    })
+    });
+    match kept {
+        Some(k) => vcard::with_lines(&card, &vcard::unread_lines(&k.raw)).unwrap_or(card),
+        None => card,
+    }
+}
+
+/// What is kept of the cards phones wrote, by contact id.
+pub fn kept_cards(c: &Connection) -> Result<HashMap<String, Kept>, String> {
+    let mut st = c.prepare("SELECT contact_id, uid, raw FROM own_cards").map_err(|e| e.to_string())?;
+    st.query_map([], |r| Ok((r.get::<_, String>(0)?, Kept { uid: r.get(1)?, raw: r.get(2)? })))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string())
+}
+
+/// Keep what Rave does not model of the card a phone wrote for contact
+/// `id` of Rave's own: its `UID` when not the id, and the card (without
+/// its photo) when it has lines Rave does not read; the next card written
+/// replaces it. Nothing to keep: the row goes.
+pub fn put_own_card(c: &Connection, id: &str, uid: Option<&str>, sent: &str) -> Result<(), String> {
+    let uid = uid.map(str::trim).filter(|u| !u.is_empty() && *u != id);
+    if uid.is_none() && vcard::unread_lines(sent).is_empty() {
+        c.execute("DELETE FROM own_cards WHERE contact_id = ?1", [id]).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let raw = vcard::without_property(sent, "PHOTO");
+    c.execute(
+        "INSERT INTO own_cards (contact_id, uid, raw) VALUES (?1, ?2, ?3)
+         ON CONFLICT (contact_id) DO UPDATE SET uid = excluded.uid, raw = excluded.raw",
+        params![id, uid, raw],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// A group's vCard (Apple's form, which DAVx⁵ and iOS read): its name and
@@ -197,7 +247,7 @@ fn own_contacts(c: &Connection) -> Result<Vec<Contact>, String> {
     st.query_map([], crate::db::contacts::row_to_contact).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
 }
 
-/// Each group (id → name) and its members of Rave's own (sorted).
+/// Each group (id → name) and its members of Rave's own (by id, sorted).
 pub fn own_groups(c: &Connection) -> Result<BTreeMap<String, (String, Vec<String>)>, String> {
     let mut out: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut st = c.prepare("SELECT id, name FROM contact_groups").map_err(|e| e.to_string())?;
@@ -225,14 +275,17 @@ pub fn list(c: &Connection, coll: &Coll) -> Result<Vec<Item>, String> {
     let mut out: Vec<Item> = Vec::new();
     match coll.source {
         Source::Own => {
+            let kept = kept_cards(c)?;
             for contact in own_contacts(c)? {
-                let card = own_card(&contact);
+                let card = own_card(&contact, kept.get(&contact.id));
                 let etag = digest(&[&card, &contact.photo]);
                 out.push(Item { name: name_of(&contact.id), id: contact.id, group: false, etag, card, photo: !contact.photo.is_empty() });
             }
             let taken: std::collections::HashSet<String> = out.iter().map(|i| i.name.clone()).collect();
+            // Members by the UID their cards have.
+            let uid_of = |m: String| kept.get(&m).and_then(|k| k.uid.clone()).unwrap_or(m);
             for (id, (name, members)) in own_groups(c)? {
-                let card = group_card(&id, &name, &members);
+                let card = group_card(&id, &name, &members.into_iter().map(uid_of).collect::<Vec<_>>());
                 // A group whose id is a contact's (never made so by Rave) is left out.
                 if taken.contains(&name_of(&id)) {
                     continue;
@@ -279,6 +332,24 @@ pub fn state(items: &[Item]) -> BTreeMap<String, String> {
     items.iter().map(|i| (i.name.clone(), i.etag.clone())).collect()
 }
 
+/// Every card of an address book ([`list`]), and its sync log brought up
+/// to them ([`sync::record`], in a write of its own only when they differ
+/// from what the log has).
+///
+/// [`sync::record`]: super::sync::record
+pub fn list_logged(c: &Connection, coll: &Coll) -> Result<(Vec<Item>, super::sync::Pos), String> {
+    let items = list(c, coll)?;
+    if let Some(p) = super::sync::current(c, &coll.name, &state(&items))? {
+        return Ok((items, p));
+    }
+    crate::db::write_atomic(c, |tx| {
+        // Listed again inside the write: what is recorded is what is there.
+        let items = list(tx, coll)?;
+        let p = super::sync::record(tx, &coll.name, &state(&items), chrono::Utc::now().timestamp())?;
+        Ok((items, p))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Writes of Rave's own (the contact itself goes through contacts::write)
 // ---------------------------------------------------------------------------
@@ -293,8 +364,8 @@ pub enum GroupRefusal {
 }
 
 /// Make or change group `id` from a client's card: its name and its members
-/// of Rave's own (by `UID`, which is their id); members in address books
-/// stay as they are. Returns whether it was made.
+/// of Rave's own (by `UID`: their id, or the one their card has); members
+/// in address books stay as they are. Returns whether it was made.
 pub fn put_group(c: &Connection, id: &str, name: &str, members: &[String]) -> Result<Result<bool, GroupRefusal>, String> {
     use rusqlite::OptionalExtension;
     let name = name.trim();
@@ -320,7 +391,9 @@ pub fn put_group(c: &Connection, id: &str, name: &str, members: &[String]) -> Re
         }
     };
     let own: std::collections::HashSet<String> = own_contacts_ids(c)?;
-    let wanted: std::collections::HashSet<&str> = members.iter().map(String::as_str).filter(|m| own.contains(*m)).collect();
+    let by_uid: HashMap<String, String> = kept_cards(c)?.into_iter().filter_map(|(id, k)| k.uid.map(|u| (u, id))).collect();
+    let wanted: std::collections::HashSet<&str> =
+        members.iter().map(|m| by_uid.get(m).unwrap_or(m).as_str()).filter(|m| own.contains(*m)).collect();
     let current: Vec<String> = own_groups(c)?.remove(id).map(|(_, m)| m).unwrap_or_default();
     for m in &current {
         if !wanted.contains(m.as_str()) {
@@ -469,11 +542,20 @@ mod tests {
     #[test]
     fn own_cards_have_no_rev_and_groups_list_members() {
         let c = Contact { id: "c1".into(), name: "Alice Example".into(), email: "alice@example.com".into(), company: "Example Ltd".into(), ..Default::default() };
-        let card = own_card(&c);
+        let card = own_card(&c, None);
         assert!(card.starts_with("BEGIN:VCARD\r\nVERSION:3.0\r\n") && card.ends_with("END:VCARD\r\n"), "{card}");
         assert!(card.contains("UID:c1\r\n") && card.contains("FN:Alice Example\r\n") && card.contains("ORG:Example Ltd\r\n"));
         assert!(!card.contains("REV:"));
-        assert_eq!(own_card(&c), card, "the same card every time");
+        assert_eq!(own_card(&c, None), card, "the same card every time");
+        // What a phone wrote that Rave does not model rides along; what Rave models is Rave's.
+        let kept = Kept {
+            uid: Some("phone-uid".into()),
+            raw: "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:phone-uid\r\nFN:Old Name\r\nNICKNAME:Al\r\nitem1.URL:https://example.com\r\nitem1.X-ABLabel:site\r\nX-EXAMPLE-APP:1\r\nEND:VCARD\r\n".into(),
+        };
+        let card = own_card(&c, Some(&kept));
+        assert!(card.contains("UID:phone-uid\r\n") && !card.contains("UID:c1") && card.contains("FN:Alice Example\r\n") && !card.contains("Old Name"), "{card}");
+        assert!(card.contains("NICKNAME:Al\r\n") && card.contains("item1.URL:https://example.com\r\nitem1.X-ABLabel:site\r\n") && card.contains("X-EXAMPLE-APP:1\r\n"), "{card}");
+        assert!(card.ends_with("END:VCARD\r\n"), "{card}");
         let g = group_card("g1", "Friends", &["c1".into(), "c2".into()]);
         assert!(g.contains("X-ADDRESSBOOKSERVER-KIND:group\r\n") && g.contains("X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:c2\r\n"));
         assert_eq!(group_members(&g), vec!["c1".to_string(), "c2".to_string()]);

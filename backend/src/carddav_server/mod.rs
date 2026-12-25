@@ -29,13 +29,15 @@
 //!   refusal there is the client's (412 for a change made there meanwhile).
 //!   What Rave does not read of a card (nicknames, URLs, IM handles, ...) is
 //!   kept for CardDAV books (the lines a client added or removed are added
-//!   to or taken out of the card at its server) and not for Rave's own
-//!   contacts or Google's. Another contact with the main address: 409. A
+//!   to or taken out of the card at its server) and for Rave's own contacts
+//!   (`own_cards`, with a `UID` other than the card's name; see [`store`]),
+//!   not for Google's. Another contact with the main address: 409. A
 //!   group card (Apple's or vCard 4.0's) in `contacts` is a Rave group; its
 //!   members of Rave's own are set from it.
-//! - **Sync** ([`sync`]): ETags hash what is served, tokens are fingerprints
-//!   of a book's state kept in memory; a token not kept gets
-//!   `valid-sync-token` and the client syncs again from the start.
+//! - **Sync** ([`sync`]): ETags hash what is served; tokens are numbers in a
+//!   change log per book in the user's database, so they outlive restarts;
+//!   one the log no longer answers (pruned) gets `valid-sync-token` and the
+//!   client syncs again from the start.
 //! - **Limits**: the CalDAV server's per app password (shared:
 //!   `caldav_server::rate`), cards ≤ 2 MB, XML bodies ≤ 256 kB, multiget
 //!   ≤ 1000 hrefs, 16 MB of cards per answer (sync-collection is cut with a
@@ -323,7 +325,7 @@ fn wants_data(p: &Propfind) -> bool {
 enum Kind<'a> {
     Principal,
     Home,
-    Coll(&'a Coll, &'a str),
+    Coll(&'a Coll, &'a sync::Pos),
     Resource { etag: &'a str, data: Option<&'a str> },
 }
 
@@ -406,7 +408,7 @@ impl Ctx {
                     .collect(),
                 "D:supported-report-set",
             ),
-            ("DAV:", "sync-token", Kind::Coll(c, fp)) => p(escape(&sync::token(&c.name, fp)), "D:sync-token"),
+            ("DAV:", "sync-token", Kind::Coll(c, pos)) => p(escape(&sync::token(&c.name, &pos.epoch, pos.seq)), "D:sync-token"),
             ("DAV:", "getetag", Kind::Resource { etag, .. }) => p(format!("\"{}\"", escape(etag)), "D:getetag"),
             ("DAV:", "getcontenttype", Kind::Resource { .. }) => p(CONTENT_TYPE.into(), "D:getcontenttype"),
             (CARDDAV, "addressbook-home-set", Kind::Principal) => p(Self::href_el(&self.home()), "C:addressbook-home-set"),
@@ -416,7 +418,7 @@ impl Ctx {
             }
             (CARDDAV, "max-resource-size", Kind::Coll(..)) => p(MAX_CARD_BYTES.to_string(), "C:max-resource-size"),
             (CARDDAV, "address-data", Kind::Resource { data: Some(d), .. }) => p(escape(&clean(d)), "C:address-data"),
-            (CS, "getctag", Kind::Coll(_, fp)) => p((*fp).to_string(), "CS:getctag"),
+            (CS, "getctag", Kind::Coll(_, pos)) => p(escape(&pos.tag()), "CS:getctag"),
             _ => None,
         }
     }
@@ -551,9 +553,18 @@ impl Ctx {
         Ok((self.fix_access(coll), items))
     }
 
-    /// The fingerprint of a book's state, kept so its token can be served later.
-    fn keep(&self, coll: &Coll, items: &[Item]) -> String {
-        sync::global().keep(&self.user_hash, &coll.name, &store::state(items))
+    /// An address book with its cards and its sync log brought up to them (404: none of that name).
+    async fn with_logged(&self, name: &str) -> Result<(Coll, Vec<Item>, sync::Pos), Fail> {
+        let n = name.to_string();
+        let found = self
+            .db(move |c| {
+                let Some(coll) = store::collection(c, &n)? else { return Ok(None) };
+                let (items, pos) = store::list_logged(c, &coll)?;
+                Ok(Some((coll, items, pos)))
+            })
+            .await?;
+        let (coll, items, pos) = found.ok_or_else(Fail::not_found)?;
+        Ok((self.fix_access(coll), items, pos))
     }
 
     /// Bodies of cards (photos added), under the answer's budget (507 over it).
@@ -591,18 +602,19 @@ impl Ctx {
                 finite()?;
                 responses.push(self.response(self.home(), &Kind::Home, &wanted));
                 if d == Depth::One {
-                    for c in self.collections().await? {
-                        let (coll, items) = self.with_items(&c.name).await?;
-                        let fp = self.keep(&coll, &items);
-                        responses.push(self.response(self.coll_href(&coll.name), &Kind::Coll(&coll, &fp), &wanted));
+                    let colls = self.collections().await?;
+                    let names: Vec<String> = colls.iter().map(|c| c.name.clone()).collect();
+                    self.db(move |c| sync::forget_others(c, &names)).await?;
+                    for c in colls {
+                        let (coll, _, pos) = self.with_logged(&c.name).await?;
+                        responses.push(self.response(self.coll_href(&coll.name), &Kind::Coll(&coll, &pos), &wanted));
                     }
                 }
             }
             Target::Coll(name) => {
                 finite()?;
-                let (coll, items) = self.with_items(name).await?;
-                let fp = self.keep(&coll, &items);
-                responses.push(self.response(self.coll_href(&coll.name), &Kind::Coll(&coll, &fp), &wanted));
+                let (coll, items, pos) = self.with_logged(name).await?;
+                responses.push(self.response(self.coll_href(&coll.name), &Kind::Coll(&coll, &pos), &wanted));
                 if d == Depth::One {
                     if wants_data(&wanted) {
                         for (i, b) in self.bodies(items).await? {
@@ -758,8 +770,12 @@ impl Ctx {
         let saved = write::save_contact(&self.user_hash, pool, input, Replacing::Never).await.map_err(write_fail)?;
         match coll.source {
             Source::Own => {
-                let (cid, photo, raw) = (saved.id.clone(), card.photo.clone(), sent.to_string());
-                self.db(move |c| store::put_own_photo(c, &cid, photo.as_ref(), &raw)).await?;
+                let (cid, photo, raw, uid) = (saved.id.clone(), card.photo.clone(), sent.to_string(), card.uid.clone());
+                self.db(move |c| {
+                    store::put_own_photo(c, &cid, photo.as_ref(), &raw)?;
+                    store::put_own_card(c, &cid, uid.as_deref(), &raw)
+                })
+                .await?;
             }
             Source::Book { google, .. } => {
                 if had.is_none() {
@@ -872,35 +888,55 @@ impl Ctx {
         Ok(multistatus(write_all(&responses, &extra)))
     }
 
-    /// sync-collection (RFC 6578) by the states tokens were handed out for
-    /// ([`sync`]): the cards added or changed since, and those removed. Over
-    /// the answer's budget (or the client's limit), it is cut with a token
-    /// for the state the client then has.
+    /// sync-collection (RFC 6578) from the book's change log ([`sync`]):
+    /// the cards added or changed since the token, and those removed, oldest
+    /// change first. Over the answer's budget (or the client's limit), it is
+    /// cut with a token for the last change sent.
     async fn sync(&self, name: &str, props: Propfind, token: String, limit: Option<usize>) -> Res {
-        let (coll, items) = self.with_items(name).await?;
-        let now = store::state(&items);
-        let now_fp = self.keep(&coll, &items);
-        let old: sync::State = if token.is_empty() {
-            sync::State::new()
-        } else {
-            let fp = sync::parse_token(&token, &coll.name).ok_or_else(|| Fail::cond(StatusCode::FORBIDDEN, false, "valid-sync-token"))?;
-            if fp == now_fp {
-                now.clone()
-            } else {
-                (*sync::global().get(&self.user_hash, &coll.name, fp).ok_or_else(|| Fail::cond(StatusCode::FORBIDDEN, false, "valid-sync-token"))?).clone()
-            }
-        };
-        let (mut changed, gone) = sync::diff(&old, &now);
+        // `Err`: not a token of this book's (refused once the book is known to be there).
+        let from: Result<Option<(String, i64)>, ()> =
+            if token.is_empty() { Ok(None) } else { sync::parse_token(&token, name).map(|(e, s)| Some((e.to_string(), s))).ok_or(()) };
+        let mut last = from.as_ref().ok().and_then(Option::as_ref).map_or(0, |(_, s)| *s);
+        let n = name.to_string();
+        let found = self
+            .db(move |c| {
+                let Some(coll) = store::collection(c, &n)? else { return Ok(None) };
+                let (items, pos) = store::list_logged(c, &coll)?;
+                let changes = match &from {
+                    // The first sync: every card, in the log's order.
+                    Ok(None) => Some(sync::since(c, &coll.name, 0, pos.seq)?.into_iter().filter(|ch| ch.etag.is_some()).collect::<Vec<_>>()),
+                    Ok(Some((epoch, seq))) if pos.answers(epoch, *seq) => Some(sync::since(c, &coll.name, *seq, pos.seq)?),
+                    _ => None,
+                };
+                Ok(Some((coll, items, pos, changes)))
+            })
+            .await?;
+        let (coll, items, pos, changes) = found.ok_or_else(Fail::not_found)?;
+        let coll = self.fix_access(coll);
+        let changes = changes.ok_or_else(|| Fail::cond(StatusCode::FORBIDDEN, false, "valid-sync-token"))?;
+        let mut by_name: HashMap<String, Item> = items.into_iter().map(|i| (i.name.clone(), i)).collect();
+        // The changes up to the client's limit of cards.
         let mut truncated = false;
-        if let Some(l) = limit.filter(|l| *l < changed.len()) {
-            changed.truncate(l.max(1));
-            truncated = true;
+        let mut kept: Vec<(sync::Change, Option<Item>)> = Vec::new();
+        let mut cards = 0;
+        for ch in changes {
+            let item = if ch.etag.is_some() {
+                let Some(i) = by_name.remove(&ch.name) else { continue };
+                if limit.is_some_and(|l| cards >= l.max(1)) {
+                    truncated = true;
+                    break;
+                }
+                cards += 1;
+                Some(i)
+            } else {
+                None
+            };
+            kept.push((ch, item));
         }
-        let by_name: HashMap<String, Item> = items.into_iter().map(|i| (i.name.clone(), i)).collect();
-        let wanted: Vec<Item> = changed.iter().filter_map(|n| by_name.get(n).cloned()).collect();
+        // Their data up to the budget, one card at least.
         let data = wants_data(&props);
-        let sent: Vec<(Item, Option<String>)> = if data {
-            // Cards up to the budget, one at least.
+        let wanted: Vec<Item> = kept.iter().filter_map(|(_, i)| i.clone()).collect();
+        let bodies: Vec<Option<String>> = if data {
             self.db(move |c| {
                 let mut budget = Budget::default();
                 let mut out = Vec::new();
@@ -909,38 +945,39 @@ impl Ctx {
                     if !budget.spend(Some(&b)) && !out.is_empty() {
                         break;
                     }
-                    out.push((i, Some(b)));
+                    out.push(Some(b));
                 }
                 Ok(out)
             })
             .await?
         } else {
-            wanted.into_iter().map(|i| (i, None)).collect()
+            wanted.iter().map(|_| None).collect()
         };
-        if sent.len() < changed.len() {
-            truncated = true;
-        }
-        // The state the client has after this answer.
-        let mut after = old;
-        for g in &gone {
-            after.remove(g);
-        }
-        for (i, _) in &sent {
-            after.insert(i.name.clone(), i.etag.clone());
-        }
-        let next = sync::global().keep(&self.user_hash, &coll.name, &after);
-        let responses: Vec<wx::Response> = sent.iter().map(|(i, b)| self.item_response(&coll, i, b.as_deref(), &props)).collect();
+        let mut bodies = bodies.into_iter();
+        let mut responses: Vec<wx::Response> = Vec::new();
         let mut extra = String::new();
-        for g in gone {
-            extra.push_str(&status_response(&self.res_href(&coll.name, &g), "404 Not Found"));
+        for (ch, item) in kept {
+            match item {
+                Some(i) => {
+                    let Some(b) = bodies.next() else {
+                        truncated = true;
+                        break;
+                    };
+                    responses.push(self.item_response(&coll, &i, b.as_deref(), &props));
+                }
+                None => extra.push_str(&status_response(&self.res_href(&coll.name, &ch.name), "404 Not Found")),
+            }
+            last = ch.seq;
         }
         if truncated {
             extra.push_str(&format!(
                 "<D:response><D:href>{}</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status><D:error><D:number-of-matches-within-limits/></D:error></D:response>",
                 escape(&self.coll_href(&coll.name))
             ));
+        } else {
+            last = pos.seq;
         }
-        extra.push_str(&format!("<D:sync-token>{}</D:sync-token>", escape(&sync::token(&coll.name, &next))));
+        extra.push_str(&format!("<D:sync-token>{}</D:sync-token>", escape(&sync::token(&coll.name, &pos.epoch, last))));
         Ok(multistatus(write_all(&responses, &extra)))
     }
 }
