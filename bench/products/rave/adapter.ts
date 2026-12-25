@@ -73,6 +73,10 @@ function searchCountText(): string {
   return (/[\d][\d ,.]*\+?\s*results?/i.exec(text)?.[0] ?? text.slice(0, 40)).trim();
 }
 
+function folderListShown(): boolean {
+  return Array.from(document.querySelectorAll("nav button span.truncate")).some((e) => (e.textContent || "").trim() === "Inbox");
+}
+
 function noSearch(): boolean {
   return !document.querySelector("[data-search-hit]") && !document.querySelector('[data-testid="search-results-header"]');
 }
@@ -164,7 +168,9 @@ export const adapter: Adapter = {
     // "commit", not "load": while the first sync starts the page's load event
     // can wait on slow requests; the rows below are what counts.
     await page.waitForURL(/\/mail/, { timeout: ctx.timeoutMs, waitUntil: "commit" });
-    await page.waitForFunction(rowsShown, { min: 1 }, { timeout: ctx.timeoutMs });
+    // The app is up once its folder list shows (some Enron mailboxes have
+    // no inbox messages, so no rows to wait for).
+    await page.waitForFunction(folderListShown, undefined, { timeout: ctx.timeoutMs });
     return { inboxUrl: ctx.base + "/mail#/mail/INBOX", state: { accountId } };
   },
 
