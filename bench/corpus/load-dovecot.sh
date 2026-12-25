@@ -83,13 +83,16 @@ cmd_load() {
   say "force-resync for ${#logins[@]} users"
   doveadm force-resync -A '*'
   say "subscribing every folder"
+  # One exec per user (not per folder): thousands of `docker exec` calls
+  # took longer than the subscribing itself.
   for login in "${logins[@]}"; do
-    doveadm mailbox list -u "$login" | while IFS= read -r box; do
-      doveadm mailbox subscribe -u "$login" "$box"
-    done
+    compose exec -T dovecot sh -c 'doveadm mailbox list -u "$1" | while IFS= read -r box; do doveadm mailbox subscribe -u "$1" "$box"; done' sh "$login" </dev/null
   done
-  say "doveadm index (fts-flatcurve) for every user"
-  doveadm index -A '*'
+  # fts-flatcurve indexes one user at a time per doveadm process; run
+  # BENCH_INDEX_JOBS (default: the CPUs) users at once.
+  local jobs=${BENCH_INDEX_JOBS:-$(nproc)}
+  say "doveadm index (fts-flatcurve) for every user, $jobs at a time"
+  printf '%s\n' "${logins[@]}" | compose exec -T dovecot sh -c "xargs -P $jobs -I{} doveadm index -u {} '*'"
   say "indexed in $((SECONDS - t0)) s"
 
   # UIDs of the "open message with attachments" targets.
