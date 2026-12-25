@@ -326,11 +326,25 @@ async function stepUsers(browser: Browser): Promise<void> {
     contexts.push(context);
     const page = await context.newPage();
     let res;
-    try {
-      res = await adapter.signIn(page, uctx);
-    } catch (e) {
-      failed++;
-      samples.write("server.first_sync_user", 0, name, null, "s", `sign-in: ${firstLine(e)}`);
+    // Sign-ins from one address are rate-limited (Rave: a burst of 5, then
+    // one per 12 s): wait and try again on "Too Many Requests". Real users
+    // sign in from addresses of their own; only the pace of this step
+    // changes, not what is measured.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        res = await adapter.signIn(page, uctx);
+        break;
+      } catch (e) {
+        if (attempt < 10 && /too many|429/i.test(String((e as Error)?.message ?? e))) {
+          await sleep(13_000);
+          continue;
+        }
+        failed++;
+        samples.write("server.first_sync_user", 0, name, null, "s", `sign-in: ${firstLine(e)}`);
+        break;
+      }
+    }
+    if (!res) {
       await page.close();
       continue;
     }

@@ -156,10 +156,14 @@ export const adapter: Adapter = {
     if (!(await remember.isChecked())) await remember.check();
     const login = page.waitForResponse((r) => r.url().endsWith("/api/auth/login") && r.request().method() === "POST");
     await page.locator('form button[type="submit"]').click();
-    const body = await (await login).json();
+    const resp = await login;
+    if (resp.status() === 429) throw new Error("sign-in: 429 Too Many Requests (rate limit per address)");
+    const body = await resp.json();
     const accountId = body?.account?.id;
     if (!accountId) throw new Error(`sign-in failed: ${JSON.stringify(body).slice(0, 200)}`);
-    await page.waitForURL(/\/mail/, { timeout: ctx.timeoutMs });
+    // "commit", not "load": while the first sync starts the page's load event
+    // can wait on slow requests; the rows below are what counts.
+    await page.waitForURL(/\/mail/, { timeout: ctx.timeoutMs, waitUntil: "commit" });
     await page.waitForFunction(rowsShown, { min: 1 }, { timeout: ctx.timeoutMs });
     return { inboxUrl: ctx.base + "/mail#/mail/INBOX", state: { accountId } };
   },
