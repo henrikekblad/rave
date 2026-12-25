@@ -66,6 +66,14 @@ impl DraftLocks {
 
         result
     }
+
+    /// For tests: how many callers hold or wait for the draft's lock (each
+    /// takes its handle on the lock before it waits), so a test can tell
+    /// when a second caller is queued behind the first without sleeping.
+    #[cfg(test)]
+    pub(crate) fn queued(&self, user_hash: &str, uuid: &str) -> usize {
+        self.locks.get(&format!("{user_hash}:{uuid}")).map_or(0, |m| Arc::strong_count(m.value()) - 1)
+    }
 }
 
 /// A draft as the web's compose window and AI agents save it.

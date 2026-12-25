@@ -1186,7 +1186,14 @@ async fn update_draft_never_overwrites_a_save_made_while_it_worked() {
     locked.await.unwrap();
     let call = tool(&e, "update_draft", json!({ "draft_id": id, "body": "Older copy" }));
     let compose_saves = async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        // The compose window saves only once the agent's call has read uid 7
+        // and queued behind the lock (a fixed sleep lost that race under load:
+        // the call then read uid 9 and saved, or failed for another reason).
+        let queued_at = tokio::time::Instant::now();
+        while e.draft_locks.queued(&e.user_hash, &id) < 2 {
+            assert!(queued_at.elapsed() < std::time::Duration::from_secs(60), "update_draft never waited for the draft's lock");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
         crate::db::drafts::upsert_staging(&e.db(), &id, Some(9), None).unwrap();
         release.send(()).unwrap();
     };
