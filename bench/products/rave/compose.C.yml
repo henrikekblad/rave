@@ -1,0 +1,48 @@
+# Rave setup C (+ Files and OCR), on top of compose.yml:
+#
+#   docker compose -f compose.yml -f compose.C.yml ...   (run.sh --setup C)
+#
+# Files on (FILES_ENABLED=true; built-in OCR is on by default with it) and
+# the stack's deploy/stack/compose.convert.yml as shipped: the rave-office
+# converter for Office previews. Only the image is pinned by digest here.
+#
+# Phase 1a measures C with Files on and empty (the attachment pack's text is
+# read either way, as in A). The OCR scan set (design §5) and the OCR batch
+# metric come with the document corpus (README, TODO).
+services:
+  rave:
+    environment:
+      FILES_ENABLED: "true"
+      OFFICE_CLI_URL: http://office-convert:3000
+    networks:
+      - office-cli
+
+  office-convert:
+    image: ghcr.io/henrikekblad/rave-office:0.27.0@sha256:b7bf19e770b6465e99eadae8e314ab7b60d26e6907b19e85b7c69cba00f89d51
+    restart: unless-stopped
+    command: ["convert"]
+    environment:
+      CONVERT_MAX_MB: "30"
+      CONVERT_TIMEOUT_SECS: "60"
+      CONVERT_CONCURRENCY: "2"
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "rave-office-convert", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - office-cli
+
+networks:
+  office-cli:
+    internal: true

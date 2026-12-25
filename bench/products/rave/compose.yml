@@ -8,8 +8,8 @@
 # against this line before every run (BENCH_RAVE_IMAGE overrides it, for a
 # release candidate; the digest is still recorded in the result).
 #
-# Setups B-D (chat, Files + OCR, AIO :full) are stubs for phase 1a: see
-# setups.md.
+# Setups B and C are laid over this file (compose.B.yml, compose.C.yml); D
+# (the all-in-one image) is compose.D.yml alone: see setups.md.
 name: rave-bench-rave
 
 services:

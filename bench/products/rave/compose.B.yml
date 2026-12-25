@@ -1,0 +1,131 @@
+# Rave setup B (+ Chat), on top of compose.yml:
+#
+#   docker compose -f compose.yml -f compose.B.yml ...   (run.sh --setup B)
+#
+# The stack's chat profile as shipped in deploy/stack/docker-compose.yml:
+# chat-init, matrix-admin, matrix (Continuwuity), mautrix-whatsapp and
+# mautrix-signal, with the stack's own chat/init.sh and chat/bridge-start.sh
+# (read from this checkout's deploy/stack/chat/). Only the images are pinned
+# by digest here, as every image in the benchmark is (README, "Guards").
+#
+# The bridges run but are not signed in to any network (design §3, §12):
+# signing in needs real accounts and would not be reproducible. user01 turns
+# the chat on after its first sync (the adapter's POST
+# /api/chat/connect/internal, what Settings -> Chat does), so Rave holds one
+# chat client, as for a user who has chat on with no network connected yet.
+services:
+  rave:
+    environment:
+      MATRIX_MODE: internal
+      MATRIX_HOMESERVER_URL: http://matrix:8008
+      MATRIX_SERVER_NAME: chat.internal
+      CHAT_SECRETS_DIR: /chat-secrets
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+    volumes:
+      - chat-secrets:/chat-secrets:ro
+    networks:
+      - chat
+
+  chat-init:
+    image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+    restart: "no"
+    command: ["sh", "/stack/init.sh"]
+    environment:
+      MATRIX_SERVER_NAME: chat.internal
+      CHAT_BRIDGES: whatsapp,signal
+      CHAT_MAX_UPLOAD_MB: "50"
+    volumes:
+      - ../../../deploy/stack/chat/init.sh:/stack/init.sh:ro
+      - chat-config:/chat-config
+      - chat-secrets:/chat-secrets
+      - matrix-data:/hs-data:ro
+    network_mode: none
+
+  matrix-admin:
+    image: forgejo.ellis.link/continuwuation/continuwuity:v26.11.1@sha256:85e6ebbd27532cc71c7be3cd41357fb13c03ddf8cffce348eda396caf45e2fc2
+    restart: "no"
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+    environment:
+      CONTINUWUITY_CONFIG: /chat-config/continuwuity-admin.toml
+    volumes:
+      - chat-config:/chat-config:ro
+      - matrix-data:/var/lib/continuwuity
+    tmpfs:
+      - /noop
+    network_mode: none
+    logging:
+      driver: none
+
+  matrix:
+    image: forgejo.ellis.link/continuwuation/continuwuity:v26.11.1@sha256:85e6ebbd27532cc71c7be3cd41357fb13c03ddf8cffce348eda396caf45e2fc2
+    restart: unless-stopped
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+      matrix-admin:
+        condition: service_completed_successfully
+    environment:
+      CONTINUWUITY_CONFIG: /chat-config/continuwuity.toml
+    volumes:
+      - chat-config:/chat-config:ro
+      - matrix-data:/var/lib/continuwuity
+    networks:
+      - chat
+
+  mautrix-whatsapp:
+    image: dock.mau.dev/mautrix/whatsapp:v0.2612.0@sha256:c67e6a70c020a17a5802befbddf3dd86d7a76741e4ee0a3d7b76aed834e812d8
+    restart: unless-stopped
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+      matrix:
+        condition: service_started
+    entrypoint: ["sh", "/stack/bridge-start.sh"]
+    environment:
+      BRIDGE: whatsapp
+      CHAT_BACKFILL_MESSAGES: "1000"
+      CONTACT_NAMES: "false"
+    volumes:
+      - ../../../deploy/stack/chat/bridge-start.sh:/stack/bridge-start.sh:ro
+      - chat-config:/chat-config:ro
+      - whatsapp-data:/data
+    networks:
+      - chat
+      - chat-out
+
+  mautrix-signal:
+    image: dock.mau.dev/mautrix/signal:v0.2612.0@sha256:53ceb6e558d5385c6ad7462b5918d13bedc0957925f7d918d935ef41f29a0928
+    restart: unless-stopped
+    depends_on:
+      chat-init:
+        condition: service_completed_successfully
+      matrix:
+        condition: service_started
+    entrypoint: ["sh", "/stack/bridge-start.sh"]
+    environment:
+      BRIDGE: signal
+      CHAT_BACKFILL_MESSAGES: "1000"
+      CONTACT_NAMES: "false"
+    volumes:
+      - ../../../deploy/stack/chat/bridge-start.sh:/stack/bridge-start.sh:ro
+      - chat-config:/chat-config:ro
+      - signal-data:/data
+    networks:
+      - chat
+      - chat-out
+
+networks:
+  chat:
+    internal: true
+  chat-out: {}
+
+volumes:
+  chat-config:
+  chat-secrets:
+  matrix-data:
+  whatsapp-data:
+  signal-data:
