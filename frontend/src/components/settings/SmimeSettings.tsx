@@ -20,6 +20,7 @@ const IMPORT_ERRORS = {
   "not-pkcs12": "notPkcs12",
   "no-private-key": "noPrivateKey",
   "no-certificate": "noCertificate",
+  "key-mismatch": "keyMismatch",
   "insecure-context": "insecureContext",
 } as const;
 

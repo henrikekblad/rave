@@ -1127,6 +1127,7 @@
         "notPkcs12": "Dit is geen .p12- of .pfx-bestand.",
         "noPrivateKey": "Het bestand bevat geen privésleutel: exporteer het certificaat met de privésleutel.",
         "noCertificate": "Het bestand bevat geen certificaat.",
+        "keyMismatch": "De privésleutel in het bestand hoort bij geen van de certificaten erin (of is van een soort die Rave niet kan gebruiken). Exporteer het certificaat samen met zijn eigen privésleutel.",
         "insecureContext": "Importeren vereist dat Rave via https (of op localhost) geopend is.",
         "failed": "Kon het certificaat niet importeren.",
         "failedWith": "Kon het certificaat niet importeren: {error}"

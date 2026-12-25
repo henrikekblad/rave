@@ -1127,6 +1127,7 @@
         "notPkcs12": "Ce n'est pas un fichier .p12 ou .pfx.",
         "noPrivateKey": "Le fichier ne contient pas de clé privée : exportez le certificat avec sa clé privée.",
         "noCertificate": "Le fichier ne contient pas de certificat.",
+        "keyMismatch": "La clé privée du fichier ne correspond à aucun de ses certificats (ou est d'un type que Rave ne peut pas utiliser). Exportez le certificat avec sa propre clé privée.",
         "insecureContext": "L'importation exige que Rave soit ouvert en https (ou sur localhost).",
         "failed": "Impossible d'importer le certificat.",
         "failedWith": "Impossible d'importer le certificat : {error}"

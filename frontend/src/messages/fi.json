@@ -1127,6 +1127,7 @@
         "notPkcs12": "Tämä ei ole .p12- tai .pfx-tiedosto.",
         "noPrivateKey": "Tiedostossa ei ole yksityistä avainta: vie varmenne yksityisen avaimen kanssa.",
         "noCertificate": "Tiedostossa ei ole varmennetta.",
+        "keyMismatch": "Tiedoston yksityinen avain ei kuulu mihinkään sen varmenteista (tai on tyyppiä, jota Rave ei voi käyttää). Vie varmenne yhdessä sen oman yksityisen avaimen kanssa.",
         "insecureContext": "Tuonti vaatii, että Rave on avattu https-yhteydellä (tai localhostissa).",
         "failed": "Varmennetta ei voitu tuoda.",
         "failedWith": "Varmennetta ei voitu tuoda: {error}"
