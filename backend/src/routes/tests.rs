@@ -36,24 +36,34 @@
     }
 
     /// Helper: the data directory of the services and configs a test does
-    /// not point at a directory of its own: one per test process, removed
-    /// when the process exits, so no test writes to a fixed shared path.
+    /// not point at a directory of its own (`test_config`, `test_services`):
+    /// one per test thread, so two tests running at once never share one
+    /// (libtest runs each test on a thread of its own), and the config and
+    /// services a test makes agree. All are under one directory per test
+    /// process, removed when the process exits.
     fn shared_data_dir() -> &'static str {
-        static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         extern "C" fn remove() {
-            if let Some(dir) = DIR.get() {
+            if let Some(dir) = ROOT.get() {
                 let _ = std::fs::remove_dir_all(dir);
             }
         }
-        DIR.get_or_init(|| {
-            let dir = tempfile::Builder::new().prefix("rav-test-").tempdir().expect("shared test data dir").keep();
-            // SAFETY: registers a plain function without arguments; it only
-            // reads the OnceLock set here.
-            unsafe { libc::atexit(remove) };
-            dir
-        })
-        .to_str()
-        .expect("utf-8 temp dir")
+        thread_local! {
+            static DIR: &'static str = {
+                let root = ROOT.get_or_init(|| {
+                    let dir = tempfile::Builder::new().prefix("rav-test-").tempdir().expect("test data root").keep();
+                    // SAFETY: registers a plain function without arguments;
+                    // it only reads the OnceLock set here.
+                    unsafe { libc::atexit(remove) };
+                    dir
+                });
+                let dir = root.join(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
+                std::fs::create_dir_all(&dir).expect("test data dir");
+                Box::leak(dir.to_str().expect("utf-8 temp dir").to_string().into_boxed_str())
+            };
+        }
+        DIR.with(|dir| *dir)
     }
 
     /// Helper: create a test AppConfig with the given static dir.
@@ -228,8 +238,13 @@
     /// Helper: build a default AppServices for tests using the given static dir.
     /// Override individual fields with struct update syntax for custom behaviour.
     fn test_services(static_dir: &str) -> AppServices {
-        let db_pool_manager = test_db_pool_manager(shared_data_dir());
-        let config = test_config(static_dir);
+        test_services_in(static_dir, shared_data_dir())
+    }
+
+    /// As `test_services`, everything under `data_dir`.
+    fn test_services_in(static_dir: &str, data_dir: &str) -> AppServices {
+        let db_pool_manager = test_db_pool_manager(data_dir);
+        let config = Arc::new(base_test_config(static_dir, data_dir));
         let transport = test_transport_for(&config);
         AppServices {
             config: config.clone(),
@@ -238,14 +253,14 @@
             imap_client: test_imap_client(),
             smtp_client: test_smtp_client(),
             http_client: test_http_client(),
-            search_engine: test_search_engine(shared_data_dir()),
+            search_engine: test_search_engine(data_dir),
             event_bus: test_event_bus(),
             idle_manager: test_idle_manager(),
             sync_worker_manager: Arc::new(crate::realtime::worker::SyncWorkerManager::new(
                 config.clone(),
                 test_imap_client(),
                 test_event_bus(),
-                test_search_engine(shared_data_dir()),
+                test_search_engine(data_dir),
                 test_smtp_client(),
                 transport.clone(),
                 db_pool_manager.clone(),
@@ -271,20 +286,36 @@
         }
     }
 
-    /// The route tests' common setup: data and static directories of their
-    /// own, the config (`test_config_with_imap` and the test's changes), the
-    /// user signed in to a session store, their database provisioned, and
-    /// the services pointed at the data directory. Modules seed fixtures
-    /// through `data`/`hash` and build the router from `services`.
+    /// The route tests' common setup, and the way to write a new route test
+    /// (docs/development.md, "Writing a backend test"):
+    ///
+    /// ```ignore
+    /// let t = TestEnv::builder("alice@example.com").files(true).build();
+    /// let (status, body) = t.json("POST", "/api/files/folders", Some(json!({ "name": "Docs" }))).await;
+    /// ```
+    ///
+    /// What it makes is the test's own: data and static directories (removed
+    /// with the env), the config (`test_config_with_imap`: the Figment
+    /// defaults with what the route tests were written against, plus the
+    /// test's changes), a session store with the user signed in, their
+    /// database provisioned (a copy of the migrated template), an in-memory
+    /// server database and the services pointed at the data directory, and
+    /// the router built from them (on first use). Seed fixtures through `db()` (or
+    /// `data`/`hash`), send requests with `json`/`raw`, or build a router of
+    /// your own from `services`.
     struct TestEnv {
         data_dir: TempDir,
         static_dir: TempDir,
+        _workers_dir: TempDir,
         /// `data_dir` as a string.
         data: String,
         hash: String,
         /// (browser id, account id, session token) of the user's session.
         auth: (String, String, String),
         services: AppServices,
+        /// The router over `services`, built on first use (`app()`) and
+        /// again after `change_services`: many tests build their own.
+        app: std::sync::OnceLock<axum::Router>,
     }
 
     struct TestEnvBuilder {
@@ -294,6 +325,7 @@
         login: String,
         config: AppConfig,
         imap: Arc<dyn ImapClient>,
+        smtp: Option<Arc<dyn SmtpClient>>,
     }
 
     impl TestEnv {
@@ -303,7 +335,15 @@
             let static_dir = setup_static_dir();
             let data = data_dir.path().to_str().unwrap().to_string();
             let config = (*test_config_with_imap(static_dir.path().to_str().unwrap(), &data)).clone();
-            TestEnvBuilder { data_dir, static_dir, data, login: login.to_string(), config, imap: test_imap_client() }
+            TestEnvBuilder {
+                data_dir,
+                static_dir,
+                data,
+                login: login.to_string(),
+                config,
+                imap: test_imap_client(),
+                smtp: None,
+            }
         }
 
         /// Request headers that carry the user's session.
@@ -318,37 +358,143 @@
             provision_user_db(&self.data, &hash);
             (setup_test_account(&self.services.store, login), hash)
         }
+
+        /// The session as `send_json` and `post_json` take it.
+        fn auth_ref(&self) -> (&str, &str, &str) {
+            (&self.auth.0, &self.auth.1, &self.auth.2)
+        }
+
+        /// A direct connection to the user's database, for fixtures and
+        /// checks next to the requests.
+        fn db(&self) -> rusqlite::Connection {
+            test_open_db(&self.data, &self.hash)
+        }
+
+        /// The router over `services`.
+        fn app(&self) -> axum::Router {
+            self.app.get_or_init(|| create_router(self.services.clone())).clone()
+        }
+
+        /// Change the services (a mock, a worker); the router is built again.
+        fn change_services(&mut self, change: impl FnOnce(&mut AppServices)) {
+            change(&mut self.services);
+            self.app = std::sync::OnceLock::new();
+        }
+
+        /// A request as the user: `headers` on top of the session's and
+        /// `x-requested-with`. Returns the status, headers and body.
+        async fn raw(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: Body) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+            self.raw_as(&self.auth, method, uri, headers, body).await
+        }
+
+        /// As `raw`, with another session (`add_user`'s).
+        async fn raw_as(&self, auth: &(String, String, String), method: &str, uri: &str, headers: &[(&str, &str)], body: Body) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+            let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {
+                req = req.header(name, value);
+            }
+            for (name, value) in headers {
+                req = req.header(*name, *value);
+            }
+            let res = self.app().oneshot(req.body(body).unwrap()).await.unwrap();
+            let (status, headers) = (res.status(), res.headers().clone());
+            (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
+        }
+
+        /// A JSON request as the user; the answer's JSON (`Null` when it
+        /// has none).
+        async fn json(&self, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
+            self.json_as(&self.auth, method, uri, body).await
+        }
+
+        /// As `json`, with another session (`add_user`'s).
+        async fn json_as(&self, auth: &(String, String, String), method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
+            let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
+            let (status, _, bytes) = self.raw_as(auth, method, uri, &[("content-type", "application/json")], body).await;
+            (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+        }
     }
 
     impl TestEnvBuilder {
+        /// Change the config (`test_config_with_imap`'s) before the services
+        /// are made from it; may be called more than once.
         fn config(mut self, change: impl FnOnce(&mut AppConfig)) -> Self {
             change(&mut self.config);
             self
         }
 
+        /// The data directory a test keeps itself (a fixture helper's
+        /// caller's) instead of the env's own: `data` and the services
+        /// follow it, the env's `data_dir` is left empty.
+        fn data_dir(mut self, dir: &TempDir) -> Self {
+            self.data = dir.path().to_str().unwrap().to_string();
+            self.config.data_dir = self.data.clone();
+            self
+        }
+
+        /// An SMTP server configured as well (`test_config_with_smtp`'s
+        /// settings), for sending.
+        fn smtp_host(self) -> Self {
+            self.config(|c| {
+                c.port = 3001;
+                c.smtp_host = Some("smtp.example.com".to_string());
+            })
+        }
+
+        /// Files (`FILES_ENABLED`) on or off; off by default.
+        fn files(self, on: bool) -> Self {
+            self.config(|c| c.files_enabled = on)
+        }
+
+        /// OCR (`OCR_ENABLED`) on or off; off by default (no worker in tests).
+        fn ocr(self, on: bool) -> Self {
+            self.config(|c| c.ocr_enabled = on)
+        }
+
+        /// The IMAP client (a `MockImapClient` with no mail by default).
         fn imap(mut self, imap: Arc<dyn ImapClient>) -> Self {
             self.imap = imap;
             self
         }
 
+        /// The SMTP client (a `MockSmtpClient` by default).
+        fn smtp(mut self, smtp: Arc<dyn SmtpClient>) -> Self {
+            self.smtp = Some(smtp);
+            self
+        }
+
         fn build(self) -> TestEnv {
-            let TestEnvBuilder { data_dir, static_dir, data, login, config, imap } = self;
+            let TestEnvBuilder { data_dir, static_dir, data, login, config, imap, smtp } = self;
             let store = test_store();
             let auth = setup_test_account(&store, &login);
             let hash = crate::auth::user_data::hash_email(&login);
             provision_user_db(&data, &hash);
             let config = Arc::new(config);
+            // The sync and outbox workers' (unused unless a test sets its
+            // own) in a directory of their own, not the process's shared one.
+            let workers_dir = TempDir::new().expect("workers dir");
+            let base = test_services_in("/tmp", workers_dir.path().to_str().unwrap());
             let services = AppServices {
                 transport: test_transport_for(&config),
                 config,
                 store,
                 imap_client: imap,
+                smtp_client: smtp.unwrap_or_else(test_smtp_client),
                 search_engine: test_search_engine(&data),
                 db_pool_manager: test_db_pool_manager(&data),
-                ..test_services("/tmp")
+                ..base
             };
-            TestEnv { data_dir, static_dir, data, hash, auth, services }
+            TestEnv { data_dir, static_dir, _workers_dir: workers_dir, data, hash, auth, services, app: std::sync::OnceLock::new() }
         }
+    }
+
+    /// A login no other env in the process has (`<name>N@example.com`), for
+    /// tests of something the server keeps per user for the whole process
+    /// (running imports and the like), so that tests running at once never
+    /// meet there.
+    fn unique_login(name: &str) -> String {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+        format!("{name}{}@example.com", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Helper: create a multi-account session for testing protected routes.
@@ -1184,16 +1330,10 @@
 
     #[tokio::test]
     async fn get_folders_includes_recent_messages_when_cached() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+        let user_hash = t.hash.clone();
 
         // Seed a folder and a message before the request so they appear in recent_messages.
         let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
@@ -1208,11 +1348,8 @@
         }]);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
         let app = create_router(AppServices {
-            config,
-            store,
             imap_client,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
+            ..t.services.clone()
         });
 
         let mut req = Request::builder()
@@ -1239,14 +1376,11 @@
     /// their count comes along (the folder's own counts messages, #84).
     #[tokio::test]
     async fn get_folders_counts_the_conversations_of_the_previews() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dir = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dir);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dir, &user_hash);
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+        let user_hash = t.hash.clone();
 
         // Three messages: a question and its answer, and one on its own.
         let conn = test_open_db(dir, &user_hash);
@@ -1257,7 +1391,7 @@
         drop(conn);
 
         let mock = MockImapClient::new().with_folders(vec![ImapFolder { name: "Sent".to_string(), delimiter: Some("/".to_string()), attributes: vec!["\\Sent".to_string()] }]);
-        let app = create_router(AppServices { config, store, imap_client: Arc::new(mock), search_engine: test_search_engine(dir), db_pool_manager: test_db_pool_manager(dir), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client: Arc::new(mock), ..t.services.clone() });
 
         for (uri, threads) in [("/api/folders", serde_json::json!(2)), ("/api/folders?previews=false", serde_json::Value::Null)] {
             let mut req = Request::builder().uri(uri).header("x-requested-with", "XMLHttpRequest");
@@ -1412,16 +1546,13 @@
     /// of it (its stored count still 0) shows up in both at once.
     #[tokio::test]
     async fn list_brings_the_folder_unread_count_of_its_rows() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
         let inbox_id = cipher.encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let user_hash = t.hash.clone();
         {
             let conn = test_open_db(dd, &user_hash);
             crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 3, unread_count: 0, uid_validity: 7, highest_modseq: 0 }).unwrap();
@@ -1433,7 +1564,7 @@
         // The cache is fresh: no IMAP call is needed.
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let list = |folder_id: crate::folder_cipher::FolderId| {
             let app = app.clone();
@@ -1464,14 +1595,11 @@
     /// trash, drafts, sent, unsubscribed and read folders are left alone.
     #[tokio::test]
     async fn mark_all_folders_read_marks_what_the_badge_counts() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+        let user_hash = t.hash.clone();
         let folders: [(&str, &str, bool, &[&str]); 7] = [
             ("INBOX", "", true, &["", "", "\\Seen"]),
             ("Work", "\\HasNoChildren", true, &[""]),
@@ -1494,7 +1622,7 @@
         }
         let mock = Arc::new(MockImapClient::new());
         let imap_client: Arc<dyn ImapClient> = mock.clone();
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let mut req = Request::builder()
             .method("POST")
@@ -1524,14 +1652,11 @@
     /// one open now; nothing left answers null.
     #[tokio::test]
     async fn oldest_unread_is_what_the_mail_icon_opens() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+        let user_hash = t.hash.clone();
         // (folder, attributes, subscribed, [(uid, date, flags)])
         type Row<'a> = (u32, i64, &'a str);
         let folders: [(&str, &str, bool, &[Row]); 5] = [
@@ -1550,7 +1675,7 @@
                 }
             }
         }
-        let app = create_router(AppServices { config, store, imap_client: Arc::new(MockImapClient::new()), search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client: Arc::new(MockImapClient::new()), ..t.services.clone() });
         let ask = |body: &'static str| {
             let app = app.clone();
             let headers = auth_headers(&browser_id, &account_id, &token);
@@ -1586,14 +1711,11 @@
     /// When the server refuses every folder, the route says so.
     #[tokio::test]
     async fn mark_all_folders_read_fails_when_the_server_refuses() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+        let user_hash = t.hash.clone();
         {
             let conn = test_open_db(dd, &user_hash);
             crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 7, highest_modseq: 0 }).unwrap();
@@ -1602,7 +1724,7 @@
         }
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
         let mut req = Request::builder()
             .method("POST")
             .uri("/api/folders/mark-all-read")
@@ -1619,15 +1741,12 @@
 
     #[tokio::test]
     async fn stale_cached_folder_is_served_without_waiting_for_imap() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let user_hash = t.hash.clone();
         {
             let conn = test_open_db(dd, &user_hash);
             crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 7, highest_modseq: 0 }).unwrap();
@@ -1639,7 +1758,7 @@
         // Any IMAP call fails: the answer must come from the cache.
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let get = |refresh: bool| {
             let mut req = Request::builder()
@@ -1663,15 +1782,12 @@
 
     #[tokio::test]
     async fn list_without_threads_returns_every_message() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let user_hash = t.hash.clone();
         {
             let conn = test_open_db(dd, &user_hash);
             crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 3, unread_count: 2, uid_validity: 7, highest_modseq: 0 }).unwrap();
@@ -1687,7 +1803,7 @@
         // The cache is fresh: no IMAP call is needed.
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let list = |query: &'static str| {
             let app = app.clone();
@@ -1729,15 +1845,12 @@
 
     #[tokio::test]
     async fn archive_by_year_counts_and_lists_one_year() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let archive_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("Archive");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let user_hash = t.hash.clone();
         // 2025-01-01T00:00:00Z
         const NEW_YEAR: i64 = 1_735_689_600;
         {
@@ -1760,7 +1873,7 @@
         }
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let call = |path: String| {
             let app = app.clone();
@@ -1824,15 +1937,12 @@
 
     #[tokio::test]
     async fn per_account_inbox_and_quick_filters() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let user_hash = t.hash.clone();
         let (work, elsewhere) = {
             let conn = test_open_db(dd, &user_hash);
             crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 9, unread_count: 5, uid_validity: 7, highest_modseq: 0 }).unwrap();
@@ -1871,7 +1981,7 @@
         };
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(dd), db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
         let call = |path: String| {
             let app = app.clone();
             let mut req = Request::builder().uri(path).header("x-requested-with", "XMLHttpRequest");
@@ -1945,15 +2055,12 @@
     /// through Rave's fetcher.
     #[tokio::test]
     async fn per_account_inbox_counts_mail_addressed_to_the_account() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let dd = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), dd);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(dd, &user_hash);
+        let user_hash = t.hash.clone();
         let search_engine = test_search_engine(dd);
         let work = {
             let conn = test_open_db(dd, &user_hash);
@@ -2007,7 +2114,7 @@
         };
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine, db_pool_manager: test_db_pool_manager(dd), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, search_engine, ..t.services.clone() });
         let call = |path: String| {
             let app = app.clone();
             let mut req = Request::builder().uri(path).header("x-requested-with", "XMLHttpRequest");
@@ -2275,18 +2382,13 @@
         // Flag values must be IMAP atom characters (RFC 3501 §9). A value
         // containing a space — e.g. two flags accidentally joined into one
         // string — must be rejected with 400 before reaching the IMAP client.
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
         let mock = MockImapClient::new();
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let mut req = Request::builder()
             .method("PATCH")
@@ -2313,18 +2415,13 @@
 
     #[tokio::test]
     async fn update_flags_rejects_empty_flag() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
         let mock = MockImapClient::new();
         let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         let mut req = Request::builder()
             .method("PATCH")
@@ -2522,20 +2619,13 @@
         folder: &str,
         mock: MockImapClient,
     ) -> (axum::Router, crate::folder_cipher::FolderId, String, String, String, String) {
-        let static_dir = setup_static_dir();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(data_dir).imap(Arc::new(mock)).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
         let folder_id = cipher.encrypt(folder);
+        let user_hash = t.hash.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let conn = t.db();
         crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: folder, delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 0, highest_modseq: 0 })
             .unwrap();
         crate::db::messages::upsert_message(&conn, folder, 1, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Test 1", from_address: "a@b.com", from_name: "A", to_json: "[]", cc_json: "[]", date: "2024-01-01", date_epoch: 0, flags_csv: "", size: 0, has_attachments: false, snippet: "", reaction: None })
@@ -2543,16 +2633,7 @@
         crate::db::messages::upsert_message(&conn, folder, 2, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Test 2", from_address: "a@b.com", from_name: "A", to_json: "[]", cc_json: "[]", date: "2024-01-01", date_epoch: 0, flags_csv: "", size: 0, has_attachments: false, snippet: "", reaction: None })
         .unwrap();
         drop(conn);
-
-        let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
-        let app = create_router(AppServices {
-            config,
-            store,
-            imap_client,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
-            db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
-        });
+        let app = t.app();
 
         (app, folder_id, browser_id, account_id, token, user_hash)
     }
@@ -3544,15 +3625,12 @@
     /// download named after the cached subject, behind the session guard.
     #[tokio::test]
     async fn download_raw_message_as_eml() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let data_path = data_dir.path().to_str().unwrap();
-        let config = test_config_with_imap(static_dir.path().to_str().unwrap(), data_path);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_path, &user_hash);
+        let user_hash = t.hash.clone();
         {
             let conn = test_open_db(data_path, &user_hash);
             crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 0, highest_modseq: 0 }).unwrap();
@@ -3561,7 +3639,7 @@
             crate::db::messages::upsert_message(&conn, "INBOX", 43, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Huge", from_address: "a@example.com", from_name: "A", to_json: "[]", cc_json: "[]", date: "", date_epoch: 2, flags_csv: "", size: huge, has_attachments: true, snippet: "", reaction: None }).unwrap();
         }
         let imap_client: Arc<dyn ImapClient> = Arc::new(MockImapClient::new());
-        let app = create_router(AppServices { config, store, imap_client, search_engine: test_search_engine(data_path), db_pool_manager: test_db_pool_manager(data_path), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, ..t.services.clone() });
 
         // No session: refused.
         let req = Request::builder().uri(format!("/api/messages/{inbox_id}/42/raw")).header("x-requested-with", "XMLHttpRequest");
@@ -3892,22 +3970,16 @@
 
     #[tokio::test]
     async fn send_returns_200_on_success() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let user_hash = t.hash.clone();
 
         let mock_smtp: Arc<dyn SmtpClient> = Arc::new(MockSmtpClient::new());
         let mock_imap: Arc<dyn ImapClient> = Arc::new(MockImapClient::new());
         let db_pool_manager = test_db_pool_manager(data_dir.path().to_str().unwrap());
-        let app = create_router(AppServices { config, store, imap_client: mock_imap, smtp_client: mock_smtp, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: db_pool_manager.clone(), ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client: mock_imap, smtp_client: mock_smtp, db_pool_manager: db_pool_manager.clone(), ..t.services.clone() });
 
         let mut req = Request::builder()
             .method("POST")
@@ -3939,19 +4011,11 @@
 
     #[tokio::test]
     async fn send_returns_400_without_recipients() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -3977,19 +4041,11 @@
 
     #[tokio::test]
     async fn send_returns_400_with_empty_body_and_subject() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -4011,20 +4067,12 @@
 
     #[tokio::test]
     async fn send_returns_503_when_smtp_not_configured() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         // Use config WITHOUT smtp_host
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -4050,23 +4098,15 @@
 
     #[tokio::test]
     async fn send_returns_503_when_smtp_fails() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
         let failing_smtp: Arc<dyn SmtpClient> = Arc::new(
             MockSmtpClient::new()
                 .with_error(SmtpError::SendFailed("relay denied".to_string())),
         );
-        let app = create_router(AppServices { config, store, smtp_client: failing_smtp, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let t = TestEnv::builder("alice@example.com").smtp_host().smtp(failing_smtp).data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -4095,24 +4135,16 @@
 
     #[tokio::test]
     async fn send_rejects_path_traversal_draft_id() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
         // Absolute path that would be removed by cleanup if it were trusted.
         let sentinel = data_dir.path().join("must-survive");
         fs::create_dir_all(&sentinel).unwrap();
         fs::write(sentinel.join("keep"), "keep").unwrap();
 
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -4192,19 +4224,11 @@
 
     #[tokio::test]
     async fn outbox_enqueue_returns_id_and_send_after() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -4231,17 +4255,10 @@
 
     #[tokio::test]
     async fn pgp_body_and_a_large_signed_send_are_taken() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
+        let app = t.app();
 
         let post = |uri: &str, body: String| {
             let mut req = Request::builder()
@@ -4281,19 +4298,11 @@
 
     #[tokio::test]
     async fn outbox_enqueue_returns_400_without_recipients() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("POST")
@@ -4315,19 +4324,11 @@
 
     #[tokio::test]
     async fn outbox_list_then_cancel_round_trip() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut enqueue_req = Request::builder()
             .method("POST")
@@ -4388,19 +4389,11 @@
 
     #[tokio::test]
     async fn sending_a_scheduled_draft_replaces_the_scheduled_copy() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let draft = "6f1c2b9e-4a7d-4e3b-9c1a-2d5e8f0a1b3c";
         let send_at = (chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339();
@@ -4454,19 +4447,11 @@
 
     #[tokio::test]
     async fn outbox_delete_returns_404_for_unknown_id() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_smtp(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-
-        let app = create_router(AppServices { config, store, search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()), ..test_services("/tmp") });
+        let app = t.app();
 
         let mut req = Request::builder()
             .method("DELETE")
@@ -4773,25 +4758,15 @@
 
     #[tokio::test]
     async fn mfa_status_returns_passkey_fields() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         provision_user_db(
             data_dir.path().to_str().unwrap(),
             &crate::auth::user_data::hash_email("alice@example.com"),
         );
 
-        let app = create_router(AppServices {
-            config,
-            store,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
-        });
+        let app = t.app();
 
         let mut req = Request::builder()
             .uri("/api/mfa/status")
@@ -4904,25 +4879,15 @@
 
     #[tokio::test]
     async fn passkey_list_returns_empty_initially() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         provision_user_db(
             data_dir.path().to_str().unwrap(),
             &crate::auth::user_data::hash_email("alice@example.com"),
         );
 
-        let app = create_router(AppServices {
-            config,
-            store,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
-        });
+        let app = t.app();
 
         let mut req = Request::builder()
             .uri("/api/mfa/passkeys")
@@ -4940,14 +4905,9 @@
 
     #[tokio::test]
     async fn passkey_only_set_without_passkeys_returns_400() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         provision_user_db(
             data_dir.path().to_str().unwrap(),
             &crate::auth::user_data::hash_email("alice@example.com"),
@@ -4957,11 +4917,8 @@
         let admin = Arc::new(crate::routes::admin::AdminState::default());
         admin.stamp_ago(&account_id, Duration::from_secs(1));
         let app = create_router(AppServices {
-            config,
-            store,
             admin,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
+            ..t.services.clone()
         });
 
         let mut req = Request::builder()
@@ -5068,17 +5025,11 @@
     /// must be refused with 400 to prevent account lockout.
     #[tokio::test]
     async fn passkey_delete_last_key_with_passkey_only_returns_400() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let user_hash = t.hash.clone();
 
         let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
         crate::db::mfa::insert_passkey(
@@ -5100,11 +5051,8 @@
         let admin = Arc::new(crate::routes::admin::AdminState::default());
         admin.stamp_ago(&account_id, Duration::from_secs(1));
         let app = create_router(AppServices {
-            config,
-            store,
             admin,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
+            ..t.services.clone()
         });
 
         let mut req = Request::builder()
@@ -5127,18 +5075,12 @@
     /// password and the factor (`POST /api/mfa/reauth`), not a code guess.
     #[tokio::test]
     async fn totp_delete_without_a_reauthentication_returns_401() {
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let mfa_crypto = test_mfa_crypto();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
+        let user_hash = t.hash.clone();
 
         let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
 
@@ -5155,11 +5097,8 @@
         drop(conn);
 
         let app = create_router(AppServices {
-            config,
-            store,
             mfa_crypto: mfa_crypto.clone(),
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
+            ..t.services.clone()
         });
 
         let mut req = Request::builder()
@@ -5190,22 +5129,11 @@
         // Passing a plaintext folder name instead of an encrypted folder ID
         // must return 400 - the decryption guard rejects anything that is not
         // a valid AES-GCM ciphertext produced by the session cipher.
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &crate::auth::user_data::hash_email("alice@example.com"));
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
-        let app = create_router(AppServices {
-            config,
-            store,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
-        });
+        let app = t.app();
 
         let mut req = Request::builder()
             .uri("/api/messages/INBOX/1")
@@ -5275,15 +5203,9 @@
         use base64::Engine;
         use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
-        let config = test_config_with_imap(
-            static_dir.path().to_str().unwrap(),
-            data_dir.path().to_str().unwrap(),
-        );
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-        provision_user_db(data_dir.path().to_str().unwrap(), &crate::auth::user_data::hash_email("alice@example.com"));
+        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
 
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
         let valid_id = cipher.encrypt("INBOX");
@@ -5293,12 +5215,7 @@
         bytes[20] ^= 0xFF;
         let tampered_id = URL_SAFE_NO_PAD.encode(&bytes);
 
-        let app = create_router(AppServices {
-            config,
-            store,
-            search_engine: test_search_engine(data_dir.path().to_str().unwrap()), db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-            ..test_services("/tmp")
-        });
+        let app = t.app();
 
         let mut req = Request::builder()
             .uri(format!("/api/messages/{tampered_id}/1"))
@@ -5777,20 +5694,6 @@
         /// The same, the IMAP server being `mock` (e.g. with bodies).
         fn with_mock(mock: MockImapClient) -> Self {
             let data_dir = TempDir::new().unwrap();
-            let static_dir = setup_static_dir();
-            let config = test_config_with_imap(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
-            let store = test_store();
-            let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
-            let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
-            let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-            provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-            let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
-            for (folder, uid) in [("INBOX", 1), ("INBOX", 2), ("Archive", 5)] {
-                conn.execute("INSERT OR IGNORE INTO folders (name) VALUES (?1)", [folder]).unwrap();
-                crate::db::messages::upsert_message(&conn, folder, uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Hi", from_address: "a@b.com", from_name: "A", to_json: "[]", cc_json: "[]", date: "2024-01-01", date_epoch: i64::from(uid), flags_csv: "\\Seen", size: 0, has_attachments: false, snippet: "", reaction: None })
-                    .unwrap();
-            }
-            drop(conn);
             let folder = |name: &str, attrs: &[&str]| crate::imap::client::ImapFolder {
                 name: name.to_string(),
                 delimiter: Some("/".to_string()),
@@ -5810,15 +5713,18 @@
                     // A shared mailbox's keyword: not this user's tag to remove.
                     .with_server_keyword("shared/tags-team@example.com/INBOX", "$label2", [7]),
             );
-            let imap_client: Arc<dyn ImapClient> = mock.clone();
-            let app = create_router(AppServices {
-                config,
-                store,
-                imap_client,
-                search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
-                db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-                ..test_services("/tmp")
-            });
+            let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).imap(mock.clone()).build();
+            let (browser_id, account_id, token) = t.auth.clone();
+            let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
+            let user_hash = t.hash.clone();
+            let conn = t.db();
+            for (folder, uid) in [("INBOX", 1), ("INBOX", 2), ("Archive", 5)] {
+                conn.execute("INSERT OR IGNORE INTO folders (name) VALUES (?1)", [folder]).unwrap();
+                crate::db::messages::upsert_message(&conn, folder, uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Hi", from_address: "a@b.com", from_name: "A", to_json: "[]", cc_json: "[]", date: "2024-01-01", date_epoch: i64::from(uid), flags_csv: "\\Seen", size: 0, has_attachments: false, snippet: "", reaction: None })
+                    .unwrap();
+            }
+            drop(conn);
+            let app = t.app();
             TagTestApp {
                 app,
                 mock,
@@ -6075,15 +5981,12 @@
     #[tokio::test]
     async fn inline_images_are_stored_apart_and_survive_replies() {
         use base64::Engine;
-        let static_dir = setup_static_dir();
         let data_dir = TempDir::new().unwrap();
         let data = data_dir.path().to_str().unwrap();
-        let config = test_config_with_smtp(static_dir.path().to_str().unwrap(), data);
-        let store = test_store();
-        let (browser_id, account_id, token) = setup_test_account(&store, "alice@example.com");
+        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-        provision_user_db(data, &user_hash);
+        let user_hash = t.hash.clone();
 
         // A 1 MB screenshot.
         let image: Vec<u8> = (0..1_000_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
@@ -6103,7 +6006,7 @@
         let smtp = Arc::new(MockSmtpClient::new());
         let smtp_client: Arc<dyn SmtpClient> = smtp.clone();
         let pool = test_db_pool_manager(data);
-        let app = create_router(AppServices { config, store, imap_client, smtp_client, search_engine: test_search_engine(data), db_pool_manager: pool, ..test_services("/tmp") });
+        let app = create_router(AppServices { imap_client, smtp_client, db_pool_manager: pool, ..t.services.clone() });
         let call = |method: &str, uri: String, body: Option<serde_json::Value>| {
             let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest");
             for (name, value) in auth_headers(&browser_id, &account_id, &token) {
