@@ -61,6 +61,7 @@ mod marks;
 mod notebook;
 mod send;
 mod settings;
+mod shared_assign;
 mod shortcuts;
 mod tasks;
 
@@ -159,6 +160,8 @@ pub static TOOLS: &[ToolDef] = &[
     mail_organize::MUTE,
     mail_organize::UNMUTE,
     mail_organize::MARK_FOLDER_READ,
+    shared_assign::GET_ASSIGNMENTS,
+    shared_assign::ASSIGN,
     send::SEND_DRAFT,
     events::LIST_EVENTS,
     events::FIND_FREE_TIME,
