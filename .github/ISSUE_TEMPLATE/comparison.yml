@@ -1,0 +1,39 @@
+name: Comparison or benchmark correction
+description: Something on the comparison or performance page is wrong or out of date.
+title: "[Comparison]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for checking. The [comparison page](https://rave.sensnology.se/compare) lists what each
+        product could do on the date it was checked. Maintainers of the other products are welcome
+        here: a link to your documentation or release notes is the quickest way to get a cell fixed.
+  - type: input
+    id: product
+    attributes:
+      label: Product
+      description: Which product or column is it about?
+      placeholder: Roundcube
+    validations:
+      required: true
+  - type: input
+    id: row
+    attributes:
+      label: Row or figure
+      description: The row of the table, or the figure on the performance page.
+      placeholder: Push notifications with the app closed
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: What should it say
+      description: What is wrong, what it should be, and since which version.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: A link to documentation, release notes or code that shows it.
+      placeholder: https://…
