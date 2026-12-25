@@ -160,20 +160,25 @@ pub async fn stop(Extension(session): Extension<SessionState>, services: AppServ
 pub async fn resume(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let env = env()?;
     let job = id.clone();
+    // One write, as the worker's end is: a job still stopping goes on, one
+    // that has just ended is started again, never a resume in between that
+    // the worker's end undoes.
     let ok = db(&services, &session, move |c| {
-        let Some(v) = sj::job(c, &job)? else { return Ok(None) };
-        if v.state == state::RUNNING {
-            // Still stopping: it goes on instead.
-            sj::go_on(c, &job)?;
-            return Ok(Some(true));
-        }
-        // One at a time: another running is resumed instead. Done: only
-        // its failed files, tried again.
-        if jobs::running_of_kind(c, sj::KIND)?.is_some() || !sj::ready_to_resume(c, &job)? {
-            return Ok(Some(false));
-        }
-        jobs::set_state(c, &job, state::RUNNING, None)?;
-        Ok(Some(true))
+        crate::db::write_atomic(c, |c| {
+            let Some(v) = sj::job(c, &job)? else { return Ok(None) };
+            if v.state == state::RUNNING {
+                // Still stopping: it goes on instead.
+                sj::go_on(c, &job)?;
+                return Ok(Some(true));
+            }
+            // One at a time: another running is resumed instead. Done: only
+            // its failed files, tried again.
+            if jobs::running_of_kind(c, sj::KIND)?.is_some() || !sj::ready_to_resume(c, &job)? {
+                return Ok(Some(false));
+            }
+            jobs::set_state(c, &job, state::RUNNING, None)?;
+            Ok(Some(true))
+        })
     })
     .await?;
     match ok {

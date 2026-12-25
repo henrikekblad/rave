@@ -14,6 +14,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **The Proxmox installer no longer stops after installing curl when run from the Proxmox web shell**. A short step in the container could be hung up (exit 129) when the script ran in an interactive shell, and the error named the step before it. Commands in the container now run without the terminal, a hang-up is tried once more, and each step names itself. ([#175](https://github.com/henrikekblad/rave/issues/175))
+- **Resume on a *Make searchable* job that is just stopping is no longer lost**. Pressing *Resume* as a stopped job finished the files it was on could answer that the job went on, while the job ended stopped anyway with the rest of its files left. Resume and the end of the job are now decided one at a time: either the job goes on, or it has already stopped and Resume starts it again where it stood. A stop or resume arriving as a round of files was being recorded could also, rarely, end the job as failed; it no longer does. See [Files](docs/files.md#working-with-files).
 
 Thanks to @turnipy for asking for touch controls at any screen size (#174).
 

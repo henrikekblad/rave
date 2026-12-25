@@ -10,14 +10,16 @@ use serde_json::json;
 const USER: &str = "alice@example.com";
 
 /// A worker that, by what it is given: says a typed PDF has text, fails on
-/// `broken`, waits on `slow`, and else makes "a searchable PDF" (a quick
-/// look says yes).
+/// `broken`, waits on `slow`, on `gate=<path>` marks `<path>.started` and
+/// waits until `<path>` is there, and else makes "a searchable PDF" (a
+/// quick look says yes).
 const WORKER: &str = r#"d=$(cat); case "$d" in
   *typed*) echo HasText >&2; exit 67;;
   *broken*) exit 3;;
 esac
 case " $* " in *" --probe "*) exit 0;; esac
 case "$d" in *slow*) sleep 0.3;; esac
+case "$d" in *gate=*) g=${d#*gate=}; g=${g%% *}; : > "$g.started"; while [ ! -e "$g" ]; do sleep 0.01; done;; esac
 printf '%%PDF-1.7 searchable\n%%%%EOF\n'"#;
 
 struct Env {
@@ -280,22 +282,94 @@ async fn read_the_text_again_needs_the_ocr() {
     assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("FILES_NO_OCR")));
 }
 
+/// Four photos the worker holds at `gate` (see [`WORKER`]), a job started
+/// on them, and its id once the worker is on its first file.
+async fn gated_job(e: &Env, gate: &std::path::Path) -> String {
+    for i in 0..4 {
+        e.upload(None, &format!("held {i}.jpg"), format!("gate={} photo {i}", gate.display()).as_bytes()).await;
+    }
+    let (_, job) = e.json("POST", "/api/files/searchable/jobs", Some(json!({ "kind": "all" }))).await;
+    let started = gate.with_extension("started");
+    for _ in 0..1000 {
+        if started.exists() {
+            return job["id"].as_str().unwrap().to_string();
+        }
+        // Listing starts it, when another test's job (the same user) held
+        // the worker as it was started.
+        e.json("GET", "/api/files/searchable/jobs", None).await;
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the worker did not start");
+}
+
+impl Env {
+    async fn stop(&self, id: &str) {
+        let (_, v) = self.json("POST", &format!("/api/files/searchable/jobs/{id}/stop"), None).await;
+        assert_eq!(v["cancel_requested"], json!(true), "{v}");
+    }
+
+    async fn resume(&self, id: &str) -> serde_json::Value {
+        let (status, v) = self.json("POST", &format!("/api/files/searchable/jobs/{id}/resume"), None).await;
+        assert_eq!((status, v["cancel_requested"].clone()), (StatusCode::OK, json!(false)), "{v}");
+        v
+    }
+
+    async fn ends_done(&self, id: &str) {
+        let job = self.ended(id).await;
+        assert_eq!((job["state"].clone(), job["done"].clone()), (json!("done"), json!(4)), "{job}");
+    }
+}
+
 /// *Resume* while a job is still stopping (the files under way not done
 /// yet): it goes on to the end rather than stopping anyway.
 #[tokio::test]
 async fn resume_while_stopping_goes_on() {
     let e = env(true);
-    for i in 0..4 {
-        e.upload(None, &format!("slow {i}.jpg"), format!("slow photo {i}").as_bytes()).await;
+    let dir = TempDir::new().unwrap();
+    let gate = dir.path().join("open");
+    let id = gated_job(&e, &gate).await;
+    e.stop(&id).await;
+    e.resume(&id).await;
+    std::fs::write(&gate, b"").unwrap();
+    e.ends_done(&id).await;
+}
+
+/// *Resume* once the stopping job has ended: started again, it goes on
+/// where it stood.
+#[tokio::test]
+async fn resume_after_stopping_goes_on() {
+    let e = env(true);
+    let dir = TempDir::new().unwrap();
+    let gate = dir.path().join("open");
+    let id = gated_job(&e, &gate).await;
+    e.stop(&id).await;
+    std::fs::write(&gate, b"").unwrap();
+    assert_eq!(e.ended(&id).await["state"], "cancelled");
+    e.resume(&id).await;
+    e.ends_done(&id).await;
+}
+
+/// *Resume* just as the stopping job ends (the worker has read that it is
+/// to stop and is about to record it): either it goes on or it is started
+/// again, never answered OK and then left stopped (card #255).
+#[tokio::test]
+async fn resume_as_stopping_ends_goes_on() {
+    let e = env(true);
+    let dir = TempDir::new().unwrap();
+    let gate = dir.path().join("open");
+    let id = gated_job(&e, &gate).await;
+    e.stop(&id).await;
+    sj::HOLD_END.insert(id.clone(), std::time::Duration::from_millis(300));
+    std::fs::write(&gate, b"").unwrap();
+    for _ in 0..500 {
+        if !sj::HOLD_END.contains_key(&id) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    let (_, job) = e.json("POST", "/api/files/searchable/jobs", Some(json!({ "kind": "all" }))).await;
-    let id = job["id"].as_str().unwrap().to_string();
-    let (_, v) = e.json("POST", &format!("/api/files/searchable/jobs/{id}/stop"), None).await;
-    assert_eq!(v["cancel_requested"], json!(true));
-    let (status, v) = e.json("POST", &format!("/api/files/searchable/jobs/{id}/resume"), None).await;
-    assert_eq!((status, v["cancel_requested"].clone()), (StatusCode::OK, json!(false)), "{v}");
-    let job = e.ended(&id).await;
-    assert_eq!((job["state"].clone(), job["done"].clone()), (json!("done"), json!(4)), "{job}");
+    assert!(!sj::HOLD_END.contains_key(&id), "the worker did not reach the job's end");
+    e.resume(&id).await;
+    e.ends_done(&id).await;
 }
 
 /// What a look found (a PDF whose quick look crashed, kept as not
