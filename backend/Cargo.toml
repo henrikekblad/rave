@@ -256,3 +256,12 @@ opt-level = 2
 
 [profile.dev.package.tiff]
 opt-level = 2
+
+# Password hashing (the user directory, Files share passwords) at the real
+# cost: unoptimised, one Argon2 hash took about 5 s and every test that signs
+# in through the directory or checks a share password waited for it.
+[profile.dev.package.argon2]
+opt-level = 2
+
+[profile.dev.package.blake2]
+opt-level = 2
