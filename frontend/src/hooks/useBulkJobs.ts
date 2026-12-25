@@ -103,7 +103,8 @@ export function useMatchingCount(set: AnyMatchingSet | null, enabled: boolean) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["bulk-count", matchingSetKey(set)],
-    queryFn: () => apiPost<MatchingCount>("/bulk-jobs/count", matchingSetBody(queryClient, set!)),
+    // A newer set (the filter editor's conditions as they are typed) cancels the request for the old one.
+    queryFn: ({ signal }) => apiPost<MatchingCount>("/bulk-jobs/count", matchingSetBody(queryClient, set!), {}, signal),
     enabled: enabled && !!set,
     staleTime: 30_000,
   });
