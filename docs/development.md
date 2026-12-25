@@ -102,6 +102,7 @@ rest, and no single `rustc` holds all the code at once:
 | `rave-doc-fields` (`crates/doc-fields`) | Dates and payment details read from documents' text and QR codes | `crate::files::docs::date`, `crate::files::docs::payment`, `crate::files::docs::store::parse_decimal` |
 | `rave-db` (`crates/db`) | The per-user and server SQLite databases: the pool, the queries, the migrations (`crates/db/migrations/`, `crates/db/migrations_server/`), and the small rules the queries share with the rest of the server (folder kinds, token scopes, the shared-mailbox registry, signature sanitising, usage counters) | `crate::db::*` (but `db::calendar`, `calendar_series`, `calendars`, `tag_jobs`), `crate::auth::user_data`, `crate::folder_kind`, `crate::users::{flags, gate}`, `crate::shared_mailbox::names`, `crate::internal_stats` |
 | `rave-text` (`crates/text`) | The plain text of mail bodies: message snippets, HTML made plain (used by `rave-decode` and `rave-db`) | `crate::snippet` |
+| `rave-smime` (`crates/smime`) | S/MIME in received mail: which messages are S/MIME, signatures checked (OpenSSL), the content of opaque signed mail | `crate::smime` uses it |
 
 The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
 so the rest of its code does not know the difference: `src/db/mod.rs` is `pub use rave_db::*` plus
@@ -116,7 +117,7 @@ and `ts-export` turn on the crates' own. Dependencies used by more than one memb
 crates have the fixed version `0.0.0` (never published; a release bumps only the server).
 
 `cargo build`, `cargo test` and `cargo clippy` in `backend/` take every member;
-`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`) runs one
+`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`, `-p rave-smime`) runs one
 crate's tests without building the server. `cargo test --bins` runs only the server's: add `--lib`
 for the crates'. A crate's test fixtures the server's tests use are behind its `test-support`
 feature (the server's dev-dependency turns it on): rave-db's makes a new user database in tests a

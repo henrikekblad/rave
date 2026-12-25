@@ -1,0 +1,28 @@
+[package]
+name = "rave-smime"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's S/MIME: received signatures checked, opaque signed mail unwrapped"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+mail-parser = { workspace = true }
+# OpenSSL is linked into the server already (native-tls for IMAP and SMTP):
+# PKCS#7 reads the BER that S/MIME clients send, and its chain building
+# checks certificates for S/MIME signing.
+openssl = "0.10.81"
+serde = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+
+[features]
+# TypeScript bindings (SmimeStatus and friends), as the server's `ts-export`.
+ts-export = ["dep:ts-rs"]

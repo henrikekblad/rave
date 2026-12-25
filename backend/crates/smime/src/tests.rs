@@ -1,0 +1,446 @@
+//! Signed and encrypted test messages made here, with a test root, an
+//! intermediate and end-entity certificates (example.com addresses).
+
+use super::*;
+use base64::Engine;
+use openssl::asn1::{Asn1Integer, Asn1Time};
+use openssl::bn::BigNum;
+use openssl::ec::{EcGroup, EcKey};
+use openssl::pkey::{PKey, Private};
+use openssl::rsa::Rsa;
+use openssl::symm::Cipher;
+use openssl::x509::extension::{BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName};
+use openssl::x509::{X509Builder, X509NameBuilder};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+const DAY: i64 = 86_400;
+
+struct Id {
+    cert: X509,
+    key: PKey<Private>,
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+fn ec_key() -> PKey<Private> {
+    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+    PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap()
+}
+
+struct Spec<'a> {
+    cn: &'a str,
+    email: Option<&'a str>,
+    ca: bool,
+    /// Valid from/until, days from now.
+    from_days: i64,
+    until_days: i64,
+    key: Option<PKey<Private>>,
+}
+
+impl<'a> Spec<'a> {
+    fn ca(cn: &'a str) -> Self {
+        Spec { cn, email: None, ca: true, from_days: -1, until_days: 3650, key: None }
+    }
+    fn person(cn: &'a str, email: &'a str) -> Self {
+        Spec { cn, email: Some(email), ca: false, from_days: -1, until_days: 365, key: None }
+    }
+}
+
+fn issue(spec: Spec<'_>, issuer: Option<&Id>) -> Id {
+    static SERIAL: AtomicU32 = AtomicU32::new(1);
+    let key = spec.key.unwrap_or_else(ec_key);
+    let mut name = X509NameBuilder::new().unwrap();
+    name.append_entry_by_nid(Nid::COUNTRYNAME, "SE").unwrap();
+    name.append_entry_by_nid(Nid::ORGANIZATIONNAME, "Example Ltd").unwrap();
+    name.append_entry_by_nid(Nid::COMMONNAME, spec.cn).unwrap();
+    let name = name.build();
+    let mut b = X509Builder::new().unwrap();
+    b.set_version(2).unwrap();
+    let serial = BigNum::from_u32(SERIAL.fetch_add(1, Ordering::Relaxed)).unwrap();
+    b.set_serial_number(&Asn1Integer::from_bn(&serial).unwrap()).unwrap();
+    b.set_subject_name(&name).unwrap();
+    b.set_issuer_name(issuer.map_or(&*name, |i| i.cert.subject_name())).unwrap();
+    b.set_pubkey(&key).unwrap();
+    b.set_not_before(&Asn1Time::from_unix(now() + spec.from_days * DAY).unwrap()).unwrap();
+    b.set_not_after(&Asn1Time::from_unix(now() + spec.until_days * DAY).unwrap()).unwrap();
+    if spec.ca {
+        b.append_extension(BasicConstraints::new().critical().ca().build().unwrap()).unwrap();
+        b.append_extension(KeyUsage::new().critical().key_cert_sign().crl_sign().build().unwrap()).unwrap();
+    } else {
+        b.append_extension(BasicConstraints::new().critical().build().unwrap()).unwrap();
+        b.append_extension(KeyUsage::new().critical().digital_signature().non_repudiation().key_encipherment().build().unwrap()).unwrap();
+        b.append_extension(ExtendedKeyUsage::new().email_protection().build().unwrap()).unwrap();
+        if let Some(email) = spec.email {
+            let san = SubjectAlternativeName::new().email(email).build(&b.x509v3_context(issuer.map(|i| &*i.cert), None)).unwrap();
+            b.append_extension(san).unwrap();
+        }
+    }
+    let signing_key = issuer.map_or(&key, |i| &i.key);
+    b.sign(signing_key, MessageDigest::sha256()).unwrap();
+    Id { cert: b.build(), key }
+}
+
+/// A root, an intermediate under it, and Alice under that.
+struct Pki {
+    root: Id,
+    intermediate: Id,
+    alice: Id,
+}
+
+fn pki() -> Pki {
+    let root = issue(Spec::ca("Example Root CA"), None);
+    let intermediate = issue(Spec::ca("Example Mail CA"), Some(&root));
+    let alice = issue(Spec::person("Alice Example", "alice@example.com"), Some(&intermediate));
+    Pki { root, intermediate, alice }
+}
+
+fn roots(p: &Pki) -> TrustStore {
+    TrustStore::from_certs(&[&p.root.cert.to_der().unwrap()]).unwrap()
+}
+
+const BODY_PART: &str = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit\r\n\r\nHello Bob, this is signed.\r\n";
+
+fn stack(certs: &[&X509]) -> Stack<X509> {
+    let mut s = Stack::new().unwrap();
+    for c in certs {
+        s.push((*c).clone()).unwrap();
+    }
+    s
+}
+
+fn b64_lines(der: &[u8]) -> String {
+    let b64 = base64::engine::general_purpose::STANDARD.encode(der);
+    b64.as_bytes().chunks(76).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join("\r\n")
+}
+
+fn signature(signer: &Id, chain: &[&X509], content: &[u8], flags: Pkcs7Flags) -> Vec<u8> {
+    Pkcs7::sign(&signer.cert, &signer.key, &stack(chain), content, flags).unwrap().to_der().unwrap()
+}
+
+fn detached_with(from: &str, part: &str, p7s: &[u8]) -> Vec<u8> {
+    format!(
+        "From: {from}\r\nTo: bob@example.com\r\nSubject: Signed\r\nMIME-Version: 1.0\r\n\
+         Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"BOUND\"\r\n\r\n\
+         This is an S/MIME signed message\r\n\r\n--BOUND\r\n{part}\r\n--BOUND\r\n\
+         Content-Type: application/pkcs7-signature; name=smime.p7s\r\nContent-Transfer-Encoding: base64\r\n\
+         Content-Disposition: attachment; filename=smime.p7s\r\n\r\n{}\r\n\r\n--BOUND--\r\n",
+        b64_lines(p7s)
+    )
+    .into_bytes()
+}
+
+/// A detached-signature message from `from`, signed by `signer` with `chain`.
+fn detached(from: &str, signer: &Id, chain: &[&X509]) -> Vec<u8> {
+    let p7s = signature(signer, chain, BODY_PART.as_bytes(), Pkcs7Flags::DETACHED | Pkcs7Flags::BINARY);
+    detached_with(from, BODY_PART, &p7s)
+}
+
+fn opaque_with(from: &str, der: &[u8]) -> Vec<u8> {
+    format!(
+        "From: {from}\r\nTo: bob@example.com\r\nSubject: Opaque\r\nMIME-Version: 1.0\r\n\
+         Content-Type: application/pkcs7-mime; smime-type=signed-data; name=smime.p7m\r\n\
+         Content-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=smime.p7m\r\n\r\n{}\r\n",
+        b64_lines(der)
+    )
+    .into_bytes()
+}
+
+fn opaque(from: &str, signer: &Id, chain: &[&X509]) -> Vec<u8> {
+    opaque_with(from, &signature(signer, chain, BODY_PART.as_bytes(), Pkcs7Flags::BINARY))
+}
+
+fn verdict(raw: &[u8], from: &str, roots: &TrustStore) -> SmimeVerdict {
+    verify(raw, from, roots).expect("S/MIME").verdict.expect("signed")
+}
+
+#[test]
+fn a_good_signature_is_valid_with_the_signer_details() {
+    let p = pki();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let status = verify(&raw, "Alice@Example.com", &roots(&p)).unwrap();
+    assert_eq!(status.kind, SmimeKind::Signed);
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    assert!(!status.opaque);
+    let signer = status.signer.unwrap();
+    assert!(signer.subject.starts_with("CN=Alice Example, O=Example Ltd"), "{}", signer.subject);
+    assert!(signer.issuer.starts_with("CN=Example Mail CA"), "{}", signer.issuer);
+    assert_eq!(signer.emails, vec!["alice@example.com"]);
+    assert_eq!(signer.fingerprint.len(), 32 * 3 - 1);
+    assert!(signer.not_before < now() && now() < signer.not_after);
+    assert_eq!(status.signer_der.as_deref(), Some(p.alice.cert.to_der().unwrap().as_slice()));
+}
+
+#[test]
+fn a_changed_message_is_invalid() {
+    let p = pki();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let changed = String::from_utf8(raw).unwrap().replace("Hello Bob", "Hello Eve").into_bytes();
+    let status = verify(&changed, "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid));
+    assert!(status.signer.is_some(), "the details still name the certificate");
+    assert!(status.signer_der.is_none(), "an invalid signature's certificate is not kept");
+}
+
+#[test]
+fn an_expired_certificate_is_expired() {
+    let p = pki();
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let raw = detached("alice@example.com", &old, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Expired);
+    let early = issue(Spec { from_days: 30, until_days: 300, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let raw = detached("alice@example.com", &early, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Expired);
+}
+
+#[test]
+fn another_address_than_from_is_a_mismatch() {
+    let p = pki();
+    let raw = detached("mallory@example.com", &p.alice, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "mallory@example.com", &roots(&p)), SmimeVerdict::AddressMismatch);
+    assert_eq!(verdict(&raw, "", &roots(&p)), SmimeVerdict::AddressMismatch);
+}
+
+#[test]
+fn the_subject_email_address_counts_too() {
+    let p = pki();
+    let mut name = X509NameBuilder::new().unwrap();
+    name.append_entry_by_nid(Nid::COMMONNAME, "Bob").unwrap();
+    name.append_entry_by_nid(Nid::PKCS9_EMAILADDRESS, "bob@example.com").unwrap();
+    let bob = issue(Spec { email: None, ..Spec::person("Bob", "") }, Some(&p.intermediate));
+    // The helper's subject has no emailAddress: rebuild one that has.
+    let mut b = X509Builder::new().unwrap();
+    b.set_version(2).unwrap();
+    b.set_subject_name(&name.build()).unwrap();
+    b.set_issuer_name(p.intermediate.cert.subject_name()).unwrap();
+    b.set_pubkey(&bob.key).unwrap();
+    b.set_not_before(&Asn1Time::from_unix(now() - DAY).unwrap()).unwrap();
+    b.set_not_after(&Asn1Time::from_unix(now() + 30 * DAY).unwrap()).unwrap();
+    b.append_extension(ExtendedKeyUsage::new().email_protection().build().unwrap()).unwrap();
+    b.sign(&p.intermediate.key, MessageDigest::sha256()).unwrap();
+    let bob = Id { cert: b.build(), key: bob.key };
+    let raw = detached("bob@example.com", &bob, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "bob@example.com", &roots(&p)), SmimeVerdict::Valid);
+}
+
+#[test]
+fn an_unknown_ca_or_a_self_signed_certificate_is_an_unknown_issuer() {
+    let p = pki();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let other = issue(Spec::ca("Other Root CA"), None);
+    let elsewhere = TrustStore::from_certs(&[&other.cert.to_pem().unwrap()]).unwrap();
+    assert_eq!(verdict(&raw, "alice@example.com", &elsewhere), SmimeVerdict::UnknownIssuer);
+
+    // Without the intermediate in the signature, the chain can't be built.
+    let raw = detached("alice@example.com", &p.alice, &[]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::UnknownIssuer);
+
+    // Self-signed.
+    let me = issue(Spec::person("Alice Example", "alice@example.com"), None);
+    let raw = detached("alice@example.com", &me, &[]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::UnknownIssuer);
+}
+
+#[test]
+fn a_ca_certificate_cannot_sign_mail() {
+    // The intermediate itself (no emailProtection, a CA): not for S/MIME signing.
+    let p = pki();
+    let raw = detached("alice@example.com", &p.intermediate, &[]);
+    let status = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    assert_ne!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+}
+
+#[test]
+fn an_opaque_signed_message_is_checked_and_its_content_shown() {
+    let p = pki();
+    let raw = opaque("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    assert_eq!(shape(&raw), Some(Shape::Opaque));
+    let status = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    assert!(status.opaque);
+    assert_eq!(opaque_content(&raw).unwrap(), BODY_PART.as_bytes());
+    // Without smime-type the blob says what it is.
+    let bare = String::from_utf8(raw).unwrap().replace(" smime-type=signed-data;", "").into_bytes();
+    assert_eq!(shape(&bare), Some(Shape::Pkcs7Mime));
+    assert_eq!(verdict(&bare, "alice@example.com", &roots(&p)), SmimeVerdict::Valid);
+    assert_eq!(opaque_content(&bare).unwrap(), BODY_PART.as_bytes());
+}
+
+#[test]
+fn an_opaque_message_with_a_bad_signature_still_shows_its_content() {
+    let p = pki();
+    let mut der = signature(&p.alice, &[&p.intermediate.cert], BODY_PART.as_bytes(), Pkcs7Flags::BINARY);
+    let at = der.windows(9).position(|w| w == b"Hello Bob").unwrap();
+    der[at + 6..at + 9].copy_from_slice(b"Eve");
+    let raw = opaque_with("alice@example.com", &der);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Invalid);
+    assert!(String::from_utf8(opaque_content(&raw).unwrap()).unwrap().contains("Hello Eve"));
+}
+
+#[test]
+fn an_encrypted_message_is_encrypted() {
+    let rsa = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
+    let p = pki();
+    let bob = issue(Spec { key: Some(rsa), ..Spec::person("Bob", "bob@example.com") }, Some(&p.intermediate));
+    let der = Pkcs7::encrypt(&stack(&[&bob.cert]), BODY_PART.as_bytes(), Cipher::aes_256_cbc(), Pkcs7Flags::BINARY).unwrap().to_der().unwrap();
+    let raw = format!(
+        "From: alice@example.com\r\nSubject: Secret\r\nMIME-Version: 1.0\r\n\
+         Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\n\
+         Content-Transfer-Encoding: base64\r\n\r\n{}\r\n",
+        b64_lines(&der)
+    );
+    assert_eq!(shape(raw.as_bytes()), Some(Shape::Encrypted));
+    let status = verify(raw.as_bytes(), "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!(status, encrypted());
+    assert!(opaque_content(raw.as_bytes()).is_none());
+    // Without smime-type: the blob is enveloped-data.
+    let bare = raw.replace(" smime-type=enveloped-data;", "");
+    assert_eq!(verify(bare.as_bytes(), "alice@example.com", &roots(&p)).unwrap().kind, SmimeKind::Encrypted);
+}
+
+#[test]
+fn a_message_stored_with_bare_lf_still_verifies() {
+    // OpenSSL's own S/MIME writer: LF line ends, the content signed in
+    // canonical (CRLF) form.
+    let p = pki();
+    let content = b"Content-Type: text/plain\n\nHello Bob, this is signed.\n";
+    let p7 = Pkcs7::sign(&p.alice.cert, &p.alice.key, &stack(&[&p.intermediate.cert]), content, Pkcs7Flags::DETACHED).unwrap();
+    let smime = p7.to_smime(content, Pkcs7Flags::DETACHED).unwrap();
+    let mut raw = b"From: alice@example.com\nSubject: LF\n".to_vec();
+    raw.extend_from_slice(&smime);
+    let raw = String::from_utf8(raw).unwrap().replace("\r\n", "\n").into_bytes();
+    assert_eq!(shape(&raw), Some(Shape::Detached));
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Valid);
+}
+
+#[test]
+fn rsa_signatures_verify() {
+    let p = pki();
+    let rsa = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
+    let alice = issue(Spec { key: Some(rsa), ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let raw = detached("alice@example.com", &alice, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Valid);
+}
+
+#[test]
+fn pgp_and_plain_mail_are_not_smime() {
+    let p = pki();
+    let pgp = "From: alice@example.com\r\nContent-Type: multipart/signed; micalg=pgp-sha256;\r\n protocol=\"application/pgp-signature\"; boundary=\"b\"\r\n\r\n\
+               --b\r\nContent-Type: text/plain\r\n\r\nHi\r\n--b\r\nContent-Type: application/pgp-signature\r\n\r\n\
+               -----BEGIN PGP SIGNATURE-----\r\nabc\r\n-----END PGP SIGNATURE-----\r\n--b--\r\n";
+    assert_eq!(shape(pgp.as_bytes()), None);
+    assert!(verify(pgp.as_bytes(), "alice@example.com", &roots(&p)).is_none());
+    assert!(opaque_content(pgp.as_bytes()).is_none());
+    let plain = b"From: alice@example.com\r\nSubject: Hi\r\n\r\nHello\r\n";
+    assert!(verify(plain, "alice@example.com", &roots(&p)).is_none());
+    assert!(verify(b"", "", &roots(&p)).is_none());
+}
+
+#[test]
+fn shapes_from_the_header() {
+    let h = |ct: &str| shape_of_headers(&format!("Subject: x\r\nContent-Type: {ct}"));
+    assert_eq!(h("multipart/signed; protocol=\"application/x-pkcs7-signature\"; boundary=b"), Some(Shape::Detached));
+    assert_eq!(h("Multipart/Signed; protocol=\"Application/PKCS7-Signature\"; boundary=b"), Some(Shape::Detached));
+    assert_eq!(h("multipart/signed; protocol=\"application/pgp-signature\"; boundary=b"), None);
+    assert_eq!(h("application/x-pkcs7-mime; smime-type=signed-data"), Some(Shape::Opaque));
+    assert_eq!(h("application/pkcs7-mime; smime-type=authEnveloped-data"), Some(Shape::Encrypted));
+    assert_eq!(h("application/pkcs7-mime; smime-type=certs-only"), None);
+    assert_eq!(h("application/pkcs7-mime"), Some(Shape::Pkcs7Mime));
+    assert_eq!(h("text/plain"), None);
+    assert_eq!(shape_of_headers(""), None);
+    assert_eq!(not_checked(Shape::Opaque).verdict, Some(SmimeVerdict::NotChecked));
+    assert_eq!(not_checked(Shape::Encrypted).kind, SmimeKind::Encrypted);
+}
+
+/// A small deterministic generator for the garbage tests.
+fn noise(seed: u32, len: usize) -> Vec<u8> {
+    let mut x = seed.wrapping_mul(2_654_435_761).max(1);
+    (0..len)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as u8
+        })
+        .collect()
+}
+
+#[test]
+fn truncated_or_garbage_signatures_are_invalid_never_a_panic() {
+    let p = pki();
+    let store = roots(&p);
+    let good = signature(&p.alice, &[&p.intermediate.cert], BODY_PART.as_bytes(), Pkcs7Flags::DETACHED | Pkcs7Flags::BINARY);
+    for cut in (0..good.len()).step_by(7) {
+        let raw = detached_with("alice@example.com", BODY_PART, &good[..cut]);
+        assert_eq!(verdict(&raw, "alice@example.com", &store), SmimeVerdict::Invalid, "cut at {cut}");
+    }
+    for seed in 0..200 {
+        let mut bytes = good.clone();
+        // Flip a few bytes here and there.
+        for (i, b) in noise(seed, 4).into_iter().enumerate() {
+            let at = (usize::from(b) * 7 + i * 131 + seed as usize) % bytes.len();
+            bytes[at] ^= b | 1;
+        }
+        let raw = detached_with("alice@example.com", BODY_PART, &bytes);
+        let v = verdict(&raw, "alice@example.com", &store);
+        assert_ne!(v, SmimeVerdict::NotChecked);
+        let raw = detached_with("alice@example.com", BODY_PART, &noise(seed, 64 + seed as usize * 5));
+        assert_eq!(verdict(&raw, "alice@example.com", &store), SmimeVerdict::Invalid);
+    }
+    // Too large to read.
+    let raw = detached_with("alice@example.com", BODY_PART, &vec![0x30; MAX_SIGNATURE_BYTES + 1]);
+    let status = verify(&raw, "alice@example.com", &store).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid));
+    assert_eq!(status.reason.as_deref(), Some("signature too large"));
+}
+
+#[test]
+fn truncated_or_garbage_opaque_blobs_are_invalid_never_a_panic() {
+    let p = pki();
+    let store = roots(&p);
+    let good = signature(&p.alice, &[&p.intermediate.cert], BODY_PART.as_bytes(), Pkcs7Flags::BINARY);
+    for cut in (0..good.len()).step_by(5) {
+        let raw = opaque_with("alice@example.com", &good[..cut]);
+        if let Some(status) = verify(&raw, "alice@example.com", &store) {
+            assert_eq!(status.verdict, Some(SmimeVerdict::Invalid), "cut at {cut}");
+        }
+        let _ = opaque_content(&raw);
+    }
+    for seed in 0..100 {
+        let raw = opaque_with("alice@example.com", &noise(seed, 32 + seed as usize * 9));
+        if let Some(status) = verify(&raw, "alice@example.com", &store) {
+            assert_eq!(status.verdict, Some(SmimeVerdict::Invalid));
+        }
+        assert!(opaque_content(&raw).is_none());
+    }
+    // A multipart/signed with no signature part, or a broken structure.
+    let lone = "From: alice@example.com\r\nContent-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi\r\n--b--\r\n";
+    assert_eq!(verdict(lone.as_bytes(), "alice@example.com", &store), SmimeVerdict::Invalid);
+    let empty = "From: alice@example.com\r\nContent-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=\"b\"\r\n\r\n";
+    assert_eq!(verdict(empty.as_bytes(), "alice@example.com", &store), SmimeVerdict::Invalid);
+}
+
+#[test]
+fn the_system_store_loads() {
+    assert!(TrustStore::system().is_ok());
+}
+
+#[test]
+fn messages_from_the_openssl_cms_tool_read_as_expected() {
+    // backend/testdata/smime (make.sh): self-signed, so no trusted root.
+    let none = TrustStore::from_certs(&[]).unwrap();
+    let detached = include_bytes!("../../../testdata/smime/detached.eml");
+    let status = verify(detached, "alice@example.com", &none).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::UnknownIssuer), "{status:?}");
+    assert_eq!(status.signer.unwrap().emails, vec!["alice@example.com"]);
+    let changed = String::from_utf8(detached.to_vec()).unwrap().replace("Hello Bob", "Hello Eve");
+    assert_eq!(verdict(changed.as_bytes(), "alice@example.com", &none), SmimeVerdict::Invalid);
+
+    let opaque = include_bytes!("../../../testdata/smime/opaque.eml");
+    assert_eq!(verdict(opaque, "alice@example.com", &none), SmimeVerdict::UnknownIssuer);
+    assert!(String::from_utf8(opaque_content(opaque).unwrap()).unwrap().contains("Hello Bob, this is signed."));
+
+    let encrypted = include_bytes!("../../../testdata/smime/encrypted.eml");
+    assert_eq!(verify(encrypted, "alice@example.com", &none).unwrap().kind, SmimeKind::Encrypted);
+}
