@@ -633,7 +633,7 @@ fn ocr_types(c: &Connection, ids: Vec<i64>) -> rusqlite::Result<Vec<i64>> {
 /// Start a job on `files` (`title`: what it was started on), or, while one
 /// runs, add them to it. Returns its id.
 pub fn start(c: &Connection, scope: Scope, title: &str, files: Vec<i64>) -> Result<String, String> {
-    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = db::write_tx(c).map_err(|e| e.to_string())?;
     let id = match jobs::running_of_kind(&tx, KIND)? {
         Some(id) => {
             let row = jobs::get_job(&tx, &id)?.ok_or("The job is gone")?;
@@ -688,7 +688,7 @@ pub fn go_on(c: &Connection, id: &str) -> Result<(), String> {
 /// (`failed`: those that failed). Nothing when the plan moved on meanwhile
 /// (a round run twice).
 fn save_round(c: &Connection, id: &str, from: usize, n: usize, counts: &Counts, current: Option<&str>, failed: &[i64]) -> Result<(), String> {
-    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    let tx = db::write_tx(c).map_err(|e| e.to_string())?;
     let Some(row) = jobs::get_job(&tx, id)? else { return Ok(()) };
     let mut plan: Plan = serde_json::from_str(&row.plan).map_err(|e| format!("Unreadable job plan: {e}"))?;
     if plan.next != from {
@@ -766,22 +766,44 @@ pub async fn run(env: &Env, user: &str, job_id: &str) {
         }
     };
     let id = job_id.to_string();
-    let _ = db_call(env, user, move |c| match jobs::get_job(c, &id)? {
-        Some(j) if j.job.state == state::RUNNING => {
-            // Files added after the last round was read: not done (it goes on).
-            let more = serde_json::from_str::<Plan>(&j.plan).is_ok_and(|p| p.next < p.files.len());
-            if new_state == state::DONE && more {
-                return Ok(());
+    // One write (`BEGIN IMMEDIATE`), as *Resume* and *Make searchable* are:
+    // a resume or files added either land before this reads the job (it
+    // goes on) or after it has ended (they start it again), never between.
+    let _ = db_call(env, user, move |c| {
+        db::write_atomic(c, |c| {
+            let row = jobs::get_job(c, &id)?;
+            #[cfg(test)]
+            hold_end(&id);
+            match row {
+                Some(j) if j.job.state == state::RUNNING => {
+                    // Files added after the last round was read: not done (it goes on).
+                    let more = serde_json::from_str::<Plan>(&j.plan).is_ok_and(|p| p.next < p.files.len());
+                    if new_state == state::DONE && more {
+                        return Ok(());
+                    }
+                    // Stopped, then resumed (or given files) before it ended: it goes on.
+                    if new_state == state::CANCELLED && !j.job.cancel_requested {
+                        return Ok(());
+                    }
+                    jobs::set_state(c, &id, new_state, error.as_deref())
+                }
+                _ => Ok(()),
             }
-            // Stopped, then resumed (or given files) before it ended: it goes on.
-            if new_state == state::CANCELLED && !j.job.cancel_requested {
-                return Ok(());
-            }
-            jobs::set_state(c, &id, new_state, error.as_deref())
-        }
-        _ => Ok(()),
+        })
     })
     .await;
+}
+
+/// Tests: jobs whose run, once it has read how the job stands at its end,
+/// waits this long before deciding (taken out when it gets there).
+#[cfg(test)]
+pub(crate) static HOLD_END: LazyLock<DashMap<String, Duration>> = LazyLock::new(DashMap::new);
+
+#[cfg(test)]
+fn hold_end(id: &str) {
+    if let Some((_, wait)) = HOLD_END.remove(id) {
+        std::thread::sleep(wait);
+    }
 }
 
 /// Files made at the same time, by all jobs together.
