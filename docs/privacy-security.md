@@ -16,6 +16,12 @@
   warning above the message when the sender looks forged: DMARC failed, the display name borrows a
   contact's name, another address or one of your own domains, or the domain only looks like one
   you know (`paypa1.com`, `exarnple.org`, international letters). Never blocks anything.
+- **Risky attachments and links** ([details](#risky-attachments-and-links)): an attachment of a
+  kind often used in attacks (a program or script, a disk image, an Office file with macros, a
+  disguised name, data that is not what it says, an archive with such a file inside) has a
+  warning on it and asks before it is opened, downloaded or saved to Files; hovering or
+  long-pressing a link shows where it really goes, and a link whose text shows another domain,
+  or whose domain imitates a brand, asks before it opens. Never blocks anything.
 - Chat search: Rave holds the keys of your chat accounts on the
   server and decrypts messages there, so its chat search index (`DATA_DIR/<user>/tantivy-chat/`,
   next to the mail index) holds the plain text of encrypted chats and of files posted in them,
@@ -256,6 +262,49 @@ The results are worked out each time a message is opened, from its stored header
 follow your contacts and trusted servers as they change (the domains you correspond with are
 kept in memory between messages and read again when your contacts or the addresses you write to
 change). An `Authentication-Results` header is read up to its first 16 KB.
+
+## Risky attachments and links
+
+**Attachments.** When Rave fetches a message, it looks at each attachment's name, its declared
+type and the first bytes of its data, and lists in a zip archive the names of the files inside
+(only the archive's directory is read; nothing is unpacked). The reasons are kept with the
+message, shown on the attachment (a warning sign, the reasons on hover and to screen readers),
+and asked about before the file is opened, downloaded, saved to Files, edited or dragged out:
+once per attachment, then it goes ahead. Rave does not scan files for viruses; these are the
+kinds of file attacks use, not a verdict on the file. The rules (all in
+`backend/src/messages/attachment_risk.rs`):
+
+| Reason | When |
+|---|---|
+| Program | The name ends in `.exe`, `.scr`, `.com`, `.pif`, `.msi`, `.jar`, `.apk` or `.lnk`. |
+| Script | `.bat`, `.cmd`, `.js`, `.jse`, `.vbs`, `.vbe`, `.wsf`, `.ps1`, `.hta` or `.reg`. |
+| Disk image | `.iso`, `.img`, `.vhd` or `.vhdx`: opened, it becomes a drive whose files skip Windows' "downloaded from the internet" mark. |
+| Office file with macros | `.docm`, `.dotm`, `.xlsm`, `.xltm`, `.xlam`, `.pptm`, `.potm` or `.ppsm`. |
+| Misleading name | A program, script or disk image behind a harmless extension (`invoice.pdf.exe`, also with spaces between them). |
+| Hidden characters | The name holds bidirectional controls (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C): `invoice‮fdp.exe` shows as `invoiceexe.pdf`. The name is checked, and shown, without them. Trailing dots and spaces are dropped too, as Windows does. |
+| Disguised program | The data is a Windows, Linux or macOS program or a Windows shortcut (its first bytes say so), whatever the name or type says. |
+| Not what it says | A picture, PDF or text file (by its extension, else its declared type) whose data is another kind: a PDF, a picture, a zip, RAR, 7z or gzip archive, an Office/OLE file, a disk image or a web page (HTML, SVG; not for a text file). One picture format for another is fine. |
+| Archive with a risky file | A zip archive (by name or type) with a file inside that one of the name rules above flags; the first such file is named. |
+| Password-protected archive | A zip archive whose files are encrypted: noted, not asked about (the names inside are still checked). |
+| Archive not checked | A 7z, RAR, tar (`.tar.gz` and the like), gzip, cab... archive, a zip that cannot be read or with more than 10,000 files, and a zip cached before this check (its data is not at hand): noted as not checked, never called safe, not asked about. |
+
+A message cached before Rave had these rules is checked by its attachments' names when it is
+opened. AI agents get the same reasons in `get_message` (`risks`).
+
+**Links.** In the reading pane, hovering a link (or a long press on a touch screen) shows where
+it goes: the real address also behind Rave's link proxy. An international domain is shown
+decoded (`bücher.example`) unless it mixes alphabets in one name or is written to look like a
+brand of the sender check's list (`pаypal.com` with a Cyrillic `а`, `paypa1.com`): then it is
+shown in punycode (`xn--pypal-4ve.com`) with a warning. The server judges the hosts with the
+sender check's look-alike rules ([above](#sender-check)), counting only the same letters in
+another alphabet or digits (one letter off is too often a real short-link domain such as
+`apple.co`); a message decrypted in the browser has no such list, and its international names
+stay in punycode. A link whose text is itself an address or a domain on another site than the
+link goes to ("shows example.com, goes to example.net"; `www.` and subdomains of the same site are
+fine), and a link to a look-alike host, asks before it opens, with both domains. Newsletters that
+send every link through a tracking domain while showing their own address ask too. Plain-text
+and HTML mail alike; the mail's own code never runs (the HTML is shown in a sandboxed frame
+without scripts, which Rave's page listens to).
 
 ## Sender images
 

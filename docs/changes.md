@@ -12,6 +12,17 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Server side*
 
+- **Risky attachments and links** ([privacy-security.md](privacy-security.md#risky-attachments-and-links),
+  board #268): `messages::attachment_risk` (the one rule list) assesses each part in
+  `prepare_body_for_cache` from its name, declared type and data (magic bytes; a zip's central
+  directory through the `zip` crate, at most 10,000 entries) and stores the reasons in the cached
+  `attachments_json` (`AttachmentMeta.risk`, kind/level/detail, exported with ts-rs); a list
+  cached before has `risk` missing and is checked by name when opened. `messages::link_hosts`
+  scans the HTML and text for `http(s)://` hosts (at most 300) and returns the international ones
+  and brand homoglyphs (`sender_trust::lookalike`, same skeleton only) as
+  `MessageDetailResponse.link_hosts`. MCP `get_message` adds `risks` to an attachment that has
+  any. No migration. The reading pane's link hint and question (`mailLinkGuard.ts`,
+  `lib/linkCheck.ts`) decode the link proxy's `u` parameter in the browser.
 - **Kept signatures for signing PDFs** ([files.md](files.md#signing-a-pdf), board #265):
   `pdf_signatures` in the user database (V166: kind `signature`/`initials`, source
   `drawn`/`typed`, the PNG and its size), at most 20 per user. `GET`/`POST /api/pdf-signatures`
