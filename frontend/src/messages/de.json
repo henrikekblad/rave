@@ -4567,6 +4567,13 @@
       "fitToWidth": "An Breite anpassen",
       "zoomLevel": "{percent} %"
     },
+    "links": {
+      "mismatch": "Der Link zeigt {shown}, führt aber zu {host}",
+      "lookalike": "{host} ist so geschrieben, dass es wie {like} aussieht",
+      "mixedScript": "{host} mischt Buchstaben verschiedener Alphabete",
+      "confirmTitle": "Diesen Link öffnen?",
+      "confirmGoOn": "Trotzdem öffnen"
+    },
     "quote": {
       "wrote": "Am {date} schrieb {from}:",
       "forwardedMessage": "---------- Weitergeleitete Nachricht ----------",

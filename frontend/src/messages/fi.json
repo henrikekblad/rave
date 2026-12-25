@@ -4567,6 +4567,13 @@
       "fitToWidth": "Sovita leveyteen",
       "zoomLevel": "{percent} %"
     },
+    "links": {
+      "mismatch": "Linkki näyttää osoitteen {shown}, mutta vie osoitteeseen {host}",
+      "lookalike": "{host} on kirjoitettu näyttämään osoitteelta {like}",
+      "mixedScript": "{host} sekoittaa eri aakkostojen kirjaimia",
+      "confirmTitle": "Avataanko linkki?",
+      "confirmGoOn": "Avaa silti"
+    },
     "quote": {
       "wrote": "{from} kirjoitti {date}:",
       "forwardedMessage": "---------- Välitetty viesti ----------",

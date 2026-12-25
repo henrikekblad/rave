@@ -4567,6 +4567,13 @@
       "fitToWidth": "Tilpas til bredden",
       "zoomLevel": "{percent} %"
     },
+    "links": {
+      "mismatch": "Linket viser {shown}, men går til {host}",
+      "lookalike": "{host} er skrevet, så det ligner {like}",
+      "mixedScript": "{host} blander bogstaver fra forskellige alfabeter",
+      "confirmTitle": "Åbn dette link?",
+      "confirmGoOn": "Åbn alligevel"
+    },
     "quote": {
       "wrote": "{date} skrev {from}:",
       "forwardedMessage": "---------- Videresendt besked ----------",

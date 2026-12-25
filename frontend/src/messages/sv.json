@@ -4567,6 +4567,13 @@
       "fitToWidth": "Anpassa till bredd",
       "zoomLevel": "{percent} %"
     },
+    "links": {
+      "mismatch": "Länken visar {shown} men går till {host}",
+      "lookalike": "{host} är skrivet för att likna {like}",
+      "mixedScript": "{host} blandar bokstäver från olika alfabet",
+      "confirmTitle": "Öppna länken?",
+      "confirmGoOn": "Öppna ändå"
+    },
     "quote": {
       "wrote": "Den {date} skrev {from}:",
       "forwardedMessage": "---------- Vidarebefordrat meddelande ----------",

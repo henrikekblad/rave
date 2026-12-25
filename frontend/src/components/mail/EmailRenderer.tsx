@@ -2,7 +2,7 @@
 
 import { ImageViewer } from "@/components/shared/ImageViewer";
 import { useEmailDim } from "@/lib/emailDim";
-import { useRef, useCallback, useEffect, useState, useMemo } from "react";
+import { useRef, useCallback, useEffect, useState, useMemo, type ReactNode } from "react";
 import { useTranslations } from "@/lib/i18n";
 import { useUiStore } from "@/stores/useUiStore";
 import { useServerCapability } from "@/hooks/usePgp";
@@ -18,6 +18,9 @@ import { bodyImageOf, type BodyImage } from "@/lib/bodyImage";
 import { BodyImageMenu, useBodyImageSave, type BodyImageMessage } from "./BodyImageMenu";
 import { LinkifiedText } from "./LinkifiedText";
 import { attachMailLinks, LONG_LINK_ATTR } from "./mailLinks";
+import { attachLinkGuard, type LinkGuardOptions, type LinkHintState } from "./mailLinkGuard";
+import { confirmSuspiciousLink, LinkHint } from "./LinkHint";
+import type { LinkHost } from "@/types/generated/LinkHost";
 import { attachImageMenu } from "./mailImageMenu";
 import { attachMailZoom, type MailZoomController, type MailZoomView } from "./mailZoomFrame";
 export { hasRemoteResources } from "@/lib/remoteResources";
@@ -41,6 +44,13 @@ interface EmailRendererProps {
    * Save to Files. Absent (a message decrypted here): no Save to Files.
    */
   imageMessage?: BodyImageMessage | null;
+  /**
+   * The hosts of the message's links the server judged
+   * (`MessageDetailResponse.link_hosts`): international names shown decoded
+   * when plain, look-alikes flagged. Without them (mail decrypted here)
+   * international names show in punycode.
+   */
+  linkHosts?: readonly LinkHost[] | null;
 }
 
 // We want to
@@ -108,9 +118,34 @@ export function EmailRenderer({
   emailTheme,
   lightEmailsDark = "dim",
   imageMessage = null,
+  linkHosts = null,
 }: EmailRendererProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const t = useTranslations("reader.renderer");
+  // Where a link goes (hover, long press), and a question before a
+  // suspicious one opens (mailLinkGuard.ts).
+  const tLinks = useTranslations("reader.links");
+  const [linkHint, setLinkHint] = useState<LinkHintState | null>(null);
+  const linkHostsRef = useRef(linkHosts);
+  const tLinksRef = useRef(tLinks);
+  useEffect(() => {
+    linkHostsRef.current = linkHosts;
+    tLinksRef.current = tLinks;
+  });
+  const guardOptions = useCallback(
+    (offset?: () => { x: number; y: number }): LinkGuardOptions => ({
+      hosts: () => linkHostsRef.current ?? undefined,
+      onHint: setLinkHint,
+      onSuspicious: (verdict, open) => {
+        setLinkHint(null);
+        void confirmSuspiciousLink(tLinksRef.current, verdict).then((yes) => yes && open());
+      },
+      offset,
+    }),
+    [],
+  );
+  const detachLinkGuard = useRef<(() => void) | null>(null);
+  const textRef = useRef<HTMLPreElement>(null);
   const clippedNotice = t("clipped");
   // With the image proxy on, the server already points every remote image at
   // it; anything still remote slipped past the rewriting and must not load
@@ -197,6 +232,14 @@ export function EmailRenderer({
       if (body) {
         // The links: opened safely, webcal: ones in Rave (mailLinks.ts).
         attachMailLinks(body, { subscriptions: () => subscriptionsRef.current });
+        detachLinkGuard.current?.();
+        detachLinkGuard.current = attachLinkGuard(
+          doc!,
+          guardOptions(() => {
+            const r = iframe.getBoundingClientRect();
+            return { x: r.left, y: r.top };
+          }),
+        );
 
         // The search terms, in the message's text nodes (no HTML is parsed).
         markSearchTerms(body, searchPatternRef.current);
@@ -252,7 +295,7 @@ export function EmailRenderer({
     } catch {
       iframe.style.height = "600px";
     }
-  }, []);
+  }, [guardOptions]);
 
   useEffect(
     () => () => {
@@ -260,9 +303,19 @@ export function EmailRenderer({
       zoomRef.current = null;
       detachImageMenu.current?.();
       detachImageMenu.current = null;
+      detachLinkGuard.current?.();
+      detachLinkGuard.current = null;
     },
     [],
   );
+
+  // Plain text: the same hint and question for its links.
+  const textShown = !html && !!text;
+  useEffect(() => {
+    const el = textRef.current;
+    if (!textShown || !el) return;
+    return attachLinkGuard(el, guardOptions());
+  }, [textShown, effectiveAnimationMode, guardOptions]);
 
   // A search changed while the message is open: mark its terms instead.
   useEffect(() => {
@@ -682,7 +735,7 @@ export function EmailRenderer({
             </button>
           </div>
         )}
-        <div ref={scrollerRef} data-preview-scroll="" className="min-h-0 w-full flex-1 overflow-auto">
+        <div ref={scrollerRef} data-preview-scroll="" className="min-h-0 w-full flex-1 overflow-auto" onScroll={() => setLinkHint(null)}>
           {/*
            * SECURITY: iframe sandbox attribute rationale
            *
@@ -763,14 +816,16 @@ export function EmailRenderer({
           />
         )}
         {imageSave.dialog}
+        {linkHint && <LinkHint hint={linkHint} />}
       </div>
     );
   }
 
-  if (text) {
+  const textBody = (text: string): ReactNode => {
     if (effectiveAnimationMode === "off") {
       return (
         <pre
+          ref={textRef}
           data-testid="email-renderer-plaintext-static"
           className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed text-foreground"
         >
@@ -787,6 +842,7 @@ export function EmailRenderer({
       if (isLargeBody) {
         return (
           <pre
+            ref={textRef}
             data-testid="email-renderer-plaintext-large-reveal"
             data-stream-session={String(richStreamSession)}
             className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed text-foreground transition-opacity duration-200"
@@ -804,6 +860,7 @@ export function EmailRenderer({
 
       return (
         <pre
+          ref={textRef}
           data-testid="email-renderer-plaintext-rich-stream"
           data-stream-session={String(richStreamSession)}
           className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed text-foreground"
@@ -838,6 +895,7 @@ export function EmailRenderer({
 
     return (
       <pre
+        ref={textRef}
         data-testid="email-renderer-plaintext-simple-transition"
         className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed text-foreground transition-opacity duration-150"
         style={{
@@ -849,6 +907,15 @@ export function EmailRenderer({
       >
         <LinkifiedText text={text} highlight={searchPattern} />
       </pre>
+    );
+  };
+
+  if (text) {
+    return (
+      <>
+        {textBody(text)}
+        {linkHint && <LinkHint hint={linkHint} />}
+      </>
     );
   }
 

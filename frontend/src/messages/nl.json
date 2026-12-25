@@ -4567,6 +4567,13 @@
       "fitToWidth": "Aanpassen aan breedte",
       "zoomLevel": "{percent}%"
     },
+    "links": {
+      "mismatch": "De link toont {shown} maar gaat naar {host}",
+      "lookalike": "{host} is zo geschreven dat het op {like} lijkt",
+      "mixedScript": "{host} mengt letters uit verschillende alfabetten",
+      "confirmTitle": "Deze link openen?",
+      "confirmGoOn": "Toch openen"
+    },
     "quote": {
       "wrote": "Op {date} schreef {from}:",
       "forwardedMessage": "---------- Doorgestuurd bericht ----------",

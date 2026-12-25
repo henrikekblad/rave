@@ -4567,6 +4567,13 @@
       "fitToWidth": "По ширине",
       "zoomLevel": "{percent}%"
     },
+    "links": {
+      "mismatch": "Ссылка показывает {shown}, но ведёт на {host}",
+      "lookalike": "{host} написан так, чтобы походить на {like}",
+      "mixedScript": "{host} смешивает буквы разных алфавитов",
+      "confirmTitle": "Открыть эту ссылку?",
+      "confirmGoOn": "Всё равно открыть"
+    },
     "quote": {
       "wrote": "{date}, {from} написал(а):",
       "forwardedMessage": "---------- Пересланное письмо ----------",
