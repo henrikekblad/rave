@@ -1,0 +1,305 @@
+// The client suite (design §3, "Client"): Playwright as a library, not the
+// test runner. One invocation does one step for one fresh server start:
+//
+//   --step signin  sign in through the web UI ("keep me signed in"), wait
+//                  until the server has synced and indexed the mailbox, save
+//                  the signed-in storage state, close the browser
+//   --step web     --iterations times: a new browser context from that
+//                  storage state (empty HTTP cache, no service worker, no
+//                  IndexedDB), cold start to the inbox, warm start (second
+//                  load, same context), open the Large folder, scroll it,
+//                  the searches, open the messages with attachments
+//
+//   tsx run.ts --product rave --setup A --base-url http://127.0.0.1:3001 \
+//     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web
+//     [--user user01] [--iterations 10] [--suites cold,warm,folder,scroll,search,open]
+//     [--queries ../corpus/queries.json] [--throttle 1] [--timeout-ms 60000]
+//     [--scroll-rows 2000] [--headed]
+//
+// Samples go to RUN_DIR/client-samples.csv (metrics.ts, SampleWriter);
+// RUN_DIR/client-meta.json says which browser and client CPU measured them.
+// A metric that times out is written with an empty value and the reason
+// ("did not finish"), never left out.
+
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpus, totalmem } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import type { Adapter, RunContext, Snapshot } from "./adapter.ts";
+import {
+  arm,
+  inputStart,
+  installProbes,
+  percentile,
+  probe,
+  SampleWriter,
+  sleep,
+  startRecording,
+  stopRecording,
+  waitPainted,
+} from "./metrics.ts";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const VIEWPORT = { width: 1600, height: 1000 };
+
+const { values: opt } = parseArgs({
+  options: {
+    product: { type: "string", default: "rave" },
+    setup: { type: "string", default: "A" },
+    "base-url": { type: "string", default: "http://127.0.0.1:3001" },
+    snapshot: { type: "string" },
+    out: { type: "string" },
+    run: { type: "string", default: "1" },
+    step: { type: "string" },
+    user: { type: "string", default: "user01" },
+    password: { type: "string", default: process.env.BENCH_PASSWORD || "bench-password" },
+    iterations: { type: "string", default: "10" },
+    suites: { type: "string", default: "cold,warm,folder,scroll,search,open" },
+    queries: { type: "string", default: join(HERE, "..", "corpus", "queries.json") },
+    throttle: { type: "string", default: "1" },
+    "timeout-ms": { type: "string", default: "60000" },
+    "scroll-rows": { type: "string", default: "2000" },
+    "large-folder": { type: "string", default: "Large" },
+    headed: { type: "boolean", default: false },
+  },
+});
+
+function need(name: keyof typeof opt): string {
+  const v = opt[name];
+  if (typeof v !== "string" || !v) {
+    console.error(`run.ts: --${name} is required`);
+    process.exit(2);
+  }
+  return v;
+}
+
+const outDir = resolve(need("out"));
+const step = need("step");
+const snapshot: Snapshot = JSON.parse(readFileSync(need("snapshot"), "utf8"));
+const user = snapshot.users.find((u) => u.user === opt.user);
+if (!user) throw new Error(`no ${opt.user} in the snapshot`);
+const timeoutMs = Number(opt["timeout-ms"]);
+const runId = opt.run!;
+const statePath = join(outDir, `storage-run${runId}.json`);
+const signinPath = join(outDir, `signin-run${runId}.json`);
+
+const { adapter } = (await import(join(HERE, "..", "products", opt.product!, "adapter.ts"))) as { adapter: Adapter };
+
+const ctx: RunContext = {
+  base: opt["base-url"]!.replace(/\/$/, ""),
+  user,
+  password: opt.password!,
+  snapshot,
+  attachmentNames: ["report.pdf", "scan.pdf", "notes.docx", "budget.xlsx", "slides.pptx", "photo1.jpg", "photo2.jpg"],
+  timeoutMs,
+  log: (m) => console.log(m),
+};
+
+const firstLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160);
+
+const samples = new SampleWriter(join(outDir, "client-samples.csv"), runId, opt.product!, opt.setup!);
+
+async function newContext(browser: Browser, withState: boolean): Promise<BrowserContext> {
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    storageState: withState ? statePath : undefined,
+    locale: "en-US",
+    timezoneId: "UTC",
+    colorScheme: "light",
+    reducedMotion: "no-preference",
+  });
+  await installProbes(context, adapter.probes);
+  context.setDefaultTimeout(timeoutMs);
+  return context;
+}
+
+async function throttle(page: Page): Promise<void> {
+  const rate = Number(opt.throttle);
+  if (rate > 1) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  }
+}
+
+/** Run one timed step; a failure becomes a "did not finish" sample. */
+async function timed(metric: string, iteration: number, sample: string | number, fn: () => Promise<number>): Promise<boolean> {
+  try {
+    samples.write(metric, iteration, sample, await fn(), "ms");
+    return true;
+  } catch (e) {
+    samples.write(metric, iteration, sample, null, "ms", firstLine(e));
+    return false;
+  }
+}
+
+async function stepSignin(browser: Browser): Promise<void> {
+  const context = await newContext(browser, false);
+  const page = await context.newPage();
+  const t0 = Date.now();
+  const res = await adapter.signIn(page, ctx);
+  console.log(`signed in as ${user!.login} in ${Date.now() - t0} ms; waiting for the server's first sync`);
+  const s0 = Date.now();
+  const note = await adapter.waitSynced(page, ctx, res.state);
+  const syncS = (Date.now() - s0) / 1000;
+  samples.write("server.first_sync", 0, "", syncS, "s", note);
+  // Cookies and localStorage only: IndexedDB (Rave's query cache) is left
+  // out, so every cold start starts without it.
+  await context.storageState({ path: statePath });
+  writeFileSync(signinPath, JSON.stringify({ ...res, first_sync_s: syncS, note }, null, 1));
+  await context.close();
+}
+
+async function stepWeb(browser: Browser): Promise<void> {
+  if (!existsSync(signinPath)) throw new Error(`${signinPath} missing: run --step signin first`);
+  const signin = JSON.parse(readFileSync(signinPath, "utf8")) as { inboxUrl: string };
+  const suites = new Set(opt.suites!.split(","));
+  const queriesAll = JSON.parse(readFileSync(opt.queries!, "utf8")) as Record<string, string[]>;
+  const queries = queriesAll[snapshot.source.name === "synthetic" ? "synthetic" : "enron"] ?? [];
+  const targets = snapshot.open_targets.filter((t) => t.user === user!.user);
+  const large = opt["large-folder"]!;
+  const iterations = Number(opt.iterations);
+
+  for (let i = 1; i <= iterations; i++) {
+    console.log(`iteration ${i}/${iterations}`);
+    const context = await newContext(browser, true);
+    const page = await context.newPage();
+    await throttle(page);
+    const inbox = adapter.inboxReady(ctx);
+
+    // Cold start: navigation start -> inbox rows painted. Always run (it
+    // loads the app); --suites only picks what follows.
+    await timed("web.cold_start", i, "", async () => {
+      await page.goto(signin.inboxUrl, { waitUntil: "commit" });
+      return waitPainted(page, inbox.probe, inbox.arg, timeoutMs);
+    });
+    if (suites.has("warm")) {
+      await sleep(1000);
+      await timed("web.warm_start", i, "", async () => {
+        await page.reload({ waitUntil: "commit" });
+        return waitPainted(page, inbox.probe, inbox.arg, timeoutMs);
+      });
+    }
+
+    let folderOpen = false;
+    if (suites.has("folder") || suites.has("scroll")) {
+      await sleep(1000);
+      const ready = adapter.folderReady(large, ctx);
+      // The first open after this server start is reported on its own
+      // ("first-ever open", design §3); later ones are the usual metric.
+      const metric = i === 1 ? "web.open_folder_first" : "web.open_folder";
+      folderOpen = await timed(metric, i, "", async () => {
+        await arm(page);
+        await adapter.clickFolder(page, large);
+        const end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
+        return end - (await inputStart(page));
+      });
+    }
+
+    if (suites.has("scroll") && folderOpen) {
+      await sleep(1000);
+      await scroll(page, i);
+    }
+
+    if (suites.has("search")) {
+      for (const [qi, q] of queries.entries()) {
+        await sleep(1000);
+        try {
+          await adapter.resetView(page, "INBOX", ctx);
+          await adapter.typeSearch(page, q);
+          await arm(page);
+          await adapter.submitSearch(page);
+          const first = adapter.searchFirstResult(q);
+          const count = adapter.searchCount(q);
+          const t0p = waitPainted(page, first.probe, first.arg, timeoutMs);
+          const t1p = waitPainted(page, count.probe, count.arg, timeoutMs);
+          const [t0r, t1r] = await Promise.allSettled([t0p, t1p]);
+          const start = await inputStart(page);
+          for (const [metric, r] of [["web.search_first_result", t0r], ["web.search_count", t1r]] as const) {
+            if (r.status === "fulfilled") samples.write(metric, i, `q${qi + 1}`, r.value - start, "ms");
+            else samples.write(metric, i, `q${qi + 1}`, null, "ms", firstLine(r.reason));
+          }
+        } catch (e) {
+          samples.write("web.search_first_result", i, `q${qi + 1}`, null, "ms", firstLine(e));
+        }
+      }
+    }
+
+    if (suites.has("open")) {
+      for (const [ti, target] of targets.entries()) {
+        await sleep(1000);
+        await timed("web.open_message", i, `m${ti + 1}`, async () => {
+          await adapter.resetView(page, target.folder, ctx);
+          const ready = adapter.messageReady(target, ctx);
+          await arm(page);
+          await adapter.clickMessage(page, target);
+          const end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
+          return end - (await inputStart(page));
+        });
+      }
+    }
+
+    await context.close();
+    await sleep(1000);
+  }
+}
+
+/** Wheel through --scroll-rows rows at a fixed rate; frame times, long tasks, blank rows. */
+async function scroll(page: Page, i: number): Promise<void> {
+  const info = await probe<{ x: number; y: number; rowHeight: number; viewHeight: number } | null>(page, adapter.scrollInfo.probe);
+  if (!info || !info.rowHeight) {
+    samples.write("web.scroll_p95_frame", i, "", null, "ms", "no list to scroll");
+    return;
+  }
+  const rows = Number(opt["scroll-rows"]);
+  // 3 rows per wheel event every 16 ms (~190 rows/s), sent on a fixed clock
+  // without waiting for each event to be handled: a slow page then shows as
+  // long frames, not as a slower wheel.
+  const rowsPerTick = 3;
+  const tickMs = 16;
+  const ticks = Math.ceil(rows / rowsPerTick);
+  await page.mouse.move(info.x, info.y);
+  await startRecording(page);
+  const t0 = Date.now();
+  const sent: Promise<void>[] = [];
+  for (let k = 0; k < ticks; k++) {
+    sent.push(page.mouse.wheel(0, rowsPerTick * info.rowHeight));
+    const wait = t0 + (k + 1) * tickMs - Date.now();
+    if (wait > 0) await sleep(wait);
+  }
+  await Promise.all(sent);
+  // The frame the last wheel event lands in, then the state "when scroll ends".
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const blank = await probe<number>(page, adapter.blankRows.probe);
+  const { frames, longTasks } = await stopRecording(page);
+  samples.write("web.scroll_p95_frame", i, "", percentile(frames, 95), "ms", `${frames.length} frames, ${rows} rows in ${Date.now() - t0} ms`);
+  samples.write("web.scroll_long_tasks", i, "", longTasks.length, "count");
+  samples.write("web.scroll_blank_rows", i, "", blank, "rows");
+}
+
+const browser = await chromium.launch({ headless: !opt.headed });
+try {
+  writeFileSync(
+    join(outDir, "client-meta.json"),
+    JSON.stringify(
+      {
+        browser: `chromium ${browser.version()}`,
+        playwright: JSON.parse(readFileSync(join(HERE, "node_modules", "playwright", "package.json"), "utf8")).version,
+        cpu: cpus()[0]?.model ?? "unknown",
+        cpus: cpus().length,
+        ram_bytes: totalmem(),
+        viewport: VIEWPORT,
+        throttle: Number(opt.throttle),
+        device: "desktop",
+      },
+      null,
+      1,
+    ),
+  );
+  if (step === "signin") await stepSignin(browser);
+  else if (step === "web") await stepWeb(browser);
+  else throw new Error(`unknown --step ${step}`);
+} finally {
+  await browser.close();
+}

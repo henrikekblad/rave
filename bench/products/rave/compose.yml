@@ -1,0 +1,67 @@
+# Rave, setup A (mail only), against the benchmark's shared Dovecot
+# (bench/dovecot, network rave-bench-mail). The Rave service is the one from
+# deploy/stack/docker-compose.yml with the settings that point at the stack's
+# own Dovecot replaced by the shared one, and with Files off (design §3,
+# "A Mail only"). Everything else stays at the stack's defaults: no tuning.
+#
+# Pinned by version AND digest; run.sh checks the digest of the pulled image
+# against this line before every run (BENCH_RAVE_IMAGE overrides it, for a
+# release candidate; the digest is still recorded in the result).
+#
+# Setups B-D (chat, Files + OCR, AIO :full) are stubs for phase 1a: see
+# setups.md.
+name: rave-bench-rave
+
+services:
+  rave:
+    image: ${BENCH_RAVE_IMAGE:-ghcr.io/henrikekblad/rave:0.27.0@sha256:3695fc4aff1d3d3b90792cde93c8990241f96397d77f9d7dc7031f1bd46f2955}
+    environment:
+      # --- The shared Dovecot ----------------------------------------------
+      IMAP_HOST: dovecot
+      IMAP_PORT: "143"
+      TLS_ENABLED: "false"
+      ALLOW_CUSTOM_MAIL_SERVERS: "false"
+      SIEVE_HOST: dovecot
+      SIEVE_PORT: "4190"
+      SIEVE_SCRIPT: active
+      # No LMTP: there is no fetching from other accounts in the benchmark.
+      # (The stack's default; Dovecot FTS is on here but Rave's own index
+      # answers searches, as in the stack.)
+      SERVER_SEARCH: "off"
+      FETCH_ACCOUNTS_ENABLED: "false"
+      IDENTITY_SMTP_ENABLED: "true"
+      BACKGROUND_WATCH: "true"
+      # --- Setup A: mail only ----------------------------------------------
+      FILES_ENABLED: "false"
+      # --- Web: plain http on the bench host -------------------------------
+      ENVIRONMENT: production
+      COOKIE_SECURE: "false"
+      TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+      WEBAUTHN_RP_ID: ${BENCH_HOSTNAME:-localhost}
+      WEBAUTHN_RP_ORIGIN: http://${BENCH_HOSTNAME:-localhost}:${BENCH_RAVE_PORT:-3001}
+      SESSION_PERSIST: "true"
+      SESSION_TIMEOUT_HOURS: "720"
+      IMAGE_PROXY_ENABLED: "true"
+      LOGIN_CASE: lower
+      LOGIN_REQUIRE_ADDRESS: "false"
+      DATA_DIR: /data
+      RUST_LOG: info,tantivy=warn,async_imap=warn
+    volumes:
+      - data:/data
+    ports:
+      # The client runs on the bench host by default (127.0.0.1); set
+      # BENCH_RAVE_BIND=0.0.0.0 for a client machine on the same switch.
+      - "${BENCH_RAVE_BIND:-127.0.0.1}:${BENCH_RAVE_PORT:-3001}:3001"
+    networks:
+      - mail
+      - default
+
+volumes:
+  # Removed with `down -v` between fresh starts: every run starts with no
+  # Rave data, as on a new install.
+  data:
+
+networks:
+  mail:
+    name: rave-bench-mail
+    external: true
