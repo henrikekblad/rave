@@ -581,6 +581,10 @@ POST /api/outbox/{id}/retry | restore_sessions csrf auth | rate - | demo send
 POST /api/outbox/{id}/send-now | restore_sessions csrf auth | rate - | demo send
 GET /api/p-unknown | - | unmatched 200 | demo read
 POST /api/p-unknown | - | unmatched 405 | demo refused
+GET /api/pdf-signatures | restore_sessions csrf auth | rate - | demo read
+POST /api/pdf-signatures | restore_sessions csrf auth | rate - | demo write cap pdf_signatures 10
+DELETE /api/pdf-signatures/{id} | restore_sessions csrf auth | rate - | demo write
+GET /api/pdf-signatures/{id}/image | restore_sessions csrf auth | rate - | demo read
 GET /api/pgp/keys | restore_sessions csrf auth | rate - | demo read
 POST /api/pgp/keys | restore_sessions csrf auth | rate - | demo refused
 DELETE /api/pgp/keys/{id} | restore_sessions csrf auth | rate - | demo refused
