@@ -156,6 +156,7 @@ guard_load() {
     if ((waited >= WAIT_LOAD)); then
       die "load average $(load1) is above $MAX_LOAD (--max-load; --wait-load to wait for it)"
     fi
+    ((waited > 0)) || say "waiting for the load average ($(load1)) to drop to $MAX_LOAD"
     sleep 10
     waited=$((waited + 10))
   done

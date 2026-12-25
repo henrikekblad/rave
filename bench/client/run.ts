@@ -13,11 +13,11 @@
 //                  the searches, open the messages with attachments
 //
 //   --step users   sign in the users of --users FROM-TO (user02..user10 ...)
-//                  through the web UI one after another, each in a context
-//                  of its own whose page is closed at once (the session is
-//                  kept, no app stays open), then wait until all of them
-//                  have synced; writes server.first_sync_users (seconds
-//                  from the first sign-in until the last user is synced)
+//                  through the web UI, --users-parallel (4) at a time, each
+//                  in a context of its own kept open until the server has
+//                  synced that user, then closed (the session is kept);
+//                  writes server.first_sync_user per user and
+//                  server.first_sync_users.TO (the whole step)
 //
 //   tsx run.ts --product rave --setup A --base-url http://127.0.0.1:3001 \
 //     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web|users
@@ -64,6 +64,7 @@ const { values: opt } = parseArgs({
     step: { type: "string" },
     user: { type: "string", default: "user01" },
     users: { type: "string", default: "" },
+    "users-parallel": { type: "string", default: "4" },
     password: { type: "string", default: process.env.BENCH_PASSWORD || "bench-password" },
     iterations: { type: "string", default: "10" },
     suites: { type: "string", default: "cold,warm,folder,scroll,search,open" },
@@ -314,64 +315,60 @@ async function stepUsers(browser: Browser): Promise<void> {
   if (!m) throw new Error("--users FROM-TO is required with --step users (e.g. 2-10)");
   const [from, to] = [Number(m[1]), Number(m[2])];
   const names = Array.from({ length: to - from + 1 }, (_, k) => `user${String(from + k).padStart(2, "0")}`);
+  const parallel = Math.max(1, Number(opt["users-parallel"]));
   const t0 = Date.now();
-  const waits: Promise<void>[] = [];
-  const contexts: BrowserContext[] = [];
   let failed = 0;
-  for (const name of names) {
+  let next = 0;
+
+  // One user: sign in through the web UI, keep the app open until the server
+  // has synced the mailbox (Rave syncs a mailbox while one of its windows is
+  // open; with the window closed it only watches the inbox), then close it.
+  async function one(name: string): Promise<void> {
     const u = snapshot.users.find((x) => x.user === name);
     if (!u) throw new Error(`no ${name} in the snapshot`);
-    const uctx: RunContext = { ...ctx, user: u, log: (msg) => console.log(`${name}${msg}`) };
+    const uctx: RunContext = { ...ctx, user: u, log: () => {} };
     const context = await newContext(browser, false);
-    contexts.push(context);
-    const page = await context.newPage();
-    let res;
-    // Sign-ins from one address are rate-limited (Rave: a burst of 5, then
-    // one per 12 s): wait and try again on "Too Many Requests". Real users
-    // sign in from addresses of their own; only the pace of this step
-    // changes, not what is measured.
-    for (let attempt = 1; ; attempt++) {
-      try {
-        res = await adapter.signIn(page, uctx);
-        break;
-      } catch (e) {
-        if (attempt < 10 && /too many|429/i.test(String((e as Error)?.message ?? e))) {
-          await sleep(13_000);
-          continue;
+    try {
+      const page = await context.newPage();
+      let res;
+      // Sign-ins from one address are rate-limited (Rave: a burst of 5,
+      // then one per 12 s): wait and try again on "Too Many Requests". Real
+      // users sign in from addresses of their own; only the pace of this
+      // step changes, not what is measured.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          res = await adapter.signIn(page, uctx);
+          break;
+        } catch (e) {
+          if (attempt < 10 && /too many|429/i.test(String((e as Error)?.message ?? e))) {
+            await sleep(13_000);
+            continue;
+          }
+          throw new Error(`sign-in: ${firstLine(e)}`);
         }
-        failed++;
-        samples.write("server.first_sync_user", 0, name, null, "s", `sign-in: ${firstLine(e)}`);
-        break;
       }
+      const s0 = Date.now();
+      console.log(`${name}: signed in (${u.messages} messages), ${((s0 - t0) / 1000).toFixed(0)} s into the step`);
+      const note = await adapter.waitSynced(page, uctx, res.state);
+      samples.write("server.first_sync_user", 0, name, (Date.now() - s0) / 1000, "s", note);
+      if (adapter.afterSync) await adapter.afterSync(page, uctx, res.state);
+      console.log(`${name}: synced in ${((Date.now() - s0) / 1000).toFixed(0)} s (${note})`);
+    } catch (e) {
+      failed++;
+      samples.write("server.first_sync_user", 0, name, null, "s", firstLine(e));
+    } finally {
+      // The session stays on the server ("keep me signed in"); the app goes.
+      await context.close();
     }
-    if (!res) {
-      await page.close();
-      continue;
-    }
-    // The app goes away; only the session stays (a blank page for API calls).
-    await page.close();
-    const poll = await context.newPage();
-    const s0 = Date.now();
-    console.log(`${name}: signed in (${u.messages} messages), ${Date.now() - t0} ms after the first`);
-    waits.push(
-      adapter
-        .waitSynced(poll, { ...uctx, log: () => {} }, res.state)
-        .then(async (note) => {
-          samples.write("server.first_sync_user", 0, name, (Date.now() - s0) / 1000, "s", note);
-          if (adapter.afterSync) await adapter.afterSync(poll, uctx, res.state);
-          console.log(`${name}: synced in ${((Date.now() - s0) / 1000).toFixed(0)} s (${note})`);
-        })
-        .catch((e) => {
-          failed++;
-          samples.write("server.first_sync_user", 0, name, null, "s", firstLine(e));
-        })
-        .finally(() => poll.close()),
-    );
   }
-  await Promise.all(waits);
+
+  await Promise.all(
+    Array.from({ length: Math.min(parallel, names.length) }, async () => {
+      while (next < names.length) await one(names[next++]);
+    }),
+  );
   const all = (Date.now() - t0) / 1000;
-  samples.write(`server.first_sync_users.${to}`, 0, "", failed ? null : all, "s", failed ? `${failed} of ${names.length} users did not sync` : `${names.length} users`);
-  for (const c of contexts) await c.close();
+  samples.write(`server.first_sync_users.${to}`, 0, "", failed ? null : all, "s", failed ? `${failed} of ${names.length} users did not sync` : `${names.length} users, ${parallel} at a time`);
   if (failed) throw new Error(`${failed} of ${names.length} users did not sign in or sync`);
 }
 

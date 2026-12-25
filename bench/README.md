@@ -112,10 +112,12 @@ For each of `--runs` fresh starts:
    carry the attachment pack (body and attachment chips shown). The note of
    each search sample keeps the count the product showed, to check queries.
 5. With `--suite users`: for each N of `--users` (default 1,10,50), the
-   users up to userN sign in through the web UI one after another (each
-   page closed at once, the session kept) and the client waits until all of
-   them have synced (headers; their full-text indexing does not run without
-   a window open), then settles and samples idle again:
+   users up to userN sign in through the web UI, four at a time
+   (`--users-parallel` in the client), each with the app kept open until the
+   server has synced that user's mailbox (headers: Rave syncs a whole
+   mailbox, and builds its full-text index, only while one of the user's
+   windows is open; with all of them closed it only watches the inbox), then
+   closed with the session kept. Then settle and sample idle again:
    `server.memory_users.N` and `server.memory_peak_users.N` (N = 1 is
    step 3's figure). Each user's sync time is `server.first_sync_user`.
 
