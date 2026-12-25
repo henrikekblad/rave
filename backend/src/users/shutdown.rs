@@ -305,6 +305,12 @@ pub async fn delete_user_data(ctx: &UserServices, user_hash: &str) -> Result<Shu
     if let Err(e) = db::server::with_server_db(&ctx.server_db, move |c| crate::calendar::sharing::forget_user(c, &hash, now)).await {
         tracing::warn!(error = %e, "Could not remove a deleted user's calendar shares");
     }
+    // Their booking pages' and share links' addresses, and the index of
+    // bookings on their pages and of their own bookings elsewhere (#263).
+    let hash = user_hash.to_string();
+    if let Err(e) = db::server::with_server_db(&ctx.server_db, move |c| crate::booking::store::forget_user(c, &hash)).await {
+        tracing::warn!(error = %e, "Could not remove a deleted user's booking pages");
+    }
     crate::routes::relay_senders::forget(user_hash);
     tracing::info!("User data deleted");
     Ok(report)

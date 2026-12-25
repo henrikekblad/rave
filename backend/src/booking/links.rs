@@ -1,0 +1,225 @@
+//! Read-only share links to a calendar (#263): `/c/<token>` shows it in
+//! the browser and `/api/public/calendar/<token>/calendar.ics` is the same
+//! as a feed calendar apps subscribe to. Each link has a level:
+//!
+//! - `busy`: when the calendar is busy, nothing else (`calendar::freebusy`:
+//!   merged blocks, no titles; cancelled and free events left out);
+//! - `titles`: each event's times and title;
+//! - `full`: also its place, notes and meeting link. Guests are never shown.
+//!
+//! A feed covers 30 days back and a year ahead; repeating events are listed
+//! per occurrence. A link answers while it exists, its calendar exists, its
+//! owner is active and public pages are on (`CALENDAR_PUBLIC_PAGES`, never in
+//! the demo); deleting it revokes it at once.
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use rusqlite::Connection;
+use serde::Serialize;
+
+use super::store::{self, CalendarLink};
+use crate::calendar::freebusy;
+use crate::calendar::ical_edit as ie;
+use crate::db;
+
+/// The levels a link can have.
+pub const LEVELS: [&str; 3] = ["busy", "titles", "full"];
+
+/// One event (or busy block) as a link shows it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Shown {
+    /// An instant (`…Z`), or a date for an all-day event.
+    pub start: String,
+    /// Exclusive: the instant it ends, or the day after an all-day event's last.
+    pub end: String,
+    pub all_day: bool,
+    /// `busy` or `tentative` (busy links), else the event's status.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meeting_url: Option<String>,
+    /// A stable key per event (not its id), for the feed's UIDs.
+    #[serde(skip)]
+    pub key: String,
+}
+
+fn hash_key(token: &str, s: &str) -> String {
+    super::token_hash(&format!("{token}\n{s}"))[..24].to_string()
+}
+
+fn utc(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// What `link` shows of its calendar in `[from, to)`, in the owner's database.
+pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Shown>, String> {
+    let (from, to) = freebusy::clamp_range(from, to).unwrap_or((from, from));
+    if link.level == "busy" {
+        return Ok(freebusy::busy_in(conn, &[link.calendar_id], from, to)?
+            .into_iter()
+            .map(|p| {
+                let (start, end, all_day) = match p.days {
+                    Some((a, b)) => (a.format("%Y-%m-%d").to_string(), b.format("%Y-%m-%d").to_string(), true),
+                    None => (utc(p.start), utc(p.end), false),
+                };
+                let key = hash_key(&link.token, &format!("busy|{start}"));
+                Shown { start, end, all_day, status: if p.kind == freebusy::Kind::Tentative { "tentative" } else { "busy" }.into(), title: None, location: None, description: None, meeting_url: None, key }
+            })
+            .collect());
+    }
+    let full = link.level == "full";
+    let zone = freebusy::owner_zone(conn);
+    let fmt = |t: DateTime<Utc>| t.format("%Y-%m-%dT%H:%M:%S").to_string();
+    let (lo, hi) = (fmt(from - Duration::days(2)), fmt(to + Duration::days(2)));
+    let mut out = Vec::new();
+    for e in db::calendar::list_events_in(conn, &lo, &hi, Some(&[link.calendar_id]))? {
+        if e.status.eq_ignore_ascii_case("cancelled") {
+            continue;
+        }
+        let (start, end, all_day, s_inst, e_inst) = if e.all_day {
+            let Some((s, _)) = db::calendar::parse_stored_time(&e.start_time) else { continue };
+            let first = s.date();
+            let after: NaiveDate = crate::caldav_server::ical_map::all_day_last(first, &e.end_time).succ_opt().unwrap_or(first);
+            let mid = |d: NaiveDate| crate::booking::slots::local(zone, d, 0);
+            let (Some(a), Some(b)) = (mid(first), mid(after)) else { continue };
+            (first.format("%Y-%m-%d").to_string(), after.format("%Y-%m-%d").to_string(), true, a, b)
+        } else {
+            let z = e.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(zone);
+            let (Some(s), Some(x)) = (crate::mcp::free_time::parse_time(&e.start_time, z), crate::mcp::free_time::parse_time(&e.end_time, z)) else { continue };
+            (utc(s), utc(x), false, s, x)
+        };
+        if e_inst <= from || s_inst >= to {
+            continue;
+        }
+        let key = hash_key(&link.token, &format!("{}|{}", e.id, e.recurrence_id.as_deref().unwrap_or(&start)));
+        out.push(Shown {
+            start,
+            end,
+            all_day,
+            status: e.status.to_lowercase(),
+            title: Some(if e.title.trim().is_empty() { "(No title)".to_string() } else { e.title.clone() }),
+            location: full.then(|| e.location.clone()).filter(|l| !l.trim().is_empty()),
+            description: full.then(|| e.description.clone()).filter(|d| !d.trim().is_empty()),
+            meeting_url: if full { e.meeting_url.clone() } else { None },
+            key,
+        });
+    }
+    out.sort_by(|a, b| (&a.start, &a.end).cmp(&(&b.start, &b.end)));
+    Ok(out)
+}
+
+/// The feed of a link: a VCALENDAR with one VEVENT per event or block.
+pub fn ics(name: &str, shown: &[Shown], now: DateTime<Utc>) -> String {
+    let mut lines = vec![
+        "BEGIN:VCALENDAR".to_string(),
+        "VERSION:2.0".to_string(),
+        "PRODID:-//Rave//Booking//EN".to_string(),
+        "CALSCALE:GREGORIAN".to_string(),
+        "METHOD:PUBLISH".to_string(),
+        format!("X-WR-CALNAME:{}", ie::escape_text(name)),
+        "REFRESH-INTERVAL;VALUE=DURATION:PT1H".to_string(),
+    ];
+    let stamp = ie::stamp(now);
+    let dt = |prop: &str, v: &str, all_day: bool| {
+        if all_day {
+            format!("{prop};VALUE=DATE:{}", v.replace('-', ""))
+        } else {
+            format!("{prop}:{}", v.replace(['-', ':'], ""))
+        }
+    };
+    for s in shown {
+        lines.push("BEGIN:VEVENT".into());
+        lines.push(format!("UID:{}@rave", s.key));
+        lines.push(format!("DTSTAMP:{stamp}"));
+        lines.push(dt("DTSTART", &s.start, s.all_day));
+        lines.push(dt("DTEND", &s.end, s.all_day));
+        let summary = match (&s.title, s.status.as_str()) {
+            (Some(t), _) => t.clone(),
+            (None, "tentative") => "Tentative".to_string(),
+            (None, _) => "Busy".to_string(),
+        };
+        lines.push(format!("SUMMARY:{}", ie::escape_text(&summary)));
+        if s.status == "tentative" {
+            lines.push("STATUS:TENTATIVE".into());
+        }
+        if let Some(l) = &s.location {
+            lines.push(format!("LOCATION:{}", ie::escape_text(l)));
+        }
+        if let Some(d) = &s.description {
+            lines.push(format!("DESCRIPTION:{}", ie::escape_text(d)));
+        }
+        if let Some(u) = s.meeting_url.as_deref().and_then(|u| crate::calendar::safe_link(u, false)) {
+            lines.push(format!("URL:{u}"));
+        }
+        lines.push("TRANSP:OPAQUE".into());
+        lines.push("END:VEVENT".into());
+    }
+    lines.push("END:VCALENDAR".into());
+    let mut out: String = lines.iter().map(|l| ie::fold(l, "\r\n")).collect::<Vec<_>>().join("\r\n");
+    out.push_str("\r\n");
+    out
+}
+
+/// A link reached from its token: the owner, the link, its calendar's name
+/// and the owner's zone.
+pub struct Reached {
+    pub owner_hash: String,
+    pub link: CalendarLink,
+    pub name: String,
+    pub time_zone: String,
+}
+
+/// The link with this token while it answers (see the module); anything
+/// else is `None`, answered as the one 404.
+pub async fn resolve(services: &crate::app::AppServices, token: &str) -> Option<Reached> {
+    if !services.config.calendar_public_pages_on() || !super::token_shape_ok(token, super::LINK_LEN) {
+        return None;
+    }
+    let t = token.to_string();
+    let (owner_hash, _) = db::server::with_server_db(&services.server_db, move |c| store::owner_of(c, &t, "calendar")).await.ok()??;
+    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner_hash).await {
+        return None;
+    }
+    let t = token.to_string();
+    let found = db::pool::with_user_db(&services.db_pool_manager, &owner_hash, move |c| {
+        let Some(link) = store::link_by_token(c, &t)? else { return Ok(None) };
+        let name = store::calendar_name(c, link.calendar_id)?.unwrap_or_default();
+        let zone = freebusy::owner_zone(c).name().to_string();
+        let _ = store::touch_link(c, link.id, Utc::now().timestamp());
+        Ok(Some((link, name, zone)))
+    })
+    .await
+    .ok()?;
+    match found {
+        Some((link, name, time_zone)) => Some(Reached { owner_hash, link, name, time_zone }),
+        None => {
+            let (t, o) = (token.to_string(), owner_hash.clone());
+            let _ = db::server::with_server_db(&services.server_db, move |c| store::remove_address(c, &t, &o)).await;
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_feed_is_valid_icalendar_with_only_what_the_level_shows() {
+        let s = vec![
+            Shown { start: "2027-03-01T08:00:00Z".into(), end: "2027-03-01T09:00:00Z".into(), all_day: false, status: "busy".into(), title: None, location: None, description: None, meeting_url: None, key: "k1".into() },
+            Shown { start: "2027-03-02".into(), end: "2027-03-03".into(), all_day: true, status: "confirmed".into(), title: Some("Trip, with; commas".into()), location: None, description: None, meeting_url: None, key: "k2".into() },
+        ];
+        let text = ics("Family", &s, DateTime::parse_from_rfc3339("2027-02-01T00:00:00Z").unwrap().with_timezone(&Utc));
+        assert!(text.contains("DTSTART:20270301T080000Z\r\n"), "{text}");
+        assert!(text.contains("SUMMARY:Busy\r\n"));
+        assert!(text.contains("DTSTART;VALUE=DATE:20270302\r\nDTEND;VALUE=DATE:20270303\r\n"));
+        assert!(text.contains("SUMMARY:Trip\\, with\\; commas\r\n"));
+        assert!(!text.contains("ATTENDEE") && !text.contains("ORGANIZER"));
+        assert!(crate::calendar::feed::parse_feed(&text, Utc::now(), None).is_ok());
+    }
+}
