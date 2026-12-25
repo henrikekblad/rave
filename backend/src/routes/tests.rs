@@ -9492,6 +9492,7 @@ mod files_immich;
 mod files_searchable;
 mod webdav;
 mod caldav;
+mod carddav;
 
 mod files_import;
 mod files_share;

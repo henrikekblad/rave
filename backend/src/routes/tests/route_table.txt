@@ -5,6 +5,7 @@
 # `ROUTE_TABLE_UPDATE=1 cargo test --all-features route_table`.
 GET /.well-known/assetlinks.json | - | rate - | demo read
 ANY /.well-known/caldav | - | rate - | demo read / changes refused
+ANY /.well-known/carddav | - | rate - | demo read / changes refused
 GET /.well-known/oauth-authorization-server | - | rate - | demo read
 GET /.well-known/oauth-protected-resource | - | rate - | demo read
 GET /.well-known/oauth-protected-resource/api/mcp | - | rate - | demo read

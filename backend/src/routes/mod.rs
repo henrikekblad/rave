@@ -323,6 +323,8 @@ fn app_routes(config: &AppConfig) -> Routes {
         .route("/dav/{*rest}", axum::routing::any(crate::webdav::handle).layer(axum::extract::DefaultBodyLimit::disable()))
         // Calendar apps' discovery of the CalDAV server (crate::caldav_server; 404 when off).
         .route("/.well-known/caldav", axum::routing::any(crate::caldav_server::well_known))
+        // Address books' discovery of the CardDAV server (crate::carddav_server; 404 when off).
+        .route("/.well-known/carddav", axum::routing::any(crate::carddav_server::well_known))
         // Passkeys in the Android app (asset_links; 404 when passkeys are off).
         .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
 }
@@ -427,12 +429,14 @@ fn build_router(svc: AppServices, external: bool) -> Router {
     // at the host's root, `/.well-known/<kind>/<base>`: routed here too, for
     // a proxy that sends those paths to Rave. So is assetlinks.json, which
     // Android looks for only at the root of the passkeys' domain, and
-    // /.well-known/caldav, which calendar apps look for there.
+    // /.well-known/caldav and /.well-known/carddav, which calendar and
+    // contacts apps look for there.
     let router = match config.base_path.as_deref().map(|bp| bp.trim_end_matches('/')) {
         Some(bp) if !bp.is_empty() => Router::new()
             .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
             // Calendar apps look at the host's root (RFC 6764), not below BASE_PATH.
             .route("/.well-known/caldav", axum::routing::any(crate::caldav_server::well_known))
+            .route("/.well-known/carddav", axum::routing::any(crate::carddav_server::well_known))
             .route(&format!("/.well-known/oauth-authorization-server{bp}"), get(crate::mcp::oauth::authorization_server))
             .route(&format!("/.well-known/openid-configuration{bp}"), get(crate::mcp::oauth::authorization_server))
             .route(&format!("/.well-known/oauth-protected-resource{bp}/api/mcp"), get(crate::mcp::oauth::protected_resource))
