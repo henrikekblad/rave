@@ -18,9 +18,19 @@ Server metrics, per fresh start (one value per run, n = runs):
                                 in % of one core
   server.memory_peak_first_sync product sum, highest sample while the first
                                 sign-in synced
-  dovecot.memory_idle           the shared Dovecot on its own (not in sums)
+  server.memory_peak_full_index the same while the full-text index was built
+                                (run.sh --index-wait full)
+  server.memory_users.N         --suite users: product sum, median of the
+                                idle samples with N users signed in and
+                                synced (N = 1 is server.memory_idle)
+  server.memory_peak_users.N    highest sample while users up to N synced
+  dovecot.memory_idle           the shared Dovecot on its own (not in sums;
+                                absent when the product brings its own)
   host.load1_idle, host.steal_idle_pct   the host during the idle phase
 Client metrics: every sample of every run (n = runs x iterations [x items]).
+Image metrics (n = 1, from meta.json): image.disk_bytes (the product's images
+on this host's disk, its architecture), image.download_bytes.amd64 and .arm64
+(compressed layers in the registry).
 
 --compare lists metrics that got worse by more than 10 % (memory) or 15 %
 (times). It is for reading, not a gate: the exit status stays 0.
@@ -91,6 +101,21 @@ def server_run(rows, product_project):
     peak = product_sum("first-sync")
     if peak:
         res["server.memory_peak_first_sync"] = max(peak)
+    peak = product_sum("full-index")
+    if peak:
+        res["server.memory_peak_full_index"] = max(peak)
+    if idle:
+        res["server.memory_users.1"] = res["server.memory_idle"]
+    phases = {ph for ph, _ts in by_phase_ts}
+    for ph in sorted(phases):
+        if ph.startswith("users-idle-"):
+            vals = product_sum(ph)
+            if vals:
+                res[f"server.memory_users.{ph.rsplit('-', 1)[1]}"] = statistics.median(vals)
+        elif ph.startswith("users-sync-"):
+            vals = product_sum(ph)
+            if vals:
+                res[f"server.memory_peak_users.{ph.rsplit('-', 1)[1]}"] = max(vals)
 
     idle_rows = [r for r in rows if r["kind"] == "container" and r["phase"] == "idle"]
     per = {}
@@ -152,6 +177,14 @@ def summarize(run_set):
             client_meta = json.load(open(cm))
 
     metrics = []
+    prod_images = [i for i in meta["images"] if i.get("role") == "product"]
+    disk = [i.get("size_bytes") for i in prod_images]
+    if prod_images and all(isinstance(d, int) for d in disk):
+        metrics.append(stats("image.disk_bytes", "bytes", [sum(disk)], note=f"{len(disk)} image(s), host architecture"))
+    for arch in ("amd64", "arm64"):
+        dl = [(i.get("download_bytes") or {}).get(arch) for i in prod_images]
+        if prod_images and all(isinstance(d, int) for d in dl):
+            metrics.append(stats(f"image.download_bytes.{arch}", "bytes", [sum(dl)], note="compressed layers"))
     for k in sorted(server_vals):
         unit = UNITS.get(k, "bytes" if ".memory" in k else "")
         metrics.append(stats(k, unit, server_vals[k]))
@@ -165,6 +198,7 @@ def summarize(run_set):
         "product": meta["product"],
         "product_version": meta["product_version"],
         "setup": meta["setup"],
+        "shared_dovecot": meta.get("shared_dovecot", True),
         "publishable": meta.get("publishable", False),
         "images": meta["images"],
         "host": meta["host"],

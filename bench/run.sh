@@ -1,11 +1,31 @@
 #!/usr/bin/env bash
 # Rave benchmark: one run set (design §6, §9).
 #
-#   bench/run.sh --host NAME --snapshot SNAP_DIR [--product rave] [--setup A]
-#                [--suite server,web] [--runs 3] [--iterations 10]
-#                [--settle 1800] [--idle 600] [--interval 5] [--out DIR]
-#                [--max-load 0.2] [--wait-load 0] [--throttle 1]
+#   bench/run.sh --host NAME --snapshot SNAP_DIR [--product rave] [--setup A|B|C|D]
+#                [--suite server,web,users] [--users 1,10,50] [--runs 3]
+#                [--iterations 10] [--settle 1800] [--idle 600] [--interval 5]
+#                [--out DIR] [--max-load 0.2] [--wait-load 0] [--throttle 1]
+#                [--pve-ssh root@NODE --pve-node NAME --pve-self-vmid ID]
+#                [--max-other-cpu 0.4] [--index-wait full|sync]
 #                [--compare PREVIOUS.json] [--publishable]
+#
+# --index-wait full (default): after the first sync, wait until the
+# product's own full-text index covers user01's mailbox (Rave's deep
+# indexer: hours for the Enron mailbox) before settling, so searches see all
+# of it; server.full_index is that time. `sync` skips it (development only;
+# not allowed with --publishable).
+#
+# Setups (products/<name>/setups.md): products/<name>/compose.yml is setup A;
+# compose.<SETUP>.yml is laid over it, or used alone when it has a top-level
+# `name:` of its own (Rave's D, the all-in-one image, with its own Dovecot).
+# Optional hooks, both called as HOOK SETUP SNAPSHOT_DIR on every fresh
+# start: products/<name>/prestart.sh before the product starts, setup.sh
+# once it is up.
+#
+# --suite users: after the web suite, sign in user02..userN for each N of
+# --users (cumulative, through the web UI, browser closed), wait until all
+# have synced, settle and sample idle again: server.memory_users.N (1 is the
+# server suite's idle figure) and server.memory_peak_users.N.
 #
 # Each run is a fresh start: the shared Dovecot's volume is restored from the
 # corpus snapshot (corpus/load-dovecot.sh), the product starts with no data,
@@ -18,7 +38,10 @@
 # Guards (refuses to start):
 #   * other containers running on this Docker host;
 #   * load average (1 min) above --max-load (after waiting up to --wait-load s);
-#   * an image whose digest is not the one pinned in the compose files.
+#   * an image whose digest is not the one pinned in the compose files;
+#   * with --pve-ssh (the reference VM on a Proxmox node): the node's other
+#     guests using more than --max-other-cpu cores (checked over ssh with
+#     pvesh; the sampler records it during the run as well).
 #
 # --publishable marks the result as measured on the reference host. Without
 # it (development hosts such as the VM on nas2) the result says
@@ -29,7 +52,8 @@ BENCH_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 HOST_NAME="" SNAP="" PRODUCT=rave SETUP=A SUITE=server,web RUNS=3 ITER=10
 SETTLE=1800 IDLE=600 INTERVAL=5 OUT="" MAX_LOAD=0.2 WAIT_LOAD=0 THROTTLE=1
-COMPARE="" PUBLISHABLE=false
+COMPARE="" PUBLISHABLE=false USERS=1,10,50
+PVE_SSH="" PVE_NODE="" PVE_SELF="" MAX_OTHER_CPU=0.4 INDEX_WAIT=full
 
 die() {
   echo "run.sh: $*" >&2
@@ -55,7 +79,13 @@ while [[ $# -gt 0 ]]; do
     --throttle) THROTTLE=$2; shift 2 ;;
     --compare) COMPARE=$2; shift 2 ;;
     --publishable) PUBLISHABLE=true; shift ;;
-    -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --users) USERS=$2; shift 2 ;;
+    --pve-ssh) PVE_SSH=$2; shift 2 ;;
+    --pve-node) PVE_NODE=$2; shift 2 ;;
+    --pve-self-vmid) PVE_SELF=$2; shift 2 ;;
+    --max-other-cpu) MAX_OTHER_CPU=$2; shift 2 ;;
+    --index-wait) INDEX_WAIT=$2; shift 2 ;;
+    -h | --help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -65,7 +95,18 @@ done
 SNAP=$(cd "$SNAP" && pwd)
 PRODUCT_DIR=$BENCH_DIR/products/$PRODUCT
 [[ -f $PRODUCT_DIR/compose.yml ]] || die "no products/$PRODUCT/compose.yml"
-[[ $SETUP == A || $PRODUCT != rave ]] || die "setup $SETUP is not built yet (phase 1a); only A"
+# The product's compose files for this setup (see the header).
+PRODUCT_FILES=("$PRODUCT_DIR/compose.yml")
+if [[ $SETUP != A ]]; then
+  SETUP_FILE=$PRODUCT_DIR/compose.$SETUP.yml
+  [[ -f $SETUP_FILE ]] || die "no products/$PRODUCT/compose.$SETUP.yml (setup $SETUP)"
+  if grep -q '^name:' "$SETUP_FILE"; then PRODUCT_FILES=("$SETUP_FILE"); else PRODUCT_FILES+=("$SETUP_FILE"); fi
+fi
+[[ $INDEX_WAIT == full || $INDEX_WAIT == sync ]] || die "--index-wait is full or sync"
+[[ $INDEX_WAIT == full || $PUBLISHABLE == false ]] || die "--publishable needs --index-wait full"
+if [[ -n $PVE_SSH ]]; then
+  [[ -n $PVE_NODE && -n $PVE_SELF ]] || die "--pve-ssh needs --pve-node and --pve-self-vmid"
+fi
 for tool in docker python3 zstd node; do command -v "$tool" >/dev/null || die "needs $tool"; done
 [[ -d $BENCH_DIR/client/node_modules ]] || die "run 'npm ci' in bench/client first (and npx playwright install chromium)"
 
@@ -75,8 +116,12 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 PHASE_FILE=$OUT/phase
 DOVECOT_COMPOSE=(docker compose -f "$BENCH_DIR/dovecot/compose.yml")
-PRODUCT_COMPOSE=(docker compose -f "$PRODUCT_DIR/compose.yml")
-PRODUCT_PROJECT=$("${PRODUCT_COMPOSE[@]}" config --format json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
+PRODUCT_COMPOSE=(docker compose)
+for f in "${PRODUCT_FILES[@]}"; do PRODUCT_COMPOSE+=(-f "$f"); done
+PRODUCT_CONFIG=$("${PRODUCT_COMPOSE[@]}" config --format json) || die "compose config failed for setup $SETUP"
+PRODUCT_PROJECT=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])' <<<"$PRODUCT_CONFIG")
+# Does this setup read the shared Dovecot (network rave-bench-mail)?
+SHARED_DOVECOT=$(python3 -I -c 'import json,sys; c=json.load(sys.stdin); print("yes" if any(n.get("name")=="rave-bench-mail" for n in (c.get("networks") or {}).values()) else "no")' <<<"$PRODUCT_CONFIG")
 SAMPLER_PID=""
 
 phase() { echo "$1" >"$PHASE_FILE"; say "phase: $1"; }
@@ -87,6 +132,12 @@ cleanup() {
   "${DOVECOT_COMPOSE[@]}" down >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+# The node's other guests' CPU in cores (Proxmox, --pve-ssh), or "".
+other_cpu() {
+  [[ -n $PVE_SSH ]] || return 0
+  python3 -I "$BENCH_DIR/server/sampler.py" --pve-once --pve-ssh "$PVE_SSH" --pve-node "$PVE_NODE" --pve-self-vmid "$PVE_SELF"
+}
 
 # --- Guards --------------------------------------------------------------------
 
@@ -110,25 +161,40 @@ guard_load() {
   done
 }
 
+guard_pve() {
+  [[ -n $PVE_SSH ]] || return 0
+  local waited=0 cpu
+  while :; do
+    cpu=$(other_cpu) || die "cannot read the Proxmox node's guests over ssh ($PVE_SSH)"
+    [[ -n $cpu ]] || die "cannot read the Proxmox node's guests over ssh ($PVE_SSH)"
+    python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) <= float(sys.argv[2]) else 1)' "$cpu" "$MAX_OTHER_CPU" && break
+    ((waited < WAIT_LOAD)) || die "the node's other guests use $cpu cores (> --max-other-cpu $MAX_OTHER_CPU)"
+    sleep 30
+    waited=$((waited + 30))
+  done
+  say "other guests on $PVE_NODE: $cpu cores (<= $MAX_OTHER_CPU)"
+}
+
 # Every image in the compose files must be pinned by digest, and the pulled
 # image must carry that digest. Prints "ref digest role" lines.
 check_images() {
-  local file role ref digest
-  for spec in "$BENCH_DIR/dovecot/compose.yml:shared" "$PRODUCT_DIR/compose.yml:product"; do
-    file=${spec%:*} role=${spec##*:}
+  local role ref digest
+  for role in shared product; do
+    [[ $role == product || $SHARED_DOVECOT == yes ]] || continue
     while read -r ref; do
-      [[ $ref == *@sha256:* ]] || die "$ref in $file is not pinned by digest"
+      [[ $ref == *@sha256:* ]] || die "$ref ($role, setup $SETUP) is not pinned by digest"
       digest=${ref##*@}
       docker image inspect "$ref" >/dev/null 2>&1 || docker pull -q "$ref" >/dev/null || die "cannot pull $ref"
       docker image inspect -f '{{join .RepoDigests "\n"}}' "$ref" | grep -q "@$digest$" ||
         die "digest mismatch: $ref is not what was pulled"
       echo "$ref $digest $role"
-    done < <(docker compose -f "$file" config --images)
+    done < <(if [[ $role == shared ]]; then "${DOVECOT_COMPOSE[@]}" config --images; else "${PRODUCT_COMPOSE[@]}" config --images; fi | sort -u)
   done
 }
 
 guard_containers
 guard_load
+guard_pve
 say "guards passed (no containers, load $(load1) <= $MAX_LOAD)"
 IMAGES=$(check_images)
 say "images pinned and verified:"
@@ -150,21 +216,41 @@ images = []
 for line in """$IMAGES""".splitlines():
     ref, digest, role = line.split()
     size = sh("docker", "image", "inspect", "-f", "{{.Size}}", ref)
-    images.append({"name": ref.split("@")[0], "digest": digest, "role": role,
-                   "size_bytes": int(size) if size.isdigit() else None})
+    entry = {"name": ref.split("@")[0], "digest": digest, "role": role,
+             "size_bytes": int(size) if size.isdigit() else None}
+    # Compressed download per architecture, from the registry's manifests.
+    dl = {}
+    try:
+        man = json.loads(sh("docker", "manifest", "inspect", "-v", ref) or "null")
+        for m in (man if isinstance(man, list) else [man] if man else []):
+            plat = (m.get("Descriptor") or {}).get("platform") or {}
+            arch = plat.get("architecture")
+            body = m.get("OCIManifest") or m.get("SchemaV2Manifest") or {}
+            if arch in ("amd64", "arm64") and body.get("layers"):
+                dl[arch] = sum(l.get("size", 0) for l in body["layers"]) + (body.get("config") or {}).get("size", 0)
+    except Exception:
+        pass
+    if dl:
+        entry["download_bytes"] = dl
+    images.append(entry)
 cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "unknown")
 mem = int(next(l.split()[1] for l in open("/proc/meminfo") if l.startswith("MemTotal"))) * 1024
 root = sh("findmnt", "-no", "SOURCE,FSTYPE", "--target", "/var/lib/docker")
-product_ref = next((i for i in images if i["role"] == "product"), images[0])
+# The product's own image: the one named after the product (rave, rave-aio), else the first.
+prod_images = [i for i in images if i["role"] == "product"] or images
+product_ref = next((i for i in prod_images if i["name"].rsplit("/", 1)[-1].split(":")[0].startswith("$PRODUCT")), prod_images[0])
 version = product_ref["name"].rsplit(":", 1)[1] if ":" in product_ref["name"].rsplit("/", 1)[-1] else "unknown"
+import re
+rave_version = re.match(r"\d+\.\d+\.\d+", version)
 user = next(u for u in snap["users"] if u["user"] == "user01")
 meta = {
     "measured_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
-    "rave_version": os.environ.get("BENCH_RAVE_VERSION") or (version if "$PRODUCT" == "rave" else "unknown"),
+    "rave_version": os.environ.get("BENCH_RAVE_VERSION") or (rave_version.group(0) if "$PRODUCT" == "rave" and rave_version else "unknown"),
     "product": "$PRODUCT",
     "product_version": version,
     "product_project": "$PRODUCT_PROJECT",
     "setup": "$SETUP",
+    "shared_dovecot": "$SHARED_DOVECOT" == "yes",
     "publishable": $([[ $PUBLISHABLE == true ]] && echo True || echo False),
     "images": images,
     "host": {"name": "$HOST_NAME", "cpu": cpu, "cpus": os.cpu_count(), "ram_bytes": mem, "storage": root,
@@ -177,6 +263,8 @@ meta = {
                "user_messages": user["messages"]},
     "settings": {"settle_s": $SETTLE, "idle_s": $IDLE, "interval_s": $INTERVAL, "iterations": $ITER,
                  "suites": "$SUITE".split(","), "max_load": $MAX_LOAD, "throttle": $THROTTLE,
+                 "users": [int(n) for n in "$USERS".split(",")] if "users" in "$SUITE".split(",") else [1],
+                 "index_wait": "$INDEX_WAIT", "pve_node": "$PVE_NODE" or None, "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
                  "bench_commit": sh("git", "-C", "$BENCH_DIR", "rev-parse", "--short=12", "HEAD") or None},
 }
 json.dump(meta, open(out, "w"), indent=1)
@@ -194,20 +282,29 @@ for run in $(seq 1 "$RUNS"); do
   if ((run > 1)); then
     guard_containers
     guard_load
+    guard_pve
   fi
   phase restore
-  "$BENCH_DIR/corpus/load-dovecot.sh" restore "$SNAP"
+  "${PRODUCT_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
+  if [[ $SHARED_DOVECOT == yes ]]; then "$BENCH_DIR/corpus/load-dovecot.sh" restore "$SNAP"; fi
+  if [[ -x $PRODUCT_DIR/prestart.sh ]]; then "$PRODUCT_DIR/prestart.sh" "$SETUP" "$SNAP"; fi
+  sampler_args=()
+  [[ -z $PVE_SSH ]] || sampler_args=(--pve-ssh "$PVE_SSH" --pve-node "$PVE_NODE" --pve-self-vmid "$PVE_SELF")
   python3 -I "$BENCH_DIR/server/sampler.py" --out "$RUN_DIR/server-samples.csv" --interval "$INTERVAL" \
-    --phase-file "$PHASE_FILE" --project rave-bench-dovecot --project "$PRODUCT_PROJECT" &
+    --phase-file "$PHASE_FILE" --project rave-bench-dovecot --project "$PRODUCT_PROJECT" "${sampler_args[@]}" &
   SAMPLER_PID=$!
   phase startup
-  "${DOVECOT_COMPOSE[@]}" up -d --wait >/dev/null 2>&1 || die "Dovecot did not start"
-  "${PRODUCT_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
-  "${PRODUCT_COMPOSE[@]}" up -d --wait >/dev/null 2>&1 || die "$PRODUCT did not start"
-  if [[ -x $PRODUCT_DIR/setup.sh ]]; then "$PRODUCT_DIR/setup.sh"; fi
+  if [[ $SHARED_DOVECOT == yes ]]; then
+    "${DOVECOT_COMPOSE[@]}" up -d --wait >/dev/null 2>&1 || die "Dovecot did not start"
+  fi
+  "${PRODUCT_COMPOSE[@]}" up -d --wait --wait-timeout 600 >"$RUN_DIR/up.log" 2>&1 || {
+    cat "$RUN_DIR/up.log" >&2
+    die "$PRODUCT (setup $SETUP) did not start"
+  }
+  if [[ -x $PRODUCT_DIR/setup.sh ]]; then "$PRODUCT_DIR/setup.sh" "$SETUP" "$SNAP"; fi
 
   phase first-sync
-  client --step signin --out "$RUN_DIR" --run "$run" 2>&1 | tee -a "$RUN_DIR/client.log"
+  client --step signin --index-wait "$INDEX_WAIT" --phase-file "$PHASE_FILE" --out "$RUN_DIR" --run "$run" 2>&1 | tee -a "$RUN_DIR/client.log"
 
   if [[ ,$SUITE, == *,server,* ]]; then
     phase settle
@@ -219,13 +316,27 @@ for run in $(seq 1 "$RUNS"); do
     phase web
     client --step web --out "$RUN_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$RUN_DIR/client.log"
   fi
+  if [[ ,$SUITE, == *,users,* ]]; then
+    # Cumulative: 10 adds user02..user10, 50 adds user11..user50.
+    from=2
+    for n in ${USERS//,/ }; do
+      ((n > 1)) || continue
+      phase "users-sync-$n"
+      client --step users --users "$from-$n" --out "$RUN_DIR" --run "$run" 2>&1 | tee -a "$RUN_DIR/client.log"
+      from=$((n + 1))
+      phase "users-settle-$n"
+      sleep "$SETTLE"
+      phase "users-idle-$n"
+      sleep "$IDLE"
+    done
+  fi
 
   phase teardown
   "${PRODUCT_COMPOSE[@]}" logs --no-color 2>&1 | zstd -q -19 -o "$RUN_DIR/product.log.zst" -f || true
   if kill "$SAMPLER_PID" 2>/dev/null; then wait "$SAMPLER_PID" 2>/dev/null || true; fi
   SAMPLER_PID=""
   "${PRODUCT_COMPOSE[@]}" down -v >/dev/null 2>&1
-  "${DOVECOT_COMPOSE[@]}" down >/dev/null 2>&1
+  "${DOVECOT_COMPOSE[@]}" down >/dev/null 2>&1 || true
   rm -f "$RUN_DIR"/storage-run*.json # session cookies
 done
 phase finished

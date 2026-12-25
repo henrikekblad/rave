@@ -36,6 +36,8 @@ export interface Snapshot {
 
 export interface RunContext {
   base: string;
+  /** The product's setup (Rave: A-D). */
+  setup: string;
   user: SnapshotUser;
   password: string;
   snapshot: Snapshot;
@@ -67,6 +69,14 @@ export interface Adapter {
   signIn(page: Page, ctx: RunContext): Promise<SignInResult>;
   /** Wait until the server has what the user needs (sync, index). Returns a note for the log. */
   waitSynced(page: Page, ctx: RunContext, state: Record<string, unknown>): Promise<string>;
+  /**
+   * Optional: wait until the product's own full-text index covers the
+   * mailbox, for products that build one after the first sync (Rave's deep
+   * indexer). Returns a note for the log.
+   */
+  waitIndexed?(page: Page, ctx: RunContext, state: Record<string, unknown>): Promise<string>;
+  /** Optional: what a user of this setup does once synced (Rave B, D: turn the chat on). Returns a log line. */
+  afterSync?(page: Page, ctx: RunContext, state: Record<string, unknown>): Promise<string>;
 
   /** The inbox shows its first rows (cold and warm start end here). */
   inboxReady(ctx: RunContext): Ready;

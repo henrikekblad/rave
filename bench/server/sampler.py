@@ -5,6 +5,8 @@ host's load, into a CSV (design §3, "Server").
   sampler.py --out samples.csv [--interval 5] [--phase-file FILE]
              [--project NAME ...] [--duration SECONDS]
              [--pve-ssh root@node --pve-node NAME --pve-self-vmid ID]
+  sampler.py --pve-once --pve-ssh root@node --pve-node NAME --pve-self-vmid ID
+             prints the other guests' CPU in cores once (run.sh's guard)
 
 One row per container per sample, and one `host` row per sample:
 
@@ -143,7 +145,8 @@ def pve_other_cpu(ssh, node, self_vmid):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
+    ap.add_argument("--pve-once", action="store_true")
     ap.add_argument("--interval", type=float, default=5.0)
     ap.add_argument("--phase-file")
     ap.add_argument("--project", action="append", default=[], help="only these compose projects (repeatable)")
@@ -154,6 +157,16 @@ def main():
     ap.add_argument("--pve-self-vmid")
     ap.add_argument("--pve-interval", type=float, default=30.0)
     args = ap.parse_args()
+    if args.pve_once:
+        if not (args.pve_ssh and args.pve_node and args.pve_self_vmid):
+            ap.error("--pve-once needs --pve-ssh, --pve-node and --pve-self-vmid")
+        other = pve_other_cpu(args.pve_ssh, args.pve_node, args.pve_self_vmid)
+        if other is None:
+            sys.exit(1)
+        print(other)
+        return
+    if not args.out:
+        ap.error("--out is required")
 
     stop = False
 

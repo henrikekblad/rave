@@ -2,17 +2,26 @@
 // test runner. One invocation does one step for one fresh server start:
 //
 //   --step signin  sign in through the web UI ("keep me signed in"), wait
-//                  until the server has synced and indexed the mailbox, save
-//                  the signed-in storage state, close the browser
+//                  until the server has synced the mailbox (server.first_sync)
+//                  and, with --index-wait full (the default), until its
+//                  full-text index covers it (server.full_index), save the
+//                  signed-in storage state, close the browser
 //   --step web     --iterations times: a new browser context from that
 //                  storage state (empty HTTP cache, no service worker, no
 //                  IndexedDB), cold start to the inbox, warm start (second
 //                  load, same context), open the Large folder, scroll it,
 //                  the searches, open the messages with attachments
 //
+//   --step users   sign in the users of --users FROM-TO (user02..user10 ...)
+//                  through the web UI one after another, each in a context
+//                  of its own whose page is closed at once (the session is
+//                  kept, no app stays open), then wait until all of them
+//                  have synced; writes server.first_sync_users (seconds
+//                  from the first sign-in until the last user is synced)
+//
 //   tsx run.ts --product rave --setup A --base-url http://127.0.0.1:3001 \
-//     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web
-//     [--user user01] [--iterations 10] [--suites cold,warm,folder,scroll,search,open]
+//     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web|users
+//     [--user user01] [--users 2-10] [--index-wait full|sync] [--iterations 10] [--suites cold,warm,folder,scroll,search,open]
 //     [--queries ../corpus/queries.json] [--throttle 1] [--timeout-ms 60000]
 //     [--scroll-rows 2000] [--headed]
 //
@@ -54,6 +63,7 @@ const { values: opt } = parseArgs({
     run: { type: "string", default: "1" },
     step: { type: "string" },
     user: { type: "string", default: "user01" },
+    users: { type: "string", default: "" },
     password: { type: "string", default: process.env.BENCH_PASSWORD || "bench-password" },
     iterations: { type: "string", default: "10" },
     suites: { type: "string", default: "cold,warm,folder,scroll,search,open" },
@@ -61,6 +71,11 @@ const { values: opt } = parseArgs({
     throttle: { type: "string", default: "1" },
     "timeout-ms": { type: "string", default: "60000" },
     "scroll-rows": { type: "string", default: "2000" },
+    // full: after the first sync, also wait for the product's full-text index
+    // (server.full_index); sync: only the sync (development runs).
+    "index-wait": { type: "string", default: "full" },
+    // run.sh's phase file: the client marks the full-index wait in it.
+    "phase-file": { type: "string" },
     "large-folder": { type: "string", default: "Large" },
     headed: { type: "boolean", default: false },
   },
@@ -89,6 +104,7 @@ const { adapter } = (await import(join(HERE, "..", "products", opt.product!, "ad
 
 const ctx: RunContext = {
   base: opt["base-url"]!.replace(/\/$/, ""),
+  setup: opt.setup!,
   user,
   password: opt.password!,
   snapshot,
@@ -144,6 +160,19 @@ async function stepSignin(browser: Browser): Promise<void> {
   const note = await adapter.waitSynced(page, ctx, res.state);
   const syncS = (Date.now() - s0) / 1000;
   samples.write("server.first_sync", 0, "", syncS, "s", note);
+  if (adapter.afterSync) console.log(await adapter.afterSync(page, ctx, res.state));
+  if (adapter.waitIndexed && opt["index-wait"] === "full") {
+    // From the sign-in, like the first sync. The browser stays open meanwhile.
+    if (opt["phase-file"]) writeFileSync(opt["phase-file"], "full-index\n");
+    try {
+      const inote = await adapter.waitIndexed(page, ctx, res.state);
+      samples.write("server.full_index", 0, "", (Date.now() - s0) / 1000, "s", inote);
+    } catch (e) {
+      samples.write("server.full_index", 0, "", null, "s", firstLine(e));
+    }
+  } else if (adapter.waitIndexed) {
+    console.log("full-text index not waited for (--index-wait sync): searches may miss older mail");
+  }
   // Cookies and localStorage only: IndexedDB (Rave's query cache) is left
   // out, so every cold start starts without it.
   await context.storageState({ path: statePath });
@@ -216,8 +245,10 @@ async function stepWeb(browser: Browser): Promise<void> {
           const t1p = waitPainted(page, count.probe, count.arg, timeoutMs);
           const [t0r, t1r] = await Promise.allSettled([t0p, t1p]);
           const start = await inputStart(page);
+          // What the product says it found (for checking the queries, not a metric).
+          const found = adapter.probes.searchCountText ? String((await probe(page, "searchCountText")) ?? "") : "";
           for (const [metric, r] of [["web.search_first_result", t0r], ["web.search_count", t1r]] as const) {
-            if (r.status === "fulfilled") samples.write(metric, i, `q${qi + 1}`, r.value - start, "ms");
+            if (r.status === "fulfilled") samples.write(metric, i, `q${qi + 1}`, r.value - start, "ms", found);
             else samples.write(metric, i, `q${qi + 1}`, null, "ms", firstLine(r.reason));
           }
         } catch (e) {
@@ -278,6 +309,58 @@ async function scroll(page: Page, i: number): Promise<void> {
   samples.write("web.scroll_blank_rows", i, "", blank, "rows");
 }
 
+async function stepUsers(browser: Browser): Promise<void> {
+  const m = /^(\d+)-(\d+)$/.exec(opt.users ?? "");
+  if (!m) throw new Error("--users FROM-TO is required with --step users (e.g. 2-10)");
+  const [from, to] = [Number(m[1]), Number(m[2])];
+  const names = Array.from({ length: to - from + 1 }, (_, k) => `user${String(from + k).padStart(2, "0")}`);
+  const t0 = Date.now();
+  const waits: Promise<void>[] = [];
+  const contexts: BrowserContext[] = [];
+  let failed = 0;
+  for (const name of names) {
+    const u = snapshot.users.find((x) => x.user === name);
+    if (!u) throw new Error(`no ${name} in the snapshot`);
+    const uctx: RunContext = { ...ctx, user: u, log: (msg) => console.log(`${name}${msg}`) };
+    const context = await newContext(browser, false);
+    contexts.push(context);
+    const page = await context.newPage();
+    let res;
+    try {
+      res = await adapter.signIn(page, uctx);
+    } catch (e) {
+      failed++;
+      samples.write("server.first_sync_user", 0, name, null, "s", `sign-in: ${firstLine(e)}`);
+      await page.close();
+      continue;
+    }
+    // The app goes away; only the session stays (a blank page for API calls).
+    await page.close();
+    const poll = await context.newPage();
+    const s0 = Date.now();
+    console.log(`${name}: signed in (${u.messages} messages), ${Date.now() - t0} ms after the first`);
+    waits.push(
+      adapter
+        .waitSynced(poll, { ...uctx, log: () => {} }, res.state)
+        .then(async (note) => {
+          samples.write("server.first_sync_user", 0, name, (Date.now() - s0) / 1000, "s", note);
+          if (adapter.afterSync) await adapter.afterSync(poll, uctx, res.state);
+          console.log(`${name}: synced in ${((Date.now() - s0) / 1000).toFixed(0)} s (${note})`);
+        })
+        .catch((e) => {
+          failed++;
+          samples.write("server.first_sync_user", 0, name, null, "s", firstLine(e));
+        })
+        .finally(() => poll.close()),
+    );
+  }
+  await Promise.all(waits);
+  const all = (Date.now() - t0) / 1000;
+  samples.write(`server.first_sync_users.${to}`, 0, "", failed ? null : all, "s", failed ? `${failed} of ${names.length} users did not sync` : `${names.length} users`);
+  for (const c of contexts) await c.close();
+  if (failed) throw new Error(`${failed} of ${names.length} users did not sign in or sync`);
+}
+
 const browser = await chromium.launch({ headless: !opt.headed });
 try {
   writeFileSync(
@@ -299,6 +382,7 @@ try {
   );
   if (step === "signin") await stepSignin(browser);
   else if (step === "web") await stepWeb(browser);
+  else if (step === "users") await stepUsers(browser);
   else throw new Error(`unknown --step ${step}`);
 } finally {
   await browser.close();
