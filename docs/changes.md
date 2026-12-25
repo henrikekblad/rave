@@ -482,6 +482,31 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   the senders, at most 500 distinct senders, else 400) and `POST /api/inbox-tabs/undo`
   with what the move returned. List rows carry `thread_key` (their conversation), so a selected
   conversation stays selected when its row comes to stand for another of its messages.
+- **S/MIME signatures checked** ([mail.md](mail.md#smime), board card #258, phase 1): the
+  `rave-smime` crate (`backend/crates/smime`) reads S/MIME from a message's top-level
+  Content-Type (`multipart/signed` with the PKCS#7 protocol, `application/pkcs7-mime` with
+  `smime-type` signed-data or enveloped-data, else the blob's own type) and checks a signature
+  with OpenSSL (`openssl` crate, already linked through native-tls): `PKCS7_verify` over the
+  exact bytes of the signed part (retried in canonical CRLF form for mail stored with bare LF),
+  then the signer's chain apart (`X509_verify_cert`, purpose S/MIME signing, the certificates the
+  signature carries as intermediates) against the OS roots (`X509_STORE_set_default_paths`,
+  loaded once), then From against the certificate's rfc822Name and emailAddress. Verdicts, worst
+  first: `invalid`, `unknown_issuer`, `expired` (also not yet valid, anywhere in the chain),
+  `address_mismatch`, `valid`, `not_checked`; no OCSP or CRL. OpenSSL reads the BER that NSS
+  and others send (RustCrypto's `cms` is DER only). Signatures over 1 MiB and blobs over 64 MiB
+  are not read; malformed input is an invalid signature (truncation and noise tests).
+  `fetch_body` takes the content out of opaque signed-data (no verification there), so the
+  reading pane, the cache, search and agents get its text and attachments; the outer header
+  stays. `messages::read` checks the signature each time (`smime::status`, one
+  `fetch_raw_bytes`, on a blocking thread; never cached) and returns it as `smime_status`
+  (`kind`, `verdict`, `signer`: subject, issuer, addresses, validity, SHA-256 fingerprint,
+  serial; `opaque`, `reason`); encrypted mail needs no fetch. A body cached as its `smime.p7m`
+  blob (before this) is fetched again. MCP `get_message` adds `smime` (kind, verdict, signer
+  addresses). The web shows the line above the body with the details in a popover, hides
+  `smime.p7s` (and an encrypted message's `smime.p7m`) from the attachment chips and from
+  forwards, and says an encrypted message cannot be opened yet. Test messages:
+  `backend/testdata/smime` (`make.sh`, a self-signed certificate); the crate's tests make a
+  root, an intermediate and end-entity certificates as they run.
 
 *In the app*
 
