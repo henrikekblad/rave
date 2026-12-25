@@ -195,7 +195,7 @@ def compare(cur, prev):
             continue
         if m["unit"] == "bytes":
             limit = 0.10
-        elif m["unit"] == "ms":
+        elif m["unit"] in ("ms", "s"):
             limit = 0.15
         else:
             continue

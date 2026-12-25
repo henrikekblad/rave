@@ -143,7 +143,7 @@ async function stepSignin(browser: Browser): Promise<void> {
   const s0 = Date.now();
   const note = await adapter.waitSynced(page, ctx, res.state);
   const syncS = (Date.now() - s0) / 1000;
-  samples.write("server.first_sync", 0, "", syncS * 1000, "ms", note);
+  samples.write("server.first_sync", 0, "", syncS, "s", note);
   // Cookies and localStorage only: IndexedDB (Rave's query cache) is left
   // out, so every cold start starts without it.
   await context.storageState({ path: statePath });
