@@ -178,10 +178,13 @@ pub(crate) async fn read(
             // An OpenPGP/MIME message is fetched each time: its status (the
             // ciphertext, the signed bytes) is not in the cache, and without it
             // an encrypted message showed as an empty one.
+            // Opaque signed S/MIME cached as its blob (before `fetch_body`
+            // took the content out) is fetched again too.
             let usable_cache = cached_body.filter(|c| {
                 c.attachments_json
                     .as_deref()
-                    .is_some_and(|j| serde_json::from_str::<Vec<AttachmentMeta>>(j).is_ok())
+                    .and_then(|j| serde_json::from_str::<Vec<AttachmentMeta>>(j).ok())
+                    .is_some_and(|a| !c.raw_headers.as_deref().is_some_and(|h| crate::smime::cached_before_unwrap(h, &a)))
                     && !c.raw_headers.as_deref().is_some_and(is_pgp_mime)
             });
 
@@ -486,6 +489,9 @@ pub(crate) async fn read(
         })
     };
 
+    // S/MIME: the signature checked each time it is opened (`crate::smime`).
+    let smime_status = crate::smime::status(imap_client, &creds, &folder, uid, &raw_headers, &msg.from_address).await;
+
     // Not offered for junk or deleted mail: unsubscribing confirms the address.
     let unsubscribe = if crate::folder_kind::is_excluded(&session.user_hash, &msg.folder) {
         None
@@ -524,6 +530,7 @@ pub(crate) async fn read(
         remote_images: Some(remote_images),
         fetched_from: msg.fetched_from,
         sender_trust,
+        smime_status,
     })
 }
 

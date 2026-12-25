@@ -9580,6 +9580,8 @@ mod remote_images;
 
 mod pgp_cache;
 
+mod smime;
+
 mod bulk_jobs;
 
 mod filter_suggestions;
