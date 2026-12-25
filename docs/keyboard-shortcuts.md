@@ -52,7 +52,7 @@ keys unless shortcuts are *Off*) and does what its button and key do. Typing fin
 too, also by their name in the shortcut list (*Report spam*). They are not kept as recently used.
 
 While messages are selected (with `x`, the `*` keys or the checkboxes), archive, delete, spam,
-star, read/unread, move, tags, snooze and mute act on the selection instead of the open message.
+star, read/unread, move, tags, snooze, mute and assign act on the selection instead of the open message.
 Archiving, moving, deleting or reporting spam several at once says how many went where, with
 *Undo* (or `z`) for a few seconds, as for one message.
 Actions that leave the mail where it is (read/unread, star and tags) keep the selection, as Gmail
@@ -177,6 +177,7 @@ The keys of [Gmail's list](https://support.google.com/mail/answer/6594), for wha
 | `l` | Tags (opens the tag menu: type to narrow it, arrow keys and Enter pick, a new name offers *Create tag*; see below) |
 | `b` | Snooze |
 | `m` | Mute the conversation (again: unmute) |
+| Shift+A | Assign the conversation to a member (a [shared mailbox](shared-mailboxes.md#working-together) you can edit; opens the picker) |
 | Shift+T | Make a task from the message ([tasks](tasks.md)) |
 
 **The tag menu.** `l` (or the Tags button) opens the tag menu with a field at the top: type part
@@ -249,7 +250,8 @@ after a delete or archive, is marked read after 1.5 seconds, so the messages you
 unread.
 
 Not in Rave, so not in the set: importance (`+`, `-`, `=`), chat (`q`), the toolbar key (`,`),
-compose in a new tab (`d`), reply or forward in a new window (Shift+R, Shift+A, Shift+F),
+compose in a new tab (`d`), reply or forward in a new window (Shift+R, Shift+F; Gmail's
+Shift+A for reply all there assigns a shared mailbox's conversation in Rave),
 next/previous page (`g n`, `g p`: the list loads more as you scroll), inbox sections (`` ` ``,
 `~`), the search chips (`g f`) and the sidebar's height (⌘⌥V).
 
@@ -260,8 +262,9 @@ Outlook", Outlook set), for what Rave has: `n` new message, `r` or Ctrl+R reply,
 Ctrl+Shift+R reply all, Shift+F or Ctrl+Shift+F forward, Ctrl+Enter send, ↓ or Ctrl+. next, ↑ or
 Ctrl+, previous, Enter open, Esc back to the list, Alt+Q search mail (in Settings: the settings; in other views everything), Ctrl+K or `/` search everything, `e` archive, Delete delete,
 Ctrl+Z undo, Insert flag (star), `q` or Ctrl+Q read, `u` or Ctrl+U unread, Ctrl+Shift+V move to
-folder, Ctrl+A select all, Ctrl+Alt+1 / 2 / 4 Mail / Calendar / People, and Shift+T make a task
-from the message (Outlook's own Ctrl+Shift+K opens the browser console in Firefox).
+folder, Ctrl+A select all, Ctrl+Alt+1 / 2 / 4 Mail / Calendar / People, Shift+T make a task
+from the message (Outlook's own Ctrl+Shift+K opens the browser console in Firefox), and Shift+A
+assign a [shared mailbox](shared-mailboxes.md#working-together)'s conversation (Rave's own).
 
 Ctrl+N is left out (the browser opens a new window and does not let a page have it), so New
 message is `n` only.
@@ -271,9 +274,10 @@ message is `n` only.
 Thunderbird's keys, for what Rave has: Ctrl+M write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+L
 forward, Ctrl+Enter send, `f` or ↓ next message, `b` or ↑ previous, Enter open, Esc back to the
 list, Ctrl+Shift+K search mail (in Settings: the settings; in other views everything), Ctrl+K or `/` search everything, `a` archive, Delete delete, `j` junk, Ctrl+Z undo, `s` star,
-`m` read/unread, `k` mute the conversation (Thunderbird's *Ignore thread*), Ctrl+A select all, Ctrl+Shift+B address book (Contacts), and Shift+T make a task
+`m` read/unread, `k` mute the conversation (Thunderbird's *Ignore thread*), Ctrl+A select all, Ctrl+Shift+B address book (Contacts), Shift+T make a task
 from the message (Thunderbird has no key for that; its Ctrl+D for a new task bookmarks the page
-in a browser).
+in a browser), and Shift+A assign a [shared mailbox](shared-mailboxes.md#working-together)'s
+conversation (Rave's own).
 
 Ctrl+N is left out (the browser keeps it), so Write is Ctrl+M, Thunderbird's other key for it.
 Ctrl+Shift+C (calendar) is left out: it opens the browser's developer tools. Ctrl+R, Ctrl+Shift+R

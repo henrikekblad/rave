@@ -143,7 +143,8 @@ The view and pins follow your mailbox across browsers and the Android app.
   any other touch screen (unless *Press and hold* is set to *Select*), right-click it, or press Shift+F10 (or the menu key) on it. It has
   *Reply*, *Reply all* and *Forward* (not on drafts), which open the composer without opening the
   message first (a reply draft already saved for it opens again), then *Archive*, *Delete*,
-  *Move to…*, *Tags…*,
+  *Move to…*, *Tags…*, *Assign…* (in a shared mailbox you can edit, see [Working
+  together](shared-mailboxes.md#working-together)),
   *Snooze…*, *Mark as read* or *unread*, *Star* or *Unstar*, *Mark as spam* (*Not spam* in the
   spam folder) and *Select*, which starts selecting with that row selected; only what works where
   the message is (no *Archive* in the archive, no *Snooze* in the trash, in a shared mailbox you

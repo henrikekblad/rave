@@ -63,6 +63,45 @@ get no menus or drag and drop there.
 - **Unsubscribe** takes the shared address off a mailing list, so only members with *Can edit*
   can use it there.
 
+## Working together
+
+So that two people do not answer the same mail, members see what the others are doing in the
+mailbox, and a conversation can be given to one of them.
+
+- **Who is reading or replying.** While someone else has a conversation of the mailbox open, its
+  row and the bar over the message show an eye with their name (*bob is reading this*); while
+  they write a reply or forward to it, a pen (*bob is writing a reply*). It shows within a second
+  or two and goes about 45 seconds after they close it, their tab or their computer. Nothing of
+  this is stored: it is only in the server's memory while it lasts, and every member sees it,
+  members with *Can view* too.
+- **Assigning.** A member with *Can edit* gives a conversation to themselves or to another member
+  with *Can edit* (members with *Can view* cannot answer, so they are not offered): **Assign…**
+  in the message's **⋯** menu, the **Assign** button in the bar over the message, **Assign** on
+  the bar for selected messages (several conversations at once), or **Shift+A** in every shortcut
+  set. The picker also has *Assign to me* and *Unassign*. The row then shows who has it (*Me*
+  when it is you) and the bar over the message *Assigned to bob* or *Assigned to you*. The
+  member it was given to gets a notice in Rave and a push notification when someone else
+  assigned it (with mail notifications on; Do not disturb holds it back like new mail); a
+  conversation you assign to yourself tells nobody. Assignments stay until someone changes them;
+  a member who is removed from the mailbox loses theirs (the conversations go back to
+  *Unassigned*).
+- **Assigned to me / Unassigned.** Above the list of every folder of the mailbox, two chips show
+  only the conversations assigned to you, or to nobody. They combine with the quick filters,
+  and *Select all N matching* takes what the filter shows.
+- **Answered by.** A reply sent from Rave as the mailbox's address is recorded with who sent it
+  (and the AI agent, when an agent sent it for them); the row and the bar over the message show
+  *Answered by …*, newest first. The message answered is also marked answered (`\Answered`) in
+  the mailbox, so other mail programs show the reply arrow; a reply sent from another mail
+  program has the arrow there but no name in Rave.
+
+Assignments and answers belong to the mailbox, not to one member: they are kept in the server
+database (`server.sqlite`, by the mailbox and the conversation's root Message-ID, which every
+member's copy works out the same), so they are the same for everyone and survive a restart. They
+are not written into the mail: a keyword on a message can say *assigned* but not to whom, unless
+each member had a keyword of their own, which other mail programs would show as tags. Members
+see each other's addresses in the Assign picker and in who is reading; the rest of the mailbox's
+setup stays with administrators.
+
 ## Connected accounts
 
 A shared mailbox gets mail sent to its address. On its card under **Connected accounts** you can
@@ -83,7 +122,8 @@ By default AI agents ([MCP](mcp.md)) never see a shared mailbox. Two things open
    again, as adding a permission does.
 
 An agent never gets more than its member: for a member with *Can view* it only reads the
-mailbox; with *Can edit* it can also move, file and tag mail there with `mail.organize`, write
+mailbox (and with `get_assignments` who has which conversation); with *Can edit* it can also move,
+file, tag and assign mail there (`assign_conversations`) with `mail.organize`, write
 drafts from the mailbox's address with `mail.draft`, and send them with `mail.send`. Sending
 is checked again when the mail leaves the outbox, so turning **AI agents** off, removing the
 member, changing them to *Can view*, taking `mail.send` from the token or revoking it stops

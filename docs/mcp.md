@@ -172,9 +172,9 @@ agents, so your password is never sent to another server.
 
 | Scope | Permission | Tools |
 |---|---|---|
-| `mail.read` | Read mail | `search_mail`, `get_message`, `get_thread`, `get_attachment`, `get_attachment_text`, `list_folders`, `list_accounts`, `lookup_contact` |
+| `mail.read` | Read mail | `search_mail`, `get_message`, `get_thread`, `get_attachment`, `get_attachment_text`, `list_folders`, `list_accounts`, `lookup_contact`, `get_assignments` (shared mailboxes) |
 | `mail.draft` | Write drafts | `create_draft`, `draft_reply`, `update_draft`, `delete_draft` (attaching files from your mail also needs `mail.read`) |
-| `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `mark_folder_read`, `add_tags`, `remove_tags`, `create_tag`, `snooze`, `unsnooze`, `mute`, `unmute` |
+| `mail.organize` | Organise mail | `move`, `archive`, `set_flags`, `mark_folder_read`, `add_tags`, `remove_tags`, `create_tag`, `snooze`, `unsnooze`, `mute`, `unmute`, `assign_conversations` |
 | `mail.send` | Send drafts | `send_draft` (only drafts an agent made); also needed for invitation answers that go by mail and for telling an event's guests |
 | `calendar.read` | Read calendar | `list_calendars`, `list_events`, `find_free_time` |
 | `calendar.write` | Change calendar | `create_event`, `update_event`, `delete_event`, `respond_to_invitation` |
@@ -206,7 +206,11 @@ it only reads, with *Can edit* the token's `mail.organize`, `mail.draft` and `ma
 there too. `list_folders` marks the mailbox's folders with `shared_mailbox` (and `read_only`
 when you may not change them), `list_accounts` lists its address with `shared_mailbox` when the
 agent may write as it, `search_mail` searches it, `draft_reply` to mail in it answers from its
-address, and `archive` there uses the mailbox's own Archive. Filters stay your own. A message
+address, and `archive` there uses the mailbox's own Archive. `get_assignments` (`mail.read`) tells
+who each message's conversation is assigned to and which members answered it from Rave, and
+`assign_conversations` (`mail.organize`, for a member with *Can edit*) gives conversations to a
+member with *Can edit* or to nobody; the member is notified as when it is done in Rave
+([Working together](shared-mailboxes.md#working-together)). Filters stay your own. A message
 the agent sends as the mailbox is in the mailbox's activity with the token's name, and sending
 is checked again when it leaves the outbox. A connection made through OAuth gets no shared
 mailbox at first; tick them with **Edit**.
@@ -390,6 +394,13 @@ UID.
   conversation's messages there are archived now too) and `unmute` undoes it, without moving
   anything back. Muting works in your own folders only, not a shared mailbox's. The answers
   are counts, never the conversations' Message-IDs.
+- **`get_assignments`**, **`assign_conversations`**: in a [shared mailbox](shared-mailboxes.md#working-together)
+  the token reaches, at most 100 messages per call. `get_assignments` gives, per message, who
+  its conversation is assigned to (`assigned_to`, `assigned_by`) and who answered it from Rave
+  (`answered_by`, newest first, with the agent's token name when an agent sent the reply);
+  messages with neither are left out. `assign_conversations` gives the messages' conversations
+  to `assignee` (a member's login; only members with *Can edit*) or to nobody (`null`), when the
+  user may edit the mailbox; the member is notified when it is not the user.
 - **`mark_folder_read`**: marks every message of a folder read, as *Mark all as read* does.
   Without `folder` it marks the folders Mail's unread count counts (subscribed, not spam,
   trash, drafts or sent), your own only, as the command palette's *Mark all mail as read* does.
