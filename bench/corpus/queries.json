@@ -1,0 +1,27 @@
+{
+ "_comment": "The 10 fixed searches (design §3): common word, rare word, phrase, from:, a date range, and a few more. 'synthetic' matches make-synthetic.py's vocabulary; 'enron' is a first draft to check against the real corpus once it is downloaded (no people's names or addresses here, only Enron's generic no.address placeholder). Rave's from: matches a whole address, not a part of one).",
+ "synthetic": [
+  "pipeline",
+  "zephyrine",
+  "\"risk limit\"",
+  "from:alice.adams@example.com contract",
+  "after:2001-01-01 before:2001-02-01",
+  "subject:delivery",
+  "quarterly report",
+  "kittiwake",
+  "has:attachment",
+  "filename:budget.xlsx"
+ ],
+ "enron": [
+  "pipeline",
+  "kilowatt",
+  "\"conference call\"",
+  "from:no.address@enron.com gas",
+  "after:2001-01-01 before:2001-02-01",
+  "subject:california",
+  "quarterly report",
+  "bankruptcy",
+  "has:attachment",
+  "filename:budget.xlsx"
+ ]
+}
