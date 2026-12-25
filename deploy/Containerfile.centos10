@@ -42,9 +42,8 @@ WORKDIR /app/backend
 
 # Dependency caching layer (see top-level Dockerfile for rationale)
 COPY backend/Cargo.toml backend/Cargo.lock backend/rust-toolchain.toml ./
-COPY backend/migrations/ migrations/
-# The workspace's other crates (backend/crates/*), whole: their changes
-# rebuild this layer too.
+# The workspace's other crates (backend/crates/*), whole, with the database
+# migrations (crates/db): their changes rebuild this layer too.
 COPY backend/crates/ crates/
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && cargo build --release \

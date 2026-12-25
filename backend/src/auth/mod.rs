@@ -9,4 +9,4 @@ pub mod password_change;
 pub mod session;
 pub mod session_persist;
 pub mod sso_policy;
-pub mod user_data;
+pub use rave_db::user_data;

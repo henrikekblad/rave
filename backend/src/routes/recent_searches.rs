@@ -129,7 +129,7 @@ mod tests {
 
     fn conn() -> Connection {
         let c = Connection::open_in_memory().unwrap();
-        c.execute_batch(include_str!("../../migrations/V039__recent_searches.sql")).unwrap();
+        c.execute_batch(include_str!("../../crates/db/migrations/V039__recent_searches.sql")).unwrap();
         c
     }
 

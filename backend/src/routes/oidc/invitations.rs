@@ -681,7 +681,7 @@ async fn remove_invited_user(services: &AppServices, login: &str) -> bool {
         return false;
     }
     let l = login.to_string();
-    if let Err(e) = db::server::with_server_db(&services.server_db, move |c| db::server::forget_user(c, &l)).await {
+    if let Err(e) = db::server::with_server_db(&services.server_db, move |c| crate::users::deletion::forget_user(c, &l)).await {
         tracing::warn!(error = %e, user = %login, "Could not remove the unaccepted invited user's server record");
     }
     services.db_pool_manager.flags().set_disabled(login, false);

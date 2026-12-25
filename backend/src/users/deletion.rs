@@ -43,6 +43,18 @@ impl PurgeCtx {
     }
 }
 
+/// Drop the login's rows from the server database (the user was deleted):
+/// the Files links and shares of its data directories (the same login made
+/// again gets the same directory name and must not find them), then its own
+/// rows and app tokens (`db::server::forget_login_rows`). The log keeps its
+/// entries. Returns how many user rows went.
+pub fn forget_user(conn: &rusqlite::Connection, login: &str) -> Result<usize, String> {
+    for hash in server::hashes_for_login(conn, login)? {
+        crate::files::sharing::forget_user(conn, &hash)?;
+    }
+    server::forget_login_rows(conn, login)
+}
+
 /// When the user's mail is purged, for a deletion at `pending_at`.
 pub fn purge_at(config: &AppConfig, pending_at: i64) -> i64 {
     pending_at + i64::from(config.user_delete_grace_days) * 86_400
@@ -110,7 +122,7 @@ pub async fn purge_user(ctx: &PurgeCtx, login: &str) -> Result<(), String> {
     let (l, data_dir, now) = (login.to_string(), ctx.config.data_dir.clone(), chrono::Utc::now().timestamp());
     let left = server::with_server_db(&ctx.server_db, move |c| {
         let left = crate::users::login_case::orphan_leftovers(c, &data_dir, &l, now)?;
-        server::forget_user(c, &l)?;
+        forget_user(c, &l)?;
         Ok(left)
     })
     .await?;

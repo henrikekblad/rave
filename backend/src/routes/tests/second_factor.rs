@@ -704,8 +704,8 @@ async fn administrators_with_a_passkey_confirm_with_it_and_can_reset_a_user() {
             imap_nonce: &[0u8; 12],
             name: "Laptop",
         },
-        ServerEndpoint { host: "imap.example.com".to_string(), port: 993, tls: true },
-        ServerEndpoint { host: "smtp.example.com".to_string(), port: 587, tls: true },
+        crate::db::mfa::PasskeyServer { host: "imap.example.com".to_string(), port: 993, tls: true },
+        crate::db::mfa::PasskeyServer { host: "smtp.example.com".to_string(), port: 587, tls: true },
     )
     .unwrap();
     crate::db::mfa::set_passkey_only(&conn, true).unwrap();

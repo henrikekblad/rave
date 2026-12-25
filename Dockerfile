@@ -82,23 +82,24 @@ COPY backend/vendor/ vendor/
 COPY backend/crates/decode/Cargo.toml backend/crates/decode/build.rs crates/decode/
 COPY backend/crates/sieve/Cargo.toml crates/sieve/
 COPY backend/crates/doc-fields/Cargo.toml crates/doc-fields/
+COPY backend/crates/db/Cargo.toml backend/crates/db/build.rs crates/db/
+COPY backend/crates/text/Cargo.toml crates/text/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
 # This layer is cached as long as Cargo.toml / Cargo.lock don't change. The
-# migrations are not copied yet: only the real crate embeds them (refinery's
-# embed_migrations!), and copying them here would rebuild every dependency
-# whenever a migration is added.
+# migrations (crates/db) are not copied yet: only the real crate embeds them
+# (refinery's embed_migrations!), and copying them here would rebuild every
+# dependency whenever a migration is added.
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && for c in crates/*/; do mkdir -p "$c/src" && touch "$c/src/lib.rs"; done \
     && cargo build --release --locked --features "$CARGO_FEATURES" \
     && rm -rf src crates/*/src
 
-# Copy real source and migrations, then rebuild. Cargo detects the source
-# change and recompiles only the project crate, reusing cached dependencies.
+# Copy real source and migrations (in crates/db), then rebuild. Cargo detects
+# the source change and recompiles only the workspace's crates, reusing cached
+# dependencies.
 COPY backend/src/ src/
 COPY backend/crates/ crates/
-COPY backend/migrations/ migrations/
-COPY backend/migrations_server/ migrations_server/
 RUN touch src/main.rs crates/*/src/lib.rs && cargo build --release --locked --features "$CARGO_FEATURES"
 
 # ---------------------------------------------------------------------------

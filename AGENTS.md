@@ -34,7 +34,7 @@ a test on both sides.
 - **Every user-visible string is translated**, in all 11 files in `frontend/src/messages/`
   (`en.json` is the source). A missing key fails `tsc`. Write the other languages as well as you
   can; native speakers fix them later. See [docs/translating.md](docs/translating.md).
-- **Database changes are new migrations** in `backend/migrations/` (`V<next>__what.sql`, refinery).
+- **Database changes are new migrations** in `backend/crates/db/migrations/` (`V<next>__what.sql`, refinery; the server database's in `migrations_server/` next to it).
   Never edit a migration that has shipped. Each user has their own SQLite database.
 - **Outbound HTTP to hosts from untrusted input** (mail content, user-entered servers) goes through
   `net_guard::guarded_client` so the server cannot be used to reach the LAN (SSRF).
@@ -78,7 +78,7 @@ Remove an item here once that part is done.
 | `backend/src/app.rs`, `client_ip.rs` | Shared services (`AppServices`); client address, rate-limit key, Secure cookies |
 | `backend/src/messages*`, `send.rs`, `drafts*` | Mail features for the web, MCP and workers: access checks, cache and index, invitations, sending, drafts |
 | `backend/src/imap/`, `smtp/`, `fetch/` | Mail server access, sending, fetching other accounts |
-| `backend/src/db/`, `backend/migrations/` | Per-user SQLite and its migrations |
+| `backend/crates/db/` (`crate::db`), `backend/crates/db/migrations/` | Per-user and server SQLite, queries and migrations (calendar and job tables in `backend/src/db/`) |
 | `backend/src/search/` | Tantivy index; attachment text readers' limits and worker (`builtin/`) |
 | `backend/src/ocr/` | Built-in OCR (Tesseract in a worker process, feature `ocr`) for attachments |
 | `backend/crates/` | Crates split out of the server, re-exported at their old `crate::` paths: `decode` (OCR decoders, the worker process, attachment text readers, picture edits), `sieve` (filter rules as Sieve scripts), `doc-fields` (dates and payment details read from documents); see docs/development.md, "Backend layout" |

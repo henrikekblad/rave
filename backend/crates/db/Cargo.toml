@@ -1,0 +1,52 @@
+[package]
+name = "rave-db"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's databases: the per-user and server SQLite databases, their migrations and queries"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# Filter rule types, IMAP modified UTF-7 and tag keywords (crates/sieve).
+rave-sieve = { workspace = true }
+# Message snippets (crates/text).
+rave-text = { workspace = true }
+# Signature HTML made safe to store (`signature`).
+ammonia = { workspace = true }
+rusqlite = { workspace = true }
+refinery = { workspace = true }
+r2d2 = { workspace = true }
+r2d2_sqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+mail-parser = { workspace = true }
+regex = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+rusqlite = { workspace = true, features = ["backup"] }
+
+[features]
+# The server's features of the same names: what is compiled matches the
+# server's build (the sticker and chat tables' queries).
+stickers = []
+matrix = []
+# TypeScript bindings of the wire types, as the server's `ts-export`.
+ts-export = ["dep:ts-rs", "rave-sieve/ts-export"]
+# For the server's tests: a new user database is a copy of one migrated once
+# per process (`user_data::test_template`), and the helpers tests use.
+test-support = ["dep:tempfile", "rusqlite/backup"]

@@ -32,10 +32,7 @@ fn refuse_forward_in_demo(config: &AppConfig, actions: Option<&[FilterAction]>) 
     Ok(())
 }
 
-/// The account's trash folder (its IMAP name): where Delete files mail.
-pub(crate) fn trash_folder(conn: &rusqlite::Connection) -> String {
-    db::folders::find_folder_by_attribute(conn, "\\Trash").ok().flatten().unwrap_or_else(|| "Trash".to_string())
-}
+pub(crate) use crate::db::folders::trash_folder;
 
 /// Spawn a background task to push the given filter set to ManageSieve.
 /// No-op if sieve_host is not configured. A failure is logged; until a push

@@ -1,8 +1,14 @@
 //! Internal stats: counting in memory, writing per user, reading a year.
 
 use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{Datelike, Utc};
+use rusqlite::Connection;
 
 use super::*;
+use crate::db;
+use crate::db::pool::DbPoolManager;
 use crate::smtp::types::{AttachmentData, SendableMessage};
 
 const USER: &str = "a1b2c3";
@@ -111,7 +117,7 @@ async fn months_and_hours_are_the_users_time_zone() {
 async fn a_sent_message_counts_size_attachments_replies_and_forwards() {
     let e = env();
     let stats = e.pool.stats();
-    stats.sent_message(USER, &message("Plans"));
+    sent_message(stats, USER, &message("Plans"));
     assert_eq!(stats.pending(USER, Key::MailSent), 1);
     assert_eq!(stats.pending(USER, Key::MailSentAttachments), 1, "not the inline image");
     assert_eq!(stats.pending(USER, Key::MailSentBytes), (26 + 1000 + 100) as u64);
@@ -119,11 +125,11 @@ async fn a_sent_message_counts_size_attachments_replies_and_forwards() {
 
     let mut reply = message("Re: Plans");
     reply.in_reply_to = Some("<1@example.com>".into());
-    stats.sent_message(USER, &reply);
-    stats.sent_message(USER, &message("Fwd: Plans"));
+    sent_message(stats, USER, &reply);
+    sent_message(stats, USER, &message("Fwd: Plans"));
     let mut attached = message("Look at this");
     attached.attachments.push(AttachmentData { filename: "m.eml".into(), content_type: "message/rfc822".into(), data: vec![1], content_id: None });
-    stats.sent_message(USER, &attached);
+    sent_message(stats, USER, &attached);
     assert_eq!(stats.pending(USER, Key::MailReplied), 1);
     assert_eq!(stats.pending(USER, Key::MailForwarded), 2);
     assert_eq!(stats.pending(USER, Key::MailSent), 4);
@@ -133,7 +139,7 @@ async fn a_sent_message_counts_size_attachments_replies_and_forwards() {
 async fn nothing_but_fixed_keys_and_numbers_is_stored() {
     let e = env();
     let stats = e.pool.stats();
-    stats.sent_message(USER, &message("The secret plan for bob@example.com"));
+    sent_message(stats, USER, &message("The secret plan for bob@example.com"));
     stats.chat_message(USER, Some("whatsapp"), true, &serde_json::json!({"msgtype": "m.text", "body": "hi bob@example.com"}));
     stats.chat_message(USER, Some("@evil:example.com"), false, &serde_json::json!({"msgtype": "m.text", "body": "x"}));
     flush_user(&e.pool, USER).await;
@@ -199,7 +205,7 @@ fn the_switch_turns_counting_off() {
     }
     let c = Counters::new(false);
     c.bump(USER, Key::Searches);
-    c.sent_message(USER, &message("x"));
+    sent_message(&c, USER, &message("x"));
     c.chat_message(USER, None, true, &serde_json::json!({}));
     assert!(c.pending_for(USER).is_none());
     c.set_enabled(true);

@@ -5091,8 +5091,8 @@
                 imap_nonce: &[0u8; 12],
                 name: "Solo Key",
             },
-            ServerEndpoint { host: "imap.example.com".to_string(), port: 993, tls: true },
-            ServerEndpoint { host: "smtp.example.com".to_string(), port: 587, tls: true },
+            crate::db::mfa::PasskeyServer { host: "imap.example.com".to_string(), port: 993, tls: true },
+            crate::db::mfa::PasskeyServer { host: "smtp.example.com".to_string(), port: 587, tls: true },
         ).unwrap();
         crate::db::mfa::set_passkey_only(&conn, true).unwrap();
         drop(conn);
@@ -8039,8 +8039,8 @@ exit 0
                     imap_nonce: &[0u8; 12],
                     name: "Key",
                 },
-                ServerEndpoint { host: "imap.example.com".to_string(), port: 993, tls: true },
-                ServerEndpoint { host: "smtp.example.com".to_string(), port: 587, tls: true },
+                crate::db::mfa::PasskeyServer { host: "imap.example.com".to_string(), port: 993, tls: true },
+                crate::db::mfa::PasskeyServer { host: "smtp.example.com".to_string(), port: 587, tls: true },
             )
             .unwrap();
             // A passwordless passkey beside a working password is not a second

@@ -9,6 +9,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Changed
 
 - **Swipes and press and hold on any touch screen**. Swiping a message in the list (archive, delete, mark as read or unread and the rest you pick in Settings → Mobile) and pressing and holding it for its menu worked only in the phone layout. They now follow your finger at any screen size, so a touch laptop, a touch monitor or a tablet showing the wide layout with the reading pane has them too, with the same settings. A mouse on the same device works as before: it drags messages to folders, selects text and right-clicks for the menu, and never swipes. See [Mail](docs/mail.md#reading-and-writing). ([#174](https://github.com/henrikekblad/rave/issues/174))
+- **The databases are a crate of their own, for contributors.** The per-user and server databases (the pool, the queries and the migrations, now in `backend/crates/db/migrations/` and `migrations_server/`) are `rave-db`, and the plain text of mail bodies is `rave-text`, so `cargo test -p rave-db` runs the database tests without building the server, and a change to a route rebuilds a smaller server crate (its tests build about a tenth faster). The calendar's and the jobs' tables stay in the server for now. Nothing changes for installs: the migrations are the same files. See [Development](docs/development.md#backend-layout). (Board card #241)
 
 ### Fixed
 

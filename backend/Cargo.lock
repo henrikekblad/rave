@@ -5170,10 +5170,11 @@ dependencies = [
  "r2d2",
  "r2d2_sqlite",
  "rand 0.9.4",
+ "rave-db",
  "rave-decode",
  "rave-doc-fields",
  "rave-sieve",
- "refinery",
+ "rave-text",
  "regex",
  "reqwest 0.12.28",
  "roxmltree 0.20.0",
@@ -5204,6 +5205,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "rave-db"
+version = "0.0.0"
+dependencies = [
+ "ammonia",
+ "chrono",
+ "chrono-tz",
+ "mail-parser",
+ "r2d2",
+ "r2d2_sqlite",
+ "rand 0.9.4",
+ "rave-sieve",
+ "rave-text",
+ "refinery",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
 name = "rave-decode"
 version = "0.0.0"
 dependencies = [
@@ -5231,6 +5258,7 @@ dependencies = [
  "mail-parser",
  "qrcode",
  "quick-xml 0.42.0",
+ "rave-text",
  "regex",
  "rqrr",
  "serde",
@@ -5260,6 +5288,13 @@ dependencies = [
  "base64 0.22.1",
  "serde",
  "ts-rs",
+]
+
+[[package]]
+name = "rave-text"
+version = "0.0.0"
+dependencies = [
+ "regex",
 ]
 
 [[package]]

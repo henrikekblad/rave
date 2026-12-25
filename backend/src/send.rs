@@ -398,7 +398,7 @@ pub(crate) async fn send_and_keep(
         .send_message(&smtp_creds, &message)
         .await
         .map_err(send_error)?;
-    db_pool_manager.stats().sent_message(&creds.user_hash, &message);
+    crate::internal_stats::sent_message(db_pool_manager.stats(), &creds.user_hash, &message);
     if let Some((mailbox_id, _)) = &shared {
         let agent = job.agent.as_ref().map(|a| a.token_name.as_str());
         crate::shared_mailbox::record_send_now(db_pool_manager, *mailbox_id, &creds.email, &message.subject, agent).await;

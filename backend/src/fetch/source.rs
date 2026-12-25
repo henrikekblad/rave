@@ -75,27 +75,7 @@ pub fn source_folders(conn: &Connection) -> Result<Vec<String>, String> {
     Ok(folders)
 }
 
-/// The source a message shows (lists, the reader: `messages.fetched_from` as
-/// read into `CachedMessage`), as a column of `messages`: only in the source
-/// folders (`source_folders`). Elsewhere a row keeps what it was classified
-/// as when it arrived, against that folder's accounts (none, mostly), and is
-/// not classified again when an account changes, so a message moved out of
-/// the inbox could name another account there than it did in the inbox.
-pub const SHOWN_SOURCE_SQL: &str =
-    "CASE WHEN folder = 'INBOX' OR folder IN (SELECT deliver_folder FROM fetch_accounts) THEN fetched_from END";
-
-/// An address as accounts are matched by: lower case, without angle
-/// brackets; Gmail addresses without dots and `+suffix`, as gmail.com.
-pub fn normalize_address(address: &str) -> String {
-    let a = address.trim().trim_start_matches('<').trim_end_matches('>').trim().to_lowercase();
-    match a.rsplit_once('@') {
-        Some((local, "gmail.com" | "googlemail.com")) => {
-            let local = local.split('+').next().unwrap_or_default().replace('.', "");
-            format!("{local}@gmail.com")
-        }
-        _ => a,
-    }
-}
+pub use crate::db::fetch_accounts::{SHOWN_SOURCE_SQL, normalize_address};
 
 /// What classifying a message needs, from the server's header fetch or the
 /// cache.

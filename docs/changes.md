@@ -918,6 +918,14 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `rav-email-server`. Their tests run alone in seconds (`cargo test -p rave-doc-fields`); the
   server crate itself is about 4 % smaller, so its own build changes little so far (peak `rustc`
   memory 10.3 → 10.1 GB for a clean all-features build, 14.9 → 14.8 GB for its tests).
+  The databases followed (`rave-db`: the pool, the queries of `crate::db`, the migrations, now in
+  `backend/crates/db/migrations/` and `migrations_server/`, and the small rules the queries share
+  with the server), with the plain text of mail bodies (`rave-text`) as a leaf both it and
+  `rave-decode` use. The calendar's tables (a series' RDATEs are read with the CalDAV server's
+  iCalendar code) and the tag and bulk jobs' stay in the server. The server crate is about 9 %
+  smaller (355k → 325k lines): with 6 build jobs, a test build after a change to a route takes
+  43 s instead of 49 s, an incremental release build 15.8 s instead of 16.6 s, clippy 23 s as before,
+  and a clean release build is unchanged (6 min 20 s).
 
 *Fixes*
 
