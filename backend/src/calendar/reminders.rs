@@ -254,7 +254,8 @@ pub fn spawn(pool: Arc<db::pool::DbPoolManager>, server_db: Arc<db::server::Serv
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::calendar::{create_event, remember_time_zone, CreateEvent};
+    use crate::db::calendar::{create_event, remember_time_zone, CreateEvent, UpdateEvent};
+    use crate::db::calendar_series::{delete_scoped, prepare_new_rule, update_scoped, Scope};
 
     fn at(s: &str) -> i64 {
         DateTime::parse_from_rfc3339(s).unwrap().timestamp()
@@ -388,5 +389,49 @@ mod tests {
         assert!(fired.first_time("u", &next, 160), "the next occurrence");
         fired.forget_before(150);
         assert!(fired.first_time("u", &r, 200));
+    }
+
+    /// A weekly series made as the form does (floating times in Stockholm,
+    /// a 10-minute reminder).
+    fn series(conn: &Connection, title: &str, start: &str, end: &str, rule: &str) -> String {
+        let mut data = event(title, start, end, Some(rule), Some(10), Some("Europe/Stockholm"));
+        prepare_new_rule(&mut data).unwrap();
+        create_event(conn, &data).unwrap().id
+    }
+
+    fn moved(start: &str, end: &str) -> UpdateEvent {
+        UpdateEvent { start_time: Some(start.into()), end_time: Some(end.into()), time_zone: Some("Europe/Stockholm".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn a_changed_or_deleted_occurrence_takes_its_reminder_along() {
+        let conn = db::pool::open_test_db();
+        let m = series(&conn, "Standup", "2027-01-04T09:00:00", "2027-01-04T09:15:00", "FREQ=WEEKLY;COUNT=4");
+        // Moved to 14:00 Stockholm (13:00Z): its reminder follows, the 09:00 one is gone.
+        update_scoped(&conn, &format!("{m}_20270111T090000"), &moved("2027-01-11T14:00:00", "2027-01-11T14:30:00"), Scope::This).unwrap();
+        assert_eq!(due_local_reminders(&conn, at("2027-01-11T12:49:00Z"), at("2027-01-11T12:50:00Z")).unwrap().len(), 1);
+        assert!(due_local_reminders(&conn, at("2027-01-11T07:49:00Z"), at("2027-01-11T07:50:00Z")).unwrap().is_empty());
+        // A deleted occurrence (an EXDATE) reminds no more; the next one does.
+        assert!(delete_scoped(&conn, &format!("{m}_20270118T090000"), Scope::This).unwrap());
+        assert!(due_local_reminders(&conn, at("2027-01-18T07:49:00Z"), at("2027-01-18T07:50:00Z")).unwrap().is_empty());
+        let due = due_local_reminders(&conn, at("2027-01-25T07:49:00Z"), at("2027-01-25T07:50:00Z")).unwrap();
+        assert_eq!(due.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), [format!("{m}_20270125T090000")]);
+    }
+
+    #[test]
+    fn series_reminders_keep_local_time_across_daylight_saving() {
+        let conn = db::pool::open_test_db();
+        // Thursdays 09:00 Stockholm through the change on 28 March 2027.
+        let m = series(&conn, "Weekly", "2027-03-18T09:00:00", "2027-03-18T09:30:00", "FREQ=WEEKLY;COUNT=4");
+        update_scoped(&conn, &format!("{m}_20270325T090000"), &moved("2027-03-25T11:00:00", "2027-03-25T11:30:00"), Scope::This).unwrap();
+        // Everything to 10:00 local, edited from an occurrence after the change.
+        update_scoped(&conn, &format!("{m}_20270401T090000"), &moved("2027-04-01T10:00:00", "2027-04-01T10:30:00"), Scope::All).unwrap();
+        // Reminders at 09:50 local: 08:50Z in winter, 07:50Z in summer; the
+        // exception at 11:00 local (10:00Z, winter) reminds at 09:50Z.
+        let due = |from: &str, to: &str| due_local_reminders(&conn, at(from), at(to)).unwrap().into_iter().map(|d| d.start).collect::<Vec<_>>();
+        assert_eq!(due("2027-03-18T08:49:00Z", "2027-03-18T08:50:00Z"), ["2027-03-18T09:00:00Z"]);
+        assert_eq!(due("2027-03-25T09:49:00Z", "2027-03-25T09:50:00Z"), ["2027-03-25T10:00:00Z"]);
+        assert!(due("2027-03-25T08:49:00Z", "2027-03-25T08:50:00Z").is_empty());
+        assert_eq!(due("2027-04-08T07:49:00Z", "2027-04-08T07:50:00Z"), ["2027-04-08T08:00:00Z"]);
     }
 }

@@ -1,13 +1,8 @@
 use super::*;
-use crate::calendar::reminders::due_local_reminders;
 use crate::db::calendar::{create_event, list_events};
 use crate::db::pool::open_test_db;
 
 const TZ: &str = "Europe/Stockholm";
-
-fn at(s: &str) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(s).unwrap().timestamp()
-}
 
 /// A series from the form: floating times in Stockholm, a 10-minute reminder.
 fn series(conn: &Connection, title: &str, start: &str, end: &str, rule: &str) -> CalendarEvent {
@@ -156,17 +151,10 @@ fn this_occurrence_changed_and_deleted() {
     assert_eq!(get_event(&conn, &second).unwrap().unwrap().title, "Standup (again)");
     assert_eq!(get_event(&conn, &second).unwrap().unwrap().start_time, "2027-01-11T14:00:00");
 
-    // Its reminder follows it (14:00 Stockholm = 13:00Z, 10 min before); the
-    // original 09:00 one is gone.
-    assert_eq!(due_local_reminders(&conn, at("2027-01-11T12:49:00Z"), at("2027-01-11T12:50:00Z")).unwrap().len(), 1);
-    assert!(due_local_reminders(&conn, at("2027-01-11T07:49:00Z"), at("2027-01-11T07:50:00Z")).unwrap().is_empty());
-
-    // Deleting one occurrence: an EXDATE; its reminder goes too.
+    // Deleting one occurrence: an EXDATE (the reminders that follow these
+    // changes: `calendar::reminders` in the server).
     assert!(delete_scoped(&conn, &third, Scope::This).unwrap());
     assert!(get_event(&conn, &third).unwrap().is_none());
-    assert!(due_local_reminders(&conn, at("2027-01-18T07:49:00Z"), at("2027-01-18T07:50:00Z")).unwrap().is_empty());
-    let due = due_local_reminders(&conn, at("2027-01-25T07:49:00Z"), at("2027-01-25T07:50:00Z")).unwrap();
-    assert_eq!(due.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), [format!("{}_20270125T090000", m.id)]);
     // Deleting the changed one removes the override and excludes the date.
     assert!(delete_scoped(&conn, &second, Scope::This).unwrap());
     assert_eq!(starts(&conn, "2027-01-01T00:00:00", "2027-02-28T00:00:00"), ["2027-01-04T09:00:00", "2027-01-25T09:00:00"]);
@@ -289,13 +277,6 @@ fn series_keep_local_time_across_daylight_saving_with_exceptions() {
         starts(&conn, "2027-03-01T00:00:00", "2027-04-30T00:00:00"),
         ["2027-03-18T10:00:00", "2027-03-25T11:00:00", "2027-04-01T10:00:00", "2027-04-08T10:00:00"]
     );
-    // Reminders at 09:50 local: 08:50Z in winter, 07:50Z in summer; the
-    // exception at 11:00 local (10:00Z, winter) reminds at 09:50Z.
-    let due = |from: &str, to: &str| due_local_reminders(&conn, at(from), at(to)).unwrap().into_iter().map(|d| d.start).collect::<Vec<_>>();
-    assert_eq!(due("2027-03-18T08:49:00Z", "2027-03-18T08:50:00Z"), ["2027-03-18T09:00:00Z"]);
-    assert_eq!(due("2027-03-25T09:49:00Z", "2027-03-25T09:50:00Z"), ["2027-03-25T10:00:00Z"]);
-    assert!(due("2027-03-25T08:49:00Z", "2027-03-25T08:50:00Z").is_empty());
-    assert_eq!(due("2027-04-08T07:49:00Z", "2027-04-08T07:50:00Z"), ["2027-04-08T08:00:00Z"]);
 }
 
 #[test]
