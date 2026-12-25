@@ -32,6 +32,7 @@ rave-sieve = { path = "crates/sieve" }
 rave-doc-fields = { path = "crates/doc-fields" }
 rave-db = { path = "crates/db" }
 rave-text = { path = "crates/text" }
+rave-smime = { path = "crates/smime" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -60,6 +61,8 @@ rave-doc-fields = { workspace = true }
 rave-db = { workspace = true }
 # The plain text of mail bodies: snippets, HTML made plain (crates/text).
 rave-text = { workspace = true }
+# S/MIME in received mail: signatures checked, opaque signed mail unwrapped (crates/smime).
+rave-smime = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
@@ -175,7 +178,7 @@ stickers = ["rave-db/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]

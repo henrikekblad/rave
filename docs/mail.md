@@ -295,6 +295,47 @@ Drafts keep the choice (sign or encrypt, PGP/MIME or inline), and a reply to a m
 inline PGP is set to inline. Encrypted mail goes to every recipient whose key is found (WKD or a
 key server) and to you; Rave asks before sending when some recipients have none.
 
+## S/MIME
+
+S/MIME is the other way mail is signed and encrypted, with certificates from an authority (as
+Outlook, Apple Mail and many companies and public agencies use it) rather than PGP keys. Rave
+reads signed S/MIME mail; it does not decrypt, sign or encrypt S/MIME yet.
+
+**Signed mail.** The server checks the signature each time the message is opened, so the web,
+the Android app and AI agents see the same result. A line above the message says what it found:
+
+- *Signed with S/MIME by …* (green): the message is unchanged since it was signed, the
+  certificate is made out to the sender's address, and it leads to an authority the server
+  trusts.
+- *Invalid S/MIME signature* (red): the message was changed after it was signed, or the
+  signature cannot be read.
+- Amber when the signature matches but the certificate does not hold up: it is not from an
+  authority the server trusts (self-signed, or a company's own authority), it has expired (or is
+  not valid yet), or it is made out to another address than the sender's.
+- *The signature could not be checked right now* when the mail server could not be reached.
+
+The certificate is judged as it was when the message was signed, as Thunderbird and Outlook do:
+at the signature's own signing time (which the signature covers), else at the message's Date
+when the certificate was valid then, else now. A message signed while the certificate was
+valid stays green after it expires, with *Certificate expired on … (valid when signed)* under
+it; a signing time outside the certificate's validity is *expired*.
+
+Click the line for the certificate: who it is issued to and by, its addresses, when it is valid,
+when the message was signed, its SHA-256 fingerprint and serial number, and why a check failed. Revocation (OCSP and CRL) is
+not checked, and the details say so; nothing is looked up elsewhere (the certificate comes with
+the signature). The signature part (`smime.p7s`) is not listed as an attachment. A message
+signed as one opaque part (`smime.p7m` with *signed-data*) is shown as its content, text and
+attachments, with the same line above it; search finds its text too.
+
+The authorities trusted are the server's operating system's (the `ca-certificates` bundle in
+the image; `SSL_CERT_FILE` or `SSL_CERT_DIR` point it at another). That bundle holds the
+authorities web browsers trust; most S/MIME certificates come from those, but a certificate
+from an authority that issues only mail certificates shows as not from a trusted authority.
+
+**Encrypted mail** (`smime.p7m` with *enveloped-data*) shows *Encrypted with S/MIME* instead
+of a file nobody can open: opening it needs your own certificate and private key, which Rave
+cannot use yet.
+
 
 ## Split inbox
 

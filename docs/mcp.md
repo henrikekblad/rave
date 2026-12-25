@@ -293,7 +293,9 @@ UID.
 - **`get_message`**: headers, the body as plain text (HTML turned into text, at most 50 000
   characters), the list of attachments (`id`, `filename`, `content_type`, `size`; the `id`
   is what `get_attachment`, `create_draft` and `draft_reply` take) and `inline_images`, the
-  pictures the HTML body shows (`cid:`), with their `id` and `content_id`. Does not mark the
+  pictures the HTML body shows (`cid:`), with their `id` and `content_id`. An S/MIME message
+  also has `smime` (`kind` signed or encrypted, the signature's `verdict` as the reading pane
+  shows it, the signer's addresses; [mail.md](mail.md#smime)). Does not mark the
   message read. For a draft Rave saved (in Drafts), also its `draft_id` and `draft_of` (`agent` or
   `user`); `search_mail` rows in Drafts carry them too, so an agent that lost a draft's id finds
   it again.

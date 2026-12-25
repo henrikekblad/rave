@@ -5174,6 +5174,7 @@ dependencies = [
  "rave-decode",
  "rave-doc-fields",
  "rave-sieve",
+ "rave-smime",
  "rave-text",
  "regex",
  "reqwest 0.12.28",
@@ -5286,6 +5287,20 @@ name = "rave-sieve"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "serde",
+ "ts-rs",
+]
+
+[[package]]
+name = "rave-smime"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "foreign-types",
+ "libc",
+ "mail-parser",
+ "openssl",
+ "openssl-sys",
  "serde",
  "ts-rs",
 ]

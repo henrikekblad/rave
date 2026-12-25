@@ -1,0 +1,20 @@
+From: Alice Example <alice@example.com>
+To: bob@example.com
+Subject: Secret
+Date: Mon, 21 Dec 2026 10:00:00 +0100
+Message-ID: <secret@example.com>
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIIBjgYJKoZIhvcNAQcDoIIBfzCCAXsCAQIxgfehgfQCAQOgUaFPMAkGByqGSM49
+AgEDQgAEYUIKzgPc8N9CDmKORYfrVwzk4S2wQ5fEMeFpT3d9AB9pgh9USIo34n9Y
+amUh6+ngGbMvwoL684XdbnFlrxNsnDAYBgkrgQUQhkg/AAIwCwYJYIZIAWUDBAEt
+MIGBMH8wUzA7MQswCQYDVQQGEwJTRTEUMBIGA1UECgwLRXhhbXBsZSBMdGQxFjAU
+BgNVBAMMDUFsaWNlIEV4YW1wbGUCFFFt+1FQ/7nt3kutBU/VHNib256bBCj/IRWH
+r3cYoPVqzWGmOgBsurRaeCtCLXeIW+OZDT5v/j9xYQ/07fgiMHwGCSqGSIb3DQEH
+ATAdBglghkgBZQMEASoEEPKxRiH60AqlAs7U6EfEOIKAUBSKirUe4W4zit1x1O4v
+o1jcCi0iTA5ietKfM76ThvE1YtM61GWD3o878HtccSC1za4iddziQmvriDBw3Blw
+vdQp0Z6RnbGbMg2rN3WPpE5a
+

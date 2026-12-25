@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n";
 import { MAX_ATTACHMENT_BYTES, uploadDraftFiles, type UploadedAttachment } from "@/lib/draftUpload";
 import { randomUUID } from "@/lib/uuid";
 import { rawMessagePath } from "@/hooks/useDownloadEml";
+import { isSmimePart } from "@/lib/smime";
 import { useComposeStore } from "@/stores/useComposeStore";
 import type { MessageDetail } from "@/types/message";
 
@@ -44,13 +45,13 @@ function addUploaded(atts: UploadedAttachment[]) {
  * A forward takes the message's attachments along, as other mail programs
  * do: each fetched from the server and put on the new message like a dropped
  * file (images shown in the text come along with the HTML). Call it right
- * after opening the forward. A PGP/MIME signature is left out: it would not
- * verify on the new message. A file over the 25 MB a draft takes is left
+ * after opening the forward. A PGP/MIME or S/MIME signature is left out: it
+ * would not verify on the new message. A file over the 25 MB a draft takes is left
  * out too, the others still come; the names left out are returned.
  */
 export async function attachForwardedFiles(message: MessageDetail): Promise<string[]> {
   const files = message.attachments.filter(
-    (a) => !a.inline && a.content_type.toLowerCase() !== "application/pgp-signature",
+    (a) => !a.inline && a.content_type.toLowerCase() !== "application/pgp-signature" && !isSmimePart(a, message.smime_status),
   );
   const tooLarge = files.filter((a) => a.size > MAX_ATTACHMENT_BYTES).map((a) => a.filename || a.id);
   const listed = files.filter((a) => a.size <= MAX_ATTACHMENT_BYTES);

@@ -995,8 +995,11 @@ impl ImapClient for RealImapClient {
 
             use mail_parser::MimeHeaders;
 
+            // Opaque signed S/MIME: the content inside `smime.p7m` is the
+            // message (its text, attachments); the header stays the outer one.
+            let opened = rave_smime::opaque_content(raw);
             let parsed = mail_parser::MessageParser::default()
-                .parse(raw)
+                .parse(opened.as_deref().unwrap_or(raw))
                 .ok_or_else(|| {
                     ImapError::ProtocolError("failed to parse RFC822 message".to_string())
                 })?;

@@ -6,6 +6,7 @@ import type { FolderId } from "./FolderId";
 import type { PgpMessageStatus } from "./PgpMessageStatus";
 import type { RemoteImages } from "./RemoteImages";
 import type { SenderTrust } from "./SenderTrust";
+import type { SmimeStatus } from "./SmimeStatus";
 import type { ThreadMessage } from "./ThreadMessage";
 import type { UnsubscribeInfo } from "./UnsubscribeInfo";
 
@@ -50,4 +51,9 @@ fetched_from: string | null,
  * DKIM/SPF/DMARC as a trusted server found them, and warnings about the
  * sender (`crate::sender_trust`); `None` for the user's own mail.
  */
-sender_trust?: SenderTrust, };
+sender_trust?: SenderTrust, 
+/**
+ * S/MIME: the signature as checked now, or that the message is
+ * encrypted (`crate::smime`); `None` for other mail.
+ */
+smime_status?: SmimeStatus, };

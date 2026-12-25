@@ -432,6 +432,11 @@ pub(crate) struct MessageDetailResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub(crate) sender_trust: Option<crate::sender_trust::SenderTrust>,
+    /// S/MIME: the signature as checked now, or that the message is
+    /// encrypted (`crate::smime`); `None` for other mail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) smime_status: Option<rave_smime::SmimeStatus>,
 }
 
 /// Response for `GET /api/messages/:folder/:uid/thread`: the message's

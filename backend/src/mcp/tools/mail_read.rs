@@ -286,6 +286,9 @@ async fn get_message_tool(ctx: &ToolCtx, a: MessageArgs) -> Result<ToolOutput, T
     let detail = message_detail(ctx, &a.folder, a.uid).await?;
     let in_drafts = drafts_folder(ctx).await? == a.folder;
     let mut view = message_view(&detail, max, in_drafts);
+    if let Some(s) = &detail.smime_status {
+        view["smime"] = json!({ "kind": s.kind, "verdict": s.verdict, "signer": s.signer.as_ref().map(|x| &x.emails) });
+    }
     if in_drafts {
         let uid = a.uid;
         if let Some((_, id, by_agent)) = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &[uid])).await?.into_iter().next() {

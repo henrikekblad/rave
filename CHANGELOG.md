@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **S/MIME signatures are checked**. Mail signed with S/MIME (as Outlook, Apple Mail and many companies and public agencies send it) now shows a line above the message saying whether the signature holds: green when the message is unchanged, the certificate is made out to the sender and comes from a trusted authority; red when the message was changed after it was signed; amber when the certificate is self-signed or from an unknown authority, was expired when the message was signed, or belongs to another address. As in Thunderbird and Outlook, the certificate is judged at the time the message was signed, so a message signed while it was valid stays green after it expires, with a note saying when it expired. Click it for the certificate: who it is issued to and by, its validity and fingerprint. The `smime.p7s` file is no longer listed as an attachment, a message signed as one `smime.p7m` blob shows its text and attachments, and an encrypted S/MIME message says so instead of showing a file nobody can open (decrypting, signing and encrypting S/MIME come later). The server checks the signature, so the Android app and AI agents see the same. See [Mail](docs/mail.md#smime). (Board card #258)
+
 ### Changed
 
 - **Swipes and press and hold on any touch screen**. Swiping a message in the list (archive, delete, mark as read or unread and the rest you pick in Settings → Mobile) and pressing and holding it for its menu worked only in the phone layout. They now follow your finger at any screen size, so a touch laptop, a touch monitor or a tablet showing the wide layout with the reading pane has them too, with the same settings. A mouse on the same device works as before: it drags messages to folders, selects text and right-clicks for the menu, and never swipes. See [Mail](docs/mail.md#reading-and-writing). ([#174](https://github.com/henrikekblad/rave/issues/174))

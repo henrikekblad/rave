@@ -50,6 +50,7 @@ mod pgp_keyserver;
 mod office_preview;
 mod outbox;
 mod sieve;
+mod smime;
 mod smtp;
 mod auth;
 mod body_cache;

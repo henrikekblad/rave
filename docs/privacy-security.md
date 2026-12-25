@@ -28,7 +28,8 @@
   and sizes from a fixed list: no content, subjects, names or addresses. They stay in your own
   database, are never sent anywhere, are part of a user export and are deleted with the user.
   `INTERNAL_STATS=false` turns counting off for the whole server.
-- In-browser [PGP](mail.md#pgp) (PGP/MIME and inline; [key lookups](#pgp-key-lookups)), passkeys and TOTP. Passwords and tokens of connected accounts are stored
+- In-browser [PGP](mail.md#pgp) (PGP/MIME and inline; [key lookups](#pgp-key-lookups)),
+  [S/MIME signatures](mail.md#smime) checked on the server (no private key needed), passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Files can be shared read-only with other users and by public link, with expiry, password,
   download limit and one place to remove them ([details](#public-links-to-files)).
