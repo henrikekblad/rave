@@ -4641,6 +4641,54 @@
     "replySent": "Antwort an {organizer} gesendet",
     "replyFailed": "Antwort konnte nicht gesendet werden: {error}"
   },
+  "bookings": {
+    "label": "Buchungen in dieser E-Mail",
+    "kind": {
+      "flight": "Flug",
+      "train": "Zug",
+      "bus": "Bus",
+      "lodging": "Hotelaufenthalt",
+      "restaurant": "Tischreservierung",
+      "event": "Ticket",
+      "rentalCar": "Mietwagen"
+    },
+    "title": {
+      "flight": "Flug {what}",
+      "train": "Zug {what}",
+      "bus": "Bus {what}",
+      "rentalCar": "Mietwagen: {what}"
+    },
+    "pickup": "Abholung: {place}",
+    "dropoff": "Rückgabe: {place}",
+    "seat": "Platz {seat}",
+    "party": "{count, plural, one {# Gast} other {# Gäste}}",
+    "reference": "Buchungsnummer: {reference}",
+    "cancelled": "Storniert",
+    "pending": "Noch nicht bestätigt",
+    "add": "Zum Kalender hinzufügen",
+    "addNamed": "{title} zum Kalender hinzufügen",
+    "update": "Im Kalender aktualisieren",
+    "adding": "Wird hinzugefügt…",
+    "inCalendar": "In deinem Kalender",
+    "added": "Zu deinem Kalender hinzugefügt",
+    "updated": "Kalendertermin aktualisiert",
+    "addFailed": "Konnte nicht zum Kalender hinzugefügt werden: {error}",
+    "remove": "Aus dem Kalender entfernen",
+    "removed": "Aus deinem Kalender entfernt",
+    "removeFailed": "Konnte nicht aus dem Kalender entfernt werden: {error}",
+    "soon": {
+      "title": "Demnächst",
+      "button": "Demnächst",
+      "buttonCount": "{count, plural, one {Demnächst: # Buchung} other {Demnächst: # Buchungen}}",
+      "empty": "In den nächsten {days} Tagen nichts gebucht.",
+      "hint": "Flüge, Aufenthalte, Tische und Tickets aus deinen E-Mails.",
+      "openMail": "E-Mail öffnen: {subject}",
+      "dismiss": "Ausblenden",
+      "dismissNamed": "{title} ausblenden",
+      "dismissed": "Aus Demnächst ausgeblendet",
+      "undo": "Rückgängig"
+    }
+  },
   "commandPalette": {
     "title": "Befehlspalette",
     "placeholder": "Befehl eingeben oder / für die E-Mail-Suche",

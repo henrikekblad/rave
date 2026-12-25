@@ -6,6 +6,7 @@ import { useCalendarStore } from "@/stores/useCalendarStore";
 import { useSubscriptionDialog } from "@/hooks/useCalendarSubscriptions";
 import { DrawerItem, TabDrawer } from "@/components/shared/TabDrawer";
 import { CalendarQuickList, CalendarQuickListButton } from "./CalendarQuickList";
+import { HappeningSoon, HappeningSoonButton } from "./HappeningSoon";
 import {
   formatMonthYear,
   formatDayHeader,
@@ -52,6 +53,7 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
         {(close) => (
           <>
             <CalendarQuickList className="mb-1 border-b border-sidebar-border pb-1" />
+            <HappeningSoon className="mb-1 border-b border-sidebar-border pb-1" onOpen={close} />
             <DrawerItem
               icon={<CalendarPlus className="size-4" />}
               label={t("subscriptions.dialogAdd")}
@@ -124,6 +126,9 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
       </Button>
 
       {/* The calendars shown (where the drawer is not: it has the same list). */}
+      {/* Bookings found in mail for the coming days (in the drawer where it is shown). */}
+      <HappeningSoonButton className="hidden lg:inline-flex" />
+
       <CalendarQuickListButton className="hidden lg:inline-flex" />
 
       {/* Add event */}

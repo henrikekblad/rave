@@ -4641,6 +4641,54 @@
     "replySent": "Réponse envoyée à {organizer}",
     "replyFailed": "Impossible d’envoyer la réponse : {error}"
   },
+  "bookings": {
+    "label": "Réservations dans ce message",
+    "kind": {
+      "flight": "Vol",
+      "train": "Train",
+      "bus": "Bus",
+      "lodging": "Séjour à l’hôtel",
+      "restaurant": "Réservation de table",
+      "event": "Billet",
+      "rentalCar": "Voiture de location"
+    },
+    "title": {
+      "flight": "Vol {what}",
+      "train": "Train {what}",
+      "bus": "Bus {what}",
+      "rentalCar": "Voiture de location : {what}"
+    },
+    "pickup": "Prise en charge : {place}",
+    "dropoff": "Restitution : {place}",
+    "seat": "Siège {seat}",
+    "party": "{count, plural, one {# convive} other {# convives}}",
+    "reference": "Référence de réservation : {reference}",
+    "cancelled": "Annulée",
+    "pending": "Pas encore confirmée",
+    "add": "Ajouter au calendrier",
+    "addNamed": "Ajouter {title} au calendrier",
+    "update": "Mettre à jour dans le calendrier",
+    "adding": "Ajout…",
+    "inCalendar": "Dans votre calendrier",
+    "added": "Ajouté à votre calendrier",
+    "updated": "Événement mis à jour",
+    "addFailed": "Impossible de l’ajouter au calendrier : {error}",
+    "remove": "Retirer du calendrier",
+    "removed": "Retiré de votre calendrier",
+    "removeFailed": "Impossible de le retirer du calendrier : {error}",
+    "soon": {
+      "title": "Bientôt",
+      "button": "Bientôt",
+      "buttonCount": "{count, plural, one {Bientôt : # réservation} other {Bientôt : # réservations}}",
+      "empty": "Rien de réservé dans les {days} prochains jours.",
+      "hint": "Vols, séjours, tables et billets trouvés dans vos e-mails.",
+      "openMail": "Ouvrir le message : {subject}",
+      "dismiss": "Masquer",
+      "dismissNamed": "Masquer {title}",
+      "dismissed": "Masqué de Bientôt",
+      "undo": "Annuler"
+    }
+  },
   "commandPalette": {
     "title": "Palette de commandes",
     "placeholder": "Tapez une commande, ou / pour rechercher dans les e-mails",

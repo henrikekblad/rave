@@ -4641,6 +4641,54 @@
     "replySent": "Antwoord verzonden naar {organizer}",
     "replyFailed": "Kan het antwoord niet verzenden: {error}"
   },
+  "bookings": {
+    "label": "Boekingen in deze e-mail",
+    "kind": {
+      "flight": "Vlucht",
+      "train": "Trein",
+      "bus": "Bus",
+      "lodging": "Hotelverblijf",
+      "restaurant": "Tafelreservering",
+      "event": "Ticket",
+      "rentalCar": "Huurauto"
+    },
+    "title": {
+      "flight": "Vlucht {what}",
+      "train": "Trein {what}",
+      "bus": "Bus {what}",
+      "rentalCar": "Huurauto: {what}"
+    },
+    "pickup": "Ophalen: {place}",
+    "dropoff": "Inleveren: {place}",
+    "seat": "Stoel {seat}",
+    "party": "{count, plural, one {# gast} other {# gasten}}",
+    "reference": "Boekingsnummer: {reference}",
+    "cancelled": "Geannuleerd",
+    "pending": "Nog niet bevestigd",
+    "add": "Aan agenda toevoegen",
+    "addNamed": "{title} aan de agenda toevoegen",
+    "update": "Bijwerken in agenda",
+    "adding": "Toevoegen…",
+    "inCalendar": "In je agenda",
+    "added": "Aan je agenda toegevoegd",
+    "updated": "Afspraak bijgewerkt",
+    "addFailed": "Kon niet aan de agenda toevoegen: {error}",
+    "remove": "Uit agenda verwijderen",
+    "removed": "Uit je agenda verwijderd",
+    "removeFailed": "Kon niet uit de agenda verwijderen: {error}",
+    "soon": {
+      "title": "Binnenkort",
+      "button": "Binnenkort",
+      "buttonCount": "{count, plural, one {Binnenkort: # boeking} other {Binnenkort: # boekingen}}",
+      "empty": "Niets geboekt in de komende {days} dagen.",
+      "hint": "Vluchten, verblijven, tafels en tickets uit je e-mail.",
+      "openMail": "E-mail openen: {subject}",
+      "dismiss": "Verbergen",
+      "dismissNamed": "{title} verbergen",
+      "dismissed": "Verborgen uit Binnenkort",
+      "undo": "Ongedaan maken"
+    }
+  },
   "commandPalette": {
     "title": "Opdrachtpalet",
     "placeholder": "Typ een opdracht, of / om e-mails te zoeken",

@@ -4641,6 +4641,54 @@
     "replySent": "Reply sent to {organizer}",
     "replyFailed": "Could not send the reply: {error}"
   },
+  "bookings": {
+    "label": "Bookings in this mail",
+    "kind": {
+      "flight": "Flight",
+      "train": "Train",
+      "bus": "Bus",
+      "lodging": "Hotel stay",
+      "restaurant": "Table booking",
+      "event": "Ticket",
+      "rentalCar": "Rental car"
+    },
+    "title": {
+      "flight": "Flight {what}",
+      "train": "Train {what}",
+      "bus": "Bus {what}",
+      "rentalCar": "Rental car: {what}"
+    },
+    "pickup": "Pick-up: {place}",
+    "dropoff": "Drop-off: {place}",
+    "seat": "Seat {seat}",
+    "party": "{count, plural, one {# guest} other {# guests}}",
+    "reference": "Booking reference: {reference}",
+    "cancelled": "Cancelled",
+    "pending": "Not confirmed yet",
+    "add": "Add to calendar",
+    "addNamed": "Add {title} to the calendar",
+    "update": "Update in calendar",
+    "adding": "Adding…",
+    "inCalendar": "In your calendar",
+    "added": "Added to your calendar",
+    "updated": "Calendar event updated",
+    "addFailed": "Could not add it to the calendar: {error}",
+    "remove": "Remove from calendar",
+    "removed": "Removed from your calendar",
+    "removeFailed": "Could not remove it from the calendar: {error}",
+    "soon": {
+      "title": "Happening soon",
+      "button": "Soon",
+      "buttonCount": "{count, plural, one {Happening soon: # booking} other {Happening soon: # bookings}}",
+      "empty": "Nothing booked in the next {days} days.",
+      "hint": "Flights, stays, tables and tickets found in your mail.",
+      "openMail": "Open the mail: {subject}",
+      "dismiss": "Dismiss",
+      "dismissNamed": "Dismiss {title}",
+      "dismissed": "Dismissed from Happening soon",
+      "undo": "Undo"
+    }
+  },
   "commandPalette": {
     "title": "Command palette",
     "placeholder": "Type a command, or / to search mail",

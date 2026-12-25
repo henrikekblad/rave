@@ -51,6 +51,7 @@ vi.mock("../EventForm", () => ({ EventForm: () => null }));
 vi.mock("../EventDetail", () => ({ EventDetail: () => null }));
 vi.mock("@/components/shared/SyncWarnings", () => ({ SyncWarnings: () => null }));
 vi.mock("../CalendarQuickList", () => ({ CalendarQuickList: () => null, CalendarQuickListButton: () => null }));
+vi.mock("../HappeningSoon", () => ({ HappeningSoon: () => null, HappeningSoonButton: () => null }));
 const held = vi.hoisted(() => ({ send: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/calendarInvitations", () => ({ sendHeldInvitations: held.send }));
 

@@ -4641,6 +4641,54 @@
     "replySent": "Vastaus lähetetty: {organizer}",
     "replyFailed": "Vastauksen lähettäminen epäonnistui: {error}"
   },
+  "bookings": {
+    "label": "Varaukset tässä viestissä",
+    "kind": {
+      "flight": "Lento",
+      "train": "Juna",
+      "bus": "Bussi",
+      "lodging": "Hotellimajoitus",
+      "restaurant": "Pöytävaraus",
+      "event": "Lippu",
+      "rentalCar": "Vuokra-auto"
+    },
+    "title": {
+      "flight": "Lento {what}",
+      "train": "Juna {what}",
+      "bus": "Bussi {what}",
+      "rentalCar": "Vuokra-auto: {what}"
+    },
+    "pickup": "Nouto: {place}",
+    "dropoff": "Palautus: {place}",
+    "seat": "Paikka {seat}",
+    "party": "{count, plural, one {# vieras} other {# vierasta}}",
+    "reference": "Varausnumero: {reference}",
+    "cancelled": "Peruttu",
+    "pending": "Ei vielä vahvistettu",
+    "add": "Lisää kalenteriin",
+    "addNamed": "Lisää {title} kalenteriin",
+    "update": "Päivitä kalenterissa",
+    "adding": "Lisätään…",
+    "inCalendar": "Kalenterissasi",
+    "added": "Lisätty kalenteriisi",
+    "updated": "Kalenteritapahtuma päivitetty",
+    "addFailed": "Kalenteriin lisääminen epäonnistui: {error}",
+    "remove": "Poista kalenterista",
+    "removed": "Poistettu kalenteristasi",
+    "removeFailed": "Kalenterista poistaminen epäonnistui: {error}",
+    "soon": {
+      "title": "Pian",
+      "button": "Pian",
+      "buttonCount": "{count, plural, one {Pian: # varaus} other {Pian: # varausta}}",
+      "empty": "Ei varauksia seuraavan {days} päivän aikana.",
+      "hint": "Lennot, majoitukset, pöydät ja liput, jotka löytyivät sähköpostistasi.",
+      "openMail": "Avaa viesti: {subject}",
+      "dismiss": "Ohita",
+      "dismissNamed": "Ohita {title}",
+      "dismissed": "Poistettu Pian-listalta",
+      "undo": "Kumoa"
+    }
+  },
   "commandPalette": {
     "title": "Komentopaletti",
     "placeholder": "Kirjoita komento tai / hakeaksesi sähköposteista",
