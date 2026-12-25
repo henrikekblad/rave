@@ -21,7 +21,9 @@ vi.mock("@/hooks/useSmime", async (orig) => ({
 }));
 // The renderer is the reading pane's own (an iframe); its input is what counts here.
 vi.mock("../EmailRenderer", () => ({
-  EmailRenderer: ({ text, html }: { text: string; html: string | null }) => <div data-testid="renderer">{html ?? text}</div>,
+  EmailRenderer: ({ text, html, blockRemoteResources, blockProxiedImages }: { text: string; html: string | null; blockRemoteResources?: boolean; blockProxiedImages?: boolean }) => (
+    <div data-testid="renderer" data-blocked={`${!!blockRemoteResources}/${!!blockProxiedImages}`}>{html ?? text}</div>
+  ),
 }));
 
 const message = { folder_id: "f1", uid: 7, from_address: "alice@example.com", email_theme: null } as unknown as MessageDetail;
@@ -137,6 +139,8 @@ describe("SmimeEncryptedView", () => {
     fireEvent.change(input, { target: { value: "passphrase 1" } });
     fireEvent.click(screen.getByRole("button", { name: "Decrypt" }));
     await waitFor(() => expect(screen.getByTestId("renderer").textContent).toContain("Hello, this is secret."));
+    // Remote and proxied images held back: only the message's own inline parts load.
+    expect(screen.getByTestId("renderer").dataset.blocked).toBe("true/true");
     expect(screen.getByTestId("smime-decrypted")).toBeTruthy();
   });
 });

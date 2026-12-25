@@ -152,6 +152,7 @@ export function SmimeEncryptedView({ message, emailTheme, lightEmailsDark }: {
           html={opened.html}
           text={opened.text}
           blockRemoteResources={true}
+          blockProxiedImages={true}
           theme={emailTheme}
           emailTheme={message.email_theme}
           lightEmailsDark={lightEmailsDark}
