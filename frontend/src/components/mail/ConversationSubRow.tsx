@@ -8,6 +8,7 @@ import { LIST_CURSOR } from "@/lib/selectionTint";
 import type { ThreadMessage } from "@/types/message";
 import { formatFolderName } from "./FolderTree";
 import { useRowMenuTrigger, type MenuPoint } from "@/hooks/useRowMenuTrigger";
+import { armRowForPointer, TOUCH_ROW_CLASS } from "@/lib/touchInput";
 
 /** Newest first, as the message list itself (and j goes down to the older ones). */
 export function newestFirst(thread: ThreadMessage[]): ThreadMessage[] {
@@ -87,6 +88,8 @@ export const ConversationSubRow = memo(function ConversationSubRow({
         if (!menu.swallowClick()) open();
       }}
       {...menu.props}
+      // A finger's press and hold opens the menu without selecting text, on any layout (#174).
+      onPointerDownCapture={(e) => armRowForPointer(e.currentTarget, e.pointerType, false)}
       aria-keyshortcuts={openMenu && !mobile ? "Shift+F10" : undefined}
       onKeyDown={(e) => {
         if (menu.onMenuKey(e)) return;
@@ -101,7 +104,7 @@ export const ConversationSubRow = memo(function ConversationSubRow({
         !suppressHover && "hover:bg-accent active:bg-accent/70",
         isSelected && "bg-primary/10 hover:bg-primary/10 active:bg-primary/15",
         isCursor && LIST_CURSOR,
-        openMenu && mobile && "select-none [-webkit-touch-callout:none]",
+        openMenu && (mobile ? "select-none [-webkit-touch-callout:none]" : TOUCH_ROW_CLASS),
       )}
     >
       {/* The conversation's line, down the left of its messages */}

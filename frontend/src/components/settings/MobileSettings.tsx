@@ -44,7 +44,7 @@ import { cn } from "@/lib/utils";
 const moveButtonClass =
   "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
 
-/** Settings → Mobile: swipes, press and hold, notification buttons, and the bottom navigation on phones. */
+/** Settings → Mobile: swipes and press and hold (a finger on any touch screen, #174), notification buttons, and the bottom navigation on phones. */
 export function MobileSettings() {
   const { data: prefs, isLoading } = useDisplayPreferences();
   const save = useSavePrefs();

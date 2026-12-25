@@ -139,8 +139,8 @@ The view and pins follow your mailbox across browsers and the Android app.
   then still a right-click or Shift+F10 away, and a swipe set to *Menu (more actions)* opens it.
   The selection can be archived, deleted, moved, marked read or unread, starred, snoozed, marked
   as junk, and tagged or untagged (the minus next to a tag in the tag menu).
-- A message's own menu, as in Gmail: press and hold a row on a phone or tablet (unless *Press and
-  hold* is set to *Select*), right-click it, or press Shift+F10 (or the menu key) on it. It has
+- A message's own menu, as in Gmail: press and hold a row with a finger, on a phone, a tablet or
+  any other touch screen (unless *Press and hold* is set to *Select*), right-click it, or press Shift+F10 (or the menu key) on it. It has
   *Reply*, *Reply all* and *Forward* (not on drafts), which open the composer without opening the
   message first (a reply draft already saved for it opens again), then *Archive*, *Delete*,
   *Move to…*, *Tags…*,
@@ -154,6 +154,14 @@ The view and pins follow your mailbox across browsers and the Android app.
   row's own message); the menu of a message listed
   under an expanded conversation acts on that message alone. Settings → Mobile → *Swipe actions*
   can open the same menu with a swipe (*Menu (more actions)*). Deleting from the trash asks first.
+- Swipes and press and hold follow the finger, not the screen size: on a touch laptop, a touch
+  monitor or a tablet showing the wide layout (with the reading pane, compact or comfortable
+  rows), a finger swipes a row and presses and holds it as on a phone, with the same settings
+  (Settings → Mobile). A mouse on the same device never swipes: it still drags rows to a folder,
+  and a held mouse button is a drag, not a press and hold. A Menu swipe on a wide row opens the
+  menu next to the row; on a phone it is a sheet. Messages listed under an expanded conversation
+  have the menu on a press and hold but do not swipe, as on a phone. Swiping in an open message
+  (previous, next, back to the list) is still the phone's.
 - Buttons on new-mail notifications: Settings → Mobile → *Notification buttons* picks up to three,
   in order, from *Reply*, *Mark as read*, *Archive* and *Delete* (*Reply*, *Mark as read* and
   *Archive* unless changed; picking one another place has swaps the two). The

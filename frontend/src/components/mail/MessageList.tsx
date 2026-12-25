@@ -292,8 +292,8 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     setRowMenu({ message, single: false, at: { x: 0, y: 0 }, returnFocus: null });
   }, []);
 
-  // Swipe actions on the phone's rows (Settings → Mobile).
-  const { swipe, snoozeTarget, closeSnooze, pickSnooze } = useRowSwipe(isMobile, effectiveAnimationMode === "off", swipeMenu);
+  // Swipe actions on the rows, for a finger on any layout (Settings → Mobile; #174).
+  const { swipe, snoozeTarget, closeSnooze, pickSnooze } = useRowSwipe(true, effectiveAnimationMode === "off", swipeMenu);
 
   // Resolve tag name for header display.
   const activeTagName = tagsData?.tags.find((t) => t.id === activeTagId)?.name;

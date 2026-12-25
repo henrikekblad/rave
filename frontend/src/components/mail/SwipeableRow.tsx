@@ -37,7 +37,8 @@ function actionLook(action: SwipeAction, unread: boolean, flagged: boolean) {
 }
 
 /**
- * A list row that can be swiped right or left (phones). The row follows the
+ * A list row that can be swiped right or left with a finger (any layout,
+ * #174; a mouse never moves it). The row follows the
  * finger over a coloured strip with the action's icon and label; past the
  * threshold letting go performs the action, otherwise the row springs back.
  * Actions that take the message away slide the row out first.

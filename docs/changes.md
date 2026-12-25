@@ -686,6 +686,17 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   out while the other one comes in; at the end of the list it says so and springs back. Swipes on
   the mail body are caught in its sandboxed frame too; a wide mail that scrolls sideways keeps
   scrolling until it reaches its edge, and two-finger zoom is left alone.
+  List swipes and press and hold follow the input, not the width
+  ([#174](https://github.com/henrikekblad/rave/issues/174)): every layout's rows are wrapped in
+  `SwipeableRow` (`useRowSwipe` is always on), whose gesture listens to touch events only, so a
+  mouse or pen never swipes; `useRowMenuTrigger` already skipped mouse presses. A pointerdown in
+  the capture phase (`armRowForPointer`, `lib/touchInput.ts`) turns a wide row's `draggable` off
+  for a finger and on for a mouse or pen, and sets `data-touch` (`select-none`, no touch callout)
+  only for a finger, so a press and hold opens the menu rather than the browser's touch drag or a
+  text selection; `dragstart` on a row marked `data-touch` is also refused for browsers that read
+  `draggable` early. A Menu swipe on a wide row opens `MessageRowMenu` as a popover at the row
+  (`rowMenuPoint`); phones keep the sheet. The open message's swipes (`ReaderSwipe`) stay on
+  phones.
 - **Snooze** (*Snooze* in the reading pane, the phone's *More* menu and the selection bar, or `B`):
   *Later today*, *Tomorrow*, *This weekend*, *Next week* or a chosen date and time. The
   conversation moves to a *Snoozed* folder on the server (created on first use, listed after Inbox

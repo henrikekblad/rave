@@ -6,9 +6,15 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Swipes and press and hold on any touch screen**. Swiping a message in the list (archive, delete, mark as read or unread and the rest you pick in Settings → Mobile) and pressing and holding it for its menu worked only in the phone layout. They now follow your finger at any screen size, so a touch laptop, a touch monitor or a tablet showing the wide layout with the reading pane has them too, with the same settings. A mouse on the same device works as before: it drags messages to folders, selects text and right-clicks for the menu, and never swipes. See [Mail](docs/mail.md#reading-and-writing). ([#174](https://github.com/henrikekblad/rave/issues/174))
+
 ### Fixed
 
 - **The Proxmox installer no longer stops after installing curl when run from the Proxmox web shell**. A short step in the container could be hung up (exit 129) when the script ran in an interactive shell, and the error named the step before it. Commands in the container now run without the terminal, a hang-up is tried once more, and each step names itself. ([#175](https://github.com/henrikekblad/rave/issues/175))
+
+Thanks to @turnipy for asking for touch controls at any screen size (#174).
 
 ## [0.27.0] – 2026-12-24
 
