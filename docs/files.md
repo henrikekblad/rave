@@ -943,7 +943,7 @@ What a drive does with your files:
   *Versions* in Files. A client that saves by writing a temporary file and moving it over the
   original (Word, LibreOffice, many editors) also adds a version of the original, which keeps
   its versions, tags and links. A save based on an older version than the current one (sent with
-  `If-Match`, rclone and some sync tools do) is kept as a *conflict* version and refused, as in
+  `If-Match`, as some sync tools do; rclone does not) is kept as a *conflict* version and refused, as in
   the web app. An empty file a client makes just before writing it (Explorer, Finder) does not
   stay in the history.
 - **Deleting moves to the trash**, with what is inside a folder. Moving a folder over another
