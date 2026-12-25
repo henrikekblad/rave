@@ -9,50 +9,23 @@ use serde_json::{Value, json};
 
 const USER: &str = "alice@example.com";
 
-/// Adds a user: their session (cookie, CSRF, ...) and data hash.
-type AddUser = Box<dyn Fn(&str) -> ((String, String, String), String)>;
+/// The common `TestEnv` with this file's helpers.
+struct Env(TestEnv);
 
-struct Env {
-    _data: TempDir,
-    _static: TempDir,
-    app: Router,
-    auth: (String, String, String),
-    t_add: AddUser,
-    services: AppServices,
-    hash: String,
+impl std::ops::Deref for Env {
+    type Target = TestEnv;
+    fn deref(&self) -> &TestEnv {
+        &self.0
+    }
 }
 
 fn env() -> Env {
-    let t = TestEnv::builder(USER).build();
-    let app = create_router(t.services.clone());
-    let (data, store) = (t.data.clone(), t.services.store.clone());
-    let t_add = Box::new(move |login: &str| {
-        let hash = crate::auth::user_data::hash_email(login);
-        provision_user_db(&data, &hash);
-        (setup_test_account(&store, login), hash)
-    });
-    Env { _data: t.data_dir, _static: t.static_dir, app, auth: t.auth, t_add, services: t.services, hash: t.hash }
+    Env(TestEnv::builder(USER).build())
 }
 
 impl Env {
-    async fn call_as(&self, auth: &(String, String, String), method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let mut req = Request::builder()
-            .method(method)
-            .uri(uri)
-            .header("x-requested-with", "XMLHttpRequest")
-            .header("content-type", "application/json");
-        for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {
-            req = req.header(name, value);
-        }
-        let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
-        let status = res.status();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-    }
-
     async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        self.call_as(&self.auth, method, uri, body).await
+        self.json(method, uri, body).await
     }
 
     async fn calendars(&self) -> Vec<Value> {
@@ -173,26 +146,26 @@ async fn a_user_never_reaches_another_users_calendars() {
     let e = env();
     let family = e.new_calendar("Family", "green").await;
     let secret = e.new_event("Secret", Some(family)).await;
-    let (bob, _) = (e.t_add)("bob@example.com");
+    let (bob, _) = e.add_user("bob@example.com");
 
-    let (_, v) = e.call_as(&bob, "GET", "/api/calendar/calendars", None).await;
+    let (_, v) = e.json_as(&bob, "GET", "/api/calendar/calendars", None).await;
     let bobs: Vec<i64> = v["own"].as_array().unwrap().iter().map(|c| c["id"].as_i64().unwrap()).collect();
     assert_eq!(bobs, [1], "only his own default");
     for (method, body) in [("PUT", Some(json!({ "name": "Mine now" }))), ("DELETE", None)] {
-        let (status, v) = e.call_as(&bob, method, &format!("/api/calendar/calendars/{family}"), body).await;
+        let (status, v) = e.json_as(&bob, method, &format!("/api/calendar/calendars/{family}"), body).await;
         assert_eq!((status, code(&v)), (StatusCode::NOT_FOUND, "CALENDAR_NOT_FOUND"), "{method}");
     }
     let (status, v) = e
-        .call_as(&bob, "POST", "/api/calendar/events", Some(json!({ "title": "Planted", "start_time": "2027-03-01T09:00:00", "end_time": "2027-03-01T10:00:00", "calendar": family })))
+        .json_as(&bob, "POST", "/api/calendar/events", Some(json!({ "title": "Planted", "start_time": "2027-03-01T09:00:00", "end_time": "2027-03-01T10:00:00", "calendar": family })))
         .await;
     assert_eq!((status, code(&v)), (StatusCode::NOT_FOUND, "CALENDAR_NOT_FOUND"));
     let id = secret["id"].as_str().unwrap();
-    let (status, _) = e.call_as(&bob, "GET", &format!("/api/calendar/events/{id}"), None).await;
+    let (status, _) = e.json_as(&bob, "GET", &format!("/api/calendar/events/{id}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = e.call_as(&bob, "PUT", &format!("/api/calendar/events/{id}"), Some(json!({ "calendar_id": 1 }))).await;
+    let (status, _) = e.json_as(&bob, "PUT", &format!("/api/calendar/events/{id}"), Some(json!({ "calendar_id": 1 }))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     // His own default calendar has his id 1 too: deleting it is refused as his default.
-    let (status, v) = e.call_as(&bob, "DELETE", "/api/calendar/calendars/1", None).await;
+    let (status, v) = e.json_as(&bob, "DELETE", "/api/calendar/calendars/1", None).await;
     assert_eq!((status, code(&v)), (StatusCode::CONFLICT, "CALENDAR_IS_DEFAULT"));
 
     let cals = e.calendars().await;
@@ -213,7 +186,7 @@ async fn ics_is_imported_into_the_chosen_calendar() {
             .header("x-requested-with", "XMLHttpRequest")
             .header("content-type", "text/calendar");
         let req = auth_headers(&e.auth.0, &e.auth.1, &e.auth.2).into_iter().fold(req, |r, (n, v)| r.header(n, v));
-        e.app.clone().oneshot(req.body(Body::from(ics)).unwrap())
+        e.app().oneshot(req.body(Body::from(ics)).unwrap())
     };
     let res = post("?calendar=999".into()).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);

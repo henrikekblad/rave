@@ -11,13 +11,14 @@ use std::io::Write;
 /// machine before a test gives up.
 const DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
 
-struct Env {
-    _data: TempDir,
-    _static: TempDir,
-    app: Router,
-    auth: (String, String, String),
-    hash: String,
-    data: String,
+/// The common `TestEnv` (Files on) with this file's helpers.
+struct Env(TestEnv);
+
+impl std::ops::Deref for Env {
+    type Target = TestEnv;
+    fn deref(&self) -> &TestEnv {
+        &self.0
+    }
 }
 
 /// Each test signs in as its own user: running imports are kept per (user
@@ -25,27 +26,13 @@ struct Env {
 /// start at 1 in every test's database, so tests sharing one user would
 /// find, stop or replace each other's tasks.
 fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let user = format!("import{}@example.com", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-    let t = TestEnv::builder(&user).config(|c| c.files_enabled = true).config(change).build();
-    let app = create_router(t.services);
-    Env { _data: t.data_dir, _static: t.static_dir, app, auth: t.auth, hash: t.hash, data: t.data }
+    Env(TestEnv::builder(&unique_login("import")).files(true).config(change).build())
 }
 
 impl Env {
     async fn call(&self, method: &str, uri: &str, ct: &str, body: Body) -> (StatusCode, serde_json::Value) {
-        let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest").header("content-type", ct);
-        for (name, value) in auth_headers(&self.auth.0, &self.auth.1, &self.auth.2) {
-            req = req.header(name, value);
-        }
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
-        let status = res.status();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let (status, _, bytes) = self.raw(method, uri, &[("content-type", ct)], body).await;
         (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
-    }
-
-    async fn json(&self, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
-        self.call(method, uri, "application/json", body.map_or_else(Body::empty, |b| Body::from(b.to_string()))).await
     }
 
     async fn upload(&self, query: &str, bytes: Vec<u8>) -> (StatusCode, serde_json::Value) {

@@ -10,24 +10,13 @@ async fn settings_take_only_the_offered_periods_and_the_preview_counts_per_folde
     let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
     conn.execute("UPDATE folders SET flags = '\\Trash' WHERE name = 'Trash'", []).unwrap();
     drop(conn);
-    let static_dir = setup_static_dir();
-    let config = test_config_with_imap(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
     let mock = Arc::new(MockImapClient::new().with_mailbox(&[("Trash", 0), ("INBOX", 0)]));
     let today = chrono::Utc::now().date_naive();
     mock.put_dated("Trash", 1, &[], today - chrono::Duration::days(40), None);
     mock.put_dated("Trash", 2, &[], today - chrono::Duration::days(2), None);
     mock.put_dated("INBOX", 1, &[], today - chrono::Duration::days(400), None);
-    let store = test_store();
-    let (b, a, t) = setup_test_account(&store, "alice@example.com");
-    let app = create_router(AppServices {
-        config,
-        store,
-        imap_client: mock.clone() as Arc<dyn ImapClient>,
-        search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
-        db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-        ..test_services("/tmp")
-    });
-    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let env = TestEnv::builder("alice@example.com").data_dir(&data_dir).imap(mock.clone()).build();
+    let (app, auth) = (env.app(), env.auth_ref());
 
     let (status, json) = send_json(app.clone(), "GET", "/api/settings/auto-empty", None, auth).await;
     assert_eq!(status, StatusCode::OK);

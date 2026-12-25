@@ -119,21 +119,8 @@ async fn a_follow_up_is_about_the_message_it_was_set_on_and_not_in_the_trash() {
 
 #[tokio::test]
 async fn a_reminder_chosen_in_compose_waits_for_the_outbox_send() {
-    let static_dir = setup_static_dir();
-    let data_dir = TempDir::new().unwrap();
-    let config = test_config_with_smtp(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
-    let store = test_store();
-    let (b, a, t) = setup_test_account(&store, "alice@example.com");
-    let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-    provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-    let app = create_router(AppServices {
-        config,
-        store,
-        search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
-        db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-        ..test_services("/tmp")
-    });
-    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let env = TestEnv::builder("alice@example.com").smtp_host().build();
+    let (app, auth, user_hash, data_dir) = (env.app(), env.auth_ref(), env.hash.clone(), &env.data_dir);
 
     let body = r#"{"to":["bob@example.com"],"subject":"Offer","text_body":"Hi","follow_up_days":0}"#.to_string();
     let (status, _) = post_json(app.clone(), "/api/outbox", body, auth).await;
@@ -157,21 +144,8 @@ async fn a_reminder_chosen_in_compose_waits_for_the_outbox_send() {
 /// (APPENDUID), not just its Message-ID.
 #[tokio::test]
 async fn a_reminder_on_a_direct_send_records_the_sent_copy() {
-    let static_dir = setup_static_dir();
-    let data_dir = TempDir::new().unwrap();
-    let config = test_config_with_smtp(static_dir.path().to_str().unwrap(), data_dir.path().to_str().unwrap());
-    let store = test_store();
-    let (b, a, t) = setup_test_account(&store, "alice@example.com");
-    let user_hash = crate::auth::user_data::hash_email("alice@example.com");
-    provision_user_db(data_dir.path().to_str().unwrap(), &user_hash);
-    let app = create_router(AppServices {
-        config,
-        store,
-        search_engine: test_search_engine(data_dir.path().to_str().unwrap()),
-        db_pool_manager: test_db_pool_manager(data_dir.path().to_str().unwrap()),
-        ..test_services("/tmp")
-    });
-    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let env = TestEnv::builder("alice@example.com").smtp_host().build();
+    let (app, auth, user_hash, data_dir) = (env.app(), env.auth_ref(), env.hash.clone(), &env.data_dir);
     let body = r#"{"to":["bob@example.com"],"subject":"Offer","text_body":"Hi","follow_up_days":3}"#.to_string();
     let (status, json) = post_json(app.clone(), "/api/messages/send", body, auth).await;
     assert_eq!(status, StatusCode::OK, "{json}");

@@ -7,45 +7,26 @@ use super::*;
 use serde_json::{Value, json};
 use std::io::Write;
 
-/// A login of its own for every env: the Trilium imports running are the
-/// process's, keyed by user and job id (ids start at 1 in every database), so
-/// envs sharing a login would see each other's jobs.
-fn unique_user() -> String {
-    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
-    format!("alice{}@example.com", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+/// The common `TestEnv` with this file's helpers.
+struct Env(TestEnv);
+
+impl std::ops::Deref for Env {
+    type Target = TestEnv;
+    fn deref(&self) -> &TestEnv {
+        &self.0
+    }
 }
 
-struct Env {
-    _data: TempDir,
-    _static: TempDir,
-    data: String,
-    hash: String,
-    app: Router,
-    auth: (String, String, String),
-}
-
+/// A login of its own for every env (`unique_login`): the Trilium imports
+/// running are the process's, keyed by user and job id (ids start at 1 in
+/// every database), so envs sharing a login would see each other's jobs.
 fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
-    let t = TestEnv::builder(&unique_user()).config(change).build();
-    let app = create_router(t.services);
-    Env { _data: t.data_dir, _static: t.static_dir, data: t.data, hash: t.hash, app, auth: t.auth }
+    Env(TestEnv::builder(&unique_login("alice")).config(change).build())
 }
 
 impl Env {
-    async fn raw(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: Body) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
-        let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest");
-        for (name, value) in auth_headers(&self.auth.0, &self.auth.1, &self.auth.2) {
-            req = req.header(name, value);
-        }
-        for (name, value) in headers {
-            req = req.header(*name, *value);
-        }
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
-        let (status, headers) = (res.status(), res.headers().clone());
-        (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
-    }
-
     async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        self.call_with(method, uri, &[], body).await
+        self.json(method, uri, body).await
     }
 
     async fn call_with(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: Option<Value>) -> (StatusCode, Value) {
@@ -97,7 +78,7 @@ async fn on_by_default_and_in_the_demo_off_with_the_switch() {
     assert_eq!((status, code(&v)), (StatusCode::NOT_FOUND, "NOTEBOOK_DISABLED"), "{v}");
     // A session is needed.
     let e = env(|_| {});
-    let res = e.app.clone().oneshot(Request::builder().uri("/api/notebook/tree").body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(Request::builder().uri("/api/notebook/tree").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 }
 
@@ -531,7 +512,7 @@ async fn an_import_upload_in_progress_is_a_running_job_and_a_cut_one_leaves_noth
     let (tx, rx) = futures::channel::mpsc::unbounded::<Result<axum::body::Bytes, std::io::Error>>();
     tx.unbounded_send(Ok(vec![b'P'; 1024].into())).unwrap();
     let upload = {
-        let (app, auth) = (e.app.clone(), e.auth.clone());
+        let (app, auth) = (e.app(), e.auth.clone());
         tokio::spawn(async move {
             let mut req = Request::builder().method("POST").uri("/api/notebook/import/trilium?name=slow.zip").header("x-requested-with", "XMLHttpRequest");
             for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {

@@ -35,14 +35,12 @@ async fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
 
 /// [`env`] whose mail goes to `smtp`.
 async fn env_smtp(change: impl FnOnce(&mut AppConfig), smtp: Arc<MockSmtpClient>) -> Env {
-    let mut t = TestEnv::builder(ALICE)
-        .config(|c| {
-            c.files_enabled = true;
-            c.webauthn_rp_origin = Some("https://mail.example.com".into());
-        })
+    let t = TestEnv::builder(ALICE)
+        .files(true)
+        .config(|c| c.webauthn_rp_origin = Some("https://mail.example.com".into()))
         .config(change)
+        .smtp(smtp)
         .build();
-    t.services.smtp_client = smtp;
     let (bob, bob_hash) = t.add_user(BOB);
     let services = t.services.clone();
     let a = t.hash.clone();
