@@ -1127,6 +1127,7 @@
         "notPkcs12": "Dette er ikke en .p12- eller .pfx-fil.",
         "noPrivateKey": "Filen har ingen privat nøkkel: eksporter sertifikatet med den private nøkkelen.",
         "noCertificate": "Filen har ikke noe sertifikat.",
+        "keyMismatch": "Den private nøkkelen i filen hører ikke til noen av sertifikatene i den (eller er av en type Rave ikke kan bruke). Eksporter sertifikatet sammen med sin egen private nøkkel.",
         "insecureContext": "Import krever at Rave er åpnet over https (eller på localhost).",
         "failed": "Kunne ikke importere sertifikatet.",
         "failedWith": "Kunne ikke importere sertifikatet: {error}"

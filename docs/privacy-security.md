@@ -30,7 +30,9 @@
   `INTERNAL_STATS=false` turns counting off for the whole server.
 - In-browser [PGP](mail.md#pgp) (PGP/MIME and inline; [key lookups](#pgp-key-lookups)),
   [S/MIME](mail.md#smime) (signatures checked on the server, no private key needed; encrypted
-  mail opened in the browser with your own certificate, its key sealed there), passkeys and TOTP. Passwords and tokens of connected accounts are stored
+  mail opened in the browser with your own certificate, its key sealed there; a signature
+  inside is checked on the server from a digest, so the decrypted message never reaches it),
+  passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Files can be shared read-only with other users and by public link, with expiry, password,
   download limit and one place to remove them ([details](#public-links-to-files)).

@@ -3,14 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptSmimeMessage, isSignedSmime, SmimeEncryptedView } from "../ReadingPane/SmimeDecrypt";
 import { readPkcs12 } from "@/lib/smime/pkcs12";
 import { b64, sealKey, unb64 } from "@/lib/smime/seal";
-import { BOB_P12, TO_ALICE, TO_BOB, TO_BOB_SIGNED } from "@/lib/smime/__tests__/fixtures";
+import { BOB_P12, TO_ALICE, TO_BOB, TO_BOB_SIGNED, TO_BOB_SIGNED_OPAQUE, TO_BOB_SIGNED_SHA224 } from "@/lib/smime/__tests__/fixtures";
 import type { MessageDetail } from "@/types/message";
 
-const api = vi.hoisted(() => ({ bytes: vi.fn(), postBytes: vi.fn(), get: vi.fn() }));
+const api = vi.hoisted(() => ({ bytes: vi.fn(), post: vi.fn(), postBytes: vi.fn(), get: vi.fn() }));
 const identities = vi.hoisted(() => ({ list: [] as { id: string }[] }));
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<typeof import("@/lib/api")>()),
   apiBytes: (path: string) => api.bytes(path),
+  apiPost: (path: string, body: unknown) => api.post(path, body),
   apiPostBytes: (path: string, body: Blob) => api.postBytes(path, body),
   apiGet: (path: string) => api.get(path),
 }));
@@ -20,7 +21,9 @@ vi.mock("@/hooks/useSmime", async (orig) => ({
 }));
 // The renderer is the reading pane's own (an iframe); its input is what counts here.
 vi.mock("../EmailRenderer", () => ({
-  EmailRenderer: ({ text, html }: { text: string; html: string | null }) => <div data-testid="renderer">{html ?? text}</div>,
+  EmailRenderer: ({ text, html, blockRemoteResources, blockProxiedImages }: { text: string; html: string | null; blockRemoteResources?: boolean; blockProxiedImages?: boolean }) => (
+    <div data-testid="renderer" data-blocked={`${!!blockRemoteResources}/${!!blockProxiedImages}`}>{html ?? text}</div>
+  ),
 }));
 
 const message = { folder_id: "f1", uid: 7, from_address: "alice@example.com", email_theme: null } as unknown as MessageDetail;
@@ -38,6 +41,7 @@ async function bobRecord() {
 
 beforeEach(async () => {
   api.bytes.mockReset();
+  api.post.mockReset();
   api.postBytes.mockReset();
   api.get.mockReset();
   const record = await bobRecord();
@@ -65,20 +69,49 @@ describe("decryptSmimeMessage", () => {
     expect(opened.text).toContain("Hello, this is secret.");
     expect(opened.inner).toBeNull();
     expect(api.bytes).toHaveBeenCalledWith("/messages/f1/7/smime-envelope");
+    expect(api.post).not.toHaveBeenCalled();
     expect(api.postBytes).not.toHaveBeenCalled();
   });
 
-  it("has a signature inside checked by the server, its part not listed as a file", async () => {
+  it("has a signature inside checked by the server from its digest, never sending the message", async () => {
     api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED).buffer, etag: null });
     const status = { kind: "signed", verdict: "unknown_issuer", signer: null, opaque: false, reason: null, signed_at: null, expired_on: null };
-    api.postBytes.mockResolvedValue({ status, content: null });
+    api.post.mockResolvedValue(status);
     const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
-    expect(api.postBytes).toHaveBeenCalledWith("/messages/f1/7/smime-inner", expect.any(Blob));
-    const sent = new TextDecoder().decode(await (api.postBytes.mock.calls[0][1] as Blob).arrayBuffer());
-    expect(sent).toMatch(/multipart\/signed/);
+    expect(api.post).toHaveBeenCalledWith("/messages/f1/7/smime-signature", expect.objectContaining({ digest_algorithm: "2.16.840.1.101.3.4.2.1", opaque: false }));
+    expect(api.postBytes).not.toHaveBeenCalled();
+    const sent = api.post.mock.calls[0][1] as Record<string, unknown>;
+    expect(Object.keys(sent).sort()).toEqual(["digest", "digest_algorithm", "opaque", "signature"]);
+    const signature = Array.from(unb64(sent.signature as string), (c) => String.fromCharCode(c)).join("");
+    expect(signature).not.toContain("this is secret");
     expect(opened.inner).toEqual(status);
     expect(opened.text).toContain("Hello, this is secret.");
     expect(opened.attachments).toEqual([]);
+  });
+
+  it("shows an opaque signature's content, which stays here", async () => {
+    api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED_OPAQUE).buffer, etag: null });
+    const status = { kind: "signed", verdict: "valid", signer: null, opaque: true, reason: null, signed_at: null, expired_on: null };
+    api.post.mockResolvedValue(status);
+    const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
+    const sent = api.post.mock.calls[0][1] as { signature: string; opaque: boolean };
+    expect(sent.opaque).toBe(true);
+    expect(Array.from(unb64(sent.signature), (c) => String.fromCharCode(c)).join("")).not.toContain("this is secret");
+    expect(opened.text).toContain("Hello, this is secret.");
+    expect(opened.inner).toEqual(status);
+  });
+
+  it("says not checked when the signature cannot be readied or the server not asked", async () => {
+    api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED_SHA224).buffer, etag: null });
+    let opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
+    expect(api.post).not.toHaveBeenCalled();
+    expect(opened.inner?.verdict).toBe("not_checked");
+    expect(opened.text).toContain("Hello, this is secret.");
+    api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED).buffer, etag: null });
+    api.post.mockRejectedValue(new Error("offline"));
+    opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
+    expect(opened.inner?.verdict).toBe("not_checked");
+    expect(opened.text).toContain("Hello, this is secret.");
   });
 
   it("says why it cannot", async () => {
@@ -106,6 +139,8 @@ describe("SmimeEncryptedView", () => {
     fireEvent.change(input, { target: { value: "passphrase 1" } });
     fireEvent.click(screen.getByRole("button", { name: "Decrypt" }));
     await waitFor(() => expect(screen.getByTestId("renderer").textContent).toContain("Hello, this is secret."));
+    // Remote and proxied images held back: only the message's own inline parts load.
+    expect(screen.getByTestId("renderer").dataset.blocked).toBe("true/true");
     expect(screen.getByTestId("smime-decrypted")).toBeTruthy();
   });
 });

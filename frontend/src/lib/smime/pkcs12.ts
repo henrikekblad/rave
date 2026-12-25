@@ -4,7 +4,9 @@
  * with the file's password. PKI.js reads it with WebCrypto, so only the
  * PBES2 encryption current programs write (AES with PBKDF2: OpenSSL 3,
  * Windows' "AES256-SHA256", Thunderbird, macOS Keychain) opens; a file in
- * the old 3DES or RC2 form throws `legacy-pkcs12`.
+ * the old 3DES or RC2 form throws `legacy-pkcs12`. The certificate kept is
+ * the one whose public key is the private key's (`key-mismatch` when none
+ * is).
  */
 
 import * as asn1js from "asn1js";
@@ -47,10 +49,42 @@ function isCa(cert: pkijs.Certificate): boolean {
   return !!(ext?.parsedValue as pkijs.BasicConstraints | undefined)?.cA;
 }
 
-/** The RSA modulus of a certificate's public key or a private key, hex; null for other keys. */
-function rsaModulus(key: pkijs.PublicKeyInfo | pkijs.PrivateKeyInfo): string | null {
-  const parsed = key.parsedKey as { modulus?: asn1js.Integer } | undefined;
-  return parsed?.modulus ? hex(parsed.modulus.valueBlock.valueHexView).replace(/^(00)+/, "") : null;
+function stripZeros(hexText: string): string {
+  return hexText.replace(/^(00)+/, "");
+}
+
+const EC_PUBLIC_KEY = "1.2.840.10045.2.1";
+const EC_CURVES: Record<string, string> = {
+  "1.2.840.10045.3.1.7": "P-256",
+  "1.3.132.0.34": "P-384",
+  "1.3.132.0.35": "P-521",
+};
+
+/**
+ * The public key a certificate holds, or the public half of a private key,
+ * as text to compare: RSA's modulus and exponent, EC's curve and point (x,
+ * y, from WebCrypto's JWK export). Null for a key it cannot read.
+ */
+async function publicPart(key: pkijs.PublicKeyInfo | pkijs.PrivateKeyInfo): Promise<string | null> {
+  const parsed = key.parsedKey as { modulus?: asn1js.Integer; publicExponent?: asn1js.Integer } | undefined;
+  if (parsed?.modulus && parsed.publicExponent) {
+    return `rsa:${stripZeros(hex(parsed.modulus.valueBlock.valueHexView))}:${stripZeros(hex(parsed.publicExponent.valueBlock.valueHexView))}`;
+  }
+  const alg = key instanceof pkijs.PublicKeyInfo ? key.algorithm : key.privateKeyAlgorithm;
+  if (alg.algorithmId !== EC_PUBLIC_KEY) return null;
+  const curveOid = (alg.algorithmParams as asn1js.ObjectIdentifier | undefined)?.valueBlock?.toString() ?? "";
+  const namedCurve = EC_CURVES[curveOid];
+  if (!namedCurve) return null;
+  try {
+    const der = bytes(key.toSchema().toBER(false));
+    const imported = key instanceof pkijs.PublicKeyInfo
+      ? await subtle().importKey("spki", der, { name: "ECDH", namedCurve }, true, [])
+      : await subtle().importKey("pkcs8", der, { name: "ECDH", namedCurve }, true, ["deriveBits"]);
+    const jwk = await subtle().exportKey("jwk", imported);
+    return jwk.x && jwk.y ? `ec:${namedCurve}:${jwk.x}:${jwk.y}` : null;
+  } catch {
+    return null;
+  }
 }
 
 function legacy(e: unknown): Error {
@@ -106,12 +140,26 @@ export async function readPkcs12(file: ArrayBuffer, password: string): Promise<P
   }
   const key = keys[0];
   if (!key) throw new Error("no-private-key");
-  const own =
-    (key.id && certs.find((c) => c.id === key.id)) ||
-    certs.find((c) => !isCa(c.cert) && rsaModulus(c.cert.subjectPublicKeyInfo) !== null && rsaModulus(c.cert.subjectPublicKeyInfo) === rsaModulus(key.info)) ||
-    certs.find((c) => !isCa(c.cert)) ||
-    certs[0];
-  if (!own) throw new Error("no-certificate");
+  if (certs.length === 0) throw new Error("no-certificate");
+  // The certificate whose public key is the private key's: the one the
+  // file's localKeyId names first, then the end-entity ones, then any.
+  // A file whose certificates are all another key's is refused, rather
+  // than stored as a certificate it could never decrypt for.
+  const wanted = await publicPart(key.info);
+  if (!wanted) throw new Error("key-mismatch");
+  const order = [
+    ...certs.filter((c) => key.id && c.id === key.id),
+    ...certs.filter((c) => !(key.id && c.id === key.id) && !isCa(c.cert)),
+    ...certs.filter((c) => !(key.id && c.id === key.id) && isCa(c.cert)),
+  ];
+  let own: (typeof certs)[number] | undefined;
+  for (const c of order) {
+    if ((await publicPart(c.cert.subjectPublicKeyInfo)) === wanted) {
+      own = c;
+      break;
+    }
+  }
+  if (!own) throw new Error("key-mismatch");
   return {
     certificate: own.der,
     chain: certs.filter((c) => c !== own).map((c) => c.der),

@@ -5,7 +5,7 @@ import { readPkcs12 } from "../pkcs12";
 import { decryptEnvelope, isEncryptedTo } from "../decrypt";
 import { sealKey, unsealKey, unb64 } from "../seal";
 import { bigToBytes, bytesToBig, modInverse, modPow, rsaPkcs1Decrypt, type RsaPrivate } from "../rsa";
-import { ALICE_CERT, ALICE_P12, BOB_CERT, BOB_LEGACY_P12, BOB_P12, TO_ALICE, TO_BOB, TO_BOB_OAEP } from "./fixtures";
+import { ALICE_CERT, ALICE_P12, BOB_CERT, BOB_LEGACY_P12, BOB_P12, TO_ALICE, TO_ALICE_SHA224_KDF, TO_BOB, TO_BOB_OAEP } from "./fixtures";
 
 const file = (b64: string) => unb64(b64).buffer;
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -60,6 +60,12 @@ describe("decryptEnvelope", () => {
     await expect(decryptEnvelope(new Uint8Array([1, 2, 3]), alice)).rejects.toThrow("unreadable");
   });
 
+  it("says an ECDH key derivation with SHA-224 (which WebCrypto lacks) is an unsupported cipher", async () => {
+    const alice = await readPkcs12(file(ALICE_P12), "secret");
+    expect(isEncryptedTo(unb64(TO_ALICE_SHA224_KDF), alice.certificate)).toBe(true);
+    await expect(decryptEnvelope(unb64(TO_ALICE_SHA224_KDF), alice)).rejects.toThrow("unsupported-cipher");
+  });
+
   it("fails as a wrong key does when the content key is changed", async () => {
     const bob = await readPkcs12(file(BOB_P12), "secret");
     const msg = unb64(TO_BOB);
@@ -86,7 +92,7 @@ describe("rsaPkcs1Decrypt", () => {
 
   it("gives a random key of the length asked for when the padding is wrong", () => {
     const k = Math.ceil(key.n.toString(16).length / 2);
-    // Not even the modulus' length: random, not an error.
+    // Shorter than the modulus (read as left-padded), no valid padding with this stand-in key: random, not an error.
     const a = rsaPkcs1Decrypt(key, new Uint8Array(3), 32);
     const b = rsaPkcs1Decrypt(key, new Uint8Array(3), 32);
     expect(a.length).toBe(32);

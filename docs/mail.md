@@ -316,7 +316,10 @@ the Android app and AI agents see the same result. A line above the message says
 - Amber when the signature matches but the certificate does not hold up: it is not from an
   authority the server trusts (self-signed, or a company's own authority), it has expired (or is
   not valid yet), or it is made out to another address than the sender's.
-- *The signature could not be checked right now* when the mail server could not be reached.
+- *The signature could not be checked right now* when the mail server could not be reached,
+  or, inside an encrypted message, when the browser cannot ready it without sending the
+  message (a signature without signed attributes, or made with SHA-224, which browsers lack);
+  the details say why.
 
 The certificate is judged as it was when the message was signed, as Thunderbird and Outlook do:
 at the signature's own signing time (which the signature covers), else at the message's Date
@@ -356,18 +359,23 @@ Rave is built or runs. A new Rave release brings the updates.
    key in clear, and cannot open it.
 2. An encrypted message shows *Encrypted with S/MIME* with a passphrase box. Rave picks the
    certificate the message is encrypted to, the browser opens the key with your passphrase and
-   decrypts the message there, and it is shown with its attachments (remote images blocked).
+   decrypts the message there, and it is shown with its attachments (remote images blocked;
+   only the message's own inline pictures load).
    Nothing decrypted is cached or stored.
 3. A message signed and then encrypted (as Outlook sends it) has its signature checked like any
-   signed message: the browser sends the decrypted message to the server for the check, which
-   keeps nothing of it but a valid signature's certificate, and the line above the message
-   shows the result.
+   signed message, by the server, without the server seeing the decrypted message: the
+   browser sends only the signature (without the content, for a signature that carries it)
+   and a digest of what was signed, made with the algorithm the signature names. The server
+   checks the signature against that digest and judges the certificate as for any signed
+   message (the sender's From and Date come from the server's own copy), keeps a valid
+   signature's certificate, and the line above the message shows the result.
 
 What it opens: RSA certificates (PKCS#1 v1.5 key transport, which most mail uses, and RSA-OAEP)
 and EC certificates (ECDH), with AES-CBC content. Not yet: AES-GCM mail in the newer
 *authEnveloped-data* form, and the old 3DES and RC2 ciphers (Rave says so). The `.p12` file must
 use AES encryption, as current programs write it (OpenSSL 3, Windows' *AES256-SHA256*,
-Thunderbird, macOS); an old 3DES or RC2 file is refused with how to export it again. Decrypting
+Thunderbird, macOS); an old 3DES or RC2 file is refused with how to export it again, and so is
+a file whose private key belongs to none of its certificates. Decrypting
 and importing need Rave opened over https (or on localhost): browsers offer their cryptography
 only there.
 

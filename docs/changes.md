@@ -572,15 +572,34 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   not a sealed JSON envelope or a certificate without an address); `GET
   /api/messages/{folder}/{uid}/smime-envelope` (the enveloped-data read by OpenSSL CMS and
   written as DER, so BER from NSS reaches the browser definite-length) and `POST
-  /api/messages/{folder}/{uid}/smime-inner` (the decrypted entity; verified against the cached
-  From, an opaque one's content returned, nothing stored but a valid certificate). The browser
+  /api/messages/{folder}/{uid}/smime-signature` for a signature inside a decrypted message,
+  which never sends the message: the browser (`lib/smime/inner.ts`) sends the signed-data
+  without its content and the digest of what was signed, made with the SignerInfo's digest
+  algorithm (WebCrypto's SHA-1/256/384/512): for `multipart/signed` the first part in canonical
+  form (CRLF), for opaque signed-data the eContent, cut out of the signature byte for byte by a
+  small BER walker (`lib/smime/ber.ts`; PKI.js re-encoding could change signed bytes). The
+  server (`rave_smime::verify_digest`, `crates/smime/src/digest.rs`) refuses a signature with
+  content (400), checks every SignerInfo's signature over its signed attributes
+  (`CMS_SignerInfo_verify`), compares messageDigest with the digest sent, then judges the
+  signer's chain at signing time with the cached From and Date as for an outer signature
+  (`judge`), and keeps a valid certificate; no signed attributes, another digest algorithm or
+  one the browser lacks is `not_checked`, shown as such without sending anything. Per user 30
+  checks at once, then 2 a second (429 `RATE_LIMITED`); the body is limited to a base64
+  signature of `MAX_SIGNATURE_BYTES`. The browser
   (`lib/smime`, PKI.js 4 and asn1js, BSD-3-Clause, loaded on demand) reads PKCS#12 (PBES2 only;
-  3DES/RC2 files throw `legacy-pkcs12`), seals the key (PBKDF2-SHA-256 600,000 rounds,
+  3DES/RC2 files throw `legacy-pkcs12`; the certificate kept is the one whose public key is the
+  private key's, RSA modulus and exponent or EC point by JWK export, localKeyId first, else
+  `key-mismatch`), seals the key (PBKDF2-SHA-256 600,000 rounds,
   AES-256-GCM), picks the identity a recipient info names (issuer and serial or key id) and
   decrypts: RSA PKCS#1 v1.5 key transport in `rsa.ts` (WebCrypto lacks it; BigInt CRT with
-  blinding, a padding failure gives a random key, RFC 3218), RSA-OAEP through PKI.js, ECDH
-  key agreement in `decrypt.ts` (X9.63 KDF, AES key wrap; PKI.js puts an absent ukm into the
-  shared info as an empty one), AES-CBC content. Test data: `src/lib/smime/__tests__`
+  message blinding and exponent blinding, a random 64-bit multiple of p - 1 and q - 1 added
+  each time; a ciphertext shorter than the modulus is left-padded as OpenSSL does, a longer one
+  refused; a padding failure gives a random key, RFC 3218), RSA-OAEP through PKI.js, ECDH
+  key agreement in `decrypt.ts` (X9.63 KDF with SHA-1/256/384/512, SHA-224 schemes are
+  `unsupported-cipher`; AES key wrap; PKI.js puts an absent ukm into the shared info as an
+  empty one), AES-CBC content; authEnveloped-data (AES-GCM) is `unsupported-format`. Decrypted
+  HTML is shown with remote and proxied images held back (only `/api/inline/` parts), as
+  decrypted PGP mail is. Test data: `src/lib/smime/__tests__`
   (`make-fixtures.sh`), the crate's tests (BER envelope, capabilities).
 
 *In the app*

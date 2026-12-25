@@ -356,6 +356,7 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
             html={pgpDecrypted.html}
             text={pgpDecrypted.text}
             blockRemoteResources={true}
+            blockProxiedImages={true}
             theme={emailTheme}
             emailTheme={message.email_theme}
             lightEmailsDark={lightEmailsDark}
