@@ -10,34 +10,41 @@ import {
   type VelocitySample,
 } from "@/lib/calendarSwipe";
 
-export interface CalendarSwipeOptions {
+export interface PageSwipeOptions {
   enabled: boolean;
+  /**
+   * Whether there is a page that way (1 = next, -1 = previous); default
+   * both. Towards a side without one the pages still follow the finger (the
+   * caller can hold them back), but the swipe never arms, buzzes or pages.
+   */
+  canPage?: (step: 1 | -1) => boolean;
   /** A horizontal swipe has been decided (the finger now moves the pages). */
   onSwipeStart?: () => void;
   /** The finger moved the pages: offset (px) from where it went down, positive = right. */
   onDrag: (dx: number) => void;
   /**
-   * The finger was lifted after a swipe: 1 = next period, -1 = previous,
+   * The finger was lifted after a swipe: 1 = next page, -1 = previous,
    * 0 = spring back. Also called with 0 when the swipe is cut short
    * (a second finger, touchcancel).
    */
   onRelease: (step: 1 | -1 | 0, dx: number) => void;
 }
 
-/** Touches starting inside an element with this attribute are never a page swipe (e.g. dragging an event). */
-export const NO_CALENDAR_SWIPE_ATTR = "data-no-calendar-swipe";
+/** Touches starting inside an element with this attribute are never a page swipe (e.g. dragging something sideways). */
+export const NO_PAGE_SWIPE_ATTR = "data-no-page-swipe";
 
 /**
- * Paging the calendar by swiping on an element, with touch events, by the
- * same rules as the mail swipes (lib/swipe.ts): the first DIRECTION_LOCK_PX
- * of movement decide between paging and scrolling, so the time grid keeps
- * scrolling vertically (give the element `touch-action: pan-y pinch-zoom`);
+ * Paging by swiping on an element (the calendar's periods, a board's
+ * columns on a phone), with touch events, by the same rules as the mail
+ * swipes (lib/swipe.ts): the first DIRECTION_LOCK_PX of movement decide
+ * between paging and scrolling, so the pages keep scrolling vertically (give
+ * the element `touch-action: pan-y pinch-zoom`);
  * touches near the screen edges (the system back gesture), a second finger
  * and a pinch-zoomed page are left alone. Crossing the threshold buzzes
  * once. The pages are moved by the callbacks, without React renders on each
  * move. A swipe swallows the click that may follow it.
  */
-export function useCalendarSwipe(ref: React.RefObject<HTMLElement | null>, options: CalendarSwipeOptions): void {
+export function usePageSwipe(ref: React.RefObject<HTMLElement | null>, options: PageSwipeOptions): void {
   const opts = useRef(options);
   useEffect(() => {
     opts.current = options;
@@ -67,7 +74,7 @@ export function useCalendarSwipe(ref: React.RefObject<HTMLElement | null>, optio
         return;
       }
       const target = e.target as Element | null;
-      if (target?.closest?.(`[${NO_CALENDAR_SWIPE_ATTR}]`)) {
+      if (target?.closest?.(`[${NO_PAGE_SWIPE_ATTR}]`)) {
         state = null;
         return;
       }
@@ -84,10 +91,13 @@ export function useCalendarSwipe(ref: React.RefObject<HTMLElement | null>, optio
       }
       const t = e.touches[0];
       const before = state;
+      const canPage = opts.current.canPage;
       state = swipeMove(state, t.clientX, t.clientY, {
         width: el.offsetWidth,
         canSwipeRight: true,
         canSwipeLeft: true,
+        canCommitRight: canPage ? canPage(-1) : true,
+        canCommitLeft: canPage ? canPage(1) : true,
         commitRatio: CALENDAR_COMMIT_RATIO,
       });
       if (state.phase !== "swiping") return;
@@ -111,7 +121,9 @@ export function useCalendarSwipe(ref: React.RefObject<HTMLElement | null>, optio
       samples = [];
       if (s.phase !== "swiping") return;
       suppressClickUntil = Date.now() + 400;
-      opts.current.onRelease(calendarSwipeOutcome(s.dx, velocity, el.offsetWidth), s.dx);
+      const step = calendarSwipeOutcome(s.dx, velocity, el.offsetWidth);
+      const canPage = opts.current.canPage;
+      opts.current.onRelease(step !== 0 && canPage && !canPage(step) ? 0 : step, s.dx);
     };
 
     const onClick = (e: Event) => {
