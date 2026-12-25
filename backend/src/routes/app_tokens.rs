@@ -7,9 +7,10 @@
 //!   that date, or an agent token or app password unused too long).
 //! - `POST /api/tokens` `{name, scope?, expires_at?}`: make a badge token
 //!   (`scope` absent or `unread:read`), an app password (`files:webdav` with
-//!   `FILES_ENABLED`, `calendar:dav` with `CALDAV_SERVER_ENABLED`, or both
-//!   space-separated on one token; never in the demo; see `crate::webdav`
-//!   and `crate::caldav_server`), or
+//!   `FILES_ENABLED`, `calendar:dav` with `CALDAV_SERVER_ENABLED`,
+//!   `contacts:dav` with `CARDDAV_SERVER_ENABLED`, or several space-separated
+//!   on one token; never in the demo; see `crate::webdav`,
+//!   `crate::caldav_server` and `crate::carddav_server`), or
 //!   `{name, scopes: [...], expires_at?}` an MCP token for AI agents
 //!   (`crate::mcp`; scopes from `app_tokens::MCP_SCOPES`, refused when
 //!   `MCP_ENABLED` is off). `expires_at` (Unix seconds) is when it stops
@@ -132,6 +133,7 @@ async fn shared_choice(server_db: &ServerDb, login: &str, asked: &[i64]) -> Resu
 const FILES_OFF: &str = "Files are not enabled on this server";
 const NOTES_OFF: &str = "Notes are not enabled on this server";
 const CALDAV_OFF: &str = "Calendars on your phone (CalDAV) are not enabled on this server";
+const CARDDAV_OFF: &str = "Contacts on your phone (CardDAV) are not enabled on this server";
 
 #[derive(Deserialize)]
 pub struct CreateTokenRequest {
@@ -222,15 +224,16 @@ pub async fn create_token(
             if scope.trim() == app_tokens::SCOPE_UNREAD {
                 app_tokens::SCOPE_UNREAD.to_string()
             } else {
-                // App passwords: files:webdav, calendar:dav or both on one
-                // token (one DAVx⁵ account syncing both), each only where
-                // its part of /dav/ answers.
+                // App passwords: files:webdav, calendar:dav, contacts:dav or
+                // several on one token (one DAVx⁵ account syncing them all),
+                // each only where its part of /dav/ answers.
                 let list = app_tokens::dav_scope_list(&scope).map_err(|_| {
                     AppError::BadRequest(format!(
-                        "Unknown scope; {}, {} or {} is offered",
+                        "Unknown scope; {}, {}, {} or {} is offered",
                         app_tokens::SCOPE_UNREAD,
                         app_tokens::SCOPE_FILES_WEBDAV,
-                        app_tokens::SCOPE_CALENDAR_DAV
+                        app_tokens::SCOPE_CALENDAR_DAV,
+                        app_tokens::SCOPE_CONTACTS_DAV
                     ))
                 })?;
                 if app_tokens::is_webdav(&list) && (!config.files_enabled || config.demo.mode) {
@@ -238,6 +241,9 @@ pub async fn create_token(
                 }
                 if app_tokens::is_caldav(&list) && !config.caldav_server_on() {
                     return Err(AppError::BadRequest(CALDAV_OFF.into()));
+                }
+                if app_tokens::is_carddav(&list) && !config.carddav_server_on() {
+                    return Err(AppError::BadRequest(CARDDAV_OFF.into()));
                 }
                 list
             }

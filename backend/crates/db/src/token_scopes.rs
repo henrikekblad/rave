@@ -19,8 +19,14 @@ pub const SCOPE_FILES_WEBDAV: &str = "files:webdav";
 /// [`SCOPE_FILES_WEBDAV`] (one DAVx⁵ account for both), never with MCP or
 /// badge scopes.
 pub const SCOPE_CALENDAR_DAV: &str = "calendar:dav";
+/// App passwords for CardDAV (`/dav/addressbooks/`, see `crate::carddav_server`):
+/// read and change the user's contacts from a phone or desktop address
+/// book. May share a token with [`SCOPE_CALENDAR_DAV`] and
+/// [`SCOPE_FILES_WEBDAV`] (one DAVx⁵ account for all), never with MCP or
+/// badge scopes.
+pub const SCOPE_CONTACTS_DAV: &str = "contacts:dav";
 /// The app-password scopes, in the order a stored scope list has them.
-pub const DAV_SCOPES: &[&str] = &[SCOPE_FILES_WEBDAV, SCOPE_CALENDAR_DAV];
+pub const DAV_SCOPES: &[&str] = &[SCOPE_FILES_WEBDAV, SCOPE_CALENDAR_DAV, SCOPE_CONTACTS_DAV];
 
 /// MCP tokens (`/api/mcp`, see `crate::mcp`): what an AI agent may do. A
 /// token has either [`SCOPE_UNREAD`] alone or one or more of these, never
@@ -107,10 +113,15 @@ pub fn is_caldav(scope: &str) -> bool {
     has_scope(scope, SCOPE_CALENDAR_DAV)
 }
 
-/// Whether a token is an app password (Files, calendars or both): what
-/// `/dav/` accepts as a Basic password.
+/// Whether a token is an app password for contacts over CardDAV.
+pub fn is_carddav(scope: &str) -> bool {
+    has_scope(scope, SCOPE_CONTACTS_DAV)
+}
+
+/// Whether a token is an app password (Files, calendars, contacts or any of
+/// them together): what `/dav/` accepts as a Basic password.
 pub fn is_app_password(scope: &str) -> bool {
-    is_webdav(scope) || is_caldav(scope)
+    is_webdav(scope) || is_caldav(scope) || is_carddav(scope)
 }
 
 /// The stored scope list of a new app password: the DAV scopes asked for
@@ -130,7 +141,7 @@ pub fn dav_scope_list(requested: &str) -> Result<String, String> {
 
 /// Whether the user's own password change revokes the token: agent tokens
 /// (they read mail) and app passwords (they read and change files and
-/// calendars), not badge tokens (the unread count only).
+/// calendars and contacts), not badge tokens (the unread count only).
 pub fn revoked_by_password_change(scope: &str) -> bool {
     is_mcp(scope) || is_app_password(scope)
 }
@@ -161,7 +172,7 @@ pub const MAX_PER_USER: u32 = 25;
 /// Badge tokens do not expire: they read only the unread count.
 pub const MCP_IDLE_EXPIRY_SECS: i64 = 90 * 24 * 3600;
 
-/// How long an app password (Files or calendars) may go unused before it
+/// How long an app password (Files, calendars or contacts) may go unused before it
 /// stops working (seconds; `FILES_WEBDAV_IDLE_DAYS`, 90 days by default; 0:
 /// never). An app password left on a laptop or phone that was sold or lost
 /// should not work for ever.
@@ -193,14 +204,15 @@ pub fn idle_expired_after(scope: &str, created_at: i64, last_used_at: Option<i64
 
 /// What kind of access a token is, as Settings → Apps & access lists it:
 /// `agent` (an MCP token made by hand), `connection` (an app that connected
-/// with OAuth), `caldav` (an app password for calendars, maybe Files too),
+/// with OAuth), `caldav` (an app password for a phone: calendars, contacts
+/// or both, maybe Files too),
 /// `webdav` (an app password for Files) or `badge` (the unread count).
 pub fn kind(scope: &str, oauth: bool) -> &'static str {
     if oauth {
         "connection"
     } else if is_mcp(scope) {
         "agent"
-    } else if is_caldav(scope) {
+    } else if is_caldav(scope) || is_carddav(scope) {
         "caldav"
     } else if is_webdav(scope) {
         "webdav"
