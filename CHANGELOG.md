@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Proxmox installer no longer stops after installing curl when run from the Proxmox web shell**. A short step in the container could be hung up (exit 129) when the script ran in an interactive shell, and the error named the step before it. Commands in the container now run without the terminal, a hang-up is tried once more, and each step names itself. ([#175](https://github.com/henrikekblad/rave/issues/175))
+
 ## [0.27.0] – 2026-12-24
 
 Merry Christmas Eve! 🎄 The inbox can now be split into tabs as in Gmail (off unless you turn it on), keyboard shortcuts got a page of their own with a key for any palette command, and the command palette acts on what is open and finds contacts, notes and tasks. On a phone a message's menu has Reply, Reply all and Forward, you choose the buttons on mail notifications, and you can see who reacted in chat. AI agents now work in shared mailboxes and see mail that arrived while Rave was closed.
