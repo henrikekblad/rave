@@ -956,6 +956,12 @@ pub fn with_lines(raw: &str, items: &[Vec<String>]) -> Option<String> {
     Some(join(&out))
 }
 
+/// `raw` without its `name` lines (upper case, any group), refolded.
+pub fn without_property(raw: &str, name: &str) -> String {
+    let kept: Vec<String> = unfold(raw).iter().map(|l| read_line(l)).filter(|l| l.name != name).map(|l| l.text).collect();
+    join(&kept)
+}
+
 /// `raw` without the `items` ([`with_lines`] added them), matched by
 /// content whatever their group is called now: a group goes only when all
 /// of it matches one. `None` when it has none of them.

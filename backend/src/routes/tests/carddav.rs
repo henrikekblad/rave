@@ -3,9 +3,11 @@
 //! shared principal (alone and with calendars), PROPFIND of the home and
 //! the address books, GET/PUT/DELETE with ETags and preconditions, group
 //! cards, the REPORTs (addressbook-multiget, addressbook-query,
-//! sync-collection with changes and removals, unknown tokens and cuts), an
-//! account's address book served from its cards and read-only without its
-//! service, the scopes, the switch and the demo.
+//! sync-collection with changes and removals, unknown tokens and cuts,
+//! tokens after a restart and pruned ones), what a phone writes that Rave
+//! does not model kept on Rave's own contacts, an account's address book
+//! served from its cards and read-only without its service, the scopes,
+//! the switch and the demo.
 
 use super::*;
 use base64::Engine;
@@ -245,7 +247,7 @@ async fn contacts_are_put_fetched_changed_and_deleted_with_etags() {
     assert_eq!(status, StatusCode::OK);
     assert!(h["content-type"].to_str().unwrap().starts_with("text/vcard"));
     assert!(got.contains(&format!("UID:{id}\r\n")) && got.contains("FN:Alice Example\r\n") && got.contains("alice.other@example.com"), "{got}");
-    assert!(!got.contains("NICKNAME"), "Rave's own contacts keep what Rave reads: {got}");
+    assert!(got.contains("NICKNAME:Al\r\n"), "what Rave does not model is kept: {got}");
     let tag = etag(&h).unwrap();
     let (_, h2, _) = e.dav(Some(&a), "HEAD", &res, &[], "").await;
     assert_eq!(etag(&h2), Some(tag.clone()), "HEAD and GET agree");
@@ -432,6 +434,59 @@ async fn sync_tokens_outlive_a_restart_and_pruned_ones_are_refused() {
     let (status, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body(&t2, false, None)).await;
     assert_eq!((status, hrefs(&body)), (StatusCode::MULTI_STATUS, (vec![], vec![])), "{body}");
     assert_eq!(sync_token(&body), t2);
+}
+
+#[tokio::test]
+async fn what_a_phone_writes_and_rave_does_not_model_is_kept() {
+    let e = env().await;
+    let a = e.token("contacts:dav").await;
+    // Named after one id, with another as its UID, and lines Rave does not model.
+    let res = format!("{OWN}file-name.vcf");
+    let sent = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Example//Phone//EN\r\nUID:client-uid-1\r\nFN:Alice Example\r\nN:Example;Alice;;;\r\n\
+EMAIL;TYPE=WORK:alice.keep@example.com\r\nNICKNAME:Ally\r\nitem1.URL:https://example.com/alice\r\nitem1.X-ABLabel:blog\r\nX-EXAMPLE-APP-ID:42\r\n\
+CATEGORIES:Friends\r\nEND:VCARD\r\n";
+    assert_eq!(e.dav(Some(&a), "PUT", &res, &[("if-none-match", "*")], sent).await.0, StatusCode::CREATED);
+    assert_eq!(e.contact_id("alice.keep@example.com").await.as_deref(), Some("file-name"), "the card's name is the contact's id");
+    let (status, _, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(got.contains("UID:client-uid-1\r\n") && !got.contains("UID:file-name"), "{got}");
+    for line in ["NICKNAME:Ally\r\n", ".URL:https://example.com/alice\r\n", ".X-ABLabel:blog\r\n", "X-EXAMPLE-APP-ID:42\r\n", "CATEGORIES:Friends\r\n"] {
+        assert!(got.contains(line), "{line}: {got}");
+    }
+    assert_eq!(got.matches("FN:").count(), 1, "{got}");
+
+    // Edited in Rave: Rave's fields win, the rest stays.
+    let id = "file-name";
+    let mut contact = e.call("GET", &format!("/api/contacts/{id}"), None).await.1;
+    contact["name"] = "Alice Renamed".into();
+    contact["company"] = "Example Ltd".into();
+    let (status, v) = e.call("POST", "/api/contacts", Some(contact)).await;
+    assert!(status.is_success(), "{v}");
+    let (_, h, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert!(got.contains("FN:Alice Renamed\r\n") && got.contains("ORG:Example Ltd\r\n") && !got.contains("FN:Alice Example"), "{got}");
+    assert!(got.contains("NICKNAME:Ally\r\n") && got.contains("X-EXAMPLE-APP-ID:42\r\n") && got.contains("UID:client-uid-1\r\n"), "{got}");
+
+    // A group naming the member by its UID; the group card names it so too.
+    let group = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:g-kept\r\nFN:Kept\r\nX-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:client-uid-1\r\nEND:VCARD\r\n";
+    assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}g-kept.vcf"), &[], group).await.0, StatusCode::CREATED);
+    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-kept")).await;
+    assert_eq!(members.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec![id]);
+    let (_, _, g) = e.dav(Some(&a), "GET", &format!("{OWN}g-kept.vcf"), &[], "").await;
+    assert!(g.contains("X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:client-uid-1\r\n"), "{g}");
+
+    // The phone takes the nickname off: it goes; the rest it sent stays.
+    let without = got.replace("NICKNAME:Ally\r\n", "");
+    assert_eq!(e.dav(Some(&a), "PUT", &res, &[("if-match", &etag(&h).unwrap())], &without).await.0, StatusCode::NO_CONTENT);
+    let (_, _, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert!(!got.contains("NICKNAME") && got.contains("X-EXAMPLE-APP-ID:42\r\n") && got.contains("FN:Alice Renamed"), "{got}");
+    assert_eq!(got.matches(".URL:").count(), 1, "carried once: {got}");
+
+    // A card with nothing to carry keeps no row; deleting the contact takes its row.
+    assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}plain.vcf"), &[], &card("plain", "Plain", "plain@example.com").replace("NICKNAME:Al\r\n", "")).await.0, StatusCode::CREATED);
+    let rows = || e.db(|c| c.query_row("SELECT group_concat(contact_id) FROM own_cards", [], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string()));
+    assert_eq!(rows().await.as_deref(), Some("file-name"));
+    assert_eq!(e.dav(Some(&a), "DELETE", &res, &[], "").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(rows().await, None);
 }
 
 #[tokio::test]

@@ -29,8 +29,9 @@
 //!   refusal there is the client's (412 for a change made there meanwhile).
 //!   What Rave does not read of a card (nicknames, URLs, IM handles, ...) is
 //!   kept for CardDAV books (the lines a client added or removed are added
-//!   to or taken out of the card at its server) and not for Rave's own
-//!   contacts or Google's. Another contact with the main address: 409. A
+//!   to or taken out of the card at its server) and for Rave's own contacts
+//!   (`own_cards`, with a `UID` other than the card's name; see [`store`]),
+//!   not for Google's. Another contact with the main address: 409. A
 //!   group card (Apple's or vCard 4.0's) in `contacts` is a Rave group; its
 //!   members of Rave's own are set from it.
 //! - **Sync** ([`sync`]): ETags hash what is served; tokens are numbers in a
@@ -769,8 +770,12 @@ impl Ctx {
         let saved = write::save_contact(&self.user_hash, pool, input, Replacing::Never).await.map_err(write_fail)?;
         match coll.source {
             Source::Own => {
-                let (cid, photo, raw) = (saved.id.clone(), card.photo.clone(), sent.to_string());
-                self.db(move |c| store::put_own_photo(c, &cid, photo.as_ref(), &raw)).await?;
+                let (cid, photo, raw, uid) = (saved.id.clone(), card.photo.clone(), sent.to_string(), card.uid.clone());
+                self.db(move |c| {
+                    store::put_own_photo(c, &cid, photo.as_ref(), &raw)?;
+                    store::put_own_card(c, &cid, uid.as_deref(), &raw)
+                })
+                .await?;
             }
             Source::Book { google, .. } => {
                 if had.is_none() {
