@@ -214,8 +214,10 @@ jobs:
           shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh deploy/office/rave-office-entry scripts/build-tesseract.sh scripts/fetch-tessdata.sh scripts/release.sh scripts/pins.sh scripts/app-stores.sh
       - name: rave-office's converter
         run: cargo test --manifest-path deploy/office/convert/Cargo.toml
-      # deploy/pins.env: Dovecot, Continuwuity and the bridges at one
-      # version in every install (stack, AIO, LXC, CasaOS, umbrelOS, demo).
+      # deploy/pins.env: Dovecot, Continuwuity, the bridges, Rspamd, Gotenberg
+      # and Tika at one version in every install (stack, AIO, LXC, CasaOS,
+      # umbrelOS, demo, Unraid's hints). ArtCraft's pins (rave-office image
+      # and LXC) are compared by deploy/lxc/test.sh below.
       - name: Every install runs the pinned versions
         run: scripts/pins.sh
       - name: CasaOS and umbrelOS compose files are their source's

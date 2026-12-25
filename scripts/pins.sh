@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Checks that every Rave install pins the versions in deploy/pins.env:
-# Dovecot, Continuwuity and the mautrix bridges.
+# Dovecot, Continuwuity, the mautrix bridges, Rspamd and its Redis,
+# Gotenberg and Tika.
 #
 #   scripts/pins.sh     prints what differs (file:line); exits 1 if anything
 #                       runs another version
 #
 # - Every image reference of a pinned repository in the repository's files
 #   (compose files, Dockerfiles, scripts, docs; not CHANGELOG.md) has the
-#   pinned tag, or for Dovecot the same version without -root (the test
-#   providers). A digest after it must be the pinned one; another is a
-#   warning only (the same version, built again under the same tag).
+#   pinned tag, or one of <KEY>_TAGS (other tags of the same release, such
+#   as Dovecot's without -root for the test providers). A digest after it
+#   must be the pinned one; another is a warning only (the same version,
+#   built again under the same tag).
 # - deploy/aio/Dockerfile: DOVECOT_IMAGE is the pin with its digest,
 #   DOVECOT_VERSION its version.
 # - deploy/lxc/rave-admin: CHAT_PINS has the homeserver's and each bridge's
@@ -32,7 +34,7 @@ warn() {
   warnings=$((warnings + 1))
 }
 
-declare -A pin digest allowed
+declare -A pin digest tags allowed
 while IFS= read -r line; do
   [[ $line =~ ^([A-Z0-9_]+)=([^[:space:]]+)$ ]] || continue
   key=${BASH_REMATCH[1]} val=${BASH_REMATCH[2]}
@@ -41,14 +43,28 @@ while IFS= read -r line; do
     digest[${key%_DIGEST}]=$val
     continue
   fi
+  if [[ $key == *_TAGS ]]; then
+    [[ $val =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || err "$pins_file: $key=$val is no comma-separated list of tags"
+    tags[${key%_TAGS}]=$val
+    continue
+  fi
   [[ $val =~ ^[a-z0-9./_-]+:[A-Za-z0-9._-]+$ ]] || err "$pins_file: $key=$val is no image:tag"
+  [[ -z ${pin[$key]:-} ]] || err "$pins_file: $key twice"
   pin[$key]=$val
   repo=${val%:*} tag=${val##*:}
-  allowed[$repo]+=" $tag ${tag%-root} "
+  allowed[$repo]+=" $tag "
 done <"$pins_file"
 ((${#pin[@]})) || { err "$pins_file: no pins"; exit 1; }
 for key in "${!digest[@]}"; do
   [[ -n ${pin[$key]:-} ]] || err "$pins_file: ${key}_DIGEST without $key"
+done
+for key in "${!tags[@]}"; do
+  if [[ -z ${pin[$key]:-} ]]; then
+    err "$pins_file: ${key}_TAGS without $key"
+    continue
+  fi
+  repo=${pin[$key]%:*}
+  allowed[$repo]+=" ${tags[$key]//,/ } "
 done
 
 # Image references of the pinned repositories, in every tracked text file.
