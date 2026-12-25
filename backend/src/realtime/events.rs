@@ -118,6 +118,25 @@ pub enum MailEvent {
     /// (`rave:<id>`, as the calendar's quick list names them). The calendar
     /// loads again; nothing is notified.
     CalendarChanged { calendars: Vec<String>, removed: Vec<String> },
+    /// A shared mailbox's conversations changed for its members
+    /// (`crate::shared_mailbox::assign`): assigned, unassigned or answered
+    /// (`threads` their keys). `assigned` only in the copy to the member they
+    /// were just assigned to by someone else, for the open Rave's notice
+    /// (the push goes apart). Lists and the reading pane load the
+    /// assignments again.
+    SharedConversations {
+        mailbox_id: i64,
+        threads: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        assigned: Option<SharedAssigned>,
+    },
+    /// Who has a conversation of a shared mailbox open or is writing a reply
+    /// there now (`crate::shared_mailbox::presence`): everyone present in the
+    /// mailbox, the member themselves too. Never stored or notified.
+    SharedPresence {
+        mailbox_id: i64,
+        people: Vec<crate::shared_mailbox::presence::Present>,
+    },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]
     ChatMessage {
@@ -202,6 +221,19 @@ pub enum MailEvent {
         login_id: String,
         step: serde_json::Value,
     },
+}
+
+/// A conversation assigned to the member ([`MailEvent::SharedConversations`]).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct SharedAssigned {
+    /// Who assigned it (their login).
+    pub by: String,
+    pub subject: String,
+    /// Where it is (the folder's name, the same for every member) and its row.
+    pub folder: String,
+    pub uid: u32,
+    /// How many conversations were assigned at once (`subject` is the first's).
+    pub count: u32,
 }
 
 /// Someone typing in a chat ([`MailEvent::ChatTyping`]).

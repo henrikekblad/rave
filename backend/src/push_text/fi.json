@@ -70,5 +70,8 @@
   "action.markRead": "Merkitse luetuksi",
   "action.archive": "Arkistoi",
   "action.delete": "Poista",
-  "reply.wrote": "{from} kirjoitti {date}:"
+  "reply.wrote": "{from} kirjoitti {date}:",
+  "shared.assigned": "{by} osoitti sinulle keskustelun",
+  "shared.assignedMany.one": "{by} osoitti sinulle {count} keskustelun",
+  "shared.assignedMany.other": "{by} osoitti sinulle {count} keskustelua"
 }

@@ -70,5 +70,8 @@
   "action.markRead": "Marcar como leído",
   "action.archive": "Archivar",
   "action.delete": "Eliminar",
-  "reply.wrote": "El {date}, {from} escribió:"
+  "reply.wrote": "El {date}, {from} escribió:",
+  "shared.assigned": "{by} te ha asignado una conversación",
+  "shared.assignedMany.one": "{by} te ha asignado {count} conversación",
+  "shared.assignedMany.other": "{by} te ha asignado {count} conversaciones"
 }

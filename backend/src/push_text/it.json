@@ -70,5 +70,8 @@
   "action.markRead": "Segna come letto",
   "action.archive": "Archivia",
   "action.delete": "Elimina",
-  "reply.wrote": "Il giorno {date}, {from} ha scritto:"
+  "reply.wrote": "Il giorno {date}, {from} ha scritto:",
+  "shared.assigned": "{by} ti ha assegnato una conversazione",
+  "shared.assignedMany.one": "{by} ti ha assegnato {count} conversazione",
+  "shared.assignedMany.other": "{by} ti ha assegnato {count} conversazioni"
 }

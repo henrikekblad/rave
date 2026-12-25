@@ -70,5 +70,8 @@
   "action.markRead": "Marcar como lida",
   "action.archive": "Arquivar",
   "action.delete": "Eliminar",
-  "reply.wrote": "Em {date}, {from} escreveu:"
+  "reply.wrote": "Em {date}, {from} escreveu:",
+  "shared.assigned": "{by} atribuiu-lhe uma conversa",
+  "shared.assignedMany.one": "{by} atribuiu-lhe {count} conversa",
+  "shared.assignedMany.other": "{by} atribuiu-lhe {count} conversas"
 }

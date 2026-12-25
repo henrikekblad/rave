@@ -39,4 +39,10 @@ tab: string | null,
  * Quick filters (`1`/`true`): only unread, starred (flagged) or messages
  * with attachments; they combine with each other, `year` and `source`.
  */
-unread: boolean, flagged: boolean, has_attachment: boolean, };
+unread: boolean, flagged: boolean, has_attachment: boolean, 
+/**
+ * In a shared mailbox's folder: only the conversations assigned to the
+ * member (`me`) or to nobody (`none`; `crate::shared_mailbox::assign`).
+ * Elsewhere it changes nothing.
+ */
+assigned: string | null, };

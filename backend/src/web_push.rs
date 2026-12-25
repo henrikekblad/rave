@@ -634,8 +634,9 @@ impl WebPush {
         if matches!(event, MailEvent::ChatBridgeLogin { .. } | MailEvent::ChatTimelineChange { .. } | MailEvent::ChatTimelineFresh { .. } | MailEvent::ChatTyping { .. }) {
             return;
         }
-        // A board's notice is pushed on its own (push_task).
-        if matches!(event, MailEvent::TaskNotify { .. }) {
+        // A board's notice is pushed on its own (push_task), an assignment
+        // in a shared mailbox too (push_assigned); presence is never pushed.
+        if matches!(event, MailEvent::TaskNotify { .. } | MailEvent::SharedConversations { .. } | MailEvent::SharedPresence { .. }) {
             return;
         }
         // Anything that may change the unread count: the app's badge follows.
@@ -972,6 +973,19 @@ impl WebPush {
             silent: !prefs.sound,
             ..Default::default()
         };
+        self.deliver(user_hash, &subs, &payload).await
+    }
+
+    /// A shared mailbox's conversation assigned to the user by another member
+    /// (`crate::shared_mailbox::assign`): with mail notifications on, opens
+    /// it (several at once: the folder).
+    pub async fn push_assigned(&self, user_hash: &str, n: &crate::realtime::events::SharedAssigned) -> Result<(), String> {
+        let subs = self.store.list(user_hash).await;
+        if subs.is_empty() {
+            return Ok(());
+        }
+        let Some(prefs) = self.gate(user_hash, Kind::Mail).await else { return Ok(()) };
+        let payload = assigned_payload(&self.texts(user_hash).await, n, prefs.sound);
         self.deliver(user_hash, &subs, &payload).await
     }
 
@@ -1352,6 +1366,35 @@ fn sent_time(sent: chrono::DateTime<chrono::Utc>, tz: Option<&str>) -> String {
 #[cfg(test)]
 fn is_junk_or_trash(folder: &str) -> bool {
     crate::folder_kind::is_junk_or_trash_name(folder)
+}
+
+/// The push of [`WebPush::push_assigned`].
+fn assigned_payload(tx: &crate::push_text::Texts, n: &crate::realtime::events::SharedAssigned, sound: bool) -> Payload {
+    let enc_folder = urlencoding_component(&n.folder);
+    let (title, body, hash) = if n.count > 1 {
+        let count = n.count.to_string();
+        (
+            tx.plural("shared.assignedMany", u64::from(n.count), &[("by", &n.by), ("count", &count)]),
+            tx.folder(&n.folder),
+            format!("#/mail/{enc_folder}"),
+        )
+    } else {
+        let no_subject = tx.get("mail.noSubject", &[]);
+        let subject = if n.subject.is_empty() { no_subject.as_str() } else { n.subject.as_str() };
+        (tx.get("shared.assigned", &[("by", &n.by)]), subject.to_string(), format!("#/mail/{enc_folder}/{}", n.uid))
+    };
+    Payload {
+        title: clip_chars(&title, 120),
+        body: clip_chars(&body, 200),
+        tag: format!("rav-assigned-{}-{}", n.folder, n.uid),
+        hash,
+        // A notice (not new mail): the service worker and the app do not
+        // add it to the folder's new-mail notification.
+        kind: Some("notice".to_string()),
+        silent: !sound,
+        lang: Some(tx.lang().to_string()),
+        ..Default::default()
+    }
 }
 
 fn build_payload(tx: &crate::push_text::Texts, folder: &str, count: u32, sender: Option<&str>, subject: Option<&str>, uid: Option<u32>) -> Payload {
@@ -1808,6 +1851,26 @@ mod tests {
         assert_eq!(decrypt(&secret, &auth, &long), vec![b'x'; 2000]);
         // Unpadded (Web Push) still decrypts the same way.
         assert_eq!(decrypt(&secret, &auth, &encrypt(&ua, &auth, b"abc").unwrap()), b"abc");
+    }
+
+    #[test]
+    fn an_assignment_opens_the_conversation_or_the_folder() {
+        let n = |count| crate::realtime::events::SharedAssigned {
+            by: "bob@example.com".into(),
+            subject: "Order 1".into(),
+            folder: "shared/team@example.com".into(),
+            uid: 7,
+            count,
+        };
+        let one = assigned_payload(&EN, &n(1), true);
+        assert_eq!((one.title.as_str(), one.body.as_str()), ("bob@example.com assigned a conversation to you", "Order 1"));
+        assert_eq!(one.hash, "#/mail/shared%2Fteam%40example.com/7");
+        assert_eq!(one.kind.as_deref(), Some("notice"), "not added to the folder's new-mail notification");
+        assert!(!one.silent);
+        let many = assigned_payload(&crate::push_text::Texts::new("sv"), &n(3), false);
+        assert_eq!(many.title, "bob@example.com tilldelade dig 3 konversationer");
+        assert_eq!(many.hash, "#/mail/shared%2Fteam%40example.com");
+        assert!(many.silent);
     }
 
     #[test]

@@ -70,5 +70,8 @@
   "action.markRead": "Mark as read",
   "action.archive": "Archive",
   "action.delete": "Delete",
-  "reply.wrote": "On {date}, {from} wrote:"
+  "reply.wrote": "On {date}, {from} wrote:",
+  "shared.assigned": "{by} assigned a conversation to you",
+  "shared.assignedMany.one": "{by} assigned {count} conversation to you",
+  "shared.assignedMany.other": "{by} assigned {count} conversations to you"
 }

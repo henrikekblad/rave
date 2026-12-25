@@ -632,6 +632,12 @@ GET /api/settings/vacation | restore_sessions csrf auth | rate - | demo read
 PUT /api/settings/vacation | restore_sessions csrf auth | rate - | demo write
 GET /api/setup | restore_sessions | rate - | demo read
 POST /api/setup | restore_sessions csrf | rate 4 | demo refused
+POST /api/shared-mailboxes/assign | restore_sessions csrf auth | rate - | demo refused
+POST /api/shared-mailboxes/{id}/conversations | restore_sessions csrf auth | rate - | demo refused
+GET /api/shared-mailboxes/{id}/members | restore_sessions csrf auth | rate - | demo refused
+GET /api/shared-mailboxes/{id}/presence | restore_sessions csrf auth | rate - | demo refused
+POST /api/shared-mailboxes/{id}/presence | restore_sessions csrf auth | rate - | demo refused
+POST /api/shared-mailboxes/{id}/presence/leave | restore_sessions csrf auth | rate - | demo refused
 GET /api/sharing | restore_sessions csrf auth | rate - | demo refused
 GET /api/sharing/people | restore_sessions csrf auth | rate - | demo refused
 GET /api/smime/identities | restore_sessions csrf auth | rate - | demo read

@@ -70,5 +70,8 @@
   "action.markRead": "Markeren als gelezen",
   "action.archive": "Archiveren",
   "action.delete": "Verwijderen",
-  "reply.wrote": "Op {date} schreef {from}:"
+  "reply.wrote": "Op {date} schreef {from}:",
+  "shared.assigned": "{by} heeft een gesprek aan je toegewezen",
+  "shared.assignedMany.one": "{by} heeft {count} gesprek aan je toegewezen",
+  "shared.assignedMany.other": "{by} heeft {count} gesprekken aan je toegewezen"
 }

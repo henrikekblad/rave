@@ -70,5 +70,8 @@
   "action.markRead": "Markér som læst",
   "action.archive": "Arkivér",
   "action.delete": "Slet",
-  "reply.wrote": "{date} skrev {from}:"
+  "reply.wrote": "{date} skrev {from}:",
+  "shared.assigned": "{by} har tildelt dig en samtale",
+  "shared.assignedMany.one": "{by} har tildelt dig {count} samtale",
+  "shared.assignedMany.other": "{by} har tildelt dig {count} samtaler"
 }
