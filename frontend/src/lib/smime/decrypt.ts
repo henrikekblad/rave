@@ -29,10 +29,11 @@ const CONTENT_KEY_BYTES: Record<string, number> = {
 };
 
 /** ECDH key agreement schemes (RFC 5753, SEC 1): the KDF's hash. Cofactor
- * DH is the same as standard DH on the NIST curves (cofactor 1). */
+ * DH is the same as standard DH on the NIST curves (cofactor 1). The SHA-224
+ * schemes are left out: WebCrypto has no SHA-224, so such mail is an
+ * unsupported cipher rather than a failed decryption. */
 const ECDH_KDF_HASH: Record<string, string> = {
   "1.3.133.16.840.63.0.2": "SHA-1", // dhSinglePass-stdDH-sha1kdf-scheme
-  "1.3.132.1.11.0": "SHA-224",
   "1.3.132.1.11.1": "SHA-256",
   "1.3.132.1.11.2": "SHA-384",
   "1.3.132.1.11.3": "SHA-512",
