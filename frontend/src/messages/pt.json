@@ -4693,6 +4693,54 @@
     "replySent": "Resposta enviada para {organizer}",
     "replyFailed": "Não foi possível enviar a resposta: {error}"
   },
+  "bookings": {
+    "label": "Reservas neste e-mail",
+    "kind": {
+      "flight": "Voo",
+      "train": "Comboio",
+      "bus": "Autocarro",
+      "lodging": "Estadia em hotel",
+      "restaurant": "Reserva de mesa",
+      "event": "Bilhete",
+      "rentalCar": "Carro alugado"
+    },
+    "title": {
+      "flight": "Voo {what}",
+      "train": "Comboio {what}",
+      "bus": "Autocarro {what}",
+      "rentalCar": "Carro alugado: {what}"
+    },
+    "pickup": "Levantamento: {place}",
+    "dropoff": "Devolução: {place}",
+    "seat": "Lugar {seat}",
+    "party": "{count, plural, one {# pessoa} other {# pessoas}}",
+    "reference": "Código da reserva: {reference}",
+    "cancelled": "Cancelada",
+    "pending": "Ainda não confirmada",
+    "add": "Adicionar ao calendário",
+    "addNamed": "Adicionar {title} ao calendário",
+    "update": "Atualizar no calendário",
+    "adding": "A adicionar…",
+    "inCalendar": "No seu calendário",
+    "added": "Adicionado ao seu calendário",
+    "updated": "Evento atualizado",
+    "addFailed": "Não foi possível adicionar ao calendário: {error}",
+    "remove": "Remover do calendário",
+    "removed": "Removido do seu calendário",
+    "removeFailed": "Não foi possível remover do calendário: {error}",
+    "soon": {
+      "title": "Em breve",
+      "button": "Em breve",
+      "buttonCount": "{count, plural, one {Em breve: # reserva} other {Em breve: # reservas}}",
+      "empty": "Nada reservado nos próximos {days} dias.",
+      "hint": "Voos, estadias, mesas e bilhetes encontrados no seu e-mail.",
+      "openMail": "Abrir o e-mail: {subject}",
+      "dismiss": "Dispensar",
+      "dismissNamed": "Dispensar {title}",
+      "dismissed": "Dispensado de Em breve",
+      "undo": "Anular"
+    }
+  },
   "commandPalette": {
     "title": "Paleta de comandos",
     "placeholder": "Digite um comando, ou / para pesquisar e-mails",

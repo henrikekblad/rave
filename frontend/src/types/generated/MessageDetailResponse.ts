@@ -56,4 +56,10 @@ sender_trust?: SenderTrust,
  * S/MIME: the signature as checked now, or that the message is
  * encrypted (`crate::smime`); `None` for other mail.
  */
-smime_status?: SmimeStatus, };
+smime_status?: SmimeStatus, 
+/**
+ * How many bookings (flights, hotel stays, tickets...) were found in
+ * the mail (`crate::bookings`; `GET .../bookings` lists them); `None`
+ * for none.
+ */
+bookings?: number, };

@@ -85,6 +85,7 @@ pub mod outbox;
 #[cfg(test)]
 pub(crate) use crate::test_support::probe;
 pub mod follow_up;
+pub mod bookings;
 pub mod mute;
 pub mod inbox_tabs;
 pub mod quota;
@@ -188,6 +189,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(mute::routes())
         .merge(inbox_tabs::routes())
         .merge(follow_up::routes())
+        .merge(bookings::routes())
         .merge(send::routes())
         .merge(outbox::routes())
         .merge(drafts::routes())

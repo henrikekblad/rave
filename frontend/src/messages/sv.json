@@ -4693,6 +4693,54 @@
     "replySent": "Svar skickat till {organizer}",
     "replyFailed": "Kunde inte skicka svaret: {error}"
   },
+  "bookings": {
+    "label": "Bokningar i det här mejlet",
+    "kind": {
+      "flight": "Flyg",
+      "train": "Tåg",
+      "bus": "Buss",
+      "lodging": "Hotellvistelse",
+      "restaurant": "Bordsbokning",
+      "event": "Biljett",
+      "rentalCar": "Hyrbil"
+    },
+    "title": {
+      "flight": "Flyg {what}",
+      "train": "Tåg {what}",
+      "bus": "Buss {what}",
+      "rentalCar": "Hyrbil: {what}"
+    },
+    "pickup": "Hämtas: {place}",
+    "dropoff": "Lämnas: {place}",
+    "seat": "Plats {seat}",
+    "party": "{count, plural, one {# gäst} other {# gäster}}",
+    "reference": "Bokningsnummer: {reference}",
+    "cancelled": "Avbokad",
+    "pending": "Inte bekräftad än",
+    "add": "Lägg till i kalendern",
+    "addNamed": "Lägg till {title} i kalendern",
+    "update": "Uppdatera i kalendern",
+    "adding": "Lägger till…",
+    "inCalendar": "I din kalender",
+    "added": "Tillagd i din kalender",
+    "updated": "Kalenderhändelsen uppdaterad",
+    "addFailed": "Kunde inte lägga till i kalendern: {error}",
+    "remove": "Ta bort ur kalendern",
+    "removed": "Borttagen ur din kalender",
+    "removeFailed": "Kunde inte ta bort ur kalendern: {error}",
+    "soon": {
+      "title": "Snart",
+      "button": "Snart",
+      "buttonCount": "{count, plural, one {Snart: # bokning} other {Snart: # bokningar}}",
+      "empty": "Inget bokat de närmaste {days} dagarna.",
+      "hint": "Flyg, vistelser, bord och biljetter som hittats i din e-post.",
+      "openMail": "Öppna mejlet: {subject}",
+      "dismiss": "Dölj",
+      "dismissNamed": "Dölj {title}",
+      "dismissed": "Dold från Snart",
+      "undo": "Ångra"
+    }
+  },
   "commandPalette": {
     "title": "Kommandopalett",
     "placeholder": "Skriv ett kommando, eller / för att söka i e-post",

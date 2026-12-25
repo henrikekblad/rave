@@ -143,6 +143,8 @@ roxmltree = "0.20"
 # HTML an AI agent writes into a draft (MCP create_draft/draft_reply), sanitized
 # on the server: the agent is not the browser's editor.
 ammonia = { workspace = true }
+# Its tokenizer reads schema.org microdata and JSON-LD in mail (bookings); the version ammonia already brings.
+html5ever = "0.40"
 md-5 = "0.10"
 # Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK runs one
 # client per user who connects an account. Not `bundled-sqlite`: rusqlite above

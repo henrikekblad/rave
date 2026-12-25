@@ -4693,6 +4693,54 @@
     "replySent": "Respuesta enviada a {organizer}",
     "replyFailed": "No se pudo enviar la respuesta: {error}"
   },
+  "bookings": {
+    "label": "Reservas en este correo",
+    "kind": {
+      "flight": "Vuelo",
+      "train": "Tren",
+      "bus": "Autobús",
+      "lodging": "Estancia en hotel",
+      "restaurant": "Reserva de mesa",
+      "event": "Entrada",
+      "rentalCar": "Coche de alquiler"
+    },
+    "title": {
+      "flight": "Vuelo {what}",
+      "train": "Tren {what}",
+      "bus": "Autobús {what}",
+      "rentalCar": "Coche de alquiler: {what}"
+    },
+    "pickup": "Recogida: {place}",
+    "dropoff": "Devolución: {place}",
+    "seat": "Asiento {seat}",
+    "party": "{count, plural, one {# comensal} other {# comensales}}",
+    "reference": "Código de reserva: {reference}",
+    "cancelled": "Cancelada",
+    "pending": "Aún sin confirmar",
+    "add": "Añadir al calendario",
+    "addNamed": "Añadir {title} al calendario",
+    "update": "Actualizar en el calendario",
+    "adding": "Añadiendo…",
+    "inCalendar": "En tu calendario",
+    "added": "Añadido a tu calendario",
+    "updated": "Evento actualizado",
+    "addFailed": "No se pudo añadir al calendario: {error}",
+    "remove": "Quitar del calendario",
+    "removed": "Quitado de tu calendario",
+    "removeFailed": "No se pudo quitar del calendario: {error}",
+    "soon": {
+      "title": "Próximamente",
+      "button": "Pronto",
+      "buttonCount": "{count, plural, one {Próximamente: # reserva} other {Próximamente: # reservas}}",
+      "empty": "Nada reservado en los próximos {days} días.",
+      "hint": "Vuelos, estancias, mesas y entradas encontrados en tu correo.",
+      "openMail": "Abrir el correo: {subject}",
+      "dismiss": "Descartar",
+      "dismissNamed": "Descartar {title}",
+      "dismissed": "Descartado de Próximamente",
+      "undo": "Deshacer"
+    }
+  },
   "commandPalette": {
     "title": "Paleta de comandos",
     "placeholder": "Escribe un comando, o / para buscar correos",

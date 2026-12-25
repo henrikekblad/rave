@@ -9515,6 +9515,8 @@ mod contacts;
 
 mod remote_images;
 
+mod bookings;
+
 mod pgp_cache;
 
 mod smime;

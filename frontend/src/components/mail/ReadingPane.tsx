@@ -7,6 +7,7 @@ import { LinkifiedText } from "@/components/mail/LinkifiedText";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import type { LightEmailsDark } from "./EmailRenderer";
 import { InviteCard } from "./InviteCard";
+import { BookingCard } from "./BookingCard";
 import { ConversationNotes } from "./ConversationNotes";
 import { SharedConversationBar } from "./SharedConversation";
 import { cn } from "@/lib/utils";
@@ -877,6 +878,9 @@ export function ReadingPane() {
       {data.attachments.some(
         (a) => /^(text\/calendar|application\/ics)/i.test(a.content_type) || /\.ics$/i.test(a.filename ?? ""),
       ) && <InviteCard folder={data.folder_name} uid={data.uid} />}
+
+      {/* Bookings found in the mail (flight, hotel, ticket...): add them to the calendar */}
+      {(data.bookings ?? 0) > 0 && <BookingCard folderId={data.folder_id} folderName={data.folder_name} uid={data.uid} />}
 
       {/* Follow-up reminder and muted conversation */}
       <ConversationNotes folder={data.folder_name} uid={data.uid} />

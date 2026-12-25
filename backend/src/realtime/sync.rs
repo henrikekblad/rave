@@ -956,6 +956,10 @@ async fn index_one_body(
                         applied = apply_itip(conn, &folder, uid, &raw_headers, ics, &login, &scheduling.trusted_authserv_ids);
                     }
                 }
+                // Bookings in the mail (`crate::bookings`), for "Happening soon".
+                if let Err(e) = crate::bookings::scan(conn, &folder, uid, text_html.as_deref(), excluded) {
+                    tracing::debug!(error = %e, "Deep index: reading the bookings failed");
+                }
                 let (date_epoch, opened_at): (i64, i64) = conn
                     .query_row("SELECT date_epoch, body_opened_at FROM messages WHERE folder = ?1 AND uid = ?2", rusqlite::params![folder, uid], |r| Ok((r.get(0)?, r.get(1)?)))
                     .unwrap_or((0, 0));

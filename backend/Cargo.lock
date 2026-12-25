@@ -5146,6 +5146,7 @@ dependencies = [
  "governor",
  "hkdf 0.12.4",
  "hmac 0.13.0",
+ "html5ever 0.40.1",
  "http-body-util",
  "ical",
  "idna",

@@ -4693,6 +4693,54 @@
     "replySent": "Risposta inviata a {organizer}",
     "replyFailed": "Impossibile inviare la risposta: {error}"
   },
+  "bookings": {
+    "label": "Prenotazioni in questa email",
+    "kind": {
+      "flight": "Volo",
+      "train": "Treno",
+      "bus": "Autobus",
+      "lodging": "Soggiorno in hotel",
+      "restaurant": "Prenotazione tavolo",
+      "event": "Biglietto",
+      "rentalCar": "Auto a noleggio"
+    },
+    "title": {
+      "flight": "Volo {what}",
+      "train": "Treno {what}",
+      "bus": "Autobus {what}",
+      "rentalCar": "Auto a noleggio: {what}"
+    },
+    "pickup": "Ritiro: {place}",
+    "dropoff": "Riconsegna: {place}",
+    "seat": "Posto {seat}",
+    "party": "{count, plural, one {# ospite} other {# ospiti}}",
+    "reference": "Codice di prenotazione: {reference}",
+    "cancelled": "Annullata",
+    "pending": "Non ancora confermata",
+    "add": "Aggiungi al calendario",
+    "addNamed": "Aggiungi {title} al calendario",
+    "update": "Aggiorna nel calendario",
+    "adding": "Aggiunta…",
+    "inCalendar": "Nel tuo calendario",
+    "added": "Aggiunto al tuo calendario",
+    "updated": "Evento aggiornato",
+    "addFailed": "Impossibile aggiungere al calendario: {error}",
+    "remove": "Rimuovi dal calendario",
+    "removed": "Rimosso dal tuo calendario",
+    "removeFailed": "Impossibile rimuovere dal calendario: {error}",
+    "soon": {
+      "title": "In arrivo",
+      "button": "In arrivo",
+      "buttonCount": "{count, plural, one {In arrivo: # prenotazione} other {In arrivo: # prenotazioni}}",
+      "empty": "Nessuna prenotazione nei prossimi {days} giorni.",
+      "hint": "Voli, soggiorni, tavoli e biglietti trovati nella tua posta.",
+      "openMail": "Apri l’email: {subject}",
+      "dismiss": "Ignora",
+      "dismissNamed": "Ignora {title}",
+      "dismissed": "Rimosso da In arrivo",
+      "undo": "Annulla"
+    }
+  },
   "commandPalette": {
     "title": "Tavolozza comandi",
     "placeholder": "Digita un comando, o / per cercare nelle email",

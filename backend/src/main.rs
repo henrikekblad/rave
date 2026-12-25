@@ -55,6 +55,7 @@ mod smime;
 mod smtp;
 mod auth;
 mod body_cache;
+mod bookings;
 mod realtime;
 mod remote_images;
 mod routes;

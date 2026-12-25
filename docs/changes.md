@@ -614,6 +614,39 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   decrypted PGP mail is. Test data: `src/lib/smime/__tests__`
   (`make-fixtures.sh`), the crate's tests (BER envelope, capabilities).
 
+- **Bookings found in mail** ([calendar.md](calendar.md#bookings-found-in-mail), board card
+  #264): `bookings::extract` reads a mail's HTML with html5ever's tokenizer (the version ammonia
+  already brings) into a small element tree: `<script type="application/ld+json">` blocks (also in
+  an HTML comment, with `&quot;` or trailing commas; a list or an `@graph` gives several objects)
+  and top-level microdata items (`itemscope` without `itemprop`; values from `content`, then
+  `href`/`src`/`datetime`/`value` as microdata defines them, else the text; no `itemref`),
+  both as JSON objects with `@type`. `bookings::normalize` makes the seven reservation kinds
+  into a `Booking` (kind, status, name, number, from/to/place, start and end as the wall clock
+  where they happen plus their UTC offset in minutes, reference, seat, gate, party size, people,
+  an http(s) link): flight numbers get the airline's IATA code in front, dates are read with a
+  space or a `T`, without seconds, with fractions, with `+0100`, `+01:00`, `Z` or no offset, or a
+  date alone (years 2000–2100); an end before the start is dropped; reservations nested in an
+  order (`subReservation`, `reservation`, `itemListElement`, ...) are found, at most 20 a mail,
+  and the same booking for several people is merged. No text heuristics. Per-user V165:
+  `mail_bookings` (Message-ID × index: item key, kind, the booking as JSON, start and end in
+  epoch seconds, times without an offset counted as UTC), `mail_booking_scans` (messages read,
+  with the count and the reader's `bookings::VERSION`; only mail that mentions schema.org gets a
+  row) and `mail_booking_links` (per item key: the calendar event and dismissed). The item key is
+  a SHA-256 of the kind, the reference and the trip (flight/train/bus number and departure) or
+  place, else what and the start date. A message is read once, when `messages::read` returns its
+  body (fetched or cached) and in the deep indexer, never in junk or trash or without a
+  Message-ID; `MessageDetailResponse.bookings` gives the count. Routes: `GET
+  /api/messages/{folder}/{uid}/bookings`, `POST|DELETE
+  /api/messages/{folder}/{uid}/bookings/{idx}/calendar` (`calendar`, `time_zone`, and the
+  title and description the web app writes in the user's language; the event goes through
+  `calendar::events::create` in one of Rave's own calendars, source `mail`, quiet, UTC times when
+  both ends have offsets, else floating in `time_zone`, all day through the last day for dates;
+  a linked event that still exists is updated through `calendar::events::update` instead), `GET
+  /api/bookings/upcoming?days=` (1–90, default 14; under way included; the newest mail of each
+  item key outside junk and trash; long-over rows of uncached mail pruned) and `POST
+  /api/bookings/{key}/dismiss` (`dismissed`, default true). The web app: `BookingCard` in the
+  reading pane, `HappeningSoon` in the calendar toolbar and drawer, `lib/bookings`.
+
 *In the app*
 
 - **Keyboard shortcut sets** ([keyboard-shortcuts.md](keyboard-shortcuts.md)): Gmail (default),

@@ -1,0 +1,36 @@
+<html><head>
+<script type="application/ld+json"><!--
+{
+  "@context": "http://schema.org",
+  "@type": "EventReservation",
+  "reservationNumber": "TIX-3003",
+  "reservationStatus": "http://schema.org/ReservationCancelled",
+  "underName": { "@type": "Person", "name": "Alice Example" },
+  "reservationFor": {
+    "@type": "Event",
+    "name": "The Example Quartet in concert",
+    "startDate": "2027-04-02T20:00:00+0200",
+    "endDate": "2027-04-02T22:30:00+0200",
+    "location": { "@type": "Place", "name": "Example Hall", "address": { "@type": "PostalAddress", "streetAddress": "3 Concert Road", "addressLocality": "Exampleville" } }
+  },
+}
+--></script>
+<script type="application/ld+json">
+{
+  "@context": "http://schema.org",
+  "@type": "RentalCarReservation",
+  "reservationNumber": "CAR-1200",
+  "reservationFor": { "@type": "Car", "name": "Compact (Example Model)", "rentalCompany": { "@type": "Organization", "name": "Example Cars" } },
+  "pickupLocation": { "@type": "Place", "name": "Example Airport desk", "address": "Terminal 2, Example Airport" },
+  "pickupTime": "2027-05-10T10:00:00-04:00",
+  "dropoffLocation": { "@type": "Place", "name": "Example Downtown" },
+  "dropoffTime": "2027-05-14T09:00:00-04:00"
+}
+</script>
+<script type="application/ld+json">
+{ &quot;@context&quot;: &quot;http://schema.org&quot;, &quot;@type&quot;: &quot;BusReservation&quot;, &quot;reservationNumber&quot;: &quot;BUS-77&quot;,
+  &quot;reservationFor&quot;: { &quot;@type&quot;: &quot;BusTrip&quot;, &quot;busNumber&quot;: &quot;X12&quot;, &quot;provider&quot;: &quot;Example Coaches&quot;,
+    &quot;departureBusStop&quot;: { &quot;@type&quot;: &quot;BusStop&quot;, &quot;name&quot;: &quot;Example Bus Station&quot; }, &quot;departureTime&quot;: &quot;2027-06-01T08:00:00Z&quot;,
+    &quot;arrivalBusStop&quot;: { &quot;@type&quot;: &quot;BusStop&quot;, &quot;name&quot;: &quot;Sample Square&quot; }, &quot;arrivalTime&quot;: &quot;2027-06-01T06:00:00Z&quot; } }
+</script>
+</head><body>Your bookings.</body></html>

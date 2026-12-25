@@ -344,7 +344,7 @@ pub(crate) async fn read(
     // Get the message header from cache (use efficient single-message lookup).
     // If the header hasn't been synced yet (e.g. DB was cleared and sync is
     // still running), fall back to parsing the raw headers we already fetched.
-    let (msg, thread_messages) = {
+    let (msg, thread_messages, bookings) = {
         let folder = folder.clone();
         let raw_headers_for_fallback = raw_headers.clone();
         let attachments_len = attachments.len();
@@ -354,7 +354,15 @@ pub(crate) async fn read(
             crate::imap::parse::is_signature_part(ty, sub)
         });
         let signed = is_multipart_signed(&raw_headers);
+        // Bookings in the mail (`crate::bookings`), read here once when its
+        // body is fetched or first opened: only HTML with schema.org data.
+        let schema_html = body_html.as_deref().filter(|h| crate::bookings::mentions_schema(h)).map(str::to_string);
+        let excluded = crate::folder_kind::is_excluded(&session.user_hash, &folder);
         db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+            let bookings = crate::bookings::scan(conn, &folder, uid, schema_html.as_deref(), excluded).unwrap_or_else(|e| {
+                tracing::debug!(error = %e, "Reading the bookings in a message failed");
+                0
+            });
             let msg = db::messages::get_single_message(conn, &folder, uid)?;
             let mut msg = match msg {
                 Some(m) => m,
@@ -370,7 +378,7 @@ pub(crate) async fn read(
             } else {
                 vec![]
             };
-            Ok((msg, thread_messages))
+            Ok((msg, thread_messages, bookings))
         })
         .await
         .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
@@ -557,6 +565,7 @@ pub(crate) async fn read(
         fetched_from: msg.fetched_from,
         sender_trust,
         smime_status,
+        bookings: u32::try_from(bookings).ok().filter(|&n| n > 0),
     })
 }
 

@@ -4693,6 +4693,54 @@
     "replySent": "Svar sendt til {organizer}",
     "replyFailed": "Kunne ikke sende svaret: {error}"
   },
+  "bookings": {
+    "label": "Bookinger i denne mail",
+    "kind": {
+      "flight": "Fly",
+      "train": "Tog",
+      "bus": "Bus",
+      "lodging": "Hotelophold",
+      "restaurant": "Bordbestilling",
+      "event": "Billet",
+      "rentalCar": "Lejebil"
+    },
+    "title": {
+      "flight": "Fly {what}",
+      "train": "Tog {what}",
+      "bus": "Bus {what}",
+      "rentalCar": "Lejebil: {what}"
+    },
+    "pickup": "Afhentning: {place}",
+    "dropoff": "Aflevering: {place}",
+    "seat": "Plads {seat}",
+    "party": "{count, plural, one {# gæst} other {# gæster}}",
+    "reference": "Bookingnummer: {reference}",
+    "cancelled": "Aflyst",
+    "pending": "Ikke bekræftet endnu",
+    "add": "Føj til kalender",
+    "addNamed": "Føj {title} til kalenderen",
+    "update": "Opdater i kalender",
+    "adding": "Tilføjer…",
+    "inCalendar": "I din kalender",
+    "added": "Føjet til din kalender",
+    "updated": "Kalenderbegivenheden er opdateret",
+    "addFailed": "Kunne ikke føje til kalenderen: {error}",
+    "remove": "Fjern fra kalender",
+    "removed": "Fjernet fra din kalender",
+    "removeFailed": "Kunne ikke fjerne fra kalenderen: {error}",
+    "soon": {
+      "title": "Snart",
+      "button": "Snart",
+      "buttonCount": "{count, plural, one {Snart: # booking} other {Snart: # bookinger}}",
+      "empty": "Intet booket de næste {days} dage.",
+      "hint": "Fly, ophold, borde og billetter fundet i din mail.",
+      "openMail": "Åbn mailen: {subject}",
+      "dismiss": "Afvis",
+      "dismissNamed": "Afvis {title}",
+      "dismissed": "Fjernet fra Snart",
+      "undo": "Fortryd"
+    }
+  },
   "commandPalette": {
     "title": "Kommandopalet",
     "placeholder": "Skriv en kommando, eller / for at søge i mails",
