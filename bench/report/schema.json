@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/henrikekblad/rave/bench/report/schema.json",
+  "title": "Rave benchmark result (one product x setup x host x run set)",
+  "description": "Written by bench/report/summarize.py; committed under bench/results/. Design: docs/performance.md.",
+  "type": "object",
+  "required": ["schema", "measured_at", "rave_version", "product", "product_version", "setup", "publishable",
+    "images", "host", "client", "corpus", "settings", "runs", "metrics"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "rave-bench-result/1" },
+    "measured_at": { "type": "string", "format": "date-time" },
+    "rave_version": { "type": "string", "description": "The Rave release the run set belongs to (the page's version), also for other products' rows." },
+    "product": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "product_version": { "type": "string" },
+    "setup": { "type": "string", "description": "Rave: A (mail only), B (+ chat), C (+ Files and OCR), D (AIO :full). Others: default." },
+    "publishable": { "type": "boolean", "description": "false for development hosts (nas2): such figures are never published." },
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "digest"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "role": { "type": "string", "description": "product, or shared (the Dovecot every product reads)" },
+          "size_bytes": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    "host": {
+      "type": "object",
+      "required": ["name", "cpu", "cpus", "ram_bytes", "kernel", "docker"],
+      "properties": {
+        "name": { "type": "string" },
+        "cpu": { "type": "string" },
+        "cpus": { "type": "integer" },
+        "ram_bytes": { "type": "integer" },
+        "storage": { "type": "string" },
+        "kernel": { "type": "string" },
+        "docker": { "type": "string" },
+        "virtualization": { "type": "string" },
+        "load1_at_start": { "type": "number" }
+      }
+    },
+    "client": {
+      "type": "object",
+      "required": ["cpu", "browser", "device"],
+      "properties": {
+        "cpu": { "type": ["string", "null"] },
+        "browser": { "type": ["string", "null"] },
+        "device": { "type": "string" },
+        "throttle": { "type": "number" },
+        "location": { "type": "string" }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "required": ["source", "manifest_sha256", "snapshot_sha256"],
+      "properties": {
+        "source": { "type": "string" },
+        "source_sha256": { "type": ["string", "null"] },
+        "manifest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "snapshot_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "users": { "type": "integer" },
+        "large": { "type": "integer" },
+        "user_messages": { "type": "integer", "description": "Messages of the measured user (user01), Large included." }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "How the run set was taken: settle and idle windows, iterations, guards.",
+      "required": ["settle_s", "idle_s", "interval_s", "iterations", "suites"],
+      "properties": {
+        "settle_s": { "type": "number" },
+        "idle_s": { "type": "number" },
+        "interval_s": { "type": "number" },
+        "iterations": { "type": "integer" },
+        "suites": { "type": "array", "items": { "type": "string" } },
+        "max_load": { "type": "number" },
+        "bench_commit": { "type": ["string", "null"] }
+      }
+    },
+    "runs": { "type": "integer", "minimum": 1, "description": "Fresh server starts in this run set." },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "unit", "n", "dnf", "median", "p10", "p90", "min", "max"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_.-]+$" },
+          "unit": { "type": "string" },
+          "n": { "type": "integer", "minimum": 0 },
+          "dnf": { "type": "integer", "minimum": 0, "description": "Samples that did not finish (time-out, error); never left out." },
+          "median": { "type": ["number", "null"] },
+          "p10": { "type": ["number", "null"] },
+          "p90": { "type": ["number", "null"] },
+          "min": { "type": ["number", "null"] },
+          "max": { "type": ["number", "null"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "comparison": {
+      "type": "object",
+      "description": "summarize.py --compare: metrics worse than 10 % (memory) / 15 % (times). Informational only.",
+      "required": ["previous", "worse"],
+      "properties": {
+        "previous": { "type": "string" },
+        "previous_measured_at": { "type": ["string", "null"] },
+        "worse": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "unit", "previous", "current", "change_pct"],
+            "properties": {
+              "id": { "type": "string" },
+              "unit": { "type": "string" },
+              "previous": { "type": "number" },
+              "current": { "type": "number" },
+              "change_pct": { "type": "number" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

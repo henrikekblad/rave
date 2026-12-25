@@ -1,0 +1,5 @@
+# run.sh output (raw samples, logs, summaries) stays on the bench host
+out/
+__pycache__/
+# The root .gitignore ignores run.sh (local agent scripts); this one is ours.
+!/run.sh
