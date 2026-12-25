@@ -116,6 +116,12 @@ function setup(b: Board = freshBoard(), l: TaskList = list()) {
   );
 }
 
+/** A phone: taps a column's tab and waits for its column to have slid in. */
+async function pickColumn(name: RegExp): Promise<void> {
+  fireEvent.click(screen.getByRole("tab", { name }));
+  await screen.findByRole("region", { name: new RegExp(`^${name.source}`) });
+}
+
 function column(name: RegExp): HTMLElement {
   return screen.getByRole("region", { name });
 }
@@ -240,7 +246,7 @@ describe("board view", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Book a room" })).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(lastPlace()).toEqual(["/tasks/b/place", { column: "done", after: null, before: "d" }]));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: /Done/ }));
+    await pickColumn(/Done/);
     expect(titles(column(/^Done/))).toEqual(["Book a room", "Kick-off"]);
     // Archive from the same menu, opened with a long press on the card (which does not also open it).
     vi.useFakeTimers();
@@ -331,7 +337,7 @@ describe("board view", () => {
     env.mobile = true;
     setup();
     await screen.findByTestId("task-board");
-    fireEvent.click(screen.getByRole("tab", { name: /In progress/ }));
+    await pickColumn(/In progress/);
     expect(screen.getByRole("tab", { name: /In progress/ }).getAttribute("aria-selected")).toBe("true");
     act(() => useUiStore.setState({ taskId: "c" }));
     await waitFor(() => expect(screen.queryByTestId("task-board")).toBeNull());
@@ -356,7 +362,7 @@ describe("board view", () => {
       env.mobile = true;
       setup();
       await screen.findByTestId("task-board");
-      fireEvent.click(screen.getByRole("tab", { name: /In progress/ }));
+      await pickColumn(/In progress/);
       const list = () => within(screen.getByTestId("board-column")).getByRole("list");
       list().scrollTop = 240;
       fireEvent.scroll(list());
@@ -379,7 +385,7 @@ describe("board view", () => {
     ];
     setup(b);
     await screen.findByTestId("task-board");
-    fireEvent.click(screen.getByRole("tab", { name: /In progress/ }));
+    await pickColumn(/In progress/);
     const box = screen.getByLabelText("Search this board");
     fireEvent.change(box, { target: { value: "plan" } });
     const results = screen.getByTestId("board-search-results");
