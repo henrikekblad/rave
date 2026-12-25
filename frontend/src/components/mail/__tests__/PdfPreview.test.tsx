@@ -317,6 +317,21 @@ describe("PdfPreview", () => {
     unmount();
     expect(pdfjs.state.destroyed).toBe(1);
   });
+
+  it("takes the bytes given without fetching, and lays the overlay over each page (signing)", async () => {
+    const data = new Uint8Array([37, 80, 68, 70, 45]);
+    render(<PdfPreview url="/a.pdf" data={data} fallback={fallback} pageOverlay={(n) => <span data-testid={`overlay-${n}`} />} />);
+    await screen.findByTestId("pdf-preview");
+    expect(fetchMock).not.toHaveBeenCalled();
+    const given = (pdfjs.state.getDocumentArgs[0] as { data: Uint8Array }).data;
+    expect([...given]).toEqual([...data]);
+    // A copy: pdf.js may take its buffer to the worker.
+    expect(given.buffer).not.toBe(data.buffer);
+    const pages = document.querySelectorAll<HTMLElement>("[data-page]");
+    expect([...pages].map((p) => p.querySelector("[data-testid^=overlay-]")?.getAttribute("data-testid"))).toEqual(["overlay-1", "overlay-2", "overlay-3"]);
+    // With controls on it a page is a group, not a picture.
+    expect(pages[0].getAttribute("role")).toBe("group");
+  });
 });
 
 describe("AttachmentPreviewer with a PDF", () => {
