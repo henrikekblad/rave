@@ -153,17 +153,21 @@ export function neighbourColumn(columns: BoardColumn[], column: string, step: -1
   return columns[i + step] ?? null;
 }
 
-/** Least sideways travel (px) that counts as a swipe between columns. */
-export const SWIPE_MIN_PX = 60;
+/** How hard the columns pull back past the first or last one (share of the finger's travel at the start). */
+export const RUBBER_BAND = 0.55;
+/** ...and the most they move there, as a share of the width. */
+export const RUBBER_BAND_MAX = 0.3;
 
 /**
- * The column a sideways swipe on a phone goes to: left → the next, right →
- * the previous; null when the move was too short, mostly vertical (a scroll)
- * or there is no column that way.
+ * Where a phone's columns are drawn while a finger swipes them (dx from where
+ * it went down, positive = right): with the finger where there is a column
+ * that way, held back more and more past the first or last one (a rubber
+ * band), never a whole column.
  */
-export function swipeColumn(columns: { id: string }[], current: string, dx: number, dy: number): string | null {
-  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
-  const i = columns.findIndex((c) => c.id === current);
-  if (i < 0) return null;
-  return columns[dx < 0 ? i + 1 : i - 1]?.id ?? null;
+export function columnPagerOffset(dx: number, width: number, hasPrev: boolean, hasNext: boolean): number {
+  if ((dx > 0 && hasPrev) || (dx < 0 && hasNext) || dx === 0) return dx;
+  if (width <= 0) return 0;
+  const limit = width * RUBBER_BAND_MAX;
+  const d = Math.abs(dx);
+  return Math.sign(dx) * limit * (1 - 1 / ((d * RUBBER_BAND) / limit + 1));
 }

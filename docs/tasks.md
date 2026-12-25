@@ -183,7 +183,7 @@ remembers per list which one it opens as.
   keyboard: focus a card, then **[** or **]** moves it to the top of the column before or after,
   **Alt+Up** / **Alt+Down** within its column. On a phone each card has a **⋯** menu instead
   (a long press on the card opens it too) with the other columns and *Archive*; the board shows
-  one column at a time there, picked with the chips above it. Read-only lists show a board but its
+  one column at a time there (see *On a phone* below). Read-only lists show a board but its
   cards cannot be moved.
 - **On a card:** its title with the priority flag beside it, the first two lines of its notes (one
   on a phone),
@@ -216,6 +216,16 @@ remembers per list which one it opens as.
   *Changed*, *Archived*) are in the **Filters** sheet,
   the button beside the board's search; it counts the filters that are on, and *Clear filters*
   turns them all off. The board's settings menu is beside its name, as on a wide screen.
+- **Columns on a phone.** A phone shows one column at a time, with a chip per column above it
+  (its name and card count). Swipe sideways to go to the next or previous column, as in the
+  calendar: the column follows your finger with its neighbour coming in beside it; let go past
+  about a quarter of the screen (or flick) and the neighbour slides in, otherwise the column
+  springs back. Past the first or last column it only stretches a little; there is no wrap. A
+  tapped chip slides its column in from its side, and the chip row scrolls to keep the shown
+  column's chip in view. Scrolling a long column up and down works as before; a swipe that starts
+  at the very edge of the screen is left to the phone's back gesture. With *Reduce motion* (or
+  animations off in Rave) the column changes without sliding. While you search, the matches from
+  every column are listed together instead.
 
 ## Labels, milestones and numbers
 

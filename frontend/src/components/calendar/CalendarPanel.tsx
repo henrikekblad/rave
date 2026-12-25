@@ -8,7 +8,7 @@ import { hasStoredCalendarView, useCalendarStore } from "@/stores/useCalendarSto
 import { useUiStore } from "@/stores/useUiStore";
 import { useCalendarSettings } from "@/hooks/useCalendar";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { useCalendarSwipe } from "@/hooks/useCalendarSwipe";
+import { usePageSwipe } from "@/hooks/usePageSwipe";
 import { calendarPeriodKey, shiftCalendarDate, type CalendarView } from "@/lib/calendarSwipe";
 import { CalendarHeader } from "./CalendarHeader";
 import { MonthView } from "./MonthView";
@@ -231,7 +231,7 @@ export function CalendarPanel() {
     return () => root.removeEventListener("scroll", onScroll, true);
   }, []);
 
-  useCalendarSwipe(viewRef, {
+  usePageSwipe(viewRef, {
     enabled: carousel,
     onSwipeStart: finishSlide,
     onDrag: (dx) => setTrack(`translateX(${dx}px)`),

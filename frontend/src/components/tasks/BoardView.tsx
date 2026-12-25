@@ -1,12 +1,15 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useReducedMotion } from "framer-motion";
 import { Archive, ArrowRight, CheckCheck, CheckSquare, Ellipsis, Flag, ListFilter, Loader2, Mail, MessageSquare, PackageCheck, Plus, Sparkles, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetTitle } from "@/components/ui/Sheet";
 import { useLongPress } from "@/hooks/useLongPress";
+import { usePageSwipe } from "@/hooks/usePageSwipe";
 import { useArchiveCard, useBoard, useMoveCard } from "@/hooks/useTasks";
 import { useSeeBoard } from "@/hooks/useBoardSeen";
+import { getMotionTokens } from "@/lib/motion/config";
 import { isEmptyQuery, matchesTaskQuery, parseTaskQuery } from "@/lib/taskQuery";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -19,7 +22,7 @@ import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./C
 import { useBlockedGuard } from "./CardLinks";
 import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
 import { PendingMark } from "./SharedBoard";
-import { cardsByColumn, checklist, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt, swipeColumn } from "./boardUtils";
+import { cardsByColumn, checklist, columnPagerOffset, neighbourColumn, notesExcerptParts, ROLE_KEYS, spotAt } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
 
 /** Cards a column shows before "Show more" (a Done column can hold years of tasks). */
@@ -353,6 +356,7 @@ function ColumnView({
   onRelease,
   add,
   onShowChanged,
+  beside = false,
 }: {
   column: BoardColumn;
   cards: BoardCard[];
@@ -378,6 +382,8 @@ function ColumnView({
   add?: () => void;
   /** The column's changed-cards badge clicked: only changed cards shown (the board's Changed filter). */
   onShowChanged?: () => void;
+  /** A phone: a column beside the one shown, drawn for a swipe to slide it in. */
+  beside?: boolean;
 }) {
   const tb = useTranslations("tasks.board");
   const tm = useTranslations("tasks.marks");
@@ -410,7 +416,7 @@ function ColumnView({
     <section
       aria-label={tb("columnLabel", { name, count: cards.length })}
       className={cn("flex min-h-0 flex-col rounded-lg bg-muted/40", showMenu ? "w-full flex-1" : "w-72 shrink-0")}
-      data-testid="board-column"
+      data-testid={beside ? "board-column-beside" : "board-column"}
       data-column={column.id}
       onDragOver={(e) => {
         if (!dragId) return;
@@ -522,6 +528,10 @@ interface CardRefs {
  * before or after, Alt+↑/↓ within one) or with the card's Move to… menu.
  * On a phone one column at a time, picked above it.
  */
+/** Shortest slide when a swipe is let go close to the end (ms). */
+const MIN_SETTLE_MS = 120;
+const NO_COLUMNS: BoardColumn[] = [];
+
 /** The column last shown on a phone, per board (list id), for this page's life. */
 const shownColumns = new Map<number, string>();
 
@@ -603,11 +613,13 @@ export function BoardView({
   // The column shown on a phone, per board: kept while a card is open (which
   // replaces the board), so going back lands on the same column.
   const [shownColumn, setShownColumnState] = useState<string | null>(() => shownColumns.get(list.id) ?? null);
-  const setShownColumn = (id: string) => {
-    shownColumns.set(list.id, id);
-    setShownColumnState(id);
-  };
-  const swipeFrom = useRef<{ x: number; y: number } | null>(null);
+  const setShownColumn = useCallback(
+    (id: string) => {
+      shownColumns.set(list.id, id);
+      setShownColumnState(id);
+    },
+    [list.id],
+  );
   const tabsRef = useRef<HTMLDivElement>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [releasing, setReleasing] = useState(false);
@@ -622,10 +634,154 @@ export function BoardView({
     el?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }, [firstHit, query]);
   const archived = useMemo(() => board?.cards.filter((c) => c.archived) ?? [], [board]);
-  // The shown column's tab stays in view when a swipe or a card's move changes it.
+  // ---------------------------------------------------------------------
+  // A phone: the columns page like the calendar. The ones before and after
+  // the shown column are drawn beside it and follow the finger; letting go
+  // past the threshold slides the neighbour in, else it springs back.
+  // ---------------------------------------------------------------------
+  const reducedMotion = useReducedMotion();
+  const animationMode = useUiStore((s) => s.effectiveAnimationMode);
+  const instant = !!reducedMotion || animationMode === "off";
+  const slideMs = Math.round(getMotionTokens(animationMode === "off" ? "medium" : animationMode).duration.normal * 1000);
+  const pager = isMobile && !!board && !searching;
+  const allColumns = board?.columns ?? NO_COLUMNS;
+  const shownId = (allColumns.find((c) => c.id === shownColumn) ?? allColumns[0])?.id ?? null;
+  /** A tab tapped: its column is drawn beside the shown one first, then slid to. */
+  const [jump, setJump] = useState<{ step: 1 | -1; id: string } | null>(null);
+  const jumpTo = jump ? (allColumns.find((c) => c.id === jump.id) ?? null) : null;
+  const prevColumn = jump?.step === -1 && jumpTo ? jumpTo : shownId ? neighbourColumn(allColumns, shownId, -1) : null;
+  const nextColumn = jump?.step === 1 && jumpTo ? jumpTo : shownId ? neighbourColumn(allColumns, shownId, 1) : null;
+  const pagerRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  /** A running slide to another column: committed when it ends (or when cut short). */
+  const slideRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  /** The column a running slide goes to: its tab is picked at once. */
+  const [slidingTo, setSlidingTo] = useState<string | null>(null);
+  /** A finger is moving the columns: a render must not put them back. */
+  const swipingRef = useRef(false);
+  const besideRef = useRef({ prev: prevColumn?.id ?? null, next: nextColumn?.id ?? null });
+  useLayoutEffect(() => {
+    besideRef.current = { prev: prevColumn?.id ?? null, next: nextColumn?.id ?? null };
+  }, [prevColumn, nextColumn]);
+
+  const setTrack = useCallback((transform: string, ms = 0) => {
+    const el = trackRef.current;
+    if (!el) return;
+    el.style.transition = ms > 0 ? `transform ${ms}ms cubic-bezier(0.2, 0, 0, 1)` : "none";
+    el.style.transform = transform;
+  }, []);
+
+  /** The column shown changes: the track goes back to the middle in the same frame (the layout effect below). */
+  const commit = useCallback(
+    (id: string) => {
+      setJump(null);
+      setSlidingTo(null);
+      setShownColumn(id);
+    },
+    [setShownColumn],
+  );
+
+  /** Ends a running slide at once (a new tap or swipe); returns the column it went to. */
+  const finishSlide = useCallback((): string | null => {
+    const slide = slideRef.current;
+    if (!slide) return null;
+    clearTimeout(slide.timer);
+    slideRef.current = null;
+    commit(slide.id);
+    return slide.id;
+  }, [commit]);
+
+  /** Slides the column beside (step) in, then shows it. */
+  const slideTo = useCallback(
+    (step: 1 | -1, id: string, ms: number) => {
+      if (instant || !trackRef.current) {
+        commit(id);
+        return;
+      }
+      void trackRef.current.offsetWidth; // start from where the track is now
+      setTrack(`translateX(${-step * 100}%)`, ms);
+      setSlidingTo(id);
+      slideRef.current = {
+        id,
+        timer: setTimeout(() => {
+          slideRef.current = null;
+          commit(id);
+        }, ms),
+      };
+    },
+    [instant, commit, setTrack],
+  );
+
+  // The new column is in the middle now: the track goes back without a slide.
+  useLayoutEffect(() => {
+    if (!slideRef.current && !swipingRef.current) setTrack("");
+  }, [shownId, pager, setTrack]);
+
+  // A tab tapped renders its column beside the shown one first.
   useEffect(() => {
-    tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [shownColumn]);
+    if (jump && slideRef.current?.id !== jump.id) slideTo(jump.step, jump.id, slideMs);
+  }, [jump, slideTo, slideMs]);
+
+  // The board goes (a card opened on a phone) mid-slide: back to the column it was going to.
+  useEffect(
+    () => () => {
+      const slide = slideRef.current;
+      if (!slide) return;
+      clearTimeout(slide.timer);
+      shownColumns.set(list.id, slide.id);
+    },
+    [list.id],
+  );
+
+  // A search replaces the columns with its results: a running slide ends at once.
+  useEffect(() => {
+    if (!pager) finishSlide();
+  }, [pager, finishSlide]);
+
+  usePageSwipe(pagerRef, {
+    // A card being dragged (where the phone's browser drags) is not a swipe.
+    enabled: pager && !dragId,
+    canPage: (step) => !!(step === 1 ? besideRef.current.next : besideRef.current.prev),
+    onSwipeStart: () => {
+      swipingRef.current = true;
+      finishSlide();
+    },
+    onDrag: (dx) => {
+      const { prev, next } = besideRef.current;
+      setTrack(`translateX(${columnPagerOffset(dx, pagerRef.current?.offsetWidth ?? 0, !!prev, !!next)}px)`);
+    },
+    onRelease: (step, dx) => {
+      swipingRef.current = false;
+      const id = step === 1 ? besideRef.current.next : step === -1 ? besideRef.current.prev : null;
+      if (step === 0 || !id) {
+        setTrack("", instant ? 0 : slideMs);
+        return;
+      }
+      const width = pagerRef.current?.offsetWidth ?? 0;
+      const left = width > 0 ? Math.max(0, 1 - Math.abs(dx) / width) : 1;
+      slideTo(step, id, Math.max(MIN_SETTLE_MS, Math.round(slideMs * left)));
+    },
+  });
+
+  /** A tab tapped: its column slides in from the side it is on, like a swipe. */
+  const showColumn = (id: string) => {
+    const base = finishSlide() ?? shownId;
+    if (id === base) return;
+    if (!pager || instant || !base) {
+      commit(id);
+      return;
+    }
+    const step = allColumns.findIndex((c) => c.id === id) > allColumns.findIndex((c) => c.id === base) ? 1 : -1;
+    setJump({ step, id });
+  };
+
+  // The shown column's tab stays in view when a swipe, a tab or a card's move changes it.
+  const selectedTab = slidingTo ?? shownId;
+  useEffect(() => {
+    tabsRef.current
+      ?.querySelector<HTMLElement>('[aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: instant ? "auto" : "smooth" });
+  }, [selectedTab, instant]);
   // Cards others changed since the user last looked, also those a filter hides.
   const changedCount = loaded?.shared ? loaded.cards.filter((c) => c.change && !c.archived).length : 0;
   // All seen (cards opened, *Mark all as seen*): the filter goes off, the board is not left empty.
@@ -646,7 +802,7 @@ export function BoardView({
   };
   const current = board.columns.find((c) => c.id === shownColumn) ?? board.columns[0];
   // Searching on a wide screen: only the columns with a match (a filter keeps them all, to drop cards into).
-  const columns = isMobile ? [current] : searching ? board.columns.filter((c) => (byColumn.get(c.id)?.length ?? 0) > 0) : board.columns;
+  const columns = searching ? board.columns.filter((c) => (byColumn.get(c.id)?.length ?? 0) > 0) : board.columns;
   // A phone searching: every match in one list, columns in order (one column shown would hide the others' matches).
   const results = isMobile && searching ? board.columns.flatMap((c) => (byColumn.get(c.id) ?? []).map((card) => ({ card, column: c }))) : null;
 
@@ -756,6 +912,37 @@ export function BoardView({
     void moveTo(card, column, from >= 0 && from < index ? index - 1 : index);
   };
 
+  const columnView = (c: BoardColumn, beside = false) => (
+    <ColumnView
+      key={c.id}
+      column={c}
+      cards={byColumn.get(c.id) ?? []}
+      board={board}
+      canMove={canMove}
+      activeId={activeId}
+      focusId={beside ? null : focusId}
+      drop={drop}
+      dragId={dragId}
+      showMenu={isMobile}
+      onOpen={(card) => onOpen(card.id)}
+      onKey={onKey}
+      onMoveTo={(card, to) => {
+        void moveTo(card, to, 0);
+        setFocusId(card.id);
+      }}
+      onArchive={(card) => archive.mutate({ id: card.id, archived: true })}
+      setDrag={setDragId}
+      setDrop={setDrop}
+      onDropAt={onDropAt}
+      assignable={assignable}
+      refs={refs}
+      onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
+      add={canMove && onAdd ? () => onAdd(c.id) : undefined}
+      onShowChanged={() => setChangedFor(list.id)}
+      beside={beside}
+    />
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="task-board">
       {isMobile ? (
@@ -857,9 +1044,9 @@ export function BoardView({
               key={c.id}
               type="button"
               role="tab"
-              aria-selected={c.id === current.id}
-              onClick={() => setShownColumn(c.id)}
-              className={cn("shrink-0 rounded-full px-3 py-1 text-xs", c.id === current.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
+              aria-selected={c.id === selectedTab}
+              onClick={() => showColumn(c.id)}
+              className={cn("shrink-0 rounded-full px-3 py-1 text-xs", c.id === selectedTab ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
             >
               {columnName(c)} {byColumn.get(c.id)?.length ?? 0}
               {byColumn.get(c.id)?.some((x) => x.change) && <span aria-hidden className="ml-1 inline-block size-1.5 rounded-full bg-current align-middle" data-testid="tab-changed" />}
@@ -901,59 +1088,45 @@ export function BoardView({
             </ul>
           )}
         </section>
-      ) : (
+      ) : isMobile ? (
+        // Phones show one column; the ones beside it follow a sideways swipe.
         <div
-          className={cn("flex min-h-0 flex-1 gap-3 p-3", isMobile ? "flex-col" : "overflow-x-auto")}
+          ref={pagerRef}
+          className="relative flex min-h-0 flex-1 overflow-hidden"
+          style={{ touchAction: "pan-y pinch-zoom" }}
+          data-testid="board-pager"
           onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}
-          // Phones show one column: a sideways swipe goes to the next or previous one, as its tabs do.
-          onTouchStart={isMobile ? (e) => (swipeFrom.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null) : undefined}
-          onTouchEnd={
-            isMobile
-              ? (e) => {
-                  const from = swipeFrom.current;
-                  swipeFrom.current = null;
-                  const t = e.changedTouches[0];
-                  if (!from || !t) return;
-                  const next = swipeColumn(board.columns, current.id, t.clientX - from.x, t.clientY - from.y);
-                  if (next) setShownColumn(next);
-                }
-              : undefined
-          }
         >
-          {!isMobile && searching && columns.length === 0 && (
+          <div ref={trackRef} className="relative min-h-0 min-w-0 flex-1" data-testid="board-pager-track">
+            {([
+              [-1, prevColumn],
+              [0, current],
+              [1, nextColumn],
+            ] as const).map(
+              ([offset, c]) =>
+                c && (
+                  <div
+                    key={c.id}
+                    data-board-pane={offset === 0 ? "current" : offset < 0 ? "prev" : "next"}
+                    inert={offset !== 0}
+                    aria-hidden={offset !== 0 || undefined}
+                    className="absolute inset-0 flex flex-col p-3"
+                    style={offset ? { transform: `translateX(${offset * 100}%)` } : undefined}
+                  >
+                    {columnView(c, offset !== 0)}
+                  </div>
+                ),
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3" onDragLeave={(e) => e.currentTarget === e.target && setDrop(null)}>
+          {searching && columns.length === 0 && (
             <p className="p-6 text-sm text-muted-foreground" data-testid="board-search-none">
               {tb("searchNone")}
             </p>
           )}
-          {columns.map((c) => (
-            <ColumnView
-              key={c.id}
-              column={c}
-              cards={byColumn.get(c.id) ?? []}
-              board={board}
-              canMove={canMove}
-              activeId={activeId}
-              focusId={focusId}
-              drop={drop}
-              dragId={dragId}
-              showMenu={isMobile}
-              onOpen={(card) => onOpen(card.id)}
-              onKey={onKey}
-              onMoveTo={(card, to) => {
-                void moveTo(card, to, 0);
-                setFocusId(card.id);
-              }}
-              onArchive={(card) => archive.mutate({ id: card.id, archived: true })}
-              setDrag={setDragId}
-              setDrop={setDrop}
-              onDropAt={onDropAt}
-              assignable={assignable}
-              refs={refs}
-              onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
-              add={canMove && onAdd ? () => onAdd(c.id) : undefined}
-              onShowChanged={() => setChangedFor(list.id)}
-            />
-          ))}
+          {columns.map((c) => columnView(c))}
         </div>
       )}
       <p id="board-keys" className="sr-only">

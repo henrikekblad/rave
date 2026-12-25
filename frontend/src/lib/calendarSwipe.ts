@@ -2,7 +2,7 @@
  * Paging the calendar by swiping (phones and tablets): which date the
  * previous / next period starts on, when two dates show the same period, and
  * whether letting go of a swipe pages or springs back. Free of React so the
- * rules can be tested on their own; the touch handling is useCalendarSwipe.
+ * rules can be tested on their own; the touch handling is usePageSwipe (hooks/usePageSwipe.ts).
  */
 
 import { formatDateISO, getWeekDays } from "@/components/calendar/calendarUtils";
