@@ -457,6 +457,11 @@ pub(crate) struct MessageDetailResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub(crate) bookings: Option<u32>,
+    /// The hosts of the message's links that are international or look like
+    /// a brand (`super::link_hosts`); left out when there are none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) link_hosts: Option<Vec<super::link_hosts::LinkHost>>,
 }
 
 /// Response for `GET /api/messages/:folder/:uid/thread`: the message's
@@ -507,4 +512,20 @@ pub(crate) struct AttachmentMeta {
     /// as an attachment.
     #[serde(default)]
     pub(crate) inline: bool,
+    /// Why the attachment may be dangerous (`attachment_risk`): empty when
+    /// nothing was found. `None` only in a list cached before it was
+    /// checked; the message's response fills it in from the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) risk: Option<Vec<super::attachment_risk::AttachmentRisk>>,
+}
+
+impl AttachmentMeta {
+    /// Checks a list cached before attachments were (`risk` missing) by
+    /// their names.
+    pub(crate) fn fill_risk(&mut self) {
+        if self.risk.is_none() {
+            self.risk = Some(super::attachment_risk::assess(self.filename.as_deref(), &self.content_type, None));
+        }
+    }
 }

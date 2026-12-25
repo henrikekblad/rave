@@ -23,6 +23,8 @@ use types::{AttachmentMeta, BulkMessageOpResponse, EmailTheme, MessageDetailResp
 
 pub(crate) mod access;
 pub(crate) mod attachment;
+pub(crate) mod attachment_risk;
+pub(crate) mod link_hosts;
 pub(crate) mod cache;
 pub(crate) mod invite;
 pub(crate) mod types;
@@ -205,11 +207,12 @@ pub(crate) async fn read(
                 tracing::debug!(error = %e, "Could not note the message as opened");
             }
 
-            let attachments: Vec<AttachmentMeta> = cached
+            let mut attachments: Vec<AttachmentMeta> = cached
                 .attachments_json
                 .as_deref()
                 .and_then(|j| serde_json::from_str(j).ok())
                 .unwrap_or_default();
+            attachments.iter_mut().for_each(AttachmentMeta::fill_risk);
             let mut cached = cached;
             // Cached before V056: inline images are data: URIs in the HTML.
             // Convert once (this runs on a blocking thread, not the runtime).
@@ -450,6 +453,10 @@ pub(crate) async fn read(
     });
     let body_html = if is_invitation { body_html.map(|h| crate::calendar::invite::strip_google_rsvp(&h)) } else { body_html };
 
+    // The link hosts the reading pane shows with care (international,
+    // look-alike), from the links as the mail has them.
+    let link_hosts = Some(link_hosts::scan(body_html.as_deref(), body_text.as_deref())).filter(|h| !h.is_empty());
+
     // cid: images point at the inline image route (named after the attachment).
     let body_html = body_html.map(|h| {
         let base = config.base_path.as_deref().unwrap_or("");
@@ -566,6 +573,7 @@ pub(crate) async fn read(
         sender_trust,
         smime_status,
         bookings: u32::try_from(bookings).ok().filter(|&n| n > 0),
+        link_hosts,
     })
 }
 

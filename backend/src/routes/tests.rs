@@ -9521,6 +9521,8 @@ mod pgp_cache;
 
 mod smime;
 
+mod attachment_risk;
+
 mod bulk_jobs;
 
 mod filter_suggestions;

@@ -164,6 +164,7 @@ pub(crate) fn prepare_body_for_cache(body: &crate::imap::client::ImapMessageBody
             size: a.size,
             content_id: a.content_id.clone(),
             inline: a.content_id.as_deref().is_some_and(|cid| cids.contains(cid)),
+            risk: Some(super::attachment_risk::assess(a.filename.as_deref(), &a.content_type, Some(&a.data))),
         })
         .collect();
 
