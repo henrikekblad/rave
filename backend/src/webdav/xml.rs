@@ -124,19 +124,41 @@ pub fn propfind(body: &[u8]) -> Result<Propfind, BadPropfind> {
 /// The property names a PROPPATCH sets or removes, in order. `Err`: not a
 /// `propertyupdate` (400).
 pub fn proppatch(body: &[u8]) -> Result<Vec<Name>, ()> {
+    Ok(patches(body)?.into_iter().map(|p| p.name).collect())
+}
+
+/// One property a PROPPATCH sets (`value`: its text) or removes (`None`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Patch {
+    pub name: Name,
+    pub value: Option<String>,
+}
+
+/// [`proppatch`] with the values set.
+pub fn patches(body: &[u8]) -> Result<Vec<Patch>, ()> {
     let doc = parse(body)?;
     let root = doc.root_element();
     if !is(&root, "propertyupdate") {
         return Err(());
     }
-    let mut names = Vec::new();
+    let mut out = Vec::new();
     for op in root.children().filter(|c| is(c, "set") || is(c, "remove")) {
+        let set = is(&op, "set");
         for prop in op.children().filter(|c| is(c, "prop")) {
-            names.extend(prop.children().filter(|p| p.is_element()).map(name_of));
+            for p in prop.children().filter(|p| p.is_element()) {
+                let value = set.then(|| p.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect::<String>().trim().to_string());
+                out.push(Patch { name: name_of(p), value });
+            }
         }
     }
-    Ok(names)
+    Ok(out)
 }
+
+/// The ownCloud namespace (`oc:checksums`, as ownCloud, Nextcloud and their
+/// clients, rclone among them, ask for it).
+pub const OC_NS: &str = "http://owncloud.org/ns";
+/// Windows' namespace (`Win32LastModifiedTime` and the other file times).
+pub const MS_NS: &str = "urn:schemas-microsoft-com:";
 
 /// A LOCK request's `lockinfo`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,8 +356,20 @@ mod tests {
         assert_eq!(l.owner.as_deref(), Some(r#"<href xmlns="DAV:">alice &amp; co</href>"#));
         assert!(!lockinfo(br#"<lockinfo xmlns="DAV:"><lockscope><shared/></lockscope><locktype><write/></locktype></lockinfo>"#).unwrap().exclusive);
         assert!(lockinfo(br#"<lockinfo xmlns="DAV:"><lockscope><shared/></lockscope><locktype><read/></locktype></lockinfo>"#).is_err());
-        let names = proppatch(br#"<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop><Z:Win32LastModifiedTime>x</Z:Win32LastModifiedTime></D:prop></D:set><D:remove><D:prop><D:getetag/></D:prop></D:remove></D:propertyupdate>"#).unwrap();
-        assert_eq!(names, vec![Name { ns: "urn:schemas-microsoft-com:".into(), local: "Win32LastModifiedTime".into() }, Name::dav("getetag")]);
+        let body = br#"<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop><Z:Win32LastModifiedTime> x </Z:Win32LastModifiedTime></D:prop></D:set><D:remove><D:prop><D:getetag/></D:prop></D:remove></D:propertyupdate>"#;
+        assert_eq!(proppatch(body).unwrap(), vec![Name { ns: MS_NS.into(), local: "Win32LastModifiedTime".into() }, Name::dav("getetag")]);
+        let patches = patches(body).unwrap();
+        assert_eq!(
+            patches,
+            vec![
+                Patch { name: Name { ns: MS_NS.into(), local: "Win32LastModifiedTime".into() }, value: Some("x".into()) },
+                Patch { name: Name::dav("getetag"), value: None },
+            ]
+        );
+        // rclone's: the time in seconds, and the checksums inside elements of their own.
+        let patches = super::patches(br#"<D:propertyupdate xmlns:D="DAV:" xmlns:oc="http://owncloud.org/ns"><D:set><D:prop><lastmodified xmlns="DAV:">1700000000</lastmodified><oc:checksums><oc:checksum>SHA1:ab</oc:checksum></oc:checksums></D:prop></D:set></D:propertyupdate>"#).unwrap();
+        assert_eq!(patches[0], Patch { name: Name::dav("lastmodified"), value: Some("1700000000".into()) });
+        assert_eq!(patches[1].name, Name { ns: OC_NS.into(), local: "checksums".into() });
     }
 
     #[test]

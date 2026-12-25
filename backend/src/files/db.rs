@@ -150,6 +150,33 @@ pub fn get_live(conn: &Connection, id: i64) -> R<FileRow> {
     Ok(f)
 }
 
+/// The time an item says it was last changed, as a client sets it (WebDAV's
+/// `X-OC-Mtime` and PROPPATCH, as an import keeps the source's): what
+/// *Modified* shows and sorts by. Its versions keep when they were saved.
+pub fn set_modified(conn: &Connection, id: i64, at: i64) -> R<FileRow> {
+    get_live(conn, id)?;
+    conn.execute("UPDATE files SET modified_at = ?2 WHERE id = ?1", params![id, at])?;
+    get(conn, id)
+}
+
+/// The SHA-256 of the current version of each file of `ids` (folders and
+/// files without one are left out).
+pub fn current_sha256(conn: &Connection, ids: &[i64]) -> R<HashMap<i64, String>> {
+    let mut out = HashMap::new();
+    for chunk in ids.chunks(500) {
+        let marks = vec!["?"; chunk.len()].join(",");
+        let mut stmt = conn.prepare(&format!(
+            "SELECT f.id, v.sha256 FROM files f JOIN file_versions v ON v.id = f.current_version_id WHERE f.id IN ({marks})"
+        ))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for r in rows {
+            let (id, sha) = r?;
+            out.insert(id, sha);
+        }
+    }
+    Ok(out)
+}
+
 /// Check a folder to put things in: `None` is the top of My files.
 pub fn live_folder(conn: &Connection, id: Option<i64>) -> R<Option<i64>> {
     let Some(id) = id else { return Ok(None) };
