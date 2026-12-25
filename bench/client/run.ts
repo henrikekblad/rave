@@ -350,9 +350,13 @@ async function stepUsers(browser: Browser): Promise<void> {
       const s0 = Date.now();
       console.log(`${name}: signed in (${u.messages} messages), ${((s0 - t0) / 1000).toFixed(0)} s into the step`);
       const note = await adapter.waitSynced(page, uctx, res.state);
-      samples.write("server.first_sync_user", 0, name, (Date.now() - s0) / 1000, "s", note);
-      if (adapter.afterSync) await adapter.afterSync(page, uctx, res.state);
-      console.log(`${name}: synced in ${((Date.now() - s0) / 1000).toFixed(0)} s (${note})`);
+      const syncS = (Date.now() - s0) / 1000;
+      // The sync time is written once the step after it (B and D: the chat
+      // on) went through too, so a user that fails there has one sample, as
+      // "did not finish", not a time and a failure.
+      const after = adapter.afterSync ? await adapter.afterSync(page, uctx, res.state) : "";
+      samples.write("server.first_sync_user", 0, name, syncS, "s", note);
+      console.log(`${name}: synced in ${syncS.toFixed(0)} s (${note})${after ? `; ${after}` : ""}`);
     } catch (e) {
       failed++;
       samples.write("server.first_sync_user", 0, name, null, "s", firstLine(e));

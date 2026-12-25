@@ -179,7 +179,7 @@ export const adapter: Adapter = {
     // signed in: done when the cache holds every message Dovecot has and the
     // index has a document for every searched one (Trash and Junk are cached
     // but not searched). Message bodies and attachment text follow in the
-    // deep indexer, newest first, about 20 s per 30 s sync cycle: that is
+    // deep indexer, newest first, 20 s of work every 40 s: that is
     // waitIndexed below.
     const expected = ctx.user.messages;
     const toIndex = expected - (ctx.user.folders.Trash ?? 0) - (ctx.user.folders.Junk ?? 0);
@@ -228,7 +228,16 @@ export const adapter: Adapter = {
     if (ctx.setup !== "B" && ctx.setup !== "D") return "no chat in this setup";
     const headers = { ...API_HEADERS, "X-Active-Account": String(state.accountId) };
     const res = await page.request.post(ctx.base + "/api/chat/connect/internal", { headers, data: {} });
-    if (!res.ok()) throw new Error(`chat on: HTTP ${res.status()} ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok()) {
+      const body = (await res.text()).slice(0, 200);
+      // Rave runs at most MATRIX_MAX_CLIENTS chat accounts (20 by default);
+      // the bench keeps the default, so with 50 users only the first 20 get
+      // the chat. That is the setup as shipped, not a failed sign-in.
+      if (res.status() === 400 && /as many Matrix connections as it allows/.test(body)) {
+        return `chat not on for ${ctx.user.login}: the server's MATRIX_MAX_CLIENTS (20 by default) is reached`;
+      }
+      throw new Error(`chat on: HTTP ${res.status()} ${body}`);
+    }
     for (let i = 0; i < 60; i++) {
       const st = await page.request.get(ctx.base + "/api/chat/state", { headers });
       if (st.ok() && (await st.json()).connected) return `chat on for ${ctx.user.login}`;
