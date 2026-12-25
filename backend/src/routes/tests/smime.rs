@@ -61,6 +61,12 @@ async fn a_signed_message_is_checked_each_time_it_is_opened() {
     }
     assert_eq!(t.mock.body_fetches.lock().unwrap().len(), 1, "the body is cached as usual");
     assert_eq!(t.mock.raw_fetches.lock().unwrap().len(), 2, "the signature is checked each time");
+    // Self-signed: neither kept for encrypting later nor a sign of the sender.
+    let conn = test_open_db(t.data_dir.path().to_str().unwrap(), &t.user_hash);
+    let kept: i64 = conn.query_row("SELECT COUNT(*) FROM smime_certs", [], |r| r.get(0)).unwrap();
+    assert_eq!(kept, 0);
+    let msg = open(&t).await;
+    assert!(msg["sender_trust"]["smime_signer"].is_null(), "{}", msg["sender_trust"]);
 }
 
 #[tokio::test]

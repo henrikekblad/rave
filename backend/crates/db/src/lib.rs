@@ -52,6 +52,7 @@ pub mod webhooks;
 pub mod token_scopes;
 pub mod google;
 pub mod signature;
+pub mod smime;
 pub mod shared_mailbox_names;
 pub mod internal_stats;
 pub mod folder_kind;

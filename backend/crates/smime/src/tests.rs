@@ -170,6 +170,22 @@ fn a_good_signature_is_valid_with_the_signer_details() {
     assert_eq!(signer.fingerprint.len(), 32 * 3 - 1);
     assert!(signer.not_before < now() && now() < signer.not_after);
     assert_eq!(status.signer_der.as_deref(), Some(p.alice.cert.to_der().unwrap().as_slice()));
+    // OpenSSL adds SMIMECapabilities by default: a SEQUENCE, kept as DER.
+    let caps = status.capabilities.expect("SMIMECapabilities");
+    assert_eq!(caps[0], 0x30, "{caps:02x?}");
+    // The certificate read back from its DER is the signer's.
+    assert_eq!(certificate(status.signer_der.as_deref().unwrap()).unwrap().fingerprint, signer.fingerprint);
+    assert!(certificate(b"not a certificate").is_none());
+}
+
+#[test]
+fn a_signature_without_capabilities_has_none() {
+    let p = pki();
+    let p7s = signature(&p.alice, &[&p.intermediate.cert], BODY_PART.as_bytes(), Pkcs7Flags::BINARY | Pkcs7Flags::DETACHED | Pkcs7Flags::NOSMIMECAP);
+    let raw = detached_with("alice@example.com", BODY_PART, &p7s);
+    let status = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    assert!(status.capabilities.is_none());
 }
 
 #[test]

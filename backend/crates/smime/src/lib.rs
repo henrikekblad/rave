@@ -118,6 +118,10 @@ pub struct SmimeStatus {
     /// later. Never sent to the client.
     #[serde(skip)]
     pub signer_der: Option<Vec<u8>>,
+    /// The signature's SMIMECapabilities attribute (DER): the ciphers the
+    /// sender's program reads, kept with the certificate. Never sent.
+    #[serde(skip)]
+    pub capabilities: Option<Vec<u8>>,
 }
 
 /// What a message's top-level Content-Type says it is.
@@ -293,6 +297,7 @@ pub fn verify(raw: &[u8], from: &str, roots: &TrustStore) -> Option<SmimeStatus>
             signed_at: None,
             expired_on: None,
             signer_der: None,
+            capabilities: None,
         },
     })
 }
@@ -309,7 +314,7 @@ fn now() -> i64 {
 
 /// The status of an encrypted message: nothing to check here.
 pub fn encrypted() -> SmimeStatus {
-    SmimeStatus { kind: SmimeKind::Encrypted, verdict: None, signer: None, opaque: true, reason: None, signed_at: None, expired_on: None, signer_der: None }
+    SmimeStatus { kind: SmimeKind::Encrypted, verdict: None, signer: None, opaque: true, reason: None, signed_at: None, expired_on: None, signer_der: None, capabilities: None }
 }
 
 /// The status of a signed message that could not be read to check it.
@@ -326,6 +331,7 @@ pub fn not_checked(shape: Shape) -> SmimeStatus {
         signed_at: None,
         expired_on: None,
         signer_der: None,
+        capabilities: None,
     }
 }
 
@@ -340,6 +346,7 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
         signed_at: None,
         expired_on: None,
         signer_der: None,
+        capabilities: None,
     };
     let p7 = match Pkcs7::from_der(&s.p7) {
         Ok(p) => p,
@@ -398,17 +405,19 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
         // Valid when signed, expired since.
         expired_on: expires.filter(|&t| t < now),
         signer_der: signer.to_der().ok(),
+        capabilities: capabilities(&p7),
     }
 }
 
-/// The first signer's signingTime attribute (Unix seconds), when it has
-/// one. Signed attributes are covered by the signature.
-fn signing_time(p7: &Pkcs7) -> Option<i64> {
-    use foreign_types::{ForeignType, ForeignTypeRef};
+/// The first signer's signed attribute `nid`, when it has one of a type in
+/// `ty`: its value, which lives as long as `p7`. Signed attributes are
+/// covered by the signature.
+fn signed_attribute(p7: &Pkcs7, nid: libc::c_int, ty: &[libc::c_int]) -> Option<*mut openssl_sys::ASN1_STRING> {
+    use foreign_types::ForeignType;
     use openssl_sys as ffi;
     // SAFETY: the pointers come from OpenSSL and live as long as `p7`; each
     // is checked for null before use, and the attribute's type is checked
-    // to be a time before its value is read as one.
+    // before its value is read as a string of that type.
     unsafe {
         let infos = ffi::PKCS7_get_signer_info(p7.as_ptr());
         if infos.is_null() || ffi::OPENSSL_sk_num(infos.cast()) < 1 {
@@ -418,15 +427,40 @@ fn signing_time(p7: &Pkcs7) -> Option<i64> {
         if info.is_null() {
             return None;
         }
-        let attr = ffi::PKCS7_get_signed_attribute(info, ffi::NID_pkcs9_signingTime);
-        if attr.is_null() || !matches!((*attr).type_, ffi::V_ASN1_UTCTIME | ffi::V_ASN1_GENERALIZEDTIME) {
+        let attr = ffi::PKCS7_get_signed_attribute(info, nid);
+        if attr.is_null() || !ty.contains(&(*attr).type_) {
             return None;
         }
-        let time = (*attr).value.asn1_string.cast::<ffi::ASN1_TIME>();
-        if time.is_null() {
-            return None;
-        }
-        unix(openssl::asn1::Asn1TimeRef::from_ptr(time))
+        let value = (*attr).value.asn1_string;
+        (!value.is_null()).then_some(value)
+    }
+}
+
+/// The first signer's signingTime attribute (Unix seconds), when it has one.
+fn signing_time(p7: &Pkcs7) -> Option<i64> {
+    use foreign_types::ForeignTypeRef;
+    use openssl_sys as ffi;
+    // SAFETY: a UTCTime or GeneralizedTime attribute holds an ASN1_TIME.
+    unsafe {
+        let time = signed_attribute(p7, ffi::NID_pkcs9_signingTime, &[ffi::V_ASN1_UTCTIME, ffi::V_ASN1_GENERALIZEDTIME])?;
+        unix(openssl::asn1::Asn1TimeRef::from_ptr(time.cast::<ffi::ASN1_TIME>()))
+    }
+}
+
+/// The largest SMIMECapabilities attribute kept: a list of some ciphers.
+const MAX_CAPABILITIES_BYTES: usize = 4096;
+
+/// The first signer's SMIMECapabilities attribute (RFC 8551 2.5.2), the
+/// DER of its SEQUENCE, when it has one.
+fn capabilities(p7: &Pkcs7) -> Option<Vec<u8>> {
+    use openssl_sys as ffi;
+    // SAFETY: a SEQUENCE attribute value is an ASN1_STRING holding the DER
+    // of the whole sequence; its data is read for its own length only.
+    unsafe {
+        let seq = signed_attribute(p7, ffi::NID_SMIMECapabilities, &[ffi::V_ASN1_SEQUENCE])?;
+        let len = usize::try_from(ffi::ASN1_STRING_length(seq)).ok().filter(|&l| l > 0 && l <= MAX_CAPABILITIES_BYTES)?;
+        let data = ffi::ASN1_STRING_get0_data(seq);
+        (!data.is_null()).then(|| std::slice::from_raw_parts(data, len).to_vec())
     }
 }
 
@@ -499,6 +533,13 @@ fn cert_emails(cert: &X509Ref) -> Vec<String> {
         }
     }
     out
+}
+
+/// What a certificate (DER) says, as the details show it: `None` when it
+/// cannot be read.
+pub fn certificate(der: &[u8]) -> Option<SmimeSigner> {
+    let cert = X509::from_der(der).ok()?;
+    signer_details(&cert)
 }
 
 fn signer_details(cert: &X509Ref) -> Option<SmimeSigner> {
