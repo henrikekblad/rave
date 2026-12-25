@@ -109,11 +109,21 @@ jobs:
       - name: Test (all features)
         run: cargo test --all-features
 
-      # The ts-export feature's tests (export_bindings) wrote the types.
+      # The ts-export feature's tests (export_bindings_*) write the types.
+      # ts-rs only ever writes, so the directory is emptied first and only
+      # those tests run again (already built): a type renamed or removed in
+      # Rust leaves no stale file behind (shown as deleted), and a changed
+      # or new one shows as modified or untracked.
       - name: Check generated TypeScript types are current
         run: |
-          test -z "$(git status --porcelain -- ../frontend/src/types/generated)" || \
-            (git status --porcelain -- ../frontend/src/types/generated && echo "::error::frontend/src/types/generated is stale - run 'cargo test --features ts-export' in backend/ and commit the result" && exit 1)
+          gen=../frontend/src/types/generated
+          find "$gen" -name '*.ts' -delete
+          cargo test --all-features export_bindings_ -q
+          if [ -n "$(git status --porcelain -- "$gen")" ]; then
+            git status --porcelain -- "$gen"
+            echo "::error::frontend/src/types/generated is not what the Rust types export - in backend/: rm ../frontend/src/types/generated/*.ts; cargo test --all-features export_bindings_; commit the result"
+            exit 1
+          fi
 
   # The build without the optional features (chat off, no OCR: what an LXC
   # install without chat runs), whose code paths (cfg(not(feature = ...)))
