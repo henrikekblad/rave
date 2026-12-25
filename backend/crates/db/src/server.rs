@@ -75,6 +75,9 @@ impl ServerDb {
             .build(manager)
             .map_err(|e| format!("Failed to open the server database: {}", errors.explain(e)))?;
         let mut conn = pool.get().map_err(|e| format!("Failed to open the server database: {}", errors.explain(e)))?;
+        // Tests start a new database as a copy of one migrated once per process.
+        #[cfg(any(test, feature = "test-support"))]
+        test_template::restore_if_empty(&mut conn)?;
         embedded::migrations::runner()
             .run(&mut *conn)
             .map_err(|e| format!("Server database migrations failed: {e}"))?;
@@ -87,7 +90,37 @@ impl ServerDb {
 /// rows here).
 #[cfg(any(test, feature = "test-support"))]
 pub fn run_migrations_for_tests(conn: &mut Connection) {
+    test_template::restore_if_empty(conn).expect("server template");
     embedded::migrations::runner().run(conn).expect("server migrations");
+}
+
+/// As the user databases' (`user_data::test_template`): one migrated server
+/// database per test process, copied into each new one.
+#[cfg(any(test, feature = "test-support"))]
+mod test_template {
+    use std::sync::{LazyLock, Mutex};
+
+    use rusqlite::{Connection, MAIN_DB};
+
+    static TEMPLATE: LazyLock<Mutex<Connection>> = LazyLock::new(|| {
+        let mut conn = Connection::open_in_memory().expect("server template database");
+        super::embedded::migrations::runner().run(&mut conn).expect("server template migrations");
+        Mutex::new(conn)
+    });
+
+    /// Copy the template into `conn` when its database has no schema yet.
+    pub fn restore_if_empty(conn: &mut Connection) -> Result<(), String> {
+        let objects: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |r| r.get(0))
+            .map_err(|e| format!("failed to read the server schema: {e}"))?;
+        if objects == 0 {
+            let template = TEMPLATE.lock().unwrap_or_else(|e| e.into_inner());
+            rusqlite::backup::Backup::new_with_names(&template, MAIN_DB, conn, MAIN_DB)
+                .and_then(|b| b.step(-1).map(|_| ()))
+                .map_err(|e| format!("failed to copy the server template: {e}"))?;
+        }
+        Ok(())
+    }
 }
 
 /// The SQL functions the server database's queries use, on a connection:
@@ -1215,6 +1248,23 @@ mod tests {
         // Opening again runs no migration twice.
         drop(db);
         ServerDb::open(tmp.path().to_str().unwrap()).unwrap();
+    }
+
+    /// A test's server database (a copy of the template) is what the
+    /// migrations build.
+    #[test]
+    fn a_copy_of_the_test_template_is_what_the_migrations_build() {
+        let mut migrated = Connection::open_in_memory().unwrap();
+        embedded::migrations::runner().run(&mut migrated).unwrap();
+        let mut copy = Connection::open_in_memory().unwrap();
+        run_migrations_for_tests(&mut copy);
+        let schema = |c: &Connection| -> Vec<(String, Option<String>)> {
+            let mut st = c.prepare("SELECT name, sql FROM sqlite_schema ORDER BY name").unwrap();
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(schema(&copy), schema(&migrated));
+        let applied = |c: &Connection| -> i64 { c.query_row("SELECT COUNT(*) FROM refinery_schema_history", [], |r| r.get(0)).unwrap() };
+        assert_eq!(applied(&copy), applied(&migrated));
     }
 
     #[tokio::test]

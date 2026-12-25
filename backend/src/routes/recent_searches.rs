@@ -128,9 +128,7 @@ mod tests {
     use super::*;
 
     fn conn() -> Connection {
-        let c = Connection::open_in_memory().unwrap();
-        c.execute_batch(include_str!("../../crates/db/migrations/V039__recent_searches.sql")).unwrap();
-        c
+        crate::db::pool::open_test_db()
     }
 
     #[test]
