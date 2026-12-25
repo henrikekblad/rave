@@ -62,6 +62,16 @@ fn is_pgp_mime(raw_headers: &str) -> bool {
         }
 }
 
+/// Whether a message with these headers is multipart/signed (S/MIME or OpenPGP).
+fn is_multipart_signed(raw_headers: &str) -> bool {
+    use mail_parser::MimeHeaders;
+    let raw = format!("{}\r\n\r\n", raw_headers.trim_end());
+    mail_parser::MessageParser::default()
+        .parse(raw.as_bytes())
+        .and_then(|p| p.content_type().map(|ct| ct.ctype().eq_ignore_ascii_case("multipart") && ct.subtype().is_some_and(|s| s.eq_ignore_ascii_case("signed"))))
+        .unwrap_or(false)
+}
+
 /// A parsed Date header as ISO 8601 with its own offset.
 fn iso_date(d: &mail_parser::DateTime) -> String {
     let sign = if d.tz_before_gmt { '-' } else { '+' };
@@ -338,12 +348,23 @@ pub(crate) async fn read(
         let folder = folder.clone();
         let raw_headers_for_fallback = raw_headers.clone();
         let attachments_len = attachments.len();
+        let only_signatures = attachments.iter().all(|a| {
+            let ct = a.content_type.split(';').next().unwrap_or("").trim();
+            let (ty, sub) = ct.split_once('/').unwrap_or((ct, ""));
+            crate::imap::parse::is_signature_part(ty, sub)
+        });
+        let signed = is_multipart_signed(&raw_headers);
         db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
             let msg = db::messages::get_single_message(conn, &folder, uid)?;
-            let msg = match msg {
+            let mut msg = match msg {
                 Some(m) => m,
                 None => build_synthetic_message(uid, &folder, &raw_headers_for_fallback, attachments_len),
             };
+            // A signed message synced while its signature part still counted
+            // as an attachment: nothing but the signature, so the mark goes.
+            if signed && msg.has_attachments && only_signatures && db::messages::clear_has_attachments(conn, &folder, uid)? {
+                msg.has_attachments = false;
+            }
             let thread_messages = if let Some(ref message_id) = msg.message_id {
                 db::messages::get_full_thread(conn, message_id, msg.references_header.as_deref()).unwrap_or_default()
             } else {

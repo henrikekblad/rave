@@ -131,3 +131,30 @@ async fn pgp_and_plain_mail_have_no_smime_status() {
         assert!(t.mock.raw_fetches.lock().unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn a_signed_message_synced_with_an_attachment_mark_loses_it_when_opened() {
+    // Synced before signature parts stopped counting as attachments.
+    let t = app(body(DETACHED, Some("Hello Bob, this is signed."), vec![attachment("smime.p7s", "application/pkcs7-signature")]), Some(DETACHED));
+    let mark = |set: Option<i64>| {
+        let conn = test_open_db(t.data_dir.path().to_str().unwrap(), &t.user_hash);
+        if let Some(v) = set {
+            conn.execute("UPDATE messages SET has_attachments = ?1 WHERE uid = 1", [v]).unwrap();
+        }
+        conn.query_row("SELECT has_attachments FROM messages WHERE uid = 1", [], |r| r.get::<_, i64>(0)).unwrap()
+    };
+    assert_eq!(mark(Some(1)), 1);
+    let msg = open(&t).await;
+    assert_eq!(msg["has_attachments"], false, "{msg}");
+    assert_eq!(mark(None), 0);
+}
+
+#[tokio::test]
+async fn a_signed_message_with_a_real_attachment_keeps_its_mark() {
+    let atts = vec![attachment("a.pdf", "application/pdf"), attachment("smime.p7s", "application/pkcs7-signature")];
+    let t = app(body(DETACHED, Some("Hello Bob, this is signed."), atts), Some(DETACHED));
+    let conn = test_open_db(t.data_dir.path().to_str().unwrap(), &t.user_hash);
+    conn.execute("UPDATE messages SET has_attachments = 1 WHERE uid = 1", []).unwrap();
+    let msg = open(&t).await;
+    assert_eq!(msg["has_attachments"], true, "{msg}");
+}
