@@ -1,0 +1,36 @@
+# The shared Dovecot every product reads (design §5). Started and stopped by
+# run.sh; the mail volume is restored from the corpus snapshot before each
+# fresh start (corpus/load-dovecot.sh restore), so every product sees the same
+# bytes and the same UIDs.
+#
+# Same image as deploy/stack (dovecot/dovecot:2.4.5-root), pinned by digest
+# as well. Products join the network `rave-bench-mail` and reach it as
+# `dovecot:143` (IMAP) and `dovecot:4190` (ManageSieve). No published ports.
+name: rave-bench-dovecot
+
+services:
+  dovecot:
+    image: dovecot/dovecot:2.4.5-root@sha256:aac622a261addbcff0f01dab6e3b46747b08495f4c30a5d7e27bc63b3bd3eeed
+    # The image's entrypoint runs `dovecot -F` with /etc/dovecot/dovecot.conf.
+    volumes:
+      - ./dovecot.conf:/etc/dovecot/dovecot.conf:ro
+      - ./passwd:/etc/dovecot/bench/passwd:ro
+      - mail:/srv/vmail
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "143"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    networks:
+      mail:
+        aliases: [dovecot]
+
+volumes:
+  mail:
+    name: rave-bench-mail
+    external: true
+
+networks:
+  mail:
+    name: rave-bench-mail
