@@ -28,22 +28,14 @@ fn seed(data_dir: &str, user_hash: &str, account: &str, name: &str, subject: &st
 
 #[tokio::test]
 async fn each_user_sees_only_their_own_activity() {
-    let data_dir = TempDir::new().unwrap();
-    let dir = data_dir.path().to_str().unwrap();
-    let static_dir = setup_static_dir();
-    let config = test_config(static_dir.path().to_str().unwrap());
-    let store = test_store();
-    let alice = crate::auth::user_data::hash_email("alice@example.com");
-    let bob = crate::auth::user_data::hash_email("bob@example.com");
-    provision_user_db(dir, &alice);
-    provision_user_db(dir, &bob);
-    seed(dir, &alice, "1", "Alice at work", "Quarterly report");
+    let t = TestEnv::builder("alice@example.com").build();
+    let (dir, alice) = (t.data.as_str(), &t.hash);
+    let (_, bob) = t.add_user("bob@example.com");
+    seed(dir, alice, "1", "Alice at work", "Quarterly report");
     let bobs = seed(dir, &bob, "7", "Bob's mail", "Bob's secret plans");
     // Alice's database has no entry with the id of Bob's.
-    test_open_db(dir, &alice).execute("DELETE FROM activity_log WHERE id = ?1", [bobs]).unwrap();
-    let (b, a, t) = setup_test_account(&store, "alice@example.com");
-    let app = create_router(AppServices { config, store, db_pool_manager: test_db_pool_manager(dir), ..test_services("/tmp") });
-    let auth = (b.as_str(), a.as_str(), t.as_str());
+    test_open_db(dir, alice).execute("DELETE FROM activity_log WHERE id = ?1", [bobs]).unwrap();
+    let (app, auth) = (t.app(), t.auth_ref());
 
     let (status, json) = send_json(app.clone(), "GET", "/api/activity", None, auth).await;
     assert_eq!(status, StatusCode::OK, "{json}");
@@ -74,18 +66,11 @@ async fn each_user_sees_only_their_own_activity() {
 
 #[tokio::test]
 async fn filters_paging_and_messages() {
-    let data_dir = TempDir::new().unwrap();
-    let dir = data_dir.path().to_str().unwrap();
-    let static_dir = setup_static_dir();
-    let config = test_config(static_dir.path().to_str().unwrap());
-    let store = test_store();
-    let alice = crate::auth::user_data::hash_email("alice@example.com");
-    provision_user_db(dir, &alice);
-    let cleanup = seed(dir, &alice, "1", "Work", "Quarterly report");
-    seed(dir, &alice, "2", "Home", "Holiday photos");
-    let (b, a, t) = setup_test_account(&store, "alice@example.com");
-    let app = create_router(AppServices { config, store, db_pool_manager: test_db_pool_manager(dir), ..test_services("/tmp") });
-    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let t = TestEnv::builder("alice@example.com").build();
+    let (dir, alice) = (t.data.as_str(), &t.hash);
+    let cleanup = seed(dir, alice, "1", "Work", "Quarterly report");
+    seed(dir, alice, "2", "Home", "Holiday photos");
+    let (app, auth) = (t.app(), t.auth_ref());
 
     let (_, json) = send_json(app.clone(), "GET", "/api/activity?source=account:1", None, auth).await;
     let entries = json["entries"].as_array().unwrap();

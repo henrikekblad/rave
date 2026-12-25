@@ -137,11 +137,25 @@ pub mod test_template {
 
     /// Overwrite `conn`'s main database with the template.
     pub fn restore(conn: &mut Connection) {
-        let template = TEMPLATE.lock().unwrap_or_else(|e| e.into_inner());
-        rusqlite::backup::Backup::new_with_names(&template, MAIN_DB, conn, MAIN_DB)
-            .and_then(|b| b.step(-1).map(|_| ()))
-            .expect("copy the template database");
+        {
+            let template = TEMPLATE.lock().unwrap_or_else(|e| e.into_inner());
+            rusqlite::backup::Backup::new_with_names(&template, MAIN_DB, conn, MAIN_DB)
+                .and_then(|b| b.step(-1).map(|_| ()))
+                .expect("copy the template database");
+        }
+        conn.execute_batch(PER_DATABASE).expect("new random values of the copy");
     }
+
+    /// What the migrations make random for every database ([`RANDOM_IN`]),
+    /// drawn again for each copy: copies sharing them would be one database
+    /// to whatever keys on them (the sender-trust cache keys on
+    /// `sender_trust_version.db`, shares point at a calendar's uid).
+    const PER_DATABASE: &str = "UPDATE sender_trust_version SET db = lower(hex(randomblob(8)));
+         UPDATE calendars SET uid = lower(hex(randomblob(16))) WHERE id = 1;";
+
+    /// The migrations that store a random value, each handled in
+    /// [`PER_DATABASE`].
+    pub const RANDOM_IN: [u32; 2] = [134, 155];
 }
 
 #[cfg(test)]
@@ -193,6 +207,25 @@ mod tests {
         let pragma = |name: &str| -> String { copy.query_row(&format!("PRAGMA {name}"), [], |r| r.get::<_, rusqlite::types::Value>(0)).map(|v| format!("{v:?}")).unwrap() };
         assert_eq!(pragma("journal_mode"), "Text(\"wal\")");
         assert_eq!(pragma("auto_vacuum"), "Integer(2)", "incremental");
+    }
+
+    /// A copy of the template gets its own random values, as a database the
+    /// migrations build would.
+    #[test]
+    fn copies_of_the_template_do_not_share_random_values() {
+        let (a, b) = (crate::pool::open_test_db(), crate::pool::open_test_db());
+        let ids = |c: &Connection| -> (String, String) {
+            c.query_row("SELECT (SELECT db FROM sender_trust_version), (SELECT uid FROM calendars WHERE id = 1)", [], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+        };
+        let (ia, ib) = (ids(&a), ids(&b));
+        assert_ne!(ia.0, ib.0);
+        assert_ne!(ia.1, ib.1);
+        assert_eq!((ia.0.len(), ia.1.len()), (16, 32));
+        // A migration added later that stores a random value needs a line in
+        // test_template::PER_DATABASE.
+        let random: Vec<u32> = test_template::MIGRATIONS.iter().filter(|(_, sql)| sql.contains("randomblob(")).map(|&(v, _)| v).collect();
+        assert_eq!(random, test_template::RANDOM_IN, "a migration with randomblob() needs a line in test_template::PER_DATABASE");
     }
 
     #[test]

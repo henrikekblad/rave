@@ -6,19 +6,21 @@
 use super::*;
 use serde_json::json;
 
-struct Env {
-    _data: TempDir,
-    _static: TempDir,
-    hash: String,
-    app: Router,
-    auth: (String, String, String),
+/// The common `TestEnv` with this file's helpers.
+struct Env(TestEnv);
+
+impl std::ops::Deref for Env {
+    type Target = TestEnv;
+    fn deref(&self) -> &TestEnv {
+        &self.0
+    }
 }
 
 /// Each test its own user: a slow product is set per user.
 fn env(user: &str, files: bool) -> Env {
-    let t = TestEnv::builder(user).config(|c| c.files_enabled = files).build();
+    let t = TestEnv::builder(user).files(files).build();
     {
-        let conn = test_open_db(&t.data, &t.hash);
+        let conn = t.db();
         crate::db::folders::upsert_folder(&conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 0, highest_modseq: 0 })
             .unwrap();
         for (uid, subject) in [(1, "Budget for the picnic"), (2, "Lunch on Friday"), (3, "Picnic photos")] {
@@ -26,14 +28,12 @@ fn env(user: &str, files: bool) -> Env {
                 .unwrap();
         }
     }
-    let app = create_router(t.services);
-    Env { _data: t.data_dir, _static: t.static_dir, hash: t.hash, app, auth: t.auth }
+    Env(t)
 }
 
 impl Env {
     async fn call(&self, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
-        let auth = (self.auth.0.as_str(), self.auth.1.as_str(), self.auth.2.as_str());
-        send_json(self.app.clone(), method, uri, body.map(|b| b.to_string()), auth).await
+        self.json(method, uri, body).await
     }
 
     async fn seed(&self) {
@@ -128,7 +128,7 @@ async fn files_are_off_unless_enabled_and_a_session_is_needed() {
     assert_eq!((files["status"].as_str(), files["items"].as_array().unwrap().len()), (Some("off"), 0));
 
     let req = Request::builder().uri("/api/search/all?q=picnic").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap();
-    assert_eq!(e.app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(e.app().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
 
     let (status, _) = e.call("GET", "/api/search/all?q=%20%20", None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);

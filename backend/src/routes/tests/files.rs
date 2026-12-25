@@ -9,15 +9,18 @@ use serde_json::json;
 
 const USER: &str = "alice@example.com";
 
+/// The common `TestEnv` (Files on) with the user's INBOX id and this file's
+/// helpers.
 struct Env {
-    _data: TempDir,
-    _static: TempDir,
-    data: String,
-    hash: String,
-    app: Router,
-    auth: (String, String, String),
-    services: AppServices,
+    t: TestEnv,
     inbox: crate::folder_cipher::FolderId,
+}
+
+impl std::ops::Deref for Env {
+    type Target = TestEnv;
+    fn deref(&self) -> &TestEnv {
+        &self.t
+    }
 }
 
 fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
@@ -25,32 +28,13 @@ fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
 }
 
 fn env_with(change: impl FnOnce(&mut AppConfig), imap: MockImapClient) -> Env {
-    let t = TestEnv::builder(USER).config(|c| c.files_enabled = true).config(change).imap(Arc::new(imap)).build();
+    // OCR stays off (no worker in tests) whatever `change` does to Files.
+    let t = TestEnv::builder(USER).files(true).config(change).ocr(false).imap(Arc::new(imap)).build();
     let inbox = crate::folder_cipher::FolderCipher::from_session_token(&t.auth.2).encrypt("INBOX");
-    let app = create_router(t.services.clone());
-    Env { _data: t.data_dir, _static: t.static_dir, data: t.data, hash: t.hash, app, auth: t.auth, services: t.services, inbox }
+    Env { t, inbox }
 }
 
 impl Env {
-    async fn raw(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: Body) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
-        let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest");
-        for (name, value) in auth_headers(&self.auth.0, &self.auth.1, &self.auth.2) {
-            req = req.header(name, value);
-        }
-        for (name, value) in headers {
-            req = req.header(*name, *value);
-        }
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
-        let (status, headers) = (res.status(), res.headers().clone());
-        (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
-    }
-
-    async fn json(&self, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
-        let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
-        let (status, _, bytes) = self.raw(method, uri, &[("content-type", "application/json")], body).await;
-        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
-    }
-
     /// A multipart upload: `(field name, file name or None for text, bytes)`.
     async fn upload(&self, query: &str, parts: &[(&str, Option<&str>, &[u8])]) -> (StatusCode, serde_json::Value) {
         let boundary = "XboundaryX";
@@ -70,10 +54,6 @@ impl Env {
         let ct = format!("multipart/form-data; boundary={boundary}");
         let (status, _, bytes) = self.raw("POST", &format!("/api/files{query}"), &[("content-type", &ct)], Body::from(body)).await;
         (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
-    }
-
-    fn db(&self) -> rusqlite::Connection {
-        test_open_db(&self.data, &self.hash)
     }
 
     /// The user's store (`DATA_DIR/<user>/files`, or `FILES_DIR/<user>`).
@@ -110,7 +90,7 @@ async fn off_unless_enabled_and_only_with_a_session() {
 
     let e = env(|_| {});
     let req = Request::builder().uri("/api/files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap();
-    assert_eq!(e.app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(e.app().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
     let (status, body) = e.json("GET", "/api/files", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total"], 0);
@@ -150,8 +130,8 @@ async fn files_left_in_data_dir_refuse_files_until_moved() {
     // The same data with FILES_DIR set.
     let mut config = (*e.services.config).clone();
     config.files_dir = Some(files_dir.clone());
-    let services = AppServices { config: Arc::new(config), ..e.services.clone() };
-    let moved = Env { app: create_router(services.clone()), services, ..e };
+    let mut moved = e;
+    moved.t.change_services(|s| s.config = Arc::new(config));
     for (method, uri) in [("GET", "/api/files".to_string()), ("GET", format!("/api/files/{id}/content")), ("GET", "/api/files/usage".to_string())] {
         let (status, body) = moved.json(method, &uri, None).await;
         assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{uri}: {body}");
@@ -170,8 +150,8 @@ async fn files_left_in_data_dir_refuse_files_until_moved() {
     // (Another FILES_DIR path: the answer above is not kept for it.)
     let mut config = (*moved.services.config).clone();
     config.files_dir = Some(fresh.path().to_string_lossy().into_owned());
-    let services = AppServices { config: Arc::new(config), ..moved.services.clone() };
-    let back = Env { app: create_router(services.clone()), services, ..moved };
+    let mut back = moved;
+    back.t.change_services(|s| s.config = Arc::new(config));
     let (status, _, bytes) = back.raw("GET", &format!("/api/files/{id}/content"), &[], Body::empty()).await;
     assert_eq!((status, bytes.as_slice()), (StatusCode::OK, &b"before"[..]));
 }
@@ -212,8 +192,8 @@ async fn a_files_dir_of_another_data_dir_refuses_files() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let mut config = (*e.services.config).clone();
     config.files_dir = None;
-    let services = AppServices { config: Arc::new(config), ..e.services.clone() };
-    let unset = Env { app: create_router(services.clone()), services, ..e };
+    let mut unset = e;
+    unset.t.change_services(|s| s.config = Arc::new(config));
     let (status, body) = unset.json("GET", "/api/files", None).await;
     assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "FILES_STORAGE_UNAVAILABLE"), "{body}");
 }
@@ -441,7 +421,7 @@ async fn parallel_uploads_cannot_stage_past_the_quota() {
     tx.unbounded_send(Ok(head.into())).unwrap();
     tx.unbounded_send(Ok(vec![1u8; 900 * 1024].into())).unwrap();
     let slow = {
-        let (app, auth) = (e.app.clone(), e.auth.clone());
+        let (app, auth) = (e.app(), e.auth.clone());
         tokio::spawn(async move {
             let mut req = Request::builder().method("POST").uri("/api/files").header("x-requested-with", "XMLHttpRequest");
             for (name, value) in auth_headers(&auth.0, &auth.1, &auth.2) {
@@ -723,7 +703,7 @@ async fn content_loads_by_link_with_the_account_in_the_query() {
         if cookies {
             req = req.header("cookie", format!("rav_browser={}; rav_session_{}={}", e.auth.0, e.auth.1, e.auth.2));
         }
-        e.app.clone().oneshot(req.body(Body::empty()).unwrap())
+        e.app().oneshot(req.body(Body::empty()).unwrap())
     };
     let account = &e.auth.1;
     let res = get(format!("/api/files/{id}/content?account_id={account}"), true).await.unwrap();
@@ -751,7 +731,7 @@ async fn office_files_preview_as_pdf_through_the_mail_converter() {
     let path = preview.cache_path(&e.hash, "docx", docx).unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, b"%PDF-1.7 seeded").unwrap();
-    e.app = create_router(AppServices { office_preview: Some(preview), ..e.services.clone() });
+    e.t.change_services(|s| s.office_preview = Some(preview));
 
     let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/preview.pdf"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::OK);
@@ -772,7 +752,8 @@ async fn office_files_preview_as_pdf_through_the_mail_converter() {
     config.office_cli_url = Some("http://127.0.0.1:9".into());
     let cli = crate::office_preview::OfficePreview::from_config(&config).unwrap();
     assert!(!cli.handles("xls") && cli.handles("xlsx") && cli.handles("docx"));
-    e.app = create_router(AppServices { office_preview: Some(cli), ..e.services.clone() });
+    let preview = Some(cli);
+    e.t.change_services(|s| s.office_preview = preview);
     let (status, _, _) = e.raw("GET", &format!("/api/files/{xls}/preview.pdf"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
@@ -1100,17 +1081,16 @@ async fn chat_files_are_listed_from_the_users_own_chat_index() {
     provision_user_db(&e.data, &crate::auth::user_data::hash_email("bob@example.com"));
     let req = Request::builder().method("GET").uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest");
     let req = auth_headers(&other.0, &other.1, &other.2).into_iter().fold(req, |r, (k, v)| r.header(k, v));
-    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let theirs: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!((theirs["available"].as_bool(), theirs["items"].as_array().map(Vec::len)), (Some(false), Some(0)));
 
     // Without a session: nothing.
-    let res = e.app.clone().oneshot(Request::builder().uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(Request::builder().uri("/api/files/sources/chat-files").header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     let res = e
-        .app
-        .clone()
+        .app()
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -1126,11 +1106,11 @@ async fn chat_files_are_listed_from_the_users_own_chat_index() {
     // A list's thumbnail: as the file itself, only with a session and for
     // a room the user's chat client has joined.
     let thumb = "/api/chat/rooms/!b:example.com/media/$1?thumbnail=small";
-    let res = e.app.clone().oneshot(Request::builder().uri(thumb).header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(Request::builder().uri(thumb).header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     let req = Request::builder().uri(thumb).header("x-requested-with", "XMLHttpRequest");
     let req = auth_headers(&other.0, &other.1, &other.2).into_iter().fold(req, |r, (k, v)| r.header(k, v));
-    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert!(matches!(res.status(), StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{}", res.status());
     let (status, _) = e.json("GET", thumb, None).await;
     assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE), "{status}");
@@ -1535,7 +1515,7 @@ async fn image_edits_of_another_users_file_are_not_found() {
     for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
         req = req.header(name, value);
     }
-    let res = e.app.clone().oneshot(req.body(Body::from(json!({ "ops": [{ "op": "rotate_left" }] }).to_string())).unwrap()).await.unwrap();
+    let res = e.app().oneshot(req.body(Body::from(json!({ "ops": [{ "op": "rotate_left" }] }).to_string())).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
     assert_eq!(e.version_count(id), 1);
     let (status, _) = e.image_edit(9999, Some("*"), json!([{ "op": "rotate_left" }])).await;
@@ -1636,7 +1616,7 @@ async fn pictures_have_cached_thumbnails_that_go_with_the_file() {
     for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
         req = req.header(name, value);
     }
-    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 
     // A broken picture is remembered as having none.
@@ -1665,7 +1645,8 @@ async fn an_office_thumbnail_while_the_converter_is_busy_is_503_to_retry() {
     let mut e = env(|_| {});
     let (_, body) = e.upload("", &[("file", Some("Report.docx"), b"PK\x03\x04 fake docx"), ("file", Some("notes.txt"), b"plain")]).await;
     let (doc, txt) = (body["files"][0]["id"].as_i64().unwrap(), body["files"][1]["id"].as_i64().unwrap());
-    e.app = create_router(AppServices { office_preview: Some(busy_converter(&e.data)), ..e.services.clone() });
+    let preview = Some(busy_converter(&e.data));
+    e.t.change_services(|s| s.office_preview = preview);
     let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(h["retry-after"], crate::files::thumbs::BUSY_RETRY_AFTER);
@@ -1733,7 +1714,7 @@ async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
     // Only with a session.
     let uri = format!("/api/messages/{}/42/attachments/0/thumb", e.inbox);
     let req = Request::builder().uri(&uri).header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap();
-    assert_eq!(e.app.clone().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(e.app().oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
     let (status, _, _) = e.raw("GET", &format!("{uri}?size=huge"), &[], Body::empty()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
@@ -1789,7 +1770,7 @@ async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
     for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
         req = req.header(name, value);
     }
-    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert!(res.status().is_client_error(), "{}", res.status());
     assert!(!std::path::Path::new(&e.data).join(&bob_hash).join(crate::files::mail_thumbs::DIR).exists());
 }
@@ -1809,7 +1790,8 @@ async fn an_office_attachment_thumbnail_while_the_converter_is_busy_is_503_to_re
     e.inbox_validity(7);
     let (status, _, _) = e.mail_thumb(0, &[]).await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "no converter: none");
-    e.app = create_router(AppServices { office_preview: Some(busy_converter(&e.data)), ..e.services.clone() });
+    let preview = Some(busy_converter(&e.data));
+    e.t.change_services(|s| s.office_preview = preview);
     let (status, h, bytes) = e.mail_thumb(0, &[]).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(h["retry-after"], crate::files::thumbs::BUSY_RETRY_AFTER);
@@ -1849,7 +1831,7 @@ async fn office_thumbnails_in_files_and_mail_attachments_come_from_the_preview_c
     let path = preview.cache_path(&e.hash, "docx", docx).unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, crate::ocr::pdf_thumb::tests::fixture("page.pdf")).unwrap();
-    e.app = create_router(AppServices { office_preview: Some(preview), ..e.services.clone() });
+    e.t.change_services(|s| s.office_preview = Some(preview));
 
     let (status, h, bytes) = e.raw("GET", &format!("/api/files/{doc}/thumb"), &[], Body::empty()).await;
     assert_eq!((status, h["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
@@ -2275,7 +2257,7 @@ async fn another_users_files_are_never_found() {
         for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
             req = req.header(name, value);
         }
-        e.app.clone().oneshot(req.body(Body::empty()).unwrap())
+        e.app().oneshot(req.body(Body::empty()).unwrap())
     };
     let res = bob_search("secret").await.unwrap();
     let body: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
@@ -2362,7 +2344,7 @@ async fn videos_are_converted_for_the_browser_where_ffmpeg_can() {
     for (name, value) in auth_headers(&bob.0, &bob.1, &bob.2) {
         req = req.header(name, value);
     }
-    let res = e.app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+    let res = e.app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
 }
 

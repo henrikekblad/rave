@@ -957,6 +957,16 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   smaller (355k → 325k lines): with 6 build jobs, a test build after a change to a route takes
   43 s instead of 49 s, an incremental release build 15.8 s instead of 16.6 s, clippy 23 s as before,
   and a clean release build is unchanged (6 min 20 s).
+- For developers: one way to write a route test (issue #154,
+  [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
+  options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
+  `AppConfig::test_defaults()`. The server database in tests is a copy of a template migrated
+  once per process like the user databases, and each copy draws its own random values (the
+  sender-trust cache key, the default calendar's uid), which made the `sender_trust` tests flaky
+  when they ran at once. Each test has its own data directories, removed once the pools using
+  them are gone, and `argon2`/`blake2` are built optimised in dev builds. With 6 build jobs,
+  `cargo test --all-features` takes 82 s instead of 94 s; a test build after a change to a
+  route is unchanged (39 s).
 
 *Fixes*
 

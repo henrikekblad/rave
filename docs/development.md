@@ -126,6 +126,53 @@ another crate, move leaf modules (few `use crate::` edges into the rest of the s
 the server uses `pub`, and re-export it at the old path; add the crate's manifest to the dependency
 layer of the `Dockerfile`.
 
+## Writing a backend test
+
+Tests sit next to the code (`#[cfg(test)] mod tests`); the route tests, which go through the whole
+router, are in `backend/src/routes/tests.rs` and a file per area in `backend/src/routes/tests/`.
+Each test makes its own state, so the suite runs in parallel without locks:
+
+- **A database:** `crate::db::pool::open_test_db()` is an in-memory user database with the full
+  schema, a copy of one migrated once per test process (rave-db's `test-support`; the values the
+  migrations make random, such as `sender_trust_version.db` and the default calendar's uid, are
+  drawn again for every copy). `ServerDb::open_in_memory()` is the same for the server database.
+  Write a migration test with `user_data::test_template::migrate_to(conn, version)` and the
+  embedded list `test_template::MIGRATIONS`, never a list of files of your own.
+- **The config:** `AppConfig::test_defaults()` is every setting at its default, as an install
+  without environment variables has it (the Figment defaults `AppConfig::load` starts from).
+  Change what the test is about on top: `AppConfig { files_enabled: true, ..AppConfig::test_defaults() }`.
+  Never write out a whole `AppConfig`.
+- **A route test:** `TestEnv::builder(login)` in `routes/tests.rs` makes a data and a static
+  directory of the test's own (removed once the test and anything it started, such as a
+  task still writing to the user's database, have let go of it), the config (the defaults with what the route
+  tests are written against: an IMAP host, custom servers allowed, OCR and avatars off), the user
+  signed in, their database provisioned, an in-memory server database, the services and the router:
+
+  ```rust
+  let t = TestEnv::builder("alice@example.com").files(true).build();
+  t.db().execute("INSERT INTO …", [])?;                         // fixtures
+  let (status, body) = t.json("POST", "/api/files/folders", Some(json!({ "name": "Docs" }))).await;
+  let (bob, _bob_hash) = t.add_user("bob@example.com");        // a second user
+  let (status, _) = t.json_as(&bob, "GET", "/api/files", None).await;
+  ```
+
+  The builder's options: `.config(|c| …)` for any setting, `.files(bool)`, `.ocr(bool)`,
+  `.smtp_host()` (an SMTP server configured), `.imap(mock)` and `.smtp(mock)` for the mail
+  servers, and `.data_dir(&dir)` when a fixture helper's caller keeps the directory. `t.raw`
+  sends any body and returns the headers; `t.change_services(|s| …)` changes anything else in
+  `AppServices` and rebuilds the router. `unique_login("name")` gives a login no other test has,
+  for what the server keeps per user for the whole process (running imports). A file of route tests wraps it in
+  its own `env()` with that area's fixtures (see `routes/tests/files.rs`). Tests that need no
+  signed-in user (the static files, the login page) use `test_services`, whose data directory is
+  still one per test.
+- **Process-wide state:** keep it out of tests. Something the server keeps per process (a cache,
+  the running jobs) is keyed so that two tests' users or databases never meet; when that is not
+  possible, give each env a login of its own (as the notebook tests do) rather than a lock.
+- **Speed:** the dev profile builds the password hash (`argon2`, `blake2`) with optimisation, so
+  a test that signs in or sets a password takes milliseconds rather than seconds. A test that
+  is slow for no reason of its own shows in
+  `RUSTC_BOOTSTRAP=1 cargo test -- -Z unstable-options --report-time`.
+
 ## Adding an MCP tool
 
 The tools AI agents use ([mcp.md](mcp.md)) live in `backend/src/mcp/tools/`, a file per domain

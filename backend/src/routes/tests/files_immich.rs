@@ -11,11 +11,14 @@ use std::sync::atomic::Ordering;
 
 const USER: &str = "alice@example.com";
 
-struct Env {
-    _data: TempDir,
-    _static: TempDir,
-    app: Router,
-    auth: (String, String, String),
+/// The common `TestEnv` (Files on) with this file's helpers.
+struct Env(TestEnv);
+
+impl std::ops::Deref for Env {
+    type Target = TestEnv;
+    fn deref(&self) -> &TestEnv {
+        &self.0
+    }
 }
 
 fn env(files: bool) -> Env {
@@ -25,31 +28,10 @@ fn env(files: bool) -> Env {
 /// Files on for `user`, with the config as `tweak` leaves it.
 fn env_for(user: &str, tweak: impl FnOnce(&mut crate::config::AppConfig)) -> Env {
     crate::immich::install_for_tests();
-    let t = TestEnv::builder(user).config(|c| c.files_enabled = true).config(tweak).build();
-    let app = create_router(t.services);
-    Env { _data: t.data_dir, _static: t.static_dir, app, auth: t.auth }
+    Env(TestEnv::builder(user).files(true).config(tweak).build())
 }
 
 impl Env {
-    async fn raw(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: Body) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
-        let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest");
-        for (name, value) in auth_headers(&self.auth.0, &self.auth.1, &self.auth.2) {
-            req = req.header(name, value);
-        }
-        for (name, value) in headers {
-            req = req.header(*name, *value);
-        }
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
-        let (status, headers) = (res.status(), res.headers().clone());
-        (status, headers, res.into_body().collect().await.unwrap().to_bytes().to_vec())
-    }
-
-    async fn json(&self, method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
-        let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
-        let (status, _, bytes) = self.raw(method, uri, &[("content-type", "application/json")], body).await;
-        (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
-    }
-
     async fn connect(&self, url: &str, key: &str) -> (StatusCode, serde_json::Value) {
         self.json("PUT", "/api/files/sources/immich/account", Some(json!({ "url": url, "api_key": key }))).await
     }
