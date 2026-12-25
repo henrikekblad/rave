@@ -103,6 +103,8 @@ GET /api/avatars | restore_sessions csrf auth | rate - | demo refused
 GET /api/avatars/img/{key} | restore_sessions csrf auth | rate - | demo refused
 GET /api/badge | restore_sessions | rate - | demo refused
 GET /api/badge/stream | restore_sessions | rate - | demo refused
+GET /api/bookings/upcoming | restore_sessions csrf auth | rate - | demo read
+POST /api/bookings/{key}/dismiss | restore_sessions csrf auth | rate - | demo write
 POST /api/bulk-jobs | restore_sessions csrf auth | rate - | demo refused
 POST /api/bulk-jobs/count | restore_sessions csrf auth | rate - | demo search
 GET /api/calendar/caldav | restore_sessions csrf auth | rate - | demo refused
@@ -403,8 +405,8 @@ GET /api/files/{id}/content | restore_sessions csrf auth files | rate - | demo r
 PUT /api/files/{id}/content | restore_sessions csrf auth files | rate - | demo refused
 GET /api/files/{id}/document | restore_sessions csrf auth files | rate - | demo read
 PATCH /api/files/{id}/document | restore_sessions csrf auth files | rate - | demo refused
-POST /api/files/{id}/document/read-date | restore_sessions csrf auth files | rate - | demo refused
 GET /api/files/{id}/document/payment | restore_sessions csrf auth files | rate - | demo read
+POST /api/files/{id}/document/read-date | restore_sessions csrf auth files | rate - | demo refused
 POST /api/files/{id}/document/read-payment | restore_sessions csrf auth files | rate - | demo refused
 POST /api/files/{id}/external-shares | restore_sessions csrf auth files | rate - | demo refused
 POST /api/files/{id}/image-edit | restore_sessions csrf auth files | rate - | demo refused
@@ -498,6 +500,9 @@ GET /api/messages/{folder}/{uid}/attachments/{attachment_id}/preview.pdf | resto
 POST /api/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files | restore_sessions csrf auth | rate - | demo refused
 GET /api/messages/{folder}/{uid}/attachments/{attachment_id}/thumb | restore_sessions csrf auth | rate - | demo read
 GET /api/messages/{folder}/{uid}/attachments/{attachment_id}/video.mp4 | restore_sessions csrf auth | rate - | demo read
+GET /api/messages/{folder}/{uid}/bookings | restore_sessions csrf auth | rate - | demo read
+DELETE /api/messages/{folder}/{uid}/bookings/{idx}/calendar | restore_sessions csrf auth | rate - | demo write
+POST /api/messages/{folder}/{uid}/bookings/{idx}/calendar | restore_sessions csrf auth | rate - | demo write cap calendar_events 150
 PATCH /api/messages/{folder}/{uid}/flags | restore_sessions csrf auth | rate - | demo write
 POST /api/messages/{folder}/{uid}/images/save-to-files | restore_sessions csrf auth | rate - | demo refused
 GET /api/messages/{folder}/{uid}/invite | restore_sessions csrf auth | rate - | demo read

@@ -11,6 +11,7 @@
 //! calendars, updated rather than added again), and "Happening soon" lists
 //! the coming ones.
 
+pub mod calendar;
 pub mod extract;
 pub mod normalize;
 pub mod store;
