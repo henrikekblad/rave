@@ -77,6 +77,8 @@ import {
   UnsubscribeButton,
 } from "./ReadingPane/index";
 import { SenderTrustBanner, SenderTrustMark } from "./ReadingPane/SenderTrust";
+import { SmimeBanner } from "./ReadingPane/SmimeStatus";
+import { isSmimePart } from "@/lib/smime";
 import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./ReadingPane/InlinePgp";
 
 type HeaderMode = "summary" | "details";
@@ -232,11 +234,19 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
   );
 
   if (inlineSource !== null || inlineFiles.length > 0) {
-    return <InlinePgpView message={message} source={inlineSource} files={inlineFiles} body={plainBody} />;
+    return (
+      <>
+        <SmimeBanner message={message} />
+        <InlinePgpView message={message} source={inlineSource} files={inlineFiles} body={plainBody} />
+      </>
+    );
   }
 
   return (
     <>
+      {/* S/MIME: the signature as the server checked it, or encrypted (not opened yet) */}
+      <SmimeBanner message={message} />
+
       {message.pgp_status?.kind === "encrypted" && !pgpDecrypted && (
         <div className="m-4 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-4">
           <div className="flex items-center gap-2 mb-2">
@@ -346,7 +356,7 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
             lightEmailsDark={lightEmailsDark}
           />
         ) : null
-      ) : message.pgp_status?.kind === "encrypted" ? null : plainBody}
+      ) : message.pgp_status?.kind === "encrypted" || message.smime_status?.kind === "encrypted" ? null : plainBody}
     </>
   );
 }
@@ -802,11 +812,13 @@ export function ReadingPane() {
       })()}
 
       {/* Attachment bar: under the conversation, right above this message's body */}
-      {data.attachments.some((a) => !a.inline) && (
+      {data.attachments.some((a) => !a.inline && !isSmimePart(a, data.smime_status)) && (
         <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-border px-4 py-2">
           {data.attachments.map((att, i) => {
             // Images shown in the body are not listed again (as in Gmail).
             if (att.inline) return null;
+            // Nor an S/MIME signature or encrypted blob: the notice above the body stands for it.
+            if (isSmimePart(att, data.smime_status)) return null;
             // A nameless part with the same size as a named one is the same
             // content twice (calendar invitations carry the invite both as a
             // text/calendar body part and as invite.ics).
