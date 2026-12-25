@@ -142,7 +142,8 @@ Each test makes its own state, so the suite runs in parallel without locks:
   Change what the test is about on top: `AppConfig { files_enabled: true, ..AppConfig::test_defaults() }`.
   Never write out a whole `AppConfig`.
 - **A route test:** `TestEnv::builder(login)` in `routes/tests.rs` makes a data and a static
-  directory of the test's own (removed with it), the config (the defaults with what the route
+  directory of the test's own (removed once the test and anything it started, such as a
+  task still writing to the user's database, have let go of it), the config (the defaults with what the route
   tests are written against: an IMAP host, custom servers allowed, OCR and avatars off), the user
   signed in, their database provisioned, an in-memory server database, the services and the router:
 
@@ -166,6 +167,10 @@ Each test makes its own state, so the suite runs in parallel without locks:
 - **Process-wide state:** keep it out of tests. Something the server keeps per process (a cache,
   the running jobs) is keyed so that two tests' users or databases never meet; when that is not
   possible, give each env a login of its own (as the notebook tests do) rather than a lock.
+- **Speed:** the dev profile builds the password hash (`argon2`, `blake2`) with optimisation, so
+  a test that signs in or sets a password takes milliseconds rather than seconds. A test that
+  is slow for no reason of its own shows in
+  `RUSTC_BOOTSTRAP=1 cargo test -- -Z unstable-options --report-time`.
 
 ## Adding an MCP tool
 
