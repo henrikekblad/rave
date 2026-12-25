@@ -137,7 +137,7 @@ fn checked_name(name: &str) -> Result<String, CalendarsError> {
 }
 
 fn checked_color(color: &str) -> Result<String, CalendarsError> {
-    crate::calendar::store::PALETTE
+    crate::palette::PALETTE
         .iter()
         .find(|(n, _)| *n == color)
         .map(|(n, _)| n.to_string())
@@ -150,7 +150,7 @@ pub fn create(conn: &Connection, name: &str, color: &str) -> Result<Calendar, Ca
 }
 
 /// [`create`] with the collection name a CalDAV client chose (MKCALENDAR;
-/// `crate::caldav_server` checks its shape). `None`: a random one.
+/// the server's `caldav_server` checks its shape). `None`: a random one.
 /// [`CalendarsError::Exists`] when the user has a calendar of that uid.
 pub fn create_as(conn: &Connection, uid: Option<&str>, name: &str, color: &str) -> Result<Calendar, CalendarsError> {
     let (name, color) = (checked_name(name)?, checked_color(color)?);

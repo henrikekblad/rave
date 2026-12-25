@@ -18,8 +18,8 @@
 use chrono::{Duration, NaiveDate, NaiveDateTime, TimeZone};
 use chrono_tz::Tz;
 
-use crate::calendar::ical_edit::{self as ie, Component, Dt, DtProp, Ical};
-use crate::calendar::{feed, ics, tz};
+use crate::ical_edit::{self as ie, Component, Dt, DtProp, Ical};
+use crate::{feed, ics, tz};
 use crate::db::calendar::{format_stored_time, parse_stored_time, CalendarEvent, TimeForm};
 
 /// Largest object a client may PUT (bytes). Large enough for a long meeting
@@ -236,7 +236,7 @@ fn fields_of(cal: &Ical, c: &Component) -> Option<(Fields, Dt)> {
         rule: c.value("RRULE").map(str::trim).filter(|r| !r.is_empty() && r.len() <= ics::MAX_RRULE_LEN).map(str::to_string),
         exdates,
         status,
-        url: c.value("URL").and_then(|u| crate::calendar::safe_link(u.trim(), false)),
+        url: c.value("URL").and_then(|u| crate::safe_link(u.trim(), false)),
         organizer: c.value("ORGANIZER").map(|o| clip_chars(&address(o), MAX_TEXT_CHARS)).unwrap_or_default(),
         attendees,
         reminder: reminder_of(c),
@@ -411,7 +411,7 @@ fn shape_of(f: &Fields) -> Option<DtProp> {
 
 /// The last day of an all-day event as stored: the web form's inclusive
 /// `T23:59:59` end, or an imported object's exclusive date.
-pub(crate) fn all_day_last(start: NaiveDate, end: &str) -> NaiveDate {
+pub fn all_day_last(start: NaiveDate, end: &str) -> NaiveDate {
     let last = match parse_stored_time(end) {
         Some((t, TimeForm::Date)) => t.date().pred_opt().unwrap_or(t.date()),
         Some((t, _)) if t.time() == chrono::NaiveTime::MIN && t.date() > start => t.date().pred_opt().unwrap_or(t.date()),

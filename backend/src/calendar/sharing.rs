@@ -39,6 +39,8 @@ use crate::db::calendar::{CalendarEvent, CreateEvent, UpdateEvent};
 use crate::db::calendar_series::Scope;
 use crate::db::server::{ServerDb, with_server_db};
 use crate::realtime::events::{EventBus, MailEvent};
+/// The roles, and what a member sees of a shared calendar's event (`rave-calendar`).
+pub use rave_calendar::view::{Role, SharedInfo};
 
 /// Members of one calendar.
 pub const MAX_MEMBERS: i64 = 20;
@@ -50,46 +52,6 @@ pub const LOG_KEEP_SECS: i64 = 365 * 86400;
 const TOUCH_EVERY: i64 = 3600;
 /// Longest reminder a member can set for every event (four weeks, minutes).
 pub const MAX_REMINDER: i64 = 28 * 24 * 60;
-
-/// What a member may do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-    /// Busy times only (#20): when, never what (`calendar::freebusy`).
-    Freebusy,
-    Read,
-    /// Make, change and delete events (not members, the name, or the calendar).
-    Write,
-}
-
-impl Role {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Role::Freebusy => "freebusy",
-            Role::Read => "read",
-            Role::Write => "write",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Role> {
-        match s {
-            "freebusy" => Some(Role::Freebusy),
-            "read" => Some(Role::Read),
-            "write" => Some(Role::Write),
-            _ => None,
-        }
-    }
-
-    /// The roles an owner can give.
-    pub fn offered(self) -> bool {
-        matches!(self, Role::Freebusy | Role::Read | Role::Write)
-    }
-
-    /// Titles, places and notes may be seen (not free/busy).
-    pub fn sees_details(self) -> bool {
-        matches!(self, Role::Read | Role::Write)
-    }
-}
 
 /// One calendar shared with one member.
 #[derive(Debug, Clone, PartialEq)]
@@ -552,29 +514,6 @@ impl Shared {
     pub fn shown_name(&self) -> String {
         if self.share.role.sees_details() { self.name.clone() } else { String::new() }
     }
-}
-
-/// How an event of a shared calendar looks to a member (`CalendarEvent.shared`).
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct SharedInfo {
-    pub share: String,
-    /// The owner's login and display name.
-    pub owner: String,
-    pub owner_name: String,
-    pub role: Role,
-    /// The member may change it.
-    pub can_edit: bool,
-    /// Times, guests and deleting are its organizer's (an event with guests
-    /// someone else made): only the title, place and notes can change.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub times_locked: bool,
-    /// Who organizes it (a login), for an event with guests.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub organizer: Option<String>,
-    /// The member made it, so organizes it once it has guests: Rave mails
-    /// them from the member's own account (`calendar::scheduling::shared`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub mails_guests: bool,
 }
 
 /// The guests of an event (its attendees' addresses).

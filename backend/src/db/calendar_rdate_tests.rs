@@ -2,7 +2,9 @@
 //! (kept in `raw_ical`): the listing, single occurrences, reminders,
 //! free/busy and deleting occurrences.
 
-use super::*;
+use rusqlite::Connection;
+
+use crate::db::calendar::*;
 use crate::caldav_server::{ical_map, store};
 use crate::db::calendar_series::{delete_scoped, update_scoped, Scope};
 use crate::db::pool::open_test_db;

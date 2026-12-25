@@ -1,0 +1,38 @@
+[package]
+name = "rave-calendar"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's calendar: iCalendar read and edited, time zones, .ics files and feeds, CalDAV objects, the calendar tables"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The pool and the write transactions, the saved time zone (crates/db).
+rave-db = { workspace = true }
+ical = { workspace = true }
+rrule = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+
+[features]
+# TypeScript bindings (GuestView), as the server's `ts-export`.
+ts-export = ["dep:ts-rs"]
+# For the server's tests: `db::calendar::create_event`.
+test-support = []

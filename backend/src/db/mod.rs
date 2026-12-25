@@ -1,12 +1,15 @@
 //! The databases: rave-db (`crates/db`, docs/development.md "Backend
-//! layout"), re-exported here so `crate::db::…` paths stay as they were, and
-//! the tables whose queries need the server's own code: the calendar's (the
-//! iCalendar reader expands a series' RDATEs) and the tag and bulk jobs'
-//! (their undo reads the job plans).
+//! layout") and the calendar's tables, in rave-calendar (`crates/calendar`)
+//! with the iCalendar code that reads a series' RDATEs, re-exported here so
+//! `crate::db::…` paths stay as they were; and the tag and bulk jobs' tables,
+//! whose undo reads the job plans of the server.
 
 pub use rave_db::*;
 
-pub mod calendar;
-pub mod calendar_series;
-pub mod calendars;
+pub use rave_calendar::db::{calendar, calendar_series, calendars};
+
 pub mod tag_jobs;
+
+/// RDATE occurrences across the CalDAV store, reminders and free/busy.
+#[cfg(test)]
+mod calendar_rdate_tests;

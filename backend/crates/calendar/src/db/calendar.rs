@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::caldav_server::ical_map::RDate;
+use crate::ical_map::RDate;
 
 // ---------------------------------------------------------------------------
 // Structs
@@ -71,7 +71,7 @@ pub struct CalendarEvent {
     /// with their answers as they came back by mail (V156,
     /// `calendar::scheduling`). Set for a single event (`GET /events/{id}`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub guests: Vec<crate::calendar::scheduling::own::GuestView>,
+    pub guests: Vec<crate::view::GuestView>,
     /// Who made it (a login; V155), when made through Rave since: the
     /// organizer of a shared calendar's event with guests. Never served.
     #[serde(skip)]
@@ -82,7 +82,7 @@ pub struct CalendarEvent {
     /// An event of a calendar another user shares with this one: whose it
     /// is and what this user may do with it (`calendar::sharing`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub shared: Option<crate::calendar::sharing::SharedInfo>,
+    pub shared: Option<crate::view::SharedInfo>,
 }
 
 /// Fields for creating a new calendar event.
@@ -229,7 +229,7 @@ fn row_to_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<CalendarEvent> {
         source_message_uid: row.get(13)?,
         source_message_folder: row.get(14)?,
         // Checked again on the way out: rows stored before links were checked.
-        meeting_url: row.get::<_, Option<String>>(15)?.and_then(|u| crate::calendar::safe_link(&u, false)),
+        meeting_url: row.get::<_, Option<String>>(15)?.and_then(|u| crate::safe_link(&u, false)),
         color: row.get(16)?,
         reminder_minutes: row.get(17)?,
         created_at: row.get(18)?,
@@ -354,7 +354,7 @@ fn series_rule(conn: &Connection, id: &str) -> Option<String> {
 /// Occurrences of each series that are not expanded: removed ones (the
 /// master's `exdates`) and changed ones (override rows, shown as themselves).
 /// Keyed by the master's id; the times are the original starts.
-pub(crate) fn series_exceptions(conn: &Connection) -> Result<SeriesExceptions, String> {
+pub fn series_exceptions(conn: &Connection) -> Result<SeriesExceptions, String> {
     let mut out: SeriesExceptions = std::collections::HashMap::new();
     let mut st = conn
         .prepare(
@@ -376,12 +376,12 @@ pub(crate) fn series_exceptions(conn: &Connection) -> Result<SeriesExceptions, S
 }
 
 /// Removed occurrences per master id (see [`series_exceptions`]).
-pub(crate) type SeriesExceptions = std::collections::HashMap<String, std::collections::HashSet<NaiveDateTime>>;
+pub type SeriesExceptions = std::collections::HashMap<String, std::collections::HashSet<NaiveDateTime>>;
 
 /// The occurrences RDATEs add to series (masters whose object keeps timing
 /// the rows cannot hold, `raw_timing`: see `caldav_server::ical_map::rdates`),
 /// keyed by the master's id; only `calendars` when given.
-pub(crate) fn series_rdates(conn: &Connection, calendars: Option<&[i64]>) -> Result<SeriesRdates, String> {
+pub fn series_rdates(conn: &Connection, calendars: Option<&[i64]>) -> Result<SeriesRdates, String> {
     let sql = format!(
         "SELECT id, raw_ical, recurrence_rule, all_day, start_time FROM calendar_events
          WHERE raw_timing = 1 AND raw_ical IS NOT NULL AND series_id IS NULL AND instr(upper(raw_ical), 'RDATE') > 0{}",
@@ -397,7 +397,7 @@ pub(crate) fn series_rdates(conn: &Connection, calendars: Option<&[i64]>) -> Res
     for row in rows {
         let (id, raw, rule, all_day, start) = row.map_err(|e| format!("Failed to read series RDATEs: {e}"))?;
         let Some((_, form)) = parse_stored_time(&start) else { continue };
-        let list = crate::caldav_server::ical_map::rdates(&raw, rule.as_deref(), all_day, form);
+        let list = crate::ical_map::rdates(&raw, rule.as_deref(), all_day, form);
         if !list.is_empty() {
             out.insert(id, list);
         }
@@ -406,7 +406,7 @@ pub(crate) fn series_rdates(conn: &Connection, calendars: Option<&[i64]>) -> Res
 }
 
 /// The occurrences RDATEs add to `master` (see [`series_rdates`]).
-pub(crate) fn master_rdates(conn: &Connection, master: &CalendarEvent) -> Vec<RDate> {
+pub fn master_rdates(conn: &Connection, master: &CalendarEvent) -> Vec<RDate> {
     if master.series_id.is_some() {
         return Vec::new();
     }
@@ -419,19 +419,19 @@ pub(crate) fn master_rdates(conn: &Connection, master: &CalendarEvent) -> Vec<RD
         .ok()
         .flatten();
     let Some((raw, (_, form))) = raw.zip(parse_stored_time(&master.start_time)) else { return Vec::new() };
-    crate::caldav_server::ical_map::rdates(&raw, master.recurrence_rule.as_deref(), master.all_day, form)
+    crate::ical_map::rdates(&raw, master.recurrence_rule.as_deref(), master.all_day, form)
 }
 
 /// RDATE occurrences per master id (see [`series_rdates`]).
-pub(crate) type SeriesRdates = std::collections::HashMap<String, Vec<RDate>>;
+pub type SeriesRdates = std::collections::HashMap<String, Vec<RDate>>;
 
 /// A master's `exdates` column.
-pub(crate) fn parse_exdates(json: &str) -> Vec<String> {
+pub fn parse_exdates(json: &str) -> Vec<String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
 /// A stored time in an id: `2026-03-26T09:00:00` → `20260326T090000`.
-pub(crate) fn compact_time(stored: &str) -> String {
+pub fn compact_time(stored: &str) -> String {
     stored.chars().filter(|c| *c != '-' && *c != ':').collect()
 }
 
@@ -455,12 +455,12 @@ fn stored_from_compact(c: &str) -> Option<String> {
 
 /// The id of one occurrence of a series in Rave's own calendar:
 /// `<master id>_<original start, compact>` (also the id of its override row).
-pub(crate) fn occurrence_id(master: &str, rid: &str) -> String {
+pub fn occurrence_id(master: &str, rid: &str) -> String {
     format!("{master}_{}", compact_time(rid))
 }
 
 /// An occurrence id split into the master's id and the original start as stored.
-pub(crate) fn split_occurrence_id(id: &str) -> Option<(&str, String)> {
+pub fn split_occurrence_id(id: &str) -> Option<(&str, String)> {
     let (master, rid) = id.rsplit_once('_')?;
     (!master.is_empty()).then_some(())?;
     Some((master, stored_from_compact(rid)?))
@@ -488,7 +488,7 @@ const SERIES_YEARS: std::ops::RangeInclusive<i32> = 1900..=2200;
 /// How a stored time is written: a date (all-day), a floating local time
 /// (`2026-03-06T09:00:00`, the zone is the reader's or `time_zone`) or UTC.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum TimeForm {
+pub enum TimeForm {
     Date,
     Floating,
     Utc,
@@ -496,7 +496,7 @@ pub(crate) enum TimeForm {
 
 /// A stored time as a naive date-time (wall clock for floating times, UTC for
 /// UTC and offset times) and its form.
-pub(crate) fn parse_stored_time(s: &str) -> Option<(NaiveDateTime, TimeForm)> {
+pub fn parse_stored_time(s: &str) -> Option<(NaiveDateTime, TimeForm)> {
     let s = s.trim();
     if s.len() == 10 && !s.contains('T') {
         let d = NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()?;
@@ -511,7 +511,7 @@ pub(crate) fn parse_stored_time(s: &str) -> Option<(NaiveDateTime, TimeForm)> {
         .map(|dt| (dt, TimeForm::Floating))
 }
 
-pub(crate) fn format_stored_time(dt: NaiveDateTime, form: TimeForm) -> String {
+pub fn format_stored_time(dt: NaiveDateTime, form: TimeForm) -> String {
     match form {
         TimeForm::Date => dt.format("%Y-%m-%d").to_string(),
         TimeForm::Floating => dt.format("%Y-%m-%dT%H:%M:%S").to_string(),
@@ -521,7 +521,7 @@ pub(crate) fn format_stored_time(dt: NaiveDateTime, form: TimeForm) -> String {
 
 /// Why a series was not (fully) expanded.
 #[derive(Debug)]
-pub(crate) enum ExpandError {
+pub enum ExpandError {
     /// The rule or start cannot be expanded; show the event as stored.
     Invalid(String),
 }
@@ -533,7 +533,7 @@ pub(crate) enum ExpandError {
 ///
 /// Bounded by iterations and wall time per series and by `deadline` for the
 /// whole listing; hitting a bound logs and returns what was found so far.
-pub(crate) fn occurrence_starts(
+pub fn occurrence_starts(
     id: &str,
     rule: &str,
     start: NaiveDateTime,
@@ -547,7 +547,7 @@ pub(crate) fn occurrence_starts(
 
 /// [`occurrence_starts`] in `(lo, hi)` keeping at most `max` occurrences
 /// (calendar subscriptions expand a wider window once per fetch).
-pub(crate) fn occurrence_starts_max(
+pub fn occurrence_starts_max(
     id: &str,
     rule: &str,
     start: NaiveDateTime,
@@ -598,7 +598,7 @@ pub(crate) fn occurrence_starts_max(
 
 /// A floating `UNTIL=20261231T235959` read as UTC like the start (rrule refuses
 /// a floating UNTIL with a UTC start).
-pub(crate) fn utc_until(rule: &str) -> String {
+pub fn utc_until(rule: &str) -> String {
     rule.split(';')
         .map(|part| match part.split_once('=') {
             Some((k, v)) if k.eq_ignore_ascii_case("UNTIL") && v.len() == 15 && v.contains('T') => format!("{k}={v}Z"),
@@ -669,7 +669,7 @@ fn try_expand(
 /// alone without a rule) and the RDATEs' (a PERIOD with its own length), each
 /// start once (RFC 5545: an RDATE on a rule's occurrence is the same
 /// occurrence), without `skip` (removed and changed ones), earliest first.
-pub(crate) fn series_occurrences(
+pub fn series_occurrences(
     event: &CalendarEvent,
     rdates: &[RDate],
     lo: NaiveDateTime,
@@ -699,7 +699,7 @@ pub(crate) fn series_occurrences(
 }
 
 /// The occurrence of `master` starting at `s` (its original start).
-pub(crate) fn occurrence(master: &CalendarEvent, s: NaiveDateTime, form: TimeForm, duration: Duration) -> CalendarEvent {
+pub fn occurrence(master: &CalendarEvent, s: NaiveDateTime, form: TimeForm, duration: Duration) -> CalendarEvent {
     let mut occ = master.clone();
     let rid = format_stored_time(s, form);
     occ.id = occurrence_id(&master.id, &rid);
@@ -750,7 +750,7 @@ pub fn events_with_reminders_in(conn: &Connection, from: i64, to: i64, calendars
 /// The `WHERE` of a text search over events: each of `words` (at most 8) in
 /// the title, location or description (`LIKE`, so case is ignored for ASCII
 /// letters), with the `?N` patterns from `first`.
-pub(crate) fn search_where(cols: [&str; 3], words: usize, first: usize) -> String {
+pub fn search_where(cols: [&str; 3], words: usize, first: usize) -> String {
     (0..words)
         .map(|i| {
             let n = first + i;
@@ -761,7 +761,7 @@ pub(crate) fn search_where(cols: [&str; 3], words: usize, first: usize) -> Strin
 }
 
 /// The words of a search as `LIKE` patterns (at most 8).
-pub(crate) fn search_patterns(q: &str) -> Vec<String> {
+pub fn search_patterns(q: &str) -> Vec<String> {
     q.split_whitespace()
         .take(8)
         .map(|w| format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
@@ -822,7 +822,7 @@ fn stored_or_occurrence(conn: &Connection, id: &str) -> Result<Option<CalendarEv
 
 /// The occurrence of `master` originally at `rid`, when its rule or an RDATE
 /// has one there and it was not removed.
-pub(crate) fn virtual_occurrence(conn: &Connection, master: &CalendarEvent, rid: &str) -> Option<CalendarEvent> {
+pub fn virtual_occurrence(conn: &Connection, master: &CalendarEvent, rid: &str) -> Option<CalendarEvent> {
     let rdates = master_rdates(conn, master);
     if master.recurrence_rule.is_none() && rdates.is_empty() {
         return None;
@@ -838,12 +838,12 @@ pub(crate) fn virtual_occurrence(conn: &Connection, master: &CalendarEvent, rid:
 }
 
 /// Whether `row` is the master of a series: a rule, or RDATEs (see [`series_rdates`]).
-pub(crate) fn is_series_master(conn: &Connection, row: &CalendarEvent) -> bool {
+pub fn is_series_master(conn: &Connection, row: &CalendarEvent) -> bool {
     row.series_id.is_none() && (row.recurrence_rule.is_some() || !master_rdates(conn, row).is_empty())
 }
 
 /// A stored row by its id.
-pub(crate) fn get_row(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, String> {
+pub fn get_row(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, String> {
     let sql = format!("SELECT {EVENT_SELECT_COLS} FROM calendar_events WHERE id = ?1");
     let result = conn.query_row(&sql, params![id], row_to_event);
 
@@ -855,7 +855,7 @@ pub(crate) fn get_row(conn: &Connection, id: &str) -> Result<Option<CalendarEven
 }
 
 /// Create a new calendar event in the default calendar. Generates a UUID for the ID.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn create_event(conn: &Connection, data: &CreateEvent) -> Result<CalendarEvent, String> {
     create_event_in(conn, data, None)
 }
@@ -893,7 +893,7 @@ pub fn create_event_in(conn: &Connection, data: &CreateEvent, calendar: Option<i
             data.source_uid,
             data.source_message_uid,
             data.source_message_folder,
-            data.meeting_url.as_deref().and_then(|u| crate::calendar::safe_link(u, false)),
+            data.meeting_url.as_deref().and_then(|u| crate::safe_link(u, false)),
             data.color.as_deref().filter(|c| !c.is_empty()),
             data.reminder_minutes,
             now,
@@ -966,7 +966,7 @@ pub fn update_event(
     if let Some(ref v) = data.meeting_url {
         // A link that is not http(s) clears the field rather than being stored.
         sets.push(format!("meeting_url = ?{idx}"));
-        values.push(Box::new(crate::calendar::safe_link(v, false)));
+        values.push(Box::new(crate::safe_link(v, false)));
         idx += 1;
     }
     if let Some(ref v) = data.color {
@@ -1223,7 +1223,7 @@ mod tests {
         assert!(err.starts_with("Invalid week_starts_on"), "{err}");
         // V064: a row still on the old default (Sunday) becomes Automatic.
         conn.execute("UPDATE calendar_settings SET week_starts_on = 0", []).unwrap();
-        conn.execute_batch(include_str!("../../crates/db/migrations/V064__week_start_auto.sql")).unwrap();
+        conn.execute_batch(include_str!("../../../db/migrations/V064__week_start_auto.sql")).unwrap();
         assert_eq!(get_calendar_settings(&conn).unwrap().week_starts_on, -1);
     }
 
@@ -1597,6 +1597,3 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-#[path = "calendar_rdate_tests.rs"]
-mod rdate_tests;
