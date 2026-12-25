@@ -4,11 +4,15 @@
  * Apple Mail). Only the small content key is decrypted this way; the message
  * itself is AES in WebCrypto.
  *
- * The private exponent is used with CRT and RSA blinding (the ciphertext
- * multiplied by a random r^e first), and a padding failure gives a random
- * key of the expected length instead of an error, so a message made to probe
- * the padding learns nothing from how decryption fails (RFC 5652 / 3218's
- * countermeasure to Bleichenbacher's attack).
+ * The private exponent is used with CRT, RSA blinding (the ciphertext
+ * multiplied by a random r^e first) and exponent blinding (each CRT
+ * exponent d_p, d_q made d_p + k(p - 1) with a new random 64-bit k each
+ * time, which gives the same result: BigInt's modPow is not constant-time,
+ * so the exponents it runs over change from one decryption to the next).
+ * A padding failure gives a random key of the expected length instead of an
+ * error, so a message made to probe the padding learns nothing from how
+ * decryption fails (RFC 5652 / 3218's countermeasure to Bleichenbacher's
+ * attack).
  */
 
 // BigInt(…) rather than literals: the build targets ES2017.
@@ -80,7 +84,12 @@ function randomBelow(n: bigint): bigint {
   }
 }
 
-/** c^d mod n with CRT, blinded. */
+/** A random 64-bit number. */
+function random64(): bigint {
+  return bytesToBig(crypto.getRandomValues(new Uint8Array(8)));
+}
+
+/** c^d mod n with CRT, the message and the exponents blinded. */
 export function rsaRaw(key: RsaPrivate, c: bigint): bigint {
   for (;;) {
     const r = randomBelow(key.n);
@@ -91,8 +100,9 @@ export function rsaRaw(key: RsaPrivate, c: bigint): bigint {
       continue;
     }
     const blinded = mod(c * modPow(r, key.e, key.n), key.n);
-    const m1 = modPow(blinded, key.dp, key.p);
-    const m2 = modPow(blinded, key.dq, key.q);
+    // x^(d_p + k(p-1)) = x^d_p (mod p), by Fermat.
+    const m1 = modPow(blinded, key.dp + random64() * (key.p - ONE), key.p);
+    const m2 = modPow(blinded, key.dq + random64() * (key.q - ONE), key.q);
     const h = mod(key.qinv * (m1 - m2), key.p);
     const m = m2 + h * key.q;
     return mod(m * rInv, key.n);

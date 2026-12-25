@@ -1,10 +1,10 @@
 // @vitest-environment node
 // Checked against Node's own RSA (OpenSSL) with a real key.
-import { constants, createPrivateKey, publicEncrypt, randomBytes, type KeyObject } from "node:crypto";
+import { constants, createPrivateKey, privateDecrypt, publicEncrypt, randomBytes, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { readPkcs12 } from "../pkcs12";
 import { unb64 } from "../seal";
-import { bytesToBig, rsaPkcs1Decrypt, type RsaPrivate } from "../rsa";
+import { bigToBytes, bytesToBig, rsaPkcs1Decrypt, rsaRaw, type RsaPrivate } from "../rsa";
 import { BOB_P12 } from "./fixtures";
 
 /** Bob's RSA key, as Node has it and as `rsa.ts` takes it. */
@@ -40,5 +40,17 @@ describe("rsaPkcs1Decrypt with a real key", () => {
     longer.set(c, 1);
     expect(rsaPkcs1Decrypt(key, longer, 16)).not.toEqual(cek);
     expect(rsaPkcs1Decrypt(key, longer, 16).length).toBe(16);
+  });
+});
+
+describe("rsaRaw", () => {
+  it("gives what OpenSSL gives, each time, with the message and exponents blinded", async () => {
+    const { node, key, k } = await bob();
+    for (let i = 0; i < 8; i++) {
+      const c = bytesToBig(new Uint8Array(randomBytes(k))) % key.n;
+      const theirs = new Uint8Array(privateDecrypt({ key: node, padding: constants.RSA_NO_PADDING }, bigToBytes(c, k)));
+      expect(bigToBytes(rsaRaw(key, c), k)).toEqual(theirs);
+      expect(bigToBytes(rsaRaw(key, c), k)).toEqual(theirs);
+    }
   });
 });
