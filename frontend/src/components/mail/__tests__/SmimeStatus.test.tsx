@@ -15,7 +15,7 @@ const signer = {
 };
 
 function signed(verdict: SmimeStatus["verdict"], extra: Partial<SmimeStatus> = {}): SmimeStatus {
-  return { kind: "signed", verdict, signer, opaque: false, reason: null, ...extra };
+  return { kind: "signed", verdict, signer, opaque: false, reason: null, signed_at: null, expired_on: null, ...extra };
 }
 
 function banner(smime_status: SmimeStatus | undefined, from_address = "alice@example.com") {
@@ -35,6 +35,17 @@ describe("SmimeBanner", () => {
     expect(details.textContent).toContain("AB:CD:EF");
     expect(details.textContent).toContain("Revocation");
     expect(details.textContent).toContain("Not checked");
+  });
+
+  it("keeps a signature made before the certificate expired valid, with a note", () => {
+    banner(signed("valid", { signed_at: 1_780_000_000, expired_on: 1_798_761_600 }));
+    const badge = screen.getByTestId("smime-signed");
+    expect(badge.getAttribute("data-verdict")).toBe("valid");
+    expect(badge.textContent).toMatch(/^Signed with S\/MIME by alice@example\.com/);
+    expect(badge.textContent).toMatch(/Certificate expired on .+ \(valid when signed\)/);
+    fireEvent.click(badge);
+    expect(screen.getByTestId("smime-expired-since").textContent).toMatch(/valid when signed/);
+    expect(screen.getByTestId("smime-details").textContent).toContain("Signed");
   });
 
   it("says what is wrong with the others", () => {
@@ -59,7 +70,7 @@ describe("SmimeBanner", () => {
   });
 
   it("says an encrypted message cannot be opened yet", () => {
-    banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null });
+    banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null });
     expect(screen.getByTestId("smime-encrypted").textContent).toContain("Encrypted with S/MIME");
     expect(screen.queryByTestId("smime-signed")).toBeNull();
   });
@@ -84,7 +95,7 @@ describe("isSmimePart", () => {
   it("hides the signature of a signed message and the blob of an encrypted one", () => {
     expect(isSmimePart(p7s, signed("valid"))).toBe(true);
     expect(isSmimePart(pdf, signed("valid"))).toBe(false);
-    const encrypted: SmimeStatus = { kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null };
+    const encrypted: SmimeStatus = { kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null };
     expect(isSmimePart(p7m, encrypted)).toBe(true);
     expect(isSmimePart(p7s, encrypted)).toBe(false);
   });

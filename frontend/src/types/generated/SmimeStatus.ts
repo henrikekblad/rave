@@ -23,4 +23,16 @@ opaque: boolean,
 /**
  * Why a check failed, as OpenSSL says it (English), for the details.
  */
-reason: string | null, };
+reason: string | null, 
+/**
+ * When it was signed (Unix seconds), the time the certificates were
+ * judged at: the signature's own signingTime, else the Date header when
+ * that falls within the certificate's validity. `None`: judged now.
+ */
+signed_at: number | null, 
+/**
+ * When a certificate of the chain expired (Unix seconds), for a
+ * signature made while it was still valid: the verdict holds, and the
+ * details say it has expired since.
+ */
+expired_on: number | null, };

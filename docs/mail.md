@@ -314,8 +314,14 @@ the Android app and AI agents see the same result. A line above the message says
   not valid yet), or it is made out to another address than the sender's.
 - *The signature could not be checked right now* when the mail server could not be reached.
 
+The certificate is judged as it was when the message was signed, as Thunderbird and Outlook do:
+at the signature's own signing time (which the signature covers), else at the message's Date
+when the certificate was valid then, else now. A message signed while the certificate was
+valid stays green after it expires, with *Certificate expired on … (valid when signed)* under
+it; a signing time outside the certificate's validity is *expired*.
+
 Click the line for the certificate: who it is issued to and by, its addresses, when it is valid,
-its SHA-256 fingerprint and serial number, and why a check failed. Revocation (OCSP and CRL) is
+when the message was signed, its SHA-256 fingerprint and serial number, and why a check failed. Revocation (OCSP and CRL) is
 not checked, and the details say so; nothing is looked up elsewhere (the certificate comes with
 the signature). The signature part (`smime.p7s`) is not listed as an attachment. A message
 signed as one opaque part (`smime.p7m` with *signed-data*) is shown as its content, text and

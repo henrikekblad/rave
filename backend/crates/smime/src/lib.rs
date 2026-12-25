@@ -21,6 +21,7 @@ use openssl::nid::Nid;
 use openssl::pkcs7::{Pkcs7, Pkcs7Flags};
 use openssl::stack::Stack;
 use openssl::x509::store::{X509Store, X509StoreBuilder};
+use openssl::x509::verify::X509VerifyParam;
 use openssl::x509::{X509, X509NameRef, X509PurposeId, X509Ref, X509StoreContext};
 use serde::Serialize;
 
@@ -105,6 +106,14 @@ pub struct SmimeStatus {
     pub opaque: bool,
     /// Why a check failed, as OpenSSL says it (English), for the details.
     pub reason: Option<String>,
+    /// When it was signed (Unix seconds), the time the certificates were
+    /// judged at: the signature's own signingTime, else the Date header when
+    /// that falls within the certificate's validity. `None`: judged now.
+    pub signed_at: Option<i64>,
+    /// When a certificate of the chain expired (Unix seconds), for a
+    /// signature made while it was still valid: the verdict holds, and the
+    /// details say it has expired since.
+    pub expired_on: Option<i64>,
     /// The signing certificate (DER), to keep for encrypting to its owner
     /// later. Never sent to the client.
     #[serde(skip)]
@@ -125,33 +134,51 @@ pub enum Shape {
     Pkcs7Mime,
 }
 
-/// The roots signatures are checked against.
+/// The roots signatures are checked against. A store is made for each
+/// check, at the time the message was signed (OpenSSL keeps the time in the
+/// store); the system's roots are read from disk as the chain needs them.
 pub struct TrustStore {
-    store: X509Store,
+    system: bool,
+    certs: Vec<X509>,
 }
 
 impl TrustStore {
     /// The operating system's roots (OpenSSL's default paths, which follow
     /// `SSL_CERT_FILE` and `SSL_CERT_DIR`).
     pub fn system() -> Result<Self, String> {
-        let mut b = X509StoreBuilder::new().map_err(|e| e.to_string())?;
-        b.set_default_paths().map_err(|e| e.to_string())?;
-        Self::finish(b)
+        let roots = Self { system: true, certs: Vec::new() };
+        roots.store_at(None).map_err(|e| e.to_string())?;
+        Ok(roots)
     }
 
     /// Only these roots (PEM or DER certificates).
     pub fn from_certs(certs: &[&[u8]]) -> Result<Self, String> {
-        let mut b = X509StoreBuilder::new().map_err(|e| e.to_string())?;
-        for c in certs {
-            let cert = X509::from_pem(c).or_else(|_| X509::from_der(c)).map_err(|e| e.to_string())?;
-            b.add_cert(cert).map_err(|e| e.to_string())?;
-        }
-        Self::finish(b)
+        let certs = certs
+            .iter()
+            .map(|c| X509::from_pem(c).or_else(|_| X509::from_der(c)).map_err(|e| e.to_string()))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self { system: false, certs })
     }
 
-    fn finish(mut b: X509StoreBuilder) -> Result<Self, String> {
-        b.set_purpose(X509PurposeId::SMIME_SIGN).map_err(|e| e.to_string())?;
-        Ok(Self { store: b.build() })
+    /// A store for S/MIME signing that judges dates at `time` (now: `None`).
+    fn store_at(&self, time: Option<i64>) -> Result<X509Store, openssl::error::ErrorStack> {
+        let mut b = X509StoreBuilder::new()?;
+        if self.system {
+            b.set_default_paths()?;
+        }
+        for c in &self.certs {
+            b.add_cert(c.clone())?;
+        }
+        b.set_purpose(X509PurposeId::SMIME_SIGN)?;
+        if let Some(t) = time {
+            let mut param = X509VerifyParam::new()?;
+            param.set_purpose(X509PurposeId::SMIME_SIGN)?;
+            // time_t is i64 on the platforms Rave builds for.
+            #[allow(clippy::unnecessary_cast)]
+            param.set_time(t as libc::time_t);
+            b.set_param(&param)?;
+        }
+        Ok(b.build())
     }
 }
 
@@ -256,21 +283,33 @@ pub fn verify(raw: &[u8], from: &str, roots: &TrustStore) -> Option<SmimeStatus>
     let opaque = matches!(shape(raw), Some(Shape::Opaque | Shape::Pkcs7Mime));
     Some(match find(raw)? {
         Ok(Found::Encrypted) => encrypted(),
-        Ok(Found::Signed(s)) => check(&s, from, roots, opaque),
+        Ok(Found::Signed(s)) => check(&s, from, roots, opaque, date_header(raw), now()),
         Err(reason) => SmimeStatus {
             kind: SmimeKind::Signed,
             verdict: Some(SmimeVerdict::Invalid),
             signer: None,
             opaque,
             reason: Some(reason),
+            signed_at: None,
+            expired_on: None,
             signer_der: None,
         },
     })
 }
 
+/// The message's Date header (Unix seconds).
+fn date_header(raw: &[u8]) -> Option<i64> {
+    let parsed = MessageParser::default().parse_headers(raw)?;
+    parsed.date().filter(|d| d.is_valid()).map(|d| d.to_timestamp())
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
 /// The status of an encrypted message: nothing to check here.
 pub fn encrypted() -> SmimeStatus {
-    SmimeStatus { kind: SmimeKind::Encrypted, verdict: None, signer: None, opaque: true, reason: None, signer_der: None }
+    SmimeStatus { kind: SmimeKind::Encrypted, verdict: None, signer: None, opaque: true, reason: None, signed_at: None, expired_on: None, signer_der: None }
 }
 
 /// The status of a signed message that could not be read to check it.
@@ -284,17 +323,22 @@ pub fn not_checked(shape: Shape) -> SmimeStatus {
         signer: None,
         opaque: shape != Shape::Detached,
         reason: None,
+        signed_at: None,
+        expired_on: None,
         signer_der: None,
     }
 }
 
-fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool) -> SmimeStatus {
+/// Checks a signature: `date` is the message's Date header, `now` the time.
+fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Option<i64>, now: i64) -> SmimeStatus {
     let invalid = |reason: String, signer: Option<&X509Ref>| SmimeStatus {
         kind: SmimeKind::Signed,
         verdict: Some(SmimeVerdict::Invalid),
         signer: signer.and_then(signer_details),
         opaque,
         reason: Some(reason),
+        signed_at: None,
+        expired_on: None,
         signer_der: None,
     };
     let p7 = match Pkcs7::from_der(&s.p7) {
@@ -327,11 +371,22 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool) -> SmimeS
         return invalid(first_reason(&e), Some(&*signer));
     }
 
+    // The certificates are judged when the message was signed, as other
+    // mail programs do: the signature's signingTime (signed itself), else
+    // the Date header when the certificate was valid then, else now.
+    let signed_at = signing_time(&p7).or_else(|| {
+        let (from, until) = (unix(signer.not_before())?, unix(signer.not_after())?);
+        date.filter(|d| (from..=until).contains(d))
+    });
     let chain = p7.signed().and_then(|s| s.certificates()).map(|c| c.iter().map(ToOwned::to_owned).collect::<Vec<_>>()).unwrap_or_default();
-    let (verdict, reason) = match chain_result(&signer, &chain, &roots.store) {
-        Ok(()) if !made_out_to(&signer, from) => (SmimeVerdict::AddressMismatch, None),
-        Ok(()) => (SmimeVerdict::Valid, None),
-        Err((code, text)) => (chain_verdict(code), Some(text)),
+    let store = match roots.store_at(signed_at) {
+        Ok(store) => store,
+        Err(e) => return invalid(first_reason(&e), Some(&*signer)),
+    };
+    let (verdict, reason, expires) = match chain_result(&signer, &chain, &store) {
+        Ok(expires) if !made_out_to(&signer, from) => (SmimeVerdict::AddressMismatch, None, expires),
+        Ok(expires) => (SmimeVerdict::Valid, None, expires),
+        Err((code, text)) => (chain_verdict(code), Some(text), None),
     };
     SmimeStatus {
         kind: SmimeKind::Signed,
@@ -339,13 +394,46 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool) -> SmimeS
         signer: signer_details(&signer),
         opaque,
         reason,
+        signed_at,
+        // Valid when signed, expired since.
+        expired_on: expires.filter(|&t| t < now),
         signer_der: signer.to_der().ok(),
     }
 }
 
+/// The first signer's signingTime attribute (Unix seconds), when it has
+/// one. Signed attributes are covered by the signature.
+fn signing_time(p7: &Pkcs7) -> Option<i64> {
+    use foreign_types::{ForeignType, ForeignTypeRef};
+    use openssl_sys as ffi;
+    // SAFETY: the pointers come from OpenSSL and live as long as `p7`; each
+    // is checked for null before use, and the attribute's type is checked
+    // to be a time before its value is read as one.
+    unsafe {
+        let infos = ffi::PKCS7_get_signer_info(p7.as_ptr());
+        if infos.is_null() || ffi::OPENSSL_sk_num(infos.cast()) < 1 {
+            return None;
+        }
+        let info = ffi::OPENSSL_sk_value(infos.cast(), 0).cast::<ffi::PKCS7_SIGNER_INFO>();
+        if info.is_null() {
+            return None;
+        }
+        let attr = ffi::PKCS7_get_signed_attribute(info, ffi::NID_pkcs9_signingTime);
+        if attr.is_null() || !matches!((*attr).type_, ffi::V_ASN1_UTCTIME | ffi::V_ASN1_GENERALIZEDTIME) {
+            return None;
+        }
+        let time = (*attr).value.asn1_string.cast::<ffi::ASN1_TIME>();
+        if time.is_null() {
+            return None;
+        }
+        unix(openssl::asn1::Asn1TimeRef::from_ptr(time))
+    }
+}
+
 /// The signer's chain checked against the roots (S/MIME signing purpose,
-/// dates now): the OpenSSL error code and text when it fails.
-fn chain_result(signer: &X509Ref, chain: &[X509], store: &X509Store) -> Result<(), (i32, String)> {
+/// dates at the store's time): when the first certificate of the chain
+/// expires, or the OpenSSL error code and text when it fails.
+fn chain_result(signer: &X509Ref, chain: &[X509], store: &X509Store) -> Result<Option<i64>, (i32, String)> {
     let fail = |e: openssl::error::ErrorStack| (-1, first_reason(&e));
     let mut untrusted = Stack::<X509>::new().map_err(fail)?;
     for c in chain {
@@ -354,7 +442,8 @@ fn chain_result(signer: &X509Ref, chain: &[X509], store: &X509Store) -> Result<(
     let mut ctx = X509StoreContext::new().map_err(fail)?;
     ctx.init(store, signer, &untrusted, |c| {
         let ok = c.verify_cert()?;
-        Ok(if ok { Ok(()) } else { Err((c.error().as_raw(), c.error().error_string().to_string())) })
+        let expires = || c.chain().and_then(|chain| chain.iter().filter_map(|cert| unix(cert.not_after())).min());
+        Ok(if ok { Ok(expires()) } else { Err((c.error().as_raw(), c.error().error_string().to_string())) })
     })
     .map_err(fail)?
 }

@@ -41,7 +41,7 @@ struct Spec<'a> {
 
 impl<'a> Spec<'a> {
     fn ca(cn: &'a str) -> Self {
-        Spec { cn, email: None, ca: true, from_days: -1, until_days: 3650, key: None }
+        Spec { cn, email: None, ca: true, from_days: -1000, until_days: 3650, key: None }
     }
     fn person(cn: &'a str, email: &'a str) -> Self {
         Spec { cn, email: Some(email), ca: false, from_days: -1, until_days: 365, key: None }
@@ -443,4 +443,94 @@ fn messages_from_the_openssl_cms_tool_read_as_expected() {
 
     let encrypted = include_bytes!("../../../testdata/smime/encrypted.eml");
     assert_eq!(verify(encrypted, "alice@example.com", &none).unwrap().kind, SmimeKind::Encrypted);
+}
+
+/// `raw` checked as if it were `now` (the signature's own times as they are).
+fn check_at(raw: &[u8], from: &str, roots: &TrustStore, now: i64) -> SmimeStatus {
+    let Some(Ok(Found::Signed(s))) = find(raw) else { panic!("not a signed message") };
+    check(&s, from, roots, false, date_header(raw), now)
+}
+
+/// An RFC 5322 date for a Unix time (UTC).
+fn rfc5322(unix: i64) -> String {
+    let days = unix.div_euclid(DAY);
+    let secs = unix.rem_euclid(DAY);
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{day} {} {year} {:02}:{:02}:{:02} +0000", names[(month - 1) as usize], secs / 3600, secs % 3600 / 60, secs % 60)
+}
+
+/// A detached-signature message without signed attributes (so without
+/// signingTime), with this Date header.
+fn without_signing_time(signer: &Id, chain: &[&X509], date: i64) -> Vec<u8> {
+    let p7s = signature(signer, chain, BODY_PART.as_bytes(), Pkcs7Flags::DETACHED | Pkcs7Flags::BINARY | Pkcs7Flags::NOATTR);
+    let raw = String::from_utf8(detached_with("alice@example.com", BODY_PART, &p7s)).unwrap();
+    raw.replacen("Subject: Signed\r\n", &format!("Subject: Signed\r\nDate: {}\r\n", rfc5322(date)), 1).into_bytes()
+}
+
+#[test]
+fn signed_while_valid_then_expired_is_valid_with_a_note() {
+    let p = pki();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    // Read a year and a half later: Alice's certificate (a year) has expired.
+    let later = now() + 540 * DAY;
+    let status = check_at(&raw, "alice@example.com", &roots(&p), later);
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    let signed_at = status.signed_at.expect("signingTime");
+    assert!((signed_at - now()).abs() < 120, "the signature's own time");
+    assert_eq!(status.expired_on, unix(p.alice.cert.not_after()));
+    // Read now: valid, nothing expired.
+    let status = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!((status.verdict, status.expired_on), (Some(SmimeVerdict::Valid), None));
+}
+
+#[test]
+fn a_signing_time_before_the_certificate_is_valid_is_expired() {
+    let p = pki();
+    let early = issue(Spec { from_days: 30, until_days: 300, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let raw = detached("alice@example.com", &early, &[&p.intermediate.cert]);
+    // Even read once the certificate is valid: it was not when it signed.
+    let status = check_at(&raw, "alice@example.com", &roots(&p), now() + 60 * DAY);
+    assert_eq!(status.verdict, Some(SmimeVerdict::Expired), "{status:?}");
+    assert!(status.signed_at.is_some());
+    assert_eq!(status.expired_on, None);
+}
+
+#[test]
+fn without_signing_time_a_date_within_the_validity_counts() {
+    let p = pki();
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let date = now() - 100 * DAY;
+    let raw = without_signing_time(&old, &[&p.intermediate.cert], date);
+    let status = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    assert_eq!(status.signed_at, Some(date));
+    assert_eq!(status.expired_on, unix(old.cert.not_after()));
+}
+
+#[test]
+fn without_signing_time_a_date_outside_the_validity_is_ignored() {
+    let p = pki();
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    // A Date from before the certificate: judged now, when it has expired.
+    let raw = without_signing_time(&old, &[&p.intermediate.cert], now() - 500 * DAY);
+    let status = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Expired), "{status:?}");
+    assert_eq!((status.signed_at, status.expired_on), (None, None));
+    // Without any Date: the same.
+    let bare = String::from_utf8(raw).unwrap();
+    let bare = bare.split("\r\n").filter(|l| !l.starts_with("Date: ")).collect::<Vec<_>>().join("\r\n");
+    assert_eq!(verdict(bare.as_bytes(), "alice@example.com", &roots(&p)), SmimeVerdict::Expired);
+    // A valid certificate and a current Date: valid.
+    let raw = without_signing_time(&p.alice, &[&p.intermediate.cert], now() - DAY);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Valid);
 }

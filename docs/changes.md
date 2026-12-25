@@ -489,8 +489,13 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   with OpenSSL (`openssl` crate, already linked through native-tls): `PKCS7_verify` over the
   exact bytes of the signed part (retried in canonical CRLF form for mail stored with bare LF),
   then the signer's chain apart (`X509_verify_cert`, purpose S/MIME signing, the certificates the
-  signature carries as intermediates) against the OS roots (`X509_STORE_set_default_paths`,
-  loaded once), then From against the certificate's rfc822Name and emailAddress. Verdicts, worst
+  signature carries as intermediates) against the OS roots (`X509_STORE_set_default_paths`),
+  then From against the certificate's rfc822Name and emailAddress. Dates are judged at the
+  signing time, as Thunderbird and Outlook do: the first signer's signingTime attribute
+  (`PKCS7_get_signed_attribute` through openssl-sys; signed), else the Date header when it falls
+  within the signer certificate's validity, else now; a store is made per check with that time
+  (`X509_VERIFY_PARAM_set_time`). A chain valid then but expired now stays `valid` with
+  `expired_on` (the first expiry in the chain) and `signed_at` in the status. Verdicts, worst
   first: `invalid`, `unknown_issuer`, `expired` (also not yet valid, anywhere in the chain),
   `address_mismatch`, `valid`, `not_checked`; no OCSP or CRL. OpenSSL reads the BER that NSS
   and others send (RustCrypto's `cms` is DER only). Signatures over 1 MiB and blobs over 64 MiB
@@ -500,9 +505,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   stays. `messages::read` checks the signature each time (`smime::status`, one
   `fetch_raw_bytes`, on a blocking thread; never cached) and returns it as `smime_status`
   (`kind`, `verdict`, `signer`: subject, issuer, addresses, validity, SHA-256 fingerprint,
-  serial; `opaque`, `reason`); encrypted mail needs no fetch. A body cached as its `smime.p7m`
-  blob (before this) is fetched again. MCP `get_message` adds `smime` (kind, verdict, signer
-  addresses). The web shows the line above the body with the details in a popover, hides
+  serial; `opaque`, `reason`, `signed_at`, `expired_on`); encrypted mail needs no fetch. A body
+  cached as its `smime.p7m` blob (before this) is fetched again. MCP `get_message` adds `smime`
+  (kind, verdict, signer addresses). The web shows the line above the body with the details in a
+  popover (and *Certificate expired on … (valid when signed)* with `expired_on`), hides
   `smime.p7s` (and an encrypted message's `smime.p7m`) from the attachment chips and from
   forwards, and says an encrypted message cannot be opened yet. Test messages:
   `backend/testdata/smime` (`make.sh`, a self-signed certificate); the crate's tests make a

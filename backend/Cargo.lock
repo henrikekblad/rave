@@ -5296,8 +5296,11 @@ name = "rave-smime"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "foreign-types",
+ "libc",
  "mail-parser",
  "openssl",
+ "openssl-sys",
  "serde",
  "ts-rs",
 ]

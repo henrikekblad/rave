@@ -99,6 +99,9 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
     }
   })();
 
+  // Valid when it was signed, expired since: the verdict holds, with a note.
+  const expiredNote = status.expired_on != null ? t("expiredSince", { date: formatDate(status.expired_on) }) : null;
+
   return (
     <Popover.Root>
       <Popover.Trigger asChild>
@@ -110,7 +113,10 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
           className={cn("mx-4 mt-4 flex w-[calc(100%-2rem)] items-center gap-2 rounded-lg border p-3 text-left hover:opacity-90", TONE_BOX[tone])}
         >
           {TONE_ICON[tone]}
-          <span className="text-xs font-medium">{summary}</span>
+          <span className="text-xs font-medium">
+            {summary}
+            {expiredNote && <span className="block font-normal text-muted-foreground">{expiredNote}</span>}
+          </span>
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -128,6 +134,7 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
         >
           <p className="text-sm font-medium">{t("detailsTitle")}</p>
           <p className="mt-1 text-xs text-muted-foreground">{summary}</p>
+          {expiredNote && <p className="mt-1 text-xs text-muted-foreground" data-testid="smime-expired-since">{expiredNote}</p>}
           {signer ? (
             <dl className="mt-2 space-y-1.5 border-t border-border pt-2">
               <Row label={t("issuedTo")}>{signer.subject}</Row>
@@ -136,6 +143,7 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
               <Row label={t("validity")}>
                 {t("validityRange", { from: formatDate(signer.not_before), until: formatDate(signer.not_after) })}
               </Row>
+              {status.signed_at != null && <Row label={t("signedAt")}>{formatDate(status.signed_at)}</Row>}
               <Row label={t("fingerprint")} mono>{signer.fingerprint}</Row>
               {signer.serial && <Row label={t("serial")} mono>{signer.serial}</Row>}
               {status.reason && <Row label={t("reason")}>{status.reason}</Row>}

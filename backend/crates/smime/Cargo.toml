@@ -17,6 +17,10 @@ mail-parser = { workspace = true }
 # PKCS#7 reads the BER that S/MIME clients send, and its chain building
 # checks certificates for S/MIME signing.
 openssl = "0.10.81"
+# The signature's signingTime, which the openssl crate does not offer.
+openssl-sys = "0.9.117"
+foreign-types = "0.3"
+libc = { workspace = true }
 serde = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 
