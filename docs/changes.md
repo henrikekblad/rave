@@ -918,6 +918,26 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   reduced motion switch without sliding. The neighbours' events are fetched once (not polled), and
   the time grids beside each other scroll together, so 08:00 stays 08:00 after paging. Desktops
   with a mouse keep the old slide.
+- **CardDAV server** ([contacts.md](contacts.md#contacts-on-your-phone-carddav)): module
+  `carddav_server` beside `caldav_server`, behind the same `/dav` dispatch and the same
+  per-token rate limits. App passwords take a third DAV scope, `contacts:dav` (alone or with
+  `calendar:dav` and `files:webdav`; refused when `CARDDAV_SERVER_ENABLED=false` or in the demo;
+  capability `contacts_dav`). The principal (`/dav/principals/<login>/`, shared with CalDAV)
+  carries `addressbook-home-set` `/dav/addressbooks/<login>/`; `/.well-known/carddav` redirects to
+  `/dav/`. Collections: `contacts` (Rave's own contacts, `book_id` NULL, rendered as vCard 3.0 by
+  `contacts::vcard`, plus `contact_groups` as Apple group cards with
+  `X-ADDRESSBOOKSERVER-MEMBER`) and `book-<id>` per enabled CardDAV or Google book, served from
+  `card_objects.raw`, writable when the book can be written and its service answers. PROPFIND,
+  PROPPATCH (dead properties accepted, not kept), REPORT `addressbook-multiget`,
+  `addressbook-query` (prop-filter/text-match, no param-filter) and `sync-collection`, GET/PUT/
+  DELETE with `If-Match`/`If-None-Match`; MKCOL and collection DELETE refused. Writes go through
+  `contacts::write::save_contact` (`Replacing::Never`) and `delete_contact`, so the same
+  conflict rules (409 duplicate address, 412 remote change) and the write-back to the book's server
+  apply; lines of a book card Rave does not model are carried with `Books::apply_carry`. ETags
+  are hashes of the served card; sync tokens are a fingerprint of the collection's `{href → etag}`
+  state, with recent states kept in memory (6 per book) so a known token gets a delta and an
+  unknown one (after a restart) gets `valid-sync-token`, which makes clients resync in full. No
+  migration.
 
 *Speed*
 

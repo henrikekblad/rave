@@ -215,23 +215,28 @@ address. A proxy in front must:
 
 Under a path (`BASE_PATH=/webmail`), the address is `/webmail/dav/files/`.
 
-## CalDAV (Calendars on your phone)
+<a id="caldav-calendars-on-your-phone"></a>
 
-[Calendars on your phone](calendar.md#calendars-on-your-phone-caldav) use `/dav/` (the user's
-calendars are under `/dav/calendars/<login>/`) on Rave's own address. A proxy in front must:
+## CalDAV and CardDAV (Calendars and contacts on your phone)
 
-- pass `/.well-known/caldav` to Rave: phones and Thunderbird start there and Rave redirects them
-  to `/dav/` (RFC 6764). The examples above pass every path; a proxy that serves
-  `/.well-known/` itself (for certificates, say) must still send this one on;
+[Calendars on your phone](calendar.md#calendars-on-your-phone-caldav) and
+[contacts on your phone](contacts.md#contacts-on-your-phone-carddav) use `/dav/` (the user's
+calendars are under `/dav/calendars/<login>/`, the address books under
+`/dav/addressbooks/<login>/`) on Rave's own address. A proxy in front must:
+
+- pass `/.well-known/caldav` and `/.well-known/carddav` to Rave: phones and Thunderbird start
+  there and Rave redirects them to `/dav/` (RFC 6764). The examples above pass every path; a proxy
+  that serves `/.well-known/` itself (for certificates, say) must still send these on;
 - pass the methods `PROPFIND`, `PROPPATCH`, `REPORT` and `MKCALENDAR` (besides `OPTIONS`, `GET`,
   `HEAD`, `PUT`, `DELETE` and `MKCOL`), which nginx, Caddy and Traefik do by default;
 - pass the headers `Authorization`, `Depth`, `If-Match`, `If-None-Match` and `Schedule-Reply`
   unchanged, and the `ETag` header of the answers;
 - serve it over https, as for WebDAV: the app password goes with every request.
 
-Bodies are small (one event, at most 1 MB), so the `/dav/` limits for Files are more than enough.
-Under a path (`BASE_PATH=/webmail`), the address is `/webmail/dav/`; Rave also answers
-`/.well-known/caldav` at the host's root then, which the proxy must route to Rave if it can.
+Bodies are small (one event at most 1 MB, one contact with its photo at most 2 MB), so the `/dav/`
+limits for Files are more than enough. Under a path (`BASE_PATH=/webmail`), the address is
+`/webmail/dav/`; Rave also answers `/.well-known/caldav` and `/.well-known/carddav` at the host's
+root then, which the proxy must route to Rave if it can.
 
 ## The document editors
 

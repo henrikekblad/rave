@@ -183,6 +183,54 @@ kept for the 30 days only. *Unlink* on the card only unlinks: what was filled in
   are not offered as recipients.
   The setup: [Contacts (CardDAV)](calendar.md#contacts-carddav).
 
+## Contacts on your phone (CardDAV)
+
+Rave is a CardDAV server too: your contacts sync both ways with DAVx⁵ on Android, Contacts on
+iPhone, iPad and Mac, Thunderbird and other CardDAV apps. A contact you add, change or delete on
+the phone is in Rave at once, and the other way round at the phone's next sync.
+
+**Set it up** under Settings → Apps & access, as for
+[calendars on your phone](calendar.md#calendars-on-your-phone-caldav):
+
+1. *Give access* → *Calendars and contacts on my phone*, name it after the device, switch on
+   *Contacts* (and *Calendars* if the same app should sync both), and copy the password: it is
+   shown only once.
+2. In the app, sign in with the server address shown there (`https://mail.example.com/dav/`), your
+   Rave login as the user name, and the app password.
+   - **DAVx⁵** (Android): *Add account* → *Login with URL and user name*; it lists the address
+     books (and the calendars, if the password has both) to tick.
+   - **iPhone, iPad, Mac**: Settings → Contacts → Accounts → Add Account → Other → *Add CardDAV
+     Account*; Server is the address (just `mail.example.com` usually works too).
+   - **Thunderbird**: Address Book → *New Address Book* → *Add CardDAV Address Book*, the user name
+     and the address.
+
+**What syncs**
+
+- **Rave's own contacts** are the address book *Rave*, first in the list (iPhone and iPad show
+  only the first address book of an account). Names, email addresses, phone numbers and postal
+  addresses with their kinds, company, notes, birthday and photo sync both ways; other things an
+  app keeps on a contact (a nickname, a website, a second photo) are not kept. The star, the
+  counts and the chat links stay as they are in Rave.
+- **Groups** are group cards in that address book, as iPhone, Mac and DAVx⁵ write them: a group
+  made, renamed, filled or deleted in the app is the same in Rave, and the other way round. Only
+  Rave's own contacts can be in a group there. Categories on a contact are not read as groups.
+- **The address books of your other accounts** (CardDAV and Google) are there too, named
+  *Team (alice@example.com)*, as Rave has them, with everything their server keeps. A change on
+  the phone goes through Rave to that server, as if you had made it in Rave, and what the server
+  has but Rave does not show (a nickname, say) is kept. An address book Rave cannot write to, or
+  whose account needs you to sign in again, is read-only on the phone. Groups cannot be made
+  there.
+- A change Rave refuses in Rave is refused on the phone too: an email address another contact
+  already has, or a contact changed at the other server since Rave last synced it (the app syncs
+  again and shows the newer one).
+- An app password stops working as the calendar ones do (a changed password, revoked, 90 days
+  unused), and has the same limits: 300 requests per 5 minutes and 4 at once. One contact may be
+  2 MB as the app sends it, and one answer at most 16 MB; apps that ask for more get it in parts.
+
+An administrator turns this off with `CARDDAV_SERVER_ENABLED=false`. It is never on in the public
+demo. Behind a reverse proxy, `/.well-known/carddav` and the DAV methods must reach Rave: see
+[Reverse proxy](reverse-proxy.md#caldav-and-carddav-calendars-and-contacts-on-your-phone).
+
 ## When a sync fails
 
 Contacts from a CardDAV account or Google that have not synced for 6 hours (or never), or that

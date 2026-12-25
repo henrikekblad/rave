@@ -247,7 +247,7 @@ round at the phone's next sync.
 
 **Set it up** under Settings → Apps & access:
 
-1. *Give access* → *Calendars on my phone*, name it after the device (*My phone*), choose under
+1. *Give access* → *Calendars and contacts on my phone*, name it after the device (*My phone*), choose under
    *Expires* whether it stops working on a given day, and copy the password: it is shown only
    once. Tick *Also for Files (WebDAV)* if the same app should also reach
    [Files](files.md#mount-on-your-computer-webdav) (DAVx⁵ with a file app, say). Creating one asks
@@ -276,7 +276,8 @@ round at the phone's next sync.
   in Rave. Extra dates an app adds to a repeating event, or an event that repeats only on chosen
   dates (as Apple Calendar and Outlook write them), show on each of those dates in Rave, with their
   reminders and as busy time; changing the repetition in Rave's form replaces those dates.
-- Only events: tasks (VTODO) and contacts (CardDAV) are not offered here.
+- Only events: tasks (VTODO) are not offered. Contacts sync with the same kind of app password
+  (switch on *Contacts* too): see [Contacts on your phone](contacts.md#contacts-on-your-phone-carddav).
 - **Free/busy**: apps can ask when one of your calendars, or one shared with you, is busy (the
   CalDAV *free-busy-query*). When you add guests on an iPhone or Mac, Calendar shows their
   *Availability* for those who are users of this Rave and share at least one calendar with you
@@ -312,7 +313,7 @@ round at the phone's next sync.
 
 An administrator turns this off with `CALDAV_SERVER_ENABLED=false`. It is never on in the public
 demo. Behind a reverse proxy, `/.well-known/caldav` and the DAV methods must reach Rave: see
-[Reverse proxy](reverse-proxy.md#caldav-calendars-on-your-phone).
+[Reverse proxy](reverse-proxy.md#caldav-and-carddav-calendars-and-contacts-on-your-phone).
 
 ## Repeating events
 
