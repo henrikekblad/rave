@@ -85,6 +85,11 @@ The view and pins follow your mailbox across browsers and the Android app.
   `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints); otherwise they download. Old
   Excel files (`.xls`) and OpenDocument presentations need an older-formats converter
   (`OFFICE_CONVERTER_URL`, [configuration](configuration.md)).
+- Sign a PDF attachment: *Sign* in its preview puts your signature, initials and the date on its
+  pages (a visual signature, not a digital one), then *Reply with signed copy* answers with the
+  signed PDF attached, *Forward* sends the message on with it in place of the original, and
+  *Save to Files* keeps it. Signatures you draw or type are kept for next time. See
+  [Files](files.md#signing-a-pdf).
 - Print a message from the toolbar's *⋯* menu, also on phones and in the Android app (Android's
   print service, or *Save as PDF*).
 - Save mail as files: *Download (.eml)* in the *⋯* menu saves one message; *Export conversation

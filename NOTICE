@@ -14,3 +14,9 @@ backend/crates/smime/roots/mozilla-email.pem holds the root certificates
 Mozilla trusts for email, made from NSS's certdata.txt
 (https://hg.mozilla.org/projects/nss), under the Mozilla Public License 2.0
 (https://mozilla.org/MPL/2.0/); its header names the NSS release.
+
+frontend/public/fonts/signature/ holds Dancing Script (Copyright 2016 The Dancing
+Script Project Authors) and Caveat (Copyright 2014 The Caveat Project Authors),
+Latin and Latin Extended subsets as Google Fonts serves them, under the SIL Open
+Font License 1.1 (OFL-DancingScript.txt and OFL-Caveat.txt beside them), for
+typed signatures when signing a PDF.

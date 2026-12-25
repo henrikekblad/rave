@@ -473,6 +473,43 @@ the demo. Tested against a running Paperless-ngx (the `latest` image of December
 in-process imitation of its REST API (the shapes of API version 9, and the older ones for tag
 colours, select options and notes).
 
+## Signing a PDF
+
+*Sign* (the signature icon in the preview's header) puts your signature, your initials and the date on a
+PDF: an attachment of a message, or a PDF in My files.
+
+- **A visual signature**: what is added is a picture of your signature (and the date as text)
+  on the page, as when you sign a printout and scan it. It is not a digital (cryptographic)
+  signature that proves who signed and that nothing changed since; a PAdES digital signature
+  may come later. The dialog says so.
+- **Placing**: choose *Signature*, *Initials* or *Date*, then click or tap where it goes (or
+  *put it on page N* for the page in view, without a pointer). Drag a stamp to move it, drag its
+  corner or pinch it with two fingers to size it, and × or *Remove* takes it away. With the
+  keyboard, Tab reaches each stamp: the arrow keys move it (Shift for larger steps), `+` and `-`
+  size it, Delete removes it. Escape lets go of the stamp in hand first, then closes.
+- **Your signature**: type your name (it is filled in from your identity) and pick a
+  handwriting font, Dancing Script, Caveat or the device's own script font, or draw it on the
+  pad with a finger, a pen or the mouse; black or blue ink. *Keep for next time* (on by default)
+  keeps it in your account, so the next time it is one click, on every device; up to 20
+  signatures and initials together, removed with the bin on each. They are kept as pictures
+  (PNG) in your own database and never shown to anyone else.
+- **From a message** (the attachment's preview): *Reply with signed copy* opens a reply to the
+  message with the signed PDF attached, *Forward* forwards the message with the signed PDF in
+  place of the original (the other attachments come along), *Save to Files* keeps the signed
+  copy in Files (*Saved from mail* first), and *Download* saves it on the device. The file is
+  named *Contract (signed).pdf*.
+- **From Files** (the file's preview): *Save as new version* makes the signed PDF the file's
+  current version (the unsigned one stays in [Versions](#working-with-files), with the note
+  *Signed*; when the file was saved elsewhere in between, the signed copy is kept as a conflict
+  version instead), *Save as copy* puts *Contract (signed).pdf* next to it.
+- **In the browser**: the pages are stamped in your browser (with
+  [pdf-lib](https://github.com/cantoo-scribe/pdf-lib), MIT), and only the finished PDF goes to
+  the server. The original bytes are kept and the signature is added as an update to the file,
+  so a digital signature the PDF already has still covers the version it signed (a PDF reader
+  may say the document was changed after signing; Rave warns before you sign such a PDF). Form
+  fields keep how they look. A PDF that needs a password to open cannot be signed; one that only
+  restricts changes (an owner password) is signed and saved without that restriction.
+
 ## Document fields
 
 Files can be described as in Paperless-ngx, so a folder of scanned letters, invoices and

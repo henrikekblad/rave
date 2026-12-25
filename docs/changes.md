@@ -12,6 +12,13 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Server side*
 
+- **Kept signatures for signing PDFs** ([files.md](files.md#signing-a-pdf), board #265):
+  `pdf_signatures` in the user database (V165: kind `signature`/`initials`, source
+  `drawn`/`typed`, the PNG and its size), at most 20 per user. `GET`/`POST /api/pdf-signatures`
+  (`?kind=&source=`, the PNG as the body, at most 512 KB and 4000 px a side, its header read to
+  check it), `GET /api/pdf-signatures/{id}/image` (`nosniff`, a sandboxing CSP, cached as
+  immutable) and `DELETE /api/pdf-signatures/{id}`. The server never sees the PDF being signed,
+  only the finished file the browser saves or sends.
 - **Shared mailboxes** ([shared-mailboxes.md](shared-mailboxes.md)): `shared_mailboxes` and
   `shared_members` in the server database (V019); the owner is a directory login with a random
   password sealed under `DATA_DIR/shared_mailbox.key`, refused at sign-in and hidden from the
@@ -585,6 +592,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *In the app*
 
+- **Signing PDFs** ([files.md](files.md#signing-a-pdf), board #265): *Sign* in the attachment
+  and Files previews (`components/pdfsign/`). The browser stamps the pages with
+  [`@cantoo/pdf-lib`](https://github.com/cantoo-scribe/pdf-lib) (MIT; the maintained fork of
+  pdf-lib, chosen for its incremental save and its decryption of owner-password PDFs), loaded
+  only when signing; `lib/pdfSign.ts` turns places kept as fractions of the page as pdf.js shows
+  it (crop box within the media box, `/Rotate` applied) into the page's own coordinates and
+  saves an incremental update, so the original bytes and an earlier digital signature stay as
+  they were (a PDF encrypted with only an owner password is decrypted and written anew). The
+  page view is the attachment preview's `PdfPreview` with a layer over each page (`pageOverlay`,
+  `onPageChange`, `data`). Typed signatures use Dancing Script or Caveat (SIL OFL 1.1, Latin and
+  Latin Extended, in `public/fonts/signature/` with their licences, loaded with the FontFace API)
+  drawn to a canvas; drawn ones come from a pointer-events pad; both are PNGs with a transparent
+  background cut to the ink. The date is Helvetica text in the user's date format, digits only.
+  Reply attaches the copy through the forward's draft upload (`attachToOpenCompose`, Send waits
+  for it); Forward replaces the one attachment (`attachForwardedFiles(message, replace)`).
 - **Keyboard shortcut sets** ([keyboard-shortcuts.md](keyboard-shortcuts.md)): Gmail (default),
   Outlook or Thunderbird keys, or none (Settings → Reading, saved with the account). Actions are
   defined once (`lib/shortcuts/presets.ts`); a set maps them to keys, including two-key sequences
