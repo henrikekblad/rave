@@ -4369,6 +4369,22 @@
       "openFull": "Åpne stor forhåndsvisning",
       "previewOf": "Forhåndsvisning av {name}"
     },
+    "attachmentRisk": {
+      "program": "Et program ({ext}): åpner du det, kjører det på datamaskinen din",
+      "script": "Et skript ({ext}): åpner du det, kjører det på datamaskinen din",
+      "diskImage": "Et diskbilde ({ext}): åpnet blir det en stasjon der programmene slipper de vanlige kontrollene av nedlastede filer",
+      "officeMacros": "En Office-fil med makroer ({ext}): de kjører kode hvis du aktiverer dem",
+      "doubleExtension": "Et villedende navn: {decoy} foran den egentlige {real}",
+      "hiddenCharacters": "Navnet inneholder tegn som snur leseretningen; det egentlige navnet er {name}",
+      "disguisedProgram": "Filen er et program, uansett hva navnet eller typen sier",
+      "typeMismatch": "Ikke det den gir seg ut for: filen er {type}",
+      "archiveContains": "Et arkiv med en risikabel fil inni: {name}",
+      "archiveEncrypted": "Et passordbeskyttet arkiv: Rave kan ikke kontrollere filene i det",
+      "archiveUnchecked": "Et arkiv Rave ikke kan se inn i: filene i det er ikke kontrollert",
+      "confirmTitle": "Dette vedlegget kan være farlig",
+      "confirmAdvice": "Åpne det bare hvis du ventet det og stoler på avsenderen. Rave skanner ikke filer for virus.",
+      "confirmGoOn": "Fortsett likevel"
+    },
     "remote": {
       "blocked": "For å beskytte personvernet ditt er eksterne ressurser blokkert.",
       "allow": "Vis bilder",

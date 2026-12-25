@@ -4369,6 +4369,22 @@
       "openFull": "Apri anteprima completa",
       "previewOf": "Anteprima di {name}"
     },
+    "attachmentRisk": {
+      "program": "Un programma ({ext}): aprendolo, viene eseguito sul tuo computer",
+      "script": "Uno script ({ext}): aprendolo, viene eseguito sul tuo computer",
+      "diskImage": "Un’immagine disco ({ext}): aperta, diventa un’unità i cui programmi saltano i normali controlli sui file scaricati",
+      "officeMacros": "Un file Office con macro ({ext}): eseguono codice se le attivi",
+      "doubleExtension": "Un nome ingannevole: {decoy} davanti alla vera estensione {real}",
+      "hiddenCharacters": "Il nome contiene caratteri che invertono il senso di lettura; il nome vero è {name}",
+      "disguisedProgram": "Il file è un programma, qualunque cosa dicano il nome o il tipo",
+      "typeMismatch": "Non è ciò che dice di essere: il file è {type}",
+      "archiveContains": "Un archivio con dentro un file a rischio: {name}",
+      "archiveEncrypted": "Un archivio protetto da password: Rave non può controllare i file che contiene",
+      "archiveUnchecked": "Un archivio in cui Rave non può guardare: i suoi file non sono controllati",
+      "confirmTitle": "Questo allegato può essere pericoloso",
+      "confirmAdvice": "Aprilo solo se te lo aspettavi e ti fidi del mittente. Rave non cerca virus nei file.",
+      "confirmGoOn": "Continua comunque"
+    },
     "remote": {
       "blocked": "Per proteggere la tua privacy, i contenuti remoti sono stati bloccati.",
       "allow": "Mostra immagini",

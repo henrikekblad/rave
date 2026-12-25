@@ -4369,6 +4369,22 @@
       "openFull": "Open full preview",
       "previewOf": "Preview of {name}"
     },
+    "attachmentRisk": {
+      "program": "A program ({ext}): opening it runs it on your computer",
+      "script": "A script ({ext}): opening it runs it on your computer",
+      "diskImage": "A disk image ({ext}): opened, it becomes a drive whose programs skip the usual download checks",
+      "officeMacros": "An Office file with macros ({ext}): they run code if you enable them",
+      "doubleExtension": "A misleading name: {decoy} in front of the real {real}",
+      "hiddenCharacters": "The name holds characters that reverse how it reads; its real name is {name}",
+      "disguisedProgram": "The file is a program, whatever its name or type says",
+      "typeMismatch": "Not what it says it is: the file is {type}",
+      "archiveContains": "An archive with a risky file inside: {name}",
+      "archiveEncrypted": "A password-protected archive: Rave cannot check the files inside",
+      "archiveUnchecked": "An archive Rave cannot look into: its files are not checked",
+      "confirmTitle": "This attachment may be dangerous",
+      "confirmAdvice": "Open it only if you expected it and trust the sender. Rave does not scan files for viruses.",
+      "confirmGoOn": "Continue anyway"
+    },
     "remote": {
       "blocked": "To protect your privacy, remote resources have been blocked.",
       "allow": "Show images",

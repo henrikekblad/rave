@@ -69,6 +69,7 @@ import {
 } from "./ReadingPane/index";
 import { SenderTrustBanner, SenderTrustMark } from "./ReadingPane/SenderTrust";
 import { AttachmentBar } from "./ReadingPane/AttachmentBar";
+import { useAttachmentGate } from "./ReadingPane/useAttachmentGate";
 import { SmimeBanner } from "./ReadingPane/SmimeStatus";
 import { SmimeEncryptedView } from "./ReadingPane/SmimeDecrypt";
 import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./ReadingPane/InlinePgp";
@@ -389,6 +390,9 @@ export function ReadingPane() {
     activeFolder,
     selectedMessageUid ?? 0
   );
+
+  // A risky attachment asks before it is opened, downloaded or saved (once per attachment).
+  const attachmentGate = useAttachmentGate(`${activeFolder}\n${data?.uid ?? ""}`);
 
   // Once this message is shown, fetch the next one in the list in the background.
   const loadedUid = data?.uid;
@@ -718,6 +722,7 @@ export function ReadingPane() {
           accountId={activeAccountId}
           initialIndex={previewIndex}
           onClose={() => setPreviewIndex(null)}
+          beforeDownload={attachmentGate.ask}
           officePreview={officePreview}
           heicPreview={heicPreview}
           videoTranscode={videoTranscode}
@@ -743,15 +748,17 @@ export function ReadingPane() {
                   {att.filename && editorOf(att.filename) && (
                     <EditButton
                       name={att.filename}
-                      onEdit={() => {
-                        setPreviewIndex(null);
-                        void edit({ kind: "attachment", folderId: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? "", contentType: att.content_type ?? "" });
-                      }}
+                      onEdit={() =>
+                        attachmentGate.run(att, () => {
+                          setPreviewIndex(null);
+                          void edit({ kind: "attachment", folderId: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? "", contentType: att.content_type ?? "" });
+                        })
+                      }
                     />
                   )}
                   <button
                     type="button"
-                    onClick={() => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") })}
+                    onClick={() => attachmentGate.run(att, () => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") }))}
                     className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                     title={t("attachments.saveToFiles")}
                     aria-label={t("attachments.saveToFiles")}
@@ -793,7 +800,7 @@ export function ReadingPane() {
       })()}
 
       {/* Attachment bar: under the conversation, right above this message's body */}
-      <AttachmentBar message={data} filesOn={filesOn} onOpen={setPreviewIndex} onSaveToFiles={setSavingToFiles} />
+      <AttachmentBar message={data} filesOn={filesOn} onOpen={setPreviewIndex} onSaveToFiles={setSavingToFiles} gate={attachmentGate} />
 
       {/* Meeting invitation: answer it here */}
       {data.attachments.some(
