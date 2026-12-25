@@ -97,25 +97,33 @@ rest, and no single `rustc` holds all the code at once:
 
 | Crate | What | The server's paths |
 |---|---|---|
-| `rave-decode` (`crates/decode`) | The OCR worker's decoders and the `ocr-worker` process, the attachment text readers (PDF text layers, Office, OpenDocument, RTF), the picture edits of Files, the snippet and MIME helpers | `crate::ocr::{pdf, heif, worker, …}`, `crate::search::builtin`, `crate::search::mime`, `crate::files::image_edit`, `crate::snippet` |
+| `rave-decode` (`crates/decode`) | The OCR worker's decoders and the `ocr-worker` process, the attachment text readers (PDF text layers, Office, OpenDocument, RTF), the picture edits of Files, the MIME helpers | `crate::ocr::{pdf, heif, worker, …}`, `crate::search::builtin`, `crate::search::mime`, `crate::files::image_edit` |
 | `rave-sieve` (`crates/sieve`) | Filter rule types, the Sieve script parser, editor and generator, IMAP modified UTF-7, tag keywords | `crate::db::filters::{FilterRule, …}`, `crate::sieve::script`, `crate::imap_utf7`, `crate::tag_keywords` |
 | `rave-doc-fields` (`crates/doc-fields`) | Dates and payment details read from documents' text and QR codes | `crate::files::docs::date`, `crate::files::docs::payment`, `crate::files::docs::store::parse_decimal` |
+| `rave-db` (`crates/db`) | The per-user and server SQLite databases: the pool, the queries, the migrations (`crates/db/migrations/`, `crates/db/migrations_server/`), and the small rules the queries share with the rest of the server (folder kinds, token scopes, the shared-mailbox registry, signature sanitising, usage counters) | `crate::db::*` (but `db::calendar`, `calendar_series`, `calendars`, `tag_jobs`), `crate::auth::user_data`, `crate::folder_kind`, `crate::users::{flags, gate}`, `crate::shared_mailbox::names`, `crate::internal_stats` |
+| `rave-text` (`crates/text`) | The plain text of mail bodies: message snippets, HTML made plain (used by `rave-decode` and `rave-db`) | `crate::snippet` |
 
 The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
-so the rest of its code does not know the difference. What the crates need of the server stays in
-the server (the OCR worker's limits and slots, the database, routes): a crate never depends on the
-server. A crate has only the dependencies and features it uses; the server's features `ocr`,
-`heic` and `ts-export` turn on the crates' own. Dependencies used by more than one member are
+so the rest of its code does not know the difference: `src/db/mod.rs` is `pub use rave_db::*` plus
+the tables whose queries need the server's own code, which stay there (the calendar's: a series'
+RDATEs are read with the CalDAV server's iCalendar code; the tag and bulk jobs': their undo reads
+the job plans). A new migration goes in `crates/db/migrations/` (the server database's in
+`crates/db/migrations_server/`). What the crates need of the server stays in the server (the OCR
+worker's limits and slots, routes, sessions): a crate never depends on the server. A crate has only
+the dependencies and features it uses; the server's features `ocr`, `heic`, `matrix`, `stickers`
+and `ts-export` turn on the crates' own. Dependencies used by more than one member are
 `[workspace.dependencies]` in `backend/Cargo.toml`, profiles and `[patch]` stay there too. The
 crates have the fixed version `0.0.0` (never published; a release bumps only the server).
 
 `cargo build`, `cargo test` and `cargo clippy` in `backend/` take every member;
-`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`) runs one crate's tests
-without building the server. `cargo test --bins` runs only the server's: add `--lib` for the
-crates'. A crate's test fixtures the server's tests use are behind its `test-support` feature
-(the server's dev-dependency turns it on). To split out another crate, move leaf modules (few
-`use crate::` edges into the rest of the server), make what the server uses `pub`, and re-export
-it at the old path; add the crate's manifest to the dependency layer of the `Dockerfile`.
+`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`) runs one
+crate's tests without building the server. `cargo test --bins` runs only the server's: add `--lib`
+for the crates'. A crate's test fixtures the server's tests use are behind its `test-support`
+feature (the server's dev-dependency turns it on): rave-db's makes a new user database in tests a
+copy of one migrated once per process, and has `pool::open_test_db` and the like. To split out
+another crate, move leaf modules (few `use crate::` edges into the rest of the server), make what
+the server uses `pub`, and re-export it at the old path; add the crate's manifest to the dependency
+layer of the `Dockerfile`.
 
 ## Adding an MCP tool
 

@@ -123,7 +123,7 @@ Every plural and select needs an `other` case.
    (its own name, the default formatting locale, and a locale for the ISO date format; check that
    `new Date().toLocaleString("<tag>")` gives ISO-style dates for the latter).
 3. `frontend/src/lib/i18n/messages.ts`: add a loader (`de: () => import("@/messages/de.json")`).
-4. `backend/src/db/display_preferences.rs`: add the code to `LANGUAGES` (the server rejects others).
+4. `backend/crates/db/src/display_preferences.rs`: add the code to `LANGUAGES` (the server rejects others).
 
 The language then appears in Settings → Appearance → Language, and "Automatic" picks it for browsers
 that ask for it.

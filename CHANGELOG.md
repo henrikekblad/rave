@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **The databases are a crate of their own, for contributors.** The per-user and server databases (the pool, the queries and the migrations, now in `backend/crates/db/migrations/` and `migrations_server/`) are `rave-db`, and the plain text of mail bodies is `rave-text`, so `cargo test -p rave-db` runs the database tests without building the server, and a change to a route rebuilds a smaller server crate (its tests build about a tenth faster). The calendar's and the jobs' tables stay in the server for now. Nothing changes for installs: the migrations are the same files. See [Development](docs/development.md#backend-layout). (Board card #241)
+
 ## [0.27.0] – 2026-12-24
 
 Merry Christmas Eve! 🎄 The inbox can now be split into tabs as in Gmail (off unless you turn it on), keyboard shortcuts got a page of their own with a key for any palette command, and the command palette acts on what is open and finds contacts, notes and tasks. On a phone a message's menu has Reply, Reply all and Forward, you choose the buttons on mail notifications, and you can see who reacted in chat. AI agents now work in shared mailboxes and see mail that arrived while Rave was closed.
