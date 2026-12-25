@@ -106,12 +106,18 @@ type DocState =
 
 interface PdfPreviewProps {
   url: string;
+  /** The PDF's bytes, when the caller has them (signing, #265): not fetched from `url` then. */
+  data?: Uint8Array;
   /** Shown instead of the pages when the PDF cannot be read (encrypted, damaged, not loaded). */
   fallback: ReactNode;
   /** Shown while the PDF is fetched (an office file is converted first, which takes a while). */
   loadingText?: string;
   /** Shown instead of the pages when there are more than MAX_PAGES (default: `fallback`). */
   tooLong?: (numPages: number) => ReactNode;
+  /** Drawn over each page, filling it (signing: the stamps placed on it). */
+  pageOverlay?: (pageNumber: number) => ReactNode;
+  /** The page across the upper third of the view, as it changes. */
+  onPageChange?: (pageNumber: number) => void;
 }
 
 /**
@@ -132,7 +138,7 @@ async function fetchPdf(url: string, signal: AbortSignal): Promise<ArrayBuffer> 
   }
 }
 
-export default function PdfPreview({ url, fallback, loadingText, tooLong }: PdfPreviewProps) {
+export default function PdfPreview({ url, data: given, fallback, loadingText, tooLong, pageOverlay, onPageChange }: PdfPreviewProps) {
   const t = useTranslations("reader.attachments");
   const [state, setState] = useState<DocState>({ status: "loading" });
 
@@ -143,7 +149,8 @@ export default function PdfPreview({ url, fallback, loadingText, tooLong }: PdfP
     const abort = new AbortController();
     (async () => {
       try {
-        const [pdfjs, data] = await Promise.all([loadPdfjs(), fetchPdf(url, abort.signal)]);
+        // pdf.js takes the bytes it is given to its worker: a copy of the caller's.
+        const [pdfjs, data] = await Promise.all([loadPdfjs(), given ? given.slice().buffer : fetchPdf(url, abort.signal)]);
         if (cancelled) return;
         const dir = pdfjsDir(pdfjs.version);
         // No onPassword: an encrypted PDF rejects with PasswordException.
@@ -177,17 +184,29 @@ export default function PdfPreview({ url, fallback, loadingText, tooLong }: PdfP
       abort.abort();
       void destroy?.().catch(() => {});
     };
-  }, [url]);
+  }, [url, given]);
 
   if (state.status === "error") return <>{fallback}</>;
   if (state.status === "tooLong") return <>{tooLong ? tooLong(state.numPages) : fallback}</>;
   if (state.status === "loading") {
     return <p className="text-sm text-muted-foreground">{loadingText ?? t("loading")}</p>;
   }
-  return <PdfPages doc={state.doc} numPages={state.numPages} firstAspect={state.aspect} />;
+  return <PdfPages doc={state.doc} numPages={state.numPages} firstAspect={state.aspect} pageOverlay={pageOverlay} onPageChange={onPageChange} />;
 }
 
-function PdfPages({ doc, numPages, firstAspect }: { doc: PDFDocumentProxy; numPages: number; firstAspect: number }) {
+function PdfPages({
+  doc,
+  numPages,
+  firstAspect,
+  pageOverlay,
+  onPageChange,
+}: {
+  doc: PDFDocumentProxy;
+  numPages: number;
+  firstAspect: number;
+  pageOverlay?: (pageNumber: number) => ReactNode;
+  onPageChange?: (pageNumber: number) => void;
+}) {
   const t = useTranslations("reader.attachments");
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageEls = useRef<HTMLElement[]>([]);
@@ -342,6 +361,12 @@ function PdfPages({ doc, numPages, firstAspect }: { doc: PDFDocumentProxy; numPa
     };
   }, [numPages]);
 
+  const onPageChangeRef = useRef(onPageChange);
+  useEffect(() => {
+    onPageChangeRef.current = onPageChange;
+  });
+  useEffect(() => onPageChangeRef.current?.(current), [current]);
+
   const rendered = useMemo(() => {
     const nearest = [...near].sort((a, b) => Math.abs(a - current) - Math.abs(b - current) || a - b);
     return new Set(nearest.slice(0, MAX_RENDERED));
@@ -385,6 +410,7 @@ function PdfPages({ doc, numPages, firstAspect }: { doc: PDFDocumentProxy; numPa
               label={t("pdfPage", { page: n, total: numPages })}
               failedText={t("previewFailed")}
               onAspect={onAspect}
+              overlay={pageOverlay?.(n)}
             />
           ))}
         </div>
@@ -439,6 +465,7 @@ interface PdfPageProps {
   label: string;
   failedText: string;
   onAspect: (n: number, aspect: number) => void;
+  overlay?: ReactNode;
 }
 
 const PdfPage = memo(function PdfPage({
@@ -451,6 +478,7 @@ const PdfPage = memo(function PdfPage({
   label,
   failedText,
   onAspect,
+  overlay,
 }: PdfPageProps) {
   const holderRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
@@ -562,7 +590,8 @@ const PdfPage = memo(function PdfPage({
   return (
     <div
       data-page={pageNumber}
-      role="img"
+      // With stamps on it the page holds controls: a group, not a picture.
+      role={overlay ? "group" : "img"}
       aria-label={label}
       className="relative shrink-0 bg-white shadow-md"
       style={style}
@@ -572,6 +601,7 @@ const PdfPage = memo(function PdfPage({
       {failed && (
         <p className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">{failedText}</p>
       )}
+      {overlay}
     </div>
   );
 });

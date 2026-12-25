@@ -38,6 +38,7 @@ pub mod messages;
 pub mod mute;
 pub mod notification_preferences;
 pub mod outbox;
+pub mod pdf_signatures;
 pub mod pgp;
 pub mod pool;
 pub mod push;

@@ -62,6 +62,7 @@ import { LocalFiles } from "./ReadingPane/LocalFiles";
 import { FolderInput } from "lucide-react";
 import { useFilesEnabled } from "@/hooks/useFiles";
 import { SaveToFilesDialog, editedCopyOf, type AttachmentRef } from "@/components/files/SaveToFilesDialog";
+import { SignPdfButton, isSignablePdf } from "@/components/pdfsign/SignPdfButton";
 import { isEditableImage } from "@/lib/imageEdit";
 import { EditButton } from "@/components/files/EditButton";
 import { useEditFile } from "@/hooks/useEditor";
@@ -762,9 +763,15 @@ export function ReadingPane() {
                     : null
               : undefined
           }
-          actions={
-            filesOn
-              ? (att) => (
+          actions={(att) => (
+            <>
+              {isSignablePdf(att.content_type, att.filename) && (
+                <SignPdfButton
+                  source={{ kind: "attachment", message: data, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment"), url: `${attachmentBaseUrl}/${encodeURIComponent(att.id)}${activeAccountId ? `?account_id=${encodeURIComponent(activeAccountId)}` : ""}`, filesOn }}
+                  onSent={() => setPreviewIndex(null)}
+                />
+              )}
+              {filesOn && (
                   <>
                   {att.filename && editorOf(att.filename) && (
                     <EditButton
@@ -785,9 +792,9 @@ export function ReadingPane() {
                     <FolderInput className="size-4" />
                   </button>
                   </>
-                )
-              : undefined
-          }
+              )}
+            </>
+          )}
         />
       )}
       {savingToFiles && <SaveToFilesDialog attachment={savingToFiles} onClose={() => setSavingToFiles(null)} />}

@@ -51,6 +51,7 @@ pub mod activity_log;
 pub mod display_preferences;
 pub mod recent_searches;
 pub mod saved_searches;
+pub mod pdf_signatures;
 pub mod templates;
 pub mod drafts;
 pub mod export_notice;
@@ -198,6 +199,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(search_all::routes())
         .merge(recent_searches::routes())
         .merge(saved_searches::routes())
+        .merge(pdf_signatures::routes())
         .merge(templates::routes())
         .merge(tags::routes())
         .merge(tag_admin::routes())

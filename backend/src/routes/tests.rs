@@ -9546,3 +9546,5 @@ mod shared_access;
 mod shared_assign;
 
 mod sharing;
+
+mod pdf_signatures;

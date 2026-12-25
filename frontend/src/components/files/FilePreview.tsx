@@ -12,6 +12,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useEditFile } from "@/hooks/useEditor";
 import { EditButton } from "./EditButton";
+import { SignPdfButton, isSignablePdf } from "@/components/pdfsign/SignPdfButton";
 import { thumbFit, useThumbCaps } from "./FileGrid";
 import type { Attachment } from "@/types/message";
 import type { FileEntry } from "@/types/files";
@@ -129,7 +130,7 @@ export function FileViewer({
 
 /**
  * A file of My files in the viewer ([`FileViewer`]), with the other files
- * of the list to step through, and *Edit* when an editor takes it. A
+ * of the list to step through, *Sign* for a PDF (#265) and *Edit* when an editor takes it. A
  * picture has quick edits (#107) saved as a new version of it; not
  * `embedded` (the preview pane).
  */
@@ -186,18 +187,20 @@ export function FilePreview({
           },
         };
       }}
-      actions={(file) => {
-        if (!editorOf(file.name)) return null;
-        return (
-          <EditButton
-            name={file.name}
-            onEdit={() => {
-              onClose();
-              void edit({ kind: "file", file });
-            }}
-          />
-        );
-      }}
+      actions={(file) => (
+        <>
+          {isSignablePdf(file.mime, file.name) && <SignPdfButton source={{ kind: "file", file, url: MY_FILE_URLS.view(file) }} />}
+          {editorOf(file.name) && (
+            <EditButton
+              name={file.name}
+              onEdit={() => {
+                onClose();
+                void edit({ kind: "file", file });
+              }}
+            />
+          )}
+        </>
+      )}
     />
   );
 }

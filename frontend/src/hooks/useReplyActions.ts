@@ -19,7 +19,7 @@ import { formatRecipients, replyRecipients } from "@/lib/replyRecipients";
 import type { EmailAddress, MessageDetail } from "@/types/message";
 import { useReplyIdentity } from "@/hooks/useReplyIdentity";
 import { useMyAddresses } from "@/hooks/useMyAddresses";
-import { useForwardAttachments } from "@/hooks/useForwardAsAttachment";
+import { useForwardAttachments, type ForwardReplacement } from "@/hooks/useForwardAsAttachment";
 import type { ReplyDraftRef } from "@/hooks/useCompose";
 
 function formatAddressList(addresses: EmailAddress[]): string {
@@ -33,8 +33,8 @@ export interface ReplyActions {
    * the message (`existing`, see useReplyDraft) opens again, else a new reply.
    */
   reply: (data: MessageDetail, opts: { all: boolean; existing: ReplyDraftRef | null }) => Promise<void>;
-  /** Forward, with its attachments. */
-  forward: (data: MessageDetail) => void;
+  /** Forward, with its attachments (`replace`: one of them as another file, its signed copy). */
+  forward: (data: MessageDetail, replace?: ForwardReplacement) => void;
 }
 
 /**
@@ -101,7 +101,7 @@ export function useReplyActions(): ReplyActions {
   );
 
   const forward = useCallback(
-    (data: MessageDetail) => {
+    (data: MessageDetail, replace?: ForwardReplacement) => {
       const hasHtml = !!(data.html && data.html.trim());
       const toList = formatAddressList(data.to_addresses);
       useComposeStore.getState().openForward({
@@ -111,7 +111,8 @@ export function useReplyActions(): ReplyActions {
           : buildForwardBody(data.text, data.from_address, data.date, data.subject, toList),
         isHtml: hasHtml,
       });
-      forwardAttachments(data);
+      if (replace) forwardAttachments(data, replace);
+      else forwardAttachments(data);
     },
     [forwardAttachments],
   );
