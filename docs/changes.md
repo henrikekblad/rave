@@ -446,6 +446,25 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   more reading when the first reading is clearly in another of the languages (also after a
   mail's text chose the order: the page itself decides). `Ocr::key` keeps the configured list, and a change that
   only drops or reorders languages reads nothing again (mail and Files).
+- **WebDAV modification times and checksums** ([files.md](files.md#working-offline-two-way-sync),
+  board card #261): `webdav::oc`. `X-OC-Mtime` (Unix seconds, a fraction cut off) on PUT,
+  COPY and MOVE sets `files.modified_at` (`files::db::set_modified`, as the imports'
+  `keep_modified`; no migration) and answers `X-OC-MTime: accepted`, so `getlastmodified`,
+  `Last-Modified` and the web app's *Modified* are the client's time; `file_versions.created_at`
+  stays the save time, and `If-Modified-Since` compares the later of the two. Not on a stale
+  save's conflict version. PROPPATCH sets it from `DAV:lastmodified` (rclone's `SetModTime`),
+  `DAV:getlastmodified` (Unix seconds or an HTTP date; 409 when neither, removal 403) and
+  `Win32LastModifiedTime` (kept when it reads as a date, else taken and dropped as before);
+  other `DAV:` properties stay 403 and the files root's times too. The current version's
+  SHA-256 is `oc:checksums` (`SHA256:<hex>`, asked for by name or in `include`, not in
+  `allprop`) and `OC-Checksum` on GET, HEAD and PUT. A PUT's `OC-Checksum` (`SHA256`, `SHA1`,
+  `MD5`; others skipped) is checked as the body streams (SHA-1/MD5 hashed beside the staging's
+  SHA-256 only when sent): 400 and nothing kept when it differs. rclone's webdav backend reads
+  only `SHA1:`/`MD5:` from `oc:checksums`, so no hash is shared with it; storing a SHA-1 would
+  need a column on `file_blobs` and was left out. `vendor=nextcloud` does not fit (it wants
+  `/dav/files/<user>` for chunked uploads and asks the server to recalculate a hash with
+  `PATCH`); `owncloud` (and `rclone`) do. Names that differ only in case stay one file (the
+  case-insensitive `name_key` is the design: Finder and Explorer address files in any case).
 
 - **Split inbox** ([mail.md](mail.md#split-inbox), board card #50, issue #70): Gmail's five
   categories (Primary, Promotions, Social, Updates, Forums), one per message in
