@@ -238,6 +238,17 @@ limits for Files are more than enough. Under a path (`BASE_PATH=/webmail`), the 
 `/webmail/dav/`; Rave also answers `/.well-known/caldav` and `/.well-known/carddav` at the host's
 root then, which the proxy must route to Rave if it can.
 
+## Booking pages and share links
+
+[Booking pages and share links](calendar.md#booking-pages-and-share-links) are opened by people who
+are not signed in: the pages `/b/<slug>` and `/c/<token>`, and their API under
+`/api/public/booking/` and `/api/public/calendar/` (a share link's feed is
+`/api/public/calendar/<token>/calendar.ics`, which calendar apps fetch). The examples above pass
+every path; a proxy that only lets signed-in paths through, or one with its own login in front of
+Rave (an SSO gateway, basic auth), must let these through without it. The links in the mails
+point to `WEBAUTHN_RP_ORIGIN` (with `BASE_PATH`), so that must be the address people outside use.
+The per-address limits need `TRUSTED_PROXIES` set, as the sign-in limits do.
+
 ## The document editors
 
 The optional [document editors](../deploy/office/README.md) need an address of their own, never
