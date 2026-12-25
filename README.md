@@ -45,21 +45,28 @@ author on a 125,000-message archive; expect configuration changes between minor 
   server (every folder), or just the inbox's last N days; or mail from a file (a Google Takeout
   archive, any mbox, .eml or an Outlook .pst) under Settings → Import & export
   ([moving to Rave](docs/moving-to-rave.md)).
-- **Calendar:** Rave's own, Google and Outlook calendars two-way, CalDAV servers, ICS
-  subscriptions, recurring events and invitations ([calendar](docs/calendar.md)).
+- **Calendar:** calendars of your own, shared with other users with free/busy, next to Google and
+  Outlook calendars two-way, CalDAV servers and ICS subscriptions; recurring events and invitations;
+  and Rave as a CalDAV server, so your phone's calendar app syncs with it ([calendar](docs/calendar.md)).
 - **Contacts and tasks:** contacts synced both ways with CardDAV servers (iCloud, Fastmail,
   Nextcloud...) and Google Contacts; tasks of Rave's own, from CalDAV servers and Google Tasks,
-  and *Make task* from an email ([tasks](docs/tasks.md)).
+  and *Make task* from an email; any list as a Kanban board, also shared with other users, with
+  comments and agents that can pick up cards ([tasks](docs/tasks.md)).
+- **Shared mailboxes:** one address such as `support@` that several people read and answer from,
+  each with their own login and search ([shared mailboxes](docs/shared-mailboxes.md)).
 - **Files:** your own files and folders next to the mail, with versions, every mail attachment
-  and chat file in one place, *Save to Files* from mail and chat, and Google Drive or Takeout
-  import; optional in-browser editors for Word, Excel, PowerPoint, PDF and pictures (beta)
+  and chat file in one place, *Save to Files* from mail and chat, search inside scans and photos
+  with OCR, document fields with payment details read from invoices, and import from Google Drive
+  or Paperless-ngx; optional in-browser editors for Word, Excel, PowerPoint, PDF and pictures (beta)
   ([Files](docs/files.md)).
-- **Feels familiar:** keyboard shortcuts as in Gmail, Outlook or Thunderbird
-  ([list](docs/keyboard-shortcuts.md)), a [split inbox](docs/mail.md#split-inbox) with Gmail's
+- **Feels familiar:** keyboard shortcuts as in Gmail, Outlook or Thunderbird, with your own keys
+  for any command, and a command palette that acts on what is open
+  ([shortcuts](docs/keyboard-shortcuts.md)), a [split inbox](docs/mail.md#split-inbox) with Gmail's
   tabs (Primary, Promotions, Social…), the inbox by account, quick filters, sender images
   (BIMI logos, Gravatar, site icons, fetched by your server), 12 languages.
 - **AI agents (MCP):** Claude and other MCP clients can search, read, draft replies and organise
-  mail with the permissions you give each token; sending is off unless you allow it
+  mail, also in shared mailboxes, and work on tasks, notes and chats, with the permissions you give
+  each token; sending is off unless you allow it
   ([how it works](docs/mcp.md)).
 - **Phone and desktop:** an installable PWA with push notifications, and an
   [Android app on Google Play](https://play.google.com/store/apps/details?id=se.sensnology.rave)
@@ -79,7 +86,8 @@ author on a 125,000-message archive; expect configuration changes between minor 
   <img src="docs/screenshots/global-search-desktop.webp" alt="Search everything (Ctrl+K) for Harbor, opened over Files: hits grouped under Mail, Chat and Files, the selected Word file showing the matching text from inside it" width="100%">
 </p>
 
-The full list, benchmarks and a comparison with Roundcube: [docs/features.md](docs/features.md).
+The full list: [docs/features.md](docs/features.md). How Rave compares with Roundcube, SnappyMail,
+SOGo, Nextcloud and others: [rave.sensnology.se/compare](https://rave.sensnology.se/compare).
 
 ## Chat
 
