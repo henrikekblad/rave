@@ -285,6 +285,28 @@ pub async fn envelope(
     Ok(res)
 }
 
+/// Checks of inner signatures each user may make: a burst of
+/// [`SIGNATURE_BURST`] (a folder of encrypted mail opened one after another),
+/// then [`SIGNATURE_PER_SECOND`] a second.
+static SIGNATURE_CHECKS: std::sync::LazyLock<governor::DefaultKeyedRateLimiter<String>> = std::sync::LazyLock::new(|| {
+    let rate = std::num::NonZeroU32::new(SIGNATURE_PER_SECOND).expect("not zero");
+    let burst = std::num::NonZeroU32::new(SIGNATURE_BURST).expect("not zero");
+    governor::RateLimiter::keyed(governor::Quota::per_second(rate).allow_burst(burst))
+});
+const SIGNATURE_BURST: u32 = 30;
+const SIGNATURE_PER_SECOND: u32 = 2;
+
+fn signature_turn(session: &SessionState) -> Result<(), AppError> {
+    if SIGNATURE_CHECKS.len() > 10_000 {
+        SIGNATURE_CHECKS.retain_recent();
+    }
+    SIGNATURE_CHECKS.check_key(&session.user_hash).map_err(|_| AppError::Status {
+        status: StatusCode::TOO_MANY_REQUESTS,
+        code: crate::error::codes::RATE_LIMITED,
+        message: "Too many signatures checked at once; wait a moment".into(),
+    })
+}
+
 /// `POST /api/messages/{folder}/{uid}/smime-signature`: the signature inside
 /// this message, which the browser decrypted, checked against the digest it
 /// made of the content and the message's From and Date (from the cache, not
@@ -297,6 +319,7 @@ pub async fn inner_signature(
     Json(req): Json<InnerSignatureRequest>,
 ) -> Result<Json<rave_smime::SmimeStatus>, AppError> {
     let folder = folder_for(&session, &folder_id)?;
+    signature_turn(&session)?;
     let p7 = B64.decode(req.signature.trim()).map_err(|_| bad("The signature is not base64"))?;
     let digest = B64.decode(req.digest.trim()).map_err(|_| bad("The digest is not base64"))?;
     if req.digest_algorithm.len() > 64 || digest.len() > 64 {
