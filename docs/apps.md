@@ -22,7 +22,9 @@ in what the operating system lets a web page do.
 - A phone layout with a folder drawer, swipe actions (each side chosen in Settings → Mobile, one
   of them can be the message's menu), a menu on a long press of a message, or selecting it
   instead (Settings → Mobile → *Press and hold*), taps that select while messages are selected
-  ([Mail](mail.md#reading-and-writing)) and pull to refresh; a three-pane desktop.
+  ([Mail](mail.md#reading-and-writing)) and pull to refresh; a three-pane desktop. Swipes and
+  press and hold in the message list work with a finger on any touch screen (touch laptops and
+  monitors, tablets in the wide layout), while a mouse keeps dragging messages to folders.
 - A bottom tab bar on phones: Mail first (then Chat), and the other products you pick in
   Settings → Mobile (Calendar, Contacts, Tasks, Files, Search, Compose) in the order you set
   there. Up to five tabs fit; with more, the first four stay on the bar and the fifth place is

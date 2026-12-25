@@ -6,6 +6,12 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+Thanks to @turnipy for asking for touch controls at any screen size (#174).
+
+### Changed
+
+- **Swipes and press and hold on any touch screen**. Swiping a message in the list (archive, delete, mark as read or unread and the rest you pick in Settings → Mobile) and pressing and holding it for its menu worked only in the phone layout. They now follow your finger at any screen size, so a touch laptop, a touch monitor or a tablet showing the wide layout with the reading pane has them too, with the same settings. A mouse on the same device works as before: it drags messages to folders, selects text and right-clicks for the menu, and never swipes. See [Mail](docs/mail.md#reading-and-writing). ([#174](https://github.com/henrikekblad/rave/issues/174))
+
 ## [0.27.0] – 2026-12-24
 
 Merry Christmas Eve! 🎄 The inbox can now be split into tabs as in Gmail (off unless you turn it on), keyboard shortcuts got a page of their own with a key for any palette command, and the command palette acts on what is open and finds contacts, notes and tasks. On a phone a message's menu has Reply, Reply all and Forward, you choose the buttons on mail notifications, and you can see who reacted in chat. AI agents now work in shared mailboxes and see mail that arrived while Rave was closed.
