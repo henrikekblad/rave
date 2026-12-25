@@ -79,6 +79,32 @@ pub struct MatchingCount {
     pub count: u32,
     /// There are more than one job acts on: it takes the first `count`.
     pub capped: bool,
+    /// A filter's conditions (`rule`): those (their places) the cached mail
+    /// cannot tell (the spam scanner's mark, a negative or exact test of the
+    /// message text), so `count` says nothing about how many the rule
+    /// matches. The filter editor says so instead of showing it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncountable: Vec<u32>,
+    /// A filter's conditions look for words in the message text: the cache
+    /// has its preview only, so the rule matches at least `count`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_least: bool,
+}
+
+impl MatchingCount {
+    /// `found` messages of the set, of which a job takes at most the cap.
+    fn of(found: usize, set: &MatchingSet) -> Self {
+        let (uncountable, at_least) = match &set.rule {
+            Some(rule) => db::filters::countability(&rule.conditions),
+            None => (Vec::new(), false),
+        };
+        MatchingCount {
+            count: found.min(MAX_MESSAGES) as u32,
+            capped: found > MAX_MESSAGES,
+            uncountable: uncountable.into_iter().map(|i| i as u32).collect(),
+            at_least,
+        }
+    }
 }
 
 /// What to do with every message of the set.
@@ -440,12 +466,10 @@ pub async fn count_handler(
     // A whole folder: the server's count (the cache may not have every
     // message yet), as the job takes the server's list.
     if let Some(exists) = whole_folder_count(&services, &session, &set).await? {
-        let n = exists as usize;
-        return Ok(Json(MatchingCount { count: n.min(MAX_MESSAGES) as u32, capped: n > MAX_MESSAGES }).into_response());
+        return Ok(Json(MatchingCount::of(exists as usize, &set)).into_response());
     }
     let found = resolve(&services, &session, &set, MAX_MESSAGES + 1, false).await?;
-    let capped = found.len() > MAX_MESSAGES;
-    Ok(Json(MatchingCount { count: found.len().min(MAX_MESSAGES) as u32, capped }).into_response())
+    Ok(Json(MatchingCount::of(found.len(), &set)).into_response())
 }
 
 /// The server's message count when the set is a whole folder (no filter);

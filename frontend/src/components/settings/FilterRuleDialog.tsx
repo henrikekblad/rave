@@ -22,6 +22,7 @@ import {
   earlierRuleTakes,
   rulesAbove,
   rulesBelowReaching,
+  scopeQuery,
   serverRulesFirst,
   senderConditions,
   senderDomain,
@@ -30,6 +31,7 @@ import {
   type FilterSource,
 } from "@/lib/filterFromSearch";
 import { Chip } from "@/components/ui/Chip";
+import { FilterRulePreview } from "@/components/settings/FilterRulePreview";
 import { Dialog } from "@/components/ui/Dialog";
 import { useTranslations } from "@/lib/i18n";
 
@@ -442,6 +444,9 @@ function ActionRow({
 // Dialog
 // ---------------------------------------------------------------------------
 
+/** A rule made in Settings: no search or message it came from. */
+const NO_SOURCE: FilterSource = { name: "", conditions: [] };
+
 export type DialogMode = { type: "create"; source?: FilterSource } | { type: "edit"; rule: FilterRule };
 
 export function FilterRuleDialog({
@@ -504,7 +509,8 @@ export function FilterRuleDialog({
   // a search or a message that files the mail away (a second rule must not
   // file it again), off otherwise.
   const stopProcessing = stopChoice ?? (!!source && actions.some((a) => a.action_type === "move" || a.action_type === "delete"));
-  const autoName = source ? ruleSummaryName(conditions, actions, new Map(tags.map((tag) => [tag.id, tag.name]))) || source.name : "";
+  const tagNames = new Map(tags.map((tag) => [tag.id, tag.name]));
+  const autoName = source ? ruleSummaryName(conditions, actions, tagNames) || source.name : "";
   const name = typedName ?? autoName;
   // A rule kept as Sieve text (server-side Sieve mode) is edited as text.
   const [rawText, setRawText] = useState<string | null>(initial?.raw ?? null);
@@ -599,13 +605,14 @@ export function FilterRuleDialog({
 
   const isPending = createFilter.isPending || updateFilter.isPending || startBulkJob.isPending;
 
-  // "Also apply to the N messages that match now": counted once typing stops.
-  const wanted = source && rawText === null ? applySetFor(source, conditions, matchMode) : null;
+  // "N messages match now" (the preview) and "Also apply to the N messages
+  // that match now": counted once typing stops, the older count cancelled.
+  const wanted = rawText === null ? applySetFor(source ?? NO_SOURCE, conditions, matchMode) : null;
   const setKey = useDebouncedValue(wanted ? JSON.stringify(wanted) : "", 400);
   // A new object each render is fine: the count is keyed by its JSON.
   const applySet = setKey ? (JSON.parse(setKey) as AnyMatchingSet) : null;
   const settled = setKey === (wanted ? JSON.stringify(wanted) : "");
-  const { data: matching, isFetching: counting } = useMatchingCount(applySet, !!applySet);
+  const { data: matching, isFetching: counting, error: countError } = useMatchingCount(applySet, !!applySet);
   // Forwarding and saving to Files are for new mail: old mail is not sent on or saved.
   const newMailOnly = (a: FilterAction) => a.action_type === "forward" || a.action_type === SAVE_FILES;
   const actsOnOldMail = actions.some((a) => !newMailOnly(a));
@@ -800,6 +807,22 @@ export function FilterRuleDialog({
           <span>{t("runsInRave")}</span>
         </p>
       )}
+
+      {/* The rule in plain words, and how many messages it matches now */}
+      <FilterRulePreview
+        conditions={conditions}
+        matchMode={matchMode}
+        actions={actions}
+        stopProcessing={stopProcessing}
+        enabled={enabled}
+        tagNames={tagNames}
+        countSet={wanted ? applySet : null}
+        matching={settled ? matching : undefined}
+        counting={!!wanted && (!settled || counting)}
+        error={settled ? countError : null}
+        searchScope={scopeQuery(source?.unused ?? [])}
+        showScope={!source}
+      />
       </>)}
 
       {/* Also apply to the messages that match now (a bulk job) */}
