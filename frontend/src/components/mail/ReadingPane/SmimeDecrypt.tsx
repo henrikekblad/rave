@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { Loader2, Lock } from "lucide-react";
-import { apiBytes, apiPostBytes } from "@/lib/api";
+import { apiBytes, apiPost } from "@/lib/api";
 import { useTranslations } from "@/lib/i18n";
 import { readMimeBody, type MimeFile } from "@/lib/mime";
 import { fetchSmimeIdentity, useSmimeIdentities } from "@/hooks/useSmime";
 import type { MessageDetail } from "@/types/message";
-import type { SmimeInner } from "@/types/generated/SmimeInner";
 import type { SmimeStatus } from "@/types/generated/SmimeStatus";
 import { EmailRenderer, type LightEmailsDark } from "../EmailRenderer";
 import { LocalFiles } from "./LocalFiles";
@@ -18,7 +17,7 @@ export interface SmimeDecrypted {
   text: string;
   html: string | null;
   attachments: MimeFile[];
-  /** The signature inside it, as the server checked it; null when not signed. */
+  /** The signature inside it, as the server checked it (from its digest); null when not signed. */
   inner: SmimeStatus | null;
 }
 
@@ -53,12 +52,18 @@ function messagePath(message: Pick<MessageDetail, "folder_id" | "uid">): string 
   return `/messages/${encodeURIComponent(message.folder_id)}/${message.uid}`;
 }
 
+/** A signature inside that could not be checked without sending the message. */
+function notChecked(opaque: boolean, reason: string): SmimeStatus {
+  return { kind: "signed", verdict: "not_checked", signer: null, opaque, reason, signed_at: null, expired_on: null };
+}
+
 /**
  * Decrypts an encrypted S/MIME message in the browser: the enveloped-data
  * from the server, the user's own certificate it is encrypted to, its key
  * unsealed with `passphrase`. A signature inside is checked on the server
- * (`smime-inner`, which keeps nothing of the message). Throws with a code
- * (`decryptErrorKey`).
+ * from the signature and the digest of what it signed
+ * (`POST …/smime-signature`, `lib/smime/inner.ts`): the decrypted message
+ * never leaves the browser. Throws with a code (`decryptErrorKey`).
  */
 export async function decryptSmimeMessage(
   message: Pick<MessageDetail, "folder_id" | "uid">,
@@ -84,9 +89,18 @@ export async function decryptSmimeMessage(
   let mime = await decryptEnvelope(der, { certificate: found.certificate, pkcs8 });
   let inner: SmimeStatus | null = null;
   if (isSignedSmime(new TextDecoder().decode(mime.subarray(0, 4096)))) {
-    const checked = await apiPostBytes<SmimeInner>(`${messagePath(message)}/smime-inner`, new Blob([mime]), "application/octet-stream");
-    inner = checked.status;
-    if (checked.content) mime = unb64(checked.content);
+    const { innerSignature } = await import("@/lib/smime/inner");
+    const signed = await innerSignature(mime);
+    mime = signed.mime;
+    if (signed.kind === "check") {
+      try {
+        inner = await apiPost<SmimeStatus>(`${messagePath(message)}/smime-signature`, signed.check);
+      } catch {
+        inner = notChecked(signed.check.opaque, "the server could not be asked");
+      }
+    } else if (signed.kind === "unchecked") {
+      inner = notChecked(signed.opaque, signed.reason);
+    }
   }
   const body = readMimeBody(new TextDecoder().decode(mime));
   const attachments = body.attachments.filter((a) => !SIGNATURE_TYPES.includes(a.contentType));

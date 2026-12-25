@@ -26,6 +26,9 @@ use openssl::x509::verify::X509VerifyParam;
 use openssl::x509::{X509, X509NameRef, X509PurposeId, X509Ref, X509StoreContext};
 use serde::Serialize;
 
+mod digest;
+pub use digest::{DigestRefusal, verify_digest};
+
 #[cfg(test)]
 mod tests;
 
@@ -67,7 +70,10 @@ pub enum SmimeVerdict {
     AddressMismatch,
     /// Signed by the sender, unchanged, with a trusted certificate.
     Valid,
-    /// Not checked (the message could not be read from the server).
+    /// Not checked: the message could not be read from the server, or the
+    /// signature inside a decrypted message could not be checked without
+    /// the message itself (no signed attributes, a digest the browser
+    /// cannot make).
     NotChecked,
 }
 
@@ -349,9 +355,9 @@ pub fn not_checked(shape: Shape) -> SmimeStatus {
     }
 }
 
-/// Checks a signature: `date` is the message's Date header, `now` the time.
-fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Option<i64>, now: i64) -> SmimeStatus {
-    let invalid = |reason: String, signer: Option<&X509Ref>| SmimeStatus {
+/// An invalid signature, with its certificate's details when known.
+fn invalid_status(reason: String, signer: Option<&X509Ref>, opaque: bool) -> SmimeStatus {
+    SmimeStatus {
         kind: SmimeKind::Signed,
         verdict: Some(SmimeVerdict::Invalid),
         signer: signer.and_then(signer_details),
@@ -361,7 +367,24 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
         expired_on: None,
         signer_der: None,
         capabilities: None,
-    };
+    }
+}
+
+/// A signature that matches what was signed, to be judged by its
+/// certificates ([`judge`]).
+struct Matched {
+    signer: X509,
+    /// The certificates the signature carries.
+    chain: Vec<X509>,
+    /// Its signingTime attribute (Unix seconds).
+    signing_time: Option<i64>,
+    /// Its SMIMECapabilities attribute (DER).
+    capabilities: Option<Vec<u8>>,
+}
+
+/// Checks a signature: `date` is the message's Date header, `now` the time.
+fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Option<i64>, now: i64) -> SmimeStatus {
+    let invalid = |reason: String, signer: Option<&X509Ref>| invalid_status(reason, signer, opaque);
     let p7 = match Pkcs7::from_der(&s.p7) {
         Ok(p) => p,
         Err(e) => return invalid(first_reason(&e), None),
@@ -391,18 +414,25 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
     if let Err(e) = matches {
         return invalid(first_reason(&e), Some(&*signer));
     }
+    let chain = p7.signed().and_then(|s| s.certificates()).map(|c| c.iter().map(ToOwned::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+    let matched = Matched { signer, chain, signing_time: signing_time(&p7), capabilities: capabilities(&p7) };
+    judge(matched, from, roots, opaque, date, now)
+}
 
+/// The verdict on a signature that matches: its signer's certificate
+/// chained to the roots at the time it was signed, and made out to `from`.
+fn judge(m: Matched, from: &str, roots: &TrustStore, opaque: bool, date: Option<i64>, now: i64) -> SmimeStatus {
+    let Matched { signer, chain, signing_time, capabilities } = m;
     // The certificates are judged when the message was signed, as other
     // mail programs do: the signature's signingTime (signed itself), else
     // the Date header when the certificate was valid then, else now.
-    let signed_at = signing_time(&p7).or_else(|| {
+    let signed_at = signing_time.or_else(|| {
         let (from, until) = (unix(signer.not_before())?, unix(signer.not_after())?);
         date.filter(|d| (from..=until).contains(d))
     });
-    let chain = p7.signed().and_then(|s| s.certificates()).map(|c| c.iter().map(ToOwned::to_owned).collect::<Vec<_>>()).unwrap_or_default();
     let store = match roots.store_at(signed_at) {
         Ok(store) => store,
-        Err(e) => return invalid(first_reason(&e), Some(&*signer)),
+        Err(e) => return invalid_status(first_reason(&e), Some(&*signer), opaque),
     };
     let (verdict, reason, expires) = match chain_result(&signer, &chain, &store) {
         Ok(expires) if !made_out_to(&signer, from) => (SmimeVerdict::AddressMismatch, None, expires),
@@ -419,7 +449,7 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
         // Valid when signed, expired since.
         expired_on: expires.filter(|&t| t < now),
         signer_der: signer.to_der().ok(),
-        capabilities: capabilities(&p7),
+        capabilities,
     }
 }
 

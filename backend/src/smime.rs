@@ -83,25 +83,41 @@ pub(crate) async fn status(
     found
 }
 
-/// The S/MIME inside a message the browser decrypted (`mime`, the inner
-/// entity), sent from `from`: its signature checked as [`status`] checks an
-/// outer one, and, signed as one opaque blob, its content to show. `None`
-/// when the inner entity is not signed S/MIME. Nothing of it is stored but a
-/// valid signature's certificate.
-pub(crate) async fn inner(mime: Vec<u8>, from: &str, keep: Keep<'_>) -> Result<Option<(SmimeStatus, Option<Vec<u8>>)>, String> {
+/// What the browser sends to have the signature inside a message it
+/// decrypted checked: never the message itself.
+pub(crate) struct InnerSignature {
+    /// The signed-data without its content (the detached form).
+    pub p7: Vec<u8>,
+    /// The digest algorithm the signature names (OID, dotted).
+    pub algorithm: String,
+    /// The digest of what was signed, made by the browser.
+    pub digest: Vec<u8>,
+    /// Signed as one opaque blob (the browser took the content out).
+    pub opaque: bool,
+}
+
+/// The signature inside a message the browser decrypted, sent from `from`
+/// on `date`: checked as [`status`] checks an outer one, against the digest
+/// the browser made of the content (`rave_smime::verify_digest`). `Ok(Err)`
+/// when the request is refused (the content came along). Nothing is stored
+/// but a valid signature's certificate.
+pub(crate) async fn inner_signature(
+    sig: InnerSignature,
+    from: &str,
+    date: Option<i64>,
+    keep: Keep<'_>,
+) -> Result<Result<SmimeStatus, rave_smime::DigestRefusal>, String> {
     let from = from.to_string();
-    let found = tokio::task::spawn_blocking(move || {
+    let checked = tokio::task::spawn_blocking(move || {
         let roots = roots().ok_or("the roots for S/MIME signatures could not be loaded")?;
-        let Some(status) = rave_smime::verify(&mime, &from, roots) else { return Ok(None) };
-        let content = if status.opaque { rave_smime::opaque_content(&mime) } else { None };
-        Ok::<_, String>(Some((status, content)))
+        Ok::<_, String>(rave_smime::verify_digest(&sig.p7, &sig.algorithm, &sig.digest, &from, roots, sig.opaque, date))
     })
     .await
     .map_err(|e| e.to_string())??;
-    if let Some((status, _)) = &found {
+    if let Ok(status) = &checked {
         keep_certificate(status, &keep).await;
     }
-    Ok(found)
+    Ok(checked)
 }
 
 /// Keeps a valid signature's certificate ([`keepable`]); a failure is only logged.

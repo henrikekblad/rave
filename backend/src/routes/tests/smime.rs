@@ -240,29 +240,81 @@ async fn an_encrypted_message_gives_its_envelope_when_asked() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// The signature of `DETACHED` and the digest of the part it signs (as
+/// the browser sends them for a signature inside an encrypted message).
+fn signature_request(raw: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    use mail_parser::PartType;
+    use sha2::Digest;
+    let parsed = mail_parser::MessageParser::default().parse(raw).unwrap();
+    let PartType::Multipart(children) = &parsed.parts[0].body else { panic!("not multipart") };
+    let signed = &parsed.parts[children[0] as usize];
+    let content = &raw[signed.offset_header as usize..signed.offset_end as usize];
+    let p7 = parsed.parts[children[1] as usize].contents().to_vec();
+    (p7, sha2::Sha256::digest(content).to_vec())
+}
+
+async fn post_signature(t: &TagTestApp, uid: u32, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+    t.call("POST", &format!("/api/messages/{}/{uid}/smime-signature", t.folder_id), Some(body)).await
+}
+
 #[tokio::test]
-async fn a_decrypted_message_has_its_signature_checked_against_the_cached_from() {
-    let t = app(body(ENCRYPTED, None, vec![]), Some(ENCRYPTED));
-    let uri = format!("/api/messages/{}/1/smime-inner", t.folder_id);
-    // Signed inside (as Outlook signs, then encrypts): checked.
-    let (status, out) = send(&t, "POST", &uri, DETACHED.to_vec()).await;
-    assert_eq!(status, StatusCode::OK);
-    let out: serde_json::Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(out["status"]["kind"], "signed", "{out}");
-    assert_eq!(out["status"]["verdict"], "unknown_issuer");
-    assert!(out["content"].is_null());
-    // Opaque inside: its content comes back to show.
-    let (_, out) = send(&t, "POST", &uri, OPAQUE.to_vec()).await;
-    let out: serde_json::Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(out["status"]["opaque"], true);
+async fn a_signature_inside_a_decrypted_message_is_checked_from_its_digest() {
     use base64::Engine;
-    let content = base64::engine::general_purpose::STANDARD.decode(out["content"].as_str().unwrap()).unwrap();
-    assert!(String::from_utf8_lossy(&content).contains("Hello Bob, this is signed."));
-    // Not signed: nothing.
-    let (_, out) = send(&t, "POST", &uri, b"Content-Type: text/plain\r\n\r\nHi\r\n".to_vec()).await;
-    let out: serde_json::Value = serde_json::from_slice(&out).unwrap();
-    assert!(out["status"].is_null(), "{out}");
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let t = app(body(ENCRYPTED, None, vec![]), Some(ENCRYPTED));
+    let (p7, digest) = signature_request(DETACHED);
+    let request = |digest: &[u8]| serde_json::json!({ "signature": b64(&p7), "digest_algorithm": "2.16.840.1.101.3.4.2.1", "digest": b64(digest), "opaque": false });
+
+    // Signed inside (as Outlook signs, then encrypts): checked against the cached From.
+    let (status, out) = post_signature(&t, 1, request(&digest)).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["kind"], "signed", "{out}");
+    assert_eq!(out["verdict"], "unknown_issuer", "self-signed: {out}");
+    assert_eq!(out["signer"]["emails"], serde_json::json!(["alice@example.com"]));
+    assert_eq!(out["opaque"], false);
+    assert!(out.get("signer_der").is_none());
+    assert!(out.get("content").is_none(), "nothing of the message comes back");
+
+    // Another content than was signed: invalid.
+    let mut changed = digest.clone();
+    changed[0] ^= 0xff;
+    let (_, out) = post_signature(&t, 1, request(&changed)).await;
+    assert_eq!(out["verdict"], "invalid", "{out}");
+    assert_eq!(out["reason"], "digest failure");
+
+    // A signature with its content (the message itself): refused.
+    let opaque_p7 = {
+        let parsed = mail_parser::MessageParser::default().parse(OPAQUE).unwrap();
+        parsed.parts[0].contents().to_vec()
+    };
+    let (status, _) = post_signature(&t, 1, serde_json::json!({ "signature": b64(&opaque_p7), "digest_algorithm": "2.16.840.1.101.3.4.2.1", "digest": b64(&digest), "opaque": true })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Not base64, not a digest: refused.
+    let (status, _) = post_signature(&t, 1, serde_json::json!({ "signature": "%%%", "digest_algorithm": "2.16.840.1.101.3.4.2.1", "digest": b64(&digest) })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = post_signature(&t, 1, serde_json::json!({ "signature": b64(&p7), "digest_algorithm": "2.16.840.1.101.3.4.2.1", "digest": b64(&[0; 100]) })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     // Another message than the cached one: not found.
-    let (status, _) = send(&t, "POST", &format!("/api/messages/{}/77/smime-inner", t.folder_id), DETACHED.to_vec()).await;
+    let (status, _) = post_signature(&t, 77, request(&digest)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    // The old route that took the decrypted message is gone.
+    let (status, _) = send(&t, "POST", &format!("/api/messages/{}/1/smime-inner", t.folder_id), DETACHED.to_vec()).await;
+    assert!(status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED, "{status}");
+}
+
+#[tokio::test]
+async fn a_signature_request_larger_than_a_signature_is_refused() {
+    let t = app(body(ENCRYPTED, None, vec![]), Some(ENCRYPTED));
+    let big = "A".repeat(crate::routes::smime::MAX_SIGNATURE_REQUEST_BYTES + 10);
+    let body = format!(r#"{{"signature":"{big}","digest_algorithm":"2.16.840.1.101.3.4.2.1","digest":"AA=="}}"#).into_bytes();
+    let mut req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/messages/{}/1/smime-signature", t.folder_id))
+        .header("x-requested-with", "XMLHttpRequest")
+        .header("content-type", "application/json");
+    for (name, value) in &t.auth {
+        req = req.header(*name, value);
+    }
+    let response = t.app.clone().oneshot(req.body(Body::from(body)).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }

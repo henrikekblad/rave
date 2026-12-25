@@ -7,13 +7,14 @@
 //!   as PGP's); the server reads the certificate itself for the details.
 //! - `GET /api/messages/{folder}/{uid}/smime-envelope`: an encrypted
 //!   message's enveloped-data as DER, for the browser to decrypt.
-//! - `POST /api/messages/{folder}/{uid}/smime-inner`: the MIME the browser
-//!   decrypted, when it is signed: the signature checked (as for any signed
-//!   message), and an opaque one's content. Nothing of it is stored.
+//! - `POST /api/messages/{folder}/{uid}/smime-signature`: the signature
+//!   inside a message the browser decrypted, checked without the message:
+//!   the browser sends the signature without its content and the digest of
+//!   what was signed (`crate::smime::inner_signature`). The server never
+//!   sees the decrypted message.
 
 use std::sync::Arc;
 
-use axum::body::Bytes;
 use axum::extract::Path;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -36,8 +37,9 @@ const MAX_CHAIN: usize = 10;
 const MAX_CERT_BYTES: usize = 64 * 1024;
 /// The largest sealed private key: an RSA 16384-bit key is some 10 KB.
 const MAX_SEALED_KEY_BYTES: usize = 64 * 1024;
-/// The largest decrypted message checked: as large as a message may be.
-const MAX_INNER_BYTES: usize = rave_smime::MAX_OPAQUE_BYTES;
+/// The largest request to check an inner signature: the signature (as
+/// large as `rave_smime` reads one) in base64, with room for the rest.
+pub(crate) const MAX_SIGNATURE_REQUEST_BYTES: usize = rave_smime::MAX_SIGNATURE_BYTES / 3 * 4 + 4096;
 
 /// One of the user's own certificates (`GET /api/smime/identities`).
 #[derive(Debug, Serialize)]
@@ -106,16 +108,21 @@ pub struct StoreIdentityRequest {
     pub private_key_enc: String,
 }
 
-/// The inner signature of a decrypted message (`POST …/smime-inner`).
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts-export", ts(export))]
-pub struct SmimeInner {
-    /// The signature as checked; `None` when the decrypted message is not
-    /// signed with S/MIME.
-    pub status: Option<rave_smime::SmimeStatus>,
-    /// Signed as one opaque blob: the MIME inside it (base64), to show.
-    pub content: Option<String>,
+/// The signature inside a message the browser decrypted
+/// (`POST …/smime-signature`): never the message itself.
+#[derive(Debug, Deserialize)]
+pub struct InnerSignatureRequest {
+    /// The CMS signed-data without its content (DER or BER, base64): the
+    /// `smime.p7s`, or an opaque signature with its content taken out.
+    pub signature: String,
+    /// The digest algorithm the signature names (OID, dotted).
+    pub digest_algorithm: String,
+    /// The digest of what was signed (base64): the signed part in canonical
+    /// form (CRLF line ends), or an opaque signature's content.
+    pub digest: String,
+    /// Signed as one opaque blob.
+    #[serde(default)]
+    pub opaque: bool,
 }
 
 fn bad(msg: &str) -> AppError {
@@ -278,29 +285,37 @@ pub async fn envelope(
     Ok(res)
 }
 
-/// `POST /api/messages/{folder}/{uid}/smime-inner`: the body is the MIME the
-/// browser decrypted from this message; its signature is checked against the
-/// message's From (from the cache, not from the browser).
-pub async fn inner(
+/// `POST /api/messages/{folder}/{uid}/smime-signature`: the signature inside
+/// this message, which the browser decrypted, checked against the digest it
+/// made of the content and the message's From and Date (from the cache, not
+/// from the browser). A signature that carries its content is refused: the
+/// server is not to see the decrypted message.
+pub async fn inner_signature(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
     Path((folder_id, uid)): Path<(FolderId, u32)>,
-    body: Bytes,
-) -> Result<Json<SmimeInner>, AppError> {
+    Json(req): Json<InnerSignatureRequest>,
+) -> Result<Json<rave_smime::SmimeStatus>, AppError> {
     let folder = folder_for(&session, &folder_id)?;
-    if body.len() > MAX_INNER_BYTES {
-        return Err(AppError::Status { status: StatusCode::PAYLOAD_TOO_LARGE, code: "MESSAGE_TOO_LARGE", message: "Message too large".into() });
+    let p7 = B64.decode(req.signature.trim()).map_err(|_| bad("The signature is not base64"))?;
+    let digest = B64.decode(req.digest.trim()).map_err(|_| bad("The digest is not base64"))?;
+    if req.digest_algorithm.len() > 64 || digest.len() > 64 {
+        return Err(bad("Not a digest"));
     }
     let cached = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::messages::get_single_message(conn, &folder, uid))
         .await
         .map_err(AppError::InternalError)?
         .ok_or_else(|| AppError::NotFound(format!("Message UID {uid} not found")))?;
     let keep = crate::smime::Keep { db: &db_pool_manager, user_hash: &session.user_hash };
-    let found = crate::smime::inner(body.to_vec(), &cached.from_address, keep).await.map_err(AppError::InternalError)?;
-    Ok(Json(match found {
-        Some((status, content)) => SmimeInner { status: Some(status), content: content.map(|c| B64.encode(c)) },
-        None => SmimeInner { status: None, content: None },
-    }))
+    let sig = crate::smime::InnerSignature { p7, algorithm: req.digest_algorithm, digest, opaque: req.opaque };
+    let date = (cached.date_epoch > 0).then_some(cached.date_epoch);
+    match crate::smime::inner_signature(sig, &cached.from_address, date, keep).await.map_err(AppError::InternalError)? {
+        Ok(status) => Ok(Json(status)),
+        Err(rave_smime::DigestRefusal::Attached) => Err(bad("The signature is to come without the message")),
+        Err(rave_smime::DigestRefusal::TooLarge) => {
+            Err(AppError::Status { status: StatusCode::PAYLOAD_TOO_LARGE, code: "SIGNATURE_TOO_LARGE", message: "Signature too large".into() })
+        }
+    }
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
@@ -313,8 +328,8 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/smime/identities/{id}", get(get_identity).delete(delete_identity))
         .route("/messages/{folder}/{uid}/smime-envelope", get(envelope))
         .route(
-            "/messages/{folder}/{uid}/smime-inner",
-            post(inner).layer(axum::extract::DefaultBodyLimit::max(MAX_INNER_BYTES + 1024)),
+            "/messages/{folder}/{uid}/smime-signature",
+            post(inner_signature).layer(axum::extract::DefaultBodyLimit::max(MAX_SIGNATURE_REQUEST_BYTES)),
         )
         .authed()
 }

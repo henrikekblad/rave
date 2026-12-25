@@ -612,3 +612,144 @@ fn a_ber_envelope_with_indefinite_lengths_comes_out_as_der() {
     let back = CmsContentInfo::from_der(&out).unwrap().decrypt(&p.alice.key, &p.alice.cert).unwrap();
     assert_eq!(back, BODY_PART.as_bytes());
 }
+
+// The signature inside a decrypted message, checked from its digest
+// (`verify_digest`): the browser sends the signature without the content.
+
+const SHA256: &str = "2.16.840.1.101.3.4.2.1";
+
+fn sha256(data: &[u8]) -> Vec<u8> {
+    openssl::sha::sha256(data).to_vec()
+}
+
+/// A detached signature over [`BODY_PART`] by `signer`.
+fn p7s(signer: &Id, chain: &[&X509]) -> Vec<u8> {
+    signature(signer, chain, BODY_PART.as_bytes(), Pkcs7Flags::DETACHED | Pkcs7Flags::BINARY)
+}
+
+fn by_digest(p7: &[u8], digest: &[u8], from: &str, roots: &TrustStore) -> SmimeStatus {
+    verify_digest(p7, SHA256, digest, from, roots, false, None).expect("checked")
+}
+
+#[test]
+fn a_signature_checked_from_its_digest_is_valid_with_the_signer_details() {
+    let p = pki();
+    let status = by_digest(&p7s(&p.alice, &[&p.intermediate.cert]), &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p));
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    assert_eq!(status.kind, SmimeKind::Signed);
+    assert!(!status.opaque);
+    assert_eq!(status.signer.as_ref().unwrap().emails, ["alice@example.com"]);
+    assert!(status.signer.as_ref().unwrap().issuer.starts_with("CN=Example Mail CA"));
+    assert!((status.signed_at.expect("signingTime") - now()).abs() < 120);
+    assert_eq!(status.signer_der.as_deref(), Some(p.alice.cert.to_der().unwrap().as_slice()), "kept to encrypt to Alice");
+    assert_eq!(status.capabilities.expect("SMIMECapabilities")[0], 0x30);
+    // The same as the whole message checks.
+    let whole = verify(&detached("alice@example.com", &p.alice, &[&p.intermediate.cert]), "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!((whole.verdict, whole.signer.map(|s| s.emails)), (status.verdict, status.signer.map(|s| s.emails)));
+    // Opaque inside: said so.
+    let opaque = verify_digest(&p7s(&p.alice, &[&p.intermediate.cert]), SHA256, &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p), true, None).unwrap();
+    assert!(opaque.opaque);
+    // A CMS signature (OpenSSL's newer writer) too, and an RSA one.
+    let cms = CmsContentInfo::sign(
+        Some(&p.alice.cert),
+        Some(&p.alice.key),
+        Some(&stack(&[&p.intermediate.cert])),
+        Some(BODY_PART.as_bytes()),
+        openssl::cms::CMSOptions::DETACHED | openssl::cms::CMSOptions::BINARY,
+    )
+    .unwrap();
+    assert_eq!(by_digest(&cms.to_der().unwrap(), &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p)).verdict, Some(SmimeVerdict::Valid));
+    let rsa = issue(Spec { key: Some(PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap()), ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    assert_eq!(by_digest(&p7s(&rsa, &[&p.intermediate.cert]), &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p)).verdict, Some(SmimeVerdict::Valid));
+}
+
+#[test]
+fn a_changed_content_or_signature_is_invalid_by_digest() {
+    let p = pki();
+    let sig = p7s(&p.alice, &[&p.intermediate.cert]);
+    let changed = BODY_PART.replace("Hello Bob", "Hello Eve");
+    let status = by_digest(&sig, &sha256(changed.as_bytes()), "alice@example.com", &roots(&p));
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid), "{status:?}");
+    assert_eq!(status.reason.as_deref(), Some("digest failure"));
+    assert!(status.signer.is_some(), "the details still name the certificate");
+    assert!(status.signer_der.is_none(), "not kept");
+    // The signature itself changed (its last byte, the signature value).
+    let mut broken = sig.clone();
+    *broken.last_mut().unwrap() ^= 0x01;
+    let status = by_digest(&broken, &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p));
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid), "{status:?}");
+    assert!(status.signer_der.is_none());
+}
+
+#[test]
+fn an_expired_or_unknown_certificate_or_another_address_by_digest() {
+    let p = pki();
+    let digest = sha256(BODY_PART.as_bytes());
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    assert_eq!(by_digest(&p7s(&old, &[&p.intermediate.cert]), &digest, "alice@example.com", &roots(&p)).verdict, Some(SmimeVerdict::Expired));
+    let none = TrustStore::from_certs(&[]).unwrap();
+    assert_eq!(by_digest(&p7s(&p.alice, &[&p.intermediate.cert]), &digest, "alice@example.com", &none).verdict, Some(SmimeVerdict::UnknownIssuer));
+    let status = by_digest(&p7s(&p.alice, &[&p.intermediate.cert]), &digest, "bob@example.com", &roots(&p));
+    assert_eq!(status.verdict, Some(SmimeVerdict::AddressMismatch));
+    // Signed while valid, read after it expired: valid, with the note.
+    let later = now() + 540 * DAY;
+    let status = digest::verify_digest_at(&p7s(&p.alice, &[&p.intermediate.cert]), SHA256, &digest, "alice@example.com", &roots(&p), false, None, later).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    assert_eq!(status.expired_on, unix(p.alice.cert.not_after()));
+}
+
+#[test]
+fn without_signed_attributes_a_signature_is_not_checked_by_digest() {
+    let p = pki();
+    // No signed attributes: the signature is over the content itself, which
+    // the server does not have.
+    let sig = signature(&p.alice, &[&p.intermediate.cert], BODY_PART.as_bytes(), Pkcs7Flags::DETACHED | Pkcs7Flags::BINARY | Pkcs7Flags::NOATTR);
+    let status = by_digest(&sig, &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p));
+    assert_eq!(status.verdict, Some(SmimeVerdict::NotChecked), "{status:?}");
+    assert!(status.reason.is_some());
+    assert!(status.signer_der.is_none());
+}
+
+#[test]
+fn a_signature_with_its_content_or_too_large_is_refused() {
+    let p = pki();
+    let attached = signature(&p.alice, &[&p.intermediate.cert], BODY_PART.as_bytes(), Pkcs7Flags::BINARY);
+    assert_eq!(verify_digest(&attached, SHA256, &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p), true, None), Err(DigestRefusal::Attached));
+    let huge = vec![0x30; MAX_SIGNATURE_BYTES + 1];
+    assert_eq!(verify_digest(&huge, SHA256, &[0; 32], "alice@example.com", &roots(&p), false, None), Err(DigestRefusal::TooLarge));
+}
+
+#[test]
+fn another_digest_algorithm_or_length_is_not_checked() {
+    let p = pki();
+    let sig = p7s(&p.alice, &[&p.intermediate.cert]);
+    let not_checked = |alg: &str, digest: &[u8]| by_digest_alg(&sig, alg, digest, &roots(&p)).verdict;
+    // Signed with SHA-256: a SHA-384 digest is not what it signed.
+    assert_eq!(not_checked("2.16.840.1.101.3.4.2.2", &openssl::sha::sha384(BODY_PART.as_bytes())), Some(SmimeVerdict::NotChecked));
+    assert_eq!(not_checked(SHA256, &[0; 20]), Some(SmimeVerdict::NotChecked));
+    assert_eq!(not_checked("1.2.840.113549.2.5", &[0; 16]), Some(SmimeVerdict::NotChecked), "MD5");
+    assert_eq!(not_checked("not an oid", &[0; 32]), Some(SmimeVerdict::NotChecked));
+}
+
+fn by_digest_alg(p7: &[u8], alg: &str, digest: &[u8], roots: &TrustStore) -> SmimeStatus {
+    verify_digest(p7, alg, digest, "alice@example.com", roots, false, None).expect("checked")
+}
+
+#[test]
+fn garbage_signatures_by_digest_are_invalid_never_a_panic() {
+    let p = pki();
+    let sig = p7s(&p.alice, &[&p.intermediate.cert]);
+    let digest = sha256(BODY_PART.as_bytes());
+    for len in [0, 1, 2, 10, sig.len() / 2, sig.len() - 1] {
+        let status = verify_digest(&sig[..len], SHA256, &digest, "alice@example.com", &roots(&p), false, None);
+        assert!(matches!(status, Ok(SmimeStatus { verdict: Some(SmimeVerdict::Invalid), .. })), "{len}: {status:?}");
+    }
+    for seed in 0..20 {
+        let status = verify_digest(&noise(seed, 300), SHA256, &digest, "alice@example.com", &roots(&p), false, None);
+        assert!(matches!(status, Ok(SmimeStatus { verdict: Some(SmimeVerdict::Invalid), .. })), "{seed}: {status:?}");
+    }
+    // Enveloped-data is not a signature.
+    let env = CmsContentInfo::encrypt(&stack(&[&p.alice.cert]), BODY_PART.as_bytes(), Cipher::aes_128_cbc(), openssl::cms::CMSOptions::BINARY).unwrap();
+    let status = verify_digest(&env.to_der().unwrap(), SHA256, &digest, "alice@example.com", &roots(&p), false, None).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid));
+}
