@@ -9536,6 +9536,7 @@ mod calendars;
 mod calendar_invites;
 mod calendar_shares;
 mod calendar_freebusy;
+mod booking;
 
 mod route_table;
 

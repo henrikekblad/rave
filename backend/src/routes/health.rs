@@ -153,6 +153,15 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.files_sharing_on() {
         capabilities.push("files_sharing");
     }
+    // Booking pages and calendar share links (#263): never in the demo;
+    // `calendar_public_pages` when people without an account may book and
+    // share links answer (CALENDAR_PUBLIC_PAGES).
+    if !config.demo.mode {
+        capabilities.push("calendar_booking");
+    }
+    if config.calendar_public_pages_on() {
+        capabilities.push("calendar_public_pages");
+    }
     // Sharing with people outside Rave (FILES_EXTERNAL_USERS): the sign-in
     // page links to their page, the Share dialog offers it.
     if config.files_external_on() {
@@ -426,6 +435,8 @@ mod tests {
         // PSD previews come from the picture's composite in every build.
         expected.push("psd_preview");
         expected.push("jp2_preview");
+        // Booking pages and their public side, on by default (never in the demo).
+        expected.extend(["calendar_booking", "calendar_public_pages"]);
         // Calendars over CalDAV, on by default (never in the demo).
         expected.push("calendar_dav");
         // Contacts over CardDAV, on by default (never in the demo).
@@ -441,6 +452,13 @@ mod tests {
         assert!(!super::capabilities(&demo, false, false).contains(&"calendar_caldav"));
         // Webhooks: never in the demo.
         assert!(!super::capabilities(&demo, false, false).contains(&"webhooks"));
+        // Booking pages: never in the demo; the public side has its own switch.
+        assert!(!super::capabilities(&demo, false, false).contains(&"calendar_booking"));
+        assert!(!super::capabilities(&demo, false, false).contains(&"calendar_public_pages"));
+        let mut private_pages = (*config).clone();
+        private_pages.calendar_public_pages = false;
+        assert!(super::capabilities(&private_pages, false, false).contains(&"calendar_booking"));
+        assert!(!super::capabilities(&private_pages, false, false).contains(&"calendar_public_pages"));
         // CalDAV server: never in the demo, nor switched off.
         assert!(!super::capabilities(&demo, false, false).contains(&"calendar_dav"));
         let mut no_dav = (*config).clone();

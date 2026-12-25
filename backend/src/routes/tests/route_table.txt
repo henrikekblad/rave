@@ -103,8 +103,19 @@ GET /api/avatars | restore_sessions csrf auth | rate - | demo refused
 GET /api/avatars/img/{key} | restore_sessions csrf auth | rate - | demo refused
 GET /api/badge | restore_sessions | rate - | demo refused
 GET /api/badge/stream | restore_sessions | rate - | demo refused
+GET /api/bookings | restore_sessions csrf auth | rate - | demo refused
+GET /api/bookings/pages/{slug} | restore_sessions csrf auth | rate 59 | demo refused
+POST /api/bookings/pages/{slug} | restore_sessions csrf auth | rate 59 | demo refused
+DELETE /api/bookings/{id} | restore_sessions csrf auth | rate - | demo refused
+POST /api/bookings/{id}/move | restore_sessions csrf auth | rate - | demo refused
 POST /api/bulk-jobs | restore_sessions csrf auth | rate - | demo refused
 POST /api/bulk-jobs/count | restore_sessions csrf auth | rate - | demo search
+GET /api/calendar/booking-pages | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/booking-pages | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/calendar/booking-pages/{id} | restore_sessions csrf auth | rate - | demo refused
+PUT /api/calendar/booking-pages/{id} | restore_sessions csrf auth | rate - | demo refused
+GET /api/calendar/booking-pages/{id}/bookings | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/booking-pages/{id}/bookings/{booking}/{action} | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/caldav | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/caldav | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/caldav/probe | restore_sessions csrf auth | rate - | demo refused
@@ -121,6 +132,7 @@ GET /api/calendar/calendars | restore_sessions csrf auth | rate - | demo read
 POST /api/calendar/calendars | restore_sessions csrf auth | rate - | demo write cap calendars 5
 DELETE /api/calendar/calendars/{id} | restore_sessions csrf auth | rate - | demo write
 PUT /api/calendar/calendars/{id} | restore_sessions csrf auth | rate - | demo write
+POST /api/calendar/calendars/{id}/links | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/calendars/{id}/log | restore_sessions csrf auth | rate - | demo refused
 DELETE /api/calendar/calendars/{id}/members | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/calendars/{id}/members | restore_sessions csrf auth | rate - | demo refused
@@ -142,6 +154,7 @@ PUT /api/calendar/google/calendars | restore_sessions csrf auth | rate - | demo 
 GET /api/calendar/google/callback | restore_sessions | rate - | demo refused
 GET /api/calendar/google/connect | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/google/sync | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/calendar/links/{id} | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/meeting-templates | restore_sessions csrf auth | rate - | demo read
 POST /api/calendar/meeting-templates | restore_sessions csrf auth | rate - | demo write cap meeting_templates 20
 DELETE /api/calendar/meeting-templates/{id} | restore_sessions csrf auth | rate - | demo write
@@ -588,6 +601,14 @@ GET /api/pgp/keys/{id} | restore_sessions csrf auth | rate - | demo read
 PUT /api/pgp/keys/{id}/identity | restore_sessions csrf auth | rate - | demo refused
 GET /api/pgp/keyserver | restore_sessions csrf auth | rate - | demo refused
 GET /api/pgp/wkd | restore_sessions csrf auth | rate - | demo refused
+GET /api/public/booking/{slug} | restore_sessions public_file | rate 59 | demo read
+POST /api/public/booking/{slug}/book | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/booking/{slug}/cancel | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/booking/{slug}/manage | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/booking/{slug}/move | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/booking/{slug}/verify | restore_sessions public_file csrf | rate 9 | demo refused
+GET /api/public/calendar/{token} | restore_sessions public_file | rate 59 | demo read
+GET /api/public/calendar/{token}/calendar.ics | restore_sessions public_file | rate 59 | demo read
 GET /api/public/files/{token} | restore_sessions public_file | rate 59 | demo read
 GET /api/public/files/{token}/content | restore_sessions public_file | rate 59 | demo read
 GET /api/public/files/{token}/preview | restore_sessions public_file | rate 59 | demo read
@@ -725,6 +746,8 @@ POST /api/webhooks/{id}/deliveries/{event_id}/redeliver | restore_sessions csrf 
 POST /api/webhooks/{id}/secret | restore_sessions csrf auth | rate - | demo refused
 POST /api/webhooks/{id}/test | restore_sessions csrf auth | rate - | demo refused
 GET /api/ws | restore_sessions | rate - | demo read
+GET /b/{slug} | public_file | rate - | demo read
+GET /c/{token} | public_file | rate - | demo read
 ANY /dav | - | rate - | demo read / changes refused
 ANY /dav/ | - | rate - | demo read / changes refused
 ANY /dav/{*rest} | - | rate - | demo read / changes refused
