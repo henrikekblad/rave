@@ -11,4 +11,16 @@ count: number,
 /**
  * There are more than one job acts on: it takes the first `count`.
  */
-capped: boolean, };
+capped: boolean, 
+/**
+ * A filter's conditions (`rule`): those (their places) the cached mail
+ * cannot tell (the spam scanner's mark, a negative or exact test of the
+ * message text), so `count` says nothing about how many the rule
+ * matches. The filter editor says so instead of showing it.
+ */
+uncountable?: Array<number>, 
+/**
+ * A filter's conditions look for words in the message text: the cache
+ * has its preview only, so the rule matches at least `count`.
+ */
+at_least?: boolean, };

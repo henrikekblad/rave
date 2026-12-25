@@ -242,6 +242,33 @@ async fn a_filter_counts_and_runs_over_the_mail_it_matches() {
     assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "one batch from INBOX into Archive");
 }
 
+/// The filter editor's "N messages match now" (#266): the count says which
+/// conditions the cached mail cannot tell, and when it is only a lower bound.
+#[tokio::test]
+async fn a_filters_count_says_what_the_cache_cannot_tell() {
+    let env = Env::for_login("frank@example.com");
+    let rule = |conditions: serde_json::Value, mode: &str| Some(json!({ "rule": { "conditions": conditions, "match_mode": mode } }));
+    let bob = json!({ "field": "from", "op": "contains", "value": "bob@" });
+
+    let (status, body) = env.send("POST", "/api/bulk-jobs/count", rule(json!([bob]), "all")).await;
+    assert_eq!((status, body["count"].as_u64()), (StatusCode::OK, Some(5)), "{body}");
+    assert!(body.get("uncountable").is_none() && body.get("at_least").is_none(), "headers are cached: {body}");
+
+    let text = json!({ "field": "body", "op": "contains", "value": "hello" });
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", rule(json!([bob, text]), "all")).await;
+    assert_eq!(body["at_least"], true, "the cache has the preview of the text only: {body}");
+    assert!(body.get("uncountable").is_none(), "{body}");
+
+    let spam = json!({ "field": "marked_spam", "op": "contains", "value": "" });
+    let not_text = json!({ "field": "subject_or_body", "op": "not_contains", "value": "hello" });
+    let (status, body) = env.send("POST", "/api/bulk-jobs/count", rule(json!([spam, bob, not_text]), "any")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["uncountable"], json!([0, 2]), "the spam mark is not cached; the rest of the text may have it");
+
+    let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "query": "hello", "as_filter": true }))).await;
+    assert!(body.get("uncountable").is_none() && body.get("at_least").is_none(), "a search's own results: {body}");
+}
+
 /// "Filter messages like this" on a colleague's mail, anyone at the user's
 /// own domain → Archive, "Also apply": only the inbox is taken, as the
 /// filter only ever sees new mail there; the user's sent mail, drafts and own

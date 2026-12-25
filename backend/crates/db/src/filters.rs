@@ -439,6 +439,41 @@ pub fn cached_matches(
     Ok(out)
 }
 
+/// How well [`cached_matches`] can judge a condition on the mail already
+/// there, for the count the filter editor shows ("N messages match now").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Countable {
+    /// The cache has what new mail is judged on (headers, size, attachments).
+    Exact,
+    /// New mail is judged on its whole text, the cache only has the preview
+    /// (the snippet): a match there is a match, but some are missed. A count
+    /// is "at least".
+    AtLeast,
+    /// The cache cannot tell: the spam scanner's mark is not kept, and a
+    /// negative, exact or pattern test of the text may come out either way
+    /// on the preview.
+    No,
+}
+
+/// How far `condition` can be judged on the cache (see [`Countable`]).
+pub fn countable(condition: &FilterCondition) -> Countable {
+    match condition.field.as_str() {
+        "marked_spam" => Countable::No,
+        "body" | "subject_or_body" if condition.op == "contains" => Countable::AtLeast,
+        "body" | "subject_or_body" => Countable::No,
+        _ => Countable::Exact,
+    }
+}
+
+/// The conditions (their places) the cache cannot judge, and whether a count
+/// over the others is only a lower bound. With any of the first the count
+/// means nothing: one of them may have taken (or kept out) any message.
+pub fn countability(conditions: &[FilterCondition]) -> (Vec<usize>, bool) {
+    let judged: Vec<Countable> = conditions.iter().map(countable).collect();
+    let uncountable = judged.iter().enumerate().filter(|(_, c)| **c == Countable::No).map(|(i, _)| i).collect();
+    (uncountable, judged.contains(&Countable::AtLeast))
+}
+
 fn eval_condition(cond: &FilterCondition, ctx: &MessageContext<'_>) -> bool {
     match cond.field.as_str() {
         // "Contains" (and "does not contain") look at the whole From: the
@@ -911,6 +946,23 @@ mod tests {
         let only: std::collections::HashSet<(String, u32)> = [("INBOX".to_string(), 1)].into_iter().collect();
         assert_eq!(cached_matches(&conn, &any, "any", &inbox, Some(&only), 10).unwrap(), vec![("INBOX".to_string(), 1)]);
         assert!(cached_matches(&conn, &[], "all", &inbox, None, 10).unwrap().is_empty(), "no conditions take nothing");
+    }
+
+    #[test]
+    fn countability_names_what_the_cache_cannot_judge() {
+        let cond = |field: &str, op: &str| FilterCondition { field: field.into(), op: op.into(), value: "x".into() };
+        assert_eq!(countable(&cond("from", "matches_regex")), Countable::Exact);
+        assert_eq!(countable(&cond("size", "greater_than")), Countable::Exact);
+        assert_eq!(countable(&cond("is_reply", "contains")), Countable::Exact);
+        assert_eq!(countable(&cond("body", "contains")), Countable::AtLeast, "the preview is part of the text");
+        assert_eq!(countable(&cond("subject_or_body", "contains")), Countable::AtLeast);
+        assert_eq!(countable(&cond("body", "not_contains")), Countable::No, "the rest of the text may have it");
+        assert_eq!(countable(&cond("subject_or_body", "matches_regex")), Countable::No);
+        assert_eq!(countable(&cond("marked_spam", "contains")), Countable::No, "the spam mark is not cached");
+
+        assert_eq!(countability(&[cond("from", "contains"), cond("subject", "equals")]), (vec![], false));
+        assert_eq!(countability(&[cond("from", "contains"), cond("body", "contains")]), (vec![], true));
+        assert_eq!(countability(&[cond("marked_spam", ""), cond("body", "contains"), cond("body", "equals")]), (vec![0, 2], true));
     }
 
     /// "Filter messages like this" on a colleague's mail, anyone at the
