@@ -550,3 +550,17 @@ fn without_signing_time_a_date_outside_the_validity_is_ignored() {
     let raw = without_signing_time(&p.alice, &[&p.intermediate.cert], now() - DAY);
     assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Valid);
 }
+
+#[test]
+fn the_mozilla_email_roots_load_with_the_system_ones() {
+    let roots = TrustStore::system().unwrap();
+    assert!(roots.bundled() >= 50, "{} roots", roots.bundled());
+    let certs = X509::stack_from_pem(MOZILLA_EMAIL_ROOTS).unwrap();
+    assert_eq!(certs.len(), roots.bundled());
+    let header = std::str::from_utf8(&MOZILLA_EMAIL_ROOTS[..600]).unwrap();
+    assert!(header.contains("Mozilla Public") && header.contains("certdata.txt SHA-256: "), "{header}");
+    // A signature from an authority the bundle does not hold is still unknown.
+    let p = pki();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots), SmimeVerdict::UnknownIssuer);
+}

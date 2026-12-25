@@ -9,3 +9,8 @@ contacts, tasks, Files, Notes, chat, MCP and more).
 The licence of Rave and of the oxi code it contains is in LICENSE.
 Third-party components keep their own licences, listed where they are
 bundled (for example deploy/office/NOTICE.txt).
+
+backend/crates/smime/roots/mozilla-email.pem holds the root certificates
+Mozilla trusts for email, made from NSS's certdata.txt
+(https://hg.mozilla.org/projects/nss), under the Mozilla Public License 2.0
+(https://mozilla.org/MPL/2.0/); its header names the NSS release.

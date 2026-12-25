@@ -138,6 +138,11 @@ pub enum Shape {
     Pkcs7Mime,
 }
 
+/// The roots Mozilla trusts for email (the email-protection trust bit in
+/// NSS's certdata.txt), made by `roots/generate.py` from a pinned NSS
+/// release. MPL 2.0, as certdata.txt.
+pub const MOZILLA_EMAIL_ROOTS: &[u8] = include_bytes!("../roots/mozilla-email.pem");
+
 /// The roots signatures are checked against. A store is made for each
 /// check, at the time the message was signed (OpenSSL keeps the time in the
 /// store); the system's roots are read from disk as the chain needs them.
@@ -148,11 +153,19 @@ pub struct TrustStore {
 
 impl TrustStore {
     /// The operating system's roots (OpenSSL's default paths, which follow
-    /// `SSL_CERT_FILE` and `SSL_CERT_DIR`).
+    /// `SSL_CERT_FILE` and `SSL_CERT_DIR`) and [`MOZILLA_EMAIL_ROOTS`]: the
+    /// system's bundle holds the roots trusted for TLS, and some authorities
+    /// that issue only mail certificates are trusted for email alone.
     pub fn system() -> Result<Self, String> {
-        let roots = Self { system: true, certs: Vec::new() };
+        let certs = X509::stack_from_pem(MOZILLA_EMAIL_ROOTS).map_err(|e| e.to_string())?;
+        let roots = Self { system: true, certs };
         roots.store_at(None).map_err(|e| e.to_string())?;
         Ok(roots)
+    }
+
+    /// How many roots come with Rave (not counting the system's).
+    pub fn bundled(&self) -> usize {
+        if self.system { self.certs.len() } else { 0 }
     }
 
     /// Only these roots (PEM or DER certificates).

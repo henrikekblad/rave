@@ -1,8 +1,9 @@
 //! S/MIME status of an opened message (`MessageDetailResponse::smime_status`):
-//! the signature checked by `rave_smime` against the system's roots. Worked
-//! out each time the message is opened, never cached: certificates expire
-//! and roots change. The body itself needs nothing here: `fetch_body` takes
-//! the content out of opaque signed mail (`rave_smime::opaque_content`).
+//! the signature checked by `rave_smime` against the system's roots and the
+//! bundled Mozilla email roots. Worked out each time the message is opened,
+//! never cached: certificates expire and roots change. The body itself needs
+//! nothing here: `fetch_body` takes the content out of opaque signed mail
+//! (`rave_smime::opaque_content`).
 //!
 //! A valid signature's certificate is kept (`smime_certs`, V163), to encrypt
 //! to its owner later: S/MIME has no key lookup, the certificate comes with
