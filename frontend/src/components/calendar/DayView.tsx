@@ -21,6 +21,10 @@ import { EventListPopover, type EventListPopoverState } from "./EventListPopover
 import { EventChip } from "./EventChip";
 import { CalendarContextMenu, type CalendarContextMenuState } from "./CalendarContextMenu";
 import { useOpenDayNoteAction } from "./dayNotes";
+import { useEventDrag } from "./useEventDrag";
+import { describeTimes, useMoveEvent } from "./useMoveEvent";
+import { canMoveEvent, type EventTimes } from "./eventMove";
+import { DragLive, GridGhost } from "./DragGhost";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import type { CalendarEvent } from "@/types/calendar";
@@ -103,10 +107,28 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
   const [overflowPopover, setOverflowPopover] = useState<EventListPopoverState | null>(null);
   const [contextMenu, setContextMenu] = useState<CalendarContextMenuState | null>(null);
 
+  // Dragging timed events to another time, and their edges (#270).
+  const columnsRef = useRef<(HTMLElement | null)[]>([]);
+  const dragDays = useMemo(() => [selectedDate], [selectedDate]);
+  const moveEvent = useMoveEvent(timeFormat);
+  const drag = useEventDrag({
+    layout: "grid",
+    days: dragDays,
+    cells: columnsRef,
+    scroll: scrollRef,
+    enabled: !background,
+    onDrop: moveEvent,
+    describe: (times: EventTimes, allDay: boolean) => describeTimes(times, allDay, timeFormat),
+  });
+  const startKeyboardMove = (eventId: string) => {
+    const ev = events.find((e) => e.id === eventId);
+    if (ev) drag.startKeyboard(ev, 0);
+  };
+
   const handleEventContextMenu = (x: number, y: number, ev: CalendarEvent) => {
     // Nothing to change or delete in a read-only calendar.
     if (isReadOnlyEvent(ev)) return;
-    setContextMenu({ x, y, type: "event", eventId: ev.id, eventTitle: ev.title, recurring: isRecurringEvent(ev), guestCopy: !!ev.guest_copy, timesLocked: !!ev.shared?.times_locked });
+    setContextMenu({ x, y, type: "event", eventId: ev.id, eventTitle: ev.title, recurring: isRecurringEvent(ev), guestCopy: !!ev.guest_copy, timesLocked: !!ev.shared?.times_locked, movable: !background && canMoveEvent(ev) });
   };
 
   const [currentMinutes, setCurrentMinutes] = useState(() => {
@@ -178,7 +200,13 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
           </div>
 
           {/* Event area */}
-          <div className="relative flex-1">
+          <div
+            ref={(el) => {
+              columnsRef.current[0] = el;
+            }}
+            data-testid="day-column"
+            className="relative flex-1"
+          >
             {/* Hour slots */}
             {hours.map((hour) => (
               <div
@@ -216,6 +244,7 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
                         onClick={(e) => handleEventClick(e, event.id)}
                       onDoubleClick={(e) => handleEventDoubleClick(e, event)}
                         onContextMenu={handleEventContextMenu}
+                        drag={drag.chipDrag(event, 0)}
                         className={cn(
                           "absolute overflow-hidden rounded px-2 py-1 text-left text-xs leading-tight",
                           colors.bg,
@@ -261,6 +290,7 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
                 </>
               );
             })()}
+            <GridGhost preview={drag.preview} day={selectedDate} timeFormat={timeFormat} />
           </div>
         </div>
       </div>
@@ -276,7 +306,9 @@ export function DayView({ timeFormat, date, background = false }: DayViewProps) 
         onClose={() => setContextMenu(null)}
         timeFormat={timeFormat}
         onOpenDayNote={openDayNote}
+        onMoveEvent={startKeyboardMove}
       />
+      <DragLive text={drag.liveText} />
     </div>
   );
 }

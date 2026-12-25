@@ -6127,6 +6127,20 @@
       "newEventOn": "Nouvel événement le {date}",
       "addSticker": "Ajouter un autocollant"
     },
+    "move": {
+      "menuMove": "Déplacer…",
+      "moved": "Déplacé au {when}",
+      "resized": "Modifié : {when}",
+      "guestsLater": "{count, plural, one {L’invité recevra} other {Les # invités recevront}} la modification dans une minute.",
+      "sendNow": "Envoyer maintenant",
+      "guestsSent": "La modification pour {count, plural, one {# invité} other {# invités}} est dans la boîte d’envoi.",
+      "sendNowFailed": "Impossible d’envoyer maintenant : {error}",
+      "undone": "Remis en place",
+      "undoFailed": "Impossible de le remettre en place : {error}",
+      "keyboardHelpGrid": "Déplacement de {title}. Les flèches haut et bas déplacent de 15 minutes (5 avec Alt), avec Maj elles changent la fin ; gauche et droite déplacent d’un jour. Entrée enregistre, Échap annule.",
+      "keyboardHelpDays": "Déplacement de {title}. Les flèches gauche et droite déplacent d’un jour, haut et bas d’une semaine. Entrée enregistre, Échap annule.",
+      "cancelled": "Non déplacé"
+    },
     "stickers": {
       "title": "Autocollant pour le {date}",
       "remove": "Retirer l’autocollant"

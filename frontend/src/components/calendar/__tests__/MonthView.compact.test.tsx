@@ -106,6 +106,12 @@ vi.mock("@/hooks/useFloatingWindow", () => ({
 }));
 
 import { MonthView } from "../MonthView";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+/** Moving events (#270) saves through react-query. */
+function QueryWrapper({ children }: { children: React.ReactNode }) {
+  return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+}
 
 // The grid's height as a ResizeObserver reports it (jsdom has none).
 let gridHeight = 0;
@@ -136,7 +142,7 @@ afterEach(() => {
 describe("month view density", () => {
   it("comfortable shows two events a day on a phone, the rest behind +N more", () => {
     gridHeight = 6 * 117;
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />, { wrapper: QueryWrapper });
     expect(screen.getByText("Event 2")).toBeTruthy();
     expect(screen.queryByText("Event 3")).toBeNull();
     expect(screen.getByText("+6 more")).toBeTruthy();
@@ -147,7 +153,7 @@ describe("month view density", () => {
   it("compact fits as many as the day cell's height holds, in smaller, tighter rows", () => {
     store.monthDensity = "compact";
     gridHeight = 6 * 117;
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />, { wrapper: QueryWrapper });
     for (const n of [1, 2, 3, 4, 5]) expect(screen.getByText(`Event ${n}`)).toBeTruthy();
     expect(screen.queryByText("Event 6")).toBeNull();
     expect(screen.getByText("+3 more")).toBeTruthy();
@@ -161,7 +167,7 @@ describe("month view density", () => {
   it("compact still shows three a day in a short phone cell", () => {
     store.monthDensity = "compact";
     gridHeight = 6 * 82;
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />, { wrapper: QueryWrapper });
     expect(screen.getByText("Event 3")).toBeTruthy();
     expect(screen.queryByText("Event 4")).toBeNull();
     expect(screen.getByText("+5 more")).toBeTruthy();
@@ -170,7 +176,7 @@ describe("month view density", () => {
   it("keeps the whole day cell a tap target in compact", () => {
     store.monthDensity = "compact";
     gridHeight = 6 * 82;
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="24h" />, { wrapper: QueryWrapper });
     expect(dayCell().className).toMatch(/cursor-pointer/);
     // The date stays a 24 px button.
     expect(screen.getAllByRole("button", { name: "4" })[0].className).toMatch(/size-6/);

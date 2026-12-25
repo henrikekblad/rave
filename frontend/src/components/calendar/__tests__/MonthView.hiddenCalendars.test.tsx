@@ -105,6 +105,12 @@ vi.mock("@/hooks/useFloatingWindow", () => ({
 }));
 
 import { MonthView } from "../MonthView";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+/** Moving events (#270) saves through react-query. */
+function QueryWrapper({ children }: { children: React.ReactNode }) {
+  return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+}
 
 beforeEach(() => {
   EVENTS.splice(0, EVENTS.length,
@@ -118,13 +124,13 @@ beforeEach(() => {
 
 describe("calendars hidden in the quick list", () => {
   it("shows every calendar's events while none is hidden", () => {
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />, { wrapper: QueryWrapper });
     for (const title of ["Dentist", "Home match", "Lucia", "Team lunch"]) expect(screen.getByText(title)).toBeTruthy();
   });
 
   it("leaves out a hidden calendar's events, keeping those also in a shown one", () => {
     quick.hidden = new Set(["cal:30", "google:3:holidays@example.com"]);
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />, { wrapper: QueryWrapper });
     expect(screen.queryByText("Home match")).toBeNull();
     expect(screen.queryByText("Lucia")).toBeNull();
     expect(screen.getByText("Team lunch")).toBeTruthy();
@@ -133,7 +139,7 @@ describe("calendars hidden in the quick list", () => {
 
   it("hides Rave's own events with Rave's calendar", () => {
     quick.hidden = new Set(["rave:1"]);
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />, { wrapper: QueryWrapper });
     expect(screen.queryByText("Dentist")).toBeNull();
     expect(screen.getByText("Home match")).toBeTruthy();
   });
@@ -142,7 +148,7 @@ describe("calendars hidden in the quick list", () => {
 describe("a calendar shared free/busy only", () => {
   it("shows its blocks hatched, titled as the listing labels them", () => {
     EVENTS.push({ ...ev(`share:${"a".repeat(32)}:busy-0123456789abcdef`, "Busy", [`share:${"a".repeat(32)}`], 6), source: "shared-freebusy", color: "busy" });
-    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />);
+    renderWithIntl(<MonthView weekStartsOn={1} timeFormat="auto" />, { wrapper: QueryWrapper });
     const block = screen.getByText("Busy").closest("button");
     expect(block?.className).toMatch(/calendar-busy-hatch/);
     expect(screen.getByText("Dentist").closest("button")?.className).not.toMatch(/calendar-busy-hatch/);

@@ -117,11 +117,20 @@ export type GuestAnswer = {
  * demo, no sending address), `failed`, or `none` (nothing to tell).
  */
 export type InvitationsOutcome = {
-  status: "queued" | "skipped" | "refused" | "failed" | "none";
+  /**
+   * `deferred`: a drag's update waits a minute for more changes (`outbox`,
+   * `due`); `withdrawn`: the event is back as its guests have it, the
+   * waiting update is not sent.
+   */
+  status: "queued" | "held" | "deferred" | "withdrawn" | "skipped" | "refused" | "failed" | "none";
   guests: number;
   method: "REQUEST" | "CANCEL" | "REPLY" | null;
   from: string | null;
   code: string | null;
+  /** `deferred`: the outbox entries waiting (for Send now). */
+  outbox?: string[];
+  /** `deferred`: when they go (unix seconds). */
+  due?: number;
 };
 
 /** Who tells a calendar's guests (`GET /calendar/scheduling`). */

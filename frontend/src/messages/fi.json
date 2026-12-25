@@ -6127,6 +6127,20 @@
       "newEventOn": "Uusi tapahtuma {date}",
       "addSticker": "Lisää tarra"
     },
+    "move": {
+      "menuMove": "Siirrä…",
+      "moved": "Siirretty: {when}",
+      "resized": "Muutettu: {when}",
+      "guestsLater": "{count, plural, one {Vieras saa} other {# vierasta saavat}} muutoksen minuutin kuluttua.",
+      "sendNow": "Lähetä nyt",
+      "guestsSent": "Muutos {count, plural, one {# vieraalle} other {# vieraalle}} on lähtevissä.",
+      "sendNowFailed": "Lähettäminen nyt ei onnistunut: {error}",
+      "undone": "Siirretty takaisin",
+      "undoFailed": "Takaisin siirtäminen ei onnistunut: {error}",
+      "keyboardHelpGrid": "Siirretään: {title}. Nuoli ylös ja alas siirtää 15 minuuttia (Altilla 5), Vaihto-näppäimen kanssa ne muuttavat loppuaikaa; vasen ja oikea siirtävät päivän. Enter tallentaa, Escape peruu.",
+      "keyboardHelpDays": "Siirretään: {title}. Vasen ja oikea nuoli siirtävät päivän, ylös ja alas viikon. Enter tallentaa, Escape peruu.",
+      "cancelled": "Ei siirretty"
+    },
     "stickers": {
       "title": "Tarra: {date}",
       "remove": "Poista tarra"

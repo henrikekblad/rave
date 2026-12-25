@@ -85,6 +85,12 @@ import { MonthView } from "../MonthView";
 import { WeekView } from "../WeekView";
 import { EventForm } from "../EventForm";
 import { formatThreeDayRange, getDayNames } from "../calendarUtils";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+/** Moving events (#270) saves through react-query. */
+function QueryWrapper({ children }: { children: React.ReactNode }) {
+  return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+}
 
 const noop = () => {};
 
@@ -140,7 +146,7 @@ describe("calendar header in Swedish", () => {
 
 describe("week labels and weekday names in Swedish", () => {
   it("month view: weekdays from Monday, week numbers as v. 49", () => {
-    renderWithIntl(<MonthView weekStartsOn={1} showWeekNumbers timeFormat="auto" />, { locale: "sv" });
+    renderWithIntl(<MonthView weekStartsOn={1} showWeekNumbers timeFormat="auto" />, { wrapper: QueryWrapper, locale: "sv" });
     expect(getDayNames(1)).toEqual(["Mån", "Tis", "Ons", "Tors", "Fre", "Lör", "Sön"]);
     expect(screen.getByText("Mån")).toBeTruthy();
     // 30 Nov 2026 starts the first row of December: ISO week 49.
@@ -149,14 +155,14 @@ describe("week labels and weekday names in Swedish", () => {
   });
 
   it("week view: v. 49 and 24-hour times", () => {
-    renderWithIntl(<WeekView weekStartsOn={1} showWeekNumbers timeFormat="auto" />, { locale: "sv" });
+    renderWithIntl(<WeekView weekStartsOn={1} showWeekNumbers timeFormat="auto" />, { wrapper: QueryWrapper, locale: "sv" });
     expect(screen.getByText("v. 49")).toBeTruthy();
     expect(screen.getByText("13:00")).toBeTruthy();
     expect(screen.queryByText(/PM/)).toBeNull();
   });
 
   it("English keeps w49", () => {
-    renderWithIntl(<WeekView weekStartsOn={1} showWeekNumbers timeFormat="auto" />, { locale: "en" });
+    renderWithIntl(<WeekView weekStartsOn={1} showWeekNumbers timeFormat="auto" />, { wrapper: QueryWrapper, locale: "en" });
     expect(screen.getByText("w49")).toBeTruthy();
     expect(screen.getByText("1:00 PM")).toBeTruthy();
   });

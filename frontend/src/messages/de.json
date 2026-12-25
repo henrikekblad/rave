@@ -6127,6 +6127,20 @@
       "newEventOn": "Neuer Termin am {date}",
       "addSticker": "Sticker hinzufügen"
     },
+    "move": {
+      "menuMove": "Verschieben…",
+      "moved": "Verschoben auf {when}",
+      "resized": "Geändert auf {when}",
+      "guestsLater": "{count, plural, one {Der Gast erhält} other {Die # Gäste erhalten}} die Änderung in einer Minute.",
+      "sendNow": "Jetzt senden",
+      "guestsSent": "Die Änderung an {count, plural, one {# Gast} other {# Gäste}} liegt im Postausgang.",
+      "sendNowFailed": "Konnte nicht sofort gesendet werden: {error}",
+      "undone": "Zurückverschoben",
+      "undoFailed": "Konnte nicht zurückverschoben werden: {error}",
+      "keyboardHelpGrid": "{title} wird verschoben. Pfeil hoch und runter verschieben um 15 Minuten (5 mit Alt), mit Umschalt ändern sie das Ende; links und rechts verschieben um einen Tag. Eingabe speichert, Escape bricht ab.",
+      "keyboardHelpDays": "{title} wird verschoben. Pfeil links und rechts verschieben um einen Tag, hoch und runter um eine Woche. Eingabe speichert, Escape bricht ab.",
+      "cancelled": "Nicht verschoben"
+    },
     "stickers": {
       "title": "Sticker für {date}",
       "remove": "Sticker entfernen"

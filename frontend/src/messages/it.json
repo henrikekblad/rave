@@ -6127,6 +6127,20 @@
       "newEventOn": "Nuovo evento il {date}",
       "addSticker": "Aggiungi adesivo"
     },
+    "move": {
+      "menuMove": "Sposta…",
+      "moved": "Spostato a {when}",
+      "resized": "Modificato: {when}",
+      "guestsLater": "{count, plural, one {L’invitato riceverà} other {I # invitati riceveranno}} la modifica tra un minuto.",
+      "sendNow": "Invia ora",
+      "guestsSent": "La modifica per {count, plural, one {# invitato} other {# invitati}} è nella posta in uscita.",
+      "sendNowFailed": "Impossibile inviare ora: {error}",
+      "undone": "Rimesso a posto",
+      "undoFailed": "Impossibile rimetterlo a posto: {error}",
+      "keyboardHelpGrid": "Spostamento di {title}. Le frecce su e giù spostano di 15 minuti (5 con Alt), con Maiusc cambiano la fine; sinistra e destra spostano di un giorno. Invio salva, Esc annulla.",
+      "keyboardHelpDays": "Spostamento di {title}. Le frecce sinistra e destra spostano di un giorno, su e giù di una settimana. Invio salva, Esc annulla.",
+      "cancelled": "Non spostato"
+    },
     "stickers": {
       "title": "Adesivo per {date}",
       "remove": "Rimuovi adesivo"

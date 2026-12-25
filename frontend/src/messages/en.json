@@ -6127,6 +6127,20 @@
       "newEventOn": "New event on {date}",
       "addSticker": "Add sticker"
     },
+    "move": {
+      "menuMove": "Move…",
+      "moved": "Moved to {when}",
+      "resized": "Changed to {when}",
+      "guestsLater": "{count, plural, one {The guest is} other {The # guests are}} sent the update in a minute.",
+      "sendNow": "Send now",
+      "guestsSent": "The update to {count, plural, one {# guest} other {# guests}} is in the outbox.",
+      "sendNowFailed": "Could not send it now: {error}",
+      "undone": "Moved back",
+      "undoFailed": "Could not move it back: {error}",
+      "keyboardHelpGrid": "Moving {title}. The up and down arrows move it by 15 minutes (5 with Alt), with Shift they change when it ends; left and right move it a day. Enter saves, Escape cancels.",
+      "keyboardHelpDays": "Moving {title}. The left and right arrows move it a day, up and down a week. Enter saves, Escape cancels.",
+      "cancelled": "Not moved"
+    },
     "stickers": {
       "title": "Sticker for {date}",
       "remove": "Remove sticker"

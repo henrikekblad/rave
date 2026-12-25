@@ -23,7 +23,8 @@ export function reportInvitations(outcome: InvitationsOutcome | null | undefined
       toast.error(t("notSent", { reason: localizeApiError({ code: outcome.code ?? undefined, message: "" }) }));
       break;
     default:
-      // "skipped" (the user chose so) and "none": nothing to say.
+      // "skipped" (the user chose so) and "none": nothing to say;
+      // "deferred" and "withdrawn" (a drag): the move's own toast tells.
       break;
   }
 }

@@ -6127,6 +6127,20 @@
       "newEventOn": "Ny händelse den {date}",
       "addSticker": "Lägg till klistermärke"
     },
+    "move": {
+      "menuMove": "Flytta…",
+      "moved": "Flyttad till {when}",
+      "resized": "Ändrad till {when}",
+      "guestsLater": "{count, plural, one {Gästen får} other {De # gästerna får}} ändringen om en minut.",
+      "sendNow": "Skicka nu",
+      "guestsSent": "Ändringen till {count, plural, one {# gäst} other {# gäster}} ligger i utkorgen.",
+      "sendNowFailed": "Kunde inte skicka nu: {error}",
+      "undone": "Flyttad tillbaka",
+      "undoFailed": "Kunde inte flytta tillbaka: {error}",
+      "keyboardHelpGrid": "Flyttar {title}. Pil upp och ner flyttar 15 minuter (5 med Alt), med Skift ändras när den slutar; vänster och höger flyttar en dag. Enter sparar, Escape avbryter.",
+      "keyboardHelpDays": "Flyttar {title}. Vänster- och högerpil flyttar en dag, upp och ner en vecka. Enter sparar, Escape avbryter.",
+      "cancelled": "Inte flyttad"
+    },
     "stickers": {
       "title": "Klistermärke för {date}",
       "remove": "Ta bort klistermärke"

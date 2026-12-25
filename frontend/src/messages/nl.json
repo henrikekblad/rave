@@ -6127,6 +6127,20 @@
       "newEventOn": "Nieuwe afspraak op {date}",
       "addSticker": "Sticker toevoegen"
     },
+    "move": {
+      "menuMove": "Verplaatsen…",
+      "moved": "Verplaatst naar {when}",
+      "resized": "Gewijzigd naar {when}",
+      "guestsLater": "{count, plural, one {De gast krijgt} other {De # gasten krijgen}} de wijziging over een minuut.",
+      "sendNow": "Nu verzenden",
+      "guestsSent": "De wijziging aan {count, plural, one {# gast} other {# gasten}} staat in de outbox.",
+      "sendNowFailed": "Kon niet nu verzenden: {error}",
+      "undone": "Teruggezet",
+      "undoFailed": "Kon niet terugzetten: {error}",
+      "keyboardHelpGrid": "{title} verplaatsen. Pijl omhoog en omlaag verplaatsen 15 minuten (5 met Alt), met Shift wijzigen ze het einde; links en rechts verplaatsen een dag. Enter bewaart, Escape annuleert.",
+      "keyboardHelpDays": "{title} verplaatsen. Pijl links en rechts verplaatsen een dag, omhoog en omlaag een week. Enter bewaart, Escape annuleert.",
+      "cancelled": "Niet verplaatst"
+    },
     "stickers": {
       "title": "Sticker voor {date}",
       "remove": "Sticker verwijderen"

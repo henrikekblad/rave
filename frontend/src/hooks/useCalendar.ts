@@ -93,9 +93,10 @@ export function useCreateEvent() {
 export function useUpdateEvent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, scope, quiet, ...body }: UpdateEventRequest & { id: string; scope?: RecurrenceScope; quiet?: boolean }) =>
+    /** `defer`: made by dragging, the guests' update waits a minute for more changes (sent once). */
+    mutationFn: ({ id, scope, quiet, defer, ...body }: UpdateEventRequest & { id: string; scope?: RecurrenceScope; quiet?: boolean; defer?: boolean }) =>
       apiPut<CalendarEvent & { invitations?: InvitationsOutcome }>(
-        `/calendar/events/${id}${eventQuery(scope, quiet)}`,
+        `/calendar/events/${id}${eventQuery(scope, quiet, defer)}`,
         body as unknown as Record<string, unknown>,
       ),
     onSuccess: (data) => reportInvitations(data?.invitations),
@@ -123,11 +124,12 @@ export function useDeleteEvent() {
   });
 }
 
-/** `?scope=…&quiet=true` for a change or deletion ("" when neither). */
-function eventQuery(scope?: RecurrenceScope, quiet?: boolean): string {
+/** `?scope=…&quiet=true&defer=true` for a change or deletion ("" when none). */
+function eventQuery(scope?: RecurrenceScope, quiet?: boolean, defer?: boolean): string {
   const q = new URLSearchParams();
   if (scope) q.set("scope", scope);
   if (quiet) q.set("quiet", "true");
+  if (defer) q.set("defer", "true");
   const s = q.toString();
   return s ? `?${s}` : "";
 }

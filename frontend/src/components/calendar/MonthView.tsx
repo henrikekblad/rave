@@ -28,6 +28,10 @@ import { TaskChip, useTasksByDay } from "./TaskChip";
 import { CalendarContextMenu, type CalendarContextMenuState } from "./CalendarContextMenu";
 import { DayNoteMark, useCalendarDayNotes } from "./dayNotes";
 import { fitMonthDay } from "./monthFit";
+import { useEventDrag } from "./useEventDrag";
+import { describeTimes, useMoveEvent } from "./useMoveEvent";
+import { canMoveEvent, type EventTimes } from "./eventMove";
+import { DAY_TARGET_CLASS, DragLive, dayIsTarget } from "./DragGhost";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { formatCalendarDate } from "@/lib/i18n/format";
@@ -159,10 +163,28 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
   const [overflowPopover, setOverflowPopover] = useState<EventListPopoverState | null>(null);
   const [contextMenu, setContextMenu] = useState<CalendarContextMenuState | null>(null);
 
+  // Dragging events to another day, keeping their time of day (#270).
+  const cellsRef = useRef<(HTMLElement | null)[]>([]);
+  const moveEvent = useMoveEvent(timeFormat);
+  const drag = useEventDrag({
+    layout: "days",
+    days,
+    cells: cellsRef,
+    enabled: !background,
+    onDrop: moveEvent,
+    describe: (times: EventTimes, allDay: boolean) => describeTimes(times, allDay, timeFormat),
+  });
+  const startKeyboardMove = (eventId: string) => {
+    const ev = events.find((e) => e.id === eventId);
+    if (!ev) return;
+    const start = new Date(ev.start_time);
+    drag.startKeyboard(ev, Math.max(days.findIndex((d) => isSameDay(d, start)), 0));
+  };
+
   const handleEventContextMenu = (x: number, y: number, ev: CalendarEvent) => {
     // Nothing to change or delete in a read-only calendar.
     if (isReadOnlyEvent(ev)) return;
-    setContextMenu({ x, y, type: "event", eventId: ev.id, eventTitle: ev.title, recurring: isRecurringEvent(ev), guestCopy: !!ev.guest_copy, timesLocked: !!ev.shared?.times_locked });
+    setContextMenu({ x, y, type: "event", eventId: ev.id, eventTitle: ev.title, recurring: isRecurringEvent(ev), guestCopy: !!ev.guest_copy, timesLocked: !!ev.shared?.times_locked, movable: !background && canMoveEvent(ev) });
   };
 
   return (
@@ -194,6 +216,10 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
           return (
             <div
               key={idx}
+              ref={(el) => {
+                cellsRef.current[idx] = el;
+              }}
+              data-testid="month-day-cell"
               onClick={() => handleDayClick(day)}
               onDoubleClick={() => handleDayDoubleClick(day)}
               onContextMenu={(e) => {
@@ -205,6 +231,7 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
                 compact ? "p-0.5" : "p-1",
                 !isCurrentMonth && "bg-muted/30",
                 isSelected && "bg-accent",
+                dayIsTarget(drag.preview, day) && DAY_TARGET_CLASS,
               )}
             >
               <div className={cn("flex items-center gap-0.5", !compact && "mb-0.5")}>
@@ -257,6 +284,7 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
                       onClick={(e) => handleEventClick(e, event.id)}
                       onDoubleClick={(e) => handleEventDoubleClick(e, event)}
                       onContextMenu={handleEventContextMenu}
+                      drag={drag.chipDrag(event, idx)}
                       className={cn(
                         "block w-full truncate text-left",
                         compact ? "rounded-sm px-0.5 text-[9px] leading-3" : "rounded px-1 py-0.5 text-[10px] leading-tight",
@@ -315,7 +343,9 @@ export function MonthView({ weekStartsOn, showWeekNumbers = false, timeFormat, s
             : undefined
         }
         onOpenDayNote={dayNotes.open}
+        onMoveEvent={startKeyboardMove}
       />
+      <DragLive text={drag.liveText} />
       {FEATURES.stickers && (
         <StickerPicker
           open={stickerPickerDate !== null}
