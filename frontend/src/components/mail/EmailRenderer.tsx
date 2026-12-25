@@ -9,8 +9,6 @@ import { useServerCapability } from "@/hooks/usePgp";
 import type { EmailTheme } from "@/types/message";
 import { stripMetaRefresh, stripRemoteResources } from "@/lib/remoteResources";
 import { markSearchTerms, searchTermPattern } from "@/lib/highlight";
-import { isWebcalHref } from "@/lib/webcal";
-import { useSubscriptionDialog } from "@/hooks/useCalendarSubscriptions";
 
 import { sameScale } from "@/lib/mailZoom";
 import { ZoomIn } from "lucide-react";
@@ -19,9 +17,11 @@ import { bodyImageOf, type BodyImage } from "@/lib/bodyImage";
 
 import { BodyImageMenu, useBodyImageSave, type BodyImageMessage } from "./BodyImageMenu";
 import { LinkifiedText } from "./LinkifiedText";
+import { attachMailLinks, LONG_LINK_ATTR } from "./mailLinks";
 import { attachImageMenu } from "./mailImageMenu";
 import { attachMailZoom, type MailZoomController, type MailZoomView } from "./mailZoomFrame";
 export { hasRemoteResources } from "@/lib/remoteResources";
+export { isUnbrokenLinkText, LONG_LINK_ATTR } from "./mailLinks";
 
 interface EmailRendererProps {
   html: string | null;
@@ -96,16 +96,8 @@ export function pageBackground(css: string): string | null {
   return null;
 }
 
-/** Marks a link whose text is one long word (a URL), which may break anywhere. */
 /** Pictures smaller than this (icons, tracking pixels) do not open large. */
 const MIN_OPEN_PICTURE = 48;
-
-export const LONG_LINK_ATTR = "data-rave-long-link";
-
-/** A link text with no space to wrap at that could be wider than a narrow pane. */
-export function isUnbrokenLinkText(text: string): boolean {
-  return /^\S{25,}$/.test(text.trim());
-}
 
 export function EmailRenderer({
   html,
@@ -203,26 +195,11 @@ export function EmailRenderer({
       const doc = iframe.contentDocument;
       const body = doc?.body;
       if (body) {
-        // Force all links to open safely and protect window.opener
-        const links = body.querySelectorAll("a");
-        links.forEach((link) => {
-          link.setAttribute("target", "_blank");
-          link.setAttribute("rel", "noopener noreferrer");
-          if (isUnbrokenLinkText(link.textContent ?? "")) link.setAttribute(LONG_LINK_ATTR, "");
-        });
+        // The links: opened safely, webcal: ones in Rave (mailLinks.ts).
+        attachMailLinks(body, { subscriptions: () => subscriptionsRef.current });
 
         // The search terms, in the message's text nodes (no HTML is parsed).
         markSearchTerms(body, searchPatternRef.current);
-
-        // A webcal: link ("subscribe to this calendar") opens Rave's
-        // subscription dialog instead of another app.
-        body.addEventListener("click", (ev) => {
-          const link = (ev.target as Element | null)?.closest?.("a");
-          const href = link?.getAttribute("href");
-          if (!subscriptionsRef.current || !isWebcalHref(href)) return;
-          ev.preventDefault();
-          useSubscriptionDialog.getState().openNew(href!.trim());
-        });
 
         // A click on a picture (not a link, not an icon or a tracking pixel)
         // opens it large and zoomable. The first tap of a double tap does
