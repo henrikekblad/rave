@@ -1093,6 +1093,45 @@
       "removedToast": "PGP-sleutel verwijderd",
       "removeFailed": "Kan sleutel niet verwijderen"
     },
+    "smime": {
+      "title": "S/MIME-certificaten",
+      "description": "Met je eigen certificaat open je mail die met S/MIME voor jou is versleuteld. De privésleutel wordt hier in de browser verzegeld met je wachtwoordzin en bereikt de server nooit onversleuteld.",
+      "yourCertificates": "Je certificaten",
+      "loading": "Laden…",
+      "none": "Nog geen certificaat.",
+      "validUntil": "Geldig tot {date}",
+      "expired": "Verlopen op {date}",
+      "removeConfirm": "Dit certificaat en de privésleutel verwijderen?",
+      "removeWarning": "Mail die ervoor is versleuteld kan niet meer in Rave worden geopend, tenzij je het opnieuw importeert.",
+      "removedToast": "Certificaat verwijderd",
+      "removeFailed": "Kon het certificaat niet verwijderen",
+      "import": "Certificaat importeren",
+      "importHelp": "Een .p12- of .pfx-bestand met je certificaat en privésleutel, zoals je mailprogramma of certificaatautoriteit het exporteert.",
+      "file": "Certificaatbestand",
+      "chooseFileButton": "Bestand kiezen",
+      "noFile": "Geen bestand gekozen",
+      "chooseFile": "Kies eerst het .p12- of .pfx-bestand",
+      "filePassword": "Wachtwoord van het bestand",
+      "passphrase": "Wachtwoordzin in Rave",
+      "passphraseMin": "Minstens 8 tekens",
+      "confirmPassphrase": "Herhaal de wachtwoordzin",
+      "passphraseHelp": "Je typt hem elke keer dat je versleutelde mail opent. Het mag het wachtwoord van het bestand zijn; Rave kan hem niet voor je herstellen.",
+      "passphraseTooShort": "De wachtwoordzin moet minstens 8 tekens hebben",
+      "passphrasesDoNotMatch": "De wachtwoordzinnen komen niet overeen",
+      "importButton": "Importeren",
+      "importing": "Importeren…",
+      "importedToast": "Certificaat geïmporteerd",
+      "errors": {
+        "wrongPassword": "Verkeerd wachtwoord voor dit bestand.",
+        "legacyPkcs12": "Dit bestand gebruikt oude versleuteling (3DES of RC2) die browsers niet kunnen lezen. Exporteer het opnieuw met AES (in OpenSSL: openssl pkcs12 zonder -legacy; in Windows: AES256-SHA256).",
+        "notPkcs12": "Dit is geen .p12- of .pfx-bestand.",
+        "noPrivateKey": "Het bestand bevat geen privésleutel: exporteer het certificaat met de privésleutel.",
+        "noCertificate": "Het bestand bevat geen certificaat.",
+        "insecureContext": "Importeren vereist dat Rave via https (of op localhost) geopend is.",
+        "failed": "Kon het certificaat niet importeren.",
+        "failedWith": "Kon het certificaat niet importeren: {error}"
+      }
+    },
     "filters": {
       "title": "Filters",
       "loading": "Filters laden...",
@@ -1692,6 +1731,11 @@
         "label": "PGP-sleutels",
         "description": "E-mail versleutelen en ondertekenen",
         "keywords": "openpgp, gpg, versleuteling, ondertekenen"
+      },
+      "smimeCerts": {
+        "label": "S/MIME-certificaten",
+        "description": "Mail openen die met S/MIME is versleuteld",
+        "keywords": "smime, s/mime, certificaat, p12, pfx, pkcs12, versleuteling, ontsleutelen, privésleutel"
       },
       "syncStatus": {
         "label": "Synchronisatie",
@@ -4318,7 +4362,19 @@
       "notChecked": "Ondertekend met S/MIME: de handtekening kon nu niet worden gecontroleerd",
       "unknownSigner": "een onbekende ondertekenaar",
       "encrypted": "Versleuteld met S/MIME",
-      "encryptedLater": "Om het te openen is je certificaat nodig, dat Rave nog niet kan gebruiken. Volgt later.",
+      "decrypt": "Ontsleutelen",
+      "passphrase": "Wachtwoordzin van je S/MIME-sleutel",
+      "decrypted": "Hier in je browser ontsleuteld met je S/MIME-certificaat",
+      "needsCertificate": "Om het te openen zijn je certificaat en privésleutel nodig: importeer ze onder Instellingen → Beveiliging → S/MIME-certificaten.",
+      "errors": {
+        "wrongPassphrase": "Verkeerde wachtwoordzin.",
+        "notForYou": "Dit bericht is niet versleuteld voor een van je S/MIME-certificaten.",
+        "unsupportedCipher": "Dit bericht gebruikt een oude versleuteling (zoals 3DES) die Rave niet kan ontsleutelen.",
+        "unsupportedFormat": "Dit bericht is versleuteld in een vorm die Rave nog niet kan openen (AES-GCM, geauthenticeerde envelop).",
+        "insecureContext": "Ontsleutelen vereist dat Rave via https (of op localhost) geopend is.",
+        "unreadable": "Het versleutelde deel van dit bericht kan niet worden gelezen.",
+        "failed": "Kon het bericht niet ontsleutelen."
+      },
       "showDetails": "Details van de handtekening tonen",
       "detailsTitle": "S/MIME-handtekening",
       "issuedTo": "Uitgegeven aan",

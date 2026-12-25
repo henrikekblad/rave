@@ -1093,6 +1093,45 @@
       "removedToast": "PGP-nøgle fjernet",
       "removeFailed": "Kunne ikke fjerne nøgle"
     },
+    "smime": {
+      "title": "S/MIME-certifikater",
+      "description": "Dit eget certifikat åbner post, der er krypteret til dig med S/MIME. Den private nøgle forsegles med din adgangsfrase her i browseren og når aldrig serveren ukrypteret.",
+      "yourCertificates": "Dine certifikater",
+      "loading": "Indlæser…",
+      "none": "Intet certifikat endnu.",
+      "validUntil": "Gyldigt til {date}",
+      "expired": "Udløb {date}",
+      "removeConfirm": "Fjern dette certifikat og dets private nøgle?",
+      "removeWarning": "Post, der er krypteret til det, kan ikke længere åbnes i Rave, medmindre du importerer det igen.",
+      "removedToast": "Certifikatet er fjernet",
+      "removeFailed": "Certifikatet kunne ikke fjernes",
+      "import": "Importer certifikat",
+      "importHelp": "En .p12- eller .pfx-fil med dit certifikat og din private nøgle, som dit mailprogram eller din certifikatudsteder eksporterer den.",
+      "file": "Certifikatfil",
+      "chooseFileButton": "Vælg fil",
+      "noFile": "Ingen fil valgt",
+      "chooseFile": "Vælg først .p12- eller .pfx-filen",
+      "filePassword": "Filens adgangskode",
+      "passphrase": "Adgangsfrase i Rave",
+      "passphraseMin": "Mindst 8 tegn",
+      "confirmPassphrase": "Gentag adgangsfrasen",
+      "passphraseHelp": "Du skriver den, hver gang du åbner krypteret post. Den må gerne være filens adgangskode; Rave kan ikke gendanne den for dig.",
+      "passphraseTooShort": "Adgangsfrasen skal være mindst 8 tegn",
+      "passphrasesDoNotMatch": "Adgangsfraserne er ikke ens",
+      "importButton": "Importer",
+      "importing": "Importerer…",
+      "importedToast": "Certifikatet er importeret",
+      "errors": {
+        "wrongPassword": "Forkert adgangskode til filen.",
+        "legacyPkcs12": "Filen bruger gammel kryptering (3DES eller RC2), som browsere ikke kan læse. Eksporter den igen med AES (i OpenSSL: openssl pkcs12 uden -legacy; i Windows: AES256-SHA256).",
+        "notPkcs12": "Det er ikke en .p12- eller .pfx-fil.",
+        "noPrivateKey": "Filen har ingen privat nøgle: eksporter certifikatet med dets private nøgle.",
+        "noCertificate": "Filen har intet certifikat.",
+        "insecureContext": "Import kræver, at Rave er åbnet via https (eller på localhost).",
+        "failed": "Certifikatet kunne ikke importeres.",
+        "failedWith": "Certifikatet kunne ikke importeres: {error}"
+      }
+    },
     "filters": {
       "title": "Filtre",
       "loading": "Indlæser filtre…",
@@ -1692,6 +1731,11 @@
         "label": "PGP-nøgler",
         "description": "Kryptér og signér mail",
         "keywords": "openpgp, gpg, kryptering, signér"
+      },
+      "smimeCerts": {
+        "label": "S/MIME-certifikater",
+        "description": "Åbn post krypteret med S/MIME",
+        "keywords": "smime, s/mime, certifikat, p12, pfx, pkcs12, kryptering, dekrypter, privat nøgle"
       },
       "syncStatus": {
         "label": "Synkronisering",
@@ -4318,7 +4362,19 @@
       "notChecked": "Signeret med S/MIME: signaturen kunne ikke kontrolleres lige nu",
       "unknownSigner": "en ukendt underskriver",
       "encrypted": "Krypteret med S/MIME",
-      "encryptedLater": "Det kræver dit certifikat at åbne den, og det kan Rave ikke bruge endnu. Kommer senere.",
+      "decrypt": "Dekrypter",
+      "passphrase": "Adgangsfrase til din S/MIME-nøgle",
+      "decrypted": "Dekrypteret her i din browser med dit S/MIME-certifikat",
+      "needsCertificate": "Det kræver dit certifikat og din private nøgle: importer dem under Indstillinger → Sikkerhed → S/MIME-certifikater.",
+      "errors": {
+        "wrongPassphrase": "Forkert adgangsfrase.",
+        "notForYou": "Beskeden er ikke krypteret til nogen af dine S/MIME-certifikater.",
+        "unsupportedCipher": "Beskeden bruger en gammel algoritme (som 3DES), som Rave ikke kan dekryptere.",
+        "unsupportedFormat": "Beskeden er krypteret i en form, Rave endnu ikke kan åbne (AES-GCM, autentificeret konvolut).",
+        "insecureContext": "Dekryptering kræver, at Rave er åbnet via https (eller på localhost).",
+        "unreadable": "Den krypterede del af beskeden kan ikke læses.",
+        "failed": "Beskeden kunne ikke dekrypteres."
+      },
       "showDetails": "Vis signaturens detaljer",
       "detailsTitle": "S/MIME-signatur",
       "issuedTo": "Udstedt til",

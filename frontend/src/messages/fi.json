@@ -1093,6 +1093,45 @@
       "removedToast": "PGP-avain poistettu",
       "removeFailed": "Avaimen poistaminen epäonnistui"
     },
+    "smime": {
+      "title": "S/MIME-varmenteet",
+      "description": "Oma varmenteesi avaa sinulle S/MIME:llä salatut viestit. Sen yksityinen avain sinetöidään tunnuslauseellasi täällä selaimessa, eikä se koskaan päädy palvelimelle salaamattomana.",
+      "yourCertificates": "Varmenteesi",
+      "loading": "Ladataan…",
+      "none": "Ei vielä varmennetta.",
+      "validUntil": "Voimassa {date} asti",
+      "expired": "Vanheni {date}",
+      "removeConfirm": "Poistetaanko tämä varmenne ja sen yksityinen avain?",
+      "removeWarning": "Sille salattuja viestejä ei voi enää avata Ravessa, ellet tuo sitä uudelleen.",
+      "removedToast": "Varmenne poistettu",
+      "removeFailed": "Varmennetta ei voitu poistaa",
+      "import": "Tuo varmenne",
+      "importHelp": ".p12- tai .pfx-tiedosto, jossa on varmenteesi ja yksityinen avaimesi, sellaisena kuin sähköpostiohjelmasi tai varmentajasi sen vie.",
+      "file": "Varmennetiedosto",
+      "chooseFileButton": "Valitse tiedosto",
+      "noFile": "Tiedostoa ei ole valittu",
+      "chooseFile": "Valitse ensin .p12- tai .pfx-tiedosto",
+      "filePassword": "Tiedoston salasana",
+      "passphrase": "Tunnuslause Ravessa",
+      "passphraseMin": "Vähintään 8 merkkiä",
+      "confirmPassphrase": "Toista tunnuslause",
+      "passphraseHelp": "Kirjoitat sen aina, kun avaat salatun viestin. Se voi olla tiedoston salasana; Rave ei voi palauttaa sitä sinulle.",
+      "passphraseTooShort": "Tunnuslauseessa on oltava vähintään 8 merkkiä",
+      "passphrasesDoNotMatch": "Tunnuslauseet eivät täsmää",
+      "importButton": "Tuo",
+      "importing": "Tuodaan…",
+      "importedToast": "Varmenne tuotu",
+      "errors": {
+        "wrongPassword": "Väärä salasana tälle tiedostolle.",
+        "legacyPkcs12": "Tiedostossa on vanha salaus (3DES tai RC2), jota selaimet eivät osaa lukea. Vie se uudelleen AES-salauksella (OpenSSL: openssl pkcs12 ilman -legacy-valitsinta; Windows: AES256-SHA256).",
+        "notPkcs12": "Tämä ei ole .p12- tai .pfx-tiedosto.",
+        "noPrivateKey": "Tiedostossa ei ole yksityistä avainta: vie varmenne yksityisen avaimen kanssa.",
+        "noCertificate": "Tiedostossa ei ole varmennetta.",
+        "insecureContext": "Tuonti vaatii, että Rave on avattu https-yhteydellä (tai localhostissa).",
+        "failed": "Varmennetta ei voitu tuoda.",
+        "failedWith": "Varmennetta ei voitu tuoda: {error}"
+      }
+    },
     "filters": {
       "title": "Suodattimet",
       "loading": "Ladataan suodattimia...",
@@ -1692,6 +1731,11 @@
         "label": "PGP-avaimet",
         "description": "Salaa ja allekirjoita postia",
         "keywords": "openpgp, gpg, salaus, allekirjoita"
+      },
+      "smimeCerts": {
+        "label": "S/MIME-varmenteet",
+        "description": "Avaa S/MIME:llä salatut viestit",
+        "keywords": "smime, s/mime, varmenne, p12, pfx, pkcs12, salaus, pura salaus, yksityinen avain"
       },
       "syncStatus": {
         "label": "Synkronointi",
@@ -4318,7 +4362,19 @@
       "notChecked": "S/MIME-allekirjoitettu: allekirjoitusta ei voitu tarkistaa juuri nyt",
       "unknownSigner": "tuntematon allekirjoittaja",
       "encrypted": "Salattu S/MIME:llä",
-      "encryptedLater": "Avaaminen vaatii varmenteesi, jota Rave ei vielä osaa käyttää. Tulossa myöhemmin.",
+      "decrypt": "Pura salaus",
+      "passphrase": "S/MIME-avaimesi tunnuslause",
+      "decrypted": "Salaus purettu täällä selaimessasi S/MIME-varmenteellasi",
+      "needsCertificate": "Avaamiseen tarvitaan varmenteesi ja yksityinen avaimesi: tuo ne kohdassa Asetukset → Turvallisuus → S/MIME-varmenteet.",
+      "errors": {
+        "wrongPassphrase": "Väärä tunnuslause.",
+        "notForYou": "Viestiä ei ole salattu yhdellekään S/MIME-varmenteistasi.",
+        "unsupportedCipher": "Viestissä on vanha salaus (kuten 3DES), jota Rave ei osaa purkaa.",
+        "unsupportedFormat": "Viesti on salattu muodossa, jota Rave ei vielä osaa avata (AES-GCM, todennettu kirjekuori).",
+        "insecureContext": "Salauksen purku vaatii, että Rave on avattu https-yhteydellä (tai localhostissa).",
+        "unreadable": "Viestin salattua osaa ei voi lukea.",
+        "failed": "Viestin salausta ei voitu purkaa."
+      },
       "showDetails": "Näytä allekirjoituksen tiedot",
       "detailsTitle": "S/MIME-allekirjoitus",
       "issuedTo": "Myönnetty",

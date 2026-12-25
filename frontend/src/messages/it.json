@@ -1093,6 +1093,45 @@
       "removedToast": "Chiave PGP rimossa",
       "removeFailed": "Impossibile rimuovere la chiave"
     },
+    "smime": {
+      "title": "Certificati S/MIME",
+      "description": "Il tuo certificato apre la posta cifrata per te con S/MIME. La sua chiave privata viene sigillata con la tua passphrase qui nel browser e non arriva mai al server in chiaro.",
+      "yourCertificates": "I tuoi certificati",
+      "loading": "Caricamento…",
+      "none": "Ancora nessun certificato.",
+      "validUntil": "Valido fino al {date}",
+      "expired": "Scaduto il {date}",
+      "removeConfirm": "Rimuovere questo certificato e la sua chiave privata?",
+      "removeWarning": "La posta cifrata per esso non si potrà più aprire in Rave, a meno che non lo importi di nuovo.",
+      "removedToast": "Certificato rimosso",
+      "removeFailed": "Impossibile rimuovere il certificato",
+      "import": "Importa certificato",
+      "importHelp": "Un file .p12 o .pfx con il tuo certificato e la tua chiave privata, come lo esporta il tuo programma di posta o la tua autorità di certificazione.",
+      "file": "File del certificato",
+      "chooseFileButton": "Scegli file",
+      "noFile": "Nessun file scelto",
+      "chooseFile": "Scegli prima il file .p12 o .pfx",
+      "filePassword": "Password del file",
+      "passphrase": "Passphrase in Rave",
+      "passphraseMin": "Almeno 8 caratteri",
+      "confirmPassphrase": "Ripeti la passphrase",
+      "passphraseHelp": "La digiti ogni volta che apri posta cifrata. Può essere la password del file; Rave non può recuperarla per te.",
+      "passphraseTooShort": "La passphrase deve avere almeno 8 caratteri",
+      "passphrasesDoNotMatch": "Le passphrase non coincidono",
+      "importButton": "Importa",
+      "importing": "Importazione…",
+      "importedToast": "Certificato importato",
+      "errors": {
+        "wrongPassword": "Password errata per questo file.",
+        "legacyPkcs12": "Questo file usa una cifratura vecchia (3DES o RC2) che i browser non sanno leggere. Esportalo di nuovo con AES (in OpenSSL: openssl pkcs12 senza -legacy; in Windows: AES256-SHA256).",
+        "notPkcs12": "Questo non è un file .p12 o .pfx.",
+        "noPrivateKey": "Il file non contiene la chiave privata: esporta il certificato con la sua chiave privata.",
+        "noCertificate": "Il file non contiene un certificato.",
+        "insecureContext": "Per importare, Rave deve essere aperto in https (o su localhost).",
+        "failed": "Impossibile importare il certificato.",
+        "failedWith": "Impossibile importare il certificato: {error}"
+      }
+    },
     "filters": {
       "title": "Filtri",
       "loading": "Caricamento filtri...",
@@ -1692,6 +1731,11 @@
         "label": "Chiavi PGP",
         "description": "Crittografa e firma la posta",
         "keywords": "openpgp, gpg, crittografia, firma"
+      },
+      "smimeCerts": {
+        "label": "Certificati S/MIME",
+        "description": "Aprire la posta cifrata con S/MIME",
+        "keywords": "smime, s/mime, certificato, p12, pfx, pkcs12, cifratura, decifrare, chiave privata"
       },
       "syncStatus": {
         "label": "Sincronizzazione",
@@ -4318,7 +4362,19 @@
       "notChecked": "Firmato con S/MIME: al momento non è stato possibile verificare la firma",
       "unknownSigner": "un firmatario sconosciuto",
       "encrypted": "Crittografato con S/MIME",
-      "encryptedLater": "Per aprirlo serve il tuo certificato, che Rave non sa ancora usare. In arrivo.",
+      "decrypt": "Decifra",
+      "passphrase": "Passphrase della tua chiave S/MIME",
+      "decrypted": "Decifrato qui nel tuo browser con il tuo certificato S/MIME",
+      "needsCertificate": "Per aprirlo servono il tuo certificato e la tua chiave privata: importali in Impostazioni → Sicurezza → Certificati S/MIME.",
+      "errors": {
+        "wrongPassphrase": "Passphrase errata.",
+        "notForYou": "Questo messaggio non è cifrato per nessuno dei tuoi certificati S/MIME.",
+        "unsupportedCipher": "Questo messaggio usa una cifratura vecchia (come 3DES) che Rave non sa decifrare.",
+        "unsupportedFormat": "Questo messaggio è cifrato in una forma che Rave non sa ancora aprire (AES-GCM, busta autenticata).",
+        "insecureContext": "Per decifrare, Rave deve essere aperto in https (o su localhost).",
+        "unreadable": "La parte cifrata di questo messaggio non è leggibile.",
+        "failed": "Impossibile decifrare il messaggio."
+      },
       "showDetails": "Mostra i dettagli della firma",
       "detailsTitle": "Firma S/MIME",
       "issuedTo": "Rilasciato a",

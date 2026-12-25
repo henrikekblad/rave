@@ -77,10 +77,9 @@ describe("SmimeBanner", () => {
     expect(screen.getByTestId("smime-details").textContent).toContain("signature too large");
   });
 
-  it("says an encrypted message cannot be opened yet", () => {
-    banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null });
-    expect(screen.getByTestId("smime-encrypted").textContent).toContain("Encrypted with S/MIME");
-    expect(screen.queryByTestId("smime-signed")).toBeNull();
+  it("leaves an encrypted message to the decrypt view", () => {
+    const { container } = banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null });
+    expect(container.innerHTML).toBe("");
   });
 
   it("is not there for other mail", () => {

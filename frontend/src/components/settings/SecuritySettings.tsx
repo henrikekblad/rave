@@ -29,6 +29,7 @@ import { ChangePasswordCard } from "@/components/settings/ChangePasswordCard";
 import { SsoAccountLinkingCard } from "./SsoSettingsCard";
 import { SessionsSettings } from "./SessionsSettings";
 import { PgpKeysSection } from "./PgpSettings";
+import { SmimeCertificatesSection } from "./SmimeSettings";
 import { SignedInHere } from "./SignedInHere";
 import { SettingsLoading, SettingsPage, SettingsSection, StatusBadge } from "./SettingsUi";
 import { Button } from "@/components/ui/button";
@@ -563,6 +564,9 @@ export function SecuritySettings() {
 
       {/* PGP keys (once a tab of their own under My account), where the server has PGP_ENABLED. */}
       {pgp && <PgpKeysSection />}
+
+      {/* Your own S/MIME certificates, to open mail encrypted with S/MIME. */}
+      <SmimeCertificatesSection />
 
       <SecurityReauthDialog />
 

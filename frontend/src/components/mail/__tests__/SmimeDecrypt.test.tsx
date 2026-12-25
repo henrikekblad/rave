@@ -1,0 +1,111 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { decryptSmimeMessage, isSignedSmime, SmimeEncryptedView } from "../ReadingPane/SmimeDecrypt";
+import { readPkcs12 } from "@/lib/smime/pkcs12";
+import { b64, sealKey, unb64 } from "@/lib/smime/seal";
+import { BOB_P12, TO_ALICE, TO_BOB, TO_BOB_SIGNED } from "@/lib/smime/__tests__/fixtures";
+import type { MessageDetail } from "@/types/message";
+
+const api = vi.hoisted(() => ({ bytes: vi.fn(), postBytes: vi.fn(), get: vi.fn() }));
+const identities = vi.hoisted(() => ({ list: [] as { id: string }[] }));
+vi.mock("@/lib/api", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api")>()),
+  apiBytes: (path: string) => api.bytes(path),
+  apiPostBytes: (path: string, body: Blob) => api.postBytes(path, body),
+  apiGet: (path: string) => api.get(path),
+}));
+vi.mock("@/hooks/useSmime", async (orig) => ({
+  ...(await orig<typeof import("@/hooks/useSmime")>()),
+  useSmimeIdentities: () => ({ data: identities.list }),
+}));
+// The renderer is the reading pane's own (an iframe); its input is what counts here.
+vi.mock("../EmailRenderer", () => ({
+  EmailRenderer: ({ text, html }: { text: string; html: string | null }) => <div data-testid="renderer">{html ?? text}</div>,
+}));
+
+const message = { folder_id: "f1", uid: 7, from_address: "alice@example.com", email_theme: null } as unknown as MessageDetail;
+
+/** Bob's certificate in Rave, its key sealed under "passphrase 1" (few rounds, for speed). */
+async function bobRecord() {
+  const bob = await readPkcs12(unb64(BOB_P12).buffer, "secret");
+  return {
+    id: "bob",
+    certificate: b64(bob.certificate),
+    chain: [],
+    private_key_enc: await sealKey(bob.pkcs8, "passphrase 1", 1000),
+  };
+}
+
+beforeEach(async () => {
+  api.bytes.mockReset();
+  api.postBytes.mockReset();
+  api.get.mockReset();
+  const record = await bobRecord();
+  api.get.mockImplementation(async (path: string) => {
+    if (path === "/smime/identities/bob") return record;
+    throw new Error(`unexpected ${path}`);
+  });
+  api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB).buffer, etag: null });
+});
+
+describe("isSignedSmime", () => {
+  it("tells signed S/MIME from other MIME", () => {
+    expect(isSignedSmime('Content-Type: multipart/signed; protocol="application/pkcs7-signature"; boundary=x\r\n\r\n')).toBe(true);
+    expect(isSignedSmime("Content-Type: multipart/signed;\r\n protocol=\"application/x-pkcs7-signature\"\r\n\r\n")).toBe(true);
+    expect(isSignedSmime("Content-Type: application/pkcs7-mime; smime-type=signed-data\r\n\r\n")).toBe(true);
+    expect(isSignedSmime("Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n\r\n")).toBe(false);
+    expect(isSignedSmime('Content-Type: multipart/signed; protocol="application/pgp-signature"\r\n\r\n')).toBe(false);
+    expect(isSignedSmime("Content-Type: text/plain\r\n\r\nContent-Type: multipart/signed")).toBe(false);
+  });
+});
+
+describe("decryptSmimeMessage", () => {
+  it("opens a message encrypted to one of the user's certificates", async () => {
+    const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
+    expect(opened.text).toContain("Hello, this is secret.");
+    expect(opened.inner).toBeNull();
+    expect(api.bytes).toHaveBeenCalledWith("/messages/f1/7/smime-envelope");
+    expect(api.postBytes).not.toHaveBeenCalled();
+  });
+
+  it("has a signature inside checked by the server, its part not listed as a file", async () => {
+    api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED).buffer, etag: null });
+    const status = { kind: "signed", verdict: "unknown_issuer", signer: null, opaque: false, reason: null, signed_at: null, expired_on: null };
+    api.postBytes.mockResolvedValue({ status, content: null });
+    const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
+    expect(api.postBytes).toHaveBeenCalledWith("/messages/f1/7/smime-inner", expect.any(Blob));
+    const sent = new TextDecoder().decode(await (api.postBytes.mock.calls[0][1] as Blob).arrayBuffer());
+    expect(sent).toMatch(/multipart\/signed/);
+    expect(opened.inner).toEqual(status);
+    expect(opened.text).toContain("Hello, this is secret.");
+    expect(opened.attachments).toEqual([]);
+  });
+
+  it("says why it cannot", async () => {
+    await expect(decryptSmimeMessage(message, ["bob"], "wrong")).rejects.toThrow("wrong-passphrase");
+    api.bytes.mockResolvedValue({ bytes: unb64(TO_ALICE).buffer, etag: null });
+    await expect(decryptSmimeMessage(message, ["bob"], "passphrase 1")).rejects.toThrow("not-for-you");
+  });
+});
+
+describe("SmimeEncryptedView", () => {
+  it("points to Settings without a certificate", () => {
+    identities.list = [];
+    render(<SmimeEncryptedView message={message} emailTheme="light" lightEmailsDark="dim" />);
+    expect(screen.getByTestId("smime-encrypted").textContent).toMatch(/Settings → Security → S\/MIME certificates/);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("decrypts with the passphrase and shows the message", async () => {
+    identities.list = [{ id: "bob" }];
+    render(<SmimeEncryptedView message={message} emailTheme="light" lightEmailsDark="dim" />);
+    const input = screen.getByLabelText("Passphrase of your S/MIME key");
+    fireEvent.change(input, { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Decrypt" }));
+    await waitFor(() => expect(screen.getByTestId("smime-decrypt-error").textContent).toBe("Wrong passphrase."));
+    fireEvent.change(input, { target: { value: "passphrase 1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Decrypt" }));
+    await waitFor(() => expect(screen.getByTestId("renderer").textContent).toContain("Hello, this is secret."));
+    expect(screen.getByTestId("smime-decrypted")).toBeTruthy();
+  });
+});
