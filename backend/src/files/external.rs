@@ -15,8 +15,6 @@
 use rand::RngCore;
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// What every external account's user hash starts with.
-pub const HASH_PREFIX: &str = "ext-";
 
 /// How long an onboarding link works.
 pub const INVITE_TTL_SECS: i64 = 7 * 24 * 3600;
@@ -45,10 +43,7 @@ fn sql(e: rusqlite::Error) -> String {
     format!("external users: {e}")
 }
 
-/// Whether a user hash is an external account's (never a data directory).
-pub fn is_external_hash(user_hash: &str) -> bool {
-    user_hash.starts_with(HASH_PREFIX)
-}
+pub use crate::db::pool::{EXTERNAL_HASH_PREFIX as HASH_PREFIX, is_external_hash};
 
 /// The user hash of an account's sessions and shares.
 pub fn hash_of(id: &str) -> String {

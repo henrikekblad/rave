@@ -30,7 +30,23 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rave-decode = { path = "crates/decode" }
 rave-sieve = { path = "crates/sieve" }
 rave-doc-fields = { path = "crates/doc-fields" }
+rave-db = { path = "crates/db" }
 rave-text = { path = "crates/text" }
+# fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
+# outside i64's range). matrix-sdk-sqlite turns it on as well.
+rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
+refinery = { version = "0.10", features = ["rusqlite"] }
+r2d2 = "0.8.10"
+# Without is-valid (a default since 0.34): checking a connection out of the
+# pool runs no "SELECT 1", as before.
+r2d2_sqlite = { version = "0.36", default-features = false, features = ["bundled"] }
+tracing = "0.1"
+chrono-tz = "0.8"
+rand = "0.9"
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+ammonia = "4"
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -40,6 +56,8 @@ rave-decode = { workspace = true }
 rave-sieve = { workspace = true }
 # Dates and payment details read from documents (crates/doc-fields).
 rave-doc-fields = { workspace = true }
+# The per-user and server databases, their migrations and queries (crates/db).
+rave-db = { workspace = true }
 # The plain text of mail bodies: snippets, HTML made plain (crates/text).
 rave-text = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
@@ -49,7 +67,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 jsonwebtoken = "9"
 figment = { version = "0.10", features = ["env", "toml"] }
-tracing = "0.1"
+tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 tower-http = { version = "0.7", features = ["cors", "compression-gzip", "compression-br", "trace", "fs"] }
 tower = "0.5"
@@ -60,13 +78,10 @@ async-native-tls = { version = "0.6", default-features = false, features = ["run
 native-tls = "0.2"
 tower_governor = "0.8"
 governor = "0.10"
-rand = "0.9"
+rand = { workspace = true }
 base64 = { workspace = true }
-sha2 = "0.11"
-# fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
-# outside i64's range). matrix-sdk-sqlite turns it on as well.
-rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
-refinery = { version = "0.10", features = ["rusqlite"] }
+sha2 = { workspace = true }
+rusqlite = { workspace = true }
 async-trait = "0.1.89"
 mail-parser = { workspace = true }
 # Contacts CSV import/export (Gmail, Outlook and spreadsheet layouts): quoted
@@ -86,7 +101,7 @@ flate2 = { workspace = true }
 # flate2 (already here); no encryption or other codecs.
 zip = { workspace = true }
 lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
-uuid = { version = "1", features = ["v4"] }
+uuid = { workspace = true }
 tantivy = "0.26"
 ical = "0.11"
 regex = { workspace = true }
@@ -94,7 +109,7 @@ regex = { workspace = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 chrono = { workspace = true }
 rrule = "0.11"
-chrono-tz = "0.8"
+chrono-tz = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
 totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
 aes-gcm = "0.10"
@@ -104,10 +119,8 @@ webauthn-rs = { version = "0.5.5", features = ["resident-key-support"] }
 url = "2"
 ipnet = "2"
 ts-rs = { workspace = true, optional = true }
-r2d2 = "0.8.10"
-# Without is-valid (a default since 0.34): checking a connection out of the
-# pool runs no "SELECT 1", as before.
-r2d2_sqlite = { version = "0.36", default-features = false, features = ["bundled"] }
+r2d2 = { workspace = true }
+r2d2_sqlite = { workspace = true }
 p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 hkdf = "0.12"
 sha2_10 = { package = "sha2", version = "0.10" }
@@ -126,7 +139,7 @@ argon2 = "0.5"
 roxmltree = "0.20"
 # HTML an AI agent writes into a draft (MCP create_draft/draft_reply), sanitized
 # on the server: the agent is not the browser's editor.
-ammonia = "4"
+ammonia = { workspace = true }
 md-5 = "0.10"
 # Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK runs one
 # client per user who connects an account. Not `bundled-sqlite`: rusqlite above
@@ -158,14 +171,14 @@ craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b
 
 [features]
 default = ["stickers"]
-stickers = []
+stickers = ["rave-db/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]
+matrix = ["rave-db/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
@@ -181,10 +194,10 @@ http-body-util = "0.1"
 # The decoders' test fixtures and helpers (heic, pdf, psd, image edits), used
 # by the server's tests too.
 rave-decode = { workspace = true, features = ["test-support"] }
-tempfile = "3"
+tempfile = { workspace = true }
 # The tests copy a database migrated once instead of migrating each one
-# (auth::user_data::test_template).
-rusqlite = { version = "0.41", features = ["backup"] }
+# (rave-db's user_data::test_template), and use its test helpers.
+rave-db = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

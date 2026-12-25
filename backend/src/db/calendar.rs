@@ -711,11 +711,7 @@ pub(crate) fn occurrence(master: &CalendarEvent, s: NaiveDateTime, form: TimeFor
     occ
 }
 
-/// `tz` when it is an IANA zone name chrono-tz knows.
-pub fn valid_time_zone(tz: Option<&str>) -> Option<String> {
-    let tz = tz?.trim();
-    (tz.len() <= 64 && tz.parse::<chrono_tz::Tz>().is_ok()).then(|| tz.to_string())
-}
+pub use crate::db::notification_preferences::valid_time_zone;
 
 /// Remember the zone the user's browser is in (sent with each saved event),
 /// for events saved before events kept their own zone.
@@ -727,11 +723,7 @@ pub fn remember_time_zone(conn: &Connection, tz: Option<&str>) -> Result<(), Str
         .map_err(|e| format!("Failed to remember the time zone: {e}"))
 }
 
-/// The zone last remembered by `remember_time_zone`.
-pub fn saved_time_zone(conn: &Connection) -> Option<String> {
-    let tz: Option<String> = conn.query_row("SELECT time_zone FROM calendar_settings WHERE id = 1", [], |r| r.get(0)).ok().flatten();
-    valid_time_zone(tz.as_deref())
-}
+pub use crate::db::notification_preferences::saved_time_zone;
 
 /// Events with a reminder that may fire in `(from, to]` (unix seconds): every
 /// series, and single events starting up to the longest reminder (four weeks)
@@ -1231,7 +1223,7 @@ mod tests {
         assert!(err.starts_with("Invalid week_starts_on"), "{err}");
         // V064: a row still on the old default (Sunday) becomes Automatic.
         conn.execute("UPDATE calendar_settings SET week_starts_on = 0", []).unwrap();
-        conn.execute_batch(include_str!("../../migrations/V064__week_start_auto.sql")).unwrap();
+        conn.execute_batch(include_str!("../../crates/db/migrations/V064__week_start_auto.sql")).unwrap();
         assert_eq!(get_calendar_settings(&conn).unwrap().week_starts_on, -1);
     }
 

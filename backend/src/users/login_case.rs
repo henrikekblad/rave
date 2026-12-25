@@ -355,7 +355,7 @@ pub async fn settle(ctx: &UserServices, config: &AppConfig, login: &str, resolve
     moved?;
 
     let (f, to) = (from.clone(), key.clone());
-    if let Err(e) = server::with_server_db(&ctx.server_db, move |c| server::move_user_hash(c, &f, &to)).await {
+    if let Err(e) = server::with_server_db(&ctx.server_db, move |c| move_user_hash(c, &f, &to)).await {
         tracing::warn!(error = %e, "Could not update the server database for a moved data directory");
     }
     tracing::info!(user = %key, from = %from, "LOGIN_CASE=lower: data directory moved to the lower-case login");
@@ -495,6 +495,20 @@ fn login_of(db: &Path, name: &str) -> Option<String> {
         .flat_map(|e| [e.clone(), e.trim().to_string(), e.trim().to_lowercase()])
         .filter(|c| seen.insert(c.clone()))
         .find(|c| hash_email(c) == name)
+}
+
+/// The data directory `from` was moved to `to`: its rows in the server
+/// database follow it, in one transaction (Files' links and shares, calendar
+/// shares, then the login's own rows). Returns how many user rows.
+pub fn move_user_hash(conn: &rusqlite::Connection, from: &str, to: &str) -> Result<usize, String> {
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+    // Files' links and shares follow their owner and recipient.
+    crate::files::sharing::move_user(&tx, from, to)?;
+    // So do calendar shares (owner and member).
+    crate::calendar::sharing::move_user(&tx, from, to)?;
+    let n = server::move_user_hash_rows(&tx, from, to)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(n)
 }
 
 #[cfg(test)]

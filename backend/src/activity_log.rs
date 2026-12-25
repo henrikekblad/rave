@@ -47,20 +47,7 @@ use crate::db::activity_log::{Finish, MessageRow, NewEntry};
 use crate::db::fetch_accounts::FetchAccount;
 use crate::fetch::FetchError;
 
-pub mod source {
-    /// A connected account (id: the account's id).
-    pub const ACCOUNT: &str = "account";
-    /// The calendar's invitations (id: '', the event's title as the folder).
-    pub const CALENDAR: &str = "calendar";
-    /// Apps & access: new agent tokens, OAuth connections, app passwords and
-    /// badge tokens (id: '', the token's name as the folder;
-    /// `crate::auth::new_access`).
-    pub const ACCESS: &str = "access";
-    /// Files (id: '', the folder's or file's path as the folder): changes
-    /// to a folder's retention lock (`crate::files::retention_lock`), and
-    /// document rules' actions skipped on a file (`crate::files::docs::auto`).
-    pub const FILES: &str = "files";
-}
+pub use crate::db::activity_log::source;
 
 /// Jobs.
 pub mod kind {

@@ -211,3 +211,54 @@ fn events_without_a_colour_of_their_own_have_their_calendars() {
     update_scoped(&conn, &red.id, &UpdateEvent { color: Some(String::new()), ..Default::default() }, Scope::This).unwrap();
     assert_eq!(get_event(&conn, &red.id).unwrap().unwrap().color.as_deref(), Some("purple"));
 }
+
+/// V155 (several own calendars): an existing database's events all go
+/// into the default calendar it makes, unnamed and blue as before; every
+/// event gets its iCalendar UID (a changed occurrence its series'); and
+/// running the migrations again changes nothing.
+#[test]
+fn calendars_migration_puts_existing_events_into_the_default_calendar() {
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+    crate::auth::user_data::test_template::migrate_to(&mut conn, 154);
+    conn.execute_batch(
+        "INSERT INTO calendar_events (id, title, start_time, end_time, color) VALUES ('a', 'Dentist', '2026-12-03T09:00:00', '2026-12-03T10:00:00', 'red');
+         INSERT INTO calendar_events (id, title, start_time, end_time, source, source_uid) VALUES ('b', 'Invited', '2026-12-04T09:00:00Z', '2026-12-04T10:00:00Z', 'invite', 'abc@example.com');
+         INSERT INTO calendar_events (id, title, start_time, end_time, recurrence_rule) VALUES ('s', 'Practice', '2026-12-01T18:00:00', '2026-12-01T19:00:00', 'FREQ=WEEKLY');
+         INSERT INTO calendar_events (id, title, start_time, end_time, series_id, recurrence_id) VALUES ('s_20261208T180000', 'Moved', '2026-12-08T19:00:00', '2026-12-08T20:00:00', 's', '2026-12-08T18:00:00');",
+    )
+    .unwrap();
+    crate::auth::user_data::run_user_migrations(&mut conn).unwrap();
+
+    let cals: Vec<(i64, String, String, i64)> = conn
+        .prepare("SELECT id, name, color, is_default FROM calendars")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(cals, [(1, String::new(), "blue".to_string(), 1)]);
+    let events: Vec<(String, i64, String, i64, Option<String>)> = conn
+        .prepare("SELECT id, calendar_id, uid, revision, color FROM calendar_events ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let row = |id: &str, uid: &str, color: Option<&str>| (id.to_string(), 1, uid.to_string(), 1, color.map(str::to_string));
+    assert_eq!(
+        events,
+        [row("a", "a@rave", Some("red")), row("b", "abc@example.com", None), row("s", "s@rave", None), row("s_20261208T180000", "s@rave", None)]
+    );
+    let logged: i64 = conn.query_row("SELECT COUNT(*) FROM calendar_changes", [], |r| r.get(0)).unwrap();
+    assert_eq!(logged, 0, "the back-fill is no change");
+    // What the app reads is as before: the same events, colours kept.
+    let listed = crate::db::calendar::list_events(&conn, "2026-12-01T00:00:00", "2026-12-09T00:00:00").unwrap();
+    assert_eq!(listed.iter().filter(|e| e.calendar_id == Some(1)).count(), listed.len());
+    assert_eq!(listed.iter().find(|e| e.id == "a").unwrap().color.as_deref(), Some("red"));
+
+    // Again: nothing more happens.
+    crate::auth::user_data::run_user_migrations(&mut conn).unwrap();
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get(0)).unwrap();
+    assert_eq!(count, 1);
+}

@@ -180,11 +180,7 @@ pub fn new_id() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Whether `id` can be one ([`new_id`]'s shape): anything else is refused
-/// before a database is asked.
-pub fn id_shape_ok(id: &str) -> bool {
-    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
+pub use crate::db::display_preferences::calendar_share_id_ok as id_shape_ok;
 
 /// A member's id for an event of a shared calendar: `share:<share>:<event>`.
 pub fn event_id(share: &str, event: &str) -> String {

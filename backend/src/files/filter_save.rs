@@ -40,7 +40,6 @@
 use std::sync::{Arc, OnceLock};
 
 use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::config::AppConfig;
@@ -64,49 +63,8 @@ pub const SMALL_IMAGE_BYTES: usize = 20 * 1024;
 /// sync that finds old mail as new, after a UIDVALIDITY change, is not).
 pub const ARRIVED_WITHIN_SECS: i64 = 7 * 24 * 3600;
 
-/// Which attachments the action saves.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AttachmentKinds {
-    /// PDFs only (the default: invoices, receipts).
-    #[default]
-    Pdf,
-    /// PDFs and pictures (photographed receipts).
-    PdfImages,
-    /// Every attachment.
-    All,
-}
+pub use crate::db::filters::{AttachmentKinds, SaveFilesOptions};
 
-/// The action's options, as JSON in its `action_value`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct SaveFilesOptions {
-    /// The folder: absent, *Saved from mail* at the top (made when missing);
-    /// `0`, the top of My files. A folder gone or in the trash by the time
-    /// mail comes is *Saved from mail* too.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub folder_id: Option<i64>,
-    /// A tag (id) the files get, besides the message's own tags.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tag_id: Option<String>,
-    #[serde(default)]
-    pub kinds: AttachmentKinds,
-}
-
-impl SaveFilesOptions {
-    /// The options of an action's value (absent or empty: the defaults).
-    pub fn parse(value: Option<&str>) -> Result<Self, String> {
-        match value.map(str::trim).filter(|v| !v.is_empty()) {
-            None => Ok(Self::default()),
-            Some(v) => {
-                let o: Self = serde_json::from_str(v).map_err(|e| format!("save_files: the options are not valid: {e}"))?;
-                if o.folder_id.is_some_and(|f| f < 0) {
-                    return Err("save_files: not a folder".into());
-                }
-                Ok(o)
-            }
-        }
-    }
-}
 
 /// Whether a rule saves attachments to Files.
 pub fn saves(rule: &FilterRule) -> bool {

@@ -117,17 +117,7 @@ pub fn fetched_headers(account_name: &str, token: Option<&str>) -> Vec<u8> {
     out
 }
 
-/// An account's name as `X-Rave-Fetched-From` carries it (and the message
-/// cache stores it, `messages.fetched_from`): printable ASCII only, other
-/// characters as '?', at most 200 characters, trimmed.
-pub fn fetched_from_value(account_name: &str) -> String {
-    let name: String = account_name
-        .chars()
-        .map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { '?' })
-        .take(200)
-        .collect();
-    name.trim().to_string()
-}
+pub use crate::db::fetch_accounts::fetched_from_value;
 
 /// The `X-Rave-Fetched-From` value in a header block (the first one), or ""
 /// when it has none: the message arrived directly. Only the header section

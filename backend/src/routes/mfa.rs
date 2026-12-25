@@ -384,8 +384,8 @@ pub async fn passkey_register_complete(
                     imap_nonce: &imap_nonce,
                     name: &key_name,
                 },
-                ServerEndpoint { host: imap_host, port: imap_port, tls: imap_tls },
-                ServerEndpoint { host: smtp_host, port: smtp_port, tls: smtp_tls },
+                db::mfa::PasskeyServer { host: imap_host, port: imap_port, tls: imap_tls },
+                db::mfa::PasskeyServer { host: smtp_host, port: smtp_port, tls: smtp_tls },
             )
         }
     })

@@ -31,7 +31,7 @@
 //!   Dovecot (stack, all-in-one, LXC): elsewhere the feature is off.
 
 pub mod agents;
-pub mod names;
+pub use crate::db::shared_mailbox_names as names;
 pub mod rights;
 
 use std::sync::{Arc, Mutex, OnceLock};

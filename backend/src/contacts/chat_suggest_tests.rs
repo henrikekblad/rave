@@ -224,3 +224,28 @@ fn not_the_same_is_remembered_and_shown() {
     let v = view(&conn, None, NOW).unwrap();
     assert!(!v.available && v.suggestions.is_empty());
 }
+
+// Written while another connection writes (`db::write_tx`).
+#[test]
+fn a_chat_link_made_while_another_connection_writes() {
+    let p = crate::db::write_tx_tests::pair();
+    let c = crate::db::contacts::Contact { id: "c1".into(), email: "anna@example.com".into(), name: "Anna".into(), ..Default::default() };
+    crate::db::contacts::upsert_contact(&p.a, &c).unwrap();
+    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, |b| crate::contacts::chat_suggest::link(b, "@anna:example.org", "c1", "Anna", None, 10));
+    r.unwrap();
+    let linked: String =
+        b.query_row("SELECT contact_id FROM chat_contact_links WHERE user_id = '@anna:example.org'", [], |r| r.get(0)).unwrap();
+    assert_eq!(linked, "c1");
+}
+
+#[test]
+fn a_chat_link_undone_while_another_connection_writes() {
+    let p = crate::db::write_tx_tests::pair();
+    let c = crate::db::contacts::Contact { id: "c1".into(), email: "anna@example.com".into(), name: "Anna".into(), ..Default::default() };
+    crate::db::contacts::upsert_contact(&p.a, &c).unwrap();
+    let id = crate::contacts::chat_suggest::link(&p.a, "@anna:example.org", "c1", "Anna", None, 10).unwrap();
+    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, move |b| crate::contacts::chat_suggest::undo(b, id, 20));
+    r.unwrap();
+    let n: i64 = b.query_row("SELECT COUNT(*) FROM chat_contact_links", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}

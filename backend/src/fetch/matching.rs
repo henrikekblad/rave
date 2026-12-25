@@ -31,11 +31,7 @@ use crate::imap::client::ImapCredentials;
 /// Server-side Message-ID searches per run when Rave's cache is incomplete.
 pub const MAX_LOCAL_SEARCHES: usize = 300;
 
-/// Sizes this close count as the same message.
-pub fn sizes_match(a: u32, b: u32) -> bool {
-    let (lo, hi) = (a.min(b), a.max(b));
-    hi - lo <= 4096.max(hi / 10)
-}
+pub use crate::db::import_cleanup::sizes_match;
 
 /// The address in a From header (`Name <a@b>` → `a@b`), lower case.
 pub fn sender_address(from: &str) -> String {

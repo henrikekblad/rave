@@ -35,55 +35,7 @@ use serde::{Deserialize, Serialize};
 pub use classify::{MessageFacts, SenderFacts};
 pub use signals::HeaderSignals;
 
-/// A message's category, and the inbox tab it belongs to (Gmail's five).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts-export", ts(export))]
-pub enum Category {
-    Primary,
-    Promotions,
-    Social,
-    Updates,
-    Forums,
-}
-
-impl Category {
-    /// All five, in tab order.
-    pub const ALL: [Category; 5] = [Category::Primary, Category::Promotions, Category::Social, Category::Updates, Category::Forums];
-    /// The categories that can have a tab of their own (Primary always has).
-    pub const TABS: [Category; 4] = [Category::Promotions, Category::Social, Category::Updates, Category::Forums];
-
-    /// The value stored in `messages.category`.
-    pub fn code(self) -> i64 {
-        match self {
-            Category::Primary => 0,
-            Category::Promotions => 1,
-            Category::Social => 2,
-            Category::Updates => 3,
-            Category::Forums => 4,
-        }
-    }
-
-    pub fn from_code(code: i64) -> Option<Category> {
-        Category::ALL.into_iter().find(|c| c.code() == code)
-    }
-
-    /// The name used in the API, the URL and the settings.
-    pub fn name(self) -> &'static str {
-        match self {
-            Category::Primary => "primary",
-            Category::Promotions => "promotions",
-            Category::Social => "social",
-            Category::Updates => "updates",
-            Category::Forums => "forums",
-        }
-    }
-
-    pub fn parse(name: &str) -> Option<Category> {
-        Category::ALL.into_iter().find(|c| c.name().eq_ignore_ascii_case(name.trim()))
-    }
-}
+pub use crate::db::display_preferences::Category;
 
 // ---------------------------------------------------------------------------
 // What the user's data says about senders

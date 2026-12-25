@@ -207,13 +207,7 @@ fn has_attachments_in(bs: &async_imap::imap_proto::types::BodyStructure<'_>, in_
     }
 }
 
-/// Whether a Message-ID may go into an IMAP command: printable ASCII without
-/// spaces (0x21–0x7E), at most 998 bytes. IDs from mail can hold CR, LF or
-/// tabs (folded headers); quoting does not make those safe, so such an ID is
-/// never searched for.
-pub fn safe_message_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 998 && id.bytes().all(|b| (0x21..=0x7e).contains(&b))
-}
+pub use crate::db::fetch_accounts::safe_message_id;
 
 /// A Message-ID as a quoted IMAP string, if it is safe to send.
 pub fn quoted_message_id(id: &str) -> Option<String> {

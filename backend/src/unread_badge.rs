@@ -26,17 +26,7 @@ pub fn counts(f: &CachedFolder) -> bool {
     !SKIP_NAMES.contains(&name.as_str()) && !SKIP_NAMES.contains(&leaf)
 }
 
-/// Whether a chat room's network or network logins have their
-/// notifications off (Settings → Chat): its network (`None` is a Matrix room
-/// not bridged, `matrix`) is in `muted_networks`, or it is in at least one of
-/// the user's network logins (`whatsapp:46700000000`) and all of them are in
-/// `muted_logins` (a group both WhatsApp numbers are in still notifies when
-/// only one is muted).
-#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
-pub fn chat_source_muted(network: Option<&str>, logins: &[String], muted_networks: &[String], muted_logins: &[String]) -> bool {
-    let network = network.unwrap_or("matrix").to_lowercase();
-    muted_networks.contains(&network) || (!logins.is_empty() && logins.iter().all(|l| muted_logins.contains(&l.to_lowercase())))
-}
+pub use crate::db::notification_preferences::chat_source_muted;
 
 /// How many of a chat room's unread messages count on the Chat icon and the
 /// app badge (as `frontend/src/lib/chatBadge.ts`; both tested against

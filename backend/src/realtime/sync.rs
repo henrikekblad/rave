@@ -2786,7 +2786,7 @@ mod tests {
                 for (uid, subject, date, epoch) in [(1, "Yesterday", "", now - 86_400), (2, "Spam", claimed.as_str(), now + 16 * 86_400), (3, "Newest", "", now - 3600)] {
                     db::messages::upsert_message(conn, "INBOX", uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject, from_address: "carol@example.com", from_name: "Carol", to_json: "[]", cc_json: "[]", date, date_epoch: epoch, flags_csv: "\\Seen", size: 512, has_attachments: false, snippet: "kept", reaction: None })?;
                 }
-                conn.execute_batch(include_str!("../../migrations/V109__date_recheck.sql")).map_err(|e| e.to_string())
+                conn.execute_batch(include_str!("../../crates/db/migrations/V109__date_recheck.sql")).map_err(|e| e.to_string())
             }
         })
         .await

@@ -149,7 +149,7 @@ static LEFT: LazyLock<DashMap<String, HashMap<String, Instant>>> = LazyLock::new
 /// found gone by a sync). Call before their cache rows go. Only remembered
 /// while one of the user's hooks covers folders beyond the inbox.
 pub fn note_left(conn: &Connection, user_hash: &str, folder: &str, uids: &[u32]) {
-    if uids.is_empty() || !db::webhooks::any_beyond_inbox(conn) {
+    if uids.is_empty() || !any_beyond_inbox(conn) {
         return;
     }
     let Ok(mut stmt) = conn.prepare_cached("SELECT message_id FROM messages WHERE folder = ?1 AND uid = ?2") else { return };
@@ -202,7 +202,7 @@ pub fn arrivals(
     headers: &[crate::imap::types::ImapMessageHeader],
     quiet: &HashSet<u32>,
 ) -> Vec<MailMeta> {
-    if is_inbox(folder) || headers.is_empty() || !db::webhooks::any_beyond_inbox(conn) {
+    if is_inbox(folder) || headers.is_empty() || !any_beyond_inbox(conn) {
         return Vec::new();
     }
     let uid_validity = db::folders::get_folder(conn, folder).ok().flatten().map_or(0, |f| f.uid_validity);
@@ -320,6 +320,14 @@ impl Webhooks {
             Err(e) => tracing::warn!(error = %e, "Webhooks: could not queue new mail in a folder"),
         }
     }
+}
+
+/// Whether an enabled `message.received` hook covers folders beyond the
+/// inbox (false when the table is missing).
+fn any_beyond_inbox(conn: &Connection) -> bool {
+    db::webhooks::enabled_for(conn, EVENT_MAIL)
+        .map(|hooks| hooks.iter().any(|h| HookOptions::parse(&h.options).beyond_inbox()))
+        .unwrap_or(false)
 }
 
 #[cfg(test)]

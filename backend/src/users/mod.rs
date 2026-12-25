@@ -6,8 +6,8 @@ pub mod deletion;
 pub mod directory;
 pub mod doveadm;
 pub mod export;
-pub mod flags;
-pub mod gate;
+pub use rave_db::user_flags as flags;
+pub use rave_db::user_gate as gate;
 pub mod listing;
 pub mod login_case;
 pub mod mail_reset;
@@ -150,8 +150,8 @@ pub async fn server_db_cli(config: &crate::config::AppConfig, args: &[String]) -
                 }
                 let (n, action) = match cmd.as_str() {
                     "restore" => (server::clear_deletion(c, &login)?, "restore_user"),
-                    "purged" => (server::forget_user(c, &login)?, "purge_user"),
-                    _ => (server::forget_user(c, &login)?, "delete_user"),
+                    "purged" => (deletion::forget_user(c, &login)?, "purge_user"),
+                    _ => (deletion::forget_user(c, &login)?, "delete_user"),
                 };
                 if n > 0 || action == "delete_user" {
                     let detail = (!left.is_empty()).then(|| format!("left_behind={}", left.join(",")));
