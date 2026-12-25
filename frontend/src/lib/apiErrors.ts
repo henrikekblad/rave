@@ -58,6 +58,8 @@ export const SERVER_ERROR_KEYS = {
   SHARED_MAILBOX_NO_SEND_ACCOUNT: "sharedMailboxNoSendAccount",
   SHARED_MAILBOX_PERSONAL: "sharedMailboxPersonal",
   SHARED_MAILBOX_AGENTS: "sharedMailboxAgents",
+  SHARED_MAILBOX_ONLY: "sharedMailboxOnly",
+  SHARED_MAILBOX_ASSIGNEE: "sharedMailboxAssignee",
   SUBJECT_TOO_LONG: "subjectTooLong",
   TEMPLATE_TOO_LARGE: "templateTooLarge",
   INVALID_SETTING: "invalidSetting",

@@ -11,6 +11,7 @@ import { usePrefetchMessage, useUpdateFlags } from "@/hooks/useMessages";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import type { AnimationMode } from "@/lib/motion/config";
 import { TagChips } from "./TagChips";
+import { SharedRowChips } from "./SharedConversation";
 import { AccountDot, MailSourceIcon } from "./MailSource";
 import type { MessageHeader } from "@/types/message";
 import { AvatarSelectToggle } from "./SenderAvatar";
@@ -481,6 +482,7 @@ export const MessageListItem = memo(function MessageListItem({
               {subject}
             </span>
             <FolderLabel name={folderLabel} />
+            <SharedRowChips threadKey={message.thread_key} />
             <TagChips tags={message.tags} compact className="max-w-[40%] shrink-0 @min-[16rem]/compact-tags:max-w-none" />
             {message.snippet && (
               <span className="hidden min-w-0 flex-1 truncate font-normal text-muted-foreground @min-[24rem]/compact-tags:block">
@@ -627,6 +629,7 @@ export const MessageListItem = memo(function MessageListItem({
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{message.snippet || "\u00a0"}</p>
             <FolderLabel name={folderLabel} />
+            <SharedRowChips threadKey={message.thread_key} />
             <TagChips tags={message.tags} className="max-w-[45%] shrink-0" />
             <button
               type="button"
@@ -765,6 +768,7 @@ export const MessageListItem = memo(function MessageListItem({
               {subject}
             </span>
             <FolderLabel name={folderLabel} />
+            <SharedRowChips threadKey={message.thread_key} />
             <TagChips tags={message.tags} className="max-w-[40%] shrink-0" />
             {message.snippet && (
               <span className="hidden min-w-0 flex-1 truncate font-normal text-muted-foreground @min-[24rem]/comfortable-subject:block">

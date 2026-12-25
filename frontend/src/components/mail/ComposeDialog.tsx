@@ -81,6 +81,7 @@ import { needsAttachmentReminder } from "@/lib/attachmentReminder";
 import { formatSendTime } from "@/lib/sendLater";
 import { RecipientInput } from "./ComposeDialog/RecipientInput";
 import { useComposeKeys } from "./ComposeDialog/useComposeKeys";
+import { ComposeReplyPresence } from "./SharedConversation";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import dynamic from "next/dynamic";
 import { sanitizeHtml } from "@/lib/sanitize";
@@ -1190,6 +1191,8 @@ export function ComposeDialog() {
 
   return (
     <>
+      {/* A reply to a shared mailbox's message: the other members see it being written. */}
+      <ComposeReplyPresence open={isOpen} inReplyTo={inReplyTo} />
       <Dialog.Root
         open={isOpen}
         modal={isMobile}

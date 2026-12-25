@@ -39,6 +39,7 @@ import { useRowSwipe } from "@/hooks/useSwipeActions";
 import { formatFolderName, isDraftsFolder } from "./FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
+import { AssignedFilterChips, AssignPickerHost, SharedRowsProvider } from "@/components/mail/SharedConversation";
 import { InboxTabs } from "@/components/mail/InboxTabs";
 import { BulkActionBar } from "./BulkActionBar";
 import { SelectAllCheckbox } from "./SelectAllCheckbox";
@@ -147,6 +148,9 @@ function ToggleReadingPaneButton() {
   );
 }
 
+/** No rows for the shared mailbox's chips (a tag's list). */
+const NO_ROWS: readonly { thread_key?: string }[] = [];
+
 export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const t = useTranslations("mailList");
   const tc = useTranslations("common");
@@ -154,6 +158,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const activeYear = useUiStore((s) => s.activeYear);
   const activeSource = useUiStore((s) => s.activeSource);
   const listFilters = useUiStore((s) => s.listFilters);
+  const listAssigned = useUiStore((s) => s.listAssigned);
   const scope = useListScope();
   const listTitle = useListTitle();
   const snoozedFolder = useSnoozedFolder();
@@ -903,6 +908,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   }, [allSelected, allUids, clearBulkSelection, selectAllMessages]);
 
   return (
+    <SharedRowsProvider folder={activeFolder} rows={isTagView ? NO_ROWS : messages}>
     <div className="flex h-full flex-col">
       {/* Header bar (phones show the folder name and count in the top bar instead).
           While messages are selected it is the selection bar, at the same height. */}
@@ -982,6 +988,9 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
         />
       )}
 
+      {/* A shared mailbox's Assigned to me / Unassigned (not on a tag's list) */}
+      {!isTagView && <AssignedFilterChips folder={activeFolder} />}
+
       {/* Empty trash / spam: its button is at the end of the quick filter row */}
       {!isTagView && emptyKind && (
         <EmptyFolderDialog
@@ -1030,10 +1039,17 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
             <Inbox className="size-10 text-muted-foreground/40" strokeWidth={1.25} />
           )}
           <p className="text-sm font-medium text-muted-foreground">
-            {isTagView ? t("emptyTag") : listFilters.length > 0 ? t("emptyFiltered") : t("emptyFolder")}
+            {isTagView ? t("emptyTag") : listFilters.length > 0 || listAssigned !== null ? t("emptyFiltered") : t("emptyFolder")}
           </p>
-          {!isTagView && listFilters.length > 0 ? (
-            <Button variant="outline" size="sm" onClick={() => useUiStore.getState().setListFilters([])}>
+          {!isTagView && (listFilters.length > 0 || listAssigned !== null) ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                useUiStore.getState().setListFilters([]);
+                useUiStore.getState().setListAssigned(null);
+              }}
+            >
               {t("clearFilters")}
             </Button>
           ) : (isTagView || activeFolder === "INBOX") && (
@@ -1204,6 +1220,8 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
           )}
         </div>
       )}
+      <AssignPickerHost />
     </div>
+    </SharedRowsProvider>
   );
 }

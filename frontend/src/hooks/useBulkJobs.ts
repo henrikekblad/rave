@@ -16,6 +16,7 @@ import type { BulkJobStarted } from "@/types/generated/BulkJobStarted";
 import type { BulkActionKind } from "@/types/generated/BulkActionKind";
 import type { FilterAction } from "@/types/filter";
 import type { RuleMatch } from "@/types/generated/RuleMatch";
+import type { AssignedFilter } from "@/lib/sharedConversations";
 
 export type { BulkActionKind, BulkJobStarted, MatchingCount };
 
@@ -55,6 +56,8 @@ type ShownList = {
   listFilters: readonly QuickFilter[];
   /** The inbox tab shown (split inbox), if any. */
   tab?: InboxTab | null;
+  /** A shared mailbox's Assigned to me / Unassigned, if on. */
+  listAssigned?: AssignedFilter | null;
   activeTagId: string | null;
   searchActive: boolean;
   searchQuery: string;
@@ -67,7 +70,7 @@ type ShownList = {
 export function matchingSetOf(s: ShownList): MatchingSet | null {
   if (showsSearchResults(s)) return { query: normalizeSearchQuery(s.searchQuery) };
   if (s.activeTagId) return null;
-  const scope = { year: s.activeYear, source: s.activeSource, filters: s.listFilters ?? [], tab: s.tab ?? null };
+  const scope = { year: s.activeYear, source: s.activeSource, filters: s.listFilters ?? [], tab: s.tab ?? null, assigned: s.listAssigned ?? null };
   return { folder: s.activeFolder, list: listScopeParams(scope).replace(/^&/, "") };
 }
 
@@ -77,13 +80,14 @@ export function useCurrentMatchingSet(): MatchingSet | null {
   const activeYear = useUiStore((s) => s.activeYear);
   const activeSource = useUiStore((s) => s.activeSource);
   const listFilters = useUiStore((s) => s.listFilters);
+  const listAssigned = useUiStore((s) => s.listAssigned);
   const activeTagId = useUiStore((s) => s.activeTagId);
   const searchActive = useUiStore((s) => s.searchActive);
   const searchQuery = useUiStore((s) => s.searchQuery);
   const tab = useUiStore((s) => (s.activeYear === null ? listTab(s.inboxTabs, s.activeFolder, s.tabFolders, s.activeTab) : null));
   return useMemo(
-    () => matchingSetOf({ activeFolder, activeYear, activeSource, listFilters, tab, activeTagId, searchActive, searchQuery }),
-    [activeFolder, activeYear, activeSource, listFilters, tab, activeTagId, searchActive, searchQuery],
+    () => matchingSetOf({ activeFolder, activeYear, activeSource, listFilters, listAssigned, tab, activeTagId, searchActive, searchQuery }),
+    [activeFolder, activeYear, activeSource, listFilters, listAssigned, tab, activeTagId, searchActive, searchQuery],
   );
 }
 

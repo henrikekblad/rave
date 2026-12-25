@@ -17,6 +17,7 @@ import {
   Star,
   Tag,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
 import { messageSelectionKey, selectsAcrossFolders } from "@/lib/messageSelection";
@@ -59,6 +60,7 @@ export function SelectionAppBar() {
   const tl = useTranslations("mailList");
   const tc = useTranslations("common");
   const tx = useTranslations("mboxExport");
+  const tsm = useTranslations("sharedMail");
   const demo = useDemo();
   const [panel, setPanel] = useState<Panel | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -214,6 +216,12 @@ export function SelectionAppBar() {
                   <button type="button" role="menuitem" data-menu-item onClick={run(actions.handleUnsnooze)} className={itemClass}>
                     <AlarmClockOff className="size-4" />
                     {t("unsnooze")}
+                  </button>
+                )}
+                {actions.canAssign && (
+                  <button type="button" role="menuitem" data-menu-item onClick={run(() => void actions.handleAssign())} className={itemClass}>
+                    <UserPlus className="size-4" />
+                    {tsm("assignEllipsis")}
                   </button>
                 )}
                 {actions.canSpam && (

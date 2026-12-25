@@ -12,6 +12,7 @@ import { applyJobProgress } from "@/hooks/useTagJobs";
 import { applyFilesChanged, type FilesChangedEvent } from "@/hooks/useFiles";
 import { applyNotebookChanged, type NotebookChangedEvent } from "@/hooks/useNotebook";
 import { applyCalendarChanged, type CalendarChangedEvent } from "@/hooks/useOwnCalendars";
+import { applySharedMailboxEvent, isSharedMailboxEvent, type SharedConversationsEvent, type SharedPresenceEvent } from "@/hooks/useSharedConversations";
 import { sentFolderName } from "@/lib/folders";
 import type { TagJob } from "@/types/generated/TagJob";
 import { INITIAL_LIVE_PROBE, LIVE_OPEN_TIMEOUT_MS, nextLiveProbe, type LiveEvent } from "@/lib/liveUpdates";
@@ -37,7 +38,16 @@ export interface MailEvent {
 
 interface WebSocketMessage {
   accountId: string;
-  event: MailEvent | ChatWsEvent | BoardUpdateEvent | TaskNotifyEvent | FilesChangedEvent | NotebookChangedEvent | CalendarChangedEvent;
+  event:
+    | MailEvent
+    | ChatWsEvent
+    | BoardUpdateEvent
+    | TaskNotifyEvent
+    | FilesChangedEvent
+    | NotebookChangedEvent
+    | CalendarChangedEvent
+    | SharedConversationsEvent
+    | SharedPresenceEvent;
 }
 
 /** Hidden for at least this long, the page may have missed pushed events. */
@@ -211,6 +221,11 @@ export function useWebSocket(onEvent?: (event: MailEvent) => void) {
           // Notes changed (here, on another device, by an agent or an import): what is shown loads again.
           if (mailEvent.type === "NotebookChanged") {
             applyNotebookChanged(queryClient);
+            return;
+          }
+          // A shared mailbox's assignments, answers or presence: only their caches (and a notice when assigned to the user).
+          if (isSharedMailboxEvent(mailEvent)) {
+            applySharedMailboxEvent(queryClient, mailEvent);
             return;
           }
           // Rave's own calendars changed (here, on another device, by an agent or an invitation): the calendar loads again.

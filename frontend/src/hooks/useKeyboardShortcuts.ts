@@ -58,12 +58,12 @@ const MAIL_ONLY = new Set<ShortcutAction>([
   "reply", "replyAll", "forward", "next", "prev", "nextInThread", "prevInThread", "open", "archive",
   "archivePrev", "archiveNext", "removePrev", "removeNext", "delete", "spam", "star", "markRead", "markUnread", "toggleRead",
   "markUnreadFrom", "moreActions", "expandAll", "collapseAll",
-  "moveTo", "label", "snooze", "mute", "makeTask", "select", "selectAll", "selectNone", "selectRead", "selectUnread",
+  "moveTo", "label", "snooze", "mute", "assign", "makeTask", "select", "selectAll", "selectNone", "selectRead", "selectUnread",
   "selectStarred", "selectUnstarred",
 ]);
 
 /** While messages are selected, these act on the selection instead of the open message. */
-const BULK_ACTIONS = new Set<ShortcutAction>(["archive", "delete", "spam", "star", "markRead", "markUnread", "moveTo", "label", "snooze", "mute", "moreActions"]);
+const BULK_ACTIONS = new Set<ShortcutAction>(["archive", "delete", "spam", "star", "markRead", "markUnread", "moveTo", "label", "snooze", "mute", "assign", "moreActions"]);
 
 /**
  * With no message open and nothing selected, these act on the list's cursor
@@ -572,6 +572,7 @@ export function useKeyboardShortcuts() {
           return !!reply;
         case "makeTask":
         case "mute":
+        case "assign":
         case "replyAll":
         case "forward":
         case "archive":

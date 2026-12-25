@@ -22,6 +22,7 @@ import {
   StarOff,
   Tag,
   Trash2,
+  UserPlus,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -47,6 +48,7 @@ import { TAB_ICONS } from "./InboxTabs";
 import { useMoveToTab, useShownTabs } from "@/hooks/useInboxTabs";
 import { listTab, type InboxTab } from "@/lib/inboxTabs";
 import { useUiStore } from "@/stores/useUiStore";
+import { openAssignPicker } from "./SharedConversation";
 
 /** What the menu is open on, and where. */
 export interface RowMenuTarget {
@@ -126,6 +128,7 @@ export function MessageRowMenu({
   const tg = useTranslations("tags");
   const ti = useTranslations("inboxTabs");
   const tc = useTranslations("common");
+  const tsm = useTranslations("sharedMail");
   const { message, single } = target;
   const folder = message.folder_name;
   const [panel, setPanel] = useState<Panel>("main");
@@ -133,7 +136,8 @@ export function MessageRowMenu({
   const { folders, run, moveTo, notSpam } = useSwipeActions();
   const { data: foldersData } = useFolders();
   const allFolders = useMemo(() => foldersData?.folders ?? [], [foldersData]);
-  const readOnly = allFolders.find((f) => f.name === folder)?.shared?.rights === "read";
+  const sharedFolder = allFolders.find((f) => f.name === folder)?.shared;
+  const readOnly = sharedFolder?.rights === "read";
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
   const queryClient = useQueryClient();
@@ -147,7 +151,7 @@ export function MessageRowMenu({
 
   const unread = message.unread_count > 0;
   const flagged = message.flags.split(/[ ,]+/).includes("\\Flagged");
-  const actions = rowMenuActions({ folder, unread, flagged, folders, readOnly, single, drafts: isDraftsFolder(folder), tabs: tabs.length > 0 });
+  const actions = rowMenuActions({ folder, unread, flagged, folders, readOnly, single, drafts: isDraftsFolder(folder), tabs: tabs.length > 0, shared: !!sharedFolder });
 
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => {
@@ -227,6 +231,9 @@ export function MessageRowMenu({
       case "select":
         onSelect(message);
         return;
+      case "assign":
+        openAssignPicker(folder, [message.uid], true);
+        return;
     }
   };
 
@@ -241,6 +248,7 @@ export function MessageRowMenu({
     move: { label: t("move"), icon: <FolderInput className="size-4" /> },
     inboxTab: { label: ti("moveToTab"), icon: <LayoutList className="size-4" /> },
     tag: { label: t("tags"), icon: <Tag className="size-4" /> },
+    assign: { label: tsm("assignEllipsis"), icon: <UserPlus className="size-4" /> },
     snooze: { label: t("snooze"), icon: <AlarmClock className="size-4" /> },
     unsnooze: { label: t("unsnooze"), icon: <AlarmClockOff className="size-4" /> },
     read: { label: t("markRead"), icon: <MailOpen className="size-4" /> },

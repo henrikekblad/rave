@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, FilePlus2, ListFilter, ListTodo, MoreHorizontal, NotebookPen, Printer, Settings2 } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Bell, BellOff, BellRing, Download, FileArchive, FilePlus2, ListFilter, ListTodo, MoreHorizontal, NotebookPen, Printer, Settings2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionTooltip } from "./ActionTooltip";
 import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
@@ -74,6 +74,7 @@ export function MessageMoreMenu({
   notes,
   mute,
   followUp,
+  onAssign,
   extraItems = [],
 }: {
   disabled: boolean;
@@ -95,6 +96,8 @@ export function MessageMoreMenu({
   notes?: MoreMenuNotes;
   mute?: MoreMenuMute;
   followUp?: MoreMenuFollowUp;
+  /** In a shared mailbox the user can edit: assign the conversation to a member. */
+  onAssign?: () => void;
   /** Bar buttons that did not fit, shown first. */
   extraItems?: MoreMenuExtraItem[];
 }) {
@@ -110,6 +113,8 @@ export function MessageMoreMenu({
   const bindings = useShortcutBindings();
   const snoozeKey = shortcutHint(bindings, "snooze");
   const muteKey = shortcutHint(bindings, "mute");
+  const assignKey = shortcutHint(bindings, "assign");
+  const tsm = useTranslations("sharedMail");
   // The day choices of the follow-up reminder, in place of the menu.
   const [daysOpen, setDaysOpen] = useState(false);
   const makeTaskKey = shortcutHint(bindings, "makeTask");
@@ -236,6 +241,13 @@ export function MessageMoreMenu({
               {mute.muted ? <Bell className="size-3.5" /> : <BellOff className="size-3.5" />}
               <span className="flex-1">{mute.muted ? tm("unmute") : tm("muteConversation")}</span>
               {muteKey && <kbd className="text-xs text-muted-foreground">{muteKey}</kbd>}
+            </button>
+          )}
+          {onAssign && (
+            <button type="button" role="menuitem" data-menu-item onClick={() => run(onAssign)} className={ITEM_CLASS}>
+              <UserPlus className="size-3.5" />
+              <span className="flex-1">{tsm("assignEllipsis")}</span>
+              {assignKey && <kbd className="text-xs text-muted-foreground">{assignKey}</kbd>}
             </button>
           )}
           {mute?.muted && (

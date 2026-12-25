@@ -4823,6 +4823,7 @@
       "label": "Tags",
       "snooze": "Snooze",
       "mute": "Mute / unmute the conversation",
+      "assign": "Assign the conversation (shared mailbox)",
       "select": "Select message",
       "selectAll": "Select all",
       "selectNone": "Select none",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "The invitation was sent several times just now. Wait a few minutes before sending it again.",
       "docRegexInvalid": "The regular expression cannot be used.",
       "docRegexGroup": "The regular expression needs a capture group, ( ), around the value.",
-      "zipTooLarge": "Too much for one zip file: pick fewer files or download a smaller folder."
+      "zipTooLarge": "Too much for one zip file: pick fewer files or download a smaller folder.",
+      "sharedMailboxOnly": "Conversations can only be assigned in a shared mailbox, and only when their messages have a Message-ID",
+      "sharedMailboxAssignee": "Conversations can only be assigned to members who can edit the shared mailbox"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Signed out everywhere else",
       "signOutDevice": "Sign out {device}"
     }
+  },
+  "sharedMail": {
+    "assign": "Assign",
+    "assignEllipsis": "Assign…",
+    "assignTitle": "{count, plural, one {Assign conversation} other {Assign # conversations}}",
+    "assignToMe": "Assign to me",
+    "unassign": "Unassign",
+    "loading": "Loading members…",
+    "assignedTo": "{count, plural, one {Assigned to {name}} other {# conversations assigned to {name}}}",
+    "unassigned": "{count, plural, one {Unassigned} other {# conversations unassigned}}",
+    "assignedToYou": "Assigned to you",
+    "assignedToTitle": "Assigned to {name} by {by}",
+    "nobody": "Not assigned",
+    "me": "Me",
+    "answeredBy": "Answered by {names}",
+    "answeredByTitle": "Answered from Rave by {names}",
+    "replying": "{count, plural, one {{names} is writing a reply} other {{names} are writing replies}}",
+    "viewing": "{count, plural, one {{names} is reading this} other {{names} are reading this}}",
+    "notice": "{name} assigned a conversation to you",
+    "noticeMany": "{count, plural, one {{name} assigned # conversation to you} other {{name} assigned # conversations to you}}",
+    "open": "Open",
+    "filterLabel": "Assignment",
+    "filterMine": "Assigned to me",
+    "filterNobody": "Unassigned"
   }
 }

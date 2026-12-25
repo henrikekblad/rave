@@ -4823,6 +4823,7 @@
       "label": "Labels",
       "snooze": "Uitstellen",
       "mute": "Gesprek dempen / dempen opheffen",
+      "assign": "Gesprek toewijzen (gedeelde mailbox)",
       "select": "Bericht selecteren",
       "selectAll": "Alles selecteren",
       "selectNone": "Niets selecteren",
@@ -5288,7 +5289,9 @@
       "externalResendLimit": "De uitnodiging is net meerdere keren verstuurd. Wacht een paar minuten voordat je hem opnieuw verstuurt.",
       "docRegexInvalid": "De reguliere expressie kan niet worden gebruikt.",
       "docRegexGroup": "De reguliere expressie heeft een groep, ( ), rond de waarde nodig.",
-      "zipTooLarge": "Te veel voor één zipbestand: kies minder bestanden of download een kleinere map."
+      "zipTooLarge": "Te veel voor één zipbestand: kies minder bestanden of download een kleinere map.",
+      "sharedMailboxOnly": "Gesprekken kunnen alleen in een gedeelde mailbox worden toegewezen, en alleen als hun berichten een Message-ID hebben",
+      "sharedMailboxAssignee": "Gesprekken kunnen alleen worden toegewezen aan leden die de gedeelde mailbox kunnen bewerken"
     }
   },
   "compose": {
@@ -8992,5 +8995,29 @@
       "othersSignedOut": "Overal elders afgemeld",
       "signOutDevice": "{device} afmelden"
     }
+  },
+  "sharedMail": {
+    "assign": "Toewijzen",
+    "assignEllipsis": "Toewijzen…",
+    "assignTitle": "{count, plural, one {Gesprek toewijzen} other {# gesprekken toewijzen}}",
+    "assignToMe": "Aan mij toewijzen",
+    "unassign": "Toewijzing opheffen",
+    "loading": "Leden laden…",
+    "assignedTo": "{count, plural, one {Toegewezen aan {name}} other {# gesprekken toegewezen aan {name}}}",
+    "unassigned": "{count, plural, one {Toewijzing opgeheven} other {Toewijzing opgeheven voor # gesprekken}}",
+    "assignedToYou": "Aan jou toegewezen",
+    "assignedToTitle": "Toegewezen aan {name} door {by}",
+    "nobody": "Niet toegewezen",
+    "me": "Ik",
+    "answeredBy": "Beantwoord door {names}",
+    "answeredByTitle": "Vanuit Rave beantwoord door {names}",
+    "replying": "{count, plural, one {{names} schrijft een antwoord} other {{names} schrijven antwoorden}}",
+    "viewing": "{count, plural, one {{names} leest dit} other {{names} lezen dit}}",
+    "notice": "{name} heeft een gesprek aan je toegewezen",
+    "noticeMany": "{count, plural, one {{name} heeft # gesprek aan je toegewezen} other {{name} heeft # gesprekken aan je toegewezen}}",
+    "open": "Openen",
+    "filterLabel": "Toewijzing",
+    "filterMine": "Aan mij toegewezen",
+    "filterNobody": "Niet toegewezen"
   }
 }

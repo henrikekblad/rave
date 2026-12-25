@@ -45,6 +45,7 @@ export const SHORTCUT_ACTIONS = [
   "label",
   "snooze",
   "mute",
+  "assign",
   "makeTask",
   "moreActions",
   "expandAll",
@@ -189,6 +190,8 @@ const GMAIL: ShortcutBindings = {
   label: ["l"],
   snooze: ["b"],
   mute: ["m"],
+  // A shared mailbox's conversation to a member (Rave's own; Gmail has none).
+  assign: ["Shift+A"],
   // Gmail: Shift+T adds the conversation to Tasks.
   makeTask: ["Shift+T"],
   moreActions: ["."],
@@ -243,6 +246,8 @@ const OUTLOOK: ShortcutBindings = {
   markRead: ["q", "Ctrl+q"],
   markUnread: ["u", "Ctrl+u"],
   moveTo: ["Ctrl+Shift+V"],
+  // Outlook's Assign has no key on the web; Shift+A is free in this set.
+  assign: ["Shift+A"],
   // Outlook's own key for a new task (Ctrl+Shift+K) opens the browser's
   // console in Firefox; Shift+T is free in this set and the same as Gmail's.
   makeTask: ["Shift+T"],
@@ -280,6 +285,8 @@ const THUNDERBIRD: ShortcutBindings = {
   toggleRead: ["m"],
   // Thunderbird's Ignore Thread (K): new replies in it are not shown as new.
   mute: ["k"],
+  // Thunderbird has no Assign; Shift+A as in the other sets.
+  assign: ["Shift+A"],
   // Thunderbird has no default key for a task from a message (its new-task
   // key, Ctrl+D, bookmarks the page in a browser); Shift+T as in Gmail.
   makeTask: ["Shift+T"],
@@ -418,6 +425,7 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroupId; actions: ShortcutAction[] }
       "label",
       "snooze",
       "mute",
+      "assign",
       "makeTask",
       "moreActions",
       "expandAll",

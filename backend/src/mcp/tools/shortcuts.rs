@@ -78,6 +78,7 @@ pub(crate) const ACTION_TOOLS: &[(&str, &str)] = &[
     ("label", "add_tags"),
     ("snooze", "snooze"),
     ("mute", "mute"),
+    ("assign", "assign_conversations"),
     ("makeTask", "create_task"),
     ("noteJump", "search_notes"),
     ("newEvent", "create_event"),

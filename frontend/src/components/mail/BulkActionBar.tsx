@@ -20,6 +20,7 @@ import {
   Minus,
   FileArchive,
   MoreHorizontal,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
@@ -57,6 +58,7 @@ export function BulkActionBar() {
   const tl = useTranslations("mailList");
   const tm = useTranslations("mute");
   const tx = useTranslations("mboxExport");
+  const ts = useTranslations("sharedMail");
   const demo = useDemo();
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
@@ -96,6 +98,8 @@ export function BulkActionBar() {
     handleUnsnooze,
     allMuted,
     handleMute,
+    canAssign,
+    handleAssign,
     handleExportMbox,
     releaseImplicitSelection,
   } = useBulkActions({
@@ -181,6 +185,7 @@ export function BulkActionBar() {
     ...(!allMatching
       ? [{ key: "mute", label: allMuted ? tm("unmute") : tm("muteConversation"), icon: allMuted ? <Bell className="size-4" /> : <BellOff className="size-4" />, onSelect: pick(handleMute) }]
       : []),
+    ...(canAssign ? [{ key: "assign", label: ts("assignEllipsis"), icon: <UserPlus className="size-4" />, onSelect: pick(() => void handleAssign()) }] : []),
     ...(canSpam ? [{ key: "spam", label: t("markAsJunk"), icon: <ShieldOff className="size-4" />, onSelect: pick(handleSpam) }] : []),
     ...(!demo
       ? [{ key: "mbox", label: tx("exportSelected"), icon: <FileArchive className="size-4" />, onSelect: pick(() => {
@@ -379,6 +384,15 @@ export function BulkActionBar() {
           {allMuted ? <Bell className="size-4" /> : <BellOff className="size-4" />}
         </button>
       </ActionTooltip>
+      )}
+
+      {/* Assign (a shared mailbox's rows) */}
+      {canAssign && (
+        <ActionTooltip label={ts("assignEllipsis")}>
+          <button type="button" aria-label={ts("assignEllipsis")} disabled={isBusy} onClick={() => void handleAssign()} className={actionClass}>
+            <UserPlus className="size-4" />
+          </button>
+        </ActionTooltip>
       )}
 
       {/* Unsnooze */}
