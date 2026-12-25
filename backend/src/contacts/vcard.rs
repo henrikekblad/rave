@@ -565,7 +565,7 @@ pub fn looks_like_vcard(raw: &str) -> bool {
 }
 
 /// A content line folded at 75 octets (continuations start with a space).
-fn fold(line: &str) -> String {
+pub(crate) fn fold(line: &str) -> String {
     if line.len() <= 75 {
         return line.to_string();
     }

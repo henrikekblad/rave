@@ -7,8 +7,9 @@ import { useAuthStore } from "@/stores/useAuthStore";
 
 /**
  * What a token is for (Settings → Apps & access): an AI agent's token, an app
- * that connected by signing in (OAuth), a calendar app password (maybe Files
- * too), a Files app password, or a token that reads only the unread count.
+ * that connected by signing in (OAuth), a phone's app password for calendars,
+ * contacts or both (maybe Files too; `caldav`), a Files app password, or a
+ * token that reads only the unread count.
  */
 export type AccessKind = "agent" | "connection" | "caldav" | "webdav" | "badge";
 export const ACCESS_KINDS: readonly AccessKind[] = ["agent", "connection", "caldav", "webdav", "badge"];
@@ -77,6 +78,14 @@ export function isCaldavToken(scope: string): boolean {
   return scope.split(/\s+/).includes(CALDAV_SCOPE);
 }
 
+/** The scope of contacts app passwords (Contacts on your phone, CardDAV at `/dav/`). */
+export const CARDDAV_SCOPE = "contacts:dav";
+
+/** Whether a token is a contacts app password (alone or with calendars or Files). */
+export function isCarddavToken(scope: string): boolean {
+  return scope.split(/\s+/).includes(CARDDAV_SCOPE);
+}
+
 /**
  * The scopes of MCP tokens (Settings → AI agents); see docs/mcp.md. The chat
  * scopes are offered only when the server offers the user chat, the Files
@@ -135,7 +144,7 @@ export function accessKind(token: Pick<AppToken, "kind" | "scope" | "oauth">): A
   if (token.kind) return token.kind;
   if (token.oauth) return "connection";
   if (isMcpToken(token.scope)) return "agent";
-  if (isCaldavToken(token.scope)) return "caldav";
+  if (isCaldavToken(token.scope) || isCarddavToken(token.scope)) return "caldav";
   if (isWebdavToken(token.scope)) return "webdav";
   return "badge";
 }
@@ -178,19 +187,37 @@ export function useCreateWebdavPassword() {
 }
 
 /**
- * A calendar app password for one phone or calendar app; `withFiles` lets it
+ * A phone's app password (one phone, calendar or address-book app): for its
+ * calendars (CalDAV), its contacts (CardDAV) or both; `withFiles` lets it
  * reach Files over WebDAV too (one password for DAVx⁵ and a file app). Like a
  * WebDAV password it needs a recent re-authentication.
  */
 export function useCreateCaldavPassword() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, withFiles, expires_at = null }: { name: string; withFiles: boolean; expires_at?: number | null }) =>
+    mutationFn: ({
+      name,
+      calendars = true,
+      contacts = false,
+      withFiles,
+      expires_at = null,
+    }: {
+      name: string;
+      calendars?: boolean;
+      contacts?: boolean;
+      withFiles: boolean;
+      expires_at?: number | null;
+    }) =>
       withReauth(useAccessReauthStore, () =>
-        apiPost<CreatedAppToken>("/tokens", { name, scope: withFiles ? `${WEBDAV_SCOPE} ${CALDAV_SCOPE}` : CALDAV_SCOPE, expires_at }),
+        apiPost<CreatedAppToken>("/tokens", { name, scope: phoneScope({ calendars, contacts, files: withFiles }), expires_at }),
       ),
     onSettled: () => qc.invalidateQueries({ queryKey: ["app-tokens"] }),
   });
+}
+
+/** The scope list of a phone's app password: calendars, contacts and Files as ticked. */
+export function phoneScope({ calendars, contacts, files }: { calendars: boolean; contacts: boolean; files: boolean }): string {
+  return [files && WEBDAV_SCOPE, calendars && CALDAV_SCOPE, contacts && CARDDAV_SCOPE].filter(Boolean).join(" ");
 }
 
 /** An agent token. One that may send (`mail.send`, `chat.send`) or change files (`files.write`) needs a recent re-authentication, as on the OAuth consent (the reauth dialog asks, then it is sent again). */

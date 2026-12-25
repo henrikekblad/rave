@@ -664,6 +664,13 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub caldav_server_enabled: bool,
 
+    /// `CARDDAV_SERVER_ENABLED`: Rave's contacts over CardDAV for phones and
+    /// desktop address books (`/dav/addressbooks/`, `crate::carddav_server`),
+    /// signed in with app passwords that have `contacts:dav`. On by default;
+    /// never in the demo. Independent of the CalDAV server and Files.
+    #[serde(default = "default_true")]
+    pub carddav_server_enabled: bool,
+
     /// `ITIP_MAX_PER_HOUR`: the most guests Rave mails calendar invitations,
     /// updates and cancellations to per user and hour
     /// (`calendar::scheduling`); over it the event is saved and the guests are
@@ -1555,6 +1562,11 @@ impl AppConfig {
     /// Whether `/dav/calendars/` answers (`CALDAV_SERVER_ENABLED`, never in the demo).
     pub fn caldav_server_on(&self) -> bool {
         self.caldav_server_enabled && !self.demo.mode
+    }
+
+    /// Whether `/dav/addressbooks/` answers (`CARDDAV_SERVER_ENABLED`, never in the demo).
+    pub fn carddav_server_on(&self) -> bool {
+        self.carddav_server_enabled && !self.demo.mode
     }
 }
 

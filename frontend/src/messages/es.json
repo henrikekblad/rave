@@ -1790,6 +1790,11 @@
         "description": "Sincroniza calendarios con CalDAV: una contraseña de aplicación por dispositivo",
         "keywords": "caldav, calendario, teléfono, móvil, davx5, android, iphone, ios, mac, thunderbird, sincronizar, contraseña de aplicación"
       },
+      "contactsDav": {
+        "label": "Contactos en tu teléfono",
+        "description": "Sincroniza contactos con CardDAV: una contraseña de aplicación por dispositivo",
+        "keywords": "carddav, contactos, libreta de direcciones, teléfono, móvil, davx5, android, iphone, ios, mac, thunderbird, sincronizar, contraseña de aplicación"
+      },
       "mcp": {
         "label": "Agentes de IA (MCP)",
         "description": "Deja que asistentes de IA como Claude busquen en tu correo y escriban borradores",
@@ -2973,15 +2978,23 @@
       "description": "Sincroniza tus calendarios, y los que se comparten contigo, en ambos sentidos con DAVx⁵ en Android, Calendario en iPhone, iPad y Mac, o Thunderbird. Cada dispositivo tiene su propia contraseña de aplicación; la contraseña de tu cuenta no funciona ahí.",
       "address": "Dirección del servidor",
       "userName": "Nombre de usuario",
-      "howToDavx": "DAVx⁵ (Android): añade una cuenta con \"Iniciar sesión con URL y nombre de usuario\" y elige los calendarios que quieres sincronizar.",
+      "howToDavx": "DAVx⁵ (Android): añade una cuenta con \"Iniciar sesión con URL y nombre de usuario\" y elige los calendarios y libretas de direcciones que quieres sincronizar.",
       "howToApple": "iPhone, iPad y Mac: Ajustes → Calendario → Cuentas → Añadir cuenta → Otra → Añadir cuenta CalDAV; Servidor es la dirección de arriba.",
+      "howToAppleContacts": "Contactos en iPhone, iPad y Mac: Ajustes → Contactos → Cuentas → Añadir cuenta → Otra → Añadir cuenta CardDAV; el servidor es la dirección de arriba.",
       "howToThunderbird": "Thunderbird: Nuevo calendario → En la red, introduce el nombre de usuario y la dirección; encuentra tus calendarios.",
+      "howToThunderbirdContacts": "Contactos en Thunderbird: Libreta de direcciones → Nueva libreta de direcciones → Añadir libreta CardDAV, e introduce el nombre de usuario y la dirección.",
       "whatSyncs": "Solo eventos (sin tareas). Los calendarios compartidos contigo de solo lectura siguen siendo de solo lectura en el teléfono. Rave envía las invitaciones de las reuniones que creas en el teléfono.",
+      "whatSyncsContacts": "Contactos en ambos sentidos: los guardados en Rave, con sus grupos, y las libretas de tus otras cuentas tal como Rave las sincroniza (de solo lectura donde Rave no puede escribir). iPhone y iPad solo muestran la primera libreta, la de Rave.",
       "create": "Crear contraseña de aplicación",
       "name": "Nombre del dispositivo",
       "namePlaceholder": "Dispositivo, p. ej. Mi teléfono",
       "withFiles": "También para Archivos (WebDAV)",
+      "calendars": "Calendarios",
+      "contacts": "Contactos",
+      "pickOne": "Elige calendarios, contactos o ambos.",
       "alsoFiles": "también Archivos",
+      "calendarsShort": "calendarios",
+      "contactsShort": "contactos",
       "passwordFor": "Contraseña de aplicación para {name}",
       "shownOnce": "Cópiala ahora: solo se muestra una vez. Rave guarda solo una huella de ella. Cambiar tu contraseña revoca las contraseñas de aplicación.",
       "createFailed": "No se pudo crear la contraseña de aplicación: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Dar acceso",
       "chooseTitle": "¿Para qué es?",
       "choose": {
-        "caldav": "Calendarios en mi teléfono",
-        "caldavHint": "Una contraseña de aplicación para DAVx⁵, Calendario en iPhone, iPad y Mac, o Thunderbird",
+        "caldav": "Calendarios y contactos en mi teléfono",
+        "caldavHint": "Una contraseña de aplicación para DAVx⁵, Calendario y Contactos en iPhone, iPad y Mac, o Thunderbird",
         "webdav": "Mis archivos en un ordenador",
         "webdavHint": "Una contraseña de aplicación para abrir Mis archivos como unidad en Finder, el Explorador, un gestor de archivos de Linux o rclone",
         "agent": "Un agente de IA",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "Agente de IA",
         "connection": "App conectada",
-        "caldav": "Calendarios del teléfono (CalDAV)",
+        "caldav": "Calendarios y contactos del teléfono",
         "webdav": "Archivos en un ordenador (WebDAV)",
         "badge": "Contador de no leídos"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Vuelve a escribir tu contraseña, y tu segundo paso si tienes uno, para dar acceso a una app o agente, o más acceso. No se te volverá a pedir durante diez minutos.",
       "addressesTitle": "Direcciones",
       "addressesDescription": "Dónde se conectan tus apps. Cada una necesita además su propio acceso de la lista de arriba.",
+      "calendarsAddress": "Calendarios del teléfono (CalDAV)",
+      "contactsAddress": "Contactos del teléfono (CardDAV)",
       "badgeAddressHint": "La dirección de Rave, para el script rave-badge y otros programas que leen el número de no leídos.",
       "expiry": {
         "label": "Caduca",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Deja entrar a un agente, una app o un programa sin tu contraseña, o envía novedades hacia fuera con un webhook.",
       "group": {
         "agents": "Agentes de IA",
-        "apps": "Calendarios y archivos en otras apps",
+        "apps": "Calendarios, contactos y archivos en otras aplicaciones",
         "unread": "Número de no leídos",
         "out": "Envío hacia fuera"
       }

@@ -1790,6 +1790,11 @@
         "description": "Sincronizza i calendari con CalDAV: una password per app per dispositivo",
         "keywords": "caldav, calendario, telefono, davx5, android, iphone, ios, mac, thunderbird, sincronizzazione, password per app"
       },
+      "contactsDav": {
+        "label": "Contatti sul telefono",
+        "description": "Sincronizza i contatti con CardDAV: una password per app per ogni dispositivo",
+        "keywords": "carddav, contatti, rubrica, telefono, cellulare, davx5, android, iphone, ios, mac, thunderbird, sincronizzazione, password per app"
+      },
       "mcp": {
         "label": "Agenti IA (MCP)",
         "description": "Lascia che assistenti IA come Claude cerchino nella posta e scrivano bozze",
@@ -2973,15 +2978,23 @@
       "description": "Sincronizza i tuoi calendari, e quelli condivisi con te, in entrambe le direzioni con DAVx⁵ su Android, Calendario su iPhone, iPad e Mac, o Thunderbird. Ogni dispositivo ha la propria password per app; la password dell'account lì non funziona.",
       "address": "Indirizzo del server",
       "userName": "Nome utente",
-      "howToDavx": "DAVx⁵ (Android): aggiungi un account con \"Accedi con URL e nome utente\", poi scegli i calendari da sincronizzare.",
+      "howToDavx": "DAVx⁵ (Android): aggiungi un account con \"Accedi con URL e nome utente\", poi scegli i calendari e le rubriche da sincronizzare.",
       "howToApple": "iPhone, iPad e Mac: Impostazioni → Calendario → Account → Aggiungi account → Altro → Aggiungi account CalDAV; Server è l'indirizzo qui sopra.",
+      "howToAppleContacts": "Contatti su iPhone, iPad e Mac: Impostazioni → Contatti → Account → Aggiungi account → Altro → Aggiungi account CardDAV; il server è l'indirizzo qui sopra.",
       "howToThunderbird": "Thunderbird: Nuovo calendario → Sulla rete, inserisci il nome utente e l'indirizzo; trova i tuoi calendari.",
+      "howToThunderbirdContacts": "Contatti in Thunderbird: Rubrica → Nuova rubrica → Aggiungi rubrica CardDAV, inserisci il nome utente e l'indirizzo.",
       "whatSyncs": "Solo eventi (niente attività). I calendari condivisi con te in sola lettura restano in sola lettura sul telefono. Rave invia gli inviti alle riunioni che crei sul telefono.",
+      "whatSyncsContacts": "Contatti nei due sensi: quelli salvati in Rave, con i loro gruppi, e le rubriche degli altri tuoi account come Rave le sincronizza (in sola lettura dove Rave non può scrivere). iPhone e iPad mostrano solo la prima rubrica, quella di Rave.",
       "create": "Crea password per app",
       "name": "Nome del dispositivo",
       "namePlaceholder": "Dispositivo, ad es. Il mio telefono",
       "withFiles": "Anche per File (WebDAV)",
+      "calendars": "Calendari",
+      "contacts": "Contatti",
+      "pickOne": "Scegli calendari, contatti o entrambi.",
       "alsoFiles": "anche File",
+      "calendarsShort": "calendari",
+      "contactsShort": "contatti",
       "passwordFor": "Password per app per {name}",
       "shownOnce": "Copiala ora: viene mostrata una sola volta. Rave ne conserva solo un'impronta. Cambiare la password revoca le password per app.",
       "createFailed": "Impossibile creare la password per app: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Dai accesso",
       "chooseTitle": "A cosa serve?",
       "choose": {
-        "caldav": "Calendari sul mio telefono",
-        "caldavHint": "Una password per app per DAVx⁵, Calendario su iPhone, iPad e Mac, o Thunderbird",
+        "caldav": "Calendari e contatti sul mio telefono",
+        "caldavHint": "Una password per app per DAVx⁵, Calendario e Contatti su iPhone, iPad e Mac, o Thunderbird",
         "webdav": "I miei file su un computer",
         "webdavHint": "Una password per app per aprire I miei file come unità nel Finder, in Esplora file, in un file manager Linux o in rclone",
         "agent": "Un agente IA",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "Agente IA",
         "connection": "App collegata",
-        "caldav": "Calendari del telefono (CalDAV)",
+        "caldav": "Calendari e contatti del telefono",
         "webdav": "File su un computer (WebDAV)",
         "badge": "Contatore dei non letti"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Inserisci di nuovo la password, e il secondo passaggio se ne hai uno, per dare a un'app o a un agente l'accesso, o più accesso. Non ti verrà chiesto di nuovo per dieci minuti.",
       "addressesTitle": "Indirizzi",
       "addressesDescription": "Dove si collegano le tue app. Ognuna ha anche bisogno del proprio accesso dall'elenco sopra.",
+      "calendarsAddress": "Calendari del telefono (CalDAV)",
+      "contactsAddress": "Contatti del telefono (CardDAV)",
       "badgeAddressHint": "L'indirizzo di Rave, per lo script rave-badge e gli altri programmi che leggono il numero di non letti.",
       "expiry": {
         "label": "Scade",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Fai entrare un agente, un'app o un programma senza la tua password, oppure invia notizie all'esterno con un webhook.",
       "group": {
         "agents": "Agenti IA",
-        "apps": "Calendari e file in altre app",
+        "apps": "Calendari, contatti e file in altre app",
         "unread": "Numero di non letti",
         "out": "Invio all'esterno"
       }

@@ -1790,6 +1790,11 @@
         "description": "Synkroniser kalendere med CalDAV: en app-adgangskode pr. enhed",
         "keywords": "caldav, kalender, telefon, mobil, davx5, android, iphone, ios, mac, thunderbird, synkronisering, app-adgangskode"
       },
+      "contactsDav": {
+        "label": "Kontakter på din telefon",
+        "description": "Synkroniser kontakter med CardDAV: én app-adgangskode pr. enhed",
+        "keywords": "carddav, kontakter, adressebog, telefon, mobil, davx5, android, iphone, ios, mac, thunderbird, synkronisering, app-adgangskode"
+      },
       "mcp": {
         "label": "AI-agenter (MCP)",
         "description": "Lad AI-assistenter som Claude søge i posten og skrive kladder",
@@ -2973,15 +2978,23 @@
       "description": "Synkroniser dine kalendere og de kalendere, der er delt med dig, begge veje med DAVx⁵ på Android, Kalender på iPhone, iPad og Mac eller Thunderbird. Hver enhed får sin egen app-adgangskode; din kontoadgangskode virker ikke der.",
       "address": "Serveradresse",
       "userName": "Brugernavn",
-      "howToDavx": "DAVx⁵ (Android): tilføj en konto med \"Log ind med URL og brugernavn\", og vælg så de kalendere, der skal synkroniseres.",
+      "howToDavx": "DAVx⁵ (Android): tilføj en konto med \"Log ind med URL og brugernavn\", og vælg derefter de kalendere og adressebøger, der skal synkroniseres.",
       "howToApple": "iPhone, iPad og Mac: Indstillinger → Kalender → Konti → Tilføj konto → Andet → Tilføj CalDAV-konto; Server er adressen ovenfor.",
+      "howToAppleContacts": "Kontakter på iPhone, iPad og Mac: Indstillinger → Kontakter → Konti → Tilføj konto → Andet → Tilføj CardDAV-konto; Server er adressen ovenfor.",
       "howToThunderbird": "Thunderbird: Ny kalender → På netværket, angiv brugernavnet og adressen; den finder dine kalendere.",
+      "howToThunderbirdContacts": "Kontakter i Thunderbird: Adressebog → Ny adressebog → Tilføj CardDAV-adressebog, og indtast brugernavnet og adressen.",
       "whatSyncs": "Kun begivenheder (ingen opgaver). Kalendere, der er delt med dig med læseadgang, forbliver skrivebeskyttede på telefonen. Rave sender invitationerne til møder, du opretter på telefonen.",
+      "whatSyncsContacts": "Kontakter begge veje: dem, der gemmes i Rave, med deres grupper, og adressebøgerne fra dine andre konti, som Rave synkroniserer dem (skrivebeskyttede, hvor Rave ikke kan skrive tilbage). iPhone og iPad viser kun den første adressebog, Raves egen.",
       "create": "Opret app-adgangskode",
       "name": "Enhedens navn",
       "namePlaceholder": "Enhed, f.eks. Min telefon",
       "withFiles": "Også til Filer (WebDAV)",
+      "calendars": "Kalendere",
+      "contacts": "Kontakter",
+      "pickOne": "Vælg kalendere, kontakter eller begge.",
       "alsoFiles": "også Filer",
+      "calendarsShort": "kalendere",
+      "contactsShort": "kontakter",
       "passwordFor": "App-adgangskode til {name}",
       "shownOnce": "Kopiér den nu: den vises kun én gang. Rave gemmer kun et fingeraftryk af den. Skifter du adgangskode, tilbagekaldes app-adgangskoderne.",
       "createFailed": "Kunne ikke oprette app-adgangskoden: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Giv adgang",
       "chooseTitle": "Hvad skal den bruges til?",
       "choose": {
-        "caldav": "Kalendere på min telefon",
-        "caldavHint": "En app-adgangskode til DAVx⁵, Kalender på iPhone, iPad og Mac eller Thunderbird",
+        "caldav": "Kalendere og kontakter på min telefon",
+        "caldavHint": "En app-adgangskode til DAVx⁵, Kalender og Kontakter på iPhone, iPad og Mac eller Thunderbird",
         "webdav": "Mine filer på en computer",
         "webdavHint": "En app-adgangskode til at åbne Mine filer som et drev i Finder, Stifinder, en Linux-filhåndtering eller rclone",
         "agent": "En AI-agent",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "AI-agent",
         "connection": "Forbundet app",
-        "caldav": "Telefonkalendere (CalDAV)",
+        "caldav": "Telefonkalendere og -kontakter",
         "webdav": "Filer på en computer (WebDAV)",
         "badge": "Ulæst-tæller"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Indtast din adgangskode igen, og dit andet trin hvis du har et, for at give en app eller agent adgang eller mere af den. Du bliver ikke spurgt igen de næste ti minutter.",
       "addressesTitle": "Adresser",
       "addressesDescription": "Hvor dine apps forbinder. Hver af dem skal også have sin egen adgang fra listen ovenfor.",
+      "calendarsAddress": "Telefonkalendere (CalDAV)",
+      "contactsAddress": "Telefonkontakter (CardDAV)",
       "badgeAddressHint": "Raves adresse, til scriptet rave-badge og andre programmer, der læser antallet af ulæste.",
       "expiry": {
         "label": "Udløber",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Giv en agent, app eller et program adgang uden din adgangskode, eller send nyt ud med en webhook.",
       "group": {
         "agents": "AI-agenter",
-        "apps": "Kalendere og filer i andre apps",
+        "apps": "Kalendere, kontakter og filer i andre apps",
         "unread": "Antal ulæste",
         "out": "Sender ud"
       }

@@ -20,6 +20,7 @@ export type ServerCapability =
   | 'files'
   | 'files_webdav'
   | 'calendar_dav'
+  | 'contacts_dav'
   | 'office_editor'
   | 'video_thumbs'
   | 'video_transcode'

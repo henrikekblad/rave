@@ -1790,6 +1790,11 @@
         "description": "Synkroniser kalendere med CalDAV: ett app-passord per enhet",
         "keywords": "caldav, kalender, telefon, mobil, davx5, android, iphone, ios, mac, thunderbird, synkronisering, app-passord"
       },
+      "contactsDav": {
+        "label": "Kontakter på telefonen",
+        "description": "Synkroniser kontakter med CardDAV: ett app-passord per enhet",
+        "keywords": "carddav, kontakter, adressebok, telefon, mobil, davx5, android, iphone, ios, mac, thunderbird, synkronisering, app-passord"
+      },
       "mcp": {
         "label": "KI-agenter (MCP)",
         "description": "La KI-assistenter som Claude søke i e-posten og skrive utkast",
@@ -2973,15 +2978,23 @@
       "description": "Synkroniser kalenderne dine, og kalenderne som er delt med deg, begge veier med DAVx⁵ på Android, Kalender på iPhone, iPad og Mac eller Thunderbird. Hver enhet får sitt eget app-passord; kontopassordet ditt virker ikke der.",
       "address": "Serveradresse",
       "userName": "Brukernavn",
-      "howToDavx": "DAVx⁵ (Android): legg til en konto med «Logg inn med URL og brukernavn», og velg så kalenderne som skal synkroniseres.",
+      "howToDavx": "DAVx⁵ (Android): legg til en konto med \"Logg inn med URL og brukernavn\", og velg deretter kalenderne og adressebøkene som skal synkroniseres.",
       "howToApple": "iPhone, iPad og Mac: Innstillinger → Kalender → Kontoer → Legg til konto → Annet → Legg til CalDAV-konto; Tjener er adressen over.",
+      "howToAppleContacts": "Kontakter på iPhone, iPad og Mac: Innstillinger → Kontakter → Kontoer → Legg til konto → Annet → Legg til CardDAV-konto; Server er adressen over.",
       "howToThunderbird": "Thunderbird: Ny kalender → På nettverket, skriv inn brukernavnet og adressen; den finner kalenderne dine.",
+      "howToThunderbirdContacts": "Kontakter i Thunderbird: Adressebok → Ny adressebok → Legg til CardDAV-adressebok, og skriv inn brukernavnet og adressen.",
       "whatSyncs": "Bare hendelser (ingen oppgaver). Kalendere som er delt med deg med lesetilgang, forblir skrivebeskyttet på telefonen. Rave sender invitasjonene til møter du lager på telefonen.",
+      "whatSyncsContacts": "Kontakter begge veier: de som lagres i Rave, med gruppene sine, og adressebøkene fra de andre kontoene dine slik Rave synkroniserer dem (skrivebeskyttet der Rave ikke kan skrive tilbake). iPhone og iPad viser bare den første adresseboken, Raves egen.",
       "create": "Opprett app-passord",
       "name": "Enhetsnavn",
       "namePlaceholder": "Enhet, f.eks. Telefonen min",
       "withFiles": "Også for Filer (WebDAV)",
+      "calendars": "Kalendere",
+      "contacts": "Kontakter",
+      "pickOne": "Velg kalendere, kontakter eller begge.",
       "alsoFiles": "også Filer",
+      "calendarsShort": "kalendere",
+      "contactsShort": "kontakter",
       "passwordFor": "App-passord for {name}",
       "shownOnce": "Kopier det nå: det vises bare én gang. Rave lagrer bare et fingeravtrykk av det. Bytter du passord, trekkes app-passordene tilbake.",
       "createFailed": "Kunne ikke opprette app-passordet: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Gi tilgang",
       "chooseTitle": "Hva skal den brukes til?",
       "choose": {
-        "caldav": "Kalendere på telefonen min",
-        "caldavHint": "Et app-passord for DAVx⁵, Kalender på iPhone, iPad og Mac, eller Thunderbird",
+        "caldav": "Kalendere og kontakter på telefonen min",
+        "caldavHint": "Et app-passord for DAVx⁵, Kalender og Kontakter på iPhone, iPad og Mac, eller Thunderbird",
         "webdav": "Filene mine på en datamaskin",
         "webdavHint": "Et app-passord for å åpne Mine filer som en stasjon i Finder, Utforsker, en Linux-filbehandler eller rclone",
         "agent": "En AI-agent",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "AI-agent",
         "connection": "Tilkoblet app",
-        "caldav": "Telefonkalendere (CalDAV)",
+        "caldav": "Telefonkalendere og -kontakter",
         "webdav": "Filer på en datamaskin (WebDAV)",
         "badge": "Ulest-teller"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Skriv inn passordet ditt igjen, og det andre trinnet hvis du har et, for å gi en app eller agent tilgang, eller mer av den. Du blir ikke spurt igjen på ti minutter.",
       "addressesTitle": "Adresser",
       "addressesDescription": "Hvor appene dine kobler til. Hver av dem trenger også sin egen tilgang fra listen over.",
+      "calendarsAddress": "Telefonkalendere (CalDAV)",
+      "contactsAddress": "Telefonkontakter (CardDAV)",
       "badgeAddressHint": "Raves adresse, for skriptet rave-badge og andre programmer som leser antall uleste.",
       "expiry": {
         "label": "Utløper",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Slipp inn en agent, app eller et program uten passordet ditt, eller send nyheter ut med en webhook.",
       "group": {
         "agents": "KI-agenter",
-        "apps": "Kalendere og filer i andre apper",
+        "apps": "Kalendere, kontakter og filer i andre apper",
         "unread": "Antall uleste",
         "out": "Sender ut"
       }

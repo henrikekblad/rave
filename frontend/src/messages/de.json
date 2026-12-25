@@ -1790,6 +1790,11 @@
         "description": "Kalender mit CalDAV synchronisieren: ein App-Passwort pro Gerät",
         "keywords": "caldav, kalender, telefon, handy, davx5, android, iphone, ios, mac, thunderbird, synchronisieren, app-passwort"
       },
+      "contactsDav": {
+        "label": "Kontakte auf dem Telefon",
+        "description": "Kontakte mit CardDAV synchronisieren: ein App-Passwort pro Gerät",
+        "keywords": "carddav, kontakte, adressbuch, telefon, handy, davx5, android, iphone, ios, mac, thunderbird, synchronisieren, app-passwort"
+      },
       "mcp": {
         "label": "KI-Agenten (MCP)",
         "description": "KI-Assistenten wie Claude E-Mails durchsuchen und Entwürfe schreiben lassen",
@@ -2973,15 +2978,23 @@
       "description": "Synchronisiere deine Kalender und die mit dir geteilten Kalender in beide Richtungen mit DAVx⁵ unter Android, Kalender auf iPhone, iPad und Mac oder Thunderbird. Jedes Gerät bekommt ein eigenes App-Passwort; dein Kontopasswort funktioniert dort nicht.",
       "address": "Serveradresse",
       "userName": "Benutzername",
-      "howToDavx": "DAVx⁵ (Android): Konto mit „Mit URL und Benutzername anmelden“ hinzufügen und dann die zu synchronisierenden Kalender wählen.",
+      "howToDavx": "DAVx⁵ (Android): Konto mit „Mit URL und Benutzername anmelden“ hinzufügen und dann die zu synchronisierenden Kalender und Adressbücher wählen.",
       "howToApple": "iPhone, iPad und Mac: Einstellungen → Kalender → Accounts → Account hinzufügen → Andere → CalDAV-Account hinzufügen; Server ist die Adresse oben.",
+      "howToAppleContacts": "Kontakte auf iPhone, iPad und Mac: Einstellungen → Kontakte → Accounts → Account hinzufügen → Andere → CardDAV-Account hinzufügen; Server ist die Adresse oben.",
       "howToThunderbird": "Thunderbird: Neuer Kalender → Im Netzwerk, Benutzername und Adresse eingeben; er findet deine Kalender.",
+      "howToThunderbirdContacts": "Kontakte in Thunderbird: Adressbuch → Neues Adressbuch → CardDAV-Adressbuch hinzufügen, Benutzername und Adresse eingeben.",
       "whatSyncs": "Nur Termine (keine Aufgaben). Nur lesbar geteilte Kalender bleiben auf dem Telefon schreibgeschützt. Rave verschickt die Einladungen zu Besprechungen, die du auf dem Telefon anlegst.",
+      "whatSyncsContacts": "Kontakte in beide Richtungen: die in Rave gespeicherten, mit ihren Gruppen, und die Adressbücher deiner anderen Konten, wie Rave sie synchronisiert (schreibgeschützt, wo Rave nicht zurückschreiben kann). iPhone und iPad zeigen nur das erste Adressbuch, das von Rave.",
       "create": "App-Passwort erstellen",
       "name": "Gerätename",
       "namePlaceholder": "Gerät, z. B. Mein Telefon",
       "withFiles": "Auch für Dateien (WebDAV)",
+      "calendars": "Kalender",
+      "contacts": "Kontakte",
+      "pickOne": "Wähle Kalender, Kontakte oder beides.",
       "alsoFiles": "auch Dateien",
+      "calendarsShort": "Kalender",
+      "contactsShort": "Kontakte",
       "passwordFor": "App-Passwort für {name}",
       "shownOnce": "Kopiere es jetzt: Es wird nur einmal angezeigt. Rave speichert nur einen Fingerabdruck davon. Eine Passwortänderung widerruft App-Passwörter.",
       "createFailed": "App-Passwort konnte nicht erstellt werden: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Zugriff geben",
       "chooseTitle": "Wofür ist es?",
       "choose": {
-        "caldav": "Kalender auf meinem Handy",
-        "caldavHint": "Ein App-Passwort für DAVx⁵, Kalender auf iPhone, iPad und Mac oder Thunderbird",
+        "caldav": "Kalender und Kontakte auf meinem Handy",
+        "caldavHint": "Ein App-Passwort für DAVx⁵, Kalender und Kontakte auf iPhone, iPad und Mac oder Thunderbird",
         "webdav": "Meine Dateien auf einem Computer",
         "webdavHint": "Ein App-Passwort, um Meine Dateien als Laufwerk im Finder, Explorer, einem Linux-Dateimanager oder rclone zu öffnen",
         "agent": "Ein KI-Agent",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "KI-Agent",
         "connection": "Verbundene App",
-        "caldav": "Handy-Kalender (CalDAV)",
+        "caldav": "Handy-Kalender & -Kontakte",
         "webdav": "Dateien auf einem Computer (WebDAV)",
         "badge": "Ungelesen-Zähler"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Gib dein Passwort erneut ein, und deinen zweiten Faktor, falls du einen hast, um einer App oder einem Agenten Zugriff zu geben oder mehr davon. Zehn Minuten lang wirst du nicht erneut gefragt.",
       "addressesTitle": "Adressen",
       "addressesDescription": "Wohin sich deine Apps verbinden. Jede braucht außerdem ihren eigenen Zugriff aus der Liste oben.",
+      "calendarsAddress": "Handy-Kalender (CalDAV)",
+      "contactsAddress": "Handy-Kontakte (CardDAV)",
       "badgeAddressHint": "Die Adresse von Rave, für das Skript rave-badge und andere Programme, die die Zahl der Ungelesenen lesen.",
       "expiry": {
         "label": "Läuft ab",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Lass einen Agenten, eine App oder ein Programm ohne dein Passwort herein, oder sende Neuigkeiten mit einem Webhook nach außen.",
       "group": {
         "agents": "KI-Agenten",
-        "apps": "Kalender & Dateien in anderen Apps",
+        "apps": "Kalender, Kontakte & Dateien in anderen Apps",
         "unread": "Anzahl ungelesener",
         "out": "Nach außen senden"
       }

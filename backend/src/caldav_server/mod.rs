@@ -1,6 +1,8 @@
 //! Rave as a CalDAV server (#15) for phones and desktop calendar apps
 //! (DAVx⁵, iOS/macOS Calendar, Thunderbird): the user's own calendars and
-//! those shared with them, two-way. VEVENT only (no tasks, no CardDAV).
+//! those shared with them, two-way. VEVENT only (no tasks; contacts are
+//! `crate::carddav_server`'s, which shares the principal: it gets an
+//! `addressbook-home-set` when the app password reaches contacts too).
 //!
 //! ```text
 //! /.well-known/caldav                    301 -> {base}/dav/
@@ -426,6 +428,9 @@ struct Ctx {
     base: String,
     /// The app password (scheduling sends as its user).
     token: VerifiedToken,
+    /// The address-book home (`crate::carddav_server`), on the principal
+    /// when the app password reaches contacts too.
+    contacts_home: Option<String>,
 }
 
 impl Ctx {
@@ -551,6 +556,9 @@ impl Ctx {
             ("DAV:", "getetag", Kind::Resource { etag, .. }) => p(format!("\"{}\"", escape(etag)), "D:getetag"),
             ("DAV:", "getcontenttype", Kind::Resource { .. }) => p(ical_map::CONTENT_TYPE.into(), "D:getcontenttype"),
             (CALDAV, "calendar-home-set", Kind::Principal) => p(Self::href_el(&self.home()), "C:calendar-home-set"),
+            (crate::dav::NS_CARDDAV, "addressbook-home-set", Kind::Principal) => {
+                self.contacts_home.as_ref().map(|h| format!("<CR:addressbook-home-set xmlns:CR=\"{}\">{}</CR:addressbook-home-set>", crate::dav::NS_CARDDAV, Self::href_el(h)))
+            }
             (CALDAV, "calendar-user-address-set", Kind::Principal) => {
                 p(Self::href_el(&format!("mailto:{}", self.login)), "C:calendar-user-address-set")
             }
@@ -629,7 +637,8 @@ pub async fn handle(services: AppServices, token: VerifiedToken, req: Request) -
     let base = services.config.base_path.as_deref().unwrap_or_default().trim_end_matches('/').to_string();
     let path = req.uri().path().to_string();
     let Some(target) = target(&path, &token.login) else { return StatusCode::NOT_FOUND.into_response() };
-    let ctx = Ctx { services, login: token.login.clone(), user_hash: token.user_hash.clone(), base, token: token.clone() };
+    let contacts_home = crate::carddav_server::home_for(&services.config, &token, &base);
+    let ctx = Ctx { services, login: token.login.clone(), user_hash: token.user_hash.clone(), base, token: token.clone(), contacts_home };
     let method = req.method().as_str().to_string();
     let sched_box = |c: &str| match c {
         INBOX => Some(SchedBox::Inbox),

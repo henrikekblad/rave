@@ -1790,6 +1790,11 @@
         "description": "Agenda's synchroniseren met CalDAV: een app-wachtwoord per apparaat",
         "keywords": "caldav, agenda, kalender, telefoon, davx5, android, iphone, ios, mac, thunderbird, synchroniseren, app-wachtwoord"
       },
+      "contactsDav": {
+        "label": "Contacten op je telefoon",
+        "description": "Synchroniseer contacten met CardDAV: één app-wachtwoord per apparaat",
+        "keywords": "carddav, contacten, adresboek, telefoon, mobiel, davx5, android, iphone, ios, mac, thunderbird, synchroniseren, app-wachtwoord"
+      },
       "mcp": {
         "label": "AI-agents (MCP)",
         "description": "Laat AI-assistenten zoals Claude in je mail zoeken en concepten schrijven",
@@ -2973,15 +2978,23 @@
       "description": "Synchroniseer je agenda's, en de agenda's die met je zijn gedeeld, in beide richtingen met DAVx⁵ op Android, Agenda op iPhone, iPad en Mac, of Thunderbird. Elk apparaat krijgt een eigen app-wachtwoord; je accountwachtwoord werkt daar niet.",
       "address": "Serveradres",
       "userName": "Gebruikersnaam",
-      "howToDavx": "DAVx⁵ (Android): voeg een account toe met \"Inloggen met URL en gebruikersnaam\" en kies dan de agenda's om te synchroniseren.",
+      "howToDavx": "DAVx⁵ (Android): voeg een account toe met \"Inloggen met URL en gebruikersnaam\" en kies dan de agenda's en adresboeken om te synchroniseren.",
       "howToApple": "iPhone, iPad en Mac: Instellingen → Agenda → Accounts → Voeg account toe → Andere → Voeg CalDAV-account toe; Server is het adres hierboven.",
+      "howToAppleContacts": "Contacten op iPhone, iPad en Mac: Instellingen → Contacten → Accounts → Voeg account toe → Andere → Voeg CardDAV-account toe; Server is het adres hierboven.",
       "howToThunderbird": "Thunderbird: Nieuwe agenda → Op het netwerk, vul de gebruikersnaam en het adres in; hij vindt je agenda's.",
+      "howToThunderbirdContacts": "Contacten in Thunderbird: Adresboek → Nieuw adresboek → CardDAV-adresboek toevoegen, en vul de gebruikersnaam en het adres in.",
       "whatSyncs": "Alleen afspraken (geen taken). Agenda's die alleen-lezen met je zijn gedeeld, blijven op de telefoon alleen-lezen. Rave verstuurt de uitnodigingen voor vergaderingen die je op de telefoon maakt.",
+      "whatSyncsContacts": "Contacten in beide richtingen: die in Rave, met hun groepen, en de adresboeken van je andere accounts zoals Rave ze synchroniseert (alleen-lezen waar Rave niet kan terugschrijven). iPhone en iPad tonen alleen het eerste adresboek, dat van Rave.",
       "create": "App-wachtwoord maken",
       "name": "Apparaatnaam",
       "namePlaceholder": "Apparaat, bijv. Mijn telefoon",
       "withFiles": "Ook voor Bestanden (WebDAV)",
+      "calendars": "Agenda's",
+      "contacts": "Contacten",
+      "pickOne": "Kies agenda's, contacten of beide.",
       "alsoFiles": "ook Bestanden",
+      "calendarsShort": "agenda's",
+      "contactsShort": "contacten",
       "passwordFor": "App-wachtwoord voor {name}",
       "shownOnce": "Kopieer het nu: het wordt maar één keer getoond. Rave bewaart er alleen een vingerafdruk van. Als je je wachtwoord wijzigt, worden app-wachtwoorden ingetrokken.",
       "createFailed": "Kon het app-wachtwoord niet maken: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Toegang geven",
       "chooseTitle": "Waarvoor is het?",
       "choose": {
-        "caldav": "Agenda's op mijn telefoon",
-        "caldavHint": "Een app-wachtwoord voor DAVx⁵, Agenda op iPhone, iPad en Mac, of Thunderbird",
+        "caldav": "Agenda's en contacten op mijn telefoon",
+        "caldavHint": "Een app-wachtwoord voor DAVx⁵, Agenda en Contacten op iPhone, iPad en Mac, of Thunderbird",
         "webdav": "Mijn bestanden op een computer",
         "webdavHint": "Een app-wachtwoord om Mijn bestanden als schijf te openen in Finder, Verkenner, een Linux-bestandsbeheerder of rclone",
         "agent": "Een AI-agent",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "AI-agent",
         "connection": "Verbonden app",
-        "caldav": "Telefoonagenda's (CalDAV)",
+        "caldav": "Telefoonagenda's en -contacten",
         "webdav": "Bestanden op een computer (WebDAV)",
         "badge": "Ongelezen-teller"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Voer je wachtwoord opnieuw in, en je tweede stap als je die hebt, om een app of agent toegang te geven, of meer ervan. Tien minuten lang wordt het niet opnieuw gevraagd.",
       "addressesTitle": "Adressen",
       "addressesDescription": "Waar je apps verbinding mee maken. Elke app heeft ook een eigen toegang uit de lijst hierboven nodig.",
+      "calendarsAddress": "Telefoonagenda's (CalDAV)",
+      "contactsAddress": "Telefooncontacten (CardDAV)",
       "badgeAddressHint": "Het adres van Rave, voor het script rave-badge en andere programma's die het aantal ongelezen lezen.",
       "expiry": {
         "label": "Verloopt",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Laat een agent, app of programma binnen zonder je wachtwoord, of stuur nieuws naar buiten met een webhook.",
       "group": {
         "agents": "AI-agenten",
-        "apps": "Agenda's en bestanden in andere apps",
+        "apps": "Agenda's, contacten en bestanden in andere apps",
         "unread": "Aantal ongelezen",
         "out": "Naar buiten sturen"
       }

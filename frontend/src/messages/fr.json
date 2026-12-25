@@ -1790,6 +1790,11 @@
         "description": "Synchroniser les agendas avec CalDAV : un mot de passe d'application par appareil",
         "keywords": "caldav, agenda, calendrier, téléphone, davx5, android, iphone, ios, mac, thunderbird, synchronisation, mot de passe d'application"
       },
+      "contactsDav": {
+        "label": "Contacts sur votre téléphone",
+        "description": "Synchronisez les contacts avec CardDAV : un mot de passe d'application par appareil",
+        "keywords": "carddav, contacts, carnet d'adresses, téléphone, mobile, davx5, android, iphone, ios, mac, thunderbird, synchronisation, mot de passe d'application"
+      },
       "mcp": {
         "label": "Agents IA (MCP)",
         "description": "Laisser des assistants IA comme Claude chercher dans vos e-mails et rédiger des brouillons",
@@ -2973,15 +2978,23 @@
       "description": "Synchronisez vos agendas, et ceux partagés avec vous, dans les deux sens avec DAVx⁵ sur Android, Calendrier sur iPhone, iPad et Mac, ou Thunderbird. Chaque appareil a son propre mot de passe d'application ; le mot de passe de votre compte n'y fonctionne pas.",
       "address": "Adresse du serveur",
       "userName": "Nom d'utilisateur",
-      "howToDavx": "DAVx⁵ (Android) : ajoutez un compte avec « Connexion avec URL et nom d'utilisateur », puis choisissez les agendas à synchroniser.",
+      "howToDavx": "DAVx⁵ (Android) : ajoutez un compte avec « Connexion avec une URL et un nom d'utilisateur », puis choisissez les agendas et carnets d'adresses à synchroniser.",
       "howToApple": "iPhone, iPad et Mac : Réglages → Calendrier → Comptes → Ajouter un compte → Autre → Ajouter un compte CalDAV ; Serveur est l'adresse ci-dessus.",
+      "howToAppleContacts": "Contacts sur iPhone, iPad et Mac : Réglages → Contacts → Comptes → Ajouter un compte → Autre → Ajouter un compte CardDAV ; le serveur est l'adresse ci-dessus.",
       "howToThunderbird": "Thunderbird : Nouvel agenda → Sur le réseau, saisissez le nom d'utilisateur et l'adresse ; il trouve vos agendas.",
+      "howToThunderbirdContacts": "Contacts dans Thunderbird : Carnet d'adresses → Nouveau carnet d'adresses → Ajouter un carnet d'adresses CardDAV, puis saisissez le nom d'utilisateur et l'adresse.",
       "whatSyncs": "Événements uniquement (pas de tâches). Les agendas partagés avec vous en lecture seule restent en lecture seule sur le téléphone. Rave envoie les invitations des réunions que vous créez sur le téléphone.",
+      "whatSyncsContacts": "Les contacts dans les deux sens : ceux enregistrés dans Rave, avec leurs groupes, et les carnets d'adresses de vos autres comptes tels que Rave les synchronise (en lecture seule là où Rave ne peut pas écrire). L'iPhone et l'iPad n'affichent que le premier carnet, celui de Rave.",
       "create": "Créer un mot de passe d'application",
       "name": "Nom de l'appareil",
       "namePlaceholder": "Appareil, p. ex. Mon téléphone",
       "withFiles": "Aussi pour Fichiers (WebDAV)",
+      "calendars": "Agendas",
+      "contacts": "Contacts",
+      "pickOne": "Choisissez les agendas, les contacts ou les deux.",
       "alsoFiles": "aussi Fichiers",
+      "calendarsShort": "agendas",
+      "contactsShort": "contacts",
       "passwordFor": "Mot de passe d'application pour {name}",
       "shownOnce": "Copiez-le maintenant : il n'est affiché qu'une fois. Rave n'en garde qu'une empreinte. Changer votre mot de passe révoque les mots de passe d'application.",
       "createFailed": "Impossible de créer le mot de passe d'application : {error}",
@@ -3104,8 +3117,8 @@
       "give": "Donner l'accès",
       "chooseTitle": "À quoi sert-il ?",
       "choose": {
-        "caldav": "Agendas sur mon téléphone",
-        "caldavHint": "Un mot de passe d'application pour DAVx⁵, Calendrier sur iPhone, iPad et Mac, ou Thunderbird",
+        "caldav": "Agendas et contacts sur mon téléphone",
+        "caldavHint": "Un mot de passe d'application pour DAVx⁵, Calendrier et Contacts sur iPhone, iPad et Mac, ou Thunderbird",
         "webdav": "Mes fichiers sur un ordinateur",
         "webdavHint": "Un mot de passe d'application pour ouvrir Mes fichiers comme un lecteur dans le Finder, l'Explorateur, un gestionnaire de fichiers Linux ou rclone",
         "agent": "Un agent IA",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "Agent IA",
         "connection": "App connectée",
-        "caldav": "Agendas du téléphone (CalDAV)",
+        "caldav": "Agendas et contacts du téléphone",
         "webdav": "Fichiers sur un ordinateur (WebDAV)",
         "badge": "Compteur de non-lus"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Saisissez à nouveau votre mot de passe, et votre deuxième étape si vous en avez une, pour donner à une app ou un agent un accès, ou davantage. Cela ne vous sera pas redemandé pendant dix minutes.",
       "addressesTitle": "Adresses",
       "addressesDescription": "Où vos apps se connectent. Chacune a aussi besoin de son propre accès dans la liste ci-dessus.",
+      "calendarsAddress": "Agendas du téléphone (CalDAV)",
+      "contactsAddress": "Contacts du téléphone (CardDAV)",
       "badgeAddressHint": "L'adresse de Rave, pour le script rave-badge et les autres programmes qui lisent le nombre de non-lus.",
       "expiry": {
         "label": "Expire",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Laissez entrer un agent, une app ou un programme sans votre mot de passe, ou envoyez des nouvelles vers l'extérieur avec un webhook.",
       "group": {
         "agents": "Agents IA",
-        "apps": "Agendas et fichiers dans d'autres apps",
+        "apps": "Agendas, contacts et fichiers dans d'autres applications",
         "unread": "Nombre de non-lus",
         "out": "Envoi vers l'extérieur"
       }

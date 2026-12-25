@@ -9,6 +9,8 @@ import {
   ACCESS_KINDS,
   MCP_SCOPES,
   accessKind,
+  isCaldavToken,
+  isCarddavToken,
   isWebdavToken,
   useAppTokens,
   useRevokeAppToken,
@@ -100,6 +102,7 @@ export function AccessSettings() {
   const mcp = useServerCapability("mcp", false);
   const webdav = useServerCapability("files_webdav", false);
   const caldav = useServerCapability("calendar_dav", false);
+  const carddav = useServerCapability("contacts_dav", false);
   const tokens = useAppTokens();
   const revoke = useRevokeAppToken();
   const [giving, setGiving] = useState<GiveKind | null>(null);
@@ -110,7 +113,8 @@ export function AccessSettings() {
   const [editing, setEditing] = useState<string | null>(null);
   const [filter, setFilter] = useState<AccessKind | "all">("all");
 
-  const offered: GiveKind[] = [...(caldav ? (["caldav"] as const) : []), ...(webdav ? (["webdav"] as const) : []), ...(mcp ? (["agent"] as const) : []), "badge"];
+  // One choice for a phone's calendars and contacts (CalDAV, CardDAV), whichever the server offers.
+  const offered: GiveKind[] = [...(caldav || carddav ? (["caldav"] as const) : []), ...(webdav ? (["webdav"] as const) : []), ...(mcp ? (["agent"] as const) : []), "badge"];
   const rows = [...(tokens.data ?? [])].sort(byLastUse);
   const kindsHere = ACCESS_KINDS.filter((k) => rows.some((r) => accessKind(r) === k));
   const shown = filter === "all" ? rows : rows.filter((r) => accessKind(r) === filter);
@@ -232,7 +236,8 @@ export function AccessSettings() {
       {has("webhooks") && <WebhooksSection addRequest={hookRequest} />}
 
       <SettingsSection id="setting-access-addresses" title={t("addressesTitle")} description={t("addressesDescription")}>
-        {caldav && <AddressRow id="setting-calendar-dav" label={t("kinds.caldav")} value={caldavUrl()} testId="caldav-url" />}
+        {caldav && <AddressRow id="setting-calendar-dav" label={t("calendarsAddress")} value={caldavUrl()} testId="caldav-url" />}
+        {carddav && <AddressRow id="setting-contacts-dav" label={t("contactsAddress")} value={caldavUrl()} testId="carddav-url" />}
         {webdav && <AddressRow id="setting-files-webdav" label={t("kinds.webdav")} value={webdavUrl()} testId="webdav-url" />}
         {mcp && <AddressRow id="setting-mcp-endpoint" label={ta("endpoint")} hint={ta("endpointHint")} value={mcpEndpoint()} testId="mcp-endpoint" />}
         <AddressRow id="setting-app-tokens" label={t("kinds.badge")} hint={t("badgeAddressHint")} value={raveUrl() || "/"} testId="rave-url" />
@@ -254,6 +259,15 @@ export function AccessSettings() {
       <AccessReauthDialog />
     </SettingsPage>
   );
+}
+
+/** What a phone's app password reaches: calendars, contacts, Files. */
+function phoneParts(scope: string, labels: { calendars: string; contacts: string; files: string }): string[] {
+  return [
+    ...(isCaldavToken(scope) ? [labels.calendars] : []),
+    ...(isCarddavToken(scope) ? [labels.contacts] : []),
+    ...(isWebdavToken(scope) ? [labels.files] : []),
+  ];
 }
 
 function AddressRow({ id, label, hint, value, testId }: { id: string; label: string; hint?: string; value: string; testId: string }) {
@@ -378,7 +392,7 @@ function AccessRow({
                 {t("expires", { date: formatDate(token.expires_at) })}
               </span>
             )}
-            {kind === "caldav" && isWebdavToken(token.scope) && ` · ${tcal("alsoFiles")}`}
+            {kind === "caldav" && ` · ${phoneParts(token.scope, { calendars: tcal("calendarsShort"), contacts: tcal("contactsShort"), files: tcal("alsoFiles") }).join(", ")}`}
           </p>
           {token.expired && (
             <p className="mt-1 text-xs text-destructive" data-testid="access-expired">

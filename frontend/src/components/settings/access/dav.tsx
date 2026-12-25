@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useTranslations } from "@/lib/i18n";
 import { copyText } from "@/lib/clipboard";
+import { useServerCapability } from "@/hooks/usePgp";
 
 /** The WebDAV address of My files on this server. */
 export function webdavUrl(): string {
@@ -18,7 +19,7 @@ export function webdavUrlFor(scheme: "davs" | "webdavs"): string {
   return webdavUrl().replace(/^https:/, `${scheme}:`).replace(/^http:/, scheme === "davs" ? "dav:" : "webdav:");
 }
 
-/** The CalDAV address of this server: clients find the user's calendars from it. */
+/** The CalDAV and CardDAV address of this server: clients find the user's calendars and address books from it. */
 export function caldavUrl(): string {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return `${origin}${process.env.NEXT_PUBLIC_BASE_PATH || ""}/dav/`;
@@ -88,20 +89,25 @@ export function WebdavHowTo({ login }: { login?: string }) {
   );
 }
 
-/** How to sync calendars on a phone: the address, the user name, the steps per app. */
+/** How to sync calendars and contacts on a phone: the address, the user name, the steps per app (for what this server offers). */
 export function CaldavHowTo({ login }: { login?: string }) {
   const t = useTranslations("settings.caldav");
   const own = useLogin();
+  const calendars = useServerCapability("calendar_dav", false);
+  const contacts = useServerCapability("contacts_dav", false);
   return (
     <div className="space-y-3">
       <CopyField label={t("address")} value={caldavUrl()} testId="caldav-url" />
       <CopyField label={t("userName")} value={login || own} />
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
         <li>{t("howToDavx")}</li>
-        <li>{t("howToApple")}</li>
-        <li>{t("howToThunderbird")}</li>
+        {calendars && <li>{t("howToApple")}</li>}
+        {contacts && <li>{t("howToAppleContacts")}</li>}
+        {calendars && <li>{t("howToThunderbird")}</li>}
+        {contacts && <li>{t("howToThunderbirdContacts")}</li>}
       </ul>
-      <p className="text-xs text-muted-foreground">{t("whatSyncs")}</p>
+      {calendars && <p className="text-xs text-muted-foreground">{t("whatSyncs")}</p>}
+      {contacts && <p className="text-xs text-muted-foreground">{t("whatSyncsContacts")}</p>}
     </div>
   );
 }

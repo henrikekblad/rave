@@ -798,7 +798,11 @@ async fn calendars_are_made_renamed_and_deleted_from_a_client() {
 
 #[tokio::test]
 async fn off_in_the_demo_and_when_switched_off() {
-    let e = env_with(|c| c.caldav_server_enabled = false).await;
+    let e = env_with(|c| {
+        c.caldav_server_enabled = false;
+        c.carddav_server_enabled = false;
+    })
+    .await;
     let a = e.token(&e.alice, ALICE, "calendar:dav").await;
     assert_eq!(e.dav(Some(&a), "PROPFIND", "/dav/calendars/alice@example.com/", &[("depth", "0")], "").await.0, StatusCode::NOT_FOUND);
     assert_eq!(e.dav(None, "PROPFIND", "/.well-known/caldav", &[], "").await.0, StatusCode::NOT_FOUND);

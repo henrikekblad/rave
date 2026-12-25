@@ -352,6 +352,9 @@ mod tests {
         assert_eq!(kind("mail.read", true), "connection");
         assert_eq!(kind("calendar:dav files:webdav", false), "caldav");
         assert_eq!(kind("files:webdav", false), "webdav");
+        assert_eq!(kind("contacts:dav", false), "caldav", "a phone's app password, calendars or contacts");
+        assert_eq!(dav_scope_list("contacts:dav calendar:dav contacts:dav").unwrap(), "calendar:dav contacts:dav");
+        assert!(is_app_password("contacts:dav") && is_carddav("files:webdav contacts:dav") && !is_caldav("contacts:dav"));
         assert_eq!(kind(SCOPE_UNREAD, false), "badge");
         assert!(!past_expiry(None, 100));
         assert!(!past_expiry(Some(101), 100));

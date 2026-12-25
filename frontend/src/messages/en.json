@@ -1790,6 +1790,11 @@
         "description": "Sync calendars with CalDAV: an app password per device",
         "keywords": "caldav, calendar, phone, davx5, android, iphone, ios, mac, thunderbird, sync, app password"
       },
+      "contactsDav": {
+        "label": "Contacts on your phone",
+        "description": "Sync contacts with CardDAV: an app password per device",
+        "keywords": "carddav, contacts, address book, phone, davx5, android, iphone, ios, mac, thunderbird, sync, app password"
+      },
       "mcp": {
         "label": "AI agents (MCP)",
         "description": "Let AI assistants such as Claude search mail and write drafts",
@@ -2973,15 +2978,23 @@
       "description": "Sync your calendars, and the calendars shared with you, both ways with DAVx⁵ on Android, Calendar on iPhone, iPad and Mac, or Thunderbird. Each device gets its own app password; your account password does not work there.",
       "address": "Server address",
       "userName": "User name",
-      "howToDavx": "DAVx⁵ (Android): add an account with \"Login with URL and user name\", then pick the calendars to sync.",
+      "howToDavx": "DAVx⁵ (Android): add an account with \"Login with URL and user name\", then pick the calendars and address books to sync.",
       "howToApple": "iPhone, iPad and Mac: Settings → Calendar → Accounts → Add Account → Other → Add CalDAV Account; Server is the address above.",
+      "howToAppleContacts": "iPhone, iPad and Mac contacts: Settings → Contacts → Accounts → Add Account → Other → Add CardDAV Account; Server is the address above.",
       "howToThunderbird": "Thunderbird: New Calendar → On the Network, enter the user name and the address; it finds your calendars.",
+      "howToThunderbirdContacts": "Thunderbird contacts: Address Book → New Address Book → Add CardDAV Address Book, enter the user name and the address.",
       "whatSyncs": "Events only (no tasks). Calendars shared with you read-only stay read-only on the phone. Rave sends the invitations of meetings you make on the phone.",
+      "whatSyncsContacts": "Contacts both ways: those kept in Rave, with their groups, and the address books of your other accounts as Rave syncs them (read-only where Rave cannot write back). iPhone and iPad show only the first address book, Rave's own.",
       "create": "Create app password",
       "name": "Device name",
       "namePlaceholder": "Device, e.g. My phone",
       "withFiles": "Also for Files (WebDAV)",
+      "calendars": "Calendars",
+      "contacts": "Contacts",
+      "pickOne": "Pick calendars, contacts or both.",
       "alsoFiles": "also Files",
+      "calendarsShort": "calendars",
+      "contactsShort": "contacts",
       "passwordFor": "App password for {name}",
       "shownOnce": "Copy it now: it is shown only once. Rave keeps only a fingerprint of it. Changing your password revokes app passwords.",
       "createFailed": "Could not create the app password: {error}",
@@ -3104,8 +3117,8 @@
       "give": "Give access",
       "chooseTitle": "What is it for?",
       "choose": {
-        "caldav": "Calendars on my phone",
-        "caldavHint": "An app password for DAVx⁵, Calendar on iPhone, iPad and Mac, or Thunderbird",
+        "caldav": "Calendars and contacts on my phone",
+        "caldavHint": "An app password for DAVx⁵, Calendar and Contacts on iPhone, iPad and Mac, or Thunderbird",
         "webdav": "My files on a computer",
         "webdavHint": "An app password to open My files as a drive in Finder, Explorer, a Linux file manager or rclone",
         "agent": "An AI agent",
@@ -3127,7 +3140,7 @@
       "kinds": {
         "agent": "AI agent",
         "connection": "Connected app",
-        "caldav": "Phone calendars (CalDAV)",
+        "caldav": "Phone calendars & contacts",
         "webdav": "Files on a computer (WebDAV)",
         "badge": "Unread counter"
       },
@@ -3151,6 +3164,8 @@
       "reauthDescription": "Enter your password again, and your second step if you have one, to give an app or agent access, or more of it. You will not be asked again for ten minutes.",
       "addressesTitle": "Addresses",
       "addressesDescription": "Where your apps connect. Each one also needs its own access from the list above.",
+      "calendarsAddress": "Phone calendars (CalDAV)",
+      "contactsAddress": "Phone contacts (CardDAV)",
       "badgeAddressHint": "Rave's address, for the rave-badge script and other programs that read the unread count.",
       "expiry": {
         "label": "Expires",
@@ -3165,7 +3180,7 @@
       "chooseDescription": "Let an agent, app or program in without your password, or send news out with a webhook.",
       "group": {
         "agents": "AI agents",
-        "apps": "Calendars & files in other apps",
+        "apps": "Calendars, contacts & files in other apps",
         "unread": "Unread count",
         "out": "Sending out"
       }

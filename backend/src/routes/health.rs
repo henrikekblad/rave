@@ -166,6 +166,10 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.caldav_server_on() {
         capabilities.push("calendar_dav");
     }
+    // Contacts over CardDAV (/dav/addressbooks/, contacts app passwords); never in the demo.
+    if config.carddav_server_on() {
+        capabilities.push("contacts_dav");
+    }
     // Notes (NOTES_ENABLED, on by default): the notebook; not in the demo.
     if config.notebook_on() {
         capabilities.push("notebook");
@@ -424,6 +428,8 @@ mod tests {
         expected.push("jp2_preview");
         // Calendars over CalDAV, on by default (never in the demo).
         expected.push("calendar_dav");
+        // Contacts over CardDAV, on by default (never in the demo).
+        expected.push("contacts_dav");
         // Notes, on by default.
         expected.push("notebook");
         expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
@@ -440,6 +446,10 @@ mod tests {
         let mut no_dav = (*config).clone();
         no_dav.caldav_server_enabled = false;
         assert!(!super::capabilities(&no_dav, false, false).contains(&"calendar_dav"));
+        assert!(super::capabilities(&no_dav, false, false).contains(&"contacts_dav"), "CardDAV on its own switch");
+        assert!(!super::capabilities(&demo, false, false).contains(&"contacts_dav"));
+        no_dav.carddav_server_enabled = false;
+        assert!(!super::capabilities(&no_dav, false, false).contains(&"contacts_dav"));
         // MCP: told when on; in the demo too (its section shows locked there).
         demo.mcp_enabled = false;
         assert!(super::capabilities(&demo, false, false).contains(&"mcp"));
