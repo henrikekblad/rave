@@ -60,7 +60,7 @@ mod search;
 mod send;
 mod sender_trust;
 mod secret_box;
-use rave_decode::snippet;
+use rave_text::snippet;
 mod unsubscribe;
 mod users;
 mod video_transcode;

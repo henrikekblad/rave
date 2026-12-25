@@ -82,6 +82,7 @@ COPY backend/vendor/ vendor/
 COPY backend/crates/decode/Cargo.toml backend/crates/decode/build.rs crates/decode/
 COPY backend/crates/sieve/Cargo.toml crates/sieve/
 COPY backend/crates/doc-fields/Cargo.toml crates/doc-fields/
+COPY backend/crates/text/Cargo.toml crates/text/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
 # This layer is cached as long as Cargo.toml / Cargo.lock don't change. The

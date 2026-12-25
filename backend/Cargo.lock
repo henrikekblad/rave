@@ -5173,6 +5173,7 @@ dependencies = [
  "rave-decode",
  "rave-doc-fields",
  "rave-sieve",
+ "rave-text",
  "refinery",
  "regex",
  "reqwest 0.12.28",
@@ -5231,6 +5232,7 @@ dependencies = [
  "mail-parser",
  "qrcode",
  "quick-xml 0.42.0",
+ "rave-text",
  "regex",
  "rqrr",
  "serde",
@@ -5260,6 +5262,13 @@ dependencies = [
  "base64 0.22.1",
  "serde",
  "ts-rs",
+]
+
+[[package]]
+name = "rave-text"
+version = "0.0.0"
+dependencies = [
+ "regex",
 ]
 
 [[package]]

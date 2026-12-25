@@ -30,6 +30,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 rave-decode = { path = "crates/decode" }
 rave-sieve = { path = "crates/sieve" }
 rave-doc-fields = { path = "crates/doc-fields" }
+rave-text = { path = "crates/text" }
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -39,6 +40,8 @@ rave-decode = { workspace = true }
 rave-sieve = { workspace = true }
 # Dates and payment details read from documents (crates/doc-fields).
 rave-doc-fields = { workspace = true }
+# The plain text of mail bodies: snippets, HTML made plain (crates/text).
+rave-text = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }

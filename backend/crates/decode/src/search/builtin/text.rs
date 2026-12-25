@@ -44,7 +44,7 @@ fn html_charset(data: &[u8]) -> Option<&'static Encoding> {
 
 pub fn html(data: &[u8], out: &mut Out) -> Result<(), Fail> {
     let text = decode(data, html_charset(data).unwrap_or(encoding_rs::WINDOWS_1252));
-    out.push(&crate::snippet::html_to_text(&text));
+    out.push(&rave_text::snippet::html_to_text(&text));
     Ok(())
 }
 
@@ -69,7 +69,7 @@ pub fn message(data: &[u8], out: &mut Out, depth: u8) -> Result<(), Fail> {
     }
     let body = match msg.body_text(0) {
         Some(t) if !t.trim().is_empty() => t.into_owned(),
-        _ => msg.body_html(0).map(|h| crate::snippet::html_to_text(&h)).unwrap_or_default(),
+        _ => msg.body_html(0).map(|h| rave_text::snippet::html_to_text(&h)).unwrap_or_default(),
     };
     out.push(&body);
     if depth >= MAX_DEPTH {

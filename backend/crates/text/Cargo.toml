@@ -1,0 +1,15 @@
+[package]
+name = "rave-text"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's plain text of mail bodies: message snippets and HTML made plain"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+regex = { workspace = true }

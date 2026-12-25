@@ -12,6 +12,8 @@ description = "Rave's readers of untrusted files: the OCR worker's decoders and 
 doctest = false
 
 [dependencies]
+# The plain text of HTML (crates/text).
+rave-text = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
