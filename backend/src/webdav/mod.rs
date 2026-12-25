@@ -26,12 +26,23 @@
 //! - **ETags** are the files' version etags; folders have none.
 //! - **Locks** ([`locks`]) are in memory, per user; the `If` header is
 //!   evaluated (412) and a write to a locked resource without its token is 423.
-//! - Dead properties are not stored: PROPPATCH answers 200 for properties
-//!   outside `DAV:` (Windows sets its file times) and 403 for `DAV:` ones.
+//! - **Modification times** a client sends are kept ([`oc`]): `X-OC-Mtime`
+//!   on a PUT, COPY or MOVE (answered `X-OC-MTime: accepted`), and a
+//!   PROPPATCH of `DAV:lastmodified` (rclone), `DAV:getlastmodified` or
+//!   Windows' `Win32LastModifiedTime`. They are the files' `modified_at`, so
+//!   `getlastmodified`, `Last-Modified` and the web app's *Modified* show
+//!   them; versions keep when they were saved.
+//! - **Checksums:** the SHA-256 of a file's content as `oc:checksums` and in
+//!   `OC-Checksum` on GET and PUT; a PUT's own `OC-Checksum` (SHA-256, SHA-1
+//!   or MD5) is checked against what arrived (400 when it differs).
+//! - Other dead properties are not stored: PROPPATCH answers 200 for
+//!   properties outside `DAV:` (Windows' other file times) and 403 for
+//!   `DAV:` ones.
 //!
 //! [`SCOPE_FILES_WEBDAV`]: crate::auth::app_tokens::SCOPE_FILES_WEBDAV
 
 pub mod locks;
+pub mod oc;
 pub mod path;
 pub mod scratch;
 pub mod xml;
@@ -517,6 +528,17 @@ struct Entry {
     href: String,
     /// `None`: the files root.
     row: Option<FileRow>,
+    /// Its content's SHA-256, when `oc:checksums` is asked for.
+    sha256: Option<String>,
+}
+
+/// What a PUT may come with besides its body ([`oc`]).
+#[derive(Default)]
+struct Extra {
+    /// The file's own modification time (`X-OC-Mtime`).
+    mtime: Option<i64>,
+    /// The checksums sent (`OC-Checksum`).
+    check: Option<oc::Check>,
 }
 
 impl Ctx {
@@ -624,11 +646,11 @@ impl Ctx {
         let mut entries = Vec::new();
         let parent_id = match &node {
             Node::Root => {
-                entries.push(Entry { href: self.href(&[], true), row: None });
+                entries.push(Entry { href: self.href(&[], true), row: None, sha256: None });
                 Some(None)
             }
             Node::Item(f) => {
-                entries.push(Entry { href: self.href(&self.names, f.is_folder()), row: Some(f.clone()) });
+                entries.push(Entry { href: self.href(&self.names, f.is_folder()), row: Some(f.clone()), sha256: None });
                 f.is_folder().then_some(Some(f.id))
             }
             _ => return Err(Fail::new(StatusCode::NOT_FOUND)),
@@ -640,7 +662,18 @@ impl Ctx {
             for f in children {
                 let mut names = self.names.clone();
                 names.push(f.name.clone());
-                entries.push(Entry { href: self.href(&names, f.is_folder()), row: Some(f) });
+                entries.push(Entry { href: self.href(&names, f.is_folder()), row: Some(f), sha256: None });
+            }
+        }
+        let sums = match &wanted {
+            Propfind::Props(list) | Propfind::All(list) => list.iter().any(is_checksums),
+            Propfind::Names => false,
+        };
+        if sums {
+            let ids: Vec<i64> = entries.iter().filter_map(|e| e.row.as_ref()).filter(|f| !f.is_folder()).map(|f| f.id).collect();
+            let mut shas = self.db(move |c| fdb::current_sha256(c, &ids)).await?;
+            for e in &mut entries {
+                e.sha256 = e.row.as_ref().and_then(|f| shas.remove(&f.id));
             }
         }
         // Each name asked for may come back empty in every entry's 404
@@ -704,16 +737,25 @@ impl Ctx {
         let lists = self.check_if(req.headers(), &node).await?;
         self.check_locks(&self.names, false, false, &lists)?;
         let body = read_xml(req.into_body()).await?;
-        let names = xml::proppatch(&body).map_err(|_| Fail::new(StatusCode::BAD_REQUEST))?;
-        // Nothing is stored. A DAV: property is protected (403) and then
-        // every other fails with it (424: PROPPATCH is all or nothing);
-        // others are taken and dropped (Windows sets its file times).
-        let (protected, rest): (Vec<Name>, Vec<Name>) = names.into_iter().partition(Name::is_dav);
-        let other = if protected.is_empty() {
-            vec![("HTTP/1.1 200 OK", rest)]
-        } else {
-            vec![("HTTP/1.1 403 Forbidden", protected), ("HTTP/1.1 424 Failed Dependency", rest)]
+        let patches = xml::patches(&body).map_err(|_| Fail::new(StatusCode::BAD_REQUEST))?;
+        let item = match &node {
+            Node::Item(f) => Some(f.id),
+            _ => None,
         };
+        let plan = plan_proppatch(patches, item.is_some());
+        let failed = !plan.protected.is_empty() || !plan.bad.is_empty();
+        let other = if failed {
+            // PROPPATCH is all or nothing: the rest fails with them (424).
+            vec![("HTTP/1.1 403 Forbidden", plan.protected), ("HTTP/1.1 409 Conflict", plan.bad), ("HTTP/1.1 424 Failed Dependency", plan.taken)]
+        } else {
+            vec![("HTTP/1.1 200 OK", plan.taken)]
+        };
+        if !failed
+            && let (Some(id), Some(at)) = (item, plan.time)
+        {
+            let f = self.db(move |c| fdb::set_modified(c, id, at)).await?;
+            self.publish(vec![f.parent_id.unwrap_or(0)], vec![f.id]).await;
+        }
         let is_folder = matches!(&node, Node::Root) || matches!(&node, Node::Item(f) if f.is_folder());
         let r = xml::Response { href: self.href(&self.names, is_folder), found: vec![], missing: vec![], other };
         Ok(multistatus(xml::multistatus(&[r])))
@@ -738,9 +780,13 @@ impl Ctx {
         {
             return Err(Fail::new(StatusCode::PRECONDITION_FAILED));
         }
+        let (id, vid) = (f.id, f.current_version_id);
+        let v = self.db(move |c| fdb::version(c, id, vid.ok_or(FilesError::NotFound)?)).await?;
+        // The modification time may be the client's (`X-OC-Mtime`), older
+        // than the save: a date check also needs the save to be older.
         let not_modified = match header(headers, "if-none-match") {
             Some(inm) => crate::files::etag_listed(inm, &f.etag, true),
-            None => header(headers, "if-modified-since").and_then(parse_http_date).is_some_and(|since| f.modified_at <= since),
+            None => header(headers, "if-modified-since").and_then(parse_http_date).is_some_and(|since| f.modified_at.max(v.created_at) <= since),
         };
         if not_modified {
             let mut res = StatusCode::NOT_MODIFIED.into_response();
@@ -748,8 +794,6 @@ impl Ctx {
             return Ok(res);
         }
         let store = crate::files::ops::store_for(&self.services, &self.session).await?;
-        let (id, vid) = (f.id, f.current_version_id);
-        let v = self.db(move |c| fdb::version(c, id, vid.ok_or(FilesError::NotFound)?)).await?;
         let path = store.blob_path(&v.sha256);
         let range_ok = match header(headers, "if-range") {
             Some(ir) => ir.starts_with('"') && crate::files::etag_listed(ir, &f.etag, false),
@@ -776,6 +820,7 @@ impl Ctx {
             h.insert(header::CONTENT_DISPOSITION, v);
         }
         set_etag(h, &f.etag);
+        set_checksum(h, &v.sha256);
         Ok(res)
     }
 
@@ -824,16 +869,26 @@ impl Ctx {
             _ => {}
         }
         let sent_type = header(headers, "content-type").map(str::to_string);
-        let (status, f) = self.save(node, body.into_data_stream(), expected, sent_type.as_deref()).await?;
+        let extra = Extra { mtime: header(headers, oc::MTIME).and_then(oc::parse_mtime), check: oc::Check::new(header(headers, oc::CHECKSUM)) };
+        let body = oc::hashing(body.into_data_stream(), extra.check.as_ref());
+        let mtime = extra.mtime;
+        let (status, f, sha) = self.save(node, body, expected, sent_type.as_deref(), extra).await?;
         let mut res = status.into_response();
-        set_etag(res.headers_mut(), &f.etag);
+        let h = res.headers_mut();
+        set_etag(h, &f.etag);
+        set_checksum(h, &sha);
+        if mtime.is_some() {
+            h.insert(oc::MTIME_ACCEPTED, HeaderValue::from_static("accepted"));
+        }
         Ok(res)
     }
 
     /// Stage `body` and make it the file `node` names: a new file, or a new
     /// version of the one there (a conflict version, and 412, when
-    /// `expected` names an older one).
-    async fn save<S, E>(&self, node: Node, body: S, expected: Option<String>, sent_type: Option<&str>) -> Result<(StatusCode, FileRow), Fail>
+    /// `expected` names an older one). With the client's modification time
+    /// and checksums in `extra` (400 when a checksum differs). Returns the
+    /// status, the file and the SHA-256 of what was saved.
+    async fn save<S, E>(&self, node: Node, body: S, expected: Option<String>, sent_type: Option<&str>, extra: Extra) -> Result<(StatusCode, FileRow, String), Fail>
     where
         S: futures::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
         E: std::fmt::Display,
@@ -847,8 +902,20 @@ impl Ctx {
         };
         let staged = ingest.stage(body).await.map_err(ingest_fail)?;
         let sha = staged.sha256.clone();
+        // Dropping `staged` removes its tmp file.
+        if extra.check.as_ref().is_some_and(|c| !c.holds(&sha)) {
+            return Err(Fail::text(StatusCode::BAD_REQUEST, "The content does not match its OC-Checksum\n"));
+        }
         let size = staged.size;
         let now = crate::files::now();
+        let mtime = extra.mtime;
+        // The client's modification time on the saved file (not on a conflict version).
+        let keep_time = move |c: &Connection, f: FileRow| -> fdb::R<FileRow> {
+            match mtime {
+                Some(at) => fdb::set_modified(c, f.id, at),
+                None => Ok(f),
+            }
+        };
         let result = match node {
             Node::Item(existing) => {
                 let content = NewContent { sha256: sha.clone(), size, mime: existing.mime.clone(), created_by: CREATED_BY.into(), note: None, source: String::new() };
@@ -867,13 +934,13 @@ impl Ctx {
                         }
                         // A client's scratch file: its content replaced, no history.
                         if metadata && let Some((f, _, gone)) = fdb::replace_all_versions(c, id, &content, CREATED_BY, quota, now)? {
-                            return Ok(((StatusCode::NO_CONTENT, f, false), gone));
+                            return Ok(((StatusCode::NO_CONTENT, keep_time(c, f)?, false), gone));
                         }
                         if let Some((f, _)) = fdb::replace_placeholder(c, id, &content, quota, now)? {
-                            return Ok(((StatusCode::NO_CONTENT, f, false), Vec::new()));
+                            return Ok(((StatusCode::NO_CONTENT, keep_time(c, f)?, false), Vec::new()));
                         }
                         let (f, _) = fdb::add_version(c, id, &content, f.current_version_id, false, quota, now)?;
-                        Ok(((StatusCode::NO_CONTENT, f, false), Vec::new()))
+                        Ok(((StatusCode::NO_CONTENT, keep_time(c, f)?, false), Vec::new()))
                     })
                     .await
             }
@@ -884,7 +951,7 @@ impl Ctx {
                     .commit(staged, move |c| {
                         // Made by another request meanwhile: a new version of it.
                         let (f, new) = fdb::add_file(c, parent, &name, &content, OnExisting::Version, quota, now)?;
-                        Ok((if new { StatusCode::CREATED } else { StatusCode::NO_CONTENT }, f, new))
+                        Ok((if new { StatusCode::CREATED } else { StatusCode::NO_CONTENT }, keep_time(c, f)?, new))
                     })
                     .await
             }
@@ -901,7 +968,7 @@ impl Ctx {
         if status == StatusCode::PRECONDITION_FAILED {
             return Err(Fail::new(StatusCode::PRECONDITION_FAILED));
         }
-        Ok((status, f))
+        Ok((status, f, sha))
     }
 
     // -----------------------------------------------------------------------
@@ -1016,8 +1083,11 @@ impl Ctx {
         }
         self.check_locks(&dest_names, true, true, &lists)?;
         let now = crate::files::now();
+        let mtime = header(headers, oc::MTIME).and_then(oc::parse_mtime);
         let name = dest_names.last().cloned().unwrap_or_default();
         let src_id = src.id;
+        // What the destination is now (for the client's modification time).
+        let mut result_id = src_id;
         let (status, touched) = match dest {
             Node::NoParent => return Err(Fail::new(StatusCode::CONFLICT)),
             Node::Root => return Err(Fail::new(StatusCode::FORBIDDEN)),
@@ -1033,6 +1103,7 @@ impl Ctx {
             // A file over a file: a new version of the destination.
             Node::Item(d) if !d.is_folder() && !src.is_folder() => {
                 let (dest_id, dest_parent) = (d.id, d.parent_id.unwrap_or(0));
+                result_id = dest_id;
                 // The user's lock from before the rows change until the
                 // blobs go (see `delete`).
                 let lock = store::lock(self.user());
@@ -1063,18 +1134,28 @@ impl Ctx {
                         })
                     })
                     .await?;
+                result_id = f.id;
                 (StatusCode::NO_CONTENT, vec![f.parent_id.unwrap_or(0), src.parent_id.unwrap_or(0), crate::files::ops::TRASH])
             }
             Node::Missing { parent, name } => {
                 let f = self.db(move |c| place(c, src_id, parent, &name, moving, depth == Some(Depth::Zero), now)).await?;
+                result_id = f.id;
                 (StatusCode::CREATED, vec![f.parent_id.unwrap_or(0), src.parent_id.unwrap_or(0)])
             }
         };
+        if let Some(at) = mtime {
+            self.db(move |c| fdb::set_modified(c, result_id, at)).await?;
+        }
         if moving {
             locks::global().forget_tree(self.user(), &self.key());
         }
-        self.publish(touched, vec![src_id]).await;
-        Ok(status.into_response())
+        let ids = if result_id == src_id { vec![src_id] } else { vec![src_id, result_id] };
+        self.publish(touched, ids).await;
+        let mut res = status.into_response();
+        if mtime.is_some() {
+            res.headers_mut().insert(oc::MTIME_ACCEPTED, HeaderValue::from_static("accepted"));
+        }
+        Ok(res)
     }
 
     // -----------------------------------------------------------------------
@@ -1127,7 +1208,7 @@ impl Ctx {
         // A lock on an unmapped URL makes an empty file (RFC 4918 §7.3).
         if let Node::Missing { .. } = node {
             let empty = futures::stream::empty::<Result<axum::body::Bytes, std::io::Error>>();
-            if let Err(e) = self.save(node, empty, None, None).await {
+            if let Err(e) = self.save(node, empty, None, None, Extra::default()).await {
                 locks::global().unlock(self.user(), &key, &lock.token);
                 return Err(e);
             }
@@ -1211,6 +1292,61 @@ fn set_etag(h: &mut HeaderMap, etag: &str) {
     }
 }
 
+/// `OC-Checksum` with the content's SHA-256.
+fn set_checksum(h: &mut HeaderMap, sha256: &str) {
+    if let Ok(v) = HeaderValue::from_str(&oc::checksum_value(sha256)) {
+        h.insert(oc::CHECKSUM, v);
+    }
+}
+
+fn is_checksums(n: &Name) -> bool {
+    n.ns == xml::OC_NS && n.local == "checksums"
+}
+
+/// A PROPPATCH sorted out: the names taken (200, or 424 when another
+/// fails), those refused (403: `DAV:` ones, and the times of the files
+/// root), the times that are not times (409), and the modification time to
+/// keep when all are taken.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct PatchPlan {
+    taken: Vec<Name>,
+    protected: Vec<Name>,
+    bad: Vec<Name>,
+    time: Option<i64>,
+}
+
+/// `item`: the PROPPATCH is on a file or folder (not the files root).
+fn plan_proppatch(patches: Vec<xml::Patch>, item: bool) -> PatchPlan {
+    let mut plan = PatchPlan::default();
+    for p in patches {
+        let n = &p.name;
+        let dav_time = n.is_dav() && (n.local == "lastmodified" || n.local == "getlastmodified");
+        let windows_time = n.ns == xml::MS_NS && n.local == "Win32LastModifiedTime";
+        let time = p.value.as_deref().and_then(oc::parse_time);
+        if dav_time {
+            match (item, &p.value, time) {
+                (true, Some(_), Some(t)) => {
+                    plan.time = Some(t);
+                    plan.taken.push(p.name);
+                }
+                (true, Some(_), None) => plan.bad.push(p.name),
+                // A removal, or the files root's.
+                _ => plan.protected.push(p.name),
+            }
+        } else if n.is_dav() {
+            plan.protected.push(p.name);
+        } else {
+            // Windows' time kept when it reads as one; the others (and one
+            // that does not) taken and dropped, as Explorer needs.
+            if windows_time && item && let Some(t) = time {
+                plan.time = Some(t);
+            }
+            plan.taken.push(p.name);
+        }
+    }
+    plan
+}
+
 fn lock_answer(status: StatusCode, lock: &Lock, with_token: bool) -> Response {
     let body = format!("{}<D:prop xmlns:D=\"DAV:\">{}</D:prop>", xml::HEAD, xml::lockdiscovery(std::slice::from_ref(lock)));
     let mut res = (status, body).into_response();
@@ -1250,6 +1386,7 @@ fn props(e: &Entry, wanted: &Propfind, held: &[Lock], quota: Option<(u64, Option
             _ => return None,
         })
     };
+    let checksums = || e.sha256.as_deref().map(oc::checksums_prop);
     const ALL: &[&str] = &["resourcetype", "displayname", "getcontentlength", "getcontenttype", "getetag", "getlastmodified", "creationdate", "supportedlock", "lockdiscovery"];
     let mut r = xml::Response { href: e.href.clone(), found: Vec::new(), missing: Vec::new(), other: Vec::new() };
     match wanted {
@@ -1258,8 +1395,8 @@ fn props(e: &Entry, wanted: &Propfind, held: &[Lock], quota: Option<(u64, Option
         }
         Propfind::All(include) => {
             r.found = ALL.iter().filter_map(|n| value(n)).collect();
-            for n in include.iter().filter(|n| n.is_dav() && !ALL.contains(&n.local.as_str())) {
-                match value(&n.local) {
+            for n in include.iter().filter(|n| (n.is_dav() && !ALL.contains(&n.local.as_str())) || is_checksums(n)) {
+                match if n.is_dav() { value(&n.local) } else { checksums() } {
                     Some(v) => r.found.push(v),
                     None => r.missing.push(n.clone()),
                 }
@@ -1267,7 +1404,8 @@ fn props(e: &Entry, wanted: &Propfind, held: &[Lock], quota: Option<(u64, Option
         }
         Propfind::Props(list) => {
             for n in list {
-                match n.is_dav().then(|| value(&n.local)).flatten() {
+                let v = if n.is_dav() { value(&n.local) } else if is_checksums(n) { checksums() } else { None };
+                match v {
                     Some(v) => r.found.push(v),
                     None => r.missing.push(n.clone()),
                 }
