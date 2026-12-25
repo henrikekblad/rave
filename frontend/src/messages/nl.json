@@ -4310,6 +4310,7 @@
     "smime": {
       "valid": "Ondertekend met S/MIME door {address}",
       "invalid": "Ongeldige S/MIME-handtekening: het bericht is gewijzigd nadat het is ondertekend",
+      "invalidHint": "Een mailinglijst of doorstuurdienst die berichten onderweg wijzigt (een voettekst, een label in het onderwerp) veroorzaakt dit ook.",
       "unknownIssuer": "Ondertekend met S/MIME door {address}, maar het certificaat komt niet van een uitgever die deze server vertrouwt",
       "expired": "Ondertekend met S/MIME door {address}, maar het certificaat is verlopen of nog niet geldig",
       "addressMismatch": "Ondertekend met S/MIME door {address}, niet door de afzender {from}",

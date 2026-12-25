@@ -4310,6 +4310,7 @@
     "smime": {
       "valid": "Mit S/MIME signiert von {address}",
       "invalid": "Ungültige S/MIME-Signatur: Die Nachricht wurde nach dem Signieren verändert",
+      "invalidHint": "Das passiert auch, wenn eine Mailingliste oder ein Weiterleitungsdienst Nachrichten unterwegs verändert (eine Fußzeile, eine Markierung im Betreff).",
       "unknownIssuer": "Mit S/MIME signiert von {address}, aber das Zertifikat stammt nicht von einer Stelle, der dieser Server vertraut",
       "expired": "Mit S/MIME signiert von {address}, aber das Zertifikat ist abgelaufen oder noch nicht gültig",
       "addressMismatch": "Mit S/MIME signiert von {address}, nicht vom Absender {from}",

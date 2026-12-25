@@ -4310,6 +4310,7 @@
     "smime": {
       "valid": "S/MIME-allekirjoittaja: {address}",
       "invalid": "Virheellinen S/MIME-allekirjoitus: viestiä on muutettu allekirjoittamisen jälkeen",
+      "invalidHint": "Sama käy, jos postituslista tai edelleenlähetyspalvelu muuttaa viestejä matkalla (alatunniste, merkintä aiheessa).",
       "unknownIssuer": "S/MIME-allekirjoittaja: {address}, mutta varmenne ei ole palvelimen luottamalta myöntäjältä",
       "expired": "S/MIME-allekirjoittaja: {address}, mutta varmenne on vanhentunut tai ei ole vielä voimassa",
       "addressMismatch": "S/MIME-allekirjoittaja: {address}, ei lähettäjä {from}",

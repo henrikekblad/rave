@@ -4310,6 +4310,7 @@
     "smime": {
       "valid": "Firmado con S/MIME por {address}",
       "invalid": "Firma S/MIME no válida: el mensaje se modificó después de firmarlo",
+      "invalidHint": "También ocurre cuando una lista de correo o un servicio de reenvío modifica los mensajes por el camino (un pie de página, una etiqueta en el asunto).",
       "unknownIssuer": "Firmado con S/MIME por {address}, pero el certificado no es de una autoridad en la que confíe este servidor",
       "expired": "Firmado con S/MIME por {address}, pero el certificado ha caducado o aún no es válido",
       "addressMismatch": "Firmado con S/MIME por {address}, no por el remitente {from}",

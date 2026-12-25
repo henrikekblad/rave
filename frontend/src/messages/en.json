@@ -4310,6 +4310,7 @@
     "smime": {
       "valid": "Signed with S/MIME by {address}",
       "invalid": "Invalid S/MIME signature: the message was changed after it was signed",
+      "invalidHint": "A mailing list or forwarding service that changes messages on the way (a footer, a tag in the subject) also causes this.",
       "unknownIssuer": "Signed with S/MIME by {address}, but the certificate is not from an authority this server trusts",
       "expired": "Signed with S/MIME by {address}, but the certificate has expired or is not valid yet",
       "addressMismatch": "Signed with S/MIME by {address}, not by the sender {from}",

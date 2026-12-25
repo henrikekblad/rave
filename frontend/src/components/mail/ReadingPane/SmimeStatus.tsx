@@ -101,6 +101,8 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
 
   // Valid when it was signed, expired since: the verdict holds, with a note.
   const expiredNote = status.expired_on != null ? t("expiredSince", { date: formatDate(status.expired_on) }) : null;
+  // Changed after it was signed: often a mailing list or a forwarder, not an attack.
+  const invalidHint = verdict === "invalid" ? t("invalidHint") : null;
 
   return (
     <Popover.Root>
@@ -116,6 +118,11 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
           <span className="text-xs font-medium">
             {summary}
             {expiredNote && <span className="block font-normal text-muted-foreground">{expiredNote}</span>}
+            {invalidHint && (
+              <span className="block font-normal text-muted-foreground" data-testid="smime-invalid-hint">
+                {invalidHint}
+              </span>
+            )}
           </span>
         </button>
       </Popover.Trigger>

@@ -4310,6 +4310,7 @@
     "smime": {
       "valid": "Signert med S/MIME av {address}",
       "invalid": "Ugyldig S/MIME-signatur: meldingen er endret etter at den ble signert",
+      "invalidHint": "En e-postliste eller videresendingstjeneste som endrer meldinger underveis (en bunntekst, en merkelapp i emnet), gir også dette.",
       "unknownIssuer": "Signert med S/MIME av {address}, men sertifikatet er ikke fra en utsteder serveren stoler på",
       "expired": "Signert med S/MIME av {address}, men sertifikatet er utløpt eller ikke gyldig ennå",
       "addressMismatch": "Signert med S/MIME av {address}, ikke av avsenderen {from}",
