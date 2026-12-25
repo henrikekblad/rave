@@ -13,7 +13,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 *Server side*
 
 - **Kept signatures for signing PDFs** ([files.md](files.md#signing-a-pdf), board #265):
-  `pdf_signatures` in the user database (V165: kind `signature`/`initials`, source
+  `pdf_signatures` in the user database (V166: kind `signature`/`initials`, source
   `drawn`/`typed`, the PNG and its size), at most 20 per user. `GET`/`POST /api/pdf-signatures`
   (`?kind=&source=`, the PNG as the body, at most 512 KB and 4000 px a side, its header read to
   check it), `GET /api/pdf-signatures/{id}/image` (`nosniff`, a sandboxing CSP, cached as
