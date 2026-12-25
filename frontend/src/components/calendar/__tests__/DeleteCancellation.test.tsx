@@ -140,6 +140,22 @@ describe("deleting a meeting with guests", () => {
     expect((screen.getByTestId("invitation-send") as HTMLInputElement).checked).toBe(true);
   });
 
+  // #271: the question was drawn over the window's own Edit/Delete row, so
+  // both rows showed at once. It now takes the row's place until answered.
+  it("shows the question instead of the Edit/Delete row, and the row again after Cancel", () => {
+    openDetailDelete();
+    const question = screen.getByTestId("event-delete-confirm");
+    expect(screen.queryByTitle("Delete event")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(question).getByText("Delete this event?")).toBeTruthy();
+    // A destructive question starts on Cancel.
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("event-delete-confirm")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTitle("Delete event"));
+  });
+
   it("says nothing where the server or provider tells the guests, or without guests", () => {
     state.info = rave({ by: "server" });
     const { unmount } = render(<EventDetail timeFormat="24h" />);

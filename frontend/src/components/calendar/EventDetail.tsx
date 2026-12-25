@@ -2,7 +2,6 @@
 
 import { EventDescription } from "./EventDescription";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence } from "framer-motion";
 import {
   MapPin,
   Clock,
@@ -94,6 +93,28 @@ export function EventDetail({ timeFormat }: EventDetailProps) {
   const [sendCancel, setSendCancel] = useState(true);
   const quiet = sendCancel ? undefined : true;
   const deleteConfirmRef = useRef<HTMLDivElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  // Focus goes back to Delete when the question is answered No.
+  const refocusDelete = useRef(false);
+  const closeDeleteConfirm = () => {
+    refocusDelete.current = true;
+    setDeleteConfirmOpen(false);
+  };
+  // Another event shown: no question left open over it.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDeleteConfirmOpen(false);
+  }, [selectedEvent]);
+  useEffect(() => {
+    if (deleteConfirmOpen) {
+      // A destructive question starts on Cancel (as the shared AlertDialog does).
+      const cancel = deleteConfirmRef.current?.querySelector<HTMLButtonElement>("button");
+      cancel?.focus({ preventScroll: true });
+    } else if (refocusDelete.current) {
+      refocusDelete.current = false;
+      deleteButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [deleteConfirmOpen]);
 
   useEffect(() => {
     if (!deleteConfirmOpen) return;
@@ -160,7 +181,7 @@ export function EventDetail({ timeFormat }: EventDetailProps) {
         // The delete question first, then the event.
         if (!deleteConfirmOpen) return;
         e.preventDefault();
-        setDeleteConfirmOpen(false);
+        closeDeleteConfirm();
       }}
     >
       {event && (
@@ -293,81 +314,84 @@ export function EventDetail({ timeFormat }: EventDetailProps) {
           ) : null}
         </div>
 
-        {/* Actions (none for read-only Google calendars and subscriptions) */}
-        {!isReadOnlyEvent(event!) && <div className="mt-4 flex justify-end gap-2">
-          {!event!.guest_copy && (
-            <Button variant="outline" size="sm" onClick={handleEdit} className="gap-1.5">
-              <Pencil className="size-3.5" />
-              {tc("edit")}
-            </Button>
-          )}
-          {!event!.shared?.times_locked && <div ref={deleteConfirmRef} className="relative">
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => {
-                setSendCancel(true);
-                setDeleteConfirmOpen((v) => !v);
-              }}
-              className="gap-1.5"
-              title={td("deleteEvent")}
-            >
-              <Trash2 className="size-3.5" />
-              {tc("delete")}
-            </Button>
-            <AnimatePresence>
-              {deleteConfirmOpen && (
-                <AnimatedDiv
-                  variants={deleteConfirmMotion}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className={cn(
-                    "absolute bottom-full right-0 z-20 mb-1 rounded-lg border border-border bg-background p-3 shadow-lg",
-                    attendees.length > 0 ? "w-72" : isRecurringEvent(event!) ? "w-64" : "w-52",
-                  )}
-                >
-                  {isRecurringEvent(event!) ? (
-                    <RecurringScope
-                      mode="delete"
-                      pending={deleteEvent.isPending}
-                      onCancel={() => setDeleteConfirmOpen(false)}
-                      onChoose={(scope) => {
-                        deleteEvent.mutate({ id: event!.id, scope, quiet }, { onSuccess: () => selectEvent(null) });
-                        setDeleteConfirmOpen(false);
-                      }}
-                    >
-                      <CancellationNotice event={event} send={sendCancel} onSendChange={setSendCancel} />
-                    </RecurringScope>
-                  ) : (
-                  <>
-                  <p className="mb-3 text-sm font-medium text-foreground">{td("confirmDelete")}</p>
-                  <div className="mb-3 empty:hidden">
-                    <CancellationNotice event={event} send={sendCancel} onSendChange={setSendCancel} />
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setDeleteConfirmOpen(false)}>
-                      {tc("cancel")}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={deleteEvent.isPending}
-                      onClick={() => {
-                        deleteEvent.mutate({ id: event!.id, quiet }, { onSuccess: () => selectEvent(null) });
-                        setDeleteConfirmOpen(false);
-                      }}
-                    >
-                      {deleteEvent.isPending ? td("deleting") : tc("delete")}
-                    </Button>
-                  </div>
-                  </>
-                  )}
-                </AnimatedDiv>
-              )}
-            </AnimatePresence>
-          </div>}
-        </div>}
+        {/* Actions (none for read-only Google calendars and subscriptions). The
+            delete question takes the place of the Edit/Delete row while it is
+            open (as in the calendar's context menu), so the two never show at once. */}
+        {!isReadOnlyEvent(event!) && (deleteConfirmOpen && !event!.shared?.times_locked ? (
+          <AnimatedDiv
+            ref={deleteConfirmRef}
+            variants={deleteConfirmMotion}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            role="group"
+            aria-label={td("deleteEvent")}
+            data-testid="event-delete-confirm"
+            className="mt-4 rounded-lg border border-border bg-muted/30 p-3"
+          >
+            {isRecurringEvent(event!) ? (
+              <RecurringScope
+                mode="delete"
+                pending={deleteEvent.isPending}
+                onCancel={closeDeleteConfirm}
+                onChoose={(scope) => {
+                  deleteEvent.mutate({ id: event!.id, scope, quiet }, { onSuccess: () => selectEvent(null) });
+                  setDeleteConfirmOpen(false);
+                }}
+              >
+                <CancellationNotice event={event} send={sendCancel} onSendChange={setSendCancel} />
+              </RecurringScope>
+            ) : (
+              <>
+                <p className="mb-3 text-sm font-medium text-foreground">{td("confirmDelete")}</p>
+                <div className="mb-3 empty:hidden">
+                  <CancellationNotice event={event} send={sendCancel} onSendChange={setSendCancel} />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={closeDeleteConfirm}>
+                    {tc("cancel")}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={deleteEvent.isPending}
+                    onClick={() => {
+                      deleteEvent.mutate({ id: event!.id, quiet }, { onSuccess: () => selectEvent(null) });
+                      setDeleteConfirmOpen(false);
+                    }}
+                  >
+                    {deleteEvent.isPending ? td("deleting") : tc("delete")}
+                  </Button>
+                </div>
+              </>
+            )}
+          </AnimatedDiv>
+        ) : (
+          <div className="mt-4 flex justify-end gap-2">
+            {!event!.guest_copy && (
+              <Button variant="outline" size="sm" onClick={handleEdit} className="gap-1.5">
+                <Pencil className="size-3.5" />
+                {tc("edit")}
+              </Button>
+            )}
+            {!event!.shared?.times_locked && (
+              <Button
+                ref={deleteButtonRef}
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  setSendCancel(true);
+                  setDeleteConfirmOpen(true);
+                }}
+                className="gap-1.5"
+                title={td("deleteEvent")}
+              >
+                <Trash2 className="size-3.5" />
+                {tc("delete")}
+              </Button>
+            )}
+          </div>
+        ))}
         </>
       )}
     </EventWindow>
