@@ -320,24 +320,32 @@ pub fn reply_thread(in_reply_to: Option<&str>, references: Option<&str>) -> Opti
     db::messages::compute_thread_id(None, Some(irt), references)
 }
 
+/// A member's reply sent as the mailbox: who sent it, in reply to what.
+pub struct SentReply<'a> {
+    /// The member's user hash (their copy of the mailbox).
+    pub user_hash: &'a str,
+    pub mailbox_id: i64,
+    /// The member's login.
+    pub member: &'a str,
+    pub in_reply_to: Option<&'a str>,
+    pub references: Option<&'a str>,
+    /// The agent's name when an agent sent it.
+    pub agent: Option<&'a str>,
+}
+
 /// A member's reply sent as the mailbox (`crate::send`): recorded as
 /// answered by them, and the message it answered marked `\Answered` in the
 /// mailbox (best effort; with the member's own login, which may change the
 /// folder). Not a reply (no In-Reply-To): nothing.
-#[allow(clippy::too_many_arguments)]
 pub async fn record_answer(
     server: &db::server::ServerDb,
     pools: &db::pool::DbPoolManager,
     bus: &EventBus,
     imap: &dyn crate::imap::client::ImapClient,
     creds: &crate::imap::client::ImapCredentials,
-    user_hash: &str,
-    mailbox_id: i64,
-    member: &str,
-    in_reply_to: Option<&str>,
-    references: Option<&str>,
-    agent: Option<&str>,
+    reply: SentReply<'_>,
 ) {
+    let SentReply { user_hash, mailbox_id, member, in_reply_to, references, agent } = reply;
     let Some(thread) = reply_thread(in_reply_to, references) else { return };
     let irt = in_reply_to.unwrap_or_default().trim().to_string();
     let now = chrono::Utc::now().timestamp();
@@ -367,20 +375,14 @@ pub async fn record_answer(
 
 /// [`record_answer`] with the services the shared mailboxes were started
 /// with (`crate::send`, which has no server database at hand).
-#[allow(clippy::too_many_arguments)]
 pub async fn record_answer_now(
     pools: &db::pool::DbPoolManager,
     imap: &dyn crate::imap::client::ImapClient,
     creds: &crate::imap::client::ImapCredentials,
-    user_hash: &str,
-    mailbox_id: i64,
-    member: &str,
-    in_reply_to: Option<&str>,
-    references: Option<&str>,
-    agent: Option<&str>,
+    reply: SentReply<'_>,
 ) {
     if let Some(ctx) = super::global() {
-        record_answer(&ctx.users.server_db, pools, &ctx.users.event_bus, imap, creds, user_hash, mailbox_id, member, in_reply_to, references, agent).await;
+        record_answer(&ctx.users.server_db, pools, &ctx.users.event_bus, imap, creds, reply).await;
     }
 }
 
