@@ -279,6 +279,24 @@ pub fn state(items: &[Item]) -> BTreeMap<String, String> {
     items.iter().map(|i| (i.name.clone(), i.etag.clone())).collect()
 }
 
+/// Every card of an address book ([`list`]), and its sync log brought up
+/// to them ([`sync::record`], in a write of its own only when they differ
+/// from what the log has).
+///
+/// [`sync::record`]: super::sync::record
+pub fn list_logged(c: &Connection, coll: &Coll) -> Result<(Vec<Item>, super::sync::Pos), String> {
+    let items = list(c, coll)?;
+    if let Some(p) = super::sync::current(c, &coll.name, &state(&items))? {
+        return Ok((items, p));
+    }
+    crate::db::write_atomic(c, |tx| {
+        // Listed again inside the write: what is recorded is what is there.
+        let items = list(tx, coll)?;
+        let p = super::sync::record(tx, &coll.name, &state(&items), chrono::Utc::now().timestamp())?;
+        Ok((items, p))
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Writes of Rave's own (the contact itself goes through contacts::write)
 // ---------------------------------------------------------------------------

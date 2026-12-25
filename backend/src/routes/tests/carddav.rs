@@ -150,6 +150,12 @@ fn sync_token(body: &str) -> String {
     doc.descendants().rfind(|n| n.tag_name().name() == "sync-token").and_then(|n| n.text()).unwrap().to_string()
 }
 
+/// A token's epoch and change number.
+fn sync_token_parts(token: &str) -> (String, i64) {
+    let (epoch, seq) = token.rsplit_once('/').unwrap().1.split_once('-').unwrap();
+    (epoch.to_string(), seq.parse().unwrap())
+}
+
 const PROPS: &str = r#"<?xml version="1.0"?><D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav" xmlns:CS="http://calendarserver.org/ns/" xmlns:CAL="urn:ietf:params:xml:ns:caldav"><D:prop><D:resourcetype/><D:displayname/><D:current-user-principal/><D:current-user-privilege-set/><C:addressbook-home-set/><CAL:calendar-home-set/><CS:getctag/><D:sync-token/><C:supported-address-data/><D:getetag/></D:prop></D:propfind>"#;
 
 fn sync_body(token: &str, data: bool, limit: Option<usize>) -> String {
@@ -383,12 +389,49 @@ async fn sync_collection_gives_changes_and_removals_since_a_token() {
     let (_, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body(&sync_token(&body), false, None)).await;
     assert_eq!(hrefs(&body).0, vec![format!("{OWN}l2.vcf")], "the rest: {body}");
 
-    // A token the server does not know (restarted, another book's, made up): start again.
-    for bad in ["https://rave/carddav-sync/contacts/000000000000000000000000", "https://rave/sync/x/5", &t1.replace("/contacts/", "/book-7/")] {
+    // A token this book's log does not answer (made up, another book's, another log's, ahead of it): start again.
+    let (epoch, seq) = sync_token_parts(&t2);
+    let ahead = format!("https://rave/carddav-sync/contacts/{epoch}-{}", seq + 100);
+    let other_log = format!("https://rave/carddav-sync/contacts/ab{epoch}-{seq}");
+    for bad in ["https://rave/carddav-sync/contacts/000000000000000000000000", "https://rave/sync/x/5", &t1.replace("/contacts/", "/book-7/"), &ahead, &other_log] {
         let (status, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body(bad, false, None)).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{bad}");
         assert!(body.contains("valid-sync-token"), "{body}");
     }
+}
+
+#[tokio::test]
+async fn sync_tokens_outlive_a_restart_and_pruned_ones_are_refused() {
+    let e = env().await;
+    let a = e.token("contacts:dav").await;
+    for id in ["r1", "r2"] {
+        assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}{id}.vcf"), &[], &card(id, id, &format!("{id}@example.com"))).await.0, StatusCode::CREATED);
+    }
+    let (_, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body("", false, None)).await;
+    assert_eq!(hrefs(&body).0.len(), 2, "{body}");
+    let t1 = sync_token(&body);
+
+    // Changed while the phone was away, then the server restarts (nothing
+    // kept in memory: the databases are closed and opened again).
+    assert_eq!(e.dav(Some(&a), "DELETE", &format!("{OWN}r2.vcf"), &[], "").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}r3.vcf"), &[], &card("r3", "r3", "r3@example.com")).await.0, StatusCode::CREATED);
+    let pools = e.services.db_pool_manager.clone();
+    tokio::task::spawn_blocking(move || pools.close_all()).await.unwrap();
+    let (status, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body(&t1, false, None)).await;
+    assert_eq!(status, StatusCode::MULTI_STATUS, "{body}");
+    assert_eq!(hrefs(&body), (vec![format!("{OWN}r3.vcf")], vec![format!("{OWN}r2.vcf")]), "the delta, not a full sync: {body}");
+    let t2 = sync_token(&body);
+    let (_, _, pf) = e.dav(Some(&a), "PROPFIND", OWN, &[("depth", "0")], PROPS).await;
+    assert!(pf.contains(&format!("<D:sync-token>{t2}</D:sync-token>")), "{pf}");
+
+    // The removal pruned: a token from before it starts again, a later one still works.
+    let floor = e.db(|c| crate::carddav_server::sync::prune(c, "contacts", 0, i64::MAX)).await;
+    assert!(floor > sync_token_parts(&t1).1 && floor <= sync_token_parts(&t2).1, "{floor}");
+    let (status, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body(&t1, false, None)).await;
+    assert!(status == StatusCode::FORBIDDEN && body.contains("valid-sync-token"), "{status} {body}");
+    let (status, _, body) = e.dav(Some(&a), "REPORT", OWN, &[], &sync_body(&t2, false, None)).await;
+    assert_eq!((status, hrefs(&body)), (StatusCode::MULTI_STATUS, (vec![], vec![])), "{body}");
+    assert_eq!(sync_token(&body), t2);
 }
 
 #[tokio::test]
