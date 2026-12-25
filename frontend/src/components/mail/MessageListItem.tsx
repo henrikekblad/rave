@@ -18,7 +18,8 @@ import { formatSnoozeTime } from "@/lib/snooze";
 import { formatSendTime } from "@/lib/sendLater";
 import { effectiveSwipeAction, type RowSwipe, type SwipeAction } from "@/lib/swipe";
 import { SwipeableRow } from "./SwipeableRow";
-import { useRowMenuTrigger, type MenuPoint } from "@/hooks/useRowMenuTrigger";
+import { rowMenuPoint, useRowMenuTrigger, type MenuPoint } from "@/hooks/useRowMenuTrigger";
+import { armRowForPointer, touchStartedDrag, TOUCH_ROW_CLASS } from "@/lib/touchInput";
 import { useTranslations } from "@/lib/i18n";
 
 
@@ -300,6 +301,11 @@ export const MessageListItem = memo(function MessageListItem({
 
   const handleDragStart = useCallback(
     (e: React.DragEvent) => {
+      // A finger's press and hold is the row's menu and its sideways move a swipe, not a drag.
+      if (touchStartedDrag(e.currentTarget)) {
+        e.preventDefault();
+        return;
+      }
       e.dataTransfer.setData(
         "application/json",
         JSON.stringify({
@@ -338,15 +344,28 @@ export const MessageListItem = memo(function MessageListItem({
   };
   const menuKeys = openMenu && !mobile ? "Shift+F10" : undefined;
 
+  // The wide layouts' row, for a swipe set to Menu: the menu opens by it (phones use a sheet).
+  const rowRef = useRef<HTMLDivElement>(null);
   const onSwipeAction = useCallback(
-    (action: SwipeAction) => swipe?.onAction(action, message),
-    [swipe, message],
+    (action: SwipeAction) => {
+      const el = rowRef.current;
+      if (action === "menu" && !mobile && openMenu && el) {
+        openMenu(rowMenuPoint(el), el);
+        return;
+      }
+      return swipe?.onAction(action, message);
+    },
+    [swipe, message, mobile, openMenu],
   );
-  // In selection mode the row does not swipe, but it stays wrapped: dropping the
-  // wrapper would remount the row, and the circle would show its check without
-  // flipping (the first selection) or its letter without flipping back (the last).
+  // A finger on a wide layout's row: no native drag, no text selection (#174).
+  const armForPointer = (e: React.PointerEvent<HTMLElement>) => armRowForPointer(e.currentTarget, e.pointerType, true);
+  // A finger swipes rows on every layout (the gesture listens to touch events
+  // only, so a mouse never starts one, #174). In selection mode the row does not
+  // swipe, but it stays wrapped: dropping the wrapper would remount the row, and
+  // the circle would show its check without flipping (the first selection) or
+  // its letter without flipping back (the last).
   const withSwipe = (row: React.ReactElement) => {
-    if (!mobile || !swipe) return row;
+    if (!swipe) return row;
     return (
       <SwipeableRow
         right={bulkSelectMode ? "none" : effectiveSwipeAction(swipe.right, message.folder_name, swipe.folders)}
@@ -373,6 +392,8 @@ export const MessageListItem = memo(function MessageListItem({
         onClick={click}
       {...prefetchHandlers}
         {...menu.props}
+        ref={rowRef}
+        onPointerDownCapture={armForPointer}
         onKeyDown={keyDown}
         aria-keyshortcuts={menuKeys}
         draggable
@@ -381,6 +402,7 @@ export const MessageListItem = memo(function MessageListItem({
         style={{ height: messageRowHeight(density, mobile) }}
         className={cn(
           "group/row relative flex cursor-pointer items-center gap-2 border-b border-border px-3 text-sm outline-none transition-colors",
+          TOUCH_ROW_CLASS,
           !suppressHover && "hover:bg-accent active:bg-accent/70 dark:hover:bg-accent dark:active:bg-accent/70",
           isUnread ? "bg-background font-bold" : "bg-muted font-normal dark:bg-muted/40",
           isSelected && SELECTED_BG_INTERACTIVE,
@@ -634,7 +656,7 @@ export const MessageListItem = memo(function MessageListItem({
   }
 
   // Comfortable layout
-  const comfortableRow = (
+  const comfortableRow = withSwipe(
     <div
       role="row"
       aria-selected={isSelected}
@@ -642,6 +664,8 @@ export const MessageListItem = memo(function MessageListItem({
       onClick={click}
       {...prefetchHandlers}
       {...menu.props}
+      ref={rowRef}
+      onPointerDownCapture={armForPointer}
       onKeyDown={keyDown}
       aria-keyshortcuts={menuKeys}
       draggable
@@ -650,6 +674,7 @@ export const MessageListItem = memo(function MessageListItem({
       style={{ height: messageRowHeight(density, mobile) }}
       className={cn(
         "group/row relative flex cursor-pointer items-center gap-3 border-b border-border px-3 py-1.5 outline-none transition-colors",
+        TOUCH_ROW_CLASS,
         !suppressHover && "hover:bg-accent active:bg-accent/70 dark:hover:bg-accent dark:active:bg-accent/70",
         isUnread ? "bg-background" : "bg-muted dark:bg-muted/40",
         isSelected && SELECTED_BG_INTERACTIVE,
@@ -771,7 +796,7 @@ export const MessageListItem = memo(function MessageListItem({
         <MailSourceIcon fetchedFrom={message.fetched_from} />
       </div>
       </div>
-    </div>
+    </div>,
   );
 
   if (!shouldAnimateSelection) {
