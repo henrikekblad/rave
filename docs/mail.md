@@ -24,6 +24,9 @@ The view and pins follow your mailbox across browsers and the Android app.
   arrival time at the source, and moving mail between folders keeps it too. Mail that arrived
   here more than five days after its *Date* (a copy or upload that had no arrival time of its
   own) is listed by its *Date*, as is mail without an arrival time.
+- Booking confirmations (flights, trains, buses, hotels, restaurant tables, tickets, rental cars)
+  that carry schema.org data show a card above the message with *Add to calendar*; see
+  [Bookings found in mail](calendar.md#bookings-found-in-mail).
 - Conversations as a tree: the replies of a thread in order, with the open message marked.
 - In conversation view the message list has one row per conversation; its count badge expands it
   into its messages (newest first, those in other folders such as Sent marked with the folder),

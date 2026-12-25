@@ -238,6 +238,42 @@ their guests themselves, and Rave leaves it to them, so nobody gets two invitati
 - Agents (MCP) tell guests the same way, but only with the scope `mail.send`.
 - Not in the public demo: events keep their guests, nobody is mailed.
 
+## Bookings found in mail
+
+Confirmation mail for a flight, a train or bus trip, a hotel stay, a restaurant table, an event
+ticket or a rental car often carries the booking in a machine-readable form as well
+([schema.org](https://schema.org/Reservation), as JSON-LD or microdata; airlines, rail
+companies, hotel chains and booking sites put it there for Gmail and Outlook). Rave reads it on
+your server when the mail is opened or indexed, and shows a card above the message:
+
+- **What and when**, on the clock where it happens: *Flight EX 1415 ARN → CPH, Tue 12 Jan
+  2027, 07:05–08:15*, with the full route or the address, terminal or platform, seat, the size
+  of the party, who it is for and the booking reference. A round trip, or several flights in one
+  booking, is a line each; the same flight for several people is one line with all their names.
+- **Add to calendar** makes an event in your default calendar (or the one you pick when you have
+  several) with the title, place and details. When the mail gives the times with their UTC
+  offset (most airlines do), the event is at that exact time in any time zone, also when a flight
+  lands in another zone than it left; times without an offset are taken as your browser's zone.
+  A hotel stay by dates is an all-day event through the day you check out.
+- **Adding again updates** the event instead of making a second one, also from a later mail about
+  the same booking (a new departure time, a changed booking): the card then says *In your
+  calendar* and offers *Update in calendar*. A booking is the same one when it has the same
+  booking reference and flight, train or place. If you delete the event, *Add to calendar* makes
+  a new one.
+- **Cancelled bookings** are shown struck through, with *Remove from calendar* when you had added
+  them. Rave never adds, moves or removes an event by itself.
+- **Happening soon**: the calendar's toolbar (and the calendar's side drawer on a phone) lists the
+  bookings of the next 14 days, and those under way, soonest first: click one to open its mail,
+  *+* to add it to the calendar, *×* to dismiss it (with *Undo*). When a booking was mailed more
+  than once, the newest mail's version is shown.
+
+Only mail outside Junk/Spam and Trash is read, and a booking whose mails all went to the trash
+leaves the list. Nothing is guessed from the text of a mail: without the schema.org data there is
+no card. Nothing is sent anywhere and no AI is involved. The kinds read are `FlightReservation`,
+`TrainReservation`, `BusReservation`, `LodgingReservation`, `FoodEstablishmentReservation`,
+`EventReservation` and `RentalCarReservation`; mail opened before this version is read the next
+time you open it, and new mail as it is indexed (Settings → Search → *Full text*) or opened.
+
 ## Calendars on your phone (CalDAV)
 
 Rave is a CalDAV server too: your own calendars, and the calendars other users share with you,
