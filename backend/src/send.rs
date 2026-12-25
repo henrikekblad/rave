@@ -407,12 +407,14 @@ pub(crate) async fn send_and_keep(
             db_pool_manager,
             imap_client.as_ref(),
             &creds.imap_login(),
-            &creds.user_hash,
-            *mailbox_id,
-            &creds.email,
-            message.in_reply_to.as_deref(),
-            message.references.as_deref(),
-            agent,
+            crate::shared_mailbox::assign::SentReply {
+                user_hash: &creds.user_hash,
+                mailbox_id: *mailbox_id,
+                member: &creds.email,
+                in_reply_to: message.in_reply_to.as_deref(),
+                references: message.references.as_deref(),
+                agent,
+            },
         )
         .await;
     }
