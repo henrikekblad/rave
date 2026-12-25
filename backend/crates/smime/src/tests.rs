@@ -564,3 +564,51 @@ fn the_mozilla_email_roots_load_with_the_system_ones() {
     let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
     assert_eq!(verdict(&raw, "alice@example.com", &roots), SmimeVerdict::UnknownIssuer);
 }
+
+#[test]
+fn an_encrypted_message_gives_its_envelope_as_der() {
+    let p = pki();
+    let bob = issue(Spec { key: Some(PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap()), ..Spec::person("Bob Example", "bob@example.com") }, Some(&p.intermediate));
+    let certs = stack(&[&bob.cert]);
+    let cms = CmsContentInfo::encrypt(&certs, BODY_PART.as_bytes(), Cipher::aes_256_cbc(), openssl::cms::CMSOptions::BINARY).unwrap();
+    let der = cms.to_der().unwrap();
+    let raw = format!(
+        "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Secret\r\nMIME-Version: 1.0\r\n\
+         Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\n\
+         Content-Transfer-Encoding: base64\r\n\r\n{}\r\n",
+        b64_lines(&der)
+    );
+    let out = envelope(raw.as_bytes()).unwrap();
+    assert_eq!(out, der, "DER in, the same DER out");
+    // What the browser gets opens with Bob's key.
+    let back = CmsContentInfo::from_der(&out).unwrap().decrypt(&bob.key, &bob.cert).unwrap();
+    assert_eq!(back, BODY_PART.as_bytes());
+    // Signed or plain mail has none.
+    assert!(envelope(&detached("alice@example.com", &p.alice, &[])).is_err());
+    assert!(envelope(b"From: alice@example.com\r\n\r\nHello\r\n").is_err());
+    // A broken blob is an error, not a panic.
+    let broken = raw.replacen("Content-Transfer-Encoding: base64\r\n\r\nMI", "Content-Transfer-Encoding: base64\r\n\r\nAA", 1);
+    assert!(envelope(broken.as_bytes()).is_err());
+}
+
+#[test]
+fn a_ber_envelope_with_indefinite_lengths_comes_out_as_der() {
+    let p = pki();
+    let certs = stack(&[&p.alice.cert]);
+    let cms = CmsContentInfo::encrypt(&certs, BODY_PART.as_bytes(), Cipher::aes_128_cbc(), openssl::cms::CMSOptions::BINARY).unwrap();
+    let der = cms.to_der().unwrap();
+    // The outer SEQUENCE with an indefinite length, as NSS streams it:
+    // 30 80 <content> 00 00 instead of 30 82 <length> <content>.
+    assert_eq!(&der[..2], &[0x30, 0x82]);
+    let mut ber = vec![0x30, 0x80];
+    ber.extend_from_slice(&der[4..]);
+    ber.extend_from_slice(&[0, 0]);
+    let raw = format!(
+        "From: bob@example.com\r\nContent-Type: application/pkcs7-mime; smime-type=enveloped-data\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n",
+        b64_lines(&ber)
+    );
+    let out = envelope(raw.as_bytes()).unwrap();
+    assert_eq!(out, der, "definite lengths again");
+    let back = CmsContentInfo::from_der(&out).unwrap().decrypt(&p.alice.key, &p.alice.cert).unwrap();
+    assert_eq!(back, BODY_PART.as_bytes());
+}

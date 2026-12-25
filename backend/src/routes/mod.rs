@@ -96,6 +96,7 @@ pub mod notebook;
 pub mod notebook_capture;
 pub mod search_all;
 pub mod pgp;
+pub mod smime;
 pub mod push;
 pub mod push_actions;
 pub mod google_calendar;
@@ -218,6 +219,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(quota::routes())
         .merge(export_notice::routes())
         .merge(pgp::routes())
+        .merge(smime::routes())
         .merge(app_tokens::routes())
         .merge(crate::mcp::routes())
         .merge(webhooks::routes())

@@ -83,6 +83,27 @@ pub(crate) async fn status(
     found
 }
 
+/// The S/MIME inside a message the browser decrypted (`mime`, the inner
+/// entity), sent from `from`: its signature checked as [`status`] checks an
+/// outer one, and, signed as one opaque blob, its content to show. `None`
+/// when the inner entity is not signed S/MIME. Nothing of it is stored but a
+/// valid signature's certificate.
+pub(crate) async fn inner(mime: Vec<u8>, from: &str, keep: Keep<'_>) -> Result<Option<(SmimeStatus, Option<Vec<u8>>)>, String> {
+    let from = from.to_string();
+    let found = tokio::task::spawn_blocking(move || {
+        let roots = roots().ok_or("the roots for S/MIME signatures could not be loaded")?;
+        let Some(status) = rave_smime::verify(&mime, &from, roots) else { return Ok(None) };
+        let content = if status.opaque { rave_smime::opaque_content(&mime) } else { None };
+        Ok::<_, String>(Some((status, content)))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if let Some((status, _)) = &found {
+        keep_certificate(status, &keep).await;
+    }
+    Ok(found)
+}
+
 /// Keeps a valid signature's certificate ([`keepable`]); a failure is only logged.
 async fn keep_certificate(status: &SmimeStatus, keep: &Keep<'_>) {
     let Some(cert) = keepable(status) else { return };

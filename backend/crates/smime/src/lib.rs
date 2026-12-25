@@ -16,6 +16,7 @@
 //! cannot read is an invalid signature, never a panic.
 
 use mail_parser::{MessageParser, MimeHeaders, PartType};
+use openssl::cms::CmsContentInfo;
 use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkcs7::{Pkcs7, Pkcs7Flags};
@@ -621,4 +622,24 @@ pub fn opaque_content(raw: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     p7.verify(&none, &empty, None, Some(&mut out), Pkcs7Flags::NOVERIFY | Pkcs7Flags::NOSIGS).ok()?;
     (!out.is_empty()).then_some(out)
+}
+
+/// The enveloped-data (or authEnveloped-data) of an encrypted message, for
+/// the browser to decrypt with the user's key: read as OpenSSL reads it (BER
+/// with indefinite lengths too) and written out again as DER, which the
+/// browser's reader takes more surely. `Err` when `raw` is not encrypted
+/// S/MIME or the blob cannot be read.
+pub fn envelope(raw: &[u8]) -> Result<Vec<u8>, String> {
+    match find(raw) {
+        Some(Ok(Found::Encrypted)) => {}
+        Some(Err(e)) => return Err(e),
+        _ => return Err("not an encrypted S/MIME message".into()),
+    }
+    let parsed = MessageParser::default().parse(raw).ok_or("unreadable message")?;
+    let blob = parsed.parts.first().map(|p| p.contents()).unwrap_or_default();
+    if blob.len() > MAX_OPAQUE_BYTES {
+        return Err("too large".into());
+    }
+    let cms = CmsContentInfo::from_der(blob).map_err(|e| first_reason(&e))?;
+    cms.to_der().map_err(|e| first_reason(&e))
 }

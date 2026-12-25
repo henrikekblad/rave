@@ -507,6 +507,8 @@ POST /api/messages/{folder}/{uid}/report-ham | restore_sessions csrf auth | rate
 POST /api/messages/{folder}/{uid}/report-spam | restore_sessions csrf auth | rate - | demo write
 DELETE /api/messages/{folder}/{uid}/sender-trust | restore_sessions csrf auth | rate - | demo refused
 POST /api/messages/{folder}/{uid}/sender-trust | restore_sessions csrf auth | rate - | demo refused
+GET /api/messages/{folder}/{uid}/smime-envelope | restore_sessions csrf auth | rate - | demo read
+POST /api/messages/{folder}/{uid}/smime-inner | restore_sessions csrf auth | rate - | demo refused
 GET /api/messages/{folder}/{uid}/tags | restore_sessions csrf auth | rate - | demo read
 GET /api/messages/{folder}/{uid}/thread | restore_sessions csrf auth | rate - | demo read
 POST /api/messages/{folder}/{uid}/unsubscribe | restore_sessions csrf auth | rate - | demo refused
@@ -632,6 +634,10 @@ GET /api/setup | restore_sessions | rate - | demo read
 POST /api/setup | restore_sessions csrf | rate 4 | demo refused
 GET /api/sharing | restore_sessions csrf auth | rate - | demo refused
 GET /api/sharing/people | restore_sessions csrf auth | rate - | demo refused
+GET /api/smime/identities | restore_sessions csrf auth | rate - | demo read
+POST /api/smime/identities | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/smime/identities/{id} | restore_sessions csrf auth | rate - | demo refused
+GET /api/smime/identities/{id} | restore_sessions csrf auth | rate - | demo read
 GET /api/snooze | restore_sessions csrf auth | rate - | demo read
 POST /api/snooze | restore_sessions csrf auth | rate - | demo write
 POST /api/snooze/unsnooze | restore_sessions csrf auth | rate - | demo write
