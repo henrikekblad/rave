@@ -12,7 +12,7 @@ vi.mock("@/lib/api", () => ({
 const toast = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-import { attachForwardedFiles, useForwardAsAttachment } from "../useForwardAsAttachment";
+import { attachForwardedFiles, attachToOpenCompose, useForwardAsAttachment } from "../useForwardAsAttachment";
 import { useComposeStore } from "@/stores/useComposeStore";
 
 const message = { folder_id: "f/1", uid: 42, subject: "Quarterly report" } as MessageDetail;
@@ -106,6 +106,46 @@ describe("forward as attachment", () => {
     expect(useComposeStore.getState().draftId).not.toBe(first);
     expect(apiPostFormData).not.toHaveBeenCalled();
     expect(useComposeStore.getState().attachments).toEqual([]);
+  });
+
+  it("sends the signed copy in place of the attachment it replaces, the others as they are", async () => {
+    useComposeStore.getState().openForward({ subject: "Fwd: Offer", body: "<p></p>", isHtml: true });
+    apiFile.mockImplementation(async (path: string) => new File(["x"], path, { type: "application/pdf" }));
+    apiPostFormData.mockImplementation(async (_: string, form: FormData) => {
+      const f = form.get("file") as File;
+      return { attachments: [{ id: f.name, filename: f.name, content_type: f.type, size: f.size }] };
+    });
+    const signed = new File(["%PDF signed"], "Offer (signed).pdf", { type: "application/pdf" });
+    await attachForwardedFiles(
+      {
+        ...message,
+        attachments: [
+          // Shown inline by the sender's program: still forwarded, as the copy.
+          { id: "2", filename: "Offer.pdf", content_type: "application/pdf", size: 3, content_id: null, inline: true },
+          { id: "3", filename: "Terms.pdf", content_type: "application/pdf", size: 3, content_id: null, inline: false },
+        ],
+      } as MessageDetail,
+      { attachmentId: "2", file: signed },
+    );
+    expect(apiFile.mock.calls.map((c) => c[0])).toEqual(["/messages/f%2F1/42/attachments/3"]);
+    expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["Offer (signed).pdf", "Terms.pdf"]);
+  });
+
+  it("puts a file on the reply just opened, Send waiting for it", async () => {
+    useComposeStore.getState().openReply({ to: "bob@example.com", cc: "", subject: "Re: Offer", body: "", inReplyTo: null, references: null });
+    apiPostFormData.mockImplementation(async () => {
+      expect(useComposeStore.getState().attachmentsLoading).toBe(1);
+      return { attachments: [{ id: "s1", filename: "Offer (signed).pdf", content_type: "application/pdf", size: 11 }] };
+    });
+    await attachToOpenCompose([new File(["%PDF signed"], "Offer (signed).pdf", { type: "application/pdf" })], "reply");
+    const state = useComposeStore.getState();
+    expect(apiPostFormData.mock.calls[0][0]).toBe(`/drafts/${state.draftId}/attachments`);
+    expect(state.attachments.map((a) => a.filename)).toEqual(["Offer (signed).pdf"]);
+    expect(state.attachmentsLoading).toBe(0);
+    // Not on a message of another kind.
+    apiPostFormData.mockClear();
+    await attachToOpenCompose([new File(["x"], "x.pdf")], "forward");
+    expect(apiPostFormData).not.toHaveBeenCalled();
   });
 
   it("puts each file up in a request of its own, Send waiting until all are there", async () => {

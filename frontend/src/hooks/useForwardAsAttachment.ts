@@ -17,9 +17,9 @@ import type { MessageDetail } from "@/types/message";
  * only (a draft id set now, checked before each upload), not on whatever is
  * open by the time they arrive, and Send waits for them meanwhile.
  */
-function claimForward(): { mine: () => boolean; draftId: string; done: () => void } | null {
+function claimForward(mode: "forward" | "reply" = "forward"): { mine: () => boolean; draftId: string; done: () => void } | null {
   const store = useComposeStore.getState();
-  if (!store.isOpen || store.mode !== "forward") return null;
+  if (!store.isOpen || store.mode !== mode) return null;
   const draftId = store.draftId ?? randomUUID();
   useComposeStore.setState((s) => ({ draftId, attachmentsLoading: s.attachmentsLoading + 1 }));
   const ours = () => useComposeStore.getState().draftId === draftId;
@@ -41,17 +41,39 @@ function addUploaded(atts: UploadedAttachment[]) {
   );
 }
 
+/** An attachment of the forwarded message sent as another file instead (its signed copy, #265). */
+export interface ForwardReplacement {
+  attachmentId: string;
+  file: File;
+}
+
+/**
+ * Files put on the reply (or forward) just opened, as a forward's are: Send
+ * waits for them, and they go on that message only (a signed PDF's copy, #265).
+ */
+export async function attachToOpenCompose(files: File[], mode: "forward" | "reply"): Promise<void> {
+  const claim = claimForward(mode);
+  if (!claim) return;
+  try {
+    await uploadDraftFiles(claim.draftId, files, { keep: claim.mine, onUploaded: addUploaded });
+  } finally {
+    claim.done();
+  }
+}
+
 /**
  * A forward takes the message's attachments along, as other mail programs
  * do: each fetched from the server and put on the new message like a dropped
  * file (images shown in the text come along with the HTML). Call it right
  * after opening the forward. A PGP/MIME or S/MIME signature is left out: it
  * would not verify on the new message. A file over the 25 MB a draft takes is left
- * out too, the others still come; the names left out are returned.
+ * out too, the others still come; the names left out are returned. With
+ * `replace`, that attachment goes as the file given instead.
  */
-export async function attachForwardedFiles(message: MessageDetail): Promise<string[]> {
+export async function attachForwardedFiles(message: MessageDetail, replace?: ForwardReplacement): Promise<string[]> {
   const files = message.attachments.filter(
-    (a) => !a.inline && a.content_type.toLowerCase() !== "application/pgp-signature" && !isSmimePart(a, message.smime_status),
+    // The one replaced goes along even when it was shown inline.
+    (a) => (!a.inline || a.id === replace?.attachmentId) && a.content_type.toLowerCase() !== "application/pgp-signature" && !isSmimePart(a, message.smime_status),
   );
   const tooLarge = files.filter((a) => a.size > MAX_ATTACHMENT_BYTES).map((a) => a.filename || a.id);
   const listed = files.filter((a) => a.size <= MAX_ATTACHMENT_BYTES);
@@ -62,6 +84,10 @@ export async function attachForwardedFiles(message: MessageDetail): Promise<stri
     const base = `/messages/${encodeURIComponent(message.folder_id)}/${message.uid}/attachments`;
     for (const a of listed) {
       if (!forward.mine()) return tooLarge;
+      if (replace && a.id === replace.attachmentId) {
+        await uploadDraftFiles(forward.draftId, [replace.file], { keep: forward.mine, onUploaded: addUploaded });
+        continue;
+      }
       const fetched = await apiFile(`${base}/${encodeURIComponent(a.id)}`);
       const file = new File([fetched], a.filename || fetched.name, { type: a.content_type || fetched.type });
       await uploadDraftFiles(forward.draftId, [file], { keep: forward.mine, onUploaded: addUploaded });
@@ -73,11 +99,11 @@ export async function attachForwardedFiles(message: MessageDetail): Promise<stri
 }
 
 /** Forward with the message's attachments; a failure to fetch them is said, the message stays open. */
-export function useForwardAttachments(): (message: MessageDetail) => void {
+export function useForwardAttachments(): (message: MessageDetail, replace?: ForwardReplacement) => void {
   const t = useTranslations("reader.actions");
   return useCallback(
-    (message: MessageDetail) => {
-      attachForwardedFiles(message)
+    (message: MessageDetail, replace?: ForwardReplacement) => {
+      attachForwardedFiles(message, replace)
         .then((tooLarge) => {
           if (tooLarge.length > 0) toast.warning(t("forwardAttachmentsTooLarge", { files: tooLarge.join(", ") }));
         })
