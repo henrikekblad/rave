@@ -35,35 +35,75 @@
         }
     }
 
-    /// Helper: the data directory of the services and configs a test does
-    /// not point at a directory of its own (`test_config`, `test_services`):
-    /// one per test thread, so two tests running at once never share one
-    /// (libtest runs each test on a thread of its own), and the config and
-    /// services a test makes agree. All are under one directory per test
-    /// process, removed when the process exits.
-    fn shared_data_dir() -> &'static str {
+    /// The directory every test directory of this process is made in,
+    /// removed when the process exits.
+    fn test_root() -> &'static std::path::Path {
         static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         extern "C" fn remove() {
             if let Some(dir) = ROOT.get() {
                 let _ = std::fs::remove_dir_all(dir);
             }
         }
+        ROOT.get_or_init(|| {
+            let dir = tempfile::Builder::new().prefix("rav-test-").tempdir().expect("test root").keep();
+            // SAFETY: registers a plain function without arguments; it only
+            // reads the OnceLock set here.
+            unsafe { libc::atexit(remove) };
+            dir
+        })
+    }
+
+    /// A new directory under `test_root`.
+    fn new_test_dir() -> std::path::PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = test_root().join(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
+        std::fs::create_dir_all(&dir).expect("test dir");
+        dir
+    }
+
+    /// Helper: the data directory of the services and configs a test does
+    /// not point at a directory of its own (`test_config`, `test_services`):
+    /// one per test thread, so two tests running at once never share one
+    /// (libtest runs each test on a thread of its own), and the config and
+    /// services a test makes agree. Removed with `test_root`.
+    fn shared_data_dir() -> &'static str {
         thread_local! {
-            static DIR: &'static str = {
-                let root = ROOT.get_or_init(|| {
-                    let dir = tempfile::Builder::new().prefix("rav-test-").tempdir().expect("test data root").keep();
-                    // SAFETY: registers a plain function without arguments;
-                    // it only reads the OnceLock set here.
-                    unsafe { libc::atexit(remove) };
-                    dir
-                });
-                let dir = root.join(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
-                std::fs::create_dir_all(&dir).expect("test data dir");
-                Box::leak(dir.to_str().expect("utf-8 temp dir").to_string().into_boxed_str())
-            };
+            static DIR: &'static str =
+                Box::leak(new_test_dir().to_str().expect("utf-8 temp dir").to_string().into_boxed_str());
         }
         DIR.with(|dir| *dir)
+    }
+
+    /// Remove `dir` once nothing can use it any more: when the database pools
+    /// in `pools` are gone, so are the services, the routers and the
+    /// background tasks a test's requests started (they hold the pool). An
+    /// env's directory removed as the test returned left such a task (an
+    /// announcement after the last request, say) opening a database that was
+    /// no longer there: r2d2 retried for its whole connection timeout (5 s in
+    /// tests) and the test's runtime waited for it before the next test could
+    /// start.
+    fn remove_when_unused(dir: std::path::PathBuf, pools: Vec<std::sync::Weak<crate::db::pool::DbPoolManager>>) {
+        type Pending = Vec<(std::path::PathBuf, Vec<std::sync::Weak<crate::db::pool::DbPoolManager>>)>;
+        static PENDING: std::sync::Mutex<Pending> = std::sync::Mutex::new(Vec::new());
+        static REAPER: std::sync::Once = std::sync::Once::new();
+        PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((dir, pools));
+        REAPER.call_once(|| {
+            std::thread::spawn(|| {
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let unused: Vec<std::path::PathBuf> = {
+                        let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+                        let (unused, used): (Pending, Pending) =
+                            pending.drain(..).partition(|(_, pools)| pools.iter().all(|p| p.strong_count() == 0));
+                        *pending = used;
+                        unused.into_iter().map(|(dir, _)| dir).collect()
+                    };
+                    for dir in unused {
+                        let _ = std::fs::remove_dir_all(dir);
+                    }
+                }
+            });
+        });
     }
 
     /// Helper: create a test AppConfig with the given static dir.
@@ -294,8 +334,9 @@
     /// let (status, body) = t.json("POST", "/api/files/folders", Some(json!({ "name": "Docs" }))).await;
     /// ```
     ///
-    /// What it makes is the test's own: data and static directories (removed
-    /// with the env), the config (`test_config_with_imap`: the Figment
+    /// What it makes is the test's own: data and static directories (the
+    /// data directory removed once the services are gone, see
+    /// `remove_when_unused`), the config (`test_config_with_imap`: the Figment
     /// defaults with what the route tests were written against, plus the
     /// test's changes), a session store with the user signed in, their
     /// database provisioned (a copy of the migrated template), an in-memory
@@ -306,7 +347,6 @@
     struct TestEnv {
         data_dir: TempDir,
         static_dir: TempDir,
-        _workers_dir: TempDir,
         /// `data_dir` as a string.
         data: String,
         hash: String,
@@ -331,7 +371,9 @@
     impl TestEnv {
         /// A setup for `login`; change it with the builder's methods.
         fn builder(login: &str) -> TestEnvBuilder {
-            let data_dir = TempDir::new().expect("data dir");
+            // Removed by `remove_when_unused`, not when the env is dropped.
+            let mut data_dir = TempDir::new_in(new_test_dir()).expect("data dir");
+            data_dir.disable_cleanup(true);
             let static_dir = setup_static_dir();
             let data = data_dir.path().to_str().unwrap().to_string();
             let config = (*test_config_with_imap(static_dir.path().to_str().unwrap(), &data)).clone();
@@ -472,8 +514,9 @@
             let config = Arc::new(config);
             // The sync and outbox workers' (unused unless a test sets its
             // own) in a directory of their own, not the process's shared one.
-            let workers_dir = TempDir::new().expect("workers dir");
-            let base = test_services_in("/tmp", workers_dir.path().to_str().unwrap());
+            let workers_dir = data_dir.path().parent().expect("the env's directory").join("workers");
+            let base = test_services_in("/tmp", workers_dir.to_str().unwrap());
+            let workers_pool = Arc::downgrade(&base.db_pool_manager);
             let services = AppServices {
                 transport: test_transport_for(&config),
                 config,
@@ -484,7 +527,11 @@
                 db_pool_manager: test_db_pool_manager(&data),
                 ..base
             };
-            TestEnv { data_dir, static_dir, _workers_dir: workers_dir, data, hash, auth, services, app: std::sync::OnceLock::new() }
+            remove_when_unused(
+                data_dir.path().parent().expect("the env's directory").to_path_buf(),
+                vec![Arc::downgrade(&services.db_pool_manager), workers_pool],
+            );
+            TestEnv { data_dir, static_dir, data, hash, auth, services, app: std::sync::OnceLock::new() }
         }
     }
 
@@ -1330,8 +1377,8 @@
 
     #[tokio::test]
     async fn get_folders_includes_recent_messages_when_cached() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
         let user_hash = t.hash.clone();
 
@@ -1376,9 +1423,9 @@
     /// their count comes along (the folder's own counts messages, #84).
     #[tokio::test]
     async fn get_folders_counts_the_conversations_of_the_previews() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dir = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let user_hash = t.hash.clone();
 
@@ -1546,9 +1593,9 @@
     /// of it (its stored count still 0) shows up in both at once.
     #[tokio::test]
     async fn list_brings_the_folder_unread_count_of_its_rows() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
         let inbox_id = cipher.encrypt("INBOX");
@@ -1595,9 +1642,9 @@
     /// trash, drafts, sent, unsubscribed and read folders are left alone.
     #[tokio::test]
     async fn mark_all_folders_read_marks_what_the_badge_counts() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let user_hash = t.hash.clone();
         let folders: [(&str, &str, bool, &[&str]); 7] = [
@@ -1652,9 +1699,9 @@
     /// one open now; nothing left answers null.
     #[tokio::test]
     async fn oldest_unread_is_what_the_mail_icon_opens() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let user_hash = t.hash.clone();
         // (folder, attributes, subscribed, [(uid, date, flags)])
@@ -1711,9 +1758,9 @@
     /// When the server refuses every folder, the route says so.
     #[tokio::test]
     async fn mark_all_folders_read_fails_when_the_server_refuses() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let user_hash = t.hash.clone();
         {
@@ -1741,9 +1788,9 @@
 
     #[tokio::test]
     async fn stale_cached_folder_is_served_without_waiting_for_imap() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
         let user_hash = t.hash.clone();
@@ -1782,9 +1829,9 @@
 
     #[tokio::test]
     async fn list_without_threads_returns_every_message() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
         let user_hash = t.hash.clone();
@@ -1845,9 +1892,9 @@
 
     #[tokio::test]
     async fn archive_by_year_counts_and_lists_one_year() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let archive_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("Archive");
         let user_hash = t.hash.clone();
@@ -1937,9 +1984,9 @@
 
     #[tokio::test]
     async fn per_account_inbox_and_quick_filters() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
         let user_hash = t.hash.clone();
@@ -2055,9 +2102,9 @@
     /// through Rave's fetcher.
     #[tokio::test]
     async fn per_account_inbox_counts_mail_addressed_to_the_account() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let dd = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
         let user_hash = t.hash.clone();
@@ -2382,8 +2429,7 @@
         // Flag values must be IMAP atom characters (RFC 3501 §9). A value
         // containing a space — e.g. two flags accidentally joined into one
         // string — must be rejected with 400 before reaching the IMAP client.
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let mock = MockImapClient::new();
@@ -2415,8 +2461,7 @@
 
     #[tokio::test]
     async fn update_flags_rejects_empty_flag() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let mock = MockImapClient::new();
@@ -3625,9 +3670,9 @@
     /// download named after the cached subject, behind the session guard.
     #[tokio::test]
     async fn download_raw_message_as_eml() {
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let data_path = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
         let user_hash = t.hash.clone();
@@ -3970,8 +4015,8 @@
 
     #[tokio::test]
     async fn send_returns_200_on_success() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
 
         let user_hash = t.hash.clone();
@@ -4011,8 +4056,7 @@
 
     #[tokio::test]
     async fn send_returns_400_without_recipients() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4041,8 +4085,7 @@
 
     #[tokio::test]
     async fn send_returns_400_with_empty_body_and_subject() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4067,9 +4110,8 @@
 
     #[tokio::test]
     async fn send_returns_503_when_smtp_not_configured() {
-        let data_dir = TempDir::new().unwrap();
         // Use config WITHOUT smtp_host
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4098,12 +4140,11 @@
 
     #[tokio::test]
     async fn send_returns_503_when_smtp_fails() {
-        let data_dir = TempDir::new().unwrap();
         let failing_smtp: Arc<dyn SmtpClient> = Arc::new(
             MockSmtpClient::new()
                 .with_error(SmtpError::SendFailed("relay denied".to_string())),
         );
-        let t = TestEnv::builder("alice@example.com").smtp_host().smtp(failing_smtp).data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().smtp(failing_smtp).build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4135,8 +4176,8 @@
 
     #[tokio::test]
     async fn send_rejects_path_traversal_draft_id() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
 
         // Absolute path that would be removed by cleanup if it were trusted.
@@ -4224,8 +4265,7 @@
 
     #[tokio::test]
     async fn outbox_enqueue_returns_id_and_send_after() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4255,8 +4295,7 @@
 
     #[tokio::test]
     async fn pgp_body_and_a_large_signed_send_are_taken() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
         let app = t.app();
 
@@ -4298,8 +4337,7 @@
 
     #[tokio::test]
     async fn outbox_enqueue_returns_400_without_recipients() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4324,8 +4362,7 @@
 
     #[tokio::test]
     async fn outbox_list_then_cancel_round_trip() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4389,8 +4426,7 @@
 
     #[tokio::test]
     async fn sending_a_scheduled_draft_replaces_the_scheduled_copy() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4447,8 +4483,7 @@
 
     #[tokio::test]
     async fn outbox_delete_returns_404_for_unknown_id() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -4758,8 +4793,8 @@
 
     #[tokio::test]
     async fn mfa_status_returns_passkey_fields() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
         provision_user_db(
             data_dir.path().to_str().unwrap(),
@@ -4879,8 +4914,8 @@
 
     #[tokio::test]
     async fn passkey_list_returns_empty_initially() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
         provision_user_db(
             data_dir.path().to_str().unwrap(),
@@ -4905,8 +4940,8 @@
 
     #[tokio::test]
     async fn passkey_only_set_without_passkeys_returns_400() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
         provision_user_db(
             data_dir.path().to_str().unwrap(),
@@ -5025,8 +5060,8 @@
     /// must be refused with 400 to prevent account lockout.
     #[tokio::test]
     async fn passkey_delete_last_key_with_passkey_only_returns_400() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let (browser_id, account_id, token) = t.auth.clone();
 
         let user_hash = t.hash.clone();
@@ -5075,8 +5110,8 @@
     /// password and the factor (`POST /api/mfa/reauth`), not a code guess.
     #[tokio::test]
     async fn totp_delete_without_a_reauthentication_returns_401() {
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
+        let data_dir = &t.data_dir;
         let mfa_crypto = test_mfa_crypto();
         let (browser_id, account_id, token) = t.auth.clone();
 
@@ -5129,8 +5164,7 @@
         // Passing a plaintext folder name instead of an encrypted folder ID
         // must return 400 - the decryption guard rejects anything that is not
         // a valid AES-GCM ciphertext produced by the session cipher.
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let app = t.app();
@@ -5203,8 +5237,7 @@
         use base64::Engine;
         use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-        let data_dir = TempDir::new().unwrap();
-        let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).build();
+        let t = TestEnv::builder("alice@example.com").build();
         let (browser_id, account_id, token) = t.auth.clone();
 
         let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
@@ -5693,7 +5726,6 @@
 
         /// The same, the IMAP server being `mock` (e.g. with bodies).
         fn with_mock(mock: MockImapClient) -> Self {
-            let data_dir = TempDir::new().unwrap();
             let folder = |name: &str, attrs: &[&str]| crate::imap::client::ImapFolder {
                 name: name.to_string(),
                 delimiter: Some("/".to_string()),
@@ -5713,6 +5745,7 @@
                     // A shared mailbox's keyword: not this user's tag to remove.
                     .with_server_keyword("shared/tags-team@example.com/INBOX", "$label2", [7]),
             );
+            let data_dir = TempDir::new().unwrap();
             let t = TestEnv::builder("alice@example.com").data_dir(&data_dir).imap(mock.clone()).build();
             let (browser_id, account_id, token) = t.auth.clone();
             let cipher = crate::folder_cipher::FolderCipher::from_session_token(&token);
@@ -5981,9 +6014,9 @@
     #[tokio::test]
     async fn inline_images_are_stored_apart_and_survive_replies() {
         use base64::Engine;
-        let data_dir = TempDir::new().unwrap();
+        let t = TestEnv::builder("alice@example.com").smtp_host().build();
+        let data_dir = &t.data_dir;
         let data = data_dir.path().to_str().unwrap();
-        let t = TestEnv::builder("alice@example.com").smtp_host().data_dir(&data_dir).build();
         let (browser_id, account_id, token) = t.auth.clone();
         let inbox_id = crate::folder_cipher::FolderCipher::from_session_token(&token).encrypt("INBOX");
         let user_hash = t.hash.clone();
