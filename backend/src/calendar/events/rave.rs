@@ -50,7 +50,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, calen
 
 pub(super) async fn update(services: &AppServices, session: &SessionState, id: String, change: Change) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
-    let Change { event: body, time_zone, calendar_id, scope, quiet } = change;
+    let Change { event: body, time_zone, calendar_id, scope, quiet, defer } = change;
     // The event as it was, for what its guests are told.
     let before = {
         let id = id.clone();
@@ -64,7 +64,11 @@ pub(super) async fn update(services: &AppServices, session: &SessionState, id: S
     if !after.contains(&master) {
         after.push(master);
     }
-    let invitations = scheduling::schedule_own(services, session, before, &after, &me, quiet).await;
+    let invitations = if defer && !quiet {
+        scheduling::schedule_own_deferred(services, session, before, &after, &me).await
+    } else {
+        scheduling::schedule_own(services, session, before, &after, &me, quiet).await
+    };
     let event = match invitations {
         Some(_) => reload(pool, &session.user_hash, event).await,
         None => event,

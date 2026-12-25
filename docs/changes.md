@@ -12,6 +12,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Server side*
 
+- **Moving events by dragging, and updates held back meanwhile** ([calendar.md](calendar.md#moving-and-resizing-events),
+  board #270): the web saves a drag through the event form's `PUT /api/calendar/events/{id}`
+  (`?scope=` for a repeating event) with `?defer=true`. For Rave's own calendars
+  (`calendar::scheduling::deferred`) a change whose messages are only whole-event REQUESTs then
+  goes into the outbox due `DEFER_SECS` (60 s) later instead of now, its `itip_log` row (`queued`)
+  carrying a `baseline` (per-user V167: the event's iCalendar object as its guests last had it and
+  their answers, JSON). A further deferred change to the same UID while the entry still waits
+  deletes it (`superseded`) and queues one due a minute from then with the same baseline; a change
+  that brings the object back to the baseline (no difference in what guests see, the same guests)
+  queues nothing (`invitations.status` `withdrawn`) and restores `guest_status`. A change sent at
+  once meanwhile (the form, an agent, a deletion) takes the waiting entry's recipients it covers
+  (`superseded`) and sends the rest now (`deliver::queue`). The answer's `invitations` has
+  `status: "deferred"`, `outbox` (entry ids, for *Send now*: `POST /api/outbox/{id}/send-now`) and
+  `due`. Superseded entries do not count against the hourly and daily limits. Other calendars, the
+  event form and agents send as before.
 - **Kept signatures for signing PDFs** ([files.md](files.md#signing-a-pdf), board #265):
   `pdf_signatures` in the user database (V166: kind `signature`/`initials`, source
   `drawn`/`typed`, the PNG and its size), at most 20 per user. `GET`/`POST /api/pdf-signatures`

@@ -379,6 +379,8 @@ pub(super) struct Prepared {
     /// itself): what invitations still held for it are brought up to
     /// ([`super::held::hold`]).
     pub(super) current: Option<super::Message>,
+    /// The event as it was, for an update held back ([`super::deferred`]).
+    pub(super) baseline: super::deferred::Baseline,
 }
 
 /// Plan a change of an own event and keep its scheduling state: SEQUENCE
@@ -428,7 +430,12 @@ pub(super) fn prepare(
     let mut me = me.to_vec();
     me.push(sender.email.clone());
     let old_seq = before.as_ref().map(|b| b.sequence).or(after.as_ref().map(|a| a.sequence)).unwrap_or(0);
-    let before_obj = before.as_ref().and_then(|b| Object::parse(&render(b, &sender, &old_guests, old_seq, now), None));
+    let before_ics = before.as_ref().map(|b| render(b, &sender, &old_guests, old_seq, now));
+    let before_obj = before_ics.as_deref().and_then(|t| Object::parse(t, None));
+    let baseline = super::deferred::Baseline {
+        ics: before_ics.clone().unwrap_or_default(),
+        statuses: before.as_ref().filter(|b| !b.statuses.is_empty()).map(|b| serde_json::to_string(&b.statuses).unwrap_or_default()),
+    };
     let mut sequence = old_seq;
     if let Some(a) = &after {
         let draft = Object::parse(&render(a, &sender, &new_guests, old_seq, now), None);
@@ -466,6 +473,7 @@ pub(super) fn prepare(
         organizer: sender.email,
         old_sequence: old_seq,
         current: after_obj.as_ref().and_then(|a| super::current_request(a, &me, now)),
+        baseline,
     }))
 }
 
@@ -534,6 +542,20 @@ pub async fn schedule_own(
     run(services, session, (&session.user_hash, &session.email), change, None, &deliver::Mode::Now).await
 }
 
+/// [`schedule_own`] for a change made by dragging the event in the
+/// calendar: its update is held back a minute for more changes
+/// ([`super::deferred`]; cancellations and guest changes go at once).
+pub async fn schedule_own_deferred(
+    services: &crate::app::AppServices,
+    session: &crate::auth::session::SessionState,
+    before: Option<OwnEvent>,
+    after: &[String],
+    me: &[String],
+) -> Option<Outcome> {
+    let change = Change { before, after: after.to_vec(), me: me.to_vec(), quiet: false };
+    run(services, session, (&session.user_hash, &session.email), change, None, &deliver::Mode::Defer).await
+}
+
 /// [`schedule_own`] for an event in the database of `events_of` (the user's
 /// own, or a shared calendar's owner's: `(hash, login)`): its state is kept
 /// there, the mail goes out from the session's user, as `sender` when
@@ -590,17 +612,36 @@ pub(super) async fn run(
             continue;
         }
         let outcome = if quiet || *mode == deliver::Mode::Skip {
-            Outcome { status: "skipped", guests: 0, method: None, from: None, code: None }
+            Outcome { status: "skipped", guests: 0, method: None, from: None, code: None, ..Default::default() }
         } else {
             let from = match &sender {
                 Some(s) => deliver::SendAs::Address(s.email.clone()),
                 None => deliver::SendAs::Calendar(p.calendar),
             };
             let current = p.current.clone();
-            deliver::send(services, session, from, (p.messages.clone(), current), p.guests, &p.target, mode).await
+            if *mode == deliver::Mode::Defer && super::deferred::deferrable(&p.messages) && p.guests <= super::MAX_GUESTS && !services.config.demo.mode {
+                let (outcome, withdrawn) = defer(services, session, from, &p).await;
+                if let Some(statuses) = withdrawn {
+                    // Nothing asked the guests again: their answers stand.
+                    let id = p.master.clone();
+                    let written = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| {
+                        match id {
+                            Some(id) => conn.execute("UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1", params![id, statuses]).map(|_| ()).map_err(|e| e.to_string()),
+                            None => Ok(()),
+                        }
+                    })
+                    .await;
+                    if let Err(e) = written {
+                        tracing::warn!(error = %e, "Scheduling: restoring the guests' answers failed");
+                    }
+                }
+                outcome
+            } else {
+                deliver::send(services, session, from, (p.messages.clone(), current), p.guests, &p.target, mode).await
+            }
         };
-        if matches!(outcome.status, "queued" | "held") && outcome.guests > 0 {
-            let queued = outcome.status == "queued";
+        if matches!(outcome.status, "queued" | "held" | "deferred") && outcome.guests > 0 {
+            let queued = outcome.status != "held";
             let written = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| record_sent(conn, &p, queued)).await;
             if let Err(e) = written {
                 tracing::warn!(error = %e, "Scheduling: noting the invitations sent failed");
@@ -612,10 +653,81 @@ pub(super) async fn run(
                 t.guests += outcome.guests;
                 t
             }
+            Some(mut t) if t.status == "deferred" && outcome.status == "withdrawn" => {
+                t.guests += outcome.guests;
+                t
+            }
             // A refusal is what the user must hear.
-            Some(t) if t.status == "queued" => outcome,
+            Some(t) if matches!(t.status, "queued" | "deferred" | "withdrawn") => outcome,
             Some(t) => t,
         });
     }
     total
+}
+
+/// Hold a change's update back ([`super::deferred::defer`]): its outcome,
+/// and the guests' answers to restore when it was withdrawn.
+async fn defer(
+    services: &crate::app::AppServices,
+    session: &crate::auth::session::SessionState,
+    from: deliver::SendAs,
+    p: &Prepared,
+) -> (Outcome, Option<Option<String>>) {
+    let settings = super::settings();
+    let login = session.email.clone();
+    let now = Utc::now().timestamp();
+    let (messages, target, baseline) = (p.messages.clone(), p.target.clone(), p.baseline.clone());
+    let result = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+        let sender = match from {
+            deliver::SendAs::Calendar(id) => deliver::organizer_for(conn, id, &login),
+            deliver::SendAs::Address(a) => deliver::sender_for_address(conn, &a, &login),
+        };
+        let sender = match sender {
+            Ok(s) => s,
+            Err(r) => return Ok(Err((r, None))),
+        };
+        Ok(match super::deferred::defer(conn, &sender, &messages, &target, now, &settings, &baseline) {
+            Ok(d) => Ok((sender, d)),
+            Err(r) => Err((r, Some(sender.email))),
+        })
+    })
+    .await;
+    let method = p.messages.first().map(|m| m.method.as_str());
+    match result {
+        Ok(Ok((sender, d))) => {
+            if !d.ids.is_empty() {
+                services.outbox_worker_manager.ensure_worker(crate::send::SendCredentials::for_session(session)).notify_one();
+                for id in &d.ids {
+                    services
+                        .event_bus
+                        .publish(
+                            &session.user_hash,
+                            crate::realtime::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
+                        )
+                        .await;
+                }
+            }
+            let status = if d.withdrawn.is_some() { "withdrawn" } else if d.ids.is_empty() { "none" } else { "deferred" };
+            let outcome = Outcome {
+                status,
+                guests: d.guests,
+                method,
+                from: Some(sender.email),
+                outbox: d.ids.clone(),
+                due: (!d.ids.is_empty()).then_some(d.due),
+                ..Default::default()
+            };
+            (outcome, d.withdrawn)
+        }
+        Ok(Err((r, from))) => {
+            if let deliver::Refusal::Db(e) = &r {
+                tracing::warn!(error = %e, "Holding back a calendar update failed");
+            }
+            (Outcome { status: if matches!(r, deliver::Refusal::Db(_)) { "failed" } else { "refused" }, from, code: r.code(), ..Default::default() }, None)
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "Holding back a calendar update failed");
+            (Outcome { status: "failed", ..Default::default() }, None)
+        }
+    }
 }

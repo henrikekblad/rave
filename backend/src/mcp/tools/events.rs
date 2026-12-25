@@ -602,7 +602,7 @@ async fn update_event(ctx: &ToolCtx, a: UpdateEventArgs) -> Result<ToolOutput, T
         };
         zone = Some(z.name().to_string());
     }
-    let change = events::Change { event: body, time_zone: zone, calendar_id: None, scope, quiet: super::calendars::quiet(ctx, told.as_ref()) };
+    let change = events::Change { event: body, time_zone: zone, calendar_id: None, scope, quiet: super::calendars::quiet(ctx, told.as_ref()), defer: false };
     let v = outcome(events::update(&ctx.services, &ctx.session, a.event_id.clone(), change).await).await?;
     super::calendars::charge(ctx, told.as_ref(), &v);
     let mut data = json!({ "id": v["id"], "title": v["title"], "start": v["start_time"], "end": v["end_time"], "all_day": v["all_day"], "time_zone": v["time_zone"], "status": v["status"] });
