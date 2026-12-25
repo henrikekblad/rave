@@ -4462,6 +4462,7 @@
       "dmarc": "DMARC",
       "dkim": "Подпись DKIM",
       "spf": "SPF",
+      "smime": "Подпись S/MIME",
       "outcome": {
         "pass": "Пройдено",
         "fail": "Не пройдено",

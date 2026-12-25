@@ -16,6 +16,7 @@ function trust(overrides: Partial<SenderTrust>): SenderTrust {
     dmarc: null,
     candidate: null,
     warnings: [],
+    smime_signer: null,
     ...overrides,
   };
 }
@@ -71,6 +72,15 @@ describe("trustLevel", () => {
       trustLevel(trust({ ...pass, warnings: [{ kind: "dmarc_fail", domain: "example.org" }] }), "bob@example.org"),
     ).toBe("warning");
   });
+
+  it("counts a valid S/MIME signature made out to the sender, warnings still first", () => {
+    const smime = trust({ smime_signer: "bob@example.org" });
+    expect(trustLevel(smime, "bob@example.org")).toBe("verified");
+    expect(trustLevel(trust({ ...smime, checked: true, spf: { result: "pass", domain: "example.org" } }), "bob@example.org")).toBe("verified");
+    expect(
+      trustLevel(trust({ ...smime, warnings: [{ kind: "name_shows_address", address: "ceo@example.net" }] }), "bob@example.org"),
+    ).toBe("warning");
+  });
 });
 
 describe("SenderTrustMark", () => {
@@ -87,6 +97,14 @@ describe("SenderTrustMark", () => {
     expect(screen.getByText(/trusted by your administrator/)).toBeTruthy();
     expect(screen.getAllByText("Pass").length).toBe(3);
     expect(screen.getByText("Rave only warns; nothing is blocked.")).toBeTruthy();
+  });
+
+  it("shows a valid S/MIME signature among the results", () => {
+    renderWith(<SenderTrustMark message={message(trust({ smime_signer: "bob@example.org" }))} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sender verified" }));
+    const row = screen.getByTestId("sender-trust-smime");
+    expect(row.textContent).toContain("S/MIME signature");
+    expect(row.textContent).toContain("bob@example.org");
   });
 
   it("offers to trust the server when nothing could be checked", () => {

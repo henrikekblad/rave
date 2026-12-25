@@ -513,6 +513,10 @@ pub(crate) async fn read(
     // S/MIME: the signature checked each time it is opened (`crate::smime`).
     let keep = crate::smime::Keep { db: db_pool_manager, user_hash: &session.user_hash };
     let smime_status = crate::smime::status(imap_client, &creds, &folder, uid, &raw_headers, &msg.from_address, keep).await;
+    let mut sender_trust = sender_trust;
+    if let Some(trust) = sender_trust.as_mut() {
+        crate::sender_trust::with_smime(trust, smime_status.as_ref(), &msg.from_address);
+    }
 
     // Not offered for junk or deleted mail: unsubscribing confirms the address.
     let unsubscribe = if crate::folder_kind::is_excluded(&session.user_hash, &msg.folder) {

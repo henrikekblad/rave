@@ -4462,6 +4462,7 @@
       "dmarc": "DMARC",
       "dkim": "DKIM signature",
       "spf": "SPF",
+      "smime": "S/MIME signature",
       "outcome": {
         "pass": "Pass",
         "fail": "Fail",

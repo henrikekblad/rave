@@ -4462,6 +4462,7 @@
       "dmarc": "DMARC",
       "dkim": "DKIM-allekirjoitus",
       "spf": "SPF",
+      "smime": "S/MIME-allekirjoitus",
       "outcome": {
         "pass": "Hyväksytty",
         "fail": "Hylätty",

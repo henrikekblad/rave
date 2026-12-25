@@ -4462,6 +4462,7 @@
       "dmarc": "DMARC",
       "dkim": "DKIM-handtekening",
       "spf": "SPF",
+      "smime": "S/MIME-handtekening",
       "outcome": {
         "pass": "Geslaagd",
         "fail": "Mislukt",
