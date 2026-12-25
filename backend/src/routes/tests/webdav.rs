@@ -1,7 +1,8 @@
 //! Files over WebDAV (`crate::webdav`) through the router: the switch and
 //! the demo, app passwords and their limits, and the protocol paths (PROPFIND,
 //! GET with ranges, PUT as versions and conflicts, MKCOL, COPY, MOVE over a
-//! file, DELETE to the trash, locks and the If header, the quota).
+//! file, DELETE to the trash, locks and the If header, the quota, and what
+//! sync clients add: X-OC-Mtime, OC-Checksum, oc:checksums, PROPPATCH of times).
 
 use super::*;
 use base64::Engine;
@@ -306,7 +307,7 @@ async fn copy_move_and_delete() {
     assert_eq!(trashed, 2, "the replaced B and the deleted one");
     assert!(total >= 4);
     assert_eq!(e.dav("DELETE", "/dav/files/", &[], b"").await.0, StatusCode::FORBIDDEN);
-    // PROPPATCH: taken (and dropped) outside DAV:, refused inside it.
+    // PROPPATCH: taken (and dropped) outside DAV: (a Windows time that is no time too), refused inside it.
     let patch = br#"<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop><Z:Win32LastModifiedTime>x</Z:Win32LastModifiedTime></D:prop></D:set></D:propertyupdate>"#;
     e.dav("PUT", "/dav/files/p.txt", &[], b"p").await;
     let (status, _, xml) = e.dav("PROPPATCH", "/dav/files/p.txt", &[], patch).await;
@@ -594,4 +595,185 @@ async fn a_retention_lock_holds_over_webdav() {
     assert_eq!(e.dav("DELETE", "/dav/files/Bookkeeping/~WRD0001.tmp", &[], b"").await.0, StatusCode::NO_CONTENT);
     let trashed: i64 = e.db().query_row("SELECT COUNT(*) FROM files WHERE trashed_at IS NOT NULL", [], |r| r.get(0)).unwrap();
     assert_eq!(trashed, 0);
+}
+
+/// rclone's PROPFIND with `vendor=owncloud` (backend/webdav: owncloudProps).
+const OWNCLOUD_PROPS: &[u8] = br#"<?xml version="1.0"?>
+<d:propfind  xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+ <d:prop>
+  <d:displayname />
+  <d:getlastmodified />
+  <d:getcontentlength />
+  <d:resourcetype />
+  <oc:checksums />
+  <oc:permissions />
+ </d:prop>
+</d:propfind>
+"#;
+
+/// 2023-11-14T22:13:20Z.
+const T: i64 = 1_700_000_000;
+const T_HTTP: &str = "Tue, 14 Nov 2023 22:13:20 GMT";
+
+fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
+impl Env {
+    /// `(modified_at, the current version's created_at)` of a live file.
+    fn times(&self, name: &str) -> (i64, i64) {
+        self.db()
+            .query_row(
+                "SELECT f.modified_at, v.created_at FROM files f JOIN file_versions v ON v.id = f.current_version_id WHERE f.name = ?1 AND f.trashed_at IS NULL",
+                [name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn oc_mtime_is_kept_and_checksums_are_shown() {
+    let e = env(|_| {}).await;
+    let t = T.to_string();
+    let (status, h, _) = e.dav("PUT", "/dav/files/a.txt", &[("x-oc-mtime", &t)], b"hello").await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(h["x-oc-mtime"], "accepted");
+    assert_eq!(h["oc-checksum"].to_str().unwrap(), format!("SHA256:{}", sha256_hex(b"hello")));
+    let (modified, saved) = e.times("a.txt");
+    assert_eq!(modified, T, "the client's time");
+    assert!(saved > T + 1000, "the version keeps when it was saved");
+
+    // What rclone's owncloud vendor reads.
+    let (status, _, xml) = e.dav("PROPFIND", "/dav/files/", &[("depth", "1")], OWNCLOUD_PROPS).await;
+    assert_eq!(status, StatusCode::MULTI_STATUS);
+    roxmltree::Document::parse(&xml).unwrap();
+    assert!(xml.contains(&format!("<D:getlastmodified>{T_HTTP}</D:getlastmodified>")), "{xml}");
+    assert!(xml.contains(&format!("<oc:checksums xmlns:oc=\"http://owncloud.org/ns\"><oc:checksum>SHA256:{}</oc:checksum></oc:checksums>", sha256_hex(b"hello"))), "{xml}");
+    assert!(xml.contains(r#"<x:permissions xmlns:x="http://owncloud.org/ns"/>"#), "unknown ones are 404: {xml}");
+    // The folder has none: 404 for it.
+    assert!(xml.matches("<oc:checksum>").count() == 1, "{xml}");
+    // An allprop leaves it out; an include asks for it.
+    let (_, _, xml) = e.dav("PROPFIND", "/dav/files/a.txt", &[("depth", "0")], ALLPROP).await;
+    assert!(!xml.contains("checksum"), "{xml}");
+    let inc = br#"<D:propfind xmlns:D="DAV:" xmlns:oc="http://owncloud.org/ns"><D:allprop/><D:include><oc:checksums/></D:include></D:propfind>"#;
+    assert!(e.dav("PROPFIND", "/dav/files/a.txt", &[("depth", "0")], inc).await.2.contains("<oc:checksum>SHA256:"));
+
+    // GET: the time as Last-Modified, the checksum as OC-Checksum.
+    let (status, h, body) = e.dav("GET", "/dav/files/a.txt", &[], b"").await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "hello"));
+    assert_eq!(h["last-modified"], T_HTTP);
+    assert_eq!(h["oc-checksum"].to_str().unwrap(), format!("SHA256:{}", sha256_hex(b"hello")));
+    // Saved after that date, though dated before it: not "not modified".
+    assert_eq!(e.dav("GET", "/dav/files/a.txt", &[("if-modified-since", T_HTTP)], b"").await.0, StatusCode::OK);
+    let later = "Fri, 01 Jan 2100 00:00:00 GMT";
+    assert_eq!(e.dav("GET", "/dav/files/a.txt", &[("if-modified-since", later)], b"").await.0, StatusCode::NOT_MODIFIED);
+
+    // A new version with a fraction of a second; one without the header is dated now.
+    let (status, h, _) = e.dav("PUT", "/dav/files/a.txt", &[("x-oc-mtime", "1700000100.75")], b"hello!").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(h["x-oc-mtime"], "accepted");
+    assert_eq!(e.times("a.txt").0, T + 100);
+    let (_, h, _) = e.dav("PUT", "/dav/files/a.txt", &[], b"hello!!").await;
+    assert!(!h.contains_key("x-oc-mtime"));
+    assert!(e.times("a.txt").0 > T + 1000);
+    // Not a time: saved, dated now, not accepted.
+    let (status, h, _) = e.dav("PUT", "/dav/files/b.txt", &[("x-oc-mtime", "soon")], b"b").await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(!h.contains_key("x-oc-mtime"));
+    assert!(e.times("b.txt").0 > T + 1000);
+    // A stale save is a conflict version: the file's time stays.
+    let (_, h, _) = e.dav("PUT", "/dav/files/c.txt", &[("x-oc-mtime", &t)], b"one").await;
+    let first = h["etag"].to_str().unwrap().to_string();
+    e.dav("PUT", "/dav/files/c.txt", &[("x-oc-mtime", "1700000200")], b"two").await;
+    assert_eq!(e.dav("PUT", "/dav/files/c.txt", &[("if-match", &first), ("x-oc-mtime", "1700000300")], b"three").await.0, StatusCode::PRECONDITION_FAILED);
+    assert_eq!(e.times("c.txt").0, T + 200);
+
+    // MOVE and COPY keep the time sent with them.
+    let (status, h, _) = e.dav("MOVE", "/dav/files/b.txt", &[("destination", "/dav/files/moved.txt"), ("x-oc-mtime", &t)], b"").await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(h["x-oc-mtime"], "accepted");
+    assert_eq!(e.times("moved.txt").0, T);
+    let (status, h, _) = e.dav("COPY", "/dav/files/a.txt", &[("destination", "/dav/files/c.txt"), ("x-oc-mtime", "1700000400")], b"").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(h["x-oc-mtime"], "accepted");
+    assert_eq!(e.times("c.txt").0, T + 400, "a copy over a file: that file's time");
+    // The web app shows it as Modified.
+    let id: i64 = e.db().query_row("SELECT id FROM files WHERE name = 'moved.txt'", [], |r| r.get(0)).unwrap();
+    let (status, body) = e.session_json("GET", &format!("/api/files/{id}"), serde_json::Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.to_string().contains(&format!("{T}")), "{body}");
+}
+
+#[tokio::test]
+async fn oc_checksum_on_a_save_is_checked() {
+    let e = env(|_| {}).await;
+    use sha1::Digest as _;
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    let sha1 = hex(&sha1::Sha1::digest(b"data"));
+    let md5 = hex(&md5::Md5::digest(b"data"));
+    // rclone (owncloud) sends SHA1.
+    let sum = format!("SHA1:{sha1}");
+    assert_eq!(e.dav("PUT", "/dav/files/ok.txt", &[("oc-checksum", &sum)], b"data").await.0, StatusCode::CREATED);
+    let sum = format!("MD5:{md5} SHA256:{}", sha256_hex(b"data").to_uppercase());
+    assert_eq!(e.dav("PUT", "/dav/files/ok2.txt", &[("oc-checksum", &sum)], b"data").await.0, StatusCode::CREATED);
+    // What Rave does not know is not checked.
+    assert_eq!(e.dav("PUT", "/dav/files/ok3.txt", &[("oc-checksum", "ADLER32:00000000")], b"data").await.0, StatusCode::CREATED);
+    // A mismatch keeps nothing: no file, no new version, no blob.
+    let blobs = || e.db().query_row("SELECT COUNT(*) FROM file_blobs", [], |r| r.get::<_, i64>(0)).unwrap();
+    let before = blobs();
+    let wrong = format!("SHA1:{}", "0".repeat(40));
+    let (status, _, body) = e.dav("PUT", "/dav/files/bad.txt", &[("oc-checksum", &wrong)], b"other").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.contains("OC-Checksum"), "{body}");
+    assert_eq!(e.dav("GET", "/dav/files/bad.txt", &[], b"").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(e.dav("PUT", "/dav/files/ok.txt", &[("oc-checksum", &wrong)], b"other").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(e.versions("ok.txt").len(), 1);
+    assert_eq!(e.dav("GET", "/dav/files/ok.txt", &[], b"").await.2, "data");
+    assert_eq!(blobs(), before);
+}
+
+#[tokio::test]
+async fn proppatch_sets_modification_times() {
+    let e = env(|_| {}).await;
+    e.dav("PUT", "/dav/files/p.txt", &[], b"p").await;
+    let patch = |body: &str| body.as_bytes().to_vec();
+    // rclone's SetModTime (owncloud, with the checksum it knows).
+    let body = patch(&format!(
+        r#"<?xml version="1.0" encoding="utf-8" ?><D:propertyupdate xmlns:D="DAV:" xmlns:oc="http://owncloud.org/ns"><D:set><D:prop><lastmodified xmlns="DAV:">{T}</lastmodified><oc:checksums><oc:checksum>SHA1:ab</oc:checksum></oc:checksums></D:prop></D:set></D:propertyupdate>"#
+    ));
+    let (status, _, xml) = e.dav("PROPPATCH", "/dav/files/p.txt", &[], &body).await;
+    assert_eq!(status, StatusCode::MULTI_STATUS);
+    assert!(xml.contains("200 OK") && !xml.contains("403") && !xml.contains("424"), "{xml}");
+    assert_eq!(e.times("p.txt").0, T);
+    // getlastmodified as an HTTP date.
+    let body = patch(r#"<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:getlastmodified>Wed, 15 Nov 2023 22:13:20 GMT</D:getlastmodified></D:prop></D:set></D:propertyupdate>"#);
+    assert!(e.dav("PROPPATCH", "/dav/files/p.txt", &[], &body).await.2.contains("200 OK"));
+    assert_eq!(e.times("p.txt").0, T + 86_400);
+    // Windows' (with its other times, dropped).
+    let body = patch(r#"<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop><Z:Win32CreationTime>Mon, 01 Jan 2024 00:00:00 GMT</Z:Win32CreationTime><Z:Win32LastModifiedTime>Tue, 14 Nov 2023 22:13:20 GMT</Z:Win32LastModifiedTime><Z:Win32FileAttributes>00000020</Z:Win32FileAttributes></D:prop></D:set></D:propertyupdate>"#);
+    let (_, _, xml) = e.dav("PROPPATCH", "/dav/files/p.txt", &[], &body).await;
+    assert!(xml.contains("200 OK") && !xml.contains("403"), "{xml}");
+    assert_eq!(e.times("p.txt").0, T);
+    // A DAV: time that is no time: 409, the rest 424, nothing changes.
+    let body = patch(r#"<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:x"><D:set><D:prop><D:lastmodified>soon</D:lastmodified><Z:a>1</Z:a></D:prop></D:set></D:propertyupdate>"#);
+    let (_, _, xml) = e.dav("PROPPATCH", "/dav/files/p.txt", &[], &body).await;
+    assert!(xml.contains("409 Conflict") && xml.contains("424 Failed Dependency"), "{xml}");
+    // A protected property fails the time with it.
+    let body = patch(&format!(r#"<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:lastmodified>{}</D:lastmodified><D:getetag>x</D:getetag></D:prop></D:set></D:propertyupdate>"#, T + 5));
+    let (_, _, xml) = e.dav("PROPPATCH", "/dav/files/p.txt", &[], &body).await;
+    assert!(xml.contains("403 Forbidden") && xml.contains("424 Failed Dependency"), "{xml}");
+    assert_eq!(e.times("p.txt").0, T);
+    // Removing it, or setting the files root's, is refused.
+    let body = patch(r#"<D:propertyupdate xmlns:D="DAV:"><D:remove><D:prop><D:lastmodified/></D:prop></D:remove></D:propertyupdate>"#);
+    assert!(e.dav("PROPPATCH", "/dav/files/p.txt", &[], &body).await.2.contains("403 Forbidden"));
+    let body = patch(&format!(r#"<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:lastmodified>{T}</D:lastmodified></D:prop></D:set></D:propertyupdate>"#));
+    assert!(e.dav("PROPPATCH", "/dav/files/", &[], &body).await.2.contains("403 Forbidden"));
+    // A folder takes one too.
+    e.dav("MKCOL", "/dav/files/F", &[], b"").await;
+    let (status, _, xml) = e.dav("PROPPATCH", "/dav/files/F/", &[], &body).await;
+    assert!(xml.contains("200 OK"), "{status} {xml}");
+    let folder: i64 = e.db().query_row("SELECT modified_at FROM files WHERE name = 'F'", [], |r| r.get(0)).unwrap();
+    assert_eq!(folder, T);
 }

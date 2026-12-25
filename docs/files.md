@@ -963,8 +963,20 @@ What a drive does with your files:
   quota.
 - Copies share the bytes of the original, so they take no quota.
 - Locks are honoured (Office and Finder lock what they open) but kept in memory: a restart of
-  Rave forgets them and clients lock again. Extra properties a client sets (Windows' file times)
-  are accepted but not stored; files show Rave's modification time.
+  Rave forgets them and clients lock again. Other extra properties a client sets (Windows'
+  creation and access times, attributes) are accepted but not stored.
+- **Modification times from the computer are kept** when the client sends them: sync tools that
+  speak ownCloud's dialect (rclone with `vendor=owncloud`, see [below](#rclone)) send the file's
+  time with each upload, move and copy (`X-OC-Mtime`), and Windows sets it after copying a file
+  (`Win32LastModifiedTime`; also `lastmodified` and `getlastmodified` by PROPPATCH). That time is
+  what *Modified* shows and sorts by in Files and what the drive lists, as a Google Drive import
+  keeps Drive's; *Versions* still shows when each version was saved. A file saved without one
+  (Finder, GNOME Files, the web app, an editor) is dated when it was saved.
+- **Checksums:** each file's SHA-256 is listed as `oc:checksums` and sent as `OC-Checksum` with
+  downloads and uploads, for clients that check what they got. An upload that comes with its own
+  `OC-Checksum` (SHA-256, SHA-1 or MD5, as rclone sends SHA-1) is checked: when the bytes differ,
+  nothing is kept and the upload is refused (400). Rave keeps no SHA-1 or MD5, which are the only
+  checksums rclone reads, so rclone compares sizes and times.
 - **A folder's retention lock** ([above](#working-with-files)) holds over WebDAV too: deleting a
   held file, or moving it out of its folder, is refused (403, shown as *permission denied* or
   *access denied*). Saving keeps working: a new version is added and the old ones stay, and the
@@ -1015,13 +1027,21 @@ limit.
 ### rclone
 
 ```sh
-rclone config create rave webdav url=https://mail.example.com/dav/files/ vendor=other \
+rclone config create rave webdav url=https://mail.example.com/dav/files/ vendor=owncloud \
   user=alice@example.com pass=$(rclone obscure 'rave_...')
 rclone sync ~/Documents/Projects rave:Projects
 rclone mount rave: ~/Rave --vfs-cache-mode writes
 ```
 
-Keep `vendor=other`. For a folder that is synced both ways, see the next section.
+Use `vendor=owncloud`: rclone then sends each file's modification time and Rave keeps it (see
+*Modification times* above), so a sync compares sizes and times and copies only what changed.
+rclone sends a SHA-1 with each upload, which Rave checks; it finds no checksum it can read in
+Rave's listing (it reads only SHA-1 and MD5), so `--checksum` and `rclone check` fall back to
+sizes. `vendor=rclone` works too. Not `vendor=nextcloud`: it refuses an address without the
+user name after `/dav/files/` (*the remote url looks incorrect*), and with
+`nextcloud_chunk_size=0` every upload stops at *couldn't calculate checksum after upload: 405*.
+Rave 0.27.0 and older keep no times from the computer: there, use `vendor=other`. For a folder
+that is synced both ways, see the next section.
 
 ### Working offline (two-way sync)
 
@@ -1038,19 +1058,19 @@ rclone bisync ~/Rave rave:Laptop --resync --create-empty-src-dirs -v
 Then, for every sync (by hand, or from a timer as below):
 
 ```sh
-rclone bisync ~/Rave rave:Laptop --create-empty-src-dirs --check-access --ignore-times \
+rclone bisync ~/Rave rave:Laptop --create-empty-src-dirs --check-access \
   --resilient --recover --max-lock 2m --conflict-suffix local,rave -v
 ```
 
 - **The first run** (`--resync`) copies what is missing on either side; a file on both sides
   with different sizes takes the computer's copy (Rave keeps the other as an older version). The
   folder in Files must exist first (`rclone mkdir`), or the run stops with *directory not found*.
-  Use `--resync` again only when bisync asks for it, and never with `--ignore-times`: that uploads
-  every file again, each as a new version.
-- **`--ignore-times` is needed.** Rave keeps no modification times from the computer and gives
-  rclone no checksums, so rclone's copy step compares sizes only: without it an edit that keeps
-  the file's size is noticed but not uploaded. Only the files that changed are copied, so it adds
-  no traffic, and a run with nothing changed transfers nothing and adds no versions.
+  Use `--resync` again only when bisync asks for it.
+- **Sizes and modification times** decide what changed, on both sides: the remote must use
+  `vendor=owncloud` ([above](#rclone)), so Rave keeps the computer's times. An edit that keeps a
+  file's size is noticed wherever it was made (in the web app, by an editor, from another
+  computer, which date the file when they save it), a run with nothing changed transfers nothing
+  and adds no versions, and an uploaded file is not downloaded again.
 - **`--check-access`** stops the run before anything happens when `RCLONE_TEST` is missing on
   either side (a disk that is not mounted, the wrong folder). Leave that file in place; it shows
   in Files like any other. Bisync also refuses a side that is suddenly empty, and stops when more
@@ -1067,8 +1087,9 @@ that were already copied are compared and not duplicated.
 `name.local1` (the computer's) and `name.rave1` (Rave's), and the original name goes. Rave's file
 is renamed, so its versions stay with `name.rave1`. Keep the one you want and rename it back.
 Rave makes no *conflict* version of its own here, as rclone does not send `If-Match`.
-`--conflict-resolve newer` is ignored (it needs modification times); `--conflict-resolve path1`
-keeps the computer's copy without asking, with Rave's edit kept under *Versions*.
+`--conflict-resolve newer` keeps the copy changed last under the original name instead (the
+other one is still kept as `name.local1` or `name.rave1`); `--conflict-resolve path1` keeps the
+computer's copy without asking, with Rave's edit kept under *Versions*.
 
 **Deleting** a file on the computer moves it to Rave's trash. **Renaming** one on the computer is
 an upload under the new name and a delete of the old (bisync cannot follow renames without
@@ -1077,18 +1098,23 @@ app when they matter. A rename in Rave arrives on the computer as a new file.
 
 Limits:
 
-- **A change in Rave that keeps the exact size** (one letter replaced in a text file, in the web
-  app or from another computer) is not noticed: bisync cannot use Rave's modification times. The
-  computer keeps the old copy until the file changes again. For a small folder,
-  `--compare size,checksum --download-hash` (in every run, and in a `--resync` to start with it)
-  notices these too, but downloads every file on each run.
 - **A name Rave refuses** (`a:b.txt`, see the name rules above) makes every run fail with *400 Bad
   Request* until it is renamed on the computer. **Two names that differ only in case**
   (`Report.txt` and `report.txt`) are one file in Rave: rclone uploads both into it, removes it
   again, and does so on every run, each time adding one to the trash. Rename one of them.
-- **Keep `vendor=other`.** With `owncloud`, `nextcloud` or `rclone` rclone believes Rave keeps
-  the times it sends, so every file it uploads looks changed in the next run and is downloaded
-  again, and a large upload stops with *all files were changed*.
+- **A folder synced before Rave kept times** (with `vendor=other` and `--ignore-times`): its
+  files in Rave carry the times they were uploaded. Right after a successful run, switch the
+  remote and set the times from the computer, which changes no file and adds no versions, then
+  start bisync again:
+
+  ```sh
+  rclone config update rave vendor owncloud
+  rclone copy ~/Rave rave:Laptop --refresh-times -v   # "Updated modification time" per file
+  rclone bisync ~/Rave rave:Laptop --resync --create-empty-src-dirs -v
+  ```
+
+  and drop `--ignore-times` from the runs. On Rave 0.27.0 or older keep `vendor=other` and
+  `--ignore-times` (there, an edit made in Rave that keeps the file's size is not noticed).
 
 On **Linux**, a systemd user timer runs it every 15 minutes, in
 `~/.config/systemd/user/rave-bisync.service`:
@@ -1099,7 +1125,7 @@ Description=Two-way sync of ~/Rave with Rave Files
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/rclone bisync %h/Rave rave:Laptop --create-empty-src-dirs --check-access --ignore-times --resilient --recover --max-lock 2m --conflict-suffix local,rave --log-file %h/.cache/rave-bisync.log -v
+ExecStart=/usr/bin/rclone bisync %h/Rave rave:Laptop --create-empty-src-dirs --check-access --resilient --recover --max-lock 2m --conflict-suffix local,rave --log-file %h/.cache/rave-bisync.log -v
 ```
 
 and `~/.config/systemd/user/rave-bisync.timer`:
