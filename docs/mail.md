@@ -497,6 +497,19 @@ move teaches at most 500 senders; select fewer messages to move more.
   it (another tab, Roundcube), changing or deleting a rule there says so instead of hitting
   another rule. A rule Sieve cannot hold (body, subject-or-body or regex conditions, tags) says
   in the editor that it runs only in Rave, while Rave is connected.
+- While you write or change a rule, the editor restates it in plain words below the actions
+  (*New mail where the sender is at example.com and it has an attachment: move it to Bills and
+  mark it as read.*, in the language you use Rave in) and counts the messages already there that it
+  matches, as soon as you stop typing: those in the inbox, where the filter sees new mail, leaving
+  out mail from your own addresses (within the search's folders when the rule came from a search).
+  *See them in search* opens those messages in a new tab when a search can say the same (sender,
+  recipients and subject "contains" or "does not contain", an address's domain, an attachment,
+  subject or body words; not "is", "starts with", patterns, size, replies, or "any" of several
+  conditions). The count is Rave's own, from the messages it has stored, and asks nothing of the
+  mail server. Rave keeps only the start of each message's text, so with a "body contains"
+  condition the count says *at least*; for a condition it cannot check on mail already there
+  (*Marked as spam by Rspamd*, or the text "does not contain", "is" or a pattern) it says so and
+  shows no number.
 - *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
   giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a
   filter?" *Create filter* opens the editor with the sender (or its domain) and the move or tag,

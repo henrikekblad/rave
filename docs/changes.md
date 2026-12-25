@@ -282,6 +282,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   folder, pushes run per login in the order asked, and the IDLE path leaves Sieve-capable rules
   to the server only while the server accepted the script they make (`sieve::pushed`), pushing
   again when new mail comes; a pushed rule's stop now also stops the Rave-only rules after it.
+- **Filter preview** (board card #266, no migration): the filter editor restates the rule in plain
+  words (`lib/filterPreview.ts`: a translated clause per condition and phrase per action, joined
+  with `Intl.ListFormat`) and counts what it matches now with `POST /api/bulk-jobs/count` and the
+  rule's set (`rule`, or the search itself while the conditions are still its), debounced 400 ms
+  and cancelled (the request's `AbortSignal`) when the rule changes. For a `rule` the answer also
+  carries `uncountable` (the places of the conditions the cache cannot judge:
+  `db::filters::countable` gives `No` for `marked_spam` and for body or subject-or-body tests
+  other than "contains") and `at_least` (a body "contains" is judged on the snippet, which is part
+  of the text new mail is judged on); both are left out when empty or false, and `count` is still
+  what an "Also apply" job takes. The link to the search (`ruleSearchQuery`) is the conditions as
+  operators with `in:INBOX` (or the search's own folders and dates), only when every condition has
+  one and the rule needs all of them.
 - **Filter suggestions** ([#89](https://github.com/henrikekblad/rave/issues/89),
   `crate::filter_suggest`, migration V145): the user's own moves (`POST /api/messages/move`,
   `/messages/move/bulk`) into a folder that is not a standard one (`tag_jobs::is_special_folder`)
