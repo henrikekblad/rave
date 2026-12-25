@@ -181,6 +181,9 @@ fn has_attachments_in(bs: &async_imap::imap_proto::types::BodyStructure<'_>, in_
     use async_imap::imap_proto::types::BodyStructure;
     match bs {
         BodyStructure::Basic { other, .. } if in_related && other.id.is_some() => false,
+        // The signature of an S/MIME or OpenPGP signed message: the reader
+        // shows it as a signature status, not as an attachment.
+        BodyStructure::Basic { common, .. } if is_signature_part(&common.ty.ty, &common.ty.subtype) => false,
         BodyStructure::Basic { common, .. } => {
             // Check for explicit "attachment" disposition.
             if let Some(ref disp) = common.disposition
@@ -205,6 +208,13 @@ fn has_attachments_in(bs: &async_imap::imap_proto::types::BodyStructure<'_>, in_
             bodies.iter().any(|b| has_attachments_in(b, related))
         }
     }
+}
+
+/// A detached signature part (`application/pkcs7-signature`,
+/// `application/x-pkcs7-signature`, `application/pgp-signature`).
+pub(crate) fn is_signature_part(ty: &str, subtype: &str) -> bool {
+    ty.eq_ignore_ascii_case("application")
+        && ["pkcs7-signature", "x-pkcs7-signature", "pgp-signature"].iter().any(|s| subtype.eq_ignore_ascii_case(s))
 }
 
 pub use crate::db::fetch_accounts::safe_message_id;
@@ -287,6 +297,20 @@ mod attachment_tests {
         // An image without a Content-ID in a related part is not referenced by the HTML: it counts.
         let loose = r#"("image" "png" ("name" "x.png") NIL NIL "base64" 100 NIL NIL NIL NIL)"#;
         let bs = format!(r#"({HTML}{loose} "related" ("boundary" "b2") NIL NIL NIL)"#);
+        assert!(structure_has_attachments(&bs));
+    }
+
+    #[test]
+    fn the_signature_of_a_signed_message_is_not_an_attachment() {
+        for (sub, name) in [("pkcs7-signature", "smime.p7s"), ("x-pkcs7-signature", "smime.p7s"), ("pgp-signature", "signature.asc")] {
+            let sig = format!(r#"("application" "{sub}" ("name" "{name}") NIL NIL "base64" 100 NIL ("attachment" ("filename" "{name}")) NIL NIL)"#);
+            let bs = format!(r#"(({TEXT}{HTML} "alternative" ("boundary" "b2") NIL NIL NIL){sig} "signed" ("boundary" "b1" "protocol" "application/{sub}") NIL NIL NIL)"#);
+            assert!(!structure_has_attachments(&bs), "{sub}");
+        }
+        // A real attachment inside the signed part still counts.
+        let pdf = r#"("application" "pdf" ("name" "a.pdf") NIL NIL "base64" 100 NIL ("attachment" ("filename" "a.pdf")) NIL NIL)"#;
+        let sig = r#"("application" "pkcs7-signature" ("name" "smime.p7s") NIL NIL "base64" 100 NIL ("attachment" ("filename" "smime.p7s")) NIL NIL)"#;
+        let bs = format!(r#"(({TEXT}{pdf} "mixed" ("boundary" "b2") NIL NIL NIL){sig} "signed" ("boundary" "b1") NIL NIL NIL)"#);
         assert!(structure_has_attachments(&bs));
     }
 }

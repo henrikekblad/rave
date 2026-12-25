@@ -1233,6 +1233,14 @@ pub fn get_cached_body(
     }
 }
 
+/// Clear a message's attachment mark (a signed message synced before
+/// signature parts stopped counting as attachments). Returns whether it changed.
+pub fn clear_has_attachments(conn: &Connection, folder: &str, uid: u32) -> Result<bool, String> {
+    conn.execute("UPDATE messages SET has_attachments = 0 WHERE folder = ?1 AND uid = ?2 AND has_attachments = 1", params![folder, uid])
+        .map(|n| n > 0)
+        .map_err(|e| format!("Failed to clear attachment mark: {e}"))
+}
+
 /// Return a single message by folder and UID, or None if not found.
 pub fn get_single_message(conn: &Connection, folder: &str, uid: u32) -> Result<Option<CachedMessage>, String> {
     let sql = format!(
