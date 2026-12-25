@@ -88,6 +88,36 @@ lines. Commit messages say what changed and why, in English.
 The Android app lives in [`android/`](../android/README.md) (Kotlin, built with Gradle); its
 server side is described in [android.md](android.md). Translations: [translating.md](translating.md).
 
+### What CI checks
+
+[ci.yml](../.github/workflows/ci.yml) runs on every pull request and every push to develop:
+
+- **Backend, all features**: `cargo clippy --all-targets --all-features -- -D warnings` and
+  `cargo test --all-features` (chat, OCR with a real Tesseract, HEIC, the TypeScript export):
+  what the image and the release tarballs ship is what is linted and tested. It then empties
+  `frontend/src/types/generated/`, runs the `export_bindings_` tests again and fails if the
+  result differs from what is committed (a changed, new or no longer exported type). To fix it
+  in `backend/`: `rm ../frontend/src/types/generated/*.ts; cargo test --all-features
+  export_bindings_`, then commit the directory.
+- **Backend, default features**: clippy and the tests without chat and OCR (what an LXC install
+  without chat runs, and the `cfg(not(feature = ...))` code the job above never compiles), and
+  clippy with no features at all. It runs beside the longer job, so it adds no wall time.
+- **Backend, OCR on arm64**: the OCR tests and the worker on the image's other architecture.
+- **Frontend**: type check (`tsc --noEmit`), ESLint, the unit tests and the static build.
+- **Deploy scripts**: `bash -n` and shellcheck, the LXC and stack update tests, the CasaOS and
+  umbrelOS compose files against their source (`scripts/app-stores.sh --check`), and
+  `scripts/pins.sh`: every install (stack, AIO, LXC, demo, CasaOS, umbrelOS, the Unraid hints,
+  docs and test providers) uses the third-party versions in
+  [`deploy/pins.env`](../deploy/pins.env) (Dovecot with its digest, Continuwuity, the mautrix
+  bridges, Rspamd and its Redis, Gotenberg, Tika). A version bump goes to `deploy/pins.env` and
+  to each file it lists; run `scripts/pins.sh` before committing. ArtCraft's pins live in
+  `deploy/office/Dockerfile` and `deploy/lxc/test.sh` checks rave-admin's against them.
+- **Docker image**: on a pull request for amd64 only, and only when it changes what goes into
+  the image (the Dockerfile and what it copies: `backend/`, `frontend/`, `deploy/office/`,
+  `deploy/ffmpeg/`, the Tesseract scripts) or ci.yml itself. A push to develop builds both
+  architectures and pushes a candidate ([below](#release-artifacts)).
+- **Workflows**: actionlint, when a pull request changes one.
+
 ## Backend layout
 
 `backend/` is a Cargo workspace. The server, `rav-email-server` (the binary, the root package in
@@ -295,7 +325,10 @@ version edits by `scripts/release.sh bump X.Y.Z`) is pushed to develop (a patch 
 `release/X.Y`, [below](#patch-releases-from-releasexy)), where
 [CI](../.github/workflows/ci.yml) tests it and pushes its images as a release candidate
 (`ghcr.io/henrikekblad/rave:candidate-<sha>`, the same for `rave-office` and `rave-aio`, the AIO
-image tested by `deploy/aio/test.sh`) and keeps its release tarballs. Every push to develop also
+image tested by `deploy/aio/test.sh`), runs the stack's end-to-end test (`deploy/stack/test.sh`:
+a fresh install, an existing Maildir, the OCR) on the candidate's Rave image by digest, and keeps
+its release tarballs; a candidate whose stack test fails gets no digests, so release.yml refuses
+it. Every push to develop also
 updates `:edge`. The version tag (`vX.Y.Z`, matching `backend/Cargo.toml`) on that commit then
 compiles nothing: [release.yml](../.github/workflows/release.yml) checks the candidate's green run
 and gives its images the release tags (`X.Y.Z`, `X.Y`, `latest`) and makes the GitHub Release

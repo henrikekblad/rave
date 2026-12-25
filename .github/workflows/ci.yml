@@ -109,11 +109,21 @@ jobs:
       - name: Test (all features)
         run: cargo test --all-features
 
-      # The ts-export feature's tests (export_bindings) wrote the types.
+      # The ts-export feature's tests (export_bindings_*) write the types.
+      # ts-rs only ever writes, so the directory is emptied first and only
+      # those tests run again (already built): a type renamed or removed in
+      # Rust leaves no stale file behind (shown as deleted), and a changed
+      # or new one shows as modified or untracked.
       - name: Check generated TypeScript types are current
         run: |
-          test -z "$(git status --porcelain -- ../frontend/src/types/generated)" || \
-            (git status --porcelain -- ../frontend/src/types/generated && echo "::error::frontend/src/types/generated is stale - run 'cargo test --features ts-export' in backend/ and commit the result" && exit 1)
+          gen=../frontend/src/types/generated
+          find "$gen" -name '*.ts' -delete
+          cargo test --all-features export_bindings_ -q
+          if [ -n "$(git status --porcelain -- "$gen")" ]; then
+            git status --porcelain -- "$gen"
+            echo "::error::frontend/src/types/generated is not what the Rust types export - in backend/: rm ../frontend/src/types/generated/*.ts; cargo test --all-features export_bindings_; commit the result"
+            exit 1
+          fi
 
   # The build without the optional features (chat off, no OCR: what an LXC
   # install without chat runs), whose code paths (cfg(not(feature = ...)))
@@ -214,8 +224,10 @@ jobs:
           shellcheck -S warning deploy/lxc/install.sh deploy/lxc/rave-admin deploy/lxc/proxmox-rave.sh deploy/stack/rave-stack deploy/aio/rave-aio deploy/aio/test.sh deploy/aio/fetch-chat.sh deploy/office/rave-office-entry scripts/build-tesseract.sh scripts/fetch-tessdata.sh scripts/release.sh scripts/pins.sh scripts/app-stores.sh
       - name: rave-office's converter
         run: cargo test --manifest-path deploy/office/convert/Cargo.toml
-      # deploy/pins.env: Dovecot, Continuwuity and the bridges at one
-      # version in every install (stack, AIO, LXC, CasaOS, umbrelOS, demo).
+      # deploy/pins.env: Dovecot, Continuwuity, the bridges, Rspamd, Gotenberg
+      # and Tika at one version in every install (stack, AIO, LXC, CasaOS,
+      # umbrelOS, demo, Unraid's hints). ArtCraft's pins (rave-office image
+      # and LXC) are compared by deploy/lxc/test.sh below.
       - name: Every install runs the pinned versions
         run: scripts/pins.sh
       - name: CasaOS and umbrelOS compose files are their source's
@@ -243,6 +255,12 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      # The whole project as tsconfig.json has it, tests included (vitest
+      # does not type-check), before the longer build; against the
+      # generated types the backend job checks.
+      - name: Type check (tsc)
+        run: bunx tsc --noEmit -p .
+
       - name: Lint (ESLint)
         run: bun run lint
 
@@ -261,7 +279,8 @@ jobs:
         run: bun run build
 
   # What a pull request changes decides whether its Docker build runs (the
-  # image's inputs: the Dockerfile and the paths it copies) and for which
+  # image's inputs: the Dockerfile and the paths it copies; the image's
+  # paths there must follow the Dockerfile's COPY lines) and for which
   # architectures (amd64 only; a push to develop or release/X.Y builds both),
   # and whether the workflows are linted.
   changes:
@@ -292,7 +311,10 @@ jobs:
             exit 0
           fi
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
-          if grep -qE '^(Dockerfile|\.dockerignore|backend/|frontend/|deploy/|scripts/(build-tesseract|fetch-tessdata)\.sh)' <<<"$files"; then
+          # The Dockerfile's COPY sources (of deploy/ only office/ and
+          # ffmpeg/; the stack, LXC and app-store files are not in the image),
+          # and this workflow, whose docker job a change could break.
+          if grep -qE '^(Dockerfile|\.dockerignore|backend/|frontend/|deploy/(office|ffmpeg)/|scripts/(build-tesseract|fetch-tessdata)\.sh|\.github/workflows/ci\.yml)' <<<"$files"; then
             echo "image=true" >> "$GITHUB_OUTPUT"
           else
             echo "image=false" >> "$GITHUB_OUTPUT"
