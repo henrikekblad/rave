@@ -51,7 +51,7 @@ fn pool() -> (tempfile::TempDir, Arc<db::pool::DbPoolManager>) {
     (tmp, Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10)))
 }
 
-async fn on<T: Send + 'static>(pool: &db::pool::DbPoolManager, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
+async fn on<T: Send + 'static>(pool: &db::pool::DbPoolManager, f: impl FnOnce(&Connection) -> Result<T, DbError> + Send + 'static) -> T {
     db::pool::with_user_db(pool, USER, f).await.unwrap()
 }
 

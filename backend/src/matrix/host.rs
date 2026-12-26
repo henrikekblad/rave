@@ -214,7 +214,7 @@ impl ChatHost for ServerHost {
     }
 
     fn remove_task(&self, conn: &rusqlite::Connection, id: &str) -> Result<(), String> {
-        crate::tasks::store::remove_task(conn, id).map(drop)
+        crate::tasks::store::remove_task(conn, id).map(drop).map_err(String::from)
     }
 
     fn board_lists<'a>(&'a self, user: &'a str, account: &'a str, room: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>> {

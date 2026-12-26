@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use super::board::Board;
 use super::comments::{self, Step};
 use super::shared::{self, CardRead, CARD_EVENT, PLACE_EVENT};
-use super::store::sql;
+use crate::db::DbError;
 
 /// The kinds the log is filtered by. Each history action belongs to one
 /// ([`kind`]).
@@ -84,20 +84,20 @@ pub struct Cards {
 }
 
 impl Cards {
-    pub fn read(conn: &Connection, list_id: i64) -> Result<Cards, String> {
+    pub fn read(conn: &Connection, list_id: i64) -> Result<Cards, DbError> {
         let mut out = Cards::default();
-        let mut st = conn.prepare("SELECT card_id, task_id, content_json FROM board_cards WHERE list_id = ?1").map_err(sql)?;
-        for r in st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))).map_err(sql)? {
-            let (card, task, content) = r.map_err(sql)?;
+        let mut st = conn.prepare("SELECT card_id, task_id, content_json FROM board_cards WHERE list_id = ?1")?;
+        for r in st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))? {
+            let (card, task, content) = r?;
             let content: Value = serde_json::from_str(&content).unwrap_or(Value::Null);
             if let Some(t) = content["thread"].as_str() {
                 out.roots.insert(t.to_string(), card.clone());
             }
             out.cards.insert(card, (task, title_of(&content).unwrap_or_default()));
         }
-        let mut st = conn.prepare("SELECT root_event, card_id FROM board_threads WHERE list_id = ?1").map_err(sql)?;
-        for r in st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(sql)? {
-            let (root, card) = r.map_err(sql)?;
+        let mut st = conn.prepare("SELECT root_event, card_id FROM board_threads WHERE list_id = ?1")?;
+        for r in st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (root, card) = r?;
             out.roots.entry(root).or_insert(card);
         }
         Ok(out)
@@ -221,8 +221,8 @@ fn annotate(mut e: Value, card: &str, title: Option<&str>, cards: &Cards, me: &s
 }
 
 /// The board's columns and the user's Matrix ID on it, for [`entries`].
-pub fn board_of(conn: &Connection, list_id: i64) -> Result<(Board, String), String> {
-    let board: Option<String> = conn.query_row("SELECT board FROM task_lists WHERE id = ?1", params![list_id], |r| r.get(0)).map_err(sql)?;
+pub fn board_of(conn: &Connection, list_id: i64) -> Result<(Board, String), DbError> {
+    let board: Option<String> = conn.query_row("SELECT board FROM task_lists WHERE id = ?1", params![list_id], |r| r.get(0))?;
     let me = shared::room(conn, list_id)?.map(|r| r.user_id).unwrap_or_default();
     Ok((Board::read(board.as_deref()), me))
 }

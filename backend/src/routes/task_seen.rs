@@ -28,7 +28,7 @@ use crate::error::AppError;
 use crate::realtime::events::{EventBus, MailEvent};
 use crate::tasks::seen;
 
-fn db_err(e: String) -> AppError {
+fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 

@@ -293,7 +293,7 @@ impl CalDavAccounts {
                 Ok(found)
             } else {
                 let account = account_name(c, id)?;
-                store::switch_off_list(c, "caldav", id, list, keep, &account)
+                Ok(store::switch_off_list(c, "caldav", id, list, keep, &account)?)
             }
         })
         .await
@@ -320,7 +320,9 @@ impl CalDavAccounts {
     /// Returns how many lists gone from the server stayed on the account,
     /// switched off (no room to keep them as lists of Rave's own).
     async fn sync_task_lists(&self, user: &str, id: i64, session: &DavSession<'_>, home: &url::Url) -> Result<usize, FetchFail> {
-        let internal = |e: String| FetchFail::new(codes::HTTP_STATUS).detail(e);
+        fn internal(e: impl std::fmt::Display) -> FetchFail {
+            FetchFail::new(codes::HTTP_STATUS).detail(e.to_string())
+        }
         let (listed, info) = find_lists(session, home).await?;
         let stored = db::pool::with_user_db(&self.pool, user, move |c| store::synced_lists(c, "caldav", id)).await.map_err(internal)?;
         let mut kept_off = 0;
@@ -331,7 +333,7 @@ impl CalDavAccounts {
                 let tx = store::write_tx(c)?;
                 let applied = store::apply_listing(&tx, "caldav", id, &account, &listed, key_of)?;
                 tx.commit().map_err(store::sql)?;
-                Ok(applied.kept_off)
+                Ok::<_, String>(applied.kept_off)
             })
             .await
             .map_err(internal)?;
@@ -346,7 +348,7 @@ impl CalDavAccounts {
                     let list_id = l.id;
                     let kept = db::pool::with_user_db(&self.pool, user, move |c| {
                         let account = account_name(c, id)?;
-                        store::list_gone_kept(c, list_id, &account)
+                        Ok::<_, String>(store::list_gone_kept(c, list_id, &account)?)
                     })
                     .await
                     .map_err(internal)?;

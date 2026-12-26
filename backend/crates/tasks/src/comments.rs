@@ -32,7 +32,8 @@ use serde_json::{json, Value};
 
 use super::board::Board;
 use super::shared::{self, CardRead};
-use super::store::{sql, write_tx};
+use super::store::write_tx;
+use crate::db::DbError;
 use super::TaskError;
 
 /// In a thread root notice: `{"card": "<card id>"}`.
@@ -80,44 +81,43 @@ pub struct LocalComment {
 }
 
 /// A task's comments, oldest first.
-pub fn local_comments(conn: &Connection, task_id: &str) -> Result<Vec<LocalComment>, String> {
-    let mut st = conn.prepare("SELECT id, body, via, created_at FROM task_comments WHERE task_id = ?1 ORDER BY created_at, rowid").map_err(sql)?;
-    let rows = st.query_map([task_id], |r| Ok(LocalComment { id: r.get(0)?, body: r.get(1)?, via: r.get(2)?, ts: r.get(3)? })).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn local_comments(conn: &Connection, task_id: &str) -> Result<Vec<LocalComment>, DbError> {
+    let mut st = conn.prepare("SELECT id, body, via, created_at FROM task_comments WHERE task_id = ?1 ORDER BY created_at, rowid")?;
+    let rows = st.query_map([task_id], |r| Ok(LocalComment { id: r.get(0)?, body: r.get(1)?, via: r.get(2)?, ts: r.get(3)? }))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Add a comment to a task of a list that is not shared.
-pub fn add_local(conn: &Connection, task_id: &str, body: &str, via: Option<&str>) -> Result<Result<LocalComment, TaskError>, String> {
+pub fn add_local(conn: &Connection, task_id: &str, body: &str, via: Option<&str>) -> Result<Result<LocalComment, TaskError>, DbError> {
     let body = match clean_body(body) {
         Ok(b) => b,
         Err(e) => return Ok(Err(e)),
     };
     let tx = write_tx(conn)?;
-    let exists: bool = tx.query_row("SELECT COUNT(*) FROM tasks WHERE id = ?1", [task_id], |r| r.get::<_, i64>(0)).map_err(sql)? > 0;
+    let exists: bool = tx.query_row("SELECT COUNT(*) FROM tasks WHERE id = ?1", [task_id], |r| r.get::<_, i64>(0))? > 0;
     if !exists {
         return Ok(Err(TaskError::NotFound));
     }
-    let n: i64 = tx.query_row("SELECT COUNT(*) FROM task_comments WHERE task_id = ?1", [task_id], |r| r.get(0)).map_err(sql)?;
+    let n: i64 = tx.query_row("SELECT COUNT(*) FROM task_comments WHERE task_id = ?1", [task_id], |r| r.get(0))?;
     if n >= MAX_LOCAL_COMMENTS {
         return Ok(Err(TaskError::Limit));
     }
     let c = LocalComment { id: uuid::Uuid::new_v4().to_string(), body, via: via.map(str::to_string), ts: now_ms() };
-    tx.execute("INSERT INTO task_comments (id, task_id, body, via, created_at) VALUES (?1, ?2, ?3, ?4, ?5)", params![c.id, task_id, c.body, c.via, c.ts])
-        .map_err(sql)?;
-    tx.commit().map_err(sql)?;
+    tx.execute("INSERT INTO task_comments (id, task_id, body, via, created_at) VALUES (?1, ?2, ?3, ?4, ?5)", params![c.id, task_id, c.body, c.via, c.ts])?;
+    tx.commit()?;
     Ok(Ok(c))
 }
 
 /// A task moved to another list (a new id there): its comments go along
 /// (they would go with the old task else). Nothing when the new task is not
 /// stored here.
-pub fn move_local(conn: &Connection, from: &str, to: &str) -> Result<usize, String> {
-    conn.execute("UPDATE task_comments SET task_id = ?2 WHERE task_id = ?1 AND EXISTS (SELECT 1 FROM tasks WHERE id = ?2)", params![from, to]).map_err(sql)
+pub fn move_local(conn: &Connection, from: &str, to: &str) -> Result<usize, DbError> {
+    conn.execute("UPDATE task_comments SET task_id = ?2 WHERE task_id = ?1 AND EXISTS (SELECT 1 FROM tasks WHERE id = ?2)", params![from, to]).map_err(DbError::from)
 }
 
 /// Delete one of a task's comments; `false`: there was none.
-pub fn delete_local(conn: &Connection, task_id: &str, id: &str) -> Result<bool, String> {
-    Ok(conn.execute("DELETE FROM task_comments WHERE task_id = ?1 AND id = ?2", params![task_id, id]).map_err(sql)? > 0)
+pub fn delete_local(conn: &Connection, task_id: &str, id: &str) -> Result<bool, DbError> {
+    Ok(conn.execute("DELETE FROM task_comments WHERE task_id = ?1 AND id = ?2", params![task_id, id])? > 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -137,10 +137,10 @@ pub struct CardAt {
 }
 
 /// The card a task is on a shared board, or `None` (any other list).
-pub fn card_at(conn: &Connection, task_id: &str) -> Result<Option<CardAt>, String> {
+pub fn card_at(conn: &Connection, task_id: &str) -> Result<Option<CardAt>, DbError> {
     let Some((account, room_id, card, me)) = shared::card_ref(conn, task_id)? else { return Ok(None) };
     let (list_id, title): (i64, String) =
-        conn.query_row("SELECT t.list_id, t.title FROM tasks t WHERE t.id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
+        conn.query_row("SELECT t.list_id, t.title FROM tasks t WHERE t.id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(Some(CardAt { list_id, card, account, room_id, me, title }))
 }
 
@@ -151,14 +151,14 @@ pub const MAX_EXTRA_ROOTS: usize = 2;
 /// Remember a thread root of a card (the user's own, or one checked by
 /// [`accept_root`]); a card keeps the root its content names and at most
 /// [`MAX_EXTRA_ROOTS`] others, the first seen.
-pub fn note_root(conn: &Connection, list_id: i64, root: &str, card: &str) -> Result<(), String> {
-    conn.execute("INSERT OR IGNORE INTO board_threads (list_id, root_event, card_id) VALUES (?1, ?2, ?3)", params![list_id, root, card]).map_err(sql)?;
+pub fn note_root(conn: &Connection, list_id: i64, root: &str, card: &str) -> Result<(), DbError> {
+    conn.execute("INSERT OR IGNORE INTO board_threads (list_id, root_event, card_id) VALUES (?1, ?2, ?3)", params![list_id, root, card])?;
     prune_roots(conn, list_id, card)
 }
 
 /// Drop a card's noted roots beyond the one its content names and the
 /// first [`MAX_EXTRA_ROOTS`] others.
-fn prune_roots(conn: &Connection, list_id: i64, card: &str) -> Result<(), String> {
+fn prune_roots(conn: &Connection, list_id: i64, card: &str) -> Result<(), DbError> {
     let named = shared::card_thread(conn, list_id, card)?.unwrap_or_default();
     let keep = "SELECT rowid FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 ORDER BY rowid LIMIT ?4";
     // The replies counted under a root dropped leave the card's count too.
@@ -168,20 +168,18 @@ fn prune_roots(conn: &Connection, list_id: i64, card: &str) -> Result<(), String
                  (SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 AND rowid NOT IN ({keep}))"
         ),
         params![list_id, card, named, MAX_EXTRA_ROOTS as i64],
-    )
-    .map_err(sql)?;
+    )?;
     conn.execute(
         &format!("DELETE FROM board_threads WHERE list_id = ?1 AND card_id = ?2 AND root_event != ?3 AND rowid NOT IN ({keep})"),
         params![list_id, card, named, MAX_EXTRA_ROOTS as i64],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// A root notice another member sent: noted only when it names a card the
 /// board has, is not itself in a thread, and its sender may change cards
 /// (`sender_level`, their power level in the room). Returns whether it was.
-pub fn accept_root(conn: &Connection, list_id: i64, root: &str, card: &str, sender_level: i64, in_thread: bool) -> Result<bool, String> {
+pub fn accept_root(conn: &Connection, list_id: i64, root: &str, card: &str, sender_level: i64, in_thread: bool) -> Result<bool, DbError> {
     if in_thread {
         return Ok(false);
     }
@@ -190,8 +188,7 @@ pub fn accept_root(conn: &Connection, list_id: i64, root: &str, card: &str, send
         return Ok(false);
     }
     let live: bool = conn
-        .query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND card_id = ?2 AND task_id IS NOT NULL", params![list_id, card], |r| r.get::<_, i64>(0))
-        .map_err(sql)?
+        .query_row("SELECT COUNT(*) FROM board_cards WHERE list_id = ?1 AND card_id = ?2 AND task_id IS NOT NULL", params![list_id, card], |r| r.get::<_, i64>(0))?
         > 0;
     if !live {
         return Ok(false);
@@ -202,12 +199,12 @@ pub fn accept_root(conn: &Connection, list_id: i64, root: &str, card: &str, send
 
 /// Every thread root of a card: the one its content names first, then at
 /// most [`MAX_EXTRA_ROOTS`] others seen.
-pub fn roots(conn: &Connection, list_id: i64, card: &str) -> Result<Vec<String>, String> {
+pub fn roots(conn: &Connection, list_id: i64, card: &str) -> Result<Vec<String>, DbError> {
     let mut out: Vec<String> = shared::card_thread(conn, list_id, card)?.into_iter().collect();
     let named = out.len();
-    let mut st = conn.prepare("SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 ORDER BY rowid").map_err(sql)?;
-    for r in st.query_map(params![list_id, card], |r| r.get::<_, String>(0)).map_err(sql)? {
-        let r = r.map_err(sql)?;
+    let mut st = conn.prepare("SELECT root_event FROM board_threads WHERE list_id = ?1 AND card_id = ?2 ORDER BY rowid")?;
+    for r in st.query_map(params![list_id, card], |r| r.get::<_, String>(0))? {
+        let r = r?;
         if out.len() >= named + MAX_EXTRA_ROOTS {
             break;
         }
@@ -219,11 +216,10 @@ pub fn roots(conn: &Connection, list_id: i64, card: &str) -> Result<Vec<String>,
 }
 
 /// The card whose thread `root` starts, by what Rave has seen.
-pub fn card_of_root(conn: &Connection, list_id: i64, root: &str) -> Result<Option<String>, String> {
+pub fn card_of_root(conn: &Connection, list_id: i64, root: &str) -> Result<Option<String>, DbError> {
     if let Some(c) = conn
         .query_row("SELECT card_id FROM board_threads WHERE list_id = ?1 AND root_event = ?2", params![list_id, root], |r| r.get::<_, String>(0))
-        .optional()
-        .map_err(sql)?
+        .optional()?
     {
         return Ok(Some(c));
     }
@@ -234,7 +230,7 @@ pub fn card_of_root(conn: &Connection, list_id: i64, root: &str) -> Result<Optio
         |r| r.get::<_, String>(0),
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// A board's card as notifications need it: the task it is drawn as, its
@@ -248,11 +244,10 @@ pub struct CardPeople {
     pub created_by: Option<String>,
 }
 
-pub fn card_people(conn: &Connection, list_id: i64, card: &str) -> Result<Option<CardPeople>, String> {
+pub fn card_people(conn: &Connection, list_id: i64, card: &str) -> Result<Option<CardPeople>, DbError> {
     let row: Option<(Option<String>, String)> = conn
         .query_row("SELECT task_id, content_json FROM board_cards WHERE list_id = ?1 AND card_id = ?2", params![list_id, card], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((Some(task_id), content)) = row else { return Ok(None) };
     let content: Value = serde_json::from_str(&content).unwrap_or(Value::Null);
     match shared::read_card(&content) {
@@ -393,38 +388,37 @@ impl Cooldown {
 /// Note a comment on a card of a shared board (the board worker, a comment
 /// sent): its event, card and time (ms) only, for the counts.
 #[cfg(test)]
-pub fn index_comment(conn: &Connection, list_id: i64, card: &str, event_id: &str, ts: i64) -> Result<(), String> {
+pub fn index_comment(conn: &Connection, list_id: i64, card: &str, event_id: &str, ts: i64) -> Result<(), DbError> {
     index_reply(conn, list_id, card, None, event_id, ts)
 }
 
 /// [`index_comment`] with the thread root it came under, so it leaves the
 /// count if that root is dropped ([`prune_roots`]).
-pub fn index_reply(conn: &Connection, list_id: i64, card: &str, root: Option<&str>, event_id: &str, ts: i64) -> Result<(), String> {
+pub fn index_reply(conn: &Connection, list_id: i64, card: &str, root: Option<&str>, event_id: &str, ts: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts, root_event) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![list_id, event_id, card, ts, root],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// A redacted comment leaves the counts; `true` when it was in them.
-pub fn unindex_comment(conn: &Connection, list_id: i64, event_id: &str) -> Result<bool, String> {
-    Ok(conn.execute("DELETE FROM board_comment_index WHERE list_id = ?1 AND event_id = ?2", params![list_id, event_id]).map_err(sql)? > 0)
+pub fn unindex_comment(conn: &Connection, list_id: i64, event_id: &str) -> Result<bool, DbError> {
+    Ok(conn.execute("DELETE FROM board_comment_index WHERE list_id = ?1 AND event_id = ?2", params![list_id, event_id])? > 0)
 }
 
 /// A card's comments as just read from the room (event id, time in ms;
 /// deleted ones left out) replace what was noted of them.
-pub fn reindex_card(conn: &Connection, list_id: i64, card: &str, seen: &[(String, i64)]) -> Result<(), String> {
+pub fn reindex_card(conn: &Connection, list_id: i64, card: &str, seen: &[(String, i64)]) -> Result<(), DbError> {
     let tx = write_tx(conn)?;
-    tx.execute("DELETE FROM board_comment_index WHERE list_id = ?1 AND card_id = ?2", params![list_id, card]).map_err(sql)?;
+    tx.execute("DELETE FROM board_comment_index WHERE list_id = ?1 AND card_id = ?2", params![list_id, card])?;
     {
-        let mut st = tx.prepare("INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts) VALUES (?1, ?2, ?3, ?4)").map_err(sql)?;
+        let mut st = tx.prepare("INSERT OR IGNORE INTO board_comment_index (list_id, event_id, card_id, ts) VALUES (?1, ?2, ?3, ?4)")?;
         for (event, ts) in seen {
-            st.execute(params![list_id, event, card, ts]).map_err(sql)?;
+            st.execute(params![list_id, event, card, ts])?;
         }
     }
-    tx.commit().map_err(sql)
+    tx.commit().map_err(DbError::from)
 }
 
 /// The comments of a card read from the room (as the thread read gives
@@ -443,7 +437,7 @@ fn rfc3339(ms: i64) -> Option<String> {
 /// Fill in the tasks' `comment_count` and `last_comment_at` from what Rave
 /// holds (two grouped queries per list): a shared board's cards from the
 /// comments noted of their threads, any other task from its own comments.
-pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result<(), String> {
+pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result<(), DbError> {
     use std::collections::{HashMap, HashSet};
     let lists: HashSet<i64> = tasks.iter().map(|t| t.list_id).collect();
     let mut local = conn
@@ -451,19 +445,17 @@ pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result
             "SELECT c.task_id, COUNT(*), MAX(c.created_at) FROM task_comments c JOIN tasks t ON t.id = c.task_id
              WHERE t.list_id = ?1 AND NOT EXISTS (SELECT 1 FROM board_cards b JOIN task_lists l ON l.id = b.list_id WHERE b.task_id = c.task_id AND l.kind = 'matrix')
              GROUP BY c.task_id",
-        )
-        .map_err(sql)?;
+        )?;
     let mut board = conn
         .prepare_cached(
             "SELECT b.task_id, COUNT(*), MAX(i.ts) FROM board_comment_index i JOIN board_cards b ON b.list_id = i.list_id AND b.card_id = i.card_id
              WHERE i.list_id = ?1 AND b.task_id IS NOT NULL GROUP BY b.task_id",
-        )
-        .map_err(sql)?;
+        )?;
     let mut found: HashMap<String, (i64, i64)> = HashMap::new();
     for list in lists {
         for st in [&mut local, &mut board] {
-            for r in st.query_map([list], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))).map_err(sql)? {
-                let (task, n, last) = r.map_err(sql)?;
+            for r in st.query_map([list], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))? {
+                let (task, n, last) = r?;
                 let e = found.entry(task).or_insert((0, 0));
                 e.0 += n;
                 e.1 = e.1.max(last);
@@ -555,18 +547,17 @@ impl Level {
 }
 
 /// The board's notification level for the user (default [`Level::Me`]).
-pub fn notify_level(conn: &Connection, list_id: i64) -> Result<Level, String> {
-    let stored: Option<String> = conn.query_row("SELECT level FROM board_notify WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?;
+pub fn notify_level(conn: &Connection, list_id: i64) -> Result<Level, DbError> {
+    let stored: Option<String> = conn.query_row("SELECT level FROM board_notify WHERE list_id = ?1", [list_id], |r| r.get(0)).optional()?;
     Ok(stored.as_deref().and_then(Level::parse).unwrap_or_default())
 }
 
-pub fn set_notify_level(conn: &Connection, list_id: i64, level: Level) -> Result<(), String> {
+pub fn set_notify_level(conn: &Connection, list_id: i64, level: Level) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO board_notify (list_id, enabled, level) VALUES (?1, ?2, ?3)
          ON CONFLICT(list_id) DO UPDATE SET enabled = excluded.enabled, level = excluded.level",
         params![list_id, (level != Level::Off) as i64, level.as_str()],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
@@ -580,32 +571,30 @@ pub struct BoardLevel {
 
 /// Every shared board of the user with its level (default [`Level::Me`]), by
 /// name: Settings → Notifications lists them in one go.
-pub fn board_levels(conn: &Connection) -> Result<Vec<BoardLevel>, String> {
+pub fn board_levels(conn: &Connection) -> Result<Vec<BoardLevel>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT l.id, l.name, n.level FROM task_lists l LEFT JOIN board_notify n ON n.list_id = l.id
              WHERE l.kind = 'matrix' ORDER BY l.name COLLATE NOCASE, l.id",
-        )
-        .map_err(sql)?;
+        )?;
     let rows = stmt
         .query_map([], |r| {
             let level: Option<String> = r.get(2)?;
             Ok(BoardLevel { list_id: r.get(0)?, name: r.get(1)?, level: level.as_deref().and_then(Level::parse).unwrap_or_default() })
-        })
-        .map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+        })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
 /// Whether the board's notifications reach the user (any level but off).
-pub fn notify_enabled(conn: &Connection, list_id: i64) -> Result<bool, String> {
+pub fn notify_enabled(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
     Ok(notify_level(conn, list_id)? != Level::Off)
 }
 
 /// Note an event as notified; `false` when it was already (the sync can
 /// bring an event again after a restart).
-pub fn first_notice(conn: &Connection, event_id: &str, now: i64) -> Result<bool, String> {
-    conn.execute("DELETE FROM board_notified WHERE at < ?1", [now - NOTIFIED_KEEP_MS]).map_err(sql)?;
-    Ok(conn.execute("INSERT OR IGNORE INTO board_notified (event_id, at) VALUES (?1, ?2)", params![event_id, now]).map_err(sql)? > 0)
+pub fn first_notice(conn: &Connection, event_id: &str, now: i64) -> Result<bool, DbError> {
+    conn.execute("DELETE FROM board_notified WHERE at < ?1", [now - NOTIFIED_KEEP_MS])?;
+    Ok(conn.execute("INSERT OR IGNORE INTO board_notified (event_id, at) VALUES (?1, ?2)", params![event_id, now])? > 0)
 }
 
 // ---------------------------------------------------------------------------

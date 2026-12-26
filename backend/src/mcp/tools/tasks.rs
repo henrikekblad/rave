@@ -504,7 +504,7 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
         Some(t) => {
             let list = match a.list_id {
                 Some(l) => l,
-                None => user_db(ctx, crate::tasks::store::ensure_default_list).await?,
+                None => user_db(ctx, |c| Ok(crate::tasks::store::ensure_default_list(c)?)).await?,
             };
             t.resolve(ctx, list).await?
         }
@@ -609,7 +609,7 @@ async fn change_task(ctx: &ToolCtx, a: UpdateTaskArgs) -> Result<(&'static str, 
     if let Some(notes) = &a.notes {
         // The cut notes list_tasks shows, written back, would drop the rest.
         let id = a.task_id.clone();
-        let stored = user_db(ctx, move |c| crate::tasks::store::task(c, &id)).await?.map(|t| t.notes).unwrap_or_default();
+        let stored = user_db(ctx, move |c| Ok(crate::tasks::store::task(c, &id)?)).await?.map(|t| t.notes).unwrap_or_default();
         if is_cut_notes(notes, &stored) {
             return Err(format!(
                 "Refused: these notes are the first {LIST_NOTES_CHARS} characters list_tasks shows of this task's notes, which are \
@@ -771,7 +771,7 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
     let id = task.id.clone();
     let shared = {
         let id = id.clone();
-        user_db(ctx, move |c| crate::tasks::shared::is_card(c, &id)).await?
+        user_db(ctx, move |c| Ok(crate::tasks::shared::is_card(c, &id)?)).await?
     };
     let mut confirmed = true;
     if shared && got == crate::tasks::shared::Claim::Claimed {
@@ -781,13 +781,13 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
         while std::time::Instant::now() < until {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             let id = id.clone();
-            if user_db(ctx, move |c| crate::tasks::shared::claim_settled(c, &id)).await? {
+            if user_db(ctx, move |c| Ok(crate::tasks::shared::claim_settled(c, &id)?)).await? {
                 confirmed = true;
                 break;
             }
         }
         let tid = id.clone();
-        task = user_db(ctx, move |c| crate::tasks::store::task(c, &tid)).await?.ok_or("The task is gone")?;
+        task = user_db(ctx, move |c| Ok(crate::tasks::store::task(c, &tid)?)).await?.ok_or("The task is gone")?;
         if confirmed && !task.assigned_to_me {
             got = crate::tasks::shared::Claim::Taken(task.assignees.clone());
         } else if confirmed {
@@ -836,7 +836,7 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
 #[cfg(feature = "matrix")]
 async fn on_server(ctx: &ToolCtx, task_id: &str) -> Option<(Vec<String>, String)> {
     let id = task_id.to_string();
-    let (account, room, card, me) = user_db(ctx, move |c| crate::tasks::shared::card_ref(c, &id)).await.ok()??;
+    let (account, room, card, me) = user_db(ctx, move |c| Ok(crate::tasks::shared::card_ref(c, &id)?)).await.ok()??;
     let who = crate::matrix::boards::assignees_on_server(&ctx.session.user_hash, &account, &room, &card).await?;
     Some((who, me))
 }
@@ -845,9 +845,9 @@ async fn on_server(ctx: &ToolCtx, task_id: &str) -> Option<(Vec<String>, String)
 #[cfg(not(feature = "matrix"))]
 async fn on_server(ctx: &ToolCtx, task_id: &str) -> Option<(Vec<String>, String)> {
     let id = task_id.to_string();
-    let (_, _, _, me) = user_db(ctx, move |c| crate::tasks::shared::card_ref(c, &id)).await.ok()??;
+    let (_, _, _, me) = user_db(ctx, move |c| Ok(crate::tasks::shared::card_ref(c, &id)?)).await.ok()??;
     let tid = task_id.to_string();
-    let t = user_db(ctx, move |c| crate::tasks::store::task(c, &tid)).await.ok()??;
+    let t = user_db(ctx, move |c| Ok(crate::tasks::store::task(c, &tid)?)).await.ok()??;
     Some((t.assignees, me))
 }
 
@@ -858,7 +858,7 @@ struct TaskIdArgs {
 
 async fn delete_task(ctx: &ToolCtx, a: TaskIdArgs) -> Result<ToolOutput, ToolError> {
     let id = a.task_id.clone();
-    let title = user_db(ctx, move |c| crate::tasks::store::task(c, &id)).await?.map(|t| t.title).unwrap_or_default();
+    let title = user_db(ctx, move |c| Ok(crate::tasks::store::task(c, &id)?)).await?.map(|t| t.title).unwrap_or_default();
     outcome(ops::delete(&ctx.services.db_pool_manager, &ctx.session.user_hash, &a.task_id).await).await?;
     Ok(ToolOutput {
         text: json!({ "status": "deleted", "task_id": a.task_id }).to_string(),

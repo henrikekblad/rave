@@ -125,7 +125,7 @@ pub async fn delete_list(
     let (kind, deleted) = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
         let kind = store::list_kind(c, id)?;
         let deleted = store::delete_local_list(c, id)?;
-        Ok((kind, deleted))
+        Ok::<_, db::DbError>((kind, deleted))
     })
     .await
     .map_err(db_err)?;
@@ -218,7 +218,7 @@ pub async fn task_mail(
 ) -> Result<Response, AppError> {
     let reader = session.clone();
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
-        let Some(t) = store::task(c, &id)? else { return Ok(None) };
+        let Some(t) = store::task(c, &id)? else { return Ok::<_, db::DbError>(None) };
         Ok(Some(tasks::find_mail(c, &t, |f| crate::routes::messages::may_read(&reader, f).is_ok())?))
     })
     .await

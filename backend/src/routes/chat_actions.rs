@@ -83,7 +83,7 @@ mod tests {
             VALUES('wh_1','w',x'01','https://hooks.example.com',x'02','tasks.read','task.deleted',1,1);").unwrap();
         let b = RemoveMessages { room: "!r:example.com".into(), event_ids: vec!["$e".into()], preview: false, tasks: vec!["pick".into()] };
         let tasks = linked_tasks(&conn, &b).unwrap();
-        remove_with_tasks_by(&conn, "@alice:example.com", "main", &b, &tasks, &|c, id| crate::tasks::store::remove_task(c, id).map(drop)).unwrap();
+        remove_with_tasks_by(&conn, "@alice:example.com", "main", &b, &tasks, &|c, id| crate::tasks::store::remove_task(c, id).map(drop).map_err(String::from)).unwrap();
         let left: Vec<String> = conn.prepare("SELECT id FROM tasks ORDER BY id").unwrap()
             .query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(left, ["keep"]);
@@ -106,7 +106,7 @@ mod tests {
             Saved { room: "!s:example.com".into(), event_id: "$b".into(), saved_at: 2 },
         ]).unwrap();
 
-        clear_room_history_by(&conn, "!r:example.com", &|c, id| crate::tasks::store::remove_task(c, id).map(drop)).unwrap();
+        clear_room_history_by(&conn, "!r:example.com", &|c, id| crate::tasks::store::remove_task(c, id).map(drop).map_err(String::from)).unwrap();
 
         let tasks: Vec<String> = conn.prepare("SELECT id FROM tasks ORDER BY id").unwrap()
             .query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();

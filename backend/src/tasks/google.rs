@@ -382,7 +382,7 @@ impl<'a> GoogleTasks<'a> {
         })
         .await
         .map_err(TaskError::Internal)?;
-        let lists = db::pool::with_user_db(pool, user, move |c| store::synced_lists(c, "google", account)).await.map_err(TaskError::Internal)?;
+        let lists = db::pool::with_user_db(pool, user, move |c| store::synced_lists(c, "google", account)).await.map_err(TaskError::from)?;
         for l in lists.into_iter().filter(|l| l.enabled) {
             let tasks = match self.tasks_of(&token, &l.remote).await? {
                 Got::Ok(t) => t,
@@ -390,7 +390,7 @@ impl<'a> GoogleTasks<'a> {
                     let list_id = l.id;
                     db::pool::with_user_db(pool, user, move |c| {
                         let email = email_of(c, account)?;
-                        store::list_gone(c, list_id, &email)
+                        Ok::<_, String>(store::list_gone(c, list_id, &email)?)
                     })
                     .await
                     .map_err(TaskError::Internal)?;
@@ -563,10 +563,10 @@ impl<'a> GoogleTasks<'a> {
     pub async fn set_list(&self, pool: &db::pool::DbPoolManager, user: &str, account: i64, list: i64, on: bool, keep: bool) -> Result<bool, TaskError> {
         let found = db::pool::with_user_db(pool, user, move |c| {
             if on {
-                store::switch_on_list(c, "google", account, list)
+                Ok::<_, String>(store::switch_on_list(c, "google", account, list)?)
             } else {
                 let email = email_of(c, account)?;
-                store::switch_off_list(c, "google", account, list, keep, &email)
+                Ok(store::switch_off_list(c, "google", account, list, keep, &email)?)
             }
         })
         .await

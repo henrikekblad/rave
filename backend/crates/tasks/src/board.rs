@@ -25,9 +25,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::order;
-use super::store::{self, sql, write_tx, TaskView};
+use super::store::{self, write_tx, TaskView};
+use crate::db::DbError;
 use super::vtodo::{is_column_id, Patch};
-use super::{Backends, TaskError};
+use super::{internal, Backends, TaskError};
 use crate::db;
 
 /// The layout format written (`format` in the layout).
@@ -294,23 +295,22 @@ struct ListRow {
     board: Option<String>,
 }
 
-fn list_row(conn: &Connection, list_id: i64) -> Result<Option<ListRow>, String> {
+fn list_row(conn: &Connection, list_id: i64) -> Result<Option<ListRow>, DbError> {
     conn.query_row("SELECT kind, can_write, view_mode, board FROM task_lists WHERE id = ?1", [list_id], |r| {
         Ok(ListRow { kind: r.get(0)?, can_write: r.get::<_, i64>(1)? != 0, view: r.get(2)?, board: r.get(3)? })
     })
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// The list's cards in its own order: open first by due date, then done
 /// ones, latest first.
-pub fn facts(conn: &Connection, list_id: i64, google: bool) -> Result<Vec<Fact>, String> {
+pub fn facts(conn: &Connection, list_id: i64, google: bool) -> Result<Vec<Fact>, DbError> {
     let mut st = conn
         .prepare(
             "SELECT id, status, completed, column_id, order_key, archived FROM tasks WHERE list_id = ?1
              ORDER BY completed, CASE WHEN completed = 1 THEN completed_at END DESC, due IS NULL, due, position, created_at, id",
-        )
-        .map_err(sql)?;
+        )?;
     st.query_map([list_id], |r| {
         let status: Option<String> = r.get(1)?;
         Ok(Fact {
@@ -320,10 +320,9 @@ pub fn facts(conn: &Connection, list_id: i64, google: bool) -> Result<Vec<Fact>,
             key: r.get(4)?,
             archived: r.get::<_, i64>(5)? != 0,
         })
-    })
-    .map_err(sql)?
+    })?
     .collect::<Result<_, _>>()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// A card as the API shows it: the task and its place.
@@ -363,7 +362,7 @@ pub struct BoardView {
 }
 
 /// A list's board; `None`: no such list.
-pub fn load(conn: &Connection, list_id: i64) -> Result<Option<BoardView>, String> {
+pub fn load(conn: &Connection, list_id: i64) -> Result<Option<BoardView>, DbError> {
     let Some(l) = list_row(conn, list_id)? else { return Ok(None) };
     let google = l.kind == "google";
     let board = Board::read(l.board.as_deref());
@@ -443,14 +442,14 @@ pub fn with_columns(stored: Option<&str>, input: &[ColumnInput]) -> Result<Board
 }
 
 /// Save a list's layout. Returns whether the list exists.
-pub fn save_layout(conn: &Connection, list_id: i64, board: &Board) -> Result<bool, String> {
-    let json = serde_json::to_string(board).map_err(|e| e.to_string())?;
-    Ok(conn.execute("UPDATE task_lists SET board = ?2 WHERE id = ?1", params![list_id, json]).map_err(sql)? > 0)
+pub fn save_layout(conn: &Connection, list_id: i64, board: &Board) -> Result<bool, DbError> {
+    let json = serde_json::to_string(board)?;
+    Ok(conn.execute("UPDATE task_lists SET board = ?2 WHERE id = ?1", params![list_id, json])? > 0)
 }
 
 /// The stored layout of a list (`Ok(None)`: no such list; `Some(None)`: none saved).
-pub fn stored_layout(conn: &Connection, list_id: i64) -> Result<Option<Option<String>>, String> {
-    conn.query_row("SELECT board FROM task_lists WHERE id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)
+pub fn stored_layout(conn: &Connection, list_id: i64) -> Result<Option<Option<String>>, DbError> {
+    conn.query_row("SELECT board FROM task_lists WHERE id = ?1", [list_id], |r| r.get(0)).optional().map_err(DbError::from)
 }
 
 /// Where a moved card goes in its new column.
@@ -464,15 +463,15 @@ pub struct Spot {
 
 /// Give the card `task_id` its order key in column `to` (its status is
 /// already that column's). In one transaction; Google's column is set here.
-pub fn place(conn: &Connection, list_id: i64, task_id: &str, to: &str, spot: &Spot) -> Result<(), String> {
+pub fn place(conn: &Connection, list_id: i64, task_id: &str, to: &str, spot: &Spot) -> Result<(), DbError> {
     let tx = write_tx(conn)?;
     super::hooks::touch(&tx, task_id, Some(list_id))?;
-    let l = list_row(&tx, list_id)?.ok_or("no such list")?;
+    let l = list_row(&tx, list_id)?.ok_or_else(|| DbError::no_row("no such list"))?;
     let google = l.kind == "google";
     let board = Board::read(l.board.as_deref());
-    let to_idx = board.columns.iter().position(|c| c.id == to).ok_or("no such column")?;
+    let to_idx = board.columns.iter().position(|c| c.id == to).ok_or_else(|| DbError::no_row("no such column"))?;
     if google {
-        tx.execute("UPDATE tasks SET column_id = ?2 WHERE id = ?1", params![task_id, to]).map_err(sql)?;
+        tx.execute("UPDATE tasks SET column_id = ?2 WHERE id = ?1", params![task_id, to])?;
     }
     let facts = facts(&tx, list_id, google)?;
     let cols = arrange(&board, &facts, google);
@@ -484,21 +483,21 @@ pub fn place(conn: &Connection, list_id: i64, task_id: &str, to: &str, spot: &Sp
         (None, None) => column.len(),
     };
     {
-        let mut st = tx.prepare_cached("UPDATE tasks SET order_key = ?2 WHERE id = ?1").map_err(sql)?;
+        let mut st = tx.prepare_cached("UPDATE tasks SET order_key = ?2 WHERE id = ?1")?;
         for (id, key) in order::place(&column, index, task_id) {
-            st.execute(params![id, key]).map_err(sql)?;
+            st.execute(params![id, key])?;
         }
     }
-    tx.execute("UPDATE tasks SET archived = 0 WHERE id = ?1", [task_id]).map_err(sql)?;
-    tx.commit().map_err(sql)
+    tx.execute("UPDATE tasks SET archived = 0 WHERE id = ?1", [task_id])?;
+    tx.commit().map_err(DbError::from)
 }
 
 /// Archive a card (left off the board) or bring it back. Returns its list.
-pub fn set_archived(conn: &Connection, task_id: &str, archived: bool) -> Result<Option<i64>, String> {
-    let list: Option<i64> = conn.query_row("SELECT list_id FROM tasks WHERE id = ?1", [task_id], |r| r.get(0)).optional().map_err(sql)?;
+pub fn set_archived(conn: &Connection, task_id: &str, archived: bool) -> Result<Option<i64>, DbError> {
+    let list: Option<i64> = conn.query_row("SELECT list_id FROM tasks WHERE id = ?1", [task_id], |r| r.get(0)).optional()?;
     if list.is_some() {
         super::hooks::touch(conn, task_id, list)?;
-        conn.execute("UPDATE tasks SET archived = ?2 WHERE id = ?1", params![task_id, archived as i64]).map_err(sql)?;
+        conn.execute("UPDATE tasks SET archived = ?2 WHERE id = ?1", params![task_id, archived as i64])?;
     }
     Ok(list)
 }
@@ -513,7 +512,7 @@ struct Moving {
     named: Option<String>,
 }
 
-fn moving(conn: &Connection, task_id: &str) -> Result<Option<Moving>, String> {
+fn moving(conn: &Connection, task_id: &str) -> Result<Option<Moving>, DbError> {
     conn.query_row(
         "SELECT t.list_id, l.kind, l.can_write, l.board, t.status, t.completed, t.column_id FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE t.id = ?1",
         [task_id],
@@ -532,11 +531,7 @@ fn moving(conn: &Connection, task_id: &str) -> Result<Option<Moving>, String> {
         },
     )
     .optional()
-    .map_err(sql)
-}
-
-fn internal(e: String) -> TaskError {
-    TaskError::Internal(e)
+    .map_err(DbError::from)
 }
 
 /// Move a card to column `to` at `spot`: the task's new status written to

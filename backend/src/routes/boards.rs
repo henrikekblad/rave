@@ -74,7 +74,7 @@ fn refused(status: StatusCode, code: &'static str, message: &str) -> AppError {
     AppError::Status { status, code, message: message.to_string() }
 }
 
-fn db_err(e: String) -> AppError {
+fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
@@ -159,7 +159,7 @@ pub async fn create(
             Some(id) => crate::tasks::board::stored_layout(conn, id)?.map(|s| Board::read(s.as_deref())),
             None => None,
         };
-        Ok((shared::count(conn)?, layout))
+        Ok::<_, db::DbError>((shared::count(conn)?, layout))
     })
     .await
     .map_err(db_err)?;
@@ -256,7 +256,7 @@ pub async fn share(
         let kind = store::list_kind(conn, list)?.unwrap_or_default();
         let own = store::list(conn, list)?.map(|l| l.name).unwrap_or_default();
         let name = asked.as_deref().and_then(store::clean_list_name).or_else(|| store::clean_list_name(&own)).unwrap_or_else(|| "Board".to_string());
-        Ok((plan, kind, name, shared::count(conn)?))
+        Ok::<_, db::DbError>((plan, kind, name, shared::count(conn)?))
     })
     .await
     .map_err(db_err)?;

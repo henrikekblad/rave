@@ -70,7 +70,7 @@ pub fn task_error(e: TaskError) -> AppError {
     }
 }
 
-pub(crate) fn db_err(e: String) -> AppError {
+pub(crate) fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
@@ -309,7 +309,7 @@ pub async fn set_board(pool: &db::pool::DbPoolManager, user: &str, id: i64, colu
     }
     let u = user.to_string();
     let saved = db::pool::with_user_db(pool, user, move |c| {
-        let Some(stored) = board::stored_layout(c, id)? else { return Ok(None) };
+        let Some(stored) = board::stored_layout(c, id)? else { return Ok::<_, db::DbError>(None) };
         let layout = match board::with_columns(stored.as_deref(), &columns) {
             Ok(l) => l,
             Err(field) => return Ok(Some(Err(Err(field)))),
@@ -371,7 +371,7 @@ pub async fn place(pool: &db::pool::DbPoolManager, user: &str, id: &str, b: Plac
             let Some(list) = board::set_archived(c, &id, archived)? else { return Ok(Err(TaskError::NotFound)) };
             list
         };
-        Ok(board::load(c, list)?.ok_or(TaskError::NotFound))
+        Ok::<_, db::DbError>(board::load(c, list)?.ok_or(TaskError::NotFound))
     })
     .await
     .map_err(db_err)?
@@ -506,7 +506,7 @@ pub(crate) async fn place_of(pool: &db::pool::DbPoolManager, user: &str, task: &
     let t = task.to_string();
     let (exists, card) = db::pool::with_user_db(pool, user, move |c| {
         let exists = crate::tasks::store::task(c, &t)?.is_some();
-        Ok((exists, comments::card_at(c, &t)?))
+        Ok::<_, db::DbError>((exists, comments::card_at(c, &t)?))
     })
     .await
     .map_err(db_err)?;
@@ -645,6 +645,6 @@ pub async fn activity_for(pool: &db::pool::DbPoolManager, user: &str, list: i64,
 
 /// A shared board of the user's, or 404.
 pub(crate) async fn shared_list(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<(), AppError> {
-    let is = db::pool::with_user_db(pool, user, move |c| Ok(crate::tasks::store::list_kind(c, list)?.as_deref() == Some("matrix"))).await.map_err(db_err)?;
+    let is = db::pool::with_user_db(pool, user, move |c| Ok::<_, db::DbError>(crate::tasks::store::list_kind(c, list)?.as_deref() == Some("matrix"))).await.map_err(db_err)?;
     if is { Ok(()) } else { Err(AppError::NotFound("No such shared board".to_string())) }
 }

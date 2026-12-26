@@ -50,6 +50,7 @@ use std::fmt;
 
 use futures::future::BoxFuture;
 use rave_calendar::fail::FetchFail;
+use rave_db::DbError;
 use store::{ListTarget, RemoteRef, Stored, TaskView};
 use vtodo::{Patch, Todo};
 
@@ -91,6 +92,20 @@ impl fmt::Display for TaskError {
 impl From<FetchFail> for TaskError {
     fn from(f: FetchFail) -> Self {
         TaskError::Server(f)
+    }
+}
+
+/// The database's error as the tasks' answer: a refusal keeps its meaning
+/// (no such thing, input refused, [`store::check_limits`] over a limit),
+/// anything else is [`TaskError::Internal`] with the logged text.
+impl From<DbError> for TaskError {
+    fn from(e: DbError) -> Self {
+        match e {
+            DbError::NotFound(_) => TaskError::NotFound,
+            DbError::Invalid(m) => TaskError::Invalid(m.into_owned()),
+            e if store::is_limit(&e) => TaskError::Limit,
+            e => TaskError::Internal(e.to_string()),
+        }
     }
 }
 
@@ -177,12 +192,14 @@ pub fn three_way(base: &Todo, fresh: &Todo, patch: &Patch) -> Option<Patch> {
     Some(patch.clone())
 }
 
-fn internal(e: String) -> TaskError {
-    TaskError::Internal(e)
+/// [`TaskError::from`] a [`DbError`], for `map_err` (one error type for
+/// the closures handed to `with_user_db`).
+fn internal(e: DbError) -> TaskError {
+    e.into()
 }
 
 async fn zone(pool: &db::pool::DbPoolManager, user: &str) -> chrono_tz::Tz {
-    db::pool::with_user_db(pool, user, |c| Ok::<_, String>(vtodo::zone_or_utc(db::calendar::saved_time_zone(c).as_deref()))).await.unwrap_or(chrono_tz::UTC)
+    db::pool::with_user_db(pool, user, |c| Ok::<_, DbError>(vtodo::zone_or_utc(db::calendar::saved_time_zone(c).as_deref()))).await.unwrap_or(chrono_tz::UTC)
 }
 
 /// A CalDAV account's task lists, as the server writes them (its
@@ -264,12 +281,12 @@ async fn keep(pool: &db::pool::DbPoolManager, user: &str, list: i64, id: Option<
             let tx = store::write_tx(c)?;
             let id = store::put_remote(&tx, list, &at, &raw, &todo, &position)?;
             store::check_limits(&tx, list, "local", None)?;
-            tx.commit().map_err(store::sql)?;
+            tx.commit()?;
             Ok(id)
         }
     })
     .await
-    .map_err(|e| if e == rave_calendar::codes::TOO_MANY_EVENTS { TaskError::Limit } else { TaskError::Internal(e) })
+    .map_err(internal)
 }
 
 /// Write a new object into a list. Returns the task's Rave id.
@@ -286,7 +303,7 @@ async fn write_new(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str,
     match list.kind.as_str() {
         "local" => {
             let list_id = list.id;
-            let n: i64 = db::pool::with_user_db(pool, user, move |c| c.query_row("SELECT COUNT(*) FROM tasks WHERE list_id = ?1", [list_id], |r| r.get(0)).map_err(store::sql))
+            let n: i64 = db::pool::with_user_db(pool, user, move |c| c.query_row("SELECT COUNT(*) FROM tasks WHERE list_id = ?1", [list_id], |r| r.get(0)).map_err(DbError::from))
                 .await
                 .map_err(internal)?;
             if n >= store::MAX_TASKS_PER_LIST {
@@ -424,7 +441,7 @@ async fn update_in(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str,
                 };
                 let Some(todo) = vtodo::parse(&raw, z) else { return Ok(Err(TaskError::Invalid("unreadable".into()))) };
                 store::put_task(&tx, &id, list, &RemoteRef::default(), &raw, &todo, "")?;
-                tx.commit().map_err(store::sql)?;
+                tx.commit()?;
                 Ok(Ok(()))
             })
             .await
@@ -606,7 +623,7 @@ pub async fn move_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &
 /// Where the mail a task was made from is now: by its Message-ID (it may
 /// have moved since), else the folder and UID it was in. Only in folders
 /// `readable` lets through.
-pub fn find_mail(conn: &rusqlite::Connection, task: &TaskView, readable: impl Fn(&str) -> bool) -> Result<Option<(String, u32)>, String> {
+pub fn find_mail(conn: &rusqlite::Connection, task: &TaskView, readable: impl Fn(&str) -> bool) -> Result<Option<(String, u32)>, DbError> {
     let Some(m) = &task.mail else { return Ok(None) };
     if let (Some(folder), Some(uid)) = (&m.folder, m.uid)
         && readable(folder)
@@ -618,8 +635,23 @@ pub fn find_mail(conn: &rusqlite::Connection, task: &TaskView, readable: impl Fn
         }
     }
     match &m.message_id {
-        Some(id) if !id.is_empty() => db::messages::find_by_message_id_in(conn, id, readable).map_err(String::from),
+        Some(id) if !id.is_empty() => db::messages::find_by_message_id_in(conn, id, readable),
         _ => Ok(None),
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn db_errors_as_task_errors() {
+        assert_eq!(TaskError::from(DbError::not_found("No such list")), TaskError::NotFound);
+        assert_eq!(TaskError::from(DbError::invalid("Bad column")), TaskError::Invalid("Bad column".into()));
+        assert_eq!(TaskError::from(DbError::conflict(rave_calendar::codes::TOO_MANY_EVENTS)), TaskError::Limit);
+        assert_eq!(TaskError::from(DbError::conflict(rave_calendar::codes::TOO_LARGE)), TaskError::Limit);
+        assert_eq!(TaskError::from(DbError::conflict("no room for the done tasks")), TaskError::Internal("no room for the done tasks".into()));
+        assert_eq!(TaskError::from(DbError::no_row("no such list")), TaskError::Internal("no such list: Query returned no rows".into()));
+    }
+}

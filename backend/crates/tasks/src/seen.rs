@@ -31,7 +31,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::shared::{read_card, CardRead, Place, StateEvent, CARD_EVENT, PLACE_EVENT, VIA_KEY};
-use super::store::sql;
+use crate::db::DbError;
 
 /// New comments noted per card at most (shown as "99+").
 pub const MAX_COMMENTS: i64 = 99;
@@ -63,8 +63,8 @@ fn now_ms() -> i64 {
 }
 
 /// The user's Matrix ID on a shared board; `None`: not a shared board.
-fn me(conn: &Connection, list_id: i64) -> Result<Option<String>, String> {
-    conn.query_row("SELECT user_id FROM board_rooms WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)
+fn me(conn: &Connection, list_id: i64) -> Result<Option<String>, DbError> {
+    conn.query_row("SELECT user_id FROM board_rooms WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(DbError::from)
 }
 
 /// Whether an event's content says an MCP agent made it.
@@ -73,30 +73,29 @@ fn agent_mark(content: &Value) -> bool {
 }
 
 /// When the user last marked the board as seen (noted now when not yet).
-pub fn seen_at(conn: &Connection, list_id: i64) -> Result<i64, String> {
-    conn.execute("INSERT OR IGNORE INTO board_seen (list_id, seen_at) VALUES (?1, ?2)", params![list_id, now_ms()]).map_err(sql)?;
-    conn.query_row("SELECT seen_at FROM board_seen WHERE list_id = ?1", [list_id], |r| r.get(0)).map_err(sql)
+pub fn seen_at(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
+    conn.execute("INSERT OR IGNORE INTO board_seen (list_id, seen_at) VALUES (?1, ?2)", params![list_id, now_ms()])?;
+    conn.query_row("SELECT seen_at FROM board_seen WHERE list_id = ?1", [list_id], |r| r.get(0)).map_err(DbError::from)
 }
 
-fn put(conn: &Connection, list_id: i64, card: &str, kind: &str, ev: &StateEvent, agent: bool) -> Result<(), String> {
+fn put(conn: &Connection, list_id: i64, card: &str, kind: &str, ev: &StateEvent, agent: bool) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO board_changes (list_id, card_id, kind, by, agent, ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (list_id, card_id, kind, ref) DO UPDATE SET by = excluded.by, agent = excluded.agent, ts = MAX(board_changes.ts, excluded.ts)",
         params![list_id, card, kind, ev.sender, agent as i64, ev.ts],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// A card's rows go (deleted, or seen).
-fn forget_card(conn: &Connection, list_id: i64, card: &str) -> Result<usize, String> {
-    conn.execute("DELETE FROM board_changes WHERE list_id = ?1 AND card_id = ?2", params![list_id, card]).map_err(sql)
+fn forget_card(conn: &Connection, list_id: i64, card: &str) -> Result<usize, DbError> {
+    conn.execute("DELETE FROM board_changes WHERE list_id = ?1 AND card_id = ?2", params![list_id, card]).map_err(DbError::from)
 }
 
 /// A card's state event going into the projection (`before`: the content
 /// held until now, `{}` for none): someone else's change is noted. Call it
 /// in the transaction that holds the event.
-pub fn note_state(conn: &Connection, list_id: i64, ev: &StateEvent, before: &Map<String, Value>) -> Result<(), String> {
+pub fn note_state(conn: &Connection, list_id: i64, ev: &StateEvent, before: &Map<String, Value>) -> Result<(), DbError> {
     if ev.kind != CARD_EVENT && ev.kind != PLACE_EVENT {
         return Ok(());
     }
@@ -142,20 +141,18 @@ pub fn note_state(conn: &Connection, list_id: i64, ev: &StateEvent, before: &Map
     }
     let from: Option<Option<String>> = conn
         .query_row("SELECT from_column FROM board_changes WHERE list_id = ?1 AND card_id = ?2 AND kind = 'moved'", params![list_id, card], |r| r.get(0))
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     match from {
         // Back where the user last saw it: no move.
         Some(Some(f)) if f == a.column => {
-            conn.execute("DELETE FROM board_changes WHERE list_id = ?1 AND card_id = ?2 AND kind = 'moved'", params![list_id, card]).map_err(sql)?;
+            conn.execute("DELETE FROM board_changes WHERE list_id = ?1 AND card_id = ?2 AND kind = 'moved'", params![list_id, card])?;
         }
         Some(_) => put(conn, list_id, card, "moved", ev, agent)?,
         None => {
             conn.execute(
                 "INSERT INTO board_changes (list_id, card_id, kind, from_column, by, agent, ts) VALUES (?1, ?2, 'moved', ?3, ?4, ?5, ?6)",
                 params![list_id, card, b.column, ev.sender, agent as i64, ev.ts],
-            )
-            .map_err(sql)?;
+            )?;
         }
     }
     Ok(())
@@ -176,7 +173,7 @@ pub struct Comment<'a> {
 }
 
 /// A comment on a card arrived; returns whether it was noted.
-pub fn note_comment(conn: &Connection, list_id: i64, card: &str, c: Comment<'_>) -> Result<bool, String> {
+pub fn note_comment(conn: &Connection, list_id: i64, card: &str, c: Comment<'_>) -> Result<bool, DbError> {
     let Some(me) = me(conn, list_id)? else { return Ok(false) };
     if c.sender == me && !c.agent {
         return Ok(false);
@@ -185,8 +182,7 @@ pub fn note_comment(conn: &Connection, list_id: i64, card: &str, c: Comment<'_>)
         return Ok(false);
     }
     let n: i64 = conn
-        .query_row("SELECT COUNT(*) FROM board_changes WHERE list_id = ?1 AND card_id = ?2 AND kind = 'comment'", params![list_id, card], |r| r.get(0))
-        .map_err(sql)?;
+        .query_row("SELECT COUNT(*) FROM board_changes WHERE list_id = ?1 AND card_id = ?2 AND kind = 'comment'", params![list_id, card], |r| r.get(0))?;
     if n >= MAX_COMMENTS {
         return Ok(false);
     }
@@ -194,37 +190,35 @@ pub fn note_comment(conn: &Connection, list_id: i64, card: &str, c: Comment<'_>)
         .execute(
             "INSERT OR IGNORE INTO board_changes (list_id, card_id, kind, ref, by, agent, ts) VALUES (?1, ?2, 'comment', ?3, ?4, ?5, ?6)",
             params![list_id, card, c.event_id, c.sender, c.agent as i64, c.ts],
-        )
-        .map_err(sql)?;
+        )?;
     Ok(added > 0)
 }
 
 /// A redacted comment is no news any more; `true` when it was.
-pub fn forget_event(conn: &Connection, list_id: i64, event_id: &str) -> Result<bool, String> {
-    Ok(conn.execute("DELETE FROM board_changes WHERE list_id = ?1 AND kind = 'comment' AND ref = ?2", params![list_id, event_id]).map_err(sql)? > 0)
+pub fn forget_event(conn: &Connection, list_id: i64, event_id: &str) -> Result<bool, DbError> {
+    Ok(conn.execute("DELETE FROM board_changes WHERE list_id = ?1 AND kind = 'comment' AND ref = ?2", params![list_id, event_id])? > 0)
 }
 
 /// The user opened a card: its changes are seen. Returns its board when
 /// there were any.
-pub fn card_seen(conn: &Connection, task_id: &str) -> Result<Option<i64>, String> {
+pub fn card_seen(conn: &Connection, task_id: &str) -> Result<Option<i64>, DbError> {
     let at: Option<(i64, String)> =
-        conn.query_row("SELECT list_id, card_id FROM board_cards WHERE task_id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(sql)?;
+        conn.query_row("SELECT list_id, card_id FROM board_cards WHERE task_id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
     let Some((list, card)) = at else { return Ok(None) };
     Ok((forget_card(conn, list, &card)? > 0).then_some(list))
 }
 
 /// *Mark all as seen*: every change on the board is seen, from now on.
 /// `false`: not a shared board.
-pub fn board_seen(conn: &Connection, list_id: i64) -> Result<bool, String> {
+pub fn board_seen(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
     if me(conn, list_id)?.is_none() {
         return Ok(false);
     }
-    conn.execute("DELETE FROM board_changes WHERE list_id = ?1", [list_id]).map_err(sql)?;
+    conn.execute("DELETE FROM board_changes WHERE list_id = ?1", [list_id])?;
     conn.execute(
         "INSERT INTO board_seen (list_id, seen_at) VALUES (?1, ?2) ON CONFLICT (list_id) DO UPDATE SET seen_at = excluded.seen_at",
         params![list_id, now_ms()],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(true)
 }
 
@@ -232,28 +226,27 @@ pub fn board_seen(conn: &Connection, list_id: i64) -> Result<bool, String> {
 /// the visit before (`None` inside: the first), for the activity log's
 /// "since your last visit" divider; `None`: not a shared board. The time is
 /// the server's, so every device agrees; it never goes back.
-pub fn visit(conn: &Connection, list_id: i64, at: i64) -> Result<Option<Option<i64>>, String> {
+pub fn visit(conn: &Connection, list_id: i64, at: i64) -> Result<Option<Option<i64>>, DbError> {
     if me(conn, list_id)?.is_none() {
         return Ok(None);
     }
-    let previous: Option<i64> = conn.query_row("SELECT visited_at FROM board_visits WHERE list_id = ?1", [list_id], |r| r.get(0)).optional().map_err(sql)?;
+    let previous: Option<i64> = conn.query_row("SELECT visited_at FROM board_visits WHERE list_id = ?1", [list_id], |r| r.get(0)).optional()?;
     conn.execute(
         "INSERT INTO board_visits (list_id, visited_at) VALUES (?1, ?2)
          ON CONFLICT (list_id) DO UPDATE SET visited_at = MAX(board_visits.visited_at, excluded.visited_at)",
         params![list_id, at],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(Some(previous))
 }
 
 /// [`visit`] now.
-pub fn visit_now(conn: &Connection, list_id: i64) -> Result<Option<Option<i64>>, String> {
+pub fn visit_now(conn: &Connection, list_id: i64) -> Result<Option<Option<i64>>, DbError> {
     visit(conn, list_id, now_ms())
 }
 
 /// Cards on the board (not archived) someone else changed since the user
 /// last looked.
-pub fn changed_count(conn: &Connection, list_id: i64) -> Result<i64, String> {
+pub fn changed_count(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
     conn.query_row(
         "SELECT COUNT(DISTINCT c.card_id) FROM board_changes c
          JOIN board_cards b ON b.list_id = c.list_id AND b.card_id = c.card_id
@@ -262,26 +255,25 @@ pub fn changed_count(conn: &Connection, list_id: i64) -> Result<i64, String> {
         [list_id],
         |r| r.get(0),
     )
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// Fill in the tasks' `change` (cards of shared boards; one query per list).
-pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result<(), String> {
+pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result<(), DbError> {
     let lists: HashSet<i64> = tasks.iter().map(|t| t.list_id).collect();
     let mut st = conn
         .prepare_cached(
             "SELECT b.task_id, c.kind, c.from_column, c.by, c.agent, c.ts FROM board_changes c
              JOIN board_cards b ON b.list_id = c.list_id AND b.card_id = c.card_id
              WHERE c.list_id = ?1 AND b.task_id IS NOT NULL",
-        )
-        .map_err(sql)?;
+        )?;
     let mut found: HashMap<String, CardChange> = HashMap::new();
     for list in lists {
         let rows = st.query_map([list], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)? != 0, r.get::<_, i64>(5)?))
         });
-        for row in rows.map_err(sql)? {
-            let (task, kind, from, by, agent, ts) = row.map_err(sql)?;
+        for row in rows? {
+            let (task, kind, from, by, agent, ts) = row?;
             let c = found.entry(task).or_default();
             match kind.as_str() {
                 "created" => c.new = true,

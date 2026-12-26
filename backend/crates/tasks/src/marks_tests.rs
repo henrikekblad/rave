@@ -237,10 +237,10 @@ async fn a_list_kept_from_a_board_keeps_labels_as_categories() {
         let stored = with_labels(None, &[LabelInput { id: None, name: "Bug".into(), color: Some("red".into()) }]).unwrap();
         board::save_layout(c, list, &stored)?;
         let bug = Marks::of(&stored).labels[0].id.clone();
-        c.execute("UPDATE tasks SET labels = ?2, number = NULL WHERE id = ?1", params![a_id, json!([bug]).to_string()]).map_err(sql)?;
+        c.execute("UPDATE tasks SET labels = ?2, number = NULL WHERE id = ?1", params![a_id, json!([bug]).to_string()])?;
         keep_from_board(c, list)?;
         let t = store::task(c, &a_id)?.unwrap();
-        Ok::<_, String>((t.labels, t.number))
+        Ok::<_, DbError>((t.labels, t.number))
     })
     .await
     .unwrap();
