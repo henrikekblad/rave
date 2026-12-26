@@ -22,6 +22,7 @@ use crate::db;
 use crate::db::DbError;
 use crate::db::calendars::CalendarsError;
 use crate::db::calendar::{format_stored_time, occurrence_starts, parse_stored_time, CreateEvent, TimeForm};
+use crate::db::DbResult;
 
 /// One synced Google event, as `google_events` keeps it.
 struct Synced {
@@ -80,11 +81,11 @@ pub fn turn_on(conn: &Connection, account_id: i64) -> Result<bool, DbError> {
 /// Whether the account's calendar is on (V157; an unknown account: no).
 /// A sync checks it again in the transaction that stores what it fetched: a
 /// calendar turned off meanwhile ([`release`]) must not be filled again.
-pub(crate) fn is_on(conn: &Connection, account_id: i64) -> Result<bool, String> {
+pub(crate) fn is_on(conn: &Connection, account_id: i64) -> DbResult<bool> {
     conn.query_row("SELECT calendar FROM google_accounts WHERE id = ?1", [account_id], |r| r.get::<_, i64>(0))
         .optional()
         .map(|v| v.is_some_and(|v| v != 0))
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 fn load(conn: &Connection, account_id: i64) -> Result<Vec<Synced>, DbError> {

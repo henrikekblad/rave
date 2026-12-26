@@ -36,6 +36,7 @@ use super::feed;
 use super::http::{codes, CalendarHttp, FetchFail, Fetched, PrivateHosts, Validators};
 use crate::db;
 use crate::secret_box::SecretBox;
+use crate::db::{DbError, DbResult};
 
 pub const MAX_SOURCES_PER_USER: i64 = 50;
 /// Events kept over all of one user's subscriptions.
@@ -193,13 +194,13 @@ fn row_to_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<SubscriptionView> {
     })
 }
 
-pub fn list(conn: &Connection) -> Result<Vec<SubscriptionView>, String> {
-    let mut st = conn.prepare(&format!("{VIEW_SQL} ORDER BY s.name COLLATE NOCASE, s.id")).map_err(|e| e.to_string())?;
-    st.query_map([], row_to_view).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
+pub fn list(conn: &Connection) -> DbResult<Vec<SubscriptionView>> {
+    let mut st = conn.prepare(&format!("{VIEW_SQL} ORDER BY s.name COLLATE NOCASE, s.id"))?;
+    st.query_map([], row_to_view)?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
-pub fn get(conn: &Connection, id: i64) -> Result<Option<SubscriptionView>, String> {
-    conn.query_row(&format!("{VIEW_SQL} AND s.id = ?1"), [id], row_to_view).optional().map_err(|e| e.to_string())
+pub fn get(conn: &Connection, id: i64) -> DbResult<Option<SubscriptionView>> {
+    conn.query_row(&format!("{VIEW_SQL} AND s.id = ?1"), [id], row_to_view).optional().map_err(DbError::from)
 }
 
 pub fn has_sources(conn: &Connection) -> bool {
@@ -207,36 +208,34 @@ pub fn has_sources(conn: &Connection) -> bool {
 }
 
 /// Add a subscription; `seal` seals the URL for the new id.
-pub fn insert(conn: &Connection, name: &str, host: &str, c: &Changes, seal: impl Fn(i64) -> Vec<u8>) -> Result<i64, String> {
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM cal_sources", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+pub fn insert(conn: &Connection, name: &str, host: &str, c: &Changes, seal: impl Fn(i64) -> Vec<u8>) -> DbResult<i64> {
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM cal_sources", [], |r| r.get(0))?;
     if n >= MAX_SOURCES_PER_USER {
-        return Err(api_codes::LIMIT.to_string());
+        return Err(DbError::conflict(api_codes::LIMIT));
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn)?;
     tx.execute(
         "INSERT INTO cal_sources (kind, name, url_enc, host, refresh_minutes) VALUES ('ics', ?1, x'', ?2, ?3)",
         params![name, host, c.refresh_minutes.unwrap_or(DEFAULT_REFRESH_MINUTES)],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     let id = tx.last_insert_rowid();
-    tx.execute("UPDATE cal_sources SET url_enc = ?2 WHERE id = ?1", params![id, seal(id)]).map_err(|e| e.to_string())?;
+    tx.execute("UPDATE cal_sources SET url_enc = ?2 WHERE id = ?1", params![id, seal(id)])?;
     tx.execute(
         "INSERT INTO cal_calendars (source_id, name, color, visible, reminder_minutes) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![id, name, c.color.as_deref().unwrap_or("blue"), c.visible.unwrap_or(true) as i64, c.reminder_minutes.flatten()],
-    )
-    .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
+    )?;
+    tx.commit()?;
     Ok(id)
 }
 
 /// Apply changes; a new URL (`sealed`, `host`) starts over (validators gone,
 /// fetched at once). Returns whether the source exists.
-pub fn update(conn: &Connection, id: i64, c: &Changes, new_url: Option<(Vec<u8>, String)>) -> Result<bool, String> {
+pub fn update(conn: &Connection, id: i64, c: &Changes, new_url: Option<(Vec<u8>, String)>) -> DbResult<bool> {
     if !is_subscription(conn, id)? {
         return Ok(false);
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
-    let run = |sql: &str, p: &[&dyn rusqlite::ToSql]| tx.execute(sql, p).map(|_| ()).map_err(|e| e.to_string());
+    let tx = crate::db::write_tx(conn)?;
+    let run = |sql: &str, p: &[&dyn rusqlite::ToSql]| tx.execute(sql, p).map(|_| ()).map_err(DbError::from);
     if let Some(name) = &c.name {
         run("UPDATE cal_sources SET name = ?2 WHERE id = ?1", &[&id, name])?;
         run("UPDATE cal_calendars SET name = ?2 WHERE source_id = ?1", &[&id, name])?;
@@ -264,27 +263,26 @@ pub fn update(conn: &Connection, id: i64, c: &Changes, new_url: Option<(Vec<u8>,
             &[&id, &sealed, &host],
         )?;
     }
-    tx.commit().map_err(|e| e.to_string())?;
+    tx.commit()?;
     Ok(true)
 }
 
 /// Remove a subscription and its events (nothing is changed at the source).
-pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn delete(conn: &Connection, id: i64) -> DbResult<bool> {
     if !is_subscription(conn, id)? {
         return Ok(false);
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_events WHERE calendar_id IN (SELECT id FROM cal_calendars WHERE source_id = ?1)", [id])
-        .map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id]).map_err(|e| e.to_string())?;
-    let n = tx.execute("DELETE FROM cal_sources WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn)?;
+    tx.execute("DELETE FROM cal_events WHERE calendar_id IN (SELECT id FROM cal_calendars WHERE source_id = ?1)", [id])?;
+    tx.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id])?;
+    let n = tx.execute("DELETE FROM cal_sources WHERE id = ?1", [id])?;
+    tx.commit()?;
     Ok(n > 0)
 }
 
 /// Whether `id` is a subscription (not another kind of source).
-fn is_subscription(conn: &Connection, id: i64) -> Result<bool, String> {
-    conn.query_row("SELECT EXISTS (SELECT 1 FROM cal_sources WHERE id = ?1 AND kind = 'ics')", [id], |r| r.get(0)).map_err(|e| e.to_string())
+fn is_subscription(conn: &Connection, id: i64) -> DbResult<bool> {
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM cal_sources WHERE id = ?1 AND kind = 'ics')", [id], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// What a sync needs from the row.
@@ -300,7 +298,7 @@ struct SourceRow {
     zone: Option<String>,
 }
 
-fn load(conn: &Connection, id: i64) -> Result<Option<SourceRow>, String> {
+fn load(conn: &Connection, id: i64) -> DbResult<Option<SourceRow>> {
     conn.query_row(
         "SELECT url_enc, etag, last_modified, body_hash, parsed_at, refresh_minutes, failures, name, host FROM cal_sources WHERE id = ?1 AND kind = 'ics'",
         [id],
@@ -319,7 +317,7 @@ fn load(conn: &Connection, id: i64) -> Result<Option<SourceRow>, String> {
         },
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
     .map(|o| o.map(|mut row| {
         row.zone = db::calendar::saved_time_zone(conn);
         row
@@ -348,54 +346,49 @@ pub(super) fn next_after_failure(now: i64, refresh_minutes: i64, failures: i64, 
     now + delay
 }
 
-fn record_ok(conn: &Connection, id: i64, now: i64, refresh_minutes: i64, validators: Option<&Validators>, warning: Option<String>) -> Result<(), String> {
+fn record_ok(conn: &Connection, id: i64, now: i64, refresh_minutes: i64, validators: Option<&Validators>, warning: Option<String>) -> DbResult<()> {
     conn.execute(
         "UPDATE cal_sources SET status = 'ok', last_ok_at = ?2, last_attempt_at = ?2, failures = 0, last_error = NULL,
                 last_error_detail = NULL, next_sync_at = ?3 WHERE id = ?1",
         params![id, now, next_after_ok(now, refresh_minutes)],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     if let Some(v) = validators {
-        conn.execute("UPDATE cal_sources SET etag = ?2, last_modified = ?3 WHERE id = ?1", params![id, v.etag, v.last_modified])
-            .map_err(|e| e.to_string())?;
+        conn.execute("UPDATE cal_sources SET etag = ?2, last_modified = ?3 WHERE id = ?1", params![id, v.etag, v.last_modified])?;
     }
     if let Some(w) = warning {
-        conn.execute("UPDATE cal_sources SET last_warning = NULLIF(?2, '') WHERE id = ?1", params![id, w]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE cal_sources SET last_warning = NULLIF(?2, '') WHERE id = ?1", params![id, w])?;
     }
     Ok(())
 }
 
-fn record_failure(conn: &Connection, id: i64, now: i64, row: &SourceRow, fail: &FetchFail) -> Result<(), String> {
+fn record_failure(conn: &Connection, id: i64, now: i64, row: &SourceRow, fail: &FetchFail) -> DbResult<()> {
     let failures = row.failures + 1;
     conn.execute(
         "UPDATE cal_sources SET status = 'error', last_attempt_at = ?2, failures = ?3, last_error = ?4, last_error_detail = ?5,
                 next_sync_at = ?6 WHERE id = ?1",
         params![id, now, failures, fail.code, fail.detail, next_after_failure(now, row.refresh_minutes, failures, fail)],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
 /// Replace the source's events with a new copy (one transaction).
-fn store_feed(conn: &Connection, id: i64, parsed: &feed::ParsedFeed, hash: &str, now: i64, rename: Option<&str>) -> Result<(), String> {
-    let cal_id: i64 = conn.query_row("SELECT id FROM cal_calendars WHERE source_id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())?;
+fn store_feed(conn: &Connection, id: i64, parsed: &feed::ParsedFeed, hash: &str, now: i64, rename: Option<&str>) -> DbResult<()> {
+    let cal_id: i64 = conn.query_row("SELECT id FROM cal_calendars WHERE source_id = ?1", [id], |r| r.get(0))?;
     // The user's other subscriptions count towards their total.
     let others: i64 = conn
-        .query_row("SELECT COUNT(*) FROM cal_events WHERE calendar_id != ?1", [cal_id], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT COUNT(*) FROM cal_events WHERE calendar_id != ?1", [cal_id], |r| r.get(0))?;
     if others + parsed.events.len() as i64 > MAX_EVENTS_PER_USER {
-        return Err(codes::TOO_MANY_EVENTS.to_string());
+        return Err(DbError::conflict(codes::TOO_MANY_EVENTS));
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [cal_id]).map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn)?;
+    tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [cal_id])?;
     {
         let mut ins = tx
             .prepare(
                 "INSERT OR IGNORE INTO cal_events (calendar_id, event_id, ical_uid, summary, description, location, start_time, end_time,
                      all_day, status, organizer, attendees, meeting_url)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
         for e in &parsed.events {
             ins.execute(params![
                 cal_id,
@@ -411,16 +404,15 @@ fn store_feed(conn: &Connection, id: i64, parsed: &feed::ParsedFeed, hash: &str,
                 e.organizer,
                 serde_json::to_string(&e.attendees).unwrap_or_else(|_| "[]".into()),
                 e.url,
-            ])
-            .map_err(|e| e.to_string())?;
+            ])?;
         }
     }
-    tx.execute("UPDATE cal_sources SET body_hash = ?2, parsed_at = ?3 WHERE id = ?1", params![id, hash, now]).map_err(|e| e.to_string())?;
+    tx.execute("UPDATE cal_sources SET body_hash = ?2, parsed_at = ?3 WHERE id = ?1", params![id, hash, now])?;
     if let Some(name) = rename {
-        tx.execute("UPDATE cal_sources SET name = ?2 WHERE id = ?1", params![id, name]).map_err(|e| e.to_string())?;
-        tx.execute("UPDATE cal_calendars SET name = ?2 WHERE source_id = ?1", params![id, name]).map_err(|e| e.to_string())?;
+        tx.execute("UPDATE cal_sources SET name = ?2 WHERE id = ?1", params![id, name])?;
+        tx.execute("UPDATE cal_calendars SET name = ?2 WHERE source_id = ?1", params![id, name])?;
     }
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(DbError::from)
 }
 
 /// What the last copy leaves to know (see `SubscriptionView::warning`).
@@ -642,10 +634,10 @@ impl Subscriptions {
         })
         .await;
         if let Err(e) = stored {
-            if e == codes::TOO_MANY_EVENTS {
+            if matches!(&e, DbError::Conflict(m) if m == codes::TOO_MANY_EVENTS) {
                 self.failed(user, id, now, row, FetchFail::new(codes::TOO_MANY_EVENTS)).await;
             }
-            return Err(e);
+            return Err(e.to_string());
         }
         Ok(Synced::Updated { events })
     }
@@ -687,7 +679,7 @@ mod tests {
         for i in 0..MAX_SOURCES_PER_USER {
             insert(&conn, &format!("s{i}"), "example.com", &Changes::default(), |_| vec![1]).unwrap();
         }
-        assert_eq!(insert(&conn, "one more", "example.com", &Changes::default(), |_| vec![1]).unwrap_err(), api_codes::LIMIT);
+        assert_eq!(insert(&conn, "one more", "example.com", &Changes::default(), |_| vec![1]).unwrap_err(), DbError::conflict(api_codes::LIMIT));
     }
 
     #[test]
@@ -731,7 +723,7 @@ mod tests {
             events: (0..=MAX_EVENTS_PER_USER).map(|i| feed::FeedEvent { key: i.to_string(), ..parsed.events[0].clone() }).collect(),
             ..feed::ParsedFeed::default()
         };
-        assert_eq!(store_feed(&conn, id, &big, "h2", 3, None).unwrap_err(), codes::TOO_MANY_EVENTS);
+        assert_eq!(store_feed(&conn, id, &big, "h2", 3, None).unwrap_err(), DbError::conflict(codes::TOO_MANY_EVENTS));
         assert_eq!(get(&conn, id).unwrap().unwrap().events, 1, "the last good copy stays");
     }
 }

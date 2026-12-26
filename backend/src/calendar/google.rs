@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db;
 use api_error::Refusal;
+use crate::db::{DbError, DbResult};
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
@@ -738,13 +739,12 @@ enum Replace {
 /// added; otherwise only one already there is updated. Returns whether the
 /// account has them now, and the scopes it held before (`None`: it was not
 /// there; `Some(None)`: NULL).
-fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace) -> Result<(bool, Option<Option<String>>), String> {
+fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace) -> DbResult<(bool, Option<Option<String>>)> {
     let existing: Option<(i64, Option<String>, i64)> = conn
         .query_row("SELECT id, scopes, access_expires FROM google_accounts WHERE lower(email) = lower(?1)", [row.email], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     match existing {
         Some((id, held, access_expires)) => {
             let scopes = match row.scope {
@@ -760,8 +760,7 @@ fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace
                 "UPDATE google_accounts SET refresh_token_enc = ?2, access_token = ?3, access_expires = ?4, scopes = ?5,
                      fetch_account_id = COALESCE(?6, fetch_account_id) WHERE id = ?1",
                 params![id, row.sealed, row.access, row.expires, scopes, row.fetch_account_id],
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
             Ok((true, Some(held)))
         }
         None if insert => {
@@ -769,8 +768,7 @@ fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace
             conn.execute(
                 "INSERT INTO google_accounts (email, refresh_token_enc, access_token, access_expires, fetch_account_id, scopes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![row.email, row.sealed, row.access, row.expires, row.fetch_account_id, scopes],
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
             Ok((true, None))
         }
         None => Ok((false, None)),
@@ -781,13 +779,13 @@ fn store_grant(conn: &Connection, row: &GrantRow, insert: bool, replace: Replace
 /// if it still holds the refresh token Google refused (`sealed`, as read
 /// before the renewal): a sign-in that stored a new grant meanwhile keeps
 /// it. Returns whether the mark was written.
-fn mark_refused(conn: &Connection, account_id: i64, sealed: &[u8]) -> Result<bool, String> {
+fn mark_refused(conn: &Connection, account_id: i64, sealed: &[u8]) -> DbResult<bool> {
     conn.execute(
         "UPDATE google_accounts SET access_token = NULL, access_expires = ?2 WHERE id = ?1 AND refresh_token_enc = ?3",
         params![account_id, REFUSED, sealed],
     )
     .map(|n| n > 0)
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// A connected account as the settings page shows it.
@@ -829,7 +827,7 @@ pub struct CalendarView {
     pub selected: bool,
 }
 
-pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountView>, String> {
+pub fn list_accounts(conn: &Connection) -> DbResult<Vec<AccountView>> {
     let mut accounts: Vec<AccountView> = conn
         .prepare("SELECT id, email, fetch_account_id, scopes, calendar, access_expires FROM google_accounts ORDER BY id")
         .and_then(|mut st| {
@@ -850,8 +848,7 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountView>, String> {
                 })
             })?
             .collect()
-        })
-        .map_err(|e| e.to_string())?;
+        })?;
     for a in &mut accounts {
         a.tasks = crate::tasks::google::view(conn, a.id)?;
         a.contacts = crate::contacts::google::view(conn, a.id)?;
@@ -872,26 +869,23 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<AccountView>, String> {
                     })
                 })?
                 .collect()
-            })
-            .map_err(|e| e.to_string())?;
+            })?;
     }
     Ok(accounts)
 }
 
-pub fn set_selected(conn: &Connection, account_id: i64, calendar_id: &str, selected: bool) -> Result<(), String> {
+pub fn set_selected(conn: &Connection, account_id: i64, calendar_id: &str, selected: bool) -> DbResult<()> {
     crate::db::write_atomic(conn, |conn| set_selected_in(conn, account_id, calendar_id, selected))
 }
 
-fn set_selected_in(conn: &Connection, account_id: i64, calendar_id: &str, selected: bool) -> Result<(), String> {
+fn set_selected_in(conn: &Connection, account_id: i64, calendar_id: &str, selected: bool) -> DbResult<()> {
     conn.execute(
         "UPDATE google_calendars SET selected = ?3, sync_token = CASE WHEN ?3 = 0 THEN NULL ELSE sync_token END
          WHERE account_id = ?1 AND calendar_id = ?2",
         params![account_id, calendar_id, selected as i64],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     if !selected {
-        conn.execute("DELETE FROM google_events WHERE account_id = ?1 AND calendar_id = ?2", params![account_id, calendar_id])
-            .map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM google_events WHERE account_id = ?1 AND calendar_id = ?2", params![account_id, calendar_id])?;
     }
     Ok(())
 }
@@ -989,7 +983,7 @@ impl GoogleCalendar {
             // waits, then finds the row and updates it (`UNIQUE(email)`).
             crate::db::write_atomic(conn, |conn| store_grant(conn, &row, true, Replace::Always).map(|_| ()))
         })
-        .await
+        .await.map_err(String::from)
     }
 
     /// A Google sign-in made for mail (Settings → Accounts, "Sign in again")
@@ -1015,7 +1009,7 @@ impl GoogleCalendar {
             let row = GrantRow { email: &email, sealed: &sealed, access: &access, expires, fetch_account_id: Some(fetch_account_id), scope: scope.as_deref(), assumed: "" };
             crate::db::write_atomic(conn, |conn| store_grant(conn, &row, false, Replace::IfCovers).map(|(stored, _)| stored))
         })
-        .await
+        .await.map_err(String::from)
     }
 
     /// Forget an account (and ask Google to drop Rave's access), its task
@@ -1561,7 +1555,7 @@ pub struct EventDetails {
 /// html_link, conference, guests, attachments, ical_uid, summary
 type DetailsRow = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, String);
 
-pub fn event_details(conn: &Connection, id: &str) -> Result<Option<EventDetails>, String> {
+pub fn event_details(conn: &Connection, id: &str) -> DbResult<Option<EventDetails>> {
     let Some((account_id, event_id)) = parse_id(id) else { return Ok(None) };
     let row: Option<DetailsRow> = conn
         .query_row(
@@ -1570,8 +1564,7 @@ pub fn event_details(conn: &Connection, id: &str) -> Result<Option<EventDetails>
             params![account_id, event_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let Some((html_link, conference, guests, attachments, ical_uid, summary)) = row else { return Ok(None) };
     let people: Vec<Person> = guests.as_deref().and_then(|g| serde_json::from_str(g).ok()).unwrap_or_default();
     let guests: Vec<Guest> = people
@@ -1726,7 +1719,7 @@ async fn sync_refusal(resp: reqwest::Response, what: &str) -> String {
 }
 
 /// Store (or replace) one Google event in the local copy.
-fn store_event(conn: &Connection, account_id: i64, cal: &str, e: &Event) -> Result<(), String> {
+fn store_event(conn: &Connection, account_id: i64, cal: &str, e: &Event) -> DbResult<()> {
     let (Some((start, all_day)), Some((end, _))) =
         (e.start.as_ref().and_then(stored_time), e.end.as_ref().and_then(stored_time))
     else {
@@ -1767,8 +1760,7 @@ fn store_event(conn: &Connection, account_id: i64, cal: &str, e: &Event) -> Resu
             e.original_start_time.as_ref().and_then(stored_time).map(|(t, _)| t),
             e.guest_copy() as i64,
         ],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 

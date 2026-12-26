@@ -65,6 +65,7 @@ use crate::db::calendar::{parse_stored_time, TimeForm};
 use crate::db::calendar_series::Scope;
 use crate::fetch::oauth::GraphTokenError;
 use crate::fetch::FetchService;
+use crate::db::{DbError, DbResult};
 
 pub const REFRESH_MINUTES: i64 = 10;
 pub const MAX_PARALLEL: usize = 4;
@@ -166,13 +167,12 @@ pub struct AccountView {
 // Database
 // ---------------------------------------------------------------------------
 
-fn calendars_of(conn: &Connection, source: i64) -> Result<Vec<CalendarView>, String> {
+fn calendars_of(conn: &Connection, source: i64) -> DbResult<Vec<CalendarView>> {
     let mut st = conn
         .prepare(
             "SELECT c.id, c.name, c.color, c.visible, c.can_write, c.is_primary, c.owner, (SELECT COUNT(*) FROM cal_events e WHERE e.calendar_id = c.id)
              FROM cal_calendars c WHERE c.source_id = ?1 ORDER BY c.is_primary DESC, c.name COLLATE NOCASE, c.id",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     st.query_map([source], |r| {
         Ok(CalendarView {
             id: r.get(0)?,
@@ -184,10 +184,9 @@ fn calendars_of(conn: &Connection, source: i64) -> Result<Vec<CalendarView>, Str
             owner: r.get(6)?,
             events: r.get(7)?,
         })
-    })
-    .map_err(|e| e.to_string())?
+    })?
     .collect::<Result<_, _>>()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 const VIEW_SQL: &str = "SELECT id, COALESCE(fetch_account_id, 0), COALESCE(login, ''), status, last_ok_at, last_attempt_at, last_error, last_error_detail
@@ -208,17 +207,17 @@ fn row_to_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<AccountView> {
     })
 }
 
-pub fn list(conn: &Connection) -> Result<Vec<AccountView>, String> {
-    let mut st = conn.prepare(&format!("{VIEW_SQL} ORDER BY id")).map_err(|e| e.to_string())?;
-    let mut out: Vec<AccountView> = st.query_map([], row_to_view).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+pub fn list(conn: &Connection) -> DbResult<Vec<AccountView>> {
+    let mut st = conn.prepare(&format!("{VIEW_SQL} ORDER BY id"))?;
+    let mut out: Vec<AccountView> = st.query_map([], row_to_view)?.collect::<Result<_, _>>()?;
     for a in &mut out {
         a.calendars = calendars_of(conn, a.id)?;
     }
     Ok(out)
 }
 
-pub fn get(conn: &Connection, id: i64) -> Result<Option<AccountView>, String> {
-    let Some(mut a) = conn.query_row(&format!("{VIEW_SQL} AND id = ?1"), [id], row_to_view).optional().map_err(|e| e.to_string())? else {
+pub fn get(conn: &Connection, id: i64) -> DbResult<Option<AccountView>> {
+    let Some(mut a) = conn.query_row(&format!("{VIEW_SQL} AND id = ?1"), [id], row_to_view).optional()? else {
         return Ok(None);
     };
     a.calendars = calendars_of(conn, id)?;
@@ -231,57 +230,53 @@ pub fn has_sources(conn: &Connection) -> bool {
 
 /// The source of a connected account, created (or started again: after
 /// consent was given anew) to sync at once.
-pub fn ensure_source(conn: &Connection, fetch_account: i64, email: &str) -> Result<i64, String> {
+pub fn ensure_source(conn: &Connection, fetch_account: i64, email: &str) -> DbResult<i64> {
     crate::db::write_atomic(conn, |conn| ensure_source_in(conn, fetch_account, email))
 }
 
-fn ensure_source_in(conn: &Connection, fetch_account: i64, email: &str) -> Result<i64, String> {
+fn ensure_source_in(conn: &Connection, fetch_account: i64, email: &str) -> DbResult<i64> {
     let existing: Option<i64> = conn
         .query_row("SELECT id FROM cal_sources WHERE kind = 'graph' AND fetch_account_id = ?1", [fetch_account], |r| r.get(0))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     if let Some(id) = existing {
         conn.execute(
             "UPDATE cal_sources SET status = CASE WHEN status = 'needs_consent' THEN 'pending' ELSE status END, failures = 0,
                     next_sync_at = 0, login = ?2 WHERE id = ?1",
             params![id, email],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
         return Ok(id);
     }
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM cal_sources", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM cal_sources", [], |r| r.get(0))?;
     if n >= MAX_SOURCES_PER_USER {
-        return Err("limit".into());
+        return Err(DbError::conflict("limit"));
     }
     conn.execute(
         "INSERT INTO cal_sources (kind, name, url_enc, host, refresh_minutes, login, fetch_account_id) VALUES ('graph', ?1, x'', 'graph.microsoft.com', ?2, ?1, ?3)",
         params![email, REFRESH_MINUTES, fetch_account],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(conn.last_insert_rowid())
 }
 
 /// Remove a source and what Rave keeps of it (nothing changes at Microsoft).
-pub fn delete(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn delete(conn: &Connection, id: i64) -> DbResult<bool> {
     if get(conn, id)?.is_none() {
         return Ok(false);
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn)?;
     let cals = "SELECT id FROM cal_calendars WHERE source_id = ?1";
-    tx.execute(&format!("DELETE FROM cal_events WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
-    tx.execute(&format!("DELETE FROM graph_series WHERE calendar_id IN ({cals})"), [id]).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id]).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_sources WHERE id = ?1", [id]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())?;
+    tx.execute(&format!("DELETE FROM cal_events WHERE calendar_id IN ({cals})"), [id])?;
+    tx.execute(&format!("DELETE FROM graph_series WHERE calendar_id IN ({cals})"), [id])?;
+    tx.execute("DELETE FROM cal_calendars WHERE source_id = ?1", [id])?;
+    tx.execute("DELETE FROM cal_sources WHERE id = ?1", [id])?;
+    tx.commit()?;
     Ok(true)
 }
 
 /// The account is removed: its calendar source goes with it.
-pub fn delete_for_account(conn: &Connection, fetch_account: i64) -> Result<(), String> {
+pub fn delete_for_account(conn: &Connection, fetch_account: i64) -> DbResult<()> {
     let ids: Vec<i64> = conn
         .prepare("SELECT id FROM cal_sources WHERE kind = 'graph' AND fetch_account_id = ?1")
-        .and_then(|mut st| st.query_map([fetch_account], |r| r.get(0))?.collect())
-        .map_err(|e| e.to_string())?;
+        .and_then(|mut st| st.query_map([fetch_account], |r| r.get(0))?.collect())?;
     for id in ids {
         delete(conn, id)?;
     }
@@ -289,24 +284,23 @@ pub fn delete_for_account(conn: &Connection, fetch_account: i64) -> Result<(), S
 }
 
 /// Show or hide a calendar, or change its colour. Returns whether it exists.
-pub fn update_calendar(conn: &Connection, source: i64, cal: i64, visible: Option<bool>, color: Option<&str>) -> Result<bool, String> {
+pub fn update_calendar(conn: &Connection, source: i64, cal: i64, visible: Option<bool>, color: Option<&str>) -> DbResult<bool> {
     let exists: bool = conn
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM cal_calendars c JOIN cal_sources s ON s.id = c.source_id WHERE c.id = ?2 AND s.id = ?1 AND s.kind = 'graph')",
             params![source, cal],
             |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     if !exists {
         return Ok(false);
     }
     if let Some(color) = color {
-        conn.execute("UPDATE cal_calendars SET color = ?2 WHERE id = ?1", params![cal, color]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE cal_calendars SET color = ?2 WHERE id = ?1", params![cal, color])?;
     }
     if let Some(v) = visible {
-        conn.execute("UPDATE cal_calendars SET visible = ?2 WHERE id = ?1", params![cal, v as i64]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE cal_calendars SET visible = ?2 WHERE id = ?1", params![cal, v as i64])?;
         if v {
-            conn.execute("UPDATE cal_sources SET next_sync_at = 0 WHERE id = ?1 AND status != 'needs_consent'", [source]).map_err(|e| e.to_string())?;
+            conn.execute("UPDATE cal_sources SET next_sync_at = 0 WHERE id = ?1 AND status != 'needs_consent'", [source])?;
         }
     }
     Ok(true)
@@ -319,14 +313,14 @@ struct Row {
     failures: i64,
 }
 
-fn load(conn: &Connection, id: i64) -> Result<Option<Row>, String> {
+fn load(conn: &Connection, id: i64) -> DbResult<Option<Row>> {
     conn.query_row(
         "SELECT COALESCE(fetch_account_id, 0), failures FROM cal_sources WHERE id = ?1 AND kind = 'graph'",
         [id],
         |r| Ok(Row { fetch_account: r.get(0)?, failures: r.get(1)? }),
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 #[derive(Debug, Clone)]
@@ -339,10 +333,9 @@ struct CalRow {
     anchored_at: i64,
 }
 
-fn cal_rows(conn: &Connection, source: i64) -> Result<Vec<CalRow>, String> {
+fn cal_rows(conn: &Connection, source: i64) -> DbResult<Vec<CalRow>> {
     let mut st = conn
-        .prepare("SELECT id, remote_id, visible, is_primary, sync_token, expanded_at FROM cal_calendars WHERE source_id = ?1 ORDER BY id")
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT id, remote_id, visible, is_primary, sync_token, expanded_at FROM cal_calendars WHERE source_id = ?1 ORDER BY id")?;
     st.query_map([source], |r| {
         Ok(CalRow {
             id: r.get(0)?,
@@ -352,23 +345,22 @@ fn cal_rows(conn: &Connection, source: i64) -> Result<Vec<CalRow>, String> {
             delta: r.get(4)?,
             anchored_at: r.get(5)?,
         })
-    })
-    .map_err(|e| e.to_string())?
+    })?
     .collect::<Result<_, _>>()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// Follow Graph's calendar list: new ones added (shown), gone ones removed
 /// with their events, names, write access, default and owner updated (the
 /// user's colour stays).
-fn apply_listing(conn: &Connection, source: i64, listed: &[RemoteCalendar]) -> Result<(), String> {
+fn apply_listing(conn: &Connection, source: i64, listed: &[RemoteCalendar]) -> DbResult<()> {
     let stored = cal_rows(conn, source)?;
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn)?;
     let listed_ids: HashSet<&str> = listed.iter().map(|c| c.id.as_str()).collect();
     for row in stored.iter().filter(|r| !listed_ids.contains(r.remote_id.as_str())) {
-        tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [row.id]).map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM graph_series WHERE calendar_id = ?1", [row.id]).map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM cal_calendars WHERE id = ?1", [row.id]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [row.id])?;
+        tx.execute("DELETE FROM graph_series WHERE calendar_id = ?1", [row.id])?;
+        tx.execute("DELETE FROM cal_calendars WHERE id = ?1", [row.id])?;
     }
     for (i, c) in listed.iter().enumerate() {
         let color = c.hex_color.as_deref().map(super::store::nearest_color).unwrap_or(ROTATION[i % ROTATION.len()]);
@@ -378,10 +370,9 @@ fn apply_listing(conn: &Connection, source: i64, listed: &[RemoteCalendar]) -> R
              ON CONFLICT (source_id, remote_id) DO UPDATE SET name = excluded.name, writable = excluded.writable, can_write = excluded.can_write,
                  remote_color = excluded.remote_color, is_primary = excluded.is_primary, owner = excluded.owner",
             params![source, c.id, c.name, color, c.can_edit as i64, c.hex_color, c.is_default as i64, c.owner],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     }
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(DbError::from)
 }
 
 /// What one calendar's round brings, stored at once.
@@ -399,7 +390,7 @@ struct Batch {
     anchored_at: i64,
 }
 
-fn insert_event(tx: &Connection, cal: i64, m: &Mapped) -> Result<(), String> {
+fn insert_event(tx: &Connection, cal: i64, m: &Mapped) -> DbResult<()> {
     tx.prepare_cached(
         "INSERT OR REPLACE INTO cal_events (calendar_id, event_id, ical_uid, summary, description, location, start_time, end_time, all_day,
              status, organizer, attendees, meeting_url, recurrence_id, rrule, graph_id, series_master_id, event_type, guest_copy, my_response,
@@ -431,55 +422,49 @@ fn insert_event(tx: &Connection, cal: i64, m: &Mapped) -> Result<(), String> {
             m.reminders,
             m.html_link,
         ])
-    })
-    .map_err(|e| e.to_string())?;
+    })?;
     Ok(())
 }
 
-fn store_batch(conn: &Connection, cal: i64, b: &Batch, now: i64) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+fn store_batch(conn: &Connection, cal: i64, b: &Batch, now: i64) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     if b.full {
-        tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [cal]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1", [cal])?;
     }
     for (id, rule, data) in &b.masters {
         tx.execute(
             "INSERT OR REPLACE INTO graph_series (calendar_id, master_id, rule, data, fetched_at) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![cal, id, rule, data, now],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
         // The series' rule may have changed: its occurrences show the new one.
-        tx.execute("UPDATE cal_events SET rrule = ?3 WHERE calendar_id = ?1 AND series_master_id = ?2", params![cal, id, rule])
-            .map_err(|e| e.to_string())?;
+        tx.execute("UPDATE cal_events SET rrule = ?3 WHERE calendar_id = ?1 AND series_master_id = ?2", params![cal, id, rule])?;
     }
     for id in &b.removed {
-        tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND (graph_id = ?2 OR series_master_id = ?2)", params![cal, id])
-            .map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM graph_series WHERE calendar_id = ?1 AND master_id = ?2", params![cal, id]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND (graph_id = ?2 OR series_master_id = ?2)", params![cal, id])?;
+        tx.execute("DELETE FROM graph_series WHERE calendar_id = ?1 AND master_id = ?2", params![cal, id])?;
     }
     for m in &b.upserts {
         insert_event(&tx, cal, m)?;
     }
-    let n: i64 = tx.query_row("SELECT COUNT(*) FROM cal_events WHERE calendar_id = ?1", [cal], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let n: i64 = tx.query_row("SELECT COUNT(*) FROM cal_events WHERE calendar_id = ?1", [cal], |r| r.get(0))?;
     if n as usize > MAX_EVENTS_PER_CALENDAR {
-        return Err(codes::TOO_MANY_EVENTS.to_string());
+        return Err(DbError::conflict(codes::TOO_MANY_EVENTS));
     }
-    let total: i64 = tx.query_row("SELECT COUNT(*) FROM cal_events", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let total: i64 = tx.query_row("SELECT COUNT(*) FROM cal_events", [], |r| r.get(0))?;
     if total > MAX_EVENTS_PER_USER {
-        return Err(codes::TOO_MANY_EVENTS.to_string());
+        return Err(DbError::conflict(codes::TOO_MANY_EVENTS));
     }
-    tx.execute("UPDATE cal_calendars SET sync_token = ?2, expanded_at = ?3 WHERE id = ?1", params![cal, b.delta, b.anchored_at])
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.execute("UPDATE cal_calendars SET sync_token = ?2, expanded_at = ?3 WHERE id = ?1", params![cal, b.delta, b.anchored_at])?;
+    tx.commit().map_err(DbError::from)
 }
 
-fn stored_masters(conn: &Connection, cal: i64, ids: &[String]) -> Result<HashMap<String, (Option<String>, Value)>, String> {
+fn stored_masters(conn: &Connection, cal: i64, ids: &[String]) -> DbResult<HashMap<String, (Option<String>, Value)>> {
     let mut out = HashMap::new();
-    let mut st = conn.prepare_cached("SELECT rule, data FROM graph_series WHERE calendar_id = ?1 AND master_id = ?2").map_err(|e| e.to_string())?;
+    let mut st = conn.prepare_cached("SELECT rule, data FROM graph_series WHERE calendar_id = ?1 AND master_id = ?2")?;
     for id in ids {
         if let Some((rule, data)) = st
             .query_row(params![cal, id], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?)))
-            .optional()
-            .map_err(|e| e.to_string())?
+            .optional()?
         {
             out.insert(id.clone(), (rule, serde_json::from_str(&data).unwrap_or(Value::Null)));
         }
@@ -502,17 +487,16 @@ fn next_after_failure(now: i64, failures: i64, fail: &FetchFail) -> i64 {
     now + delay
 }
 
-fn record_ok(conn: &Connection, id: i64, now: i64) -> Result<(), String> {
+fn record_ok(conn: &Connection, id: i64, now: i64) -> DbResult<()> {
     conn.execute(
         "UPDATE cal_sources SET status = 'ok', last_ok_at = ?2, last_attempt_at = ?2, failures = 0, last_error = NULL,
                 last_error_detail = NULL, next_sync_at = ?3 WHERE id = ?1",
         params![id, now, next_ok(now)],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
-fn record_failure(conn: &Connection, id: i64, now: i64, failures: i64, fail: &FetchFail) -> Result<(), String> {
+fn record_failure(conn: &Connection, id: i64, now: i64, failures: i64, fail: &FetchFail) -> DbResult<()> {
     let failures = failures + 1;
     let (status, next) = if fail.code == graph_codes::NEEDS_CONSENT {
         ("needs_consent", now + STOPPED_SECS)
@@ -523,8 +507,7 @@ fn record_failure(conn: &Connection, id: i64, now: i64, failures: i64, fail: &Fe
         "UPDATE cal_sources SET status = ?2, last_attempt_at = ?3, failures = ?4, last_error = ?5, last_error_detail = ?6, next_sync_at = ?7
          WHERE id = ?1",
         params![id, status, now, failures, fail.code, fail.detail, next],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
@@ -713,7 +696,7 @@ impl GraphAccounts {
         match self.sync_with(user, id, &token).await {
             Ok(()) => {
                 let now = now();
-                db::pool::with_user_db(&self.pool, user, move |c| record_ok(c, id, now)).await
+                db::pool::with_user_db(&self.pool, user, move |c| record_ok(c, id, now)).await.map_err(String::from)
             }
             Err(fail) => {
                 if fail.code == codes::AUTH {
@@ -729,14 +712,14 @@ impl GraphAccounts {
     async fn sync_with(&self, user: &str, id: i64, token: &str) -> Result<(), FetchFail> {
         let internal = |e: String| FetchFail::new(codes::HTTP_STATUS).detail(e);
         let listed = self.client.list_calendars(token).await.map_err(|e| fail_of(&e))?;
-        db::pool::with_user_db(&self.pool, user, move |c| apply_listing(c, id, &listed)).await.map_err(internal)?;
-        let cals = db::pool::with_user_db(&self.pool, user, move |c| cal_rows(c, id)).await.map_err(internal)?;
+        db::pool::with_user_db(&self.pool, user, move |c| apply_listing(c, id, &listed)).await.map_err(|e| internal(e.to_string()))?;
+        let cals = db::pool::with_user_db(&self.pool, user, move |c| cal_rows(c, id)).await.map_err(|e| internal(e.to_string()))?;
         for cal in cals.into_iter().filter(|c| c.visible) {
             let batch = self.sync_calendar(user, token, &cal).await.map_err(|e| fail_of(&e))?;
             let now = now();
             let cal_id = cal.id;
             db::pool::with_user_db(&self.pool, user, move |c| store_batch(c, cal_id, &batch, now)).await.map_err(|e| {
-                if e == codes::TOO_MANY_EVENTS { FetchFail::new(codes::TOO_MANY_EVENTS) } else { internal(e) }
+                if matches!(&e, DbError::Conflict(m) if m == codes::TOO_MANY_EVENTS) { FetchFail::new(codes::TOO_MANY_EVENTS) } else { internal(e.to_string()) }
             })?;
         }
         Ok(())
@@ -826,7 +809,7 @@ impl GraphAccounts {
             .collect();
         let known = {
             let w = wanted.clone();
-            db::pool::with_user_db(&self.pool, user, move |c| stored_masters(c, cal, &w)).await.map_err(GraphError::Transient)?
+            db::pool::with_user_db(&self.pool, user, move |c| stored_masters(c, cal, &w)).await.map_err(|e| GraphError::Transient(e.to_string()))?
         };
         let mut fetched = 0;
         for id in wanted {
@@ -946,7 +929,7 @@ struct Shown {
     reminders: Option<String>,
 }
 
-fn load_shown(conn: &Connection, cal: i64, event: &str) -> Result<Option<Shown>, String> {
+fn load_shown(conn: &Connection, cal: i64, event: &str) -> DbResult<Option<Shown>> {
     conn.query_row(
         "SELECT c.source_id, c.remote_id, c.writable, e.graph_id, e.series_master_id, e.event_type, e.guest_copy, e.recurrence_id,
                 e.summary, e.description, e.location, e.start_time, e.end_time, e.all_day, e.attendees, e.rrule, e.reminders
@@ -977,7 +960,7 @@ fn load_shown(conn: &Connection, cal: i64, event: &str) -> Result<Option<Shown>,
         },
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 fn addresses(list: &[String]) -> Vec<String> {
@@ -1147,7 +1130,7 @@ impl GraphAccounts {
     }
 
     async fn write_token(&self, user: &str, source: i64) -> Result<String, EditError> {
-        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, source)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, source)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         self.token(user, source, &row).await.map_err(EditError::Server)
     }
 
@@ -1155,7 +1138,7 @@ impl GraphAccounts {
     async fn locate(&self, user: &str, id: &str) -> Result<(Shown, String), EditError> {
         let (cal, event) = super::store::parse_cal_id(id).ok_or(EditError::NotFound)?;
         let event = event.to_string();
-        let shown = db::pool::with_user_db(&self.pool, user, move |c| load_shown(c, cal, &event)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let shown = db::pool::with_user_db(&self.pool, user, move |c| load_shown(c, cal, &event)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if !shown.writable {
             return Err(EditError::ReadOnly);
         }
@@ -1436,7 +1419,7 @@ impl GraphAccounts {
         };
         let (cal, event) = super::store::parse_cal_id(id).ok_or(EditError::NotFound)?;
         let event = event.to_string();
-        let shown = db::pool::with_user_db(&self.pool, user, move |c| load_shown(c, cal, &event)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let shown = db::pool::with_user_db(&self.pool, user, move |c| load_shown(c, cal, &event)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if !shown.guest_copy {
             return Err(EditError::Invalid("You organize this event".into()));
         }

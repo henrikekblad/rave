@@ -11,6 +11,8 @@ use ical::property::Property;
 use ical::IcalParser;
 use serde::Serialize;
 
+use crate::db::{DbError, DbResult};
+
 /// An attendee's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PartStat {
@@ -145,23 +147,21 @@ pub fn invite_uid(body: &crate::imap::types::ImapMessageBody) -> Option<String> 
 }
 
 /// Remember that a cached message carries the invitation `ical_uid`.
-pub fn record_invite_message(conn: &rusqlite::Connection, folder: &str, uid: u32, ical_uid: &str) -> Result<(), String> {
+pub fn record_invite_message(conn: &rusqlite::Connection, folder: &str, uid: u32, ical_uid: &str) -> DbResult<()> {
     conn.execute(
         "INSERT OR IGNORE INTO invite_messages (ical_uid, message_id)
          SELECT ?1, message_id FROM messages WHERE folder = ?2 AND uid = ?3 AND message_id IS NOT NULL",
         rusqlite::params![ical_uid, folder, uid],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     conn.execute(
         "UPDATE messages SET is_invite = 1 WHERE folder = ?1 AND uid = ?2",
         rusqlite::params![folder, uid],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
 /// Where the newest mail with this invitation is now (folder, UID), trash and spam left out.
-pub fn find_invite_message(conn: &rusqlite::Connection, ical_uid: &str) -> Result<Option<(String, u32)>, String> {
+pub fn find_invite_message(conn: &rusqlite::Connection, ical_uid: &str) -> DbResult<Option<(String, u32)>> {
     use rusqlite::OptionalExtension;
     conn.query_row(
         &format!(
@@ -174,7 +174,7 @@ pub fn find_invite_message(conn: &rusqlite::Connection, ical_uid: &str) -> Resul
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// Remove Google Calendar's own Yes/No/Maybe buttons (and their "Reply for

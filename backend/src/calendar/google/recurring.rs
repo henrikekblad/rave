@@ -23,6 +23,7 @@ use super::{google_error, google_json, now, urlencoding, writable, Event, EventI
 use crate::db;
 use crate::db::calendar::TimeForm;
 use crate::db::calendar_series::{count_before, same_rule, split_rules, Scope};
+use crate::db::{DbError, DbResult};
 
 /// Series rules fetched per sync at most (the rest on the next ones).
 const MAX_SERIES_FETCHES: usize = 50;
@@ -58,7 +59,7 @@ struct Current {
     guest_copy: bool,
 }
 
-fn load(conn: &rusqlite::Connection, account_id: i64, event_id: &str) -> Result<Option<Current>, String> {
+fn load(conn: &rusqlite::Connection, account_id: i64, event_id: &str) -> DbResult<Option<Current>> {
     conn.query_row(
         "SELECT calendar_id, summary, description, location, start_time, end_time, all_day, guests,
                 recurring_event_id, original_start, guest_copy
@@ -81,7 +82,7 @@ fn load(conn: &rusqlite::Connection, account_id: i64, event_id: &str) -> Result<
         },
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 fn zone(tz: Option<&str>) -> chrono_tz::Tz {

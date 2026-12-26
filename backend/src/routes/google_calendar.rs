@@ -29,6 +29,7 @@ use crate::auth::session::SessionState;
 use crate::calendar::google;
 use crate::db;
 use crate::error::AppError;
+use crate::db::DbResult;
 
 fn service() -> Result<&'static Arc<google::GoogleCalendar>, AppError> {
     google::global().ok_or_else(|| AppError::ServiceUnavailable("Google calendars are not set up on this server".to_string()))
@@ -41,7 +42,7 @@ pub async fn list(
     let configured = google::global().is_some();
     let accounts = db::pool::with_user_db(&pool, &session.user_hash, google::list_accounts)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(serde_json::json!({ "configured": configured, "accounts": accounts })).into_response())
 }
 
@@ -81,7 +82,7 @@ pub(crate) fn return_target(v: Option<&str>) -> Result<google::ReturnTo, AppErro
 /// account whose calendar is off or was never granted. The callback turns on
 /// what was asked for (`turn_on_asked`): a calendar the user turned off must
 /// not come back on, and resync, because Tasks or Contacts needed a scope.
-pub(crate) fn leaves_out_calendar(conn: &rusqlite::Connection, calendar: Option<&str>, hint: Option<&str>, others: bool) -> Result<bool, String> {
+pub(crate) fn leaves_out_calendar(conn: &rusqlite::Connection, calendar: Option<&str>, hint: Option<&str>, others: bool) -> DbResult<bool> {
     use rusqlite::OptionalExtension;
     match calendar {
         Some("0" | "false") => return Ok(true),
@@ -91,24 +92,21 @@ pub(crate) fn leaves_out_calendar(conn: &rusqlite::Connection, calendar: Option<
     let Some(hint) = hint.map(str::trim).filter(|h| others && !h.is_empty()) else { return Ok(false) };
     let account: Option<(bool, Option<String>)> = conn
         .query_row("SELECT calendar, scopes FROM google_accounts WHERE lower(email) = lower(?1)", [hint], |r| Ok((r.get::<_, i64>(0)? != 0, r.get(1)?)))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     Ok(account.is_some_and(|(on, scopes)| !on || !google::has_calendar_scope(scopes.as_deref())))
 }
 
 /// What a hinted address already holds, asked for again when it signs in
 /// again (nothing is turned on): the scopes of its Google parts, and whether
 /// its mail is signed in with Google too (one grant serves both).
-pub(crate) fn held_by(conn: &rusqlite::Connection, hint: Option<&str>) -> Result<(google::Features, bool), String> {
+pub(crate) fn held_by(conn: &rusqlite::Connection, hint: Option<&str>) -> DbResult<(google::Features, bool)> {
     use rusqlite::OptionalExtension;
     let Some(hint) = hint.map(str::trim).filter(|h| h.contains('@')) else { return Ok((google::Features::default(), false)) };
     let scopes: Option<Option<String>> = conn
         .query_row("SELECT scopes FROM google_accounts WHERE lower(email) = lower(?1)", [hint], |r| r.get(0))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let mail: bool = conn
-        .query_row("SELECT EXISTS(SELECT 1 FROM fetch_accounts WHERE auth = 'google' AND lower(username) = lower(?1))", [hint], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT EXISTS(SELECT 1 FROM fetch_accounts WHERE auth = 'google' AND lower(username) = lower(?1))", [hint], |r| r.get(0))?;
     Ok((scopes.map(|s| google::Features::held(s.as_deref())).unwrap_or_default(), mail))
 }
 
@@ -323,7 +321,7 @@ pub async fn select(
 ) -> Result<Response, AppError> {
     db::pool::with_user_db(&pool, &session.user_hash, move |conn| google::set_selected(conn, b.account_id, &b.calendar_id, b.selected))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     if b.selected {
         let svc = service()?;
         svc.sync_user(&pool, &session.user_hash).await.map_err(AppError::ServiceUnavailable)?;

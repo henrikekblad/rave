@@ -69,7 +69,7 @@ fn changes(b: Body) -> Result<(Changes, Option<String>), AppError> {
 async fn view(pool: &db::pool::DbPoolManager, svc: &Subscriptions, user: &str, id: i64) -> Result<Response, AppError> {
     let v = db::pool::with_user_db(pool, user, move |c| subscriptions::get(c, id))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
         .ok_or_else(|| AppError::NotFound("No such subscription".to_string()))?;
     Ok(Json(subscriptions::SubscriptionView { refreshing: svc.is_refreshing(user, id), ..v }).into_response())
 }
@@ -81,7 +81,7 @@ pub async fn list(
     let Some(svc) = subscriptions::global() else {
         return Ok(Json(serde_json::json!({ "available": false, "subscriptions": [] })).into_response());
     };
-    let list = db::pool::with_user_db(&pool, &session.user_hash, subscriptions::list).await.map_err(AppError::InternalError)?;
+    let list = db::pool::with_user_db(&pool, &session.user_hash, subscriptions::list).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     let list: Vec<_> = list
         .into_iter()
         .map(|v| {
@@ -117,10 +117,10 @@ pub async fn create(
     let id = db::pool::with_user_db(&pool, &user, move |conn| subscriptions::insert(conn, &name, &host, &c, sealer))
         .await
         .map_err(|e| {
-            if e == api_codes::LIMIT {
+            if matches!(&e, db::DbError::Conflict(m) if m == api_codes::LIMIT) {
                 AppError::Status { status: StatusCode::FORBIDDEN, code: api_codes::LIMIT, message: "Too many subscriptions".to_string() }
             } else {
-                AppError::InternalError(e)
+                AppError::InternalError(e.to_string())
             }
         })?;
     svc.user_changed(&user).await;
@@ -146,7 +146,7 @@ pub async fn update(
     let refetch = new_url.is_some() || c.refresh_minutes.is_some();
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |conn| subscriptions::update(conn, id, &c, new_url))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     if !found {
         return Err(AppError::NotFound("No such subscription".to_string()));
     }
@@ -164,7 +164,7 @@ pub async fn remove(
     service()?;
     let deleted = db::pool::with_user_db(&pool, &session.user_hash, move |conn| subscriptions::delete(conn, id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     if !deleted {
         return Err(AppError::NotFound("No such subscription".to_string()));
     }
@@ -179,7 +179,7 @@ pub async fn refresh(
     let svc = service()?;
     let exists = db::pool::with_user_db(&pool, &session.user_hash, move |conn| subscriptions::get(conn, id))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
         .is_some();
     if !exists {
         return Err(AppError::NotFound("No such subscription".to_string()));

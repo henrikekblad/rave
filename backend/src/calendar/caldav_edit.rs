@@ -42,6 +42,7 @@ use super::super::ical_edit::{self as ie, Component, Dt, DtProp, Ical};
 use super::*;
 use crate::db::calendar::{parse_stored_time, TimeForm};
 use crate::db::calendar_series::{count_before, localize_until, rule_part, rule_with, split_rules, Scope};
+use crate::db::{DbError, DbResult};
 
 /// Why a change was not made (`rave-calendar`).
 pub use rave_calendar::fail::EditError;
@@ -862,7 +863,7 @@ fn plan_answer(raw: &str, uid: &str, partstat: &str, ctx: &Ctx) -> Result<(Strin
 // Database
 // ---------------------------------------------------------------------------
 
-fn load_shown(conn: &Connection, cal: i64, event: &str) -> Result<Option<(Shown, String, bool)>, String> {
+fn load_shown(conn: &Connection, cal: i64, event: &str) -> DbResult<Option<(Shown, String, bool)>> {
     conn.query_row(
         "SELECT e.object_href, e.recurrence_id, e.ical_uid, e.summary, e.description, e.location, e.start_time, e.end_time, e.all_day,
                 e.meeting_url, e.attendees, e.rrule, o.url_path, o.etag, o.raw, c.remote_id, c.writable, c.source_id, s.kind
@@ -900,22 +901,21 @@ fn load_shown(conn: &Connection, cal: i64, event: &str) -> Result<Option<(Shown,
         },
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// How the user stands to a CalDAV event (`cal:<calendar>:<event>`): whether
 /// it is a meeting someone else organizes (no editing then), and the user's
 /// answer in it (accepted, tentative, declined, needsAction) when they are
 /// invited. `None` when the event or its object is not there.
-pub fn viewer_state(conn: &Connection, id: &str, me: &[String]) -> Result<Option<(bool, Option<String>)>, String> {
+pub fn viewer_state(conn: &Connection, id: &str, me: &[String]) -> DbResult<Option<(bool, Option<String>)>> {
     let Some((cal, event)) = super::super::store::parse_cal_id(id) else { return Ok(None) };
     let Some((shown, kind, _)) = load_shown(conn, cal, event)? else { return Ok(None) };
     if kind != "caldav" {
         return Ok(None);
     }
     let login: String = conn
-        .query_row("SELECT COALESCE(login, '') FROM cal_sources WHERE id = ?1", [shown.source], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT COALESCE(login, '') FROM cal_sources WHERE id = ?1", [shown.source], |r| r.get(0))?;
     let me = my_addresses(me, &login);
     let (Some(cal_obj), Some(uid)) = (Ical::parse(&shown.raw), shown.uid.as_deref()) else { return Ok(None) };
     let comps: Vec<&Component> = cal_obj.events_of(uid).collect();
@@ -947,7 +947,7 @@ pub fn viewer_state(conn: &Connection, id: &str, me: &[String]) -> Result<Option
 /// The stored object of a CalDAV event (`cal:<calendar>:<event>`), as the
 /// server has it: (calendar, href, object). For the scheduling engine, which
 /// compares an object before and after a write.
-pub fn object_of(conn: &Connection, id: &str) -> Result<Option<(i64, String, String)>, String> {
+pub fn object_of(conn: &Connection, id: &str) -> DbResult<Option<(i64, String, String)>> {
     let Some((cal, event)) = super::super::store::parse_cal_id(id) else { return Ok(None) };
     conn.query_row(
         "SELECT e.object_href, o.raw FROM cal_events e JOIN cal_objects o ON o.calendar_id = e.calendar_id AND o.href = e.object_href
@@ -956,18 +956,18 @@ pub fn object_of(conn: &Connection, id: &str) -> Result<Option<(i64, String, Str
         |r| Ok((cal, r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// The stored object at `href` of a CalDAV calendar.
-pub fn object_at(conn: &Connection, cal: i64, href: &str) -> Result<Option<String>, String> {
+pub fn object_at(conn: &Connection, cal: i64, href: &str) -> DbResult<Option<String>> {
     conn.query_row("SELECT raw FROM cal_objects WHERE calendar_id = ?1 AND href = ?2", params![cal, href], |r| r.get(0))
         .optional()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// A CalDAV calendar the user may write to: (source, collection URL).
-fn writable_calendar(conn: &Connection, cal: i64) -> Result<Option<(i64, String, bool)>, String> {
+fn writable_calendar(conn: &Connection, cal: i64) -> DbResult<Option<(i64, String, bool)>> {
     conn.query_row(
         "SELECT c.source_id, c.remote_id, c.writable FROM cal_calendars c JOIN cal_sources s ON s.id = c.source_id
          WHERE c.id = ?1 AND s.kind = 'caldav'",
@@ -975,47 +975,44 @@ fn writable_calendar(conn: &Connection, cal: i64) -> Result<Option<(i64, String,
         |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)),
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// Store an object as the server has it, with its instances.
-fn put_object(conn: &Connection, cal: i64, href: &str, path: &str, etag: Option<&str>, raw: &str, events: &[feed::FeedEvent]) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2", params![cal, href]).map_err(|e| e.to_string())?;
+fn put_object(conn: &Connection, cal: i64, href: &str, path: &str, etag: Option<&str>, raw: &str, events: &[feed::FeedEvent]) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
+    tx.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2", params![cal, href])?;
     let uid = events.iter().find_map(|e| e.uid.clone());
     tx.execute(
         "INSERT INTO cal_objects (calendar_id, href, url_path, etag, ical_uid, raw) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (calendar_id, href) DO UPDATE SET url_path = excluded.url_path, etag = excluded.etag,
              ical_uid = excluded.ical_uid, raw = excluded.raw",
         params![cal, href, path, etag, uid, raw],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     insert_events(&tx, cal, href, events)?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(DbError::from)
 }
 
-fn drop_object(conn: &Connection, cal: i64, href: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2", params![cal, href]).map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM cal_objects WHERE calendar_id = ?1 AND href = ?2", params![cal, href]).map_err(|e| e.to_string())?;
+fn drop_object(conn: &Connection, cal: i64, href: &str) -> DbResult<()> {
+    conn.execute("DELETE FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2", params![cal, href])?;
+    conn.execute("DELETE FROM cal_objects WHERE calendar_id = ?1 AND href = ?2", params![cal, href])?;
     Ok(())
 }
 
 /// The Rave id of an object's instance after a write: the occurrence `key`
 /// when it still exists, else the object's first instance.
-fn instance_id(conn: &Connection, cal: i64, href: &str, key: Option<&str>) -> Result<Option<String>, String> {
+fn instance_id(conn: &Connection, cal: i64, href: &str, key: Option<&str>) -> DbResult<Option<String>> {
     let by_key: Option<String> = match key {
         Some(k) => conn
             .query_row("SELECT event_id FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2 AND recurrence_id = ?3", params![cal, href, k], |r| r.get(0))
-            .optional()
-            .map_err(|e| e.to_string())?,
+            .optional()?,
         None => None,
     };
     let id = match by_key {
         Some(id) => Some(id),
         None => conn
             .query_row("SELECT event_id FROM cal_events WHERE calendar_id = ?1 AND object_href = ?2 ORDER BY start_time LIMIT 1", params![cal, href], |r| r.get(0))
-            .optional()
-            .map_err(|e| e.to_string())?,
+            .optional()?,
     };
     Ok(id.map(|e: String| format!("cal:{cal}:{e}")))
 }
@@ -1058,7 +1055,7 @@ fn my_addresses(me: &[String], login: &str) -> Vec<String> {
 impl CalDavAccounts {
     /// The account's session (refused while its password is refused).
     pub(crate) async fn edit_session(&self, user: &str, source: i64) -> Result<(Row, String), EditError> {
-        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, source)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, source)).await.map_err(|e| internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         let status: String = db::pool::with_user_db(&self.pool, user, move |c| {
             c.query_row("SELECT status FROM cal_sources WHERE id = ?1", [source], |r| r.get(0)).map_err(|e| e.to_string())
         })
@@ -1095,7 +1092,7 @@ impl CalDavAccounts {
                 Ok(Some((data, etag)))
             }
             Fetched::Gone => {
-                db::pool::with_user_db(&self.pool, user, move |c| drop_object(c, cal, &href)).await.map_err(internal)?;
+                db::pool::with_user_db(&self.pool, user, move |c| drop_object(c, cal, &href)).await.map_err(|e| internal(e.to_string()))?;
                 Ok(None)
             }
             Fetched::Skipped => Err(EditError::Server(FetchFail::new(codes::TOO_LARGE))),
@@ -1110,7 +1107,7 @@ impl CalDavAccounts {
             put_object(c, cal, &href, &path, etag.as_deref(), &raw, &events)
         })
         .await
-        .map_err(internal)
+        .map_err(|e| internal(e.to_string()))
     }
 
     /// Store what was written: the body sent when the server gave an etag
@@ -1125,7 +1122,7 @@ impl CalDavAccounts {
     /// Create an event in a CalDAV calendar. Returns its Rave id.
     pub async fn create_event(&self, user: &str, calendar: i64, input: &EventInput, me: &[String]) -> Result<Option<String>, EditError> {
         let (source, collection, writable) =
-            db::pool::with_user_db(&self.pool, user, move |c| writable_calendar(c, calendar)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+            db::pool::with_user_db(&self.pool, user, move |c| writable_calendar(c, calendar)).await.map_err(|e| internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if !writable {
             return Err(EditError::ReadOnly);
         }
@@ -1151,7 +1148,7 @@ impl CalDavAccounts {
         }
         r?;
         let href = t.href.clone();
-        db::pool::with_user_db(&self.pool, user, move |c| instance_id(c, calendar, &href, None)).await.map_err(internal)
+        db::pool::with_user_db(&self.pool, user, move |c| instance_id(c, calendar, &href, None)).await.map_err(|e| internal(e.to_string()))
     }
 
     /// Change a CalDAV event; for an occurrence of a series, `scope` says
@@ -1180,7 +1177,7 @@ impl CalDavAccounts {
             return Ok(None);
         }
         let (cal, href, key) = (t.cal, t.href.clone(), shown.occurrence.clone());
-        db::pool::with_user_db(&self.pool, user, move |c| instance_id(c, cal, &href, key.as_deref())).await.map_err(internal)
+        db::pool::with_user_db(&self.pool, user, move |c| instance_id(c, cal, &href, key.as_deref())).await.map_err(|e| internal(e.to_string()))
     }
 
     /// Delete a CalDAV event; for an occurrence of a series, `scope` says which.
@@ -1204,7 +1201,7 @@ impl CalDavAccounts {
     /// are mailed by the server.
     pub async fn schedules(&self, user: &str, calendar: i64) -> Result<bool, EditError> {
         let (source, collection, writable) =
-            db::pool::with_user_db(&self.pool, user, move |c| writable_calendar(c, calendar)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+            db::pool::with_user_db(&self.pool, user, move |c| writable_calendar(c, calendar)).await.map_err(|e| internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if !writable {
             return Err(EditError::ReadOnly);
         }
@@ -1251,7 +1248,7 @@ impl CalDavAccounts {
         let (cal, event) = super::super::store::parse_cal_id(id).ok_or(EditError::NotFound)?;
         let event = event.to_string();
         let (shown, kind, writable) =
-            db::pool::with_user_db(&self.pool, user, move |c| load_shown(c, cal, &event)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+            db::pool::with_user_db(&self.pool, user, move |c| load_shown(c, cal, &event)).await.map_err(|e| internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if kind != "caldav" || !writable {
             return Err(EditError::ReadOnly);
         }
@@ -1319,7 +1316,7 @@ impl CalDavAccounts {
                     match &plan {
                         Plan::Delete => {
                             let (cal, href) = (t.cal, t.href.clone());
-                            db::pool::with_user_db(&self.pool, user, move |c| drop_object(c, cal, &href)).await.map_err(internal)?;
+                            db::pool::with_user_db(&self.pool, user, move |c| drop_object(c, cal, &href)).await.map_err(|e| internal(e.to_string()))?;
                         }
                         Plan::Put(body) | Plan::Split { old: body, .. } => self.after_put(user, session, t, new_etag, body).await?,
                     }
@@ -1331,7 +1328,7 @@ impl CalDavAccounts {
                 Written::Gone => {
                     self.undo(session, created.as_ref()).await;
                     let (cal, href) = (t.cal, t.href.clone());
-                    db::pool::with_user_db(&self.pool, user, move |c| drop_object(c, cal, &href)).await.map_err(internal)?;
+                    db::pool::with_user_db(&self.pool, user, move |c| drop_object(c, cal, &href)).await.map_err(|e| internal(e.to_string()))?;
                     // Deleting what is already gone is done.
                     return if plan == Plan::Delete { Ok(()) } else { Err(EditError::Conflict) };
                 }
