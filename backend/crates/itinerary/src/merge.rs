@@ -24,8 +24,10 @@ pub fn same(a: &Booking, b: &Booking) -> bool {
     };
     match (norm(&a.number), norm(&b.number)) {
         (Some(x), Some(y)) => x == y && refs_agree,
-        // No number on one side: the reference decides.
-        _ => ra.is_some() && ra == rb,
+        // No number on one side: the reference decides, unless both give a
+        // time and the times differ (the two ways of a return trip on one
+        // day, under one reference, are two bookings).
+        _ => ra.is_some() && ra == rb && !(a.start.len() > 10 && b.start.len() > 10 && a.start != b.start),
     }
 }
 
@@ -128,5 +130,11 @@ mod tests {
         assert!(same(&event(Some("T1")), &event(Some("t1"))));
         assert!(!same(&event(None), &event(None)));
         assert!(!same(&event(Some("T1")), &event(Some("T2"))));
+        // One reference, no numbers, the same day: other times are other
+        // bookings (both ways of a bus ticket); a date alone still takes the time.
+        let bus = |start: &str| Booking { reference: Some("T1".into()), ..Booking::new(Kind::Bus, start.into()) };
+        assert!(!same(&bus("2027-06-10T09:30"), &bus("2027-06-10T22:40")));
+        assert!(same(&bus("2027-06-10T09:30"), &bus("2027-06-10T09:30")));
+        assert!(same(&bus("2027-06-10"), &bus("2027-06-10T22:40")));
     }
 }
