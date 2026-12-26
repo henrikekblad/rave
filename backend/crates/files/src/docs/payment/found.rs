@@ -12,7 +12,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::{Found, Source, apply, qr};
-use crate::files::docs::store::R;
+use crate::docs::store::R;
 
 /// `user_meta` key prefix of what was found in a file (JSON [`Cached`]).
 pub const FOUND_PREFIX: &str = "files.payment_found.";
@@ -111,7 +111,7 @@ pub fn text_key(text: &str, receipt_type: bool) -> String {
 
 /// Whether file `file_id`'s document type is a receipt's.
 pub fn receipt_typed(conn: &Connection, file_id: i64) -> R<bool> {
-    let s = crate::files::docs::store::summaries(conn, &[file_id])?;
+    let s = crate::docs::store::summaries(conn, &[file_id])?;
     Ok(s.get(&file_id).and_then(|s| s.doc_type.as_deref()).is_some_and(super::vocab::is_receipt_type))
 }
 
@@ -174,9 +174,9 @@ fn key(file_id: i64) -> String {
 /// The content (sha-256) of file `file_id` now; `None` for a folder or an
 /// empty file.
 pub fn current_sha(conn: &Connection, file_id: i64) -> R<Option<String>> {
-    let f = crate::files::db::get_live(conn, file_id)?;
+    let f = crate::db::get_live(conn, file_id)?;
     let Some(vid) = f.current_version_id.filter(|_| !f.is_folder()) else { return Ok(None) };
-    Ok(Some(crate::files::db::version(conn, file_id, vid)?.sha256))
+    Ok(Some(crate::db::version(conn, file_id, vid)?.sha256))
 }
 
 /// What is kept for file `file_id`, if anything.
@@ -208,7 +208,7 @@ pub fn store(conn: &Connection, file_id: i64, sha: &str, text: &str, qr: Option<
         "INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)",
         params![key(file_id), serde_json::to_string(&c).unwrap_or_default()],
     )?;
-    apply::clear_unreported(conn, file_id, found.kind, crate::files::now())?;
+    apply::clear_unreported(conn, file_id, found.kind, crate::now())?;
     Ok(c)
 }
 

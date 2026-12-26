@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::files::db::FilesError;
+use crate::db::FilesError;
 
 #[derive(Debug, PartialEq)]
 pub enum DocError {
@@ -680,7 +680,7 @@ pub fn notes(conn: &Connection, file_id: i64) -> R<Vec<DocNote>> {
 
 /// A file's document fields (also for one without any).
 pub fn document(conn: &Connection, file_id: i64) -> R<FileDocument> {
-    let f = crate::files::db::get(conn, file_id)?;
+    let f = crate::db::get(conn, file_id)?;
     if f.is_folder() {
         return Err(DocError::Invalid("Folders have no document fields".into()));
     }
@@ -692,7 +692,7 @@ pub fn document(conn: &Connection, file_id: i64) -> R<FileDocument> {
 
 /// A live file (not a folder, not in the trash).
 fn live_file(conn: &Connection, file_id: i64) -> R<()> {
-    let f = crate::files::db::get_live(conn, file_id)?;
+    let f = crate::db::get_live(conn, file_id)?;
     if f.is_folder() {
         return Err(DocError::Invalid("Folders have no document fields".into()));
     }

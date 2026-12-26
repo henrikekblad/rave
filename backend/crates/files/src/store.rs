@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use axum::body::Bytes;
+use bytes::Bytes;
 use futures::{Stream, StreamExt};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
@@ -46,6 +46,24 @@ pub const TMP_STARTUP_AGE: Duration = Duration::from_secs(60);
 /// about to get its row).
 pub const ORPHAN_MAX_AGE: Duration = Duration::from_secs(3600);
 
+/// Where the stores are: `DATA_DIR`, and `FILES_DIR` when set (the
+/// server's configuration).
+pub trait Dirs {
+    fn data_dir(&self) -> &str;
+    fn files_dir(&self) -> Option<&str>;
+}
+
+/// The configuration as the server shares it.
+impl<T: Dirs + ?Sized> Dirs for Arc<T> {
+    fn data_dir(&self) -> &str {
+        (**self).data_dir()
+    }
+
+    fn files_dir(&self) -> Option<&str> {
+        (**self).files_dir()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Store {
     /// `DATA_DIR/<user>`.
@@ -61,7 +79,7 @@ impl Store {
     /// `data_dir`. `None` for a user hash that is not one (it names a
     /// directory).
     pub fn for_user(data_dir: &str, files_dir: Option<&str>, user_hash: &str) -> Option<Self> {
-        if !crate::db::pool::valid_user_hash(user_hash) {
+        if !rave_db::pool::valid_user_hash(user_hash) {
             return None;
         }
         let user_dir = Path::new(data_dir).join(user_hash);
@@ -71,9 +89,10 @@ impl Store {
         })
     }
 
-    /// [`Store::for_user`] as configured (`DATA_DIR`, `FILES_DIR`).
-    pub fn of(config: &crate::config::AppConfig, user_hash: &str) -> Option<Self> {
-        Self::for_user(&config.data_dir, config.files_dir(), user_hash)
+    /// [`Store::for_user`] as configured (`DATA_DIR`, `FILES_DIR`: the
+    /// server's configuration is [`Dirs`]).
+    pub fn of(config: &impl Dirs, user_hash: &str) -> Option<Self> {
+        Self::for_user(config.data_dir(), config.files_dir(), user_hash)
     }
 
     pub fn root(&self) -> PathBuf {
@@ -134,6 +153,14 @@ impl Store {
         tokio::fs::create_dir_all(&tmp).await?;
         Ok(tmp)
     }
+}
+
+/// The file counting the worker's failures on the thumbnail at `cached`
+/// (the server's `files::thumbs`).
+pub fn tries_path(cached: &Path) -> PathBuf {
+    let mut name = cached.file_name().unwrap_or_default().to_os_string();
+    name.push(".tries");
+    cached.with_file_name(name)
 }
 
 /// `FILES_DIR/<user>`, only its owner may enter (0700); its parent
@@ -407,7 +434,7 @@ pub fn remove_blobs(store: &Store, shas: &[String]) {
             tracing::warn!(error = %e, "Files: could not remove a blob");
         }
         let _ = std::fs::remove_file(store.thumb_path(sha));
-        let _ = std::fs::remove_file(super::thumbs::tries_path(&store.thumb_path(sha)));
+        let _ = std::fs::remove_file(tries_path(&store.thumb_path(sha)));
     }
 }
 

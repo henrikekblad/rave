@@ -22,7 +22,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::db as fdb;
-use crate::db::tags::MessageTag;
+use rave_db::tags::MessageTag;
 
 /// `user_meta` key of the list (missing: none).
 pub const SETTING_KEY: &str = "files_scan_folders";
@@ -204,7 +204,7 @@ fn new_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::pool::open_test_db;
+    use rave_db::pool::open_test_db;
 
     fn input(id: Option<&str>, name: &str, folder: Option<i64>, tag: Option<&str>) -> ScanFolderInput {
         ScanFolderInput { id: id.map(str::to_string), name: name.into(), folder_id: folder, tag_id: tag.map(str::to_string) }

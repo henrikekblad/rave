@@ -202,7 +202,7 @@ pub fn adopt(data_dir: &Path, files_dir: &Path) -> Result<bool, Problem> {
 
 /// A `FILES_DIR` copied elsewhere, as an administrator moves one (tests):
 /// give it this `DATA_DIR`'s id.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn copy_marker(data_dir: &Path, files_dir: &Path) -> Result<(), Problem> {
     match read_id(&data_dir.join(IN_DATA_DIR))? {
         Some(id) if !id.is_empty() => write_id(&files_dir.join(IN_FILES_DIR), &id),

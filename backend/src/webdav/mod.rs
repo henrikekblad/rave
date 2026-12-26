@@ -44,7 +44,9 @@
 pub mod locks;
 pub mod oc;
 pub mod path;
-pub mod scratch;
+// Clients' scratch files are in the rave-files crate (a retention lock
+// never holds them).
+pub use rave_files::webdav::scratch;
 pub mod xml;
 
 

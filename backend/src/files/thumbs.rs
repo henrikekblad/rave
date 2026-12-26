@@ -456,12 +456,9 @@ async fn read_head(path: &Path, n: usize) -> std::io::Result<Vec<u8>> {
     Ok(head)
 }
 
-/// The file counting the worker's failures on the thumbnail at `cached`.
-pub fn tries_path(cached: &Path) -> std::path::PathBuf {
-    let mut name = cached.file_name().unwrap_or_default().to_os_string();
-    name.push(".tries");
-    cached.with_file_name(name)
-}
+/// The file counting the worker's failures on the thumbnail at `cached`
+/// (in the store: removing a blob removes it too).
+pub use super::store::tries_path;
 
 /// The thumbnail the worker made of a HEIC/HEIF picture, a PDF or a video (`what`).
 /// A file it cannot read is remembered as none at once; one it failed on

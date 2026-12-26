@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::Details;
 use super::vocab::Role;
-use crate::files::docs::store::{self, DocChange, DocError, DocFieldChange, DocFieldValue, R};
+use crate::docs::store::{self, DocChange, DocError, DocFieldChange, DocFieldValue, R};
 
 /// `user_meta` key of the fields' ids (JSON: role → field id).
 pub const FIELDS_KEY: &str = "files.payment_fields";

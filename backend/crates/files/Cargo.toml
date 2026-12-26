@@ -1,0 +1,53 @@
+[package]
+name = "rave-files"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's Files: the rows and blob store, names, kinds, retention, document fields, the import jobs' tables, WebDAV's XML, paths and locks"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The pool and the write transactions, tags, the server database (crates/db).
+rave-db = { workspace = true }
+# Dates and payment details read from documents (crates/doc-fields).
+rave-doc-fields = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+sha2 = { workspace = true }
+rand = { workspace = true }
+regex = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+# The empty documents of *New* (.docx, .xlsx, .pptx are zip files).
+zip = { workspace = true }
+# zip's deflate, with flate2's own (Rust) backend.
+flate2 = { workspace = true }
+# Uploads stream in as `Bytes` (axum's body type is this one).
+bytes = "1"
+futures = { workspace = true }
+# Names compared and stored in Unicode NFC (a name typed on a Mac and one
+# from Windows are the same name); already in the tree via the Matrix SDK.
+unicode-normalization = "0.1"
+# A type for an uploaded file from its name (the browser's is only a hint).
+mime_guess = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
+[features]
+# TypeScript bindings of the wire types, as the server's `ts-export`.
+ts-export = ["dep:ts-rs", "rave-db/ts-export"]
+# For the server's tests: `marker::copy_marker`.
+test-support = []

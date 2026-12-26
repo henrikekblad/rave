@@ -34,6 +34,7 @@ rave-db = { path = "crates/db" }
 rave-text = { path = "crates/text" }
 rave-smime = { path = "crates/smime" }
 rave-calendar = { path = "crates/calendar" }
+rave-files = { path = "crates/files" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -52,6 +53,8 @@ ammonia = "4"
 ical = "0.11"
 rrule = "0.11"
 url = "2"
+futures = "0.3.32"
+mime_guess = "2"
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -70,6 +73,10 @@ rave-smime = { workspace = true }
 # The calendar's iCalendar code (read, edit, time zones, .ics files, feeds,
 # CalDAV objects) and its tables (crates/calendar).
 rave-calendar = { workspace = true }
+# Files without the server around it: the rows and blob store, names, kinds,
+# retention, document fields, the import jobs' tables, WebDAV's XML, paths
+# and locks (crates/files).
+rave-files = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
@@ -99,7 +106,7 @@ mail-parser = { workspace = true }
 # (encoding_rs is already in the tree via axum's multipart).
 csv = "1"
 encoding_rs = { workspace = true }
-futures = "0.3.32"
+futures = { workspace = true }
 # Files uploads: the multipart parser axum uses, on a metered body, so text
 # fields and part headers are bounded while file parts stream (already in
 # the tree via axum's multipart).
@@ -135,13 +142,9 @@ p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 hkdf = "0.12"
 sha2_10 = { package = "sha2", version = "0.10" }
 psl = "2"
-# Files (#79): names compared and stored in Unicode NFC (a name typed on a
-# Mac and one from Windows are the same name); already in the tree via the
-# Matrix SDK.
-unicode-normalization = "0.1"
 # Files: a type for an uploaded file from its name (the browser's is only a
 # hint); already in the tree via tower-http.
-mime_guess = "2"
+mime_guess = { workspace = true }
 # Sender trust: international (punycode) domains decoded for the look-alike check.
 idna = "1"
 # ARGON2ID hashes for the built-in passwd-file user directory (users/directory.rs).
@@ -187,7 +190,7 @@ stickers = ["rave-db/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]
@@ -212,6 +215,7 @@ tempfile = { workspace = true }
 rave-db = { workspace = true, features = ["test-support"] }
 # The calendar's test helpers (`db::calendar::create_event`).
 rave-calendar = { workspace = true, features = ["test-support"] }
+rave-files = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

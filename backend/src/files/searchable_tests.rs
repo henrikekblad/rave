@@ -1,8 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use rusqlite::Connection;
+
 use super::*;
-use crate::files::db::OnExisting;
+use crate::files::db::{self as fdb, FileRow, NewContent, OnExisting, VersionRow};
 use crate::ocr::Ocr;
 
 const USER: &str = "ab12cd34";
