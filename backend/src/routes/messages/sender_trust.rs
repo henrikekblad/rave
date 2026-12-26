@@ -38,10 +38,10 @@ async fn change(
         db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
             let msg = db::messages::get_single_message(conn, &folder, uid)?;
             let raw = db::messages::get_cached_body(conn, &folder, uid)?.and_then(|b| b.raw_headers);
-            Ok::<_, String>((msg, raw))
+            Ok::<_, db::DbError>((msg, raw))
         })
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
     };
     let msg = msg.ok_or_else(|| AppError::NotFound(format!("Message UID {uid} not found")))?;
     let raw = match raw.filter(|r| !r.is_empty()) {

@@ -793,7 +793,7 @@ impl Webhooks {
 
     async fn start(self: &Arc<Self>, data_dir: &str) {
         for user in db::pool::users_with_db(data_dir) {
-            let (queued, tasks) = db::pool::with_user_db(&self.pool, &user, |c| Ok::<_, String>((db::webhooks::has_queued(c), crate::tasks::hooks::has_changes(c))))
+            let (queued, tasks) = db::pool::with_user_db(&self.pool, &user, |c| Ok::<_, crate::db::DbError>((db::webhooks::has_queued(c), crate::tasks::hooks::has_changes(c))))
                 .await
                 .unwrap_or((false, false));
             if tasks {
@@ -841,7 +841,7 @@ impl Webhooks {
             return *w;
         }
         let w = db::pool::with_user_db(&self.pool, user, |c| {
-            Ok::<_, String>(Wants { mail: db::webhooks::has_enabled_for(c, EVENT_MAIL), chat: db::webhooks::has_enabled_for(c, EVENT_CHAT) })
+            Ok::<_, crate::db::DbError>(Wants { mail: db::webhooks::has_enabled_for(c, EVENT_MAIL), chat: db::webhooks::has_enabled_for(c, EVENT_CHAT) })
         })
         .await
         .unwrap_or_default();
@@ -1038,7 +1038,7 @@ impl Webhooks {
                 if heads.is_empty() {
                     db::webhooks::prune_events(c, at)?;
                 }
-                Ok::<_, String>(heads)
+                Ok::<_, crate::db::DbError>(heads)
             })
             .await
             {

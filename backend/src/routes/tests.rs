@@ -7922,8 +7922,8 @@ exit 0
             async fn sharing_rows(&self, user_hash: &str) -> (i64, i64) {
                 let h = user_hash.to_string();
                 crate::db::server::with_server_db(&self.server_db, move |c| {
-                    let one = |q: &str| c.query_row(q, [&h], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string());
-                    Ok::<_, String>((
+                    let one = |q: &str| c.query_row(q, [&h], |r| r.get::<_, i64>(0)).map_err(crate::db::DbError::from);
+                    Ok::<_, crate::db::DbError>((
                         one("SELECT COUNT(*) FROM file_links WHERE owner_hash = ?1")?,
                         one("SELECT COUNT(*) FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1")?,
                     ))
@@ -8113,7 +8113,7 @@ exit 0
                 assert_eq!(sign_in_with(&env, "/api/auth/demo", serde_json::json!({})).await.0, StatusCode::CREATED);
             }
             let (accounts, identities) = crate::db::pool::with_user_db(&env.pool, &hash, |c| {
-                Ok::<_, String>((crate::db::fetch_accounts::list_accounts(c)?, crate::db::identities::list_identities(c)?))
+                Ok::<_, crate::db::DbError>((crate::db::fetch_accounts::list_accounts(c)?, crate::db::identities::list_identities(c)?))
             })
             .await
             .unwrap();
@@ -9315,9 +9315,9 @@ exit 0
             assert_eq!(send(&app, "POST", "/api/filters", rule.clone()).await.0, StatusCode::UNAUTHORIZED, "room left: on to the route");
             crate::db::pool::with_user_db(&pool, &hash, |c| {
                 for i in 0..20 {
-                    c.execute("INSERT INTO filter_rules (id, name, action_type) VALUES (?1, 'r', 'mark_read')", [format!("f{i}")]).map_err(|e| e.to_string())?;
+                    c.execute("INSERT INTO filter_rules (id, name, action_type) VALUES (?1, 'r', 'mark_read')", [format!("f{i}")])?;
                 }
-                Ok::<_, String>(())
+                Ok::<_, crate::db::DbError>(())
             })
             .await
             .unwrap();

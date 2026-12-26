@@ -38,7 +38,7 @@ async fn env() -> Env {
         for (login, hash) in &logins {
             crate::db::server::record_login(c, login, hash, 1)?;
         }
-        Ok::<_, String>(())
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();

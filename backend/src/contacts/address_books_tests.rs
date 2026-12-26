@@ -798,8 +798,8 @@ async fn cards_stored_without_a_contact_before_the_upgrade_get_one_at_the_next_s
         let pool = Arc::clone(&f.pool);
         async move {
             db::pool::with_user_db(&pool, USER, |c| {
-                c.execute("DELETE FROM contacts WHERE email = ''", []).map_err(|e| e.to_string())?;
-                Ok::<_, String>(())
+                c.execute("DELETE FROM contacts WHERE email = ''", [])?;
+                Ok::<_, crate::db::DbError>(())
             })
             .await
             .unwrap()
@@ -826,14 +826,14 @@ async fn contacts_linked_across_books_write_nothing_to_the_server_and_stay_linke
     // Anna in a Google account too: another address, the same number.
     let google = db::pool::with_user_db(&f.pool, USER, |conn| {
         // No Google account behind it: the book alone, as a synced one is stored.
-        conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(|e| e.to_string())?;
-        conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (1, 'g', 'Google', 1)", []).map_err(|e| e.to_string())?;
+        conn.execute_batch("PRAGMA foreign_keys=OFF;")?;
+        conn.execute("INSERT INTO card_books (google_id, remote_id, name, can_write) VALUES (1, 'g', 'Google', 1)", [])?;
         let book = conn.last_insert_rowid();
-        conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(|e| e.to_string())?;
+        conn.execute_batch("PRAGMA foreign_keys=ON;")?;
         let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:people/c9\r\nFN:Anna Andersson\r\nEMAIL:anna@example.com\r\nTEL:+46 70 1\r\nEND:VCARD\r\n";
-        conn.execute("INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, 'people/c9', 'people/c9', ?2)", rusqlite::params![book, raw]).map_err(|e| e.to_string())?;
+        conn.execute("INSERT INTO card_objects (book_id, href, url_path, raw) VALUES (?1, 'people/c9', 'people/c9', ?2)", rusqlite::params![book, raw])?;
         apply_card(conn, book, "people/c9", vcard::parse(raw).as_ref())?;
-        Ok::<_, String>(contact_of_card(conn, book, "people/c9")?.unwrap())
+        Ok::<_, crate::db::DbError>(contact_of_card(conn, book, "people/c9")?.unwrap())
     })
     .await
     .unwrap();

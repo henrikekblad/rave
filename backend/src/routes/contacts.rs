@@ -217,7 +217,7 @@ pub async fn autocomplete_all_handler(
         Ok(suggestions)
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(Json(AutocompleteResponse { suggestions }).into_response())
 }
@@ -239,7 +239,7 @@ pub async fn get_contact_handler(
         }
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     match contact {
         Some(c) => Ok(Json(c).into_response()),
@@ -262,7 +262,7 @@ pub async fn photos_handler(
         Ok(rows)
     })
         .await
-        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+        .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
     let mut photos = serde_json::Map::new();
     for (address, id, v) in rows {
         photos.entry(address).or_insert_with(|| serde_json::json!({ "id": id, "v": v }));
@@ -575,7 +575,7 @@ pub async fn export_contacts_handler(
             Some(g) => db::contact_groups::list_group_members(conn, g)?,
             None => db::contacts::list_contacts(conn, None, 10000, 0)?,
         };
-        Ok::<_, String>((contacts, db::contact_groups::group_names_by_contact(conn)?))
+        Ok::<_, db::DbError>((contacts, db::contact_groups::group_names_by_contact(conn)?))
     })
     .await
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
@@ -622,7 +622,7 @@ pub async fn export_single_contact_handler(
         move |conn| {
             let Some(c) = db::contacts::get_contact(conn, &id)? else { return Ok(None) };
             let groups: Vec<String> = db::contact_groups::list_contact_groups(conn, &id)?.into_iter().map(|g| g.name).collect();
-            Ok::<_, String>(Some((c, groups)))
+            Ok::<_, db::DbError>(Some((c, groups)))
         }
     })
     .await

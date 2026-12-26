@@ -125,6 +125,13 @@ impl From<String> for ShareError {
     }
 }
 
+/// As the text it was (a 500).
+impl From<db::DbError> for ShareError {
+    fn from(e: db::DbError) -> Self {
+        ShareError::Db(e.to_string())
+    }
+}
+
 impl From<rusqlite::Error> for ShareError {
     fn from(e: rusqlite::Error) -> Self {
         ShareError::Db(e.to_string())
@@ -735,8 +742,7 @@ async fn open_owner(env: &Env, owner_hash: &str, shares: Vec<Share>) -> Result<V
         for uid in uids {
             let found: Option<(i64, String, String)> = c
                 .query_row("SELECT id, name, color FROM calendars WHERE uid = ?1", [&uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                .optional()
-                .map_err(sql)?;
+                .optional()?;
             if let Some(f) = found {
                 out.insert(uid, f);
             }
@@ -746,7 +752,7 @@ async fn open_owner(env: &Env, owner_hash: &str, shares: Vec<Share>) -> Result<V
             .optional()
             .ok()
             .flatten();
-        Ok::<_, String>((out, name.filter(|n| !n.trim().is_empty())))
+        Ok::<_, db::DbError>((out, name.filter(|n| !n.trim().is_empty())))
     })
     .await?;
     Ok(shares
@@ -1458,11 +1464,11 @@ pub async fn changed(env: &Env, bus: &EventBus, owner_hash: &str, calendars: &[i
     let uids: Vec<String> = db::pool::with_user_db(&env.pool, owner_hash, move |c| {
         let mut out = Vec::new();
         for id in ids {
-            if let Some(u) = c.query_row("SELECT uid FROM calendars WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional().map_err(sql)? {
+            if let Some(u) = c.query_row("SELECT uid FROM calendars WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()? {
                 out.push(u);
             }
         }
-        Ok::<_, String>(out)
+        Ok::<_, db::DbError>(out)
     })
     .await
     .unwrap_or_default();

@@ -1156,9 +1156,8 @@ impl GoogleCalendar {
             conn.execute(
                 "UPDATE google_accounts SET access_token = ?2, access_expires = ?3, scopes = COALESCE(?4, scopes) WHERE id = ?1 AND refresh_token_enc = ?5",
                 params![account_id, tokens.access_token, expires, tokens.scope, sealed],
-            )
-            .map_err(|e| e.to_string())?;
-            Ok::<_, String>(())
+            )?;
+            Ok::<_, db::DbError>(())
         })
         .await?;
         Ok(token)
@@ -1331,9 +1330,8 @@ impl GoogleCalendar {
                     conn.execute(
                         "UPDATE google_calendars SET sync_token = NULL WHERE account_id = ?1 AND calendar_id = ?2",
                         params![account_id, cal],
-                    )
-                    .map_err(|e| e.to_string())?;
-                    Ok::<_, String>(())
+                    )?;
+                    Ok::<_, db::DbError>(())
                 })
                 .await?;
                 return Ok(());

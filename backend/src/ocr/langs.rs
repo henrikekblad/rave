@@ -154,7 +154,7 @@ pub async fn count_users(server_db: &db::server::ServerDb, pool: &db::pool::DbPo
             let browser = db::server::meta(c, &meta_key(&u.user_hash))?;
             out.push((u.user_hash, browser));
         }
-        Ok::<_, String>(out)
+        Ok::<_, db::DbError>(out)
     })
     .await
     .unwrap_or_default();
@@ -163,7 +163,7 @@ pub async fn count_users(server_db: &db::server::ServerDb, pool: &db::pool::DbPo
         if !std::path::Path::new(data_dir).join(&hash).join("db.sqlite").is_file() {
             continue;
         }
-        let chosen = db::pool::with_user_db(pool, &hash, |c| Ok::<_, String>(db::display_preferences::get_preferences(c)?.language)).await.unwrap_or_default();
+        let chosen = db::pool::with_user_db(pool, &hash, |c| Ok::<_, db::DbError>(db::display_preferences::get_preferences(c)?.language)).await.unwrap_or_default();
         let ui = if chosen == "auto" || chosen.is_empty() { browser.unwrap_or_default() } else { chosen };
         if let Some(code) = tesseract_code(&ui) {
             *counts.entry(code.to_string()).or_default() += 1;

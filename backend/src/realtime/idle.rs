@@ -875,7 +875,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
         && hooks.wants_mail(user_hash).await
     {
         let uid_validity = db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
-            Ok::<_, String>(db::folders::get_folder(conn, "INBOX")?.map(|f| f.uid_validity).unwrap_or(0))
+            Ok::<_, db::DbError>(db::folders::get_folder(conn, "INBOX")?.map(|f| f.uid_validity).unwrap_or(0))
         })
         .await
         .unwrap_or(0);
@@ -1136,7 +1136,7 @@ mod tests {
         process_new_messages(ctx, 0, None).await;
         assert_eq!(*mock.header_searches.lock().unwrap(), 1, "one search for the batch");
         let left: Vec<u32> = db::pool::with_user_db(&dbm, "u1", |c| {
-            Ok::<_, String>((1..=3).filter(|u| db::messages::get_single_message(c, "INBOX", *u).unwrap().is_some()).collect())
+            Ok::<_, crate::db::DbError>((1..=3).filter(|u| db::messages::get_single_message(c, "INBOX", *u).unwrap().is_some()).collect())
         })
         .await
         .unwrap();

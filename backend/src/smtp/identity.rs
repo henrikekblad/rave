@@ -649,7 +649,7 @@ mod tests {
                 [],
             )
             .unwrap();
-            Ok::<_, String>(())
+            Ok::<_, crate::db::DbError>(())
         })
         .await
         .unwrap();
@@ -700,7 +700,7 @@ mod tests {
                 [stored],
             )
             .unwrap();
-            Ok::<_, String>(())
+            Ok::<_, crate::db::DbError>(())
         })
         .await
         .unwrap();
@@ -725,7 +725,7 @@ mod tests {
                 [stored],
             )
             .unwrap();
-            Ok::<_, String>(())
+            Ok::<_, crate::db::DbError>(())
         })
         .await
         .unwrap();

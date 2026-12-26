@@ -76,7 +76,7 @@ pub async fn announce(pool: &DbPoolManager, user_hash: &str, made: &Made<'_>) {
 /// last told the calendar), else in UTC.
 async fn local_day(pool: &DbPoolManager, user_hash: &str, at: i64) -> String {
     let tz = if pool.has_user_db(user_hash) {
-        db::pool::with_user_db(pool, user_hash, |c| Ok::<_, String>(db::calendar::saved_time_zone(c))).await.ok().flatten()
+        db::pool::with_user_db(pool, user_hash, |c| Ok::<_, db::DbError>(db::calendar::saved_time_zone(c))).await.ok().flatten()
     } else {
         None
     };

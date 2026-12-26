@@ -128,7 +128,7 @@ pub async fn local_copies(
             Ok((db::fetch_accounts::local_copies(c, &ids)?, incomplete))
         })
         .await
-        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?
+        .map_err(|e: crate::db::DbError| FetchError::new(codes::PROTOCOL, &e.to_string()))?
     };
     let Some(creds) = creds else { return Ok(found) };
     for id in message_ids.iter().filter(|id| !found.contains_key(*id)).cloned().collect::<Vec<_>>() {

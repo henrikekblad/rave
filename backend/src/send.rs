@@ -443,7 +443,7 @@ pub(crate) async fn send_and_keep(
                 let sent_folder = match shared_sent {
                     Some(folder) => folder,
                     None => db::pool::with_user_db(db_pool_manager, &creds.user_hash, |conn| {
-                        Ok::<_, String>(db::folders::find_folder_by_attribute(conn, "\\Sent").ok().flatten())
+                        Ok::<_, db::DbError>(db::folders::find_folder_by_attribute(conn, "\\Sent").ok().flatten())
                     })
                     .await
                     .ok()

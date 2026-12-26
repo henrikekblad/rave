@@ -215,7 +215,7 @@ async fn mail_source(
     let part: usize = attachment_id.parse().ok()?;
     let name = folder.clone();
     let uid_validity = crate::db::pool::with_user_db(db_pool_manager, &session.user_hash, move |c| {
-        Ok::<_, String>(crate::db::folders::get_folder(c, &name)?.map_or(0, |f| f.uid_validity))
+        Ok::<_, crate::db::DbError>(crate::db::folders::get_folder(c, &name)?.map_or(0, |f| f.uid_validity))
     })
     .await
     .ok()?;

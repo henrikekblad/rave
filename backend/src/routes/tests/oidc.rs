@@ -2270,9 +2270,8 @@ async fn an_invitation_is_pinned_to_its_provider() {
     // Even if the stored invitation's provider changes after the flow started,
     // the callback refuses the mismatch and does not consume it.
     crate::db::server::with_server_db(&e.server_db, move |c| {
-        c.execute("UPDATE sso_invitations SET provider_id = 'example' WHERE id = ?1", [third_id])
-            .map_err(|e| e.to_string())?;
-        Ok::<_, String>(())
+        c.execute("UPDATE sso_invitations SET provider_id = 'example' WHERE id = ?1", [third_id])?;
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();
@@ -2356,9 +2355,8 @@ async fn an_expired_invitation_cannot_be_accepted_at_the_callback() {
     idp.set_extra(json!({ "sub": "new-subject", "email": "new@example.com", "email_verified": true }));
     let flow = start_invitation(&e, &token, &idp).await;
     crate::db::server::with_server_db(&e.server_db, move |c| {
-        c.execute("UPDATE sso_invitations SET expires_at = 1 WHERE id = ?1", [id])
-            .map_err(|e| e.to_string())?;
-        Ok::<_, String>(())
+        c.execute("UPDATE sso_invitations SET expires_at = 1 WHERE id = ?1", [id])?;
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();

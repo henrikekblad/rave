@@ -249,7 +249,7 @@ pub async fn fetch_folder(
                 Ok((db::fetch_accounts::ledger_known(c, id, &keys)?, db::fetch_accounts::ledger_pending(c, id, &keys)?))
             })
             .await
-            .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?
+            .map_err(|e: crate::db::DbError| FetchError::new(codes::PROTOCOL, &e.to_string()))?
         };
         // Delivery begun but not confirmed (a crash in between): did it arrive?
         let unconfirmed: Vec<String> = metas
@@ -318,7 +318,7 @@ pub async fn fetch_folder(
                     Ok(token)
                 })
                 .await
-                .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?;
+                .map_err(|e: crate::db::DbError| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
                 match svc.deliver(&target, role, meta, raw, Some(&token)).await {
                     Ok(d) => {
                         if matches!(d, Delivered::Rejected(_)) {
