@@ -5229,6 +5229,7 @@ dependencies = [
  "rave-files",
  "rave-itinerary",
  "rave-mail",
+ "rave-pgp",
  "rave-prefs",
  "rave-sieve",
  "rave-smime",
@@ -5507,6 +5508,23 @@ dependencies = [
  "tracing",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "rave-pgp"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "rave-core",
+ "rave-db",
+ "rave-mail",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha1 0.10.6",
+ "tracing",
+ "url",
 ]
 
 [[package]]

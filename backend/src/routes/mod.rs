@@ -94,7 +94,8 @@ pub mod search;
 pub mod notebook;
 pub mod notebook_capture;
 pub mod search_all;
-pub mod pgp;
+// PGP's routes (rave-pgp), at their old path.
+pub use rave_pgp::pgp;
 pub mod smime;
 pub mod push;
 pub mod push_actions;

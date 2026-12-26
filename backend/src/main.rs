@@ -48,7 +48,6 @@ mod notebook;
 use rave_mail::net_guard;
 mod network_fs;
 mod ocr;
-use rave_core::pgp_keyserver;
 mod office_preview;
 mod outbox;
 mod sieve;

@@ -1290,7 +1290,7 @@
 
     #[tokio::test]
     async fn pgp_keyserver_lookup_only_for_users_with_keys_and_cached() {
-        use crate::pgp_keyserver::{cache, Lookup};
+        use rave_core::pgp_keyserver::{cache, Lookup};
         // An address only this test uses, its key already in the shared
         // cache: nothing here goes to the network.
         let email = "keyserver-cache-test@example.com";
