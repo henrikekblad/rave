@@ -474,6 +474,10 @@ pub(crate) fn split_occurrence_id(id: &str) -> Option<(&str, String)> {
 /// since a rule starting in 1970 or one with BYHOUR/BYMINUTE/BYSECOND can step
 /// through millions of instants before reaching the window) and wall time.
 const MAX_SERIES_ITERATIONS: usize = 50_000;
+/// Results of the rule always taken before the wall-time bounds apply: a busy
+/// server can stall a thread past them before the first one, and a short
+/// series (an occurrence looked up by id, a split) then came back empty.
+const MIN_SERIES_ITERATIONS: usize = 32;
 const MAX_SERIES_TIME: std::time::Duration = std::time::Duration::from_millis(50);
 /// Wall time for all series of one listing together.
 const MAX_LISTING_TIME: std::time::Duration = std::time::Duration::from_millis(500);
@@ -532,7 +536,8 @@ pub(crate) enum ExpandError {
 /// (and the event's) zone; a UTC event recurs in UTC, as RFC 5545 defines.
 ///
 /// Bounded by iterations and wall time per series and by `deadline` for the
-/// whole listing; hitting a bound logs and returns what was found so far.
+/// whole listing (the wall-time bounds only after [`MIN_SERIES_ITERATIONS`]);
+/// hitting a bound logs and returns what was found so far.
 pub(crate) fn occurrence_starts(
     id: &str,
     rule: &str,
@@ -577,7 +582,8 @@ pub(crate) fn occurrence_starts_max(
     let mut out = Vec::new();
     for (i, dt) in set.limit().into_iter().enumerate() {
         let now = std::time::Instant::now();
-        if i >= MAX_SERIES_ITERATIONS || now.duration_since(started) > MAX_SERIES_TIME || now > deadline {
+        let out_of_time = now.duration_since(started) > MAX_SERIES_TIME || now > deadline;
+        if i >= MAX_SERIES_ITERATIONS || (i >= MIN_SERIES_ITERATIONS && out_of_time) {
             tracing::warn!(event = %id, iterations = i, "Recurring event: expansion budget used up, showing what was found");
             break;
         }
@@ -1366,6 +1372,20 @@ mod tests {
         // unbounded walk from 1970 takes.
         assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
         assert!(events.len() <= 4 * MAX_SERIES_OCCURRENCES);
+    }
+
+    #[test]
+    fn a_short_series_is_expanded_even_when_the_time_is_up() {
+        // A thread stalled on a busy server past the deadline before the
+        // first step: the occurrences of a short series are still found.
+        let start = NaiveDateTime::parse_from_str("2027-04-02T10:00:00", "%Y-%m-%dT%H:%M:%S").unwrap();
+        let passed = std::time::Instant::now() - std::time::Duration::from_secs(1);
+        let (lo, hi) = (start, start + chrono::Duration::days(30));
+        let starts = occurrence_starts("s", "FREQ=DAILY;COUNT=5", start, TimeForm::Floating, lo, hi, passed).unwrap();
+        assert_eq!(starts.len(), 5);
+        // Past the floor the bound applies again.
+        let starts = occurrence_starts("s", "FREQ=DAILY", start, TimeForm::Floating, lo, start + chrono::Duration::days(400), passed).unwrap();
+        assert_eq!(starts.len(), MIN_SERIES_ITERATIONS);
     }
 
     #[test]
