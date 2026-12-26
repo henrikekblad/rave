@@ -19,7 +19,7 @@
 //! server (no mail step), both, or only listed users.
 //!
 //! **Where things live**: the page, its bookings and the share links are in
-//! the owner's database (V165), next to the events a booking becomes, so a
+//! the owner's database (V168), next to the events a booking becomes, so a
 //! booking is checked and written in one write transaction with the
 //! calendar it fills ([`flow::book`]: two people taking the last place of a
 //! slot at once, one gets it). The server database only maps a page's slug

@@ -992,7 +992,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 - **Booking pages and share links** ([calendar.md](calendar.md#booking-pages-and-share-links),
   board #263, `crate::booking`): `booking_pages`, `bookings` and `calendar_links` in the owner's
-  database (V165, cascading with `calendars`), `booking_links` (public slug or token → owner) and
+  database (V168, cascading with `calendars`), `booking_links` (public slug or token → owner) and
   `booking_index` (signed-in booker → owner, for My bookings) in the server database (V028). A
   booking is checked (busy times from `calendar::freebusy` and the remote calendars' events, places
   held, per-booker limits, page limits) and written in one `BEGIN IMMEDIATE` transaction of the

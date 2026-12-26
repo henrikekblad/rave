@@ -1,5 +1,5 @@
 //! Rows of booking pages, bookings and share links in the owner's database
-//! (V165), and the server database's map from public addresses to owners
+//! (V168), and the server database's map from public addresses to owners
 //! and from signed-in bookers to their bookings (server V028).
 
 use chrono::{DateTime, Utc};
