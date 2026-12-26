@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Messages already there are not forwarded; the other actions apply to them.",
       "applyNowNewMailOnly": "Forwarding and saving to Files are for new mail only: nothing would be done to the messages already there.",
       "applyNowNoSave": "Attachments of messages already there are not saved to Files; the other actions apply to them.",
+      "applyNowUncountable": "Can't apply to the messages already there: some conditions can't be checked on them.",
+      "applyNowAtLeastDestructive": "Can't apply to the messages already there: only the start of each message's text is kept, so the count may be short, and this rule deletes.",
       "applyNowFailed": "The filter was saved, but could not be applied to the messages already there: {reason}",
       "fromSearch": {
         "title": "Create filter",

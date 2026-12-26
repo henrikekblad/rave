@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Los mensajes que ya están no se reenvían; las demás acciones se les aplican.",
       "applyNowNewMailOnly": "Reenviar y guardar en Archivos solo se aplican al correo nuevo: no se haría nada con los mensajes que ya están.",
       "applyNowNoSave": "Los adjuntos de los mensajes que ya están no se guardan en Archivos; las demás acciones sí se aplican.",
+      "applyNowUncountable": "No se puede aplicar a los mensajes que ya están: algunas condiciones no se pueden comprobar en ellos.",
+      "applyNowAtLeastDestructive": "No se puede aplicar a los mensajes que ya están: solo se guarda el principio del texto de cada mensaje, así que el número puede quedarse corto, y esta regla elimina.",
       "applyNowFailed": "El filtro se guardó, pero no se pudo aplicar a los mensajes que ya están: {reason}",
       "fromSearch": {
         "title": "Crear filtro",

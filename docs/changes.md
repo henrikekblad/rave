@@ -24,7 +24,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`db::messages::count_messages_sqlite`). `SearchResultItem.fetched_from` (optional) for the
   rows' account. Bulk jobs: archive, trash and spam move each step to its own mailbox's folder
   of the kind (`routes::bulk_jobs::per_mailbox_targets`), refusing a set with a mailbox that has
-  none; steps already there are dropped. No migration. The web app mirrors the folder set in
+  none; steps already there are dropped, for the archive also those in a folder under their
+  destination (`Archive/2023`; the web's `useBulkActions` does the same for a selection). No
+  migration. The web app mirrors the folder set in
   `lib/combinedFolders.ts` for the entries (`CombinedFolderEntries`) and the rows' chips;
   `useSwipeActions().foldersOf` and the bulk bar pick each row's own mailbox's folders, and
   drafts open through `hooks/useOpenDraft`.
@@ -44,13 +46,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`?scope=` for a repeating event) with `?defer=true`. For Rave's own calendars
   (`calendar::scheduling::deferred`) a change whose messages are only whole-event REQUESTs then
   goes into the outbox due `DEFER_SECS` (60 s) later instead of now, its `itip_log` row (`queued`)
-  carrying a `baseline` (per-user V167: the event's iCalendar object as its guests last had it and
-  their answers, JSON). A further deferred change to the same UID while the entry still waits
+  carrying a `baseline` (per-user V167: the event's iCalendar object as its guests last had it,
+  JSON; rows written before also carry their answers, no longer read). A further deferred change to the same UID while the entry still waits
   deletes it (`superseded`) and queues one due a minute from then with the same baseline; a change
   that brings the object back to the baseline (no difference in what guests see, the same guests)
-  queues nothing (`invitations.status` `withdrawn`) and restores `guest_status`. A change sent at
-  once meanwhile (the form, an agent, a deletion) takes the waiting entry's recipients it covers
-  (`superseded`) and sends the rest now (`deliver::queue`). The answer's `invitations` has
+  queues nothing (`invitations.status` `withdrawn`). While an update waits each guest's
+  `guest_status.sent` stays at the SEQUENCE they last got (`own::record_deferred`), so their
+  REPLY to it is current and an undo keeps it; the outbox worker raises it, asking them again,
+  when it sends a whole-event REQUEST of an own meeting (`own::note_delivered`, by the entry's
+  `itip_log` row). A change sent at once meanwhile (the form, an agent, a deletion) takes the
+  waiting entry's recipients it covers (`superseded`) and sends the rest now (`deliver::queue`);
+  a change not sent (quiet, `Mode::Skip`, `Mode::Hold`) and any deletion, its cancellation
+  refused or not, withdraw what waits for the UID (`deferred::drop_pending`, `superseded`). The answer's `invitations` has
   `status: "deferred"`, `outbox` (entry ids, for *Send now*: `POST /api/outbox/{id}/send-now`) and
   `due`. Superseded entries do not count against the hourly and daily limits. Other calendars, the
   event form and agents send as before.
@@ -217,7 +224,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`fetch_accounts.flags_to_source`, V169) read, starred and answered go back to the source after
   each fetch run, one way: `db::fetch_flags` compares the state in Rave's cache with what was last
   sent (`fetch_ledger.flags_sent`, set for all mail when it is turned on), so every way of
-  changing a flag counts, and `fetch::flags` sends the net change with `UID STORE`, in All Mail
+  changing a flag counts (a run looks only at rows marked `fetch_ledger.flags_dirty`, per-user
+  V170: new rows, and triggers on `messages` insert, delete and changes of `flags`, `folder` or
+  `message_id` while an account has the option on; `candidates` clears the rows with nothing to
+  send in one statement first), and `fetch::flags` sends the net change with `UID STORE`, in All Mail
   for Gmail mail no longer where it was fetched from.
 - **Send through, per identity**: send through a connected account or any SMTP server (relay),
   chosen by the From identity on every send path including the outbox worker.
@@ -364,7 +374,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `db::filters::countable` gives `No` for `marked_spam` and for body or subject-or-body tests
   other than "contains") and `at_least` (a body "contains" is judged on the snippet, which is part
   of the text new mail is judged on); both are left out when empty or false, and `count` is still
-  what an "Also apply" job takes. The link to the search (`ruleSearchQuery`) is the conditions as
+  what an "Also apply" job takes. The editor offers no "Also apply" while `uncountable` is
+  non-empty, nor with `at_least` for a rule that deletes or moves to the trash. The link to the search (`ruleSearchQuery`) is the conditions as
   operators with `in:INBOX` (or the search's own folders and dates), only when every condition has
   one and the rule needs all of them.
 - **Filter suggestions** ([#89](https://github.com/henrikekblad/rave/issues/89),
@@ -693,7 +704,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `mail_bookings` (Message-ID × index: item key, kind, the booking as JSON, start and end in
   epoch seconds, times without an offset counted as UTC), `mail_booking_scans` (messages read,
   with the count and the reader's `bookings::VERSION`; only mail that mentions schema.org gets a
-  row) and `mail_booking_links` (per item key: the calendar event and dismissed). The item key is
+  row) and `mail_booking_links` (per item key: the calendar event and dismissed; when a newer
+  reader reads a message again and a booking's key changes, `store::save` copies the link to the
+  new key for the same index, kind and start). The item key is
   a SHA-256 of the kind, the reference and the trip (flight/train/bus number and departure) or
   place, else what and the start date. A message is read once, when `messages::read` returns its
   body (fetched or cached) and in the deep indexer, never in junk or trash or without a
@@ -702,7 +715,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   /api/messages/{folder}/{uid}/bookings/{idx}/calendar` (`calendar`, `time_zone`, and the
   title and description the web app writes in the user's language; the event goes through
   `calendar::events::create` in one of Rave's own calendars, source `mail`, quiet, UTC times when
-  both ends have offsets, else floating in `time_zone`, all day through the last day for dates;
+  both ends have offsets (an arrival without one after a departure with one stays floating when
+  the booking names two different places, else takes the departure's offset), else floating in
+  `time_zone`, all day `{first}T00:00:00`–`{last}T23:59:59` for dates as the form stores them;
   a linked event that still exists is updated through `calendar::events::update` instead), `GET
   /api/bookings/upcoming?days=` (1–90, default 14; under way included; the newest mail of each
   item key outside junk and trash; long-over rows of uncached mail pruned) and `POST

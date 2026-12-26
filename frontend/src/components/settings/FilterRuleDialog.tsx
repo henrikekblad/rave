@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
+import { emptiableKind } from "@/lib/swipe";
 import {
   applyFolder,
   applySetFor,
@@ -618,7 +619,14 @@ export function FilterRuleDialog({
   const actsOnOldMail = actions.some((a) => !newMailOnly(a));
   const savesFiles = actions.some((a) => a.action_type === SAVE_FILES);
   const applyCount = settled && applySet && matching ? matching.count : null;
-  const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail;
+  // A count the cached mail cannot vouch for: some conditions cannot be
+  // checked there at all, or (for a rule that deletes or moves to the
+  // trash) the message text is only partly there.
+  const destructive = actions.some(
+    (a) => a.action_type === "delete" || (a.action_type === "move" && !!a.action_value && emptiableKind({ name: a.action_value }) === "trash"),
+  );
+  const unsureCount = applyCount === null ? null : (matching?.uncountable?.length ?? 0) > 0 ? "uncountable" : matching?.at_least && destructive ? "atLeast" : null;
+  const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail && !unsureCount;
   const above = rulesAbove(rules, { editing: initial?.id, first: !!source, sieveMode });
   const takenAbove = rawText === null ? earlierRuleTakes(above, conditions, matchMode) : null;
   const runsInRaveOnly = !sieveMode && sievePush && rawText === null && !sieveCapable(conditions, actions);
@@ -848,6 +856,11 @@ export function FilterRuleDialog({
             {applyFolder(source) ? t("applyNowScopeFolder", { folder: decodeImapUtf7(applyFolder(source)!) }) : t("applyNowScope")}
           </p>
           {!actsOnOldMail && <p className="text-xs text-muted-foreground">{savesFiles ? t("applyNowNewMailOnly") : t("applyNowForwardOnly")}</p>}
+          {actsOnOldMail && unsureCount && (
+            <p className="text-xs text-muted-foreground" data-testid="apply-unsure">
+              {unsureCount === "uncountable" ? t("applyNowUncountable") : t("applyNowAtLeastDestructive")}
+            </p>
+          )}
           {actsOnOldMail && actions.some((a) => a.action_type === "forward") && (
             <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>
           )}

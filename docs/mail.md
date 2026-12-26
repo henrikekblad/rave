@@ -44,7 +44,8 @@ an entry that gathers them, newest first:
   spam (from the row's menu, a swipe, the toolbar or the selection, also *Select all N
   matching*) move each message to its own mailbox's Archive, Trash or Junk, never from a shared
   mailbox into yours or the other way round. A mailbox without such a folder keeps its
-  messages, and Rave says how many it skipped. `j`/`k`, `x`, `e`, `#` and the other list keys
+  messages, and Rave says how many it skipped. Archive leaves mail in a folder under an archive
+  (*Archive/2023*) where it is: it is archived already. `j`/`k`, `x`, `e`, `#` and the other list keys
   work as in a folder.
 - They are searches made for the purpose, `in:all-sent`, `in:all-drafts` and `in:all-archive`,
   so they combine with the rest of the [search syntax](search.md) (`in:all-sent
@@ -575,7 +576,8 @@ move teaches at most 500 senders; select fewer messages to move more.
   mail server. Rave keeps only the start of each message's text, so with a "body contains"
   condition the count says *at least*; for a condition it cannot check on mail already there
   (*Marked as spam by Rspamd*, or the text "does not contain", "is" or a pattern) it says so and
-  shows no number.
+  shows no number. *Also apply to the N messages that match now* is not offered then (with
+  *at least* only for a rule that deletes or moves to the trash), and the editor says why.
 - *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
   giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a
   filter?" *Create filter* opens the editor with the sender (or its domain) and the move or tag,

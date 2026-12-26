@@ -694,7 +694,8 @@ same state on every device, point your other mail apps at Rave instead (see
 - **Imported mail is never changed this way**: its ledger rows are left out, as with cleanup.
   Changing the account's server or user name ends it for everything fetched before.
 - **When**: after each fetch run (at most about 5 minutes away, also *Fetch now*), at most 500
-  messages a run, the rest in the next runs, with `UID STORE` per folder and flag. Sending again is
+  messages a run, the rest in the next runs, with `UID STORE` per folder and flag. A run looks only
+  at mail whose copy here was added, changed, moved or removed since it was last looked at. Sending again is
   harmless, so a run cut off is simply done again. When the other server fails, Rave tries again
   after 5 minutes, then waits longer each time up to 6 hours; fetching goes on meanwhile.
 - **Activity log**: each run that had something to send is an entry (*Read and starred at source*)

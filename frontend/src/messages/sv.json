@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Meddelanden som redan finns vidarebefordras inte; de andra åtgärderna används på dem.",
       "applyNowNewMailOnly": "Vidarebefordran och att spara i Filer gäller bara ny e-post: inget skulle göras med meddelandena som redan finns.",
       "applyNowNoSave": "Bilagor i meddelanden som redan finns sparas inte i Filer; de andra åtgärderna används på dem.",
+      "applyNowUncountable": "Kan inte användas på meddelanden som redan finns: vissa villkor går inte att kontrollera på dem.",
+      "applyNowAtLeastDestructive": "Kan inte användas på meddelanden som redan finns: bara början av varje meddelandes text sparas, så antalet kan vara för lågt, och den här regeln tar bort.",
       "applyNowFailed": "Filtret sparades, men kunde inte användas på meddelandena som redan finns: {reason}",
       "fromSearch": {
         "title": "Skapa filter",

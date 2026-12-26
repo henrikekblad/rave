@@ -360,4 +360,25 @@ describe("A selection over several mailboxes (All Sent, #267)", () => {
       FOLDERS.splice(FOLDERS.length - extra.length, extra.length);
     }
   });
+
+  it("in All Archive, mail in a folder under an archive is archived already and stays", async () => {
+    const extra = [{ name: "Archive/2023", id: "id-Archive/2023", attributes: [], unread_count: 0, total_count: 0 }];
+    FOLDERS.push(...(extra as typeof FOLDERS));
+    try {
+      useUiStore.setState({
+        activeFolder: "INBOX",
+        searchActive: true,
+        searchQuery: "in:all-archive",
+        selectedMessageUids: ["1:Archive/2023", "2:Archive"],
+      });
+      render(<BulkActionBar />, { wrapper: wrapper() });
+      // Nothing there would leave its folder: Archive is not offered.
+      const archive = screen.queryByRole("button", { name: "Archive" });
+      if (archive) fireEvent.click(archive);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(bodies("/messages/move/bulk")).toEqual([]);
+    } finally {
+      FOLDERS.splice(FOLDERS.length - extra.length, extra.length);
+    }
+  });
 });

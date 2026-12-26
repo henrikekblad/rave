@@ -19,12 +19,21 @@
 //!   baseline; the guests get one update with the final state.
 //! - **Back where it was**: when the change brings the event back to its
 //!   baseline (an Undo, or dragged back), the waiting update is withdrawn
-//!   and nothing is sent; the guests' answers are restored, since nothing
-//!   asked them again.
+//!   and nothing is sent.
+//! - **The guests' answers**: while an update waits, each guest's `sent`
+//!   stays at the SEQUENCE they last got (`own::record_deferred`), so an
+//!   answer arriving within the minute still counts and an undo keeps it;
+//!   they are asked again once the update actually goes out
+//!   (`own::note_delivered`, from the outbox worker).
 //! - **Any other change** ([`settle_pending`], from [`super::deliver::queue`]):
 //!   a change sent at once (the event form, an agent, a deletion) takes the
 //!   waiting update's place for the guests it is sent to; what is left of
 //!   it goes out now, before the new messages.
+//! - **A change the guests are not told of** ([`drop_pending`], from
+//!   `own::run`): a quiet change, one held for the next sign-in, or the
+//!   event deleted, whatever became of its cancellation: what waits is
+//!   withdrawn, so the guests never get an update of an event that is gone
+//!   or that the user changed since without telling them.
 
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -43,8 +52,6 @@ pub struct Baseline {
     /// Its iCalendar object as the guests got it ("" when not known: a new
     /// series split off by "this and following").
     pub ics: String,
-    /// The guests' answers then (`calendar_events.guest_status`).
-    pub statuses: Option<String>,
 }
 
 /// What [`defer`] did.
@@ -56,9 +63,8 @@ pub struct Deferred {
     pub due: i64,
     /// Recipients of what waits.
     pub guests: usize,
-    /// The event came back to how the guests have it: nothing waits, and
-    /// these are their answers to restore.
-    pub withdrawn: Option<Option<String>>,
+    /// The event came back to how the guests have it: nothing waits.
+    pub withdrawn: bool,
 }
 
 /// A held-back update still waiting.
@@ -130,7 +136,7 @@ pub fn defer(conn: &Connection, sender: &Sender, messages: &[Message], target: &
                 supersede(tx, p)?;
             }
             if !base.ics.is_empty() && same_as(&base.ics, &m.ics) {
-                out.withdrawn = Some(base.statuses.clone());
+                out.withdrawn = true;
                 continue;
             }
             let to: Vec<String> = m.to.iter().filter(|a| **a != sender.email).cloned().collect();
@@ -177,9 +183,22 @@ pub fn defer(conn: &Connection, sender: &Sender, messages: &[Message], target: &
         }
         if !out.ids.is_empty() {
             // Something still goes: the guests do not have the baseline.
-            out.withdrawn = None;
+            out.withdrawn = false;
         }
         Ok(out)
+    })
+}
+
+/// Withdraw every update held back for the event `uid` (module docs).
+/// Returns the outbox entries removed.
+pub(super) fn drop_pending(conn: &Connection, uid: &str, now: i64) -> Result<Vec<String>, Refusal> {
+    db::write_atomic_typed(conn, |tx| {
+        let mut ids = Vec::new();
+        for p in pending(tx, uid, now)? {
+            supersede(tx, &p)?;
+            ids.push(p.outbox_id);
+        }
+        Ok(ids)
     })
 }
 

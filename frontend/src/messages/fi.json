@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Jo olemassa olevia viestejä ei lähetetä edelleen; muut toiminnot tehdään niille.",
       "applyNowNewMailOnly": "Edelleenlähetys ja Tiedostoihin tallentaminen koskevat vain uutta postia: jo oleville viesteille ei tehtäisi mitään.",
       "applyNowNoSave": "Jo olevien viestien liitteitä ei tallenneta Tiedostoihin; muut toiminnot koskevat niitä.",
+      "applyNowUncountable": "Ei voi käyttää jo oleviin viesteihin: joitakin ehtoja ei voi tarkistaa niistä.",
+      "applyNowAtLeastDestructive": "Ei voi käyttää jo oleviin viesteihin: kunkin viestin tekstistä on tallessa vain alku, joten määrä voi olla liian pieni, ja tämä sääntö poistaa.",
       "applyNowFailed": "Suodatin tallennettiin, mutta sitä ei voitu käyttää jo olemassa oleviin viesteihin: {reason}",
       "fromSearch": {
         "title": "Luo suodatin",

@@ -41,15 +41,18 @@ export function snap(minutes: number, step: number): number {
   return Math.round(minutes / step) * step;
 }
 
-/** `day` at midnight plus `minutes`. */
+/**
+ * `day` at midnight plus `minutes` of elapsed time, as the grid places
+ * events (`getEventPosition`) and as `minutesInto` measures: on a day the
+ * clocks change, 10:00 is 9 hours after midnight in spring, 11 in autumn.
+ */
 export function atMinutes(day: Date, minutes: number): Date {
-  const d = new Date(day);
-  d.setHours(0, 0, 0, 0);
-  d.setMinutes(minutes);
-  return d;
+  const midnight = new Date(day);
+  midnight.setHours(0, 0, 0, 0);
+  return new Date(midnight.getTime() + minutes * 60_000);
 }
 
-/** Minutes from `day`'s midnight to `t` (DST-proof enough for a day's grid). */
+/** Elapsed minutes from `day`'s midnight to `t` (the grid's measure, see `atMinutes`). */
 export function minutesInto(day: Date, t: Date): number {
   const midnight = new Date(day);
   midnight.setHours(0, 0, 0, 0);

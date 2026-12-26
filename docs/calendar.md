@@ -332,12 +332,16 @@ your server when the mail is opened or indexed, and shows a card above the messa
   several) with the title, place and details. When the mail gives the times with their UTC
   offset (most airlines do), the event is at that exact time in any time zone, also when a flight
   lands in another zone than it left; times without an offset are taken as your browser's zone.
-  A hotel stay by dates is an all-day event through the day you check out.
+  An arrival the mail gives without its offset after a departure with one keeps the clock time
+  the mail gives (Rave does not guess the other airport's zone). A hotel stay by dates is an
+  all-day event from the day you check in through the day you check out, stored as the event
+  form stores days.
 - **Adding again updates** the event instead of making a second one, also from a later mail about
   the same booking (a new departure time, a changed booking): the card then says *In your
   calendar* and offers *Update in calendar*. A booking is the same one when it has the same
   booking reference and flight, train or place. If you delete the event, *Add to calendar* makes
-  a new one.
+  a new one. When a newer version of Rave reads the mail again and the booking's key changes
+  with it, the event stays linked (the same place in the same mail, the same kind and start).
 - **Cancelled bookings** are shown struck through, with *Remove from calendar* when you had added
   them. Rave never adds, moves or removes an event by itself.
 - **Happening soon**: the calendar's toolbar (and the calendar's side drawer on a phone) lists the
@@ -463,7 +467,10 @@ After a move, a message says where it went, with **Undo** to put it back (the un
   once, with the final time. The message says so and has **Send now**. If the meeting is back at
   the time the guests have before the minute is up (with Undo, or dragged back), nothing is sent
   and their answers stand. The waiting update is in the server's outbox, so it goes even when you
-  close Rave. A change saved in the event form meanwhile replaces it at once. This holding back is
+  close Rave. A change saved in the event form meanwhile replaces it at once; deleting the
+  meeting, or changing it with *Email the guests* unticked, takes it back, so the guests never get
+  an update for a meeting that is gone. Until the update goes, an answer a guest sends to what
+  they have counts (also after an Undo), and they are asked again once it is sent. This holding back is
   for Rave's own calendars, where Rave mails the guests; Google, Outlook and CalDAV servers that
   send their own invitations get the change at once and tell the guests themselves, and CalDAV
   calendars Rave schedules for send it at once. Changes made in the event form are sent at once,
