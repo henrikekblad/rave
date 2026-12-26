@@ -1290,6 +1290,25 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   little (medians of three with 6 build jobs, before and after alternating on a shared build host,
   1-minute load 3.5–9; before → after: a test build after a change to a route 42 → 39 s, after a
   change to an IMAP file 40 → 40 s, an incremental release build 23 → 21 s, clippy 22 → 22 s).
+  The tasks followed (`rave-tasks`): reading and writing VTODOs, the task lists and tasks with
+  the three-way merge, boards with their columns and card order, labels and milestones, links
+  between cards, the shared boards' projection of their rooms and their outbox, comments, what
+  others changed on a board since the user looked, the bundled pushes of a board's changes, the
+  activity log's entries, the notes for task webhooks, and creating, changing, moving and
+  deleting a task in whichever kind of list it is, re-exported at their old `crate::tasks::`
+  paths; `DueReminder` moved to `rave_calendar::reminder` for it. The crate writes synced lists
+  through `rave_tasks::{CalDavTasks, GoogleTasksApi}`, which the server implements for its
+  CalDAV accounts and Google Tasks and installs with `tasks::install_backends` once either is
+  set up, tells the webhooks of a change through `hooks::set_toucher` and words a board's
+  digest in the push's language through `digest::Words` (`push_text::Texts`). The CalDAV and
+  Google sync, the web's and agents' operations (`tasks::ops`), the board rooms' side
+  (`matrix::boards`, `board_*`), the routes and the MCP tools stay in the server, and so do the
+  tests against the CalDAV and Google fakes. `cargo test -p rave-tasks` runs its 110 tests in
+  about 2 s. The server crate is about 4.6 % smaller (280k → 267k lines; rave-tasks 13.1k), and
+  its builds change little (medians of three with 6 build jobs, before and after alternating on
+  a shared build host, 1-minute load 6–28; before → after: a test build after a change to a
+  route 41 → 40 s, after a change to a tasks file 39 → 36 s, an incremental release build
+  20 → 19 s, clippy 22 → 21 s).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
