@@ -36,8 +36,13 @@
 //! `from` and `to` (or their codes), the others a `name` or `place`.
 //! Patterns are multi-line (`^` and `$` are lines) and case-sensitive
 //! unless they say `(?i)`; the text has its spaces made single and its
-//! lines trimmed first. The `regex` crate runs in linear time, so no
-//! pattern can take long on any text.
+//! lines trimmed first. The `regex` crate runs in time linear in the text,
+//! and a rule reads at most [`MAX_TEXT`] bytes, split by `each` into at most
+//! [`MAX_PARTS`] parts (a pattern that can match nothing is refused); the
+//! fields given once for the whole mail (reference, name, people) are read
+//! over the whole text once per rule, not once per part. So the work per
+//! mail grows with the rules for its sender, their fields and its text,
+//! nothing more.
 //!
 //! The rules Rave ships are `rules/*.toml` ([`builtin`]); `rules/examples`
 //! has rules for made-up senders, with their sample mails in `fixtures/`,
@@ -57,8 +62,10 @@ use serde::Deserialize;
 use crate::when::{self, When};
 use crate::{Booking, Kind, MAX_BOOKINGS, Mail, Place, Status, clip, web_link};
 
-/// The most text a rule reads (bytes; a confirmation is a few kB).
-pub const MAX_TEXT: usize = 256 << 10;
+/// The most text a rule reads (bytes; a confirmation made plain is a few kB).
+pub const MAX_TEXT: usize = 64 << 10;
+/// Most parts a rule's `each` splits a text into (each may be a booking).
+pub const MAX_PARTS: usize = MAX_BOOKINGS * 2;
 /// Compiled size a pattern may have.
 const MAX_REGEX: usize = 1 << 20;
 
@@ -189,7 +196,11 @@ impl Rule {
             subject: lower(f.subject),
             markers: lower(f.markers),
             cancelled: lower(f.cancelled),
-            each: f.each.as_deref().map(compile).transpose().map_err(|e| err(format!("each: {e}")))?,
+            each: match f.each.as_deref().map(compile).transpose().map_err(|e| err(format!("each: {e}")))? {
+                // A pattern that matches nothing at all would start a part anywhere.
+                Some(re) if re.is_match("") => return Err(err("each: must not match empty text".into())),
+                each => each,
+            },
             fixed,
             fields,
         })
@@ -215,15 +226,23 @@ impl Rule {
         let cancelled = self.cancelled.iter().any(|c| lower.contains(c.as_str()) || mail.subject.to_lowercase().contains(c.as_str()));
         let parts: Vec<&str> = match &self.each {
             Some(re) => {
-                let starts: Vec<usize> = re.find_iter(text).map(|m| m.start()).collect();
+                // An empty match starts no part (the pattern is checked not
+                // to match empty text, but may match empty at a boundary).
+                let starts: Vec<usize> = re.find_iter(text).filter(|m| !m.is_empty()).map(|m| m.start()).take(MAX_PARTS).collect();
                 starts.iter().enumerate().map(|(i, &s)| &text[s..starts.get(i + 1).copied().unwrap_or(text.len())]).collect()
             }
             None => vec![text],
         };
+        // A reference, name or people given once for the whole mail count
+        // for each part: read once here.
+        let whole = Whole {
+            reference: self.first_value("reference", text),
+            name: self.first_value("name", text),
+            people: self.fields.get("people").map(|re| people_in(re, text)).unwrap_or_default(),
+        };
         let mut out = Vec::new();
         for part in parts {
-            // A reference or people given once for the whole mail count for each part.
-            if let Some(mut b) = self.booking(mail.date, part, text) {
+            if let Some(mut b) = self.booking(mail.date, part, &whole) {
                 if cancelled {
                     b.status = Status::Cancelled;
                 }
@@ -236,14 +255,23 @@ impl Rule {
         out
     }
 
-    fn value(&self, field: &str, part: &str, whole: &str) -> Option<String> {
-        let re = self.fields.get(field)?;
-        let caps = re.captures(part).or_else(|| if matches!(field, "reference" | "name") { re.captures(whole) } else { None })?;
+    /// The value of `field`'s first match in `text`.
+    fn first_value(&self, field: &str, text: &str) -> Option<String> {
+        let caps = self.fields.get(field)?.captures(text)?;
         let m = caps.name("v").or_else(|| caps.iter().skip(1).flatten().next())?;
         clip(m.as_str())
     }
 
-    fn booking(&self, mail_date: NaiveDate, part: &str, whole: &str) -> Option<Booking> {
+    /// `field` in `part`, else (reference, name) as the whole mail gives it.
+    fn value(&self, field: &str, part: &str, whole: &Whole) -> Option<String> {
+        self.first_value(field, part).or_else(|| match field {
+            "reference" => whole.reference.clone(),
+            "name" => whole.name.clone(),
+            _ => None,
+        })
+    }
+
+    fn booking(&self, mail_date: NaiveDate, part: &str, whole: &Whole) -> Option<Booking> {
         let start = self.fields.get("start").and_then(|re| re.captures(part)).and_then(|c| when_of(&c, mail_date, None))?;
         let mut b = Booking::new(self.kind, start.wall());
         b.start_offset = start.offset_minutes();
@@ -269,19 +297,30 @@ impl Rule {
         b.to = place(get("to"), get("to_code"));
         b.place = get("place").map(|n| Place { name: Some(n), code: None, address: get("address") });
         if let Some(re) = self.fields.get("people") {
-            let mut source = part;
-            if re.captures(part).is_none() {
-                source = whole;
-            }
-            for c in re.captures_iter(source).take(crate::MAX_PEOPLE * 2) {
-                if let Some(m) = c.name("v").or_else(|| c.iter().skip(1).flatten().next()) {
-                    b.add_person(m.as_str());
-                }
+            let here = people_in(re, part);
+            for p in if here.is_empty() { &whole.people } else { &here } {
+                b.add_person(p);
             }
         }
         let complete = if self.kind.is_travel() { b.from.is_some() && b.to.is_some() } else { b.name.is_some() || b.place.is_some() };
         complete.then_some(b)
     }
+}
+
+/// What a rule reads once over the whole text, for every part.
+struct Whole {
+    reference: Option<String>,
+    name: Option<String>,
+    people: Vec<String>,
+}
+
+/// The people `re` matches in `text` (its first group or `v`), a few more
+/// than a booking takes (some may be the same name twice).
+fn people_in(re: &Regex, text: &str) -> Vec<String> {
+    re.captures_iter(text)
+        .take(crate::MAX_PEOPLE * 2)
+        .filter_map(|c| c.name("v").or_else(|| c.iter().skip(1).flatten().next()).map(|m| m.as_str().to_string()))
+        .collect()
 }
 
 /// A date and time from a pattern's named groups (`iso`, or `day`,
@@ -616,10 +655,36 @@ mod tests {
             format!("{}{start}", base.replace("train", "boat")),
             format!("{}{start}", base.replace("x.example.com", "someone@example.com")),
             format!("{base}surprise = 1\n{start}"),
+            format!("{base}each = '^'\n{start}"),
+            format!("{base}each = '(Outbound)?'\n{start}"),
         ] {
             assert!(Rule::parse(&bad).is_err(), "{bad}");
         }
         assert!(Rules::parse(&[("a", &format!("{base}{start}")), ("b", &format!("{base}{start}"))]).is_err(), "one id twice");
+    }
+
+    #[test]
+    fn a_text_of_many_parts_stays_bounded() {
+        // Every line starts a part, each a complete journey but for the
+        // reference and the people, which only the top of the text has:
+        // these were once read again over the whole text for every part.
+        let rule = Rule::parse(
+            "id = \"x\"\nkind = \"train\"\nfrom = [\"x.example.com\"]\neach = '^Go'\n[fields]\n\
+             start = '(?P<day>\\d+) (?P<month>\\w+) (?P<hour>\\d+):(?P<minute>\\d+)'\nfrom = 'from (\\w+)'\nto = 'to (\\w+)'\n\
+             reference = 'Ref ([A-Z]+)'\npeople = 'Passenger: (.+)'\n",
+        )
+        .unwrap();
+        let mut text = String::from("Ref ABC\nPassenger: Alice Example\n");
+        let mut i = 0;
+        while text.len() < MAX_TEXT {
+            text.push_str(&format!("Go {} March 07:{:02} from A{i} to B{i}\n", i % 28 + 1, i % 60));
+            i += 1;
+        }
+        let started = std::time::Instant::now();
+        let got = Rules(vec![rule]).bookings(&mail("a@x.example.com", "Booking"), &Texts { body: &text, ..Default::default() });
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
+        assert!(!got.is_empty() && got.len() <= MAX_BOOKINGS, "{}", got.len());
+        assert!(got.iter().all(|b| b.reference.as_deref() == Some("ABC") && b.people == ["Alice Example"]));
     }
 
     #[test]
