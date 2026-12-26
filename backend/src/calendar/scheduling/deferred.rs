@@ -207,6 +207,22 @@ pub(super) fn drop_pending(conn: &Connection, uid: &str, now: i64) -> Result<Vec
 /// of them (it carries the latest state, or cancels); what is left of them
 /// goes now, so it arrives before the new messages.
 pub(super) fn settle_pending(tx: &Connection, messages: &[Message], sender: &str, now: i64) -> Result<(), Refusal> {
+    give_way(tx, messages, sender, now, true).map(drop)
+}
+
+/// A change held until the user signs in (`deliver::Mode::Hold`, a phone's
+/// change over CalDAV): the updates held back for the same events lose the
+/// recipients its whole-event messages reach, as with [`settle_pending`],
+/// and the rest still go when due. Returns the outbox entries removed.
+pub(super) fn withdraw_covered(conn: &Connection, messages: &[Message], now: i64) -> Result<Vec<String>, Refusal> {
+    db::write_atomic(conn, |tx| give_way(tx, messages, "", now, false))
+}
+
+/// The updates held back for `messages`' events without the recipients
+/// those messages reach; `due_now`: what is left goes now. Returns the
+/// outbox entries removed.
+fn give_way(tx: &Connection, messages: &[Message], sender: &str, now: i64, due_now: bool) -> Result<Vec<String>, Refusal> {
+    let mut removed = Vec::new();
     let mut uids: Vec<&str> = messages.iter().map(|m| m.uid.as_str()).collect();
     uids.sort();
     uids.dedup();
@@ -221,17 +237,28 @@ pub(super) fn settle_pending(tx: &Connection, messages: &[Message], sender: &str
             let left: Vec<String> = p.to.iter().filter(|a| !covered.contains(a)).cloned().collect();
             if left.is_empty() {
                 supersede(tx, &p)?;
+                removed.push(p.outbox_id);
+                continue;
+            }
+            if left.len() == p.to.len() && !due_now {
                 continue;
             }
             let json = serde_json::to_string(&left).unwrap_or_default();
-            tx.execute(
-                "UPDATE outbox SET to_addrs = ?2, send_after = ?3 WHERE id = ?1 AND state = 'scheduled'",
-                params![p.outbox_id, json, stamp(now)],
-            )?;
-            tx.execute("UPDATE itip_log SET recipients = ?2, peer = ?3, baseline = NULL WHERE id = ?1", params![p.log_id, left.len() as i64, left[0]])?;
+            if due_now {
+                // Sent now: no longer held back, so nothing replaces it.
+                tx.execute(
+                    "UPDATE outbox SET to_addrs = ?2, send_after = ?3 WHERE id = ?1 AND state = 'scheduled'",
+                    params![p.outbox_id, json, stamp(now)],
+                )?;
+                tx.execute("UPDATE itip_log SET recipients = ?2, peer = ?3, baseline = NULL WHERE id = ?1", params![p.log_id, left.len() as i64, left[0]])?;
+            } else {
+                // Still held back, for those left: the next change replaces it.
+                tx.execute("UPDATE outbox SET to_addrs = ?2 WHERE id = ?1 AND state = 'scheduled'", params![p.outbox_id, json])?;
+                tx.execute("UPDATE itip_log SET recipients = ?2, peer = ?3 WHERE id = ?1", params![p.log_id, left.len() as i64, left[0]])?;
+            }
         }
     }
-    Ok(())
+    Ok(removed)
 }
 
 #[cfg(test)]

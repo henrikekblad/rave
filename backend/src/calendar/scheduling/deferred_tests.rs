@@ -180,3 +180,24 @@ fn a_change_the_guests_are_not_told_of_withdraws_the_waiting_update() {
     // An update already due is the worker's.
     assert!(drop_pending(&conn, "other@example.com", t0() + DEFER_SECS + 1).unwrap().is_empty());
 }
+
+#[test]
+fn a_change_held_until_sign_in_only_takes_its_recipients_out_of_the_waiting_update() {
+    let conn = db();
+    let (nine, ten) = (at(9, 0, &GUESTS), at(10, 1, &GUESTS));
+    defer(&conn, &sender(), &moved(&nine, &ten), "ev1", t0(), &settings(), &baseline(9)).unwrap();
+    let due = stamp(t0() + DEFER_SECS);
+    let to = |who: &[&str]| Message { to: who.iter().map(|w| w.to_string()).collect(), ..moved(&nine, &ten)[0].clone() };
+    // A phone adds Dave within the minute: Bob and Carol still get the move.
+    assert!(withdraw_covered(&conn, &[to(&["dave@example.com"])], t0() + 10).unwrap().is_empty());
+    assert_eq!(outbox(&conn), [(GUESTS.map(String::from).to_vec(), due.clone())]);
+    assert_eq!(log(&conn), [("queued".to_string(), true)]);
+    // A held update to Bob takes him out; Carol's still goes when due.
+    assert!(withdraw_covered(&conn, &[to(&["bob@example.com"])], t0() + 20).unwrap().is_empty());
+    assert_eq!(outbox(&conn), [(vec!["carol@example.com".to_string()], due)]);
+    assert_eq!(log(&conn), [("queued".to_string(), true)], "still held back");
+    // One to Carol too: nothing is left of it.
+    assert_eq!(withdraw_covered(&conn, &[to(&["carol@example.com"])], t0() + 30).unwrap().len(), 1);
+    assert!(outbox(&conn).is_empty());
+    assert_eq!(log(&conn), [("superseded".to_string(), true)]);
+}
