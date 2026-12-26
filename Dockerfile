@@ -96,6 +96,7 @@ COPY backend/crates/core/Cargo.toml crates/core/
 COPY backend/crates/prefs/Cargo.toml crates/prefs/
 COPY backend/crates/pgp/Cargo.toml crates/pgp/
 COPY backend/crates/identities/Cargo.toml crates/identities/
+COPY backend/crates/boards/Cargo.toml crates/boards/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
 # This layer is cached as long as Cargo.toml / Cargo.lock don't change. The

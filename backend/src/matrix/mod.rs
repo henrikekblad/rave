@@ -8,7 +8,7 @@
 //! rave-chat's modules and items are re-exported here at their old paths
 //! (`crate::matrix::rooms`, `crate::matrix::MatrixManager`, ...).
 
-pub mod board_activity;
+pub use rave_boards::activity as board_activity;
 pub mod board_comments;
 pub mod board_digest;
 pub mod boards;

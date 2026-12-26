@@ -1,0 +1,36 @@
+[package]
+name = "rave-boards"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's task boards around the data layer: the operations of the web and agents, the tasks' and boards' routes, and the shared boards' rooms, comment threads and activity log"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The API's errors, the signed-in session, route registration, folder ids (crates/core).
+rave-core = { workspace = true }
+# The per-user database (crates/db).
+rave-db = { workspace = true }
+# The tasks, boards, cards, comments and what others changed (crates/tasks).
+rave-tasks = { workspace = true }
+# The calendar's tables, text clipping and fetch error codes (crates/calendar).
+rave-calendar = { workspace = true }
+# The board rooms' clients and rooms, and the chat routes' helpers (crates/chat, feature `matrix`).
+rave-chat = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[features]
+# Shared boards (Matrix rooms), as the server's `matrix`.
+matrix = ["rave-chat/matrix"]

@@ -44,6 +44,7 @@ rave-core = { path = "crates/core" }
 rave-prefs = { path = "crates/prefs" }
 rave-pgp = { path = "crates/pgp" }
 rave-identities = { path = "crates/identities" }
+rave-boards = { path = "crates/boards" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -142,6 +143,9 @@ rave-prefs = { workspace = true }
 rave-pgp = { workspace = true }
 # The sender identities' routes (crates/identities).
 rave-identities = { workspace = true }
+# The tasks' and boards' operations and routes, the board rooms' side without
+# the worker (crates/boards).
+rave-boards = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -243,7 +247,7 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["rave-db/matrix", "rave-chat/matrix"]
+matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.

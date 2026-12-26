@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use rave_chat::handle::RoomHandle;
 use serde_json::{json, Value};
 
-use super::rooms::message_shown;
-use super::UserClient;
+use crate::matrix::rooms::message_shown;
+use crate::matrix::UserClient;
 use crate::db;
 use crate::tasks::activity::{self, Cards, Filter};
 use crate::tasks::shared::{CARD_EVENT, PLACE_EVENT};
