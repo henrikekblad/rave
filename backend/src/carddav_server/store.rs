@@ -5,11 +5,12 @@
 //!   vCard 3.0 from their fields ([`own_card`]): the same card the contact
 //!   form's book writes ([`vcard::new_card`]) without `REV`, so a card
 //!   changes only when what it shows does. `UID` is the contact's id, or the
-//!   one a phone gave the card when that differs (`own_cards.uid`). What a
-//!   phone wrote that Rave does not model (a nickname, a website, other
-//!   apps' X- properties) is kept (`own_cards.raw`, V164) and carried onto
-//!   the card ([`own_card`]), so what Rave models is always as Rave has it
-//!   (an edit in Rave wins) and the rest as the phone left it. The photo
+//!   one a phone gave the card when that differs (`own_cards.uid`). The card
+//!   a phone wrote is kept (`own_cards.raw`, V164) and served again with
+//!   only what Rave now has differently rewritten ([`own_card`]): what Rave
+//!   models is always as Rave has it (an edit in Rave wins), and the rest,
+//!   the way the phone wrote what Rave models too (a structured `N`, `ORG`
+//!   units, labels), as the phone left it. The photo
 //!   (`contact_photos`) goes inline when the card is sent; the ETag counts
 //!   its version, not its bytes.
 //! - **Groups** (`contact_groups`) are cards of their own in that book, as
@@ -18,7 +19,9 @@
 //!   members in other books are Rave's only, see the module docs).
 //! - **Address-book contacts** (a CardDAV account's book, a Google account's)
 //!   are their stored vCard (`card_objects.raw`) as the book's server keeps
-//!   it.
+//!   it, with what contacts merged into them brought added ([`book_card`]):
+//!   the phone sees those entries and sends them back, so a phone's edit
+//!   keeps them, and taking one out on the phone removes it.
 //! - Every card is named after its contact or group: `<id>.vcf`.
 
 use std::collections::{BTreeMap, HashMap};
@@ -126,22 +129,42 @@ pub struct Kept {
     pub raw: String,
 }
 
-/// The vCard of one of Rave's own contacts, without its photo: what the
-/// contact form's book writes for it, without `REV` (a card that changes
-/// only when the contact does), with the phone's `UID` and the lines Rave
-/// does not model of the card it wrote (`kept`).
+/// The vCard of one of Rave's own contacts, without its photo.
+///
+/// - Written by a phone (`kept`): the card it sent, each property Rave models
+///   changed only where Rave has something else now ([`vcard::edit_without_rev`]),
+///   so a round trip leaves the phone's lines as written (a structured `N`,
+///   `ORG` units, `X-ABShowAs`, `LABEL`, a `PHOTO` by URL, its `UID`, other
+///   apps' lines) and an edit in Rave still wins.
+/// - Otherwise: what the contact form's book writes for it, without `REV` (a
+///   card that changes only when the contact does).
 pub fn own_card(c: &Contact, kept: Option<&Kept>) -> String {
     let uid = kept.and_then(|k| k.uid.as_deref()).unwrap_or(&c.id);
+    if let Some(k) = kept.filter(|k| vcard::parse(&k.raw).is_some()) {
+        let card = vcard::edit_without_rev(&k.raw, &fields_of(c)).unwrap_or_else(|| k.raw.clone());
+        if has_property(&card, "UID") {
+            return card;
+        }
+        return vcard::with_lines(&card, &[vec![format!("UID:{}", vcard::escape(uid))]]).unwrap_or(card);
+    }
     let card = vcard::new_card(uid, &fields_of(c), chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap_or_default());
-    let card = card.split("\r\n").filter(|l| !l.is_empty() && !l.starts_with("REV:")).fold(String::new(), |mut out, l| {
+    card.split("\r\n").filter(|l| !l.is_empty() && !l.starts_with("REV:")).fold(String::new(), |mut out, l| {
         out.push_str(l);
         out.push_str("\r\n");
         out
-    });
-    match kept {
-        Some(k) => vcard::with_lines(&card, &vcard::unread_lines(&k.raw)).unwrap_or(card),
-        None => card,
-    }
+    })
+}
+
+/// An address book's card as served: the card its server keeps, with the
+/// entries contacts merged into it brought (`contacts.local_extra`, kept in
+/// Rave only) added. A phone sees them, so it sends them back: on a PUT
+/// those it kept stay Rave's and those it took out go
+/// (`contacts::write::save_contact`), and none of them reach the server.
+pub fn book_card(raw: &str, extra: &crate::db::contacts::LocalExtra) -> String {
+    let Some(card) = vcard::parse(raw) else { return raw.to_string() };
+    let mut f = card.fields;
+    extra.add(&mut f.emails, &mut f.phones, &mut f.addresses);
+    vcard::edit_without_rev(raw, &f).unwrap_or_else(|| raw.to_string())
 }
 
 /// What is kept of the cards phones wrote, by contact id.
@@ -153,17 +176,13 @@ pub fn kept_cards(c: &Connection) -> Result<HashMap<String, Kept>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Keep what Rave does not model of the card a phone wrote for contact
-/// `id` of Rave's own: its `UID` when not the id, and the card (without
-/// its photo) when it has lines Rave does not read; the next card written
-/// replaces it. Nothing to keep: the row goes.
+/// Keep the card a phone wrote for contact `id` of Rave's own, without an
+/// inline photo (`contact_photos` has it; one by URL stays), and its `UID`
+/// when not the id: the card is served from it ([`own_card`]). The next card
+/// written replaces it.
 pub fn put_own_card(c: &Connection, id: &str, uid: Option<&str>, sent: &str) -> Result<(), String> {
     let uid = uid.map(str::trim).filter(|u| !u.is_empty() && *u != id);
-    if uid.is_none() && vcard::unread_lines(sent).is_empty() {
-        c.execute("DELETE FROM own_cards WHERE contact_id = ?1", [id]).map_err(|e| e.to_string())?;
-        return Ok(());
-    }
-    let raw = vcard::without_property(sent, "PHOTO");
+    let raw = vcard::without_inline_photos(sent);
     c.execute(
         "INSERT INTO own_cards (contact_id, uid, raw) VALUES (?1, ?2, ?3)
          ON CONFLICT (contact_id) DO UPDATE SET uid = excluded.uid, raw = excluded.raw",
@@ -196,10 +215,11 @@ pub fn group_card(id: &str, name: &str, members: &[String]) -> String {
     })
 }
 
-/// `card` with the photo of contact `id` inline, when it has one.
+/// `card` with the photo of contact `id` inline, when it has one (in place
+/// of a photo by URL the card may name).
 pub fn with_photo(c: &Connection, id: &str, card: &str) -> Result<String, String> {
     Ok(match crate::contacts::address_books::contact_photo(c, id)? {
-        Some(p) => vcard::with_photo(card, &p),
+        Some(p) => vcard::with_photo(&vcard::without_property(card, "PHOTO"), &p),
         None => card.to_string(),
     })
 }
@@ -296,14 +316,20 @@ pub fn list(c: &Connection, coll: &Coll) -> Result<Vec<Item>, String> {
         Source::Book { id, .. } => {
             let mut st = c
                 .prepare(
-                    "SELECT c.id, o.raw FROM contacts c JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href
+                    "SELECT c.id, o.raw, c.local_extra FROM contacts c JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href
                      WHERE c.book_id = ?1",
                 )
                 .map_err(|e| e.to_string())?;
-            let rows = st.query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
+            let rows = st
+                .query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))
+                .map_err(|e| e.to_string())?;
             for row in rows {
-                let (contact, raw) = row.map_err(|e| e.to_string())?;
-                out.push(Item { name: name_of(&contact), etag: digest(&[&raw]), id: contact, group: false, card: raw, photo: false });
+                let (contact, raw, extra) = row.map_err(|e| e.to_string())?;
+                let card = match crate::db::contacts::LocalExtra::from_column(extra.as_deref()) {
+                    Some(x) => book_card(&raw, &x),
+                    None => raw,
+                };
+                out.push(Item { name: name_of(&contact), etag: digest(&[&card]), id: contact, group: false, card, photo: false });
             }
         }
     }
@@ -561,6 +587,37 @@ mod tests {
         assert_eq!(group_members(&g), vec!["c1".to_string(), "c2".to_string()]);
         let v4 = "BEGIN:VCARD\r\nVERSION:4.0\r\nKIND:group\r\nFN:Team\r\nMEMBER:urn:uuid:a\r\nMEMBER:URN:UUID:b\r\nMEMBER:urn:uuid:a\r\nEND:VCARD\r\n";
         assert_eq!(group_members(v4), vec!["a".to_string(), "b".to_string()]);
+    }
+
+    #[test]
+    fn a_kept_card_is_served_as_written_but_for_what_rave_changed() {
+        let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;Marie;Dr.;\r\nFN:Alice Example\r\nORG:Example Ltd;Sales\r\nX-ABShowAs:COMPANY\r\n\
+EMAIL;type=INTERNET;type=pref:alice@example.com\r\nPHOTO;VALUE=uri:https://example.com/a.jpg\r\nREV:2026-01-01T00:00:00Z\r\nUID:u1\r\nEND:VCARD\r\n";
+        let kept = Kept { uid: Some("u1".into()), raw: raw.into() };
+        let mut c = Contact { id: "c1".into(), name: "Alice Example".into(), email: "alice@example.com".into(), company: "Example Ltd".into(), ..Default::default() };
+        assert_eq!(own_card(&c, Some(&kept)), raw, "nothing changed: as written");
+        c.notes = "Hi".into();
+        let card = own_card(&c, Some(&kept));
+        assert!(card.contains("NOTE:Hi\r\n") && card.contains("N:Example;Alice;Marie;Dr.;\r\n") && card.contains("ORG:Example Ltd;Sales\r\n"), "{card}");
+        assert!(card.contains("X-ABShowAs:COMPANY\r\n") && card.contains("PHOTO;VALUE=uri:https://example.com/a.jpg\r\n") && !card.contains("REV:"), "{card}");
+        // A kept card without a UID gets one.
+        let kept = Kept { uid: None, raw: raw.replace("UID:u1\r\n", "") };
+        assert!(own_card(&c, Some(&kept)).contains("UID:c1\r\n"));
+        // Only an inline photo is left out of what is kept.
+        let inline = raw.replace("PHOTO;VALUE=uri:https://example.com/a.jpg", "PHOTO;ENCODING=b;TYPE=PNG:iVBORw0KGgo=");
+        assert!(!vcard::without_inline_photos(&inline).contains("PHOTO"));
+        assert!(vcard::without_inline_photos(raw).contains("PHOTO;VALUE=uri:"));
+    }
+
+    #[test]
+    fn a_book_card_shows_what_merges_brought() {
+        let raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:bob-uid\r\nFN:Bob Example\r\nEMAIL:bob@example.com\r\nNICKNAME:Bobby\r\nEND:VCARD\r\n";
+        let extra = crate::db::contacts::LocalExtra { emails: vec!["bob@work.example.org".into(), "BOB@example.com".into()], phones: vec!["+1 555 0199".into()], addresses: vec![] };
+        let card = book_card(raw, &extra);
+        assert!(card.contains("EMAIL:bob@example.com\r\n") && card.contains("bob@work.example.org") && card.contains("+1 555 0199"), "{card}");
+        assert_eq!(card.matches("EMAIL").count(), 2, "one it has already is not added again: {card}");
+        assert!(card.contains("NICKNAME:Bobby\r\n") && card.contains("VERSION:4.0\r\n") && !card.contains("REV:"), "{card}");
+        assert_eq!(book_card(raw, &crate::db::contacts::LocalExtra::default()), raw);
     }
 
     #[test]

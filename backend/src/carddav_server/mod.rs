@@ -729,44 +729,15 @@ impl Ctx {
     }
 
     async fn put_contact(&self, coll: &Coll, id: &str, existing: Option<&Item>, card: &vcard::Card, sent: &str) -> Result<(), Fail> {
-        use crate::contacts::write::{self, ContactInput, Replacing};
+        use crate::contacts::write::{self, Replacing};
         let pool = &self.services.db_pool_manager;
         let i = id.to_string();
         let had = if existing.is_some() { self.db(move |c| crate::db::contacts::get_contact(c, &i)).await? } else { None };
-        let f = card.fields.clone().cleaned();
-        let mut emails = f.emails.clone();
-        let first = if emails.is_empty() { Default::default() } else { emails.remove(0) };
         let book = match coll.source {
             Source::Own => None,
             Source::Book { id, .. } => Some(id),
         };
-        // An address book's new contact gets an id of Rave's (and is renamed
-        // below); one of Rave's own the client's.
-        let new_id = match (&had, book) {
-            (Some(h), _) => Some(h.id.clone()),
-            (None, None) => Some(id.to_string()),
-            (None, Some(_)) => None,
-        };
-        let input = ContactInput {
-            id: new_id,
-            email: first.value,
-            name: f.name.clone(),
-            company: f.company.clone(),
-            notes: f.notes.clone(),
-            // The star is Rave's own: a phone does not change it.
-            is_favorite: None,
-            last_contacted: had.as_ref().and_then(|h| h.last_contacted.clone()),
-            contact_count: had.as_ref().map_or(0, |h| h.contact_count),
-            source: had.as_ref().map_or_else(|| "manual".to_string(), |h| h.source.clone()),
-            created_at: had.as_ref().map(|h| h.created_at.clone()).unwrap_or_default(),
-            updated_at: String::new(),
-            email_kind: first.kind,
-            birthday: f.birthday.clone(),
-            addresses: f.addresses.clone(),
-            phones: f.phones.clone(),
-            emails,
-            book_id: if had.is_none() { book } else { None },
-        };
+        let input = contact_input(card, had.as_ref(), id, book);
         let saved = write::save_contact(&self.user_hash, pool, input, Replacing::Never).await.map_err(write_fail)?;
         match coll.source {
             Source::Own => {
@@ -979,6 +950,43 @@ impl Ctx {
         }
         extra.push_str(&format!("<D:sync-token>{}</D:sync-token>", escape(&sync::token(&coll.name, &pos.epoch, last))));
         Ok(multistatus(write_all(&responses, &extra)))
+    }
+}
+
+/// What a client's card of a contact saves (`contacts::write::save_contact`):
+/// its fields, and what Rave keeps of the contact it had (`had`). `book`: the
+/// address book it is put into, `None` for Rave's own.
+pub(crate) fn contact_input(card: &vcard::Card, had: Option<&crate::db::contacts::Contact>, id: &str, book: Option<i64>) -> crate::contacts::write::ContactInput {
+    use crate::contacts::write::ContactInput;
+    let f = card.fields.clone().cleaned();
+    let mut emails = f.emails.clone();
+    let first = if emails.is_empty() { Default::default() } else { emails.remove(0) };
+    // An address book's new contact gets an id of Rave's (and is renamed
+    // below); one of Rave's own the client's.
+    let new_id = match (had, book) {
+        (Some(h), _) => Some(h.id.clone()),
+        (None, None) => Some(id.to_string()),
+        (None, Some(_)) => None,
+    };
+    ContactInput {
+        id: new_id,
+        email: first.value,
+        name: f.name.clone(),
+        company: f.company.clone(),
+        notes: f.notes.clone(),
+        // The star is Rave's own: a phone does not change it.
+        is_favorite: None,
+        last_contacted: had.and_then(|h| h.last_contacted.clone()),
+        contact_count: had.map_or(0, |h| h.contact_count),
+        source: had.map_or_else(|| "manual".to_string(), |h| h.source.clone()),
+        created_at: had.map(|h| h.created_at.clone()).unwrap_or_default(),
+        updated_at: String::new(),
+        email_kind: first.kind,
+        birthday: f.birthday.clone(),
+        addresses: f.addresses.clone(),
+        phones: f.phones.clone(),
+        emails,
+        book_id: if had.is_none() { book } else { None },
     }
 }
 
