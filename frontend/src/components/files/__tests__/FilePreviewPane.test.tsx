@@ -106,6 +106,39 @@ describe("the preview pane of Files", () => {
     expect(contentFetches(fetchMock).every((c) => c.url.startsWith("/files/2/"))).toBe(true);
   });
 
+  it("with the details on, says nothing for a folder (the details show it); nothing selected at the top still says what to do", async () => {
+    act(() => useUiStore.setState({ filesPreviewPane: true, filesShowDetails: true }));
+    stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(4));
+    // The top of My files: no folder in the details, so the pane says what to do.
+    expect(paneNote()).toBe("Select a file to see it here.");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Archive" }));
+    await waitFor(() => expect(detailsHeading()).toBe("Archive"));
+    expect(within(pane()).queryByTestId("files-preview-pane-empty")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a-invoice.pdf" }));
+    expect(paneNote()).toBe("2 selected. Select one file to see it here.");
+  });
+
+  it("keeps its narrowest width: the list and the details give way, its header is clipped to it and is its only title", async () => {
+    act(() => useUiStore.setState({ filesPreviewPane: true, filesShowDetails: true, filesPaneListWidth: 500, filesDetailWidth: 600 }));
+    stubFilesServer({ items: ITEMS });
+    renderPanel();
+    await waitFor(() => expect(names()).toHaveLength(4));
+    const section = screen.getByTestId("files-preview-pane");
+    expect(section.style.minWidth).toBe("288px");
+    expect(section.className).toContain("overflow-hidden");
+    const list = screen.getByRole("region", { name: "My files" });
+    expect(list.className.split(" ")).toContain("shrink");
+    expect(list.style.minWidth).toBe("320px");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a-invoice.pdf" }));
+    await waitFor(() => expect(shown()).toBe("a-invoice.pdf"));
+    const details = screen.getByTestId("files-details-pane");
+    expect(details.className.split(" ")).toEqual(expect.arrayContaining(["shrink", "bg-background"]));
+    expect(details.style.minWidth).toBe("260px");
+    expect(within(section).getAllByRole("heading")).toHaveLength(1);
+  });
+
   it("shows the selected file; arrow keys and j/k move the selection, the preview and the details follow", async () => {
     act(() => useUiStore.setState({ filesPreviewPane: true, filesShowDetails: true }));
     stubFilesServer({ items: ITEMS });

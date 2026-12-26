@@ -12,7 +12,7 @@ import { FileGrid } from "@/components/files/FileGrid";
 import { FilePreviewPane } from "@/components/files/FilePreviewPane";
 import { FileViewer } from "@/components/files/FilePreview";
 import { useFileNav } from "@/components/files/DetailsNav";
-import { DetailsButton, PreviewPaneButton, useFilesPanes } from "@/components/files/panes";
+import { DETAIL_MIN, DetailsButton, PANE_LIST_MIN, PreviewPaneButton, useFilesPanes } from "@/components/files/panes";
 import { SelectionBar } from "@/components/files/SelectionBar";
 import { SortMenu } from "@/components/files/SortMenu";
 import { sharedContentUrl } from "@/hooks/useFileSharing";
@@ -68,7 +68,7 @@ export function GuestShareView({
   const urls = useMemo(() => guestFileUrls(share), [share]);
   const [prefs, setPrefs] = useGuestViewPrefs(prefsKey);
   // The details and the preview pane as in Files (the same settings in this browser).
-  const { wide, detailWidth, getDetailWidth, resizeDetail, previewPane, togglePreviewPane, paneListWidth, getPaneListWidth, resizePaneList, showDetails, setShowDetails } = useFilesPanes();
+  const { wide, detailWidth, getDetailWidth, resizeDetail, previewPane, togglePreviewPane, paneListWidth, getPaneListWidth, resizePaneList, showDetails, setShowDetails, listRef, detailRef } = useFilesPanes();
   const paneOn = previewPane && wide && !isMobile;
   const [onlyNew, setOnlyNew] = useState(!!startNew && entry.item.kind === "folder");
   const [search, setSearch] = useState<GuestSearch>(EMPTY_SEARCH);
@@ -292,7 +292,13 @@ export function GuestShareView({
 
   return (
     <div className="flex min-h-0 flex-1" data-testid="guest-share">
-      <section className={cn("relative flex min-h-0 min-w-0 flex-col", paneOn ? "shrink-0" : "flex-1")} style={paneOn ? { width: paneListWidth } : undefined} aria-label={entry.item.name}>
+      <section
+        ref={listRef}
+        // Beside the preview pane: its kept width, narrower when the window has no room for the preview pane's narrowest.
+        className={cn("relative flex min-h-0 flex-col", paneOn ? "shrink" : "min-w-0 flex-1")}
+        style={paneOn ? { width: paneListWidth, minWidth: PANE_LIST_MIN } : undefined}
+        aria-label={entry.item.name}
+      >
         <header className="flex min-h-14 flex-wrap items-center gap-1 border-b border-border px-2 py-2 sm:px-4">
           <Button variant="ghost" size={isMobile ? "icon" : "sm"} onClick={onBack} aria-label={isMobile ? backLabel : undefined} data-testid="guest-back">
             <ArrowLeft className="size-4" />
@@ -482,13 +488,19 @@ export function GuestShareView({
       {paneOn && (
         <>
           <ResizeHandle getSize={getPaneListWidth} setSize={resizePaneList} />
-          <FilePreviewPane selection={selectedItems} suspended={preview !== null} urls={urls} onShow={seenOnShow} onExpand={(file) => setPreview(file.id)} />
+          <FilePreviewPane selection={selectedItems} detailsShown={detailsFor !== null} suspended={preview !== null} urls={urls} onShow={seenOnShow} onExpand={(file) => setPreview(file.id)} />
         </>
       )}
       {showDetails && !isMobile && (
         <>
           <ResizeHandle reverse getSize={getDetailWidth} setSize={resizeDetail} />
-          <aside className="shrink-0 border-l border-border" style={{ width: detailWidth }} aria-label={tf("details.title")} data-testid="files-details-pane">
+          <aside
+            ref={detailRef}
+            className={cn("min-w-0 border-l border-border bg-background", paneOn ? "shrink" : "shrink-0")}
+            style={{ width: detailWidth, minWidth: paneOn ? DETAIL_MIN : undefined }}
+            aria-label={tf("details.title")}
+            data-testid="files-details-pane"
+          >
             {detailsFor !== null ? (
               details(detailsFor, { onClose: () => setShowDetails(false), className: "h-full" })
             ) : (

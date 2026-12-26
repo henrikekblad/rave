@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { Info, PanelRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -15,6 +15,14 @@ export function clampPane(w: number, min: number, share: number): number {
 
 /** The list beside the preview pane: narrower, and its toolbar no longer fits. */
 export const PANE_LIST_MIN = 320;
+/** The details pane's narrowest. */
+export const DETAIL_MIN = 260;
+/**
+ * The preview pane's narrowest: the list and the details beside it give way
+ * (down to their own narrowest) before it does, so it is never squeezed to a
+ * sliver whose title row spills over the details.
+ */
+export const PANE_PREVIEW_MIN = 288;
 /** Windows wide enough for the tree, the list, the preview pane and the details. */
 export const PANE_QUERY = "(width >= 75rem)";
 
@@ -23,19 +31,24 @@ export const PANE_QUERY = "(width >= 75rem)";
  * recipient, kept in this browser (rav-ui-settings): the details on or off
  * and their width, the preview pane (wide windows only) on or off and the
  * list's width beside it. Turning the preview pane on shows the details
- * too: the document beside its fields.
+ * too: the document beside its fields. With the preview pane on, the list
+ * and the details may be drawn narrower than kept (the window has no room
+ * for all three): `listRef` and `detailRef` on them let their resize handles
+ * start from the width drawn.
  */
 export function useFilesPanes() {
   const wide = useMediaQuery(PANE_QUERY);
-  const detailWidth = clampPane(useUiStore((s) => s.filesDetailWidth), 260, 0.45);
+  const listRef = useRef<HTMLElement | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
+  const detailWidth = clampPane(useUiStore((s) => s.filesDetailWidth), DETAIL_MIN, 0.45);
   const setDetailWidth = useUiStore((s) => s.setFilesDetailWidth);
-  const getDetailWidth = useCallback(() => detailWidth, [detailWidth]);
-  const resizeDetail = useCallback((w: number) => setDetailWidth(clampPane(w, 260, 0.45)), [setDetailWidth]);
+  const getDetailWidth = useCallback(() => drawnWidth(detailRef.current, detailWidth), [detailWidth]);
+  const resizeDetail = useCallback((w: number) => setDetailWidth(clampPane(w, DETAIL_MIN, 0.45)), [setDetailWidth]);
   const previewPane = useUiStore((s) => s.filesPreviewPane);
   const setPreviewPane = useUiStore((s) => s.setFilesPreviewPane);
   const paneListWidth = clampPane(useUiStore((s) => s.filesPaneListWidth), PANE_LIST_MIN, 0.4);
   const setPaneListWidth = useUiStore((s) => s.setFilesPaneListWidth);
-  const getPaneListWidth = useCallback(() => paneListWidth, [paneListWidth]);
+  const getPaneListWidth = useCallback(() => drawnWidth(listRef.current, paneListWidth), [paneListWidth]);
   const resizePaneList = useCallback((w: number) => setPaneListWidth(clampPane(w, PANE_LIST_MIN, 0.4)), [setPaneListWidth]);
   const showDetails = useUiStore((s) => s.filesShowDetails);
   const storeShowDetails = useUiStore((s) => s.setFilesShowDetails);
@@ -47,7 +60,13 @@ export function useFilesPanes() {
     if (!useUiStore.getState().filesPreviewPane) storeShowDetails(true);
     setPreviewPane(!useUiStore.getState().filesPreviewPane);
   }, [setPreviewPane, storeShowDetails]);
-  return { wide, detailWidth, getDetailWidth, resizeDetail, previewPane, togglePreviewPane, paneListWidth, getPaneListWidth, resizePaneList, showDetails, setShowDetails };
+  return { wide, detailWidth, getDetailWidth, resizeDetail, previewPane, togglePreviewPane, paneListWidth, getPaneListWidth, resizePaneList, showDetails, setShowDetails, listRef, detailRef };
+}
+
+/** A pane's width as drawn (it may have given way to the preview pane), else as kept. */
+function drawnWidth(el: HTMLElement | null, kept: number): number {
+  const w = el?.getBoundingClientRect().width ?? 0;
+  return w > 0 ? Math.round(Math.min(w, kept)) : kept;
 }
 
 /** The toolbar's preview pane switch. */

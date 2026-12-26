@@ -73,7 +73,7 @@ import { FileGrid, FilesViewToggle } from "./FileGrid";
 import { announceDriveConnectReturn, driveConnectReturn, FilesImportDialog } from "./FilesImport";
 import { FilePreview } from "./FilePreview";
 import { FilePreviewPane } from "./FilePreviewPane";
-import { DetailsButton, PreviewPaneButton, clampPane, useFilesPanes } from "./panes";
+import { DETAIL_MIN, DetailsButton, PANE_LIST_MIN, PreviewPaneButton, clampPane, useFilesPanes } from "./panes";
 import { SelectionBar } from "./SelectionBar";
 import { SortMenu } from "./SortMenu";
 import { focusNameField } from "./NameField";
@@ -146,7 +146,7 @@ export function FilesPanel() {
   const getSidebarWidth = useCallback(() => sidebarWidth, [sidebarWidth]);
   const resizeSidebar = useCallback((w: number) => setSidebarWidth(clampPane(w, 180, 0.4)), [setSidebarWidth]);
   // The details and the preview pane (wide windows only), as for a share's recipient.
-  const { wide, detailWidth, getDetailWidth, resizeDetail, previewPane, togglePreviewPane, paneListWidth, getPaneListWidth, resizePaneList, showDetails, setShowDetails } = useFilesPanes();
+  const { wide, detailWidth, getDetailWidth, resizeDetail, previewPane, togglePreviewPane, paneListWidth, getPaneListWidth, resizePaneList, showDetails, setShowDetails, listRef, detailRef } = useFilesPanes();
   const rawPlace = useUiStore((s) => s.filesPlace);
   const setFilesPlace = useUiStore((s) => s.setFilesPlace);
   const asGrid = useUiStore((s) => s.filesView === "grid");
@@ -707,8 +707,10 @@ export function FilesPanel() {
         </>
       )}
       <section
-        className={cn("relative flex min-h-0 min-w-0 flex-col", paneOn ? "shrink-0" : "flex-1")}
-        style={paneOn ? { width: paneListWidth } : undefined}
+        ref={listRef}
+        // Beside the preview pane: its kept width, narrower when the window has no room for the preview pane's narrowest.
+        className={cn("relative flex min-h-0 flex-col", paneOn ? "shrink" : "min-w-0 flex-1")}
+        style={paneOn ? { width: paneListWidth, minWidth: PANE_LIST_MIN } : undefined}
         aria-label={title}
         onDragEnter={onDragEnter}
         onDragLeave={onDragLeave}
@@ -931,6 +933,7 @@ export function FilesPanel() {
           <ResizeHandle getSize={getPaneListWidth} setSize={resizePaneList} />
           <FilePreviewPane
             selection={selectedItems}
+            detailsShown={detailsFor !== null}
             suspended={preview !== null}
             onExpand={(file) => setPreview({ files: items.filter((i) => i.kind === "file"), id: file.id })}
           />
@@ -938,14 +941,26 @@ export function FilesPanel() {
       )}
       {(detailsFor !== null || (showDetails && !isMobile && !virtual)) && <ResizeHandle reverse getSize={getDetailWidth} setSize={resizeDetail} />}
       {detailsFor !== null && (
-        <aside className="shrink-0 border-l border-border" style={{ width: detailWidth }} aria-label={t("details.title")} data-testid="files-details-pane">
+        <aside
+          ref={detailRef}
+          className={cn("min-w-0 border-l border-border bg-background", paneOn ? "shrink" : "shrink-0")}
+          style={{ width: detailWidth, minWidth: paneOn ? DETAIL_MIN : undefined }}
+          aria-label={t("details.title")}
+          data-testid="files-details-pane"
+        >
           <FileDetails key={detailsFor} id={detailsFor} onClose={() => setShowDetails(false)} className="h-full" nav={nav} onFilter={filterBy} />
         </aside>
       )}
       {showDetails && !isMobile && detailsFor === null && !virtual && (
         // Nothing selected and no folder open (the top of My files, Recent,
         // Trash, a search): say what the panel is for instead of nothing.
-        <aside className="shrink-0 border-l border-border p-4" style={{ width: detailWidth }} aria-label={t("details.title")} data-testid="file-details-empty">
+        <aside
+          ref={detailRef}
+          className={cn("min-w-0 border-l border-border bg-background p-4", paneOn ? "shrink" : "shrink-0")}
+          style={{ width: detailWidth, minWidth: paneOn ? DETAIL_MIN : undefined }}
+          aria-label={t("details.title")}
+          data-testid="file-details-empty"
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t("details.title")}</h2>
             <Button variant="ghost" size="icon-sm" aria-label={tc("close")} onClick={() => setShowDetails(false)}>
