@@ -52,7 +52,8 @@
 //!
 //! [`SCOPE_CALENDAR_DAV`]: crate::auth::app_tokens::SCOPE_CALENDAR_DAV
 
-pub mod ical_map;
+/// iCalendar objects to and from Rave's events (rave-calendar, `crates/calendar`).
+pub use rave_calendar::ical_map;
 pub mod range;
 pub mod rate;
 pub mod sched;

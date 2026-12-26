@@ -192,7 +192,7 @@ fn reminder_minutes(alarms: &[ical::parser::ical::component::IcalAlarm]) -> Opti
 }
 
 /// An RFC 5545 duration (`-PT15M`, `P1DT2H`, `-P1W`) in seconds.
-pub(crate) fn parse_duration_seconds(value: &str) -> Option<i64> {
+pub fn parse_duration_seconds(value: &str) -> Option<i64> {
     let value = value.trim();
     let (sign, rest) = match value.as_bytes().first()? {
         b'-' => (-1, &value[1..]),
@@ -228,14 +228,14 @@ pub(crate) fn parse_duration_seconds(value: &str) -> Option<i64> {
     (number.is_empty() && units > 0).then_some(sign * total)
 }
 
-pub(crate) fn clip_chars(s: &str, max: usize) -> String {
+pub fn clip_chars(s: &str, max: usize) -> String {
     match s.char_indices().nth(max) {
         Some((i, _)) => s[..i].to_string(),
         None => s.to_string(),
     }
 }
 
-pub(crate) fn clip_bytes(s: &str, max: usize) -> String {
+pub fn clip_bytes(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_string();
     }

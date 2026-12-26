@@ -29,7 +29,7 @@ use ical::parser::ical::component::{IcalEvent, IcalTimeZone};
 use ical::property::Property;
 use sha2::{Digest, Sha256};
 
-use super::http::codes;
+use crate::codes;
 use super::ics::{clip_bytes, clip_chars, parse_duration_seconds, MAX_DESCRIPTION_BYTES, MAX_TEXT_CHARS};
 use super::tz::{self, Resolved};
 use crate::db::calendar::TimeForm;

@@ -220,7 +220,7 @@ fn events_without_a_colour_of_their_own_have_their_calendars() {
 fn calendars_migration_puts_existing_events_into_the_default_calendar() {
     let mut conn = rusqlite::Connection::open_in_memory().unwrap();
     conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
-    crate::auth::user_data::test_template::migrate_to(&mut conn, 154);
+    crate::db::user_data::test_template::migrate_to(&mut conn, 154);
     conn.execute_batch(
         "INSERT INTO calendar_events (id, title, start_time, end_time, color) VALUES ('a', 'Dentist', '2026-12-03T09:00:00', '2026-12-03T10:00:00', 'red');
          INSERT INTO calendar_events (id, title, start_time, end_time, source, source_uid) VALUES ('b', 'Invited', '2026-12-04T09:00:00Z', '2026-12-04T10:00:00Z', 'invite', 'abc@example.com');
@@ -228,7 +228,7 @@ fn calendars_migration_puts_existing_events_into_the_default_calendar() {
          INSERT INTO calendar_events (id, title, start_time, end_time, series_id, recurrence_id) VALUES ('s_20261208T180000', 'Moved', '2026-12-08T19:00:00', '2026-12-08T20:00:00', 's', '2026-12-08T18:00:00');",
     )
     .unwrap();
-    crate::auth::user_data::run_user_migrations(&mut conn).unwrap();
+    crate::db::user_data::run_user_migrations(&mut conn).unwrap();
 
     let cals: Vec<(i64, String, String, i64)> = conn
         .prepare("SELECT id, name, color, is_default FROM calendars")
@@ -258,7 +258,7 @@ fn calendars_migration_puts_existing_events_into_the_default_calendar() {
     assert_eq!(listed.iter().find(|e| e.id == "a").unwrap().color.as_deref(), Some("red"));
 
     // Again: nothing more happens.
-    crate::auth::user_data::run_user_migrations(&mut conn).unwrap();
+    crate::db::user_data::run_user_migrations(&mut conn).unwrap();
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get(0)).unwrap();
     assert_eq!(count, 1);
 }

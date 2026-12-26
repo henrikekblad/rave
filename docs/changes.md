@@ -1134,11 +1134,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   The databases followed (`rave-db`: the pool, the queries of `crate::db`, the migrations, now in
   `backend/crates/db/migrations/` and `migrations_server/`, and the small rules the queries share
   with the server), with the plain text of mail bodies (`rave-text`) as a leaf both it and
-  `rave-decode` use. The calendar's tables (a series' RDATEs are read with the CalDAV server's
-  iCalendar code) and the tag and bulk jobs' stay in the server. The server crate is about 9 %
+  `rave-decode` use. The tag and bulk jobs' tables stay in the server. The server crate is about 9 %
   smaller (355k → 325k lines): with 6 build jobs, a test build after a change to a route takes
   43 s instead of 49 s, an incremental release build 15.8 s instead of 16.6 s, clippy 23 s as before,
   and a clean release build is unchanged (6 min 20 s).
+  The calendar followed (`rave-calendar`): iCalendar read and edited, time zones, `.ics` files
+  and subscribed feeds, the CalDAV server's iCalendar objects (`ical_map`), and the calendar's
+  tables with recurrence and RDATE expansion (`crate::db::calendar`, `calendar_series`,
+  `calendars`), re-exported at their old paths; fetching calendars, the routes, the CalDAV
+  handlers, sharing, scheduling, reminders and free/busy stay in the server. `cargo test -p
+  rave-calendar` runs its 73 tests in a second without building the server. The server crate is
+  about 2 % smaller again (328k → 321k lines); with 6 build jobs the build after a change to a
+  route is as before within what a shared build host measures (a test build about 47 s, an
+  incremental release build 25–31 s, clippy 25–29 s).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config

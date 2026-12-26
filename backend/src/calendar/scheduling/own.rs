@@ -15,15 +15,7 @@ use super::{address_of, ie, plain_address, plan, significant_change, Object};
 use crate::db;
 use crate::db::calendar::{parse_exdates, parse_stored_time, CalendarEvent, TimeForm};
 
-/// A guest of a meeting the user organizes, as the event shows it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts-export", ts(export))]
-pub struct GuestView {
-    pub email: String,
-    /// NEEDS-ACTION, ACCEPTED, TENTATIVE, DECLINED, DELEGATED.
-    pub partstat: String,
-}
+pub use rave_calendar::view::GuestView;
 
 /// A guest's answer as stored (`calendar_events.guest_status`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -348,7 +348,7 @@ fn write_row(conn: &Connection, e: &CalendarEvent) -> Result<(), String> {
             e.source_uid,
             e.source_message_uid,
             e.source_message_folder,
-            e.meeting_url.as_deref().and_then(|u| crate::calendar::safe_link(u, false)),
+            e.meeting_url.as_deref().and_then(|u| crate::safe_link(u, false)),
             e.color,
             e.reminder_minutes,
             e.created_at,

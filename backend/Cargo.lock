@@ -5171,6 +5171,7 @@ dependencies = [
  "r2d2",
  "r2d2_sqlite",
  "rand 0.9.4",
+ "rave-calendar",
  "rave-db",
  "rave-decode",
  "rave-doc-fields",
@@ -5204,6 +5205,25 @@ dependencies = [
  "uuid",
  "webauthn-rs",
  "zip",
+]
+
+[[package]]
+name = "rave-calendar"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "ical",
+ "rave-db",
+ "rrule",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tracing",
+ "ts-rs",
+ "url",
+ "uuid",
 ]
 
 [[package]]

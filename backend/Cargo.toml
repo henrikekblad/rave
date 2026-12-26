@@ -33,6 +33,7 @@ rave-doc-fields = { path = "crates/doc-fields" }
 rave-db = { path = "crates/db" }
 rave-text = { path = "crates/text" }
 rave-smime = { path = "crates/smime" }
+rave-calendar = { path = "crates/calendar" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -48,6 +49,9 @@ sha2 = "0.11"
 uuid = { version = "1", features = ["v4"] }
 tempfile = "3"
 ammonia = "4"
+ical = "0.11"
+rrule = "0.11"
+url = "2"
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -63,6 +67,9 @@ rave-db = { workspace = true }
 rave-text = { workspace = true }
 # S/MIME in received mail: signatures checked, opaque signed mail unwrapped (crates/smime).
 rave-smime = { workspace = true }
+# The calendar's iCalendar code (read, edit, time zones, .ics files, feeds,
+# CalDAV objects) and its tables (crates/calendar).
+rave-calendar = { workspace = true }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
@@ -106,12 +113,12 @@ zip = { workspace = true }
 lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
 uuid = { workspace = true }
 tantivy = "0.26"
-ical = "0.11"
+ical = { workspace = true }
 regex = { workspace = true }
 # Where a note's Markdown has code (sanitiser, backlinks); no HTML output.
 pulldown-cmark = { version = "0.13", default-features = false }
 chrono = { workspace = true }
-rrule = "0.11"
+rrule = { workspace = true }
 chrono-tz = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
 totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
@@ -119,7 +126,7 @@ aes-gcm = "0.10"
 hmac = "0.13.0"
 sha1 = "0.10"
 webauthn-rs = { version = "0.5.5", features = ["resident-key-support"] }
-url = "2"
+url = { workspace = true }
 ipnet = "2"
 ts-rs = { workspace = true, optional = true }
 r2d2 = { workspace = true }
@@ -180,7 +187,7 @@ stickers = ["rave-db/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]
@@ -203,6 +210,8 @@ tempfile = { workspace = true }
 # The tests copy a database migrated once instead of migrating each one
 # (rave-db's user_data::test_template), and use its test helpers.
 rave-db = { workspace = true, features = ["test-support"] }
+# The calendar's test helpers (`db::calendar::create_event`).
+rave-calendar = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }
