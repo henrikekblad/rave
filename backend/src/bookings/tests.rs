@@ -430,6 +430,8 @@ fn the_built_in_sj_rule_reads_its_html_confirmation() {
     assert_eq!((b.number.as_deref(), b.reference.as_deref()), (Some("421"), Some("ABC123XY")));
     assert_eq!(b.people, ["Alice Example"]);
     assert_eq!(b.title(), "Train 421 Stockholm Central → Göteborg Central");
+    // Without the BOOKING_RULES_DIR, the readers use the built-in rules.
+    assert!(super::rules().any_for("no-reply@info.sj.se"));
 }
 
 #[test]
