@@ -1050,22 +1050,57 @@ mod tests {
         assert_eq!(p.per_user_slots, 1);
     }
 
+    /// A converter that answers only once `open` is set: what is sent to it
+    /// stays converting until the test says, however slow the machine is.
+    async fn gated_fake() -> (String, Arc<AtomicUsize>, tokio::sync::watch::Sender<bool>) {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let (open, gate) = tokio::sync::watch::channel(false);
+        let h = hits.clone();
+        let app = axum::Router::new().route(
+            "/forms/libreoffice/convert",
+            axum::routing::post(move || {
+                let (h, mut gate) = (h.clone(), gate.clone());
+                async move {
+                    h.fetch_add(1, Ordering::SeqCst);
+                    let _ = gate.wait_for(|open| *open).await;
+                    (axum::http::StatusCode::OK, "%PDF-1.7")
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{addr}"), hits, open)
+    }
+
     #[tokio::test]
     async fn a_full_wait_queue_answers_busy_at_once() {
-        let (url, hits) = fake((200, "%PDF-1.7"), Duration::from_millis(500)).await;
+        // The first conversion is held at the converter, so the queue stays
+        // full for as long as the test needs (no timing assumptions: under
+        // load, fixed sleeps let the queue drain or not fill in time).
+        let (url, hits, open) = gated_fake().await;
         let dir = tempfile::tempdir().unwrap();
-        let p = Arc::new(OfficePreview::new(&url, dir.path().to_str().unwrap(), 1024, Duration::from_secs(10), 1 << 20, 1).unwrap());
+        let p = Arc::new(OfficePreview::new(&url, dir.path().to_str().unwrap(), 1024, Duration::from_secs(120), 1 << 20, 1).unwrap());
         assert_eq!(p.max_waiting, 8);
         let mut tasks = Vec::new();
         // One converting, eight waiting.
         for i in 0..9u8 {
             let p = p.clone();
             tasks.push(tokio::spawn(async move { p.pdf(USER, "docx", &[i], || true).await }));
-            tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        let started = Instant::now();
-        assert_eq!(p.pdf(USER, "docx", b"tenth", || true).await, Err(ConvertError::Busy));
-        assert!(started.elapsed() < Duration::from_millis(200));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while hits.load(Ordering::SeqCst) < 1 || p.waiting.load(Ordering::SeqCst) < 8 {
+            assert!(Instant::now() < deadline, "hits {} waiting {}", hits.load(Ordering::SeqCst), p.waiting.load(Ordering::SeqCst));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // At once: nothing converts until the gate opens, so a tenth that
+        // queued would not come back within this (the timeout is 120 s).
+        let tenth = tokio::time::timeout(Duration::from_secs(20), p.pdf(USER, "docx", b"tenth", || true)).await;
+        assert_eq!(tenth, Ok(Err(ConvertError::Busy)));
+        assert_eq!(p.waiting.load(Ordering::SeqCst), 8, "the tenth took no place");
+        open.send_replace(true);
         for t in tasks {
             assert!(t.await.unwrap().is_ok());
         }
