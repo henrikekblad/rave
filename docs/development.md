@@ -192,7 +192,9 @@ bad JSON) and `Sql` is any other SQLite error, with `is_unique()`, `is_no_rows()
 `AppError::from` answers a refusal with 404, 409 or 400 and its message, anything else as an
 internal error (500, logged, never shown). `with_user_db` and `with_server_db` take a closure
 whose error is anything `From<DbError>`; one still working in `String` says so
-(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries.
+(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries. An
+error enum of its own keeps the `DbError` in its database variant, not its text: rave-files'
+`FilesError::Db` and `DocError::Db` (both `From<DbError>`, so `?` works) and `IngestError::Internal`.
 
 ## Writing a backend test
 
