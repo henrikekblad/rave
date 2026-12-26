@@ -5,7 +5,12 @@
 //! (`crate::sender_trust::lookalike`); only the brands are compared, and only
 //! the same skeleton counts (one letter off is too often a real domain
 //! of a link, `apple.co`). Plain-ASCII hosts that look like nothing are
-//! left out: the reading pane shows those as they are.
+//! left out: the reading pane shows those as they are; but one under a
+//! suffix of several labels is listed with its site (`site`), so that a
+//! link showing `alice.github.io` and going to `mallory.github.io` is not
+//! taken for the same site. Links are read as the browser reads them:
+//! `href`s through an HTML tokenizer (entities decoded) and the WHATWG URL
+//! parser.
 
 use serde::Serialize;
 
@@ -35,19 +40,26 @@ pub struct LinkHost {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub like: Option<String>,
+    /// Its site by the public suffix list (`example.co.uk`,
+    /// `alice.github.io`): sent for every host listed, and the reason a
+    /// plain host is listed when it is not the last two labels, which is all
+    /// the reading pane can tell on its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub site: Option<String>,
 }
 
 /// The hosts of the `http(s)://` links in a message's HTML and text that are
-/// international or look like a brand, each once, in the order found.
+/// international, look like a brand, or sit under a shared suffix, each
+/// once, in the order found.
 pub fn scan(html: Option<&str>, text: Option<&str>) -> Vec<LinkHost> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for raw in html.into_iter().chain(text).flat_map(raw_hosts) {
+    for host in html.into_iter().flat_map(html_hosts).chain(text.into_iter().flat_map(text_hosts)) {
         if seen.len() >= MAX_HOSTS {
             break;
         }
-        let Ok(host) = idna::domain_to_ascii(&raw) else { continue };
-        if host.is_empty() || !seen.insert(host.clone()) {
+        if !seen.insert(host.clone()) {
             continue;
         }
         if let Some(found) = check(&host) {
@@ -61,7 +73,8 @@ pub fn scan(html: Option<&str>, text: Option<&str>) -> Vec<LinkHost> {
 /// `None` for a plain one.
 fn check(host: &str) -> Option<LinkHost> {
     let international = host.split('.').any(|l| l.starts_with("xn--"));
-    let domain = crate::smtp::identity::registrable_domain(host).unwrap_or_else(|| host.to_string());
+    let registrable = crate::smtp::identity::registrable_domain(host);
+    let domain = registrable.clone().unwrap_or_else(|| host.to_string());
     let lookalike = if lookalike::well_known(&domain) { None } else { lookalike::find(&domain, lookalike::BRANDS.iter().copied(), true) }
         .filter(|(_, reason)| *reason == LookalikeReason::Homoglyph);
     let (warning, like) = match lookalike {
@@ -69,43 +82,141 @@ fn check(host: &str) -> Option<LinkHost> {
         None if lookalike::mixed_script(host) => (Some(LookalikeReason::MixedScript), None),
         None => (None, None),
     };
-    if !international && warning.is_none() {
+    // Under a suffix of more than one label (`co.uk`, and the shared
+    // hosting ones: `github.io`, `duckdns.org`), the site is not the last two
+    // labels, which is all the browser can tell without the list.
+    let shared = registrable.as_deref().is_some_and(|d| d.split('.').count() > 2);
+    if !international && warning.is_none() && !shared {
         return None;
     }
     let (unicode, _) = idna::domain_to_unicode(host);
-    Some(LinkHost { host: host.to_string(), unicode, warning, like })
+    Some(LinkHost { host: host.to_string(), unicode, warning, like, site: registrable })
 }
 
-/// The host part of each `http://` and `https://` address in `s` (as
-/// written: maybe Unicode, any case, without user and port).
-fn raw_hosts(s: &str) -> impl Iterator<Item = String> + '_ {
+/// The host a link goes to, as the browser reads the address: the WHATWG
+/// URL parser (`url`), so `https:/\host`, white space and tabs inside, a
+/// user part and percent-encoding in the host come out as they do there.
+/// International names in punycode, lower case; `None` for other schemes
+/// and IP addresses.
+fn host_of(href: &str) -> Option<String> {
+    let url = url::Url::parse(href.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    match url.host()? {
+        url::Host::Domain(d) => Some(d.trim_end_matches('.').to_string()).filter(|d| !d.is_empty()),
+        _ => None,
+    }
+}
+
+/// The host of each `http://` and `https://` address written out in `s`
+/// (plain text: what the reading pane turns into links).
+fn text_hosts(s: &str) -> impl Iterator<Item = String> + '_ {
     let lower = s.to_ascii_lowercase();
     let starts: Vec<usize> = lower
         .match_indices("://")
-        .filter(|(i, _)| lower[..*i].ends_with("http") || lower[..*i].ends_with("https"))
-        .map(|(i, _)| i + 3)
+        .filter_map(|(i, _)| ["https", "http"].iter().find(|p| lower[..i].ends_with(*p)).map(|p| i - p.len()))
         .collect();
     starts.into_iter().filter_map(move |start| {
         let rest = &s[start..];
-        let end = rest
-            .find(|c: char| matches!(c, '/' | '?' | '#' | '\\' | '"' | '\'' | '<' | '>' | '&' | ')' | ']') || c.is_whitespace())
-            .unwrap_or(rest.len());
-        let authority = &rest[..end];
-        let host = authority.rsplit('@').next().unwrap_or(authority);
-        let host = host.split(':').next().unwrap_or(host).trim_end_matches('.');
-        (!host.is_empty() && !host.starts_with('[')).then(|| host.to_lowercase())
+        let end = rest.find(|c: char| matches!(c, '"' | '\'' | '<' | '>') || c.is_whitespace()).unwrap_or(rest.len());
+        host_of(rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']']))
     })
+}
+
+/// Most HTML read (bytes): the links of any real mail are well inside.
+const MAX_HTML: usize = 4 * 1024 * 1024;
+
+/// The hosts of an HTML body's links (`<a href>`, `<area href>`, the
+/// attribute as the browser decodes it: `&#49;` is `1`) and of the
+/// addresses written in its text.
+fn html_hosts(html: &str) -> Vec<String> {
+    use std::cell::RefCell;
+
+    use html5ever::tokenizer::states::RawKind;
+    use html5ever::tokenizer::{BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts};
+
+    #[derive(Default)]
+    struct Found {
+        hosts: Vec<String>,
+        /// Inside a `<script>` or `<style>`: its text is no address.
+        raw: bool,
+        /// The text since the last tag (the tokenizer gives it in pieces:
+        /// an entity is a piece of its own).
+        text: String,
+    }
+    impl Found {
+        fn flush(&mut self) {
+            let text = std::mem::take(&mut self.text);
+            self.hosts.extend(text_hosts(&text));
+        }
+    }
+    struct Sink(RefCell<Found>);
+    impl TokenSink for Sink {
+        type Handle = ();
+
+        fn process_token(&self, token: Token, _line: u64) -> TokenSinkResult<()> {
+            let mut found = self.0.borrow_mut();
+            if matches!(token, Token::TagToken(_)) {
+                found.flush();
+            }
+            match token {
+                Token::TagToken(tag) if tag.kind == TagKind::StartTag => {
+                    if matches!(&*tag.name, "a" | "area")
+                        && let Some(href) = tag.attrs.iter().find(|a| &*a.name.local == "href")
+                        && let Some(host) = host_of(&href.value)
+                    {
+                        found.hosts.push(host);
+                    }
+                    match &*tag.name {
+                        "script" => {
+                            found.raw = true;
+                            return TokenSinkResult::RawData(RawKind::ScriptData);
+                        }
+                        "style" => {
+                            found.raw = true;
+                            return TokenSinkResult::RawData(RawKind::Rawtext);
+                        }
+                        "xmp" | "iframe" | "noembed" | "noframes" => return TokenSinkResult::RawData(RawKind::Rawtext),
+                        "title" | "textarea" => return TokenSinkResult::RawData(RawKind::Rcdata),
+                        _ => {}
+                    }
+                }
+                Token::TagToken(tag) if matches!(&*tag.name, "script" | "style") => found.raw = false,
+                Token::CharacterTokens(text) if !found.raw && found.text.len() < MAX_HTML => found.text.push_str(&text),
+                _ => {}
+            }
+            TokenSinkResult::Continue
+        }
+    }
+
+    let mut end = html.len().min(MAX_HTML);
+    while !html.is_char_boundary(end) {
+        end -= 1;
+    }
+    let tokenizer = Tokenizer::new(Sink(RefCell::new(Found::default())), TokenizerOpts::default());
+    let queue = BufferQueue::default();
+    queue.push_back(html[..end].into());
+    let _ = tokenizer.feed(&queue);
+    tokenizer.end();
+    let mut found = tokenizer.sink.0.into_inner();
+    found.flush();
+    found.hosts
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn plain(host: &str, unicode: &str) -> LinkHost {
+        LinkHost { host: host.into(), unicode: unicode.into(), warning: None, like: None, site: None }
+    }
+
     #[test]
     fn international_hosts_decoded_unless_they_mix_alphabets() {
         let html = r#"<a href="https://www.bücher.example/">Bücher</a> <a href='http://xn--bcher-kva.example/x'>again</a>"#;
         let hosts = scan(Some(html), None);
-        assert_eq!(hosts, vec![LinkHost { host: "www.xn--bcher-kva.example".into(), unicode: "www.bücher.example".into(), warning: None, like: None }, LinkHost { host: "xn--bcher-kva.example".into(), unicode: "bücher.example".into(), warning: None, like: None }]);
+        assert_eq!(hosts, vec![plain("www.xn--bcher-kva.example", "www.bücher.example"), plain("xn--bcher-kva.example", "bücher.example")]);
         // Cyrillic "а" in a Latin name: shown as punycode, with the brand it copies.
         let hosts = scan(None, Some("Log in at https://pаypal.com/login now"));
         assert_eq!(hosts.len(), 1);
@@ -132,10 +243,43 @@ mod tests {
     }
 
     #[test]
+    fn hrefs_are_read_as_the_browser_reads_them() {
+        // Entities in the attribute, percent-encoding in the host, a
+        // backslash for a slash, white space around and inside.
+        for html in [
+            r#"<a href="https://paypa&#49;.com/">PayPal</a>"#,
+            r#"<a href="https://paypa&#x31;.com/">PayPal</a>"#,
+            r#"<a href="https://paypa%31.com/">PayPal</a>"#,
+            r#"<a href="https:/\paypa1.com/">PayPal</a>"#,
+            "<a href=\"  https://pay\tpa1.com/ \">PayPal</a>",
+            r#"<A HREF=https://PAYPA1.COM>PayPal</A>"#,
+        ] {
+            let hosts = scan(Some(html), None);
+            assert_eq!(hosts.iter().map(|h| h.host.as_str()).collect::<Vec<_>>(), ["paypa1.com"], "{html}");
+            assert_eq!(hosts[0].like.as_deref(), Some("paypal.com"), "{html}");
+        }
+        // An entity spelling out a Cyrillic letter.
+        let hosts = scan(Some(r#"<a href="https://p&#1072;ypal.com/">x</a>"#), None);
+        assert_eq!(hosts[0].warning, Some(LookalikeReason::Homoglyph));
+        // A script's or style sheet's text is no link; a comment neither.
+        assert!(scan(Some("<script>var u = 'https://paypa1.com/';</script><style>a{background:url(https://paypa1.com/x)}</style><!-- https://paypa1.com -->"), None).is_empty());
+        // Addresses written in the HTML's text count, entities decoded.
+        assert_eq!(scan(Some("<p>Go to https://paypa&#49;.com now</p>"), None)[0].host, "paypa1.com");
+    }
+
+    #[test]
+    fn shared_suffixes_are_listed_with_their_site() {
+        let hosts = scan(Some(r#"<a href="https://mallory.github.io/login">x</a> <a href="https://www.example.co.uk/">y</a> <a href="https://example.com">z</a>"#), None);
+        let sites: Vec<(&str, Option<&str>)> = hosts.iter().map(|h| (h.host.as_str(), h.site.as_deref())).collect();
+        assert_eq!(sites, [("mallory.github.io", Some("mallory.github.io")), ("www.example.co.uk", Some("example.co.uk"))]);
+        assert!(hosts.iter().all(|h| h.warning.is_none()));
+    }
+
+    #[test]
     fn hosts_after_a_user_part_and_each_once() {
         // "https://paypal.com@evil" goes to the host after the @.
-        let hosts: Vec<String> = raw_hosts("https://paypal.com@pаypal.com/ HTTPS://Example.COM:80/x").collect();
-        assert_eq!(hosts, ["pаypal.com", "example.com"]);
+        let hosts: Vec<String> = text_hosts("https://paypal.com@pаypal.com/ HTTPS://Example.COM:80/x (see https://example.net).").collect();
+        assert_eq!(hosts, ["xn--pypal-4ve.com", "example.com", "example.net"]);
         let many = "https://xn--bcher-kva.example ".repeat(5);
         assert_eq!(scan(Some(&many), Some(&many)).len(), 1);
     }

@@ -15,12 +15,21 @@
 use serde::{Deserialize, Serialize};
 
 /// Programs: opening one runs it.
-const PROGRAMS: &[&str] = &["exe", "scr", "com", "pif", "msi", "jar", "apk", "lnk"];
-/// Scripts and other files Windows runs or applies when opened.
-const SCRIPTS: &[&str] = &["bat", "cmd", "js", "jse", "vbs", "vbe", "wsf", "ps1", "hta", "reg"];
+/// Control panel items (`.cpl`) and Excel add-ins (`.xll`) are programs
+/// too; app packages and installers (`.msix`, `.appx`, `.pkg`) install one;
+/// shortcuts (`.lnk`, `.url`) start one.
+const PROGRAMS: &[&str] = &["exe", "scr", "com", "pif", "msi", "jar", "apk", "lnk", "cpl", "xll", "msix", "appx", "pkg", "url"];
+/// Scripts and other files Windows runs or applies when opened: also
+/// OneNote files (`.one`, which open files embedded in them), compiled help
+/// (`.chm`, which runs scripts), library descriptions (`.library-ms`, which
+/// point Explorer at a remote share) and shell scripts.
+const SCRIPTS: &[&str] = &["bat", "cmd", "js", "jse", "vbs", "vbe", "wsf", "ps1", "hta", "reg", "one", "chm", "library-ms", "sh"];
 /// Disk images: opened, they mount as a drive and their files skip the
 /// "downloaded from the internet" mark.
-const DISK_IMAGES: &[&str] = &["iso", "img", "vhd", "vhdx"];
+const DISK_IMAGES: &[&str] = &["iso", "img", "vhd", "vhdx", "dmg"];
+/// Web pages and SVG pictures: opened from the disk they run in the
+/// browser, where a copy of a sign-in page asks for a password.
+const WEB_PAGES: &[&str] = &["html", "htm", "shtml", "xhtml", "svg"];
 /// Office files that may carry macros.
 const OFFICE_MACROS: &[&str] = &["docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppsm"];
 /// Archives Rave can list (zip).
@@ -55,8 +64,12 @@ pub enum AttachmentRiskKind {
     Script,
     /// A disk image (`detail`: its extension).
     DiskImage,
-    /// An Office file with macros (`detail`: its extension).
+    /// An Office file with macros (`detail`: its extension, or `doc` / `xls`
+    /// for an old binary Office file found to carry them).
     OfficeMacros,
+    /// A web page or SVG picture, by its name or its data (`detail`: the
+    /// extension, or `html` / `svg` for what the data is).
+    WebPage,
     /// A harmless-looking extension before the real one (`detail`: both,
     /// `pdf.exe`).
     DoubleExtension,
@@ -133,11 +146,21 @@ pub fn assess(filename: Option<&str>, content_type: &str, data: Option<&[u8]>) -
             if !name.ext_in(PROGRAMS) {
                 out.push(AttachmentRisk::new(AttachmentRiskKind::DisguisedProgram, None));
             }
+        } else if matches!(found, Sniffed::Html | Sniffed::Svg) {
+            // A web page whatever the name says (a "PDF", a "text file").
+            if !name.ext_in(WEB_PAGES) {
+                out.push(AttachmentRisk::new(AttachmentRiskKind::WebPage, Some(found.label().to_ascii_lowercase())));
+            }
         } else if let Some(declared) = declared_family(&name, &ct)
             && found.family() != Some(declared)
-            && !(declared == Family::Text && found == Sniffed::Html)
         {
             out.push(AttachmentRisk::new(AttachmentRiskKind::TypeMismatch, Some(found.label().to_string())));
+        }
+        if found == Sniffed::Ole
+            && !name.ext_in(OFFICE_MACROS)
+            && let Some(kind) = data.and_then(ole_macros)
+        {
+            out.push(AttachmentRisk::new(AttachmentRiskKind::OfficeMacros, Some(kind.to_string())));
         }
     }
 
@@ -203,6 +226,10 @@ fn name_risks(name: &Name) -> Vec<AttachmentRisk> {
     } else if name.ext_in(DISK_IMAGES) {
         out.push(AttachmentRisk::new(K::DiskImage, ext()));
         true
+    } else if name.ext_in(WEB_PAGES) {
+        out.push(AttachmentRisk::new(K::WebPage, ext()));
+        // "page.htm.html" is one web page, not a decoy.
+        !WEB_PAGES.contains(&name.prev.as_str())
     } else {
         if name.ext_in(OFFICE_MACROS) {
             out.push(AttachmentRisk::new(K::OfficeMacros, ext()));
@@ -272,6 +299,7 @@ enum Sniffed {
     Webp,
     DiskImage,
     Html,
+    Svg,
 }
 
 /// What a name or type says a file is, where the data can contradict it.
@@ -308,6 +336,7 @@ impl Sniffed {
             Self::Webp => "WEBP",
             Self::DiskImage => "ISO",
             Self::Html => "HTML",
+            Self::Svg => "SVG",
         }
     }
 }
@@ -376,22 +405,54 @@ fn sniff(data: &[u8]) -> Option<Sniffed> {
         Sniffed::Pdf
     } else if data.get(0x8001..0x8006) == Some(b"CD001") {
         Sniffed::DiskImage
-    } else if looks_like_html(data) {
-        Sniffed::Html
     } else {
-        return None;
+        web_page(data)?
     };
     Some(found)
 }
 
 /// Whether the data starts (after a byte-order mark and white space) as a
-/// web page or SVG would.
-fn looks_like_html(data: &[u8]) -> bool {
+/// web page or an SVG picture would (an SVG also after an XML declaration,
+/// comments and a doctype in its first kilobyte).
+fn web_page(data: &[u8]) -> Option<Sniffed> {
     let head = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data);
     let head = &head[head.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(head.len())..];
-    let head = head.get(..16).unwrap_or(head).to_ascii_lowercase();
-    let starts: [&[u8]; 4] = [b"<!doctype html", b"<html", b"<script", b"<svg"];
-    starts.iter().any(|p| head.starts_with(p))
+    let start = head.get(..16).unwrap_or(head).to_ascii_lowercase();
+    let html: [&[u8]; 4] = [b"<!doctype html", b"<html", b"<script", b"<body"];
+    if html.iter().any(|p| start.starts_with(p)) {
+        return Some(Sniffed::Html);
+    }
+    if start.starts_with(b"<svg") {
+        return Some(Sniffed::Svg);
+    }
+    if start.starts_with(b"<?xml") || start.starts_with(b"<!doctype svg") {
+        let kb = head.get(..1024).unwrap_or(head).to_ascii_lowercase();
+        if kb.windows(4).any(|w| w == b"<svg") {
+            return Some(Sniffed::Svg);
+        }
+        if kb.windows(5).any(|w| w == b"<html") {
+            return Some(Sniffed::Html);
+        }
+    }
+    None
+}
+
+/// Whether an OLE compound file (an old binary Word or Excel file) carries
+/// VBA macros: Word keeps them in a `Macros` storage, Excel in
+/// `_VBA_PROJECT_CUR`, both with a `VBA` storage inside. Returns `doc` or
+/// `xls`. Only the directory is read. PowerPoint keeps its macros inside
+/// its document stream, which is not looked into.
+fn ole_macros(data: &[u8]) -> Option<&'static str> {
+    let file = cfb::CompoundFile::open(std::io::Cursor::new(data)).ok()?;
+    let mut found = None;
+    for entry in file.walk().take(MAX_ENTRIES) {
+        let path = entry.path().to_string_lossy().to_ascii_lowercase();
+        if entry.is_storage() && entry.name().eq_ignore_ascii_case("vba") {
+            found = Some(if path.contains("_vba_project_cur") { "xls" } else { "doc" });
+            break;
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -451,6 +512,22 @@ mod tests {
             ("report.docm", K::OfficeMacros),
             ("Budget.XLSM", K::OfficeMacros),
             ("addin.xlam", K::OfficeMacros),
+            ("panel.cpl", K::Program),
+            ("addin.xll", K::Program),
+            ("App.msix", K::Program),
+            ("app.appx", K::Program),
+            ("Installer.pkg", K::Program),
+            ("Open me.url", K::Program),
+            ("Notes.one", K::Script),
+            ("help.chm", K::Script),
+            ("Documents.library-ms", K::Script),
+            ("install.sh", K::Script),
+            ("disk.dmg", K::DiskImage),
+            ("login.html", K::WebPage),
+            ("login.HTM", K::WebPage),
+            ("page.shtml", K::WebPage),
+            ("page.xhtml", K::WebPage),
+            ("logo.svg", K::WebPage),
         ] {
             assert_eq!(kinds(name, "application/octet-stream", None), vec![kind], "{name}");
         }
@@ -470,6 +547,9 @@ mod tests {
         assert_eq!(kinds("Photo.JPG.scr", "", None), vec![K::Program, K::DoubleExtension]);
         // Windows drops trailing dots and spaces: it runs as .exe.
         assert_eq!(kinds("setup.exe. ", "", None), vec![K::Program]);
+        // A web page behind a document's extension, but not behind another web page's.
+        assert_eq!(kinds("invoice.pdf.html", "", None), vec![K::WebPage, K::DoubleExtension]);
+        assert_eq!(kinds("page.htm.html", "", None), vec![K::WebPage]);
         // A version number is no decoy.
         assert_eq!(kinds("tool-1.2.exe", "", None), vec![K::Program]);
         // A harmless file with two extensions is fine.
@@ -501,7 +581,7 @@ mod tests {
         assert_eq!(kinds("setup.exe", "application/octet-stream", Some(&pe())), vec![K::Program]);
         // A "PDF" that is a web page or a zip.
         let r = assess(Some("invoice.pdf"), "application/pdf", Some(b"  <!DOCTYPE html><html>"));
-        assert_eq!((r[0].kind, r[0].detail.as_deref()), (K::TypeMismatch, Some("HTML")));
+        assert_eq!((r[0].kind, r[0].detail.as_deref()), (K::WebPage, Some("html")));
         assert_eq!(kinds("invoice.pdf", "application/pdf", Some(b"PK\x03\x04rest")), vec![K::TypeMismatch]);
         // Without an extension the declared type counts.
         assert_eq!(kinds("scan", "image/png", Some(b"%PDF-1.7")), vec![K::TypeMismatch]);
@@ -509,7 +589,13 @@ mod tests {
         assert!(kinds("photo.png", "image/png", Some(&[0xFF, 0xD8, 0xFF, 0xE0])).is_empty());
         assert!(kinds("report.pdf", "application/pdf", Some(b"%PDF-1.7\n")).is_empty());
         assert!(kinds("notes.txt", "text/plain", Some(b"MZ is where it starts")).is_empty());
-        assert!(kinds("page.txt", "text/plain", Some(b"<html>")).is_empty());
+        // A web page or an SVG whatever the name says, a text file too.
+        assert_eq!(kinds("page.txt", "text/plain", Some(b"<html>")), vec![K::WebPage]);
+        let r = assess(Some("scan"), "application/octet-stream", Some(b"<?xml version=\"1.0\"?>\n<!-- x -->\n<svg xmlns=\"http://www.w3.org/2000/svg\">"));
+        assert_eq!((r[0].kind, r[0].detail.as_deref()), (K::WebPage, Some("svg")));
+        // Named as one: said once. Other XML is no web page.
+        assert_eq!(kinds("logo.svg", "image/svg+xml", Some(b"<svg>")), vec![K::WebPage]);
+        assert!(kinds("data.xml", "application/xml", Some(b"<?xml version=\"1.0\"?><feed/>")).is_empty());
         // Other kinds (a docx is a zip) are not checked.
         assert!(kinds("letter.docx", "application/octet-stream", Some(b"PK\x03\x04")).is_empty());
     }
@@ -544,6 +630,30 @@ mod tests {
         assert_eq!(kinds("photo.jpg", "image/jpeg", Some(b"Rar!\x1a\x07\x00")), vec![K::TypeMismatch, K::ArchiveUnchecked]);
     }
 
+    /// An OLE compound file with these storages (`a/b` nests).
+    fn ole_with(storages: &[&str]) -> Vec<u8> {
+        let mut f = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).unwrap();
+        for s in storages {
+            f.create_storage_all(format!("/{s}")).unwrap();
+        }
+        f.create_stream("/WordDocument").unwrap();
+        f.flush().unwrap();
+        f.into_inner().into_inner()
+    }
+
+    #[test]
+    fn old_office_files_with_macros() {
+        let doc = ole_with(&["Macros/VBA"]);
+        let r = assess(Some("letter.doc"), "application/msword", Some(&doc));
+        assert_eq!((r[0].kind, r[0].detail.as_deref()), (K::OfficeMacros, Some("doc")));
+        let xls = ole_with(&["_VBA_PROJECT_CUR/VBA"]);
+        assert_eq!(assess(Some("budget.xls"), "application/vnd.ms-excel", Some(&xls))[0].detail.as_deref(), Some("xls"));
+        // Renamed, it is still found by its data.
+        assert_eq!(kinds("report.dat", "application/octet-stream", Some(&doc)), vec![K::OfficeMacros]);
+        // Without macros: nothing.
+        assert!(kinds("letter.doc", "application/msword", Some(&ole_with(&["ObjectPool"]))).is_empty());
+    }
+
     #[test]
     fn sniffing() {
         assert_eq!(sniff(&pe()), Some(Sniffed::Program));
@@ -553,7 +663,8 @@ mod tests {
         let mut iso = vec![0u8; 0x8010];
         iso[0x8001..0x8006].copy_from_slice(b"CD001");
         assert_eq!(sniff(&iso), Some(Sniffed::DiskImage));
-        assert_eq!(sniff(b"\xEF\xBB\xBF\n <svg xmlns="), Some(Sniffed::Html));
+        assert_eq!(sniff(b"\xEF\xBB\xBF\n <svg xmlns="), Some(Sniffed::Svg));
+        assert_eq!(sniff(b"<BODY onload=x>"), Some(Sniffed::Html));
         assert_eq!(sniff(b"plain text"), None);
         assert_eq!(sniff(b""), None);
     }

@@ -4386,6 +4386,7 @@
       "script": "Un script ({ext}) : l’ouvrir le lance sur votre ordinateur",
       "diskImage": "Une image disque ({ext}) : ouverte, elle devient un lecteur dont les programmes échappent aux contrôles habituels des fichiers téléchargés",
       "officeMacros": "Un fichier Office avec des macros ({ext}) : elles exécutent du code si vous les activez",
+      "webPage": "Une page web ({ext}) : ouverte, elle s'exécute dans votre navigateur et peut imiter la page de connexion de n'importe quel site",
       "doubleExtension": "Un nom trompeur : {decoy} devant la vraie extension {real}",
       "hiddenCharacters": "Le nom contient des caractères qui inversent le sens de lecture ; son vrai nom est {name}",
       "disguisedProgram": "Le fichier est un programme, quoi qu’en disent son nom ou son type",
@@ -4583,6 +4584,7 @@
       "mismatch": "Le lien affiche {shown} mais mène à {host}",
       "lookalike": "{host} est écrit pour ressembler à {like}",
       "mixedScript": "{host} mélange des lettres de différents alphabets",
+      "unchecked": "{host} est un nom international que Rave n'a pas pu vérifier",
       "confirmTitle": "Ouvrir ce lien ?",
       "confirmGoOn": "Ouvrir quand même"
     },

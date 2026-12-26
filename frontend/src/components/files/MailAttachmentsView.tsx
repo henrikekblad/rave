@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Sheet } from "@/components/ui/Sheet";
 import { DateTimeField } from "@/components/shared/DateTimeField";
 import { AttachmentPreviewer } from "@/components/mail/ReadingPane/AttachmentPreviewer";
+import { useAttachmentGate } from "@/components/mail/ReadingPane/useAttachmentGate";
 import { useMailAttachments, type MailAttachmentFilter } from "@/hooks/useFiles";
 import { useFetchAccounts } from "@/hooks/useFetchAccounts";
 import { useServerCapability } from "@/hooks/usePgp";
@@ -43,6 +44,14 @@ function attachmentPath(a: MailAttachmentItem): string {
   return `${messagePath(a.folder_id, a.uid)}/${encodeURIComponent(a.attachment_id)}`;
 }
 
+/**
+ * The attachment as the risk question (lib/attachmentRisk) knows it: keyed
+ * by its message too, since the list mixes many messages' files.
+ */
+function gated(a: MailAttachmentItem) {
+  return { id: `${a.folder_id}\n${a.uid}\n${a.attachment_id}`, risk: a.risk, filename: a.filename };
+}
+
 /** The attachment as a drag out of the browser saves it (#123). */
 function dragOutOf(a: MailAttachmentItem) {
   return { mime: a.content_type, name: a.filename, path: attachmentPath(a) };
@@ -71,6 +80,9 @@ function thumbOf(a: MailAttachmentItem, size: "small" | "grid", can: ThumbCaps):
 
 interface Handlers {
   preview: (items: MailAttachmentItem[], index: number) => void;
+  download: (a: MailAttachmentItem) => void;
+  /** Whether the file may be dragged out now (a risky one: after the question). */
+  mayDrag: (a: MailAttachmentItem) => boolean;
   save: (a: MailAttachmentItem) => void;
   /** Open a temporary copy in the editor; null when no editor takes the file. */
   edit: ((a: MailAttachmentItem) => void) | null;
@@ -100,7 +112,7 @@ function AttachmentActions({
   const actions = [
     { key: "preview", label: t("preview"), icon: <Eye className="size-4" />, run: () => handlers.preview(siblings, index) },
     ...(handlers.edit && handlers.canEdit(a) ? [{ key: "edit", label: t("editor.edit"), icon: <FilePen className="size-4" />, run: () => handlers.edit?.(a) }] : []),
-    { key: "download", label: tc("download"), icon: <Download className="size-4" />, run: () => download(a) },
+    { key: "download", label: tc("download"), icon: <Download className="size-4" />, run: () => handlers.download(a) },
     { key: "save", label: t("saveToFiles"), icon: <FolderInput className="size-4" />, run: () => handlers.save(a) },
     {
       key: "show",
@@ -201,8 +213,8 @@ function AttachmentRow({
     <li
       className="flex items-center gap-2.5 px-3 py-1.5 hover:bg-accent/40"
       data-testid="mail-attachment"
-      draggable={!isMobile || undefined}
-      onDragStart={isMobile ? undefined : dragOutHandler(dragOutOf(a))}
+      draggable={(!isMobile && handlers.mayDrag(a)) || undefined}
+      onDragStart={isMobile || !handlers.mayDrag(a) ? undefined : dragOutHandler(dragOutOf(a))}
     >
       <RowThumb
         src={thumbOf(a, "small", can)}
@@ -358,13 +370,20 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
   const [preview, setPreview] = useState<{ items: MailAttachmentItem[]; index: number } | null>(null);
   const [saving, setSaving] = useState<AttachmentRef | null>(null);
   const { editorOf, edit } = useEditFile();
+  // A risky file (a program, a web page...) asks before it is opened,
+  // downloaded, saved, edited or dragged out, as in the reading pane.
+  const gate = useAttachmentGate("files-mail");
   const handlers: Handlers = {
-    preview: (items, index) => setPreview({ items, index }),
-    save: (a) => setSaving({ folder: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename }),
+    preview: (items, index) => gate.run(gated(items[index]), () => setPreview({ items, index })),
+    download: (a) => gate.run(gated(a), () => download(a)),
+    mayDrag: (a) => gate.allowed(gated(a)),
+    save: (a) => gate.run(gated(a), () => setSaving({ folder: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename })),
     canEdit: (a) => editorOf(a.filename) !== null,
     edit: (a) =>
-      void edit({ kind: "attachment", folderId: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename, contentType: a.content_type }),
+      gate.run(gated(a), () => void edit({ kind: "attachment", folderId: a.folder_id, uid: a.uid, attachmentId: a.attachment_id, filename: a.filename, contentType: a.content_type })),
   };
+  /** The list's item an attachment of the preview is. */
+  const itemOf = (att: Attachment): MailAttachmentItem | undefined => (preview ? (preview.items.find((x) => x.attachment_id === att.id && x.uid === preview.items[preview.index].uid) ?? preview.items[preview.index]) : undefined);
   const empty = grouped ? (data?.groups.length ?? 0) === 0 : (data?.items.length ?? 0) === 0;
   const asGrid = useFilesView("mail") === "grid";
   const can = useThumbCaps();
@@ -377,9 +396,12 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
     type: a.file_type,
     open: () => handlers.preview(list, index),
     actions: <AttachmentActions a={a} siblings={list} index={index} handlers={handlers} isMobile={isMobile} compact />,
-    dragOut: dragOutOf(a),
+    dragOut: handlers.mayDrag(a) ? dragOutOf(a) : undefined,
   });
   const p = preview?.items[preview.index];
+  // One message's files to step through (a flat list: that one); a risky
+  // one only once it was asked about, so stepping never skips the question.
+  const stepped = preview && p ? (grouped ? preview.items.filter((x) => x === p || gate.allowed(gated(x))) : [p]) : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="mail-attachments-view">
@@ -471,8 +493,7 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
       </div>
       {preview && p && (
         <AttachmentPreviewer
-          // One message's files to step through (a flat list: that one).
-          attachments={(grouped ? preview.items : [p]).map(asAttachment)}
+          attachments={stepped.map(asAttachment)}
           baseUrl={`${BASE}${messagePath(p.folder_id, p.uid)}`}
           accountId={activeAccountId}
           urlOf={grouped ? undefined : () => apiLinkUrl(`${messagePath(p.folder_id, p.uid)}/${encodeURIComponent(p.attachment_id)}`)}
@@ -485,8 +506,12 @@ export function MailAttachmentsView({ isMobile, query }: { isMobile: boolean; qu
             return a ? thumbOf(a, "small", can) : null;
           }}
           posterUrlOf={grouped ? undefined : () => (videoThumbs ? apiLinkUrl(`${messagePath(p.folder_id, p.uid)}/${encodeURIComponent(p.attachment_id)}/thumb`) : null)}
-          initialIndex={grouped ? preview.index : 0}
+          initialIndex={Math.max(0, stepped.indexOf(p))}
           onClose={() => setPreview(null)}
+          beforeDownload={(att) => {
+            const a = itemOf(att);
+            return a ? gate.ask(gated(a)) : true;
+          }}
           officePreview={officePreview}
           heicPreview={heicPreview}
           videoTranscode={videoTranscode}

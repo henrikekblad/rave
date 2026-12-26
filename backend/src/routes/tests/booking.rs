@@ -21,7 +21,11 @@ struct Env {
     t: TestEnv,
     app: Router,
     bob: Auth,
+    bob_hash: String,
     carol: Auth,
+    /// The client address requests come from (one per test, so the
+    /// per-address limits of tests running at once do not add up).
+    ip: std::net::IpAddr,
 }
 
 async fn env_with(change: impl FnOnce(&mut AppConfig)) -> Env {
@@ -33,7 +37,7 @@ async fn env_with(change: impl FnOnce(&mut AppConfig)) -> Env {
         .build();
     let (bob, bob_hash) = t.add_user(BOB);
     let (carol, carol_hash) = t.add_user(CAROL);
-    let logins = [(ALICE, t.hash.clone()), (BOB, bob_hash), (CAROL, carol_hash)];
+    let logins = [(ALICE, t.hash.clone()), (BOB, bob_hash.clone()), (CAROL, carol_hash)];
     crate::db::server::with_server_db(&t.services.server_db, move |c| {
         for (login, hash) in &logins {
             crate::db::server::record_login(c, login, hash, 1)?;
@@ -43,7 +47,13 @@ async fn env_with(change: impl FnOnce(&mut AppConfig)) -> Env {
     .await
     .unwrap();
     let app = create_router(t.services.clone());
-    Env { t, app, bob, carol }
+    Env { t, app, bob, bob_hash, carol, ip: random_ip() }
+}
+
+/// An address in 10.0.0.0/8 nobody else in this run is likely to have.
+fn random_ip() -> std::net::IpAddr {
+    let n = rand::random::<u32>();
+    std::net::IpAddr::from([10, (n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
 async fn env() -> Env {
@@ -66,6 +76,10 @@ fn code(v: &Value) -> &str {
 
 impl Env {
     async fn call(&self, who: Option<&Auth>, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        self.call_from(self.ip, who, method, uri, body).await
+    }
+
+    async fn call_from(&self, ip: std::net::IpAddr, who: Option<&Auth>, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
         let mut req = Request::builder().method(method).uri(uri).header("x-requested-with", "XMLHttpRequest").header("content-type", "application/json");
         if let Some(a) = who {
             for (name, value) in auth_headers(&a.0, &a.1, &a.2) {
@@ -73,7 +87,9 @@ impl Env {
             }
         }
         let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
-        let res = self.app.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+        let mut req = req.body(body).unwrap();
+        req.extensions_mut().insert(axum::extract::ConnectInfo(std::net::SocketAddr::new(ip, 40000)));
+        let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
@@ -479,4 +495,176 @@ async fn share_links_show_what_their_level_allows_until_deleted() {
     let (_, v) = e.alice("GET", "/api/calendar/booking-pages", None).await;
     assert_eq!(v["links"].as_array().unwrap().len(), 2);
     assert!(v["links"][0]["feed"].as_str().unwrap().ends_with("/calendar.ics"));
+}
+
+#[tokio::test]
+async fn accounts_on_a_mail_server_of_their_own_are_no_users_of_this_server() {
+    // With ALLOW_CUSTOM_MAIL_SERVERS anyone can sign in as bob@example.com
+    // through a server of their own: that account must not pass as bob.
+    let e = env().await;
+    let hash = e.bob_hash.clone();
+    crate::db::server::with_server_db(&e.t.services.server_db, move |c| {
+        c.execute("INSERT INTO custom_host_dirs (user_hash, login, imap_host) VALUES (?1, ?2, 'imap.other.example')", [hash.as_str(), BOB]).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    let (listed, _) = e.page(json!({ "title": "Listed", "audience": "listed", "allowed": [BOB] })).await;
+    let (server, _) = e.page(json!({ "title": "Server", "audience": "server" })).await;
+    for slug in [&listed, &server] {
+        let (st, v) = e.call(Some(&e.bob), "GET", &format!("/api/my-bookings/pages/{slug}"), None).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!((v["signed_in"].as_bool(), v["may_book"].as_bool(), v["sign_in_required"].as_bool()), (Some(false), Some(false), Some(true)), "{v}");
+        assert_eq!(v["slots"].as_array().map(Vec::len), Some(0), "no times shown: {v}");
+        let (st, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(10, 9) }))).await;
+        assert_eq!((st, code(&v)), (StatusCode::FORBIDDEN, "BOOKING_NOT_ALLOWED"), "{v}");
+    }
+    // On a page for anyone with the link, it books as anyone does: with the mail step.
+    let (both, _) = e.page(json!({})).await;
+    let (_, v) = e.call(Some(&e.bob), "GET", &format!("/api/my-bookings/pages/{both}"), None).await;
+    assert_eq!((v["signed_in"].as_bool(), v["anonymous"].as_bool()), (Some(false), Some(true)), "{v}");
+    let (st, _) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/pages/{both}"), Some(json!({ "start": at(10, 9) }))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let held: i64 = e.t.db().query_row("SELECT COUNT(*) FROM bookings", [], |r| r.get(0)).unwrap();
+    assert_eq!(held, 0);
+    // Carol, a user of this server, still books on the server page.
+    let (st, _) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{server}"), Some(json!({ "start": at(10, 9) }))).await;
+    assert_eq!(st, StatusCode::CREATED);
+}
+
+/// A booking with the link from `ip`.
+async fn book_from(e: &Env, ip: std::net::IpAddr, slug: &str, start: String, name: &str, email: &str) -> (StatusCode, Value) {
+    e.call_from(ip, None, "POST", &format!("/api/public/booking/{slug}/book"), Some(json!({ "start": start, "name": name, "email": email }))).await
+}
+
+#[tokio::test]
+async fn unconfirmed_holds_cannot_lock_a_page() {
+    let e = env().await;
+    let (slug, page) = e.page(json!({})).await;
+    // One address: three bookings waiting for their confirmation, then no more.
+    let me = e.ip;
+    for i in 0..3 {
+        let (st, v) = book_from(&e, me, &slug, at(10, 9 + i), "Ann", &format!("ann{i}@example.org")).await;
+        assert_eq!(st, StatusCode::CREATED, "{v}");
+    }
+    let (st, v) = book_from(&e, me, &slug, at(10, 12), "Ann", "ann9@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "BOOKING_BUSY"), "{v}");
+    // Others are not held up by it.
+    let (st, v) = book_from(&e, random_ip(), &slug, at(10, 12), "Ben", "ben@example.org").await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+
+    // Bookings never confirmed do not use up the page's hour: sixty that ran out, and it still books.
+    let id = page;
+    let conn = e.t.db();
+    let now = Utc::now().timestamp();
+    for i in 0..60 {
+        conn.execute(
+            "INSERT INTO bookings (id, page_id, start_at, end_at, status, name, email, secret_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?3 + 3600, 'expired', 'X', 'x@example.org', 'h', ?4, ?4)",
+            rusqlite::params![format!("{i:032x}"), id, now + 86_400 * 20, now],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    let (st, v) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(11, 9) }))).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+}
+
+#[tokio::test]
+async fn confirmation_mails_are_limited_per_mailbox_and_domain_and_carry_no_name() {
+    let e = env().await;
+    let (slug, _) = e.page(json!({})).await;
+    // One mailbox spelled three ways: two bookings, not three.
+    let (st, _) = book_from(&e, random_ip(), &slug, at(10, 9), "Visit https://spam.example\nnow", "eve+a@example.org").await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (_, _, text) = e.outbox().last().unwrap().clone();
+    assert!(text.starts_with("Hello,\r\n") && !text.contains("spam.example"), "the booker's words are not in the mail: {text}");
+    let (st, _) = book_from(&e, random_ip(), &slug, at(10, 10), "Eve", "E.ve@example.org").await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, v) = book_from(&e, random_ip(), &slug, at(10, 11), "Eve", "eve+b@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "BOOKING_BUSY"), "{v}");
+    // The name is one line in the calendar too.
+    let name: String = e.t.db().query_row("SELECT name FROM bookings WHERE email = 'eve+a@example.org'", [], |r| r.get(0)).unwrap();
+    assert_eq!(name, "Visit https://spam.example now");
+    // Five waiting at one domain, then that domain waits.
+    for i in 0..3 {
+        let (st, v) = book_from(&e, random_ip(), &slug, at(10, 12 + i), "X", &format!("x{i}@example.org")).await;
+        assert_eq!(st, StatusCode::CREATED, "{v}");
+    }
+    let (st, v) = book_from(&e, random_ip(), &slug, at(10, 15), "Y", "y@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "BOOKING_BUSY"), "{v}");
+    let (st, _) = book_from(&e, random_ip(), &slug, at(10, 15), "Y", "y@example.net").await;
+    assert_eq!(st, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_confirmation_after_the_hold_still_books_a_free_time() {
+    let e = env().await;
+    let (slug, _) = e.page(json!({})).await;
+    let (st, _) = book_from(&e, e.ip, &slug, at(10, 11), "Dana", "dana@example.org").await;
+    assert_eq!(st, StatusCode::CREATED);
+    let v_ref = reference(&e.outbox().last().unwrap().2, "v");
+    // The hold runs out, and the booking is marked so.
+    e.t.db().execute("UPDATE bookings SET hold_until = 1", []).unwrap();
+    let (st, _) = book_from(&e, random_ip(), &slug, at(10, 12), "Finn", "finn@example.org").await;
+    assert_eq!(st, StatusCode::CREATED);
+    let status: String = e.t.db().query_row("SELECT status FROM bookings WHERE email = 'dana@example.org'", [], |r| r.get(0)).unwrap();
+    assert_eq!(status, "expired");
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": v_ref }))).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("confirmed")), "{v}");
+    // Taken by someone else meanwhile: told so.
+    let (st, _) = book_from(&e, random_ip(), &slug, at(10, 13), "Gus", "gus@example.org").await;
+    assert_eq!(st, StatusCode::CREATED);
+    let g_ref = reference(&e.outbox().last().unwrap().2, "v");
+    e.t.db().execute("UPDATE bookings SET hold_until = 1 WHERE email = 'gus@example.org'", []).unwrap();
+    let (st, _) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(10, 13) }))).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": g_ref }))).await;
+    assert_eq!((st, code(&v)), (StatusCode::CONFLICT, "BOOKING_SLOT_TAKEN"), "{v}");
+}
+
+#[tokio::test]
+async fn a_move_by_the_booker_waits_for_approval_again() {
+    let e = env().await;
+    let (slug, page) = e.page(json!({ "mode": "slots", "title": "Hall", "rules": { "time_zone": "UTC", "weekly": every_day("10:00", "12:00"), "approval": true, "min_notice": 0, "horizon_days": 60 } })).await;
+    let (_, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(25, 10) }))).await;
+    let id = v["booking"]["id"].as_str().unwrap().to_string();
+    let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/bookings/{id}/approve"), None).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("confirmed")), "{v}");
+    assert_eq!(e.itip(), [("REQUEST".to_string(), 1)]);
+
+    let (st, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/{id}/move"), Some(json!({ "start": at(26, 10) }))).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("pending")), "{v}");
+    let events = e.events();
+    assert_eq!((events[0].1.as_str(), events[0].2.as_str()), ("tentative", "[]"), "no guest until approved");
+    let (method, _) = e.itip().last().unwrap().clone();
+    assert_eq!(method, "CANCEL", "the booker's calendar lets the old time go");
+    // Approved again: confirmed at the new time, and invited again.
+    let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/bookings/{id}/approve"), None).await;
+    assert_eq!((st, v["status"].as_str(), v["start"].as_str()), (StatusCode::OK, Some("confirmed"), Some(at(26, 10).as_str())), "{v}");
+    assert_eq!(e.itip().last().unwrap().0, "REQUEST");
+    // Approving twice, or after a cancel: refused.
+    let (st, _) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/bookings/{id}/approve"), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn share_links_keep_bookers_to_themselves() {
+    let e = env().await;
+    let (slug, _) = e.page(json!({ "title": "Sauna" })).await;
+    let (st, _) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(5, 9), "note": "Bring towels" }))).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let mut tokens = Vec::new();
+    for level in ["titles", "full"] {
+        let (_, v) = e.alice("POST", "/api/calendar/calendars/1/links", Some(json!({ "level": level }))).await;
+        tokens.push(v["token"].as_str().unwrap().to_string());
+    }
+    let range = format!("from={}&to={}", at(5, 0), at(6, 0));
+    let (_, titles) = e.call(None, "GET", &format!("/api/public/calendar/{}?{range}", tokens[0]), None).await;
+    assert_eq!(titles["events"][0]["title"], "Sauna", "{titles}");
+    let (_, full) = e.call(None, "GET", &format!("/api/public/calendar/{}?{range}", tokens[1]), None).await;
+    let shown = full.to_string();
+    assert!(shown.contains("Bring towels") && !shown.contains("bob@"), "{full}");
+    // A range from long ago is cut to what the feed covers.
+    let (_, old) = e.call(None, "GET", &format!("/api/public/calendar/{}?from=2001-01-01T00:00:00Z&to=2001-02-01T00:00:00Z", tokens[0]), None).await;
+    let from = chrono::DateTime::parse_from_rfc3339(old["from"].as_str().unwrap()).unwrap();
+    assert!(from.with_timezone(&Utc) > Utc::now() - CDuration::days(31), "{old}");
 }

@@ -43,6 +43,8 @@ export function riskText(t: Translate, risk: AttachmentRisk): string {
       return t("diskImage", { ext });
     case "office_macros":
       return t("officeMacros", { ext });
+    case "web_page":
+      return t("webPage", { ext });
     case "double_extension": {
       const dot = detail.lastIndexOf(".");
       return t("doubleExtension", { decoy: `.${detail.slice(0, dot)}`, real: `.${detail.slice(dot + 1)}` });

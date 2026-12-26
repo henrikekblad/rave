@@ -930,6 +930,26 @@ async fn save_to_files_links_back_shares_the_blob_and_copies_the_tags() {
 }
 
 #[tokio::test]
+async fn mail_attachments_carry_their_risks() {
+    let e = env(|_| {});
+    cache_message(
+        &e,
+        1,
+        "",
+        json!([
+            // Cached with its reasons (from the data), and before there were any (by name).
+            { "id": "0", "filename": "photo.jpg", "content_type": "image/jpeg", "size": 50, "risk": [{ "kind": "disguised_program", "level": "warning" }] },
+            { "id": "1", "filename": "setup.exe", "content_type": "application/octet-stream", "size": 50 },
+            { "id": "2", "filename": "notes.txt", "content_type": "text/plain", "size": 50 },
+        ]),
+    );
+    let (status, body) = e.json("GET", "/api/files/sources/mail-attachments", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let kinds: Vec<Vec<&str>> = body["items"].as_array().unwrap().iter().map(|i| i["risk"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect()).collect();
+    assert_eq!(kinds, [vec!["disguised_program"], vec!["program"], vec![]]);
+}
+
+#[tokio::test]
 async fn mail_attachments_are_listed_without_mail_machinery() {
     let e = env(|_| {});
     let keyword = crate::db::tags::create_tag(&e.db(), "t1", "Work", "#00ff00").unwrap();

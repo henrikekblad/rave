@@ -51,6 +51,7 @@ export function mailItem(p: Partial<MailAttachmentItem> & { attachment_id: strin
     from_address: "alice@example.com",
     account: null,
     tags: [],
+    risk: [],
     ...p,
   };
 }

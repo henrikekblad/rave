@@ -38,8 +38,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   cached before has `risk` missing and is checked by name when opened. `messages::link_hosts`
   scans the HTML and text for `http(s)://` hosts (at most 300) and returns the international ones
   and brand homoglyphs (`sender_trust::lookalike`, same skeleton only) as
-  `MessageDetailResponse.link_hosts`. MCP `get_message` adds `risks` to an attachment that has
-  any. No migration. The reading pane's link hint and question (`mailLinkGuard.ts`,
+  `MessageDetailResponse.link_hosts`; hrefs are read with html5ever's tokenizer (entities
+  decoded, script and style text left out) and parsed with the `url` crate (WHATWG), text
+  addresses with `url` too, and a plain host under a multi-label public suffix is listed with its
+  `site` (`smtp::identity::registrable_domain`, PSL) for the web's `sameSite`. Old binary
+  Word/Excel files (OLE) are checked for a `VBA` storage with `cfb` (directory only);
+  `AttachmentRiskKind::WebPage` covers web-page names and sniffed HTML/SVG. Files → Mail
+  attachments (`MailAttachmentItem.risk`, from the cached list, by name for an older one) uses the
+  reading pane's gate (`useAttachmentGate`). MCP `get_message` adds `risks` to an attachment that
+  has any. No migration. The reading pane's link hint and question (`mailLinkGuard.ts`,
   `lib/linkCheck.ts`) decode the link proxy's `u` parameter in the browser.
 - **Moving events by dragging, and updates held back meanwhile** ([calendar.md](calendar.md#moving-and-resizing-events),
   board #270): the web saves a drag through the event form's `PUT /api/calendar/events/{id}`
@@ -1130,6 +1137,16 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `/api/public/booking/{slug}` and `/api/public/calendar/{token}` (no session, `public_layer`,
   per-address governor, per-page in-memory windows, CSRF header on POSTs), pages `/b/{slug}` and
   `/c/{token}` (`book.html`, `cal.html`); `CALENDAR_PUBLIC_PAGES`; never in `DEMO_MODE`.
+  `booking::limits` keeps per-(page, client) and per-page minute windows (the client is
+  `client_ip::rate_limit_key`, or the signed-in user's hash; the mailed-link routes have no
+  page-wide window) and per-client holds (unconfirmed bookings per page, confirmation mails per
+  hour), in memory; the owner's database counts unconfirmed bookings per page, per mailbox
+  (`booking::address_key`) and per domain, and the hourly count leaves out `unverified` and
+  `expired` rows. A late confirmation re-runs the slot check. Accounts on a custom mail server
+  (`files::sharing::on_custom_server`) are `Booker::signed_in` = `None`. Statuses are re-checked
+  inside the approve, decline, cancel and move transactions; a booker's move on an approval page
+  goes back to `pending` (event tentative, attendees cleared, CANCEL with the request's words).
+  Events whose local times are ambiguous or out of order at a DST change are stored in UTC.
 - **Meeting invitations**: an invitation (`text/calendar`, iMIP) shows as a card above the message with
   *Accept / Maybe / Decline*; the answer goes to the organizer as a `METHOD:REPLY` from the invited
   identity, so Google Calendar, Outlook and Apple Calendar record it.
