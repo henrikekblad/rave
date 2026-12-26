@@ -75,7 +75,7 @@ same snapshot, back to back (fairness rule 3):
 ```bash
 for p in roundcube snappymail nextcloud; do
   bench/run.sh --host n150 --snapshot /srv/bench/snap --product $p --suite server,web,users --publishable \
-    --pve-ssh root@nas2.internal --pve-node proxmox2 --pve-self-vmid 920
+    --pve-ssh root@pve.example.internal --pve-node NODE --pve-self-vmid VMID
 done
 ```
 
@@ -278,5 +278,5 @@ the competitors (two fresh starts) is the fallback if nights run short.
   are measured; disk only for the host's).
 - Nextcloud Mail's advanced search dialog (dates, attachments): the fixed
   queries are typed in its quick search field only.
-- VM 920 set up and the first published figures: phase 1c. Android was
+- The publishing VM set up and the first published figures: phase 1c. Android was
   dropped (2026-12-26).
