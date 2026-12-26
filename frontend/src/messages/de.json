@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Vorhandene Nachrichten werden nicht weitergeleitet; die anderen Aktionen gelten für sie.",
       "applyNowNewMailOnly": "Weiterleiten und Speichern in Dateien gelten nur für neue Mails: Mit den vorhandenen Nachrichten würde nichts geschehen.",
       "applyNowNoSave": "Anhänge vorhandener Nachrichten werden nicht in Dateien gespeichert; die anderen Aktionen gelten für sie.",
+      "applyNowUncountable": "Kann nicht auf vorhandene Nachrichten angewendet werden: Einige Bedingungen lassen sich bei ihnen nicht prüfen.",
+      "applyNowAtLeastDestructive": "Kann nicht auf vorhandene Nachrichten angewendet werden: Von jedem Nachrichtentext ist nur der Anfang gespeichert, die Zahl kann also zu niedrig sein, und diese Regel löscht.",
       "applyNowFailed": "Der Filter wurde gespeichert, konnte aber nicht auf die vorhandenen Nachrichten angewendet werden: {reason}",
       "fromSearch": {
         "title": "Filter erstellen",

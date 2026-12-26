@@ -369,7 +369,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `db::filters::countable` gives `No` for `marked_spam` and for body or subject-or-body tests
   other than "contains") and `at_least` (a body "contains" is judged on the snippet, which is part
   of the text new mail is judged on); both are left out when empty or false, and `count` is still
-  what an "Also apply" job takes. The link to the search (`ruleSearchQuery`) is the conditions as
+  what an "Also apply" job takes. The editor offers no "Also apply" while `uncountable` is
+  non-empty, nor with `at_least` for a rule that deletes or moves to the trash. The link to the search (`ruleSearchQuery`) is the conditions as
   operators with `in:INBOX` (or the search's own folders and dates), only when every condition has
   one and the rule needs all of them.
 - **Filter suggestions** ([#89](https://github.com/henrikekblad/rave/issues/89),

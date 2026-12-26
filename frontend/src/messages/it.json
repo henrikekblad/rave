@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "I messaggi già presenti non vengono inoltrati; le altre azioni si applicano a loro.",
       "applyNowNewMailOnly": "L’inoltro e il salvataggio in File valgono solo per la posta nuova: ai messaggi già presenti non verrebbe fatto nulla.",
       "applyNowNoSave": "Gli allegati dei messaggi già presenti non vengono salvati in File; le altre azioni si applicano a loro.",
+      "applyNowUncountable": "Non si può applicare ai messaggi già presenti: alcune condizioni non si possono verificare su di essi.",
+      "applyNowAtLeastDestructive": "Non si può applicare ai messaggi già presenti: di ogni messaggio si conserva solo l’inizio del testo, quindi il numero può essere inferiore, e questa regola elimina.",
       "applyNowFailed": "Il filtro è stato salvato, ma non è stato possibile applicarlo ai messaggi già presenti: {reason}",
       "fromSearch": {
         "title": "Crea filtro",

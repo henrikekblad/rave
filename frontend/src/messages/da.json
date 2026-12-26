@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Beskeder, der allerede er der, videresendes ikke; de andre handlinger anvendes på dem.",
       "applyNowNewMailOnly": "Videresendelse og at gemme i Filer gælder kun ny mail: intet ville ske med de beskeder, der allerede er der.",
       "applyNowNoSave": "Vedhæftede filer i beskeder, der allerede er der, gemmes ikke i Filer; de andre handlinger bruges på dem.",
+      "applyNowUncountable": "Kan ikke bruges på beskeder, der allerede er der: nogle betingelser kan ikke tjekkes på dem.",
+      "applyNowAtLeastDestructive": "Kan ikke bruges på beskeder, der allerede er der: kun begyndelsen af hver beskeds tekst gemmes, så antallet kan være for lavt, og denne regel sletter.",
       "applyNowFailed": "Filteret blev gemt, men kunne ikke anvendes på de beskeder, der allerede er der: {reason}",
       "fromSearch": {
         "title": "Opret filter",

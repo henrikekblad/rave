@@ -571,7 +571,8 @@ move teaches at most 500 senders; select fewer messages to move more.
   mail server. Rave keeps only the start of each message's text, so with a "body contains"
   condition the count says *at least*; for a condition it cannot check on mail already there
   (*Marked as spam by Rspamd*, or the text "does not contain", "is" or a pattern) it says so and
-  shows no number.
+  shows no number. *Also apply to the N messages that match now* is not offered then (with
+  *at least* only for a rule that deletes or moves to the trash), and the editor says why.
 - *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
   giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a
   filter?" *Create filter* opens the editor with the sender (or its domain) and the move or tag,

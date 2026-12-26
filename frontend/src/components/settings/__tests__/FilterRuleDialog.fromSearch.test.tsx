@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FilterRuleDialog } from "../FilterRuleDialog";
@@ -9,7 +9,7 @@ const { createMutate, startMutate, counted, count } = vi.hoisted(() => ({
   createMutate: vi.fn(),
   startMutate: vi.fn(),
   counted: [] as (AnyMatchingSet | null)[],
-  count: { value: 12 as number | null, capped: false, fetching: false },
+  count: { value: 12 as number | null, capped: false, fetching: false, extra: {} as { uncountable?: number[]; at_least?: boolean } },
 }));
 
 vi.mock("@/hooks/useFilters", () => ({
@@ -19,7 +19,7 @@ vi.mock("@/hooks/useFilters", () => ({
 vi.mock("@/hooks/useBulkJobs", () => ({
   useMatchingCount: (set: AnyMatchingSet | null, enabled: boolean) => {
     counted.push(enabled ? set : null);
-    return { data: enabled && count.value !== null ? { count: count.value, capped: count.capped } : undefined, isFetching: enabled && count.fetching };
+    return { data: enabled && count.value !== null ? { count: count.value, capped: count.capped, ...count.extra } : undefined, isFetching: enabled && count.fetching };
   },
   useStartBulkJob: () => ({ mutate: startMutate, isPending: false }),
 }));
@@ -58,6 +58,7 @@ describe("FilterRuleDialog from a search", () => {
     count.value = 12;
     count.capped = false;
     count.fetching = false;
+    count.extra = {};
   });
 
   it("starts with the search's conditions and lists what it does not use", () => {
@@ -204,6 +205,28 @@ describe("FilterRuleDialog from a search", () => {
     count.value = 0;
     const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") });
     expect((within(dialog).getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("a count the cached mail can't vouch for is not applied", () => {
+    const box = (dialog: HTMLElement) => within(dialog).getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement;
+    // A condition that can't be checked on mail already there.
+    count.extra = { uncountable: [0] };
+    const first = open({ type: "create", source: sourceFromSearch("from:bob") });
+    expect(box(first.dialog).disabled).toBe(true);
+    expect(within(first.dialog).getByTestId("apply-unsure").textContent).toMatch(/can't be checked/);
+    cleanup();
+
+    // Only part of the text kept: fine for a move, not for deleting or the trash.
+    count.extra = { at_least: true };
+    const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob invoice") });
+    const action = within(dialog).getByDisplayValue("Move to folder");
+    fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: "Receipts" } });
+    expect(box(dialog).disabled).toBe(false);
+    fireEvent.change(action, { target: { value: "delete" } });
+    expect(box(dialog).disabled).toBe(true);
+    expect(within(dialog).getByTestId("apply-unsure").textContent).toMatch(/this rule deletes/);
+    fireEvent.change(action, { target: { value: "mark_read" } });
+    expect(box(dialog).disabled).toBe(false);
   });
 
   it("forwarding only: old mail is not sent on", () => {

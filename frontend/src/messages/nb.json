@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Meldinger som allerede er der, videresendes ikke; de andre handlingene brukes på dem.",
       "applyNowNewMailOnly": "Videresending og lagring i Filer gjelder bare ny e-post: ingenting ville skje med meldingene som allerede er der.",
       "applyNowNoSave": "Vedlegg i meldinger som allerede er der, lagres ikke i Filer; de andre handlingene brukes på dem.",
+      "applyNowUncountable": "Kan ikke brukes på meldinger som allerede er der: noen betingelser kan ikke sjekkes på dem.",
+      "applyNowAtLeastDestructive": "Kan ikke brukes på meldinger som allerede er der: bare begynnelsen av hver meldings tekst lagres, så antallet kan være for lavt, og denne regelen sletter.",
       "applyNowFailed": "Filteret ble lagret, men kunne ikke brukes på meldingene som allerede er der: {reason}",
       "fromSearch": {
         "title": "Opprett filter",

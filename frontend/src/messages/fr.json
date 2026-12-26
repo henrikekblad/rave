@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Les messages déjà présents ne sont pas transférés ; les autres actions leur sont appliquées.",
       "applyNowNewMailOnly": "Le transfert et l’enregistrement dans Fichiers ne concernent que le nouveau courrier : rien ne serait fait aux messages déjà présents.",
       "applyNowNoSave": "Les pièces jointes des messages déjà présents ne sont pas enregistrées dans Fichiers ; les autres actions s’appliquent à eux.",
+      "applyNowUncountable": "Impossible d’appliquer aux messages déjà présents : certaines conditions ne peuvent pas y être vérifiées.",
+      "applyNowAtLeastDestructive": "Impossible d’appliquer aux messages déjà présents : seul le début du texte de chaque message est conservé, le nombre peut donc être trop bas, et cette règle supprime.",
       "applyNowFailed": "Le filtre a été enregistré, mais n'a pas pu être appliqué aux messages déjà présents : {reason}",
       "fromSearch": {
         "title": "Créer un filtre",

@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "As mensagens que já existem não são reencaminhadas; as outras ações aplicam-se a elas.",
       "applyNowNewMailOnly": "Encaminhar e salvar em Arquivos valem só para e-mails novos: nada seria feito com as mensagens que já estão lá.",
       "applyNowNoSave": "Os anexos das mensagens que já estão lá não são salvos em Arquivos; as outras ações se aplicam a elas.",
+      "applyNowUncountable": "Não é possível aplicar às mensagens que já estão lá: algumas condições não podem ser verificadas nelas.",
+      "applyNowAtLeastDestructive": "Não é possível aplicar às mensagens que já estão lá: só o início do texto de cada mensagem é guardado, então a contagem pode ficar abaixo, e esta regra exclui.",
       "applyNowFailed": "O filtro foi guardado, mas não foi possível aplicá-lo às mensagens que já existem: {reason}",
       "fromSearch": {
         "title": "Criar filtro",
