@@ -12,6 +12,22 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Server side*
 
+- **Combined views** ([mail.md](mail.md#all-sent-all-drafts-and-all-archive), board #267):
+  `in:all-sent`, `in:all-drafts` and `in:all-archive` in the search syntax
+  (`search::mail::Combined`, `combined_folders`): the user's own folder of the kind
+  (`db::folders::special_folder` for Sent and Drafts, `tag_jobs::find_archive` over the own
+  folders for the archive), each shared mailbox's (`SharedRoot::kind_of`) in the user's folder
+  list, and every folder under one of them, as `PostFilters::in_folders` (`folder IN (...)`,
+  applied by every stage; an empty set matches nothing; negated, the folders join `-in:`). A
+  view (no words, no `filename:`) is answered by the cache alone, so it now pages
+  (`SearchFilters::offset`, `oldest_first`) and `total_count` is the whole count
+  (`db::messages::count_messages_sqlite`). `SearchResultItem.fetched_from` (optional) for the
+  rows' account. Bulk jobs: archive, trash and spam move each step to its own mailbox's folder
+  of the kind (`routes::bulk_jobs::per_mailbox_targets`), refusing a set with a mailbox that has
+  none; steps already there are dropped. No migration. The web app mirrors the folder set in
+  `lib/combinedFolders.ts` for the entries (`CombinedFolderEntries`) and the rows' chips;
+  `useSwipeActions().foldersOf` and the bulk bar pick each row's own mailbox's folders, and
+  drafts open through `hooks/useOpenDraft`.
 - **Risky attachments and links** ([privacy-security.md](privacy-security.md#risky-attachments-and-links),
   board #268): `messages::attachment_risk` (the one rule list) assesses each part in
   `prepare_body_for_cache` from its name, declared type and data (magic bytes; a zip's central

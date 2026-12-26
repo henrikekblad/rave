@@ -50,6 +50,9 @@ get no menus or drag and drop there.
   (below), never through your login, and the copy lands in the mailbox's Sent folder. A member
   whose access changes to *Can view* while mail waits in the outbox cannot send it any more.
 - **Search** finds messages in the shared mailbox too. Every member has their own index.
+- **All Sent, All Drafts and All Archive** under your Inbox list the mailbox's Sent, Drafts
+  and Archive together with your own, each row named by its mailbox; what you do there stays in
+  the mailbox the message is in. See [Mail](mail.md#all-sent-all-drafts-and-all-archive).
 - **Notifications** for new mail in the shared Inbox come as push notifications (like your own
   Inbox, within about 30 s); the unread badge counts only your own mail. Their *Archive* and
   *Delete* buttons move the mail to the shared mailbox's own Archive or Trash (never yours), and

@@ -55,6 +55,11 @@ the words inside attachments, scans and photos.
   whatever your mail server calls it (`[Gmail]/Sent Mail`, *Skickat*, *Junk E-mail*), by its
   special-use flag or a common name; a folder called exactly what you typed is that folder.
   Naming the trash or spam folder searches it, which other searches leave out.
+- `in:all-sent`, `in:all-drafts` and `in:all-archive` search that kind of folder in your own
+  mailbox and in every shared mailbox you are in, with the folders under them: the folder
+  list's [All Sent, All Drafts and All Archive](mail.md#all-sent-all-drafts-and-all-archive).
+- A search without words (only operators such as `in:`, `is:`, `tag:`, `from:`) is answered from
+  Rave's cache alone: it is counted whole and its list loads page by page, as a folder's does.
 - Gmail's system labels work after `label:` as in Gmail: `label:inbox`, `label:sent`,
   `label:draft` (or `drafts`), `label:spam`, `label:trash` are those folders, `label:unread`,
   `label:read` and `label:starred` the same as `is:unread`, `is:read` and `is:starred`, and
