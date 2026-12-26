@@ -19,6 +19,13 @@
 //! - [`merge`]: one booking from what several sources say of the same one
 //!   (same reference and flight).
 //!
+//! [`bookings`] is the one entry point: a mail's text, the bookings its
+//! schema.org data gave, its Wallet passes, the contents of its barcodes and
+//! the text of its PDFs in, every booking out, merged. The schema.org reader
+//! still lives in the server (`crate::bookings::{extract, normalize}`) and
+//! hands its bookings in ([`Sources::schema`]); it is meant to move here,
+//! after which [`Sources`] takes the HTML itself.
+//!
 //! The pixels of a barcode (pictures, PDF pages) are decoded elsewhere, in
 //! the OCR worker process under its limits (`rave_decode::ocr::barcode`):
 //! this crate only reads text, bytes and small zip files, with limits of
@@ -230,4 +237,67 @@ pub struct Mail<'a> {
     pub subject: &'a str,
     /// The day the mail was sent: the year of a boarding pass's date.
     pub date: chrono::NaiveDate,
+}
+
+/// Everything a mail offers the readers (see [`bookings`]).
+#[derive(Debug, Clone)]
+pub struct Sources<'a> {
+    pub mail: Mail<'a>,
+    /// The mail's text: its HTML made plain, else its plain text part.
+    pub body: &'a str,
+    /// What the schema.org reader found in the HTML (first: the sender's
+    /// own data wins where sources disagree).
+    pub schema: Vec<Booking>,
+    /// The mail's Wallet passes (`.pkpass` files).
+    pub passes: &'a [Vec<u8>],
+    /// The contents of the barcodes found in its PDFs and pictures.
+    pub codes: &'a [Vec<u8>],
+    /// The text layers of its PDF attachments (for rules with `source = "pdf"`).
+    pub pdf_texts: &'a [String],
+}
+
+/// Every booking in a mail, from every source, the same booking once
+/// ([`merge`]: same kind, day and number, and reference when both have
+/// one): schema.org first, then Wallet passes, barcodes, and the sender's
+/// rules over the text, the PDFs' text and the rail tickets' layouts.
+pub fn bookings(s: &Sources, rules: &rules::Rules) -> Vec<Booking> {
+    let mut out = Vec::new();
+    merge::add_all(&mut out, s.schema.clone());
+    for p in s.passes {
+        if let Ok(found) = pkpass::bookings(p, s.mail.date) {
+            merge::add_all(&mut out, found);
+        }
+    }
+    merge::add_all(&mut out, codes::bookings(s.codes, s.mail.date));
+    if rules.any_for(s.mail.from) {
+        let tickets = codes::ticket_texts(s.codes);
+        let texts = rules::Texts { body: s.body, pdfs: s.pdf_texts, tickets: &tickets };
+        merge::add_all(&mut out, rules.bookings(&s.mail, &texts));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_source_in_one_list_merged() {
+        let date = chrono::NaiveDate::from_ymd_opt(2027, 2, 13).unwrap();
+        let mail = Mail { from: "bookings@air.example.com", subject: "Your flight is booked", date };
+        // The confirmation's schema.org flight, the same flight's boarding pass, and a rule's flight.
+        let mut schema = Booking::new(Kind::Flight, "2027-02-14T07:05".into());
+        schema.number = Some("XY 123".into());
+        schema.reference = Some("ABC123".into());
+        let codes = vec![bcbp::tests::one_leg().into_bytes()];
+        let body = std::fs::read_to_string(format!("{}/fixtures/air-confirmation.txt", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let s = Sources { mail, body: &body, schema: vec![schema], passes: &[], codes: &codes, pdf_texts: &[] };
+        let got = bookings(&s, rules::examples());
+        assert_eq!(got.len(), 2, "{got:#?}");
+        assert_eq!((got[0].start.as_str(), got[0].seat.as_deref()), ("2027-02-14T07:05", Some("12A")), "the pass filled in the seat");
+        assert_eq!(got[1].number.as_deref(), Some("XY 1234"));
+        // No rules for the sender: the text is not read.
+        let s = Sources { mail: Mail { from: "x@example.net", ..s.mail.clone() }, ..s };
+        assert_eq!(bookings(&s, rules::examples()).len(), 1);
+    }
 }

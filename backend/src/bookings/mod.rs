@@ -71,13 +71,12 @@ fn scan_with(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&
         return Ok(Scanned { found: n, read_now: false, date_epoch });
     }
     let schema = html.filter(|h| mentions_schema(h));
-    let by_rules = itinerary::by_rules(rules, &mail, html, text);
-    if schema.is_none() && by_rules.is_empty() {
+    let found = itinerary::from_text(rules, &mail, html, text, schema.map(find).unwrap_or_default());
+    if schema.is_none() && found.is_empty() {
         // Nothing to keep (mail without bookings leaves no row behind,
         // unless its attachments are read: `read_attachments`).
         return Ok(Scanned { found: 0, read_now: true, date_epoch });
     }
-    let found = itinerary::merge(schema.map(find).unwrap_or_default(), by_rules);
     store::save(conn, &message_id, &found, VERSION)?;
     Ok(Scanned { found: found.len(), read_now: true, date_epoch })
 }

@@ -135,16 +135,26 @@ pub struct MailFacts {
     pub date: NaiveDate,
 }
 
-/// The bookings the per-sender rules read in the mail's text (its HTML
-/// made plain, else its plain text).
-pub fn by_rules(rules: &rave_itinerary::rules::Rules, mail: &MailFacts, html: Option<&str>, text: Option<&str>) -> Vec<rave_itinerary::Booking> {
-    if !rules.any_for(&mail.from) {
-        return Vec::new();
-    }
-    let body = crate::snippet::body_text(None, html).trim().to_string();
-    let body = if body.is_empty() { text.unwrap_or_default().to_string() } else { body };
-    let m = rave_itinerary::Mail { from: &mail.from, subject: &mail.subject, date: mail.date };
-    rules.bookings(&m, &rave_itinerary::rules::Texts { body: &body, ..Default::default() })
+/// The bookings of a mail's HTML and text, through `rave_itinerary`'s one
+/// entry point: `schema` (the schema.org reader's, which runs here until it
+/// moves into the crate) merged with what the sender's rules read in the
+/// HTML made plain (else the plain text).
+pub fn from_text(rules: &rave_itinerary::rules::Rules, mail: &MailFacts, html: Option<&str>, text: Option<&str>, schema: Vec<Booking>) -> Vec<Booking> {
+    let body = if rules.any_for(&mail.from) {
+        let b = crate::snippet::body_text(None, html).trim().to_string();
+        if b.is_empty() { text.unwrap_or_default().to_string() } else { b }
+    } else {
+        String::new()
+    };
+    let sources = rave_itinerary::Sources {
+        mail: rave_itinerary::Mail { from: &mail.from, subject: &mail.subject, date: mail.date },
+        body: &body,
+        schema: schema.into_iter().map(to_itinerary).collect(),
+        passes: &[],
+        codes: &[],
+        pdf_texts: &[],
+    };
+    rave_itinerary::bookings(&sources, rules).into_iter().map(from_itinerary).collect()
 }
 
 /// What an attachment is to the readers.
@@ -195,7 +205,7 @@ pub fn inputs(attachments: &[ImapAttachment]) -> Vec<ImapAttachment> {
 /// barcodes in its PDFs and pictures (in the OCR worker, the user's slot).
 /// `mail_date` gives a boarding pass's barcode its year.
 pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_date: NaiveDate) -> Vec<rave_itinerary::Booking> {
-    let mut found = Vec::new();
+    let mut passes: Vec<Vec<u8>> = Vec::new();
     let mut codes: Vec<Vec<u8>> = Vec::new();
     let mut files = 0usize;
     let mut slot = None;
@@ -203,10 +213,7 @@ pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_d
         let inline = a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/");
         let Some(input) = input_of(&a.content_type, a.filename.as_deref(), a.data.len(), inline) else { continue };
         match input {
-            Input::Pass => match rave_itinerary::pkpass::bookings(&a.data, mail_date) {
-                Ok(b) => rave_itinerary::merge::add_all(&mut found, b),
-                Err(e) => tracing::debug!(error = %e, "Bookings: a Wallet pass could not be read"),
-            },
+            Input::Pass => passes.push(a.data.clone()),
             Input::Pdf | Input::Picture => {
                 if files >= MAX_BARCODE_FILES {
                     continue;
@@ -230,8 +237,15 @@ pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_d
             }
         }
     }
-    rave_itinerary::merge::add_all(&mut found, rave_itinerary::codes::bookings(&codes, mail_date));
-    found
+    let sources = rave_itinerary::Sources {
+        mail: rave_itinerary::Mail { from: "", subject: "", date: mail_date },
+        body: "",
+        schema: Vec::new(),
+        passes: &passes,
+        codes: &codes,
+        pdf_texts: &[],
+    };
+    rave_itinerary::bookings(&sources, rave_itinerary::rules::builtin())
 }
 
 /// Whether mail of `date_epoch` is recent enough to read its attachments

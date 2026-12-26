@@ -719,7 +719,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   split the text, a regex per field with named groups for dates and times, a year from the mail
   when missing, a time alone for the end on the start's day or the next), checked when loaded,
   matching nothing unless every marker and the fields a booking needs are found; `merge` makes
-  one booking of the same kind, day and number (and reference when both have one). Rave ships no
+  one booking of the same kind, day and number (and reference when both have one). `rave_itinerary::bookings(&Sources, &Rules)` is the one entry point (the mail's text, the schema.org reader's bookings, Wallet passes, barcode contents, PDF texts in; every booking out, merged); the server's schema.org reader still runs in the server and hands its bookings in, and is meant to move into the crate. Rave ships no
   sender rules yet (`rules/*.toml`); `rules/examples/` has five for made-up senders with their
   mails in `fixtures/`. Dependencies: `serde`, `serde_json`, `chrono`, `regex`, `flate2`, `zip`
   (all already in the tree) and `toml` 1 (MIT/Apache, already in the lock file). Barcodes in
