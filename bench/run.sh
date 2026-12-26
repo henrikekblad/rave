@@ -305,7 +305,7 @@ meta = {
     "settings": {"settle_s": $SETTLE, "idle_s": $IDLE, "interval_s": $INTERVAL, "iterations": $ITER,
                  "suites": "$SUITE".split(","), "max_load": $MAX_LOAD, "throttle": $THROTTLE,
                  "users": [int(n) for n in "$USERS".split(",")] if "users" in "$SUITE".split(",") else [1],
-                 "index_wait": "$INDEX_WAIT", "pve_node": "$PVE_NODE" or None, "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
+                 "index_wait": "$INDEX_WAIT", "pve_guard": bool("$PVE_SSH"), "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
                  "bench_commit": sh("git", "-C", "$BENCH_DIR", "rev-parse", "--short=12", "HEAD") or None},
 }
 json.dump(meta, open(out, "w"), indent=1)
