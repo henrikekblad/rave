@@ -53,6 +53,13 @@ bench/run.sh --host n150 --snapshot /srv/bench/snap --product rave --setup A \
   --pve-ssh root@nas2.internal --pve-node proxmox2 --pve-self-vmid 920
 ```
 
+How long that takes: one fresh start of setup A with every suite took
+5 hours on the development VM with 10 minutes settle (first sync 8 min,
+full-text index 3.8 h, web suite 10 min, users 40 min); with the 30-minute
+settles of a run set, about 6 hours, so 18 hours for the three. The
+client waits at most 6 hours for a sync or the index
+(`BENCH_SYNC_TIMEOUT_S`, seconds); raise it on a slower host.
+
 `run.sh` must run from a full checkout of the repository: setup B mounts the
 stack's own `deploy/stack/chat/*.sh`.
 
@@ -94,9 +101,10 @@ For each of `--runs` fresh starts:
    `server.memory_peak_first_sync`. Setups B and D then turn the chat on for
    the user. With `--index-wait full` (the default) the client keeps the app
    open until the product's full-text index covers the mailbox too (Rave's
-   deep indexer fetches every body and reads every attachment, about 20 s
-   per 30 s sync cycle and only while a window is open: some 3.5 hours for
-   user01's 78 000 messages on the development VM): `server.full_index`,
+   deep indexer fetches every body and reads every attachment, 20 s of
+   work every 40 s and only while a window is open: 3.8 hours for user01's
+   78 000 messages on the development VM, 100 to 1 500 messages a cycle
+   depending on their size): `server.full_index`,
    from the sign-in, and `server.memory_peak_full_index`. The browser closes.
 3. Settle (`--settle`, 30 min by default), then sample while idle
    (`--idle`, 10 min, every `--interval` 5 s): `server.memory_idle` is the
