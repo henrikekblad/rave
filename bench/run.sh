@@ -18,9 +18,16 @@
 # Setups (products/<name>/setups.md): products/<name>/compose.yml is setup A;
 # compose.<SETUP>.yml is laid over it, or used alone when it has a top-level
 # `name:` of its own (Rave's D, the all-in-one image, with its own Dovecot).
-# Optional hooks, both called as HOOK SETUP SNAPSHOT_DIR on every fresh
+# Optional hooks, all called as HOOK SETUP SNAPSHOT_DIR on every fresh
 # start: products/<name>/prestart.sh before the product starts, setup.sh
-# once it is up.
+# once it is up, teardown.sh before its compose project is taken down (for
+# containers and volumes the product creates itself, as Nextcloud AIO does).
+#
+# Images: every image in the compose files is pinned as name:tag@sha256:...,
+# or, for a product that refuses a digest in its image line (Nextcloud AIO),
+# as name:tag with the digest in products/<name>/pins.txt ("name:tag
+# sha256:..." per line). pins.txt also lists the images such a product
+# starts by itself; they are pulled and checked the same way, and recorded.
 #
 # --suite users: after the web suite, sign in user02..userN for each N of
 # --users (cumulative, through the web UI, browser closed), wait until all
@@ -38,7 +45,8 @@
 # Guards (refuses to start):
 #   * other containers running on this Docker host;
 #   * load average (1 min) above --max-load (after waiting up to --wait-load s);
-#   * an image whose digest is not the one pinned in the compose files;
+#   * an image whose digest is not the one pinned in the compose files or
+#     in pins.txt;
 #   * with --pve-ssh (the reference VM on a Proxmox node): the node's other
 #     guests using more than --max-other-cpu cores (checked over ssh with
 #     pvesh; the sampler records it during the run as well).
@@ -120,14 +128,21 @@ PRODUCT_COMPOSE=(docker compose)
 for f in "${PRODUCT_FILES[@]}"; do PRODUCT_COMPOSE+=(-f "$f"); done
 PRODUCT_CONFIG=$("${PRODUCT_COMPOSE[@]}" config --format json) || die "compose config failed for setup $SETUP"
 PRODUCT_PROJECT=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])' <<<"$PRODUCT_CONFIG")
-# Does this setup read the shared Dovecot (network rave-bench-mail)?
-SHARED_DOVECOT=$(python3 -I -c 'import json,sys; c=json.load(sys.stdin); print("yes" if any(n.get("name")=="rave-bench-mail" for n in (c.get("networks") or {}).values()) else "no")' <<<"$PRODUCT_CONFIG")
+# Does this setup read the shared Dovecot (network rave-bench-mail, or a
+# top-level `x-bench: {shared-dovecot: true}` for a product whose containers
+# join it some other way, as Nextcloud AIO's)?
+SHARED_DOVECOT=$(python3 -I -c 'import json,sys; c=json.load(sys.stdin); print("yes" if (c.get("x-bench") or {}).get("shared-dovecot") or any(n.get("name")=="rave-bench-mail" for n in (c.get("networks") or {}).values()) else "no")' <<<"$PRODUCT_CONFIG")
 SAMPLER_PID=""
 
 phase() { echo "$1" >"$PHASE_FILE"; say "phase: $1"; }
 
+teardown_hook() {
+  if [[ -x $PRODUCT_DIR/teardown.sh ]]; then "$PRODUCT_DIR/teardown.sh" "$SETUP" "$SNAP" || true; fi
+}
+
 cleanup() {
   if [[ -n $SAMPLER_PID ]] && kill "$SAMPLER_PID" 2>/dev/null; then wait "$SAMPLER_PID" 2>/dev/null || true; fi
+  teardown_hook
   "${PRODUCT_COMPOSE[@]}" down -v >/dev/null 2>&1 || true
   "${DOVECOT_COMPOSE[@]}" down >/dev/null 2>&1 || true
 }
@@ -176,20 +191,38 @@ guard_pve() {
   say "other guests on $PVE_NODE: $cpu cores (<= $MAX_OTHER_CPU)"
 }
 
-# Every image in the compose files must be pinned by digest, and the pulled
-# image must carry that digest. Prints "ref digest role" lines.
+# products/<name>/pins.txt: "name:tag sha256:..." lines (comments with #).
+PINS_FILE=$PRODUCT_DIR/pins.txt
+pinned_digest() { # REF -> the digest pins.txt gives it, or nothing
+  [[ -f $PINS_FILE ]] || return 0
+  awk -v ref="$1" '$1 == ref { print $2; exit }' "$PINS_FILE"
+}
+
+# Every image in the compose files must be pinned by digest (in the image
+# line, or in pins.txt for a product that refuses one there), and the pulled
+# image must carry that digest. The other images in pins.txt (those the
+# product starts by itself) are pulled and checked too. Prints "ref digest
+# role" lines; ref is name:tag@digest.
 check_images() {
-  local role ref digest
+  local role ref digest name
   for role in shared product; do
     [[ $role == product || $SHARED_DOVECOT == yes ]] || continue
     while read -r ref; do
-      [[ $ref == *@sha256:* ]] || die "$ref ($role, setup $SETUP) is not pinned by digest"
-      digest=${ref##*@}
-      docker image inspect "$ref" >/dev/null 2>&1 || docker pull -q "$ref" >/dev/null || die "cannot pull $ref"
-      docker image inspect -f '{{join .RepoDigests "\n"}}' "$ref" | grep -q "@$digest$" ||
-        die "digest mismatch: $ref is not what was pulled"
-      echo "$ref $digest $role"
-    done < <(if [[ $role == shared ]]; then "${DOVECOT_COMPOSE[@]}" config --images; else "${PRODUCT_COMPOSE[@]}" config --images; fi | sort -u)
+      [[ -n $ref ]] || continue
+      if [[ $ref == *@sha256:* ]]; then
+        name=${ref%@*} digest=${ref##*@}
+      else
+        name=$ref digest=$(pinned_digest "$ref")
+        [[ $role == product && -n $digest ]] || die "$ref ($role, setup $SETUP) is not pinned by digest (image line or pins.txt)"
+      fi
+      docker image inspect "$name@$digest" >/dev/null 2>&1 || docker pull -q "$name" >/dev/null || die "cannot pull $name"
+      docker image inspect -f '{{join .RepoDigests "\n"}}' "$name" | grep -q "@$digest$" ||
+        die "digest mismatch: $name is not $digest (what was pulled differs)"
+      echo "$name@$digest $digest $role"
+    done < <(if [[ $role == shared ]]; then "${DOVECOT_COMPOSE[@]}" config --images; else
+      "${PRODUCT_COMPOSE[@]}" config --images
+      [[ ! -f $PINS_FILE ]] || awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$PINS_FILE"
+    fi | sort -u)
   done
 }
 
@@ -302,7 +335,8 @@ for run in $(seq 1 "$RUNS"); do
     cat "$RUN_DIR/up.log" >&2
     die "$PRODUCT (setup $SETUP) did not start"
   }
-  if [[ -x $PRODUCT_DIR/setup.sh ]]; then "$PRODUCT_DIR/setup.sh" "$SETUP" "$SNAP"; fi
+  # setup.sh may write versions.txt into BENCH_RUN_DIR (summarize.py reads it).
+  if [[ -x $PRODUCT_DIR/setup.sh ]]; then BENCH_RUN_DIR=$RUN_DIR "$PRODUCT_DIR/setup.sh" "$SETUP" "$SNAP"; fi
 
   phase first-sync
   client --step signin --index-wait "$INDEX_WAIT" --phase-file "$PHASE_FILE" --out "$RUN_DIR" --run "$run" 2>&1 | tee -a "$RUN_DIR/client.log"
@@ -336,6 +370,7 @@ for run in $(seq 1 "$RUNS"); do
   "${PRODUCT_COMPOSE[@]}" logs --no-color 2>&1 | zstd -q -19 -o "$RUN_DIR/product.log.zst" -f || true
   if kill "$SAMPLER_PID" 2>/dev/null; then wait "$SAMPLER_PID" 2>/dev/null || true; fi
   SAMPLER_PID=""
+  teardown_hook
   "${PRODUCT_COMPOSE[@]}" down -v >/dev/null 2>&1
   "${DOVECOT_COMPOSE[@]}" down >/dev/null 2>&1 || true
   rm -f "$RUN_DIR"/storage-run*.json # session cookies

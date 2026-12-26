@@ -78,7 +78,8 @@ export async function probe<T = unknown>(page: Page, name: string, arg?: unknown
 
 /**
  * Wait until probe `name` is truthy, then one more frame; returns that
- * frame's performance.now(). Throws on timeout.
+ * frame's performance.now(). Throws on timeout, or at once when the probe
+ * returns "dnf: <reason>".
  */
 export async function waitPainted(page: Page, name: string, arg: unknown, timeoutMs: number): Promise<number> {
   return page.evaluate(
@@ -86,13 +87,15 @@ export async function waitPainted(page: Page, name: string, arg: unknown, timeou
       new Promise<number>((resolve, reject) => {
         const started = performance.now();
         const check = () => {
-          let ok = false;
+          let ok: unknown = false;
           try {
-            ok = !!window.__benchProbes[name](arg);
+            ok = window.__benchProbes[name](arg);
           } catch {
             ok = false;
           }
-          if (ok) {
+          if (typeof ok === "string" && ok.startsWith("dnf:")) {
+            reject(new Error(ok.slice(4).trim()));
+          } else if (ok) {
             requestAnimationFrame(() => resolve(performance.now()));
           } else if (performance.now() - started > timeoutMs) {
             reject(new Error(`timeout waiting for ${name}`));

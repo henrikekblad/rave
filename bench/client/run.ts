@@ -19,7 +19,7 @@
 //                  writes server.first_sync_user per user and
 //                  server.first_sync_users.TO (the whole step)
 //
-//   tsx run.ts --product rave --setup A --base-url http://127.0.0.1:3001 \
+//   tsx run.ts --product rave --setup A [--base-url http://127.0.0.1:3001] \
 //     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web|users
 //     [--user user01] [--users 2-10] [--index-wait full|sync] [--iterations 10] [--suites cold,warm,folder,scroll,search,open]
 //     [--queries ../corpus/queries.json] [--throttle 1] [--timeout-ms 60000]
@@ -57,7 +57,8 @@ const { values: opt } = parseArgs({
   options: {
     product: { type: "string", default: "rave" },
     setup: { type: "string", default: "A" },
-    "base-url": { type: "string", default: "http://127.0.0.1:3001" },
+    // Default: the adapter's defaultBase, else http://127.0.0.1:3001.
+    "base-url": { type: "string" },
     snapshot: { type: "string" },
     out: { type: "string" },
     run: { type: "string", default: "1" },
@@ -104,7 +105,7 @@ const signinPath = join(outDir, `signin-run${runId}.json`);
 const { adapter } = (await import(join(HERE, "..", "products", opt.product!, "adapter.ts"))) as { adapter: Adapter };
 
 const ctx: RunContext = {
-  base: opt["base-url"]!.replace(/\/$/, ""),
+  base: (opt["base-url"] || adapter.defaultBase || "http://127.0.0.1:3001").replace(/\/$/, ""),
   setup: opt.setup!,
   user,
   password: opt.password!,
@@ -114,7 +115,12 @@ const ctx: RunContext = {
   log: (m) => console.log(m),
 };
 
-const firstLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160);
+const firstLine = (e: unknown) =>
+  String((e as Error)?.message ?? e)
+    .split("\n")[0]
+    // A probe's "dnf:" reason comes back wrapped by page.evaluate.
+    .replace(/^page\.evaluate: Error: /, "")
+    .slice(0, 160);
 
 const samples = new SampleWriter(join(outDir, "client-samples.csv"), runId, opt.product!, opt.setup!);
 
@@ -126,6 +132,7 @@ async function newContext(browser: Browser, withState: boolean): Promise<Browser
     timezoneId: "UTC",
     colorScheme: "light",
     reducedMotion: "no-preference",
+    ...(adapter.contextOptions ?? {}),
   });
   await installProbes(context, adapter.probes);
   context.setDefaultTimeout(timeoutMs);
@@ -160,7 +167,9 @@ async function stepSignin(browser: Browser): Promise<void> {
   const s0 = Date.now();
   const note = await adapter.waitSynced(page, ctx, res.state);
   const syncS = (Date.now() - s0) / 1000;
-  samples.write("server.first_sync", 0, "", syncS, "s", note);
+  // null: the product keeps no copy of the mail, so there is no sync to time.
+  if (note !== null) samples.write("server.first_sync", 0, "", syncS, "s", note);
+  else console.log("no first sync: the product reads the mail server on every view");
   if (adapter.afterSync) console.log(await adapter.afterSync(page, ctx, res.state));
   if (adapter.waitIndexed && opt["index-wait"] === "full") {
     // From the sign-in, like the first sync. The browser stays open meanwhile.
@@ -191,6 +200,17 @@ async function stepWeb(browser: Browser): Promise<void> {
   const large = opt["large-folder"]!;
   const iterations = Number(opt.iterations);
 
+  if (adapter.renewSession) {
+    // The session from the sign-in step may have ended during the settle
+    // and idle windows (Roundcube: 10 minutes without a request); sign in
+    // again, untimed, and keep that session for the iterations.
+    const context = await newContext(browser, false);
+    const page = await context.newPage();
+    await adapter.signIn(page, ctx);
+    await context.storageState({ path: statePath });
+    await context.close();
+  }
+
   for (let i = 1; i <= iterations; i++) {
     console.log(`iteration ${i}/${iterations}`);
     const context = await newContext(browser, true);
@@ -220,6 +240,7 @@ async function stepWeb(browser: Browser): Promise<void> {
       // ("first-ever open", design §3); later ones are the usual metric.
       const metric = i === 1 ? "web.open_folder_first" : "web.open_folder";
       folderOpen = await timed(metric, i, "", async () => {
+        if (adapter.prepareFolder) await adapter.prepareFolder(page, large);
         await arm(page);
         await adapter.clickFolder(page, large);
         const end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
@@ -246,11 +267,16 @@ async function stepWeb(browser: Browser): Promise<void> {
           const t1p = waitPainted(page, count.probe, count.arg, timeoutMs);
           const [t0r, t1r] = await Promise.allSettled([t0p, t1p]);
           const start = await inputStart(page);
-          // What the product says it found (for checking the queries, not a metric).
-          const found = adapter.probes.searchCountText ? String((await probe(page, "searchCountText")) ?? "") : "";
+          // What the product says it found (for checking the queries, not a
+          // metric), and what was typed when the product's syntax differs.
+          const typed = adapter.mapQuery ? adapter.mapQuery(q) : q;
+          const found = [
+            adapter.probes.searchCountText ? String((await probe(page, "searchCountText")) ?? "") : "",
+            typed !== q ? `typed ${typed}` : "",
+          ].filter(Boolean).join("; ");
           for (const [metric, r] of [["web.search_first_result", t0r], ["web.search_count", t1r]] as const) {
             if (r.status === "fulfilled") samples.write(metric, i, `q${qi + 1}`, r.value - start, "ms", found);
-            else samples.write(metric, i, `q${qi + 1}`, null, "ms", firstLine(r.reason));
+            else samples.write(metric, i, `q${qi + 1}`, null, "ms", [firstLine(r.reason), found].filter(Boolean).join("; "));
           }
         } catch (e) {
           samples.write("web.search_first_result", i, `q${qi + 1}`, null, "ms", firstLine(e));
@@ -279,6 +305,12 @@ async function stepWeb(browser: Browser): Promise<void> {
 
 /** Wheel through --scroll-rows rows at a fixed rate; frame times, long tasks, blank rows. */
 async function scroll(page: Page, i: number): Promise<void> {
+  if (adapter.scrollUnsupported) {
+    for (const [m, unit] of [["web.scroll_p95_frame", "ms"], ["web.scroll_long_tasks", "count"], ["web.scroll_blank_rows", "rows"]] as const) {
+      samples.write(m, i, "", null, unit, adapter.scrollUnsupported);
+    }
+    return;
+  }
   const info = await probe<{ x: number; y: number; rowHeight: number; viewHeight: number } | null>(page, adapter.scrollInfo.probe);
   if (!info || !info.rowHeight) {
     samples.write("web.scroll_p95_frame", i, "", null, "ms", "no list to scroll");
@@ -351,6 +383,11 @@ async function stepUsers(browser: Browser): Promise<void> {
       console.log(`${name}: signed in (${u.messages} messages), ${((s0 - t0) / 1000).toFixed(0)} s into the step`);
       const note = await adapter.waitSynced(page, uctx, res.state);
       const syncS = (Date.now() - s0) / 1000;
+      if (note === null) {
+        // No copy of the mail to sync: the sign-in is the whole step.
+        console.log(`${name}: signed in (no sync: the product keeps no copy of the mail)`);
+        return;
+      }
       // The sync time is written once the step after it (B and D: the chat
       // on) went through too, so a user that fails there has one sample, as
       // "did not finish", not a time and a failure.
@@ -376,7 +413,7 @@ async function stepUsers(browser: Browser): Promise<void> {
   if (failed) throw new Error(`${failed} of ${names.length} users did not sign in or sync`);
 }
 
-const browser = await chromium.launch({ headless: !opt.headed });
+const browser = await chromium.launch({ headless: !opt.headed, args: adapter.launchArgs });
 try {
   writeFileSync(
     join(outDir, "client-meta.json"),

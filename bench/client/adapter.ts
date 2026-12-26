@@ -47,7 +47,12 @@ export interface RunContext {
   log: (msg: string) => void;
 }
 
-/** A probe call: the name of one of the adapter's probes and its argument. */
+/**
+ * A probe call: the name of one of the adapter's probes and its argument. A
+ * probe returns true once the screen is ready; a string starting with
+ * "dnf:" ends the wait at once as "did not finish" with the rest as the
+ * reason (a search that the product says found nothing, for example).
+ */
 export interface Ready {
   probe: string;
   arg?: unknown;
@@ -64,11 +69,38 @@ export interface Adapter {
   product: string;
   /** Functions run inside the page (self-contained: no closures). */
   probes: Record<string, Probe>;
+  /** Where the product listens when run.ts gets no --base-url (default http://127.0.0.1:3001). */
+  defaultBase?: string;
+  /** Extra Playwright context options (e.g. ignoreHTTPSErrors behind a local certificate). */
+  contextOptions?: Record<string, unknown>;
+  /** Extra Chromium arguments (e.g. --host-resolver-rules for a local domain). */
+  launchArgs?: string[];
+  /**
+   * Sessions that end on their own after a while (Roundcube: 10 minutes
+   * without a request): the web step signs in again (untimed) before its
+   * iterations, so a cold start never lands on the sign-in page.
+   */
+  renewSession?: boolean;
+  /**
+   * Set when the product's message list cannot be scrolled through (a
+   * paged list): the scroll metrics are written as "did not finish" with
+   * this reason.
+   */
+  scrollUnsupported?: string;
+  /**
+   * The fixed query in the product's own search syntax (what typeSearch
+   * types), when it differs; it is kept in the sample's note.
+   */
+  mapQuery?(query: string): string;
 
   /** Sign in through the web UI on a fresh page, "keep me signed in" on. */
   signIn(page: Page, ctx: RunContext): Promise<SignInResult>;
-  /** Wait until the server has what the user needs (sync, index). Returns a note for the log. */
-  waitSynced(page: Page, ctx: RunContext, state: Record<string, unknown>): Promise<string>;
+  /**
+   * Wait until the server has what the user needs (sync, index). Returns a
+   * note for the log, or null for a product that keeps no copy of the mail
+   * (Roundcube, SnappyMail): then no server.first_sync is written.
+   */
+  waitSynced(page: Page, ctx: RunContext, state: Record<string, unknown>): Promise<string | null>;
   /**
    * Optional: wait until the product's own full-text index covers the
    * mailbox, for products that build one after the first sync (Rave's deep
@@ -81,6 +113,8 @@ export interface Adapter {
   /** The inbox shows its first rows (cold and warm start end here). */
   inboxReady(ctx: RunContext): Ready;
 
+  /** Optional, untimed: make the folder's entry clickable (Nextcloud: "Show all folders"). */
+  prepareFolder?(page: Page, folder: string): Promise<void>;
   /** Click the folder in the folder list (the click starts the clock). */
   clickFolder(page: Page, folder: string): Promise<void>;
   /** The folder's first rows are shown. */
