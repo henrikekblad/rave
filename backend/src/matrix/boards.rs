@@ -70,9 +70,7 @@ const RETRY: Duration = Duration::from_secs(30);
 const NOTICE_WITHOUT_STATE: Duration = Duration::from_secs(120);
 
 /// Whether a room is a shared board (by its type, fixed at creation).
-pub fn is_board(room: &Room) -> bool {
-    room.room_type().is_some_and(|t| t.to_string() == shared::ROOM_TYPE)
-}
+pub use rave_chat::is_board;
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()

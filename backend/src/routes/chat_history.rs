@@ -230,7 +230,8 @@ mod tests {
 
     #[tokio::test]
     async fn preview_takes_only_the_users_own_login_on_that_bridge() {
-        use crate::matrix::bridges::{parse_bridges, tests as mock};
+        use crate::matrix::bridges::parse_bridges;
+        use rave_chat::bridge_mock as mock;
         let url = mock::mock(Arc::new(mock::Mock::default())).await;
         let (bridges, _rx) = BridgeLogins::new(parse_bridges(&mock::bridges_json(&url)).unwrap()).unwrap();
         let target = |id: &'static str, identity: &'static str, login: &'static str| {

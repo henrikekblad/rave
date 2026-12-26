@@ -93,6 +93,7 @@ fn generation(user: &str, account: &str) -> u64 {
 /// Set at startup (main), before clients start.
 pub fn init(engine: Arc<SearchEngine>, db: Arc<db::pool::DbPoolManager>) {
     let _ = ENGINE.set(engine);
+    rave_chat::history::init(db.clone(), remove_room_index);
     let _ = DB.set(db);
 }
 
@@ -1375,18 +1376,9 @@ pub async fn forget(user: &str, account: Account, other_connected: bool) {
     }
 }
 
-// Serialize removal with both paths that can repopulate the index.
-// Each user's account has its own lock, independent of other users.
-static WRITES: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
-
-pub async fn history_lock(user: &str, account: &str) -> tokio::sync::OwnedMutexGuard<()> {
-    let lock = WRITES.lock().unwrap_or_else(|e| e.into_inner()).entry(format!("{user}|{account}")).or_default().clone();
-    lock.lock_owned().await
-}
-
-pub fn history_db() -> Result<&'static db::pool::DbPoolManager, String> {
-    DB.get().map(Arc::as_ref).ok_or_else(|| "Chat database unavailable".into())
-}
+// Removal and both paths that can repopulate the index take the account's
+// history lock (rave-chat's `history`, which removes and scans history).
+pub use rave_chat::history::{history_db, history_lock};
 
 pub fn remove_room_index(user: &str, account: &str, room: &str) -> Result<(), String> {
     // Without the search engine nothing was indexed.

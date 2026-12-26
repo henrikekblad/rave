@@ -49,7 +49,7 @@ pub fn profile(content: &Value) -> Option<Profile> {
     if !p.is_object() {
         return None;
     }
-    let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(|s| super::rooms::cap(s, MAX_PROFILE));
+    let text = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(|s| crate::rooms::cap(s, MAX_PROFILE));
     let name = text(&p["displayname"]);
     let id = text(&p["id"]).or_else(|| name.clone())?;
     let avatar = p["avatar_url"].as_str().filter(|u| u.starts_with("mxc://")).map(str::to_string);
@@ -138,7 +138,7 @@ pub fn call_missed(body: Option<&str>) -> bool {
 /// when the call is answered on the phone. A missed or rejected call
 /// ([`call_missed`]) still does. For messages only: Matrix's own call events
 /// are left to the push rules.
-pub fn quiet_call(shown: &super::rooms::Shown) -> bool {
+pub fn quiet_call(shown: &crate::rooms::Shown) -> bool {
     shown.kind == "call" && !shown.call_missed
 }
 
@@ -191,7 +191,7 @@ pub fn poll(content: &Value) -> Option<Value> {
                 .and_then(|x| x["body"].as_str())
         })?;
         let t = t.trim();
-        (!t.is_empty()).then(|| super::rooms::cap(t, MAX_POLL_TEXT))
+        (!t.is_empty()).then(|| crate::rooms::cap(t, MAX_POLL_TEXT))
     };
     let question = text(&p["question"]);
     let options: Vec<Value> = p["answers"]
@@ -280,10 +280,10 @@ pub fn notice_kind(msgtype: &str, body: &str) -> Option<(&'static str, Option<&'
 /// A shown message in a room bridged to a network, with what only its text
 /// says (see [`notice_kind`]). A call only when `from_bridge`: the sender is
 /// the bridge's bot or one of its ghosts
-/// ([`super::rooms::RoomMeta::bridge_voice`]); a call notice neither
+/// ([`crate::rooms::RoomMeta::bridge_voice`]); a call notice neither
 /// notifies nor counts as unread, so a Matrix user in the room cannot make
 /// their message one by its text.
-pub fn bridged_notice(mut shown: super::rooms::Shown, from_bridge: bool) -> super::rooms::Shown {
+pub fn bridged_notice(mut shown: crate::rooms::Shown, from_bridge: bool) -> crate::rooms::Shown {
     if shown.kind != "message" {
         return shown;
     }
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn calls_not_missed_are_quiet() {
-        let shown = |c: Value| crate::matrix::rooms::message_shown(&c).unwrap();
+        let shown = |c: Value| crate::rooms::message_shown(&c).unwrap();
         let incoming = shown(json!({"msgtype": "m.text", "body": "Incoming call. Use the WhatsApp app to answer.", "com.beeper.action_message": {"type": "call"}}));
         assert!(quiet_call(&incoming), "no push, not unread");
         let missed = shown(json!({"msgtype": "m.notice", "body": "Missed video call", "com.beeper.action_message": {"type": "call", "call_type": "video"}}));

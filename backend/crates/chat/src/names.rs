@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::Mutex;
 
-use crate::db;
+use rave_db as db;
 
 /// The contacts are read again after this long.
 const REFRESH: Duration = Duration::from_secs(300);

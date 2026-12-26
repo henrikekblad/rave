@@ -32,10 +32,9 @@ use matrix_sdk::{Client, Room, RoomState};
 use serde_json::Value;
 use tokio::sync::{Notify, OnceCell};
 
-use super::rooms::RoomMeta;
-use super::{now_ms, short, Account};
-use crate::db;
-use crate::realtime::events::{EventBus, MailEvent};
+use crate::rooms::RoomMeta;
+use crate::{now_ms, short, Account, RoomUpdates};
+use rave_db as db;
 
 /// Longest snooze (a week, with room to spare for "until 08:00" after it).
 pub const MAX_SNOOZE: Duration = Duration::from_secs(8 * 24 * 3600);
@@ -221,7 +220,7 @@ pub async fn muted_since(room: &Room) -> Option<i64> {
 /// Note now as the time the room was muted. Only for the list's order, so a
 /// failure is logged and the mute stands.
 async fn mark_muted(room: &Room) {
-    let content = serde_json::json!({ "since": super::now_ms() as i64 }).to_string();
+    let content = serde_json::json!({ "since": crate::now_ms() as i64 }).to_string();
     let Ok(raw) = Raw::<AnyRoomAccountDataEventContent>::from_json_string(content) else { return };
     if let Err(e) = room.set_account_data_raw(RoomAccountDataEventType::from(MUTED_SINCE), raw).await {
         tracing::warn!(error = %e, "Matrix: could not note when a room was muted");
@@ -278,7 +277,7 @@ async fn end_snooze_record(mute: &Mute, pool: &db::pool::DbPoolManager, user: &s
 struct Ctx {
     meta: Arc<RoomMeta>,
     client: Client,
-    bus: Arc<EventBus>,
+    bus: Arc<dyn RoomUpdates>,
     pool: Arc<db::pool::DbPoolManager>,
     user: String,
     account: Account,
@@ -291,7 +290,7 @@ struct Ctx {
 pub fn spawn_task(
     meta: Arc<RoomMeta>,
     client: Client,
-    bus: Arc<EventBus>,
+    bus: Arc<dyn RoomUpdates>,
     pool: Arc<db::pool::DbPoolManager>,
     user: String,
     account: Account,
@@ -333,7 +332,7 @@ pub fn spawn_task(
                             let now = meta.mute.level(&room).await;
                             let before = levels.insert(room.room_id().to_owned(), now);
                             if before.is_some_and(|b| b != now) && let Some(summary) = meta.visible_summary(user, &room).await {
-                                cx.bus.publish(user, MailEvent::ChatRoomUpdate { room: summary }).await;
+                                cx.bus.room_update(user, summary).await;
                             }
                         }
                     }
@@ -371,7 +370,7 @@ async fn end_due(cx: &Ctx, room: &RoomId, previous: &str) {
     }
     tracing::info!(user = %short(user), "Matrix: chat snooze ended");
     if let Some(r) = joined && let Some(summary) = meta.visible_summary(user, &r).await {
-        cx.bus.publish(user, MailEvent::ChatRoomUpdate { room: summary }).await;
+        cx.bus.room_update(user, summary).await;
     }
 }
 

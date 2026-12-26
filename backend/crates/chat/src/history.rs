@@ -3,15 +3,46 @@
 //! very different from when a bridge adds it to the room.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 
 use matrix_sdk::{Client, Room, room::MessagesOptions};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{json, Value};
 
-use crate::db;
-use crate::error::AppError;
-use super::index;
+use rave_db as db;
+
+static DB: OnceLock<Arc<db::pool::DbPoolManager>> = OnceLock::new();
+
+/// How a room's documents leave the chat search index, which is the
+/// server's (`crate::matrix::index`); without one nothing was indexed.
+type IndexRemover = fn(&str, &str, &str) -> Result<(), String>;
+static INDEX_REMOVER: OnceLock<IndexRemover> = OnceLock::new();
+
+/// Set at startup (main, with the chat index), before clients start: the
+/// user databases the history is kept in, and how a room's indexed
+/// documents are removed (`user`, `account`, `room`).
+pub fn init(db: Arc<db::pool::DbPoolManager>, remove_room_index: IndexRemover) {
+    let _ = DB.set(db);
+    let _ = INDEX_REMOVER.set(remove_room_index);
+}
+
+pub fn history_db() -> Result<&'static db::pool::DbPoolManager, String> {
+    DB.get().map(Arc::as_ref).ok_or_else(|| "Chat database unavailable".into())
+}
+
+fn remove_room_index(user: &str, account: &str, room: &str) -> Result<(), String> {
+    INDEX_REMOVER.get().map_or(Ok(()), |remove| remove(user, account, room))
+}
+
+// Serialize removal with both paths that can repopulate the index.
+// Each user's account has its own lock, independent of other users.
+static WRITES: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+
+pub async fn history_lock(user: &str, account: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    let lock = WRITES.lock().unwrap_or_else(|e| e.into_inner()).entry(format!("{user}|{account}")).or_default().clone();
+    lock.lock_owned().await
+}
 
 const PAGE_LIMIT: usize = 4;
 /// Most refreshes find a few new events or none: keep the first page small.
@@ -46,18 +77,18 @@ pub fn visible(history: Option<&Visibility>, event: Option<&str>) -> bool {
 
 pub async fn rooms(user: &str, client: &Client, room: Option<String>) -> Result<HashMap<String, Visibility>, String> {
     let identity = client.user_id().ok_or("Chat identity unavailable")?.to_string();
-    db::pool::with_user_db(index::history_db()?, user, move |conn| read_rooms(conn, &identity, room.as_deref(), None)).await
+    db::pool::with_user_db(history_db()?, user, move |conn| read_rooms(conn, &identity, room.as_deref(), None)).await
 }
 
 pub async fn for_events(user: &str, client: &Client, events: Vec<String>) -> Result<HashMap<String, Visibility>, String> {
     let identity = client.user_id().ok_or("Chat identity unavailable")?.to_string();
     let events = serde_json::to_string(&events).map_err(|e| e.to_string())?;
-    db::pool::with_user_db(index::history_db()?, user, move |conn| read_rooms(conn, &identity, None, Some(&events))).await
+    db::pool::with_user_db(history_db()?, user, move |conn| read_rooms(conn, &identity, None, Some(&events))).await
 }
 
-pub(super) async fn cleared_rooms(user: &str, client: &Client) -> Result<HashSet<String>, String> {
+pub async fn cleared_rooms(user: &str, client: &Client) -> Result<HashSet<String>, String> {
     let identity = client.user_id().ok_or("Chat identity unavailable")?.to_string();
-    cleared_with_db(index::history_db()?, user, identity).await
+    cleared_with_db(history_db()?, user, identity).await
 }
 
 async fn cleared_with_db(db: &db::pool::DbPoolManager, user: &str, identity: String) -> Result<HashSet<String>, String> {
@@ -182,7 +213,7 @@ async fn backward(room: &Room, from: Option<&str>, limit: u32) -> Result<matrix_
     let mut request = MessagesOptions::backward();
     request.from = from.map(str::to_owned);
     request.limit = limit.into();
-    match super::timing::homeserver("messages", tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request))).await {
+    match crate::timing::homeserver("messages", tokio::time::timeout(REQUEST_TIMEOUT, room.messages(request))).await {
         Err(_) => Err(PageError { bad_token: false, message: "Timed out reading chat history".into() }),
         Ok(Err(e)) => Err(PageError {
             bad_token: from.is_some()
@@ -264,7 +295,7 @@ fn record_page(
             let mut insert = tx.prepare("INSERT OR IGNORE INTO chat_history_events(identity,room,event,preview_ts,observed_at,indexable,verified)
                 VALUES (?,?,?,?,?,?,0)").map_err(|e| e.to_string())?;
             for (event, preview, indexable) in events {
-                insert.execute(params![identity, room, event, preview, super::now_ms(), indexable]).map_err(|e| e.to_string())?;
+                insert.execute(params![identity, room, event, preview, crate::now_ms(), indexable]).map_err(|e| e.to_string())?;
             }
         }
         let mut pending = 0;
@@ -344,7 +375,7 @@ struct ScanRoom<'a> {
 async fn scan_write<T: Send + 'static>(
     at: &ScanRoom<'_>, f: impl FnOnce(&Connection, &str, &str) -> Result<T, String> + Send + 'static,
 ) -> Result<Option<T>, String> {
-    let _guard = index::history_lock(at.user, at.account).await;
+    let _guard = history_lock(at.user, at.account).await;
     let (identity, room, cutoff) = (at.identity.to_owned(), at.room.to_owned(), at.cutoff);
     db::pool::with_user_db(at.db, at.user, move |conn| db::write_atomic(conn, |tx| {
         let same = tx.query_row("SELECT 1 FROM chat_history WHERE identity=? AND room=? AND cutoff=?",
@@ -368,7 +399,7 @@ async fn scan_lock(user: &str, account: &str, room: &str) -> tokio::sync::OwnedM
 }
 
 pub async fn refresh(user: &str, room: &Room, account: &str, event: Option<&str>) -> Result<bool, String> {
-    refresh_with_db(index::history_db()?, user, room, account, event).await
+    refresh_with_db(history_db()?, user, room, account, event).await
 }
 
 async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, account: &str, event: Option<&str>) -> Result<bool, String> {
@@ -398,7 +429,7 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
                     params![saved_for_db,identity,room]).map_err(|e| e.to_string())?;
                 // Discard documents previously indexed with an unverified
                 // boundary (a failure rolls the anchor back, to retry).
-                index::remove_room_index(&owner, &acct, room)
+                remove_room_index(&owner, &acct, room)
             }).await?;
             if written.is_none() { return Ok(false) }
             stops(&saved)
@@ -419,7 +450,7 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
                 // An unfinished scan's position the homeserver no longer
                 // takes: drop it, and what it had read, and scan again from
                 // the live end (as the index does with a refused token).
-                tracing::info!(user = %super::short(user), error = %e.message, "Chat: history scan position refused; scanning again from the live end");
+                tracing::info!(user = %crate::short(user), error = %e.message, "Chat: history scan position refused; scanning again from the live end");
                 if scan_write(&at, discard_scan).await?.is_none() { return Ok(false) }
                 follow_pending = false;
                 from = None;
@@ -443,7 +474,7 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
             scan.see(id.as_str());
             let Ok(raw) = ev.raw().deserialize_as::<serde_json::Value>() else { continue };
             if raw.get("state_key").is_some() { continue }
-            let preview = super::rooms::event_shown(&raw, ev.kind.is_utd()).and_then(|_| raw["origin_server_ts"].as_i64());
+            let preview = crate::rooms::event_shown(&raw, ev.kind.is_utd()).and_then(|_| raw["origin_server_ts"].as_i64());
             let indexable = match raw["type"].as_str() {
                 Some("m.room.message") if raw["content"]["m.relates_to"]["rel_type"] == "m.replace" => 2,
                 Some("m.room.redaction") => 3,
@@ -467,7 +498,7 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
                 false
             }
             Some(_) => {
-                tracing::warn!(user = %super::short(user), room = %id, events = pending,
+                tracing::warn!(user = %crate::short(user), room = %id, events = pending,
                     "Chat: removed history stop not reached within the scan limit; showing what the scan read");
                 let (scan, stop) = (Scan { newest: scan.newest.clone() }, stop.clone());
                 scan_write(&at, move |conn, identity, room| accept_scan(conn, identity, room, &scan, &stop))
@@ -494,7 +525,7 @@ async fn refresh_with_db(db: &db::pool::DbPoolManager, user: &str, room: &Room, 
 }
 
 async fn restart(at: &ScanRoom<'_>, scan: Scan, stops: &[String], event: Option<&str>) -> Result<bool, String> {
-    tracing::warn!(user = %super::short(at.user), "Chat: removed history stop not found; hiding the room's history up to now");
+    tracing::warn!(user = %crate::short(at.user), "Chat: removed history stop not found; hiding the room's history up to now");
     let stops = stops.to_vec();
     let written = scan_write(at, move |conn, identity, room| reanchor(conn, identity, room, &scan, &stops)).await?;
     // The event that started this refresh is part of what is now hidden.
@@ -503,14 +534,14 @@ async fn restart(at: &ScanRoom<'_>, scan: Scan, stops: &[String], event: Option<
 
 /// Once history is removed, the index works through verified event IDs.
 /// A reconnect or index rebuild has no reason to page the removed history.
-pub(super) fn finish_backfill(conn: &Connection, identity: &str, account: &str) -> Result<(), String> {
+pub fn finish_backfill(conn: &Connection, identity: &str, account: &str) -> Result<(), String> {
     conn.execute("UPDATE chat_index_rooms SET done=1,token=NULL,synced_ts=last_ts
         WHERE account=?1 AND (done=0 OR synced_ts!=last_ts)
         AND room_id IN (SELECT room FROM chat_history WHERE identity=?2 AND cutoff>0)",
         params![account, identity]).map(|_| ()).map_err(|e| e.to_string())
 }
 
-pub(super) fn pending_index(
+pub fn pending_index(
     conn: &Connection, identity: &str, account: &str,
 ) -> Result<Option<(String, Vec<String>)>, String> {
     let room: Option<String> = conn.query_row(
@@ -529,19 +560,19 @@ pub(super) fn pending_index(
     Ok(Some((room, events)))
 }
 
-pub(super) fn mark_indexed(conn: &Connection, identity: &str, events: &[String]) -> Result<(), String> {
+pub fn mark_indexed(conn: &Connection, identity: &str, events: &[String]) -> Result<(), String> {
     if events.is_empty() { return Ok(()) }
     let events = serde_json::to_string(events).map_err(|e| e.to_string())?;
     conn.execute("UPDATE chat_history_events SET indexed=1 WHERE identity=?1 AND indexed=0 AND indexable>0
         AND event IN (SELECT value FROM json_each(?2))", params![identity, events]).map(|_| ()).map_err(|e| e.to_string())
 }
 
-pub(super) fn reset_index(conn: &Connection, identity: &str) -> Result<(), String> {
+pub fn reset_index(conn: &Connection, identity: &str) -> Result<(), String> {
     conn.execute("UPDATE chat_history_events SET indexed=0 WHERE identity=? AND indexable>0 AND indexed=1", [identity])
         .map(|_| ()).map_err(|e| e.to_string())
 }
 
-pub(super) type Delivery = futures::future::BoxFuture<'static, ()>;
+pub type Delivery = futures::future::BoxFuture<'static, ()>;
 
 /// A cleared room's deliveries waiting for its verification, and how many
 /// more were dropped.
@@ -563,14 +594,14 @@ pub fn removed() {
 }
 
 /// The database the deliveries of cleared rooms are verified against.
-pub(super) type HistoryDb = fn() -> Result<&'static db::pool::DbPoolManager, String>;
+pub type HistoryDb = fn() -> Result<&'static db::pool::DbPoolManager, String>;
 
 /// Live deliveries (WebSocket, notifications, mention pushes, webhooks) for
 /// cleared rooms, kept off the SDK's sync loop and grouped per room. The
 /// worker verifies a room once, with one scan from the live end that covers
 /// every event sync has delivered so far, then runs everything waiting for
 /// that room. Nothing is dropped when a catch-up sync brings a burst.
-pub(super) struct Deliveries {
+pub struct Deliveries {
     db: HistoryDb,
     /// The cleared rooms, as of a [`REMOVALS`] count.
     cleared: tokio::sync::Mutex<Option<(u64, HashSet<String>)>>,
@@ -580,7 +611,7 @@ pub(super) struct Deliveries {
 }
 
 impl Deliveries {
-    pub(super) fn spawn(user: String, account: &'static str, db: HistoryDb) -> (std::sync::Arc<Self>, tokio::task::JoinHandle<()>) {
+    pub fn spawn(user: String, account: &'static str, db: HistoryDb) -> (std::sync::Arc<Self>, tokio::task::JoinHandle<()>) {
         let (ready, mut rooms) = tokio::sync::mpsc::unbounded_channel::<String>();
         let deliveries = std::sync::Arc::new(Deliveries { db, cleared: Default::default(), waiting: Default::default(), ready });
         let this = deliveries.clone();
@@ -621,14 +652,14 @@ impl Deliveries {
             match refresh_with_db(db, user, room, account, None).await {
                 Ok(true) => return,
                 Ok(false) => {}
-                Err(error) => return tracing::warn!(user = %super::short(user), %error, "Chat: could not verify live history"),
+                Err(error) => return tracing::warn!(user = %crate::short(user), %error, "Chat: could not verify live history"),
             }
         }
     }
 
     /// Run a delivery: straight away for an ordinary room, after the room's
     /// history is verified for a cleared one.
-    pub(super) async fn dispatch<F>(&self, user: String, room: Room, job: impl FnOnce(String, Room) -> F)
+    pub async fn dispatch<F>(&self, user: String, room: Room, job: impl FnOnce(String, Room) -> F)
     where F: std::future::Future<Output = ()> + Send + 'static {
         match self.is_cleared(&user, &room).await {
             Ok(false) => job(user, room).await,
@@ -651,7 +682,7 @@ impl Deliveries {
 }
 
 pub async fn known(user: &str, room: &Room, event: &str) -> Result<bool, String> {
-    Ok(position(index::history_db()?, user, room.own_user_id().as_str(), room.room_id().as_str(), Some(event)).await?
+    Ok(position(history_db()?, user, room.own_user_id().as_str(), room.room_id().as_str(), Some(event)).await?
         .is_none_or(|p| p.observed_at.is_some()))
 }
 
@@ -662,13 +693,13 @@ pub async fn known(user: &str, room: &Room, event: &str) -> Result<bool, String>
 /// the removal; verification happens while the backlog is delivered, so it
 /// alone would let that backlog through (#92). [`Deliveries`] verifies a
 /// cleared room before its deliveries run.
-pub(super) async fn live(user: &str, room: &Room, event: &str, sent_at: u64, started_at: u64) -> bool {
-    let decision = match index::history_db() {
+pub async fn live(user: &str, room: &Room, event: &str, sent_at: u64, started_at: u64) -> bool {
+    let decision = match history_db() {
         Ok(db) => live_with_db(db, user, room, event, sent_at, started_at).await,
         Err(error) => Err(error),
     };
     decision.unwrap_or_else(|error| {
-        tracing::warn!(user = %super::short(user), %error, "Chat: could not verify live history");
+        tracing::warn!(user = %crate::short(user), %error, "Chat: could not verify live history");
         false
     })
 }
@@ -687,7 +718,7 @@ async fn live_with_db(
     Ok(p.observed_at.is_some_and(|observed| observed >= started_at))
 }
 
-pub(crate) fn remember(conn: &Connection, identity: &str, account: &str, rooms: &mut [Value]) -> Result<(), String> {
+pub fn remember(conn: &Connection, identity: &str, account: &str, rooms: &mut [Value]) -> Result<(), String> {
     if remember_rooms(conn, identity, account, rooms, false)? {
         let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
         remember_rooms(&tx, identity, account, rooms, true)?;
@@ -755,9 +786,9 @@ fn remember_rooms(conn: &Connection, identity: &str, account: &str, rooms: &mut 
 /// The rooms of a room list recorded in the user's chat history (#82),
 /// each with its `history_id`; rooms whose history the user removed and
 /// that have nothing newer are left out.
-pub(crate) async fn observe(user: &str, identity: String, account: &'static str, mut rooms: Vec<Value>) -> Result<Vec<Value>, AppError> {
+pub async fn observe(user: &str, identity: String, account: &'static str, mut rooms: Vec<Value>) -> Result<Vec<Value>, String> {
     if rooms.is_empty() { return Ok(rooms); }
-    let db = index::history_db().map_err(AppError::InternalError)?;
+    let db = history_db()?;
     db::pool::with_user_db(db, user, move |conn| {
         remember(conn, &identity, account, &mut rooms)?;
         rooms.retain(|r| !r.is_null());
@@ -765,7 +796,7 @@ pub(crate) async fn observe(user: &str, identity: String, account: &'static str,
             if let Some(obj) = room.as_object_mut() { obj.remove("history_receiver"); }
         }
         Ok(rooms)
-    }).await.map_err(AppError::InternalError)
+    }).await
 }
 
 #[cfg(test)]
@@ -863,7 +894,7 @@ mod tests {
     fn user_db(user: &str) -> (tempfile::TempDir, db::pool::DbPoolManager) {
         let temp = tempfile::tempdir().unwrap();
         let data = temp.path().to_str().unwrap();
-        crate::auth::user_data::provision_user_data(data, user).unwrap();
+        db::user_data::provision_user_data(data, user).unwrap();
         let db = db::pool::DbPoolManager::new(data.into(), 1, Duration::from_secs(60), 1);
         (temp, db)
     }
@@ -1016,7 +1047,7 @@ mod tests {
         let before = hs.requests.load(Ordering::SeqCst);
         // Keep the worker busy, as with a slow scan while sync carries on:
         // four handlers per event, as many as a catch-up sync delivers.
-        let busy = index::history_lock(USER, "main").await;
+        let busy = history_lock(USER, "main").await;
         for id in ids.iter().chain([&"$old".to_owned()]) {
             for _ in 0..4 {
                 let (delivered, id) = (delivered.clone(), id.clone());
@@ -1075,7 +1106,7 @@ mod tests {
         hs.send((0..50).map(|i| message(&format!("$new{i}"), 100 + i)));
         // An index write (or a removal) holds the account's lock: the scan
         // still reads the homeserver meanwhile, and writes once it is free.
-        let busy = index::history_lock(USER, "main").await;
+        let busy = history_lock(USER, "main").await;
         let before = hs.requests.load(Ordering::SeqCst);
         let scan = tokio::spawn({
             let room = room.clone();

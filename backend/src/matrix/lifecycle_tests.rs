@@ -1,5 +1,5 @@
 //! A user shut down, deleted or moved: what happens to their chat. Against a
-//! mock homeserver and the mock bridge of `bridges::tests`; no real server.
+//! mock homeserver and the mock bridge of rave-chat (`bridge_mock`); no real server.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex as StdMutex;
@@ -10,7 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
 
-use super::bridges::tests as bridge_mock;
+use rave_chat::bridge_mock;
 use super::external::{External, Net};
 use super::*;
 

@@ -40,24 +40,18 @@ pub mod board_activity;
 pub mod board_comments;
 pub mod board_digest;
 pub mod boards;
-pub mod bridges;
 pub mod chat;
 pub mod external;
 pub mod gone;
-pub mod history;
 pub mod index;
-pub mod internal;
 pub mod media;
-pub mod mute;
-pub mod names;
 pub mod pages;
-pub mod rooms;
-pub mod special;
-pub mod supervise;
 pub mod timing;
-pub mod unkept;
-pub mod upload;
-pub mod verify;
+
+// What chat does without the server around it (crates/chat), at its old paths.
+pub use rave_chat::{bridges, history, internal, mute, names, rooms, special, supervise, unkept, upload, verify};
+pub use rave_chat::{now_ms, Account};
+use rave_chat::short;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -160,30 +154,10 @@ const OWN_GHOSTS_REFRESH: Duration = Duration::from_secs(600);
 
 static GLOBAL: OnceLock<Arc<MatrixManager>> = OnceLock::new();
 
-/// Which of a user's Matrix accounts: the main one (internal mode's, on
-/// Rave's own homeserver) or their own account on another homeserver.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Account {
-    #[default]
-    Main,
-    External,
-}
-
-impl Account {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Account::Main => "main",
-            Account::External => "external",
-        }
-    }
-
-    /// The store directory in the user's data directory.
-    fn dir_name(self) -> &'static str {
-        match self {
-            Account::Main => "matrix",
-            Account::External => "matrix-ext",
-        }
+/// A room's new summary goes to the user's open chat lists as `ChatRoomUpdate`.
+impl rave_chat::RoomUpdates for EventBus {
+    fn room_update<'a>(&'a self, user: &'a str, room: serde_json::Value) -> futures::future::BoxFuture<'a, ()> {
+        Box::pin(self.publish(user, MailEvent::ChatRoomUpdate { room }))
     }
 }
 
@@ -349,17 +323,6 @@ pub struct SyncStats {
     pub rooms: usize,
     pub messages_seen: u64,
     pub notifications: u64,
-}
-
-fn short(user: &str) -> &str {
-    &user[..user.len().min(8)]
-}
-
-pub(crate) fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
 }
 
 impl MatrixManager {

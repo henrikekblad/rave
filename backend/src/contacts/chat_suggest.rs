@@ -52,19 +52,8 @@ const CARRIED_DOUBT: i32 = 60;
 /// Highest score of a person's own claim (a number as display name).
 const CLAIMED_MAX: i32 = LIKELY - 1;
 
-/// One person the user has a chat with, as chat knows them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ChatPerson {
-    /// Their Matrix ID.
-    pub user_id: String,
-    /// Their name in chat (the network's, not a contact's).
-    pub name: String,
-    /// `whatsapp`, `signal`, `telegram`, `slack`, ... or `matrix`.
-    pub network: String,
-    /// Their picture as a Rave URL (under `/api`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub avatar: Option<String>,
-}
+/// One person the user has a chat with, as chat knows them (rave-chat).
+pub use rave_chat::ChatPerson;
 
 /// The contact of a suggestion, as the list shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

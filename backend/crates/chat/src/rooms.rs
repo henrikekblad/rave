@@ -66,7 +66,7 @@ fn found(ev: &matrix_sdk::deserialized_responses::TimelineEvent, trusts: &dyn Fn
 /// An event without bridge markers unless `trusts` its sender.
 fn vet_event(event: &mut Value, trusts: &dyn Fn(&str) -> bool) {
     if !event["sender"].as_str().is_some_and(trusts) {
-        super::special::strip_markers(&mut event["content"]);
+        crate::special::strip_markers(&mut event["content"]);
     }
 }
 
@@ -202,7 +202,7 @@ const MAX_FILENAME: usize = 1024;
 /// icon, `body` the bridge's text), `waiting` (WhatsApp is still to send the
 /// message), `unsupported` (open it in the app), `view_once` or `utd` (an
 /// `m.room.encrypted` event that could not be decrypted). See
-/// [`super::special`] for the bridge markers.
+/// [`crate::special`] for the bridge markers.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Shown {
     pub kind: &'static str,
@@ -216,7 +216,7 @@ pub struct Shown {
     /// `payment`, `security` or `info`.
     pub system: Option<&'static str>,
     /// The message's own sender (a Slack bot or webhook).
-    pub profile: Option<super::special::Profile>,
+    pub profile: Option<crate::special::Profile>,
     /// Forwarded (WhatsApp; its "↷ Forwarded" line is taken off the text).
     pub forwarded: bool,
     /// Sent in a chat with disappearing messages.
@@ -257,7 +257,7 @@ impl Shown {
 /// An `m.room.message` content as shown; `None` without a `msgtype` (a
 /// redacted message) and for verification requests.
 pub fn message_shown(content: &Value) -> Option<Shown> {
-    use super::special;
+    use crate::special;
     let msgtype = content["msgtype"].as_str().filter(|t| !t.is_empty())?;
     if msgtype == "m.key.verification.request" {
         return None;
@@ -279,7 +279,7 @@ pub fn message_shown(content: &Value) -> Option<Shown> {
 }
 
 fn message_kind(content: &Value, msgtype: &str, body: Option<String>, formatted: Option<String>) -> Shown {
-    use super::special;
+    use crate::special;
     let system = |icon: &'static str, body: Option<String>| Shown { kind: "system", body, system: Some(icon), msgtype: Some(msgtype.to_string()), ..Default::default() };
     let label = |kind: &'static str, body: Option<String>| Shown { kind, body, msgtype: Some(msgtype.to_string()), ..Default::default() };
     // A bridge's notice of something on the network (`com.beeper.action_message`):
@@ -338,7 +338,7 @@ pub fn event_shown(event: &Value, utd: bool) -> Option<Shown> {
         "m.poll.start" | "org.matrix.msc3381.poll.start" => {
             let q = &content["org.matrix.msc3381.poll.start"]["question"];
             let question = text(&q["org.matrix.msc1767.text"]).or_else(|| text(&q["body"])).or_else(|| text(&content["org.matrix.msc1767.text"]));
-            Some(Shown { poll: super::special::poll(content), ..Shown::kind("poll", question) })
+            Some(Shown { poll: crate::special::poll(content), ..Shown::kind("poll", question) })
         }
         "m.call.invite" | "m.rtc.notification" | "org.matrix.msc4075.rtc.notification" | "m.call.notify" | "org.matrix.msc4075.call.notify" => {
             Some(Shown::kind("call", None))
@@ -349,7 +349,7 @@ pub fn event_shown(event: &Value, utd: bool) -> Option<Shown> {
 }
 
 /// The bridges' call notices among a room's unread messages
-/// ([`super::special::quiet_call`]): what to take off the SDK's counts,
+/// ([`crate::special::quiet_call`]): what to take off the SDK's counts,
 /// which count every message (matrix-sdk has no hook for which events
 /// count). Fed the room's events newest first, as the SDK counts them, up to
 /// the one the user's read receipt is on.
@@ -376,10 +376,10 @@ impl QuietCalls {
         }
         let Some(shown) = event_shown(event, false) else { return true };
         let shown = match bridged {
-            Some(from_bridge) => super::special::bridged_notice(shown, event["sender"].as_str().is_some_and(from_bridge)),
+            Some(from_bridge) => crate::special::bridged_notice(shown, event["sender"].as_str().is_some_and(from_bridge)),
             None => shown,
         };
-        if super::special::quiet_call(&shown) {
+        if crate::special::quiet_call(&shown) {
             self.unread += 1;
             self.notifications += u64::from(notifies);
         }
@@ -449,26 +449,26 @@ pub struct RoomMeta {
     /// bridge id. Kept when the own ghosts are looked up again.
     own_aliases: Mutex<HashMap<String, String>>,
     /// The user's network logins by their ghost: ghost → login key
-    /// (`whatsapp:46700000000`, see [`super::mute`]).
+    /// (`whatsapp:46700000000`, see [`crate::mute`]).
     own_logins: Mutex<HashMap<String, String>>,
     /// The bridges' management rooms as whoami names them: room → bridge
     /// id (see [`Self::bridge_room`]).
     management: Mutex<HashMap<String, String>>,
     /// Notification levels and snoozes of the rooms.
-    pub mute: super::mute::Mute,
+    pub mute: crate::mute::Mute,
     /// Global profiles of senders whose room membership lacks a display name
     /// or avatar (a bridge ghost that joined before the bridge named it):
     /// when asked, and what came back (`None`: the lookup failed).
     profiles: Mutex<HashMap<String, (Instant, Option<Profile>)>>,
     /// The user's contacts, for names that are phone numbers and people
     /// linked to a contact.
-    names: Option<std::sync::Arc<super::names::ContactNames>>,
+    names: Option<std::sync::Arc<crate::names::ContactNames>>,
     /// An external account: its homeserver's name (shown with its rooms).
     external: Option<String>,
     /// The configured bridges (internal mode, main account): only their
     /// bots and ghosts (and the user's own double puppet) mark messages and
     /// rooms (see [`Self::trusts_markers`]).
-    bridges: Option<std::sync::Arc<super::bridges::BridgeLogins>>,
+    bridges: Option<std::sync::Arc<crate::bridges::BridgeLogins>>,
     /// The public demo: everyone on the internal homeserver is trusted
     /// (the seed's made-up bridged rooms; visitors cannot send raw content).
     trust_internal: bool,
@@ -488,9 +488,9 @@ pub struct RoomMeta {
 }
 
 impl RoomMeta {
-    pub fn new(client: Client, fetch_bridge_state: bool, bots: Vec<String>, names: Option<std::sync::Arc<super::names::ContactNames>>) -> Self {
+    pub fn new(client: Client, fetch_bridge_state: bool, bots: Vec<String>, names: Option<std::sync::Arc<crate::names::ContactNames>>) -> Self {
         Self {
-            mute: super::mute::Mute::new(client.clone()),
+            mute: crate::mute::Mute::new(client.clone()),
             client,
             fetch_bridge_state,
             bots,
@@ -534,7 +534,7 @@ impl RoomMeta {
     }
 
     /// The configured bridges whose markers count (see [`Self::trusts_markers`]).
-    pub fn bridges(mut self, bridges: std::sync::Arc<super::bridges::BridgeLogins>) -> Self {
+    pub fn bridges(mut self, bridges: std::sync::Arc<crate::bridges::BridgeLogins>) -> Self {
         self.bridges = Some(bridges);
         self
     }
@@ -558,7 +558,7 @@ impl RoomMeta {
     /// `content` from `sender` without bridge markers unless they count.
     pub fn vet_content(&self, sender: &str, content: &mut Value) {
         if !self.trusts_markers(sender) {
-            super::special::strip_markers(content);
+            crate::special::strip_markers(content);
         }
     }
 
@@ -604,7 +604,7 @@ impl RoomMeta {
     }
 
     /// A person's or room's name, or the user's contact name for it when it
-    /// is a phone number (see [`super::names`]). WhatsApp's " (WA)" suffix
+    /// is a phone number (see [`crate::names`]). WhatsApp's " (WA)" suffix
     /// goes: ghosts named before the stack dropped it keep it until the
     /// bridge syncs them again.
     pub async fn contact_name(&self, name: String, who: Option<&str>) -> String {
@@ -628,7 +628,7 @@ impl RoomMeta {
         }
         let name = room.cached_display_name()?.to_string();
         // A phone-number name becomes a contact name only through the one
-        // person the room is a chat with (see [`super::names`]): never on
+        // person the room is a chat with (see [`crate::names`]): never on
         // the name's say-so alone.
         let who = self.chat_partner(room).await;
         Some(self.contact_name(name, who.as_ref().map(|u| u.as_str())).await)
@@ -666,10 +666,10 @@ impl RoomMeta {
     /// The people the user has a direct chat with (the one other person of
     /// each joined room that has one), with their name as the network gives
     /// it (never a contact's) and the network: what Contacts → Duplicates
-    /// suggests links for ([`crate::contacts::chat_suggest`]). Members are
+    /// suggests links for (the server's `contacts::chat_suggest`). Members are
     /// not loaded; a name the store lacks comes from the global profile.
-    pub async fn chat_people(&self) -> Vec<crate::contacts::chat_suggest::ChatPerson> {
-        let mut out: Vec<crate::contacts::chat_suggest::ChatPerson> = Vec::new();
+    pub async fn chat_people(&self) -> Vec<crate::ChatPerson> {
+        let mut out: Vec<crate::ChatPerson> = Vec::new();
         let mut seen: HashSet<OwnedUserId> = HashSet::new();
         for room in self.client.joined_rooms() {
             let Some(id) = self.chat_partner(&room).await else { continue };
@@ -688,7 +688,7 @@ impl RoomMeta {
             };
             let avatar = member.as_ref().and_then(|m| m.avatar_url()).and_then(|u| self.avatar_url(u.as_str()));
             let network = self.network(&room).await.unwrap_or_else(|| "matrix".to_string());
-            out.push(crate::contacts::chat_suggest::ChatPerson { user_id: id.to_string(), name, network, avatar });
+            out.push(crate::ChatPerson { user_id: id.to_string(), name, network, avatar });
         }
         out
     }
@@ -796,7 +796,7 @@ impl RoomMeta {
         if named.is_some() {
             return named;
         }
-        if super::boards::is_board(room) {
+        if crate::is_board(room) {
             return None;
         }
         let targets: Vec<OwnedUserId> = room.direct_targets().into_iter().filter_map(|t| t.into_user_id()).collect();
@@ -834,7 +834,7 @@ impl RoomMeta {
     pub async fn logins(&self, room: &Room) -> Vec<String> {
         let Some(info) = self.bridge(room).await.info else { return Vec::new() };
         if let Some(r) = &info.receiver {
-            return vec![super::mute::login_key(&info.network, r)];
+            return vec![crate::mute::login_key(&info.network, r)];
         }
         let prefix = format!("{}:", info.network);
         let mine: Vec<(String, String)> =
@@ -952,7 +952,7 @@ impl RoomMeta {
         }
         let member = match room.get_member_no_sync(id).await {
             Ok(Some(m)) => Some(m),
-            _ => super::timing::homeserver("members", room.get_member(id)).await.ok().flatten(),
+            _ => crate::timing::homeserver("members", room.get_member(id)).await.ok().flatten(),
         };
         let name = match member.and_then(|m| m.display_name().map(str::to_string)) {
             Some(n) => n,
@@ -981,7 +981,7 @@ impl RoomMeta {
                 return known.clone();
             }
         }
-        let profile = match super::timing::homeserver("profile", self.client.account().fetch_user_profile_of(id)).await {
+        let profile = match crate::timing::homeserver("profile", self.client.account().fetch_user_profile_of(id)).await {
             Ok(p) => {
                 let field = |k: &str| p.get(k).and_then(|v| v.as_str().map(str::to_string)).filter(|s| !s.is_empty());
                 Some(Profile { name: field("displayname"), avatar: field("avatar_url") })
@@ -1013,7 +1013,7 @@ impl RoomMeta {
     async fn member_avatar_mxc(&self, room: &Room, id: &UserId) -> Option<String> {
         let member = match room.get_member_no_sync(id).await {
             Ok(Some(m)) => Some(m),
-            _ => super::timing::homeserver("members", room.get_member(id)).await.ok().flatten(),
+            _ => crate::timing::homeserver("members", room.get_member(id)).await.ok().flatten(),
         };
         match member.as_ref().and_then(|m| m.avatar_url()) {
             Some(u) => Some(u.to_string()),
@@ -1103,7 +1103,7 @@ impl RoomMeta {
         }
         let mut known = found.info.is_some() || !self.fetch_bridge_state;
         if found.info.is_none() && self.fetch_bridge_state {
-            match super::timing::homeserver("state", self.client.send(get_state_events::v3::Request::new(room.room_id().to_owned()))).await {
+            match crate::timing::homeserver("state", self.client.send(get_state_events::v3::Request::new(room.room_id().to_owned()))).await {
                 Ok(resp) => {
                     for r in resp.room_state.iter().map(|r| r.json().get()).filter(|j| self.state_trusted(j)) {
                         found.info = found.info.or_else(|| bridge_info(r));
@@ -1152,12 +1152,12 @@ impl RoomMeta {
 
     /// A message from `sender` as shown in `room`: in a bridged room also
     /// what only a notice's text says (see
-    /// [`super::special::bridged_notice`]).
+    /// [`crate::special::bridged_notice`]).
     pub async fn shown_in(&self, room: &Room, sender: &str, shown: Shown) -> Shown {
         match self.bridge(room).await.info {
             Some(info) => {
                 let from_bridge = self.bridge_voice(info.bot.as_deref(), sender);
-                super::special::bridged_notice(shown, from_bridge)
+                crate::special::bridged_notice(shown, from_bridge)
             }
             None => shown,
         }
@@ -1323,7 +1323,7 @@ impl RoomMeta {
     /// is the event's `origin_server_ts` (for bridged history the time on the
     /// network), never that of state events after it; `None` for a room with
     /// no message, which goes to the end of the list without a time.
-    async fn last(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Option<(Value, u64)> {
+    async fn last(&self, user: &str, room: &Room, history: Option<&crate::history::Visibility>) -> Option<(Value, u64)> {
         let latest = match room.latest_event() {
             LatestEventValue::Remote(ev) => {
                 let mut v: Value = ev.raw().deserialize_as().unwrap_or_default();
@@ -1331,7 +1331,7 @@ impl RoomMeta {
                 let shown = if history.is_none() {
                     event_shown(&v, ev.kind.is_utd()).or_else(|| edit_shown(&v))
                 } else {
-                    super::history::visible(history, v["event_id"].as_str())
+                    crate::history::visible(history, v["event_id"].as_str())
                         .then(|| event_shown(&v, ev.kind.is_utd())).flatten()
                 };
                 let ts = v["origin_server_ts"].as_u64();
@@ -1356,7 +1356,7 @@ impl RoomMeta {
                     None => self.last_paginated(room).await?,
                     Some(history) => {
                         let id = <&matrix_sdk::ruma::EventId>::try_from(history.latest.as_deref()?).ok()?;
-                        let event = super::timing::homeserver("event", tokio::time::timeout(LAST_PAGINATION_TIMEOUT, room.load_or_fetch_event(id, None))).await.ok()?.ok()?;
+                        let event = crate::timing::homeserver("event", tokio::time::timeout(LAST_PAGINATION_TIMEOUT, room.load_or_fetch_event(id, None))).await.ok()?.ok()?;
                         found(&event, &|sender| self.trusts_markers(sender))?
                     }
                 },
@@ -1380,7 +1380,7 @@ impl RoomMeta {
     }
 
     /// The newest showable event among the room's events in memory.
-    async fn last_loaded(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Option<Found> {
+    async fn last_loaded(&self, user: &str, room: &Room, history: Option<&crate::history::Visibility>) -> Option<Found> {
         let (cache, _handles) = self.client.event_cache()?.room(room.room_id()).await.ok()?;
         // Newest first: the first edit seen for a message takes precedence.
         let mut edits = HashMap::new();
@@ -1389,17 +1389,17 @@ impl RoomMeta {
             self.vet_event(&mut v);
             let id = v["event_id"].as_str()?;
             if let (Some(target), Some(shown)) = (v["content"]["m.relates_to"]["event_id"].as_str(), edit_shown(&v)) {
-                if super::history::visible(history, Some(target)) {
+                if crate::history::visible(history, Some(target)) {
                     edits.entry(target.to_string()).or_insert_with(|| (id.to_string(), shown));
                 }
                 return None;
             }
-            if !super::history::visible(history, Some(id)) { return None }
+            if !crate::history::visible(history, Some(id)) { return None }
             let head = found(ev, &|sender| self.trusts_markers(sender))?;
             Some((head, edits.remove(id)))
         }).await.ok().flatten()?;
         if let Some((id, shown)) = edit
-            && (history.is_none() || super::history::known(user, room, &id).await.unwrap_or(false))
+            && (history.is_none() || crate::history::known(user, room, &id).await.unwrap_or(false))
         {
             return Some(((original.0.0, shown), original.1));
         }
@@ -1427,12 +1427,12 @@ impl RoomMeta {
     }
 
     async fn paginate_for_last(&self, room: &Room) -> Option<Found> {
-        let _permit = super::timing::phase("pagination_queue", self.paginating.acquire()).await.ok()?;
+        let _permit = crate::timing::phase("pagination_queue", self.paginating.acquire()).await.ok()?;
         let (cache, _handles) = self.client.event_cache()?.room(room.room_id()).await.ok()?;
         let pagination = cache.pagination();
         let pages = async {
             for _ in 0..LAST_PAGES {
-                let outcome = match super::timing::homeserver("messages", pagination.run_backwards_once(LAST_PAGE)).await {
+                let outcome = match crate::timing::homeserver("messages", pagination.run_backwards_once(LAST_PAGE)).await {
                     Ok(o) => o,
                     Err(e) => {
                         tracing::debug!(error = %e, "Matrix: back-pagination for the last message");
@@ -1472,7 +1472,7 @@ impl RoomMeta {
 
     /// Metadata still available from a previously disconnected bridge portal.
     pub async fn left_bridge_history(&self, room: &Room) -> Option<Value> {
-        if super::boards::is_board(room) || self.bridge_room(room).await.is_some() {
+        if crate::is_board(room) || self.bridge_room(room).await.is_some() {
             return None;
         }
         let info = self.bridge(room).await.info?;
@@ -1488,7 +1488,7 @@ impl RoomMeta {
     /// Apply the same history boundary to individual live updates as to GET /rooms.
     pub async fn visible_summary(&self, user: &str, room: &Room) -> Option<Value> {
         let identity = self.client.user_id()?.to_string();
-        let histories = match super::history::rooms(user, &self.client, Some(room.room_id().to_string())).await {
+        let histories = match crate::history::rooms(user, &self.client, Some(room.room_id().to_string())).await {
             Ok(histories) => histories,
             Err(error) => {
                 tracing::warn!(%error, "Chat: could not read room visibility");
@@ -1496,7 +1496,7 @@ impl RoomMeta {
             }
         };
         let summary = self.summary(user, room, histories.get(room.room_id().as_str())).await;
-        match crate::matrix::history::observe(user, identity, self.account(), vec![summary]).await {
+        match crate::history::observe(user, identity, self.account(), vec![summary]).await {
             Ok(mut summaries) => summaries.pop(),
             Err(error) => {
                 tracing::warn!(%error, "Chat: could not record room metadata");
@@ -1541,7 +1541,7 @@ impl RoomMeta {
     }
 
     /// The room as `/api/chat/rooms` and `ChatRoomUpdate` give it.
-    pub async fn summary(&self, user: &str, room: &Room, history: Option<&super::history::Visibility>) -> Value {
+    pub async fn summary(&self, user: &str, room: &Room, history: Option<&crate::history::Visibility>) -> Value {
         let bridge = self.bridge(room).await;
         let direct = room.is_direct().await.unwrap_or(false);
         let group = self.group_of(room, &bridge, direct).await;
@@ -1578,10 +1578,10 @@ impl RoomMeta {
             "notify": notify.as_str(),
             "notify_custom": notify_custom,
             "snoozed_until": self.mute.snoozed_until(room.room_id()),
-            "muted": notify == super::mute::Level::Off,
+            "muted": notify == crate::mute::Level::Off,
             // When it was muted in Rave (ms), while it is: the list keeps it
             // there instead of moving it up with new messages.
-            "muted_since": if notify == super::mute::Level::Off { super::mute::muted_since(room).await } else { None },
+            "muted_since": if notify == crate::mute::Level::Off { crate::mute::muted_since(room).await } else { None },
             "logins": self.logins(room).await,
             "history_receiver": bridge.info.as_ref().and_then(|i| i.receiver.as_deref()),
             "low_priority": room.is_low_priority(),
@@ -1681,7 +1681,7 @@ impl<K: Hash + Eq + Clone> Throttle<K> {
 /// Of the user's own ghosts on a network (`@slack_t0123-u0456:server`), the one for a portal:
 /// whose login is the portal's receiver, else whose login shares the chat's workspace part
 /// (the text before the first `-` of both IDs), when exactly one does.
-pub(crate) fn pick_own_ghost(ids: &[OwnedUserId], receiver: Option<&str>, channel: Option<&str>) -> Option<OwnedUserId> {
+pub fn pick_own_ghost(ids: &[OwnedUserId], receiver: Option<&str>, channel: Option<&str>) -> Option<OwnedUserId> {
     let login_of = |id: &OwnedUserId| -> String {
         let local = id.localpart();
         local.split_once('_').map(|(_, rest)| rest).unwrap_or(local).to_lowercase()
@@ -1898,11 +1898,11 @@ mod tests {
         let vcf = shown(json!({"msgtype": "m.file", "body": "Anna.vcf", "filename": "Anna.vcf", "info": {"mimetype": "text/vcard"}, "url": "mxc://example.com/v"}));
         assert_eq!((vcf.kind, vcf.contact), ("media", true));
         // What only the text says, in a bridged room.
-        let ended = crate::matrix::special::bridged_notice(shown(json!({"msgtype": "m.notice", "body": "Call ended"})), true);
+        let ended = crate::special::bridged_notice(shown(json!({"msgtype": "m.notice", "body": "Call ended"})), true);
         assert_eq!(ended.kind, "call");
-        let pin = crate::matrix::special::bridged_notice(shown(json!({"msgtype": "m.notice", "body": "Pinned a message"})), true);
+        let pin = crate::special::bridged_notice(shown(json!({"msgtype": "m.notice", "body": "Pinned a message"})), true);
         assert_eq!((pin.kind, pin.system), ("system", Some("pin")));
-        let text = crate::matrix::special::bridged_notice(shown(json!({"msgtype": "m.text", "body": "Call ended"})), true);
+        let text = crate::special::bridged_notice(shown(json!({"msgtype": "m.text", "body": "Call ended"})), true);
         assert_eq!(text.kind, "message");
     }
 
@@ -2067,7 +2067,7 @@ mod management_room_tests {
     use axum::{Json, Router};
 
     const BOT: &str = "@whatsappbot:chat.example.com";
-    const ME: &str = super::super::bridges::tests::ALICE;
+    const ME: &str = crate::bridge_mock::ALICE;
 
     fn member(user: &str, n: u32) -> Value {
         json!({"type": "m.room.member", "state_key": user, "sender": user, "event_id": format!("$m{n}-{}", user.len()),
@@ -2133,8 +2133,8 @@ mod management_room_tests {
         client.restore_session(session).await.unwrap();
         client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
 
-        let configs = super::super::bridges::parse_bridges(&super::super::bridges::tests::bridges_json("http://127.0.0.1:9")).unwrap();
-        let (bridges, _rx) = super::super::bridges::BridgeLogins::new(configs).unwrap();
+        let configs = crate::bridges::parse_bridges(&crate::bridge_mock::bridges_json("http://127.0.0.1:9")).unwrap();
+        let (bridges, _rx) = crate::bridges::BridgeLogins::new(configs).unwrap();
         let meta = RoomMeta::new(client.clone(), false, vec![BOT.to_string()], None).bridges(bridges.clone());
         let check = |id: &'static str| {
             let (client, meta) = (client.clone(), &meta);
@@ -2203,8 +2203,8 @@ mod management_room_tests {
         client.restore_session(session).await.unwrap();
         client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
 
-        let configs = super::super::bridges::parse_bridges(&super::super::bridges::tests::bridges_json("http://127.0.0.1:9")).unwrap();
-        let (bridges, _rx) = super::super::bridges::BridgeLogins::new(configs).unwrap();
+        let configs = crate::bridges::parse_bridges(&crate::bridge_mock::bridges_json("http://127.0.0.1:9")).unwrap();
+        let (bridges, _rx) = crate::bridges::BridgeLogins::new(configs).unwrap();
         let meta = RoomMeta::new(client.clone(), false, vec![BOT.to_string()], None).bridges(bridges);
         let room = |id: &str| client.get_room(<&RoomId>::try_from(id).unwrap()).unwrap();
         // The event cache counts in the background.
@@ -2298,8 +2298,8 @@ mod management_room_tests {
         client.restore_session(session).await.unwrap();
         client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
 
-        let configs = super::super::bridges::parse_bridges(&super::super::bridges::tests::bridges_json("http://127.0.0.1:9")).unwrap();
-        let (bridges, _rx) = super::super::bridges::BridgeLogins::new(configs).unwrap();
+        let configs = crate::bridges::parse_bridges(&crate::bridge_mock::bridges_json("http://127.0.0.1:9")).unwrap();
+        let (bridges, _rx) = crate::bridges::BridgeLogins::new(configs).unwrap();
         let meta = RoomMeta::new(client.clone(), false, vec![BOT.to_string()], None).bridges(bridges);
         let room = |id: &str| client.get_room(<&RoomId>::try_from(id).unwrap()).unwrap();
         // The SDK (in the background) counts every loaded message: its
