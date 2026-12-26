@@ -3,7 +3,7 @@
 //! Matrix room of type [`ROOM_TYPE`]. This module is the part without
 //! Matrix: the event format, the projection of the room's state into the
 //! user's database, the outbox of the user's changes, and the change
-//! notices. `crate::matrix::boards` moves events between it and the room.
+//! notices. the server's `matrix::boards` moves events between it and the room.
 //!
 //! - **The room's state is the board.** The board event ([`BOARD_EVENT`],
 //!   state key "") holds the columns and settings in the shape of a list's
@@ -31,8 +31,7 @@
 //! - The card content is plain text to the members' homeservers (decision
 //!   1); the shapes stay those MSC4362's encrypted state would carry.
 
-// The room side lives in `crate::matrix::boards` (feature `matrix`).
-#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
+// The room side lives in the server's `matrix::boards` (feature `matrix`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -2175,13 +2174,13 @@ fn html_escape(s: &str) -> String {
 }
 
 fn quoted(title: &str) -> String {
-    let t = crate::calendar::ics::clip_chars(title.trim(), 120);
+    let t = rave_calendar::ics::clip_chars(title.trim(), 120);
     if t.is_empty() { "a card".to_string() } else { format!("\u{201c}{t}\u{201d}") }
 }
 
 /// One change in words (plain, HTML).
 fn line(c: &Change) -> (String, String) {
-    let t = crate::calendar::ics::clip_chars(c.title.trim(), 120);
+    let t = rave_calendar::ics::clip_chars(c.title.trim(), 120);
     let (plain_t, html_t) = (quoted(&t), if t.is_empty() { "a card".to_string() } else { format!("<b>{}</b>", html_escape(&t)) });
     let to = c.to_name.clone().unwrap_or_default();
     let from = c.from_name.clone().unwrap_or_default();
@@ -2520,7 +2519,7 @@ pub fn share_list(conn: &Connection, list_id: i64, include_done: bool, room: (&s
         };
         if !left.is_empty() {
             // Room for it: the shared list is no longer one of Rave's own.
-            let done_name = crate::calendar::ics::clip_chars(&format!("{old_name} (done)"), store::MAX_LIST_NAME_CHARS);
+            let done_name = rave_calendar::ics::clip_chars(&format!("{old_name} (done)"), store::MAX_LIST_NAME_CHARS);
             let Some(into) = store::create_local_list(&tx, &done_name, &color)? else { return Err("no room for the done tasks".to_string()) };
             for t in &left {
                 tx.execute("UPDATE tasks SET list_id = ?2 WHERE id = ?1", params![t, into]).map_err(sql)?;
@@ -2635,7 +2634,7 @@ pub fn pending_tasks(conn: &Connection, list_id: i64) -> Result<HashSet<String>,
 type Waker = Box<dyn Fn(&str) + Send + Sync>;
 static WAKER: std::sync::OnceLock<Waker> = std::sync::OnceLock::new();
 
-/// Set how a change wakes the user's writer (`crate::matrix::boards`).
+/// Set how a change wakes the user's writer (the server's `matrix::boards`).
 pub fn set_waker(f: Waker) {
     let _ = WAKER.set(f);
 }

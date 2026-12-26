@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::db::pool::open_test_db;
-use crate::tasks::shared::{self, apply_full, apply_live, create_card, due_jobs, initial_board, set_levels, state_sent, CardRead, Job, Levels, StateEvent};
-use crate::tasks::vtodo::Patch;
+use crate::shared::{self, apply_full, apply_live, create_card, due_jobs, initial_board, set_levels, state_sent, CardRead, Job, Levels, StateEvent};
+use crate::vtodo::Patch;
 
 const ROOM: &str = "!board:example.com";
 const ANNA: &str = "@anna:example.com";
@@ -256,10 +256,10 @@ fn labels_set_while_a_new_cards_first_event_is_sent_go_out_too() {
     assert_eq!((card.task.labels.clone(), card.task.milestone.clone()), (vec![bug], Some(m15)));
 }
 
-/// Links between cards (`crate::tasks::links`) on a shared board.
+/// Links between cards (`crate::links`) on a shared board.
 #[test]
 fn a_link_one_member_makes_is_seen_by_the_other() {
-    use crate::tasks::links::{self, LinkInput};
+    use crate::links::{self, LinkInput};
     let (mut room, anna, bo) = board_of_two();
     let fix = create_card(&anna.conn, anna.list, &title("Fix login"), None).unwrap().unwrap();
     create_card(&anna.conn, anna.list, &title("Ship it"), None).unwrap().unwrap();

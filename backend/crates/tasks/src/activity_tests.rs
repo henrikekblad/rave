@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::db::pool::open_test_db;
-use crate::tasks::shared::{apply_live, create_list, StateEvent};
+use crate::shared::{apply_live, create_list, StateEvent};
 
 const ANNA: &str = "@anna:example.com";
 const BOB: &str = "@bob:example.com";

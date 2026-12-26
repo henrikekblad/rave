@@ -1,4 +1,4 @@
-//! Task changes for webhooks (`crate::webhooks::tasks`, docs/webhooks.md
+//! Task changes for webhooks (the server's `webhooks::tasks`, docs/webhooks.md
 //! "Task events"), in the store: before a task is written or removed, the
 //! store notes how it was ([`touch`], table `task_hook_changes`, V126), in
 //! the same transaction and only while one of the user's hooks takes a task
@@ -21,6 +21,23 @@ use serde::{Deserialize, Serialize};
 
 use super::board::{Board, Held};
 use super::store::{read_assignees, sql};
+
+/// Tells the server's webhooks that the user of `conn` changed tasks (the
+/// dispatcher looks at the notes once they are quiet).
+pub type Toucher = fn(&Connection);
+static TOUCHER: std::sync::OnceLock<Toucher> = std::sync::OnceLock::new();
+
+/// Set how a noted change reaches the webhooks (the server's `webhooks::tasks`
+/// in the server, when webhooks are on).
+pub fn set_toucher(f: Toucher) {
+    let _ = TOUCHER.set(f);
+}
+
+fn touched(conn: &Connection) {
+    if let Some(f) = TOUCHER.get() {
+        f(conn);
+    }
+}
 
 /// Who is changing tasks on this thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,7 +177,7 @@ fn note(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), St
         params![task_id, list, before, by, now],
     )
     .map_err(sql)?;
-    crate::webhooks::task_touched(conn);
+    touched(conn);
     Ok(())
 }
 

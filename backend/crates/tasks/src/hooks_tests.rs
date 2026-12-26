@@ -9,9 +9,9 @@ use serde_json::json;
 use super::*;
 use crate::db;
 use crate::db::pool::open_test_db;
-use crate::tasks::shared::{self, Levels, StateEvent, BOARD_EVENT, CARD_EVENT, PLACE_EVENT};
-use crate::tasks::vtodo::Patch;
-use crate::tasks::{board, store, Backends};
+use crate::shared::{self, Levels, StateEvent, BOARD_EVENT, CARD_EVENT, PLACE_EVENT};
+use crate::vtodo::Patch;
+use crate::{board, store, Backends};
 
 const USER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
 const ANNA: &str = "@anna:example.com";
@@ -47,7 +47,7 @@ fn add_hook(c: &Connection, events: &str) {
 fn pool() -> (tempfile::TempDir, Arc<db::pool::DbPoolManager>) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_string_lossy().to_string();
-    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    crate::db::user_data::provision_user_data(&dir, USER).unwrap();
     (tmp, Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10)))
 }
 
@@ -66,7 +66,7 @@ async fn local_changes_are_compared_once_per_batch() {
     let list = on(&pool, store::ensure_default_list).await;
 
     // No hook takes a task event: nothing is noted.
-    let t = crate::tasks::create_with(&b, &pool, USER, list, &title("Water the plants")).await.unwrap();
+    let t = crate::create_with(&b, &pool, USER, list, &title("Water the plants")).await.unwrap();
     assert!(!on(&pool, |c| Ok(has_changes(c))).await);
 
     on(&pool, |c| {
@@ -74,7 +74,7 @@ async fn local_changes_are_compared_once_per_batch() {
         Ok(())
     })
     .await;
-    let n = crate::tasks::create_with(&b, &pool, USER, list, &title("Buy bulbs")).await.unwrap();
+    let n = crate::create_with(&b, &pool, USER, list, &title("Buy bulbs")).await.unwrap();
     let got = on(&pool, take).await;
     assert_eq!(got.len(), 1);
     let c = &got[0];
@@ -84,9 +84,9 @@ async fn local_changes_are_compared_once_per_batch() {
     assert!(on(&pool, take).await.is_empty(), "taken");
 
     // A title change, a move to Done (status) and an assignment: one completion.
-    crate::tasks::update_with(&b, &pool, USER, &t.id, &title("Water the plants twice")).await.unwrap();
+    crate::update_with(&b, &pool, USER, &t.id, &title("Water the plants twice")).await.unwrap();
     board::move_card(&b, &pool, USER, &t.id, "done", board::Spot::default()).await.unwrap();
-    crate::tasks::assign(&pool, USER, &t.id, &["me".to_string()]).await.unwrap();
+    crate::assign(&pool, USER, &t.id, &["me".to_string()]).await.unwrap();
     let got = on(&pool, take).await;
     assert_eq!(got.len(), 1, "{got:?}");
     let c = &got[0];
@@ -98,14 +98,14 @@ async fn local_changes_are_compared_once_per_batch() {
     assert_eq!(c.task.assignees, ["me"]);
 
     // Changed and changed back: nothing.
-    crate::tasks::update_with(&b, &pool, USER, &n.id, &title("Buy tulips")).await.unwrap();
-    crate::tasks::update_with(&b, &pool, USER, &n.id, &title("Buy bulbs")).await.unwrap();
+    crate::update_with(&b, &pool, USER, &n.id, &title("Buy tulips")).await.unwrap();
+    crate::update_with(&b, &pool, USER, &n.id, &title("Buy bulbs")).await.unwrap();
     assert!(on(&pool, take).await.is_empty());
 
     // Deleted: the task as it was. Made and deleted in one batch: nothing.
-    crate::tasks::delete_with(&b, &pool, USER, &n.id).await.unwrap();
-    let brief = crate::tasks::create_with(&b, &pool, USER, list, &title("Brief")).await.unwrap();
-    crate::tasks::delete_with(&b, &pool, USER, &brief.id).await.unwrap();
+    crate::delete_with(&b, &pool, USER, &n.id).await.unwrap();
+    let brief = crate::create_with(&b, &pool, USER, list, &title("Brief")).await.unwrap();
+    crate::delete_with(&b, &pool, USER, &brief.id).await.unwrap();
     let got = on(&pool, take).await;
     assert_eq!(got.len(), 1);
     assert_eq!((got[0].kind, got[0].task.title.as_str()), (Kind::Deleted, "Buy bulbs"));
@@ -118,8 +118,8 @@ fn quiet_and_sync_changes() {
     let list = store::create_local_list(&c, "Garden", "green").unwrap().unwrap();
     let zone = chrono_tz::UTC;
     let put = |id: &str, t: &str| {
-        let raw = crate::tasks::vtodo::new_object(id, &title(t), chrono::Utc::now()).unwrap();
-        let todo = crate::tasks::vtodo::parse(&raw, zone).unwrap();
+        let raw = crate::vtodo::new_object(id, &title(t), chrono::Utc::now()).unwrap();
+        let todo = crate::vtodo::parse(&raw, zone).unwrap();
         store::put_task(&c, id, list, &store::RemoteRef::default(), &raw, &todo, "").unwrap();
     };
     assert!(first_sync(&c, list).unwrap(), "nothing stored yet");
@@ -245,11 +245,11 @@ fn changed_fields_in_order() {
 
 #[tokio::test]
 async fn labels_and_milestone_changes_by_name() {
-    use crate::tasks::marks::{self, LabelInput, MilestoneInput};
+    use crate::marks::{self, LabelInput, MilestoneInput};
     let (_tmp, pool) = pool();
     let b = Backends { caldav: None, google: None };
     let list = on(&pool, store::ensure_default_list).await;
-    let t = crate::tasks::create_with(&b, &pool, USER, list, &title("Fix login")).await.unwrap();
+    let t = crate::create_with(&b, &pool, USER, list, &title("Fix login")).await.unwrap();
     marks::set_labels(&b, &pool, USER, list, vec![LabelInput { id: None, name: "Bug".into(), color: Some("red".into()) }]).await.unwrap();
     marks::set_milestones(&pool, USER, list, vec![MilestoneInput { id: None, name: "0.15".into(), date: None, state: None }]).await.unwrap();
     on(&pool, |c| {
@@ -271,7 +271,7 @@ async fn labels_and_milestone_changes_by_name() {
 
     // Archive done as release (a card without a milestone; one of 0.15
     // would stay in Done): the milestone and archived.
-    crate::tasks::update_with(&b, &pool, USER, &t.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
+    crate::update_with(&b, &pool, USER, &t.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
     marks::set(&b, &pool, USER, &t.id, None, Some(None)).await.unwrap();
     on(&pool, take).await;
     marks::release(&pool, USER, list, "0.14", None).await.unwrap();
@@ -284,12 +284,12 @@ async fn labels_and_milestone_changes_by_name() {
 
 #[tokio::test]
 async fn link_changes_by_card_number() {
-    use crate::tasks::links::{self, LinkInput};
+    use crate::links::{self, LinkInput};
     let (_tmp, pool) = pool();
     let b = Backends { caldav: None, google: None };
     let list = on(&pool, store::ensure_default_list).await;
-    let first = crate::tasks::create_with(&b, &pool, USER, list, &title("Fix login")).await.unwrap();
-    let second = crate::tasks::create_with(&b, &pool, USER, list, &title("Ship it")).await.unwrap();
+    let first = crate::create_with(&b, &pool, USER, list, &title("Fix login")).await.unwrap();
+    let second = crate::create_with(&b, &pool, USER, list, &title("Ship it")).await.unwrap();
     on(&pool, |c| {
         add_hook(c, "task.updated");
         Ok(())

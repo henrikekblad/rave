@@ -105,6 +105,7 @@ pub async fn init(config: &crate::config::AppConfig, pool: Arc<db::pool::DbPoolM
     let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "calendar_source.key")?;
     let svc = Arc::new(CalDavAccounts::new(CalendarHttp::new(policy)?, SecretBox::derive(&key, "calendar-source-secret", false), pool));
     let _ = GLOBAL.set(Arc::clone(&svc));
+    crate::tasks::install_backends();
     svc.start(&config.data_dir).await;
     Ok(())
 }

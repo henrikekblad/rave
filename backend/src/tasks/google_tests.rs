@@ -294,7 +294,7 @@ async fn lists_and_tasks_are_synced_with_what_google_carries() {
 async fn writes_send_only_the_users_fields_and_conflicts_are_refused() {
     let (f, mock) = fixture(standard(), Some(ALL_SCOPES)).await;
     f.tasks().set_enabled(&f.pool, USER, 1, true, true).await.unwrap();
-    let b = Backends { caldav: None, google: Some(f.tasks()) };
+    let b = Backends { caldav: None, google: Some(Box::new(f.tasks())) };
     let taxes = f.all().await.into_iter().find(|t| t.title == "File taxes").unwrap();
 
     let t = update_with(&b, &f.pool, USER, &taxes.id, &Patch { completed: Some(true), ..Patch::default() }).await.unwrap();
@@ -329,7 +329,7 @@ async fn writes_send_only_the_users_fields_and_conflicts_are_refused() {
 async fn tasks_are_created_deleted_and_made_subtasks_at_google() {
     let (f, mock) = fixture(standard(), Some(ALL_SCOPES)).await;
     f.tasks().set_enabled(&f.pool, USER, 1, true, true).await.unwrap();
-    let b = Backends { caldav: None, google: Some(f.tasks()) };
+    let b = Backends { caldav: None, google: Some(Box::new(f.tasks())) };
     let list = f.lists().await.into_iter().find(|l| l.name == "Groceries").unwrap().id;
     let p = Patch {
         title: Some("Bröd".into()),
@@ -396,7 +396,7 @@ async fn a_board_keeps_google_columns_in_rave_and_writes_done_to_google() {
     use crate::tasks::board::{self, Spot};
     let (f, mock) = fixture(standard(), Some(ALL_SCOPES)).await;
     f.tasks().set_enabled(&f.pool, USER, 1, true, true).await.unwrap();
-    let b = Backends { caldav: None, google: Some(f.tasks()) };
+    let b = Backends { caldav: None, google: Some(Box::new(f.tasks())) };
     let taxes = f.all().await.into_iter().find(|x| x.title == "File taxes").unwrap();
     let list = taxes.list_id;
     let calls = mock.lock().unwrap().calls.len();

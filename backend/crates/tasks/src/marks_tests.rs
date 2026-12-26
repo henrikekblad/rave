@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
-use crate::tasks::vtodo::Patch;
-use crate::tasks::{create_with, update_with};
+use crate::vtodo::Patch;
+use crate::{create_with, update_with};
 
 const USER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
@@ -62,8 +62,8 @@ fn a_cards_marks_from_others_are_checked() {
         assert_eq!(card_number(Some(&bad)), None, "{bad}");
     }
     // On a card: bad marks are left out, the card is still read.
-    let c = crate::tasks::shared::read_card(&json!({"title": "T", "labels": ["bug", "<b>"], "milestone": {"x": 1}, "number": "7"}));
-    let crate::tasks::shared::CardRead::Card(f) = c else { panic!("{c:?}") };
+    let c = crate::shared::read_card(&json!({"title": "T", "labels": ["bug", "<b>"], "milestone": {"x": 1}, "number": "7"}));
+    let crate::shared::CardRead::Card(f) = c else { panic!("{c:?}") };
     assert_eq!((f.labels, f.milestone, f.number), (vec!["bug".to_string()], None, None));
 }
 
@@ -131,7 +131,7 @@ fn search_operators() {
 fn pool() -> (tempfile::TempDir, Arc<db::pool::DbPoolManager>) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_string_lossy().to_string();
-    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    crate::db::user_data::provision_user_data(&dir, USER).unwrap();
     let pool = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
     (tmp, pool)
 }

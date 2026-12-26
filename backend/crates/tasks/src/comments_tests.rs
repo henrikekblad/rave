@@ -3,14 +3,14 @@
 
 use super::*;
 use crate::db::pool::open_test_db;
-use crate::tasks::shared::{apply_live, create_list, set_levels, Levels, StateEvent, CARD_EVENT};
+use crate::shared::{apply_live, create_list, set_levels, Levels, StateEvent, CARD_EVENT};
 
 const ANNA: &str = "@anna:example.com";
 const BOB: &str = "@bob:example.com";
 const CARD: &str = "abcdefghijklmnop";
 
 fn local_task(conn: &Connection) -> String {
-    let list = crate::tasks::store::create_local_list(conn, "Home", "blue").unwrap().unwrap();
+    let list = crate::store::create_local_list(conn, "Home", "blue").unwrap().unwrap();
     conn.execute("INSERT INTO tasks (id, list_id, uid, raw, title) VALUES ('t1', ?1, 'u1', '', 'Paint')", [list]).unwrap();
     "t1".into()
 }
@@ -190,10 +190,10 @@ fn root_notices_from_others_are_checked_and_capped() {
     }
     index_reply(&conn, list, CARD, Some("$r3"), "$reply", 6).unwrap();
     let task = card_people(&conn, list, CARD).unwrap().unwrap().task_id;
-    assert_eq!(crate::tasks::store::task(&conn, &task).unwrap().unwrap().comment_count, 3);
+    assert_eq!(crate::store::task(&conn, &task).unwrap().unwrap().comment_count, 3);
     assert!(!accept_root(&conn, list, "$late", CARD, 10, false).unwrap());
     assert_eq!(roots(&conn, list, CARD).unwrap(), ["$named", "$r3", "$r4"]);
-    assert_eq!(crate::tasks::store::task(&conn, &task).unwrap().unwrap().comment_count, 1, "only the kept root's reply counts");
+    assert_eq!(crate::store::task(&conn, &task).unwrap().unwrap().comment_count, 1, "only the kept root's reply counts");
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn comment_refetches_are_debounced_and_pushes_cooled_down() {
 #[test]
 fn a_detached_list_merged_into_an_earlier_one_keeps_comments_and_numbers_apart() {
     let conn = open_test_db();
-    let from = crate::tasks::store::create_local_list(&conn, "Work", "blue").unwrap().unwrap();
+    let from = crate::store::create_local_list(&conn, "Work", "blue").unwrap().unwrap();
     conn.execute("INSERT INTO task_lists (kind, name, color, detached, position) VALUES ('local', 'Work (from alice)', 'blue', 1, 9)", []).unwrap();
     let into = conn.last_insert_rowid();
     let put = |id: &str, list: i64, uid: &str, n: i64| {
@@ -231,11 +231,11 @@ fn a_detached_list_merged_into_an_earlier_one_keeps_comments_and_numbers_apart()
     add_local(&conn, "dup", "On the copy", None).unwrap().unwrap();
     add_local(&conn, "other", "On another", None).unwrap().unwrap();
 
-    assert_eq!(crate::tasks::store::detach_list(&conn, from, "alice").unwrap(), crate::tasks::store::Detach::Into(into));
+    assert_eq!(crate::store::detach_list(&conn, from, "alice").unwrap(), crate::store::Detach::Into(into));
     // The copy not kept gave its comment to the task kept; the others keep theirs.
     assert_eq!(local_comments(&conn, "kept").unwrap().iter().map(|c| c.body.as_str()).collect::<Vec<_>>(), ["On the copy"]);
     assert_eq!(local_comments(&conn, "other").unwrap().len(), 1);
-    assert_eq!(crate::tasks::store::task(&conn, "kept").unwrap().unwrap().comment_count, 1);
+    assert_eq!(crate::store::task(&conn, "kept").unwrap().unwrap().comment_count, 1);
     // No number twice: the one taken already gets a new one.
     let mut st = conn.prepare("SELECT id, number FROM tasks WHERE list_id = ?1 ORDER BY id").unwrap();
     let nums: Vec<(String, Option<i64>)> = st.query_map([into], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
@@ -247,15 +247,15 @@ async fn comments_go_along_when_a_task_moves_to_another_list() {
     const USER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_string_lossy().to_string();
-    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    crate::db::user_data::provision_user_data(&dir, USER).unwrap();
     let pool = std::sync::Arc::new(crate::db::pool::DbPoolManager::new(dir, 2, std::time::Duration::from_secs(600), 10));
-    let b = crate::tasks::Backends { caldav: None, google: None };
-    let home = crate::db::pool::with_user_db(&pool, USER, crate::tasks::store::ensure_default_list).await.unwrap();
-    let other = crate::db::pool::with_user_db(&pool, USER, |c| crate::tasks::store::create_local_list(c, "Errands", "green")).await.unwrap().unwrap();
-    let t = crate::tasks::create_with(&b, &pool, USER, home, &crate::tasks::vtodo::Patch { title: Some("Paint the fence".into()), ..Default::default() }).await.unwrap();
+    let b = crate::Backends { caldav: None, google: None };
+    let home = crate::db::pool::with_user_db(&pool, USER, crate::store::ensure_default_list).await.unwrap();
+    let other = crate::db::pool::with_user_db(&pool, USER, |c| crate::store::create_local_list(c, "Errands", "green")).await.unwrap().unwrap();
+    let t = crate::create_with(&b, &pool, USER, home, &crate::vtodo::Patch { title: Some("Paint the fence".into()), ..Default::default() }).await.unwrap();
     let id = t.id.clone();
     crate::db::pool::with_user_db(&pool, USER, move |c| add_local(c, &id, "Buy brushes first", None).map(|r| r.unwrap())).await.unwrap();
-    let moved = crate::tasks::move_with(&b, &pool, USER, &t.id, other, &crate::tasks::vtodo::Patch::default()).await.unwrap();
+    let moved = crate::move_with(&b, &pool, USER, &t.id, other, &crate::vtodo::Patch::default()).await.unwrap();
     assert_ne!(moved.id, t.id);
     let id = moved.id.clone();
     let got = crate::db::pool::with_user_db(&pool, USER, move |c| local_comments(c, &id)).await.unwrap();
@@ -264,7 +264,7 @@ async fn comments_go_along_when_a_task_moves_to_another_list() {
 }
 
 fn counts(conn: &Connection, id: &str) -> (i64, Option<String>) {
-    let t = crate::tasks::store::task(conn, id).unwrap().unwrap();
+    let t = crate::store::task(conn, id).unwrap().unwrap();
     (t.comment_count, t.last_comment_at)
 }
 
@@ -280,7 +280,7 @@ fn a_local_tasks_comments_are_counted_with_the_newest_time() {
     assert_eq!(counts(&conn, &task), (2, Some("2023-11-14T22:14:20Z".to_string())));
     // The listing counts the same, per task.
     conn.execute("INSERT INTO tasks (id, list_id, uid, raw, title) SELECT 't2', list_id, 'u2', '', 'Sand' FROM tasks WHERE id = 't1'", []).unwrap();
-    let all = crate::tasks::store::tasks(&conn, &crate::tasks::store::Filter::default()).unwrap();
+    let all = crate::store::tasks(&conn, &crate::store::Filter::default()).unwrap();
     let by: Vec<(&str, i64)> = all.iter().map(|t| (t.title.as_str(), t.comment_count)).collect();
     assert!(by.contains(&("Paint", 2)) && by.contains(&("Sand", 0)), "{by:?}");
     // A deleted comment no longer counts.

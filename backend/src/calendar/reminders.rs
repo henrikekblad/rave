@@ -16,28 +16,8 @@ use rusqlite::Connection;
 use crate::db;
 use crate::db::calendar::TimeForm;
 
-/// A reminder that is due: the event and how long before its start it fires.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DueReminder {
-    /// The event's id in Rave (`google:<account>:<event>`, `cal:<calendar>:<event>`
-    /// or a local id).
-    pub id: String,
-    /// iCalendar UID, to remind once for a meeting seen in two calendars.
-    pub ical_uid: Option<String>,
-    pub title: String,
-    /// Start, UTC RFC 3339 (`2026-12-03T09:00:00Z`).
-    pub start: String,
-    pub location: String,
-    pub meeting_url: Option<String>,
-    pub minutes_before: i64,
-}
-
-impl DueReminder {
-    /// Identifies one reminder of one occurrence.
-    pub fn key(&self) -> String {
-        format!("{}|{}|{}", self.id, self.start, self.minutes_before)
-    }
-}
+// The reminder as pushed: rave-calendar (crates/calendar), at its old path.
+pub use rave_calendar::reminder::DueReminder;
 
 /// Reminders further ahead than this are not fired (as for Google).
 const MAX_REMINDER_MINUTES: i64 = 28 * 24 * 60;

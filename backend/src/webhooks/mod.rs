@@ -720,6 +720,7 @@ pub async fn init(
     let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "webhook.key")?;
     let svc = Arc::new(Webhooks::new(WebhookHttp::new(policy)?, &key, pool, server_db));
     let _ = GLOBAL.set(Arc::clone(&svc));
+    crate::tasks::hooks::set_toucher(tasks::task_touched);
     svc.start(&config.data_dir).await;
     Ok(())
 }
@@ -728,6 +729,7 @@ pub async fn init(
 /// data directory, private hosts on 127.0.0.1 allowed, no dispatcher.
 #[cfg(test)]
 pub fn install_for_tests() -> &'static Arc<Webhooks> {
+    crate::tasks::hooks::set_toucher(tasks::task_touched);
     GLOBAL.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap().keep();
         let dir = dir.to_str().unwrap().to_string();
@@ -1251,7 +1253,6 @@ impl Webhooks {
 pub mod folders;
 pub mod tasks;
 pub use folders::note_left;
-pub use tasks::task_touched;
 
 #[cfg(test)]
 mod tests;

@@ -22,7 +22,7 @@
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use chrono_tz::Tz;
 
-use crate::calendar::ical_edit::{self as ie, Component, Dt, Ical, Line};
+use rave_calendar::ical_edit::{self as ie, Component, Dt, Ical, Line};
 
 /// Largest object read or written.
 pub const MAX_RAW_BYTES: usize = 1024 * 1024;
@@ -144,7 +144,7 @@ fn categories_of(c: &Component) -> Vec<String> {
         }
         parts.push(part);
         for p in parts {
-            let v = crate::calendar::ics::clip_chars(crate::calendar::feed::unescape(&p).trim(), MAX_CATEGORY_CHARS);
+            let v = rave_calendar::ics::clip_chars(rave_calendar::feed::unescape(&p).trim(), MAX_CATEGORY_CHARS);
             if !v.is_empty() && !v.chars().any(char::is_control) && !out.contains(&v) && out.len() < MAX_CATEGORIES {
                 out.push(v);
             }
@@ -154,8 +154,8 @@ fn categories_of(c: &Component) -> Vec<String> {
 }
 
 fn text_value(line: &Line, max: usize) -> String {
-    let v = crate::calendar::feed::unescape(line.value());
-    crate::calendar::ics::clip_chars(v.trim(), max)
+    let v = rave_calendar::feed::unescape(line.value());
+    rave_calendar::ics::clip_chars(v.trim(), max)
 }
 
 fn rfc3339(dt: Dt) -> String {
@@ -225,7 +225,7 @@ pub fn parse(raw: &str, zone: Tz) -> Option<Todo> {
     let due_dt = c.get("DUE").and_then(|l| cal.dt(l)).map(|p| p.dt).or_else(|| {
         // DTSTART + DURATION (RFC 5545: instead of DUE).
         let s = start?;
-        let secs = crate::calendar::ics::parse_duration_seconds(c.value("DURATION")?)?;
+        let secs = rave_calendar::ics::parse_duration_seconds(c.value("DURATION")?)?;
         let t = s.wall().checked_add_signed(Duration::seconds(secs))?;
         Some(if s.is_date() && secs % 86_400 == 0 { Dt::Date(t.date()) } else { s.with_wall(t) })
     });
@@ -243,7 +243,7 @@ pub fn parse(raw: &str, zone: Tz) -> Option<Todo> {
         .filter(|u| !u.is_empty() && u.len() <= MAX_UID_BYTES);
     t.mail = c.get("X-RAVE-MESSAGE").map(|l| MailLink {
         message_id: Some(text_value(l, MAX_LINK_CHARS)).filter(|m| !m.is_empty()),
-        folder: l.param("X-RAVE-FOLDER").map(|f| crate::calendar::ics::clip_chars(&f, MAX_LINK_CHARS)).filter(|f| !f.is_empty()),
+        folder: l.param("X-RAVE-FOLDER").map(|f| rave_calendar::ics::clip_chars(&f, MAX_LINK_CHARS)).filter(|f| !f.is_empty()),
         uid: l.param("X-RAVE-UID").and_then(|u| u.trim().parse::<u32>().ok()).filter(|u| *u > 0),
     });
     t.column = c.value("X-RAVE-COLUMN").map(str::trim).filter(|v| is_column_id(v)).map(str::to_string);
@@ -269,7 +269,7 @@ fn read_alarm(cal: &Ical, alarm: &[String], start: Option<Dt>, due: Option<Dt>, 
         }
         return;
     }
-    let Some(secs) = crate::calendar::ics::parse_duration_seconds(trigger.value()) else { return };
+    let Some(secs) = rave_calendar::ics::parse_duration_seconds(trigger.value()) else { return };
     let to_end = trigger.param("RELATED").is_some_and(|r| r.eq_ignore_ascii_case("END"));
     // For a task RELATED=END is DUE; START is DTSTART (DUE when there is none,
     // as most clients read it).
@@ -449,7 +449,7 @@ fn dt_line(name: &str, dt: Dt) -> String {
 
 fn alarm_lines(minutes: i64, title: &str) -> Vec<String> {
     let trigger = if minutes >= 0 { format!("-PT{minutes}M") } else { format!("PT{}M", -minutes) };
-    let what = if title.trim().is_empty() { "Reminder".to_string() } else { ie::escape_text(&crate::calendar::ics::clip_chars(title, 200)) };
+    let what = if title.trim().is_empty() { "Reminder".to_string() } else { ie::escape_text(&rave_calendar::ics::clip_chars(title, 200)) };
     vec![
         "BEGIN:VALARM".to_string(),
         "ACTION:DISPLAY".to_string(),
@@ -600,7 +600,7 @@ pub fn apply(raw: &str, patch: &Patch, now: DateTime<Utc>) -> Result<String, App
         if let Some(rem) = patch.reminder_minutes {
             c.remove_subs("VALARM");
             if let (Some(m), true) = (rem, has_due) {
-                let title = c.get("SUMMARY").map(|l| crate::calendar::feed::unescape(l.value())).unwrap_or_default();
+                let title = c.get("SUMMARY").map(|l| rave_calendar::feed::unescape(l.value())).unwrap_or_default();
                 c.add_sub(&alarm_lines(m, &title));
             }
         }

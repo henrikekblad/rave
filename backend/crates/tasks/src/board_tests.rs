@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
-use crate::tasks::{create_with, update_with, vtodo};
+use crate::{create_with, update_with, vtodo};
 
 const USER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
@@ -125,7 +125,7 @@ fn cards_sort_by_key_then_id_then_the_lists_order() {
 fn pool() -> (tempfile::TempDir, Arc<db::pool::DbPoolManager>) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_string_lossy().to_string();
-    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    crate::db::user_data::provision_user_data(&dir, USER).unwrap();
     let pool = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
     (tmp, pool)
 }

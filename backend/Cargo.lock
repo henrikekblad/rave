@@ -5176,6 +5176,7 @@ dependencies = [
  "rave-mail",
  "rave-sieve",
  "rave-smime",
+ "rave-tasks",
  "rave-text",
  "regex",
  "reqwest 0.12.28",
@@ -5434,6 +5435,25 @@ dependencies = [
  "openssl-sys",
  "serde",
  "ts-rs",
+]
+
+[[package]]
+name = "rave-tasks"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "rave-calendar",
+ "rave-chat",
+ "rave-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -38,6 +38,7 @@ rave-chat = { path = "crates/chat" }
 rave-files = { path = "crates/files" }
 rave-contacts = { path = "crates/contacts" }
 rave-mail = { path = "crates/mail" }
+rave-tasks = { path = "crates/tasks" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -116,6 +117,10 @@ rave-contacts = { workspace = true }
 # The mail protocols (crates/mail): the IMAP and SMTP clients, LMTP, other
 # accounts' IMAP servers under the admin's policy, net_guard, extra_ca.
 rave-mail = { workspace = true }
+# Tasks without the server around them: VTODOs, lists and boards, labels,
+# links, the shared boards' projection and outbox, comments, digests
+# (crates/tasks).
+rave-tasks = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -244,6 +249,8 @@ rave-chat = { workspace = true, features = ["test-support"] }
 rave-files = { workspace = true, features = ["test-support"] }
 # The mock IMAP and SMTP clients, the self-signed test certificate.
 rave-mail = { workspace = true, features = ["test-support"] }
+# The tests' shorthands for cards, labels and comments.
+rave-tasks = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

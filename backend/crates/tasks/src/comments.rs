@@ -1,6 +1,6 @@
 //! Comments on tasks and cards (docs/tasks.md "Comments"; design:
 //! docs/design/task-boards.md §4.4, §4.8, §13c 3c). This module is the part
-//! without Matrix; `crate::matrix::board_comments` talks to the room.
+//! without Matrix; the server's `matrix::board_comments` talks to the room.
 //!
 //! - **A card on a shared board** keeps its comments in the board's room as
 //!   an ordinary Matrix thread, end-to-end encrypted like any message there
@@ -24,8 +24,7 @@
 //!   when, from the chain of its state events (each names the one it
 //!   replaced).
 
-// The room side lives in `crate::matrix::board_comments` (feature `matrix`).
-#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
+// The room side lives in the server's `matrix::board_comments` (feature `matrix`).
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -263,7 +262,7 @@ pub fn card_people(conn: &Connection, list_id: i64, card: &str) -> Result<Option
 }
 
 fn clip(s: &str, max: usize) -> String {
-    crate::calendar::ics::clip_chars(s.trim(), max)
+    rave_calendar::ics::clip_chars(s.trim(), max)
 }
 
 fn html_escape(s: &str) -> String {
@@ -532,7 +531,7 @@ pub enum Level {
     /// What concerns them ([`Reason`]): the default.
     #[default]
     Me,
-    /// That, and everyone else's changes, bundled (`crate::tasks::digest`).
+    /// That, and everyone else's changes, bundled (`crate::digest`).
     All,
 }
 
