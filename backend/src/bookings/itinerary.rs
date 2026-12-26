@@ -130,6 +130,8 @@ pub fn merge(found: Vec<Booking>, more: Vec<rave_itinerary::Booking>) -> Vec<Boo
 
 /// The mail's facts the readers need.
 pub struct MailFacts {
+    /// The sender's address; empty when the per-sender rules may not read
+    /// the mail (its domain not authenticated, `super::scan`).
     pub from: String,
     pub subject: String,
     pub date: NaiveDate,
@@ -203,8 +205,9 @@ pub fn inputs(attachments: &[ImapAttachment]) -> Vec<ImapAttachment> {
 
 /// The bookings in a message's attachments: its Wallet passes, and the
 /// barcodes in its PDFs and pictures (in the OCR worker, the user's slot).
-/// `mail_date` gives a boarding pass's barcode its year.
-pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_date: NaiveDate) -> Vec<rave_itinerary::Booking> {
+/// `mail.date` gives a boarding pass's barcode its year; the sender's rules
+/// (`mail.from`, when authenticated) read the rail tickets' layouts.
+pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail: &MailFacts) -> Vec<rave_itinerary::Booking> {
     let mut passes: Vec<Vec<u8>> = Vec::new();
     let mut codes: Vec<Vec<u8>> = Vec::new();
     let mut files = 0usize;
@@ -238,11 +241,12 @@ pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_d
         }
     }
     let sources = rave_itinerary::Sources {
-        mail: rave_itinerary::Mail { from: "", subject: "", date: mail_date },
+        mail: rave_itinerary::Mail { from: &mail.from, subject: &mail.subject, date: mail.date },
         body: "",
         schema: Vec::new(),
         passes: &passes,
         codes: &codes,
+        // Not read yet: rules with `source = "pdf"` find nothing (docs/calendar.md).
         pdf_texts: &[],
     };
     rave_itinerary::bookings(&sources, super::rules())

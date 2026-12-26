@@ -955,7 +955,8 @@ async fn index_one_body(
                 }
                 // Bookings in the mail (`crate::bookings`), for "Happening soon";
                 // its attachments are read below.
-                let bookings = crate::bookings::scan(conn, &folder, uid, text_html.as_deref(), text_plain.as_deref(), excluded).unwrap_or_else(|e| {
+                let check = crate::bookings::SenderCheck { raw_headers: &raw_headers, login: &login, admin_ids: &scheduling.trusted_authserv_ids };
+                let bookings = crate::bookings::scan(conn, &folder, uid, text_html.as_deref(), text_plain.as_deref(), excluded, &check).unwrap_or_else(|e| {
                     tracing::debug!(error = %e, "Deep index: reading the bookings failed");
                     crate::bookings::Scanned::default()
                 });
@@ -977,7 +978,7 @@ async fn index_one_body(
             // The attachments' bookings: Wallet passes, barcodes (OCR worker).
             if crate::bookings::wants_attachments(&bookings, &crate::bookings::shapes(&body.attachments)) {
                 let inputs = crate::bookings::itinerary::inputs(&body.attachments);
-                if let Err(e) = crate::bookings::read_attachments(db_pool_manager, event_bus, user_hash, &booking_folder, uid, &inputs, bookings.date_epoch).await {
+                if let Err(e) = crate::bookings::read_attachments(db_pool_manager, event_bus, user_hash, &booking_folder, uid, &inputs, &bookings).await {
                     tracing::debug!(error = %e, "Deep index: reading the bookings in the attachments failed");
                 }
             }

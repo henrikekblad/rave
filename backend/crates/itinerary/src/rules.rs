@@ -354,13 +354,22 @@ fn when_of(c: &Captures, mail_date: NaiveDate, after: Option<When>) -> Option<Wh
 }
 
 /// The domain of a From address (`Example Rail <no-reply@mail.rail.example.com>`).
+/// Of a From with several addresses only the first counts (the one the
+/// server stores, and the one DMARC is about): a second address cannot
+/// borrow a rule's sender.
 pub fn domain_of(from: &str) -> Option<String> {
-    let addr = match (from.rfind('<'), from.rfind('>')) {
-        (Some(a), Some(b)) if a < b => &from[a + 1..b],
-        _ => from,
+    let addr = match from.find('<') {
+        Some(a) => {
+            let rest = &from[a + 1..];
+            &rest[..rest.find('>')?]
+        }
+        None => from.split(',').next()?,
     };
-    let domain = addr.trim().rsplit_once('@')?.1.trim().trim_end_matches('.').to_lowercase();
-    (domain.contains('.') && !domain.contains(char::is_whitespace)).then_some(domain)
+    // A quoted local part may hold an `@`; else the first one ends it.
+    let addr = addr.trim();
+    let local_end = if let Some(quoted) = addr.strip_prefix('"') { quoted.find('"')? + 2 } else { 0 };
+    let domain = addr[local_end..].split_once('@')?.1.trim().trim_end_matches('.').to_lowercase();
+    (domain.contains('.') && domain.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '.')).then_some(domain)
 }
 
 /// Text as the rules read it: no-break and other spaces made single
@@ -692,6 +701,12 @@ mod tests {
         assert_eq!(domain_of("Example <a@Mail.Example.COM>").as_deref(), Some("mail.example.com"));
         assert_eq!(domain_of("a@example.com").as_deref(), Some("example.com"));
         assert_eq!(domain_of("nobody"), None);
+        // Several addresses: the first one's.
+        assert_eq!(domain_of("a@example.net, b@rail.example.com").as_deref(), Some("example.net"));
+        assert_eq!(domain_of("A <a@example.net>, B <b@rail.example.com>").as_deref(), Some("example.net"));
+        assert_eq!(domain_of("\"Rail, Example\" <b@rail.example.com>").as_deref(), Some("rail.example.com"));
+        assert_eq!(domain_of("a@example.net>b@rail.example.com"), None);
+        assert_eq!(domain_of("\"a@x\"@rail.example.com").as_deref(), Some("rail.example.com"));
         assert_eq!(plain("  a \u{a0} b \n\n\n\t c  \n"), "a b\n\nc\n");
         assert!(plain(&"é".repeat(MAX_TEXT)).len() <= MAX_TEXT + 1);
         assert!(examples().any_for("x@rail.example.com") && !examples().any_for("x@example.net"));

@@ -374,8 +374,10 @@ pub(crate) async fn read(
         // per-sender rules over its text; its attachments after (below).
         let (booking_html, booking_text) = (body_html.clone(), body_text.clone());
         let excluded = crate::folder_kind::is_excluded(&session.user_hash, &folder);
+        let (booking_headers, login, admin_ids) = (raw_headers.clone(), session.email.clone(), crate::sender_trust::parse_id_list(&config.trusted_authserv_ids));
         db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-            let bookings = crate::bookings::scan(conn, &folder, uid, booking_html.as_deref(), booking_text.as_deref(), excluded).unwrap_or_else(|e| {
+            let check = crate::bookings::SenderCheck { raw_headers: &booking_headers, login: &login, admin_ids: &admin_ids };
+            let bookings = crate::bookings::scan(conn, &folder, uid, booking_html.as_deref(), booking_text.as_deref(), excluded, &check).unwrap_or_else(|e| {
                 tracing::debug!(error = %e, "Reading the bookings in a message failed");
                 crate::bookings::Scanned::default()
             });
@@ -408,7 +410,7 @@ pub(crate) async fn read(
     let shapes: Vec<(String, Option<String>, usize, bool)> =
         attachments.iter().map(|a| (a.content_type.clone(), a.filename.clone(), a.size, a.inline || (a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/")))).collect();
     if crate::bookings::wants_attachments(&bookings, &shapes) {
-        let (pools, events, imap, creds, user, folder, date_epoch) = (db_pool_manager.clone(), services.event_bus.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.date_epoch);
+        let (pools, events, imap, creds, user, folder, scanned) = (db_pool_manager.clone(), services.event_bus.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.clone());
         let fetched = booking_attachments.take();
         tokio::spawn(async move {
             let atts = match fetched {
@@ -424,7 +426,7 @@ pub(crate) async fn read(
                     }
                 }
             };
-            if let Err(e) = crate::bookings::read_attachments(&pools, &events, &user, &folder, uid, &atts, date_epoch).await {
+            if let Err(e) = crate::bookings::read_attachments(&pools, &events, &user, &folder, uid, &atts, &scanned).await {
                 tracing::debug!(error = %e, "Bookings: reading the attachments failed");
             }
         });
