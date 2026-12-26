@@ -12,6 +12,7 @@ import { applyJobProgress } from "@/hooks/useTagJobs";
 import { applyFilesChanged, type FilesChangedEvent } from "@/hooks/useFiles";
 import { applyNotebookChanged, type NotebookChangedEvent } from "@/hooks/useNotebook";
 import { applyCalendarChanged, type CalendarChangedEvent } from "@/hooks/useOwnCalendars";
+import { applyBookingsFound, type BookingsFoundEvent } from "@/lib/bookings";
 import { applySharedMailboxEvent, isSharedMailboxEvent, type SharedConversationsEvent, type SharedPresenceEvent } from "@/hooks/useSharedConversations";
 import { sentFolderName } from "@/lib/folders";
 import type { TagJob } from "@/types/generated/TagJob";
@@ -46,6 +47,7 @@ interface WebSocketMessage {
     | FilesChangedEvent
     | NotebookChangedEvent
     | CalendarChangedEvent
+    | BookingsFoundEvent
     | SharedConversationsEvent
     | SharedPresenceEvent;
 }
@@ -231,6 +233,12 @@ export function useWebSocket(onEvent?: (event: MailEvent) => void) {
           // Rave's own calendars changed (here, on another device, by an agent or an invitation): the calendar loads again.
           if (mailEvent.type === "CalendarChanged") {
             applyCalendarChanged(queryClient);
+            return;
+          }
+
+          // Bookings found in a message's attachments: its card and "Happening soon".
+          if (mailEvent.type === "BookingsFound") {
+            applyBookingsFound(queryClient, mailEvent);
             return;
           }
 

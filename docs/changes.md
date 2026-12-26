@@ -768,8 +768,14 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `bookings::read_attachments` reads them (`itinerary::from_attachments`) and merges what they
   hold into the message's bookings (`store::add`, which also records the scan): on opening in
   the background (a cached body's attachments fetched with `fetch_attachments`), in the deep
-  indexer inline. `itinerary::{from_itinerary, to_itinerary}` map the crate's `Booking` to the
-  server's field by field. No migration, no API change.
+  indexer inline. When that changed what the message has (`store::Added::changed`: a booking
+  more or one filled in, compared with what was kept), the user whose data it is gets the
+  WebSocket event `BookingsFound { folder, uid, count }` (for a shared mailbox's folder that is
+  the member who opened it; never pushed, no badge): the web app sets the cached message's
+  `bookings` to `count` (or loads the message again when its answer has not come yet), and
+  loads the message's bookings and "Happening soon" again (`lib/bookings`
+  `applyBookingsFound`). `itinerary::{from_itinerary, to_itinerary}` map the crate's `Booking`
+  to the server's field by field. No migration, no API change.
 
 *In the app*
 
