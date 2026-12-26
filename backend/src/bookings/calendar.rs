@@ -131,7 +131,7 @@ async fn found(services: &AppServices, session: &SessionState, folder_id: &Folde
     let f = folder.clone();
     let one = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| store::one(conn, &f, uid, idx))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
         .ok_or_else(|| AppError::NotFound("No such booking in this message".to_string()))?;
     Ok((folder, one))
 }
@@ -189,7 +189,7 @@ pub async fn add(services: &AppServices, session: &SessionState, folder_id: &Fol
     let (key, id) = (found.key.clone(), event_id.clone());
     db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| store::link(conn, &key, Some(&id)))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(json!({ "event_id": event_id, "updated": updated, "event": event }))
 }
 
@@ -202,6 +202,6 @@ pub async fn remove(services: &AppServices, session: &SessionState, folder_id: &
     let key = found.key;
     db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| store::link(conn, &key, None))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(json!({ "removed": true }))
 }

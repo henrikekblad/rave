@@ -43,7 +43,7 @@ pub async fn message_bookings(
     } else {
         db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| store::for_message(conn, &folder, uid))
             .await
-            .map_err(AppError::InternalError)?
+            .map_err(|e| AppError::InternalError(e.to_string()))?
     };
     Ok(Json(MessageBookingsResponse { bookings }).into_response())
 }
@@ -109,7 +109,7 @@ pub async fn upcoming(
         store::coming(conn, from, until)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     let cipher = crate::messages::cipher_for(&session);
     let bookings = list
         .into_iter()
@@ -142,7 +142,7 @@ pub async fn dismiss(
     }
     db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| store::dismiss(conn, &key, body.dismissed))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(serde_json::json!({ "dismissed": body.dismissed })).into_response())
 }
 
