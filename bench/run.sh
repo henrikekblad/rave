@@ -276,10 +276,17 @@ product_ref = next((i for i in prod_images if i["name"].rsplit("/", 1)[-1].split
 version = product_ref["name"].rsplit(":", 1)[1] if ":" in product_ref["name"].rsplit("/", 1)[-1] else "unknown"
 import re
 rave_version = re.match(r"\d+\.\d+\.\d+", version)
+# Other products' rows belong to the Rave release the page shows: the one
+# pinned for setup A in products/rave/compose.yml.
+try:
+    m = re.search(r"henrikekblad/rave:(\d+\.\d+\.\d+)@", open("$BENCH_DIR/products/rave/compose.yml").read())
+    rave_pinned = m.group(1) if m else None
+except OSError:
+    rave_pinned = None
 user = next(u for u in snap["users"] if u["user"] == "user01")
 meta = {
     "measured_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
-    "rave_version": os.environ.get("BENCH_RAVE_VERSION") or (rave_version.group(0) if "$PRODUCT" == "rave" and rave_version else "unknown"),
+    "rave_version": os.environ.get("BENCH_RAVE_VERSION") or (rave_version.group(0) if "$PRODUCT" == "rave" and rave_version else rave_pinned or "unknown"),
     "product": "$PRODUCT",
     "product_version": version,
     "product_project": "$PRODUCT_PROJECT",
@@ -357,7 +364,10 @@ for run in $(seq 1 "$RUNS"); do
     for n in ${USERS//,/ }; do
       ((n > 1)) || continue
       phase "users-sync-$n"
-      client --step users --users "$from-$n" --out "$RUN_DIR" --run "$run" 2>&1 | tee -a "$RUN_DIR/client.log"
+      # Users that do not sign in or sync are "did not finish" samples; the
+      # run goes on with the others (the summary counts them).
+      client --step users --users "$from-$n" --out "$RUN_DIR" --run "$run" 2>&1 | tee -a "$RUN_DIR/client.log" ||
+        say "users up to $n: some did not sign in or sync (see client.log); going on"
       from=$((n + 1))
       phase "users-settle-$n"
       sleep "$SETTLE"
