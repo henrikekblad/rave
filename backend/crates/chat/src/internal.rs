@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
-use super::bridges::{parse_bridges, BridgeConfig, BridgeLogins, LoginUpdate};
+use crate::bridges::{parse_bridges, BridgeConfig, BridgeLogins, LoginUpdate};
 
 const DEFAULT_SECRETS_DIR: &str = "/chat-secrets";
 /// Longest local part Rave makes (Matrix allows a whole ID of 255 bytes).
@@ -65,8 +65,9 @@ impl InternalConfig {
         Ok(Some((Self { homeserver, server_name, registration_token, admin_password, bridges }, updates)))
     }
 
-    /// Internal mode against a test homeserver and test bridges.
-    #[cfg(test)]
+    /// Internal mode against a test homeserver and test bridges (also for the
+    /// server's tests, feature `test-support`).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn for_tests(homeserver: &str, server_name: &str, bridges: Arc<BridgeLogins>) -> Self {
         Self {
             homeserver: homeserver.to_string(),

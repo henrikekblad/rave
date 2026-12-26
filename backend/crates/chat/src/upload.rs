@@ -15,7 +15,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use axum::body::Bytes;
+use bytes::Bytes;
 use futures::{Stream, StreamExt};
 use matrix_sdk::Client;
 use matrix_sdk::attachment::AttachmentInfo;
@@ -32,7 +32,7 @@ use tokio::io::AsyncWriteExt;
 /// The largest chat file unless `CHAT_MAX_UPLOAD_MB` says otherwise.
 pub const DEFAULT_MAX_UPLOAD_MB: u64 = 50;
 /// From this size on the web app asks whether to keep a copy on the server
-/// (bridged chats on this server's homeserver, see [`super::unkept`]).
+/// (bridged chats on this server's homeserver, see [`crate::unkept`]).
 pub const ASK_KEEP_BYTES: u64 = 100 * 1024 * 1024;
 /// A file whose body sends nothing this long is given up.
 const IDLE: Duration = Duration::from_secs(120);
@@ -476,7 +476,7 @@ mod tests {
         let t = std::time::Instant::now();
         let enc = upload_encrypted(&client, &staged).await.unwrap();
         let enc_s = t.elapsed().as_secs_f32();
-        let served = crate::matrix::media::served_size(&client, &MediaSource::Encrypted(Box::new(enc)), u64::MAX).await.unwrap();
+        let served = crate::media::served_size(&client, &MediaSource::Encrypted(Box::new(enc)), u64::MAX).await.unwrap();
         assert_eq!(served, staged.size, "the ciphertext is as long as the file");
         assert!(plain.is_valid());
         println!("{mb} MB: plain {plain_s:.1} s, encrypted {enc_s:.1} s; peak memory {} MB before, {} MB after", before, peak_mb());

@@ -1,0 +1,57 @@
+[package]
+name = "rave-chat"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's chat: Matrix rooms and what they show, notification levels, history removal, media and uploads, bridges, verification"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+serde = { workspace = true }
+# Without `matrix`, the rest is not built.
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+futures = { workspace = true, optional = true }
+# The user databases: chat snoozes, history, media retention, contact names (crates/db).
+rave-db = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
+matrix-sdk = { workspace = true, optional = true }
+# The SDK's attachment encryptor, which the SDK does not re-export (upload.rs).
+matrix-sdk-crypto = { workspace = true, optional = true }
+mime = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+# The bridges' provisioning API, Continuwuity's admin API, plain uploads.
+reqwest = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+regex = { workspace = true, optional = true }
+# The mock bridge (`bridge_mock`) for the server's tests.
+axum = { workspace = true, optional = true }
+
+[dev-dependencies]
+# Mock homeservers and bridges.
+axum = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+# A migrated user database per test.
+rave-db = { workspace = true, features = ["test-support"] }
+
+[features]
+# Matrix chat, as the server's `matrix`.
+matrix = [
+    "rave-db/matrix",
+    "dep:serde_json", "dep:tokio", "dep:tracing", "dep:futures", "dep:rave-db", "dep:rusqlite",
+    "dep:matrix-sdk", "dep:matrix-sdk-crypto", "dep:mime", "dep:bytes", "dep:reqwest", "dep:url",
+    "dep:uuid", "dep:chrono", "dep:regex",
+]
+# For the server's tests: the mock bridge (`bridge_mock`) and
+# `InternalConfig::for_tests`.
+test-support = ["dep:axum", "dep:serde_json", "dep:tokio"]

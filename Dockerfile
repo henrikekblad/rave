@@ -86,6 +86,7 @@ COPY backend/crates/db/Cargo.toml backend/crates/db/build.rs crates/db/
 COPY backend/crates/text/Cargo.toml crates/text/
 COPY backend/crates/smime/Cargo.toml crates/smime/
 COPY backend/crates/calendar/Cargo.toml crates/calendar/
+COPY backend/crates/chat/Cargo.toml crates/chat/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
 # This layer is cached as long as Cargo.toml / Cargo.lock don't change. The

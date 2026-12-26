@@ -5158,7 +5158,6 @@ dependencies = [
  "lopdf",
  "mail-parser",
  "matrix-sdk",
- "matrix-sdk-crypto",
  "matrix-sdk-ui",
  "md-5 0.10.6",
  "mime",
@@ -5172,6 +5171,7 @@ dependencies = [
  "r2d2_sqlite",
  "rand 0.9.4",
  "rave-calendar",
+ "rave-chat",
  "rave-db",
  "rave-decode",
  "rave-doc-fields",
@@ -5222,6 +5222,30 @@ dependencies = [
  "sha2 0.11.3",
  "tracing",
  "ts-rs",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "rave-chat"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "futures",
+ "matrix-sdk",
+ "matrix-sdk-crypto",
+ "mime",
+ "rave-db",
+ "regex",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
  "url",
  "uuid",
 ]

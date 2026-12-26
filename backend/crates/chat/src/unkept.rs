@@ -1,6 +1,6 @@
 //! Large files sent to a bridged chat without keeping a copy on this server.
 //!
-//! A file of at least [`super::upload::ASK_KEEP_BYTES`] sent to a bridged
+//! A file of at least [`crate::upload::ASK_KEEP_BYTES`] sent to a bridged
 //! room of the user's main account on this server's own homeserver may be
 //! sent "not kept": its message carries [`NOT_KEPT_FIELD`], and once the
 //! bridge reports it delivered to the network (`com.beeper.message_send_status`

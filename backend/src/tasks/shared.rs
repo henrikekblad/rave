@@ -46,8 +46,9 @@ use super::store::{self, sql, write_tx};
 use super::vtodo::{self, DueInput, MailLink, Patch};
 use super::TaskError;
 
-/// The room type, and the board event's type.
-pub const ROOM_TYPE: &str = "se.sensnology.rave.board";
+/// The room type (rave-chat's, which tells boards from chats), and the
+/// board event's type.
+pub const ROOM_TYPE: &str = rave_chat::BOARD_ROOM_TYPE;
 pub const BOARD_EVENT: &str = ROOM_TYPE;
 pub const CARD_EVENT: &str = "se.sensnology.rave.card";
 pub const PLACE_EVENT: &str = "se.sensnology.rave.card.place";

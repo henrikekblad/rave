@@ -34,6 +34,7 @@ rave-db = { path = "crates/db" }
 rave-text = { path = "crates/text" }
 rave-smime = { path = "crates/smime" }
 rave-calendar = { path = "crates/calendar" }
+rave-chat = { path = "crates/chat" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -52,6 +53,18 @@ ammonia = "4"
 ical = "0.11"
 rrule = "0.11"
 url = "2"
+axum = { version = "0.8", features = ["ws", "multipart"] }
+futures = "0.3.32"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+bytes = "1"
+mime = "0.3"
+# Matrix chat (the server's and rave-chat's feature `matrix`, docs/design/matrix-chat.md):
+# the SDK runs one client per user who connects an account. Not `bundled-sqlite`:
+# rusqlite above already bundles SQLite and both link the same libsqlite3-sys.
+matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "automatic-room-key-forwarding", "sqlite", "rustls-aws-lc-rs", "markdown"] }
+# The SDK's attachment encryptor (AES-CTR + SHA-256 as a reader), which the SDK
+# does not re-export. Already in the tree as matrix-sdk's own dependency.
+matrix-sdk-crypto = { version = "0.20", default-features = false }
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -70,7 +83,10 @@ rave-smime = { workspace = true }
 # The calendar's iCalendar code (read, edit, time zones, .ics files, feeds,
 # CalDAV objects) and its tables (crates/calendar).
 rave-calendar = { workspace = true }
-axum = { version = "0.8", features = ["ws", "multipart"] }
+# Chat without the server around it: rooms, notification levels, history
+# removal, media and uploads, bridges, verification (crates/chat, feature `matrix`).
+rave-chat = { workspace = true }
+axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
 serde = { workspace = true }
@@ -99,7 +115,7 @@ mail-parser = { workspace = true }
 # (encoding_rs is already in the tree via axum's multipart).
 csv = "1"
 encoding_rs = { workspace = true }
-futures = "0.3.32"
+futures = { workspace = true }
 # Files uploads: the multipart parser axum uses, on a metered body, so text
 # fields and part headers are bounded while file parts stream (already in
 # the tree via axum's multipart).
@@ -120,7 +136,7 @@ pulldown-cmark = { version = "0.13", default-features = false }
 chrono = { workspace = true }
 rrule = { workspace = true }
 chrono-tz = { workspace = true }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "http2"] }
+reqwest = { workspace = true }
 totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
 aes-gcm = "0.10"
 hmac = "0.13.0"
@@ -153,17 +169,12 @@ ammonia = { workspace = true }
 # Its tokenizer reads schema.org microdata and JSON-LD in mail (bookings); the version ammonia already brings.
 html5ever = "0.40"
 md-5 = "0.10"
-# Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK runs one
-# client per user who connects an account. Not `bundled-sqlite`: rusqlite above
-# already bundles SQLite and both link the same libsqlite3-sys.
-matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "automatic-room-key-forwarding", "sqlite", "rustls-aws-lc-rs", "markdown"], optional = true }
+# Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK, also in
+# crates/chat, and its timeline and sync service.
+matrix-sdk = { workspace = true, optional = true }
 matrix-sdk-ui = { version = "0.20", default-features = false, optional = true }
-# The SDK's attachment encryptor (AES-CTR + SHA-256 as a reader), which the SDK
-# does not re-export: large chat files are encrypted in a stream
-# (matrix/upload.rs). Already in the tree as matrix-sdk's own dependency.
-matrix-sdk-crypto = { version = "0.20", default-features = false, optional = true }
 # The file types the SDK takes for chat attachments (already in the tree via axum).
-mime = { version = "0.3", optional = true }
+mime = { workspace = true, optional = true }
 # Pictures (Files thumbnails and edits), PDFs and OLE files in the server too;
 # the decoders themselves are in crates/decode.
 image = { workspace = true }
@@ -190,7 +201,7 @@ stickers = ["rave-db/stickers"]
 ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["rave-db/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:matrix-sdk-crypto", "dep:mime"]
+matrix = ["rave-db/matrix", "rave-chat/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:mime"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
@@ -212,6 +223,8 @@ tempfile = { workspace = true }
 rave-db = { workspace = true, features = ["test-support"] }
 # The calendar's test helpers (`db::calendar::create_event`).
 rave-calendar = { workspace = true, features = ["test-support"] }
+# The mock bridge and `InternalConfig::for_tests` for the chat tests.
+rave-chat = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

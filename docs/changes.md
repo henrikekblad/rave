@@ -1209,6 +1209,22 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   about 2 % smaller again (328k → 321k lines); with 6 build jobs the build after a change to a
   route is as before within what a shared build host measures (a test build about 47 s, an
   incremental release build 25–31 s, clippy 25–29 s).
+  The chat followed (`rave-chat`, its SDK code behind its own `matrix` feature): the rooms and
+  what the chat list shows of them, bridge special messages, contact names for numbers,
+  notification levels and snoozes, personal history removal, media and the media cache, large
+  uploads and files sent not kept, the bridges' provisioning API and internal mode, device
+  verification, sync supervision and slow-request timing, re-exported at their old
+  `crate::matrix::` paths. The clients themselves (`MatrixManager` with its sync handlers, push
+  and webhooks), external accounts, the chat search index, the cached pages and removed rooms,
+  shared boards, the routes and the agents' tools stay in the server, which hands the crate what
+  it needs at start (the user databases and the index removal for `history`, the event bus as
+  `RoomUpdates`). `cargo test -p rave-chat --features matrix` runs its 101 tests in under a second
+  without building the server, and after a change to a chat file its test build takes 2 s
+  instead of the server's minute. The server crate is about 3 % smaller (326k → 317k lines), but
+  it still uses matrix-sdk itself (the clients, the routes), so its build is as before within
+  what a shared build host measures (medians of three with 6 build jobs, before → after: a test
+  build after a change to a route 61 → 56 s, an incremental release build 30 → 33 s, clippy
+  33 → 39 s, a test build after a change to a chat file 62 → 59 s).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
