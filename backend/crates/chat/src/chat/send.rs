@@ -10,9 +10,9 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedUserId};
 use matrix_sdk::Room;
 use serde::Deserialize;
 
-use crate::error::AppError;
-use crate::matrix::rooms::MAX_BODY;
-use crate::matrix::UserClient;
+use crate::ChatError;
+use crate::rooms::MAX_BODY;
+use crate::UserClient;
 
 /// Most users one message mentions.
 const MAX_MENTIONS: usize = 100;
@@ -37,22 +37,22 @@ pub struct SendBody {
     pub also_in_room: bool,
 }
 
-fn event_id(id: &str) -> Result<OwnedEventId, AppError> {
-    OwnedEventId::try_from(id).map_err(|_| AppError::BadRequest("bad event id".to_string()))
+fn event_id(id: &str) -> Result<OwnedEventId, ChatError> {
+    OwnedEventId::try_from(id).map_err(|_| ChatError::BadRequest("bad event id".to_string()))
 }
 
 /// The message as typed, without a relation yet.
-pub fn content(b: &SendBody) -> Result<RoomMessageEventContentWithoutRelation, AppError> {
+pub fn content(b: &SendBody) -> Result<RoomMessageEventContentWithoutRelation, ChatError> {
     if b.body.len() > MAX_BODY || b.formatted.as_ref().is_some_and(|f| f.len() > MAX_BODY) {
-        return Err(AppError::BadRequest("message too long".to_string()));
+        return Err(ChatError::BadRequest("message too long".to_string()));
     }
     if b.mentions.len() > MAX_MENTIONS {
-        return Err(AppError::BadRequest("too many mentions".to_string()));
+        return Err(ChatError::BadRequest("too many mentions".to_string()));
     }
     let users = b
         .mentions
         .iter()
-        .map(|u| OwnedUserId::try_from(u.as_str()).map_err(|_| AppError::BadRequest("bad user id".to_string())))
+        .map(|u| OwnedUserId::try_from(u.as_str()).map_err(|_| ChatError::BadRequest("bad user id".to_string())))
         .collect::<Result<Vec<_>, _>>()?;
     let mut content = match b.formatted.as_deref().filter(|f| !f.trim().is_empty()) {
         Some(html) => RoomMessageEventContentWithoutRelation::text_html(b.body.as_str(), html),
@@ -70,7 +70,7 @@ pub fn content(b: &SendBody) -> Result<RoomMessageEventContentWithoutRelation, A
 }
 
 /// The relation a message gets: a reply, a message in a thread, or none.
-pub fn reply_for(reply_to: Option<&str>, thread: Option<&str>) -> Result<Option<Reply>, AppError> {
+pub fn reply_for(reply_to: Option<&str>, thread: Option<&str>) -> Result<Option<Reply>, ChatError> {
     Ok(match (thread, reply_to) {
         // In a thread: after its latest message (or the root, for the
         // first answer), not as a quote.
@@ -84,16 +84,16 @@ pub fn reply_for(reply_to: Option<&str>, thread: Option<&str>) -> Result<Option<
     })
 }
 
-fn reply_failed(e: impl std::fmt::Display) -> AppError {
+fn reply_failed(e: impl std::fmt::Display) -> ChatError {
     tracing::debug!(error = %e, "Matrix: reply target");
-    AppError::NotFound("The message to answer was not found".to_string())
+    ChatError::NotFound("The message to answer was not found".to_string())
 }
 
 /// Send what the composer made, through the SDK's send queue.
-pub async fn send_message(c: &UserClient, room: &Room, b: SendBody) -> Result<(), AppError> {
+pub async fn send_message(c: &UserClient, room: &Room, b: SendBody) -> Result<(), ChatError> {
     let content = content(&b)?;
-    let t = c.timeline(room.room_id()).await.map_err(AppError::InternalError)?;
-    let send = |e: matrix_sdk_ui::timeline::Error| AppError::InternalError(e.to_string());
+    let t = c.timeline(room.room_id()).await.map_err(ChatError::InternalError)?;
+    let send = |e: matrix_sdk_ui::timeline::Error| ChatError::InternalError(e.to_string());
     match reply_for(b.reply_to.as_deref(), b.thread.as_deref())? {
         None => {
             t.send(content.with_relation(None).into()).await.map_err(send)?;

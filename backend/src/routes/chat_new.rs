@@ -458,7 +458,7 @@ pub async fn address_join(
         // An invite is accepted by open_board, after its limit check.
         let join = room.state() != RoomState::Joined;
         let leave = room.clone();
-        match super::boards::open_board(&pool, &user, &c, room, join).await {
+        match super::boards::open_board(&pool, &user, &c, room.into(), join).await {
             Ok(list) => out["list"] = list,
             Err(e) => {
                 // Over the board limit after all (a board found only once

@@ -44,9 +44,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use super::{Account, MatrixManager};
-use crate::calendar::http::PrivateHosts;
-use crate::net_guard::is_non_public_ip;
+use crate::host::AddressGuard;
+use crate::{Account, MatrixManager};
 
 /// Where the homeserver sends the browser back to, after the origin.
 pub const CALLBACK_PATH: &str = "/api/chat/connect/oauth/callback";
@@ -78,20 +77,14 @@ pub const NO_PASSWORD: &str = "This homeserver does not take passwords from apps
 
 /// The network guard for external homeservers.
 pub struct Net {
-    hosts: Arc<PrivateHosts>,
+    hosts: Arc<dyn AddressGuard>,
 }
 
 impl Net {
-    /// `MATRIX_ALLOWED_PRIVATE_HOSTS`: private hosts external accounts may
-    /// reach (a homeserver on the LAN).
-    pub fn from_env() -> Result<Self, String> {
-        let raw = std::env::var("MATRIX_ALLOWED_PRIVATE_HOSTS").unwrap_or_default();
-        Self::allowing(&raw)
-    }
-
-    pub fn allowing(raw: &str) -> Result<Self, String> {
-        let hosts = PrivateHosts::parse(raw).map_err(|e| e.replace("CALENDAR_ALLOWED_PRIVATE_HOSTS", "MATRIX_ALLOWED_PRIVATE_HOSTS"))?;
-        Ok(Self { hosts: Arc::new(hosts) })
+    /// With the server's list of private hosts external accounts may reach
+    /// (`MATRIX_ALLOWED_PRIVATE_HOSTS`: a homeserver on the LAN).
+    pub fn new(hosts: Arc<dyn AddressGuard>) -> Self {
+        Self { hosts }
     }
 
     /// The HTTP client for one external account (also handed to the SDK).
@@ -111,7 +104,7 @@ impl Net {
                 if downgrade {
                     return a.error("redirect from https to http");
                 }
-                match check_url(&hosts, a.url()) {
+                match check_url(hosts.as_ref(), a.url()) {
                     Ok(()) => a.follow(),
                     Err(e) => a.error(e),
                 }
@@ -121,14 +114,14 @@ impl Net {
     }
 
     pub fn check(&self, url: &Url) -> Result<(), String> {
-        check_url(&self.hosts, url)
+        check_url(self.hosts.as_ref(), url)
     }
 }
 
 /// Whether Rave may send a request to `url`: http(s), no credentials in it,
 /// an IP literal only when allowed, plain http only to listed private hosts.
 /// Names are checked again when they resolve ([`Resolver`]).
-fn check_url(hosts: &PrivateHosts, url: &Url) -> Result<(), String> {
+fn check_url(hosts: &dyn AddressGuard, url: &Url) -> Result<(), String> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err("credentials in the address".into());
     }
@@ -148,15 +141,15 @@ fn check_url(hosts: &PrivateHosts, url: &Url) -> Result<(), String> {
 
 /// An IP literal: refused unless allowed; `true` when it is a private one
 /// that is allowed (listed), so plain http is fine.
-fn ip_ok(hosts: &PrivateHosts, ip: IpAddr) -> Result<bool, String> {
+fn ip_ok(hosts: &dyn AddressGuard, ip: IpAddr) -> Result<bool, String> {
     if !hosts.ip_allowed(ip, false) {
         return Err("this address is not allowed (MATRIX_ALLOWED_PRIVATE_HOSTS)".into());
     }
-    Ok(is_non_public_ip(ip))
+    Ok(hosts.is_non_public(ip))
 }
 
 struct Resolver {
-    hosts: Arc<PrivateHosts>,
+    hosts: Arc<dyn AddressGuard>,
 }
 
 impl reqwest::dns::Resolve for Resolver {
@@ -407,17 +400,18 @@ pub fn external_enabled(v: Option<&str>) -> bool {
 }
 
 impl External {
-    pub fn from_env() -> Result<Self, String> {
+    /// `MATRIX_EXTERNAL` and `MATRIX_PUBLIC_URL`, with the server's guard.
+    pub fn from_env(guard: Arc<dyn AddressGuard>) -> Result<Self, String> {
         let env = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         let enabled = external_enabled(env("MATRIX_EXTERNAL").as_deref());
-        Ok(Self::new(Net::from_env()?, enabled, env("MATRIX_PUBLIC_URL")))
+        Ok(Self::new(Net::new(guard), enabled, env("MATRIX_PUBLIC_URL")))
     }
 
     pub fn new(net: Net, enabled: bool, public_url: Option<String>) -> Self {
         Self { net, enabled, public_url, pending: Mutex::new(HashMap::new()), device: Mutex::new(HashMap::new()) }
     }
 
-    pub(super) fn take_pending(&self, user: &str) {
+    pub(crate) fn take_pending(&self, user: &str) {
         self.pending.lock().unwrap().retain(|_, p| p.user != user);
     }
 
@@ -569,7 +563,7 @@ async fn whoami(http: &reqwest::Client, homeserver: &Url, access_token: &str) ->
 }
 
 fn now_ms() -> u64 {
-    super::now_ms()
+    crate::now_ms()
 }
 
 impl MatrixManager {
@@ -605,9 +599,9 @@ impl MatrixManager {
         drop(client);
         // A new device on a fresh store: what the chat index holds of an
         // account connected before goes too.
-        super::index::forget(user, Account::External, self.get(user).await.is_some()).await;
+        crate::index::forget(user, Account::External, self.get(user).await.is_some()).await;
         self.start_account(user, Account::External).await?;
-        tracing::info!(user = %super::short(user), "Matrix: external account connected");
+        tracing::info!(user = %crate::short(user), "Matrix: external account connected");
         Ok(user_id)
     }
 
@@ -705,13 +699,13 @@ impl MatrixManager {
             return (Some(p.user), OAuthOutcome::Cancelled);
         }
         if let Err(e) = p.client.oauth().finish_login(UrlOrQuery::Query(query.to_string())).await {
-            tracing::warn!(user = %super::short(&p.user), error = %e, "Matrix: OAuth sign-in failed");
+            tracing::warn!(user = %crate::short(&p.user), error = %e, "Matrix: OAuth sign-in failed");
             return (Some(p.user), OAuthOutcome::Failed);
         }
         match self.finish_external(&p.user, p.client, &p.homeserver).await {
             Ok(_) => (Some(p.user), OAuthOutcome::Connected),
             Err(e) => {
-                tracing::warn!(user = %super::short(&p.user), error = %e, "Matrix: could not start after OAuth sign-in");
+                tracing::warn!(user = %crate::short(&p.user), error = %e, "Matrix: could not start after OAuth sign-in");
                 (Some(p.user), OAuthOutcome::Failed)
             }
         }
@@ -798,7 +792,7 @@ impl MatrixManager {
         match self.device_code_connect(user, &p, tokens).await {
             Ok(user_id) => DeviceLogin::Connected { user_id },
             Err(e) => {
-                tracing::warn!(user = %super::short(user), error = %e, "Matrix: device-code sign-in failed");
+                tracing::warn!(user = %crate::short(user), error = %e, "Matrix: device-code sign-in failed");
                 DeviceLogin::Failed { error: e }
             }
         }
@@ -833,10 +827,10 @@ impl MatrixManager {
         if let Some(client) = client
             && let Err(e) = client.logout().await
         {
-            tracing::warn!(user = %super::short(user), error = %e, "Matrix: logout failed");
+            tracing::warn!(user = %crate::short(user), error = %e, "Matrix: logout failed");
         }
         let main = self.get(user).await.is_some();
-        super::index::forget(user, super::Account::External, main).await;
+        crate::index::forget(user, Account::External, main).await;
         self.fresh_external_dir(user)
     }
 }

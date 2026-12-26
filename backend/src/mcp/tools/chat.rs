@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, wrap};
 use crate::auth::app_tokens::{SCOPE_CHAT_READ, SCOPE_CHAT_SEND};
 use crate::error::AppError;
+use rave_chat::ChatError;
 use crate::matrix::UserClient;
 use crate::matrix::chat::{self, direct::DirectBody, send::SendBody};
 
@@ -195,7 +196,7 @@ async fn clients(ctx: &ToolCtx) -> Result<Vec<std::sync::Arc<UserClient>>, ToolE
 async fn joined_room(ctx: &ToolCtx, id: &str) -> Result<(std::sync::Arc<UserClient>, matrix_sdk::Room), ToolError> {
     clients(ctx).await?;
     chat::joined(&ctx.session.user_hash, id.trim()).await.map_err(|e| match e {
-        AppError::NotFound(_) | AppError::BadRequest(_) => ToolError::from(NO_ROOM),
+        ChatError::NotFound(_) | ChatError::BadRequest(_) => ToolError::from(NO_ROOM),
         _ => ToolError::from("Rave could not open this chat"),
     })
 }
@@ -308,7 +309,7 @@ fn pick_rooms(list: &Value, f: &RoomFilter, limit: usize) -> (Vec<Value>, usize)
 pub(super) async fn list_rooms(ctx: &ToolCtx, f: RoomFilter) -> Result<ToolOutput, ToolError> {
     clients(ctx).await?;
     let limit = f.limit.unwrap_or(50).clamp(1, MAX_ROOMS);
-    let v = outcome(chat::rooms(&ctx.session.user_hash).await).await?;
+    let v = outcome(chat::rooms(&ctx.session.user_hash).await.map_err(AppError::from)).await?;
     let (rooms, total) = pick_rooms(&v, &f, limit);
     let n = rooms.len();
     let data = json!({ "rooms": rooms, "total": total, "invites": v["invites"] });
@@ -433,7 +434,7 @@ pub struct ReadArgs {
 /// The room's timeline with at least `back` messages loaded (or its start).
 async fn timeline(ctx: &ToolCtx, room: &str, back: usize) -> Result<(Vec<Value>, bool), ToolError> {
     let back = u16::try_from(back.min(MAX_LOAD)).unwrap_or(u16::MAX);
-    let v = outcome(chat::timeline(&ctx.session.user_hash, room, back).await).await?;
+    let v = outcome(chat::timeline(&ctx.session.user_hash, room, back).await.map_err(AppError::from)).await?;
     let all = v["messages"].as_array().cloned().unwrap_or_default();
     Ok((all, v["prev_available"].as_bool().unwrap_or(false)))
 }
@@ -518,7 +519,7 @@ pub(super) async fn search(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, T
         return Err("Give a query".into());
     }
     crate::matrix::global().ok_or(NOT_SET_UP)?;
-    let params = chat::search::SearchParams {
+    let params = crate::matrix::chat_search::SearchParams {
         q: search_query(&a.query, a.after.as_deref(), a.before.as_deref())?,
         room: a.room,
         network: a.network,
@@ -526,7 +527,7 @@ pub(super) async fn search(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, T
         offset: a.offset.unwrap_or(0).min(10_000),
         ..Default::default()
     };
-    let v = outcome(chat::search::search(&ctx.session.user_hash, ctx.services.search_engine.clone(), params).await).await?;
+    let v = outcome(crate::matrix::chat_search::search(&ctx.session.user_hash, ctx.services.search_engine.clone(), params).await).await?;
     if v["mail_only"].as_bool().unwrap_or(false) {
         return Err("The query uses a mail-only operator (in:, has:, is:, ...); chats know from:, filename:, after: and before:".into());
     }
@@ -574,7 +575,7 @@ pub(super) async fn send_message(ctx: &ToolCtx, a: SendArgs) -> Result<ToolOutpu
         thread,
         also_in_room: false,
     };
-    chat::send::send_message(&c, &room, body).await.map_err(send_error)?;
+    chat::send::send_message(&c, &room, body).await.map_err(|e| send_error(e.into()))?;
     let room_id = room.room_id().to_string();
     Ok(ToolOutput {
         text: json!({ "status": "sent", "room": room_id, "network": network, "note": "Sent at once; there is no undo." }).to_string(),
@@ -592,7 +593,7 @@ pub struct DirectArgs {
 pub(super) async fn open_direct(ctx: &ToolCtx, a: DirectArgs) -> Result<ToolOutput, ToolError> {
     let (_, room) = joined_room(ctx, &a.room).await?;
     let body = DirectBody { user_id: a.user_id.trim().to_string(), room: room.room_id().to_string(), create: true };
-    let v = outcome(chat::direct::direct(&ctx.session.user_hash, body).await).await?;
+    let v = outcome(chat::direct::direct(&ctx.session.user_hash, body).await.map_err(AppError::from)).await?;
     let data = json!({ "room": v["room"], "created": v["created"], "joined": v["joined"] });
     Ok(ToolOutput {
         text: data.to_string(),

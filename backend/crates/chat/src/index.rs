@@ -1,5 +1,6 @@
 //! Chat search: decrypted chat messages and the text of files posted in
-//! chats into the user's chat index ([`crate::search::chat`]), for every
+//! chats into the user's chat index (the server's `search::chat`, through
+//! [`crate::host::ChatSearch`]), for every
 //! account a user has (main and external), encrypted rooms included.
 //!
 //! - **Live:** every timeline event sync delivers (after the SDK decrypted
@@ -40,11 +41,11 @@ use matrix_sdk::{Client, Room, RoomState};
 use serde_json::Value;
 use tokio::sync::{mpsc, Notify, Semaphore};
 
-use super::rooms::{self, RoomMeta};
-use super::{short, Account};
-use crate::db::{self, chat_index, chat_kept};
-use crate::search::chat::{ChatDoc, Removal, MAX_BODY};
-use crate::search::engine::SearchEngine;
+use crate::host::{host, ChatSearch, ExtractFailure, FileReaders};
+use crate::rooms::{self, RoomMeta};
+use crate::search_doc::{ChatDoc, Removal, MAX_BODY};
+use crate::{is_board, short, Account};
+use rave_db::{self as db, chat_index, chat_kept};
 
 /// Pages of history read at once, over all users.
 const BACKFILL_SLOTS: usize = 2;
@@ -75,14 +76,13 @@ const MAX_RESTARTS: u32 = 3;
 /// counts as read.
 const MAX_EMPTY_PAGES: u32 = 50;
 
-static ENGINE: OnceLock<Arc<SearchEngine>> = OnceLock::new();
 static DB: OnceLock<Arc<db::pool::DbPoolManager>> = OnceLock::new();
 static SLOTS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(BACKFILL_SLOTS));
 /// Per `user|account`: raised when the account is forgotten, so that the
 /// writes of its stopped indexer (a blocking write cannot be aborted) do
 /// not land after [`forget`].
 static GENERATIONS: LazyLock<std::sync::Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
-/// Per `user|account`: the chat index epoch ([`SearchEngine::chat_epoch`])
+/// Per `user|account`: the chat index epoch ([`ChatSearch::epoch`])
 /// whose history reading was started.
 static EPOCHS: LazyLock<std::sync::Mutex<HashMap<String, u64>>> = LazyLock::new(Default::default);
 
@@ -90,15 +90,19 @@ fn generation(user: &str, account: &str) -> u64 {
     GENERATIONS.lock().unwrap_or_else(|e| e.into_inner()).get(&format!("{user}|{account}")).copied().unwrap_or(0)
 }
 
-/// Set at startup (main), before clients start.
-pub fn init(engine: Arc<SearchEngine>, db: Arc<db::pool::DbPoolManager>) {
-    let _ = ENGINE.set(engine);
-    rave_chat::history::init(db.clone(), remove_room_index);
+/// The server's chat search index, when search is set up.
+fn engine() -> Option<&'static dyn ChatSearch> {
+    host().search()
+}
+
+/// Set at startup (main), after the host is installed and before clients start.
+pub fn init(db: Arc<db::pool::DbPoolManager>) {
+    crate::history::init(db.clone(), remove_room_index);
     let _ = DB.set(db);
 }
 
 fn now_secs() -> i64 {
-    (super::now_ms() / 1000) as i64
+    (crate::now_ms() / 1000) as i64
 }
 
 /// The kept (deleted) messages among `event_ids` of one of the user's
@@ -211,7 +215,7 @@ fn strip_reply_fallback(body: &str) -> String {
 pub fn plain_text(content: &Value) -> String {
     let (body, _, formatted) = rooms::content_fields(content);
     if let Some(html) = formatted {
-        let text = crate::snippet::html_to_text(&strip_mx_reply(&html));
+        let text = rave_text::snippet::html_to_text(&strip_mx_reply(&html));
         let text = text.trim();
         if !text.is_empty() {
             return rooms::cap(text, MAX_BODY);
@@ -349,13 +353,13 @@ enum Op {
     Utd { room: String, event_id: String, session_id: String },
 }
 
-fn allowed_in_history(histories: &HashMap<String, super::history::Visibility>, op: &Op) -> bool {
+fn allowed_in_history(histories: &HashMap<String, crate::history::Visibility>, op: &Op) -> bool {
     let (room, target, source) = match op {
         Op::Upsert { doc, source, .. } => (&doc.room, &doc.event_id, Some(source.as_str())),
         Op::Delete { room, event_id, .. } | Op::Utd { room, event_id, .. } => (room, event_id, None),
     };
     let history = histories.get(room);
-    super::history::visible(history, Some(target)) && source.is_none_or(|event| super::history::visible(history, Some(event)))
+    crate::history::visible(history, Some(target)) && source.is_none_or(|event| crate::history::visible(history, Some(event)))
 }
 
 /// One account's indexer.
@@ -364,7 +368,7 @@ struct Indexer {
     account: Account,
     client: Client,
     meta: Arc<RoomMeta>,
-    engine: Arc<SearchEngine>,
+    engine: &'static dyn ChatSearch,
     db: Arc<db::pool::DbPoolManager>,
     files_wake: Notify,
     /// The account's [`generation`] when it started: writes stop once it
@@ -375,7 +379,7 @@ struct Indexer {
 /// Start indexing one client: event handlers on it and the background
 /// tasks (to abort when the client stops).
 pub fn spawn(client: &Client, meta: Arc<RoomMeta>, user: &str, account: Account) -> Vec<tokio::task::JoinHandle<()>> {
-    let (Some(engine), Some(db)) = (ENGINE.get().cloned(), DB.get().cloned()) else {
+    let (Some(engine), Some(db)) = (engine(), DB.get().cloned()) else {
         return Vec::new();
     };
     let ix = Arc::new(Indexer {
@@ -394,9 +398,9 @@ pub fn spawn(client: &Client, meta: Arc<RoomMeta>, user: &str, account: Account)
         client.add_event_handler(move |ev: AnySyncTimelineEvent, room: Room, raw: RawEvent| {
             let (tx, ix) = (tx.clone(), ix.clone());
             async move {
-                // Board rooms' notices are not chat (crate::matrix::boards),
+                // Board rooms' notices are not chat (the server's boards),
                 // nor are a bridge's in its management room.
-                if super::boards::is_board(&room) || ix.meta.bridge_room(&room).await.is_some() {
+                if is_board(&room) || ix.meta.bridge_room(&room).await.is_some() {
                     return;
                 }
                 let Ok(v) = serde_json::from_str::<Value>(raw.get()) else { return };
@@ -441,7 +445,7 @@ impl Indexer {
     /// The chat index was made new (an upgrade with other fields): read
     /// this account's history again, once per new index.
     async fn restart_if_new_index(&self) {
-        let epoch = self.engine.chat_epoch(&self.user);
+        let epoch = self.engine.epoch(&self.user);
         let key = format!("{}|{}", self.user, self.acct());
         if EPOCHS.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied().unwrap_or(0) == epoch {
             return;
@@ -453,7 +457,7 @@ impl Indexer {
             if !current() { return Ok(()) }
             let tx = db::write_tx(c).map_err(|e| e.to_string())?;
             chat_index::restart_account(&tx, account)?;
-            super::history::reset_index(&tx, &identity)?;
+            crate::history::reset_index(&tx, &identity)?;
             tx.commit().map_err(|e| e.to_string())
         })
         .await;
@@ -481,13 +485,13 @@ impl Indexer {
             }
         };
         let ids = rows.iter().map(|row| row.event_id.clone()).collect();
-        let Ok(histories) = super::history::for_events(&self.user, &self.client, ids).await else { return };
+        let Ok(histories) = crate::history::for_events(&self.user, &self.client, ids).await else { return };
         let docs: Vec<ChatDoc> = rows.into_iter().filter(|row| {
-            super::history::visible(histories.get(&row.room_id), Some(&row.event_id))
+            crate::history::visible(histories.get(&row.room_id), Some(&row.event_id))
         }).map(kept_doc).collect();
-        let (engine, user, current) = (self.engine.clone(), self.user.clone(), self.current());
+        let (engine, user, current) = (self.engine, self.user.clone(), self.current());
         let n = docs.len();
-        match tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.apply_if(docs, &[], &current)).await {
+        match tokio::task::spawn_blocking(move || engine.apply_if(&user, docs, &[], &current)).await {
             Ok(Ok(_)) => tracing::info!(user = %short(&self.user), account, kept = n, "Chat index: kept messages put back"),
             _ => tracing::warn!(user = %short(&self.user), account, "Chat index: could not put kept messages back"),
         }
@@ -515,8 +519,8 @@ impl Indexer {
             }
         }
         for room in left {
-            let (engine, u, r) = (self.engine.clone(), self.user.clone(), room.clone());
-            let removed = tokio::task::spawn_blocking(move || engine.open_chat_index(&u)?.delete_room(account, &r)).await;
+            let (engine, u, r) = (self.engine, self.user.clone(), room.clone());
+            let removed = tokio::task::spawn_blocking(move || engine.delete_room(&u, account, &r)).await;
             if !matches!(removed, Ok(Ok(()))) {
                 tracing::warn!(user = %short(&self.user), "Chat index: could not remove a left room's messages");
                 continue;
@@ -542,7 +546,7 @@ impl Indexer {
             let mut names = Names::default();
             let mut ops = Vec::new();
             for (room, event, parsed) in batch {
-                let visible = super::history::refresh(&self.user, &room, self.acct(), Some(&event)).await.unwrap_or_else(|error| {
+                let visible = crate::history::refresh(&self.user, &room, self.acct(), Some(&event)).await.unwrap_or_else(|error| {
                     tracing::warn!(%error, "Chat index: could not verify live history");
                     false
                 });
@@ -602,14 +606,14 @@ impl Indexer {
         if ops.is_empty() {
             return Ok(());
         }
-        let readers = crate::search::extract::global().cloned();
+        let readers = self.engine.readers();
         let _guard = history_lock(&self.user, self.acct()).await;
         let hidden = removed_or_empty(&self.user, &self.client).await;
         let events = ops.iter().flat_map(|op| match op {
             Op::Upsert { doc, source, .. } => [Some(doc.event_id.clone()), Some(source.clone())],
             Op::Delete { event_id, .. } | Op::Utd { event_id, .. } => [Some(event_id.clone()), None],
         }).flatten().collect();
-        let histories = super::history::for_events(&self.user, &self.client, events).await?;
+        let histories = crate::history::for_events(&self.user, &self.client, events).await?;
         let ops: Vec<_> = ops.into_iter().filter(|op| allowed_in_history(&histories, op) && match op {
             Op::Upsert { doc, .. } => !hidden.contains(&(doc.room.clone(), doc.event_id.clone())),
             Op::Delete { room, event_id, .. } | Op::Utd { room, event_id, .. } => !hidden.contains(&(room.clone(), event_id.clone())),
@@ -654,7 +658,7 @@ impl Indexer {
                         noted.push((doc.room.clone(), doc.event_id.clone(), doc.ts, m));
                     }
                     if let (Some(t), Some((mime, size))) = (&readers, &file) {
-                        let ct = crate::search::mime::effective_type(mime, Some(&doc.filename));
+                        let ct = self.engine.effective_type(mime, Some(&doc.filename));
                         if t.allows(&ct, *size) {
                             files.push((doc.room.clone(), doc.event_id.clone(), doc.ts));
                         }
@@ -667,8 +671,8 @@ impl Indexer {
         }
         let mut file_again = Vec::new();
         if !upserts.is_empty() || !removals.is_empty() {
-            let (engine, user, current) = (self.engine.clone(), self.user.clone(), self.current());
-            let applied = tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.apply_if(upserts, &removals, &current))
+            let (engine, user, current) = (self.engine, self.user.clone(), self.current());
+            let applied = tokio::task::spawn_blocking(move || engine.apply_if(&user, upserts, &removals, &current))
                 .await
                 .map_err(|e| e.to_string())??;
             match applied {
@@ -695,7 +699,7 @@ impl Indexer {
             }
             if let Some(identity) = identity {
                 let indexed: Vec<_> = resolved.iter().chain(utds.iter().map(|(_, event, _)| event)).cloned().collect();
-                super::history::mark_indexed(c, &identity, &indexed)?;
+                crate::history::mark_indexed(c, &identity, &indexed)?;
             }
             let mut added = false;
             for (room, ev, ts) in &files {
@@ -762,8 +766,8 @@ impl Indexer {
         if let Some(d) = batch.iter().rev().find(|d| d.event_id == event_id) {
             return Some(d.clone());
         }
-        let (engine, user, account, id) = (self.engine.clone(), self.user.clone(), self.acct(), event_id.to_string());
-        tokio::task::spawn_blocking(move || engine.open_chat_index(&user).ok().and_then(|ix| ix.get(account, &id))).await.ok().flatten()
+        let (engine, user, account, id) = (self.engine, self.user.clone(), self.acct(), event_id.to_string());
+        tokio::task::spawn_blocking(move || engine.get(&user, account, &id)).await.ok().flatten()
     }
 
     /// Read every joined room's history backwards, newest rooms first; then
@@ -778,8 +782,8 @@ impl Indexer {
         tokio::time::sleep(Duration::from_secs(10)).await;
         // Opened now, so that one made new (other fields) is read again
         // right away.
-        let (engine, user) = (self.engine.clone(), self.user.clone());
-        if let Ok(Err(e)) = tokio::task::spawn_blocking(move || engine.open_chat_index(&user).map(|_| ())).await {
+        let (engine, user) = (self.engine, self.user.clone());
+        if let Ok(Err(e)) = tokio::task::spawn_blocking(move || engine.open(&user)).await {
             tracing::warn!(user = %short(&self.user), error = %e, "Chat index: could not open");
         }
         let Some(identity) = self.client.user_id().map(ToString::to_string) else { return };
@@ -794,7 +798,7 @@ impl Indexer {
             }
             let mut rooms: Vec<(String, i64)> = Vec::new();
             for r in self.client.joined_rooms() {
-                if super::boards::is_board(&r) || self.meta.bridge_room(&r).await.is_some() {
+                if is_board(&r) || self.meta.bridge_room(&r).await.is_some() {
                     continue;
                 }
                 rooms.push((r.room_id().to_string(), r.latest_event_timestamp().map_or(0, |t| u64::from(t.0) as i64)));
@@ -802,8 +806,8 @@ impl Indexer {
             let owner = identity.clone();
             let next = db::pool::with_user_db(&self.db, &self.user, move |c| {
                 chat_index::add_rooms(c, account, &rooms)?;
-                super::history::finish_backfill(c, &owner, account)?;
-                if let Some((room, events)) = super::history::pending_index(c, &owner, account)? {
+                crate::history::finish_backfill(c, &owner, account)?;
+                if let Some((room, events)) = crate::history::pending_index(c, &owner, account)? {
                     return Ok(Some(Work::Verified { room, events }));
                 }
                 Ok(match chat_index::next_room(c, account)? {
@@ -894,13 +898,13 @@ impl Indexer {
     }
 
     async fn refresh_history_positions(&self, positions: &mut HashMap<String, (Option<String>, Option<u64>)>) {
-        let Ok(histories) = super::history::cleared_rooms(&self.user, &self.client).await else { return };
+        let Ok(histories) = crate::history::cleared_rooms(&self.user, &self.client).await else { return };
         for room in self.client.joined_rooms() {
             let id = room.room_id().as_str();
             if !histories.contains(id) { continue }
             let marker = (room.last_prev_batch(), room.latest_event_timestamp().map(|ts| ts.0.into()));
             if positions.get(id) == Some(&marker) { continue }
-            match super::history::refresh(&self.user, &room, self.acct(), None).await {
+            match crate::history::refresh(&self.user, &room, self.acct(), None).await {
                 Ok(true) => { positions.insert(id.to_owned(), marker); }
                 Ok(false) => {}
                 Err(error) => tracing::warn!(%error, "Chat index: could not refresh history position"),
@@ -934,7 +938,7 @@ impl Indexer {
         }
         self.write(ops).await.map_err(PageError::Failed)?;
         let identity = identity.to_owned();
-        db::pool::with_user_db(&self.db, &self.user, move |conn| super::history::mark_indexed(conn, &identity, &events))
+        db::pool::with_user_db(&self.db, &self.user, move |conn| crate::history::mark_indexed(conn, &identity, &events))
             .await.map_err(PageError::Failed)
     }
 
@@ -1098,9 +1102,9 @@ impl Indexer {
                 _ = self.files_wake.notified() => {}
                 _ = tokio::time::sleep(RETRY_SWEEP) => {}
             }
-            let Some(readers) = crate::search::extract::global().cloned() else { continue };
+            let Some(readers) = self.engine.readers() else { continue };
             if !heic_checked {
-                heic_checked = self.queue_old_heic(&readers).await;
+                heic_checked = self.queue_old_heic(readers.as_ref()).await;
             }
             loop {
                 let due = db::pool::with_user_db(&self.db, &self.user, move |c| chat_index::files_due(c, account, now_secs(), 20)).await;
@@ -1110,7 +1114,7 @@ impl Indexer {
                 }
                 let mut stop = false;
                 for (room_id, event_id) in due {
-                    let outcome = self.read_file(&readers, &room_id, &event_id).await;
+                    let outcome = self.read_file(readers.as_ref(), &room_id, &event_id).await;
                     let ev = event_id.clone();
                     let now = now_secs();
                     let _ = db::pool::with_user_db(&self.db, &self.user, move |c| match outcome {
@@ -1136,9 +1140,9 @@ impl Indexer {
     /// queue those indexed before it, which were left unread then. Done
     /// when `user_meta` has [`HEIC_QUEUED`] for the account. True when
     /// there is nothing more to do (done now or before, or not wanted).
-    async fn queue_old_heic(&self, readers: &crate::search::extract::Extractor) -> bool {
+    async fn queue_old_heic(&self, readers: &dyn FileReaders) -> bool {
         use rusqlite::OptionalExtension;
-        if !crate::ocr::render::available() || !readers.allows("image/heic", 1 << 20) {
+        if !self.engine.ocr_available() || !readers.allows("image/heic", 1 << 20) {
             return true;
         }
         let account = self.acct();
@@ -1153,8 +1157,8 @@ impl Indexer {
             Ok(false) => {}
             Err(_) => return false,
         }
-        let (engine, user) = (self.engine.clone(), self.user.clone());
-        let found = tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.heic_files(account)).await;
+        let (engine, user) = (self.engine, self.user.clone());
+        let found = tokio::task::spawn_blocking(move || engine.heic_files(&user, account)).await;
         let Ok(Ok(found)) = found else { return false };
         let current = self.current();
         let queued = db::pool::with_user_db(&self.db, &self.user, move |c| {
@@ -1188,9 +1192,7 @@ impl Indexer {
     }
 
     /// Download (and decrypt) one file and index its text.
-    async fn read_file(&self, readers: &crate::search::extract::Extractor, room_id: &str, event_id: &str) -> FileOutcome {
-        use crate::search::extract::ExtractError;
-        use crate::search::mime::effective_type;
+    async fn read_file(&self, readers: &dyn FileReaders, room_id: &str, event_id: &str) -> FileOutcome {
         let (Ok(rid), Ok(eid)) = (<&RoomId>::try_from(room_id), <&EventId>::try_from(event_id)) else { return FileOutcome::Done };
         let Some(room) = self.client.get_room(rid) else { return FileOutcome::Done };
         let ev = match tokio::time::timeout(REQUEST_TIMEOUT, room.load_or_fetch_event(eid, None)).await {
@@ -1202,14 +1204,14 @@ impl Indexer {
         let Ok(v) = serde_json::from_str::<Value>(ev.raw().json().get()) else { return FileOutcome::Done };
         let Parsed::Message(m) = parse_event(&v) else { return FileOutcome::Done };
         let Some((mime, size)) = m.file else { return FileOutcome::Done };
-        let ct = effective_type(&mime, Some(&m.filename));
+        let ct = self.engine.effective_type(&mime, Some(&m.filename));
         if !readers.allows(&ct, size) {
             return FileOutcome::Done;
         }
-        let Some(source) = super::media::source(&v["content"]) else { return FileOutcome::Done };
+        let Some(source) = crate::media::source(&v["content"]) else { return FileOutcome::Done };
         // `info.size` is the sender's word: ask the homeserver before
         // downloading a file larger than the readers take.
-        match tokio::time::timeout(DOWNLOAD_TIMEOUT, super::media::served_size(&self.client, &source, super::media::max_serve_bytes())).await {
+        match tokio::time::timeout(DOWNLOAD_TIMEOUT, crate::media::served_size(&self.client, &source, crate::media::max_serve_bytes())).await {
             Ok(Ok(n)) if readers.allows(&ct, n) => {}
             Ok(Ok(_)) => return FileOutcome::Done,
             Ok(Err(e)) => {
@@ -1230,22 +1232,22 @@ impl Indexer {
         if !readers.allows(&ct, data.len() as u64) {
             return FileOutcome::Done;
         }
-        match readers.extract(&data, &ct, crate::search::attachments::MAX_TEXT_PER_MESSAGE).await {
+        match readers.extract(&data, &ct).await {
             Ok(text) => {
                 if text.trim().is_empty() {
                     return FileOutcome::Done;
                 }
-                let (engine, user, account, ev, current) = (self.engine.clone(), self.user.clone(), self.acct(), m.event_id.clone(), self.current());
-                match tokio::task::spawn_blocking(move || engine.open_chat_index(&user)?.set_file_text_if(account, &ev, text, &current)).await {
+                let (engine, user, account, ev, current) = (self.engine, self.user.clone(), self.acct(), m.event_id.clone(), self.current());
+                match tokio::task::spawn_blocking(move || engine.set_file_text_if(&user, account, &ev, text, &current)).await {
                     Ok(Ok(_)) => FileOutcome::Done,
                     _ => FileOutcome::Retry,
                 }
             }
             // Not the file's fault (every reader slot taken):
             // nothing recorded, later.
-            Err(ExtractError::Busy) => FileOutcome::Later,
-            Err(ExtractError::Unreadable(_)) => FileOutcome::Done,
-            Err(e) => {
+            Err(ExtractFailure::Busy) => FileOutcome::Later,
+            Err(ExtractFailure::Unreadable) => FileOutcome::Done,
+            Err(ExtractFailure::Failed(e)) => {
                 tracing::info!(user = %short(&self.user), error = %e, "Chat index: file text extraction failed; will retry");
                 FileOutcome::Retry
             }
@@ -1344,16 +1346,16 @@ pub async fn forget(user: &str, account: Account, other_connected: bool) {
     // First: writes of the account's stopped indexer still running (a
     // blocking index write cannot be aborted) are dropped from here on.
     *GENERATIONS.lock().unwrap_or_else(|e| e.into_inner()).entry(format!("{user}|{}", account.as_str())).or_default() += 1;
-    let (Some(engine), Some(db)) = (ENGINE.get().cloned(), DB.get().cloned()) else { return };
+    let (Some(engine), Some(db)) = (engine(), DB.get().cloned()) else { return };
     let (u, a) = (user.to_string(), account.as_str());
     let removed = tokio::task::spawn_blocking(move || {
         if other_connected {
-            if !engine.has_chat_index(&u) {
+            if !engine.exists(&u) {
                 return Ok(());
             }
-            engine.open_chat_index(&u)?.delete_account(a)
+            engine.delete_account(&u, a)
         } else {
-            engine.remove_chat_index(&u)
+            engine.remove(&u)
         }
     })
     .await;
@@ -1377,14 +1379,14 @@ pub async fn forget(user: &str, account: Account, other_connected: bool) {
 }
 
 // Removal and both paths that can repopulate the index take the account's
-// history lock (rave-chat's `history`, which removes and scans history).
-pub use rave_chat::history::{history_db, history_lock};
+// history lock (`history`, which removes and scans history).
+pub use crate::history::{history_db, history_lock};
 
 pub fn remove_room_index(user: &str, account: &str, room: &str) -> Result<(), String> {
     // Without the search engine nothing was indexed.
-    let Some(engine) = ENGINE.get() else { return Ok(()) };
-    if engine.has_chat_index(user) {
-        engine.open_chat_index(user)?.delete_room(account, room)?;
+    let Some(engine) = engine() else { return Ok(()) };
+    if engine.exists(user) {
+        engine.delete_room(user, account, room)?;
     }
     Ok(())
 }
@@ -1416,12 +1418,9 @@ fn fail_open(user: &str, hidden: Result<Removed, String>) -> Removed {
 }
 
 pub fn remove_indexed(user: &str, account: &str, room: &str, ids: &[String]) -> Result<(), String> {
-    let engine = ENGINE.get().ok_or("Chat search unavailable")?;
-    if engine.has_chat_index(user) {
-        let ix = engine.open_chat_index(user)?;
-        let removals: Vec<_> = ids.iter().filter(|id| ix.get(account, id).is_some_and(|doc| doc.room == room))
-            .map(|id| Removal { account: account.into(), room: room.into(), event_id: id.clone() }).collect();
-        ix.apply_if(Vec::new(), &removals, &|| true)?;
+    let engine = engine().ok_or("Chat search unavailable")?;
+    if engine.exists(user) {
+        engine.remove_in_room(user, account, room, ids)?;
     }
     Ok(())
 }
@@ -1434,7 +1433,7 @@ mod tests {
     #[test]
     fn history_drops_old_messages_keys_and_edits_to_old_targets() {
         let room = "!room:example.com";
-        let histories = HashMap::from([(room.into(), super::super::history::Visibility {
+        let histories = HashMap::from([(room.into(), crate::history::Visibility {
             events: ["$late".into(), "$edit".into()].into_iter().collect(),
             latest: Some("$late".into()),
         })]);

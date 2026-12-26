@@ -1,7 +1,7 @@
 //! Opening a room at once (#101): `GET /api/chat/rooms/{id}/timeline`
 //! renders the room in a background task ([`super::render::render_page`]); if
 //! that takes longer than [`STALE_AFTER`] and Rave has the room's newest page
-//! from before ([`crate::matrix::pages`]), the request answers with that,
+//! from before ([`crate::pages`]), the request answers with that,
 //! filtered as a fresh page would be, marked `stale: true` and `as_of` (ms,
 //! when it was rendered). The render goes on; when it is done its page is
 //! kept, and every window that was answered from the cache gets a
@@ -22,10 +22,10 @@ use futures::future::{BoxFuture, FutureExt, Shared};
 use matrix_sdk::Room;
 use serde_json::{json, Value};
 
-use crate::error::AppError;
-use crate::matrix::pages::{self, Page};
-use crate::matrix::{self, UserClient};
-use crate::realtime::events::MailEvent;
+use crate::ChatError;
+use crate::pages::{self, Page};
+use crate::UserClient;
+use crate::host::{host, ChatEvent};
 
 /// How long a request waits for the fresh page when there is a cached one.
 pub const STALE_AFTER: Duration = Duration::from_millis(400);
@@ -92,25 +92,25 @@ fn flight(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Flight {
     start(key, move |state, mut landing| async move {
         let id = room.room_id().to_string();
         let generation = c.pages.generation(&id);
-        let out = matrix::timing::background("timeline", async {
-            matrix::timing::note(&c.client, c.account, Some(&id));
+        let out = crate::timing::background("timeline", async {
+            crate::timing::note(&c.client, c.account, Some(&id));
             super::render::render_page(&user, &c, &room, want).await
         })
         .await;
         let out = out.map(Arc::new).map_err(|e| e.to_string());
         if let Ok(page) = &out
             && still_running(&user, &c).await
-            && let Err(error) = c.pages.save(&id, (**page).clone(), matrix::now_ms(), generation).await
+            && let Err(error) = c.pages.save(&id, (**page).clone(), crate::now_ms(), generation).await
         {
             tracing::warn!(%error, "Chat: could not keep the room's page");
         }
         landing.land();
         let served = lock(&state).finish();
         if let (Ok(page), Some((base, before))) = (&out, served)
-            && let Some(m) = matrix::global()
+            && crate::global().is_some()
         {
             let event = fresh_event(&id, want, base, &before, page);
-            m.bus().publish(&user, event).await;
+            host().publish(&user, event).await;
         }
         out
     })
@@ -177,7 +177,7 @@ where
 /// The client is still the user's running one (not stopped meanwhile, the
 /// user not shut down): only then is its page kept.
 async fn still_running(user: &str, c: &Arc<UserClient>) -> bool {
-    match matrix::global() {
+    match crate::global() {
         Some(m) => m.get_account(user, c.account).await.is_some_and(|now| Arc::ptr_eq(&now, c)),
         None => false,
     }
@@ -201,8 +201,8 @@ fn diff(before: &[Value], fresh: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-fn fresh_event(room: &str, want: usize, base: u64, before: &[Value], page: &Page) -> MailEvent {
-    MailEvent::ChatTimelineFresh {
+fn fresh_event(room: &str, want: usize, base: u64, before: &[Value], page: &Page) -> ChatEvent {
+    ChatEvent::TimelineFresh {
         room: room.to_string(),
         back: want,
         base,
@@ -224,16 +224,16 @@ fn answer(page: &Page, stale: bool) -> Value {
 
 /// The timeline route's answer: the fresh page, or within [`STALE_AFTER`]
 /// the cached one (see the module).
-pub async fn open(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Result<Value, AppError> {
+pub async fn open(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Result<Value, ChatError> {
     let id = room.room_id().to_string();
     let cached = match want <= pages::MESSAGES {
-        true => matrix::timing::phase("cache", c.pages.get(&id)).await.filter(|p| covers(p, want)),
+        true => crate::timing::phase("cache", c.pages.get(&id)).await.filter(|p| covers(p, want)),
         false => None,
     };
     {
         let pages = c.pages.clone();
         let id = id.clone();
-        tokio::spawn(async move { pages.opened(&id, matrix::now_ms()).await });
+        tokio::spawn(async move { pages.opened(&id, crate::now_ms()).await });
     }
     let f = flight(user, c.clone(), room, want);
     answer_within(cached, f, STALE_AFTER, |mut page| async move {
@@ -246,12 +246,12 @@ pub async fn open(user: &str, c: Arc<UserClient>, room: Room, want: usize) -> Re
 
 /// The fresh page if it comes within `wait` (or there is no cached one),
 /// else the cached page after `filter`, noted in the flight for its push.
-async fn answer_within<F, Fut>(cached: Option<Page>, f: Flight, wait: Duration, filter: F) -> Result<Value, AppError>
+async fn answer_within<F, Fut>(cached: Option<Page>, f: Flight, wait: Duration, filter: F) -> Result<Value, ChatError>
 where
     F: FnOnce(Page) -> Fut,
-    Fut: std::future::Future<Output = Result<Page, AppError>>,
+    Fut: std::future::Future<Output = Result<Page, ChatError>>,
 {
-    let fresh = |r: Result<Arc<Page>, String>| r.map(|p| answer(&p, false)).map_err(AppError::InternalError);
+    let fresh = |r: Result<Arc<Page>, String>| r.map(|p| answer(&p, false)).map_err(ChatError::InternalError);
     let Some(cached) = cached else { return fresh(f.render.await) };
     tokio::select! {
         r = f.render.clone() => return fresh(r),
@@ -269,7 +269,7 @@ where
     if !lock(&f.state).serve(cached.as_of, &cached.messages) {
         return fresh(f.render.await);
     }
-    matrix::timing::record("stale", Duration::ZERO);
+    crate::timing::record("stale", Duration::ZERO);
     Ok(answer(&cached, true))
 }
 
@@ -277,12 +277,12 @@ where
 /// open fresh within the budget and their pages are current.
 pub async fn warm_up(user: &str, c: Arc<UserClient>) {
     tokio::time::sleep(WARM_DELAY).await;
-    let since = matrix::now_ms().saturating_sub(WARM_WITHIN_MS);
+    let since = crate::now_ms().saturating_sub(WARM_WITHIN_MS);
     let rooms = c.pages.recent(WARM_ROOMS, since).await;
     let started = std::time::Instant::now();
     let mut warmed = 0;
     for id in &rooms {
-        let Ok(room) = crate::matrix::chat::joined_room(&c.client, id) else {
+        let Ok(room) = crate::chat::joined_room(&c.client, id) else {
             // Left meanwhile.
             c.pages.forget(id).await;
             continue;
@@ -321,11 +321,9 @@ mod tests {
         let d = diff(&before, &fresh);
         assert_eq!(d, vec![json!("$b"), msg("$c", "three (edited)"), msg("$d", "four"), json!({ "event_id": null, "body": "sending" })]);
         let e = fresh_event("!r:example.com", 50, 7, &before, &Page { messages: fresh, utd: 1, prev_available: true, as_of: 9 });
-        let v = serde_json::to_value(&e).unwrap();
-        assert_eq!(v["type"], "ChatTimelineFresh");
-        assert_eq!(v["data"]["base"], 7);
-        assert_eq!(v["data"]["back"], 50);
-        assert_eq!(v["data"]["messages"][0], "$b");
+        let ChatEvent::TimelineFresh { base, back, messages, .. } = e else { panic!("not a fresh page") };
+        assert_eq!((base, back), (7, 50));
+        assert_eq!(messages[0], "$b");
     }
 
     #[test]
@@ -353,7 +351,7 @@ mod tests {
         Flight { render, state: Arc::new(Mutex::new(State::default())) }
     }
 
-    async fn keep(p: Page) -> Result<Page, AppError> {
+    async fn keep(p: Page) -> Result<Page, ChatError> {
         Ok(p)
     }
 
@@ -384,7 +382,7 @@ mod tests {
         let f = flight_of(Duration::from_secs(5), page("$fresh", 0));
         let cached = Page { messages: vec![msg("$removed", "x"), msg("$kept", "y")], utd: 0, prev_available: true, as_of: 3 };
         let v = answer_within(Some(cached), f, Duration::from_millis(10), |mut p| async move {
-            let hidden: crate::matrix::index::Removed = [("!r:example.com".to_string(), "$removed".to_string())].into();
+            let hidden: crate::index::Removed = [("!r:example.com".to_string(), "$removed".to_string())].into();
             super::super::render::filter_visible(&mut p, "!r:example.com", None, &hidden);
             Ok(p)
         })
@@ -399,7 +397,7 @@ mod tests {
         let f = flight_of(Duration::from_millis(100), page("$fresh", 0));
         let state = f.state.clone();
         let v = answer_within(Some(page("$cached", 3)), f, Duration::from_millis(10), |_| async {
-            Err(AppError::InternalError("database locked".into()))
+            Err(ChatError::InternalError("database locked".into()))
         })
         .await
         .unwrap();
@@ -451,7 +449,7 @@ mod tests {
     #[test]
     fn a_cached_page_from_before_a_history_removal_shows_only_what_is_after_it() {
         // #82: the room's history was removed; only `$after` is verified as new.
-        let history = crate::matrix::history::Visibility { events: ["$after".to_string(), "$root".to_string()].into(), latest: None };
+        let history = crate::history::Visibility { events: ["$after".to_string(), "$root".to_string()].into(), latest: None };
         let mut p = Page {
             messages: vec![
                 msg("$before", "old"),

@@ -10,9 +10,10 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
 
-use rave_chat::bridge_mock;
-use super::external::{External, Net};
 use super::*;
+use crate::bridge_mock;
+use crate::external::{External, Net};
+use crate::host::testing;
 
 /// What the mock homeserver saw.
 #[derive(Default)]
@@ -55,16 +56,16 @@ fn manager(dir: &Path, internal: Option<InternalConfig>) -> Arc<MatrixManager> {
     let file_key = vec![9u8; 32];
     Arc::new(MatrixManager {
         data_dir: dir.to_path_buf(),
-        session_box: SecretBox::derive(&file_key, "matrix-session", false),
+        session_box: testing::sealer(),
+        page_box: testing::sealer(),
         file_key,
         max_clients: 4,
         clients: Mutex::new(HashMap::new()),
         external: Mutex::new(HashMap::new()),
-        event_bus: Arc::new(EventBus::new()),
         internal,
-        db: Arc::new(crate::db::pool::DbPoolManager::new(dir.to_string_lossy().into_owned(), 2, Duration::from_secs(600), 10)),
+        db: Arc::new(rave_db::pool::DbPoolManager::new(dir.to_string_lossy().into_owned(), 2, Duration::from_secs(600), 10)),
         rebuilds: std::sync::Mutex::new(HashMap::new()),
-        ext: External::new(Net::allowing("").unwrap(), true, None),
+        ext: External::new(Net::new(testing::no_private_hosts()), true, None),
         demo: false,
     })
 }
@@ -198,11 +199,11 @@ fn a_moved_directory_opens_under_its_old_name() {
     store_account(&m, "aa01", "pw-1");
     std::fs::rename(dir.path().join("aa01"), dir.path().join("bb02")).unwrap();
     assert!(m.load_account("bb02").is_none(), "sealed under the old name");
-    std::fs::write(dir.path().join("bb02").join(crate::users::shutdown::CHAT_OWNER_FILE), "aa01").unwrap();
+    std::fs::write(dir.path().join("bb02").join(crate::CHAT_OWNER_FILE), "aa01").unwrap();
     assert_eq!(m.load_account("bb02").unwrap().password, "pw-1");
     // The store key too: the same as before the move.
     let moved = m.store_key("bb02", Account::Main);
     std::fs::rename(dir.path().join("bb02"), dir.path().join("aa01")).unwrap();
-    std::fs::remove_file(dir.path().join("aa01").join(crate::users::shutdown::CHAT_OWNER_FILE)).unwrap();
+    std::fs::remove_file(dir.path().join("aa01").join(crate::CHAT_OWNER_FILE)).unwrap();
     assert_eq!(moved, m.store_key("aa01", Account::Main));
 }

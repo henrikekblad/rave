@@ -52,8 +52,8 @@ const WAIT: Duration = Duration::from_secs(10);
 const CHAT_REMOVE_WAIT: Duration = Duration::from_secs(60);
 
 /// In a data directory moved to another name: the name it had, which its
-/// chat secrets stay bound to (see `matrix::MatrixManager`).
-pub const CHAT_OWNER_FILE: &str = "matrix-owner";
+/// chat secrets stay bound to (rave-chat's, see `matrix::MatrixManager`).
+pub use rave_chat::CHAT_OWNER_FILE;
 
 /// The services that hold per-user state. The background watch, Web Push and
 /// the image proxy are process-wide singletons, reached through their `global()`.

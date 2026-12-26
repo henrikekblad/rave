@@ -528,8 +528,8 @@ pub(crate) fn no_chat() -> AppError {
 
 /// The board's room and its account's client.
 #[cfg(feature = "matrix")]
-pub(crate) async fn room_of(user: &str, at: &CardAt) -> Result<(Arc<crate::matrix::UserClient>, matrix_sdk::Room), AppError> {
-    crate::matrix::chat::joined(user, &at.room_id).await
+pub(crate) async fn room_of(user: &str, at: &CardAt) -> Result<(Arc<crate::matrix::UserClient>, rave_chat::handle::RoomHandle), AppError> {
+    Ok(rave_chat::handle::joined(user, &at.room_id).await?)
 }
 
 /// A task's comments (as `GET /{id}/comments` gives them).
@@ -625,7 +625,7 @@ pub async fn activity_for(pool: &db::pool::DbPoolManager, user: &str, list: i64,
         let limit = q.limit.unwrap_or(ACTIVITY_LIMIT).clamp(1, act::MAX_LIMIT);
         let room = db::pool::with_user_db(pool, user, move |c| crate::tasks::shared::room(c, list)).await.map_err(db_err)?;
         let room = room.ok_or_else(|| AppError::NotFound("No such shared board".to_string()))?;
-        let (c, room) = crate::matrix::chat::joined(user, &room.room_id).await?;
+        let (c, room) = rave_chat::handle::joined(user, &room.room_id).await?;
         let from = q.from.filter(|f| !f.is_empty());
         let page = act::read_activity(&c, &room, pool, user, list, act::Ask { filter, from, limit }).await.map_err(|e| match e {
             ActivityError::BadToken => AppError::BadRequest("The activity page token is not valid".to_string()),

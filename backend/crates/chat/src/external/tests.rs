@@ -1,7 +1,8 @@
 //! External accounts against a mock homeserver with an OAuth 2.0 server
 //! (Matrix 1.15 next-gen auth): discovery, browser sign-in with dynamic
 //! client registration and PKCE, the device-code grant, and the network
-//! guard. No real homeserver is contacted.
+//! guard (with a simple guard of its own; the server tests its list of
+//! private hosts with `Net`). No real homeserver is contacted.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,9 +16,33 @@ use serde_json::{json, Value};
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::*;
-use crate::matrix::{Account, MatrixManager};
-use crate::realtime::events::EventBus;
-use crate::secret_box::SecretBox;
+use crate::host::testing;
+use crate::{Account, MatrixManager};
+
+/// Public addresses, and loopback when `loopback`: as the server's list
+/// with `127.0.0.1/32` in it, or with nothing.
+struct TestGuard {
+    loopback: bool,
+}
+
+impl AddressGuard for TestGuard {
+    fn name_listed(&self, _: &str) -> bool {
+        false
+    }
+    fn ip_allowed(&self, ip: IpAddr, listed_name: bool) -> bool {
+        !self.is_non_public(ip) || listed_name || (self.loopback && ip.is_loopback())
+    }
+    fn is_non_public(&self, ip: IpAddr) -> bool {
+        match ip {
+            IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast(),
+            IpAddr::V6(v6) => v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80,
+        }
+    }
+}
+
+fn guarded(loopback: bool) -> Net {
+    Net::new(Arc::new(TestGuard { loopback }))
+}
 
 #[derive(Default)]
 struct Mock {
@@ -124,14 +149,14 @@ fn manager(dir: &std::path::Path, net: Net) -> Arc<MatrixManager> {
     let file_key = vec![7u8; 32];
     Arc::new(MatrixManager {
         data_dir: dir.to_path_buf(),
-        session_box: SecretBox::derive(&file_key, "matrix-session", false),
+        session_box: testing::sealer(),
+        page_box: testing::sealer(),
         file_key,
         max_clients: 4,
         clients: AsyncMutex::new(HashMap::new()),
         external: AsyncMutex::new(HashMap::new()),
-        event_bus: Arc::new(EventBus::new()),
         internal: None,
-        db: Arc::new(crate::db::pool::DbPoolManager::new(dir.to_string_lossy().into_owned(), 2, std::time::Duration::from_secs(600), 10)),
+        db: Arc::new(rave_db::pool::DbPoolManager::new(dir.to_string_lossy().into_owned(), 2, std::time::Duration::from_secs(600), 10)),
         rebuilds: std::sync::Mutex::new(HashMap::new()),
         ext: External::new(net, true, None),
         demo: false,
@@ -139,7 +164,7 @@ fn manager(dir: &std::path::Path, net: Net) -> Arc<MatrixManager> {
 }
 
 fn loopback() -> Net {
-    Net::allowing("127.0.0.1/32").unwrap()
+    guarded(true)
 }
 
 fn query(url: &str) -> HashMap<String, String> {
@@ -155,7 +180,7 @@ async fn discovery_finds_oauth_password_and_sliding_sync() {
     assert!(oauth.device_code && oauth.registration);
     assert!(d.password && d.sliding_sync);
     // Without the private host allowed, nothing is fetched.
-    assert!(discover(&Net::allowing("").unwrap(), &base).await.is_err());
+    assert!(discover(&guarded(false), &base).await.is_err());
 }
 
 #[test]
@@ -164,7 +189,7 @@ fn well_known_and_oauth_addresses_pass_the_guard() {
     assert!(base_url_of(b"{}").is_none());
     assert!(base_url_of(b"not json").is_none());
     // A well-known pointing at a private address is refused before any request.
-    let none = Net::allowing("").unwrap();
+    let none = guarded(false);
     assert!(none.check(&base_url_of(br#"{"m.homeserver": {"base_url": "http://10.0.0.5:8080"}}"#).unwrap()).is_err());
     assert!(none.check(&base_url_of(br#"{"m.homeserver": {"base_url": "https://10.0.0.5"}}"#).unwrap()).is_err());
     let meta = |token: &str| {
@@ -307,27 +332,6 @@ fn what_users_type() {
     for bad in ["", "@anna", "@:example.org", "@anna:", "a b", &"x".repeat(600)] {
         assert!(server_of(bad).is_err(), "{bad}");
     }
-}
-
-#[test]
-fn the_guard_refuses_private_and_plain_http() {
-    let none = Net::allowing("").unwrap();
-    let u = |s: &str| Url::parse(s).unwrap();
-    assert!(none.check(&u("https://matrix.example.org")).is_ok());
-    assert!(none.check(&u("http://matrix.example.org")).is_err());
-    assert!(none.check(&u("https://127.0.0.1:8008")).is_err());
-    assert!(none.check(&u("https://[::1]/")).is_err());
-    assert!(none.check(&u("https://169.254.169.254/")).is_err());
-    assert!(none.check(&u("https://user:pw@matrix.example.org")).is_err());
-    assert!(none.check(&u("ftp://matrix.example.org")).is_err());
-    let lan = Net::allowing("hs.internal, 192.168.1.0/24").unwrap();
-    assert!(lan.check(&u("http://hs.internal:8008")).is_ok());
-    assert!(lan.check(&u("http://192.168.1.20:8008")).is_ok());
-    assert!(lan.check(&u("http://192.168.2.20:8008")).is_err());
-    // Metadata addresses stay refused even when a range covers them.
-    let all = Net::allowing("169.254.0.0/16").unwrap();
-    assert!(all.check(&u("http://169.254.169.254/")).is_err());
-    assert!(Net::allowing("not a host!").is_err());
 }
 
 #[test]

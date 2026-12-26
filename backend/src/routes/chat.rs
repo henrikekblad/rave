@@ -967,10 +967,10 @@ mod tests {
         };
         let coded = refused(Some("FI.MAU.GMESSAGES.PAIR_ATTESTATION_REQUIRED"), 400);
         assert_eq!((coded.status_code(), coded.error_code()), (StatusCode::BAD_REQUEST, CHAT_BRIDGE_FAILED));
-        assert!(matches!(coded, AppError::Coded { detail: Some(ref d), .. } if d == "FI.MAU.GMESSAGES.PAIR_ATTESTATION_REQUIRED"));
+        assert!(matches!(coded, rave_chat::ChatError::Coded { detail: Some(ref d), .. } if d == "FI.MAU.GMESSAGES.PAIR_ATTESTATION_REQUIRED"));
         assert_eq!(coded.message(), "Google asked for an extra security check");
         // No errcode: as before, no detail.
-        assert!(matches!(refused(None, 400), AppError::Status { .. }));
+        assert!(matches!(refused(None, 400), rave_chat::ChatError::Status { .. }));
         // A failing bridge (5xx) is a bad gateway whatever its errcode.
         let failed = refused(Some("M_UNKNOWN"), 500);
         assert_eq!((failed.status_code(), failed.error_code()), (StatusCode::BAD_GATEWAY, CHAT_BRIDGE_FAILED));

@@ -65,6 +65,8 @@ matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encr
 # The SDK's attachment encryptor (AES-CTR + SHA-256 as a reader), which the SDK
 # does not re-export. Already in the tree as matrix-sdk's own dependency.
 matrix-sdk-crypto = { version = "0.20", default-features = false }
+# The SDK's timeline and sync service (rave-chat).
+matrix-sdk-ui = { version = "0.20", default-features = false }
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -172,7 +174,7 @@ md-5 = "0.10"
 # Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK, also in
 # crates/chat, and its timeline and sync service.
 matrix-sdk = { workspace = true, optional = true }
-matrix-sdk-ui = { version = "0.20", default-features = false, optional = true }
+matrix-sdk-ui = { workspace = true, optional = true }
 # The file types the SDK takes for chat attachments (already in the tree via axum).
 mime = { workspace = true, optional = true }
 # Pictures (Files thumbnails and edits), PDFs and OLE files in the server too;

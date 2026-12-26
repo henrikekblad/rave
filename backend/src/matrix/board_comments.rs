@@ -23,15 +23,7 @@
 //!   on a board at level `all` everyone else's changes also go into a
 //!   bundle (`super::board_digest`).
 
-use matrix_sdk::room::reply::{EnforceThread, Reply};
-use matrix_sdk::room::{IncludeRelations, RelationsOptions};
-use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
-use matrix_sdk::ruma::api::Direction;
-use matrix_sdk::ruma::events::relation::RelationType;
-use matrix_sdk::ruma::events::room::message::{AddMentions, ReplyWithinThread};
-use matrix_sdk::ruma::events::StateEventType;
-use matrix_sdk::ruma::{OwnedEventId, OwnedUserId, UInt};
-use matrix_sdk::{Client, Room};
+use rave_chat::handle::{ClientHandle, RoomHandle};
 use serde_json::{json, Value};
 
 use super::rooms::{message_shown, MEDIA_TYPES};
@@ -71,22 +63,16 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-fn event_id(s: &str) -> Result<OwnedEventId, String> {
-    OwnedEventId::try_from(s).map_err(|_| "bad event id".to_string())
-}
-
 /// The card's `thread` as the homeserver has it now (another member's Rave
 /// may have made the root a moment ago).
-async fn thread_on_server(client: &Client, room: &Room, card: &str) -> Option<String> {
-    let req = get_state_event_for_key::v3::Request::new(room.room_id().to_owned(), StateEventType::from(shared::CARD_EVENT), card.to_string());
-    let resp = client.send(req).await.ok()?;
-    let content: Value = serde_json::from_str(resp.event_or_content.get()).ok()?;
+async fn thread_on_server(client: &ClientHandle, room: &RoomHandle, card: &str) -> Option<String> {
+    let content = client.state_event(&room.id(), shared::CARD_EVENT, card).await.ok()?;
     content["thread"].as_str().filter(|t| t.starts_with('$')).map(str::to_string)
 }
 
 /// The card's thread root: the one it has, else one made now (the notice
 /// sent, the card changed to name it).
-pub async fn ensure_root(c: &UserClient, room: &Room, pool: &db::pool::DbPoolManager, user: &str, at: &CardAt) -> Result<String, String> {
+pub async fn ensure_root(c: &UserClient, room: &RoomHandle, pool: &db::pool::DbPoolManager, user: &str, at: &CardAt) -> Result<String, String> {
     let (list, card) = (at.list_id, at.card.clone());
     let roots = db::pool::with_user_db(pool, user, move |conn| comments::roots(conn, list, &card)).await?;
     if let Some(r) = roots.into_iter().next() {
@@ -94,7 +80,7 @@ pub async fn ensure_root(c: &UserClient, room: &Room, pool: &db::pool::DbPoolMan
     }
     let _guard = ROOT_LOCK.lock().await;
     let card = at.card.clone();
-    let root = match thread_on_server(&c.client, room, &card).await {
+    let root = match thread_on_server(&c.handle(), room, &card).await {
         Some(r) => r,
         None => {
             // Made here meanwhile (another window of the user's)?
@@ -103,9 +89,9 @@ pub async fn ensure_root(c: &UserClient, room: &Room, pool: &db::pool::DbPoolMan
             if let Some(r) = again.into_iter().next() {
                 return Ok(r);
             }
-            let sent = room.send_raw("m.room.message", comments::root_content(&card, &at.title)).await.map_err(|e| e.to_string())?;
+            let sent = room.send_message(comments::root_content(&card, &at.title)).await.map_err(|e| e.to_string())?;
             tracing::info!(list, "Boards: a card's comment thread started");
-            sent.response.event_id.to_string()
+            sent
         }
     };
     let (r2, card2) = (root.clone(), card.clone());
@@ -133,7 +119,7 @@ pub struct NewComment {
 }
 
 /// Send a comment into the card's thread; returns its event id.
-pub async fn send_comment(room: &Room, root: &str, c: NewComment) -> Result<String, crate::error::AppError> {
+pub async fn send_comment(room: &RoomHandle, root: &str, c: NewComment) -> Result<String, crate::error::AppError> {
     use crate::error::AppError;
     let b = crate::matrix::chat::send::SendBody {
         body: c.body,
@@ -145,36 +131,24 @@ pub async fn send_comment(room: &Room, root: &str, c: NewComment) -> Result<Stri
         thread: Some(root.to_string()),
         also_in_room: false,
     };
-    let content = crate::matrix::chat::send::content(&b)?;
-    let reply = Reply { event_id: event_id(root).map_err(AppError::BadRequest)?, enforce_thread: EnforceThread::Threaded(ReplyWithinThread::No), add_mentions: AddMentions::No };
-    let full = room.make_reply_event(content, reply).await.map_err(|e| {
-        tracing::debug!(error = %e, "Boards: comment thread root");
-        AppError::NotFound("The card's comment thread was not found".to_string())
-    })?;
-    let mut v = serde_json::to_value(&full).map_err(|e| AppError::InternalError(e.to_string()))?;
+    let mut v = room.thread_reply(root, b).await?;
     if c.agent {
         v[comments::VIA_KEY] = json!("agent");
     }
-    let sent = room.send_raw("m.room.message", v).await.map_err(|e| AppError::ServiceUnavailable(format!("The comment was not sent: {e}")))?;
-    Ok(sent.response.event_id.to_string())
+    room.send_message(v).await.map_err(|e| AppError::ServiceUnavailable(format!("The comment was not sent: {e}")))
 }
 
 /// The events of one thread (newest first), at most `max`; `false`: the
 /// read failed part way.
-async fn thread_events(room: &Room, root: &str, max: usize) -> (Vec<Value>, bool) {
-    let Ok(root) = event_id(root) else { return (Vec::new(), false) };
+async fn thread_events(room: &RoomHandle, root: &str, max: usize) -> (Vec<Value>, bool) {
+    if !rave_chat::handle::valid_event_id(root) {
+        return (Vec::new(), false);
+    }
     let mut out = Vec::new();
     let mut whole = true;
     let mut from: Option<String> = None;
     loop {
-        let opts = RelationsOptions {
-            from: from.clone(),
-            dir: Direction::Backward,
-            limit: Some(UInt::from(PAGE)),
-            include_relations: IncludeRelations::RelationsOfType(RelationType::Thread),
-            recurse: false,
-        };
-        let page = match room.relations(root.clone(), opts).await {
+        let (chunk, next) = match room.thread_page(root, from.clone(), PAGE).await {
             Ok(p) => p,
             Err(e) => {
                 tracing::debug!(error = %e, "Boards: a card's comments not read");
@@ -182,13 +156,10 @@ async fn thread_events(room: &Room, root: &str, max: usize) -> (Vec<Value>, bool
                 break;
             }
         };
-        for ev in &page.chunk {
-            if let Ok(v) = serde_json::from_str::<Value>(ev.raw().json().get()) {
-                out.push(v);
-            }
-        }
-        from = page.next_batch_token;
-        if from.is_none() || page.chunk.is_empty() || out.len() >= max {
+        let empty = chunk.is_empty();
+        out.extend(chunk);
+        from = next;
+        if from.is_none() || empty || out.len() >= max {
             break;
         }
     }
@@ -199,8 +170,8 @@ async fn thread_events(room: &Room, root: &str, max: usize) -> (Vec<Value>, bool
 /// A card's comments (every root's thread), oldest first, in the shape of
 /// the chat's timeline messages plus `mentions`, `via` and `root`; `false`:
 /// a thread could not be read whole.
-pub async fn read_comments(c: &UserClient, room: &Room, roots: &[String]) -> (Vec<Value>, bool) {
-    let own = c.client.user_id().map(|u| u.to_string()).unwrap_or_default();
+pub async fn read_comments(c: &UserClient, room: &RoomHandle, roots: &[String]) -> (Vec<Value>, bool) {
+    let own = room.own_user_id();
     let mut events = Vec::new();
     let mut whole = true;
     for r in roots {
@@ -219,8 +190,8 @@ pub async fn read_comments(c: &UserClient, room: &Room, roots: &[String]) -> (Ve
     for (root, v) in events {
         let sender = v["sender"].as_str().unwrap_or_default().to_string();
         if !names.contains_key(&sender) {
-            let n = c.meta.sender_name(room, &sender).await;
-            let a = c.meta.sender_avatar(room, &sender).await;
+            let n = c.sender_name(room, &sender).await;
+            let a = c.sender_avatar(room, &sender).await;
             names.insert(sender.clone(), (n, a));
         }
         let (name, avatar) = names.get(&sender).cloned().unwrap_or_default();
@@ -265,7 +236,7 @@ fn comment_json(c: &UserClient, v: &Value, root: &str, sender: &str, name: Strin
 
 /// One chain of a card's state events, newest event `newest` first read,
 /// returned oldest first; `true` when it reaches the first event.
-async fn chain(room: &Room, newest: Option<String>) -> (Vec<Step>, bool) {
+async fn chain(room: &RoomHandle, newest: Option<String>) -> (Vec<Step>, bool) {
     let mut steps = Vec::new();
     let mut next = newest;
     let mut complete = false;
@@ -273,15 +244,16 @@ async fn chain(room: &Room, newest: Option<String>) -> (Vec<Step>, bool) {
         if steps.len() >= MAX_HISTORY {
             break;
         }
-        let Ok(eid) = event_id(&id) else { break };
-        let ev = match room.load_or_fetch_event(&eid, None).await {
-            Ok(e) => e,
+        if !rave_chat::handle::valid_event_id(&id) {
+            break;
+        }
+        let v = match room.load_or_fetch(&id).await {
+            Ok(v) => v,
             Err(e) => {
                 tracing::debug!(error = %e, "Boards: a card's history cut short");
                 break;
             }
         };
-        let Ok(v) = serde_json::from_str::<Value>(ev.raw().json().get()) else { break };
         steps.push(Step {
             event_id: id,
             sender: v["sender"].as_str().unwrap_or_default().to_string(),
@@ -299,7 +271,7 @@ async fn chain(room: &Room, newest: Option<String>) -> (Vec<Step>, bool) {
 
 /// What happened to a card, oldest first ([`comments::history`]), with
 /// the senders' names.
-pub async fn read_history(c: &UserClient, room: &Room, pool: &db::pool::DbPoolManager, user: &str, at: &CardAt) -> Result<Vec<Value>, String> {
+pub async fn read_history(c: &UserClient, room: &RoomHandle, pool: &db::pool::DbPoolManager, user: &str, at: &CardAt) -> Result<Vec<Value>, String> {
     let (list, card) = (at.list_id, at.card.clone());
     let (content_event, place_event, board): (Option<String>, Option<String>, Option<String>) = db::pool::with_user_db(pool, user, move |conn| {
         conn.query_row(
@@ -317,7 +289,7 @@ pub async fn read_history(c: &UserClient, room: &Room, pool: &db::pool::DbPoolMa
     for e in &mut out {
         let s = e["sender"].as_str().unwrap_or_default().to_string();
         if !names.contains_key(&s) {
-            names.insert(s.clone(), c.meta.sender_name(room, &s).await);
+            names.insert(s.clone(), c.sender_name(room, &s).await);
         }
         e["sender_name"] = json!(names.get(&s));
     }
@@ -330,18 +302,15 @@ pub async fn read_history(c: &UserClient, room: &Room, pool: &db::pool::DbPoolMa
 
 /// What the board worker passes along with a board room's event.
 pub struct Live<'a> {
-    pub room: &'a Room,
+    pub room: &'a RoomHandle,
     pub pool: &'a std::sync::Arc<db::pool::DbPoolManager>,
     pub bus: &'a std::sync::Arc<EventBus>,
     pub user: &'a str,
     pub list: i64,
 }
 
-pub(super) async fn display_name(room: &Room, who: &str) -> String {
-    let name = match OwnedUserId::try_from(who) {
-        Ok(u) => room.get_member_no_sync(&u).await.ok().flatten().and_then(|m| m.display_name().map(str::to_string)),
-        Err(_) => None,
-    };
+pub(super) async fn display_name(room: &RoomHandle, who: &str) -> String {
+    let name = room.member_name(who).await;
     name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| who.to_string())
 }
 
@@ -580,13 +549,12 @@ async fn refetch_comments(l: &Live<'_>, task: &str) {
 /// Tries to decrypt a comment that came encrypted (its room key had not
 /// arrived yet) a few times over a minute, and handles it as
 /// [`on_message`] once it is.
-pub fn retry_encrypted(room: Room, pool: std::sync::Arc<db::pool::DbPoolManager>, bus: std::sync::Arc<EventBus>, user: String, list: i64, v: Value, own: bool) {
-    let Some(id) = v["event_id"].as_str().and_then(|e| event_id(e).ok()) else { return };
+pub fn retry_encrypted(room: RoomHandle, pool: std::sync::Arc<db::pool::DbPoolManager>, bus: std::sync::Arc<EventBus>, user: String, list: i64, v: Value, own: bool) {
+    let Some(id) = v["event_id"].as_str().filter(|e| rave_chat::handle::valid_event_id(e)).map(str::to_string) else { return };
     tokio::spawn(async move {
         for wait in [2u64, 5, 15, 40] {
             tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
-            let Ok(ev) = room.event(&id, None).await else { continue };
-            let Ok(dec) = serde_json::from_str::<Value>(ev.raw().json().get()) else { continue };
+            let Ok(dec) = room.event(&id).await else { continue };
             if dec["type"] == "m.room.message" {
                 let l = Live { room: &room, pool: &pool, bus: &bus, user: &user, list };
                 on_message(&l, &dec, own).await;

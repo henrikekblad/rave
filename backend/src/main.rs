@@ -508,9 +508,7 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "matrix")]
     matrix::media::set_db_pool(db_pool_manager.clone());
     #[cfg(feature = "matrix")]
-    matrix::index::init(search_engine.clone(), db_pool_manager.clone());
-    #[cfg(feature = "matrix")]
-    if let Err(e) = matrix::init(&config.data_dir, event_bus.clone(), Arc::clone(&db_pool_manager), config.demo.mode).await {
+    if let Err(e) = matrix::init(&config.data_dir, event_bus.clone(), Arc::clone(&db_pool_manager), search_engine.clone(), config.demo.mode).await {
         tracing::warn!(error = %e, "Matrix chat disabled");
     }
 

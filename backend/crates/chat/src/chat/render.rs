@@ -11,11 +11,11 @@ use matrix_sdk::Room;
 use matrix_sdk_ui::timeline::{EventTimelineItem, MsgLikeKind, TimelineDetails, TimelineItemContent};
 use serde_json::{json, Value};
 
-use crate::error::AppError;
-use crate::matrix::media::media_info;
-use crate::matrix::rooms::{avatar_path, cap, message_shown, valid_mxc, Shown, MAX_BODY, MEDIA_TYPES};
-use crate::matrix::special;
-use crate::matrix::{self, Account, UserClient};
+use crate::ChatError;
+use crate::media::media_info;
+use crate::rooms::{avatar_path, cap, message_shown, valid_mxc, Shown, MAX_BODY, MEDIA_TYPES};
+use crate::special;
+use crate::{Account, UserClient};
 
 /// People named per reaction in the timeline (the count covers all).
 const MAX_REACTORS: usize = 30;
@@ -36,12 +36,12 @@ fn listed(content: &TimelineItemContent) -> bool {
 /// The room's timeline rendered: at least `want` messages, or the room's
 /// start (older ones are paginated from the homeserver), filtered by what
 /// the user may see ([`visible_only`]).
-pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -> Result<matrix::pages::Page, AppError> {
+pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -> Result<crate::pages::Page, ChatError> {
     let id = room.room_id().to_string();
-    if let Err(error) = matrix::timing::phase("history", crate::matrix::history::refresh(user, room, c.account.as_str(), None)).await {
+    if let Err(error) = crate::timing::phase("history", crate::history::refresh(user, room, c.account.as_str(), None)).await {
         tracing::warn!(%error, "Chat: could not refresh timeline visibility");
     }
-    let t = c.timeline(room.room_id()).await.map_err(AppError::InternalError)?;
+    let t = c.timeline(room.room_id()).await.map_err(ChatError::InternalError)?;
     let mut hit_start = match t.live_back_pagination_status().await {
         Some((PaginationStatus::Idle { hit_timeline_start }, _)) => hit_timeline_start,
         _ => false,
@@ -60,12 +60,12 @@ pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -
         if listed_count(&before) >= want {
             break;
         }
-        hit_start = matrix::timing::homeserver("messages", t.paginate_backwards(PAGE_EVENTS)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
+        hit_start = crate::timing::homeserver("messages", t.paginate_backwards(PAGE_EVENTS)).await.map_err(|e| ChatError::InternalError(e.to_string()))?;
         // The timeline takes the new events in a moment after the
         // pagination returns: wait for them (briefly), or the next round
         // would count too few and page further than asked.
         let settle = std::time::Instant::now() + SETTLE;
-        matrix::timing::phase("settle", async {
+        crate::timing::phase("settle", async {
             while t.items().await.len() == before.len() && std::time::Instant::now() < settle {
                 tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             }
@@ -80,7 +80,7 @@ pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -
     let missing = missing_replies(&t.items().await);
     if !missing.is_empty() {
         let fetch = missing.iter().take(10).map(|e| t.fetch_details_for_event(e));
-        let _ = matrix::timing::homeserver("event", tokio::time::timeout(std::time::Duration::from_secs(2), futures::future::join_all(fetch))).await;
+        let _ = crate::timing::homeserver("event", tokio::time::timeout(std::time::Duration::from_secs(2), futures::future::join_all(fetch))).await;
     }
     let (mut messages, mut utd) = (Vec::new(), 0usize);
     let other = |kind: &'static str| Shown { kind, ..Default::default() };
@@ -96,7 +96,7 @@ pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -
         let latest: serde_json::Value = ev.latest_json().and_then(|r| r.deserialize_as().ok()).unwrap_or_default();
         // The UTD reason goes into `kind` (`utd:…`).
         let mut utd_kind = None;
-        // A file's details (crate::matrix::media::media_info), else null.
+        // A file's details (crate::media::media_info), else null.
         let mut media = serde_json::Value::Null;
         let shown = match ev.content() {
             TimelineItemContent::MsgLike(m) => match &m.kind {
@@ -164,7 +164,7 @@ pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -
         // The bridge's link previews, from the event as sent or its latest
         // edit (Slack adds unfurls by editing); their pictures are asked
         // for by that event's ID.
-        let link_previews = crate::matrix::media::link_previews(crate::matrix::media::previews_content(&latest["content"]));
+        let link_previews = crate::media::link_previews(crate::media::previews_content(&latest["content"]));
         let previews_event = latest["event_id"].as_str().filter(|_| !link_previews.is_empty()).map(str::to_string);
         let reactions = reactions_json(c, room, ev, &mut names).await;
         messages.push(json!({
@@ -199,36 +199,36 @@ pub async fn render_page(user: &str, c: &UserClient, room: &Room, want: usize) -
             "redactable": redactable(ev),
         }));
     }
-    matrix::timing::record("render", render.elapsed());
-    let mut page = matrix::pages::Page { messages, utd, prev_available: !hit_start, as_of: 0 };
+    crate::timing::record("render", render.elapsed());
+    let mut page = crate::pages::Page { messages, utd, prev_available: !hit_start, as_of: 0 };
     visible_only(user, c, &id, &mut page).await?;
-    matrix::timing::phase("delivery", c.meta.add_delivery(room, bridged, &mut page.messages)).await;
-    matrix::timing::phase("db", show_kept(user, c.account, &mut page.messages)).await;
+    crate::timing::phase("delivery", c.meta.add_delivery(room, bridged, &mut page.messages)).await;
+    crate::timing::phase("db", show_kept(user, c.account, &mut page.messages)).await;
     Ok(page)
 }
 
 /// Keep what the user may see of a page, fresh or cached: not removed
 /// messages, nothing from before a removal of the room's history (#82),
 /// no answers to or threads of hidden messages.
-pub async fn visible_only(user: &str, c: &UserClient, id: &str, page: &mut matrix::pages::Page) -> Result<(), AppError> {
-    let hidden = matrix::timing::phase("db", crate::matrix::index::removed_or_empty(user, &c.client)).await;
+pub async fn visible_only(user: &str, c: &UserClient, id: &str, page: &mut crate::pages::Page) -> Result<(), ChatError> {
+    let hidden = crate::timing::phase("db", crate::index::removed_or_empty(user, &c.client)).await;
     let candidates = page.messages.iter().flat_map(|message| [
         message["event_id"].as_str(),
         message["in_reply_to"]["event_id"].as_str(),
         message["thread_root"].as_str(),
     ]).flatten().map(str::to_owned).collect();
-    let histories = matrix::timing::phase("history", crate::matrix::history::for_events(user, &c.client, candidates)).await.map_err(AppError::InternalError)?;
+    let histories = crate::timing::phase("history", crate::history::for_events(user, &c.client, candidates)).await.map_err(ChatError::InternalError)?;
     filter_visible(page, id, histories.get(id), &hidden);
     Ok(())
 }
 
 /// [`visible_only`] with what the database said: the room's visibility
 /// after a removal of its history (if any) and the removed messages.
-pub fn filter_visible(page: &mut matrix::pages::Page, id: &str, history: Option<&crate::matrix::history::Visibility>, hidden: &crate::matrix::index::Removed) {
+pub fn filter_visible(page: &mut crate::pages::Page, id: &str, history: Option<&crate::history::Visibility>, hidden: &crate::index::Removed) {
     let messages = &mut page.messages;
     if let Some(history) = history {
         let before = messages.len();
-        messages.retain(|m| crate::matrix::history::visible(Some(history), m["event_id"].as_str()));
+        messages.retain(|m| crate::history::visible(Some(history), m["event_id"].as_str()));
         if messages.len() < before { page.prev_available = false; }
         for m in messages.iter_mut() {
             if m["in_reply_to"]["event_id"].as_str().is_some_and(|event| !history.events.contains(event) || hidden.contains(&(id.to_string(), event.into()))) {
@@ -262,7 +262,7 @@ pub async fn show_kept(user: &str, account: Account, messages: &mut [serde_json:
     if ids.is_empty() {
         return;
     }
-    let kept = crate::matrix::index::kept_for(user, account, ids).await;
+    let kept = crate::index::kept_for(user, account, ids).await;
     for m in messages.iter_mut() {
         let Some(k) = m["event_id"].as_str().and_then(|id| kept.get(id)) else { continue };
         apply_kept(m, k);
@@ -270,7 +270,7 @@ pub async fn show_kept(user: &str, account: Account, messages: &mut [serde_json:
 }
 
 /// A redacted message from the timeline, shown as its kept copy.
-pub fn apply_kept(m: &mut serde_json::Value, k: &crate::db::chat_kept::Kept) {
+pub fn apply_kept(m: &mut serde_json::Value, k: &rave_db::chat_kept::Kept) {
     let content: serde_json::Value = k.media.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_else(|| {
         json!({ "msgtype": if k.msgtype.is_empty() { "m.text" } else { k.msgtype.as_str() }, "body": k.body, "filename": k.filename })
     });

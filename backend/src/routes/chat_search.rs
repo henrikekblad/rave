@@ -29,7 +29,7 @@ use serde_json::json;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
-use crate::matrix::chat::search::{self as chat_search, SearchParams};
+use crate::matrix::chat_search::{self, SearchParams};
 use crate::search::engine::SearchEngine;
 
 /// `GET /api/chat/search`.

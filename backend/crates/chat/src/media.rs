@@ -62,6 +62,9 @@ fn cache_bytes() -> u64 {
     std::env::var("MATRIX_MEDIA_CACHE_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_CACHE_MB) * 1024 * 1024
 }
 
+// Which file messages have a list thumbnail: also without `matrix` (Files).
+pub use crate::list_thumbnail;
+
 /// The largest file served, in bytes.
 pub fn max_serve_bytes() -> u64 {
     std::env::var("MATRIX_MEDIA_MAX_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_MAX_SERVE_MB) * 1024 * 1024

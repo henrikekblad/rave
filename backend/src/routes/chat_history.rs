@@ -65,7 +65,7 @@ fn refreshed(result: Result<(), AppError>, scoped: bool) -> Result<(), AppError>
 async fn history_list(session: SessionState, pool: Arc<DbPoolManager>, target: Option<Target>) -> Result<Json<Value>, AppError> {
     // Refresh even if the user opened Settings before opening the chat tab.
     if matrix::global().is_some() {
-        refreshed(crate::matrix::chat::rooms(&session.user_hash).await.map(drop), target.is_some())?;
+        refreshed(crate::matrix::chat::rooms(&session.user_hash).await.map(drop).map_err(AppError::from), target.is_some())?;
     }
     // Upgrades can encounter portals that were already left. Recover their
     // metadata when the SDK still knows them, without joining or importing.
