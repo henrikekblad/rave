@@ -106,7 +106,7 @@ describe("the preview pane of Files", () => {
     expect(contentFetches(fetchMock).every((c) => c.url.startsWith("/files/2/"))).toBe(true);
   });
 
-  it("with the details on, says nothing for a folder (the details show it); nothing selected at the top still says what to do", async () => {
+  it("with the details on, still says what to do beside a folder, so the pane is never an empty column", async () => {
     act(() => useUiStore.setState({ filesPreviewPane: true, filesShowDetails: true }));
     stubFilesServer({ items: ITEMS });
     renderPanel();
@@ -115,7 +115,7 @@ describe("the preview pane of Files", () => {
     expect(paneNote()).toBe("Select a file to see it here.");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Archive" }));
     await waitFor(() => expect(detailsHeading()).toBe("Archive"));
-    expect(within(pane()).queryByTestId("files-preview-pane-empty")).toBeNull();
+    expect(within(pane()).getByTestId("files-preview-pane-empty")).toBeDefined();
     fireEvent.click(screen.getByRole("checkbox", { name: "Select a-invoice.pdf" }));
     expect(paneNote()).toBe("2 selected. Select one file to see it here.");
   });

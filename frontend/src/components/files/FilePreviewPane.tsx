@@ -18,13 +18,11 @@ export const PANE_SETTLE_MS = 150;
  * has been selected a moment; `suspended` (the full preview open over it)
  * shows nothing, so the file is not held twice. With `urls`, a share's
  * files for its recipient (read only); `onShow` hears of each file shown.
- * `detailsShown`: the details beside it are on, so with no file shown they
- * show a folder (the one selected, or the one open) and say what there is
- * to say: no line here then, only for several items selected.
+ * With no file shown the line stays, centred across the pane, so the pane
+ * is never an empty column beside the details.
  */
 export function FilePreviewPane({
   selection,
-  detailsShown = false,
   onExpand,
   suspended = false,
   urls,
@@ -32,8 +30,6 @@ export function FilePreviewPane({
 }: {
   /** The selected items (the list's current version of each). */
   selection: FileEntry[];
-  /** The details pane is on (showing a folder when no file is selected). */
-  detailsShown?: boolean;
   /** Open the full preview of this file. */
   onExpand: (file: FileEntry) => void;
   suspended?: boolean;
@@ -52,7 +48,7 @@ export function FilePreviewPane({
   const shown = file && file.id === shownId ? file : null;
 
   const note =
-    selection.length > 1 ? t("many", { count: selection.length }) : file || detailsShown ? null : selection.length === 0 ? t("none") : t("folder");
+    selection.length > 1 ? t("many", { count: selection.length }) : file ? null : selection.length === 0 ? t("none") : t("folder");
 
   return (
     <section className="flex min-h-0 flex-1 flex-col overflow-hidden border-l border-border bg-background"

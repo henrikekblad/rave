@@ -933,7 +933,6 @@ export function FilesPanel() {
           <ResizeHandle getSize={getPaneListWidth} setSize={resizePaneList} />
           <FilePreviewPane
             selection={selectedItems}
-            detailsShown={detailsFor !== null}
             suspended={preview !== null}
             onExpand={(file) => setPreview({ files: items.filter((i) => i.kind === "file"), id: file.id })}
           />

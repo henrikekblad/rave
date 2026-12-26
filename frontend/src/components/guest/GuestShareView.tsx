@@ -488,7 +488,7 @@ export function GuestShareView({
       {paneOn && (
         <>
           <ResizeHandle getSize={getPaneListWidth} setSize={resizePaneList} />
-          <FilePreviewPane selection={selectedItems} detailsShown={detailsFor !== null} suspended={preview !== null} urls={urls} onShow={seenOnShow} onExpand={(file) => setPreview(file.id)} />
+          <FilePreviewPane selection={selectedItems} suspended={preview !== null} urls={urls} onShow={seenOnShow} onExpand={(file) => setPreview(file.id)} />
         </>
       )}
       {showDetails && !isMobile && (

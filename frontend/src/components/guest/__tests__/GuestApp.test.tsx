@@ -157,9 +157,9 @@ describe("The page of people outside Rave", () => {
     await waitFor(() => expect(screen.getAllByTestId("file-row")).toHaveLength(2));
     fireEvent.click(screen.getByTestId("files-preview-pane-toggle"));
     const pane = await screen.findByTestId("files-preview-pane");
-    // The pane turns the details on too, as in Files; they show the shared folder, so the pane says nothing.
+    // The pane turns the details on too, as in Files; beside the shared folder's details the pane still says what to do.
     expect(screen.getByTestId("files-details-pane")).toBeDefined();
-    expect(within(pane).queryByTestId("files-preview-pane-empty")).toBeNull();
+    expect(within(pane).getByTestId("files-preview-pane-empty")).toBeDefined();
     expect(within(pane).queryByTestId("attachment-preview-embedded")).toBeNull();
     fireEvent.click(within(row("february.pdf")).getByRole("checkbox"));
     await waitFor(() => expect(within(pane).getByTestId("attachment-preview-embedded")).toBeDefined());
