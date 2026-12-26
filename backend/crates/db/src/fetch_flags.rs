@@ -1,6 +1,6 @@
 //! Send read, starred and answered back to the source (#176): what changed
 //! here on fetched mail since the account's `flags_to_source` was turned on
-//! (V167), for `fetch::flags` in the server to send after each fetch run.
+//! (V169), for `fetch::flags` in the server to send after each fetch run.
 //!
 //! One way only. The state here is read from Rave's cache of the mailbox,
 //! which follows every change (Rave's own views and bulk jobs, filters,

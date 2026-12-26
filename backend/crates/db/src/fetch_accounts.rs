@@ -47,7 +47,7 @@ pub struct FetchAccount {
     /// marks none `\Trash` (V127); `None`: none picked.
     pub trash_folder: Option<String>,
     /// Send read, starred and answered back to the source after each fetch
-    /// run (see `crate::fetch_flags`), V167; off by default.
+    /// run (see `crate::fetch_flags`), V169; off by default.
     pub flags_to_source: bool,
     /// When that was turned on.
     pub flags_since: Option<i64>,

@@ -172,7 +172,7 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   Trash, as Gmail IMAP only drops a label otherwise). Server found by ISPDB/autoconfig/SRV; *Sign in
   with Google / Microsoft* with XOAUTH2. *Deliver to folder* puts an account's mail into a folder of
   its own (APPEND, made when missing; with LMTP and filters Sieve decides). Optionally
-  (`fetch_accounts.flags_to_source`, V167) read, starred and answered go back to the source after
+  (`fetch_accounts.flags_to_source`, V169) read, starred and answered go back to the source after
   each fetch run, one way: `db::fetch_flags` compares the state in Rave's cache with what was last
   sent (`fetch_ledger.flags_sent`, set for all mail when it is turned on), so every way of
   changing a flag counts, and `fetch::flags` sends the net change with `UID STORE`, in All Mail
