@@ -761,7 +761,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`rave-text` as a dev-dependency). SWISS's mail is HTML whose cells may come out on one line or
   several, so its patterns take `\s+` between cells and the test reads both forms. A rule has one
   kind, so RegioJet's buses and trains are two rules told apart by the connection (`(SA)` against
-  `(RJ, RJ 1010)`). `merge::same` without a number no longer joins two bookings with the same
+  `(RJ, RJ 1010)`). `norwegian`, `bookingcom`, `bookingcom-sv`, `witbooking` and
+  `witbooking-es` are tested on hand-written fixtures modelled on the layout of real
+  confirmations, with no real data (`fixtures/README.md`); the one language per rule (markers
+  must all be there) makes Booking.com and WitBooking two rules each, and their subjects keep the
+  same domain's other mail (property messages, offers, reviews, taxi bookings) out. Norwegian's
+  `each` is the flight row (`XY1234-2027 mar 12 07:05 <city>`); a second flight as a second row
+  is assumed, only one-flight mails being known. Checked first: Airbnb's confirmations carry
+  schema.org JSON-LD (HTML-escaped, which the reader takes) and Ryanair's microdata, so they need
+  no rule. `merge::same` without a number no longer joins two bookings with the same
   reference and different times (both ways of a bus ticket on one day); `rules/examples/` has five for made-up senders with their mails in
   `fixtures/`. `BOOKING_RULES_DIR` adds an administrator's rule files
   (`Rules::builtin_with_dir`: `*.toml` by name, at most 200 of 64 kB; each skipped one, and each

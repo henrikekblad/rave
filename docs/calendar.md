@@ -404,6 +404,14 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
     English, one booking per way.
   - **a&o Hostels and Hotels**: the booking confirmation, in English (the stay's days; no guest
     names, which the mail gives in two separate fields).
+  - **Norwegian**: the travel documents and the boarding pass mail, in Swedish (the cities have
+    no airport codes; the passengers as "SURNAME/GIVEN").
+  - **Booking.com**: the booking confirmation, in English and Swedish (the stay's days, the
+    property and its address, the guests; not the taxi bookings, which are no kind of booking
+    Rave knows).
+  - **WitBooking** (the booking engine many hotels and campsites send their confirmations
+    from): the booking confirmation, in English and Spanish (the stay's days, the property and
+    its address; no guest names).
 
 Pictures and PDFs are read by the same worker process, with the same limits, as the text
 recognition of attachments; at most three per message and up to 10 MB each. This happens in the
