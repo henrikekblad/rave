@@ -181,9 +181,6 @@ fn has_attachments_in(bs: &async_imap::imap_proto::types::BodyStructure<'_>, in_
     use async_imap::imap_proto::types::BodyStructure;
     match bs {
         BodyStructure::Basic { other, .. } if in_related && other.id.is_some() => false,
-        // The signature of an S/MIME or OpenPGP signed message: the reader
-        // shows it as a signature status, not as an attachment.
-        BodyStructure::Basic { common, .. } if is_signature_part(&common.ty.ty, &common.ty.subtype) => false,
         BodyStructure::Basic { common, .. } => {
             // Check for explicit "attachment" disposition.
             if let Some(ref disp) = common.disposition
@@ -205,9 +202,22 @@ fn has_attachments_in(bs: &async_imap::imap_proto::types::BodyStructure<'_>, in_
         BodyStructure::Message { body, .. } => has_attachments_in(body, false),
         BodyStructure::Multipart { common, bodies, .. } => {
             let related = common.ty.subtype.eq_ignore_ascii_case("related");
-            bodies.iter().any(|b| has_attachments_in(b, related))
+            let signed = common.ty.subtype.eq_ignore_ascii_case("signed");
+            // The signature of an S/MIME or OpenPGP signed message (its
+            // second part): the reader shows it as a signature status, not
+            // as an attachment. A .p7s or .asc anywhere else is a file.
+            bodies
+                .iter()
+                .enumerate()
+                .filter(|&(i, b)| !(signed && i == 1 && is_signature_basic(b)))
+                .any(|(_, b)| has_attachments_in(b, related))
         }
     }
+}
+
+/// Whether a body is a single detached signature part ([`is_signature_part`]).
+fn is_signature_basic(bs: &async_imap::imap_proto::types::BodyStructure<'_>) -> bool {
+    matches!(bs, async_imap::imap_proto::types::BodyStructure::Basic { common, .. } if is_signature_part(&common.ty.ty, &common.ty.subtype))
 }
 
 /// A detached signature part (`application/pkcs7-signature`,
@@ -311,6 +321,27 @@ mod attachment_tests {
         let pdf = r#"("application" "pdf" ("name" "a.pdf") NIL NIL "base64" 100 NIL ("attachment" ("filename" "a.pdf")) NIL NIL)"#;
         let sig = r#"("application" "pkcs7-signature" ("name" "smime.p7s") NIL NIL "base64" 100 NIL ("attachment" ("filename" "smime.p7s")) NIL NIL)"#;
         let bs = format!(r#"(({TEXT}{pdf} "mixed" ("boundary" "b2") NIL NIL NIL){sig} "signed" ("boundary" "b1") NIL NIL NIL)"#);
+        assert!(structure_has_attachments(&bs));
+        // A signed message forwarded inside another keeps its signature out.
+        let inner = format!(r#"({TEXT}{sig} "signed" ("boundary" "b3") NIL NIL NIL)"#);
+        let bs = format!(r#"({TEXT}{inner} "mixed" ("boundary" "b1") NIL NIL NIL)"#);
+        assert!(!structure_has_attachments(&bs));
+    }
+
+    #[test]
+    fn a_signature_file_elsewhere_is_an_attachment() {
+        let sig = r#"("application" "pkcs7-signature" ("name" "smime.p7s") NIL NIL "base64" 100 NIL ("attachment" ("filename" "smime.p7s")) NIL NIL)"#;
+        let asc = r#"("application" "pgp-signature" ("name" "release.asc") NIL NIL "base64" 100 NIL ("attachment" ("filename" "release.asc")) NIL NIL)"#;
+        // Attached to plain mail.
+        let bs = format!(r#"({TEXT}{asc} "mixed" ("boundary" "b1") NIL NIL NIL)"#);
+        assert!(structure_has_attachments(&bs));
+        // As a part of the signed part, or a third part of multipart/signed.
+        let bs = format!(r#"(({TEXT}{asc} "mixed" ("boundary" "b2") NIL NIL NIL){sig} "signed" ("boundary" "b1") NIL NIL NIL)"#);
+        assert!(structure_has_attachments(&bs));
+        let bs = format!(r#"({TEXT}{sig}{asc} "signed" ("boundary" "b1") NIL NIL NIL)"#);
+        assert!(structure_has_attachments(&bs));
+        // The first part of multipart/signed is never the signature.
+        let bs = format!(r#"({sig}{TEXT} "signed" ("boundary" "b1") NIL NIL NIL)"#);
         assert!(structure_has_attachments(&bs));
     }
 }

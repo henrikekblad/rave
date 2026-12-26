@@ -64,6 +64,18 @@ fn is_pgp_mime(raw_headers: &str) -> bool {
         }
 }
 
+/// Whether the files listed for a message (their content types) are its
+/// signature and nothing else. Nothing listed is not: the mark stays.
+fn only_signatures<'a>(mut content_types: impl Iterator<Item = &'a str>) -> bool {
+    let signature = |ct: &str| {
+        let ct = ct.split(';').next().unwrap_or("").trim();
+        let (ty, sub) = ct.split_once('/').unwrap_or((ct, ""));
+        crate::imap::parse::is_signature_part(ty, sub)
+    };
+    let Some(first) = content_types.next() else { return false };
+    signature(first) && content_types.all(signature)
+}
+
 /// Whether a message with these headers is multipart/signed (S/MIME or OpenPGP).
 fn is_multipart_signed(raw_headers: &str) -> bool {
     use mail_parser::MimeHeaders;
@@ -351,11 +363,7 @@ pub(crate) async fn read(
         let folder = folder.clone();
         let raw_headers_for_fallback = raw_headers.clone();
         let attachments_len = attachments.len();
-        let only_signatures = attachments.iter().all(|a| {
-            let ct = a.content_type.split(';').next().unwrap_or("").trim();
-            let (ty, sub) = ct.split_once('/').unwrap_or((ct, ""));
-            crate::imap::parse::is_signature_part(ty, sub)
-        });
+        let only_signatures = only_signatures(attachments.iter().map(|a| a.content_type.as_str()));
         let signed = is_multipart_signed(&raw_headers);
         // Bookings in the mail (`crate::bookings`), read here once when its
         // body is fetched or first opened: only HTML with schema.org data.
@@ -807,6 +815,19 @@ mod pgp_mime_cache_tests {
         assert!(!is_pgp_mime("Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; boundary=\"b\""));
         assert!(!is_pgp_mime("Subject: Hi"));
         assert!(!is_pgp_mime(""));
+    }
+}
+
+#[cfg(test)]
+mod only_signatures_tests {
+    use super::only_signatures;
+
+    #[test]
+    fn only_a_signature_listed_is_only_signatures() {
+        assert!(only_signatures(["application/pkcs7-signature; name=smime.p7s"].into_iter()));
+        assert!(only_signatures(["application/pgp-signature"].into_iter()));
+        assert!(!only_signatures(["application/pkcs7-signature", "application/pdf"].into_iter()));
+        assert!(!only_signatures(std::iter::empty()), "nothing listed keeps the mark");
     }
 }
 
