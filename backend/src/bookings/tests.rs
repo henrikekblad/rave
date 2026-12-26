@@ -508,7 +508,7 @@ async fn a_wallet_pass_attachment_gives_its_flight() {
 fn a_booking_read_again_with_another_key_keeps_its_event() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
     // As an older reader keyed it (the flight number read differently).
     c.execute("UPDATE mail_bookings SET item_key = 'old-key' WHERE idx = 0", []).unwrap();
     c.execute(
