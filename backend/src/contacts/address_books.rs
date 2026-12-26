@@ -36,6 +36,7 @@ use crate::calendar::http::{codes, FetchFail};
 use crate::calendar::subscriptions::now;
 use crate::db;
 use crate::db::contacts::Contact;
+use crate::db::{DbError, DbResult};
 
 /// The books and the contacts made from their cards (`rave-contacts`).
 pub use rave_contacts::address_books::*;
@@ -43,17 +44,16 @@ pub use rave_contacts::address_books::*;
 
 /// Contacts on: where the books live, the origins (with the contacts host),
 /// and the books found.
-pub(crate) fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+pub(crate) fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], books: &[RemoteBook]) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     tx.execute(
         "UPDATE cal_sources SET contacts = 1, card_home_url = ?2, origins = ?3, card_status = 'pending', card_error = NULL,
                 card_error_detail = NULL, next_sync_at = CASE WHEN status = 'needs_auth' THEN next_sync_at ELSE 0 END
          WHERE id = ?1",
         params![source, home, serde_json::to_string(origins).unwrap_or_else(|_| "[]".into())],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     apply_books(&tx, source, books)?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(DbError::from)
 }
 
 #[derive(Debug, Clone)]
@@ -65,16 +65,15 @@ struct BookRow {
     ctag: Option<String>,
 }
 
-fn book_rows(conn: &Connection, source: i64) -> Result<Vec<BookRow>, String> {
-    let mut st = conn.prepare("SELECT id, remote_id, sync_token, ctag, enabled FROM card_books WHERE source_id = ?1 ORDER BY id").map_err(|e| e.to_string())?;
-    st.query_map([source], |r| Ok(BookRow { id: r.get(0)?, url: r.get(1)?, sync_token: r.get(2)?, ctag: r.get(3)?, enabled: r.get::<_, i64>(4)? != 0 }))
-        .map_err(|e| e.to_string())?
+fn book_rows(conn: &Connection, source: i64) -> DbResult<Vec<BookRow>> {
+    let mut st = conn.prepare("SELECT id, remote_id, sync_token, ctag, enabled FROM card_books WHERE source_id = ?1 ORDER BY id")?;
+    st.query_map([source], |r| Ok(BookRow { id: r.get(0)?, url: r.get(1)?, sync_token: r.get(2)?, ctag: r.get(3)?, enabled: r.get::<_, i64>(4)? != 0 }))?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Follow the server's list of books: new ones added, gone ones forgotten.
-fn apply_books(conn: &Connection, source: i64, listed: &[RemoteBook]) -> Result<(), String> {
+fn apply_books(conn: &Connection, source: i64, listed: &[RemoteBook]) -> DbResult<()> {
     let stored = book_rows(conn, source)?;
     let listed_keys: HashMap<String, &RemoteBook> = listed.iter().map(|b| (calendar_key(b.url.as_str()), b)).collect();
     let mut have = HashSet::new();
@@ -83,8 +82,7 @@ fn apply_books(conn: &Connection, source: i64, listed: &[RemoteBook]) -> Result<
         match listed_keys.get(&key) {
             Some(b) => {
                 have.insert(key);
-                conn.execute("UPDATE card_books SET name = ?2, can_write = ?3 WHERE id = ?1", params![row.id, b.name, b.can_write as i64])
-                    .map_err(|e| e.to_string())?;
+                conn.execute("UPDATE card_books SET name = ?2, can_write = ?3 WHERE id = ?1", params![row.id, b.name, b.can_write as i64])?;
             }
             None => remove_book(conn, row.id)?,
         }
@@ -93,18 +91,16 @@ fn apply_books(conn: &Connection, source: i64, listed: &[RemoteBook]) -> Result<
         conn.execute(
             "INSERT OR IGNORE INTO card_books (source_id, remote_id, name, can_write) VALUES (?1, ?2, ?3, ?4)",
             params![source, b.url.as_str(), b.name, b.can_write as i64],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     }
     Ok(())
 }
 
-fn stored_card_etags(conn: &Connection, book: i64) -> Result<HashMap<String, Option<String>>, String> {
-    let mut st = conn.prepare("SELECT href, etag FROM card_objects WHERE book_id = ?1").map_err(|e| e.to_string())?;
-    st.query_map([book], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
-        .map_err(|e| e.to_string())?
+fn stored_card_etags(conn: &Connection, book: i64) -> DbResult<HashMap<String, Option<String>>> {
+    let mut st = conn.prepare("SELECT href, etag FROM card_objects WHERE book_id = ?1")?;
+    st.query_map([book], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// What one book's sync brings, stored at once.
@@ -118,13 +114,12 @@ struct BookBatch {
     ctag: Option<String>,
 }
 
-fn store_book_batch(conn: &Connection, source: i64, book: i64, b: &BookBatch) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+fn store_book_batch(conn: &Connection, source: i64, book: i64, b: &BookBatch) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     // Switched off (or gone) while it was fetched: what came is not kept.
     let on = tx
         .query_row("SELECT enabled FROM card_books WHERE id = ?1 AND source_id = ?2", [book, source], |r| r.get::<_, i64>(0))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     if on != Some(1) {
         return Ok(());
     }
@@ -139,25 +134,24 @@ fn store_book_batch(conn: &Connection, source: i64, book: i64, b: &BookBatch) ->
     for (href, path, etag, raw) in &b.upserts {
         put_card(&tx, book, href, path, etag.as_deref(), raw)?;
     }
-    let cards: i64 = tx.query_row("SELECT COUNT(*) FROM card_objects WHERE book_id = ?1", [book], |r| r.get(0)).map_err(|e| e.to_string())?;
+    let cards: i64 = tx.query_row("SELECT COUNT(*) FROM card_objects WHERE book_id = ?1", [book], |r| r.get(0))?;
     if cards > MAX_CARDS_PER_BOOK {
-        return Err(codes::TOO_MANY_EVENTS.to_string());
+        return Err(DbError::conflict(codes::TOO_MANY_EVENTS));
     }
     let bytes: i64 = tx
         .query_row(
             "SELECT COALESCE(SUM(length(raw)), 0) FROM card_objects WHERE book_id IN (SELECT id FROM card_books WHERE source_id = ?1)",
             [source],
             |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     if bytes > MAX_CARD_BYTES {
-        return Err(codes::TOO_LARGE.to_string());
+        return Err(DbError::conflict(codes::TOO_LARGE));
     }
-    tx.execute("UPDATE card_books SET sync_token = ?2, ctag = ?3 WHERE id = ?1", params![book, b.sync_token, b.ctag]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.execute("UPDATE card_books SET sync_token = ?2, ctag = ?3 WHERE id = ?1", params![book, b.sync_token, b.ctag])?;
+    tx.commit().map_err(DbError::from)
 }
 
-fn record_contacts(conn: &Connection, source: i64, now: i64, fail: Option<&FetchFail>) -> Result<(), String> {
+fn record_contacts(conn: &Connection, source: i64, now: i64, fail: Option<&FetchFail>) -> DbResult<()> {
     match fail {
         None => conn.execute(
             "UPDATE cal_sources SET card_status = 'ok', card_error = NULL, card_error_detail = NULL, card_last_ok_at = ?2 WHERE id = ?1",
@@ -167,8 +161,7 @@ fn record_contacts(conn: &Connection, source: i64, now: i64, fail: Option<&Fetch
             "UPDATE cal_sources SET card_status = 'error', card_error = ?2, card_error_detail = ?3 WHERE id = ?1",
             params![source, f.code, f.detail],
         ),
-    }
-    .map_err(|e| e.to_string())?;
+    }?;
     Ok(())
 }
 
@@ -216,7 +209,7 @@ struct Located {
     can_write: bool,
 }
 
-fn locate_card(conn: &Connection, contact_id: &str) -> Result<Option<Located>, String> {
+fn locate_card(conn: &Connection, contact_id: &str) -> DbResult<Option<Located>> {
     conn.query_row(
         "SELECT b.id, b.source_id, b.remote_id, b.can_write, o.href, o.url_path, o.etag, o.raw
          FROM contacts c JOIN card_books b ON b.id = c.book_id JOIN card_objects o ON o.book_id = b.id AND o.href = c.card_href
@@ -229,7 +222,7 @@ fn locate_card(conn: &Connection, contact_id: &str) -> Result<Option<Located>, S
         },
     )
     .optional()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
     .map(|o| {
         o.and_then(|(book, source, remote, can_write, href, path, etag, raw)| {
             let mut url = url::Url::parse(&remote).ok()?;
@@ -273,7 +266,7 @@ impl CalDavAccounts {
     /// Turn an account's Contacts on (its address books found first; nothing
     /// saved when that fails) or off. The caller then syncs ([`Self::user_changed`]).
     pub async fn set_contacts(self: &Arc<Self>, user: &str, id: i64, on: bool) -> Result<(), EnableError> {
-        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(EnableError::Internal)?.ok_or(EnableError::NotFound)?;
+        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(|e| EnableError::Internal(e.to_string()))?.ok_or(EnableError::NotFound)?;
         if !on {
             if !row.calendars && !row.tasks {
                 return Err(EnableError::LastService);
@@ -294,7 +287,7 @@ impl CalDavAccounts {
         };
         let origins = session.origins();
         let home = home.to_string();
-        db::pool::with_user_db(&self.pool, user, move |c| enable(c, id, &home, &origins, &books)).await.map_err(EnableError::Internal)
+        db::pool::with_user_db(&self.pool, user, move |c| enable(c, id, &home, &origins, &books)).await.map_err(|e| EnableError::Internal(e.to_string()))
     }
 
     /// Sync the account's address books (in an account's sync). A refused
@@ -318,16 +311,16 @@ impl CalDavAccounts {
         let home = row.card_home.as_deref().and_then(|h| url::Url::parse(h).ok()).ok_or_else(|| FetchFail::new(codes::NO_CARDDAV))?;
         let listed = carddav::list_books(session, &home).await?;
         let by_key: HashMap<String, RemoteBook> = listed.iter().map(|b| (calendar_key(b.url.as_str()), b.clone())).collect();
-        db::pool::with_user_db(&self.pool, user, move |c| apply_books(c, id, &listed)).await.map_err(internal_fail)?;
-        let books = db::pool::with_user_db(&self.pool, user, move |c| book_rows(c, id)).await.map_err(internal_fail)?;
+        db::pool::with_user_db(&self.pool, user, move |c| apply_books(c, id, &listed)).await.map_err(|e| internal_fail(e.to_string()))?;
+        let books = db::pool::with_user_db(&self.pool, user, move |c| book_rows(c, id)).await.map_err(|e| internal_fail(e.to_string()))?;
         for book in books.into_iter().filter(|b| b.enabled) {
             let Some(remote) = by_key.get(&calendar_key(&book.url)) else { continue };
             let batch = self.sync_book(user, session, &book, remote).await?;
             let book_id = book.id;
-            db::pool::with_user_db(&self.pool, user, move |c| store_book_batch(c, id, book_id, &batch)).await.map_err(|e| match e.as_str() {
-                codes::TOO_MANY_EVENTS => FetchFail::new(codes::TOO_MANY_EVENTS),
-                codes::TOO_LARGE => FetchFail::new(codes::TOO_LARGE).detail("account"),
-                _ => internal_fail(e),
+            db::pool::with_user_db(&self.pool, user, move |c| store_book_batch(c, id, book_id, &batch)).await.map_err(|e| match &e {
+                DbError::Conflict(m) if m == codes::TOO_MANY_EVENTS => FetchFail::new(codes::TOO_MANY_EVENTS),
+                DbError::Conflict(m) if m == codes::TOO_LARGE => FetchFail::new(codes::TOO_LARGE).detail("account"),
+                _ => internal_fail(e.to_string()),
             })?;
         }
         Ok(())
@@ -499,7 +492,7 @@ impl CalDavAccounts {
 
     async fn locate_contact(&self, user: &str, contact_id: &str) -> Result<Located, EditError> {
         let id = contact_id.to_string();
-        let found = db::pool::with_user_db(&self.pool, user, move |c| locate_card(c, &id)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+        let found = db::pool::with_user_db(&self.pool, user, move |c| locate_card(c, &id)).await.map_err(|e| internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if !found.can_write {
             return Err(EditError::ReadOnly);
         }
@@ -661,7 +654,7 @@ impl CalDavAccounts {
     /// book's too). `false`: the card is gone there (forgotten here too).
     pub async fn reread_contact(&self, user: &str, contact_id: &str) -> Result<bool, EditError> {
         let id = contact_id.to_string();
-        let found = db::pool::with_user_db(&self.pool, user, move |c| locate_card(c, &id)).await.map_err(internal)?.ok_or(EditError::NotFound)?;
+        let found = db::pool::with_user_db(&self.pool, user, move |c| locate_card(c, &id)).await.map_err(|e| internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         let (row, password) = self.edit_session(user, found.target.source).await?;
         let session = self.session_for(&row, &password);
         let r = self.refetch_card(user, &session, &found.target).await;

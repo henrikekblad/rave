@@ -15,6 +15,7 @@ use crate::contacts::address_books::BookOwner;
 use crate::contacts::lookup::AutocompleteSuggestion;
 use crate::contacts::write::{self, ContactInput, Replacing, contact_refusal, google_contacts, owner_of, save_local};
 use crate::error::AppError;
+use crate::db::{DbContext, DbResult};
 
 // ---------------------------------------------------------------------------
 // Query / request types
@@ -686,9 +687,9 @@ fn phone_key(p: &str) -> String {
 /// or a company), a contact without a name that has the company and every
 /// phone number of the card. None such: a new contact, so importing the same
 /// file again changes nothing.
-fn import_match(conn: &rusqlite::Connection, entry: &ParsedVCard) -> Result<Option<Contact>, String> {
+fn import_match(conn: &rusqlite::Connection, entry: &ParsedVCard) -> DbResult<Option<Contact>> {
     if !entry.email.is_empty() {
-        return db::contacts::get_contact_by_email(conn, &entry.email).map_err(String::from);
+        return db::contacts::get_contact_by_email(conn, &entry.email);
     }
     let name = entry.name.trim();
     let company = entry.company.trim();
@@ -697,10 +698,10 @@ fn import_match(conn: &rusqlite::Connection, entry: &ParsedVCard) -> Result<Opti
         "SELECT {} FROM contacts WHERE email = '' AND trim(name) = ?1 COLLATE NOCASE ORDER BY created_at, id",
         db::contacts::CONTACT_SELECT_COLS
     );
-    let mut st = conn.prepare(&sql).map_err(|e| e.to_string())?;
-    let rows = st.query_map([name], db::contacts::row_to_contact).map_err(|e| e.to_string())?;
+    let mut st = conn.prepare(&sql)?;
+    let rows = st.query_map([name], db::contacts::row_to_contact)?;
     for c in rows {
-        let c = c.map_err(|e| e.to_string())?;
+        let c = c?;
         let theirs: Vec<String> = c.phones.iter().map(|p| phone_key(&p.value)).collect();
         let same = if !name.is_empty() && !keys.is_empty() {
             keys.iter().any(|k| k.trim_start_matches('+').len() >= 3 && theirs.contains(k))
@@ -721,10 +722,10 @@ fn import_match(conn: &rusqlite::Connection, entry: &ParsedVCard) -> Result<Opti
 /// or a company) updates a contact without an address with the same name and
 /// a shared phone number, else it is a new contact. Its `CATEGORIES` put
 /// the contact in those groups (made when there is none of the name).
-fn import_vcards(conn: &rusqlite::Connection, vcf: &str) -> Result<ImportCounts, String> {
+fn import_vcards(conn: &rusqlite::Connection, vcf: &str) -> DbResult<ImportCounts> {
     let now: String = conn
         .query_row("SELECT datetime('now')", [], |row| row.get(0))
-        .map_err(|e| format!("Database error: {e}"))?;
+        .context("Database error")?;
     let mut counts = ImportCounts { created: 0, updated: 0, skipped: 0 };
     let mut groups = GroupsByName::load(conn)?;
     for entry in &parse_vcards(vcf) {
@@ -786,12 +787,12 @@ fn import_vcards(conn: &rusqlite::Connection, vcf: &str) -> Result<ImportCounts,
 struct GroupsByName(std::collections::HashMap<String, String>);
 
 impl GroupsByName {
-    fn load(conn: &rusqlite::Connection) -> Result<Self, String> {
+    fn load(conn: &rusqlite::Connection) -> DbResult<Self> {
         Ok(GroupsByName(db::contact_groups::list_groups(conn)?.into_iter().map(|g| (g.name.to_lowercase(), g.id)).collect()))
     }
 
     /// Put a contact in the named groups; whether it was not in one of them before.
-    fn join(&mut self, conn: &rusqlite::Connection, contact_id: &str, names: &[String]) -> Result<bool, String> {
+    fn join(&mut self, conn: &rusqlite::Connection, contact_id: &str, names: &[String]) -> DbResult<bool> {
         let mut added = false;
         for name in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
             let id = match self.0.get(&name.to_lowercase()) {
@@ -814,9 +815,9 @@ impl GroupsByName {
 /// already here only gets what it lacks), put in its groups (`Labels`,
 /// `Categories`); a new one starred when Google's `* starred` says so. All
 /// or nothing.
-fn import_csv(conn: &rusqlite::Connection, rows: Vec<crate::contacts::csv::CsvContact>) -> Result<ImportCounts, String> {
-    let tx = conn.unchecked_transaction().map_err(|e| format!("Database error: {e}"))?;
-    let now: String = tx.query_row("SELECT datetime('now')", [], |row| row.get(0)).map_err(|e| format!("Database error: {e}"))?;
+fn import_csv(conn: &rusqlite::Connection, rows: Vec<crate::contacts::csv::CsvContact>) -> DbResult<ImportCounts> {
+    let tx = conn.unchecked_transaction().context("Database error")?;
+    let now: String = tx.query_row("SELECT datetime('now')", [], |row| row.get(0)).context("Database error")?;
     let mut counts = ImportCounts { created: 0, updated: 0, skipped: 0 };
     let mut groups = GroupsByName::load(&tx)?;
     for row in rows {
@@ -826,12 +827,12 @@ fn import_csv(conn: &rusqlite::Connection, rows: Vec<crate::contacts::csv::CsvCo
                 outcome = Outcome::Updated;
             }
             if row.starred && outcome == Outcome::Created {
-                tx.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [&id]).map_err(|e| format!("Database error: {e}"))?;
+                tx.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [&id]).context("Database error")?;
             }
         }
         counts.count(outcome);
     }
-    tx.commit().map_err(|e| format!("Database error: {e}"))?;
+    tx.commit().context("Database error")?;
     Ok(counts)
 }
 
@@ -1033,8 +1034,8 @@ impl ImportCounts {
 }
 
 /// Import cards read in the browser (see [`import_cards_handler`]).
-fn import_cards(conn: &rusqlite::Connection, cards: Vec<Fields>) -> Result<ImportCounts, String> {
-    let now: String = conn.query_row("SELECT datetime('now')", [], |row| row.get(0)).map_err(|e| format!("Database error: {e}"))?;
+fn import_cards(conn: &rusqlite::Connection, cards: Vec<Fields>) -> DbResult<ImportCounts> {
+    let now: String = conn.query_row("SELECT datetime('now')", [], |row| row.get(0)).context("Database error")?;
     let mut counts = ImportCounts { created: 0, updated: 0, skipped: 0 };
     for f in cards {
         counts.count(import_card(conn, f, &now)?.0);
@@ -1045,7 +1046,7 @@ fn import_cards(conn: &rusqlite::Connection, cards: Vec<Fields>) -> Result<Impor
 /// Import one card with everything it holds: a contact already here (as
 /// the vCard import matches them) only gets what it lacks; one of an
 /// address book is left alone. → what it did and the contact's id.
-fn import_card(conn: &rusqlite::Connection, f: Fields, now: &str) -> Result<(Outcome, Option<String>), String> {
+fn import_card(conn: &rusqlite::Connection, f: Fields, now: &str) -> DbResult<(Outcome, Option<String>)> {
     if f.is_blank() {
         return Ok((Outcome::Skipped, None));
     }

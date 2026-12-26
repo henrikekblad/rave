@@ -25,6 +25,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::db::{DbError, DbResult};
 
 /// A book's state: each card's ETag by name.
 pub type State = BTreeMap<String, String>;
@@ -83,19 +84,18 @@ pub fn parse_token<'a>(token: &'a str, coll: &str) -> Option<(&'a str, i64)> {
     Some((epoch, seq.parse::<i64>().ok()?))
 }
 
-fn pos(c: &Connection, coll: &str) -> Result<Option<Pos>, String> {
+fn pos(c: &Connection, coll: &str) -> DbResult<Option<Pos>> {
     c.query_row("SELECT epoch, seq, floor FROM carddav_sync WHERE coll = ?1", [coll], |r| Ok(Pos { epoch: r.get(0)?, seq: r.get(1)?, floor: r.get(2)? }))
         .optional()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Each card's name and ETag as the log has them (removed: `None`).
-fn logged(c: &Connection, coll: &str) -> Result<HashMap<String, Option<String>>, String> {
-    let mut st = c.prepare_cached("SELECT name, etag FROM carddav_changes WHERE coll = ?1").map_err(|e| e.to_string())?;
-    st.query_map([coll], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
-        .map_err(|e| e.to_string())?
+fn logged(c: &Connection, coll: &str) -> DbResult<HashMap<String, Option<String>>> {
+    let mut st = c.prepare_cached("SELECT name, etag FROM carddav_changes WHERE coll = ?1")?;
+    st.query_map([coll], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Whether the log of a book holds `state` exactly.
@@ -106,7 +106,7 @@ fn holds(log: &HashMap<String, Option<String>>, state: &State) -> bool {
 
 /// Where the log of `coll` stands when it holds `state` already (`None`:
 /// it must be [`record`]ed). Only reads.
-pub fn current(c: &Connection, coll: &str, state: &State) -> Result<Option<Pos>, String> {
+pub fn current(c: &Connection, coll: &str, state: &State) -> DbResult<Option<Pos>> {
     let Some(p) = pos(c, coll)? else { return Ok(None) };
     Ok(holds(&logged(c, coll)?, state).then_some(p))
 }
@@ -119,9 +119,9 @@ fn new_epoch() -> String {
 /// Bring the log of `coll` up to `state`: each card added or changed and
 /// each one gone gets the next number (in name order), then removals are
 /// pruned. Run in a write transaction, with `state` read in it.
-pub fn record(c: &Connection, coll: &str, state: &State, now: i64) -> Result<Pos, String> {
-    c.execute("INSERT OR IGNORE INTO carddav_sync (coll, epoch) VALUES (?1, ?2)", params![coll, new_epoch()]).map_err(|e| e.to_string())?;
-    let mut p = pos(c, coll)?.ok_or("the sync log is missing")?;
+pub fn record(c: &Connection, coll: &str, state: &State, now: i64) -> DbResult<Pos> {
+    c.execute("INSERT OR IGNORE INTO carddav_sync (coll, epoch) VALUES (?1, ?2)", params![coll, new_epoch()])?;
+    let mut p = pos(c, coll)?.ok_or_else(|| DbError::corrupt("the sync log is missing"))?;
     let log = logged(c, coll)?;
     let mut seq = p.seq;
     {
@@ -129,24 +129,23 @@ pub fn record(c: &Connection, coll: &str, state: &State, now: i64) -> Result<Pos
             .prepare_cached(
                 "INSERT INTO carddav_changes (coll, name, etag, seq, changed_at) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (coll, name) DO UPDATE SET etag = excluded.etag, seq = excluded.seq, changed_at = excluded.changed_at",
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
         for (name, etag) in state {
             if log.get(name).is_some_and(|l| l.as_deref() == Some(etag.as_str())) {
                 continue;
             }
             seq += 1;
-            put.execute(params![coll, name, etag, seq, now]).map_err(|e| e.to_string())?;
+            put.execute(params![coll, name, etag, seq, now])?;
         }
         let mut gone: Vec<&String> = log.iter().filter(|(n, e)| e.is_some() && !state.contains_key(*n)).map(|(n, _)| n).collect();
         gone.sort();
         for name in gone {
             seq += 1;
-            put.execute(params![coll, name, Option::<String>::None, seq, now]).map_err(|e| e.to_string())?;
+            put.execute(params![coll, name, Option::<String>::None, seq, now])?;
         }
     }
     if seq != p.seq {
-        c.execute("UPDATE carddav_sync SET seq = ?2 WHERE coll = ?1", params![coll, seq]).map_err(|e| e.to_string())?;
+        c.execute("UPDATE carddav_sync SET seq = ?2 WHERE coll = ?1", params![coll, seq])?;
         p.seq = seq;
         p.floor = prune(c, coll, MAX_REMOVALS, now - REMOVAL_DAYS * 86_400)?;
     }
@@ -156,7 +155,7 @@ pub fn record(c: &Connection, coll: &str, state: &State, now: i64) -> Result<Pos
 /// Prune the removals of `coll`'s log older than `before` (unix seconds)
 /// and those beyond the newest `keep`: a token from before the newest one
 /// pruned is no longer answered. Returns the floor.
-pub fn prune(c: &Connection, coll: &str, keep: usize, before: i64) -> Result<i64, String> {
+pub fn prune(c: &Connection, coll: &str, keep: usize, before: i64) -> DbResult<i64> {
     let keep = i64::try_from(keep).unwrap_or(i64::MAX);
     let cut: Option<i64> = c
         .query_row(
@@ -164,34 +163,31 @@ pub fn prune(c: &Connection, coll: &str, keep: usize, before: i64) -> Result<i64
                AND (changed_at < ?2 OR seq NOT IN (SELECT seq FROM carddav_changes WHERE coll = ?1 AND etag IS NULL ORDER BY seq DESC LIMIT ?3))",
             params![coll, before, keep],
             |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     if let Some(cut) = cut {
-        c.execute("DELETE FROM carddav_changes WHERE coll = ?1 AND etag IS NULL AND seq <= ?2", params![coll, cut]).map_err(|e| e.to_string())?;
-        c.execute("UPDATE carddav_sync SET floor = MAX(floor, ?2) WHERE coll = ?1", params![coll, cut]).map_err(|e| e.to_string())?;
+        c.execute("DELETE FROM carddav_changes WHERE coll = ?1 AND etag IS NULL AND seq <= ?2", params![coll, cut])?;
+        c.execute("UPDATE carddav_sync SET floor = MAX(floor, ?2) WHERE coll = ?1", params![coll, cut])?;
     }
     Ok(pos(c, coll)?.map_or(0, |p| p.floor))
 }
 
 /// The changes of `coll`'s log after number `after` up to `upto`, oldest first.
-pub fn since(c: &Connection, coll: &str, after: i64, upto: i64) -> Result<Vec<Change>, String> {
+pub fn since(c: &Connection, coll: &str, after: i64, upto: i64) -> DbResult<Vec<Change>> {
     let mut st = c
-        .prepare_cached("SELECT name, etag, seq FROM carddav_changes WHERE coll = ?1 AND seq > ?2 AND seq <= ?3 ORDER BY seq")
-        .map_err(|e| e.to_string())?;
-    st.query_map(params![coll, after, upto], |r| Ok(Change { name: r.get(0)?, etag: r.get(1)?, seq: r.get(2)? }))
-        .map_err(|e| e.to_string())?
+        .prepare_cached("SELECT name, etag, seq FROM carddav_changes WHERE coll = ?1 AND seq > ?2 AND seq <= ?3 ORDER BY seq")?;
+    st.query_map(params![coll, after, upto], |r| Ok(Change { name: r.get(0)?, etag: r.get(1)?, seq: r.get(2)? }))?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Forget the logs of books not in `colls` (gone, or switched off): a
 /// token of theirs is refused if they come back. Writes only when there is
 /// one to forget.
-pub fn forget_others(c: &Connection, colls: &[String]) -> Result<(), String> {
-    let mut st = c.prepare("SELECT coll FROM carddav_sync").map_err(|e| e.to_string())?;
-    let have: Vec<String> = st.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+pub fn forget_others(c: &Connection, colls: &[String]) -> DbResult<()> {
+    let mut st = c.prepare("SELECT coll FROM carddav_sync")?;
+    let have: Vec<String> = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     for coll in have.iter().filter(|h| !colls.contains(h)) {
-        c.execute("DELETE FROM carddav_sync WHERE coll = ?1", [coll]).map_err(|e| e.to_string())?;
+        c.execute("DELETE FROM carddav_sync WHERE coll = ?1", [coll])?;
     }
     Ok(())
 }

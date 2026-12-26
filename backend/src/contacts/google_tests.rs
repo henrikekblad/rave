@@ -306,7 +306,7 @@ impl Fixture {
         self.sync().await.unwrap();
     }
 
-    async fn db<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn db<T: Send + 'static, E: From<crate::db::DbError> + std::fmt::Debug + Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, E> + Send + 'static) -> T {
         db::pool::with_user_db(&self.pool, USER, f).await.unwrap()
     }
 
@@ -769,8 +769,8 @@ async fn too_many_contacts_or_too_large_ones_are_refused_or_skipped() {
     })
     .await;
     let p = json!({ "resourceName": "people/new", "etag": "x", "emailAddresses": [{ "value": "new@example.com" }] });
-    let r = f.db(move |c| Ok(store_people(c, 1, &[p]))).await;
-    assert_eq!(r, Err(codes::TOO_MANY_EVENTS.to_string()));
+    let r = f.db(move |c| Ok::<_, String>(store_people(c, 1, &[p]))).await;
+    assert_eq!(r, Err(crate::db::DbError::conflict(codes::TOO_MANY_EVENTS)));
     assert!(f.contact("new@example.com").await.is_none(), "rolled back");
 }
 

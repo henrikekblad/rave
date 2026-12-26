@@ -31,6 +31,7 @@ use sha2::{Digest, Sha256};
 
 use crate::contacts::vcard::{self, Fields};
 use crate::db::contacts::{Contact, Entry};
+use crate::db::{DbError, DbResult};
 
 /// The collection of Rave's own contacts.
 pub const OWN: &str = "contacts";
@@ -168,27 +169,25 @@ pub fn book_card(raw: &str, extra: &crate::db::contacts::LocalExtra) -> String {
 }
 
 /// What is kept of the cards phones wrote, by contact id.
-pub fn kept_cards(c: &Connection) -> Result<HashMap<String, Kept>, String> {
-    let mut st = c.prepare("SELECT contact_id, uid, raw FROM own_cards").map_err(|e| e.to_string())?;
-    st.query_map([], |r| Ok((r.get::<_, String>(0)?, Kept { uid: r.get(1)?, raw: r.get(2)? })))
-        .map_err(|e| e.to_string())?
+pub fn kept_cards(c: &Connection) -> DbResult<HashMap<String, Kept>> {
+    let mut st = c.prepare("SELECT contact_id, uid, raw FROM own_cards")?;
+    st.query_map([], |r| Ok((r.get::<_, String>(0)?, Kept { uid: r.get(1)?, raw: r.get(2)? })))?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Keep the card a phone wrote for contact `id` of Rave's own, without an
 /// inline photo (`contact_photos` has it; one by URL stays), and its `UID`
 /// when not the id: the card is served from it ([`own_card`]). The next card
 /// written replaces it.
-pub fn put_own_card(c: &Connection, id: &str, uid: Option<&str>, sent: &str) -> Result<(), String> {
+pub fn put_own_card(c: &Connection, id: &str, uid: Option<&str>, sent: &str) -> DbResult<()> {
     let uid = uid.map(str::trim).filter(|u| !u.is_empty() && *u != id);
     let raw = vcard::without_inline_photos(sent);
     c.execute(
         "INSERT INTO own_cards (contact_id, uid, raw) VALUES (?1, ?2, ?3)
          ON CONFLICT (contact_id) DO UPDATE SET uid = excluded.uid, raw = excluded.raw",
         params![id, uid, raw],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
@@ -217,7 +216,7 @@ pub fn group_card(id: &str, name: &str, members: &[String]) -> String {
 
 /// `card` with the photo of contact `id` inline, when it has one (in place
 /// of a photo by URL the card may name).
-pub fn with_photo(c: &Connection, id: &str, card: &str) -> Result<String, String> {
+pub fn with_photo(c: &Connection, id: &str, card: &str) -> DbResult<String> {
     Ok(match crate::contacts::address_books::contact_photo(c, id)? {
         Some(p) => vcard::with_photo(&vcard::without_property(card, "PHOTO"), &p),
         None => card.to_string(),
@@ -225,14 +224,14 @@ pub fn with_photo(c: &Connection, id: &str, card: &str) -> Result<String, String
 }
 
 /// The card as a client gets it.
-pub fn body(c: &Connection, item: &Item) -> Result<String, String> {
+pub fn body(c: &Connection, item: &Item) -> DbResult<String> {
     if item.photo { with_photo(c, &item.id, &item.card) } else { Ok(item.card.clone()) }
 }
 
 /// The address books: Rave's own contacts, then each address book of an
 /// account with Contacts on (`contacts::address_books::contact_books`).
 /// `writable` is false for the books here; the caller sets it.
-pub fn collections(c: &Connection) -> Result<Vec<Coll>, String> {
+pub fn collections(c: &Connection) -> DbResult<Vec<Coll>> {
     let mut out = vec![Coll {
         name: OWN.to_string(),
         display: "Rave".to_string(),
@@ -253,36 +252,34 @@ pub fn collections(c: &Connection) -> Result<Vec<Coll>, String> {
 }
 
 /// The address book of a collection name (`None`: no such book).
-pub fn collection(c: &Connection, name: &str) -> Result<Option<Coll>, String> {
+pub fn collection(c: &Connection, name: &str) -> DbResult<Option<Coll>> {
     if name != OWN && !name.strip_prefix(BOOK).is_some_and(|id| id.parse::<i64>().is_ok_and(|n| n > 0)) {
         return Ok(None);
     }
     Ok(collections(c)?.into_iter().find(|coll| coll.name == name))
 }
 
-fn own_contacts(c: &Connection) -> Result<Vec<Contact>, String> {
+fn own_contacts(c: &Connection) -> DbResult<Vec<Contact>> {
     let mut st = c
-        .prepare(&format!("SELECT {} FROM contacts WHERE book_id IS NULL ORDER BY id", crate::db::contacts::CONTACT_SELECT_COLS))
-        .map_err(|e| e.to_string())?;
-    st.query_map([], crate::db::contacts::row_to_contact).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
+        .prepare(&format!("SELECT {} FROM contacts WHERE book_id IS NULL ORDER BY id", crate::db::contacts::CONTACT_SELECT_COLS))?;
+    st.query_map([], crate::db::contacts::row_to_contact)?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Each group (id → name) and its members of Rave's own (by id, sorted).
-pub fn own_groups(c: &Connection) -> Result<BTreeMap<String, (String, Vec<String>)>, String> {
+pub fn own_groups(c: &Connection) -> DbResult<BTreeMap<String, (String, Vec<String>)>> {
     let mut out: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
-    let mut st = c.prepare("SELECT id, name FROM contact_groups").map_err(|e| e.to_string())?;
-    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())? {
-        let (id, name) = row.map_err(|e| e.to_string())?;
+    let mut st = c.prepare("SELECT id, name FROM contact_groups")?;
+    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (id, name) = row?;
         out.insert(id, (name, Vec::new()));
     }
     let mut st = c
         .prepare(
             "SELECT m.group_id, m.contact_id FROM contact_group_members m JOIN contacts c ON c.id = m.contact_id
              WHERE c.book_id IS NULL ORDER BY m.contact_id",
-        )
-        .map_err(|e| e.to_string())?;
-    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())? {
-        let (group, contact) = row.map_err(|e| e.to_string())?;
+        )?;
+    for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (group, contact) = row?;
         if let Some((_, members)) = out.get_mut(&group) {
             members.push(contact);
         }
@@ -291,7 +288,7 @@ pub fn own_groups(c: &Connection) -> Result<BTreeMap<String, (String, Vec<String
 }
 
 /// Every card of an address book, sorted by name.
-pub fn list(c: &Connection, coll: &Coll) -> Result<Vec<Item>, String> {
+pub fn list(c: &Connection, coll: &Coll) -> DbResult<Vec<Item>> {
     let mut out: Vec<Item> = Vec::new();
     match coll.source {
         Source::Own => {
@@ -318,13 +315,11 @@ pub fn list(c: &Connection, coll: &Coll) -> Result<Vec<Item>, String> {
                 .prepare(
                     "SELECT c.id, o.raw, c.local_extra FROM contacts c JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href
                      WHERE c.book_id = ?1",
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
             let rows = st
-                .query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))
-                .map_err(|e| e.to_string())?;
+                .query_map([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))?;
             for row in rows {
-                let (contact, raw, extra) = row.map_err(|e| e.to_string())?;
+                let (contact, raw, extra) = row?;
                 let card = match crate::db::contacts::LocalExtra::from_column(extra.as_deref()) {
                     Some(x) => book_card(&raw, &x),
                     None => raw,
@@ -344,12 +339,12 @@ pub enum Taken {
     Group,
 }
 
-pub fn taken(c: &Connection, id: &str) -> Result<Option<Taken>, String> {
+pub fn taken(c: &Connection, id: &str) -> DbResult<Option<Taken>> {
     use rusqlite::OptionalExtension;
-    if let Some(book) = c.query_row("SELECT book_id FROM contacts WHERE id = ?1", [id], |r| r.get::<_, Option<i64>>(0)).optional().map_err(|e| e.to_string())? {
+    if let Some(book) = c.query_row("SELECT book_id FROM contacts WHERE id = ?1", [id], |r| r.get::<_, Option<i64>>(0)).optional()? {
         return Ok(Some(Taken::Contact(book)));
     }
-    let group = c.query_row("SELECT 1 FROM contact_groups WHERE id = ?1", [id], |_| Ok(())).optional().map_err(|e| e.to_string())?;
+    let group = c.query_row("SELECT 1 FROM contact_groups WHERE id = ?1", [id], |_| Ok(())).optional()?;
     Ok(group.map(|_| Taken::Group))
 }
 
@@ -363,7 +358,7 @@ pub fn state(items: &[Item]) -> BTreeMap<String, String> {
 /// from what the log has).
 ///
 /// [`sync::record`]: super::sync::record
-pub fn list_logged(c: &Connection, coll: &Coll) -> Result<(Vec<Item>, super::sync::Pos), String> {
+pub fn list_logged(c: &Connection, coll: &Coll) -> DbResult<(Vec<Item>, super::sync::Pos)> {
     let items = list(c, coll)?;
     if let Some(p) = super::sync::current(c, &coll.name, &state(&items))? {
         return Ok((items, p));
@@ -392,18 +387,18 @@ pub enum GroupRefusal {
 /// Make or change group `id` from a client's card: its name and its members
 /// of Rave's own (by `UID`: their id, or the one their card has); members
 /// in address books stay as they are. Returns whether it was made.
-pub fn put_group(c: &Connection, id: &str, name: &str, members: &[String]) -> Result<Result<bool, GroupRefusal>, String> {
+pub fn put_group(c: &Connection, id: &str, name: &str, members: &[String]) -> DbResult<Result<bool, GroupRefusal>> {
     use rusqlite::OptionalExtension;
     let name = name.trim();
     if name.is_empty() {
         return Ok(Err(GroupRefusal::Unnamed));
     }
     let name = crate::calendar::ics::clip_chars(name, 200);
-    let other: Option<String> = c.query_row("SELECT id FROM contact_groups WHERE name = ?1 AND id <> ?2", params![name, id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
+    let other: Option<String> = c.query_row("SELECT id FROM contact_groups WHERE name = ?1 AND id <> ?2", params![name, id], |r| r.get(0)).optional()?;
     if other.is_some() {
         return Ok(Err(GroupRefusal::NameTaken));
     }
-    let had: Option<String> = c.query_row("SELECT name FROM contact_groups WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
+    let had: Option<String> = c.query_row("SELECT name FROM contact_groups WHERE id = ?1", [id], |r| r.get(0)).optional()?;
     let made = match had {
         None => {
             crate::db::contact_groups::create_group(c, id, &name)?;
@@ -434,29 +429,28 @@ pub fn put_group(c: &Connection, id: &str, name: &str, members: &[String]) -> Re
     Ok(Ok(made))
 }
 
-fn own_contacts_ids(c: &Connection) -> Result<std::collections::HashSet<String>, String> {
-    let mut st = c.prepare("SELECT id FROM contacts WHERE book_id IS NULL").map_err(|e| e.to_string())?;
-    st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
+fn own_contacts_ids(c: &Connection) -> DbResult<std::collections::HashSet<String>> {
+    let mut st = c.prepare("SELECT id FROM contacts WHERE book_id IS NULL")?;
+    st.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// The photo of one of Rave's own contacts from a client's card: a photo
 /// the card holds is kept (`contact_photos`); a card without any `PHOTO`
 /// line takes the photo away; one Rave cannot read (a URL, an image type
 /// it does not show) leaves it as it was.
-pub fn put_own_photo(c: &Connection, id: &str, photo: Option<&vcard::Photo>, raw: &str) -> Result<(), String> {
+pub fn put_own_photo(c: &Connection, id: &str, photo: Option<&vcard::Photo>, raw: &str) -> DbResult<()> {
     match photo {
         Some(p) => {
             c.execute(
                 "INSERT INTO contact_photos (contact_id, mime, data, version) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT (contact_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, version = excluded.version",
                 params![id, p.mime, p.data, p.version()],
-            )
-            .map_err(|e| e.to_string())?;
-            c.execute("UPDATE contacts SET photo = ?2 WHERE id = ?1 AND book_id IS NULL", params![id, p.version()]).map_err(|e| e.to_string())?;
+            )?;
+            c.execute("UPDATE contacts SET photo = ?2 WHERE id = ?1 AND book_id IS NULL", params![id, p.version()])?;
         }
         None if !has_property(raw, "PHOTO") => {
-            c.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [id]).map_err(|e| e.to_string())?;
-            c.execute("UPDATE contacts SET photo = '' WHERE id = ?1 AND book_id IS NULL", [id]).map_err(|e| e.to_string())?;
+            c.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [id])?;
+            c.execute("UPDATE contacts SET photo = '' WHERE id = ?1 AND book_id IS NULL", [id])?;
         }
         None => {}
     }
@@ -466,9 +460,9 @@ pub fn put_own_photo(c: &Connection, id: &str, photo: Option<&vcard::Photo>, raw
 /// Give a contact just made in an address book the id the client named its
 /// card after, so the card is where the client put it. Nothing names a new
 /// contact yet (groups, photos, links come later).
-pub fn rename_contact(c: &Connection, from: &str, to: &str) -> Result<(), String> {
+pub fn rename_contact(c: &Connection, from: &str, to: &str) -> DbResult<()> {
     if from != to {
-        c.execute("UPDATE contacts SET id = ?2 WHERE id = ?1", params![from, to]).map_err(|e| e.to_string())?;
+        c.execute("UPDATE contacts SET id = ?2 WHERE id = ?1", params![from, to])?;
     }
     Ok(())
 }
