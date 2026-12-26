@@ -16,6 +16,7 @@ pub mod ical_edit;
 pub mod ical_map;
 pub mod ics;
 pub mod palette;
+pub mod reminder;
 pub mod tz;
 pub mod view;
 
