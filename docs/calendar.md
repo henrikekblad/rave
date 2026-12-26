@@ -384,8 +384,15 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
   the two are one booking: the confirmation's times with the boarding pass's seat.
 - **Apple Wallet passes** (`.pkpass` attachments): boarding passes, train and bus tickets and
   event tickets, with the times, places, seats and confirmation number the pass gives.
-- **Rail tickets** in the UIC 918.3 barcode are recognised, but give no booking yet (their FCB
-  data is not read yet); signed formats that need the issuer's keys are left alone.
+- **Rail tickets** in the UIC 918.3 barcode (the Aztec code on many European rail tickets): the
+  ticket's data in the UIC's Flexible Content Barcode (FCB, versions 1.3, 2 and 3) gives a booking
+  per reservation, with the train (and its brand, *ICE 123*), the stations, the departure and
+  arrival on the local clock with their UTC offsets, the coach, seat and class, the travellers and
+  the booking reference; a ticket without a reservation that is valid on one day (or that day and
+  the next) from one station to another is a booking for that day. Passes, season tickets and
+  the other kinds give none. A station the ticket gives by its code only is shown by that code.
+  Signed formats that need the issuer's keys, and the newer UIC 918.9 (DOSIPAS) barcodes, are
+  left alone.
 - **Rules per sender**: small rule files that read a sender's confirmations (the booking
   reference, times and places by fixed patterns) for senders that send no schema.org data. A
   rule only reads mail from its own sender, and only when the sender check found that it really
@@ -413,8 +420,10 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
     from): the booking confirmation, in English and Spanish (the stay's days, the property and
     its address; no guest names).
 
-Pictures and PDFs are read by the same worker process, with the same limits, as the text
-recognition of attachments; at most three per message and up to 10 MB each. This happens in the
+Pictures and PDFs are read for barcodes by the same worker process, with the same limits, as the
+text recognition of attachments; at most three per message and up to 10 MB each. The text of PDFs
+is read only for a sender with a rule that reads it (`source = "pdf"`), and only when the sender
+check found that it really is that sender. This happens in the
 background, after the message is opened or when Rave fetches it for search: when its attachments
 hold a booking, the open message shows the booking card as soon as they are read, and "Happening
 soon" lists it.
@@ -427,8 +436,10 @@ these; `markers`: all of these, any case), and a regular expression per field wh
 is the value. It reads the mail's HTML made plain (tags removed, one line per paragraph or table
 row, spaces made single, lines trimmed and runs of blank lines made one, at most 64 kB), else its
 plain text; `source = "ticket"` reads the printed layout of the rail tickets in the attachments'
-barcodes instead. `source = "pdf"` is meant for the text of PDF attachments, which the server
-does not hand to the rules yet: such a rule finds nothing for now. Patterns are per line (`^` and
+barcodes instead, and `source = "pdf"` the text of the mail's PDF attachments (each on its own, at
+most three a mail, up to 64 kB of text each, read in mail up to 60 days old by the same reader and
+worker process, with the same limits, as search reads attachments with; a PDF without a text
+layer, a scan, gives nothing). Patterns are per line (`^` and
 `$` are a line's start and end), case-sensitive unless they say `(?i)`, and run in linear time.
 Dates and times come from named groups: `day`, `month` (a number or a month's name, also in
 Swedish), `year` (optional: then the mail's), `hour`, `minute`, `ampm`, or `iso`. An end with

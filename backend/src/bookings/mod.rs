@@ -29,8 +29,9 @@ use crate::realtime::events::{EventBus, MailEvent};
 /// opened. 3: the per-sender rules and the attachments (#272). 4: the rules
 /// only for mail whose sender's domain a trusted server authenticated;
 /// connecting legs under one reference apart; a boarding pass forwarded
-/// after the flight keeps its year.
-pub const VERSION: i64 = 4;
+/// after the flight keeps its year. 5: the text of PDF attachments for the
+/// rules that read it, and the FCB data of UIC rail tickets.
+pub const VERSION: i64 = 5;
 
 /// The per-sender rules in use: the built-in ones, with an administrator's
 /// `BOOKING_RULES_DIR` once [`load_rules`] has read it.
