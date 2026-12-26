@@ -28,6 +28,8 @@ use serde::Serialize;
 
 mod digest;
 pub use digest::{DigestRefusal, verify_digest};
+mod revocation;
+pub use revocation::{Crl, CrlSource, MAX_CRL_BYTES, MAX_URL_LEN as MAX_CRL_URL_LEN, RevocationSource, RevocationState, RevocationUnknown, SmimeRevocation, distribution_points};
 
 #[cfg(test)]
 mod tests;
@@ -114,13 +116,19 @@ pub struct SmimeStatus {
     /// Why a check failed, as OpenSSL says it (English), for the details.
     pub reason: Option<String>,
     /// When it was signed (Unix seconds), the time the certificates were
-    /// judged at: the signature's own signingTime, else the Date header when
-    /// that falls within the certificate's validity. `None`: judged now.
+    /// judged at: the signature's own signingTime, or without one the Date
+    /// header, when that falls within the certificate's validity and is not
+    /// in the future. `None`: judged now.
     pub signed_at: Option<i64>,
     /// When a certificate of the chain expired (Unix seconds), for a
     /// signature made while it was still valid: the verdict holds, and the
     /// details say it has expired since.
     pub expired_on: Option<i64>,
+    /// Whether the certificates were revoked, from the lists the signature
+    /// carries and those the server fetched (`SMIME_CRL_FETCH`). `None`:
+    /// not checked (no lists to check with, or a verdict the check would
+    /// not change).
+    pub revocation: Option<SmimeRevocation>,
     /// The signing certificate (DER), to keep for encrypting to its owner
     /// later. Never sent to the client.
     #[serde(skip)]
@@ -156,6 +164,8 @@ pub const MOZILLA_EMAIL_ROOTS: &[u8] = include_bytes!("../roots/mozilla-email.pe
 pub struct TrustStore {
     system: bool,
     certs: Vec<X509>,
+    /// The revocation lists fetched from distribution points, if the server fetches them.
+    crls: Option<std::sync::Arc<dyn CrlSource>>,
 }
 
 impl TrustStore {
@@ -165,7 +175,7 @@ impl TrustStore {
     /// that issue only mail certificates are trusted for email alone.
     pub fn system() -> Result<Self, String> {
         let certs = X509::stack_from_pem(MOZILLA_EMAIL_ROOTS).map_err(|e| e.to_string())?;
-        let roots = Self { system: true, certs };
+        let roots = Self { system: true, certs, crls: None };
         roots.store_at(None).map_err(|e| e.to_string())?;
         Ok(roots)
     }
@@ -181,7 +191,14 @@ impl TrustStore {
             .iter()
             .map(|c| X509::from_pem(c).or_else(|_| X509::from_der(c)).map_err(|e| e.to_string()))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Self { system: false, certs })
+        Ok(Self { system: false, certs, crls: None })
+    }
+
+    /// The same roots, with revocation checked against `crls` too (and the
+    /// lists signatures carry, which are checked anyway).
+    pub fn with_crls(mut self, crls: std::sync::Arc<dyn CrlSource>) -> Self {
+        self.crls = Some(crls);
+        self
     }
 
     /// A store for S/MIME signing that judges dates at `time` (now: `None`).
@@ -349,6 +366,7 @@ fn outside_signature(mut status: SmimeStatus) -> SmimeStatus {
     status.reason = Some("the message has parts outside the signature".into());
     status.signed_at = None;
     status.expired_on = None;
+    status.revocation = None;
     status.signer_der = None;
     status.capabilities = None;
     status
@@ -372,6 +390,7 @@ pub fn verify(raw: &[u8], from: &str, roots: &TrustStore) -> Option<SmimeStatus>
             reason: Some(reason),
             signed_at: None,
             expired_on: None,
+            revocation: None,
             signer_der: None,
             capabilities: None,
         },
@@ -390,7 +409,7 @@ fn now() -> i64 {
 
 /// The status of an encrypted message: nothing to check here.
 pub fn encrypted() -> SmimeStatus {
-    SmimeStatus { kind: SmimeKind::Encrypted, verdict: None, signer: None, opaque: true, reason: None, signed_at: None, expired_on: None, signer_der: None, capabilities: None }
+    SmimeStatus { kind: SmimeKind::Encrypted, verdict: None, signer: None, opaque: true, reason: None, signed_at: None, expired_on: None, revocation: None, signer_der: None, capabilities: None }
 }
 
 /// The status of a signed message that could not be read to check it.
@@ -406,6 +425,7 @@ pub fn not_checked(shape: Shape) -> SmimeStatus {
         reason: None,
         signed_at: None,
         expired_on: None,
+        revocation: None,
         signer_der: None,
         capabilities: None,
     }
@@ -421,6 +441,7 @@ fn invalid_status(reason: String, signer: Option<&X509Ref>, opaque: bool) -> Smi
         reason: Some(reason),
         signed_at: None,
         expired_on: None,
+        revocation: None,
         signer_der: None,
         capabilities: None,
     }
@@ -436,6 +457,8 @@ struct Matched {
     signing_time: Option<i64>,
     /// Its SMIMECapabilities attribute (DER).
     capabilities: Option<Vec<u8>>,
+    /// The revocation lists it carries.
+    crls: Vec<Crl>,
 }
 
 /// Checks a signature: `date` is the message's Date header, `now` the time.
@@ -471,30 +494,35 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
         return invalid(first_reason(&e), Some(&*signer));
     }
     let chain = p7.signed().and_then(|s| s.certificates()).map(|c| c.iter().map(ToOwned::to_owned).collect::<Vec<_>>()).unwrap_or_default();
-    let matched = Matched { signer, chain, signing_time: signing_time(&p7), capabilities: capabilities(&p7) };
+    let matched = Matched { signer, chain, signing_time: signing_time(&p7), capabilities: capabilities(&p7), crls: revocation::embedded_pkcs7(&p7) };
     judge(matched, from, roots, opaque, date, now)
 }
 
 /// The verdict on a signature that matches: its signer's certificate
 /// chained to the roots at the time it was signed, and made out to `from`.
 fn judge(m: Matched, from: &str, roots: &TrustStore, opaque: bool, date: Option<i64>, now: i64) -> SmimeStatus {
-    let Matched { signer, chain, signing_time, capabilities } = m;
-    // The certificates are judged when the message was signed, as other
-    // mail programs do: the signature's signingTime (signed itself), else
-    // the Date header when the certificate was valid then, else now.
-    let signed_at = signing_time.or_else(|| {
-        let (from, until) = (unix(signer.not_before())?, unix(signer.not_after())?);
-        date.filter(|d| (from..=until).contains(d))
-    });
-    let store = match roots.store_at(signed_at) {
+    let Matched { signer, chain, signing_time, capabilities, crls } = m;
+    let signed_at = judged_at(&signer, signing_time, date, now);
+    // Judged at `now` when not at the signing time: the same clock as the
+    // expiry note's below.
+    let store = match roots.store_at(Some(signed_at.unwrap_or(now))) {
         Ok(store) => store,
         Err(e) => return invalid_status(first_reason(&e), Some(&*signer), opaque),
     };
-    let (verdict, reason, expires) = match chain_result(&signer, &chain, &store) {
-        Ok(expires) if !made_out_to(&signer, from) => (SmimeVerdict::AddressMismatch, None, expires),
-        Ok(expires) => (SmimeVerdict::Valid, None, expires),
-        Err((code, text)) => (chain_verdict(code), Some(text), None),
+    let (mut verdict, mut reason, expires, verified) = match chain_result(&signer, &chain, &store) {
+        Ok((expires, verified)) if !made_out_to(&signer, from) => (SmimeVerdict::AddressMismatch, None, expires, verified),
+        Ok((expires, verified)) => (SmimeVerdict::Valid, None, expires, verified),
+        Err((code, text)) => (chain_verdict(code), Some(text), None, Vec::new()),
     };
+    // Revocation now, whenever it was signed (`revocation`): only for a
+    // chain that holds, whose issuers' keys check the lists.
+    let revocation = revocation::check(&verified, &crls, roots.crls.as_deref(), now);
+    let revoked = revocation.as_ref().is_some_and(|r| r.state == RevocationState::Revoked);
+    if revoked {
+        verdict = SmimeVerdict::Invalid;
+        let issuer = revocation.as_ref().is_some_and(|r| r.issuer_revoked);
+        reason = Some(if issuer { "issuer certificate revoked" } else { "certificate revoked" }.into());
+    }
     SmimeStatus {
         kind: SmimeKind::Signed,
         verdict: Some(verdict),
@@ -503,9 +531,35 @@ fn judge(m: Matched, from: &str, roots: &TrustStore, opaque: bool, date: Option<
         reason,
         signed_at,
         // Valid when signed, expired since.
-        expired_on: expires.filter(|&t| t < now),
-        signer_der: signer.to_der().ok(),
-        capabilities,
+        expired_on: expires.filter(|&t| t < now && !revoked),
+        revocation,
+        // A revoked certificate is not kept, nor what it signed with.
+        signer_der: if revoked { None } else { signer.to_der().ok() },
+        capabilities: if revoked { None } else { capabilities },
+    }
+}
+
+/// How far ahead of the server's clock a signing time or Date may be: the
+/// sender's clock may run a little fast.
+pub const CLOCK_SKEW_SECS: i64 = 3600;
+
+/// When the certificates of a signature are judged, as other mail programs
+/// do (`None`: now). A time is plausible when it falls within the signing
+/// certificate's validity and is not later than now (give or take
+/// [`CLOCK_SKEW_SECS`]).
+///
+/// - With a signingTime (covered by the signature): that time when it is
+///   plausible, else now. A signing time before the certificate was issued,
+///   after it expired or in the future is a wrong clock, or an expired
+///   certificate passed off as valid; the Date header (which anyone on the
+///   way can change) does not stand in for it.
+/// - Without one: the message's Date when it is plausible, else now.
+fn judged_at(signer: &X509Ref, signing_time: Option<i64>, date: Option<i64>, now: i64) -> Option<i64> {
+    let (Some(from), Some(until)) = (unix(signer.not_before()), unix(signer.not_after())) else { return None };
+    let plausible = |t: &i64| (from..=until).contains(t) && *t <= now.saturating_add(CLOCK_SKEW_SECS);
+    match signing_time {
+        Some(t) => Some(t).filter(plausible),
+        None => date.filter(plausible),
     }
 }
 
@@ -566,8 +620,9 @@ fn capabilities(p7: &Pkcs7) -> Option<Vec<u8>> {
 
 /// The signer's chain checked against the roots (S/MIME signing purpose,
 /// dates at the store's time): when the first certificate of the chain
-/// expires, or the OpenSSL error code and text when it fails.
-fn chain_result(signer: &X509Ref, chain: &[X509], store: &X509Store) -> Result<Option<i64>, (i32, String)> {
+/// expires and the chain built (the signer first, the trust anchor last),
+/// or the OpenSSL error code and text when it fails.
+fn chain_result(signer: &X509Ref, chain: &[X509], store: &X509Store) -> Result<(Option<i64>, Vec<X509>), (i32, String)> {
     let fail = |e: openssl::error::ErrorStack| (-1, first_reason(&e));
     let mut untrusted = Stack::<X509>::new().map_err(fail)?;
     for c in chain {
@@ -577,7 +632,8 @@ fn chain_result(signer: &X509Ref, chain: &[X509], store: &X509Store) -> Result<O
     ctx.init(store, signer, &untrusted, |c| {
         let ok = c.verify_cert()?;
         let expires = || c.chain().and_then(|chain| chain.iter().filter_map(|cert| unix(cert.not_after())).min());
-        Ok(if ok { Ok(expires()) } else { Err((c.error().as_raw(), c.error().error_string().to_string())) })
+        let built = || c.chain().map(|chain| chain.iter().map(ToOwned::to_owned).collect()).unwrap_or_default();
+        Ok(if ok { Ok((expires(), built())) } else { Err((c.error().as_raw(), c.error().error_string().to_string())) })
     })
     .map_err(fail)?
 }

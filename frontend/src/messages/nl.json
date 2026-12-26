@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Ontsleutelde bijlagen (de handtekening van elk bestand wordt apart gecontroleerd)",
       "filesSigned": "{signed} van {total} bestanden hebben een geldige handtekening",
       "fileSigned": "Ondertekend",
-      "fileNoKey": "Geen sleutel"
+      "fileNoKey": "Geen sleutel",
+      "partsOutside": "Delen van dit bericht vallen buiten de handtekening en worden niet getoond"
     },
     "smime": {
       "valid": "Ondertekend met S/MIME door {address}",
@@ -4468,7 +4469,26 @@
       "serial": "Serienummer",
       "reason": "Reden",
       "revocation": "Intrekking",
-      "revocationNotChecked": "Niet gecontroleerd"
+      "revocationNotChecked": "Niet gecontroleerd",
+      "revoked": "Ongeldige S/MIME-handtekening: het certificaat van {address} is ingetrokken",
+      "revocationGood": "Niet ingetrokken (lijst van {date})",
+      "revocationRevoked": "Ingetrokken op {date}",
+      "revocationRevokedNoDate": "Ingetrokken",
+      "revocationIssuerRevoked": "Het certificaat van de uitgevende instantie is op {date} ingetrokken",
+      "revocationIssuerRevokedNoDate": "Het certificaat van de uitgevende instantie is ingetrokken",
+      "revocationPending": "Nog niet gecontroleerd: de server haalt de lijst van de instantie op de achtergrond op",
+      "revocationStale": "Niet gecontroleerd: de lijst van de instantie is verouderd",
+      "revocationUnusable": "Niet gecontroleerd: de lijst van de instantie was niet bruikbaar",
+      "revocationNoList": "Niet gecontroleerd: het certificaat noemt geen lijst",
+      "revocationReasons": {
+        "key_compromise": "sleutel gecompromitteerd",
+        "ca_compromise": "instantie gecompromitteerd",
+        "affiliation_changed": "aansluiting gewijzigd",
+        "superseded": "vervangen door een nieuw certificaat",
+        "cessation_of_operation": "niet meer in gebruik",
+        "certificate_hold": "tijdelijk geblokkeerd",
+        "privilege_withdrawn": "bevoegdheid ingetrokken"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# ontvanger} other {# ontvangers}}",

@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Pièces jointes déchiffrées (la signature de chaque fichier est vérifiée séparément)",
       "filesSigned": "{signed} fichiers sur {total} ont une signature valide",
       "fileSigned": "Signé",
-      "fileNoKey": "Pas de clé"
+      "fileNoKey": "Pas de clé",
+      "partsOutside": "Des parties de ce message sont hors de la signature et ne sont pas affichées"
     },
     "smime": {
       "valid": "Signé avec S/MIME par {address}",
@@ -4468,7 +4469,26 @@
       "serial": "Numéro de série",
       "reason": "Raison",
       "revocation": "Révocation",
-      "revocationNotChecked": "Non vérifiée"
+      "revocationNotChecked": "Non vérifiée",
+      "revoked": "Signature S/MIME non valide : le certificat de {address} a été révoqué",
+      "revocationGood": "Non révoqué (liste du {date})",
+      "revocationRevoked": "Révoqué le {date}",
+      "revocationRevokedNoDate": "Révoqué",
+      "revocationIssuerRevoked": "Le certificat de l'autorité émettrice a été révoqué le {date}",
+      "revocationIssuerRevokedNoDate": "Le certificat de l'autorité émettrice a été révoqué",
+      "revocationPending": "Pas encore vérifié : le serveur récupère la liste de l'autorité en arrière-plan",
+      "revocationStale": "Non vérifié : la liste de l'autorité est périmée",
+      "revocationUnusable": "Non vérifié : la liste de l'autorité n'a pas pu être utilisée",
+      "revocationNoList": "Non vérifié : le certificat n'indique aucune liste",
+      "revocationReasons": {
+        "key_compromise": "clé compromise",
+        "ca_compromise": "autorité compromise",
+        "affiliation_changed": "affiliation modifiée",
+        "superseded": "remplacé par un nouveau certificat",
+        "cessation_of_operation": "plus utilisé",
+        "certificate_hold": "suspendu",
+        "privilege_withdrawn": "privilège retiré"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# destinataire} other {# destinataires}}",

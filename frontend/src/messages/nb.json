@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Dekrypterte vedlegg (hver fils signatur kontrolleres for seg)",
       "filesSigned": "{signed} av {total} filer har en gyldig signatur",
       "fileSigned": "Signert",
-      "fileNoKey": "Ingen nøkkel"
+      "fileNoKey": "Ingen nøkkel",
+      "partsOutside": "Deler av meldingen ligger utenfor signaturen og vises ikke"
     },
     "smime": {
       "valid": "Signert med S/MIME av {address}",
@@ -4468,7 +4469,26 @@
       "serial": "Serienummer",
       "reason": "Årsak",
       "revocation": "Tilbakekalling",
-      "revocationNotChecked": "Ikke kontrollert"
+      "revocationNotChecked": "Ikke kontrollert",
+      "revoked": "Ugyldig S/MIME-signatur: sertifikatet til {address} er tilbakekalt",
+      "revocationGood": "Ikke tilbakekalt (liste fra {date})",
+      "revocationRevoked": "Tilbakekalt {date}",
+      "revocationRevokedNoDate": "Tilbakekalt",
+      "revocationIssuerRevoked": "Den utstedende myndighetens sertifikat ble tilbakekalt {date}",
+      "revocationIssuerRevokedNoDate": "Den utstedende myndighetens sertifikat er tilbakekalt",
+      "revocationPending": "Ikke kontrollert ennå: serveren henter utstederens liste i bakgrunnen",
+      "revocationStale": "Ikke kontrollert: utstederens liste er utdatert",
+      "revocationUnusable": "Ikke kontrollert: utstederens liste kunne ikke brukes",
+      "revocationNoList": "Ikke kontrollert: sertifikatet oppgir ingen liste",
+      "revocationReasons": {
+        "key_compromise": "nøkkelen er kompromittert",
+        "ca_compromise": "utstederen er kompromittert",
+        "affiliation_changed": "tilhørigheten er endret",
+        "superseded": "erstattet av et nytt sertifikat",
+        "cessation_of_operation": "brukes ikke lenger",
+        "certificate_hold": "midlertidig sperret",
+        "privilege_withdrawn": "rettigheten er trukket tilbake"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# mottaker} other {# mottakere}}",

@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Anexos descriptografados (a assinatura de cada arquivo é verificada separadamente)",
       "filesSigned": "{signed} de {total} arquivos têm uma assinatura válida",
       "fileSigned": "Assinado",
-      "fileNoKey": "Sem chave"
+      "fileNoKey": "Sem chave",
+      "partsOutside": "Partes desta mensagem estão fora da assinatura e não são mostradas"
     },
     "smime": {
       "valid": "Assinado com S/MIME por {address}",
@@ -4468,7 +4469,26 @@
       "serial": "Número de série",
       "reason": "Motivo",
       "revocation": "Revogação",
-      "revocationNotChecked": "Não verificada"
+      "revocationNotChecked": "Não verificada",
+      "revoked": "Assinatura S/MIME inválida: o certificado de {address} foi revogado",
+      "revocationGood": "Não revogado (lista de {date})",
+      "revocationRevoked": "Revogado em {date}",
+      "revocationRevokedNoDate": "Revogado",
+      "revocationIssuerRevoked": "O certificado da autoridade emissora foi revogado em {date}",
+      "revocationIssuerRevokedNoDate": "O certificado da autoridade emissora foi revogado",
+      "revocationPending": "Ainda não verificado: o servidor obtém a lista da autoridade em segundo plano",
+      "revocationStale": "Não verificado: a lista da autoridade está desatualizada",
+      "revocationUnusable": "Não verificado: não foi possível usar a lista da autoridade",
+      "revocationNoList": "Não verificado: o certificado não indica nenhuma lista",
+      "revocationReasons": {
+        "key_compromise": "chave comprometida",
+        "ca_compromise": "autoridade comprometida",
+        "affiliation_changed": "afiliação alterada",
+        "superseded": "substituído por um novo certificado",
+        "cessation_of_operation": "já não está em uso",
+        "certificate_hold": "suspenso",
+        "privilege_withdrawn": "privilégio retirado"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# destinatário} other {# destinatários}}",

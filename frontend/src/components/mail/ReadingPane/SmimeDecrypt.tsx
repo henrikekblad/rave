@@ -57,12 +57,12 @@ function messagePath(message: Pick<MessageDetail, "folder_id" | "uid">): string 
  * valid, whatever its check found; the signer's details stay.
  */
 export function partlySigned(status: SmimeStatus): SmimeStatus {
-  return { ...status, verdict: "invalid", reason: "the message has parts outside the signature", signed_at: null, expired_on: null };
+  return { ...status, verdict: "invalid", reason: "the message has parts outside the signature", signed_at: null, expired_on: null, revocation: null };
 }
 
 /** A signature inside that could not be checked without sending the message. */
 function notChecked(opaque: boolean, reason: string): SmimeStatus {
-  return { kind: "signed", verdict: "not_checked", signer: null, opaque, reason, signed_at: null, expired_on: null };
+  return { kind: "signed", verdict: "not_checked", signer: null, opaque, reason, signed_at: null, expired_on: null, revocation: null };
 }
 
 /**

@@ -5,7 +5,8 @@
 //!   rebinding gap) and proxies from the environment are ignored
 //!   (`net_guard::guarded_client`); IP literals are checked here, since they
 //!   never reach a resolver.
-//! - Public hosts over https only. Private hosts only when the administrator
+//! - Public hosts over https only (plain http too for files signed in
+//!   themselves, [`CalendarHttp::for_signed_files`]). Private hosts only when the administrator
 //!   lists them in `CALENDAR_ALLOWED_PRIVATE_HOSTS` ([`PrivateHosts`]); those
 //!   may also use plain http. Link-local and cloud metadata addresses are
 //!   refused even when listed, loopback unless a listed range is a loopback
@@ -210,10 +211,27 @@ pub enum Fetched {
 pub struct CalendarHttp {
     client: reqwest::Client,
     policy: Arc<PrivateHosts>,
+    /// Plain http to public hosts too (content signed in itself: S/MIME
+    /// revocation lists, [`Self::for_signed_files`]).
+    public_http: bool,
+    accept: &'static str,
+    max_body: usize,
 }
 
 impl CalendarHttp {
     pub fn new(policy: PrivateHosts) -> Result<Self, String> {
+        Self::build(policy, concat!("Rave/", env!("CARGO_PKG_VERSION"), " (calendar)"), false, "text/calendar, application/calendar+json;q=0.1, */*;q=0.5", MAX_BODY_BYTES)
+    }
+
+    /// The same guarded client for files that are signed in themselves
+    /// (S/MIME revocation lists, `crate::smime_crl`): public hosts over plain
+    /// http too, as their distribution points mostly are; bodies up to
+    /// `max_body`.
+    pub fn for_signed_files(policy: PrivateHosts, agent: &'static str, accept: &'static str, max_body: usize) -> Result<Self, String> {
+        Self::build(policy, agent, true, accept, max_body)
+    }
+
+    fn build(policy: PrivateHosts, agent: &'static str, public_http: bool, accept: &'static str, max_body: usize) -> Result<Self, String> {
         let policy = Arc::new(policy);
         let client = crate::net_guard::guarded_client()
             .dns_resolver(Arc::new(PolicyResolver { policy: Arc::clone(&policy) }))
@@ -222,16 +240,16 @@ impl CalendarHttp {
             .read_timeout(IDLE_TIMEOUT)
             .timeout(TOTAL_TIMEOUT)
             .https_only(false)
-            .user_agent(concat!("Rave/", env!("CARGO_PKG_VERSION"), " (calendar)"))
+            .user_agent(agent)
             .build()
             .map_err(|e| format!("calendar HTTP client: {e}"))?;
-        Ok(CalendarHttp { client, policy })
+        Ok(CalendarHttp { client, policy, public_http, accept, max_body })
     }
 
     /// Check a URL before it is stored or fetched (not its address: names
     /// are checked when they resolve).
     pub fn check_url(&self, raw: &str) -> Result<url::Url, FetchFail> {
-        check_url(&self.policy, raw)
+        check_url_with(&self.policy, raw, self.public_http)
     }
 
     /// GET a calendar: `NotModified` when the server says the copy with
@@ -248,12 +266,12 @@ impl CalendarHttp {
         for hop in 0..=MAX_REDIRECTS {
             if hop > 0 {
                 // Checked again: a redirect may point anywhere.
-                current = check_url(&self.policy, current.as_str())?;
+                current = self.check_url(current.as_str())?;
             }
             let mut req = self
                 .client
                 .get(current.clone())
-                .header(reqwest::header::ACCEPT, "text/calendar, application/calendar+json;q=0.1, */*;q=0.5");
+                .header(reqwest::header::ACCEPT, self.accept);
             if let Some(etag) = &validators.etag {
                 req = req.header(reqwest::header::IF_NONE_MATCH, etag);
             }
@@ -281,7 +299,7 @@ impl CalendarHttp {
             if !status.is_success() {
                 return Err(status_fail(status, resp.headers()));
             }
-            if resp.content_length().is_some_and(|n| n > MAX_BODY_BYTES as u64) {
+            if resp.content_length().is_some_and(|n| n > self.max_body as u64) {
                 return Err(FetchFail::new(codes::TOO_LARGE));
             }
             let header = |name: reqwest::header::HeaderName| {
@@ -291,7 +309,7 @@ impl CalendarHttp {
             let mut resp = resp;
             let mut bytes = Vec::new();
             while let Some(chunk) = resp.chunk().await.map_err(classify)? {
-                if bytes.len() + chunk.len() > MAX_BODY_BYTES {
+                if bytes.len() + chunk.len() > self.max_body {
                     return Err(FetchFail::new(codes::TOO_LARGE));
                 }
                 bytes.extend_from_slice(&chunk);
@@ -322,7 +340,7 @@ impl CalendarHttp {
         body: Option<&str>,
         max_body: usize,
     ) -> Result<Answer, FetchFail> {
-        let url = check_url(&self.policy, url.as_str())?;
+        let url = self.check_url(url.as_str())?;
         let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| FetchFail::new(codes::BAD_URL).detail("method"))?;
         let mut req = self.client.request(method, url);
         for (k, v) in headers {
@@ -364,6 +382,11 @@ pub fn status_fail_of(status: u16, headers: &reqwest::header::HeaderMap) -> Fetc
 
 /// See [`CalendarHttp::check_url`].
 pub fn check_url(policy: &PrivateHosts, raw: &str) -> Result<url::Url, FetchFail> {
+    check_url_with(policy, raw, false)
+}
+
+/// [`check_url`], with plain http to public hosts allowed when `public_http`.
+fn check_url_with(policy: &PrivateHosts, raw: &str, public_http: bool) -> Result<url::Url, FetchFail> {
     let raw = normalize_url(raw);
     if raw.len() > MAX_URL_LEN || raw.chars().any(char::is_control) {
         return Err(FetchFail::new(codes::BAD_URL));
@@ -397,7 +420,7 @@ pub fn check_url(policy: &PrivateHosts, raw: &str) -> Result<url::Url, FetchFail
         }
         None => return Err(FetchFail::new(codes::BAD_URL)),
     };
-    if !https && !listed_private {
+    if !https && !listed_private && !public_http {
         return Err(FetchFail::new(codes::HTTP_NOT_ALLOWED));
     }
     Ok(url)
@@ -516,5 +539,11 @@ mod tests {
         assert!(check_url(&lan, "http://192.168.1.20:5232/cal.ics").is_ok());
         assert_eq!(code(&lan, "http://192.168.2.20/cal.ics"), codes::REFUSED);
         assert_eq!(code(&lan, "https://169.254.169.254/"), codes::REFUSED);
+
+        // Signed files: public http too, the private hosts as before.
+        assert!(check_url_with(&none, "http://crl.example.com/ca.crl", true).is_ok());
+        assert_eq!(check_url_with(&none, "http://192.168.1.20/ca.crl", true).unwrap_err().code, codes::REFUSED);
+        assert_eq!(check_url_with(&none, "http://169.254.169.254/latest", true).unwrap_err().code, codes::REFUSED);
+        assert_eq!(check_url_with(&none, "ldap://crl.example.com/ca.crl", true).unwrap_err().code, codes::BAD_URL);
     }
 }

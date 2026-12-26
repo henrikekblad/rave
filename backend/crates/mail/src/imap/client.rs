@@ -1958,11 +1958,14 @@ pub(crate) fn parse_body(uid: u32, raw: &[u8]) -> Result<ImapMessageBody, ImapEr
 
     // Opaque signed S/MIME: the content inside `smime.p7m` is the
     // message (its text, attachments); the header stays the outer one.
-    // Detached (multipart/signed): only the signed part, so a part added
-    // beside it never shows under the signature; the signature itself is
-    // listed below, as before, for the reader to hide.
+    // Detached (multipart/signed, S/MIME or OpenPGP): only the signed
+    // part, so a part added beside it never shows under the signature (nor
+    // reaches search); the signature itself is listed below, as before, for
+    // the reader to hide.
     let opened = rave_smime::opaque_content(raw);
-    let signed = if opened.is_none() { rave_smime::signed_part(raw) } else { None };
+    let smime_signed = if opened.is_none() { rave_smime::signed_part(raw) } else { None };
+    let pgp_signed = if opened.is_none() && smime_signed.is_none() { pgp_signed_parts(raw) } else { None };
+    let signed = smime_signed.or(pgp_signed.as_ref().map(|p| p.signed));
     let content: &[u8] = opened.as_deref().or(signed).unwrap_or(raw);
     let parsed = mail_parser::MessageParser::default().parse(content).ok_or_else(|| {
         ImapError::ProtocolError("failed to parse RFC822 message".to_string())
@@ -2032,7 +2035,7 @@ pub(crate) fn parse_body(uid: u32, raw: &[u8]) -> Result<ImapMessageBody, ImapEr
     // part above: still listed, as the reader hides it by its type (and the
     // paperclip of an old sync goes when nothing else is listed).
     if signed.is_some()
-        && let Some(sig) = rave_smime::signature_part(raw)
+        && let Some(sig) = smime_signed.and(rave_smime::signature_part(raw)).or(pgp_signed.as_ref().and_then(|p| p.signature))
         && let Some(entity) = mail_parser::MessageParser::default().parse(sig)
         && let Some(part) = entity.parts.first()
     {
@@ -2046,9 +2049,16 @@ pub(crate) fn parse_body(uid: u32, raw: &[u8]) -> Result<ImapMessageBody, ImapEr
         .or_else(|| raw_str.split_once("\n\n"))
         .map_or_else(|| raw_str.to_string(), |(h, _)| h.to_string());
 
-    // Detect PGP/MIME structure from top-level content type.
+    // Detect PGP/MIME structure from top-level content type (of the whole
+    // message: `parsed` is only its signed part for a multipart/signed).
     use crate::imap::types::PgpStatusKind;
-    let pgp_status = detect_pgp_mime(&parsed);
+    let pgp_status = match &pgp_signed {
+        Some(p) => mail_parser::MessageParser::default().parse(raw).and_then(|whole| detect_pgp_mime(&whole)).map(|mut s| {
+            s.outside = p.outside;
+            s
+        }),
+        None => detect_pgp_mime(&parsed),
+    };
 
     // For encrypted messages, clear body and attachments — the client decrypts.
     let (text_plain, text_html, attachments) = if pgp_status
@@ -2068,6 +2078,40 @@ pub(crate) fn parse_body(uid: u32, raw: &[u8]) -> Result<ImapMessageBody, ImapEr
         raw_headers,
         pgp_status,
     })
+}
+
+/// The parts of an OpenPGP multipart/signed message (RFC 3156), raw with
+/// their headers ([`pgp_signed_parts`]).
+struct PgpSigned<'a> {
+    /// Child 0: what the signature covers, all that is shown.
+    signed: &'a [u8],
+    /// Child 1, when it is `application/pgp-signature`.
+    signature: Option<&'a [u8]>,
+    /// More than the two children: what lies beside is not covered.
+    outside: bool,
+}
+
+/// [`PgpSigned`] of `raw` when it is an OpenPGP multipart/signed with a
+/// signed part and a second part, as `rave_smime::signed_part` does for
+/// S/MIME. `None` otherwise (shown as it came).
+fn pgp_signed_parts(raw: &[u8]) -> Option<PgpSigned<'_>> {
+    use mail_parser::MimeHeaders;
+    let parsed = mail_parser::MessageParser::default().parse(raw)?;
+    let ct = parsed.content_type()?;
+    let pgp = ct.ctype().eq_ignore_ascii_case("multipart")
+        && ct.subtype().is_some_and(|s| s.eq_ignore_ascii_case("signed"))
+        && ct.attribute("protocol").is_some_and(|p| p.eq_ignore_ascii_case("application/pgp-signature"));
+    if !pgp {
+        return None;
+    }
+    let mail_parser::PartType::Multipart(children) = &parsed.parts.first()?.body else { return None };
+    let slice = |i: u32| parsed.parts.get(i as usize).and_then(|p| raw.get(p.offset_header as usize..p.offset_end as usize));
+    let signed = slice(*children.first()?)?;
+    let second = *children.get(1)?;
+    let is_signature = parsed.parts.get(second as usize).and_then(|p| p.content_type()).is_some_and(|ct| {
+        ct.ctype().eq_ignore_ascii_case("application") && ct.subtype().is_some_and(|s| s.eq_ignore_ascii_case("pgp-signature"))
+    });
+    Some(PgpSigned { signed, signature: if is_signature { slice(second) } else { None }, outside: children.len() > 2 })
 }
 
 /// A MIME part as an attachment: name, type, content and Content-ID.
@@ -2117,6 +2161,7 @@ fn detect_pgp_mime(
                 signature: None,
                 micalg: None,
                 signed_content: None,
+                outside: false,
             })
         }
         Some("signed")
@@ -2146,6 +2191,7 @@ fn detect_pgp_mime(
                 signature,
                 micalg,
                 signed_content,
+                outside: false,
             })
         }
         _ => None,
@@ -3123,6 +3169,43 @@ mod signed_body_tests {
         assert!(body.text_html.is_none());
         assert!(!body.text_plain.unwrap_or_default().contains("new account"));
         assert_eq!(names(&raw), ["invoice.pdf", "smime.p7s"]);
+    }
+
+    /// The same as OpenPGP/MIME (RFC 3156).
+    fn pgp_signed_with(signed: &str, extra: &[&str]) -> Vec<u8> {
+        let raw = String::from_utf8(signed_with(signed, extra)).unwrap();
+        raw.replace("protocol=\"application/pkcs7-signature\"; micalg=sha-256", "protocol=\"application/pgp-signature\"; micalg=pgp-sha256")
+            .replace(
+                "Content-Type: application/pkcs7-signature; name=smime.p7s\r\nContent-Transfer-Encoding: base64\r\n\
+                 Content-Disposition: attachment; filename=smime.p7s\r\n\r\nMIIBAA==",
+                "Content-Type: application/pgp-signature; name=signature.asc\r\n\r\n-----BEGIN PGP SIGNATURE-----\r\n\r\niQ==\r\n-----END PGP SIGNATURE-----",
+            )
+            .into_bytes()
+    }
+
+    #[test]
+    fn pgp_signed_mail_shows_only_its_signed_part_too() {
+        use crate::imap::types::PgpStatusKind;
+        let raw = pgp_signed_with(TEXT, &[]);
+        let body = parse_body(1, &raw).unwrap();
+        assert!(body.text_plain.as_deref().unwrap().contains("this is signed"));
+        let pgp = body.pgp_status.expect("PGP/MIME");
+        assert_eq!(pgp.kind, PgpStatusKind::Signed);
+        assert!(pgp.signature.as_deref().unwrap().contains("BEGIN PGP SIGNATURE"));
+        assert!(!pgp.outside);
+        assert_eq!(names(&raw), ["signature.asc"]);
+
+        // Parts beside it: not the body, not listed, and said so for the browser.
+        let raw = pgp_signed_with(TEXT, &[HTML, PDF]);
+        let body = parse_body(1, &raw).unwrap();
+        assert!(body.text_html.is_none(), "the added HTML is not the body");
+        let pgp = body.pgp_status.expect("PGP/MIME");
+        assert!(pgp.outside);
+        // What the browser checks is still exactly the first part.
+        use base64::Engine;
+        let content = base64::engine::general_purpose::STANDARD.decode(pgp.signed_content.unwrap()).unwrap();
+        assert_eq!(content, TEXT.as_bytes());
+        assert_eq!(names(&raw), ["signature.asc"], "the added PDF is not listed");
     }
 
     #[test]

@@ -217,6 +217,21 @@ pub struct AppConfig {
     #[serde(default = "default_pgp_enabled")]
     pub pgp_enabled: bool,
 
+    /// `SMIME_CRL_FETCH`: fetch the revocation lists (CRLs) that S/MIME
+    /// signers' certificates name, in the background (`crate::smime_crl`),
+    /// to tell revoked certificates. Off by default: each list fetched tells
+    /// its authority that this server sees its certificates. Never when a
+    /// message is opened. Always off in DEMO_MODE.
+    #[serde(default)]
+    pub smime_crl_fetch: bool,
+
+    /// `SMIME_CRL_ALLOWED_PRIVATE_HOSTS`: private hosts revocation lists may
+    /// be fetched from (a company's own authority on the LAN), in the format
+    /// of `CALENDAR_ALLOWED_PRIVATE_HOSTS`. Empty (the default): public
+    /// hosts only (over http or https: the lists are signed).
+    #[serde(default)]
+    pub smime_crl_allowed_private_hosts: String,
+
     /// Public key servers asked for a recipient's key when WKD has none
     /// (`PGP_KEYSERVERS`): comma-separated names, asked in order
     /// (`crate::pgp_keyserver::parse_list`). `off` or empty asks none.
@@ -1010,6 +1025,7 @@ impl AppConfig {
         self.avatars_enabled = false;
         self.link_proxy_enabled = false;
         self.pgp_enabled = false;
+        self.smime_crl_fetch = false;
         self.google_client_id = None;
         self.google_client_secret = None;
         self.google_redirect_uri = None;
@@ -1935,15 +1951,17 @@ mod tests {
             .merge(("google_client_id", "id"))
             .merge(("native_push_relay", "https://push.example.com"))
             .merge(("user_directory_command", "/bin/dir"))
+            .merge(("smime_crl_fetch", true))
             .extract()
             .unwrap();
         config.apply_demo_mode();
-        assert!(config.fetch_accounts_enabled && config.google_client_id.is_some(), "nothing changes outside the demo");
+        assert!(config.fetch_accounts_enabled && config.google_client_id.is_some() && config.smime_crl_fetch, "nothing changes outside the demo");
         config.demo = Figment::new().merge(("mode", true)).extract().unwrap();
         assert_eq!((config.demo.max_body_kb, config.demo.sends_per_hour, config.demo.cookie_samesite.as_str()), (32, 20, "strict"));
         config.apply_demo_mode();
         assert!(!config.fetch_accounts_enabled && !config.identity_smtp_enabled && !config.pgp_enabled && !config.image_proxy_enabled);
         assert!(!config.avatars_enabled, "sender images reach out");
+        assert!(!config.smime_crl_fetch, "revocation lists reach out");
         assert!(config.google_client_id.is_none() && config.native_push_relay.is_none() && config.user_directory_command.is_none());
         assert_eq!(config.smtp_host.as_deref(), Some(DEMO_SMTP_HOST));
         assert!(config.check_demo().unwrap_err().contains("DEMO_USER"));

@@ -314,7 +314,10 @@ may show such a signature as not from the sender.
 
 - *PGP/MIME* (the whole message signed or encrypted as one part, as Thunderbird, Mailvelope,
   Proton and Rave send it): a line above the message says whether the signature is good, and an
-  encrypted message asks for your key's passphrase.
+  encrypted message asks for your key's passphrase. Only the signed part of a signed message is
+  shown, and search reads only that: a part someone put after the signature (a text or a file
+  beside a genuine signed message) is not shown, and the line says *Invalid signature*, as for
+  S/MIME.
 - *Inline PGP* (armored blocks in the text, as older mail programs and `gpg --clearsign` make
   them): a `-----BEGIN PGP SIGNED MESSAGE-----` block is checked against the sender's key, a
   `-----BEGIN PGP MESSAGE-----` block is decrypted with your passphrase (one passphrase opens
@@ -380,15 +383,35 @@ the Android app and AI agents see the same result. A line above the message says
   the details say why.
 
 The certificate is judged as it was when the message was signed, as Thunderbird and Outlook do:
-at the signature's own signing time (which the signature covers), else at the message's Date
-when the certificate was valid then, else now. A message signed while the certificate was
-valid stays green after it expires, with *Certificate expired on … (valid when signed)* under
-it; a signing time outside the certificate's validity is *expired*.
+at the signature's own signing time (which the signature covers), or, for a signature without
+one, at the message's Date, when that time falls within the certificate's validity and is not
+in the future (an hour's leeway for a fast clock); otherwise now. A message signed while the
+certificate was valid stays green after it expires, with *Certificate expired on … (valid when
+signed)* under it. A signing time from before the certificate was issued, after it expired or
+in the future is not believed: the certificate is judged now, so one that has expired is
+*expired*, and the Date header (which anyone on the way can change) does not stand in for it.
+The signature inside an encrypted message is judged the same way.
 
 Click the line for the certificate: who it is issued to and by, its addresses, when it is valid,
-when the message was signed, its SHA-256 fingerprint and serial number, and why a check failed. Revocation (OCSP and CRL) is
-not checked, and the details say so; nothing is looked up elsewhere (the certificate comes with
-the signature). Only the signed part of the message is shown, its text and its attachments: a
+when the message was signed, its SHA-256 fingerprint and serial number, why a check failed,
+and whether the certificate was revoked.
+
+**Revocation.** An authority revokes a certificate whose key was stolen or that should no longer
+be used, and publishes it in a revocation list (CRL). A certificate on its issuer's current list
+(or one of the authorities above it on theirs) makes the line red, *Invalid S/MIME signature*,
+with when and why it was revoked, whenever the message was signed: the signing time is the
+signer's own word, and a stolen key can sign with any time. The details say *Not revoked* with
+the list's date when the certificate is on none, and *Not checked* when there is nothing to check
+with. Rave reads the lists a signature carries itself (few do); the lists the certificates point
+to are fetched only when the administrator turns on `SMIME_CRL_FETCH` (off by default, see
+[Configuration](configuration.md) and [S/MIME revocation lists](privacy-security.md#smime-revocation-lists)),
+and then never when a message is opened: the first time a list is needed the details say *not
+checked yet*, and the server fetches it in the background. A list must be signed by the
+certificate's issuer and be current; an out-of-date list still counts for a revocation, never for
+*not revoked*. OCSP is not asked, as it would tell the authority whose mail is read and when.
+Nothing else is looked up elsewhere (the certificate comes with the signature).
+
+Only the signed part of the message is shown, its text and its attachments: a
 part put after the signature (a text or a file added beside a genuine signed message, inside an
 encrypted message too) is not shown, and the line is red. The signature part (`smime.p7s`) is
 not listed as an attachment. A message

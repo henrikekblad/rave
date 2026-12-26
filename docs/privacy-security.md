@@ -37,7 +37,8 @@
 - In-browser [PGP](mail.md#pgp) (PGP/MIME and inline; [key lookups](#pgp-key-lookups)),
   [S/MIME](mail.md#smime) (signatures checked on the server, no private key needed; encrypted
   mail opened in the browser with your own certificate, its key sealed there; a signature
-  inside is checked on the server from a digest, so the decrypted message never reaches it),
+  inside is checked on the server from a digest, so the decrypted message never reaches it;
+  revoked certificates told from [revocation lists](#smime-revocation-lists) only when the administrator turns that on),
   passkeys and TOTP. Passwords and tokens of connected accounts are stored
   encrypted (AES-256-GCM) under keys in the data volume and never sent to the browser.
 - Files can be shared read-only with other users and by public link, with expiry, password,
@@ -433,6 +434,30 @@ address is not sent to a key server again and again: a key for an hour, "no key"
 minutes, at most 4096 addresses (the least recently used go first; a restart empties it). An
 answer that says nothing (rate limited, a server error, a timeout) is not cached, and is not
 taken as "no key": the next lookup asks again. WKD lookups are not cached.
+
+## S/MIME revocation lists
+
+Checking whether an S/MIME signer's certificate was revoked means asking its authority, which
+then learns something about this server's mail. Rave asks only when the administrator turns
+`SMIME_CRL_FETCH` on, and then only for revocation lists (CRLs), never OCSP:
+
+- A list is per authority (one list for all the certificates it issued), not per certificate,
+  so fetching it names no sender. OCSP would name the certificate, and so the sender, on every
+  check.
+- Lists are never fetched when a message is opened. Opening a signed message only notes which
+  lists its certificates name; the server fetches a new one after a random delay of up to an
+  hour, and then on the list's own schedule (when its *next update* is due, at least daily)
+  whether or not anyone reads mail, so the authority cannot tell when, or how often, its
+  certificates' mail is read. It does learn, from the first fetch, that this server has seen
+  one of its certificates. A list no certificate has named for 90 days is no longer fetched.
+- Fetches come from the Rave server, never the browser, over http or https (the lists are
+  signed by the authority, and one counts only when its signature checks out against the
+  certificate's issuer), with the address checks calendar subscriptions use: no private or
+  local addresses unless listed in `SMIME_CRL_ALLOWED_PRIVATE_HOSTS`, never cloud metadata
+  addresses, timeouts, at most 32 MB a list.
+
+Lists a signature carries itself are read without asking anyone, whether or not the setting is
+on. See [S/MIME](mail.md#smime) for what the signature line then shows.
 
 ## Two-step verification and passkeys
 

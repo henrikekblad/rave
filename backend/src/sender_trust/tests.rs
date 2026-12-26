@@ -561,6 +561,7 @@ fn only_a_valid_smime_signature_made_out_to_from_counts() {
         reason: None,
         signed_at: None,
         expired_on: None,
+        revocation: None,
         signer_der: None,
         capabilities: None,
     };

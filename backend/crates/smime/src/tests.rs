@@ -37,15 +37,37 @@ struct Spec<'a> {
     from_days: i64,
     until_days: i64,
     key: Option<PKey<Private>>,
+    /// A CRL distribution point (URI) for the certificate.
+    crl: Option<&'a str>,
 }
 
 impl<'a> Spec<'a> {
     fn ca(cn: &'a str) -> Self {
-        Spec { cn, email: None, ca: true, from_days: -1000, until_days: 3650, key: None }
+        Spec { cn, email: None, ca: true, from_days: -1000, until_days: 3650, key: None, crl: None }
     }
     fn person(cn: &'a str, email: &'a str) -> Self {
-        Spec { cn, email: Some(email), ca: false, from_days: -1, until_days: 365, key: None }
+        Spec { cn, email: Some(email), ca: false, from_days: -1, until_days: 365, key: None, crl: None }
     }
+}
+
+/// A DER element (tag, length, content).
+fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    match content.len() {
+        n if n < 0x80 => out.push(n as u8),
+        n if n < 0x100 => out.extend([0x81, n as u8]),
+        n => out.extend([0x82, (n >> 8) as u8, n as u8]),
+    }
+    out.extend_from_slice(content);
+    out
+}
+
+/// A cRLDistributionPoints extension with one URI.
+fn distribution_point(url: &str) -> openssl::x509::X509Extension {
+    // SEQUENCE { SEQUENCE { [0] { [0] { [6] url } } } }
+    let value = tlv(0x30, &tlv(0x30, &tlv(0xA0, &tlv(0xA0, &tlv(0x86, url.as_bytes())))));
+    let oid = openssl::asn1::Asn1Object::from_str("2.5.29.31").unwrap();
+    openssl::x509::X509Extension::new_from_der(&oid, false, &openssl::asn1::Asn1OctetString::new_from_bytes(&value).unwrap()).unwrap()
 }
 
 fn issue(spec: Spec<'_>, issuer: Option<&Id>) -> Id {
@@ -76,6 +98,9 @@ fn issue(spec: Spec<'_>, issuer: Option<&Id>) -> Id {
             let san = SubjectAlternativeName::new().email(email).build(&b.x509v3_context(issuer.map(|i| &*i.cert), None)).unwrap();
             b.append_extension(san).unwrap();
         }
+    }
+    if let Some(url) = spec.crl {
+        b.append_extension(distribution_point(url)).unwrap();
     }
     let signing_key = issuer.map_or(&key, |i| &i.key);
     b.sign(signing_key, MessageDigest::sha256()).unwrap();
@@ -546,15 +571,79 @@ fn signed_while_valid_then_expired_is_valid_with_a_note() {
 }
 
 #[test]
-fn a_signing_time_before_the_certificate_is_valid_is_expired() {
+fn a_signing_time_before_the_certificate_is_valid_is_not_taken() {
     let p = pki();
     let early = issue(Spec { from_days: 30, until_days: 300, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
     let raw = detached("alice@example.com", &early, &[&p.intermediate.cert]);
-    // Even read once the certificate is valid: it was not when it signed.
+    // Signed before the certificate was valid: a wrong clock, judged now.
+    let status = check_at(&raw, "alice@example.com", &roots(&p), now());
+    assert_eq!((status.verdict, status.signed_at), (Some(SmimeVerdict::Expired), None), "{status:?}");
+    // Read once the certificate is valid: valid now.
     let status = check_at(&raw, "alice@example.com", &roots(&p), now() + 60 * DAY);
-    assert_eq!(status.verdict, Some(SmimeVerdict::Expired), "{status:?}");
-    assert!(status.signed_at.is_some());
-    assert_eq!(status.expired_on, None);
+    assert_eq!((status.verdict, status.signed_at, status.expired_on), (Some(SmimeVerdict::Valid), None, None), "{status:?}");
+}
+
+/// A signature by `signer` that matched, judged with these times.
+fn judged(p: &Pki, signer: &Id, signing_time: Option<i64>, date: Option<i64>, now: i64) -> SmimeStatus {
+    let m = Matched { signer: signer.cert.clone(), chain: vec![p.intermediate.cert.clone()], signing_time, capabilities: None, crls: Vec::new() };
+    judge(m, "alice@example.com", &roots(p), false, date, now)
+}
+
+#[test]
+fn a_signing_time_is_taken_only_within_the_validity_and_not_in_the_future() {
+    let p = pki();
+    let t = now();
+    // Alice: valid from yesterday for a year.
+    let v = |s: &SmimeStatus| (s.verdict, s.signed_at, s.expired_on);
+    // Within the validity: judged then, also once it has expired.
+    let s = judged(&p, &p.alice, Some(t), None, t + 540 * DAY);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t), unix(p.alice.cert.not_after())));
+    // In the future beyond the skew: not taken, judged now.
+    let s = judged(&p, &p.alice, Some(t + 2 * DAY), None, t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), None, None), "{s:?}");
+    // A little ahead (a fast clock): taken.
+    let s = judged(&p, &p.alice, Some(t + CLOCK_SKEW_SECS / 2), None, t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t + CLOCK_SKEW_SECS / 2), None));
+
+    // Expired 30 days ago.
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    // Signed after it expired: expired, and a Date from when it was valid
+    // does not stand in for the signing time.
+    let s = judged(&p, &old, Some(t - 10 * DAY), Some(t - 100 * DAY), t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Expired), None, None), "{s:?}");
+    // Signed while it was valid: valid, expired since.
+    let s = judged(&p, &old, Some(t - 100 * DAY), None, t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t - 100 * DAY), unix(old.cert.not_after())));
+    // Without a signing time: a Date within the validity counts, a Date in
+    // the future does not.
+    let s = judged(&p, &old, None, Some(t - 100 * DAY), t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t - 100 * DAY), unix(old.cert.not_after())));
+    let s = judged(&p, &p.alice, None, Some(t + 2 * DAY), t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), None, None));
+}
+
+#[test]
+fn the_whole_message_and_its_digest_are_judged_alike() {
+    // The server's check of an outer signature and of one inside a message
+    // the browser decrypted come to the same verdict, at the same times.
+    let p = pki();
+    let digest = sha256(BODY_PART.as_bytes());
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let early = issue(Spec { from_days: 30, until_days: 300, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    for (signer, at) in [(&p.alice, now()), (&p.alice, now() + 540 * DAY), (&old, now()), (&early, now()), (&early, now() + 60 * DAY)] {
+        let raw = detached("alice@example.com", signer, &[&p.intermediate.cert]);
+        let whole = check_at(&raw, "alice@example.com", &roots(&p), at);
+        let sig = signature_part_der(&raw);
+        let inner = digest::verify_digest_at(&sig, SHA256, &digest, "alice@example.com", &roots(&p), false, None, at).unwrap();
+        let v = |s: &SmimeStatus| (s.verdict, s.signed_at, s.expired_on, s.revocation.clone());
+        assert_eq!(v(&whole), v(&inner), "{whole:?} / {inner:?}");
+    }
+}
+
+/// The signature (DER) of a detached-signed message made here.
+fn signature_part_der(raw: &[u8]) -> Vec<u8> {
+    let Some(Ok(Found::Signed(s))) = find(raw) else { panic!("not signed") };
+    s.p7
 }
 
 #[test]
@@ -788,4 +877,256 @@ fn garbage_signatures_by_digest_are_invalid_never_a_panic() {
     let env = CmsContentInfo::encrypt(&stack(&[&p.alice.cert]), BODY_PART.as_bytes(), Cipher::aes_128_cbc(), openssl::cms::CMSOptions::BINARY).unwrap();
     let status = verify_digest(&env.to_der().unwrap(), SHA256, &digest, "alice@example.com", &roots(&p), false, None).unwrap();
     assert_eq!(status.verdict, Some(SmimeVerdict::Invalid));
+}
+
+// Revocation: lists carried in the signature, and those a source fetched
+// from the certificates' distribution points.
+
+const ALICE_CRL: &str = "http://crl.example.com/mail-ca.crl";
+const MAIL_CA_CRL: &str = "http://crl.example.com/root.crl";
+
+/// A list by `issuer`, issued `issued_days` from now and due `next_days`
+/// from now, revoking `revoked` (with a reason code, if given).
+fn crl_by(issuer: &Id, revoked: &[(&X509, Option<i32>)], issued_days: i64, next_days: i64) -> Crl {
+    use openssl::x509::{X509CrlBuilder, X509RevokedBuilder};
+    unsafe extern "C" {
+        fn ASN1_ENUMERATED_new() -> *mut openssl_sys::ASN1_ENUMERATED;
+        fn ASN1_ENUMERATED_set(a: *mut openssl_sys::ASN1_ENUMERATED, v: libc::c_long) -> libc::c_int;
+    }
+    let mut b = X509CrlBuilder::new().unwrap();
+    b.set_issuer_name(issuer.cert.subject_name()).unwrap();
+    b.set_last_update(&Asn1Time::from_unix(now() + issued_days * DAY).unwrap()).unwrap();
+    b.set_next_update(&Asn1Time::from_unix(now() + next_days * DAY).unwrap()).unwrap();
+    // The builder wants an authority key identifier and a CRL number.
+    let ext = |oid: &str, value: &[u8]| {
+        let oid = openssl::asn1::Asn1Object::from_str(oid).unwrap();
+        openssl::x509::X509Extension::new_from_der(&oid, false, &openssl::asn1::Asn1OctetString::new_from_bytes(value).unwrap()).unwrap()
+    };
+    let key_id = openssl::sha::sha1(&issuer.cert.public_key().unwrap().public_key_to_der().unwrap());
+    b.append_extension(ext("2.5.29.35", &tlv(0x30, &tlv(0x80, &key_id)))).unwrap();
+    b.append_extension(ext("2.5.29.20", &[0x02, 0x01, 0x01])).unwrap();
+    for (cert, reason) in revoked {
+        let mut r = X509RevokedBuilder::new().unwrap();
+        r.set_serial_number(cert.serial_number()).unwrap();
+        r.set_revocation_date(&Asn1Time::from_unix(now() - DAY).unwrap()).unwrap();
+        let r = r.build();
+        if let Some(code) = reason {
+            use foreign_types::ForeignType;
+            // SAFETY: a fresh ENUMERATED, copied into the entry (add1) and freed.
+            unsafe {
+                let e = ASN1_ENUMERATED_new();
+                assert_eq!(ASN1_ENUMERATED_set(e, libc::c_long::from(*code)), 1);
+                assert_eq!(openssl_sys::X509_REVOKED_add1_ext_i2d(r.as_ptr(), openssl_sys::NID_crl_reason, e.cast(), 0, 0), 1);
+                openssl_sys::ASN1_ENUMERATED_free(e);
+            }
+        }
+        b.add_revoked(r).unwrap();
+    }
+    b.sign(&issuer.key, MessageDigest::sha256()).unwrap();
+    Crl::from_bytes(&b.build().unwrap().to_der().unwrap()).unwrap()
+}
+
+/// A source with these lists, noting what was wanted.
+#[derive(Default)]
+struct Lists {
+    crls: std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Crl>>>,
+    wanted: std::sync::Mutex<Vec<String>>,
+}
+
+impl CrlSource for Lists {
+    fn crl(&self, url: &str) -> Option<std::sync::Arc<Crl>> {
+        self.crls.lock().unwrap().get(url).cloned()
+    }
+    fn wanted(&self, url: &str) {
+        self.wanted.lock().unwrap().push(url.to_string());
+    }
+}
+
+/// A root, a mail CA with a distribution point under it, and Alice with one.
+fn pki_with_points() -> Pki {
+    let root = issue(Spec::ca("Example Root CA"), None);
+    let intermediate = issue(Spec { crl: Some(MAIL_CA_CRL), ..Spec::ca("Example Mail CA") }, Some(&root));
+    let alice = issue(Spec { crl: Some(ALICE_CRL), ..Spec::person("Alice Example", "alice@example.com") }, Some(&intermediate));
+    Pki { root, intermediate, alice }
+}
+
+fn roots_with(p: &Pki, lists: &[(&str, Crl)]) -> (TrustStore, std::sync::Arc<Lists>) {
+    let source = std::sync::Arc::new(Lists::default());
+    for (url, crl) in lists {
+        let copy = Crl::from_bytes(&crl.crl_der()).unwrap();
+        source.crls.lock().unwrap().insert(url.to_string(), std::sync::Arc::new(copy));
+    }
+    (roots(p).with_crls(source.clone()), source)
+}
+
+impl Crl {
+    fn crl_der(&self) -> Vec<u8> {
+        self.der().unwrap()
+    }
+}
+
+#[test]
+fn a_certificate_on_a_fetched_list_is_revoked_and_the_signature_invalid() {
+    let p = pki_with_points();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let list = crl_by(&p.intermediate, &[(&p.alice.cert, Some(1))], -1, 6);
+    let issued = list.this_update();
+    let (store, source) = roots_with(&p, &[(ALICE_CRL, list)]);
+    let status = verify(&raw, "alice@example.com", &store).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid), "{status:?}");
+    assert_eq!(status.reason.as_deref(), Some("certificate revoked"));
+    let r = status.revocation.clone().expect("checked");
+    assert_eq!((r.state, r.source, r.list_issued), (RevocationState::Revoked, Some(RevocationSource::Fetched), Some(issued)));
+    assert_eq!(r.revoked_reason.as_deref(), Some("key_compromise"));
+    assert!((r.revoked_at.unwrap() - (now() - DAY)).abs() < 120);
+    assert!(!r.issuer_revoked);
+    assert!(status.signer.is_some(), "the details still name the certificate");
+    assert!(status.signer_der.is_none() && status.capabilities.is_none(), "a revoked certificate is not kept");
+    // Both points were asked for, for the background fetch.
+    let wanted = source.wanted.lock().unwrap().clone();
+    assert!(wanted.contains(&ALICE_CRL.to_string()) && wanted.contains(&MAIL_CA_CRL.to_string()), "{wanted:?}");
+    // Signed while valid, read once expired: revoked still wins.
+    let status = check_at(&raw, "alice@example.com", &store, now() + 540 * DAY);
+    assert_eq!(status.verdict, Some(SmimeVerdict::Invalid), "{status:?}");
+    assert_eq!(status.expired_on, None);
+}
+
+#[test]
+fn a_certificate_on_no_list_is_good_and_without_one_it_is_pending() {
+    let p = pki_with_points();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let other = issue(Spec::person("Bob Example", "bob@example.com"), Some(&p.intermediate));
+    let list = crl_by(&p.intermediate, &[(&other.cert, None)], -1, 6);
+    let issued = list.this_update();
+    let (store, _) = roots_with(&p, &[(ALICE_CRL, list)]);
+    let status = verify(&raw, "alice@example.com", &store).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid), "{status:?}");
+    let r = status.revocation.unwrap();
+    assert_eq!((r.state, r.source, r.list_issued, r.unknown), (RevocationState::Good, Some(RevocationSource::Fetched), Some(issued), None));
+
+    // No list fetched yet: unknown, the verdict as it was.
+    let (store, source) = roots_with(&p, &[]);
+    let status = verify(&raw, "alice@example.com", &store).unwrap();
+    assert_eq!(status.verdict, Some(SmimeVerdict::Valid));
+    let r = status.revocation.unwrap();
+    assert_eq!((r.state, r.unknown), (RevocationState::Unknown, Some(RevocationUnknown::Pending)));
+    assert_eq!(source.wanted.lock().unwrap().first().map(String::as_str), Some(ALICE_CRL));
+
+    // No source and no list in the signature: not checked, as before.
+    assert_eq!(verify(&raw, "alice@example.com", &roots(&p)).unwrap().revocation, None);
+    // A certificate without a distribution point: no list.
+    let plain = pki();
+    let raw = detached("alice@example.com", &plain.alice, &[&plain.intermediate.cert]);
+    let (store, _) = roots_with(&plain, &[]);
+    assert_eq!(verify(&raw, "alice@example.com", &store).unwrap().revocation.unwrap().unknown, Some(RevocationUnknown::NoList));
+}
+
+#[test]
+fn an_old_list_tells_only_a_revocation_and_a_forged_one_nothing() {
+    let p = pki_with_points();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let unknown = |lists: &[(&str, Crl)]| {
+        let (store, _) = roots_with(&p, lists);
+        let s = verify(&raw, "alice@example.com", &store).unwrap();
+        assert_eq!(s.verdict, Some(SmimeVerdict::Valid), "{s:?}");
+        s.revocation.unwrap().unknown
+    };
+    // Past its nextUpdate: not revoked there says nothing...
+    assert_eq!(unknown(&[(ALICE_CRL, crl_by(&p.intermediate, &[], -20, -10))]), Some(RevocationUnknown::Stale));
+    // ...a hold there may have been lifted since...
+    assert_eq!(unknown(&[(ALICE_CRL, crl_by(&p.intermediate, &[(&p.alice.cert, Some(6))], -20, -10))]), Some(RevocationUnknown::Stale));
+    // ...but a revocation is a revocation.
+    let (store, _) = roots_with(&p, &[(ALICE_CRL, crl_by(&p.intermediate, &[(&p.alice.cert, Some(4))], -20, -10))]);
+    let s = verify(&raw, "alice@example.com", &store).unwrap();
+    assert_eq!((s.verdict, s.revocation.unwrap().revoked_reason.as_deref()), (Some(SmimeVerdict::Invalid), Some("superseded")));
+    // Signed by another key under the issuer's name, or by another issuer: unusable.
+    let impostor = issue(Spec::ca("Example Mail CA"), None);
+    assert_eq!(unknown(&[(ALICE_CRL, crl_by(&impostor, &[(&p.alice.cert, None)], -1, 6))]), Some(RevocationUnknown::Unusable));
+    assert_eq!(unknown(&[(ALICE_CRL, crl_by(&p.root, &[(&p.alice.cert, None)], -1, 6))]), Some(RevocationUnknown::Unusable));
+    // Issued in the future: unusable.
+    assert_eq!(unknown(&[(ALICE_CRL, crl_by(&p.intermediate, &[(&p.alice.cert, None)], 2, 9))]), Some(RevocationUnknown::Unusable));
+}
+
+#[test]
+fn a_revoked_issuer_makes_the_signature_invalid() {
+    let p = pki_with_points();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    let (store, _) = roots_with(&p, &[(ALICE_CRL, crl_by(&p.intermediate, &[], -1, 6)), (MAIL_CA_CRL, crl_by(&p.root, &[(&p.intermediate.cert, Some(2))], -1, 30))]);
+    let s = verify(&raw, "alice@example.com", &store).unwrap();
+    assert_eq!((s.verdict, s.reason.as_deref()), (Some(SmimeVerdict::Invalid), Some("issuer certificate revoked")), "{s:?}");
+    let r = s.revocation.unwrap();
+    assert!(r.issuer_revoked);
+    assert_eq!(r.revoked_reason.as_deref(), Some("ca_compromise"));
+    // The issuer's own list is not at hand: the signer's decides.
+    let (store, _) = roots_with(&p, &[(ALICE_CRL, crl_by(&p.intermediate, &[], -1, 6))]);
+    assert_eq!(verify(&raw, "alice@example.com", &store).unwrap().revocation.unwrap().state, RevocationState::Good);
+}
+
+/// A detached signature by Alice carrying `crl`.
+fn p7s_with_crl(p: &Pki, crl: &Crl) -> Vec<u8> {
+    use foreign_types::ForeignType;
+    unsafe extern "C" {
+        fn PKCS7_add_crl(p7: *mut openssl_sys::PKCS7, crl: *mut openssl_sys::X509_CRL) -> libc::c_int;
+    }
+    let p7 = Pkcs7::sign(&p.alice.cert, &p.alice.key, &stack(&[&p.intermediate.cert]), BODY_PART.as_bytes(), Pkcs7Flags::DETACHED | Pkcs7Flags::BINARY).unwrap();
+    let crl = openssl::x509::X509Crl::from_der(&crl.crl_der()).unwrap();
+    // SAFETY: both are valid; PKCS7_add_crl takes its own reference.
+    unsafe { assert_eq!(PKCS7_add_crl(p7.as_ptr(), crl.as_ptr()), 1) };
+    p7.to_der().unwrap()
+}
+
+#[test]
+fn a_list_in_the_signature_counts_without_fetching_in_both_checks() {
+    // No source at all (fetching off): the signature's own list is read,
+    // by the whole-message check and by the digest check alike.
+    let p = pki();
+    let revoking = crl_by(&p.intermediate, &[(&p.alice.cert, Some(1))], -1, 6);
+    let sig = p7s_with_crl(&p, &revoking);
+    let raw = detached_with("alice@example.com", BODY_PART, &sig);
+    let whole = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    let inner = by_digest(&sig, &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p));
+    for s in [&whole, &inner] {
+        assert_eq!(s.verdict, Some(SmimeVerdict::Invalid), "{s:?}");
+        let r = s.revocation.as_ref().unwrap();
+        assert_eq!((r.state, r.source), (RevocationState::Revoked, Some(RevocationSource::Signature)));
+    }
+    let clean = p7s_with_crl(&p, &crl_by(&p.intermediate, &[], -1, 6));
+    let raw = detached_with("alice@example.com", BODY_PART, &clean);
+    let whole = verify(&raw, "alice@example.com", &roots(&p)).unwrap();
+    let inner = by_digest(&clean, &sha256(BODY_PART.as_bytes()), "alice@example.com", &roots(&p));
+    for s in [&whole, &inner] {
+        assert_eq!(s.verdict, Some(SmimeVerdict::Valid), "{s:?}");
+        assert_eq!(s.revocation.as_ref().unwrap().state, RevocationState::Good);
+    }
+    // Only a list of another issuer in the signature: none for Alice's,
+    // the verdict as it was.
+    let foreign = p7s_with_crl(&p, &crl_by(&p.root, &[], -1, 6));
+    let s = verify(&detached_with("alice@example.com", BODY_PART, &foreign), "alice@example.com", &roots(&p)).unwrap();
+    assert_eq!((s.verdict, s.revocation.unwrap().unknown), (Some(SmimeVerdict::Valid), Some(RevocationUnknown::NoList)));
+}
+
+#[test]
+fn garbage_lists_are_refused_never_a_panic() {
+    let p = pki();
+    let good = crl_by(&p.intermediate, &[(&p.alice.cert, Some(1))], -1, 6).crl_der();
+    for cut in (0..good.len()).step_by(3) {
+        let _ = Crl::from_bytes(&good[..cut]);
+    }
+    for seed in 0..100 {
+        assert!(Crl::from_bytes(&noise(seed, 16 + seed as usize * 7)).is_err());
+    }
+    assert!(Crl::from_bytes(b"-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----\n").is_err());
+    assert!(Crl::from_bytes(&vec![0x30; MAX_CRL_BYTES + 1]).is_err());
+    // PEM reads as DER does.
+    let pem = openssl::x509::X509Crl::from_der(&good).unwrap().to_pem().unwrap();
+    assert_eq!(Crl::from_bytes(&pem).unwrap().crl_der(), good);
+}
+
+#[test]
+fn distribution_points_are_http_urls_only() {
+    let p = pki_with_points();
+    assert_eq!(distribution_points(&p.alice.cert), [ALICE_CRL]);
+    let ldap = issue(Spec { crl: Some("ldap://ldap.example.com/cn=Mail%20CA?certificateRevocationList"), ..Spec::person("Alice", "alice@example.com") }, Some(&p.intermediate));
+    assert!(distribution_points(&ldap.cert).is_empty());
+    assert!(distribution_points(&pki().alice.cert).is_empty());
 }

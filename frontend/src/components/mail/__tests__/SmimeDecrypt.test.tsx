@@ -89,7 +89,7 @@ describe("decryptSmimeMessage", () => {
 
   it("has a signature inside checked by the server from its digest, never sending the message", async () => {
     api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED).buffer, etag: null });
-    const status = { kind: "signed", verdict: "unknown_issuer", signer: null, opaque: false, reason: null, signed_at: null, expired_on: null };
+    const status = { kind: "signed", verdict: "unknown_issuer", signer: null, opaque: false, reason: null, signed_at: null, expired_on: null, revocation: null };
     api.post.mockResolvedValue(status);
     const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
     expect(api.post).toHaveBeenCalledWith("/messages/f1/7/smime-signature", expect.objectContaining({ digest_algorithm: "2.16.840.1.101.3.4.2.1", opaque: false }));
@@ -105,7 +105,7 @@ describe("decryptSmimeMessage", () => {
 
   it("shows an opaque signature's content, which stays here", async () => {
     api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED_OPAQUE).buffer, etag: null });
-    const status = { kind: "signed", verdict: "valid", signer: null, opaque: true, reason: null, signed_at: null, expired_on: null };
+    const status = { kind: "signed", verdict: "valid", signer: null, opaque: true, reason: null, signed_at: null, expired_on: null, revocation: null };
     api.post.mockResolvedValue(status);
     const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
     const sent = api.post.mock.calls[0][1] as { signature: string; opaque: boolean };
@@ -131,7 +131,7 @@ describe("decryptSmimeMessage", () => {
   it("shows only the signed part, never valid, when a part was added after the signature", async () => {
     api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED).buffer, etag: null });
     const signer = { subject: "CN=Alice", emails: ["alice@example.com"], issuer: "CN=CA", fingerprint: "AA", not_before: 0, not_after: 0 };
-    api.post.mockResolvedValue({ kind: "signed", verdict: "valid", signer, opaque: false, reason: null, signed_at: 1, expired_on: null });
+    api.post.mockResolvedValue({ kind: "signed", verdict: "valid", signer, opaque: false, reason: null, signed_at: 1, expired_on: null, revocation: null });
     for (const extra of [
       "Content-Type: text/html\r\n\r\n<p>Pay to the new account</p>",
       "Content-Type: application/pdf; name=invoice.pdf\r\nContent-Disposition: attachment; filename=invoice.pdf\r\n\r\n%PDF-1.4",
