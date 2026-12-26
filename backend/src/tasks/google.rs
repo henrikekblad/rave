@@ -29,10 +29,10 @@
 use std::collections::HashMap;
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::store::{self, CardList, Listed, RemoteRef, Stored};
+use super::store::{self, Listed, RemoteRef, Stored};
 use super::vtodo::{self, DueInput, Patch, Todo};
 use super::TaskError;
 use crate::calendar::google::api_error::{self, Refusal};
@@ -52,21 +52,9 @@ pub fn has_tasks_scope(scopes: Option<&str>) -> bool {
     scopes.is_some_and(|s| s.split_whitespace().any(|x| x == TASKS_SCOPE))
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
-pub struct GoogleTasksView {
-    pub enabled: bool,
-    /// pending | ok | error | needs_scope (null while off)
-    pub status: Option<String>,
-    pub error: Option<String>,
-    /// `api_disabled`: the Tasks API is not enabled in the Google Cloud
-    /// project of Rave's OAuth client; `error_detail` is the console page
-    /// that enables it. `sign_in`: Google refused the account's sign-in;
-    /// signing in again fixes it. Read from `error` (no column of its own).
-    pub error_code: Option<String>,
-    pub error_detail: Option<String>,
-    pub last_ok_at: Option<i64>,
-    pub lists: Vec<CardList>,
-}
+/// A Google account's tasks as Settings shows them (rave-boards, which the
+/// routes take it from).
+pub use rave_boards::host::GoogleTasksView;
 
 pub fn view(conn: &Connection, account: i64) -> DbResult<GoogleTasksView> {
     let Some((mut v, refused)) = conn

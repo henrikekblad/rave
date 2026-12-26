@@ -25,9 +25,6 @@ use crate::db::{DbContext, DbError};
 /// How many files of a share the mail names; then "and N more".
 pub const MAX_LISTED: usize = 20;
 
-/// The hour (local, 0–23) unless `FILES_EXTERNAL_DIGEST_HOUR` says otherwise.
-pub const DEFAULT_HOUR: u32 = 3;
-
 /// The key file under the data directory that signs the links that turn the
 /// mail off.
 pub const KEY_FILE: &str = "files_external_digest.key";

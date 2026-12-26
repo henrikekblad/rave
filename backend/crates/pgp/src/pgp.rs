@@ -454,7 +454,7 @@ async fn ask_key_servers(servers: &[crate::pgp_keyserver::KeyServer], email: &st
 
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, put};
 

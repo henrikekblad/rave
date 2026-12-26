@@ -70,7 +70,7 @@ pub fn task_error(e: TaskError) -> AppError {
     }
 }
 
-pub(crate) fn db_err(e: impl std::fmt::Display) -> AppError {
+pub fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
@@ -78,15 +78,13 @@ fn double_option<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result
     Option::<T>::deserialize(d).map(Some)
 }
 
-pub(crate) fn invalid(field: &str) -> AppError {
+pub fn invalid(field: &str) -> AppError {
     AppError::BadRequest(format!("Invalid {field}")).with_code(crate::error::codes::INVALID_SETTING).with_detail(field.to_string())
 }
 
 /// Fetch Google's changes in the background (at most once a minute).
 fn google_soon(pool: &Arc<db::pool::DbPoolManager>, user: &str) {
-    if let Some(g) = crate::calendar::google::global() {
-        g.sync_soon(Arc::clone(pool), user);
-    }
+    crate::host::host().google_sync_soon(pool, user);
 }
 
 #[derive(Deserialize, Default)]
@@ -259,7 +257,7 @@ async fn patch_of(pool: &db::pool::DbPoolManager, session: &SessionState, b: &Ta
     }
     if let Some(m) = &b.mail {
         let folder = FolderCipher::new(&session.folder_key).decrypt(&m.folder_id)?;
-        crate::messages::may_read(session, &folder)?;
+        crate::host::host().may_read(session, &folder)?;
         let uid = m.uid;
         let f = folder.clone();
         let msg = db::pool::with_user_db(pool, &session.user_hash, move |c| db::messages::get_single_message(c, &f, uid)).await.map_err(|e| db_err(e.to_string()))?;
@@ -287,7 +285,7 @@ async fn finish_new(pool: &db::pool::DbPoolManager, session: &SessionState, mut 
     Ok(task)
 }
 
-pub(crate) fn def_error(e: DefError) -> AppError {
+pub fn def_error(e: DefError) -> AppError {
     match e {
         DefError::Field(f) => AppError::BadRequest(format!("Invalid {f}")).with_code(crate::error::codes::INVALID_SETTING).with_detail(f.to_string()),
         DefError::Task(e) => task_error(e),
@@ -497,12 +495,12 @@ pub struct CommentBody {
 
 /// Where a task's comments live: its card on a shared board, else Rave.
 #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
-pub(crate) enum Place {
+pub enum Place {
     Card(CardAt),
     Local,
 }
 
-pub(crate) async fn place_of(pool: &db::pool::DbPoolManager, user: &str, task: &str) -> Result<Place, AppError> {
+pub async fn place_of(pool: &db::pool::DbPoolManager, user: &str, task: &str) -> Result<Place, AppError> {
     let t = task.to_string();
     let (exists, card) = db::pool::with_user_db(pool, user, move |c| {
         let exists = crate::tasks::store::task(c, &t)?.is_some();
@@ -522,13 +520,13 @@ fn local_json(c: &LocalComment) -> Value {
 }
 
 #[cfg(not(feature = "matrix"))]
-pub(crate) fn no_chat() -> AppError {
+pub fn no_chat() -> AppError {
     AppError::ServiceUnavailable("Chat is not available on this server".to_string())
 }
 
 /// The board's room and its account's client.
 #[cfg(feature = "matrix")]
-pub(crate) async fn room_of(user: &str, at: &CardAt) -> Result<(Arc<crate::matrix::UserClient>, rave_chat::handle::RoomHandle), AppError> {
+pub async fn room_of(user: &str, at: &CardAt) -> Result<(Arc<crate::matrix::UserClient>, rave_chat::handle::RoomHandle), AppError> {
     Ok(rave_chat::handle::joined(user, &at.room_id).await?)
 }
 
@@ -644,7 +642,7 @@ pub async fn activity_for(pool: &db::pool::DbPoolManager, user: &str, list: i64,
 }
 
 /// A shared board of the user's, or 404.
-pub(crate) async fn shared_list(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<(), AppError> {
+pub async fn shared_list(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<(), AppError> {
     let is = db::pool::with_user_db(pool, user, move |c| Ok::<_, db::DbError>(crate::tasks::store::list_kind(c, list)?.as_deref() == Some("matrix"))).await.map_err(db_err)?;
     if is { Ok(()) } else { Err(AppError::NotFound("No such shared board".to_string())) }
 }

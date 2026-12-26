@@ -56,8 +56,8 @@ use crate::tasks::board::Board;
 use crate::tasks::shared::{self, BoardRoom};
 use crate::tasks::store;
 
-use super::chat::account_client;
-use super::chat_new::remote_for_internal;
+use rave_chat::routes::chat::account_client;
+use rave_chat::routes::new::remote_for_internal;
 
 pub const LAST_OWNER: &str = "BOARD_LAST_OWNER";
 pub const NOT_ALLOWED: &str = "BOARD_NOT_ALLOWED";
@@ -339,7 +339,7 @@ pub async fn join(
 /// address): joined first when `join` (an invite; or a room joined in another
 /// client that is still an invite here, which joining settles), and its list
 /// made, with the whole state read, when Rave has none yet. The list (JSON).
-pub(crate) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: RoomHandle, join: bool) -> Result<Value, AppError> {
+pub async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: RoomHandle, join: bool) -> Result<Value, AppError> {
     let (account, rid) = (c.account.as_str(), room.id());
     let known = db::pool::with_user_db(pool, user, move |conn| shared::list_for_room(conn, account, &rid)).await.map_err(db_err)?;
     if known.is_none() {
@@ -566,7 +566,7 @@ pub async fn leave(
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF; slow ones logged (`matrix::timing`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, post, put};
 
@@ -582,6 +582,6 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/tasks/lists/{id}/leave", post(leave))
         .route("/tasks/lists/{id}/share", post(share))
         // Slow requests opening a room, with where the time went (#101).
-        .layer(axum::middleware::from_fn(crate::matrix::timing::slow_requests))
+        .layer(axum::middleware::from_fn(crate::host::slow_requests))
         .authed()
 }

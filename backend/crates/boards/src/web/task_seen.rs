@@ -25,26 +25,26 @@ use serde_json::json;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
-use crate::realtime::events::{EventBus, MailEvent};
 use crate::tasks::seen;
 
 fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
-async fn tell(bus: &EventBus, user: &str, list_id: i64) {
-    bus.publish(user, MailEvent::BoardUpdate { list_id, kind: "seen".into(), cards: Vec::new(), by: None, column: None, title: None, joined: false }).await;
+/// `BoardUpdate` `seen` to the user's open Rave (the server's event bus).
+async fn tell(extensions: &axum::http::Extensions, user: &str, list_id: i64) {
+    crate::host::host().board_seen(extensions, user, list_id).await;
 }
 
 pub async fn card_seen(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
-    Extension(bus): Extension<Arc<EventBus>>,
+    extensions: axum::http::Extensions,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
     let list = db::pool::with_user_db(&pool, &session.user_hash, move |c| seen::card_seen(c, &id)).await.map_err(db_err)?;
     if let Some(list) = list {
-        tell(&bus, &session.user_hash, list).await;
+        tell(&extensions, &session.user_hash, list).await;
     }
     Ok(Json(json!({ "seen": list.is_some() })).into_response())
 }
@@ -52,14 +52,14 @@ pub async fn card_seen(
 pub async fn board_seen(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
-    Extension(bus): Extension<Arc<EventBus>>,
+    extensions: axum::http::Extensions,
     Path(list): Path<i64>,
 ) -> Result<Response, AppError> {
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |c| seen::board_seen(c, list)).await.map_err(db_err)?;
     if !found {
         return Err(AppError::NotFound("No such shared board".to_string()));
     }
-    tell(&bus, &session.user_hash, list).await;
+    tell(&extensions, &session.user_hash, list).await;
     Ok(Json(json!({ "seen": true })).into_response())
 }
 
@@ -76,7 +76,7 @@ pub async fn board_visit(
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::post;
 

@@ -5219,6 +5219,7 @@ dependencies = [
  "r2d2",
  "r2d2_sqlite",
  "rand 0.9.4",
+ "rave-boards",
  "rave-calendar",
  "rave-chat",
  "rave-contacts",
@@ -5227,8 +5228,10 @@ dependencies = [
  "rave-decode",
  "rave-doc-fields",
  "rave-files",
+ "rave-identities",
  "rave-itinerary",
  "rave-mail",
+ "rave-pgp",
  "rave-prefs",
  "rave-sieve",
  "rave-smime",
@@ -5260,6 +5263,25 @@ dependencies = [
  "uuid",
  "webauthn-rs",
  "zip",
+]
+
+[[package]]
+name = "rave-boards"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures",
+ "rave-calendar",
+ "rave-chat",
+ "rave-core",
+ "rave-db",
+ "rave-tasks",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5318,6 +5340,7 @@ dependencies = [
 name = "rave-contacts"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "chrono",
  "csv",
@@ -5325,6 +5348,7 @@ dependencies = [
  "futures",
  "rave-calendar",
  "rave-chat",
+ "rave-core",
  "rave-db",
  "rusqlite",
  "serde",
@@ -5340,17 +5364,28 @@ dependencies = [
 name = "rave-core"
 version = "0.0.0"
 dependencies = [
+ "aes-gcm",
  "axum",
+ "base64 0.22.1",
+ "figment",
  "futures",
+ "hmac 0.13.0",
  "http-body-util",
+ "lettre",
+ "rand 0.9.4",
  "rave-db",
+ "rave-files",
  "rave-mail",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
  "tokio",
  "tower",
  "tracing",
+ "ts-rs",
+ "url",
  "uuid",
 ]
 
@@ -5463,6 +5498,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rave-identities"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "rave-core",
+ "rave-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rave-itinerary"
 version = "0.0.0"
 dependencies = [
@@ -5502,6 +5549,23 @@ dependencies = [
  "tracing",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "rave-pgp"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "rave-core",
+ "rave-db",
+ "rave-mail",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha1 0.10.6",
+ "tracing",
+ "url",
 ]
 
 [[package]]

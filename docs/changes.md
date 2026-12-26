@@ -1476,6 +1476,16 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   recent and saved searches, templates, PDF signatures, relay senders, the calendar's stickers),
   unchanged and re-exported at their old `crate::routes::` paths; the route table and its test
   are as before.
+  Next in rave-core: `AppConfig` with the settings it checks against (the demo's own settings,
+  `PGP_KEYSERVERS` and how those servers are asked) and the folder ids' cipher, parsed and
+  checked as before. More routes moved, each area's crate with a small host trait for what only
+  the server has: PGP's routes (`rave-pgp`), the sender identities' (`rave-identities`, through
+  `IdentitiesHost`), the contact groups' (`rave-contacts`), and the tasks' and boards'
+  operations and routes with the board rooms' side that needs no worker (`rave-boards`, through
+  `BoardsHost`: who may read a mail folder, the Google Tasks switch, a board marked seen on the
+  request's event bus, the chat routes' slow-request log). The CalDAV and Google sync of task
+  lists, the board worker, the MCP tools and the GitHub sync stay in the server; status codes,
+  texts, the route table and the demo's rules are as before.
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config

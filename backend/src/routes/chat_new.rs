@@ -28,7 +28,6 @@
 //! The demo refuses all of it (writes, and reads under `chat/bridges`).
 
 use rave_chat::routes::new::*;
-pub(crate) use rave_chat::routes::new::remote_for_internal;
 
 /// This module's routes (`routes::registry`): signed in, with CSRF; slow ones logged (`matrix::timing`).
 pub(crate) fn routes() -> crate::routes::Routes {

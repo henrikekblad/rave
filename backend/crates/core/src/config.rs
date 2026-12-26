@@ -1087,6 +1087,17 @@ impl AppConfig {
     }
 }
 
+/// Where the stores are, as configured (`store::Store::of`).
+impl rave_files::store::Dirs for AppConfig {
+    fn data_dir(&self) -> &str {
+        &self.data_dir
+    }
+
+    fn files_dir(&self) -> Option<&str> {
+        AppConfig::files_dir(self)
+    }
+}
+
 impl DemoConfig {
     /// `DEMO_HOME_URL` when set: an absolute http(s) URL, or an error.
     pub fn home_url(&self) -> Result<Option<String>, String> {
@@ -1328,7 +1339,7 @@ impl AppConfig {
         let _ = std::fs::remove_file(&probe);
         // This DATA_DIR's, or made so on first use; otherwise logged and
         // Files refused (`files::check_placement`).
-        if let Err(p) = crate::files::marker::adopt(std::path::Path::new(&self.data_dir), path) {
+        if let Err(p) = rave_files::marker::adopt(std::path::Path::new(&self.data_dir), path) {
             tracing::error!("{}", p.log_message());
         }
         Ok(())
@@ -1617,7 +1628,7 @@ impl AppConfig {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl AppConfig {
     /// Every setting at its default, as an install without environment
     /// variables has it: the serde defaults [`AppConfig::load`] starts from.
@@ -1767,7 +1778,7 @@ impl AppConfig {
     /// The person's data directory name under DATA_DIR: the hash of
     /// [`AppConfig::login_key`].
     pub fn user_hash(&self, login: &str) -> String {
-        crate::auth::user_data::hash_email(&self.login_key(login))
+        rave_db::user_data::hash_email(&self.login_key(login))
     }
 
     /// The helper that changes a user's own password: PASSWORD_CHANGE_COMMAND,
@@ -1780,8 +1791,13 @@ impl AppConfig {
 /// `FILES_EXTERNAL_MAX_HOURS` unless set.
 pub const DEFAULT_EXTERNAL_MAX_HOURS: u64 = 12;
 
+/// The hour (local, 0–23) of the daily mail to people outside Rave unless
+/// `FILES_EXTERNAL_DIGEST_HOUR` says otherwise (the server's
+/// `files::external_digest`).
+pub const DEFAULT_EXTERNAL_DIGEST_HOUR: u32 = 3;
+
 fn default_external_digest_hour() -> u32 {
-    crate::files::external_digest::DEFAULT_HOUR
+    DEFAULT_EXTERNAL_DIGEST_HOUR
 }
 
 fn default_external_max_hours() -> u64 {
@@ -1894,13 +1910,13 @@ mod tests {
         let exact: AppConfig = Figment::new().extract().unwrap();
         assert_eq!(exact.login_key("Anna@Example.com"), "Anna@Example.com");
         assert_ne!(exact.user_hash("Anna@example.com"), exact.user_hash("anna@example.com"));
-        assert_eq!(exact.user_hash("Anna@example.com"), crate::auth::user_data::hash_email("Anna@example.com"));
+        assert_eq!(exact.user_hash("Anna@example.com"), rave_db::user_data::hash_email("Anna@example.com"));
 
         let lower: AppConfig = Figment::new().merge(("login_case", "LOWER")).extract().unwrap();
         assert!(lower.lower_logins() && lower.check_login_case().is_ok());
         assert_eq!(lower.login_key("Anna@Example.com"), "anna@example.com");
         assert_eq!(lower.user_hash("Anna@example.com"), lower.user_hash("anna@example.com"));
-        assert_eq!(lower.user_hash("ANNA@example.com"), crate::auth::user_data::hash_email("anna@example.com"));
+        assert_eq!(lower.user_hash("ANNA@example.com"), rave_db::user_data::hash_email("anna@example.com"));
 
         let typo: AppConfig = Figment::new().merge(("login_case", "lowercase")).extract().unwrap();
         assert!(typo.check_login_case().is_err());
@@ -2159,10 +2175,10 @@ mod tests {
         assert!(!files.exists(), "never made");
         std::fs::create_dir(&files).unwrap();
         config.check_files_dir().unwrap();
-        assert!(crate::files::marker::files_dir_marked(&files), "first use: made this DATA_DIR's");
-        assert!(crate::files::marker::data_dir_marked(std::path::Path::new(&config.data_dir)));
+        assert!(rave_files::marker::files_dir_marked(&files), "first use: made this DATA_DIR's");
+        assert!(rave_files::marker::data_dir_marked(std::path::Path::new(&config.data_dir)));
         let names: Vec<_> = std::fs::read_dir(&files).unwrap().flatten().map(|e| e.file_name()).collect();
-        assert_eq!(names, [std::ffi::OsString::from(crate::files::marker::IN_FILES_DIR)], "the write test leaves nothing");
+        assert_eq!(names, [std::ffi::OsString::from(rave_files::marker::IN_FILES_DIR)], "the write test leaves nothing");
 
         for bad in [
             "relative/files".to_string(),

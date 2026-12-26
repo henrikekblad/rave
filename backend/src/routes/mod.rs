@@ -35,8 +35,9 @@ pub mod chat_kept;
 pub mod auth;
 pub mod oidc;
 pub mod avatars;
+// Shared boards' routes (rave-boards), at their old path.
 #[cfg(feature = "matrix")]
-pub mod boards;
+pub use rave_boards::web::boards;
 pub mod mfa;
 pub mod booking;
 pub mod calendar;
@@ -47,7 +48,8 @@ pub mod calendar_subscriptions;
 pub use rave_prefs::{notification_preferences, pdf_signatures, recent_searches, relay_senders, saved_searches, templates, vacation};
 #[cfg(feature = "stickers")]
 pub use rave_prefs::stickers;
-pub mod contact_groups;
+// The contact groups' routes (rave-contacts), at their old path.
+pub use rave_contacts::contact_groups;
 pub mod contact_merge;
 pub mod contacts;
 pub mod activity_log;
@@ -73,7 +75,8 @@ pub mod filters;
 pub mod folder_mgmt;
 pub mod folders;
 pub mod health;
-pub mod identities;
+// The sender identities' routes (rave-identities), at their old path.
+pub use rave_identities::identities;
 pub mod identity_smtp;
 pub mod image_proxy;
 pub mod link_proxy;
@@ -94,16 +97,15 @@ pub mod search;
 pub mod notebook;
 pub mod notebook_capture;
 pub mod search_all;
-pub mod pgp;
+// PGP's routes (rave-pgp), at their old path.
+pub use rave_pgp::pgp;
 pub mod smime;
 pub mod push;
 pub mod push_actions;
 pub mod google_calendar;
-pub mod task_comments;
-pub mod task_seen;
-pub mod tasks;
+// The tasks' routes (rave-boards), at their old paths.
+pub use rave_boards::web::{task_comments, task_marks, task_seen, tasks};
 pub mod video_preview;
-pub mod task_marks;
 pub mod send;
 pub mod shared_mailboxes;
 pub mod shared_conversations;
@@ -158,6 +160,10 @@ pub use crate::app::AppServices;
 fn app_routes(config: &AppConfig) -> Routes {
     // `Routes::authed` (rave-core) checks the session with the server's guard.
     rave_core::routes::install_auth_guard(|req, next| Box::pin(crate::auth::middleware::auth_guard(req, next)));
+    // The identities' routes (rave-identities) reach the outgoing servers and the inbox's classification here.
+    rave_identities::host::install(Arc::new(identity_smtp::IdentitiesHost));
+    // The tasks' and boards' code (rave-boards) reaches mail folders, Google and the event bus here.
+    rave_boards::host::install(Arc::new(crate::tasks::BoardsHost));
     let limits = RateLimits::new(RealIpKeyExtractor { rule: ClientIpRule::from_config(config) });
 
     let api_router = Routes::new()
