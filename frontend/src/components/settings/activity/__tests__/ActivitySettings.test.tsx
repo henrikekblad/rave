@@ -149,6 +149,15 @@ describe("ActivitySettings", () => {
     expect(screen.getByText(/Docs\/bill\.pdf/)).toBeDefined();
   });
 
+  it("shows read, starred and answered sent back to the source (#176)", () => {
+    h.entries = [
+      entry({ id: 5, kind: "flags", trigger: "auto", changes: 3, messages: 3, details: { counts: { updated: 2, unchanged: 1, gone: 1, ambiguous: 0 }, policy: { since: now - 3600 } } }),
+    ];
+    renderIt();
+    expect(list().getByText("Read and starred at source")).toBeDefined();
+    expect(screen.getByText("2 messages updated at the source · 1 already so there · 1 already gone")).toBeDefined();
+  });
+
   it("shows failures with their error and retry time, and quiet summaries", () => {
     h.entries = [
       entry({ id: 2, kind: "mirror", trigger: "auto", outcome: "failed", changes: 0, messages: 1, error_code: "FETCH_NO_TRASH", retry_at: now + 300, checks: 3, details: { policy: { level: "deleted" } } }),

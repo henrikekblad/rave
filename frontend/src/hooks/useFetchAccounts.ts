@@ -38,6 +38,8 @@ export interface FetchAccount {
   mirror_blocked?: MoveBlocked | null;
   /** The folder at the source (IMAP name) picked as its trash, for a server that marks none; null: none picked. */
   trash_folder?: string | null;
+  /** Send read, starred and answered back to the source after each fetch run (one way: changes there are not brought here). */
+  flags_to_source?: boolean;
   /** Its dot's colour on message rows where the inbox mixes accounts (lib/accountColours.ts): "auto", "none" or a colour. */
   colour?: string;
   /** Its fetched inbox mail is scanned for spam when the server scans (`FetchAccountsResponse.spam_scan`). */
@@ -199,6 +201,8 @@ export interface FetchAccountInput {
   deliver_folder?: string | null;
   /** Delete at the source too; left out, the saved level stays (off for a new account). */
   mirror_deletes?: MirrorLevel;
+  /** Send read, starred and answered back to the source; left out, the saved setting stays (off for a new account). */
+  flags_to_source?: boolean;
   /** Scan its fetched inbox mail for spam; left out, the saved setting stays (on for a new account). */
   spam_scan?: boolean;
   /** New accounts: also send through the account as its address. */

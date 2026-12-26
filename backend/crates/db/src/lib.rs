@@ -27,6 +27,7 @@ pub mod auto_empty;
 pub mod display_preferences;
 pub mod drafts;
 pub mod fetch_accounts;
+pub mod fetch_flags;
 pub mod fetch_import;
 pub mod import_cleanup;
 pub mod filters;

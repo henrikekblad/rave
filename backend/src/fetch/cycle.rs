@@ -147,6 +147,7 @@ pub async fn run_on_session(
         by_folder.push((name, r));
     }
     svc.mirror_after_fetch(user_hash, account, session, trigger).await;
+    svc.flags_after_fetch(user_hash, account, session, trigger).await;
     if account.backfill_days.is_some() {
         let id = account.id;
         db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_accounts::clear_backfill(c, id))
@@ -308,9 +309,16 @@ pub async fn fetch_folder(
                 // With the delivery's trust token (see `deliver`).
                 let entry = ledger_entry(id, remote_name, meta, selected.uid_validity, key, db::fetch_accounts::PENDING);
                 let fresh = db::fetch_accounts::new_trust_token();
-                let token = db::pool::with_user_db(dbm, user_hash, move |c| db::fetch_accounts::ledger_begin(c, &entry, &fresh))
-                    .await
-                    .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                // The state it arrives with, for sending read, starred and
+                // answered back (`flags`).
+                let fetched = db::fetch_flags::mask(meta.flags.iter().map(String::as_str));
+                let token = db::pool::with_user_db(dbm, user_hash, move |c| {
+                    let token = db::fetch_accounts::ledger_begin(c, &entry, &fresh)?;
+                    db::fetch_flags::note_fetched(c, id, &entry.message_key, fetched)?;
+                    Ok(token)
+                })
+                .await
+                .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
                 match svc.deliver(&target, role, meta, raw, Some(&token)).await {
                     Ok(d) => {
                         if matches!(d, Delivered::Rejected(_)) {

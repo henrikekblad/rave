@@ -15,7 +15,7 @@ type Kind = (typeof ACTIVITY_KINDS)[number];
 type Outcome = (typeof ACTIVITY_OUTCOMES)[number];
 const TRIGGERS = ["auto", "manual", "schedule", "retry", "resume", "local_move", "settings", "admin"] as const;
 type Trigger = (typeof TRIGGERS)[number];
-const STATUSES = ["moved", "unconfirmed", "failed", "gone", "different", "ambiguous", "unchanged"] as const;
+const STATUSES = ["moved", "unconfirmed", "failed", "gone", "different", "ambiguous", "unchanged", "read", "unread", "starred", "unstarred", "answered"] as const;
 type Status = (typeof STATUSES)[number];
 
 const isKind = (k: string): k is Kind => (ACTIVITY_KINDS as readonly string[]).includes(k);
@@ -71,6 +71,12 @@ export function useEntryResult() {
         if (num(c.different) + num(c.ambiguous)) parts.push(t("leftThere", { count: num(c.different) + num(c.ambiguous) }));
         if (p.level === "trash") parts.push(t("mirrorTrash"));
         else if (p.level === "deleted") parts.push(t("mirrorDeleted"));
+        break;
+      case "flags":
+        if (num(c.updated) || e.outcome === "ok") parts.push(t("flagsUpdated", { count: num(c.updated) }));
+        if (num(c.unchanged)) parts.push(t("flagsUnchanged", { count: num(c.unchanged) }));
+        if (num(c.gone)) parts.push(t("gone", { count: num(c.gone) }));
+        if (num(c.ambiguous)) parts.push(t("leftThere", { count: num(c.ambiguous) }));
         break;
       case "import_cleanup":
         parts.push(t("movedPlain", { count: e.changes }));

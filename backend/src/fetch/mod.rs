@@ -31,6 +31,9 @@
 //! - Delete at the source too (see `mirror`, off by default): a fetched
 //!   message deleted for good here (optionally: moved to the Trash) goes to
 //!   the source's trash after the next fetch run, whatever its age.
+//! - Send read, starred and answered back (see `flags`, off by default):
+//!   what changed here on fetched mail goes to the source after each fetch
+//!   run. One way only: changes made at the source are not brought here.
 //! - "Import the whole account" (see `import`, Gmail only) reads All Mail
 //!   once, in the background, and APPENDs every message with its labels as
 //!   tags, within a daily download budget.
@@ -44,6 +47,8 @@ pub mod autoconfig;
 pub mod cleanup;
 pub mod cycle;
 pub mod deliver;
+#[cfg(test)]
+mod flags_tests;
 #[cfg(test)]
 pub mod fake;
 pub mod gmail;
@@ -62,6 +67,7 @@ pub mod lmtp;
 pub mod mail_import;
 pub mod matching;
 pub mod mirror;
+pub mod flags;
 pub mod oauth;
 pub mod remote;
 pub mod source;

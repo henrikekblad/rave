@@ -339,7 +339,7 @@ entered for: change the server, port, security or username and it must be typed 
 Settings → Server → **Activity** is one log of what Rave did with your connected accounts: each
 fetch (automatic, *Fetch now*, a backfill after changing *Fetch mail from the last …*, an import
 of the whole account), cleanup at the source, deletions passed on with *Delete at the source too*,
-imported mail removed at the source, and messages moved by reporting spam or not spam. Every user
+read, starred and answered sent back to the source, imported mail removed at the source, and messages moved by reporting spam or not spam. Every user
 sees only their own activity.
 
 - Each entry shows what started it (automatically, by you, on schedule, a retry, a resumed job, a
@@ -657,6 +657,49 @@ deleting at the source is not something to find out about afterwards.
   trash, where you can restore it yourself (in Gmail within 30 days).
 - *Preview deletions at the source* (or *Preview cleanup* with cleanup on) lists what goes on the
   next run and why: deleted for good, or in the Trash; and how many are already gone at the source.
+
+#### Send read, starred and answered back
+
+Rave fetches into its own mailbox; it does not mirror the other account. To keep the account
+itself up to date with what you do here (for its phone app, or webmail you still open now and
+then), turn on **Send read, starred and answered back to …** below *Delete at the source what I
+delete here*. It is off for every account until you turn it on. It works one way only: what you
+change at the source (read on the phone, starred in Gmail) is not brought back here. To have the
+same state on every device, point your other mail apps at Rave instead (see
+[Other mail apps (IMAPS)](docker.md#other-mail-apps-imaps)): then there is one mailbox.
+
+- **What goes**: read and unread, starred and unstarred (`\Flagged`, which Gmail shows as starred),
+  and answered (`\Answered`, only ever set at the source, never taken away), for mail this
+  account's ongoing fetch delivered here (or found here already). Every way of changing them here
+  counts: Rave on the web or the Android app, a bulk change, a filter, an AI agent, or another mail
+  app connected to Rave's mailbox. Only the net change goes: marked read and then unread again
+  before the next run sends nothing. A message already in that state at the source is left as it is.
+- **From when**: only changes from when you turned it on. Rave takes the state of every fetched
+  message here at that moment as the starting point, so old mail you read here long ago stays as
+  it is at the source; turning it off and on again starts over. Mail fetched afterwards arrives
+  with its state at the source, and what you add here (read, starred, answered, also by a filter
+  before the next run) goes back. A flag it came with that the mail server here did not keep (over
+  LMTP without the [Sieve script above](#read-starred-and-answered-over-lmtp)) is never taken away
+  at the source: that is no change of yours.
+- **Which copies**: the state here is that of the message's copies outside Sent (a flag counts when
+  any copy has it). A message with no copy here (deleted, or in a folder Rave has not loaded yet)
+  is left until it has one.
+- **Which message**: the one fetched, in the folder it was fetched from (same UID and UIDVALIDITY,
+  and the same Message-ID). If it is no longer there (archived or moved at the source), it is
+  looked up by its Message-ID and size in All Mail when the account has one (Gmail: a message has
+  the same read and starred state under every label), else in the folder it was fetched from.
+  None found, or more than one, and nothing is sent for it until it changes here again; the
+  Activity log lists it as *Already gone* or *Several matches*. Mail without a Message-ID cannot
+  be found again and is left out.
+- **Imported mail is never changed this way**: its ledger rows are left out, as with cleanup.
+  Changing the account's server or user name ends it for everything fetched before.
+- **When**: after each fetch run (at most about 5 minutes away, also *Fetch now*), at most 500
+  messages a run, the rest in the next runs, with `UID STORE` per folder and flag. Sending again is
+  harmless, so a run cut off is simply done again. When the other server fails, Rave tries again
+  after 5 minutes, then waits longer each time up to 6 hours; fetching goes on meanwhile.
+- **Activity log**: each run that had something to send is an entry (*Read and starred at source*)
+  with each change listed per message: *Marked read*, *Marked unread*, *Starred*, *Unstarred*,
+  *Marked answered*.
 
 ### Importing a whole Gmail account
 

@@ -59,6 +59,7 @@ fn fields(auth: &str) -> AccountFields {
         local_login: "anna@here.example".into(),
         deliver_folder: None,
         mirror_deletes: None,
+        flags_to_source: None,
     }
 }
 

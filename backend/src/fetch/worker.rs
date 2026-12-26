@@ -102,6 +102,8 @@ pub struct Workers {
     imports: Mutex<HashMap<(String, i64), ImportTask>>,
     /// Mirroring deletions failed: (try again at, the wait that was used).
     pub(super) mirror_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
+    /// Sending read, starred and answered back failed: the same (`flags`).
+    pub(super) flags_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
     /// Batches removing imported mail at the source (`source_cleanup`).
     pub(super) source_cleanups: Mutex<HashMap<(String, i64), super::source_cleanup::Task>>,
 }
@@ -610,10 +612,12 @@ impl FetchService {
                 // account (`accounts_changed`), which then clears the request.
                 account.backfill_days = None;
                 let fetched = cycle::fetch_folder(self, user, &account, session.as_mut(), role, &name).await;
-                // Deletions here go to the source on the inbox's runs; the
-                // folder is selected again for IDLE.
-                let result = if fetched.is_ok() && role == Role::Inbox && account.mirror_deletes != db::fetch_accounts::mirror::OFF {
+                // Deletions here, and read, starred and answered, go to the
+                // source on the inbox's runs; the folder is selected again for IDLE.
+                let after = account.mirror_deletes != db::fetch_accounts::mirror::OFF || account.flags_to_source;
+                let result = if fetched.is_ok() && role == Role::Inbox && after {
                     self.mirror_after_fetch(user, &account, session.as_mut(), crate::activity_log::trigger::AUTO).await;
+                    self.flags_after_fetch(user, &account, session.as_mut(), crate::activity_log::trigger::AUTO).await;
                     session.select(&name).await.and(fetched)
                 } else {
                     fetched
@@ -757,6 +761,7 @@ mod poll_tests {
             local_login: "anna@here".into(),
             deliver_folder: None,
             mirror_deletes: None,
+            flags_to_source: None,
         };
         let seal = svc.sealer(USER);
         let created = crate::fetch::now() - 3600;
