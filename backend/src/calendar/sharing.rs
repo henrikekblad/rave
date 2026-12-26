@@ -867,7 +867,7 @@ pub async fn busy_of_share(
 ) -> Result<Vec<crate::calendar::freebusy::Period>, ShareError> {
     let s = resolve(env, member_hash, share_id).await?;
     let cal = s.calendar_id;
-    on_owner(env, &s, move |c| crate::calendar::freebusy::busy_in(c, &[cal], from, to).map(Ok)).await
+    on_owner(env, &s, move |c| crate::calendar::freebusy::busy_in(c, &[cal], from, to).map(Ok).map_err(String::from)).await
 }
 
 /// Busy time of `owner_login` as the member may see it: every calendar that

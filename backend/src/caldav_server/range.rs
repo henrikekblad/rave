@@ -16,6 +16,7 @@ use chrono::{Datelike, Duration, NaiveDateTime};
 use rusqlite::{Connection, params};
 
 use crate::db::calendar::{self as cal, TimeForm, parse_stored_time};
+use crate::db::{DbError, DbResult};
 
 /// Rule iterations and wall time for one series' search.
 const MAX_SERIES_ITERATIONS: usize = 100_000;
@@ -91,20 +92,18 @@ pub fn rule_hit(
 
 /// The removed (EXDATE) and changed (override rows) occurrences of the
 /// calendar's series, by master id, as original starts.
-fn exceptions(conn: &Connection, calendar: i64) -> Result<HashMap<String, HashSet<NaiveDateTime>>, String> {
+fn exceptions(conn: &Connection, calendar: i64) -> DbResult<HashMap<String, HashSet<NaiveDateTime>>> {
     let mut st = conn
         .prepare(
             "SELECT series_id, recurrence_id, NULL FROM calendar_events WHERE calendar_id = ?1 AND series_id IS NOT NULL AND recurrence_id IS NOT NULL
              UNION ALL
              SELECT id, NULL, exdates FROM calendar_events WHERE calendar_id = ?1 AND series_id IS NULL AND exdates IS NOT NULL AND exdates != '[]'",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     let rows = st
-        .query_map([calendar], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)))
-        .map_err(|e| e.to_string())?;
+        .query_map([calendar], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)))?;
     let mut out: HashMap<String, HashSet<NaiveDateTime>> = HashMap::new();
     for row in rows {
-        let (series, rid, exdates) = row.map_err(|e| e.to_string())?;
+        let (series, rid, exdates) = row?;
         let times = rid.into_iter().chain(exdates.as_deref().map(cal::parse_exdates).unwrap_or_default());
         out.entry(series).or_default().extend(times.filter_map(|t| parse_stored_time(&t).map(|(t, _)| t)));
     }
@@ -120,8 +119,8 @@ fn several_rules(raw: Option<&str>) -> bool {
 
 /// Masters of `calendar` with an occurrence in `[lo, hi]` (stored-time
 /// strings, compared as text as the listing does).
-pub fn masters_in(conn: &Connection, calendar: i64, lo: &str, hi: &str, deadline: Instant) -> Result<HashSet<String>, String> {
-    let window = parse_stored_time(lo).zip(parse_stored_time(hi)).map(|((l, _), (h, _))| (l, h)).ok_or("bad range")?;
+pub fn masters_in(conn: &Connection, calendar: i64, lo: &str, hi: &str, deadline: Instant) -> DbResult<HashSet<String>> {
+    let window = parse_stored_time(lo).zip(parse_stored_time(hi)).map(|((l, _), (h, _))| (l, h)).ok_or_else(|| DbError::invalid("bad range"))?;
     let mut st = conn
         .prepare(
             "SELECT id, series_id, start_time, end_time, recurrence_rule, raw_timing,
@@ -129,14 +128,11 @@ pub fn masters_in(conn: &Connection, calendar: i64, lo: &str, hi: &str, deadline
              FROM calendar_events
              WHERE calendar_id = ?1 AND start_time <= ?3
                AND (end_time >= ?2 OR (series_id IS NULL AND (recurrence_rule IS NOT NULL OR raw_timing = 1)))",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     type Row = (String, Option<String>, String, String, Option<String>, bool, Option<String>);
     let rows: Vec<Row> = st
-        .query_map(params![calendar, lo, hi], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get::<_, i64>(5)? != 0, r.get(6)?)))
-        .map_err(|e| e.to_string())?
-        .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())?;
+        .query_map(params![calendar, lo, hi], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get::<_, i64>(5)? != 0, r.get(6)?)))?
+        .collect::<Result<_, _>>()?;
     let skip = exceptions(conn, calendar)?;
     let rdates = cal::series_rdates(conn, Some(&[calendar]))?;
     let (lo_t, hi_t) = window;

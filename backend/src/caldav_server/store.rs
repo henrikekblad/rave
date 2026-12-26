@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use super::ical_map::{Fields, Projected};
 use crate::db::calendar::{self as cal, CalendarEvent};
+use crate::db::{DbError, DbResult};
 
 /// Resources one calendar may hold (as the CalDAV client's limit).
 pub const MAX_RESOURCES: i64 = 20_000;
@@ -45,11 +46,7 @@ fn etag(parts: &str) -> String {
     d.iter().take(10).map(|b| format!("{b:02x}")).collect()
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
-
-fn resources_where(conn: &Connection, calendar: i64, extra: &str, arg: Option<&str>) -> Result<Vec<Resource>, String> {
+fn resources_where(conn: &Connection, calendar: i64, extra: &str, arg: Option<&str>) -> DbResult<Vec<Resource>> {
     let q = format!(
         "SELECT m.id, {NAME_SQL}, m.revision || ':' || m.updated_at || ':' || m.calendar_id,
                 (SELECT group_concat(x, ',') FROM (SELECT o.id || ':' || o.revision || ':' || o.updated_at AS x
@@ -57,58 +54,57 @@ fn resources_where(conn: &Connection, calendar: i64, extra: &str, arg: Option<&s
                 COALESCE(m.uid, '')
          FROM calendar_events m WHERE m.calendar_id = ?1 AND m.series_id IS NULL{extra} ORDER BY m.id"
     );
-    let mut st = conn.prepare(&q).map_err(sql)?;
+    let mut st = conn.prepare(&q)?;
     let map = |r: &rusqlite::Row| -> rusqlite::Result<Resource> {
         let (id, name, own, others): (String, String, String, Option<String>) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
         Ok(Resource { etag: etag(&format!("{id}|{own}|{}", others.unwrap_or_default())), master_id: id, name, uid: r.get(4)? })
     };
     let rows = match arg {
-        Some(a) => st.query_map(params![calendar, a], map).map_err(sql)?.collect::<Result<Vec<_>, _>>(),
-        None => st.query_map(params![calendar], map).map_err(sql)?.collect::<Result<Vec<_>, _>>(),
-    }
-    .map_err(sql)?;
+        Some(a) => st.query_map(params![calendar, a], map)?.collect::<Result<Vec<_>, _>>(),
+        None => st.query_map(params![calendar], map)?.collect::<Result<Vec<_>, _>>(),
+    }?;
     // Two masters of the same name (an UID imported twice): the oldest one is served.
     let mut seen = std::collections::HashSet::new();
     Ok(rows.into_iter().filter(|r| seen.insert(r.name.clone())).collect())
 }
 
 /// Every resource of a calendar.
-pub fn list(conn: &Connection, calendar: i64) -> Result<Vec<Resource>, String> {
+pub fn list(conn: &Connection, calendar: i64) -> DbResult<Vec<Resource>> {
     resources_where(conn, calendar, "", None)
 }
 
 /// The resource of that name.
-pub fn find(conn: &Connection, calendar: i64, name: &str) -> Result<Option<Resource>, String> {
+pub fn find(conn: &Connection, calendar: i64, name: &str) -> DbResult<Option<Resource>> {
     Ok(resources_where(conn, calendar, &format!(" AND {NAME_SQL} = ?2"), Some(name))?.into_iter().next())
 }
 
 /// The name of the resource holding an UID (another PUT of the same event under another name is refused).
-pub fn name_of_uid(conn: &Connection, calendar: i64, uid: &str) -> Result<Option<String>, String> {
+pub fn name_of_uid(conn: &Connection, calendar: i64, uid: &str) -> DbResult<Option<String>> {
     conn.query_row(
         &format!("SELECT {NAME_SQL} FROM calendar_events m WHERE m.calendar_id = ?1 AND m.series_id IS NULL AND m.uid = ?2 ORDER BY m.id LIMIT 1"),
         params![calendar, uid],
         |r| r.get(0),
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// How many resources a calendar holds.
-pub fn count(conn: &Connection, calendar: i64) -> Result<i64, String> {
-    conn.query_row("SELECT COUNT(*) FROM calendar_events WHERE calendar_id = ?1 AND series_id IS NULL", [calendar], |r| r.get(0)).map_err(sql)
+pub fn count(conn: &Connection, calendar: i64) -> DbResult<i64> {
+    conn.query_row("SELECT COUNT(*) FROM calendar_events WHERE calendar_id = ?1 AND series_id IS NULL", [calendar], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// Bytes of the objects from calendar apps a calendar holds (see [`MAX_CALENDAR_BYTES`]).
-pub fn stored_bytes(conn: &Connection, calendar: i64) -> Result<i64, String> {
-    conn.query_row("SELECT COALESCE(SUM(octet_length(raw_ical)), 0) FROM calendar_events WHERE calendar_id = ?1", [calendar], |r| r.get(0)).map_err(sql)
+pub fn stored_bytes(conn: &Connection, calendar: i64) -> DbResult<i64> {
+    conn.query_row("SELECT COALESCE(SUM(octet_length(raw_ical)), 0) FROM calendar_events WHERE calendar_id = ?1", [calendar], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// Bytes of the object a resource holds now (0 without one).
-pub fn object_bytes(conn: &Connection, master_id: &str) -> Result<i64, String> {
+pub fn object_bytes(conn: &Connection, master_id: &str) -> DbResult<i64> {
     conn.query_row("SELECT COALESCE(octet_length(raw_ical), 0) FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0))
         .optional()
         .map(Option::unwrap_or_default)
-        .map_err(sql)
+        .map_err(DbError::from)
 }
 
 /// A resource's rows: the master (as stored, not an occurrence), its changed
@@ -143,22 +139,20 @@ fn answers_of(json: Option<&str>) -> BTreeMap<String, String> {
     crate::calendar::scheduling::own::read_statuses(json).into_iter().map(|(k, v)| (k, v.partstat)).collect()
 }
 
-pub fn load(conn: &Connection, calendar: i64, master_id: &str) -> Result<Option<Loaded>, String> {
+pub fn load(conn: &Connection, calendar: i64, master_id: &str) -> DbResult<Option<Loaded>> {
     let row: Option<(Option<String>, bool, Option<String>)> = conn
         .query_row(
             "SELECT raw_ical, i_organize, guest_status FROM calendar_events WHERE id = ?1 AND calendar_id = ?2 AND series_id IS NULL",
             params![master_id, calendar],
             |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0, r.get(2)?)),
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((raw, organizes, answers)) = row else { return Ok(None) };
     let answers = organizes.then(|| answers_of(answers.as_deref()));
     let Some(master) = cal::get_row(conn, master_id)? else { return Ok(None) };
     let ids: Vec<String> = conn
         .prepare("SELECT id FROM calendar_events WHERE series_id = ?1 AND calendar_id = ?2 ORDER BY id")
-        .and_then(|mut st| st.query_map(params![master_id, calendar], |r| r.get(0))?.collect())
-        .map_err(sql)?;
+        .and_then(|mut st| st.query_map(params![master_id, calendar], |r| r.get(0))?.collect())?;
     let mut overrides = Vec::new();
     for id in ids {
         if let Some(o) = cal::get_row(conn, &id)? {
@@ -170,20 +164,19 @@ pub fn load(conn: &Connection, calendar: i64, master_id: &str) -> Result<Option<
 
 /// The calendar's newest change (its ctag), and the highest change pruned
 /// from the log (a sync token below it may have missed changes).
-pub fn sync_state(conn: &Connection, calendar: i64) -> Result<(i64, i64), String> {
-    let ctag = crate::db::calendars::ctag(conn, calendar).map_err(|e| e.to_string())?;
-    let pruned = crate::db::calendars::pruned_seq(conn).map_err(|e| e.to_string())?;
+pub fn sync_state(conn: &Connection, calendar: i64) -> DbResult<(i64, i64)> {
+    let ctag = crate::db::calendars::ctag(conn, calendar)?;
+    let pruned = crate::db::calendars::pruned_seq(conn)?;
     Ok((ctag, pruned))
 }
 
 /// Resource names changed or removed after change `since`, each once, in
 /// the order of their last change: (name, that change).
-pub fn changes_since(conn: &Connection, calendar: i64, since: i64) -> Result<Vec<(String, i64)>, String> {
+pub fn changes_since(conn: &Connection, calendar: i64, since: i64) -> DbResult<Vec<(String, i64)>> {
     let mut st = conn
-        .prepare("SELECT href, MAX(seq) AS s FROM calendar_changes WHERE calendar_id = ?1 AND seq > ?2 GROUP BY href ORDER BY s")
-        .map_err(sql)?;
-    let rows = st.query_map(params![calendar, since], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+        .prepare("SELECT href, MAX(seq) AS s FROM calendar_changes WHERE calendar_id = ?1 AND seq > ?2 GROUP BY href ORDER BY s")?;
+    let rows = st.query_map(params![calendar, since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
 fn json(list: &[String]) -> String {
@@ -191,7 +184,7 @@ fn json(list: &[String]) -> String {
 }
 
 /// One row's modelled columns from fields.
-fn write_fields(conn: &Connection, id: &str, f: &Fields) -> Result<(), String> {
+fn write_fields(conn: &Connection, id: &str, f: &Fields) -> DbResult<()> {
     conn.execute(
         "UPDATE calendar_events SET title = ?2, description = ?3, location = ?4, start_time = ?5, end_time = ?6,
             all_day = ?7, recurrence_rule = ?8, attendees = ?9, organizer = ?10, status = ?11, meeting_url = ?12,
@@ -217,19 +210,19 @@ fn write_fields(conn: &Connection, id: &str, f: &Fields) -> Result<(), String> {
         ],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// A new row of a calendar: its id, calendar, UID and series columns; the
 /// rest follows in [`write_fields`] (one change logged by the insert, one by the update).
-fn insert_row(conn: &Connection, id: &str, calendar: i64, uid: &str, series: Option<(&str, &str)>, href: Option<&str>, actor: &str) -> Result<(), String> {
+fn insert_row(conn: &Connection, id: &str, calendar: i64, uid: &str, series: Option<(&str, &str)>, href: Option<&str>, actor: &str) -> DbResult<()> {
     conn.execute(
         "INSERT INTO calendar_events (id, title, start_time, end_time, source, calendar_id, uid, series_id, recurrence_id, dav_href, created_by, updated_by)
          VALUES (?1, '', '', '', 'manual', ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
         params![id, calendar, uid, series.map(|s| s.0), series.map(|s| s.1), href, actor],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// A write transaction of its own, or the caller's already open on the
@@ -268,8 +261,8 @@ impl std::ops::Deref for Tx<'_> {
 /// changed occurrences replaced, the object kept in `raw_ical`. Returns the
 /// master's id. In one transaction: the caller's when one is open (a PUT
 /// checks its preconditions in it), else its own.
-pub fn put(conn: &Connection, calendar: i64, existing: Option<&str>, name: &str, p: &Projected, raw: &str, actor: &str) -> Result<String, String> {
-    let tx = Tx::begin(conn).map_err(sql)?;
+pub fn put(conn: &Connection, calendar: i64, existing: Option<&str>, name: &str, p: &Projected, raw: &str, actor: &str) -> DbResult<String> {
+    let tx = Tx::begin(conn)?;
     let master = match existing {
         Some(id) => id.to_string(),
         None => {
@@ -286,15 +279,14 @@ pub fn put(conn: &Connection, calendar: i64, existing: Option<&str>, name: &str,
                 sequence = MAX(sequence, ?6)
          WHERE id = ?1",
         params![master, p.uid, raw, p.raw_timing as i32, actor, sequence_of(raw, &p.uid)],
-    )
-    .map_err(sql)?;
-    tx.execute("DELETE FROM calendar_events WHERE series_id = ?1 AND calendar_id = ?2", params![master, calendar]).map_err(sql)?;
+    )?;
+    tx.execute("DELETE FROM calendar_events WHERE series_id = ?1 AND calendar_id = ?2", params![master, calendar])?;
     for (rid, f) in &p.overrides {
         let id = cal::occurrence_id(&master, rid);
         insert_row(&tx, &id, calendar, &p.uid, Some((&master, rid)), None, actor)?;
         write_fields(&tx, &id, f)?;
     }
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(master)
 }
 
@@ -310,33 +302,31 @@ fn sequence_of(raw: &str, uid: &str) -> i64 {
 
 /// Delete a resource (the master and its changed occurrences), in the
 /// caller's transaction when one is open, else in one of its own.
-pub fn delete(conn: &Connection, calendar: i64, master_id: &str) -> Result<bool, String> {
+pub fn delete(conn: &Connection, calendar: i64, master_id: &str) -> DbResult<bool> {
     crate::db::write_atomic(conn, |tx| {
-        tx.execute("DELETE FROM calendar_events WHERE series_id = ?1 AND calendar_id = ?2", params![master_id, calendar]).map_err(sql)?;
-        let n = tx.execute("DELETE FROM calendar_events WHERE id = ?1 AND calendar_id = ?2", params![master_id, calendar]).map_err(sql)?;
+        tx.execute("DELETE FROM calendar_events WHERE series_id = ?1 AND calendar_id = ?2", params![master_id, calendar])?;
+        let n = tx.execute("DELETE FROM calendar_events WHERE id = ?1 AND calendar_id = ?2", params![master_id, calendar])?;
         Ok(n > 0)
     })
 }
 
 /// The colours the web gave changed occurrences of a series (a client's
 /// object does not carry them), by RECURRENCE-ID as stored.
-pub fn override_colors(conn: &Connection, master_id: &str) -> Result<Vec<(String, String)>, String> {
+pub fn override_colors(conn: &Connection, master_id: &str) -> DbResult<Vec<(String, String)>> {
     let mut st = conn
-        .prepare("SELECT recurrence_id, color FROM calendar_events WHERE series_id = ?1 AND recurrence_id IS NOT NULL AND color IS NOT NULL")
-        .map_err(sql)?;
-    let rows = st.query_map([master_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+        .prepare("SELECT recurrence_id, color FROM calendar_events WHERE series_id = ?1 AND recurrence_id IS NOT NULL AND color IS NOT NULL")?;
+    let rows = st.query_map([master_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
 /// After a PUT replaced the changed occurrences: the colours of those that
 /// are still there (same RECURRENCE-ID) back on them.
-pub fn restore_override_colors(conn: &Connection, master_id: &str, colors: &[(String, String)]) -> Result<(), String> {
+pub fn restore_override_colors(conn: &Connection, master_id: &str, colors: &[(String, String)]) -> DbResult<()> {
     for (rid, color) in colors {
         conn.execute(
             "UPDATE calendar_events SET color = ?3 WHERE series_id = ?1 AND recurrence_id = ?2 AND color IS NOT ?3",
             params![master_id, rid, color],
-        )
-        .map_err(sql)?;
+        )?;
     }
     Ok(())
 }
@@ -346,10 +336,10 @@ pub fn restore_override_colors(conn: &Connection, master_id: &str, colors: &[(St
 /// and none hold after a significant change (new time, place, repetition:
 /// RFC 5546 §2.1.4, they are asked again), as the web form does. Writes
 /// only when something changes (each write bumps the revision).
-pub fn keep_answers(conn: &Connection, master_id: &str, before: &str, after: &str) -> Result<(), String> {
+pub fn keep_answers(conn: &Connection, master_id: &str, before: &str, after: &str) -> DbResult<()> {
     use crate::calendar::scheduling::{significant_change, Object};
     let stored: Option<Option<String>> =
-        conn.query_row("SELECT guest_status FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0)).optional().map_err(sql)?;
+        conn.query_row("SELECT guest_status FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0)).optional()?;
     let Some(Some(json)) = stored else { return Ok(()) };
     let statuses = crate::calendar::scheduling::own::read_statuses(Some(&json));
     if statuses.is_empty() {
@@ -366,6 +356,6 @@ pub fn keep_answers(conn: &Connection, master_id: &str, before: &str, after: &st
         return Ok(());
     }
     let json = (!kept.is_empty()).then(|| serde_json::to_string(&kept).unwrap_or_default());
-    conn.execute("UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1", params![master_id, json]).map_err(sql)?;
+    conn.execute("UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1", params![master_id, json])?;
     Ok(())
 }

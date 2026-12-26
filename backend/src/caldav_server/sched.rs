@@ -136,16 +136,14 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
 /// SCHEDULE-STATUS on the guests' ATTENDEE lines of the stored object (not
 /// the organizer's own line). `organizes`: the user sent the invitations of
 /// an event of their own calendar, so answers coming back by mail apply to it.
-pub(crate) fn record_status(c: &Connection, master_id: &str, status: &str, organizes: bool) -> Result<bool, String> {
+pub(crate) fn record_status(c: &Connection, master_id: &str, status: &str, organizes: bool) -> crate::db::DbResult<bool> {
     let raw: Option<String> = c
-        .query_row("SELECT raw_ical FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT raw_ical FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0))?;
     let Some(text) = raw.and_then(|r| with_status(&r, status)) else { return Ok(false) };
     c.execute(
         "UPDATE calendar_events SET raw_ical = ?2, i_organize = CASE WHEN ?3 THEN 1 ELSE i_organize END WHERE id = ?1",
         params![master_id, text, organizes],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(true)
 }
 
