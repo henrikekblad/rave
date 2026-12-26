@@ -47,7 +47,8 @@ pub mod calendar_subscriptions;
 pub use rave_prefs::{notification_preferences, pdf_signatures, recent_searches, relay_senders, saved_searches, templates, vacation};
 #[cfg(feature = "stickers")]
 pub use rave_prefs::stickers;
-pub mod contact_groups;
+// The contact groups' routes (rave-contacts), at their old path.
+pub use rave_contacts::contact_groups;
 pub mod contact_merge;
 pub mod contacts;
 pub mod activity_log;

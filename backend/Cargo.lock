@@ -5319,6 +5319,7 @@ dependencies = [
 name = "rave-contacts"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "chrono",
  "csv",
@@ -5326,6 +5327,7 @@ dependencies = [
  "futures",
  "rave-calendar",
  "rave-chat",
+ "rave-core",
  "rave-db",
  "rusqlite",
  "serde",
