@@ -49,6 +49,28 @@ fn flights_for_two_people_are_one_booking_each_way() {
 }
 
 #[test]
+fn a_flight_number_written_as_an_amount_and_a_code_that_is_not_iata() {
+    // Some booking sites write the number as `1,871` and the airline's
+    // ticketing number in iataCode: the number is read without the comma
+    // and the code is not put in front.
+    let html = r#"<html><body><div itemscope itemtype="http://schema.org/FlightReservation">
+      <meta itemprop="reservationNumber" content="AB12CD"/>
+      <div itemprop="underName" itemscope itemtype="http://schema.org/Person"><meta itemprop="name" content="Alice Example"/></div>
+      <div itemprop="reservationFor" itemscope itemtype="http://schema.org/Flight">
+        <meta itemprop="flightNumber" content="1,871"/>
+        <div itemprop="airline" itemscope itemtype="http://schema.org/Airline"><meta itemprop="name" content="Example Air"/><meta itemprop="iataCode" content="030"/></div>
+        <div itemprop="departureAirport" itemscope itemtype="http://schema.org/Airport"><meta itemprop="name" content="Copenhagen"/><meta itemprop="iataCode" content="CPH"/></div>
+        <meta itemprop="departureTime" content="2027-01-02T10:15:00+01:00"/>
+        <div itemprop="arrivalAirport" itemscope itemtype="http://schema.org/Airport"><meta itemprop="name" content="Barcelona"/><meta itemprop="iataCode" content="BCN"/></div>
+        <meta itemprop="arrivalTime" content="2027-01-02T13:10:00+01:00"/>
+      </div></div><p>schema.org</p></body></html>"#;
+    let found = find(html);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].number.as_deref(), Some("1871"));
+    assert_eq!(found[0].title(), "Flight 1871 CPH → BCN");
+}
+
+#[test]
 fn a_hotel_stay_in_microdata() {
     let found = find(HOTEL);
     assert_eq!(found.len(), 1, "{found:#?}");

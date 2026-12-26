@@ -22,7 +22,7 @@ mod tests;
 pub use normalize::{Booking, BookingKind, BookingPlace};
 
 /// The reader's version: mail read by an older one is read again when opened.
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 /// Whether the HTML may hold schema.org data at all (a quick look first).
 pub fn mentions_schema(html: &str) -> bool {

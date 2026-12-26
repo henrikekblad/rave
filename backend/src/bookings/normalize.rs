@@ -400,9 +400,10 @@ fn people(v: &Value) -> Vec<String> {
 }
 
 /// Flight number with the airline's code: `SK 1415` (also when the mail
-/// writes `SK1415` or `1415` with the airline apart).
+/// writes `SK1415` or `1415` with the airline apart, or formats the number
+/// as an amount, `1,415`, as some booking sites do).
 fn flight_number(flight: &Value) -> Option<String> {
-    let number = text(flight, "flightNumber")?.replace(' ', "");
+    let number: String = text(flight, "flightNumber")?.chars().filter(|c| !matches!(c, ' ' | ',' | '\u{a0}')).collect();
     let airline = get(flight, "airline");
     let code = airline.and_then(|a| text(a, "iataCode")).filter(|c| c.len() == 2);
     let digits_from = number.find(|c: char| c.is_ascii_digit()).unwrap_or(0);
