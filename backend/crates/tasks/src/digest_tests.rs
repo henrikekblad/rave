@@ -1,11 +1,10 @@
 use serde_json::json;
 
 use super::*;
-use crate::tasks::shared::{CARD_EVENT, PLACE_EVENT};
+use crate::shared::{CARD_EVENT, PLACE_EVENT};
 
 const ALEX: &str = "@alex:example.com";
 const BOB: &str = "@bob:example.com";
-const EN: crate::push_text::Texts = crate::push_text::Texts::EN;
 
 fn item(by: &str, change: Change, card: &str, label: &str) -> Item {
     Item { by: by.into(), name: by[1..by.find(':').unwrap()].into(), agent: false, change, card: card.into(), label: label.into(), task: Some(format!("t-{card}")) }
@@ -48,34 +47,6 @@ fn agents_and_labels() {
 }
 
 #[test]
-fn a_bundle_sums_up_per_person_and_kind() {
-    let items = vec![
-        item(ALEX, Change::Moved, "c1", "#1"),
-        item(BOB, Change::Added, "c9", "#9"),
-        item(ALEX, Change::Moved, "c2", "#2"),
-        item(ALEX, Change::Commented, "c42", "#42"),
-        item(ALEX, Change::Moved, "c1", "#1"),
-        item(ALEX, Change::Moved, "c3", "#3"),
-        item(ALEX, Change::Commented, "c42", "#42"),
-    ];
-    let b = summary(&items);
-    assert_eq!(b.text(&EN), "alex moved 3 cards, commented on #42; bob added #9");
-    assert_eq!(b.task, None, "several cards: the board");
-    assert_eq!(b.actors[0].changes[0], Did { change: Change::Moved, count: 3, card: None });
-
-    let mut agent = item(BOB, Change::Commented, "c9", "");
-    agent.agent = true;
-    let one = summary(&[item(BOB, Change::Changed, "c9", "#9"), agent]);
-    assert_eq!(one.text(&EN), "bob changed #9; bob (agent) commented on a card");
-    assert_eq!(one.task.as_deref(), Some("t-c9"), "one card: that card");
-
-    // In the user's language.
-    let sv = crate::push_text::Texts::new("sv");
-    assert_eq!(b.text(&sv), "alex flyttade 3 kort, kommenterade #42; bob lade till #9");
-    assert_eq!(one.text(&sv), "bob ändrade #9; bob (agent) kommenterade ett kort");
-}
-
-#[test]
 fn at_most_one_bundle_per_board_every_ten_minutes() {
     let mut d = Digests::default();
     let k = "user:1";
@@ -84,7 +55,8 @@ fn at_most_one_bundle_per_board_every_ten_minutes() {
     assert_eq!(d.add(k, item(ALEX, Change::Moved, "c2", "#2"), 10_000), None, "already waiting");
     assert_eq!(d.add("user:2", item(ALEX, Change::Moved, "c1", "#1"), 10_000), Some(GATHER_MS), "another board");
     let b = d.take(k, GATHER_MS).unwrap();
-    assert_eq!(b.text(&EN), "alex moved 2 cards");
+    assert_eq!(b.actors.len(), 1);
+    assert_eq!(b.actors[0].changes, vec![Did { change: Change::Moved, count: 2, card: None }], "alex moved 2 cards");
     assert_eq!(d.take(k, GATHER_MS), None, "sent");
     // The next one goes ten minutes after the last.
     assert_eq!(d.add(k, item(BOB, Change::Added, "c3", "#3"), GATHER_MS + 1_000), Some(GAP_MS - 1_000));

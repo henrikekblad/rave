@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
-use crate::tasks::vtodo::Patch;
-use crate::tasks::{create_with, move_to, update_with};
+use crate::vtodo::Patch;
+use crate::{create_with, move_to, update_with};
 
 const USER: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
@@ -34,8 +34,8 @@ fn a_cards_links_from_others_are_checked() {
     assert_eq!(card_links(Some(&Value::Array(many))).len(), MAX_CARD_LINKS);
     // Junk in a card's links never makes the card unreadable.
     for junk in [json!("x"), json!(7), json!({"type": "blocks"}), json!([null, [], {"card": 1}])] {
-        let c = crate::tasks::shared::read_card(&json!({"title": "T", "links": junk}));
-        let crate::tasks::shared::CardRead::Card(f) = c else { panic!("{c:?}") };
+        let c = crate::shared::read_card(&json!({"title": "T", "links": junk}));
+        let crate::shared::CardRead::Card(f) = c else { panic!("{c:?}") };
         assert!(f.links.is_empty());
     }
     assert_eq!(card_json(&[]), Value::Null);
@@ -46,7 +46,7 @@ fn a_cards_links_from_others_are_checked() {
 fn pool() -> (tempfile::TempDir, Arc<db::pool::DbPoolManager>) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_string_lossy().to_string();
-    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    crate::db::user_data::provision_user_data(&dir, USER).unwrap();
     (tmp, Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10)))
 }
 

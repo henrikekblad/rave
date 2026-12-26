@@ -1,0 +1,40 @@
+[package]
+name = "rave-tasks"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's tasks: VTODOs, lists and boards, card order, labels, links, shared boards' projection and outbox, comments, digests, webhook notes"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The pool and the write transactions, the usage counters (crates/db).
+rave-db = { workspace = true }
+# iCalendar read and edited, the saved time zone, the palette, the fetch
+# codes and why a change failed (crates/calendar).
+rave-calendar = { workspace = true }
+# The board room type and limit (the plain types only, without matrix-sdk).
+rave-chat = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+uuid = { workspace = true }
+futures = { workspace = true }
+
+[dev-dependencies]
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+tokio = { workspace = true }
+
+[features]
+# For the server's tests: the tests' shorthands (`shared::create_card`,
+# `marks::set`, `comments::index_comment`, …).
+test-support = []

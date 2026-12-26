@@ -1,6 +1,6 @@
 //! A shared board's activity log (docs/tasks.md "Activity"; issue #67): every
 //! card's history gathered from the board room's timeline, newest first.
-//! This module is the part without Matrix; `crate::matrix::board_activity`
+//! This module is the part without Matrix; the server's `matrix::board_activity`
 //! pages through the room.
 //!
 //! Each timeline event is read on its own, as the card panel's history reads
@@ -11,8 +11,7 @@
 //! comment. Every entry names its card (`card`, `task_id` while the card is
 //! on the board, `title`) and its [`kind`] for the filters.
 
-// The room side lives in `crate::matrix::board_activity` (feature `matrix`).
-#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
+// The room side lives in the server's `matrix::board_activity` (feature `matrix`).
 
 use std::collections::HashMap;
 
@@ -188,7 +187,7 @@ pub fn entries(v: &Value, prev: Option<&Value>, cards: &Cards, board: &Board, me
             if t == "m.room.encrypted" {
                 e["utd"] = json!(true);
             } else {
-                e["body"] = json!(content["body"].as_str().map(|b| crate::calendar::ics::clip_chars(b.trim(), PREVIEW_CHARS)));
+                e["body"] = json!(content["body"].as_str().map(|b| rave_calendar::ics::clip_chars(b.trim(), PREVIEW_CHARS)));
                 e["msgtype"] = content["msgtype"].clone();
             }
             let via = content[comments::VIA_KEY].as_str().filter(|x| *x == "agent");

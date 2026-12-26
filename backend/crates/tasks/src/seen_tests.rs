@@ -5,9 +5,9 @@ use serde_json::json;
 
 use super::*;
 use crate::db::pool::open_test_db;
-use crate::tasks::board;
-use crate::tasks::shared::{self, apply_full, apply_live, create_list, due_jobs, initial_board, set_levels, Job, Levels, BOARD_EVENT};
-use crate::tasks::vtodo::Patch;
+use crate::board;
+use crate::shared::{self, apply_full, apply_live, create_list, due_jobs, initial_board, set_levels, Job, Levels, BOARD_EVENT};
+use crate::vtodo::Patch;
 
 const ROOM: &str = "!board:example.com";
 const ANNA: &str = "@anna:example.com";
@@ -88,7 +88,7 @@ fn others_changes_are_marked_until_seen() {
     assert!(c.new && !c.edited && c.moved_from.is_none(), "{c:?}");
     assert_eq!((c.by.as_str(), c.agent), (BO, false));
     assert_eq!(a.count(), 1);
-    let lists = crate::tasks::store::lists(&a.conn).unwrap();
+    let lists = crate::store::lists(&a.conn).unwrap();
     assert_eq!(lists.iter().find(|l| l.id == a.list).unwrap().shared.as_ref().unwrap().changed, 1);
 
     // Opening it: seen.
@@ -138,7 +138,7 @@ fn mark_all_as_seen_clears_the_board_and_sets_seen_at() {
     assert_eq!(a.count(), 0);
     assert!(seen_at(&a.conn, a.list).unwrap() > 1_000);
     // Not a shared board.
-    let local = crate::tasks::store::ensure_default_list(&a.conn).unwrap();
+    let local = crate::store::ensure_default_list(&a.conn).unwrap();
     assert!(!board_seen(&a.conn, local).unwrap());
 }
 
@@ -237,6 +237,6 @@ fn a_visit_returns_the_one_before_from_any_device() {
     assert!(seen_at(&a.conn, a.list).unwrap() >= seen);
     assert_eq!(visit(&a.conn, a.list, 40_000).unwrap(), Some(Some(30_000)));
     // Not a shared board.
-    let local = crate::tasks::store::ensure_default_list(&a.conn).unwrap();
+    let local = crate::store::ensure_default_list(&a.conn).unwrap();
     assert_eq!(visit(&a.conn, local, 50_000).unwrap(), None);
 }

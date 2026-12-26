@@ -11,7 +11,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::vtodo::{self, Todo};
-use crate::calendar::reminders::DueReminder;
+use rave_calendar::reminder::DueReminder;
 
 /// Lists of Rave's own per user.
 pub const MAX_LOCAL_LISTS: i64 = 100;
@@ -196,7 +196,7 @@ pub fn ensure_default_list(conn: &Connection) -> Result<i64, String> {
 }
 
 pub fn check_color(color: &str) -> Result<(), &'static str> {
-    if crate::calendar::store::PALETTE.iter().any(|(n, _)| *n == color) { Ok(()) } else { Err("color") }
+    if rave_calendar::palette::PALETTE.iter().any(|(n, _)| *n == color) { Ok(()) } else { Err("color") }
 }
 
 pub fn clean_list_name(name: &str) -> Option<String> {
@@ -614,7 +614,7 @@ pub fn etags(conn: &Connection, list_id: i64) -> Result<HashMap<String, Option<S
 pub fn check_limits(conn: &Connection, list_id: i64, kind: &str, source: Option<i64>) -> Result<(), String> {
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM tasks WHERE list_id = ?1", [list_id], |r| r.get(0)).map_err(sql)?;
     if n > MAX_TASKS_PER_LIST {
-        return Err(crate::calendar::http::codes::TOO_MANY_EVENTS.to_string());
+        return Err(rave_calendar::codes::TOO_MANY_EVENTS.to_string());
     }
     if let Some(s) = source {
         let bytes: i64 = conn
@@ -625,7 +625,7 @@ pub fn check_limits(conn: &Connection, list_id: i64, kind: &str, source: Option<
             )
             .map_err(sql)?;
         if bytes > MAX_SOURCE_BYTES {
-            return Err(crate::calendar::http::codes::TOO_LARGE.to_string());
+            return Err(rave_calendar::codes::TOO_LARGE.to_string());
         }
     }
     Ok(())
@@ -715,7 +715,7 @@ pub fn apply_listing(conn: &Connection, kind: &str, source: i64, account: &str, 
     }
     let n = stored.len();
     for (i, l) in listed.iter().filter(|l| !have.contains(&l.key)).enumerate() {
-        let color = l.color.as_deref().map(crate::calendar::store::nearest_color).unwrap_or(ROTATION[(n + i) % ROTATION.len()]);
+        let color = l.color.as_deref().map(rave_calendar::palette::nearest_color).unwrap_or(ROTATION[(n + i) % ROTATION.len()]);
         conn.execute(
             "INSERT OR IGNORE INTO task_lists (kind, source_id, remote_id, name, color, can_write, position) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![kind, source, l.remote, l.name, color, l.can_write as i64, (n + i) as i64],
@@ -767,7 +767,7 @@ fn detach_list_with(conn: &Connection, list_id: i64, account: &str, capped: bool
     let (name, color): (String, String) = conn.query_row("SELECT name, color FROM task_lists WHERE id = ?1", [list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
     let account = account.trim();
     let new_name = if account.is_empty() { name } else { format!("{name} (from {account})") };
-    let new_name = crate::calendar::ics::clip_chars(&new_name, MAX_LIST_NAME_CHARS);
+    let new_name = rave_calendar::ics::clip_chars(&new_name, MAX_LIST_NAME_CHARS);
     let held: i64 = conn
         .query_row("SELECT COALESCE(SUM(length(t.raw)), 0) FROM tasks t JOIN task_lists l ON l.id = t.list_id WHERE l.kind = 'local' AND l.detached = 1", [], |r| r.get(0))
         .map_err(sql)?;

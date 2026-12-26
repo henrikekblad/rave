@@ -22,8 +22,7 @@
 //!   board the number of changed cards on it ([`changed_count`]; the Tasks
 //!   icon adds them up).
 
-// Comments are noted by `crate::matrix::board_comments` (feature `matrix`).
-#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
+// Comments are noted by the server's `matrix::board_comments` (feature `matrix`).
 
 use std::collections::{HashMap, HashSet};
 

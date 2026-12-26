@@ -113,7 +113,7 @@ fn a_list_for_a_room_made_while_another_connection_writes() {
     // create_list together on two connections: the second waits for the
     // first and finds its list (no "database is locked", no second list).
     let tmp = tempfile::tempdir().unwrap();
-    crate::auth::user_data::provision_user_data(tmp.path().to_str().unwrap(), "abc").unwrap();
+    crate::db::user_data::provision_user_data(tmp.path().to_str().unwrap(), "abc").unwrap();
     let path = tmp.path().join("abc").join("db.sqlite");
     let open = || {
         let c = Connection::open(&path).unwrap();
@@ -302,8 +302,8 @@ fn two_users_share_cards_moves_and_edits() {
 
     // At the same time Anna changes the title and Bo the notes: both stay.
     let bo_id = bo.card("Plan").task.id;
-    crate::tasks::shared::update_card(&anna.conn, &id, &title("Plan v2")).unwrap().unwrap();
-    crate::tasks::shared::update_card(&bo.conn, &bo_id, &Patch { notes: Some("Details".into()), ..Patch::default() }).unwrap().unwrap();
+    crate::shared::update_card(&anna.conn, &id, &title("Plan v2")).unwrap().unwrap();
+    crate::shared::update_card(&bo.conn, &bo_id, &Patch { notes: Some("Details".into()), ..Patch::default() }).unwrap().unwrap();
     let (a_evs, _, _) = room.flush(&anna);
     let (b_evs, _, _) = room.flush(&bo);
     both(&anna, &bo, &a_evs);
@@ -319,8 +319,8 @@ fn two_users_share_cards_moves_and_edits() {
     }
 
     // Both change the title: Anna's came first and stays; Bo is told.
-    crate::tasks::shared::update_card(&anna.conn, &id, &title("Anna's")).unwrap().unwrap();
-    crate::tasks::shared::update_card(&bo.conn, &bo_id, &title("Bo's")).unwrap().unwrap();
+    crate::shared::update_card(&anna.conn, &id, &title("Anna's")).unwrap().unwrap();
+    crate::shared::update_card(&bo.conn, &bo_id, &title("Bo's")).unwrap().unwrap();
     let (a_evs, _, _) = room.flush(&anna);
     let (b_evs, _, _) = room.flush(&bo);
     both(&anna, &bo, &a_evs);
@@ -333,9 +333,9 @@ fn two_users_share_cards_moves_and_edits() {
 
     // A change Bo made on a card Anna changed meanwhile, both on the title,
     // found before sending: dropped and reported.
-    crate::tasks::shared::update_card(&anna.conn, &id, &title("A3")).unwrap().unwrap();
+    crate::shared::update_card(&anna.conn, &id, &title("A3")).unwrap().unwrap();
     let (a_evs, _, _) = room.flush(&anna);
-    crate::tasks::shared::update_card(&bo.conn, &bo_id, &title("B3")).unwrap().unwrap();
+    crate::shared::update_card(&bo.conn, &bo_id, &title("B3")).unwrap().unwrap();
     both(&anna, &bo, &a_evs);
     let (b_evs, _, conflicts) = room.flush(&bo);
     assert!(b_evs.is_empty() && conflicts.len() == 1);
@@ -388,7 +388,7 @@ fn viewers_cannot_change_cards_and_managers_set_columns() {
     set_levels(&bo.conn, bo.list, &Levels { me: 0, card: 10, users_default: 10, ..Levels::default() }, None).unwrap();
     let c = bo.card("Look");
     assert!(!c.task.can_write);
-    assert_eq!(crate::tasks::shared::update_card(&bo.conn, &c.task.id, &title("No")).unwrap(), Err(TaskError::ReadOnly));
+    assert_eq!(crate::shared::update_card(&bo.conn, &c.task.id, &title("No")).unwrap(), Err(TaskError::ReadOnly));
     assert_eq!(move_card(&bo.conn, &c.task.id, "done", &Spot::default()).unwrap(), Err(TaskError::ReadOnly));
     assert_eq!(create_card(&bo.conn, bo.list, &title("No"), None).unwrap(), Err(TaskError::ReadOnly));
     let view = shared_view(&bo.conn, bo.list).unwrap().unwrap();
@@ -428,14 +428,14 @@ fn refused_changes_go_back_and_leaving_keeps_the_cards() {
     both(&anna, &bo, &evs);
     let id = bo.card("Mine").task.id;
     // Refused for good (no permission after all): dropped, the card as the room has it.
-    crate::tasks::shared::update_card(&bo.conn, &id, &title("Changed")).unwrap().unwrap();
+    crate::shared::update_card(&bo.conn, &id, &title("Changed")).unwrap().unwrap();
     assert_eq!(bo.card("Changed").task.id, id);
     let (jobs, _) = due_jobs(&bo.conn, bo.list, FAR).unwrap();
     let entries: Vec<i64> = jobs.iter().filter_map(|j| if let Job::State { entry, .. } = j { Some(*entry) } else { None }).collect();
     send_failed(&bo.conn, bo.list, &entries, None, 0).unwrap();
     assert_eq!(bo.card("Mine").task.id, id);
     // Network trouble: kept for later.
-    crate::tasks::shared::update_card(&bo.conn, &id, &title("Later")).unwrap().unwrap();
+    crate::shared::update_card(&bo.conn, &id, &title("Later")).unwrap().unwrap();
     let (jobs, _) = due_jobs(&bo.conn, bo.list, FAR).unwrap();
     let entries: Vec<i64> = jobs.iter().filter_map(|j| if let Job::State { entry, .. } = j { Some(*entry) } else { None }).collect();
     send_failed(&bo.conn, bo.list, &entries, Some(FAR + 1), now_ms()).unwrap();

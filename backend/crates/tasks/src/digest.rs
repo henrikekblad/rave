@@ -1,7 +1,7 @@
 //! *Everything* on a shared board (docs/tasks.md "Notifications"; design:
 //! docs/design/board-changes.md step 4): other members' and agents' changes,
 //! told in bundles, at most one per board every [`GAP_MS`]. This module is
-//! the part without Matrix; `crate::matrix::board_digest` feeds it from the
+//! the part without Matrix; the server's `matrix::board_digest` feeds it from the
 //! board worker and sends the bundles.
 //!
 //! - **What counts** ([`card_change`]): a card added, changed, moved to
@@ -20,7 +20,6 @@
 //!   title) when there is one.
 
 // Used by the board worker (feature `matrix`).
-#![cfg_attr(not(feature = "matrix"), allow(dead_code))]
 
 use std::collections::HashMap;
 
@@ -53,7 +52,7 @@ pub enum Change {
 }
 
 impl Change {
-    /// The catalog key of its words ([`crate::push_text`]): `board.did.<key>`
+    /// The catalog key of its words (the server's `push_text`): `board.did.<key>`
     /// for one card by name, `board.did.<key>Many` for a count.
     fn key(self) -> &'static str {
         match self {
@@ -120,7 +119,7 @@ pub fn card_change(kind: &str, before_content: &Value, before_place: &Value, aft
 pub fn card_label(content: &Value) -> String {
     match super::marks::card_number(content.get("number")) {
         Some(n) => format!("#{n}"),
-        None => content["title"].as_str().map(|t| format!("\u{201c}{}\u{201d}", crate::calendar::ics::clip_chars(t.trim(), 40))).unwrap_or_default(),
+        None => content["title"].as_str().map(|t| format!("\u{201c}{}\u{201d}", rave_calendar::ics::clip_chars(t.trim(), 40))).unwrap_or_default(),
     }
 }
 
@@ -158,6 +157,17 @@ pub struct Did {
     pub card: Option<String>,
 }
 
+/// The words a bundle is told in: the server's push texts (`push_text::Texts`,
+/// keys `board.did.*`, `board.aCard`, `board.agent`) in the user's language.
+pub trait Words {
+    /// The text of `key` with `args` filled in.
+    fn get(&self, key: &str, args: &[(&str, &str)]) -> String;
+    /// The text of `key` as it is.
+    fn raw(&self, key: &str) -> &str;
+    /// The plural form of `key` for `n`, with `args` filled in.
+    fn plural(&self, key: &str, n: u64, args: &[(&str, &str)]) -> String;
+}
+
 /// A bundle ready to tell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bundle {
@@ -169,7 +179,7 @@ pub struct Bundle {
 impl Bundle {
     /// "Alex moved 3 cards, commented on #42; Bob added #7" in the language
     /// of `tx` (the push; the open Rave words it from [`Bundle::actors`]).
-    pub fn text(&self, tx: &crate::push_text::Texts) -> String {
+    pub fn text(&self, tx: &impl Words) -> String {
         self.actors
             .iter()
             .map(|a| {

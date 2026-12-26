@@ -94,6 +94,21 @@ pub struct Texts {
     lang: &'static str,
 }
 
+/// A shared board's changes told in these words (`tasks::digest::Bundle::text`).
+impl rave_tasks::digest::Words for Texts {
+    fn get(&self, key: &str, args: &[(&str, &str)]) -> String {
+        Texts::get(self, key, args)
+    }
+
+    fn raw(&self, key: &str) -> &str {
+        Texts::raw(self, key)
+    }
+
+    fn plural(&self, key: &str, n: u64, args: &[(&str, &str)]) -> String {
+        Texts::plural(self, key, n, args)
+    }
+}
+
 impl Texts {
     /// English, the fallback.
     #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
