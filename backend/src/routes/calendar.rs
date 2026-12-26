@@ -398,7 +398,7 @@ pub async fn release_held_invitations(Extension(session): Extension<SessionState
     let now = chrono::Utc::now().timestamp();
     let notice = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| scheduling::held::notice(c, now))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(notice).into_response())
 }
 

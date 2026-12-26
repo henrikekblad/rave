@@ -48,7 +48,7 @@ pub async fn before_member_change(env: &Env, member_hash: &str, id: &str) -> Opt
     }
     let (event, cal) = (event.to_string(), s.calendar_id);
     db::pool::with_user_db(&env.pool, &s.share.owner_hash, move |c| {
-        if db::calendars::calendar_of(c, &event).map_err(|e| e.to_string())? != Some(cal) {
+        if db::calendars::calendar_of(c, &event)? != Some(cal) {
             return Ok(None);
         }
         own::load_by_id(c, &event)
@@ -116,7 +116,7 @@ pub async fn reply_in_shared(env: &Env, member_hash: &str, member_login: &str, m
                     |r| r.get(0),
                 )
                 .map(Some)
-                .or_else(|e| if matches!(e, rusqlite::Error::QueryReturnedNoRows) { Ok(None) } else { Err(e.to_string()) })?;
+                .or_else(|e| if matches!(e, rusqlite::Error::QueryReturnedNoRows) { Ok(None) } else { Err(db::DbError::from(e)) })?;
             match master {
                 Some(id) => super::incoming::apply_to(c, &mail.mail(), &me, &id, now),
                 None => Ok(None),

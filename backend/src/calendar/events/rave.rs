@@ -54,7 +54,7 @@ pub(super) async fn update(services: &AppServices, session: &SessionState, id: S
     // The event as it was, for what its guests are told.
     let before = {
         let id = id.clone();
-        db::pool::with_user_db(pool, &session.user_hash, move |c| own::load_by_id(c, &id)).await.map_err(AppError::InternalError)?
+        db::pool::with_user_db(pool, &session.user_hash, move |c| own::load_by_id(c, &id)).await.map_err(|e| AppError::InternalError(e.to_string()))?
     };
     let event = update_rave_event(services, session, id, RaveChange { body, time_zone, calendar_id, scope }).await?;
     let me = my_addresses(pool, session).await;
