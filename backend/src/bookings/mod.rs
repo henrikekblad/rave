@@ -13,6 +13,7 @@
 
 pub mod calendar;
 pub mod extract;
+pub mod itinerary;
 pub mod normalize;
 pub mod store;
 
@@ -21,8 +22,11 @@ mod tests;
 
 pub use normalize::{Booking, BookingKind, BookingPlace};
 
-/// The reader's version: mail read by an older one is read again when opened.
-pub const VERSION: i64 = 2;
+use crate::imap::types::ImapAttachment;
+
+/// The reader's version: mail read by an older one is read again when
+/// opened. 3: the per-sender rules and the attachments (#272).
+pub const VERSION: i64 = 3;
 
 /// Whether the HTML may hold schema.org data at all (a quick look first).
 pub fn mentions_schema(html: &str) -> bool {
@@ -37,16 +41,71 @@ pub fn find(html: &str) -> Vec<Booking> {
     normalize::bookings(&extract::schema_objects(html))
 }
 
-/// Reads the bookings of the cached message `uid` in `folder` from its HTML,
-/// unless already read (or it is in junk or trash, or has no Message-ID),
-/// and keeps them. Returns how many it has.
-pub fn scan(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, excluded: bool) -> Result<usize, String> {
-    let Some(html) = html.filter(|h| !excluded && mentions_schema(h)) else { return Ok(0) };
-    let Some(message_id) = store::message_id_of(conn, folder, uid)? else { return Ok(0) };
-    if let Some(n) = store::scanned(conn, &message_id, VERSION)? {
-        return Ok(n);
+/// What [`scan`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Scanned {
+    /// Bookings the message has.
+    pub found: usize,
+    /// It was read now (not before by this version): its attachments are
+    /// worth a look ([`wants_attachments`], [`read_attachments`]).
+    pub read_now: bool,
+    /// When the mail was sent.
+    pub date_epoch: i64,
+}
+
+/// Reads the bookings of the cached message `uid` in `folder` from its
+/// HTML (schema.org data) and its text (the per-sender rules), unless
+/// already read by this version (or it is in junk or trash, or has no
+/// Message-ID), and keeps them. Its attachments are read after, off this
+/// connection ([`read_attachments`]).
+pub fn scan(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, excluded: bool) -> Result<Scanned, String> {
+    scan_with(conn, folder, uid, html, text, excluded, rave_itinerary::rules::builtin())
+}
+
+fn scan_with(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, excluded: bool, rules: &rave_itinerary::rules::Rules) -> Result<Scanned, String> {
+    if excluded {
+        return Ok(Scanned::default());
     }
-    let found = find(html);
+    let Some((message_id, mail, date_epoch)) = store::facts_of(conn, folder, uid)? else { return Ok(Scanned::default()) };
+    if let Some(n) = store::scanned(conn, &message_id, VERSION)? {
+        return Ok(Scanned { found: n, read_now: false, date_epoch });
+    }
+    let schema = html.filter(|h| mentions_schema(h));
+    let by_rules = itinerary::by_rules(rules, &mail, html, text);
+    if schema.is_none() && by_rules.is_empty() {
+        // Nothing to keep (mail without bookings leaves no row behind,
+        // unless its attachments are read: `read_attachments`).
+        return Ok(Scanned { found: 0, read_now: true, date_epoch });
+    }
+    let found = itinerary::merge(schema.map(find).unwrap_or_default(), by_rules);
     store::save(conn, &message_id, &found, VERSION)?;
-    Ok(found.len())
+    Ok(Scanned { found: found.len(), read_now: true, date_epoch })
+}
+
+/// Whether a message just read ([`Scanned::read_now`]) with these
+/// attachments (content type, file name, size, inline) is worth reading
+/// the attachments of: recent mail with a Wallet pass, a PDF or a picture.
+pub fn wants_attachments(scanned: &Scanned, attachments: &[(String, Option<String>, usize, bool)]) -> bool {
+    scanned.read_now && itinerary::recent(scanned.date_epoch, chrono::Utc::now().timestamp()) && itinerary::has_inputs(attachments)
+}
+
+/// The attachments' shape for [`wants_attachments`].
+pub fn shapes(attachments: &[ImapAttachment]) -> Vec<(String, Option<String>, usize, bool)> {
+    attachments
+        .iter()
+        .map(|a| {
+            let inline = a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/");
+            (a.content_type.clone(), a.filename.clone(), a.data.len().max(a.size), inline)
+        })
+        .collect()
+}
+
+/// Reads the bookings in the attachments of message `uid` in `folder`
+/// (Wallet passes; barcodes in PDFs and pictures, in the OCR worker) and
+/// adds them to what it has, noting the message as read (so they are not
+/// read again on every opening). Returns how many it has then.
+pub async fn read_attachments(pools: &crate::db::pool::DbPoolManager, user: &str, folder: &str, uid: u32, attachments: &[ImapAttachment], date_epoch: i64) -> Result<usize, String> {
+    let more = itinerary::from_attachments(user, attachments, itinerary::mail_day(date_epoch)).await;
+    let folder = folder.to_string();
+    crate::db::pool::with_user_db(pools, user, move |conn| store::add(conn, &folder, uid, more, VERSION)).await
 }

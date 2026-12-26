@@ -935,6 +935,7 @@ async fn index_one_body(
             let inline_parts = prepared.inline_parts;
 
             let folder = folder.clone();
+            let booking_folder = folder.clone();
             let text_html = prepared.html;
             let text_plain = body.text_plain.clone();
             let raw_headers = body.raw_headers.clone();
@@ -945,7 +946,7 @@ async fn index_one_body(
             let itip = invite_uid.as_ref().and_then(|_| crate::calendar::invite::calendar_text(&body));
             let (login, scheduling) = (creds.email.clone(), crate::calendar::scheduling::settings());
             let excluded = crate::folder_kind::is_excluded(user_hash, &folder);
-            let applied = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+            let (applied, bookings) = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
                 // Imported mail is old mail: not taken for an invitation.
                 let mut applied = None;
                 if let Some(ref ical) = invite_uid
@@ -956,10 +957,12 @@ async fn index_one_body(
                         applied = apply_itip(conn, &folder, uid, &raw_headers, ics, &login, &scheduling.trusted_authserv_ids);
                     }
                 }
-                // Bookings in the mail (`crate::bookings`), for "Happening soon".
-                if let Err(e) = crate::bookings::scan(conn, &folder, uid, text_html.as_deref(), excluded) {
+                // Bookings in the mail (`crate::bookings`), for "Happening soon";
+                // its attachments are read below.
+                let bookings = crate::bookings::scan(conn, &folder, uid, text_html.as_deref(), text_plain.as_deref(), excluded).unwrap_or_else(|e| {
                     tracing::debug!(error = %e, "Deep index: reading the bookings failed");
-                }
+                    crate::bookings::Scanned::default()
+                });
                 let (date_epoch, opened_at): (i64, i64) = conn
                     .query_row("SELECT date_epoch, body_opened_at FROM messages WHERE folder = ?1 AND uid = ?2", rusqlite::params![folder, uid], |r| Ok((r.get(0)?, r.get(1)?)))
                     .unwrap_or((0, 0));
@@ -968,12 +971,19 @@ async fn index_one_body(
                 } else {
                     db::messages::record_uncached_body(conn, &folder, uid, text_plain.as_deref(), text_html.as_deref(), att_json.as_deref())?;
                 }
-                Ok(applied)
+                Ok((applied, bookings))
             })
             .await
             .map_err(|e| format!("DB error: {e}"))?;
             if let Some(a) = applied {
                 finish_itip(db_pool_manager, user_hash, &creds.email, a).await;
+            }
+            // The attachments' bookings: Wallet passes, barcodes (OCR worker).
+            if crate::bookings::wants_attachments(&bookings, &crate::bookings::shapes(&body.attachments)) {
+                let inputs = crate::bookings::itinerary::inputs(&body.attachments);
+                if let Err(e) = crate::bookings::read_attachments(db_pool_manager, user_hash, &booking_folder, uid, &inputs, bookings.date_epoch).await {
+                    tracing::debug!(error = %e, "Deep index: reading the bookings in the attachments failed");
+                }
             }
         }
 

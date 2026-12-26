@@ -201,6 +201,26 @@ pub async fn qr_codes_in(slot: &Slot, data: &[u8], pdf: bool) -> Result<Vec<Stri
     serde_json::from_slice::<Vec<String>>(&run.out).map_err(|_| OcrError::Failed("the worker gave no list of codes".into()))
 }
 
+/// The contents of the two-dimensional barcodes (PDF417, Aztec, QR, Data
+/// Matrix) in the picture or PDF (`pdf`) `data` (`super::barcode`, in the
+/// worker), in a slot already taken: boarding passes and tickets for
+/// `crate::bookings::itinerary`.
+pub async fn barcodes_in(slot: &Slot, data: &[u8], pdf: bool) -> Result<Vec<Vec<u8>>, OcrError> {
+    debug_assert!(is_worker_slot(slot));
+    if data.len() as u64 > MAX_BYTES {
+        return Err(OcrError::Unreadable("over the size limit".into()));
+    }
+    let s = setup();
+    let mut args: Vec<std::ffi::OsString> = s.program_args.iter().map(Into::into).collect();
+    args.extend(["ocr-worker", "--kind", "barcodes", "--input", if pdf { "pdf" } else { "image" }].map(Into::into));
+    // Base64 and the JSON around each code.
+    let limit = super::barcode::MAX_CODES * (super::barcode::MAX_CODE_BYTES * 4 / 3 + 64) + 64;
+    let run = super::run_limited(&s.program, &args, data, &worker_limits(), limit).await?;
+    run.outcome(limit)?;
+    let codes = serde_json::from_slice::<Vec<super::barcode::Code>>(&run.out).map_err(|_| OcrError::Failed("the worker gave no list of codes".into()))?;
+    Ok(codes.into_iter().map(|c| c.data).collect())
+}
+
 /// `data` through `ocr-worker --kind <kind>`, a JPEG back (the caller holds
 /// a [`Slot`]).
 async fn to_jpeg(kind: &str, data: &[u8], max_side: u32, quality: u8) -> Result<Vec<u8>, OcrError> {
