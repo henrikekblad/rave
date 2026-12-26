@@ -270,20 +270,21 @@ type and the first bytes of its data, and lists in a zip archive the names of th
 (only the archive's directory is read; nothing is unpacked). The reasons are kept with the
 message, shown on the attachment (a warning sign, the reasons on hover and to screen readers),
 and asked about before the file is opened, downloaded, saved to Files, edited or dragged out:
-once per attachment, then it goes ahead. Rave does not scan files for viruses; these are the
+once per attachment, then it goes ahead. Files → Mail attachments asks the same. Rave does not scan files for viruses; these are the
 kinds of file attacks use, not a verdict on the file. The rules (all in
 `backend/src/messages/attachment_risk.rs`):
 
 | Reason | When |
 |---|---|
-| Program | The name ends in `.exe`, `.scr`, `.com`, `.pif`, `.msi`, `.jar`, `.apk` or `.lnk`. |
-| Script | `.bat`, `.cmd`, `.js`, `.jse`, `.vbs`, `.vbe`, `.wsf`, `.ps1`, `.hta` or `.reg`. |
-| Disk image | `.iso`, `.img`, `.vhd` or `.vhdx`: opened, it becomes a drive whose files skip Windows' "downloaded from the internet" mark. |
-| Office file with macros | `.docm`, `.dotm`, `.xlsm`, `.xltm`, `.xlam`, `.pptm`, `.potm` or `.ppsm`. |
-| Misleading name | A program, script or disk image behind a harmless extension (`invoice.pdf.exe`, also with spaces between them). |
+| Program | The name ends in `.exe`, `.scr`, `.com`, `.pif`, `.msi`, `.jar`, `.apk`, `.cpl`, `.xll`, `.msix`, `.appx`, `.pkg`, or a shortcut: `.lnk`, `.url`. |
+| Script | `.bat`, `.cmd`, `.js`, `.jse`, `.vbs`, `.vbe`, `.wsf`, `.ps1`, `.hta`, `.reg`, `.sh`, and files that open others or run code: OneNote (`.one`), compiled help (`.chm`), library descriptions (`.library-ms`). |
+| Disk image | `.iso`, `.img`, `.vhd`, `.vhdx` or `.dmg`: opened, it becomes a drive whose files skip Windows' "downloaded from the internet" mark. |
+| Web page | `.html`, `.htm`, `.shtml`, `.xhtml` or `.svg`, or data that is a web page or an SVG picture whatever the name or type says: opened from the disk it runs in the browser, where a copy of a sign-in page asks for a password. |
+| Office file with macros | `.docm`, `.dotm`, `.xlsm`, `.xltm`, `.xlam`, `.pptm`, `.potm` or `.ppsm`; and an old binary Word or Excel file (`.doc`, `.xls`, any name) whose directory has a VBA macro storage. Old PowerPoint files are not looked into. |
+| Misleading name | A program, script, disk image or web page behind a harmless extension (`invoice.pdf.exe`, `invoice.pdf.html`, also with spaces between them). |
 | Hidden characters | The name holds bidirectional controls (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C): `invoice‮fdp.exe` shows as `invoiceexe.pdf`. The name is checked, and shown, without them. Trailing dots and spaces are dropped too, as Windows does. |
 | Disguised program | The data is a Windows, Linux or macOS program or a Windows shortcut (its first bytes say so), whatever the name or type says. |
-| Not what it says | A picture, PDF or text file (by its extension, else its declared type) whose data is another kind: a PDF, a picture, a zip, RAR, 7z or gzip archive, an Office/OLE file, a disk image or a web page (HTML, SVG; not for a text file). One picture format for another is fine. |
+| Not what it says | A picture, PDF or text file (by its extension, else its declared type) whose data is another kind: a PDF, a picture, a zip, RAR, 7z or gzip archive, an Office/OLE file or a disk image (a web page is the *Web page* reason). One picture format for another is fine. |
 | Archive with a risky file | A zip archive (by name or type) with a file inside that one of the name rules above flags; the first such file is named. |
 | Password-protected archive | A zip archive whose files are encrypted: noted, not asked about (the names inside are still checked). |
 | Archive not checked | A 7z, RAR, tar (`.tar.gz` and the like), gzip, cab... archive, a zip that cannot be read or with more than 10,000 files, and a zip cached before this check (its data is not at hand): noted as not checked, never called safe, not asked about. |
@@ -295,13 +296,20 @@ opened. AI agents get the same reasons in `get_message` (`risks`).
 it goes: the real address also behind Rave's link proxy. An international domain is shown
 decoded (`bücher.example`) unless it mixes alphabets in one name or is written to look like a
 brand of the sender check's list (`pаypal.com` with a Cyrillic `а`, `paypa1.com`): then it is
-shown in punycode (`xn--pypal-4ve.com`) with a warning. The server judges the hosts with the
+shown in punycode (`xn--pypal-4ve.com`) with a warning. The server reads the links as the
+browser does (the HTML's `href`s through an HTML tokenizer, so entities such as `&#49;` are
+decoded, then the WHATWG URL parser, so `https:/\host`, tabs and percent-encoding in the host
+come out as the browser has them), and judges the hosts with the
 sender check's look-alike rules ([above](#sender-check)), counting only the same letters in
 another alphabet or digits (one letter off is too often a real short-link domain such as
-`apple.co`); a message decrypted in the browser has no such list, and its international names
-stay in punycode. A link whose text is itself an address or a domain on another site than the
-link goes to ("shows example.com, goes to example.net"; `www.` and subdomains of the same site are
-fine), and a link to a look-alike host, asks before it opens, with both domains. Newsletters that
+`apple.co`); an international name the server did not judge (a message decrypted in the
+browser, or a link the browser reads otherwise) stays in punycode and asks before it opens. A
+link whose text is itself an address or a domain on another site than the link goes to ("shows
+example.com, goes to example.net"; `www.` and subdomains of the same site are fine; invisible
+format characters in the text are ignored), and a link to a look-alike host, asks before it opens,
+with both domains. Sites are told apart by the public suffix list where the server sends a host's
+site (hosts under a suffix of several labels: `example.co.uk`, and shared hosting such as
+`alice.github.io`, which is another site than `mallory.github.io`), else by the last two labels. Newsletters that
 send every link through a tracking domain while showing their own address ask too. Plain-text
 and HTML mail alike; the mail's own code never runs (the HTML is shown in a sandboxed frame
 without scripts, which Rave's page listens to).
