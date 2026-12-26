@@ -52,7 +52,7 @@ async fn load(
         return Err(AppError::BadRequest("A shared mailbox's address goes with the membership".into())
             .with_code(crate::error::codes::IDENTITY_SHARED_MAILBOX));
     }
-    settings.map(|s| (email, s)).map_err(AppError::InternalError)
+    settings.map(|s| (email, s)).map_err(|e| AppError::InternalError(e.to_string()))
 }
 
 /// The connected account a form sends through (account mode), if the user has it.
@@ -132,7 +132,7 @@ pub async fn save(
     let saved = settings.clone();
     db::pool::with_user_db(&dbm, &session.user_hash, move |c| identity::set(c, id, saved.as_ref()))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(serde_json::json!({ "smtp": settings.as_ref().map(View::from) })).into_response())
 }
 

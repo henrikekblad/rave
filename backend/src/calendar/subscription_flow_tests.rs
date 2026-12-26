@@ -116,7 +116,7 @@ impl Fixture {
     }
 }
 
-fn subscriptions_insert(c: &Connection, host: &str, svc: Arc<Subscriptions>, url: String) -> Result<i64, String> {
+fn subscriptions_insert(c: &Connection, host: &str, svc: Arc<Subscriptions>, url: String) -> crate::db::DbResult<i64> {
     insert(c, host, host, &Changes::default(), move |id| svc.seal(USER, id, &url))
 }
 

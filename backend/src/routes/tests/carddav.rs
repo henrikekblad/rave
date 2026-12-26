@@ -100,7 +100,7 @@ impl Env {
         (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
     }
 
-    async fn db<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn db<T: Send + 'static, E: From<crate::db::DbError> + std::fmt::Debug + Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, E> + Send + 'static) -> T {
         crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.alice.1, f).await.unwrap()
     }
 

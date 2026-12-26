@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
+use crate::db::{DbContext, DbError, DbResult};
 
 /// The copy of the mail server's mail (and what is keyed by its UIDs). Not
 /// drafts and the outbox (`draft_staging`, `draft_attachments`, `outbox`:
@@ -27,10 +28,10 @@ const MAIL_CACHE: &[&str] = &[
     "import_quiet",
 ];
 
-fn empty_tables<'a>(c: &Connection, tables: impl IntoIterator<Item = &'a &'a str>) -> Result<(), String> {
+fn empty_tables<'a>(c: &Connection, tables: impl IntoIterator<Item = &'a &'a str>) -> DbResult<()> {
     for table in tables {
         if has_table(c, table)? {
-            c.execute(&format!("DELETE FROM {table}"), []).map_err(|e| format!("{table}: {e}"))?;
+            c.execute(&format!("DELETE FROM {table}"), []).with_context(|| table.to_string())?;
         }
     }
     Ok(())
@@ -113,11 +114,11 @@ pub async fn reset_mail_cli(config: &crate::config::AppConfig, args: &[String]) 
     }
 }
 
-fn has_table(c: &Connection, table: &str) -> Result<bool, String> {
+fn has_table(c: &Connection, table: &str) -> DbResult<bool> {
     c.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1", [table], |_| Ok(()))
         .optional()
         .map(|r| r.is_some())
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::db;
 use crate::search::engine::{AttachmentFields, IndexableMessage, SearchEngine};
+use crate::db::{DbContext, DbResult};
 
 /// Messages indexed per commit.
 const BATCH: u32 = 500;
@@ -66,10 +67,10 @@ pub fn start(search_engine: std::sync::Arc<SearchEngine>, db_pool_manager: std::
 }
 
 /// Where pass 1 stands: (index cleared, last rowid done).
-fn marker(conn: &rusqlite::Connection) -> Result<Option<(bool, i64)>, String> {
+fn marker(conn: &rusqlite::Connection) -> DbResult<Option<(bool, i64)>> {
     conn.query_row("SELECT cleared, after_rowid FROM search_rebuild WHERE id = 1", [], |r| Ok((r.get::<_, i64>(0)? != 0, r.get(1)?)))
         .optional()
-        .map_err(|e| format!("Failed to read the rebuild state: {e}"))
+        .context("Failed to read the rebuild state")
 }
 
 /// A rebuild was cut short (by a restart) and is still to finish.
@@ -79,20 +80,20 @@ pub fn pending(conn: &rusqlite::Connection) -> bool {
 
 /// Begin a rebuild: remember it, and leave every body not cached to the deep
 /// indexer. One transaction, so a crash leaves either nothing or all of it.
-fn begin(conn: &rusqlite::Connection) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
-    tx.execute("DELETE FROM search_rebuild", []).map_err(|e| e.to_string())?;
+fn begin(conn: &rusqlite::Connection) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn).context("Failed to begin")?;
+    tx.execute("DELETE FROM search_rebuild", [])?;
     tx.execute(
         "INSERT INTO search_rebuild (id, cleared, after_rowid, started_at) VALUES (1, 0, 0, ?1)",
         [crate::body_cache::now()],
     )
-    .map_err(|e| format!("Failed to record the rebuild: {e}"))?;
+    .context("Failed to record the rebuild")?;
     // The extracted attachment text goes with the old index: read it again.
     db::attachment_index::reset_all(&tx)?;
     // Only rows without a body (small): a cached body is indexed in pass 1.
     tx.execute("UPDATE messages SET indexed = 0, index_failures = 0 WHERE body_cached = 0 AND (indexed != 0 OR index_failures != 0)", [])
-        .map_err(|e| format!("Failed to reset the indexing cursor: {e}"))?;
-    tx.commit().map_err(|e| format!("Failed to commit: {e}"))
+        .context("Failed to reset the indexing cursor")?;
+    tx.commit().context("Failed to commit")
 }
 
 /// Pass 1 (see the module docs). Returns how many messages were indexed.

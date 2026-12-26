@@ -7,6 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use super::reminders::DueReminder;
 use crate::db;
+use crate::db::{DbError, DbResult};
 use crate::db::calendar::TimeForm;
 
 const COLS: &str = "id, kind, ical_uid, summary, description, location, start_time, end_time, all_day, status,
@@ -96,20 +97,18 @@ fn row_to_event(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Option<String>, db::
 /// The quick-list keys (`google:<account>:<calendar>`) of the shown Google
 /// calendars each Google event overlapping `[start, end)` is in, by event id
 /// (`google:<account>:<event>`; the view does not carry the calendar).
-fn google_calendar_keys(conn: &Connection, start: &str, end: &str) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
+fn google_calendar_keys(conn: &Connection, start: &str, end: &str) -> DbResult<std::collections::HashMap<String, Vec<String>>> {
     let mut st = conn
         .prepare(
             "SELECT e.account_id, e.event_id, e.calendar_id FROM google_events e
              JOIN google_calendars c ON c.account_id = e.account_id AND c.calendar_id = e.calendar_id
              WHERE c.selected = 1 AND e.start_time < ?2 AND e.end_time > ?1",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     let rows = st
-        .query_map(params![start, end], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
-        .map_err(|e| e.to_string())?;
+        .query_map(params![start, end], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
     let mut out: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
     for row in rows {
-        let (account, event, calendar) = row.map_err(|e| e.to_string())?;
+        let (account, event, calendar) = row?;
         let keys = out.entry(format!("google:{account}:{event}")).or_default();
         let key = format!("google:{account}:{calendar}");
         if !keys.contains(&key) {
@@ -132,20 +131,19 @@ fn calendar_keys(id: &str, google: &std::collections::HashMap<String, Vec<String
 /// also subscribed to as a feed) is listed once: Google's primary and owned
 /// calendars first. Each event names the calendars it is in (`calendars`),
 /// so the calendar's quick list can hide it with all of them.
-pub fn events_in_range(conn: &Connection, start: &str, end: &str) -> Result<Vec<db::calendar::CalendarEvent>, String> {
+pub fn events_in_range(conn: &Connection, start: &str, end: &str) -> DbResult<Vec<db::calendar::CalendarEvent>> {
     let google = google_calendar_keys(conn, start, end)?;
     let mut st = conn
         .prepare(&format!(
             "SELECT {COLS} FROM remote_events
              WHERE visible = 1 AND start_time < ?2 AND end_time > ?1
              ORDER BY kind = 'google' DESC, is_primary DESC, is_owner DESC, start_time"
-        ))
-        .map_err(|e| e.to_string())?;
-    let rows = st.query_map(params![start, end], row_to_event).map_err(|e| e.to_string())?;
+        ))?;
+    let rows = st.query_map(params![start, end], row_to_event)?;
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut out: Vec<db::calendar::CalendarEvent> = Vec::new();
     for row in rows {
-        let (key, mut event) = row.map_err(|e| e.to_string())?;
+        let (key, mut event) = row?;
         let keys = calendar_keys(&event.id, &google);
         if let Some(k) = key {
             if let Some(&at) = seen.get(&k) {
@@ -168,7 +166,7 @@ pub fn events_in_range(conn: &Connection, start: &str, end: &str) -> Result<Vec<
 /// Events of the shown calendars with every word of `q` in the title,
 /// location or description (see [`db::calendar::search_events`]); the latest
 /// `limit` by start, each series once.
-pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<db::calendar::CalendarEvent>, String> {
+pub fn search_events(conn: &Connection, q: &str, limit: usize) -> DbResult<Vec<db::calendar::CalendarEvent>> {
     let patterns = db::calendar::search_patterns(q);
     if patterns.is_empty() {
         return Ok(Vec::new());
@@ -178,13 +176,12 @@ pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<db:
             "SELECT {COLS} FROM remote_events WHERE visible = 1 AND {} ORDER BY start_time DESC LIMIT {}",
             db::calendar::search_where(["summary", "location", "description"], patterns.len(), 1),
             limit.min(500) * 4
-        ))
-        .map_err(|e| e.to_string())?;
-    let rows = st.query_map(rusqlite::params_from_iter(patterns.iter()), row_to_event).map_err(|e| e.to_string())?;
+        ))?;
+    let rows = st.query_map(rusqlite::params_from_iter(patterns.iter()), row_to_event)?;
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for row in rows {
-        let (key, event) = row.map_err(|e| e.to_string())?;
+        let (key, event) = row?;
         // One meeting seen through two calendars, or the occurrences of one series.
         let series = event.series_id.clone().map(|s| format!("series|{s}"));
         if series.or(key).is_some_and(|k| !seen.insert(k)) {
@@ -199,21 +196,21 @@ pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<db:
 }
 
 /// One event by its id (`google:<account>:<event>` or `cal:<calendar>:<event>`).
-pub fn get_event(conn: &Connection, id: &str) -> Result<Option<db::calendar::CalendarEvent>, String> {
+pub fn get_event(conn: &Connection, id: &str) -> DbResult<Option<db::calendar::CalendarEvent>> {
     if !is_remote_id(id) {
         return Ok(None);
     }
     conn.query_row(&format!("SELECT {COLS} FROM remote_events WHERE id = ?1"), params![id], row_to_event)
         .optional()
         .map(|o| o.map(|(_, e)| e))
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// The kind of source (`ics`, `caldav`, `graph`) a `cal_calendars` calendar belongs to.
-pub fn calendar_kind(conn: &Connection, cal: i64) -> Result<Option<String>, String> {
+pub fn calendar_kind(conn: &Connection, cal: i64) -> DbResult<Option<String>> {
     conn.query_row("SELECT s.kind FROM cal_calendars c JOIN cal_sources s ON s.id = c.source_id WHERE c.id = ?1", [cal], |r| r.get(0))
         .optional()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Whether an id names an event of another calendar.
@@ -242,7 +239,7 @@ struct GuestAnswer {
 /// zone), and so are meetings you declined. Floating times are read in the
 /// zone the user's browser last reported. A meeting seen through two
 /// calendars reminds once.
-pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> Result<Vec<DueReminder>, String> {
+pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<DueReminder>> {
     let ts = |t: i64| chrono::DateTime::from_timestamp(t, 0).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     // Reminders reach at most four weeks ahead (Google's limit); a day of
     // slack on each side for floating times in any zone.
@@ -253,8 +250,7 @@ pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> Result<Vec<DueRem
              WHERE visible = 1 AND all_day = 0 AND status != 'cancelled' AND reminders IS NOT NULL
                AND start_time > ?1 AND start_time <= ?2
              ORDER BY kind = 'google' DESC, is_primary DESC"
-        ))
-        .map_err(|e| e.to_string())?;
+        ))?;
     let rows = st
         .query_map(params![lo, hi], |r| {
             Ok((
@@ -267,13 +263,12 @@ pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> Result<Vec<DueRem
                 r.get::<_, Option<String>>(17)?,
                 r.get::<_, Option<String>>(18)?,
             ))
-        })
-        .map_err(|e| e.to_string())?;
+        })?;
     let zone: chrono_tz::Tz = db::calendar::saved_time_zone(conn).and_then(|z| z.parse().ok()).unwrap_or(chrono_tz::UTC);
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
     for row in rows {
-        let (id, ical, title, start, location, meeting_url, reminders, guests) = row.map_err(|e| e.to_string())?;
+        let (id, ical, title, start, location, meeting_url, reminders, guests) = row?;
         let Some((t, form)) = db::calendar::parse_stored_time(&start) else { continue };
         let start_at = match form {
             TimeForm::Utc => t.and_utc(),

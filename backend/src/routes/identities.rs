@@ -8,6 +8,7 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::db::identities::{CreateIdentity, UpdateIdentity};
 use crate::error::AppError;
+use crate::db::DbResult;
 
 /// `GET /api/identities` — list all sender identities.
 pub async fn list_identities_handler(
@@ -99,7 +100,7 @@ pub async fn create_identity_handler(
 /// to it without a route of its own, goes out the same way as the account's
 /// other addresses: through the account's own login, so it needs no settings
 /// of its own.
-fn inherit_account_route(conn: &rusqlite::Connection, identity_id: i64, account_id: i64) -> Result<(), String> {
+fn inherit_account_route(conn: &rusqlite::Connection, identity_id: i64, account_id: i64) -> DbResult<()> {
     let sibling = db::identities::account_identity_routes(conn, account_id)?
         .into_iter()
         .find(|(id, _, route)| *id != identity_id && matches!(route, Some((mode, via, _)) if mode == "account" && *via == Some(account_id)));
@@ -123,9 +124,9 @@ fn email_exists() -> AppError {
 /// inbox mail classified by recipient is classified again
 /// (`fetch::source`). True when the identity belongs to an account (the
 /// caller then restarts the backfill).
-fn reclassify_for(conn: &rusqlite::Connection, identity_id: i64) -> Result<bool, String> {
+fn reclassify_for(conn: &rusqlite::Connection, identity_id: i64) -> DbResult<bool> {
     match crate::fetch::source::identity_account(conn, identity_id)? {
-        Some(account) => crate::fetch::source::reclassify(conn, &[&account]).map(|_| true).map_err(String::from),
+        Some(account) => crate::fetch::source::reclassify(conn, &[&account]).map(|_| true),
         None => Ok(false),
     }
 }

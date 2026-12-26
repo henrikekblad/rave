@@ -31,6 +31,7 @@ use sha2::Digest;
 use super::own::{load_by_uid, OwnEvent};
 use super::{address_of, method_of, Object, MAX_INCOMING_BYTES};
 use crate::db;
+use crate::db::{DbError, DbResult};
 use crate::db::calendar::{parse_stored_time, TimeForm};
 
 /// A mail with a calendar part.
@@ -131,25 +132,24 @@ fn stored_rid(value: &str, tzid: Option<&str>, master_start: &str) -> Option<Str
     })
 }
 
-fn log(conn: &Connection, a: &Applied, key: &str, rid: &str, sequence: i64, peer: &str, now: i64) -> Result<(), String> {
+fn log(conn: &Connection, a: &Applied, key: &str, rid: &str, sequence: i64, peer: &str, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT OR IGNORE INTO itip_log (at, direction, method, ical_uid, recurrence_id, sequence, message_id, peer, recipients, target, outcome)
          VALUES (?1, 'in', ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)",
         params![now, a.method, a.uid, rid, sequence, key, peer, a.target, a.outcome],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    )?;
+    Ok(())
 }
 
 /// Apply an incoming iTIP message (see the module). `me`: the user's
 /// addresses. `None`: not an iTIP message Rave applies, or already done.
-pub fn apply(conn: &Connection, mail: &Mail<'_>, me: &[String], now: i64) -> Result<Option<Applied>, String> {
+pub fn apply(conn: &Connection, mail: &Mail<'_>, me: &[String], now: i64) -> DbResult<Option<Applied>> {
     apply_with(conn, mail, me, now, load_by_uid)
 }
 
 /// [`apply`] to the event with the master id `master` (a meeting the user
 /// organizes in a calendar shared with them: the owner's database).
-pub fn apply_to(conn: &Connection, mail: &Mail<'_>, me: &[String], master: &str, now: i64) -> Result<Option<Applied>, String> {
+pub fn apply_to(conn: &Connection, mail: &Mail<'_>, me: &[String], master: &str, now: i64) -> DbResult<Option<Applied>> {
     apply_with(conn, mail, me, now, |c, _| super::own::load_master(c, master))
 }
 
@@ -158,8 +158,8 @@ fn apply_with(
     mail: &Mail<'_>,
     me: &[String],
     now: i64,
-    find: impl FnOnce(&Connection, &str) -> Result<Option<OwnEvent>, String>,
-) -> Result<Option<Applied>, String> {
+    find: impl FnOnce(&Connection, &str) -> DbResult<Option<OwnEvent>>,
+) -> DbResult<Option<Applied>> {
     if mail.ics.len() > MAX_INCOMING_BYTES {
         return Ok(None);
     }
@@ -178,8 +178,7 @@ fn apply_with(
             "SELECT EXISTS(SELECT 1 FROM itip_log WHERE direction = 'in' AND message_id = ?1 AND ical_uid = ?2 AND recurrence_id = ?3)",
             params![key, obj.uid, rid_key],
             |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     if seen {
         return Ok(None);
     }
@@ -228,7 +227,7 @@ fn reply(
     occurrence: bool,
     me: &[String],
     detail: &mut Option<String>,
-) -> Result<&'static str, String> {
+) -> DbResult<&'static str> {
     let Msg { sender, dmarc_failed, sequence, dtstamp, .. } = *msg;
     if !ev.i_organize {
         return Ok("ignored");
@@ -258,9 +257,8 @@ fn reply(
     st.dtstamp = Some(dtstamp.to_string()).filter(|d| !d.is_empty());
     conn.execute(
         "UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1",
-        params![ev.master.id, serde_json::to_string(&statuses).map_err(|e| e.to_string())?],
-    )
-    .map_err(|e| e.to_string())?;
+        params![ev.master.id, serde_json::to_string(&statuses)?],
+    )?;
     Ok("applied")
 }
 
@@ -273,7 +271,7 @@ fn organizer_change(
     method: &str,
     msg: &Msg<'_>,
     rid: Option<&(String, Option<String>)>,
-) -> Result<&'static str, String> {
+) -> DbResult<&'static str> {
     let Msg { sender, dmarc_failed, sequence, dtstamp, ics } = *msg;
     if ev.i_organize {
         return Ok("ignored");
@@ -287,13 +285,12 @@ fn organizer_change(
         return Ok("refused_sender");
     }
     let stored_stamp: Option<String> = conn
-        .query_row("SELECT dtstamp FROM calendar_events WHERE id = ?1", [&ev.master.id], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT dtstamp FROM calendar_events WHERE id = ?1", [&ev.master.id], |r| r.get(0))?;
     let newer_stamp = stored_stamp.as_deref().is_none_or(|old| dtstamp > old);
     let stamp = |conn: &Connection, id: &str| {
         conn.execute("UPDATE calendar_events SET sequence = MAX(sequence, ?2), dtstamp = ?3 WHERE id = ?1", params![id, sequence, dtstamp])
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(DbError::from)
     };
     match (method, rid) {
         ("CANCEL", None) => {
@@ -301,7 +298,7 @@ fn organizer_change(
                 return Ok("stale");
             }
             db::write_atomic(conn, |c| {
-                c.execute("UPDATE calendar_events SET status = 'cancelled' WHERE id = ?1", [&ev.master.id]).map_err(|e| e.to_string())?;
+                c.execute("UPDATE calendar_events SET status = 'cancelled' WHERE id = ?1", [&ev.master.id])?;
                 stamp(c, &ev.master.id)
             })?;
             Ok("applied")
@@ -318,7 +315,7 @@ fn organizer_change(
                 if done.is_some() {
                     stamp(c, &ev.master.id)?;
                 }
-                Ok::<_, String>(done)
+                Ok::<_, DbError>(done)
             })?;
             Ok(if done.is_some() { "applied" } else { "no_event" })
         }

@@ -16,6 +16,7 @@ use crate::auth::app_tokens::SCOPE_TASKS_WRITE;
 use crate::tasks::board::{self, Board, Column, ColumnInput, Role};
 use crate::tasks::ops::{self, Placing};
 use crate::tasks::store;
+use crate::db::DbResult;
 
 pub(super) const SET_BOARD_COLUMNS: ToolDef = ToolDef {
     name: "set_board_columns",
@@ -69,7 +70,7 @@ pub(super) struct Places {
 
 impl Places {
     /// The board of a list (any list can be shown as one); `stored`: its layout.
-    fn read(conn: &rusqlite::Connection, list_id: i64, stored: Option<&str>) -> Result<Places, String> {
+    fn read(conn: &rusqlite::Connection, list_id: i64, stored: Option<&str>) -> DbResult<Places> {
         let google = store::list_kind(conn, list_id)?.as_deref() == Some("google");
         let b = Board::read(stored);
         let facts = board::facts(conn, list_id, google)?;

@@ -39,6 +39,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::db;
+use crate::db::{DbContext, DbError, DbResult};
 
 /// What the cache keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -137,20 +138,20 @@ pub fn now() -> i64 {
 
 /// Note that a message was opened (it is then kept for `open_days`). Written
 /// at most once an hour per message.
-pub fn touch(conn: &Connection, folder: &str, uid: u32, now: i64) -> Result<(), String> {
+pub fn touch(conn: &Connection, folder: &str, uid: u32, now: i64) -> DbResult<()> {
     conn.execute(
         "UPDATE messages SET body_opened_at = ?1 WHERE folder = ?2 AND uid = ?3 AND body_opened_at < ?1 - 3600",
         params![now, folder, uid],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to note the message as opened: {e}"))
+    .context("Failed to note the message as opened")
 }
 
 /// Drop up to `limit` cached bodies that the policy no longer keeps and that
 /// are in the search index. Returns how many were dropped. A body without a
 /// list preview gets one first (it cannot be made later). Nothing is dropped
 /// while a search index rebuild has still to read the cached bodies.
-pub fn prune(conn: &Connection, policy: &Policy, now: i64, limit: u32) -> Result<usize, String> {
+pub fn prune(conn: &Connection, policy: &Policy, now: i64, limit: u32) -> DbResult<usize> {
     if policy.keeps_all() {
         return Ok(0);
     }
@@ -162,25 +163,25 @@ pub fn prune(conn: &Connection, policy: &Policy, now: i64, limit: u32) -> Result
                    AND NOT EXISTS (SELECT 1 FROM search_rebuild)
                  LIMIT ?3",
             )
-            .map_err(|e| format!("Failed to prepare the body cache prune: {e}"))?;
+            .context("Failed to prepare the body cache prune")?;
         stmt.query_map(params![policy.date_cutoff(now), policy.open_cutoff(now), limit], |r| Ok((r.get(0)?, r.get(1)?)))
             .and_then(|rows| rows.collect())
-            .map_err(|e| format!("Failed to read bodies to drop: {e}"))?
+            .context("Failed to read bodies to drop")?
     };
     if rows.is_empty() {
         return Ok(0);
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::db::write_tx(conn).context("Failed to begin")?;
     for (rowid, no_snippet) in &rows {
         if *no_snippet {
             let body: Option<(Option<String>, Option<String>)> = tx
                 .query_row("SELECT body_text, body_html FROM messages WHERE rowid = ?1", [rowid], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()
-                .map_err(|e| format!("Failed to read a body: {e}"))?;
+                .context("Failed to read a body")?;
             if let Some((text, html)) = body {
                 let snippet = crate::snippet::make_snippet(text.as_deref(), html.as_deref());
                 tx.execute("UPDATE messages SET snippet = ?1 WHERE rowid = ?2", params![snippet, rowid])
-                    .map_err(|e| format!("Failed to set a preview: {e}"))?;
+                    .context("Failed to set a preview")?;
             }
         }
         // inline_key NULL lets the V056 trigger drop inline images no other
@@ -190,9 +191,9 @@ pub fn prune(conn: &Connection, policy: &Policy, now: i64, limit: u32) -> Result
              WHERE rowid = ?1",
             [rowid],
         )
-        .map_err(|e| format!("Failed to drop a body: {e}"))?;
+        .context("Failed to drop a body")?;
     }
-    tx.commit().map_err(|e| format!("Failed to commit the prune: {e}"))?;
+    tx.commit().context("Failed to commit the prune")?;
     Ok(rows.len())
 }
 
@@ -209,8 +210,8 @@ pub struct CacheStats {
     pub to_index: u64,
 }
 
-pub fn stats(conn: &Connection) -> Result<CacheStats, String> {
-    let e = |e: rusqlite::Error| format!("Failed to read the body cache size: {e}");
+pub fn stats(conn: &Connection) -> DbResult<CacheStats> {
+    const E: &str = "Failed to read the body cache size";
     // octet_length does not read the text itself.
     let bodies: i64 = conn
         .query_row(
@@ -220,10 +221,10 @@ pub fn stats(conn: &Connection) -> Result<CacheStats, String> {
             [],
             |r| r.get(0),
         )
-        .map_err(e)?;
+        .context(E)?;
     let inline: i64 = conn
         .query_row("SELECT COALESCE(SUM(length(data)), 0) FROM inline_parts", [], |r| r.get(0))
-        .map_err(e)?;
+        .context(E)?;
     let (free, page_size, mode) = pages(conn)?;
     let to_index: i64 = conn
         .query_row(
@@ -234,7 +235,7 @@ pub fn stats(conn: &Connection) -> Result<CacheStats, String> {
             [],
             |r| r.get(0),
         )
-        .map_err(e)?;
+        .context(E)?;
     Ok(CacheStats {
         bodies_bytes: (bodies + inline).max(0) as u64,
         reclaimable_bytes: free * page_size,
@@ -248,9 +249,9 @@ pub fn stats(conn: &Connection) -> Result<CacheStats, String> {
 }
 
 /// (free pages, page size, auto_vacuum mode).
-fn pages(conn: &Connection) -> Result<(u64, u64, i64), String> {
-    let get = |pragma: &str| -> Result<i64, String> {
-        conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get(0)).map_err(|e| format!("PRAGMA {pragma}: {e}"))
+fn pages(conn: &Connection) -> DbResult<(u64, u64, i64)> {
+    let get = |pragma: &str| -> DbResult<i64> {
+        conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get(0)).with_context(|| format!("PRAGMA {pragma}"))
     };
     Ok((get("freelist_count")?.max(0) as u64, get("page_size")?.max(0) as u64, get("auto_vacuum")?))
 }
@@ -309,9 +310,9 @@ pub struct VacuumEstimate {
     pub needs_bytes: u64,
 }
 
-pub fn vacuum_estimate(conn: &Connection) -> Result<VacuumEstimate, String> {
+pub fn vacuum_estimate(conn: &Connection) -> DbResult<VacuumEstimate> {
     let (free, page_size, _) = pages(conn)?;
-    let count: i64 = conn.query_row("PRAGMA page_count", [], |r| r.get(0)).map_err(|e| format!("PRAGMA page_count: {e}"))?;
+    let count: i64 = conn.query_row("PRAGMA page_count", [], |r| r.get(0)).context("PRAGMA page_count")?;
     let file = count.max(0) as u64 * page_size;
     let live = file.saturating_sub(free * page_size);
     Ok(VacuumEstimate { file_bytes: file, free_bytes_in_file: free * page_size, needs_bytes: live * 2 + 256 * 1024 * 1024 })
@@ -338,33 +339,33 @@ fn room_for(db_dir: &Path, needs: u64) -> Result<(), String> {
 /// Rewrite the database with `VACUUM`, switching it to incremental
 /// auto_vacuum. On a connection of its own: the pool's keep temporary data
 /// in memory, and the VACUUM's copy of the database must go to a file.
-fn full_vacuum(db_path: &Path) -> Result<u64, String> {
+fn full_vacuum(db_path: &Path) -> DbResult<u64> {
     let before = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
-    let conn = Connection::open(db_path).map_err(|e| format!("Failed to open the database: {e}"))?;
-    conn.busy_timeout(Duration::from_secs(60)).map_err(|e| e.to_string())?;
+    let conn = Connection::open(db_path).context("Failed to open the database")?;
+    conn.busy_timeout(Duration::from_secs(60))?;
     conn.execute_batch(
         "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA temp_store=FILE;
          PRAGMA auto_vacuum=INCREMENTAL; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);",
     )
-    .map_err(|e| format!("VACUUM failed: {e}"))?;
+    .context("VACUUM failed")?;
     let after = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(before);
     Ok(before.saturating_sub(after))
 }
 
 /// Give free pages back with incremental auto_vacuum: up to `pages`
 /// (`None`: all), then truncate the WAL the moved pages went through.
-fn incremental(conn: &Connection, pages: Option<u64>) -> Result<(), String> {
+fn incremental(conn: &Connection, pages: Option<u64>) -> DbResult<()> {
     let sql = match pages {
         Some(n) => format!("PRAGMA incremental_vacuum({n})"),
         None => "PRAGMA incremental_vacuum".to_string(),
     };
     // The pragma returns a row per step; run it to the end.
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("incremental_vacuum: {e}"))?;
-    let mut rows = stmt.query([]).map_err(|e| format!("incremental_vacuum: {e}"))?;
-    while rows.next().map_err(|e| format!("incremental_vacuum: {e}"))?.is_some() {}
+    let mut stmt = conn.prepare(&sql).context("incremental_vacuum")?;
+    let mut rows = stmt.query([]).context("incremental_vacuum")?;
+    while rows.next().context("incremental_vacuum")?.is_some() {}
     drop(rows);
     conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-        .map_err(|e| format!("wal_checkpoint: {e}"))
+        .context("wal_checkpoint")
 }
 
 fn db_path(data_dir: &str, user_hash: &str) -> PathBuf {
@@ -386,9 +387,9 @@ pub async fn reclaim(db_pool_manager: Arc<db::pool::DbPoolManager>, data_dir: St
         return Err(ReclaimRefused::Running);
     }
     let path = db_path(&data_dir, &user_hash);
-    let (estimate, mode) = db::pool::with_user_db(&db_pool_manager, &user_hash, |c| Ok((vacuum_estimate(c)?, pages(c)?.2)))
+    let (estimate, mode) = db::pool::with_user_db(&db_pool_manager, &user_hash, |c| Ok::<_, DbError>((vacuum_estimate(c)?, pages(c)?.2)))
         .await
-        .map_err(ReclaimRefused::NoRoom)?;
+        .map_err(|e| ReclaimRefused::NoRoom(e.to_string()))?;
     if mode != 2 {
         room_for(path.parent().unwrap_or(Path::new(".")), estimate.needs_bytes).map_err(ReclaimRefused::NoRoom)?;
     }
@@ -462,7 +463,7 @@ pub async fn maintain(db_pool_manager: &db::pool::DbPoolManager, data_dir: &str,
     if RECLAIM.get(user_hash).is_some_and(|s| s.running) {
         return dropped;
     }
-    let Ok((estimate, mode)) = db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok::<_, String>((vacuum_estimate(c)?, pages(c)?.2))).await else {
+    let Ok((estimate, mode)) = db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok::<_, DbError>((vacuum_estimate(c)?, pages(c)?.2))).await else {
         return dropped;
     };
     let path = db_path(data_dir, user_hash);

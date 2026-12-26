@@ -42,6 +42,7 @@ use crate::calendar::http::{codes, FetchFail};
 use crate::calendar::subscriptions::now;
 use crate::db;
 use crate::dav::{self, bodies, AuthState, DavSession, Item, Req, NS_APPLE, NS_CALDAV, NS_DAV};
+use crate::db::{DbError, DbResult};
 
 const PARSE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Task lists kept per account.
@@ -58,13 +59,12 @@ pub struct TasksView {
     pub lists: Vec<CardList>,
 }
 
-pub fn view(conn: &Connection, source: i64) -> Result<TasksView, String> {
+pub fn view(conn: &Connection, source: i64) -> DbResult<TasksView> {
     let Some(mut v) = conn
         .query_row("SELECT tasks, task_status, task_error, task_error_detail, task_last_ok_at FROM cal_sources WHERE id = ?1", [source], |r| {
             Ok(TasksView { enabled: r.get::<_, i64>(0)? != 0, status: r.get(1)?, error: r.get(2)?, error_detail: r.get(3)?, last_ok_at: r.get(4)?, lists: Vec::new() })
         })
-        .optional()
-        .map_err(store::sql)?
+        .optional()?
     else {
         return Ok(TasksView::default());
     };
@@ -134,15 +134,14 @@ pub struct RemoteInfo {
     pub ctag: Option<String>,
 }
 
-fn record(conn: &Connection, source: i64, now: i64, fail: Option<&FetchFail>) -> Result<(), String> {
+fn record(conn: &Connection, source: i64, now: i64, fail: Option<&FetchFail>) -> DbResult<()> {
     match fail {
         None => conn.execute(
             "UPDATE cal_sources SET task_status = 'ok', task_error = NULL, task_error_detail = NULL, task_last_ok_at = ?2 WHERE id = ?1",
             params![source, now],
         ),
         Some(f) => conn.execute("UPDATE cal_sources SET task_status = 'error', task_error = ?2, task_error_detail = ?3 WHERE id = ?1", params![source, f.code, f.detail]),
-    }
-    .map_err(store::sql)?;
+    }?;
     Ok(())
 }
 
@@ -150,36 +149,34 @@ fn record(conn: &Connection, source: i64, now: i64, fail: Option<&FetchFail>) ->
 /// password): the Tasks status says so too, when Tasks are on, so it does not
 /// read "ok" from an earlier sync. Other failures belong to the part that
 /// met them.
-pub(crate) fn record_unreached(conn: &Connection, source: i64, fail: &FetchFail) -> Result<(), String> {
+pub(crate) fn record_unreached(conn: &Connection, source: i64, fail: &FetchFail) -> DbResult<()> {
     if !matches!(fail.code, codes::CONNECT | codes::TIMEOUT | codes::AUTH | codes::REFUSED) {
         return Ok(());
     }
     conn.execute(
         "UPDATE cal_sources SET task_status = 'error', task_error = ?2, task_error_detail = ?3 WHERE id = ?1 AND tasks = 1",
         params![source, fail.code, fail.detail],
-    )
-    .map_err(store::sql)?;
+    )?;
     Ok(())
 }
 
-fn account_name(conn: &Connection, source: i64) -> Result<String, String> {
-    conn.query_row("SELECT name FROM cal_sources WHERE id = ?1", [source], |r| r.get(0)).map_err(store::sql)
+fn account_name(conn: &Connection, source: i64) -> DbResult<String> {
+    conn.query_row("SELECT name FROM cal_sources WHERE id = ?1", [source], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// Tasks off: every list released (kept as lists of Rave's own when `keep`).
-fn disable(conn: &Connection, source: i64, keep: bool) -> Result<(), String> {
+fn disable(conn: &Connection, source: i64, keep: bool) -> DbResult<()> {
     let account = account_name(conn, source)?;
     let tx = store::write_tx(conn)?;
     store::release_source(&tx, "caldav", source, keep, &account)?;
     tx.execute(
         "UPDATE cal_sources SET tasks = 0, task_status = NULL, task_error = NULL, task_error_detail = NULL, task_last_ok_at = NULL WHERE id = ?1",
         [source],
-    )
-    .map_err(store::sql)?;
-    tx.commit().map_err(store::sql)
+    )?;
+    tx.commit().map_err(DbError::from)
 }
 
-fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], lists: &[Listed]) -> Result<(), String> {
+fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], lists: &[Listed]) -> DbResult<()> {
     let account = account_name(conn, source)?;
     let tx = store::write_tx(conn)?;
     tx.execute(
@@ -188,10 +185,9 @@ fn enable(conn: &Connection, source: i64, home: &str, origins: &[String], lists:
                 next_sync_at = CASE WHEN status = 'needs_auth' THEN next_sync_at ELSE 0 END
          WHERE id = ?1",
         params![source, home, serde_json::to_string(origins).unwrap_or_else(|_| "[]".into())],
-    )
-    .map_err(store::sql)?;
+    )?;
     store::apply_listing(&tx, "caldav", source, &account, lists, key_of)?;
-    tx.commit().map_err(store::sql)
+    tx.commit().map_err(DbError::from)
 }
 
 /// What one list's sync brings, stored at once.
@@ -206,7 +202,7 @@ struct Batch {
     skipped: usize,
 }
 
-fn store_batch(conn: &Connection, source: i64, list: i64, b: &Batch) -> Result<(), String> {
+fn store_batch(conn: &Connection, source: i64, list: i64, b: &Batch) -> DbResult<()> {
     let tx = store::write_tx(conn)?;
     let _by = super::hooks::acting(if super::hooks::first_sync(&tx, list)? { super::hooks::Actor::Quiet } else { super::hooks::Actor::Sync });
     if let Some(keep) = &b.keep_only {
@@ -223,7 +219,7 @@ fn store_batch(conn: &Connection, source: i64, list: i64, b: &Batch) -> Result<(
     }
     store::check_limits(&tx, list, "caldav", Some(source))?;
     store::set_sync_state(&tx, list, b.sync_token.as_deref(), b.ctag.as_deref())?;
-    tx.commit().map_err(store::sql)
+    tx.commit().map_err(DbError::from)
 }
 
 fn user_zone(conn: &Connection) -> chrono_tz::Tz {
@@ -235,12 +231,12 @@ impl CalDavAccounts {
     /// when that fails) or off (lists kept in Rave as lists of its own when
     /// `keep`, else forgotten in Rave; nothing changes on the server).
     pub async fn set_tasks(self: &Arc<Self>, user: &str, id: i64, on: bool, keep: bool) -> Result<(), EnableError> {
-        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(EnableError::Internal)?.ok_or(EnableError::NotFound)?;
+        let row = db::pool::with_user_db(&self.pool, user, move |c| load(c, id)).await.map_err(|e| EnableError::Internal(e.to_string()))?.ok_or(EnableError::NotFound)?;
         if !on {
             if !row.calendars && !row.contacts {
                 return Err(EnableError::LastService);
             }
-            return db::pool::with_user_db(&self.pool, user, move |c| disable(c, id, keep)).await.map_err(EnableError::Internal);
+            return db::pool::with_user_db(&self.pool, user, move |c| disable(c, id, keep)).await.map_err(|e| EnableError::Internal(e.to_string()));
         }
         let (password, account_url) = self.credentials(user, id, &row).await?;
         let session = DavSession::new(&self.http, &row.login, &password, row.origins.clone(), AuthState::from_stored(row.auth.as_deref()));
@@ -277,7 +273,7 @@ impl CalDavAccounts {
                 return Err(EnableError::Discovery(f));
             }
         };
-        db::pool::with_user_db(&self.pool, user, move |c| enable(c, id, &home, &origins, &lists)).await.map_err(EnableError::Internal)
+        db::pool::with_user_db(&self.pool, user, move |c| enable(c, id, &home, &origins, &lists)).await.map_err(|e| EnableError::Internal(e.to_string()))
     }
 
     /// One task list on (synced now) or off (kept as a list of Rave's own
@@ -358,10 +354,10 @@ impl CalDavAccounts {
                 Err(f) => return Err(f),
             };
             let list_id = l.id;
-            db::pool::with_user_db(&self.pool, user, move |c| store_batch(c, id, list_id, &batch)).await.map_err(|e| match e.as_str() {
-                codes::TOO_MANY_EVENTS => FetchFail::new(codes::TOO_MANY_EVENTS),
-                codes::TOO_LARGE => FetchFail::new(codes::TOO_LARGE).detail("account"),
-                _ => internal(e),
+            db::pool::with_user_db(&self.pool, user, move |c| store_batch(c, id, list_id, &batch)).await.map_err(|e| match &e {
+                DbError::Conflict(m) if m == codes::TOO_MANY_EVENTS => FetchFail::new(codes::TOO_MANY_EVENTS),
+                DbError::Conflict(m) if m == codes::TOO_LARGE => FetchFail::new(codes::TOO_LARGE).detail("account"),
+                _ => internal(e.to_string()),
             })?;
         }
         Ok(kept_off)

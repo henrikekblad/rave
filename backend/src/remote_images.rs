@@ -20,6 +20,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use crate::db::{DbContext, DbError, DbResult};
 
 const META_MODE: &str = "privacy.remote_images";
 const META_SENDERS: &str = "privacy.remote_image_senders";
@@ -76,40 +77,40 @@ pub enum RemoteImages {
     Ask,
 }
 
-fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+fn meta_get(conn: &Connection, key: &str) -> DbResult<Option<String>> {
     conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [key], |r| {
         r.get::<_, String>(0)
     })
     .optional()
-    .map_err(|e| format!("Failed to read the remote image setting: {e}"))
+    .context("Failed to read the remote image setting")
 }
 
-fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+fn meta_set(conn: &Connection, key: &str, value: &str) -> DbResult<()> {
     conn.execute(
         "INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)",
         [key, value],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to store the remote image setting: {e}"))
+    .context("Failed to store the remote image setting")
 }
 
 /// The choice the user stored, if any.
-pub fn stored_mode(conn: &Connection) -> Result<Option<Mode>, String> {
+pub fn stored_mode(conn: &Connection) -> DbResult<Option<Mode>> {
     Ok(meta_get(conn, META_MODE)?.as_deref().and_then(Mode::parse))
 }
 
 /// The user's choice, or the default for this server.
-pub fn mode(conn: &Connection, proxy_on: bool) -> Result<Mode, String> {
+pub fn mode(conn: &Connection, proxy_on: bool) -> DbResult<Mode> {
     Ok(stored_mode(conn)?.unwrap_or_else(|| Mode::default_for(proxy_on)))
 }
 
-pub fn set_mode(conn: &Connection, mode: Mode) -> Result<(), String> {
+pub fn set_mode(conn: &Connection, mode: Mode) -> DbResult<()> {
     meta_set(conn, META_MODE, mode.as_str())
 }
 
 /// The allow list: lower-case addresses (`anna@example.com`) and domains
 /// (`@example.com`), sorted.
-pub fn senders(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn senders(conn: &Connection) -> DbResult<Vec<String>> {
     Ok(meta_get(conn, META_SENDERS)?
         .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
         .unwrap_or_default())
@@ -117,29 +118,30 @@ pub fn senders(conn: &Connection) -> Result<Vec<String>, String> {
 
 /// Replace the allow list. Every entry is checked first (nothing is stored
 /// when one is not an address or a domain); repeats are dropped.
-pub fn set_senders(conn: &Connection, entries: &[String]) -> Result<Vec<String>, String> {
+pub fn set_senders(conn: &Connection, entries: &[String]) -> DbResult<Vec<String>> {
     let mut list = entries
         .iter()
         .map(|e| normalize_entry(e))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(DbError::invalid)?;
     list.sort();
     list.dedup();
     if list.len() > MAX_SENDERS {
-        return Err(format!(
+        return Err(DbError::invalid(format!(
             "Invalid remote_image_senders: more than {MAX_SENDERS} entries"
-        ));
+        )));
     }
     let json = serde_json::to_string(&list)
-        .map_err(|e| format!("Failed to store the remote image senders: {e}"))?;
+        .context("Failed to store the remote image senders")?;
     meta_set(conn, META_SENDERS, &json)?;
     Ok(list)
 }
 
 /// Add one address or domain to the allow list ("Always show images from
 /// this sender"); the list as it is now.
-pub fn add_sender(conn: &Connection, entry: &str) -> Result<Vec<String>, String> {
+pub fn add_sender(conn: &Connection, entry: &str) -> DbResult<Vec<String>> {
     let mut list = senders(conn)?;
-    list.push(normalize_entry(entry)?);
+    list.push(normalize_entry(entry).map_err(DbError::invalid)?);
     set_senders(conn, &list)
 }
 
@@ -212,7 +214,7 @@ pub fn on_list(list: &[String], address: &str) -> bool {
 }
 
 /// Whether `address` is one of the addresses of a contact in the address book.
-pub fn in_contacts(conn: &Connection, address: &str) -> Result<bool, String> {
+pub fn in_contacts(conn: &Connection, address: &str) -> DbResult<bool> {
     let address = address.trim().to_lowercase();
     if address.is_empty() {
         return Ok(false);
@@ -224,7 +226,7 @@ pub fn in_contacts(conn: &Connection, address: &str) -> Result<bool, String> {
         [&address],
         |r| r.get::<_, bool>(0),
     )
-    .map_err(|e| format!("Failed to look up the sender in contacts: {e}"))
+    .context("Failed to look up the sender in contacts")
 }
 
 /// What the reader does with the remote images of mail from `from_address`.
@@ -232,7 +234,7 @@ pub fn decide(
     conn: &Connection,
     from_address: &str,
     proxy_on: bool,
-) -> Result<RemoteImages, String> {
+) -> DbResult<RemoteImages> {
     let load = match mode(conn, proxy_on)? {
         // Chosen while the server had the proxy; now it would be straight from the sender.
         Mode::Proxy => proxy_on,
@@ -248,7 +250,7 @@ pub fn decide(
 
 /// Whether the sync may prefetch the images of mail from `from_address`
 /// through the image proxy: only when they would be shown by themselves.
-pub fn may_prefetch(conn: &Connection, from_address: &str) -> Result<bool, String> {
+pub fn may_prefetch(conn: &Connection, from_address: &str) -> DbResult<bool> {
     Ok(decide(conn, from_address, true)? == RemoteImages::Load)
 }
 

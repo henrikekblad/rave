@@ -17,6 +17,7 @@ use rusqlite::Connection;
 
 use super::Mode;
 use crate::db;
+use crate::db::DbResult;
 
 pub type Interval = (DateTime<Utc>, DateTime<Utc>);
 
@@ -35,7 +36,7 @@ fn own_id(key: &str) -> Option<i64> {
 /// Busy times of the page's calendars overlapping `[from, to)`.
 /// `calendar`: the page's own calendar (always counted for free times;
 /// for fixed slots only its events that are not bookings).
-pub fn for_page(conn: &Connection, mode: Mode, calendar: i64, keys: &[String], from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Interval>, String> {
+pub fn for_page(conn: &Connection, mode: Mode, calendar: i64, keys: &[String], from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Interval>> {
     let mut own: Vec<i64> = keys.iter().filter_map(|k| own_id(k)).filter(|id| *id != calendar).collect();
     let mut out: Vec<Interval> = Vec::new();
     match mode {
@@ -61,7 +62,7 @@ fn text_window(from: DateTime<Utc>, to: DateTime<Utc>) -> (String, String) {
 
 /// Timed events of the resource's own calendar that are not bookings (the
 /// sauna closed for cleaning).
-fn non_booking_events(conn: &Connection, calendar: i64, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Interval>, String> {
+fn non_booking_events(conn: &Connection, calendar: i64, from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Interval>> {
     let zone = crate::calendar::freebusy::owner_zone(conn);
     let (lo, hi) = text_window(from, to);
     let mut out = Vec::new();
@@ -79,7 +80,7 @@ fn non_booking_events(conn: &Connection, calendar: i64, from: DateTime<Utc>, to:
 }
 
 /// Timed events of the other calendars named that are not cancelled.
-fn remote_busy(conn: &Connection, keys: &[&String], from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Interval>, String> {
+fn remote_busy(conn: &Connection, keys: &[&String], from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Interval>> {
     let zone = crate::calendar::freebusy::owner_zone(conn);
     let (lo, hi) = text_window(from, to);
     let mut out = Vec::new();

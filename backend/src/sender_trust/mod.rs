@@ -67,6 +67,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::db::DbResult;
 use serde::Serialize;
 
 pub use auth_results::{MethodResult, Outcome};
@@ -415,16 +416,15 @@ pub fn evaluate(raw_headers: &str, from_name: &str, from_address: &str, scope: &
 pub const DIRECT: i64 = 0;
 
 /// The authserv-ids the user trusts for one scope (`DIRECT` or an account id).
-pub fn user_trusted(conn: &Connection, account: i64) -> Result<Vec<String>, String> {
+pub fn user_trusted(conn: &Connection, account: i64) -> DbResult<Vec<String>> {
     let mut stmt = conn
-        .prepare_cached("SELECT authserv_id FROM trusted_auth_servers WHERE account_id = ?1 ORDER BY authserv_id")
-        .map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([account], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        .prepare_cached("SELECT authserv_id FROM trusted_auth_servers WHERE account_id = ?1 ORDER BY authserv_id")?;
+    let rows = stmt.query_map([account], |r| r.get::<_, String>(0))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
 /// Trust (or stop trusting) an authserv-id for a scope.
-pub fn set_user_trusted(conn: &Connection, account: i64, authserv_id: &str, trusted: bool, now: i64) -> Result<(), String> {
+pub fn set_user_trusted(conn: &Connection, account: i64, authserv_id: &str, trusted: bool, now: i64) -> DbResult<()> {
     let id = authserv_id.trim().to_ascii_lowercase();
     if trusted {
         conn.execute(
@@ -433,9 +433,8 @@ pub fn set_user_trusted(conn: &Connection, account: i64, authserv_id: &str, trus
         )
     } else {
         conn.execute("DELETE FROM trusted_auth_servers WHERE account_id = ?1 AND authserv_id = ?2", params![account, id])
-    }
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    }?;
+    Ok(())
 }
 
 /// Whether two tokens are equal, in time that does not depend on where they differ.
@@ -451,7 +450,7 @@ fn fetched_account(
     message_id: Option<&str>,
     fetched_from: Option<&str>,
     token: Option<&str>,
-) -> Result<Option<(i64, String, String, String)>, String> {
+) -> DbResult<Option<(i64, String, String, String)>> {
     let (Some(mid), Some(from), Some(token)) = (
         message_id.map(str::trim).filter(|m| !m.is_empty()),
         fetched_from.filter(|f| !f.is_empty()),
@@ -465,15 +464,13 @@ fn fetched_account(
         .prepare_cached(
             "SELECT a.id, a.name, a.auth, a.host, l.trust_token FROM fetch_ledger l JOIN fetch_accounts a ON a.id = l.account_id
              WHERE l.message_key IN (?1, ?2) AND l.result IN ('lmtp', 'append') AND l.trust_token IS NOT NULL",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     let rows = stmt
         .query_map(params![bracketed, bare], |r| {
             Ok(((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?), r.get::<_, String>(4)?))
-        })
-        .map_err(|e| e.to_string())?;
+        })?;
     for row in rows {
-        let (row, stored) = row.map_err(|e| e.to_string())?;
+        let (row, stored) = row?;
         if crate::fetch::deliver::fetched_from_value(&row.1) == from && same_token(&stored, token) {
             return Ok(Some(row));
         }
@@ -489,7 +486,7 @@ pub fn scope_for(
     message_id: Option<&str>,
     fetched_from: Option<&str>,
     fetch_token: Option<&str>,
-) -> Result<Scope, String> {
+) -> DbResult<Scope> {
     let mut direct: Vec<TrustedId> = admin_ids.iter().map(|id| TrustedId { id: id.clone(), by: TrustedBy::Admin }).collect();
     direct.extend(user_trusted(conn, DIRECT)?.into_iter().map(|id| TrustedId { id, by: TrustedBy::User }));
     let fetched = match fetched_account(conn, message_id, fetched_from, fetch_token)? {
@@ -503,11 +500,11 @@ pub fn scope_for(
     Ok(Scope { direct, fetched })
 }
 
-fn collect_domains(conn: &Connection, sql: &str, out: &mut HashSet<String>) -> Result<(), String> {
-    let mut stmt = conn.prepare_cached(sql).map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?;
+fn collect_domains(conn: &Connection, sql: &str, out: &mut HashSet<String>) -> DbResult<()> {
+    let mut stmt = conn.prepare_cached(sql)?;
+    let rows = stmt.query_map([], |r| r.get::<_, Option<String>>(0))?;
     for row in rows {
-        if let Some(d) = row.map_err(|e| e.to_string())?.as_deref().and_then(address_domain) {
+        if let Some(d) = row?.as_deref().and_then(address_domain) {
             out.insert(d);
         }
     }
@@ -526,10 +523,9 @@ static DOMAINS: LazyLock<Mutex<(DomainCache, u64)>> = LazyLock::new(|| Mutex::ne
 /// again only when the contacts or the addresses written to have changed
 /// (triggers count `sender_trust_version.n` up, V134), not for every
 /// message opened.
-pub fn correspondent_domains(conn: &Connection) -> Result<Arc<BTreeSet<String>>, String> {
+pub fn correspondent_domains(conn: &Connection) -> DbResult<Arc<BTreeSet<String>>> {
     let (db, n): (String, i64) = conn
-        .query_row("SELECT db, n FROM sender_trust_version WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT db, n FROM sender_trust_version WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
     {
         let mut guard = DOMAINS.lock().unwrap_or_else(|e| e.into_inner());
         let (map, clock) = &mut *guard;
@@ -562,7 +558,7 @@ pub fn correspondent_domains(conn: &Connection) -> Result<Arc<BTreeSet<String>>,
 }
 
 /// What the user's data says, for a sender.
-pub fn known_for(conn: &Connection, login: &str, from_name: &str, from_address: &str) -> Result<Known, String> {
+pub fn known_for(conn: &Connection, login: &str, from_name: &str, from_address: &str) -> DbResult<Known> {
     let mut known = Known::default();
     let mut own: Vec<String> = crate::db::identities::list_identities(conn)?.into_iter().map(|i| i.email).collect();
     if login.contains('@') {
@@ -580,13 +576,11 @@ pub fn known_for(conn: &Connection, login: &str, from_name: &str, from_address: 
     let name = from_name.trim();
     if name.chars().count() >= 3 && name.contains(|c: char| c.is_alphabetic()) {
         let mut stmt = conn
-            .prepare_cached("SELECT email, emails FROM contacts WHERE name = ?1 COLLATE NOCASE LIMIT 20")
-            .map_err(|e| e.to_string())?;
+            .prepare_cached("SELECT email, emails FROM contacts WHERE name = ?1 COLLATE NOCASE LIMIT 20")?;
         let rows = stmt
-            .query_map([name], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
-            .map_err(|e| e.to_string())?;
+            .query_map([name], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?;
         for row in rows {
-            let (email, emails) = row.map_err(|e| e.to_string())?;
+            let (email, emails) = row?;
             if !email.is_empty() {
                 known.name_contacts.push(email.to_ascii_lowercase());
             }
@@ -600,8 +594,7 @@ pub fn known_for(conn: &Connection, login: &str, from_name: &str, from_address: 
             [from_address.trim()],
             |r| r.get::<_, bool>(0),
         )
-        .optional()
-        .map_err(|e| e.to_string())?
+        .optional()?
         .unwrap_or(false);
     Ok(known)
 }
@@ -631,7 +624,7 @@ pub struct MessageFacts<'a> {
 }
 
 /// `None` for mail the user sent themselves (see [`sent_by_user`]).
-pub fn for_message(conn: &Connection, admin_ids: &[String], login: &str, m: &MessageFacts<'_>) -> Result<Option<SenderTrust>, String> {
+pub fn for_message(conn: &Connection, admin_ids: &[String], login: &str, m: &MessageFacts<'_>) -> DbResult<Option<SenderTrust>> {
     let known = known_for(conn, login, m.from_name, m.from_address)?;
     if known.own_addresses.contains(&m.from_address.trim().to_ascii_lowercase()) && sent_by_user(conn, m.folder, m.message_id)? {
         return Ok(None);
@@ -651,11 +644,10 @@ pub(crate) fn sent_or_drafts(name: &str, flags: &str) -> bool {
 /// Whether the user sent this message (from their own address) themselves:
 /// it is in Sent or Drafts, or a copy with its Message-ID is. Mail that only
 /// claims to be from the user (sent to them by someone else) is not.
-pub fn sent_by_user(conn: &Connection, folder: &str, message_id: Option<&str>) -> Result<bool, String> {
+pub fn sent_by_user(conn: &Connection, folder: &str, message_id: Option<&str>) -> DbResult<bool> {
     let flags: String = conn
         .query_row("SELECT COALESCE(flags, '') FROM folders WHERE name = ?1", [folder], |r| r.get(0))
-        .optional()
-        .map_err(|e| e.to_string())?
+        .optional()?
         .unwrap_or_default();
     if sent_or_drafts(folder, &flags) {
         return Ok(true);
@@ -666,13 +658,11 @@ pub fn sent_by_user(conn: &Connection, folder: &str, message_id: Option<&str>) -
         .prepare_cached(
             "SELECT m.folder, COALESCE(f.flags, '') FROM messages m LEFT JOIN folders f ON f.name = m.folder
              WHERE m.message_id IN (?1, ?2) LIMIT 50",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     let rows = stmt
-        .query_map(params![format!("<{bare}>"), bare], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        .map_err(|e| e.to_string())?;
+        .query_map(params![format!("<{bare}>"), bare], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     for row in rows {
-        let (f, fl) = row.map_err(|e| e.to_string())?;
+        let (f, fl) = row?;
         if sent_or_drafts(&f, &fl) {
             return Ok(true);
         }

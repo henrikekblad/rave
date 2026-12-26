@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::deliver::{self, Outcome, Sender};
 use super::{address_of, ie, plain_address, plan, significant_change, Object};
 use crate::db;
+use crate::db::DbResult;
 use crate::db::calendar::{parse_exdates, parse_stored_time, CalendarEvent, TimeForm};
 
 pub use rave_calendar::view::GuestView;
@@ -95,7 +96,7 @@ impl OwnEvent {
 }
 
 /// The event (master and changed occurrences) of the event or occurrence `id`.
-pub fn load_by_id(conn: &Connection, id: &str) -> Result<Option<OwnEvent>, String> {
+pub fn load_by_id(conn: &Connection, id: &str) -> DbResult<Option<OwnEvent>> {
     let master_id = match db::calendar::get_row(conn, id)? {
         Some(r) => r.series_id.unwrap_or(r.id),
         None => match db::calendar::split_occurrence_id(id) {
@@ -107,17 +108,15 @@ pub fn load_by_id(conn: &Connection, id: &str) -> Result<Option<OwnEvent>, Strin
 }
 
 /// The event whose master row has this id.
-pub fn load_master(conn: &Connection, master_id: &str) -> Result<Option<OwnEvent>, String> {
+pub fn load_master(conn: &Connection, master_id: &str) -> DbResult<Option<OwnEvent>> {
     let Some(master) = db::calendar::get_row(conn, master_id)?.filter(|m| m.series_id.is_none()) else { return Ok(None) };
     let (sequence, i_organize, statuses): (i64, i64, Option<String>) = conn
         .query_row("SELECT sequence, i_organize, guest_status FROM calendar_events WHERE id = ?1", [master_id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })
-        .map_err(|e| e.to_string())?;
+        })?;
     let ids: Vec<String> = conn
         .prepare("SELECT id FROM calendar_events WHERE series_id = ?1 ORDER BY recurrence_id")
-        .and_then(|mut st| st.query_map([master_id], |r| r.get(0))?.collect())
-        .map_err(|e| e.to_string())?;
+        .and_then(|mut st| st.query_map([master_id], |r| r.get(0))?.collect())?;
     let mut overrides = Vec::new();
     for id in ids {
         if let Some(r) = db::calendar::get_row(conn, &id)? {
@@ -128,11 +127,10 @@ pub fn load_master(conn: &Connection, master_id: &str) -> Result<Option<OwnEvent
 }
 
 /// The master of the event with this iCalendar UID in one of Rave's calendars.
-pub fn load_by_uid(conn: &Connection, uid: &str) -> Result<Option<OwnEvent>, String> {
+pub fn load_by_uid(conn: &Connection, uid: &str) -> DbResult<Option<OwnEvent>> {
     let id: Option<String> = conn
         .query_row("SELECT id FROM calendar_events WHERE uid = ?1 AND series_id IS NULL ORDER BY created_at LIMIT 1", [uid], |r| r.get(0))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     match id {
         Some(id) => load_master(conn, &id),
         None => Ok(None),
@@ -140,7 +138,7 @@ pub fn load_by_uid(conn: &Connection, uid: &str) -> Result<Option<OwnEvent>, Str
 }
 
 /// The guests of an event the user organizes with their answers, for the API.
-pub fn guest_views(conn: &Connection, event: &CalendarEvent, me: &[String]) -> Result<Vec<GuestView>, String> {
+pub fn guest_views(conn: &Connection, event: &CalendarEvent, me: &[String]) -> DbResult<Vec<GuestView>> {
     let master = event.series_id.clone().unwrap_or_else(|| event.id.clone());
     let Some(own) = load_master(conn, &master)? else { return Ok(Vec::new()) };
     if !own.i_organize {
@@ -403,7 +401,7 @@ pub(super) fn prepare(
     (login, authors): (&str, &Authors),
     now: chrono::DateTime<Utc>,
     sender: Option<&Sender>,
-) -> Result<Option<Prepared>, String> {
+) -> DbResult<Option<Prepared>> {
     let after = match after {
         Some(id) => load_master(conn, id)?,
         None => None,
@@ -447,8 +445,7 @@ pub(super) fn prepare(
         conn.execute(
             "UPDATE calendar_events SET sequence = ?2, dtstamp = ?3, guest_status = ?4 WHERE id = ?1",
             params![a.master.id, sequence, ie::stamp(now), json],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     }
     let after = match &after {
         Some(a) => load_master(conn, &a.master.id)?,
@@ -477,7 +474,7 @@ pub(super) fn prepare(
 /// SEQUENCE noted (`GuestStatus::sent`); a guest who gets a higher SEQUENCE
 /// than they had (a significant change) is asked again (NEEDS-ACTION).
 /// Nothing is written for an event that is gone.
-pub(super) fn record_sent(conn: &Connection, p: &Prepared, queued: bool) -> Result<(), String> {
+pub(super) fn record_sent(conn: &Connection, p: &Prepared, queued: bool) -> DbResult<()> {
     let Some(id) = p.master.as_deref() else { return Ok(()) };
     let Some(ev) = load_master(conn, id)? else { return Ok(()) };
     let mut statuses = ev.statuses.clone();
@@ -497,9 +494,8 @@ pub(super) fn record_sent(conn: &Connection, p: &Prepared, queued: bool) -> Resu
     conn.execute(
         "UPDATE calendar_events SET i_organize = 1, organizer = ?2, guest_status = ?3 WHERE id = ?1",
         params![id, p.organizer, json],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    )?;
+    Ok(())
 }
 
 /// After a change's update was held back ([`super::deferred`]): the user
@@ -507,7 +503,7 @@ pub(super) fn record_sent(conn: &Connection, p: &Prepared, queued: bool) -> Resu
 /// as `sent` (the event's SEQUENCE is already raised), so an answer to
 /// what they have still counts while the update waits and an undo keeps
 /// it. They are asked again once it goes out ([`note_delivered`]).
-pub(super) fn record_deferred(conn: &Connection, p: &Prepared) -> Result<(), String> {
+pub(super) fn record_deferred(conn: &Connection, p: &Prepared) -> DbResult<()> {
     let Some(id) = p.master.as_deref() else { return Ok(()) };
     let Some(ev) = load_master(conn, id)? else { return Ok(()) };
     let mut statuses = ev.statuses.clone();
@@ -521,9 +517,8 @@ pub(super) fn record_deferred(conn: &Connection, p: &Prepared) -> Result<(), Str
     conn.execute(
         "UPDATE calendar_events SET i_organize = 1, organizer = ?2, guest_status = ?3 WHERE id = ?1",
         params![id, p.organizer, json],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    )?;
+    Ok(())
 }
 
 /// The outbox worker sent the entry `outbox_id` to `to`: when it is a
@@ -533,7 +528,7 @@ pub(super) fn record_deferred(conn: &Connection, p: &Prepared) -> Result<(), Str
 /// a guest who gets a higher one than they had is asked again. Anything
 /// else (plain mail, cancellations, a shared calendar's meeting kept in
 /// another database) is left alone.
-pub fn note_delivered(conn: &Connection, outbox_id: &str, to: &[String]) -> Result<(), String> {
+pub fn note_delivered(conn: &Connection, outbox_id: &str, to: &[String]) -> DbResult<()> {
     let row: Option<(String, i64, String)> = conn
         .query_row(
             "SELECT ical_uid, sequence, target FROM itip_log
@@ -541,8 +536,7 @@ pub fn note_delivered(conn: &Connection, outbox_id: &str, to: &[String]) -> Resu
             [outbox_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let Some((uid, sequence, target)) = row else { return Ok(()) };
     let Some(ev) = load_master(conn, &target)?.filter(|e| e.i_organize && e.uid() == uid) else { return Ok(()) };
     let guests = attendee_addresses(&ev.master.attendees);
@@ -562,10 +556,9 @@ pub fn note_delivered(conn: &Connection, outbox_id: &str, to: &[String]) -> Resu
     }
     conn.execute(
         "UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1",
-        params![ev.master.id, serde_json::to_string(&statuses).map_err(|e| e.to_string())?],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+        params![ev.master.id, serde_json::to_string(&statuses)?],
+    )?;
+    Ok(())
 }
 
 /// One write's scheduling: the event as it was (`before`, `None` for a
@@ -641,7 +634,7 @@ pub(super) async fn run(
         }
     };
     let (me_c, after_ids, sender_c) = (me, after, sender.clone());
-    let prepared: Result<_, String> = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| {
+    let prepared: Result<_, db::DbError> = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| {
         let mut out = Vec::new();
         let mut before = before;
         let ids: Vec<Option<String>> = if after_ids.is_empty() { vec![None] } else { after_ids.into_iter().map(Some).collect() };

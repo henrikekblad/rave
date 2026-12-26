@@ -940,7 +940,7 @@ pub async fn import_status(
     let (daily, now) = (svc.import_daily_bytes, crate::fetch::now());
     let v = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| crate::fetch::import::view(c, id, daily, now))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -1492,7 +1492,7 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
             .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
         db::pool::with_user_db(&svc.db, &user, move |c| crate::smtp::identity::set(c, identity_id, Some(&settings)))
             .await
-            .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+            .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
     }
     // Google: the other parts picked (calendar, tasks, contacts, Drive) with the same sign-in.
     let google = crate::calendar::google::global().filter(|_| p.id == "google");

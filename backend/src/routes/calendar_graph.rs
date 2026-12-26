@@ -39,7 +39,7 @@ pub struct CalendarBody {
 }
 
 async fn view(pool: &db::pool::DbPoolManager, svc: &GraphAccounts, user: &str, id: i64) -> Result<Response, AppError> {
-    let v = db::pool::with_user_db(pool, user, move |c| accounts::get(c, id)).await.map_err(AppError::InternalError)?.ok_or_else(not_found)?;
+    let v = db::pool::with_user_db(pool, user, move |c| accounts::get(c, id)).await.map_err(|e| AppError::InternalError(e.to_string()))?.ok_or_else(not_found)?;
     Ok(Json(accounts::AccountView { refreshing: svc.is_refreshing(user, id), ..v }).into_response())
 }
 
@@ -47,7 +47,7 @@ pub async fn list(Extension(session): Extension<SessionState>, Extension(pool): 
     let Some(svc) = accounts::global() else {
         return Ok(Json(serde_json::json!({ "available": false, "accounts": [] })).into_response());
     };
-    let list = db::pool::with_user_db(&pool, &session.user_hash, accounts::list).await.map_err(AppError::InternalError)?;
+    let list = db::pool::with_user_db(&pool, &session.user_hash, accounts::list).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     let list: Vec<_> = list
         .into_iter()
         .map(|v| {
@@ -71,7 +71,7 @@ pub async fn update_calendar(
     let shown = body.visible == Some(true);
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::update_calendar(c, id, cal, body.visible, body.color.as_deref()))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     if !found {
         return Err(not_found());
     }
@@ -87,7 +87,7 @@ pub async fn remove(
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     service()?;
-    let deleted = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::delete(c, id)).await.map_err(AppError::InternalError)?;
+    let deleted = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::delete(c, id)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     if !deleted {
         return Err(not_found());
     }
@@ -100,7 +100,7 @@ pub async fn refresh(
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     let svc = service()?;
-    let exists = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::get(c, id)).await.map_err(AppError::InternalError)?.is_some();
+    let exists = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::get(c, id)).await.map_err(|e| AppError::InternalError(e.to_string()))?.is_some();
     if !exists {
         return Err(not_found());
     }

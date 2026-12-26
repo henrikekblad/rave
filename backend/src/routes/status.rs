@@ -410,7 +410,7 @@ pub async fn get_status(
         ))
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e: db::DbError| AppError::InternalError(e.to_string()))?;
     let policy = crate::body_cache::policy();
 
     let user_dir = Path::new(&config.data_dir).join(&user);

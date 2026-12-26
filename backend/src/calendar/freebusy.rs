@@ -33,6 +33,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::calendar::ical_edit::Ical;
 use crate::db;
+use crate::db::DbResult;
 
 /// The longest span asked about at once; longer requests are cut to it.
 pub const MAX_RANGE_DAYS: i64 = 366;
@@ -96,13 +97,12 @@ struct Transp {
 
 /// TRANSP as written in each object a client stored (`raw_ical`), for the
 /// masters that have one. `true`: transparent.
-fn transparency(conn: &Connection, masters: &HashSet<String>) -> Result<HashMap<String, Transp>, String> {
+fn transparency(conn: &Connection, masters: &HashSet<String>) -> DbResult<HashMap<String, Transp>> {
     let mut out = HashMap::new();
     let mut st = conn
-        .prepare("SELECT raw_ical FROM calendar_events WHERE id = ?1 AND raw_ical IS NOT NULL AND instr(upper(raw_ical), 'TRANSP') > 0")
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT raw_ical FROM calendar_events WHERE id = ?1 AND raw_ical IS NOT NULL AND instr(upper(raw_ical), 'TRANSP') > 0")?;
     for id in masters {
-        let Some(raw) = st.query_row([id], |r| r.get::<_, String>(0)).optional().map_err(|e| e.to_string())? else { continue };
+        let Some(raw) = st.query_row([id], |r| r.get::<_, String>(0)).optional()? else { continue };
         let Some(cal) = Ical::parse(&raw) else { continue };
         let mut t = Transp::default();
         for c in cal.components().filter(|c| c.kind() == "VEVENT") {
@@ -134,7 +134,7 @@ fn midnight(zone: Tz, d: NaiveDate) -> Option<DateTime<Utc>> {
 
 /// The busy time of `calendars` (ids in this database) that overlaps
 /// `[from, to)`, merged, earliest first. Periods are not cut to the range.
-pub fn busy_in(conn: &Connection, calendars: &[i64], from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Period>, String> {
+pub fn busy_in(conn: &Connection, calendars: &[i64], from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Period>> {
     if calendars.is_empty() || to <= from {
         return Ok(Vec::new());
     }

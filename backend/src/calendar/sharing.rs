@@ -39,6 +39,7 @@ use crate::db::calendar::{CalendarEvent, CreateEvent, UpdateEvent};
 use crate::db::calendar_series::Scope;
 use crate::db::server::{ServerDb, with_server_db};
 use crate::realtime::events::{EventBus, MailEvent};
+use crate::db::{DbError, DbResult};
 /// The roles, and what a member sees of a shared calendar's event (`rave-calendar`).
 pub use rave_calendar::view::{Role, SharedInfo};
 
@@ -138,10 +139,6 @@ impl From<rusqlite::Error> for ShareError {
     }
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
-
 /// A new share id: 16 random bytes, hex.
 pub fn new_id() -> String {
     let mut b = [0u8; 16];
@@ -183,26 +180,24 @@ pub enum Added {
 
 /// Share a calendar with a member (once per calendar and member), within
 /// [`MAX_MEMBERS`] and [`MAX_SHARES_PER_MEMBER`]; logged.
-pub fn add(conn: &Connection, s: &Share) -> Result<Added, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn add(conn: &Connection, s: &Share) -> DbResult<Added> {
+    let tx = db::write_tx(conn)?;
     if let Some(old) = tx
         .query_row(
             &format!("SELECT {COLS} FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2 AND member_hash = ?3"),
             params![s.owner_hash, s.calendar_uid, s.member_hash],
             share_row,
         )
-        .optional()
-        .map_err(sql)?
+        .optional()?
     {
         return Ok(Added::Exists(old));
     }
     let members: i64 = tx
-        .query_row("SELECT COUNT(*) FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2", params![s.owner_hash, s.calendar_uid], |r| r.get(0))
-        .map_err(sql)?;
+        .query_row("SELECT COUNT(*) FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2", params![s.owner_hash, s.calendar_uid], |r| r.get(0))?;
     if members >= MAX_MEMBERS {
         return Ok(Added::MemberLimit);
     }
-    let theirs: i64 = tx.query_row("SELECT COUNT(*) FROM calendar_shares WHERE member_hash = ?1", [&s.member_hash], |r| r.get(0)).map_err(sql)?;
+    let theirs: i64 = tx.query_row("SELECT COUNT(*) FROM calendar_shares WHERE member_hash = ?1", [&s.member_hash], |r| r.get(0))?;
     if theirs >= MAX_SHARES_PER_MEMBER {
         return Ok(Added::ShareLimit);
     }
@@ -221,73 +216,71 @@ pub fn add(conn: &Connection, s: &Share) -> Result<Added, String> {
             s.created_at,
             s.created_by
         ],
-    )
-    .map_err(sql)?;
+    )?;
     log(&tx, &s.owner_hash, &s.calendar_uid, &s.created_by, "added", Some(&format!("member={} role={}", s.member_login, s.role.as_str())), s.created_at);
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Added::New(s.clone()))
 }
 
 /// The members of one of the owner's calendars, oldest first.
-pub fn members_of(conn: &Connection, owner_hash: &str, calendar_uid: &str) -> Result<Vec<Share>, String> {
+pub fn members_of(conn: &Connection, owner_hash: &str, calendar_uid: &str) -> DbResult<Vec<Share>> {
     let mut st = conn
-        .prepare(&format!("SELECT {COLS} FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2 ORDER BY created_at, id"))
-        .map_err(sql)?;
-    let rows = st.query_map(params![owner_hash, calendar_uid], share_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .prepare(&format!("SELECT {COLS} FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2 ORDER BY created_at, id"))?;
+    let rows = st.query_map(params![owner_hash, calendar_uid], share_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Every share the owner made.
-pub fn shares_of_owner(conn: &Connection, owner_hash: &str) -> Result<Vec<Share>, String> {
-    let mut st = conn.prepare(&format!("SELECT {COLS} FROM calendar_shares WHERE owner_hash = ?1 ORDER BY created_at, id")).map_err(sql)?;
-    let rows = st.query_map([owner_hash], share_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn shares_of_owner(conn: &Connection, owner_hash: &str) -> DbResult<Vec<Share>> {
+    let mut st = conn.prepare(&format!("SELECT {COLS} FROM calendar_shares WHERE owner_hash = ?1 ORDER BY created_at, id"))?;
+    let rows = st.query_map([owner_hash], share_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Every calendar shared with the member, oldest first.
-pub fn shares_for(conn: &Connection, member_hash: &str) -> Result<Vec<Share>, String> {
-    let mut st = conn.prepare(&format!("SELECT {COLS} FROM calendar_shares WHERE member_hash = ?1 ORDER BY created_at, id")).map_err(sql)?;
-    let rows = st.query_map([member_hash], share_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn shares_for(conn: &Connection, member_hash: &str) -> DbResult<Vec<Share>> {
+    let mut st = conn.prepare(&format!("SELECT {COLS} FROM calendar_shares WHERE member_hash = ?1 ORDER BY created_at, id"))?;
+    let rows = st.query_map([member_hash], share_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// A share by id, only for its member.
-pub fn share_for_member(conn: &Connection, id: &str, member_hash: &str) -> Result<Option<Share>, String> {
+pub fn share_for_member(conn: &Connection, id: &str, member_hash: &str) -> DbResult<Option<Share>> {
     conn.query_row(&format!("SELECT {COLS} FROM calendar_shares WHERE id = ?1 AND member_hash = ?2"), params![id, member_hash], share_row)
         .optional()
-        .map_err(sql)
+        .map_err(DbError::from)
 }
 
 /// A share by id, only for its owner and calendar.
-pub fn share_of_owner(conn: &Connection, id: &str, owner_hash: &str, calendar_uid: &str) -> Result<Option<Share>, String> {
+pub fn share_of_owner(conn: &Connection, id: &str, owner_hash: &str, calendar_uid: &str) -> DbResult<Option<Share>> {
     conn.query_row(
         &format!("SELECT {COLS} FROM calendar_shares WHERE id = ?1 AND owner_hash = ?2 AND calendar_uid = ?3"),
         params![id, owner_hash, calendar_uid],
         share_row,
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// The owner gives a member another role; logged. The share as it was.
-pub fn set_role(conn: &Connection, owner_hash: &str, calendar_uid: &str, id: &str, role: Role, actor: &str, now: i64) -> Result<Option<Share>, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn set_role(conn: &Connection, owner_hash: &str, calendar_uid: &str, id: &str, role: Role, actor: &str, now: i64) -> DbResult<Option<Share>> {
+    let tx = db::write_tx(conn)?;
     let Some(old) = share_of_owner(&tx, id, owner_hash, calendar_uid)? else { return Ok(None) };
     if old.role != role {
-        tx.execute("UPDATE calendar_shares SET role = ?2 WHERE id = ?1", params![id, role.as_str()]).map_err(sql)?;
+        tx.execute("UPDATE calendar_shares SET role = ?2 WHERE id = ?1", params![id, role.as_str()])?;
         log(&tx, owner_hash, calendar_uid, actor, "role_changed", Some(&format!("member={} from={} to={}", old.member_login, old.role.as_str(), role.as_str())), now);
     }
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Some(old))
 }
 
 /// The owner removes a member; logged. The share, when it was there.
-pub fn remove_member(conn: &Connection, owner_hash: &str, calendar_uid: &str, id: &str, actor: &str, now: i64) -> Result<Option<Share>, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn remove_member(conn: &Connection, owner_hash: &str, calendar_uid: &str, id: &str, actor: &str, now: i64) -> DbResult<Option<Share>> {
+    let tx = db::write_tx(conn)?;
     let Some(old) = share_of_owner(&tx, id, owner_hash, calendar_uid)? else { return Ok(None) };
-    tx.execute("DELETE FROM calendar_shares WHERE id = ?1", [id]).map_err(sql)?;
+    tx.execute("DELETE FROM calendar_shares WHERE id = ?1", [id])?;
     log(&tx, owner_hash, calendar_uid, actor, "removed", Some(&format!("member={}", old.member_login)), now);
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Some(old))
 }
 
@@ -309,54 +302,54 @@ pub fn remove_members(conn: &Connection, owner_hash: &str, calendar_uid: &str, a
 }
 
 /// The member takes a calendar off their list; logged for its owner.
-pub fn leave(conn: &Connection, id: &str, member_hash: &str, now: i64) -> Result<Option<Share>, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn leave(conn: &Connection, id: &str, member_hash: &str, now: i64) -> DbResult<Option<Share>> {
+    let tx = db::write_tx(conn)?;
     let Some(old) = share_for_member(&tx, id, member_hash)? else { return Ok(None) };
-    tx.execute("DELETE FROM calendar_shares WHERE id = ?1", [id]).map_err(sql)?;
+    tx.execute("DELETE FROM calendar_shares WHERE id = ?1", [id])?;
     log(&tx, &old.owner_hash, &old.calendar_uid, &old.member_login, "left", None, now);
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Some(old))
 }
 
 /// The member's own colour and reminders for a calendar shared with them
 /// (`None`: unchanged; `Some(None)`: back to as it is).
-pub fn set_view(conn: &Connection, id: &str, member_hash: &str, color: Option<Option<String>>, reminder: Option<Option<i64>>) -> Result<Option<Share>, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn set_view(conn: &Connection, id: &str, member_hash: &str, color: Option<Option<String>>, reminder: Option<Option<i64>>) -> DbResult<Option<Share>> {
+    let tx = db::write_tx(conn)?;
     if share_for_member(&tx, id, member_hash)?.is_none() {
         return Ok(None);
     }
     if let Some(c) = color {
-        tx.execute("UPDATE calendar_shares SET member_color = ?2 WHERE id = ?1", params![id, c]).map_err(sql)?;
+        tx.execute("UPDATE calendar_shares SET member_color = ?2 WHERE id = ?1", params![id, c])?;
     }
     if let Some(r) = reminder {
-        tx.execute("UPDATE calendar_shares SET member_reminder = ?2 WHERE id = ?1", params![id, r]).map_err(sql)?;
+        tx.execute("UPDATE calendar_shares SET member_reminder = ?2 WHERE id = ?1", params![id, r])?;
     }
     let s = share_for_member(&tx, id, member_hash)?;
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(s)
 }
 
 /// The owner deletes a calendar: its members go first; logged. The shares
 /// that went.
-pub fn remove_calendar(conn: &Connection, owner_hash: &str, calendar_uid: &str, actor: &str, now: i64) -> Result<Vec<Share>, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn remove_calendar(conn: &Connection, owner_hash: &str, calendar_uid: &str, actor: &str, now: i64) -> DbResult<Vec<Share>> {
+    let tx = db::write_tx(conn)?;
     let gone = members_of(&tx, owner_hash, calendar_uid)?;
     if !gone.is_empty() {
-        tx.execute("DELETE FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2", params![owner_hash, calendar_uid]).map_err(sql)?;
+        tx.execute("DELETE FROM calendar_shares WHERE owner_hash = ?1 AND calendar_uid = ?2", params![owner_hash, calendar_uid])?;
         log(&tx, owner_hash, calendar_uid, actor, "calendar_deleted", Some(&format!("members={}", gone.len())), now);
     }
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(gone)
 }
 
 /// Last access by its member, written at most every [`TOUCH_EVERY`].
-pub fn touch(conn: &Connection, id: &str, now: i64) -> Result<(), String> {
+pub fn touch(conn: &Connection, id: &str, now: i64) -> DbResult<()> {
     conn.execute(
         "UPDATE calendar_shares SET last_access_at = ?2 WHERE id = ?1 AND (last_access_at IS NULL OR last_access_at <= ?3)",
         params![id, now, now - TOUCH_EVERY],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// One entry of a calendar's membership log.
@@ -383,20 +376,18 @@ pub fn log(conn: &Connection, owner_hash: &str, calendar_uid: &str, actor: &str,
 }
 
 /// A calendar's membership log, newest first.
-pub fn log_of(conn: &Connection, owner_hash: &str, calendar_uid: &str, limit: usize) -> Result<Vec<LogEntry>, String> {
+pub fn log_of(conn: &Connection, owner_hash: &str, calendar_uid: &str, limit: usize) -> DbResult<Vec<LogEntry>> {
     let mut st = conn
-        .prepare("SELECT at, actor_login, event, detail FROM calendar_share_log WHERE owner_hash = ?1 AND calendar_uid = ?2 ORDER BY at DESC, id DESC LIMIT ?3")
-        .map_err(sql)?;
+        .prepare("SELECT at, actor_login, event, detail FROM calendar_share_log WHERE owner_hash = ?1 AND calendar_uid = ?2 ORDER BY at DESC, id DESC LIMIT ?3")?;
     let rows = st
-        .query_map(params![owner_hash, calendar_uid, limit as i64], |r| Ok(LogEntry { at: r.get(0)?, actor: r.get(1)?, event: r.get(2)?, detail: r.get(3)? }))
-        .map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .query_map(params![owner_hash, calendar_uid, limit as i64], |r| Ok(LogEntry { at: r.get(0)?, actor: r.get(1)?, event: r.get(2)?, detail: r.get(3)? }))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Someone a calendar can be shared with: a login Rave knows (any
 /// spelling), not disabled or being deleted. Their `(user_hash, login)`.
 /// Accounts on another mail server may be members (calendars need no mail).
-pub fn member_candidate(conn: &Connection, login: &str) -> Result<Option<(String, String)>, String> {
+pub fn member_candidate(conn: &Connection, login: &str) -> DbResult<Option<(String, String)>> {
     conn.query_row(
         "SELECT user_hash, login FROM users
          WHERE rave_lower(login) = rave_lower(?1) AND disabled_at IS NULL AND deletion_pending_at IS NULL
@@ -405,7 +396,7 @@ pub fn member_candidate(conn: &Connection, login: &str) -> Result<Option<(String
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// The user's data was deleted (`users::shutdown::delete_user_data`): the
@@ -413,26 +404,26 @@ pub fn member_candidate(conn: &Connection, login: &str) -> Result<Option<(String
 /// member first), and the calendars shared with them leave their owners'
 /// lists (logged there). Never on a sign-out, reset or disable. The shares
 /// the user had made (their members are told).
-pub fn forget_user(conn: &Connection, user_hash: &str, now: i64) -> Result<Vec<Share>, String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+pub fn forget_user(conn: &Connection, user_hash: &str, now: i64) -> DbResult<Vec<Share>> {
+    let tx = db::write_tx(conn)?;
     for s in shares_for(&tx, user_hash)? {
         log(&tx, &s.owner_hash, &s.calendar_uid, &s.member_login, "user_deleted", Some(&format!("member={}", s.member_login)), now);
     }
     let owned = shares_of_owner(&tx, user_hash)?;
-    tx.execute("DELETE FROM calendar_shares WHERE owner_hash = ?1 OR member_hash = ?1", [user_hash]).map_err(sql)?;
-    tx.execute("DELETE FROM calendar_share_log WHERE owner_hash = ?1", [user_hash]).map_err(sql)?;
-    tx.commit().map_err(sql)?;
+    tx.execute("DELETE FROM calendar_shares WHERE owner_hash = ?1 OR member_hash = ?1", [user_hash])?;
+    tx.execute("DELETE FROM calendar_share_log WHERE owner_hash = ?1", [user_hash])?;
+    tx.commit()?;
     Ok(owned)
 }
 
 /// The data directory `from` became `to` (LOGIN_CASE): the rows follow.
-pub fn move_user(conn: &Connection, from: &str, to: &str) -> Result<(), String> {
+pub fn move_user(conn: &Connection, from: &str, to: &str) -> DbResult<()> {
     for q in [
         "UPDATE calendar_shares SET owner_hash = ?2 WHERE owner_hash = ?1",
         "UPDATE calendar_shares SET member_hash = ?2 WHERE member_hash = ?1",
         "UPDATE calendar_share_log SET owner_hash = ?2 WHERE owner_hash = ?1",
     ] {
-        conn.execute(q, params![from, to]).map_err(sql)?;
+        conn.execute(q, params![from, to])?;
     }
     Ok(())
 }
@@ -447,7 +438,7 @@ pub struct Membership {
     pub role: Role,
 }
 
-pub fn memberships(conn: &Connection, member_hash: &str) -> Result<Vec<Membership>, String> {
+pub fn memberships(conn: &Connection, member_hash: &str) -> DbResult<Vec<Membership>> {
     Ok(shares_for(conn, member_hash)?
         .into_iter()
         .map(|s| Membership { owner: s.owner_login, calendar_uid: s.calendar_uid, role: s.role })
@@ -471,8 +462,8 @@ impl Env {
     }
 }
 
-async fn server<T: Send + 'static>(env: &Env, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> Result<T, ShareError> {
-    with_server_db(&env.server_db, f).await.map_err(ShareError::Db)
+async fn server<T: Send + 'static>(env: &Env, f: impl FnOnce(&Connection) -> DbResult<T> + Send + 'static) -> Result<T, ShareError> {
+    with_server_db(&env.server_db, f).await.map_err(ShareError::from)
 }
 
 /// Whether the owner's calendars can be reached: active (not disabled, not
@@ -482,7 +473,7 @@ pub(crate) async fn owner_usable(env: &Env, owner_hash: &str) -> bool {
         return false;
     }
     let owner = owner_hash.to_string();
-    server(env, move |c| Ok(crate::files::sharing::owner_active(c, &owner)?)).await.unwrap_or(false)
+    server(env, move |c| crate::files::sharing::owner_active(c, &owner)).await.unwrap_or(false)
 }
 
 /// A calendar shared with the caller, reached: the share as it is now and
@@ -565,7 +556,7 @@ impl Organizers {
 
 /// The current `write` members of each of an owner's calendars (by
 /// calendar UID), from the server database.
-pub fn writers_in(conn: &Connection, owner_hash: &str) -> Result<HashMap<String, Vec<String>>, String> {
+pub fn writers_in(conn: &Connection, owner_hash: &str) -> DbResult<HashMap<String, Vec<String>>> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
     for s in shares_of_owner(conn, owner_hash)? {
         if s.role == Role::Write {
@@ -818,9 +809,9 @@ async fn reach_all(env: &Env, member_hash: &str, details_only: bool) -> Result<(
 async fn on_owner<T: Send + 'static>(
     env: &Env,
     s: &Shared,
-    f: impl FnOnce(&Connection) -> Result<Result<T, ShareError>, String> + Send + 'static,
+    f: impl FnOnce(&Connection) -> DbResult<Result<T, ShareError>> + Send + 'static,
 ) -> Result<T, ShareError> {
-    db::pool::with_user_db(&env.pool, &s.share.owner_hash, f).await.map_err(ShareError::Db)?
+    db::pool::with_user_db(&env.pool, &s.share.owner_hash, f).await.map_err(ShareError::from)?
 }
 
 /// A calendar shared with the caller, for the CalDAV server
@@ -841,7 +832,7 @@ pub async fn on_shared_calendar<T: Send + 'static>(
         return Err(ShareError::NotFound);
     }
     let shared = s.clone();
-    let out = on_owner(env, &s, move |c| f(c, &shared).map(Ok)).await?;
+    let out = on_owner(env, &s, move |c| Ok(f(c, &shared).map_err(ShareError::Db))).await?;
     Ok((s, out))
 }
 
@@ -1099,7 +1090,7 @@ pub async fn get_event(env: &Env, member_hash: &str, id: &str) -> Result<Calenda
     }
     let (event, cal, shared) = (event.to_string(), s.calendar_id, s.clone());
     on_owner(env, &s, move |c| {
-        if db::calendars::calendar_of(c, &event).map_err(|e| e.to_string())? != Some(cal) {
+        if db::calendars::calendar_of(c, &event)? != Some(cal) {
             return Ok(Err(ShareError::EventNotFound));
         }
         Ok(db::calendar::get_event(c, &event)?.map(|e| shared.project(e)).ok_or(ShareError::EventNotFound))
@@ -1132,11 +1123,11 @@ pub async fn create_event(env: &Env, member_hash: &str, member_login: &str, shar
     body.reminder_minutes = None;
     let (cal, login, shared) = (s.calendar_id, member_login.to_string(), s.clone());
     let event = on_owner(env, &s, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
+        let tx = db::write_tx(c)?;
         let e = db::calendar::create_event_in(&tx, &body, Some(cal))?;
         db::calendar::mark_created(&tx, &e.id, &login)?;
         let e = db::calendar::get_event(&tx, &e.id)?;
-        tx.commit().map_err(sql)?;
+        tx.commit()?;
         Ok(Ok(e.map(|e| shared.project(e))))
     })
     .await?;
@@ -1155,8 +1146,8 @@ pub async fn update_event(env: &Env, member_hash: &str, member_login: &str, id: 
     body.reminder_minutes = None;
     let (event, cal, login, who, shared) = (event.to_string(), s.calendar_id, member_login.to_string(), s.organizers.clone(), s.clone());
     let updated = on_owner(env, &s, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
-        if db::calendars::calendar_of(&tx, &event).map_err(|e| e.to_string())? != Some(cal) {
+        let tx = db::write_tx(c)?;
+        if db::calendars::calendar_of(&tx, &event)? != Some(cal) {
             return Ok(Err(ShareError::EventNotFound));
         }
         let Some(current) = db::calendar::get_event(&tx, &event)? else { return Ok(Err(ShareError::EventNotFound)) };
@@ -1166,7 +1157,7 @@ pub async fn update_event(env: &Env, member_hash: &str, member_login: &str, id: 
         let Some(updated) = db::calendar_series::update_scoped(&tx, &event, &body, scope)? else { return Ok(Err(ShareError::EventNotFound)) };
         db::calendar::mark_updated(&tx, &updated.id, &login)?;
         let updated = db::calendar::get_event(&tx, &updated.id)?;
-        tx.commit().map_err(sql)?;
+        tx.commit()?;
         Ok(Ok(updated.map(|e| shared.project(e))))
     })
     .await?;
@@ -1181,8 +1172,8 @@ pub async fn delete_event(env: &Env, member_hash: &str, member_login: &str, id: 
     writable(&s)?;
     let (event, cal, login, who) = (event.to_string(), s.calendar_id, member_login.to_string(), s.organizers.clone());
     on_owner(env, &s, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
-        if db::calendars::calendar_of(&tx, &event).map_err(|e| e.to_string())? != Some(cal) {
+        let tx = db::write_tx(c)?;
+        if db::calendars::calendar_of(&tx, &event)? != Some(cal) {
             return Ok(Err(ShareError::EventNotFound));
         }
         let Some(current) = db::calendar::get_event(&tx, &event)? else { return Ok(Err(ShareError::EventNotFound)) };
@@ -1192,7 +1183,7 @@ pub async fn delete_event(env: &Env, member_hash: &str, member_login: &str, id: 
         if !db::calendar_series::delete_scoped(&tx, &event, scope)? {
             return Ok(Err(ShareError::EventNotFound));
         }
-        tx.commit().map_err(sql)?;
+        tx.commit()?;
         Ok(Ok(()))
     })
     .await?;
@@ -1252,7 +1243,7 @@ pub async fn leave_calendar(env: &Env, bus: &EventBus, member_hash: &str, share_
 async fn tell_owner(env: &Env, bus: &EventBus, s: &Share) {
     let (owner, uid) = (s.owner_hash.clone(), s.calendar_uid.clone());
     let id: Option<i64> = db::pool::with_user_db(&env.pool, &s.owner_hash, move |c| {
-        c.query_row("SELECT id FROM calendars WHERE uid = ?1", [uid], |r| r.get(0)).optional().map_err(sql)
+        c.query_row("SELECT id FROM calendars WHERE uid = ?1", [uid], |r| r.get(0)).optional().map_err(DbError::from)
     })
     .await
     .ok()
@@ -1269,7 +1260,7 @@ async fn tell_owner(env: &Env, bus: &EventBus, s: &Share) {
 /// One of the owner's own calendars by id: its uid.
 async fn own_uid(env: &Env, owner_hash: &str, calendar_id: i64) -> Result<String, ShareError> {
     db::pool::with_user_db(&env.pool, owner_hash, move |c| {
-        c.query_row("SELECT uid FROM calendars WHERE id = ?1", [calendar_id], |r| r.get::<_, String>(0)).optional().map_err(sql)
+        c.query_row("SELECT uid FROM calendars WHERE id = ?1", [calendar_id], |r| r.get::<_, String>(0)).optional().map_err(DbError::from)
     })
     .await?
     .ok_or(ShareError::NotFound)
@@ -1316,7 +1307,7 @@ pub async fn add_member(env: &Env, bus: &EventBus, owner_hash: &str, owner_login
         return Err(ShareError::Invalid("Not a role that can be given".to_string()));
     }
     let owner = owner_hash.to_string();
-    if server(env, move |c| Ok(crate::files::sharing::on_custom_server(c, &owner)?)).await? {
+    if server(env, move |c| crate::files::sharing::on_custom_server(c, &owner)).await? {
         return Err(ShareError::CustomServer);
     }
     let uid = own_uid(env, owner_hash, calendar_id).await?;
@@ -1408,7 +1399,7 @@ pub async fn remove_member_of(env: &Env, bus: &EventBus, owner_hash: &str, owner
 pub async fn remove_all_members(env: &Env, bus: &EventBus, owner_hash: &str, owner_login: &str, calendar_id: i64) -> Result<usize, ShareError> {
     let uid = own_uid(env, owner_hash, calendar_id).await?;
     let (owner, actor, now) = (owner_hash.to_string(), owner_login.to_string(), chrono::Utc::now().timestamp());
-    let gone = server(env, move |c| remove_members(c, &owner, &uid, &actor, now).map_err(sql)).await?;
+    let gone = server(env, move |c| Ok(remove_members(c, &owner, &uid, &actor, now)?)).await?;
     for s in &gone {
         bus.publish(&s.member_hash, MailEvent::CalendarChanged { calendars: Vec::new(), removed: vec![quick_key(&s.id)] }).await;
     }

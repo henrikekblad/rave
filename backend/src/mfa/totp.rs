@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use totp_rs::{Algorithm, Secret, TOTP};
 
 use crate::db::mfa as db;
+use crate::db::{DbContext, DbError, DbResult};
 
 const TOTP_DIGITS: usize = 6;
 const TOTP_STEP: u64 = 30;
@@ -55,10 +56,10 @@ pub fn verify_and_record(
     conn: &Connection,
     secret_b32: &str,
     code: &str,
-) -> Result<bool, String> {
+) -> DbResult<bool> {
     let secret_bytes = Secret::Encoded(secret_b32.to_string())
         .to_bytes()
-        .map_err(|e| format!("Invalid base32 secret: {e}"))?;
+        .map_err(|e| DbError::corrupt(format!("Invalid base32 secret: {e}")))?;
 
     let totp = TOTP::new(
         Algorithm::SHA1,
@@ -69,11 +70,11 @@ pub fn verify_and_record(
         None,
         String::new(),
     )
-    .map_err(|e| format!("TOTP init failed: {e}"))?;
+    .map_err(|e| DbError::corrupt(format!("TOTP init failed: {e}")))?;
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|e| format!("Clock error: {e}"))?
+        .map_err(|e| DbError::unavailable(format!("Clock error: {e}")))?
         .as_secs();
 
     let current_step = now / TOTP_STEP;
@@ -101,14 +102,14 @@ pub fn verify_and_record(
     Ok(false)
 }
 
-fn now() -> Result<i64, String> {
-    Ok(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| format!("Clock error: {e}"))?.as_secs() as i64)
+fn now() -> DbResult<i64> {
+    Ok(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| DbError::unavailable(format!("Clock error: {e}")))?.as_secs() as i64)
 }
 
 /// Returns `true` if the account is currently locked out (five wrong
 /// second factors after a correct password, from anywhere).
-pub fn is_locked_out(conn: &Connection) -> Result<bool, String> {
-    db::check_lockout(conn, now()?).map_err(String::from)
+pub fn is_locked_out(conn: &Connection) -> DbResult<bool> {
+    db::check_lockout(conn, now()?)
 }
 
 /// What failures are counted by: an IPv4 address, or the /64 of an IPv6
@@ -128,21 +129,21 @@ pub fn source_key(ip: std::net::IpAddr) -> String {
 
 /// Whether sign-in steps for this account are refused from `source`: the
 /// account is locked out, or this source is.
-pub fn is_locked_out_from(conn: &Connection, source: &str) -> Result<bool, String> {
+pub fn is_locked_out_from(conn: &Connection, source: &str) -> DbResult<bool> {
     Ok(is_locked_out(conn)? || db::check_source_lockout(conn, source, now()?)?)
 }
 
 /// A failed step from `source` (a wrong password or passkey answer to a
 /// challenge made for this account, or a wrong code): counted for that
 /// source only, so a stranger cannot lock the account's owner out.
-pub fn record_source_failure(conn: &Connection, source: &str) -> Result<(), String> {
-    db::increment_source_lockout(conn, source, MAX_FAILURES, LOCKOUT_SECONDS).map_err(String::from)
+pub fn record_source_failure(conn: &Connection, source: &str) -> DbResult<()> {
+    db::increment_source_lockout(conn, source, MAX_FAILURES, LOCKOUT_SECONDS)
 }
 
 /// Every step passed from `source`: its count and the account's start over.
-pub fn record_success(conn: &Connection, source: &str) -> Result<(), String> {
+pub fn record_success(conn: &Connection, source: &str) -> DbResult<()> {
     db::reset_source_lockout(conn, source)?;
-    db::reset_lockout(conn).map_err(String::from)
+    db::reset_lockout(conn)
 }
 
 /// The outcome of [`check_code`].
@@ -159,11 +160,11 @@ pub enum CodeCheck {
 /// transaction, so requests sent side by side cannot all be compared
 /// before the first failures lock the account (each sees the counts of
 /// those before it).
-pub fn check_code(conn: &Connection, secret_b32: &str, code: &str, source: &str) -> Result<CodeCheck, String> {
+pub fn check_code(conn: &Connection, secret_b32: &str, code: &str, source: &str) -> DbResult<CodeCheck> {
     // Dropped without a commit (an error, or a COMMIT that failed and left
     // the transaction open), it rolls back: the pooled connection is never
     // handed on inside a transaction.
-    let tx = crate::db::write_tx(conn).map_err(|e| format!("DB error starting the code check: {e}"))?;
+    let tx = crate::db::write_tx(conn).context("DB error starting the code check")?;
     let outcome = if is_locked_out_from(&tx, source)? {
         CodeCheck::LockedOut
     } else if verify_and_record(&tx, secret_b32, code)? {
@@ -173,7 +174,7 @@ pub fn check_code(conn: &Connection, secret_b32: &str, code: &str, source: &str)
         record_source_failure(&tx, source)?;
         CodeCheck::Rejected
     };
-    tx.commit().map_err(|e| format!("DB error ending the code check: {e}"))?;
+    tx.commit().context("DB error ending the code check")?;
     Ok(outcome)
 }
 
@@ -298,7 +299,7 @@ mod tests {
         )
         .unwrap();
         let err = check_code(&conn, &secret, "000000", "192.0.2.1").unwrap_err();
-        assert!(err.contains("ending the code check"), "{err}");
+        assert!(err.to_string().contains("ending the code check"), "{err}");
         assert!(conn.is_autocommit(), "no transaction left open");
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM mfa_lockout_sources", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0, "rolled back");

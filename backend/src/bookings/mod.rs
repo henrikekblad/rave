@@ -131,14 +131,14 @@ fn sender_authenticated(conn: &rusqlite::Connection, folder: &str, uid: u32, che
 /// sender is authenticated: `check`), unless already read by this version
 /// (or it is in junk or trash, or has no Message-ID), and keeps them. Its
 /// attachments are read after, off this connection ([`read_attachments`]).
-pub fn scan(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, excluded: bool, check: &SenderCheck) -> Result<Scanned, String> {
+pub fn scan(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, excluded: bool, check: &SenderCheck) -> crate::db::DbResult<Scanned> {
     if excluded {
         return Ok(Scanned::default());
     }
     scan_with(conn, folder, uid, html, text, rules(), check)
 }
 
-fn scan_with(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, rules: &rave_itinerary::rules::Rules, check: &SenderCheck) -> Result<Scanned, String> {
+fn scan_with(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, rules: &rave_itinerary::rules::Rules, check: &SenderCheck) -> crate::db::DbResult<Scanned> {
     let Some((message_id, mut mail, date_epoch)) = store::facts_of(conn, folder, uid)? else { return Ok(Scanned::default()) };
     if let Some(n) = store::scanned(conn, &message_id, VERSION)? {
         return Ok(Scanned { found: n, read_now: false, date_epoch, ..Default::default() });
@@ -187,7 +187,7 @@ pub fn shapes(attachments: &[ImapAttachment]) -> Vec<(String, Option<String>, us
 /// message (a member's own, for a shared mailbox's folder). `scanned`: what
 /// [`scan`] found (the mail's date, and its sender when authenticated, for
 /// the rules over rail tickets). Returns how many it has then.
-pub async fn read_attachments(pools: &crate::db::pool::DbPoolManager, events: &EventBus, user: &str, folder: &str, uid: u32, attachments: &[ImapAttachment], scanned: &Scanned) -> Result<usize, String> {
+pub async fn read_attachments(pools: &crate::db::pool::DbPoolManager, events: &EventBus, user: &str, folder: &str, uid: u32, attachments: &[ImapAttachment], scanned: &Scanned) -> crate::db::DbResult<usize> {
     let mail = itinerary::MailFacts { from: scanned.sender.clone(), subject: scanned.subject.clone(), date: itinerary::mail_day(scanned.date_epoch) };
     let more = itinerary::from_attachments(user, attachments, &mail).await;
     let name = folder.to_string();

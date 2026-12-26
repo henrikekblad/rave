@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use super::types::SmtpCredentials;
 use crate::error::AppError;
 use crate::secret_box::SecretBox;
+use crate::db::{DbContext, DbResult};
 
 /// Ports an identity may send through unless `FETCH_SMTP_ALLOWED_PORTS` says otherwise.
 pub const DEFAULT_ALLOWED_PORTS: [u16; 3] = [465, 587, 2525];
@@ -152,25 +153,25 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Settings> {
 
 const COLS: &str = "identity_id, mode, account_id, host, port, security, username, password_enc";
 
-pub fn get(conn: &Connection, identity_id: i64) -> Result<Option<Settings>, String> {
+pub fn get(conn: &Connection, identity_id: i64) -> DbResult<Option<Settings>> {
     conn.query_row(&format!("SELECT {COLS} FROM identity_smtp WHERE identity_id = ?1"), [identity_id], row)
         .optional()
-        .map_err(|e| format!("identity smtp: {e}"))
+        .context("identity smtp")
 }
 
 /// Every identity's settings: identity id → settings.
-pub fn all(conn: &Connection) -> Result<std::collections::HashMap<i64, Settings>, String> {
+pub fn all(conn: &Connection) -> DbResult<std::collections::HashMap<i64, Settings>> {
     let mut stmt = conn
         .prepare(&format!("SELECT {COLS} FROM identity_smtp"))
-        .map_err(|e| format!("identity smtp: {e}"))?;
+        .context("identity smtp")?;
     let rows = stmt
         .query_map([], |r| row(r).map(|s| (s.identity_id, s)))
-        .map_err(|e| format!("identity smtp: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("identity smtp: {e}"))
+        .context("identity smtp")?;
+    rows.collect::<Result<_, _>>().context("identity smtp")
 }
 
 /// Save (or with `None`, remove: back to the default server).
-pub fn set(conn: &Connection, identity_id: i64, s: Option<&Settings>) -> Result<(), String> {
+pub fn set(conn: &Connection, identity_id: i64, s: Option<&Settings>) -> DbResult<()> {
     match s {
         None => conn.execute("DELETE FROM identity_smtp WHERE identity_id = ?1", [identity_id]),
         Some(s) => conn.execute(
@@ -182,12 +183,12 @@ pub fn set(conn: &Connection, identity_id: i64, s: Option<&Settings>) -> Result<
         ),
     }
     .map(|_| ())
-    .map_err(|e| format!("identity smtp: {e}"))
+    .context("identity smtp")
 }
 
 /// The identity a send goes out as: the chosen one, else the one whose
 /// address is the From address.
-pub fn identity_for(conn: &Connection, identity_id: Option<i64>, from: &str) -> Result<Option<i64>, String> {
+pub fn identity_for(conn: &Connection, identity_id: Option<i64>, from: &str) -> DbResult<Option<i64>> {
     if identity_id.is_some() {
         return Ok(identity_id);
     }
@@ -200,7 +201,7 @@ pub fn identity_for(conn: &Connection, identity_id: Option<i64>, from: &str) -> 
         |r| r.get(0),
     )
         .optional()
-        .map_err(|e| format!("identity lookup: {e}"))
+        .context("identity lookup")
 }
 
 fn err(code: &'static str, msg: &str) -> AppError {
@@ -479,7 +480,7 @@ pub async fn credentials(
         None => Ok(None),
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     let Some(s) = settings else { return Ok(None) };
     let addrs = check_server(&s.host, s.port, config.fetch_allow_private_hosts).await?;
     let mut creds = credentials_from(&s, user_hash, fetch).await?;

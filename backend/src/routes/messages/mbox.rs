@@ -237,7 +237,7 @@ async fn resolve(
             let f = folder.clone();
             let members = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| super::thread_members(conn, &f, uid))
                 .await
-                .map_err(AppError::InternalError)?
+                .map_err(|e| AppError::InternalError(e.to_string()))?
                 .ok_or_else(|| not_found(&folder, uid))?;
             // The same message in two folders (a copy in the archive, say) once.
             let mut seen = HashSet::new();

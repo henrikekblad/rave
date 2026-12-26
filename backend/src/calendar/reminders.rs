@@ -14,6 +14,7 @@ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use rusqlite::Connection;
 
 use crate::db;
+use crate::db::DbResult;
 use crate::db::calendar::TimeForm;
 
 // The reminder as pushed: rave-calendar (crates/calendar), at its old path.
@@ -25,14 +26,14 @@ const MAX_REMINDER_MINUTES: i64 = 28 * 24 * 60;
 /// Reminders of local events that fire in `(from, to]` (unix seconds).
 /// Floating times are read in the event's zone, else the zone the user's
 /// browser last reported, else UTC.
-pub fn due_local_reminders(conn: &Connection, from: i64, to: i64) -> Result<Vec<DueReminder>, String> {
+pub fn due_local_reminders(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<DueReminder>> {
     due_local_reminders_in(conn, from, to, None, None)
 }
 
 /// [`due_local_reminders`] of some calendars only; `every`: this many
 /// minutes before every timed event instead of each event's own reminder
 /// (a shared calendar's member's choice).
-pub fn due_local_reminders_in(conn: &Connection, from: i64, to: i64, calendars: Option<&[i64]>, every: Option<i64>) -> Result<Vec<DueReminder>, String> {
+pub fn due_local_reminders_in(conn: &Connection, from: i64, to: i64, calendars: Option<&[i64]>, every: Option<i64>) -> DbResult<Vec<DueReminder>> {
     let mut events = db::calendar::events_with_reminders_in(conn, from, to, calendars, every.is_some())?;
     if let Some(m) = every {
         for e in &mut events {
@@ -116,13 +117,13 @@ pub fn due_local_reminders_in(conn: &Connection, from: i64, to: i64, calendars: 
 /// All reminders firing in `(from, to]`: Rave's own calendar first, then
 /// other calendars', a meeting with the same UID, start and lead time only once.
 #[cfg(test)]
-pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> Result<Vec<DueReminder>, String> {
+pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<DueReminder>> {
     due_reminders_with(conn, from, to, Vec::new())
 }
 
 /// [`due_reminders`] and `shared` (those of calendars shared with the user,
 /// `calendar::sharing::due_reminders`), a meeting the user has twice once.
-pub fn due_reminders_with(conn: &Connection, from: i64, to: i64, shared: Vec<DueReminder>) -> Result<Vec<DueReminder>, String> {
+pub fn due_reminders_with(conn: &Connection, from: i64, to: i64, shared: Vec<DueReminder>) -> DbResult<Vec<DueReminder>> {
     let mut all = due_local_reminders(conn, from, to)?;
     all.extend(shared);
     all.extend(crate::calendar::store::due_reminders(conn, from, to)?);

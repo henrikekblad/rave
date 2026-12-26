@@ -398,7 +398,7 @@ pub async fn release_held_invitations(Extension(session): Extension<SessionState
     let now = chrono::Utc::now().timestamp();
     let notice = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| scheduling::held::notice(c, now))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(notice).into_response())
 }
 
@@ -705,7 +705,7 @@ pub async fn event_details(
         move |conn| crate::calendar::google::event_details(conn, &id)
     })
     .await
-    .map_err(AppError::InternalError)?
+    .map_err(|e| AppError::InternalError(e.to_string()))?
     .ok_or_else(|| AppError::NotFound(format!("Event '{id}' not found")))?;
 
     let invitation = match details.ical_uid.clone() {

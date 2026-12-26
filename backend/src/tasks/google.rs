@@ -38,6 +38,7 @@ use super::TaskError;
 use crate::calendar::google::api_error::{self, Refusal};
 use crate::calendar::google::{GoogleCalendar, TASKS_SCOPE};
 use crate::db;
+use crate::db::{DbError, DbResult};
 
 pub const API: &str = "https://tasks.googleapis.com/tasks/v1";
 /// Pages of 100 tasks read per list and sync at most.
@@ -67,7 +68,7 @@ pub struct GoogleTasksView {
     pub lists: Vec<CardList>,
 }
 
-pub fn view(conn: &Connection, account: i64) -> Result<GoogleTasksView, String> {
+pub fn view(conn: &Connection, account: i64) -> DbResult<GoogleTasksView> {
     let Some((mut v, refused)) = conn
         .query_row("SELECT tasks, task_status, task_error, task_last_ok_at, access_expires FROM google_accounts WHERE id = ?1", [account], |r| {
             Ok((
@@ -75,8 +76,7 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleTasksView, String> 
                 r.get::<_, i64>(4)?,
             ))
         })
-        .optional()
-        .map_err(store::sql)?
+        .optional()?
     else {
         return Ok(GoogleTasksView::default());
     };
@@ -90,29 +90,27 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleTasksView, String> 
     Ok(v)
 }
 
-fn email_of(conn: &Connection, account: i64) -> Result<String, String> {
-    conn.query_row("SELECT email FROM google_accounts WHERE id = ?1", [account], |r| r.get(0)).map_err(store::sql)
+fn email_of(conn: &Connection, account: i64) -> DbResult<String> {
+    conn.query_row("SELECT email FROM google_accounts WHERE id = ?1", [account], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// The account's lists go (Tasks off, or the account disconnected): kept in
 /// Rave as lists of its own when `keep`. Nothing changes at Google.
-pub fn release(conn: &Connection, account: i64, keep: bool) -> Result<(), String> {
-    let Some(email) = conn.query_row("SELECT email FROM google_accounts WHERE id = ?1", [account], |r| r.get::<_, String>(0)).optional().map_err(store::sql)? else {
+pub fn release(conn: &Connection, account: i64, keep: bool) -> DbResult<()> {
+    let Some(email) = conn.query_row("SELECT email FROM google_accounts WHERE id = ?1", [account], |r| r.get::<_, String>(0)).optional()? else {
         return Ok(());
     };
     let tx = store::write_tx(conn)?;
     store::release_source(&tx, "google", account, keep, &email)?;
-    tx.execute("UPDATE google_accounts SET tasks = 0, task_status = NULL, task_error = NULL, task_last_ok_at = NULL WHERE id = ?1", [account])
-        .map_err(store::sql)?;
-    tx.commit().map_err(store::sql)
+    tx.execute("UPDATE google_accounts SET tasks = 0, task_status = NULL, task_error = NULL, task_last_ok_at = NULL WHERE id = ?1", [account])?;
+    tx.commit().map_err(DbError::from)
 }
 
-fn set_status(conn: &Connection, account: i64, status: &str, error: Option<&str>, ok_at: Option<i64>) -> Result<(), String> {
+fn set_status(conn: &Connection, account: i64, status: &str, error: Option<&str>, ok_at: Option<i64>) -> DbResult<()> {
     conn.execute(
         "UPDATE google_accounts SET task_status = ?2, task_error = ?3, task_last_ok_at = COALESCE(?4, task_last_ok_at) WHERE id = ?1",
         params![account, status, error, ok_at],
-    )
-    .map_err(store::sql)?;
+    )?;
     Ok(())
 }
 
@@ -358,7 +356,7 @@ impl<'a> GoogleTasks<'a> {
         .await?;
         let Some((true, scopes)) = state else { return Ok(()) };
         if !has_tasks_scope(scopes.as_deref()) {
-            return db::pool::with_user_db(pool, user, move |c| set_status(c, account, "needs_scope", None, None)).await;
+            return db::pool::with_user_db(pool, user, move |c| set_status(c, account, "needs_scope", None, None)).await.map_err(String::from);
         }
         let result = self.sync_lists(pool, user, account).await;
         let now = chrono::Utc::now().timestamp();
@@ -446,7 +444,7 @@ impl<'a> GoogleTasks<'a> {
         .map_err(TaskError::Internal)?
         .ok_or(TaskError::NotFound)?;
         if !on {
-            db::pool::with_user_db(pool, user, move |c| release(c, account, keep)).await.map_err(TaskError::Internal)?;
+            db::pool::with_user_db(pool, user, move |c| release(c, account, keep)).await.map_err(|e| TaskError::Internal(e.to_string()))?;
             return Ok(false);
         }
         let needs = !has_tasks_scope(scopes.as_deref());
@@ -579,14 +577,12 @@ impl<'a> GoogleTasks<'a> {
 }
 
 /// The mail links Rave keeps for a list's tasks (Google cannot carry them).
-fn stored_mails(conn: &Connection, list_id: i64) -> Result<HashMap<String, vtodo::MailLink>, String> {
+fn stored_mails(conn: &Connection, list_id: i64) -> DbResult<HashMap<String, vtodo::MailLink>> {
     let mut st = conn
-        .prepare("SELECT href, mail_message_id, mail_folder, mail_uid FROM tasks WHERE list_id = ?1 AND href IS NOT NULL AND (mail_message_id IS NOT NULL OR mail_uid IS NOT NULL)")
-        .map_err(store::sql)?;
-    st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, vtodo::MailLink { message_id: r.get(1)?, folder: r.get(2)?, uid: r.get(3)? })))
-        .map_err(store::sql)?
+        .prepare("SELECT href, mail_message_id, mail_folder, mail_uid FROM tasks WHERE list_id = ?1 AND href IS NOT NULL AND (mail_message_id IS NOT NULL OR mail_uid IS NOT NULL)")?;
+    st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, vtodo::MailLink { message_id: r.get(1)?, folder: r.get(2)?, uid: r.get(3)? })))?
         .collect::<Result<_, _>>()
-        .map_err(store::sql)
+        .map_err(DbError::from)
 }
 
 /// A path segment, percent-encoded.

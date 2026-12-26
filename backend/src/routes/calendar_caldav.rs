@@ -94,7 +94,7 @@ pub struct ProbeBody {
 const PRESETS: [&str; 5] = ["icloud", "fastmail", "nextcloud", "radicale", "other"];
 
 async fn view(pool: &db::pool::DbPoolManager, svc: &CalDavAccounts, user: &str, id: i64) -> Result<Response, AppError> {
-    let v = db::pool::with_user_db(pool, user, move |c| accounts::get(c, id)).await.map_err(AppError::InternalError)?.ok_or_else(not_found)?;
+    let v = db::pool::with_user_db(pool, user, move |c| accounts::get(c, id)).await.map_err(|e| AppError::InternalError(e.to_string()))?.ok_or_else(not_found)?;
     Ok(Json(accounts::AccountView { refreshing: svc.is_refreshing(user, id), ..v }).into_response())
 }
 
@@ -102,7 +102,7 @@ pub async fn list(Extension(session): Extension<SessionState>, Extension(pool): 
     let Some(svc) = accounts::global() else {
         return Ok(Json(serde_json::json!({ "available": false, "accounts": [] })).into_response());
     };
-    let list = db::pool::with_user_db(&pool, &session.user_hash, accounts::list).await.map_err(AppError::InternalError)?;
+    let list = db::pool::with_user_db(&pool, &session.user_hash, accounts::list).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     let list: Vec<_> = list
         .into_iter()
         .map(|v| {
@@ -185,16 +185,16 @@ pub async fn update(
     accounts::check_refresh(body.refresh_minutes).map_err(invalid)?;
     let changes = AccountChanges { name: clean_name(body.name), refresh_minutes: body.refresh_minutes };
     let user = session.user_hash.clone();
-    let found = db::pool::with_user_db(&pool, &user, move |c| accounts::update(c, id, &changes)).await.map_err(AppError::InternalError)?;
+    let found = db::pool::with_user_db(&pool, &user, move |c| accounts::update(c, id, &changes)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     if !found {
         return Err(not_found());
     }
     if let Some(password) = body.password {
-        let current = db::pool::with_user_db(&pool, &user, move |c| accounts::get(c, id)).await.map_err(AppError::InternalError)?.ok_or_else(not_found)?;
+        let current = db::pool::with_user_db(&pool, &user, move |c| accounts::get(c, id)).await.map_err(|e| AppError::InternalError(e.to_string()))?.ok_or_else(not_found)?;
         let login = body.username.map(|u| u.trim().to_string()).unwrap_or(current.username);
         accounts::check_credentials(&login, &password).map_err(invalid)?;
         let sealed = svc.seal_password(&user, id, &password);
-        db::pool::with_user_db(&pool, &user, move |c| accounts::set_credentials(c, id, &login, &sealed)).await.map_err(AppError::InternalError)?;
+        db::pool::with_user_db(&pool, &user, move |c| accounts::set_credentials(c, id, &login, &sealed)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     }
     svc.user_changed(&user).await;
     view(&pool, svc, &user, id).await
@@ -212,7 +212,7 @@ pub async fn update_calendar(
     let shown = changes.visible == Some(true);
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::update_calendar(c, id, cal, &changes))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     if !found {
         return Err(not_found());
     }
@@ -241,7 +241,7 @@ pub async fn remove(
         Some("remove") => false,
         Some(_) => return Err(invalid("tasks")),
     };
-    let deleted = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::delete_keeping_tasks(c, id, keep)).await.map_err(AppError::InternalError)?;
+    let deleted = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::delete_keeping_tasks(c, id, keep)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     if !deleted {
         return Err(not_found());
     }
@@ -254,7 +254,7 @@ pub async fn refresh(
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     let svc = service()?;
-    let exists = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::get(c, id)).await.map_err(AppError::InternalError)?.is_some();
+    let exists = db::pool::with_user_db(&pool, &session.user_hash, move |c| accounts::get(c, id)).await.map_err(|e| AppError::InternalError(e.to_string()))?.is_some();
     if !exists {
         return Err(not_found());
     }

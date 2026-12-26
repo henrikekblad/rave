@@ -1198,7 +1198,7 @@ pub fn setup(c: &Connection, lists: &Lists, _options: &PaperlessOptions, made: &
             continue;
         }
         if !dry && let Err(e) = crate::routes::saved_searches::insert(c, &name, &q, "files") {
-            push_capped(&mut report.saved_views, left_out(name, "limit", e));
+            push_capped(&mut report.saved_views, left_out(name, "limit", e.to_string()));
             continue;
         }
         if !dry {

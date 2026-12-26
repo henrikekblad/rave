@@ -8,6 +8,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::Booking;
+use crate::db::{DbError, DbResult};
 
 /// The id a booking has across mails ([`Booking::identity`], hashed).
 pub fn item_key(b: &Booking) -> String {
@@ -20,35 +21,33 @@ fn now() -> i64 {
 }
 
 /// The Message-ID of the cached message (`None`: unknown or it has none).
-pub fn message_id_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<String>, String> {
+pub fn message_id_of(conn: &Connection, folder: &str, uid: u32) -> DbResult<Option<String>> {
     conn.query_row("SELECT message_id FROM messages WHERE folder = ?1 AND uid = ?2", params![folder, uid], |r| r.get::<_, Option<String>>(0))
         .optional()
         .map(Option::flatten)
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// The Message-ID of the cached message, its sender, subject and day, and
 /// when it was sent (`None`: unknown, or it has no Message-ID).
-pub fn facts_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<(String, super::itinerary::MailFacts, i64)>, String> {
+pub fn facts_of(conn: &Connection, folder: &str, uid: u32) -> DbResult<Option<(String, super::itinerary::MailFacts, i64)>> {
     let row: Option<(Option<String>, String, String, i64)> = conn
         .query_row(
             "SELECT message_id, from_address, subject, COALESCE(date_epoch, 0) FROM messages WHERE folder = ?1 AND uid = ?2",
             params![folder, uid],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let Some((Some(message_id), from, subject, date_epoch)) = row else { return Ok(None) };
     let date = super::itinerary::mail_day(date_epoch);
     Ok(Some((message_id, super::itinerary::MailFacts { from, subject, date }, date_epoch)))
 }
 
 /// The bookings kept for a message, in mail order.
-pub fn bookings_of(conn: &Connection, message_id: &str) -> Result<Vec<Booking>, String> {
+pub fn bookings_of(conn: &Connection, message_id: &str) -> DbResult<Vec<Booking>> {
     let rows: Vec<String> = conn
         .prepare("SELECT data FROM mail_bookings WHERE message_id = ?1 ORDER BY idx")
-        .and_then(|mut st| st.query_map([message_id], |r| r.get(0))?.collect())
-        .map_err(|e| e.to_string())?;
+        .and_then(|mut st| st.query_map([message_id], |r| r.get(0))?.collect())?;
     Ok(rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect())
 }
 
@@ -63,7 +62,7 @@ pub struct Added {
 
 /// Adds `more` (from the message's attachments) to what message `uid` in
 /// `folder` has, the same booking once.
-pub fn add(conn: &Connection, folder: &str, uid: u32, more: Vec<rave_itinerary::Booking>, version: i64) -> Result<Added, String> {
+pub fn add(conn: &Connection, folder: &str, uid: u32, more: Vec<rave_itinerary::Booking>, version: i64) -> DbResult<Added> {
     let Some(message_id) = message_id_of(conn, folder, uid)? else { return Ok(Added::default()) };
     let before = bookings_of(conn, &message_id)?;
     let merged = super::itinerary::merge(before.clone(), more);
@@ -75,7 +74,7 @@ pub fn add(conn: &Connection, folder: &str, uid: u32, more: Vec<rave_itinerary::
 
 /// How many bookings the message was found to have, when it was read by
 /// reader `version` or a later one.
-pub fn scanned(conn: &Connection, message_id: &str, version: i64) -> Result<Option<usize>, String> {
+pub fn scanned(conn: &Connection, message_id: &str, version: i64) -> DbResult<Option<usize>> {
     conn.query_row(
         "SELECT found FROM mail_booking_scans WHERE message_id = ?1 AND version >= ?2",
         params![message_id, version],
@@ -83,7 +82,7 @@ pub fn scanned(conn: &Connection, message_id: &str, version: i64) -> Result<Opti
     )
     .optional()
     .map(|n| n.map(|n| usize::try_from(n).unwrap_or(0)))
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// Keeps what was found in the message (replacing an earlier reading). A
@@ -91,39 +90,35 @@ pub fn scanned(conn: &Connection, message_id: &str, version: i64) -> Result<Opti
 /// read differently): what the user did with it (its calendar event,
 /// dismissed) carries over when the same place in the same message is the
 /// same kind of booking at the same start.
-pub fn save(conn: &Connection, message_id: &str, found: &[Booking], version: i64) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+pub fn save(conn: &Connection, message_id: &str, found: &[Booking], version: i64) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     let earlier: Vec<(i64, String, String, i64)> = tx
         .prepare("SELECT idx, item_key, kind, starts_at FROM mail_bookings WHERE message_id = ?1")
-        .and_then(|mut st| st.query_map([message_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect())
-        .map_err(|e| e.to_string())?;
-    tx.execute("DELETE FROM mail_bookings WHERE message_id = ?1", [message_id]).map_err(|e| e.to_string())?;
+        .and_then(|mut st| st.query_map([message_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect())?;
+    tx.execute("DELETE FROM mail_bookings WHERE message_id = ?1", [message_id])?;
     for (idx, b) in found.iter().enumerate() {
         let Some((starts, ends)) = b.span() else { continue };
-        let data = serde_json::to_string(b).map_err(|e| e.to_string())?;
+        let data = serde_json::to_string(b)?;
         let key = item_key(b);
         tx.execute(
             "INSERT INTO mail_bookings (message_id, idx, item_key, kind, data, starts_at, ends_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![message_id, idx as i64, key, b.kind.as_str(), data, starts, ends],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
         let same = earlier.iter().find(|(i, k, kind, s)| *i == idx as i64 && *k != key && kind == b.kind.as_str() && *s == starts);
         if let Some((_, old, _, _)) = same {
             tx.execute(
                 "INSERT OR IGNORE INTO mail_booking_links (item_key, event_id, dismissed, updated_at)
                  SELECT ?2, event_id, dismissed, ?3 FROM mail_booking_links WHERE item_key = ?1",
                 params![old, key, now()],
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
         }
     }
     tx.execute(
         "INSERT INTO mail_booking_scans (message_id, found, version, scanned_at) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(message_id) DO UPDATE SET found = excluded.found, version = excluded.version, scanned_at = excluded.scanned_at",
         params![message_id, found.len() as i64, version, now()],
-    )
-    .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    )?;
+    Ok(tx.commit()?)
 }
 
 /// A booking of a message, with what the user did with it.
@@ -142,17 +137,15 @@ pub struct FoundBooking {
 }
 
 /// The event linked to `key`, when it still is in Rave's calendars.
-fn linked_event(conn: &Connection, key: &str) -> Result<(Option<String>, bool), String> {
+fn linked_event(conn: &Connection, key: &str) -> DbResult<(Option<String>, bool)> {
     let row: Option<(Option<String>, bool)> = conn
         .query_row("SELECT event_id, dismissed FROM mail_booking_links WHERE item_key = ?1", [key], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let Some((event, dismissed)) = row else { return Ok((None, false)) };
     let event = match event {
         Some(id) => {
             let there: bool = conn
-                .query_row("SELECT EXISTS(SELECT 1 FROM calendar_events WHERE id = ?1)", [&id], |r| r.get(0))
-                .map_err(|e| e.to_string())?;
+                .query_row("SELECT EXISTS(SELECT 1 FROM calendar_events WHERE id = ?1)", [&id], |r| r.get(0))?;
             there.then_some(id)
         }
         None => None,
@@ -161,12 +154,11 @@ fn linked_event(conn: &Connection, key: &str) -> Result<(Option<String>, bool), 
 }
 
 /// The bookings of the message `uid` in `folder`, in mail order.
-pub fn for_message(conn: &Connection, folder: &str, uid: u32) -> Result<Vec<FoundBooking>, String> {
+pub fn for_message(conn: &Connection, folder: &str, uid: u32) -> DbResult<Vec<FoundBooking>> {
     let Some(message_id) = message_id_of(conn, folder, uid)? else { return Ok(Vec::new()) };
     let rows: Vec<(i64, String, String)> = conn
         .prepare("SELECT idx, item_key, data FROM mail_bookings WHERE message_id = ?1 ORDER BY idx")
-        .and_then(|mut st| st.query_map([&message_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())
-        .map_err(|e| e.to_string())?;
+        .and_then(|mut st| st.query_map([&message_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())?;
     let mut out = Vec::with_capacity(rows.len());
     for (idx, key, data) in rows {
         let Ok(booking) = serde_json::from_str::<Booking>(&data) else { continue };
@@ -177,7 +169,7 @@ pub fn for_message(conn: &Connection, folder: &str, uid: u32) -> Result<Vec<Foun
 }
 
 /// One booking of a message, with its key and linked event.
-pub fn one(conn: &Connection, folder: &str, uid: u32, idx: u32) -> Result<Option<FoundBooking>, String> {
+pub fn one(conn: &Connection, folder: &str, uid: u32, idx: u32) -> DbResult<Option<FoundBooking>> {
     Ok(for_message(conn, folder, uid)?.into_iter().find(|b| b.idx == idx))
 }
 
@@ -193,7 +185,7 @@ pub struct Coming {
 /// Bookings not over by `from` and starting before `until`, not dismissed,
 /// in mail outside junk and trash; of a booking mailed more than once the
 /// newest mail's. Soonest first.
-pub fn coming(conn: &Connection, from: i64, until: i64) -> Result<Vec<Coming>, String> {
+pub fn coming(conn: &Connection, from: i64, until: i64) -> DbResult<Vec<Coming>> {
     let sql = format!(
         "SELECT b.idx, b.item_key, b.data, m.folder, m.uid, m.subject FROM mail_bookings b
          JOIN messages m ON m.message_id = b.message_id
@@ -204,8 +196,7 @@ pub fn coming(conn: &Connection, from: i64, until: i64) -> Result<Vec<Coming>, S
     );
     let rows: Vec<(i64, String, String, String, u32, String)> = conn
         .prepare(&sql)
-        .and_then(|mut st| st.query_map(params![from, until], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect())
-        .map_err(|e| e.to_string())?;
+        .and_then(|mut st| st.query_map(params![from, until], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect())?;
     let mut seen = std::collections::HashSet::new();
     let mut out: Vec<(i64, Coming)> = Vec::new();
     for (idx, key, data, folder, uid, subject) in rows {
@@ -227,25 +218,23 @@ pub fn coming(conn: &Connection, from: i64, until: i64) -> Result<Vec<Coming>, S
 }
 
 /// Remember the calendar event made from booking `key` (`None`: none now).
-pub fn link(conn: &Connection, key: &str, event_id: Option<&str>) -> Result<(), String> {
+pub fn link(conn: &Connection, key: &str, event_id: Option<&str>) -> DbResult<()> {
     conn.execute(
         "INSERT INTO mail_booking_links (item_key, event_id, dismissed, updated_at) VALUES (?1, ?2, 0, ?3)
          ON CONFLICT(item_key) DO UPDATE SET event_id = excluded.event_id, updated_at = excluded.updated_at",
         params![key, event_id, now()],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    )?;
+    Ok(())
 }
 
 /// Take booking `key` out of "Happening soon", or put it back.
-pub fn dismiss(conn: &Connection, key: &str, dismissed: bool) -> Result<(), String> {
+pub fn dismiss(conn: &Connection, key: &str, dismissed: bool) -> DbResult<()> {
     conn.execute(
         "INSERT INTO mail_booking_links (item_key, event_id, dismissed, updated_at) VALUES (?1, NULL, ?2, ?3)
          ON CONFLICT(item_key) DO UPDATE SET dismissed = excluded.dismissed, updated_at = excluded.updated_at",
         params![key, i64::from(dismissed), now()],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    )?;
+    Ok(())
 }
 
 /// Bookings of mail no longer cached and long over go (best effort).

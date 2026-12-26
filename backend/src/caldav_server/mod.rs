@@ -344,13 +344,12 @@ fn palette_color(v: &str) -> Option<&'static str> {
     Some(crate::calendar::store::nearest_color(&v[..7]))
 }
 
-fn own_coll(c: &Connection, uid: &str, login: &str, user_hash: &str, writers: &HashMap<String, Vec<String>>) -> Result<Option<Coll>, String> {
+fn own_coll(c: &Connection, uid: &str, login: &str, user_hash: &str, writers: &HashMap<String, Vec<String>>) -> crate::db::DbResult<Option<Coll>> {
     let row: Option<(i64, String, String, i64, bool)> = c
         .query_row("SELECT id, name, color, position, is_default FROM calendars WHERE uid = ?1", [uid], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0))
         })
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let Some((id, name, color, position, is_default)) = row else { return Ok(None) };
     let (ctag, pruned) = store::sync_state(c, id)?;
     Ok(Some(Coll {
@@ -369,7 +368,7 @@ fn own_coll(c: &Connection, uid: &str, login: &str, user_hash: &str, writers: &H
     }))
 }
 
-fn shared_coll(c: &Connection, s: &sharing::Shared) -> Result<Coll, String> {
+fn shared_coll(c: &Connection, s: &sharing::Shared) -> crate::db::DbResult<Coll> {
     let (ctag, pruned) = store::sync_state(c, s.calendar_id)?;
     let name = if s.name.is_empty() { "Rave" } else { &s.name };
     Ok(Coll {
@@ -1347,7 +1346,7 @@ impl Ctx {
     /// The user's own busy time: all their calendars.
     async fn own_busy(&self, from: chrono::DateTime<chrono::Utc>, to: chrono::DateTime<chrono::Utc>) -> Result<Vec<crate::calendar::freebusy::Period>, Fail> {
         crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| {
-            let ids: Vec<i64> = crate::db::calendars::list(c).map_err(|e| e.to_string())?.into_iter().map(|cal| cal.id).collect();
+            let ids: Vec<i64> = crate::db::calendars::list(c)?.into_iter().map(|cal| cal.id).collect();
             crate::calendar::freebusy::busy_in(c, &ids, from, to)
         })
         .await

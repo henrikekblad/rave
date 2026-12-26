@@ -23,6 +23,7 @@ use super::{
 };
 use crate::db;
 use crate::tasks::hooks::{Kind, ListRef, TaskChange};
+use crate::db::DbResult;
 
 /// Changes go out once the user's tasks were this long without a change…
 pub const TASK_QUIET: Duration = Duration::from_secs(2);
@@ -352,7 +353,7 @@ impl Webhooks {
 
 /// A user's noted task changes taken and queued for their hooks, in the
 /// caller's transaction; the hooks' windows as they become go to `staged`.
-fn drain_in(c: &rusqlite::Connection, this: &Webhooks, owner: &str, login: &str, staged: &mut HashMap<(String, String), Window>) -> Result<usize, String> {
+fn drain_in(c: &rusqlite::Connection, this: &Webhooks, owner: &str, login: &str, staged: &mut HashMap<(String, String), Window>) -> DbResult<usize> {
     let changes = crate::tasks::hooks::take(c)?;
     let hooks: Vec<db::webhooks::Hook> = db::webhooks::list(c)?.into_iter().filter(|h| h.enabled && TASK_EVENTS.iter().any(|e| h.has_event(e))).collect();
     let at = now();

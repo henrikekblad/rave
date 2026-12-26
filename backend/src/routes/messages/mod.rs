@@ -27,6 +27,7 @@ use crate::error::AppError;
 use crate::folder_cipher::FolderId;
 use crate::imap::client::ImapClient;
 use crate::search::engine::SearchEngine;
+use crate::db::{DbContext, DbResult};
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -461,7 +462,7 @@ pub async fn get_message_by_message_id(
 
 /// The conversation of a cached message across folders, oldest first; `None`
 /// when the message is not in the cache.
-pub(crate) fn thread_members(conn: &rusqlite::Connection, folder: &str, uid: u32) -> Result<Option<Vec<db::messages::CachedMessage>>, String> {
+pub(crate) fn thread_members(conn: &rusqlite::Connection, folder: &str, uid: u32) -> DbResult<Option<Vec<db::messages::CachedMessage>>> {
     let Some(msg) = db::messages::get_single_message(conn, folder, uid)? else {
         return Ok(None);
     };
@@ -491,7 +492,7 @@ pub async fn get_thread(
         let folder = folder.clone();
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| thread_members(conn, &folder, uid))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
     };
     let members = members.ok_or_else(|| AppError::NotFound(format!("Message UID {uid} not found in folder {folder}")))?;
     // Only messages in folders the user may read (a shared mailbox's need membership).
@@ -978,12 +979,12 @@ pub async fn mark_all_read(
 
 /// The cache after a folder was marked read on the server: every row seen,
 /// and the folder's unread count recounted.
-fn mark_cached_folder_read(conn: &rusqlite::Connection, folder: &str) -> Result<(), String> {
+fn mark_cached_folder_read(conn: &rusqlite::Connection, folder: &str) -> DbResult<()> {
     conn.execute(
         "UPDATE messages SET flags = CASE WHEN flags = '' THEN '\\Seen' ELSE flags || ',\\Seen' END WHERE folder = ?1 AND flags NOT LIKE '%\\Seen%'",
         rusqlite::params![folder],
-    ).map_err(|e| format!("Database error: {e}"))?;
-    db::folders::refresh_unread_count(conn, folder).map_err(String::from)
+    ).context("Database error")?;
+    db::folders::refresh_unread_count(conn, folder)
 }
 
 /// `POST /api/folders/mark-all-read` → `{folders, marked, failed}`
@@ -1087,7 +1088,7 @@ fn oldest_unread_in(
     conn: &rusqlite::Connection,
     folders: &[String],
     skips: &[OldestUnreadSkip],
-) -> Result<Option<(String, u32)>, String> {
+) -> DbResult<Option<(String, u32)>> {
     if folders.is_empty() {
         return Ok(None);
     }
@@ -1102,11 +1103,11 @@ fn oldest_unread_in(
         params.push(s.folder.clone().into());
         params.push(i64::from(s.uid).into());
     }
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Database error: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Database error")?;
     let mut rows = stmt
         .query_map(rusqlite::params_from_iter(params), |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))
-        .map_err(|e| format!("Database error: {e}"))?;
-    rows.next().transpose().map_err(|e| format!("Database error: {e}"))
+        .context("Database error")?;
+    rows.next().transpose().context("Database error")
 }
 
 

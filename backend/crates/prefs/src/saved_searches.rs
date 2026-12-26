@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::session::SessionState;
 use crate::db;
+use crate::db::{DbError, DbResult};
 use crate::error::AppError;
 
 const MAX_NAME: usize = 100;
@@ -51,14 +52,12 @@ pub struct SavedSearchBody {
     query: Option<String>,
 }
 
-fn list(conn: &Connection, kind: &str) -> Result<Vec<SavedSearch>, String> {
+fn list(conn: &Connection, kind: &str) -> DbResult<Vec<SavedSearch>> {
     let mut stmt = conn
-        .prepare("SELECT id, name, query FROM saved_searches WHERE kind = ?1 ORDER BY position, id")
-        .map_err(|e| e.to_string())?;
-    stmt.query_map([kind], |r| Ok(SavedSearch { id: r.get(0)?, name: r.get(1)?, query: r.get(2)? }))
-        .map_err(|e| e.to_string())?
+        .prepare("SELECT id, name, query FROM saved_searches WHERE kind = ?1 ORDER BY position, id")?;
+    stmt.query_map([kind], |r| Ok(SavedSearch { id: r.get(0)?, name: r.get(1)?, query: r.get(2)? }))?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 fn clean(value: Option<String>, max: usize, what: &str) -> Result<Option<String>, AppError> {
@@ -78,31 +77,28 @@ pub async fn get_saved(
     let kind = k.kind()?;
     let v = db::pool::with_user_db(&pool, &session.user_hash, move |conn| list(conn, kind))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
 /// Saves `query` under `name` in the `kind` list, unless that list has the
 /// same search already (then it is left as it is).
-pub fn insert(conn: &Connection, name: &str, query: &str, kind: &str) -> Result<(), String> {
+pub fn insert(conn: &Connection, name: &str, query: &str, kind: &str) -> DbResult<()> {
     let exists: bool = conn
-        .query_row("SELECT EXISTS(SELECT 1 FROM saved_searches WHERE kind = ?1 AND query = ?2)", params![kind, query], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT EXISTS(SELECT 1 FROM saved_searches WHERE kind = ?1 AND query = ?2)", params![kind, query], |r| r.get(0))?;
     if exists {
         return Ok(());
     }
     let count: i64 = conn
-        .query_row("SELECT count(*) FROM saved_searches WHERE kind = ?1", [kind], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT count(*) FROM saved_searches WHERE kind = ?1", [kind], |r| r.get(0))?;
     if count >= MAX_SAVED {
-        return Err(format!("At most {MAX_SAVED} saved searches"));
+        return Err(DbError::conflict(format!("At most {MAX_SAVED} saved searches")));
     }
     conn.execute(
         "INSERT INTO saved_searches (name, query, position, kind)
          VALUES (?1, ?2, COALESCE((SELECT MAX(position) FROM saved_searches), 0) + 1, ?3)",
         params![name, query, kind],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
@@ -122,7 +118,7 @@ pub async fn create_saved(
         list(conn, kind)
     })
     .await
-    .map_err(AppError::BadRequest)?;
+    .map_err(|e| AppError::BadRequest(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -141,12 +137,11 @@ pub async fn update_saved(
         conn.execute(
             "UPDATE saved_searches SET name = COALESCE(?1, name), query = COALESCE(?2, query) WHERE id = ?3 AND kind = ?4",
             params![name, query, id, kind],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
         list(conn, kind)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -159,12 +154,11 @@ pub async fn delete_saved(
 ) -> Result<Response, AppError> {
     let kind = k.kind()?;
     let v = db::pool::with_user_db(&pool, &session.user_hash, move |conn| {
-        conn.execute("DELETE FROM saved_searches WHERE id = ?1 AND kind = ?2", params![id, kind])
-            .map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM saved_searches WHERE id = ?1 AND kind = ?2", params![id, kind])?;
         list(conn, kind)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 

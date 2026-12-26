@@ -37,6 +37,7 @@ use crate::auth::session::SessionState;
 use crate::config::AppConfig;
 use crate::db;
 use crate::db::filters::{FilterRule, MessageContext};
+use crate::db::{DbContext, DbError, DbResult};
 
 const DAY: i64 = 24 * 60 * 60;
 /// How many times the same place, at least.
@@ -146,27 +147,27 @@ pub fn sender_and_domain(address: &str) -> Option<(String, String)> {
     (!local.is_empty() && domain.contains('.') && !domain.starts_with('.')).then(|| (a.clone(), domain.to_string()))
 }
 
-fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+fn meta_get(conn: &Connection, key: &str) -> DbResult<Option<String>> {
     conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [key], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read filter suggestion settings: {e}"))
+        .context("Failed to read filter suggestion settings")
 }
 
 /// Whether the user wants suggestions (on unless turned off).
-pub fn enabled(conn: &Connection) -> Result<bool, String> {
+pub fn enabled(conn: &Connection) -> DbResult<bool> {
     Ok(meta_get(conn, META_ENABLED)?.as_deref() != Some("0"))
 }
 
 /// Turns suggestions on or off. Off forgets what was counted: nothing is
 /// kept that is not used.
-pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), String> {
+pub fn set_enabled(conn: &Connection, on: bool) -> DbResult<()> {
     conn.execute(
         "INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)",
         params![META_ENABLED, if on { "1" } else { "0" }],
     )
-    .map_err(|e| format!("Failed to save filter suggestion settings: {e}"))?;
+    .context("Failed to save filter suggestion settings")?;
     if !on {
-        conn.execute("DELETE FROM filter_learning", []).map_err(|e| format!("Failed to clear filter suggestions: {e}"))?;
+        conn.execute("DELETE FROM filter_learning", []).context("Failed to clear filter suggestions")?;
     }
     Ok(())
 }
@@ -182,7 +183,7 @@ pub fn is_own_folder(folder: &str, flags: &str) -> bool {
         || ["drafts", "draft", "utkast"].contains(&folder.to_lowercase().as_str())
 }
 
-pub fn is_filing_folder(conn: &Connection, folder: &str) -> Result<bool, String> {
+pub fn is_filing_folder(conn: &Connection, folder: &str) -> DbResult<bool> {
     let folders = crate::db::folders::get_all_folders(conn)?;
     let flags = folders.iter().find(|f| f.name == folder).map_or("", |f| f.flags.as_str());
     let archive = crate::tag_jobs::find_archive(&folders);
@@ -201,8 +202,7 @@ fn join_times(times: &[i64]) -> String {
 /// message list) into `target` (a folder's name or a tag's id) at `now`
 /// (Unix seconds): once per sender, however many of its messages there
 /// were. Counts older than [`KEEP_DAYS`] go.
-pub fn record(conn: &Connection, senders: &[String], kind: Kind, target: &str, now: i64) -> Result<(), String> {
-    let err = |e: rusqlite::Error| format!("Failed to count the filing: {e}");
+pub fn record(conn: &Connection, senders: &[String], kind: Kind, target: &str, now: i64) -> DbResult<()> {
     let keep_from = now - KEEP_DAYS * DAY;
     let distinct: BTreeMap<String, String> = senders.iter().filter_map(|s| sender_and_domain(s)).collect();
     for (sender, domain) in distinct {
@@ -213,7 +213,7 @@ pub fn record(conn: &Connection, senders: &[String], kind: Kind, target: &str, n
                 |r| r.get(0),
             )
             .optional()
-            .map_err(err)?;
+            .context("Failed to count the filing")?;
         let mut times: Vec<i64> = old.as_deref().map(parse_times).unwrap_or_default();
         times.retain(|t| *t >= keep_from);
         times.push(now);
@@ -225,25 +225,25 @@ pub fn record(conn: &Connection, senders: &[String], kind: Kind, target: &str, n
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![sender, domain, kind.as_str(), target, join_times(&times), now],
         )
-        .map_err(err)?;
+        .context("Failed to count the filing")?;
     }
     prune(conn, now)
 }
 
 /// Forgets places not used for [`KEEP_DAYS`], and pauses that have ended.
-pub fn prune(conn: &Connection, now: i64) -> Result<(), String> {
+pub fn prune(conn: &Connection, now: i64) -> DbResult<()> {
     conn.execute("DELETE FROM filter_learning WHERE last_at < ?1", [now - KEEP_DAYS * DAY])
         .and_then(|_| conn.execute("DELETE FROM filter_suggestion_muted WHERE until IS NOT NULL AND until <= ?1", [now]))
         .map(|_| ())
-        .map_err(|e| format!("Failed to prune filter suggestions: {e}"))
+        .context("Failed to prune filter suggestions")
 }
 
 /// Whether `key` is turned down or paused at `now`.
-fn muted(conn: &Connection, key: &str, now: i64) -> Result<bool, String> {
+fn muted(conn: &Connection, key: &str, now: i64) -> DbResult<bool> {
     let until: Option<Option<i64>> = conn
         .query_row("SELECT until FROM filter_suggestion_muted WHERE key = ?1", [key], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read dismissed senders: {e}"))?;
+        .context("Failed to read dismissed senders")?;
     Ok(match until {
         None => false,
         Some(None) => true,
@@ -252,25 +252,25 @@ fn muted(conn: &Connection, key: &str, now: i64) -> Result<bool, String> {
 }
 
 /// Whether `key` is turned down for good ("Not for this sender").
-fn dismissed_for_good(conn: &Connection, key: &str) -> Result<bool, String> {
+fn dismissed_for_good(conn: &Connection, key: &str) -> DbResult<bool> {
     conn.query_row("SELECT 1 FROM filter_suggestion_muted WHERE key = ?1 AND until IS NULL", [key], |_| Ok(()))
         .optional()
         .map(|r| r.is_some())
-        .map_err(|e| format!("Failed to read dismissed senders: {e}"))
+        .context("Failed to read dismissed senders")
 }
 
 /// Per (sender, target): the times within the window, for the rows of one
 /// sender or one domain.
-fn window_counts(conn: &Connection, column: &str, value: &str, kind: Kind, now: i64) -> Result<Vec<(String, String, usize)>, String> {
+fn window_counts(conn: &Connection, column: &str, value: &str, kind: Kind, now: i64) -> DbResult<Vec<(String, String, usize)>> {
     let from = now - WINDOW_DAYS * DAY;
     let sql = format!("SELECT sender, target, times FROM filter_learning WHERE {column} = ?1 AND kind = ?2");
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to read filter suggestions: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to read filter suggestions")?;
     let rows = stmt
         .query_map(params![value, kind.as_str()], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
-        .map_err(|e| format!("Failed to read filter suggestions: {e}"))?;
+        .context("Failed to read filter suggestions")?;
     let mut out = Vec::new();
     for row in rows {
-        let (sender, target, times) = row.map_err(|e| format!("Failed to read filter suggestions: {e}"))?;
+        let (sender, target, times) = row.context("Failed to read filter suggestions")?;
         let n = parse_times(&times).into_iter().filter(|t| *t >= from).count();
         if n > 0 {
             out.push((sender, target, n));
@@ -302,7 +302,7 @@ fn clear(to_target: usize, all: usize) -> bool {
 /// makes clear now, best first: per sender (most filed first) its domain,
 /// then the sender itself. Leaves out what is turned down or paused; a
 /// filter that already does it is for [`covered`] to say.
-pub fn candidates(conn: &Connection, senders: &[String], kind: Kind, target: &str, now: i64) -> Result<Vec<Candidate>, String> {
+pub fn candidates(conn: &Connection, senders: &[String], kind: Kind, target: &str, now: i64) -> DbResult<Vec<Candidate>> {
     let mut per_sender: BTreeMap<String, (String, usize)> = BTreeMap::new();
     for (sender, domain) in senders.iter().filter_map(|s| sender_and_domain(s)) {
         per_sender.entry(sender).or_insert((domain, 0)).1 += 1;
@@ -383,7 +383,7 @@ pub fn pick(candidates: Vec<Candidate>, rules: &[FilterRule]) -> Option<FilterSu
 }
 
 /// A suggestion was shown: not again for [`PAUSE_DAYS`] (unless turned down for good).
-pub fn mark_shown(conn: &Connection, key: &str, now: i64) -> Result<(), String> {
+pub fn mark_shown(conn: &Connection, key: &str, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT INTO filter_suggestion_muted (key, at, until) VALUES (?1, ?2, ?3)
          ON CONFLICT(key) DO UPDATE SET at = excluded.at, until = excluded.until
@@ -391,39 +391,39 @@ pub fn mark_shown(conn: &Connection, key: &str, now: i64) -> Result<(), String> 
         params![key, now, now + PAUSE_DAYS * DAY],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to note the suggestion: {e}"))
+    .context("Failed to note the suggestion")
 }
 
 /// "Not for this sender": no suggestions for `key` (an address or a domain) until undone.
-pub fn dismiss(conn: &Connection, key: &str, now: i64) -> Result<(), String> {
+pub fn dismiss(conn: &Connection, key: &str, now: i64) -> DbResult<()> {
     let key = key.trim().to_lowercase();
     if key.is_empty() {
-        return Err("No sender given".to_string());
+        return Err(DbError::invalid("No sender given"));
     }
     conn.execute(
         "INSERT OR REPLACE INTO filter_suggestion_muted (key, at, until) VALUES (?1, ?2, NULL)",
         params![key, now],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to dismiss the sender: {e}"))
+    .context("Failed to dismiss the sender")
 }
 
 /// Undoes [`dismiss`]. Whether it was dismissed.
-pub fn undismiss(conn: &Connection, key: &str) -> Result<bool, String> {
+pub fn undismiss(conn: &Connection, key: &str) -> DbResult<bool> {
     conn.execute("DELETE FROM filter_suggestion_muted WHERE key = ?1 AND until IS NULL", [key.trim().to_lowercase()])
         .map(|n| n > 0)
-        .map_err(|e| format!("Failed to undo the dismissal: {e}"))
+        .context("Failed to undo the dismissal")
 }
 
 /// The senders and domains turned down for good, latest first.
-pub fn dismissed(conn: &Connection) -> Result<Vec<DismissedSender>, String> {
+pub fn dismissed(conn: &Connection) -> DbResult<Vec<DismissedSender>> {
     let mut stmt = conn
         .prepare("SELECT key, at FROM filter_suggestion_muted WHERE until IS NULL ORDER BY at DESC, key")
-        .map_err(|e| format!("Failed to read dismissed senders: {e}"))?;
+        .context("Failed to read dismissed senders")?;
     let rows = stmt
         .query_map([], |r| Ok(DismissedSender { key: r.get(0)?, at: r.get(1)? }))
-        .map_err(|e| format!("Failed to read dismissed senders: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read dismissed senders: {e}"))
+        .context("Failed to read dismissed senders")?;
+    rows.collect::<Result<_, _>>().context("Failed to read dismissed senders")
 }
 
 // ---------------------------------------------------------------------------

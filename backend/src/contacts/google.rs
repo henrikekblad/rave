@@ -70,6 +70,7 @@ use crate::calendar::google::{GoogleCalendar, CONTACTS_SCOPE};
 use crate::calendar::http::{codes, FetchFail};
 use crate::db;
 use crate::db::contacts::{Contact, Entry, Kind, PostalAddress};
+use crate::db::{DbError, DbResult};
 
 pub const API: &str = "https://people.googleapis.com/v1";
 /// What Rave reads of a person.
@@ -156,7 +157,7 @@ pub struct GoogleContactsView {
     pub summary: Option<Summary>,
 }
 
-pub fn view(conn: &Connection, account: i64) -> Result<GoogleContactsView, String> {
+pub fn view(conn: &Connection, account: i64) -> DbResult<GoogleContactsView> {
     let Some((mut v, refused)) = conn
         .query_row(
             "SELECT contacts, contact_status, contact_error, contact_last_ok_at, contact_summary, access_expires FROM google_accounts WHERE id = ?1",
@@ -175,8 +176,7 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleContactsView, Strin
                 ))
             },
         )
-        .optional()
-        .map_err(sql)?
+        .optional()?
     else {
         return Ok(GoogleContactsView::default());
     };
@@ -192,27 +192,25 @@ pub fn view(conn: &Connection, account: i64) -> Result<GoogleContactsView, Strin
             [account],
             |r| Ok(BookView { id: r.get(0)?, name: r.get(1)?, can_write: r.get::<_, i64>(2)? != 0, contacts: r.get(3)?, enabled: r.get::<_, i64>(4)? != 0 }),
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     Ok(v)
 }
 
 /// The account's book, made when missing.
-fn ensure_book(conn: &Connection, account: i64) -> Result<i64, String> {
-    conn.execute("INSERT OR IGNORE INTO card_books (google_id, remote_id, name, can_write) VALUES (?1, ?2, ?3, 1)", params![account, BOOK_REMOTE, BOOK_NAME])
-        .map_err(sql)?;
-    conn.query_row("SELECT id FROM card_books WHERE google_id = ?1 AND remote_id = ?2", params![account, BOOK_REMOTE], |r| r.get(0)).map_err(sql)
+fn ensure_book(conn: &Connection, account: i64) -> DbResult<i64> {
+    conn.execute("INSERT OR IGNORE INTO card_books (google_id, remote_id, name, can_write) VALUES (?1, ?2, ?3, 1)", params![account, BOOK_REMOTE, BOOK_NAME])?;
+    conn.query_row("SELECT id FROM card_books WHERE google_id = ?1 AND remote_id = ?2", params![account, BOOK_REMOTE], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// The account's contacts go (Contacts off, or the account disconnected):
 /// kept in Rave as its own when `keep`, else forgotten in Rave (contacts of
 /// Rave's own that a person took over are Rave's own again). Nothing changes
 /// at Google.
-pub fn release(conn: &Connection, account: i64, keep: bool) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+pub fn release(conn: &Connection, account: i64, keep: bool) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     let books: Vec<i64> = {
-        let mut st = tx.prepare("SELECT id FROM card_books WHERE google_id = ?1").map_err(sql)?;
-        st.query_map([account], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = tx.prepare("SELECT id FROM card_books WHERE google_id = ?1")?;
+        st.query_map([account], |r| r.get(0))?.collect::<Result<_, _>>()?
     };
     for book in books {
         address_books::detach_book(&tx, book, keep, "google")?;
@@ -220,17 +218,15 @@ pub fn release(conn: &Connection, account: i64, keep: bool) -> Result<(), String
     tx.execute(
         "UPDATE google_accounts SET contacts = 0, contact_status = NULL, contact_error = NULL, contact_last_ok_at = NULL, contact_summary = NULL WHERE id = ?1",
         [account],
-    )
-    .map_err(sql)?;
-    tx.commit().map_err(sql)
+    )?;
+    tx.commit().map_err(DbError::from)
 }
 
-fn set_status(conn: &Connection, account: i64, status: &str, error: Option<&str>, ok_at: Option<i64>) -> Result<(), String> {
+fn set_status(conn: &Connection, account: i64, status: &str, error: Option<&str>, ok_at: Option<i64>) -> DbResult<()> {
     conn.execute(
         "UPDATE google_accounts SET contact_status = ?2, contact_error = ?3, contact_last_ok_at = COALESCE(?4, contact_last_ok_at) WHERE id = ?1 AND contacts = 1",
         params![account, status, error, ok_at],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
@@ -518,27 +514,27 @@ fn with_starred(p: &Value, on: bool) -> Value {
 /// stored person (`had`) it is Google's; when the stored person did not
 /// tell (`None`: none stored, or stored before memberships were read) a
 /// star at Google stars it and none leaves Rave's mark as it is.
-fn follow_star(conn: &Connection, book: i64, href: &str, had: Option<bool>, now: bool) -> Result<(), String> {
+fn follow_star(conn: &Connection, book: i64, href: &str, had: Option<bool>, now: bool) -> DbResult<()> {
     if had == Some(now) || (had.is_none() && !now) {
         return Ok(());
     }
-    conn.execute("UPDATE contacts SET is_favorite = ?3 WHERE book_id = ?1 AND card_href = ?2", params![book, href, now]).map_err(sql)?;
+    conn.execute("UPDATE contacts SET is_favorite = ?3 WHERE book_id = ?1 AND card_href = ?2", params![book, href, now])?;
     Ok(())
 }
 
 /// The star of a stored person whose etag did not change: Google may not
 /// give a person a new etag when only its groups change, and persons
 /// stored before memberships were read have none.
-fn note_star(conn: &Connection, book: i64, href: &str, p: &Value) -> Result<(), String> {
+fn note_star(conn: &Connection, book: i64, href: &str, p: &Value) -> DbResult<()> {
     let stored: Option<String> =
-        conn.query_row("SELECT person FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| r.get(0)).optional().map_err(sql)?.flatten();
+        conn.query_row("SELECT person FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| r.get(0)).optional()?.flatten();
     let Some(stored) = stored.and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { return Ok(()) };
     let (had, now) = (starred_read(&stored), starred(p));
     if had == Some(now) {
         return Ok(());
     }
     let person = with_starred(&stored, now);
-    conn.execute("UPDATE card_objects SET person = ?3 WHERE book_id = ?1 AND href = ?2", params![book, href, person.to_string()]).map_err(sql)?;
+    conn.execute("UPDATE card_objects SET person = ?3 WHERE book_id = ?1 AND href = ?2", params![book, href, person.to_string()])?;
     follow_star(conn, book, href, had, now)
 }
 
@@ -802,20 +798,19 @@ pub struct Listing {
     pub token: Option<String>,
 }
 
-fn stored_etags(conn: &Connection, book: i64) -> Result<HashMap<String, Option<String>>, String> {
-    let mut st = conn.prepare("SELECT href, etag FROM card_objects WHERE book_id = ?1").map_err(sql)?;
-    st.query_map([book], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+fn stored_etags(conn: &Connection, book: i64) -> DbResult<HashMap<String, Option<String>>> {
+    let mut st = conn.prepare("SELECT href, etag FROM card_objects WHERE book_id = ?1")?;
+    st.query_map([book], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Store a person and its contact. Its photo stays when its URL did not
 /// change; otherwise it is fetched later ([`GoogleContacts::fill_photos`]).
-fn put_person(conn: &Connection, book: i64, p: &Value) -> Result<(), String> {
+fn put_person(conn: &Connection, book: i64, p: &Value) -> DbResult<()> {
     let Some(href) = resource_name(p) else { return Ok(()) };
     let src = photo_src(p);
     let old: Option<(String, Option<String>, Option<String>)> = conn
         .query_row("SELECT raw, photo_url, person FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let had_star = old.as_ref().and_then(|o| o.2.as_deref()).and_then(|s| serde_json::from_str::<Value>(s).ok()).and_then(|s| starred_read(&s));
     let (photo_url, photo) = match old {
         Some((raw, Some(url), _)) if src.as_deref() == Some(url.as_str()) => (Some(url), vcard::parse(&raw).and_then(|c| c.photo)),
@@ -830,39 +825,36 @@ fn put_person(conn: &Connection, book: i64, p: &Value) -> Result<(), String> {
             photo_tries = CASE WHEN photo_src IS excluded.photo_src THEN photo_tries ELSE 0 END,
             photo_retry_at = CASE WHEN photo_src IS excluded.photo_src THEN photo_retry_at ELSE NULL END",
         params![book, href, etag, raw, p.to_string(), src, photo_url],
-    )
-    .map_err(sql)?;
+    )?;
     address_books::apply_card(conn, book, href, vcard::parse(&raw).as_ref())?;
     follow_star(conn, book, href, had_star, starred(p))
 }
 
-fn check_limits(conn: &Connection, book: i64) -> Result<(), String> {
+fn check_limits(conn: &Connection, book: i64) -> DbResult<()> {
     let (cards, bytes): (i64, i64) = conn
         .query_row(
             "SELECT COUNT(*), COALESCE(SUM(length(raw) + COALESCE(length(person), 0)), 0) FROM card_objects WHERE book_id = ?1",
             [book],
             |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .map_err(sql)?;
+        )?;
     if cards > MAX_CARDS_PER_BOOK {
-        return Err(codes::TOO_MANY_EVENTS.to_string());
+        return Err(DbError::conflict(codes::TOO_MANY_EVENTS));
     }
     if bytes > MAX_CARD_BYTES {
-        return Err(codes::TOO_LARGE.to_string());
+        return Err(DbError::conflict(codes::TOO_LARGE));
     }
     Ok(())
 }
 
 /// The account's book while its Contacts are on (`None`: switched off or
 /// removed meanwhile: what came is not kept).
-fn live_book(conn: &Connection, account: i64) -> Result<Option<i64>, String> {
+fn live_book(conn: &Connection, account: i64) -> DbResult<Option<i64>> {
     conn.query_row(
         "SELECT b.id FROM card_books b JOIN google_accounts g ON g.id = b.google_id WHERE g.id = ?1 AND g.contacts = 1 AND b.enabled = 1",
         [account],
         |r| r.get(0),
     )
-    .optional()
-    .map_err(sql)
+    .optional().map_err(DbError::from)
 }
 
 /// Persons stored per transaction, so a first sync of thousands does not
@@ -871,14 +863,14 @@ pub const STORE_BATCH: usize = 250;
 
 /// Store some of a listing's persons (one transaction). Persons whose etag
 /// did not change are left as they are, but for their star ([`note_star`]).
-pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     let Some(book) = live_book(&tx, account)? else { return Ok(()) };
     for p in people {
         let Some(href) = resource_name(p) else { continue };
         let etag = p.get("etag").and_then(Value::as_str);
         let known: Option<Option<String>> =
-            tx.query_row("SELECT etag FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| r.get(0)).optional().map_err(sql)?;
+            tx.query_row("SELECT etag FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| r.get(0)).optional()?;
         if etag.is_some() && known.flatten().as_deref() == etag {
             note_star(&tx, book, href, p)?;
             continue;
@@ -886,14 +878,14 @@ pub fn store_people(conn: &Connection, account: i64, people: &[Value]) -> Result
         put_person(&tx, book, p)?;
     }
     check_limits(&tx, book)?;
-    tx.commit().map_err(sql)
+    tx.commit().map_err(DbError::from)
 }
 
 /// The end of a listing whose persons are stored ([`store_people`]): what
 /// is gone removed, the sync token kept; after the first sync, how it went
 /// ([`Summary`]).
-pub fn finish_listing(conn: &Connection, account: i64, l: &Listing) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+pub fn finish_listing(conn: &Connection, account: i64, l: &Listing) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     let Some(book) = live_book(&tx, account)? else { return Ok(()) };
     if l.full {
         let keep: HashSet<&str> = l.people.iter().filter_map(resource_name).chain(l.skipped.iter().map(String::as_str)).collect();
@@ -905,10 +897,10 @@ pub fn finish_listing(conn: &Connection, account: i64, l: &Listing) -> Result<()
         address_books::remove_card(&tx, book, href)?;
     }
     check_limits(&tx, book)?;
-    let first: bool = tx.query_row("SELECT synced_at IS NULL FROM card_books WHERE id = ?1", [book], |r| r.get(0)).map_err(sql)?;
-    tx.execute("UPDATE card_books SET sync_token = ?2, synced_at = ?3 WHERE id = ?1", params![book, l.token, chrono::Utc::now().timestamp()]).map_err(sql)?;
+    let first: bool = tx.query_row("SELECT synced_at IS NULL FROM card_books WHERE id = ?1", [book], |r| r.get(0))?;
+    tx.execute("UPDATE card_books SET sync_token = ?2, synced_at = ?3 WHERE id = ?1", params![book, l.token, chrono::Utc::now().timestamp()])?;
     if l.full {
-        tx.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1 || ?2, '1')", params![STARRED_READ_KEY, book]).map_err(sql)?;
+        tx.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1 || ?2, '1')", params![STARRED_READ_KEY, book])?;
     }
     if first {
         let (linked, added): (i64, i64) = tx
@@ -916,12 +908,11 @@ pub fn finish_listing(conn: &Connection, account: i64, l: &Listing) -> Result<()
                 "SELECT COALESCE(SUM(local_fields IS NOT NULL), 0), COALESCE(SUM(local_fields IS NULL), 0) FROM contacts WHERE book_id = ?1",
                 [book],
                 |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(sql)?;
-        let json = serde_json::to_string(&Summary { linked, added }).map_err(sql)?;
-        tx.execute("UPDATE google_accounts SET contact_summary = ?2 WHERE id = ?1", params![account, json]).map_err(sql)?;
+            )?;
+        let json = serde_json::to_string(&Summary { linked, added })?;
+        tx.execute("UPDATE google_accounts SET contact_summary = ?2 WHERE id = ?1", params![account, json])?;
     }
-    tx.commit().map_err(sql)
+    tx.commit().map_err(DbError::from)
 }
 
 /// How the first sync went: contacts of Rave's own now linked to a Google
@@ -933,22 +924,21 @@ pub struct Summary {
 }
 
 /// The summary seen: not shown again.
-pub fn dismiss_summary(conn: &Connection, account: i64) -> Result<bool, String> {
-    Ok(conn.execute("UPDATE google_accounts SET contact_summary = NULL WHERE id = ?1", [account]).map_err(sql)? > 0)
+pub fn dismiss_summary(conn: &Connection, account: i64) -> DbResult<bool> {
+    Ok(conn.execute("UPDATE google_accounts SET contact_summary = NULL WHERE id = ?1", [account])? > 0)
 }
 
 /// Photos to fetch: persons whose photo URL is not the one their vCard's
 /// photo came from, those not tried yet first; one that failed waits
 /// ([`photo_failed`]).
-fn pending_photos(conn: &Connection, book: i64, limit: usize, now: i64) -> Result<Vec<(String, String)>, String> {
+fn pending_photos(conn: &Connection, book: i64, limit: usize, now: i64) -> DbResult<Vec<(String, String)>> {
     let mut st = conn
         .prepare(
             "SELECT href, photo_src FROM card_objects WHERE book_id = ?1 AND photo_src IS NOT NULL AND photo_src IS NOT photo_url
                AND (photo_retry_at IS NULL OR photo_retry_at <= ?3)
              ORDER BY photo_tries, href LIMIT ?2",
-        )
-        .map_err(sql)?;
-    st.query_map(params![book, limit as i64, now], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+        )?;
+    st.query_map(params![book, limit as i64, now], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Longest wait before a photo that failed is tried again.
@@ -957,34 +947,32 @@ const PHOTO_RETRY_MAX_SECS: i64 = 7 * 24 * 3600;
 /// A photo that could not be fetched (not one Google refused for good:
 /// [`set_photo`] with none): tried again after an hour, doubled each time,
 /// at most [`PHOTO_RETRY_MAX_SECS`]; a new URL starts over.
-fn photo_failed(conn: &Connection, book: i64, href: &str, src: &str, now: i64) -> Result<(), String> {
+fn photo_failed(conn: &Connection, book: i64, href: &str, src: &str, now: i64) -> DbResult<()> {
     conn.execute(
         "UPDATE card_objects SET photo_tries = photo_tries + 1,
                 photo_retry_at = ?4 + MIN(3600 * (1 << MIN(photo_tries, 10)), ?5)
           WHERE book_id = ?1 AND href = ?2 AND photo_src = ?3",
         params![book, href, src, now, PHOTO_RETRY_MAX_SECS],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// A person's photo from `src`, or none (not an image Rave shows): stored
 /// unless the person's photo changed meanwhile, or it would take the book
 /// over its byte limit (then none).
-fn set_photo(conn: &Connection, book: i64, href: &str, src: &str, photo: Option<&Photo>) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+fn set_photo(conn: &Connection, book: i64, href: &str, src: &str, photo: Option<&Photo>) -> DbResult<()> {
+    let tx = crate::db::write_tx(conn)?;
     let row: Option<(Option<String>, Option<String>)> = tx
         .query_row("SELECT person, photo_src FROM card_objects WHERE book_id = ?1 AND href = ?2", params![book, href], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((Some(person), Some(now_src))) = row else { return Ok(()) };
     if now_src != src {
         return Ok(());
     }
-    let p: Value = serde_json::from_str(&person).map_err(sql)?;
+    let p: Value = serde_json::from_str(&person)?;
     let mut raw = card_raw(&p, photo);
-    let put = |raw: &str| -> Result<(), String> {
-        tx.execute("UPDATE card_objects SET raw = ?3, photo_url = ?4 WHERE book_id = ?1 AND href = ?2", params![book, href, raw, src]).map_err(sql)?;
+    let put = |raw: &str| -> DbResult<()> {
+        tx.execute("UPDATE card_objects SET raw = ?3, photo_url = ?4 WHERE book_id = ?1 AND href = ?2", params![book, href, raw, src])?;
         Ok(())
     };
     put(&raw)?;
@@ -993,7 +981,7 @@ fn set_photo(conn: &Connection, book: i64, href: &str, src: &str, photo: Option<
         put(&raw)?;
     }
     address_books::apply_card(&tx, book, href, vcard::parse(&raw).as_ref())?;
-    tx.commit().map_err(sql)
+    tx.commit().map_err(DbError::from)
 }
 
 /// Where a write goes: the contact's book and person.
@@ -1007,7 +995,7 @@ struct Located {
     email: String,
 }
 
-fn locate(conn: &Connection, contact: &str) -> Result<Option<Located>, String> {
+fn locate(conn: &Connection, contact: &str) -> DbResult<Option<Located>> {
     conn.query_row(
         "SELECT b.id, b.google_id, o.href, o.raw, o.person, c.email FROM contacts c JOIN card_books b ON b.id = c.book_id
          JOIN card_objects o ON o.book_id = b.id AND o.href = c.card_href WHERE c.id = ?1 AND b.google_id IS NOT NULL",
@@ -1024,8 +1012,7 @@ fn locate(conn: &Connection, contact: &str) -> Result<Option<Located>, String> {
             })
         },
     )
-    .optional()
-    .map_err(sql)
+    .optional().map_err(DbError::from)
 }
 
 // ---------------------------------------------------------------------------
@@ -1078,11 +1065,11 @@ impl From<GError> for EditError {
     }
 }
 
-fn limit_or_internal(e: String) -> GError {
-    match e.as_str() {
-        codes::TOO_MANY_EVENTS => GError::Limit(codes::TOO_MANY_EVENTS),
-        codes::TOO_LARGE => GError::Limit(codes::TOO_LARGE),
-        _ => GError::Internal(e),
+fn limit_or_internal(e: DbError) -> GError {
+    match &e {
+        DbError::Conflict(m) if m == codes::TOO_MANY_EVENTS => GError::Limit(codes::TOO_MANY_EVENTS),
+        DbError::Conflict(m) if m == codes::TOO_LARGE => GError::Limit(codes::TOO_LARGE),
+        _ => GError::Internal(e.to_string()),
     }
 }
 
@@ -1286,7 +1273,7 @@ impl<'a> GoogleContacts<'a> {
         .await?;
         let Some((true, scopes)) = state else { return Ok(()) };
         if !has_contacts_scope(scopes.as_deref()) {
-            return db::pool::with_user_db(pool, user, move |c| set_status(c, account, "needs_scope", None, None)).await;
+            return db::pool::with_user_db(pool, user, move |c| set_status(c, account, "needs_scope", None, None)).await.map_err(String::from);
         }
         let result = self.sync_people(pool, user, account).await;
         let now = chrono::Utc::now().timestamp();
@@ -1391,17 +1378,17 @@ impl<'a> GoogleContacts<'a> {
         .map_err(GError::Internal)?
         .ok_or(GError::NotFound)?;
         if !on {
-            db::pool::with_user_db(pool, user, move |c| release(c, account, keep)).await.map_err(GError::Internal)?;
+            db::pool::with_user_db(pool, user, move |c| release(c, account, keep)).await.map_err(|e| GError::Internal(e.to_string()))?;
             return Ok(false);
         }
         let needs = !has_contacts_scope(scopes.as_deref());
         let status = if needs { "needs_scope" } else { "pending" };
         db::pool::with_user_db(pool, user, move |c| {
-            c.execute("UPDATE google_accounts SET contacts = 1, contact_status = ?2, contact_error = NULL WHERE id = ?1", params![account, status]).map_err(sql)?;
+            c.execute("UPDATE google_accounts SET contacts = 1, contact_status = ?2, contact_error = NULL WHERE id = ?1", params![account, status])?;
             ensure_book(c, account).map(|_| ())
         })
         .await
-        .map_err(GError::Internal)?;
+        .map_err(|e| GError::Internal(e.to_string()))?;
         Ok(needs)
     }
 
@@ -1572,7 +1559,7 @@ impl<'a> GoogleContacts<'a> {
     /// is gone at Google (forgotten here too).
     pub async fn reread_contact(&self, pool: &db::pool::DbPoolManager, user: &str, contact_id: &str) -> Result<bool, EditError> {
         let id = contact_id.to_string();
-        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         Self::needs_scope(pool, user, loc.account).await?;
         let token = self.token(pool, user, loc.account).await?;
         match self.get_person(&token, &loc.href).await {
@@ -1596,7 +1583,7 @@ impl<'a> GoogleContacts<'a> {
             return Err(EditError::Invalid("A contact needs a name, an address, a phone number or a company".into()));
         }
         let id = contact_id.to_string();
-        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         let had = vcard::parse(&loc.raw).map(|c| c.fields.cleaned()).unwrap_or_default();
         // Compared like with like: the form has the contact's addresses (a
         // taken-over contact's own one first, in its own spelling), the
@@ -1678,7 +1665,7 @@ impl<'a> GoogleContacts<'a> {
     /// unless Google's changes again.
     pub async fn set_starred(&self, pool: &db::pool::DbPoolManager, user: &str, contact_id: &str, on: bool) -> Result<(), EditError> {
         let id = contact_id.to_string();
-        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         Self::needs_scope(pool, user, loc.account).await?;
         let token = self.token(pool, user, loc.account).await?;
         let list = if on { "resourceNamesToAdd" } else { "resourceNamesToRemove" };
@@ -1735,13 +1722,13 @@ impl<'a> GoogleContacts<'a> {
     /// Reads only: the plan is kept before [`Self::apply_extras`] writes it.
     pub async fn plan_extras(&self, pool: &db::pool::DbPoolManager, user: &str, from: &str, into: Option<&str>) -> Result<(Value, Map<String, Value>, Vec<String>), EditError> {
         let id = from.to_string();
-        let lf = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let lf = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         Self::needs_scope(pool, user, lf.account).await?;
         let token = self.token(pool, user, lf.account).await?;
         let whole = self.get_whole(&token, &lf.href).await?;
         let Some(into) = into else { return Ok((whole, Map::new(), Vec::new())) };
         let id = into.to_string();
-        let li = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let li = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         if li.account != lf.account {
             return Ok((whole, Map::new(), Vec::new()));
         }
@@ -1759,7 +1746,7 @@ impl<'a> GoogleContacts<'a> {
     /// it has already, so a try again after a failure adds nothing twice.
     pub async fn apply_extras(&self, pool: &db::pool::DbPoolManager, user: &str, into: &str, fields: &Map<String, Value>, groups: &[String]) -> Result<(), EditError> {
         let id = into.to_string();
-        let li = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let li = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         Self::needs_scope(pool, user, li.account).await?;
         let token = self.token(pool, user, li.account).await?;
         let target = self.get_whole(&token, &li.href).await?;
@@ -1792,7 +1779,7 @@ impl<'a> GoogleContacts<'a> {
     /// (`fields`' entries, `groups`' labels), what of it is still there.
     pub async fn drop_extras(&self, pool: &db::pool::DbPoolManager, user: &str, into: &str, fields: &Map<String, Value>, groups: &[String]) -> Result<(), EditError> {
         let id = into.to_string();
-        let li = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let li = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         Self::needs_scope(pool, user, li.account).await?;
         let token = self.token(pool, user, li.account).await?;
         let target = self.get_whole(&token, &li.href).await?;
@@ -1839,7 +1826,7 @@ impl<'a> GoogleContacts<'a> {
 
     async fn delete_person(&self, pool: &db::pool::DbPoolManager, user: &str, contact_id: &str, etag: Option<&str>) -> Result<(), EditError> {
         let id = contact_id.to_string();
-        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+        let loc = db::pool::with_user_db(pool, user, move |c| locate(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
         Self::needs_scope(pool, user, loc.account).await?;
         let token = self.token(pool, user, loc.account).await?;
         if let Some(etag) = etag {

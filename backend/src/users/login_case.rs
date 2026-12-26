@@ -40,6 +40,7 @@ use super::shutdown::{UserServices, close_pool, close_search_index, rename_user_
 use crate::auth::user_data::hash_email;
 use crate::config::AppConfig;
 use crate::db::server::{self, ServerDb};
+use crate::db::DbResult;
 
 /// Which mail server a sign-in is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,7 +279,7 @@ pub async fn existing_dirs(config: &AppConfig, server_db: &ServerDb, login: &str
 /// (never attributed to the login again, see V012) and returned, for the
 /// caller to warn about. Run in the server database's closure, before the
 /// rows go.
-pub fn orphan_leftovers(conn: &rusqlite::Connection, data_dir: &str, login: &str, now: i64) -> Result<Vec<String>, String> {
+pub fn orphan_leftovers(conn: &rusqlite::Connection, data_dir: &str, login: &str, now: i64) -> DbResult<Vec<String>> {
     let mut all = Vec::new();
     push_unique(&mut all, hash_email(login));
     push_unique(&mut all, hash_email(&login.trim().to_lowercase()));
@@ -500,8 +501,8 @@ fn login_of(db: &Path, name: &str) -> Option<String> {
 /// The data directory `from` was moved to `to`: its rows in the server
 /// database follow it, in one transaction (Files' links and shares, calendar
 /// shares, then the login's own rows). Returns how many user rows.
-pub fn move_user_hash(conn: &rusqlite::Connection, from: &str, to: &str) -> Result<usize, String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+pub fn move_user_hash(conn: &rusqlite::Connection, from: &str, to: &str) -> DbResult<usize> {
+    let tx = crate::db::write_tx(conn)?;
     // Files' links and shares follow their owner and recipient.
     crate::files::sharing::move_user(&tx, from, to)?;
     // So do calendar shares (owner and member).
@@ -509,7 +510,7 @@ pub fn move_user_hash(conn: &rusqlite::Connection, from: &str, to: &str) -> Resu
     // And booking pages' addresses and bookers' index (#263).
     crate::booking::store::move_user(&tx, from, to)?;
     let n = server::move_user_hash_rows(&tx, from, to)?;
-    tx.commit().map_err(|e| e.to_string())?;
+    tx.commit()?;
     Ok(n)
 }
 

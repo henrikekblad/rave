@@ -31,6 +31,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use crate::db::{DbContext, DbResult};
 
 pub use classify::{MessageFacts, SenderFacts};
 pub use signals::HeaderSignals;
@@ -50,10 +51,9 @@ static KNOWN: LazyLock<Mutex<(KnownCache, u64)>> = LazyLock::new(|| Mutex::new((
 /// The addresses of the user's contacts and of the people they wrote to,
 /// lower case. Read again only when those change (the triggers of
 /// `sender_trust_version`, V134), not for every batch the sync stores.
-pub fn known_addresses(conn: &Connection) -> Result<Arc<HashSet<String>>, String> {
+pub fn known_addresses(conn: &Connection) -> DbResult<Arc<HashSet<String>>> {
     let (db, n): (String, i64) = conn
-        .query_row("SELECT db, n FROM sender_trust_version WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT db, n FROM sender_trust_version WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
     {
         let mut guard = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
         let (map, clock) = &mut *guard;
@@ -69,10 +69,10 @@ pub fn known_addresses(conn: &Connection) -> Result<Arc<HashSet<String>>, String
         "SELECT email FROM contacts WHERE email != ''",
         "SELECT CASE WHEN j.type = 'text' THEN j.value ELSE j.value->>'value' END FROM contacts, json_each(CASE WHEN json_valid(contacts.emails) THEN contacts.emails ELSE '[]' END) j",
     ] {
-        let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-        let rows = stmt.query_map([], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map([], |r| r.get::<_, Option<String>>(0))?;
         for row in rows {
-            if let Some(a) = row.map_err(|e| e.to_string())? {
+            if let Some(a) = row? {
                 let a = a.trim().to_ascii_lowercase();
                 if a.contains('@') {
                     set.insert(a);
@@ -96,7 +96,7 @@ pub fn known_addresses(conn: &Connection) -> Result<Arc<HashSet<String>>, String
 
 /// What classifying needs from the user's database: known addresses (with
 /// the user's own identities) and the sender rules.
-pub fn sender_facts(conn: &Connection) -> Result<SenderFacts, String> {
+pub fn sender_facts(conn: &Connection) -> DbResult<SenderFacts> {
     let mut known = known_addresses(conn)?;
     let own: Vec<String> = crate::db::identities::list_identities(conn)?
         .into_iter()
@@ -112,12 +112,12 @@ pub fn sender_facts(conn: &Connection) -> Result<SenderFacts, String> {
 }
 
 /// The sender rules: address → category.
-pub fn sender_rules(conn: &Connection) -> Result<HashMap<String, Category>, String> {
-    let mut stmt = conn.prepare_cached("SELECT sender, category FROM sender_tabs").map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(|e| e.to_string())?;
+pub fn sender_rules(conn: &Connection) -> DbResult<HashMap<String, Category>> {
+    let mut stmt = conn.prepare_cached("SELECT sender, category FROM sender_tabs")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
     let mut rules = HashMap::new();
     for row in rows {
-        let (sender, code) = row.map_err(|e| e.to_string())?;
+        let (sender, code) = row?;
         if let Some(c) = Category::from_code(code) {
             rules.insert(sender, c);
         }
@@ -130,7 +130,7 @@ pub fn sender_rules(conn: &Connection) -> Result<HashMap<String, Category>, Stri
 /// Cc has the sender's address. Both headers are the sender's to write, so
 /// naming a sent message is not enough: bulk mail could quote any Message-ID
 /// it saw. Only someone the user wrote to can answer it.
-pub fn reply_to_user(conn: &Connection, from: &str, in_reply_to: Option<&str>, references: Option<&str>) -> Result<bool, String> {
+pub fn reply_to_user(conn: &Connection, from: &str, in_reply_to: Option<&str>, references: Option<&str>) -> DbResult<bool> {
     let from = from.trim().trim_matches(['<', '>']).to_ascii_lowercase();
     if !from.contains('@') {
         return Ok(false);
@@ -148,14 +148,12 @@ pub fn reply_to_user(conn: &Connection, from: &str, in_reply_to: Option<&str>, r
             "SELECT m.folder, COALESCE(f.flags, ''), m.to_addresses, m.cc_addresses
              FROM messages m LEFT JOIN folders f ON f.name = m.folder
              WHERE m.message_id IN (?1, ?2) LIMIT 50",
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     for id in ids {
         let rows = stmt
-            .query_map(params![format!("<{id}>"), id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))
-            .map_err(|e| e.to_string())?;
+            .query_map(params![format!("<{id}>"), id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))?;
         for row in rows {
-            let (folder, flags, to, cc) = row.map_err(|e| e.to_string())?;
+            let (folder, flags, to, cc) = row?;
             if crate::sender_trust::sent_or_drafts(&folder, &flags) && (addressed_to(&to, &from) || addressed_to(&cc, &from)) {
                 return Ok(true);
             }
@@ -172,7 +170,7 @@ fn addressed_to(list: &str, address: &str) -> bool {
 }
 
 /// A message's category and what to store with it.
-pub fn category_of(conn: &Connection, facts: &SenderFacts, from_address: &str, bits: i64, fetched: bool, in_reply_to: Option<&str>, references: Option<&str>) -> Result<Category, String> {
+pub fn category_of(conn: &Connection, facts: &SenderFacts, from_address: &str, bits: i64, fetched: bool, in_reply_to: Option<&str>, references: Option<&str>) -> DbResult<Category> {
     let reply = reply_to_user(conn, from_address, in_reply_to, references)?;
     Ok(classify::classify(&MessageFacts { from_address, signals: bits, fetched, reply_to_user: reply }, facts))
 }
@@ -180,20 +178,20 @@ pub fn category_of(conn: &Connection, facts: &SenderFacts, from_address: &str, b
 /// Store a message's header facts and the category they give (a row the
 /// sync just stored, or the backfill read). A message the user put in its
 /// tab themselves keeps its category; its facts are stored all the same.
-pub fn store(conn: &Connection, folder: &str, uid: u32, signals: &HeaderSignals, category: Category) -> Result<(), String> {
+pub fn store(conn: &Connection, folder: &str, uid: u32, signals: &HeaderSignals, category: Category) -> DbResult<()> {
     conn.prepare_cached(
         "UPDATE messages SET mail_signals = ?1, category = CASE WHEN category_manual = 0 THEN ?2 ELSE category END, list_id = ?3
          WHERE folder = ?4 AND uid = ?5",
     )
         .and_then(|mut stmt| stmt.execute(params![signals.bits, category.code(), signals.list_id, folder, uid]))
-        .map_err(|e| format!("Failed to store the message's category: {e}"))?;
+        .context("Failed to store the message's category")?;
     Ok(())
 }
 
 /// Classify a message the sync just stored from its fetched header (`source`:
 /// the account it was put under, `fetch::source`). Nothing happens when the
 /// header fields were not fetched: the backfill reads them later.
-pub fn store_for_header(conn: &Connection, facts: &SenderFacts, folder: &str, header: &crate::imap::types::ImapMessageHeader, source: Option<&str>) -> Result<(), String> {
+pub fn store_for_header(conn: &Connection, facts: &SenderFacts, folder: &str, header: &crate::imap::types::ImapMessageHeader, source: Option<&str>) -> DbResult<()> {
     let Some(signals) = &header.signals else { return Ok(()) };
     let from = header.from.first().map(|a| a.address.as_str()).unwrap_or("");
     let fetched = source.is_some_and(|s| !s.is_empty());
@@ -242,7 +240,7 @@ pub fn list_filter(conn: &Connection, folder: &str, tab: Option<Category>) -> cr
 /// `source`), and how many of its messages were not classified yet. The
 /// unread ones from V074's partial index of unread messages (as
 /// `unread_by_source`), the rest from V162's partial index (the inbox's).
-pub fn unread_by_category(conn: &Connection, folder: &str, source: Option<&str>) -> Result<(HashMap<Category, u32>, u32), String> {
+pub fn unread_by_category(conn: &Connection, folder: &str, source: Option<&str>) -> DbResult<(HashMap<Category, u32>, u32)> {
     let mut args: Vec<rusqlite::types::Value> = vec![folder.to_string().into()];
     let sql = match source {
         Some(s) => {
@@ -251,19 +249,19 @@ pub fn unread_by_category(conn: &Connection, folder: &str, source: Option<&str>)
         }
         None => "SELECT category, COUNT(*) FROM messages INDEXED BY idx_messages_folder_unread_date WHERE folder = ?1 AND flags NOT LIKE '%\\Seen%' GROUP BY category",
     };
-    let mut stmt = conn.prepare_cached(sql).map_err(|e| format!("Failed to prepare tab counts: {e}"))?;
+    let mut stmt = conn.prepare_cached(sql).context("Failed to prepare tab counts")?;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, u32>(1)?)))
-        .map_err(|e| format!("Failed to query tab counts: {e}"))?;
+        .context("Failed to query tab counts")?;
     let mut unread = HashMap::new();
     for row in rows {
-        let (code, n) = row.map_err(|e| format!("Failed to read a tab count: {e}"))?;
+        let (code, n) = row.context("Failed to read a tab count")?;
         *unread.entry(Category::from_code(code).unwrap_or(Category::Primary)).or_insert(0) += n;
     }
     let unclassified = conn
         .prepare_cached(&format!("SELECT COUNT(*) FROM messages WHERE {}", unclassified_in(folder)))
         .and_then(|mut stmt| stmt.query_row([folder], |r| r.get(0)))
-        .map_err(|e| format!("Failed to count unclassified mail: {e}"))?;
+        .context("Failed to count unclassified mail")?;
     Ok((unread, unclassified))
 }
 
@@ -291,7 +289,7 @@ fn unclassified_in(folder: &str) -> &'static str {
 
 /// Up to `limit` messages of `folder` below uid `before` whose headers were
 /// not read yet, newest first: the backfill's next batch.
-pub fn unclassified_batch(conn: &Connection, folder: &str, before: u32, limit: u32) -> Result<Vec<Unclassified>, String> {
+pub fn unclassified_batch(conn: &Connection, folder: &str, before: u32, limit: u32) -> DbResult<Vec<Unclassified>> {
     let mut stmt = conn
         .prepare_cached(&format!(
             "SELECT uid, raw_headers FROM messages
@@ -299,11 +297,11 @@ pub fn unclassified_batch(conn: &Connection, folder: &str, before: u32, limit: u
              ORDER BY uid DESC LIMIT ?3",
             unclassified_in(folder)
         ))
-        .map_err(|e| format!("Failed to prepare the category backfill: {e}"))?;
+        .context("Failed to prepare the category backfill")?;
     let rows = stmt
         .query_map(params![folder, i64::from(before), limit], |r| Ok(Unclassified { uid: r.get(0)?, raw_headers: r.get(1)? }))
-        .map_err(|e| format!("Failed to query the category backfill: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read a category backfill row: {e}"))
+        .context("Failed to query the category backfill")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read a category backfill row")
 }
 
 /// Classify and store what the backfill read, in one transaction. Only rows
@@ -311,7 +309,7 @@ pub fn unclassified_batch(conn: &Connection, folder: &str, before: u32, limit: u
 /// The sender rules are read inside it, so a "Move to tab" committed while
 /// the headers were being fetched is not overwritten by the rules before it.
 /// Returns how many changed.
-pub fn store_backfill(conn: &Connection, folder: &str, found: &[(u32, HeaderSignals)]) -> Result<usize, String> {
+pub fn store_backfill(conn: &Connection, folder: &str, found: &[(u32, HeaderSignals)]) -> DbResult<usize> {
     crate::db::write_atomic(conn, |conn| {
         let facts = sender_facts(conn)?;
         let mut changed = 0;
@@ -319,15 +317,13 @@ pub fn store_backfill(conn: &Connection, folder: &str, found: &[(u32, HeaderSign
             .prepare_cached(
                 "SELECT from_address, in_reply_to, references_header, COALESCE(fetched_from, '') != '' FROM messages
                  WHERE folder = ?1 AND uid = ?2 AND mail_signals IS NULL",
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
         for (uid, signals) in found {
             let row = read
                 .query_row(params![folder, uid], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, bool>(3)?))
                 })
-                .optional()
-                .map_err(|e| e.to_string())?;
+                .optional()?;
             let Some((from, irt, refs, fetched)) = row else { continue };
             let category = category_of(conn, &facts, &from, signals.bits, fetched, irt.as_deref(), refs.as_deref())?;
             store(conn, folder, *uid, signals, category)?;
@@ -475,7 +471,7 @@ pub fn move_to(conn: &Connection, folders: &[String], messages: &[(String, u32)]
 /// `folders` classified again by them, and the moved messages' tabs as they
 /// were. The header facts are the server's, not the move's: they stay as
 /// they are now (the backfill may have read them since).
-pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> Result<(), String> {
+pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> DbResult<()> {
     crate::db::write_atomic(conn, |conn| {
         let mut senders = Vec::new();
         for r in &before.rules {
@@ -488,7 +484,7 @@ pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> Result<
                 ),
                 None => conn.execute("DELETE FROM sender_tabs WHERE sender = ?1", [&sender]),
             }
-            .map_err(|e| format!("Failed to restore the sender rule: {e}"))?;
+            .context("Failed to restore the sender rule")?;
             if !senders.contains(&sender) {
                 senders.push(sender);
             }
@@ -499,7 +495,7 @@ pub fn undo(conn: &Connection, folders: &[String], before: &MoveUndo) -> Result<
                 "UPDATE messages SET category = ?1, category_manual = ?2 WHERE folder = ?3 AND uid = ?4",
                 params![m.category.code(), m.manual, m.folder, m.uid],
             )
-            .map_err(|e| format!("Failed to restore the message's tab: {e}"))?;
+            .context("Failed to restore the message's tab")?;
         }
         Ok(())
     })
@@ -513,7 +509,7 @@ type SenderRow = (u32, String, i64, Option<String>, Option<String>, bool, i64);
 /// facts (messages put in a tab one by one keep theirs), one pass over each
 /// folder ([`MAX_SENDERS`] at a time). Mail whose headers were not read yet
 /// is classified on what is known and read again by the backfill.
-pub fn reclassify_senders(conn: &Connection, folders: &[String], senders: &[String]) -> Result<usize, String> {
+pub fn reclassify_senders(conn: &Connection, folders: &[String], senders: &[String]) -> DbResult<usize> {
     if senders.is_empty() {
         return Ok(0);
     }
@@ -527,20 +523,17 @@ pub fn reclassify_senders(conn: &Connection, folders: &[String], senders: &[Stri
              WHERE folder = ? AND category_manual = 0 AND from_address COLLATE NOCASE IN ({})",
             placeholders(chunk.len())
         );
-        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(&sql)?;
         for folder in folders {
             let mut args: Vec<rusqlite::types::Value> = vec![folder.clone().into()];
             args.extend(chunk.iter().map(|s| s.clone().into()));
             let rows: Vec<SenderRow> = stmt
-                .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
-                .map_err(|e| e.to_string())?
-                .collect::<Result<_, _>>()
-                .map_err(|e| e.to_string())?;
+                .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
+                .collect::<Result<_, _>>()?;
             for (uid, from, bits, irt, refs, fetched, old) in rows {
                 let c = category_of(conn, &facts, &from, bits, fetched, irt.as_deref(), refs.as_deref())?;
                 if c.code() != old {
-                    conn.execute("UPDATE messages SET category = ?1 WHERE folder = ?2 AND uid = ?3", params![c.code(), folder, uid])
-                        .map_err(|e| e.to_string())?;
+                    conn.execute("UPDATE messages SET category = ?1 WHERE folder = ?2 AND uid = ?3", params![c.code(), folder, uid])?;
                     changed += 1;
                 }
             }

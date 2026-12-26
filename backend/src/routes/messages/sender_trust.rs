@@ -90,10 +90,10 @@ async fn change(
             message_id: msg.message_id.as_deref(),
             fetched_from: msg.fetched_from.as_deref(),
         };
-        Ok::<_, String>(Ok(sender_trust::for_message(conn, &admin_ids, &login, &facts)?))
+        Ok::<_, db::DbError>(Ok(sender_trust::for_message(conn, &admin_ids, &login, &facts)?))
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     match result {
         Ok(trust) => Ok(Json(trust).into_response()),
         Err(why) => Err(AppError::BadRequest(why.to_string())),

@@ -384,7 +384,7 @@ async fn saved(pool: &db::pool::DbPoolManager, user_hash: &str, id: Option<Strin
     let Some(id) = id else { return Ok(json!({ "status": "saved" })) };
     let event = db::pool::with_user_db(pool, user_hash, move |conn| super::store::get_event(conn, &id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(match event {
         Some(e) => serde_json::to_value(e).unwrap_or_default(),
         None => json!({ "status": "saved" }),
@@ -398,7 +398,7 @@ async fn current(pool: &db::pool::DbPoolManager, user_hash: &str, id: &str) -> R
         move |conn| super::store::get_event(conn, &id)
     })
     .await
-    .map_err(AppError::InternalError)?
+    .map_err(|e| AppError::InternalError(e.to_string()))?
     .ok_or_else(|| AppError::NotFound(format!("Event '{id}' not found")))
 }
 

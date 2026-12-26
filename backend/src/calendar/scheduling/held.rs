@@ -49,6 +49,7 @@ use super::deliver::{self, Refusal, Sender};
 use super::{Message, Method, Object, Settings};
 use crate::auth::session::SessionState;
 use crate::db;
+use crate::db::DbResult;
 
 /// How long a held message waits for a sign-in.
 pub const EXPIRY_SECS: i64 = 14 * 86_400;
@@ -191,9 +192,8 @@ fn stamp(now: i64) -> String {
 }
 
 /// Recipients of the messages waiting.
-pub fn waiting(conn: &Connection) -> Result<i64, String> {
-    conn.query_row("SELECT COALESCE(SUM(recipients), 0) FROM itip_log WHERE direction = 'out' AND outcome = 'held'", [], |r| r.get(0))
-        .map_err(|e| e.to_string())
+pub fn waiting(conn: &Connection) -> DbResult<i64> {
+    Ok(conn.query_row("SELECT COALESCE(SUM(recipients), 0) FROM itip_log WHERE direction = 'out' AND outcome = 'held'", [], |r| r.get(0))?)
 }
 
 /// May a held meeting of a shared calendar still be sent (checked before
@@ -336,14 +336,13 @@ pub struct Notice {
     pub at: i64,
 }
 
-pub fn notice(conn: &Connection, now: i64) -> Result<Notice, String> {
-    let recent = |outcomes: &str| -> Result<(i64, i64), String> {
-        conn.query_row(
+pub fn notice(conn: &Connection, now: i64) -> DbResult<Notice> {
+    let recent = |outcomes: &str| -> DbResult<(i64, i64)> {
+        Ok(conn.query_row(
             &format!("SELECT COALESCE(SUM(recipients), 0), COALESCE(MAX(at), 0) FROM itip_log WHERE direction = 'out' AND at >= ?1 AND outcome IN ({outcomes})"),
             [now - NOTICE_SECS],
             |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .map_err(|e| e.to_string())
+        )?)
     };
     let (sent, a) = recent("'released'")?;
     let (expired, b) = recent("'expired', 'failed', 'dropped'")?;
@@ -370,10 +369,9 @@ pub async fn settle(services: &crate::app::AppServices, user_hash: &str, session
     let pool = &services.db_pool_manager;
     let targets = db::pool::with_user_db(pool, user_hash, |c| {
         let mut st = c
-            .prepare("SELECT id, target FROM itip_log WHERE direction = 'out' AND outcome = 'held' ORDER BY id")
-            .map_err(|e| e.to_string())?;
-        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+            .prepare("SELECT id, target FROM itip_log WHERE direction = 'out' AND outcome = 'held' ORDER BY id")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        Ok::<_, db::DbError>(rows.collect::<Result<Vec<_>, _>>()?)
     })
     .await;
     let targets = match targets {
@@ -510,7 +508,7 @@ pub fn settle_soon(services: &crate::app::AppServices, session: &SessionState) {
         let any = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |c| {
             c.query_row("SELECT 1 FROM itip_log WHERE direction = 'out' AND outcome = 'held' LIMIT 1", [], |r| r.get::<_, i64>(0))
                 .optional()
-                .map_err(|e| e.to_string())
+                .map_err(db::DbError::from)
         })
         .await;
         if matches!(any, Ok(Some(_))) {

@@ -10,6 +10,7 @@ use crate::auth::app_tokens::{SCOPE_CALENDAR_READ, SCOPE_CALENDAR_WRITE, SCOPE_M
 use crate::calendar::events;
 use crate::db::calendar_series::Scope;
 use crate::db;
+use crate::db::{DbError, DbResult};
 
 pub(super) const LIST_EVENTS: ToolDef = ToolDef {
     name: "list_events",
@@ -448,9 +449,9 @@ struct SeriesRow {
 /// overrides in Rave's calendar, the instances of a Google series, the
 /// VEVENTs of the same CalDAV object or a Graph series' master and
 /// instances. An event outside a series is its own only row.
-fn series_rows(conn: &rusqlite::Connection, id: &str, series: Option<&str>) -> Result<Vec<SeriesRow>, String> {
-    let read = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> Result<Vec<SeriesRow>, String> {
-        let mut st = conn.prepare(sql).map_err(|e| e.to_string())?;
+fn series_rows(conn: &rusqlite::Connection, id: &str, series: Option<&str>) -> DbResult<Vec<SeriesRow>> {
+    let read = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> DbResult<Vec<SeriesRow>> {
+        let mut st = conn.prepare(sql)?;
         st.query_map(p, |r| {
             Ok(SeriesRow {
                 attendees: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
@@ -458,13 +459,12 @@ fn series_rows(conn: &rusqlite::Connection, id: &str, series: Option<&str>) -> R
                 source: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
                 guest_copy: r.get::<_, Option<i64>>(3)?.unwrap_or(0) != 0,
             })
-        })
-        .map_err(|e| e.to_string())?
+        })?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
     };
     if let Some(rest) = id.strip_prefix("google:") {
-        let (account, event) = rest.split_once(':').ok_or("Not an event id")?;
+        let (account, event) = rest.split_once(':').ok_or(DbError::invalid("Not an event id"))?;
         let series = series.unwrap_or(event);
         return read(
             "SELECT attendees, '', '', guest_copy FROM google_events WHERE account_id = ?1 AND (recurring_event_id = ?2 OR event_id = ?2)",
@@ -540,7 +540,7 @@ or all (every occurrence)."
     };
     if recurring {
         let (id, series) = (id.to_string(), e["series_id"].as_str().map(str::to_string));
-        let rows = user_db(ctx, move |c| series_rows(c, &id, series.as_deref())).await?;
+        let rows = user_db(ctx, move |c| series_rows(c, &id, series.as_deref()).map_err(String::from)).await?;
         if scope != Scope::This && rows.iter().any(|r| r.guest_copy || r.source == "invite" || (!remote && someone_elses(&r.organizer))) {
             return Err("An occurrence of this series is an invitation or someone else's meeting: agents do not change or delete \
 it. Use scope this for another occurrence, or the user can change it in Rave."
