@@ -323,6 +323,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "notifications", id: "setting-push-devices", key: "pushDevices" },
   { tab: "notifications", id: "setting-notification-sound", key: "notificationSound" },
   { tab: "notifications", id: "setting-notification-pictures", key: "notificationPictures" },
+  { tab: "notifications", id: "setting-mail-conversations", key: "notificationMailConversations" },
   { tab: "notifications", id: "setting-do-not-disturb", key: "doNotDisturb" },
   { tab: "notifications", id: "setting-test-notification", key: "testNotification" },
   { tab: "notifications", id: "setting-chat-notifications", key: "chatNotifications", requires: "chat" },

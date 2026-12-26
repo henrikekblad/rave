@@ -129,6 +129,7 @@ describe("settings registry", () => {
       "setting-push-devices",
       "setting-notification-sound",
       "setting-notification-pictures",
+      "setting-mail-conversations",
       "setting-do-not-disturb",
       "setting-test-notification",
       "setting-chat-notifications",

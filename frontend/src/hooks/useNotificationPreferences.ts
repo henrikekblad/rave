@@ -20,6 +20,8 @@ export interface NotificationPreferences {
   chat_muted_logins?: string[];
   /** Pictures in notifications: the sender's picture and a chat picture's thumbnail (on unless off; older servers leave it out). */
   pictures?: boolean;
+  /** The Android app shows mail from a contact with a photo as a conversation (on unless off; needs `pictures`; older servers leave it out). */
+  mail_conversations?: boolean;
   /** Calendar and task reminders notify; until set, as `enabled` (older servers leave it out: use `enabled`). */
   reminders_enabled?: boolean;
   /** Shared boards notify (each board's level apart); until set, as `enabled`. */
@@ -60,6 +62,7 @@ interface UpdateNotificationPreferences {
   chat_muted_networks?: string[];
   chat_muted_logins?: string[];
   pictures?: boolean;
+  mail_conversations?: boolean;
   reminders_enabled?: boolean;
   boards_enabled?: boolean;
   notices_enabled?: boolean;

@@ -362,6 +362,8 @@
       "soundOn": "Em navegadores. O app segue as configurações de notificação do celular.",
       "pictures": "Mostrar imagens nas notificações",
       "picturesDescription": "A imagem do remetente e uma pequena pré-visualização das imagens nos chats. Desligado: só texto.",
+      "mailConversations": "E-mails de contatos como conversas",
+      "mailConversationsDescription": "No app Android, e-mails de um contato com foto aparecem como um chat: a foto dele, com o ícone do Rave no canto. Requer imagens nas notificações.",
       "folders": "Notificar para pastas",
       "foldersDescription": "Quais pastas notificam. Spam e Lixeira nunca notificam.",
       "from": "De",
@@ -1653,6 +1655,11 @@
         "label": "Mostrar imagens nas notificações",
         "description": "A imagem do remetente e uma pequena pré-visualização das imagens nos chats. Desligado: só texto.",
         "keywords": "imagens, avatares, fotos, pré-visualização, miniaturas"
+      },
+      "notificationMailConversations": {
+        "label": "E-mails de contatos como conversas",
+        "description": "No app Android, e-mails de um contato com foto aparecem como um chat: a foto dele, com o ícone do Rave no canto. Requer imagens nas notificações.",
+        "keywords": "conversas, foto do contato, pessoas, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Notificar para pastas",
