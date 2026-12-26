@@ -171,7 +171,12 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   Cleanup at the source moves only mail known to be here into the source's trash (Gmail: All Mail →
   Trash, as Gmail IMAP only drops a label otherwise). Server found by ISPDB/autoconfig/SRV; *Sign in
   with Google / Microsoft* with XOAUTH2. *Deliver to folder* puts an account's mail into a folder of
-  its own (APPEND, made when missing; with LMTP and filters Sieve decides).
+  its own (APPEND, made when missing; with LMTP and filters Sieve decides). Optionally
+  (`fetch_accounts.flags_to_source`, V167) read, starred and answered go back to the source after
+  each fetch run, one way: `db::fetch_flags` compares the state in Rave's cache with what was last
+  sent (`fetch_ledger.flags_sent`, set for all mail when it is turned on), so every way of
+  changing a flag counts, and `fetch::flags` sends the net change with `UID STORE`, in All Mail
+  for Gmail mail no longer where it was fetched from.
 - **Send through, per identity**: send through a connected account or any SMTP server (relay),
   chosen by the From identity on every send path including the outbox worker.
 
