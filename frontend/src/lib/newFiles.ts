@@ -2,7 +2,7 @@
  * *New* in Files: the empty documents Rave creates (`POST /api/files/new`)
  * and opens in their editor. Adding a kind (a picture for PhotoCraft) is a
  * row here, its messages under `files.new`, and the same kind on the server
- * (`backend/src/files/blank.rs`).
+ * (`backend/crates/files/src/blank.rs`).
  */
 
 import { EDITORS, type EditorInfo } from "@/lib/editors";
