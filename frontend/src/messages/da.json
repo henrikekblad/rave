@@ -4468,7 +4468,26 @@
       "serial": "Serienummer",
       "reason": "Årsag",
       "revocation": "Tilbagekaldelse",
-      "revocationNotChecked": "Ikke kontrolleret"
+      "revocationNotChecked": "Ikke kontrolleret",
+      "revoked": "Ugyldig S/MIME-signatur: certifikatet for {address} er tilbagekaldt",
+      "revocationGood": "Ikke tilbagekaldt (liste fra {date})",
+      "revocationRevoked": "Tilbagekaldt {date}",
+      "revocationRevokedNoDate": "Tilbagekaldt",
+      "revocationIssuerRevoked": "Den udstedende myndigheds certifikat blev tilbagekaldt {date}",
+      "revocationIssuerRevokedNoDate": "Den udstedende myndigheds certifikat er tilbagekaldt",
+      "revocationPending": "Ikke kontrolleret endnu: serveren henter udstederens liste i baggrunden",
+      "revocationStale": "Ikke kontrolleret: udstederens liste er forældet",
+      "revocationUnusable": "Ikke kontrolleret: udstederens liste kunne ikke bruges",
+      "revocationNoList": "Ikke kontrolleret: certifikatet angiver ingen liste",
+      "revocationReasons": {
+        "key_compromise": "nøglen er kompromitteret",
+        "ca_compromise": "udstederen er kompromitteret",
+        "affiliation_changed": "tilknytningen er ændret",
+        "superseded": "erstattet af et nyt certifikat",
+        "cessation_of_operation": "bruges ikke længere",
+        "certificate_hold": "midlertidigt spærret",
+        "privilege_withdrawn": "rettigheden er trukket tilbage"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# modtager} other {# modtagere}}",

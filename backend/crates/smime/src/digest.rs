@@ -40,6 +40,7 @@ unsafe extern "C" {
     fn CMS_is_detached(cms: *mut ffi::CMS_ContentInfo) -> libc::c_int;
     fn CMS_get0_SignerInfos(cms: *mut ffi::CMS_ContentInfo) -> *mut ffi::OPENSSL_STACK;
     fn CMS_get1_certs(cms: *mut ffi::CMS_ContentInfo) -> *mut ffi::stack_st_X509;
+    fn CMS_get1_crls(cms: *mut ffi::CMS_ContentInfo) -> *mut ffi::stack_st_X509_CRL;
     fn CMS_set1_signers_certs(cms: *mut ffi::CMS_ContentInfo, certs: *mut ffi::stack_st_X509, flags: libc::c_uint) -> libc::c_int;
     fn CMS_SignerInfo_get0_algs(
         si: *mut CMS_SignerInfo,
@@ -143,6 +144,10 @@ fn matched(p7: &[u8], algorithm: &str, digest: &[u8]) -> Result<Matched, Failed>
         }
         let certs = CMS_get1_certs(ptr);
         let chain: Vec<X509> = if certs.is_null() { Vec::new() } else { Stack::<X509>::from_ptr(certs).iter().map(ToOwned::to_owned).collect() };
+        // The revocation lists it carries (get1: the stack and its lists are ours).
+        let owned = CMS_get1_crls(ptr);
+        let crls = crate::revocation::copies(owned);
+        crate::revocation::free_crls(owned);
         // Each signer's certificate from those the signature carries.
         if CMS_set1_signers_certs(ptr, std::ptr::null_mut(), 0) < 0 {
             return Err(Failed::Invalid(openssl_reason("signer certificate not found"), None));
@@ -178,10 +183,10 @@ fn matched(p7: &[u8], algorithm: &str, digest: &[u8]) -> Result<Matched, Failed>
                 let signing_time = attribute(si, ffi::NID_pkcs9_signingTime, &[ffi::V_ASN1_UTCTIME, ffi::V_ASN1_GENERALIZEDTIME])
                     .and_then(|t| unix(openssl::asn1::Asn1TimeRef::from_ptr(t.cast::<ffi::ASN1_TIME>())));
                 let capabilities = attribute(si, ffi::NID_SMIMECapabilities, &[ffi::V_ASN1_SEQUENCE]).and_then(|s| string_bytes(s, MAX_CAPABILITIES_BYTES));
-                first = Some(Matched { signer, chain: chain.clone(), signing_time, capabilities });
+                first = Some(Matched { signer, chain: chain.clone(), signing_time, capabilities, crls: Vec::new() });
             }
         }
-        first.ok_or_else(|| Failed::Invalid("no signer".into(), None))
+        first.map(|m| Matched { crls, ..m }).ok_or_else(|| Failed::Invalid("no signer".into(), None))
     }
 }
 

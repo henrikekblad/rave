@@ -4468,7 +4468,26 @@
       "serial": "Sarjanumero",
       "reason": "Syy",
       "revocation": "Sulkulista",
-      "revocationNotChecked": "Ei tarkistettu"
+      "revocationNotChecked": "Ei tarkistettu",
+      "revoked": "Virheellinen S/MIME-allekirjoitus: osoitteen {address} varmenne on peruttu",
+      "revocationGood": "Ei peruttu (lista {date})",
+      "revocationRevoked": "Peruttu {date}",
+      "revocationRevokedNoDate": "Peruttu",
+      "revocationIssuerRevoked": "Myöntäjän varmenne peruttiin {date}",
+      "revocationIssuerRevokedNoDate": "Myöntäjän varmenne on peruttu",
+      "revocationPending": "Ei vielä tarkistettu: palvelin hakee myöntäjän listan taustalla",
+      "revocationStale": "Ei tarkistettu: myöntäjän lista on vanhentunut",
+      "revocationUnusable": "Ei tarkistettu: myöntäjän listaa ei voitu käyttää",
+      "revocationNoList": "Ei tarkistettu: varmenne ei nimeä listaa",
+      "revocationReasons": {
+        "key_compromise": "avain on vaarantunut",
+        "ca_compromise": "myöntäjä on vaarantunut",
+        "affiliation_changed": "organisaatio on muuttunut",
+        "superseded": "korvattu uudella varmenteella",
+        "cessation_of_operation": "ei enää käytössä",
+        "certificate_hold": "tilapäisesti jäädytetty",
+        "privilege_withdrawn": "oikeus on peruttu"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# vastaanottaja} other {# vastaanottajaa}}",

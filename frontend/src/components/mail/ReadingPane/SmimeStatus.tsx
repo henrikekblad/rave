@@ -8,6 +8,7 @@ import { appLocale } from "@/lib/dateLocale";
 import { useUiStore } from "@/stores/useUiStore";
 import type { MessageDetail } from "@/types/message";
 import type { SmimeVerdict } from "@/types/generated/SmimeVerdict";
+import type { SmimeRevocation } from "@/types/generated/SmimeRevocation";
 
 type Tone = "good" | "bad" | "warn" | "neutral";
 
@@ -54,6 +55,48 @@ function Row({ label, children, mono }: { label: string; children: React.ReactNo
   );
 }
 
+type Translate = ReturnType<typeof useTranslations<"reader.smime">>;
+
+const REASONS = [
+  "key_compromise",
+  "ca_compromise",
+  "affiliation_changed",
+  "superseded",
+  "cessation_of_operation",
+  "certificate_hold",
+  "privilege_withdrawn",
+] as const;
+
+/** The Revocation row: revoked (when, why), not revoked (the list's date), or why it was not checked. */
+export function revocationText(t: Translate, r: SmimeRevocation | null): string {
+  if (!r) return t("revocationNotChecked");
+  switch (r.state) {
+    case "good":
+      return r.list_issued != null ? t("revocationGood", { date: formatDate(r.list_issued) }) : t("revocationNotChecked");
+    case "revoked": {
+      const when =
+        r.revoked_at != null
+          ? t(r.issuer_revoked ? "revocationIssuerRevoked" : "revocationRevoked", { date: formatDate(r.revoked_at) })
+          : t(r.issuer_revoked ? "revocationIssuerRevokedNoDate" : "revocationRevokedNoDate");
+      const reason = REASONS.find((k) => k === r.revoked_reason);
+      return reason ? `${when}: ${t(`revocationReasons.${reason}`)}` : when;
+    }
+    default:
+      switch (r.unknown) {
+        case "pending":
+          return t("revocationPending");
+        case "stale":
+          return t("revocationStale");
+        case "unusable":
+          return t("revocationUnusable");
+        case "no_list":
+          return t("revocationNoList");
+        default:
+          return t("revocationNotChecked");
+      }
+  }
+}
+
 /**
  * The S/MIME notice above the body: who signed it and whether the signature
  * holds (click for the certificate). Nothing for other mail, nor for
@@ -70,6 +113,8 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
 
   const verdict = status.verdict;
   const tone = verdictTone(verdict);
+  // Invalid because a certificate was revoked, not because the message changed.
+  const revoked = status.revocation?.state === "revoked";
   const signer = status.signer;
   const signerAddress = signer?.emails[0] ?? t("unknownSigner");
   const from = message.from_address || t("unknownSigner");
@@ -78,7 +123,7 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
       case "valid":
         return t("valid", { address: signerAddress });
       case "invalid":
-        return t("invalid");
+        return revoked ? t("revoked", { address: signerAddress }) : t("invalid");
       case "unknown_issuer":
         return t("unknownIssuer", { address: signerAddress });
       case "expired":
@@ -93,7 +138,7 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
   // Valid when it was signed, expired since: the verdict holds, with a note.
   const expiredNote = status.expired_on != null ? t("expiredSince", { date: formatDate(status.expired_on) }) : null;
   // Changed after it was signed: often a mailing list or a forwarder, not an attack.
-  const invalidHint = verdict === "invalid" ? t("invalidHint") : null;
+  const invalidHint = verdict === "invalid" && !revoked ? t("invalidHint") : null;
 
   return (
     <Popover.Root>
@@ -145,7 +190,11 @@ export function SmimeBanner({ message }: { message: Pick<MessageDetail, "smime_s
               <Row label={t("fingerprint")} mono>{signer.fingerprint}</Row>
               {signer.serial && <Row label={t("serial")} mono>{signer.serial}</Row>}
               {status.reason && <Row label={t("reason")}>{status.reason}</Row>}
-              <Row label={t("revocation")}>{t("revocationNotChecked")}</Row>
+              <Row label={t("revocation")}>
+                <span data-testid="smime-revocation" data-state={status.revocation?.state ?? ""}>
+                  {revocationText(t, status.revocation)}
+                </span>
+              </Row>
             </dl>
           ) : (
             status.reason && <p className="mt-2 text-xs text-muted-foreground break-words">{t("reason")}: {status.reason}</p>

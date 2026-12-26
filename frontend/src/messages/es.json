@@ -4468,7 +4468,26 @@
       "serial": "Número de serie",
       "reason": "Motivo",
       "revocation": "Revocación",
-      "revocationNotChecked": "No comprobada"
+      "revocationNotChecked": "No comprobada",
+      "revoked": "Firma S/MIME no válida: el certificado de {address} ha sido revocado",
+      "revocationGood": "No revocado (lista del {date})",
+      "revocationRevoked": "Revocado el {date}",
+      "revocationRevokedNoDate": "Revocado",
+      "revocationIssuerRevoked": "El certificado de la autoridad emisora fue revocado el {date}",
+      "revocationIssuerRevokedNoDate": "El certificado de la autoridad emisora ha sido revocado",
+      "revocationPending": "Aún no comprobado: el servidor descarga la lista de la autoridad en segundo plano",
+      "revocationStale": "No comprobado: la lista de la autoridad está desactualizada",
+      "revocationUnusable": "No comprobado: no se pudo usar la lista de la autoridad",
+      "revocationNoList": "No comprobado: el certificado no indica ninguna lista",
+      "revocationReasons": {
+        "key_compromise": "clave comprometida",
+        "ca_compromise": "autoridad comprometida",
+        "affiliation_changed": "afiliación cambiada",
+        "superseded": "sustituido por un nuevo certificado",
+        "cessation_of_operation": "ya no se usa",
+        "certificate_hold": "suspendido",
+        "privilege_withdrawn": "privilegio retirado"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# destinatario} other {# destinatarios}}",

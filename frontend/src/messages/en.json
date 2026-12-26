@@ -4468,7 +4468,26 @@
       "serial": "Serial number",
       "reason": "Reason",
       "revocation": "Revocation",
-      "revocationNotChecked": "Not checked"
+      "revocationNotChecked": "Not checked",
+      "revoked": "Invalid S/MIME signature: the certificate of {address} has been revoked",
+      "revocationGood": "Not revoked (list of {date})",
+      "revocationRevoked": "Revoked on {date}",
+      "revocationRevokedNoDate": "Revoked",
+      "revocationIssuerRevoked": "The issuing authority's certificate was revoked on {date}",
+      "revocationIssuerRevokedNoDate": "The issuing authority's certificate was revoked",
+      "revocationPending": "Not checked yet: the server fetches the authority's list in the background",
+      "revocationStale": "Not checked: the authority's list is out of date",
+      "revocationUnusable": "Not checked: the authority's list could not be used",
+      "revocationNoList": "Not checked: the certificate names no list",
+      "revocationReasons": {
+        "key_compromise": "the key was compromised",
+        "ca_compromise": "the authority was compromised",
+        "affiliation_changed": "affiliation changed",
+        "superseded": "replaced by a new certificate",
+        "cessation_of_operation": "no longer in use",
+        "certificate_hold": "on hold",
+        "privilege_withdrawn": "privilege withdrawn"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# Recipient} other {# Recipients}}",

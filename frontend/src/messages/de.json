@@ -4468,7 +4468,26 @@
       "serial": "Seriennummer",
       "reason": "Grund",
       "revocation": "Widerruf",
-      "revocationNotChecked": "Nicht geprüft"
+      "revocationNotChecked": "Nicht geprüft",
+      "revoked": "Ungültige S/MIME-Signatur: Das Zertifikat von {address} wurde widerrufen",
+      "revocationGood": "Nicht widerrufen (Liste vom {date})",
+      "revocationRevoked": "Widerrufen am {date}",
+      "revocationRevokedNoDate": "Widerrufen",
+      "revocationIssuerRevoked": "Das Zertifikat der ausstellenden Stelle wurde am {date} widerrufen",
+      "revocationIssuerRevokedNoDate": "Das Zertifikat der ausstellenden Stelle wurde widerrufen",
+      "revocationPending": "Noch nicht geprüft: Der Server lädt die Liste der Stelle im Hintergrund",
+      "revocationStale": "Nicht geprüft: Die Liste der Stelle ist veraltet",
+      "revocationUnusable": "Nicht geprüft: Die Liste der Stelle war nicht verwendbar",
+      "revocationNoList": "Nicht geprüft: Das Zertifikat nennt keine Liste",
+      "revocationReasons": {
+        "key_compromise": "Schlüssel kompromittiert",
+        "ca_compromise": "Zertifizierungsstelle kompromittiert",
+        "affiliation_changed": "Zugehörigkeit geändert",
+        "superseded": "durch ein neues Zertifikat ersetzt",
+        "cessation_of_operation": "nicht mehr in Gebrauch",
+        "certificate_hold": "vorläufig gesperrt",
+        "privilege_withdrawn": "Berechtigung entzogen"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# Empfänger} other {# Empfänger}}",

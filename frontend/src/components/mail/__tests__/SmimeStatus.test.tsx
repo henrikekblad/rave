@@ -15,7 +15,7 @@ const signer = {
 };
 
 function signed(verdict: SmimeStatus["verdict"], extra: Partial<SmimeStatus> = {}): SmimeStatus {
-  return { kind: "signed", verdict, signer, opaque: false, reason: null, signed_at: null, expired_on: null, ...extra };
+  return { kind: "signed", verdict, signer, opaque: false, reason: null, signed_at: null, expired_on: null, revocation: null, ...extra };
 }
 
 function banner(smime_status: SmimeStatus | undefined, from_address = "alice@example.com") {
@@ -71,6 +71,52 @@ describe("SmimeBanner", () => {
     expect(screen.queryByTestId("smime-invalid-hint")).toBeNull();
   });
 
+  it("says a revoked certificate made it invalid, when and why, without the mailing list hint", () => {
+    const revocation = {
+      state: "revoked" as const,
+      source: "fetched" as const,
+      list_issued: 1_790_000_000,
+      revoked_at: 1_789_000_000,
+      revoked_reason: "key_compromise",
+      issuer_revoked: false,
+      unknown: null,
+    };
+    banner(signed("invalid", { reason: "certificate revoked", revocation }));
+    const badge = screen.getByTestId("smime-signed");
+    expect(badge.getAttribute("data-verdict")).toBe("invalid");
+    expect(badge.textContent).toMatch(/certificate of alice@example\.com has been revoked/);
+    expect(screen.queryByTestId("smime-invalid-hint")).toBeNull();
+    fireEvent.click(badge);
+    const row = screen.getByTestId("smime-revocation");
+    expect(row.getAttribute("data-state")).toBe("revoked");
+    expect(row.textContent).toMatch(/^Revoked on .+: the key was compromised$/);
+  });
+
+  it("names a revoked issuer, and an unknown reason not at all", () => {
+    const revocation = { state: "revoked" as const, source: "signature" as const, list_issued: 1, revoked_at: null, revoked_reason: "something_new", issuer_revoked: true, unknown: null };
+    banner(signed("invalid", { revocation }));
+    fireEvent.click(screen.getByTestId("smime-signed"));
+    expect(screen.getByTestId("smime-revocation").textContent).toBe("The issuing authority's certificate was revoked");
+  });
+
+  it("shows a list that does not name the certificate, and why one was not checked", () => {
+    const base = { source: null, list_issued: null, revoked_at: null, revoked_reason: null, issuer_revoked: false };
+    const cases: [SmimeStatus["revocation"], RegExp][] = [
+      [{ ...base, state: "good", source: "fetched", list_issued: 1_790_000_000, unknown: null }, /^Not revoked \(list of .+\)$/],
+      [{ ...base, state: "unknown", unknown: "pending" }, /fetches the authority's list in the background/],
+      [{ ...base, state: "unknown", unknown: "stale" }, /out of date/],
+      [{ ...base, state: "unknown", unknown: "unusable" }, /could not be used/],
+      [{ ...base, state: "unknown", unknown: "no_list" }, /names no list/],
+      [null, /^Not checked$/],
+    ];
+    for (const [revocation, text] of cases) {
+      const { unmount } = banner(signed("valid", { revocation }));
+      fireEvent.click(screen.getByTestId("smime-signed"));
+      expect(screen.getByTestId("smime-revocation").textContent).toMatch(text);
+      unmount();
+    }
+  });
+
   it("shows the reason when the signature carries no certificate", () => {
     banner(signed("invalid", { signer: null, reason: "signature too large" }));
     fireEvent.click(screen.getByTestId("smime-signed"));
@@ -78,7 +124,7 @@ describe("SmimeBanner", () => {
   });
 
   it("leaves an encrypted message to the decrypt view", () => {
-    const { container } = banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null });
+    const { container } = banner({ kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null, revocation: null });
     expect(container.innerHTML).toBe("");
   });
 
@@ -102,7 +148,7 @@ describe("isSmimePart", () => {
   it("hides the signature of a signed message and the blob of an encrypted one", () => {
     expect(isSmimePart(p7s, signed("valid"))).toBe(true);
     expect(isSmimePart(pdf, signed("valid"))).toBe(false);
-    const encrypted: SmimeStatus = { kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null };
+    const encrypted: SmimeStatus = { kind: "encrypted", verdict: null, signer: null, opaque: true, reason: null, signed_at: null, expired_on: null, revocation: null };
     expect(isSmimePart(p7m, encrypted)).toBe(true);
     expect(isSmimePart(p7s, encrypted)).toBe(false);
   });

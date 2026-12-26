@@ -4468,7 +4468,26 @@
       "serial": "Serienummer",
       "reason": "Orsak",
       "revocation": "Spärrkontroll",
-      "revocationNotChecked": "Inte kontrollerad"
+      "revocationNotChecked": "Inte kontrollerad",
+      "revoked": "Ogiltig S/MIME-signatur: certifikatet för {address} har återkallats",
+      "revocationGood": "Inte återkallat (lista från {date})",
+      "revocationRevoked": "Återkallat {date}",
+      "revocationRevokedNoDate": "Återkallat",
+      "revocationIssuerRevoked": "Den utfärdande myndighetens certifikat återkallades {date}",
+      "revocationIssuerRevokedNoDate": "Den utfärdande myndighetens certifikat har återkallats",
+      "revocationPending": "Inte kontrollerat än: servern hämtar utfärdarens lista i bakgrunden",
+      "revocationStale": "Inte kontrollerat: utfärdarens lista är inaktuell",
+      "revocationUnusable": "Inte kontrollerat: utfärdarens lista gick inte att använda",
+      "revocationNoList": "Inte kontrollerat: certifikatet anger ingen lista",
+      "revocationReasons": {
+        "key_compromise": "nyckeln har röjts",
+        "ca_compromise": "utfärdaren har röjts",
+        "affiliation_changed": "tillhörigheten har ändrats",
+        "superseded": "ersatt av ett nytt certifikat",
+        "cessation_of_operation": "används inte längre",
+        "certificate_hold": "spärrat tillfälligt",
+        "privilege_withdrawn": "behörigheten har dragits in"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# mottagare} other {# mottagare}}",

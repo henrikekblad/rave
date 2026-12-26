@@ -4468,7 +4468,26 @@
       "serial": "Серийный номер",
       "reason": "Причина",
       "revocation": "Отзыв",
-      "revocationNotChecked": "Не проверялся"
+      "revocationNotChecked": "Не проверялся",
+      "revoked": "Недействительная подпись S/MIME: сертификат {address} отозван",
+      "revocationGood": "Не отозван (список от {date})",
+      "revocationRevoked": "Отозван {date}",
+      "revocationRevokedNoDate": "Отозван",
+      "revocationIssuerRevoked": "Сертификат выдавшего центра отозван {date}",
+      "revocationIssuerRevokedNoDate": "Сертификат выдавшего центра отозван",
+      "revocationPending": "Ещё не проверено: сервер загружает список центра в фоне",
+      "revocationStale": "Не проверено: список центра устарел",
+      "revocationUnusable": "Не проверено: список центра не удалось использовать",
+      "revocationNoList": "Не проверено: в сертификате не указан список",
+      "revocationReasons": {
+        "key_compromise": "ключ скомпрометирован",
+        "ca_compromise": "центр скомпрометирован",
+        "affiliation_changed": "изменилась принадлежность",
+        "superseded": "заменён новым сертификатом",
+        "cessation_of_operation": "больше не используется",
+        "certificate_hold": "временно приостановлен",
+        "privilege_withdrawn": "полномочия отозваны"
+      }
     },
     "recipients": {
       "title": "{count, plural, one {# получатель} few {# получателя} many {# получателей} other {# получателя}}",
