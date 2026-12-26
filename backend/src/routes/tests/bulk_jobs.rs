@@ -246,7 +246,8 @@ async fn a_filter_counts_and_runs_over_the_mail_it_matches() {
 /// conditions the cached mail cannot tell, and when it is only a lower bound.
 #[tokio::test]
 async fn a_filters_count_says_what_the_cache_cannot_tell() {
-    let env = Env::for_login("frank@example.com");
+    // A login of its own: jobs are one at a time per user, across tests too.
+    let env = Env::for_login("grace@example.com");
     let rule = |conditions: serde_json::Value, mode: &str| Some(json!({ "rule": { "conditions": conditions, "match_mode": mode } }));
     let bob = json!({ "field": "from", "op": "contains", "value": "bob@" });
 
@@ -267,6 +268,19 @@ async fn a_filters_count_says_what_the_cache_cannot_tell() {
 
     let (_, body) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "query": "hello", "as_filter": true }))).await;
     assert!(body.get("uncountable").is_none() && body.get("at_least").is_none(), "a search's own results: {body}");
+
+    // "Also apply" is refused as the editor withholds it: a condition the
+    // cache cannot tell, or words in the text for a rule that deletes.
+    let apply = |conditions: serde_json::Value, action: &str| {
+        json!({ "set": { "rule": { "conditions": conditions, "match_mode": "all" } }, "action": "filter", "actions": [{ "action_type": action, "action_value": null }] })
+    };
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(apply(json!([bob, text]), "delete"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(apply(json!([spam, bob]), "mark_read"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = env.send("POST", "/api/bulk-jobs", Some(apply(json!([bob, text]), "mark_read"))).await;
+    assert_eq!(status, StatusCode::OK, "at least these, and marking them read is no loss: {body}");
+    env.ended(body["job_id"].as_str().unwrap()).await;
 }
 
 /// "Filter messages like this" on a colleague's mail, anyone at the user's
