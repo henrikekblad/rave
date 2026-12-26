@@ -249,6 +249,9 @@ struct Signed<'a> {
     /// The bytes signed, for a detached signature: the first part of the
     /// multipart/signed, its header included.
     content: Option<&'a [u8]>,
+    /// A multipart/signed with more than its two parts: what lies beside
+    /// the signed part is not covered by the signature.
+    outside: bool,
 }
 
 enum Found<'a> {
@@ -270,7 +273,7 @@ fn find(raw: &[u8]) -> Option<Result<Found<'_>, String>> {
                 return Some(Err("too large".into()));
             }
             match Pkcs7::from_der(blob) {
-                Ok(p7) if p7.signed().is_some() => Ok(Found::Signed(Signed { p7: blob.to_vec(), content: None })),
+                Ok(p7) if p7.signed().is_some() => Ok(Found::Signed(Signed { p7: blob.to_vec(), content: None, outside: false })),
                 Ok(p7) if p7.type_().is_some_and(|t| t.nid() == Nid::PKCS7_ENVELOPED) => Ok(Found::Encrypted),
                 // authEnveloped-data (AES-GCM) is not PKCS#7: the header said so.
                 _ if shape == Shape::Encrypted => Ok(Found::Encrypted),
@@ -298,7 +301,57 @@ fn detached_parts<'a>(parsed: &mail_parser::Message<'_>, raw: &'a [u8]) -> Resul
     if p7.len() > MAX_SIGNATURE_BYTES {
         return Err("signature too large".into());
     }
-    Ok(Signed { p7: p7.to_vec(), content: Some(content) })
+    Ok(Signed { p7: p7.to_vec(), content: Some(content), outside: children.len() > 2 })
+}
+
+/// The signed part of a multipart/signed S/MIME message (raw, its header
+/// included): what the reader shows of it, its text and its files. Parts
+/// beside it are not covered by the signature and are not shown; the
+/// signature part is child 1 ([`signature_part`]). `None` when `raw` is not
+/// detached-signed S/MIME or has no such part.
+pub fn signed_part(raw: &[u8]) -> Option<&[u8]> {
+    if shape(raw)? != Shape::Detached {
+        return None;
+    }
+    let parsed = MessageParser::default().parse(raw)?;
+    let PartType::Multipart(children) = &parsed.parts.first()?.body else { return None };
+    // Without a second part there is no signature: shown as it came.
+    children.get(1)?;
+    let part = parsed.parts.get(*children.first()? as usize)?;
+    raw.get(part.offset_header as usize..part.offset_end as usize)
+}
+
+/// The signature part of a multipart/signed S/MIME message (raw, its
+/// header included), child 1 of the top level, when it is
+/// `application/(x-)pkcs7-signature`. `None` otherwise.
+pub fn signature_part(raw: &[u8]) -> Option<&[u8]> {
+    if shape(raw)? != Shape::Detached {
+        return None;
+    }
+    let parsed = MessageParser::default().parse(raw)?;
+    let PartType::Multipart(children) = &parsed.parts.first()?.body else { return None };
+    let part = parsed.parts.get(*children.get(1)? as usize)?;
+    let ct = part.content_type()?;
+    let sub = ct.subtype().unwrap_or("");
+    let is_signature = ct.ctype().eq_ignore_ascii_case("application")
+        && (sub.eq_ignore_ascii_case("pkcs7-signature") || sub.eq_ignore_ascii_case("x-pkcs7-signature"));
+    if !is_signature {
+        return None;
+    }
+    raw.get(part.offset_header as usize..part.offset_end as usize)
+}
+
+/// A signature over only some of the message ([`Signed::outside`]): never
+/// valid, whatever the signed part's check found. The certificate's
+/// details stay; it is not kept for later.
+fn outside_signature(mut status: SmimeStatus) -> SmimeStatus {
+    status.verdict = Some(SmimeVerdict::Invalid);
+    status.reason = Some("the message has parts outside the signature".into());
+    status.signed_at = None;
+    status.expired_on = None;
+    status.signer_der = None;
+    status.capabilities = None;
+    status
 }
 
 /// The S/MIME status of a whole message (`raw`, as the server has it) sent
@@ -307,7 +360,10 @@ pub fn verify(raw: &[u8], from: &str, roots: &TrustStore) -> Option<SmimeStatus>
     let opaque = matches!(shape(raw), Some(Shape::Opaque | Shape::Pkcs7Mime));
     Some(match find(raw)? {
         Ok(Found::Encrypted) => encrypted(),
-        Ok(Found::Signed(s)) => check(&s, from, roots, opaque, date_header(raw), now()),
+        Ok(Found::Signed(s)) => {
+            let status = check(&s, from, roots, opaque, date_header(raw), now());
+            if s.outside { outside_signature(status) } else { status }
+        }
         Err(reason) => SmimeStatus {
             kind: SmimeKind::Signed,
             verdict: Some(SmimeVerdict::Invalid),

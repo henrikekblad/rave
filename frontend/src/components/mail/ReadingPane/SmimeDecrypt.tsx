@@ -52,6 +52,14 @@ function messagePath(message: Pick<MessageDetail, "folder_id" | "uid">): string 
   return `/messages/${encodeURIComponent(message.folder_id)}/${message.uid}`;
 }
 
+/**
+ * A signature over only part of the message (`InnerSignature.outside`): never
+ * valid, whatever its check found; the signer's details stay.
+ */
+export function partlySigned(status: SmimeStatus): SmimeStatus {
+  return { ...status, verdict: "invalid", reason: "the message has parts outside the signature", signed_at: null, expired_on: null };
+}
+
 /** A signature inside that could not be checked without sending the message. */
 function notChecked(opaque: boolean, reason: string): SmimeStatus {
   return { kind: "signed", verdict: "not_checked", signer: null, opaque, reason, signed_at: null, expired_on: null };
@@ -101,6 +109,7 @@ export async function decryptSmimeMessage(
     } else if (signed.kind === "unchecked") {
       inner = notChecked(signed.opaque, signed.reason);
     }
+    if (inner && signed.kind !== "none" && signed.outside) inner = partlySigned(inner);
   }
   const body = readMimeBody(new TextDecoder().decode(mime));
   const attachments = body.attachments.filter((a) => !SIGNATURE_TYPES.includes(a.contentType));

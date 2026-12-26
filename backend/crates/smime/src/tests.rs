@@ -199,6 +199,42 @@ fn a_changed_message_is_invalid() {
     assert!(status.signer_der.is_none(), "an invalid signature's certificate is not kept");
 }
 
+/// A good signature with `extra` added as a third part after it.
+fn with_part_after_the_signature(raw: &[u8], extra: &str) -> Vec<u8> {
+    let s = String::from_utf8(raw.to_vec()).unwrap();
+    let at = s.rfind("--BOUND--").unwrap();
+    format!("{}--BOUND\r\n{extra}\r\n{}", &s[..at], &s[at..]).into_bytes()
+}
+
+#[test]
+fn a_part_beside_the_signed_one_makes_it_invalid() {
+    let p = pki();
+    let raw = detached("alice@example.com", &p.alice, &[&p.intermediate.cert]);
+    assert_eq!(verdict(&raw, "alice@example.com", &roots(&p)), SmimeVerdict::Valid);
+    for extra in [
+        "Content-Type: text/html\r\n\r\n<p>Pay to the new account</p>",
+        "Content-Type: application/pdf; name=invoice.pdf\r\nContent-Disposition: attachment; filename=invoice.pdf\r\n\r\n%PDF-1.4",
+    ] {
+        let added = with_part_after_the_signature(&raw, extra);
+        let status = verify(&added, "alice@example.com", &roots(&p)).unwrap();
+        assert_eq!(status.verdict, Some(SmimeVerdict::Invalid), "{status:?}");
+        assert!(status.reason.as_deref().unwrap().contains("outside the signature"));
+        assert!(status.signer.is_some(), "the details still name the certificate");
+        assert!(status.signer_der.is_none(), "its certificate is not kept");
+        // What shows is the signed part alone; the signature is child 1.
+        assert_eq!(signed_part(&added).unwrap(), BODY_PART.as_bytes());
+        assert!(String::from_utf8_lossy(signature_part(&added).unwrap()).contains("smime.p7s"));
+    }
+}
+
+#[test]
+fn signed_and_signature_parts_only_for_detached_smime() {
+    let p = pki();
+    assert!(signed_part(&opaque("alice@example.com", &p.alice, &[])).is_none());
+    assert!(signature_part(&opaque("alice@example.com", &p.alice, &[])).is_none());
+    assert!(signed_part(b"From: a@example.com\r\nContent-Type: text/plain\r\n\r\nHi\r\n").is_none());
+}
+
 #[test]
 fn an_expired_certificate_is_expired() {
     let p = pki();

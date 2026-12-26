@@ -11,6 +11,8 @@
  *
  * - `multipart/signed`: the first part, header included, in canonical form
  *   (CRLF line ends, as S/MIME signs it) is hashed; `smime.p7s` goes as it is.
+ *   Only that part shows: a part after the signature (`outside`) is not
+ *   covered by it, is not shown, and the signature is not valid.
  * - `application/pkcs7-mime; smime-type=signed-data` (opaque): the content
  *   is taken out of the signature (`ber.ts`, byte for byte), hashed, and shown
  *   as the message; the signature goes without it.
@@ -44,11 +46,15 @@ export type SignatureCheck = {
   opaque: boolean;
 };
 
-/** The decrypted message with its signature readied, `mime` being what to show. */
+/**
+ * The decrypted message with its signature readied, `mime` being what to
+ * show. `outside`: a multipart/signed with parts after its signature, which
+ * the signature does not cover (not shown; never a valid signature).
+ */
 export type InnerSignature =
   | { kind: "none"; mime: Uint8Array<ArrayBuffer> }
-  | { kind: "check"; mime: Uint8Array<ArrayBuffer>; check: SignatureCheck }
-  | { kind: "unchecked"; mime: Uint8Array<ArrayBuffer>; opaque: boolean; reason: string };
+  | { kind: "check"; mime: Uint8Array<ArrayBuffer>; check: SignatureCheck; outside: boolean }
+  | { kind: "unchecked"; mime: Uint8Array<ArrayBuffer>; opaque: boolean; reason: string; outside: boolean };
 
 /** Bytes as a string of the same length (one char per byte), to search in. */
 function latin1(bytes: Uint8Array): string {
@@ -134,8 +140,16 @@ function partEnd(s: string, d: Delimiter): number {
   return end;
 }
 
-/** The signed part (raw) and the signature of a multipart/signed entity. */
-function detachedParts(s: string, header: string, bodyStart: number): { signed: Uint8Array<ArrayBuffer>; p7: Uint8Array<ArrayBuffer> } {
+interface DetachedParts {
+  /** The signed part, raw (header included). */
+  signed: Uint8Array<ArrayBuffer>;
+  p7: Uint8Array<ArrayBuffer>;
+  /** The delimiter after the signature is not the closing one: more parts follow. */
+  outside: boolean;
+}
+
+/** The signed part (raw), the signature and what follows it, of a multipart/signed entity. */
+function detachedParts(s: string, header: string, bodyStart: number): DetachedParts {
   const boundary = param(field(header, "content-type"), "boundary");
   if (!boundary) throw new Error("no boundary");
   const first = delimiter(s, boundary, bodyStart);
@@ -146,7 +160,7 @@ function detachedParts(s: string, header: string, bodyStart: number): { signed: 
   const sigPart = s.slice(second.next, partEnd(s, third));
   const { header: sigHeader, bodyStart: sigBody } = splitHeader(sigPart);
   if (!/^application\/(x-)?pkcs7-signature/i.test(field(sigHeader, "content-type").trim())) throw new Error("no signature part");
-  return { signed, p7: decodeBody(sigHeader, sigPart.slice(sigBody)) };
+  return { signed, p7: decodeBody(sigHeader, sigPart.slice(sigBody)), outside: !third.close };
 }
 
 /** The digest algorithm every signer of a signature (ContentInfo DER) uses. */
@@ -174,7 +188,7 @@ async function readied(p7: Uint8Array<ArrayBuffer>, signed: Uint8Array<ArrayBuff
 
 /**
  * The decrypted MIME entity's signature readied for the server, and what to
- * show: the entity as it is (multipart/signed, its first part shows) or the
+ * show: the signed part of a multipart/signed (nothing beside it), or the
  * content of an opaque signature.
  */
 export async function innerSignature(mime: Uint8Array<ArrayBuffer>): Promise<InnerSignature> {
@@ -182,14 +196,17 @@ export async function innerSignature(mime: Uint8Array<ArrayBuffer>): Promise<Inn
   const { header, bodyStart } = splitHeader(s);
   const ct = field(header, "content-type").trim().toLowerCase();
   if (ct.startsWith("multipart/signed") && /protocol\s*=\s*"?application\/(x-)?pkcs7-signature/.test(ct)) {
-    let parts: { signed: Uint8Array<ArrayBuffer>; p7: Uint8Array<ArrayBuffer> };
+    let parts: DetachedParts;
     try {
       parts = detachedParts(s, header, bodyStart);
     } catch (e) {
-      return { kind: "unchecked", mime, opaque: false, reason: e instanceof Error ? e.message : "unreadable" };
+      return { kind: "unchecked", mime, opaque: false, reason: e instanceof Error ? e.message : "unreadable", outside: false };
     }
-    const check = await readied(parts.p7, canonical(parts.signed), false);
-    return typeof check === "string" ? { kind: "unchecked", mime, opaque: false, reason: check } : { kind: "check", mime, check };
+    const { signed, outside } = parts;
+    const check = await readied(parts.p7, canonical(signed), false);
+    return typeof check === "string"
+      ? { kind: "unchecked", mime: signed, opaque: false, reason: check, outside }
+      : { kind: "check", mime: signed, check, outside };
   }
   if (/^application\/(x-)?pkcs7-mime/.test(ct) && !/smime-type\s*=\s*"?(enveloped-data|authenveloped-data|certs-only)/.test(ct)) {
     let parts: { content: Uint8Array<ArrayBuffer>; detached: Uint8Array<ArrayBuffer> };
@@ -201,7 +218,9 @@ export async function innerSignature(mime: Uint8Array<ArrayBuffer>): Promise<Inn
     }
     const check = await readied(parts.detached, parts.content, true);
     const content = parts.content;
-    return typeof check === "string" ? { kind: "unchecked", mime: content, opaque: true, reason: check } : { kind: "check", mime: content, check };
+    return typeof check === "string"
+      ? { kind: "unchecked", mime: content, opaque: true, reason: check, outside: false }
+      : { kind: "check", mime: content, check, outside: false };
   }
   return { kind: "none", mime };
 }

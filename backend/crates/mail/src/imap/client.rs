@@ -993,148 +993,7 @@ impl ImapClient for RealImapClient {
                 ImapError::ProtocolError("BODY[] not returned by server".to_string())
             })?;
 
-            use mail_parser::MimeHeaders;
-
-            // Opaque signed S/MIME: the content inside `smime.p7m` is the
-            // message (its text, attachments); the header stays the outer one.
-            let opened = rave_smime::opaque_content(raw);
-            let parsed = mail_parser::MessageParser::default()
-                .parse(opened.as_deref().unwrap_or(raw))
-                .ok_or_else(|| {
-                    ImapError::ProtocolError("failed to parse RFC822 message".to_string())
-                })?;
-
-            // body_text() also turns an HTML-only message into "text", keeping
-            // the content of <style> blocks in the body (CSS in the preview);
-            // only a real text/plain part counts, html_to_text does the rest.
-            let has_plain_part = parsed.text_body.iter().any(|&i| {
-                matches!(parsed.parts.get(i as usize).map(|p| &p.body), Some(mail_parser::PartType::Text(_)))
-            });
-            let text_plain: Option<String> =
-                if has_plain_part { parsed.body_text(0).map(|s| s.to_string()) } else { None };
-
-            let has_html_part = parsed.parts.iter().any(|part| {
-                part.content_type().is_some_and(|ct| ct.ctype() == "text" && ct.subtype() == Some("html"))
-            });
-
-            let text_html: Option<String> = if has_html_part {
-                parsed.body_html(0).map(|s| s.to_string())
-            } else {
-                None
-            };
-
-            tracing::debug!(
-                uid = uid,
-                folder = %folder,
-                total_parts = parsed.parts.len(),
-                attachment_count = parsed.attachments().count(),
-                has_text = text_plain.is_some(),
-                has_html = text_html.is_some(),
-                "fetch_body: parsed message structure"
-            );
-
-            let mut attachments = Vec::new();
-
-            // Collect explicit attachments.
-            for attachment in parsed.attachments() {
-                let filename: Option<String> =
-                    attachment.attachment_name().map(|s| s.to_string());
-                let content_type: String = attachment.content_type().map_or_else(
-                    || "application/octet-stream".to_string(),
-                    |ct: &mail_parser::ContentType<'_>| {
-                        if let Some(subtype) = ct.subtype() {
-                            format!("{}/{}", ct.ctype(), subtype)
-                        } else {
-                            ct.ctype().to_string()
-                        }
-                    },
-                );
-                let content_id = attachment
-                    .content_id()
-                    .map(|s| s.trim_matches(|c| c == '<' || c == '>').to_string());
-                let data = attachment.contents().to_vec();
-                let size = data.len();
-                attachments.push(ImapAttachment {
-                    filename,
-                    content_type,
-                    size,
-                    data,
-                    content_id,
-                });
-            }
-
-            // Also collect inline parts with Content-ID (e.g. embedded images
-            // referenced via cid: URLs in the HTML body).
-            for part in parsed.parts.iter() {
-                if part.content_id().is_none() {
-                    continue;
-                }
-                // Skip if this is a text/html or text/plain body part.
-                let is_text = part
-                    .content_type()
-                    .is_some_and(|ct| ct.ctype() == "text");
-                if is_text {
-                    continue;
-                }
-                let cid = part
-                    .content_id()
-                    .unwrap()
-                    .trim_matches(|c| c == '<' || c == '>')
-                    .to_string();
-                // Skip if we already captured this part via attachments().
-                if attachments.iter().any(|a| a.content_id.as_deref() == Some(&cid)) {
-                    continue;
-                }
-                let content_type: String = part.content_type().map_or_else(
-                    || "application/octet-stream".to_string(),
-                    |ct: &mail_parser::ContentType<'_>| {
-                        if let Some(subtype) = ct.subtype() {
-                            format!("{}/{}", ct.ctype(), subtype)
-                        } else {
-                            ct.ctype().to_string()
-                        }
-                    },
-                );
-                let data = part.contents().to_vec();
-                let size = data.len();
-                attachments.push(ImapAttachment {
-                    filename: part.attachment_name().map(|s| s.to_string()),
-                    content_type,
-                    size,
-                    data,
-                    content_id: Some(cid),
-                });
-            }
-
-            // Extract raw headers from the RFC 822 message.
-            let raw_str = String::from_utf8_lossy(raw);
-            let raw_headers = raw_str
-                .split_once("\r\n\r\n")
-                .or_else(|| raw_str.split_once("\n\n"))
-                .map_or_else(|| raw_str.to_string(), |(h, _)| h.to_string());
-
-            // Detect PGP/MIME structure from top-level content type.
-            use crate::imap::types::PgpStatusKind;
-            let pgp_status = detect_pgp_mime(&parsed);
-
-            // For encrypted messages, clear body and attachments — the client decrypts.
-            let (text_plain, text_html, attachments) = if pgp_status
-                .as_ref()
-                .is_some_and(|s| s.kind == PgpStatusKind::Encrypted)
-            {
-                (None, None, vec![])
-            } else {
-                (text_plain, text_html, attachments)
-            };
-
-            ImapMessageBody {
-                uid,
-                text_plain,
-                text_html,
-                attachments,
-                raw_headers,
-                pgp_status,
-            }
+            parse_body(uid, raw)?
         };
 
         self.cache.release(creds, session);
@@ -2090,6 +1949,148 @@ fn keywords_permitted(permanent: &[async_imap::types::Flag<'_>], keywords: &[&st
         || keywords.iter().all(|k| {
             permanent.iter().any(|f| matches!(f, Flag::Custom(c) if c.eq_ignore_ascii_case(k)))
         })
+}
+
+/// A fetched message (`raw`, BODY[]) as the reader takes it: its text, HTML,
+/// attachments and inline parts, the raw header, and its OpenPGP status.
+pub(crate) fn parse_body(uid: u32, raw: &[u8]) -> Result<ImapMessageBody, ImapError> {
+    use mail_parser::MimeHeaders;
+
+    // Opaque signed S/MIME: the content inside `smime.p7m` is the
+    // message (its text, attachments); the header stays the outer one.
+    // Detached (multipart/signed): only the signed part, so a part added
+    // beside it never shows under the signature; the signature itself is
+    // listed below, as before, for the reader to hide.
+    let opened = rave_smime::opaque_content(raw);
+    let signed = if opened.is_none() { rave_smime::signed_part(raw) } else { None };
+    let content: &[u8] = opened.as_deref().or(signed).unwrap_or(raw);
+    let parsed = mail_parser::MessageParser::default().parse(content).ok_or_else(|| {
+        ImapError::ProtocolError("failed to parse RFC822 message".to_string())
+    })?;
+
+    // body_text() also turns an HTML-only message into "text", keeping
+    // the content of <style> blocks in the body (CSS in the preview);
+    // only a real text/plain part counts, html_to_text does the rest.
+    let has_plain_part = parsed.text_body.iter().any(|&i| {
+        matches!(parsed.parts.get(i as usize).map(|p| &p.body), Some(mail_parser::PartType::Text(_)))
+    });
+    let text_plain: Option<String> =
+        if has_plain_part { parsed.body_text(0).map(|s| s.to_string()) } else { None };
+
+    let has_html_part = parsed.parts.iter().any(|part| {
+        part.content_type().is_some_and(|ct| ct.ctype() == "text" && ct.subtype() == Some("html"))
+    });
+
+    let text_html: Option<String> = if has_html_part {
+        parsed.body_html(0).map(|s| s.to_string())
+    } else {
+        None
+    };
+
+    tracing::debug!(
+        uid = uid,
+        total_parts = parsed.parts.len(),
+        attachment_count = parsed.attachments().count(),
+        has_text = text_plain.is_some(),
+        has_html = text_html.is_some(),
+        "fetch_body: parsed message structure"
+    );
+
+    let mut attachments = Vec::new();
+
+    // Collect explicit attachments.
+    for attachment in parsed.attachments() {
+        attachments.push(attachment_of(attachment));
+    }
+
+    // Also collect inline parts with Content-ID (e.g. embedded images
+    // referenced via cid: URLs in the HTML body).
+    for part in parsed.parts.iter() {
+        if part.content_id().is_none() {
+            continue;
+        }
+        // Skip if this is a text/html or text/plain body part.
+        let is_text = part
+            .content_type()
+            .is_some_and(|ct| ct.ctype() == "text");
+        if is_text {
+            continue;
+        }
+        let cid = part
+            .content_id()
+            .unwrap()
+            .trim_matches(|c| c == '<' || c == '>')
+            .to_string();
+        // Skip if we already captured this part via attachments().
+        if attachments.iter().any(|a| a.content_id.as_deref() == Some(&cid)) {
+            continue;
+        }
+        attachments.push(attachment_of(part));
+    }
+
+    // The signature of a multipart/signed message, left out of the signed
+    // part above: still listed, as the reader hides it by its type (and the
+    // paperclip of an old sync goes when nothing else is listed).
+    if signed.is_some()
+        && let Some(sig) = rave_smime::signature_part(raw)
+        && let Some(entity) = mail_parser::MessageParser::default().parse(sig)
+        && let Some(part) = entity.parts.first()
+    {
+        attachments.push(attachment_of(part));
+    }
+
+    // Extract raw headers from the RFC 822 message.
+    let raw_str = String::from_utf8_lossy(raw);
+    let raw_headers = raw_str
+        .split_once("\r\n\r\n")
+        .or_else(|| raw_str.split_once("\n\n"))
+        .map_or_else(|| raw_str.to_string(), |(h, _)| h.to_string());
+
+    // Detect PGP/MIME structure from top-level content type.
+    use crate::imap::types::PgpStatusKind;
+    let pgp_status = detect_pgp_mime(&parsed);
+
+    // For encrypted messages, clear body and attachments — the client decrypts.
+    let (text_plain, text_html, attachments) = if pgp_status
+        .as_ref()
+        .is_some_and(|s| s.kind == PgpStatusKind::Encrypted)
+    {
+        (None, None, vec![])
+    } else {
+        (text_plain, text_html, attachments)
+    };
+
+    Ok(ImapMessageBody {
+        uid,
+        text_plain,
+        text_html,
+        attachments,
+        raw_headers,
+        pgp_status,
+    })
+}
+
+/// A MIME part as an attachment: name, type, content and Content-ID.
+fn attachment_of(part: &mail_parser::MessagePart<'_>) -> ImapAttachment {
+    use mail_parser::MimeHeaders;
+    let content_type: String = part.content_type().map_or_else(
+        || "application/octet-stream".to_string(),
+        |ct: &mail_parser::ContentType<'_>| {
+            if let Some(subtype) = ct.subtype() {
+                format!("{}/{}", ct.ctype(), subtype)
+            } else {
+                ct.ctype().to_string()
+            }
+        },
+    );
+    let data = part.contents().to_vec();
+    ImapAttachment {
+        filename: part.attachment_name().map(|s| s.to_string()),
+        content_type,
+        size: data.len(),
+        data,
+        content_id: part.content_id().map(|s| s.trim_matches(|c| c == '<' || c == '>').to_string()),
+    }
 }
 
 fn detect_pgp_mime(
@@ -3058,5 +3059,78 @@ mod condstore_tests {
         assert!(seen.iter().any(|c| c.contains("HIGHESTMODSEQ")), "{seen:?}");
         assert!(seen.iter().any(|c| c.contains("(CONDSTORE)")), "{seen:?}");
         assert!(seen.iter().any(|c| c.contains("CHANGEDSINCE 40")), "{seen:?}");
+    }
+}
+
+#[cfg(test)]
+mod signed_body_tests {
+    use super::parse_body;
+
+    /// A multipart/signed S/MIME message: `signed` as the signed part, a
+    /// signature (its bytes are not checked here), then `extra` parts.
+    fn signed_with(signed: &str, extra: &[&str]) -> Vec<u8> {
+        let mut s = String::from(
+            "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: Signed\r\nMIME-Version: 1.0\r\n\
+             Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"BOUND\"\r\n\r\n\
+             --BOUND\r\n",
+        );
+        s.push_str(signed);
+        s.push_str(
+            "\r\n--BOUND\r\nContent-Type: application/pkcs7-signature; name=smime.p7s\r\nContent-Transfer-Encoding: base64\r\n\
+             Content-Disposition: attachment; filename=smime.p7s\r\n\r\nMIIBAA==\r\n",
+        );
+        for part in extra {
+            s.push_str("--BOUND\r\n");
+            s.push_str(part);
+            s.push_str("\r\n");
+        }
+        s.push_str("--BOUND--\r\n");
+        s.into_bytes()
+    }
+
+    const TEXT: &str = "Content-Type: text/plain; charset=utf-8\r\n\r\nHello Bob, this is signed.";
+    const HTML: &str = "Content-Type: text/html; charset=utf-8\r\n\r\n<p>Pay to the new account</p>";
+    const PDF: &str = "Content-Type: application/pdf; name=invoice.pdf\r\nContent-Disposition: attachment; filename=invoice.pdf\r\n\
+                       Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK";
+
+    fn names(raw: &[u8]) -> Vec<String> {
+        parse_body(1, raw).unwrap().attachments.into_iter().map(|a| a.filename.unwrap_or_default()).collect()
+    }
+
+    #[test]
+    fn a_signed_message_shows_its_signed_part_and_lists_the_signature() {
+        let raw = signed_with(TEXT, &[]);
+        let body = parse_body(1, &raw).unwrap();
+        assert!(body.text_plain.unwrap().contains("this is signed"));
+        assert!(body.text_html.is_none());
+        assert_eq!(names(&raw), ["smime.p7s"]);
+        assert!(body.raw_headers.contains("Subject: Signed"), "the header stays the outer one");
+    }
+
+    #[test]
+    fn parts_added_beside_the_signed_part_are_not_shown() {
+        let raw = signed_with(TEXT, &[HTML, PDF]);
+        let body = parse_body(1, &raw).unwrap();
+        assert!(body.text_plain.unwrap().contains("this is signed"));
+        assert!(body.text_html.is_none(), "the added HTML is not the body");
+        assert_eq!(names(&raw), ["smime.p7s"], "the added PDF is not listed");
+    }
+
+    #[test]
+    fn a_signed_part_without_text_does_not_take_an_added_body() {
+        let raw = signed_with(PDF, &[HTML]);
+        let body = parse_body(1, &raw).unwrap();
+        assert!(body.text_html.is_none());
+        assert!(!body.text_plain.unwrap_or_default().contains("new account"));
+        assert_eq!(names(&raw), ["invoice.pdf", "smime.p7s"]);
+    }
+
+    #[test]
+    fn files_inside_the_signed_part_are_listed() {
+        let mixed = format!(
+            "Content-Type: multipart/mixed; boundary=\"IN\"\r\n\r\n--IN\r\n{TEXT}\r\n--IN\r\n{PDF}\r\n--IN--"
+        );
+        let raw = signed_with(&mixed, &[]);
+        assert_eq!(names(&raw), ["invoice.pdf", "smime.p7s"]);
     }
 }
