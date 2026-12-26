@@ -11,6 +11,23 @@ use crate::db::contacts::Contact;
 use crate::db::pool::DbPoolManager;
 use crate::error::AppError;
 
+/// The photo of each address that has one (senders' photos): (address,
+/// lower-case; contact id; photo version). A person's photo first, for the
+/// addresses of all its contacts; then each contact's own. An address listed
+/// twice has the first one's.
+pub fn sender_photos(conn: &rusqlite::Connection) -> Result<Vec<(String, String, String)>, db::DbError> {
+    let mut rows = crate::contacts::people::photos_by_address(conn)?;
+    rows.extend(db::contacts::photos_by_address(conn)?);
+    Ok(rows)
+}
+
+/// The contact whose photo the sender `address` has (as [`sender_photos`]),
+/// if any: only the user's own contacts, nothing fetched.
+pub fn sender_photo(conn: &rusqlite::Connection, address: &str) -> Result<Option<String>, db::DbError> {
+    let address = address.trim().to_lowercase();
+    Ok(sender_photos(conn)?.into_iter().find(|(a, _, _)| *a == address).map(|(_, id, _)| id))
+}
+
 /// A page of the Contacts list and how many match in all.
 pub struct ContactsPage {
     pub contacts: Vec<Contact>,
@@ -120,4 +137,20 @@ pub async fn autocomplete(pool: &DbPoolManager, user_hash: &str, q: Option<&str>
     })
     .await
     .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_senders_photo_is_found_by_their_address_in_any_case() {
+        let conn = db::pool::open_test_db();
+        let anna = Contact { id: "mine-anna".into(), email: "Anna@Example.com".into(), name: "Anna".into(), ..Default::default() };
+        db::contacts::upsert_contact(&conn, &anna).unwrap();
+        assert_eq!(sender_photo(&conn, "anna@example.com").unwrap(), None, "no photo, no picture");
+        conn.execute("UPDATE contacts SET photo = 'v1'", []).unwrap();
+        assert_eq!(sender_photo(&conn, " ANNA@example.com ").unwrap().as_deref(), Some("mine-anna"));
+        assert_eq!(sender_photo(&conn, "bo@example.com").unwrap(), None, "not a contact");
+    }
 }

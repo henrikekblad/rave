@@ -159,9 +159,12 @@ pub fn init(data_dir: &str, db: Arc<db::pool::DbPoolManager>) -> Result<(), Stri
 /// One picture a path may name.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
-    /// A mail sender's image (contact photo, Gravatar, BIMI, site icon) by
-    /// their address, as the message list shows it.
+    /// A mail sender's image (Gravatar, BIMI, site icon) by their address,
+    /// as the message list shows it when the sender has no contact photo.
     MailAvatar { email: String },
+    /// The photo of one of the user's own contacts (by its id): a mail
+    /// sender's who is a contact. Nothing is fetched from anywhere.
+    ContactPhoto { contact: String },
     /// A chat member's avatar (`mxc://`) on one of the user's accounts.
     ChatAvatar { account: String, mxc: String },
     /// The thumbnail of a picture or video message.
@@ -172,7 +175,7 @@ impl Target {
     /// `a` for avatars, `t` for thumbnails.
     pub fn kind(&self) -> &'static str {
         match self {
-            Target::MailAvatar { .. } | Target::ChatAvatar { .. } => "a",
+            Target::MailAvatar { .. } | Target::ContactPhoto { .. } | Target::ChatAvatar { .. } => "a",
             Target::ChatThumb { .. } => "t",
         }
     }
@@ -181,6 +184,7 @@ impl Target {
     fn raw(&self) -> String {
         match self {
             Target::MailAvatar { email } => format!("m\n{email}"),
+            Target::ContactPhoto { contact } => format!("p\n{contact}"),
             Target::ChatAvatar { account, mxc } => format!("c\n{account}\n{mxc}"),
             Target::ChatThumb { room, event } => format!("r\n{room}\n{event}"),
         }
@@ -193,6 +197,7 @@ impl Target {
         let parts: Vec<&str> = raw.split('\n').collect();
         Some(match parts.as_slice() {
             ["m", email] if !email.is_empty() => Target::MailAvatar { email: email.to_string() },
+            ["p", contact] if !contact.is_empty() => Target::ContactPhoto { contact: contact.to_string() },
             ["c", account, mxc] if matches!(*account, "main" | "external") && mxc.starts_with("mxc://") => {
                 Target::ChatAvatar { account: account.to_string(), mxc: mxc.to_string() }
             }
@@ -320,6 +325,14 @@ async fn fetch(state: &State, user: &str, t: &Target) -> Option<Vec<u8>> {
                 _ => None,
             }
         }
+        Target::ContactPhoto { contact } => {
+            let contact = contact.clone();
+            db::pool::with_user_db(&state.db, user, move |c| crate::contacts::address_books::contact_photo(c, &contact))
+                .await
+                .ok()
+                .flatten()
+                .map(|p| p.data)
+        }
         #[cfg(feature = "matrix")]
         Target::ChatAvatar { account, mxc } => {
             if !crate::matrix::rooms::valid_mxc(mxc) {
@@ -372,6 +385,7 @@ mod tests {
         for t in [
             thumb(),
             Target::MailAvatar { email: "anna@example.com".into() },
+            Target::ContactPhoto { contact: "mine-anna".into() },
             Target::ChatAvatar { account: "main".into(), mxc: "mxc://example.org/abc".into() },
         ] {
             let path = sign_with(&key(), ALICE, &t, now).unwrap();
@@ -432,6 +446,8 @@ mod tests {
         assert!(Target::parse("c\nsomeone-else\nmxc://x/y").is_none());
         assert!(Target::parse("c\nmain\nhttps://example.org/a.png").is_none());
         assert!(Target::parse("m\n").is_none());
+        assert!(Target::parse("p\n").is_none());
+        assert_eq!(Target::parse("p\nmine-anna"), Some(Target::ContactPhoto { contact: "mine-anna".into() }));
         assert!(Target::parse("m\nanna@example.com\u{0}").is_none());
         assert_eq!(Target::parse("m\nanna@example.com"), Some(Target::MailAvatar { email: "anna@example.com".into() }));
     }

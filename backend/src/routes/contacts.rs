@@ -257,11 +257,7 @@ pub async fn photos_handler(
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
     // A person's photo first, for the addresses of all its contacts.
-    let rows = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        let mut rows = crate::contacts::people::photos_by_address(conn)?;
-        rows.extend(db::contacts::photos_by_address(conn)?);
-        Ok(rows)
-    })
+    let rows = db::pool::with_user_db(&db_pool_manager, &session.user_hash, crate::contacts::lookup::sender_photos)
         .await
         .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
     let mut photos = serde_json::Map::new();
