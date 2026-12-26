@@ -357,10 +357,6 @@ pub(crate) fn route_rules(config: &AppConfig) -> Vec<crate::demo::RouteRule> {
 }
 
 pub fn create_router(svc: AppServices) -> Router {
-    // The chat routes' handlers (rave-chat) read the session and answer
-    // errors as the routes here do.
-    #[cfg(feature = "matrix")]
-    crate::matrix::host::install_web();
     build_router(svc, false)
 }
 
@@ -371,6 +367,11 @@ pub fn create_external_router(svc: AppServices) -> Router {
 }
 
 fn build_router(svc: AppServices, external: bool) -> Router {
+    // The chat routes' handlers (rave-chat) read the session and answer
+    // errors as the routes here do; both listeners need it, and the
+    // external one is built first.
+    #[cfg(feature = "matrix")]
+    crate::matrix::host::install_web();
     let AppServices {
         config,
         transport,
