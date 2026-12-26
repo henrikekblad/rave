@@ -40,6 +40,11 @@ import { SelectAllCheckbox } from "./SelectAllCheckbox";
 import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
 import { ConversationSubRow, newestFirst } from "./ConversationSubRow";
 import { conversationRowKey, useConversationRowsStore, type ListRowRef } from "@/stores/useConversationRowsStore";
+import { useFolders } from "@/hooks/useFolders";
+import { useMailSourcesState } from "@/hooks/useMailSources";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { combinedFolders, combinedKindOf, combinedSourceLabel } from "@/lib/combinedFolders";
+import { useViewRowActions } from "./useViewRowActions";
 
 /**
  * A line of the results: a hit, or (under the hit it belongs to) a message of
@@ -78,7 +83,7 @@ export function hitAsRow(result: SearchResultItem): MessageHeader {
     tags: result.tags,
     thread_count: 1,
     unread_count: flags.includes("\\Seen") ? 0 : 1,
-    fetched_from: null,
+    fetched_from: result.fetched_from ?? null,
   };
 }
 
@@ -371,6 +376,17 @@ export function SearchResults() {
   // A view (g s Starred, g a All mail, a tag): the message list's rows, as in a
   // folder; a search for words keeps the hits' rows with their matches marked.
   const listRows = isViewQuery(normalizedSearchQuery);
+  // All Sent, All Drafts, All Archive (lib/combinedFolders.ts): each row's
+  // chip says which account or mailbox it is from instead of its folder.
+  const combined = combinedKindOf(normalizedSearchQuery);
+  const { data: foldersData } = useFolders();
+  const combinedEntries = combined && foldersData ? combinedFolders(foldersData.folders, combined) : [];
+  const mailSources = useMailSourcesState();
+  const mailbox = useAuthStore((s) => s.activeAccount()?.email) ?? "";
+  const rowLabel = (result: SearchResultItem) =>
+    combined
+      ? combinedSourceLabel(result, combined, combinedEntries, mailSources, mailbox)
+      : formatFolderName(result.folder_name);
 
   const handleRemoveFilter = useCallback(
     (filterRaw: string) => {
@@ -558,6 +574,19 @@ export function SearchResults() {
   const subRowHeight = isMobile ? 52 : listRows && density === "compact" ? 28 : 36;
   const notAHit = t("notAHit");
 
+  // Drafts open in the composer; a view's rows have the row menu and swipes.
+  const { openAsDraft, swipe, openRowMenu, overlays } = useViewRowActions({
+    listRows,
+    folders: foldersData?.folders,
+    onOpen: () => rememberSearch(searchQuery),
+    // The menu's Select: selection mode with this row selected.
+    onSelect: (m) => {
+      const key = resultKey(m);
+      anchorKeyRef.current = key;
+      if (!useUiStore.getState().selectedMessageUids.includes(key)) toggleBulkSelect(key);
+    },
+  });
+
   // As in the message list: Ctrl/⌘-click toggles a hit, Shift-click selects the
   // range from the last clicked or toggled one, a plain click opens it.
   const handleResultClick = useCallback(
@@ -591,9 +620,10 @@ export function SearchResults() {
         }
       }
       anchorKeyRef.current = key;
+      if (openAsDraft(result)) return;
       openResult(result);
     },
-    [results, activeFolder, selectedMessageUid, selectedMessageUids, selectAllMessages, toggleBulkSelect, openResult, isMobile],
+    [results, activeFolder, selectedMessageUid, selectedMessageUids, selectAllMessages, toggleBulkSelect, openResult, openAsDraft, isMobile],
   );
 
   // The circle or box: toggles the hit, or with Shift adds the range from the
@@ -805,7 +835,9 @@ export function SearchResults() {
                           suppressHover={keyboardNav}
                           effectiveAnimationMode={effectiveAnimationMode}
                           showAvatar={showAvatars}
-                          folderLabel={formatFolderName(result.folder_name)}
+                          folderLabel={rowLabel(result)}
+                          swipe={swipe}
+                          onOpenMenu={openRowMenu}
                         />
                       ) : (
                         <SearchResultRow
@@ -826,6 +858,7 @@ export function SearchResults() {
                     );
                   })}
                 </AnimatePresence>
+                {overlays}
                 <div ref={sentinelRef} className="h-px" />
                 {isFetchingNextPage && (
                   <div className="flex justify-center py-3">

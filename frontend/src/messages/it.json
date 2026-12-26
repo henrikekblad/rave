@@ -5148,7 +5148,16 @@
     "emptied": "{count, plural, =0 {Niente da eliminare} one {# messaggio eliminato definitivamente} other {# messaggi eliminati definitivamente}}",
     "emptyFailed": "Impossibile svuotare la cartella",
     "sharedMailbox": "Casella condivisa {name}",
-    "readOnly": "sola lettura"
+    "readOnly": "sola lettura",
+    "combined": {
+      "group": "Da tutte le caselle",
+      "sent": "Tutta la posta inviata",
+      "drafts": "Tutte le bozze",
+      "archive": "Tutto l'archivio",
+      "title": "Da {folders}",
+      "unread": "{count} da leggere",
+      "draftsWaiting": "{count, plural, one {# bozza} other {# bozze}}"
+    }
   },
   "accounts": {
     "addAccount": "Aggiungi account",

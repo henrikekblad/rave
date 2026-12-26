@@ -5148,7 +5148,16 @@
     "emptied": "{count, plural, =0 {Нет писем для удаления} one {# письмо удалено навсегда} few {# письма удалены навсегда} many {# писем удалено навсегда} other {Удалено писем: #}}",
     "emptyFailed": "Не удалось очистить папку",
     "sharedMailbox": "Общий ящик {name}",
-    "readOnly": "только чтение"
+    "readOnly": "только чтение",
+    "combined": {
+      "group": "Из всех ящиков",
+      "sent": "Все отправленные",
+      "drafts": "Все черновики",
+      "archive": "Весь архив",
+      "title": "Из {folders}",
+      "unread": "{count} непрочитанных",
+      "draftsWaiting": "{count, plural, one {# черновик} few {# черновика} many {# черновиков} other {# черновика}}"
+    }
   },
   "accounts": {
     "addAccount": "Добавить аккаунт",

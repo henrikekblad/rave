@@ -98,6 +98,13 @@ vi.mock("@/hooks/useSenderImage", () => ({ useSenderImage: () => undefined, setS
 import { SearchResults } from "../SearchResults";
 import { MobileHeader } from "@/components/shared/MobileHeader";
 
+// The views' drafts, row menus and swipes (not what these tests are about).
+vi.mock("@/hooks/useOpenDraft", () => ({ useOpenDraft: () => () => {} }));
+vi.mock("@/hooks/useCompose", () => ({ useOutboxList: () => ({ data: undefined }) }));
+vi.mock("@/hooks/useSwipeActions", () => ({
+  useRowSwipe: () => ({ swipe: undefined, snoozeTarget: null, closeSnooze: () => {}, pickSnooze: () => {} }),
+}));
+
 function screenWidth(phone: boolean) {
   vi.stubGlobal("matchMedia", (q: string) => ({
     matches: phone && q === PHONE_QUERY,

@@ -244,7 +244,12 @@ function plainFilterLabel(filter: ParsedFilter): string {
       return `cc: ${filter.value}`;
     case "subject":
       return `subject: ${filter.value}`;
-    case "in":
+    case "in": {
+      // A combined view (lib/combinedFolders.ts): its name, All Sent.
+      const combined = /^all-(sent|drafts|archive)$/i.exec(filter.value);
+      if (combined) return translate("folderTree.combined")(combined[1].toLowerCase() as "sent" | "drafts" | "archive");
+      return `folder: ${filter.value}`;
+    }
     case "folder":
       return `folder: ${filter.value}`;
     case "date":

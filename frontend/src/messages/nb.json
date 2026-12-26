@@ -5148,7 +5148,16 @@
     "emptied": "{count, plural, =0 {Ingenting å slette} one {# melding slettet permanent} other {# meldinger slettet permanent}}",
     "emptyFailed": "Mappen kunne ikke tømmes",
     "sharedMailbox": "Delt postkasse {name}",
-    "readOnly": "bare lesing"
+    "readOnly": "bare lesing",
+    "combined": {
+      "group": "På tvers av postbokser",
+      "sent": "Alle sendte",
+      "drafts": "Alle utkast",
+      "archive": "Alle arkiverte",
+      "title": "Fra {folders}",
+      "unread": "{count} uleste",
+      "draftsWaiting": "{count, plural, one {# utkast} other {# utkast}}"
+    }
   },
   "accounts": {
     "addAccount": "Legg til konto",

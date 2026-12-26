@@ -38,6 +38,11 @@ vi.mock("@/hooks/useSavedSearches", () => ({
 }));
 vi.mock("@/hooks/useAutocomplete", () => ({ useAutocomplete: () => ({ results: [] }) }));
 vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [] } }) }));
+vi.mock("@/hooks/useOpenDraft", () => ({ useOpenDraft: () => () => {} }));
+vi.mock("@/hooks/useCompose", () => ({ useOutboxList: () => ({ data: undefined }) }));
+vi.mock("@/hooks/useSwipeActions", () => ({
+  useRowSwipe: () => ({ swipe: undefined, snoozeTarget: null, closeSnooze: () => {}, pickSnooze: () => {} }),
+}));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined }) }));
 vi.mock("@/hooks/useRecentSearches", () => ({
   useRecentSearches: () => ({ data: ["faktura"] }),
