@@ -2,27 +2,33 @@
 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { useFolders } from "@/hooks/useFolders";
 import { useMutedThreads, useUnmuteNow } from "@/hooks/useMute";
+import { usePushDevices } from "@/hooks/useSessions";
 import type { NotificationPreferences } from "@/hooks/useNotificationPreferences";
 import { useUpdateNotificationPreferences } from "@/hooks/useNotificationPreferences";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { formatDate } from "@/lib/i18n/format";
+import { isNativeApp } from "@/lib/nativeBridge";
 import { useTranslations } from "@/lib/i18n";
 import { CheckRow, SettingsBlock, SettingsRow } from "../SettingsUi";
 import { KindBlock } from "./KindBlock";
 
 /**
  * Mail on Settings → Notifications: on or off, the folders that notify
- * (shared mailboxes' inboxes among them), and the conversations muted from
- * their ⋯ menu.
+ * (shared mailboxes' inboxes among them), mail from contacts as conversations
+ * in the Android app (only where the app gets notifications), and the
+ * conversations muted from their ⋯ menu.
  */
 export function MailNotifications({ prefs }: { prefs: NotificationPreferences }) {
   const t = useTranslations("settings.notifications");
   const update = useUpdateNotificationPreferences();
   const { data: foldersData } = useFolders();
   const folders = foldersData?.folders ?? [];
-  const save = (data: { enabled?: boolean; folders?: string[] }) =>
+  const { data: devices } = usePushDevices();
+  const hasApp = isNativeApp() || !!devices?.some((d) => d.service === "app");
+  const save = (data: { enabled?: boolean; folders?: string[]; mail_conversations?: boolean }) =>
     update.mutate(data, { onError: (e) => toast.error(t("updateFailed", { error: e.message })) });
   const toggleFolder = (name: string, add: boolean) =>
     save({ folders: add ? [...prefs.folders, name] : prefs.folders.filter((f) => f !== name) });
@@ -41,6 +47,16 @@ export function MailNotifications({ prefs }: { prefs: NotificationPreferences })
           })}
         </div>
       </SettingsBlock>
+      {hasApp && (
+        <SettingsRow id="setting-mail-conversations" label={t("mailConversations")} description={t("mailConversationsDescription")}>
+          <Switch
+            aria-label={t("mailConversations")}
+            checked={prefs.mail_conversations !== false}
+            disabled={!prefs.enabled || prefs.pictures === false}
+            onChange={(v) => save({ mail_conversations: v })}
+          />
+        </SettingsRow>
+      )}
       <SettingsRow label={<span className="font-normal text-muted-foreground">{t("rows.mailComesBack")}</span>} />
       <MutedConversations />
     </KindBlock>

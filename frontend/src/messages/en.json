@@ -362,6 +362,8 @@
       "soundOn": "In browsers. The app follows the phone's notification settings.",
       "pictures": "Show pictures in notifications",
       "picturesDescription": "The sender's picture and a small preview of pictures in chats. Off: text only.",
+      "mailConversations": "Mail from contacts as conversations",
+      "mailConversationsDescription": "In the Android app, mail from one of your contacts with a photo shows like a chat: their photo, with Rave's icon in the corner. Needs pictures in notifications.",
       "folders": "Notify for folders",
       "foldersDescription": "Which folders notify. Spam and Trash never do.",
       "from": "From",
@@ -1653,6 +1655,11 @@
         "label": "Show pictures in notifications",
         "description": "The sender's picture and a small preview of pictures in chats. Off: text only.",
         "keywords": "pictures, images, avatars, photos, preview, thumbnails"
+      },
+      "notificationMailConversations": {
+        "label": "Mail from contacts as conversations",
+        "description": "In the Android app, mail from one of your contacts with a photo shows like a chat: their photo, with Rave's icon in the corner. Needs pictures in notifications.",
+        "keywords": "conversations, contact photo, people, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Notify for folders",

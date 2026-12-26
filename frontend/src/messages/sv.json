@@ -362,6 +362,8 @@
       "soundOn": "I webbläsare. Appen följer telefonens aviseringsinställningar.",
       "pictures": "Visa bilder i aviseringar",
       "picturesDescription": "Avsändarens bild och en liten förhandsvisning av bilder i chattar. Av: bara text.",
+      "mailConversations": "E-post från kontakter som konversationer",
+      "mailConversationsDescription": "I Android-appen visas e-post från en kontakt med foto som en chatt: kontaktens foto, med Raves ikon i hörnet. Kräver bilder i notiser.",
       "folders": "Avisera för mappar",
       "foldersDescription": "Vilka mappar som ger aviseringar. Skräppost och Papperskorg gör det aldrig.",
       "from": "Från",
@@ -1653,6 +1655,11 @@
         "label": "Visa bilder i aviseringar",
         "description": "Avsändarens bild och en liten förhandsvisning av bilder i chattar. Av: bara text.",
         "keywords": "bilder, avatarer, foton, förhandsvisning, miniatyrer"
+      },
+      "notificationMailConversations": {
+        "label": "E-post från kontakter som konversationer",
+        "description": "I Android-appen visas e-post från en kontakt med foto som en chatt: kontaktens foto, med Raves ikon i hörnet. Kräver bilder i notiser.",
+        "keywords": "konversationer, kontaktfoto, personer, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Avisera för mappar",

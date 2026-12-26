@@ -362,6 +362,8 @@
       "soundOn": "Nei browser. L'app segue le impostazioni di notifica del telefono.",
       "pictures": "Mostra immagini nelle notifiche",
       "picturesDescription": "L'immagine del mittente e una piccola anteprima delle immagini nelle chat. Disattivato: solo testo.",
+      "mailConversations": "Email dai contatti come conversazioni",
+      "mailConversationsDescription": "Nell'app Android, le email di un contatto con foto appaiono come una chat: la sua foto, con l'icona di Rave nell'angolo. Richiede le immagini nelle notifiche.",
       "folders": "Notifiche per le cartelle",
       "foldersDescription": "Quali cartelle inviano notifiche. Spam e Cestino mai.",
       "from": "Dalle",
@@ -1653,6 +1655,11 @@
         "label": "Mostra immagini nelle notifiche",
         "description": "L'immagine del mittente e una piccola anteprima delle immagini nelle chat. Disattivato: solo testo.",
         "keywords": "immagini, avatar, foto, anteprima, miniature"
+      },
+      "notificationMailConversations": {
+        "label": "Email dai contatti come conversazioni",
+        "description": "Nell'app Android, le email di un contatto con foto appaiono come una chat: la sua foto, con l'icona di Rave nell'angolo. Richiede le immagini nelle notifiche.",
+        "keywords": "conversazioni, foto del contatto, persone, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Notifiche per le cartelle",

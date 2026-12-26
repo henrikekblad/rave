@@ -210,11 +210,12 @@ struct Payload {
     /// sent to the app.
     #[serde(skip_serializing_if = "Option::is_none")]
     count_titles: Option<serde_json::Value>,
-    /// Chat: who wrote, as the app's conversation shows them.
+    /// Chat (and mail from a contact with a photo, see `conversation`): who
+    /// wrote, as the app's conversation shows them.
     #[serde(skip_serializing_if = "Option::is_none")]
     sender: Option<String>,
     /// Chat: a short key for the sender (see [`short_key`]), so the app tells
-    /// two people of the same name apart.
+    /// two people of the same name apart; mail: of the sender's address.
     #[serde(skip_serializing_if = "Option::is_none")]
     sender_key: Option<String>,
     /// Chat: the room's name (the conversation's title in a group).
@@ -260,6 +261,12 @@ struct Payload {
     /// their own defaults.
     #[serde(skip_serializing_if = "Option::is_none")]
     mail_actions: Option<Vec<String>>,
+    /// Mail: the sender is one of the user's contacts, `avatar` is their
+    /// photo and the user wants such mail as a conversation in the app
+    /// (`mail_conversations`); `sender` and `sender_key` (of the address)
+    /// are set with it. The service worker ignores it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    conversation: bool,
 }
 
 /// Where subscriptions are kept: each user's database, plus the set of users
@@ -690,7 +697,13 @@ impl WebPush {
         payload.unread = self.unread(user_hash).await;
         payload.silent = !prefs.sound;
         if prefs.pictures && let Some(email) = email.as_deref().and_then(crate::avatars::normalize_email) {
-            payload.avatar = self.mail_avatar(user_hash, email).await;
+            match self.contact_photo(user_hash, &email).await {
+                Some(path) => {
+                    payload.avatar = Some(path);
+                    mail_as_conversation(&mut payload, sender.as_deref(), &email, prefs.mail_conversations);
+                }
+                None => payload.avatar = self.mail_avatar(user_hash, email).await,
+            }
         }
         self.deliver(user_hash, &subs, &payload).await
     }
@@ -709,6 +722,17 @@ impl WebPush {
             .inspect_err(|e| tracing::debug!(error = %e, "Push: could not list the new mails"))
             .ok()
             .filter(|u| !u.is_empty())
+    }
+
+    /// The signed path of the photo of the user's contact with this address,
+    /// if one has a photo (the user's own data: nothing is fetched).
+    async fn contact_photo(&self, user_hash: &str, email: &str) -> Option<String> {
+        let email = email.to_string();
+        let contact = db::pool::with_user_db(&self.db_pool_manager, user_hash, move |c| crate::contacts::lookup::sender_photo(c, &email))
+            .await
+            .inspect_err(|e| tracing::debug!(error = %e, "Push: could not look up the sender's contact photo"))
+            .ok()??;
+        crate::push_images::sign(user_hash, &crate::push_images::Target::ContactPhoto { contact })
     }
 
     /// The signed path of a mail sender's picture, when sender images are on
@@ -1413,6 +1437,18 @@ fn build_payload(tx: &crate::push_text::Texts, folder: &str, count: u32, sender:
     }
 }
 
+/// A mail push from a contact with a photo: who wrote (as in the title) and a
+/// key of their address, for the app's conversation per sender; shown as one
+/// only when the user wants it (`on`).
+fn mail_as_conversation(payload: &mut Payload, sender: Option<&str>, email: &str, on: bool) {
+    payload.sender = Some(clip_chars(sender.unwrap_or(email), MAIL_SENDER_CHARS));
+    payload.sender_key = Some(short_key(email));
+    payload.conversation = on;
+}
+
+/// Longest sender name a mail push carries apart from its title.
+const MAIL_SENDER_CHARS: usize = 60;
+
 /// The labels of a mail notification's actions in the service worker.
 fn mail_actions(tx: &crate::push_text::Texts) -> serde_json::Value {
     serde_json::json!({
@@ -1841,6 +1877,29 @@ mod tests {
         assert_eq!(many.title, "bob@example.com tilldelade dig 3 konversationer");
         assert_eq!(many.hash, "#/mail/shared%2Fteam%40example.com");
         assert!(many.silent);
+    }
+
+    #[test]
+    fn mail_from_a_contact_with_a_photo_is_a_conversation_when_wanted() {
+        let mut p = build_payload(&EN, "INBOX", 1, Some("Anna Andersson"), Some("Lunch?"), Some(4));
+        let plain = serde_json::to_value(&p).unwrap();
+        assert!(plain.get("conversation").is_none() && plain.get("sender").is_none() && plain.get("sender_key").is_none());
+        p.avatar = Some("/api/push/img/x".into());
+        mail_as_conversation(&mut p, Some("Anna Andersson"), "anna@example.com", true);
+        let v = serde_json::to_value(&p).unwrap();
+        assert_eq!(v["conversation"], true);
+        assert_eq!(v["sender"], "Anna Andersson");
+        assert_eq!(v["sender_key"], short_key("anna@example.com"));
+        assert_eq!(v["title"], "Anna Andersson – Lunch?", "the title stays as it was");
+        // Turned off: the sender's photo still shows, as a plain mail.
+        let mut off = build_payload(&EN, "INBOX", 1, None, Some("Lunch?"), Some(4));
+        mail_as_conversation(&mut off, None, "anna@example.com", false);
+        let v = serde_json::to_value(&off).unwrap();
+        assert!(v.get("conversation").is_none());
+        assert_eq!(v["sender"], "anna@example.com", "no name: the address");
+        let long = "x".repeat(500);
+        mail_as_conversation(&mut off, Some(&long), "anna@example.com", true);
+        assert!(off.sender.unwrap().chars().count() <= MAIL_SENDER_CHARS + 1);
     }
 
     #[test]

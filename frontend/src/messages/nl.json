@@ -362,6 +362,8 @@
       "soundOn": "In browsers. De app volgt de meldingsinstellingen van de telefoon.",
       "pictures": "Afbeeldingen tonen in meldingen",
       "picturesDescription": "De foto van de afzender en een kleine voorvertoning van afbeeldingen in chats. Uit: alleen tekst.",
+      "mailConversations": "Mail van contacten als gesprekken",
+      "mailConversationsDescription": "In de Android-app verschijnt mail van een contact met een foto als een chat: hun foto, met het Rave-pictogram in de hoek. Vereist afbeeldingen in meldingen.",
       "folders": "Meldingen voor mappen",
       "foldersDescription": "Welke mappen een melding geven. Spam en Prullenbak nooit.",
       "from": "Van",
@@ -1653,6 +1655,11 @@
         "label": "Afbeeldingen tonen in meldingen",
         "description": "De foto van de afzender en een kleine voorvertoning van afbeeldingen in chats. Uit: alleen tekst.",
         "keywords": "afbeeldingen, avatars, foto's, voorvertoning, miniaturen"
+      },
+      "notificationMailConversations": {
+        "label": "Mail van contacten als gesprekken",
+        "description": "In de Android-app verschijnt mail van een contact met een foto als een chat: hun foto, met het Rave-pictogram in de hoek. Vereist afbeeldingen in meldingen.",
+        "keywords": "gesprekken, contactfoto, personen, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Meldingen voor mappen",

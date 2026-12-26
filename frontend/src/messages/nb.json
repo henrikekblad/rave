@@ -362,6 +362,8 @@
       "soundOn": "I nettlesere. Appen følger telefonens varselinnstillinger.",
       "pictures": "Vis bilder i varsler",
       "picturesDescription": "Avsenderens bilde og en liten forhåndsvisning av bilder i chatter. Av: bare tekst.",
+      "mailConversations": "E-post fra kontakter som samtaler",
+      "mailConversationsDescription": "I Android-appen vises e-post fra en kontakt med bilde som en chat: kontaktens bilde, med Raves ikon i hjørnet. Krever bilder i varsler.",
       "folders": "Varsle for mapper",
       "foldersDescription": "Hvilke mapper som gir varsler. Søppelpost og Papirkurv gjør aldri det.",
       "from": "Fra",
@@ -1653,6 +1655,11 @@
         "label": "Vis bilder i varsler",
         "description": "Avsenderens bilde og en liten forhåndsvisning av bilder i chatter. Av: bare tekst.",
         "keywords": "bilder, avatarer, foto, forhåndsvisning, miniatyrer"
+      },
+      "notificationMailConversations": {
+        "label": "E-post fra kontakter som samtaler",
+        "description": "I Android-appen vises e-post fra en kontakt med bilde som en chat: kontaktens bilde, med Raves ikon i hjørnet. Krever bilder i varsler.",
+        "keywords": "samtaler, kontaktbilde, personer, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Varsle for mapper",

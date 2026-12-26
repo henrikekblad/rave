@@ -67,6 +67,7 @@ import se.sensnology.rave.core.BridgeProtocol
 import se.sensnology.rave.core.Capture
 import se.sensnology.rave.core.ComposeMerge
 import se.sensnology.rave.core.ComposeRequest
+import se.sensnology.rave.core.Conversations
 import se.sensnology.rave.core.Health
 import se.sensnology.rave.core.IntentParts
 import se.sensnology.rave.core.LoadError
@@ -90,6 +91,7 @@ import se.sensnology.rave.core.UnreadBadge
 import se.sensnology.rave.pdf.PdfFiles
 import se.sensnology.rave.pdf.PdfViewerActivity
 import se.sensnology.rave.push.AppState
+import se.sensnology.rave.push.ConversationShortcuts
 import se.sensnology.rave.push.Notifier
 import se.sensnology.rave.push.PushEvents
 import se.sensnology.rave.push.PushKeys
@@ -124,6 +126,9 @@ class MainActivity : ComponentActivity() {
     private val pdfOpens = RecentOpens()
     private var webView: WebView? = null
     private var loaded = false
+
+    /** The conversation last reported opened in the page (each room once in a row). */
+    private var lastConversation: String? = null
     private var pageCanGoBack = false
     private var awaitingBackResult = false
     private var lastInsidePath: String? = null
@@ -606,6 +611,10 @@ class MainActivity : ComponentActivity() {
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
             updateBack()
+            // A chat room opened in the page: its conversation ranks higher in the system's lists.
+            val conversation = Conversations.chatIdOfHash(url?.substringAfter('#', "")?.let { "#$it" })
+            if (conversation != null && conversation != lastConversation) ConversationShortcuts.reportUsed(this@MainActivity, conversation)
+            lastConversation = conversation
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -1223,6 +1232,7 @@ class MainActivity : ComponentActivity() {
     /** The page signed out (Rave drops this device's registration): the FCM token goes too. */
     private fun onSignedOut() {
         prefs.pendingSignIn = null
+        ConversationShortcuts.clear(this)
         ScanShortcuts.clear(this, prefs)
         if (prefs.pushEnabled || prefs.pushTokenHash != null) pushOff()
     }
@@ -1246,6 +1256,10 @@ class MainActivity : ComponentActivity() {
         when {
             action == ACTION_OPEN -> {
                 val hash = intent.getStringExtra(EXTRA_HASH)?.takeIf { BridgeProtocol.isSafeHash(it) }
+                // A conversation's notification or shortcut.
+                val conversation = intent.getStringExtra(EXTRA_CONVERSATION)?.takeIf { Conversations.isConversation(it) } ?: Conversations.chatIdOfHash(hash)
+                ConversationShortcuts.reportUsed(this, conversation)
+                lastConversation = conversation
                 when {
                     !loaded -> ensureLoaded(hash)
                     hash != null -> outbound.send(BridgeProtocol.open(hash))
@@ -1585,6 +1599,7 @@ class MainActivity : ComponentActivity() {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
+        ConversationShortcuts.clear(this)
         ScanShortcuts.clear(this, prefs)
         prefs.resetServer()
         prefs.wipeWebViewPending = true
@@ -1636,6 +1651,9 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SCAN = "se.sensnology.rave.action.SCAN"
         private const val FILES_HASH = "#/files"
         const val EXTRA_HASH = "hash"
+
+        /** On [ACTION_OPEN] from a conversation's notification or shortcut: its shortcut's id (ConversationShortcuts). */
+        const val EXTRA_CONVERSATION = "conversation"
 
         /** On [ACTION_SCAN] from a scan folder's shortcut: the folder's id (ScanShortcuts). */
         const val EXTRA_SCAN_PRESET = "scan_preset"

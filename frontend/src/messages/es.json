@@ -362,6 +362,8 @@
       "soundOn": "En navegadores. La aplicación sigue la configuración de notificaciones del teléfono.",
       "pictures": "Mostrar imágenes en las notificaciones",
       "picturesDescription": "La imagen del remitente y una pequeña vista previa de las imágenes de los chats. Desactivado: solo texto.",
+      "mailConversations": "Correo de contactos como conversaciones",
+      "mailConversationsDescription": "En la app de Android, el correo de un contacto con foto se muestra como un chat: su foto, con el icono de Rave en la esquina. Requiere imágenes en las notificaciones.",
       "folders": "Notificar de carpetas",
       "foldersDescription": "Qué carpetas notifican. Spam y Papelera nunca lo hacen.",
       "from": "Desde",
@@ -1653,6 +1655,11 @@
         "label": "Mostrar imágenes en las notificaciones",
         "description": "La imagen del remitente y una pequeña vista previa de las imágenes de los chats. Desactivado: solo texto.",
         "keywords": "imágenes, avatares, fotos, vista previa, miniaturas"
+      },
+      "notificationMailConversations": {
+        "label": "Correo de contactos como conversaciones",
+        "description": "En la app de Android, el correo de un contacto con foto se muestra como un chat: su foto, con el icono de Rave en la esquina. Requiere imágenes en las notificaciones.",
+        "keywords": "conversaciones, foto de contacto, personas, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Notificar de carpetas",

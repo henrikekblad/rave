@@ -362,6 +362,8 @@
       "soundOn": "I browsere. Appen følger telefonens notifikationsindstillinger.",
       "pictures": "Vis billeder i notifikationer",
       "picturesDescription": "Afsenderens billede og en lille forhåndsvisning af billeder i chats. Fra: kun tekst.",
+      "mailConversations": "Mail fra kontakter som samtaler",
+      "mailConversationsDescription": "I Android-appen vises mail fra en af dine kontakter med et foto som en chat: kontaktens foto med Raves ikon i hjørnet. Kræver billeder i notifikationer.",
       "folders": "Notifikationer for mapper",
       "foldersDescription": "Hvilke mapper der giver notifikationer. Spam og Papirkurv gør det aldrig.",
       "from": "Fra",
@@ -1653,6 +1655,11 @@
         "label": "Vis billeder i notifikationer",
         "description": "Afsenderens billede og en lille forhåndsvisning af billeder i chats. Fra: kun tekst.",
         "keywords": "billeder, avatarer, fotos, forhåndsvisning, miniaturer"
+      },
+      "notificationMailConversations": {
+        "label": "Mail fra kontakter som samtaler",
+        "description": "I Android-appen vises mail fra en af dine kontakter med et foto som en chat: kontaktens foto med Raves ikon i hjørnet. Kræver billeder i notifikationer.",
+        "keywords": "samtaler, kontaktfoto, personer, android, app, avatar"
       },
       "notifyFolders": {
         "label": "Notifikationer for mapper",

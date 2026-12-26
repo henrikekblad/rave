@@ -16,11 +16,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
+import androidx.core.content.LocusIdCompat
 import androidx.core.graphics.drawable.IconCompat
 import se.sensnology.rave.MainActivity
 import se.sensnology.rave.Prefs
 import se.sensnology.rave.R
 import se.sensnology.rave.core.ChatHistory
+import se.sensnology.rave.core.Conversations
 import se.sensnology.rave.core.MailLines
 import se.sensnology.rave.core.NotificationActions.MailRefs
 import se.sensnology.rave.core.NotificationPlan
@@ -39,9 +41,12 @@ import java.util.Date
  * - Mail: one notification ([UnreadBadge.MAIL_TAG]) that carries the badge's number and lists the
  *   latest mails. (#105, one notification per mail, would break that single badge carrier: on
  *   Launcher3 and One UI the badge would become the number of mails showing, and a read elsewhere
- *   would need the read UIDs in the ~2 KB badge push. See [UnreadBadge].)
+ *   would need the read UIDs in the ~2 KB badge push. See [UnreadBadge].) One mail from a contact
+ *   with a photo is shown as a conversation with them when the user wants it ([Conversations]).
  * - Chat: one conversation per room (`MessagingStyle`), with the senders' pictures and picture
  *   thumbnails when the server sends them ([PushPictures]); removed when the room is read elsewhere.
+ *   Each room has a conversation shortcut ([ConversationShortcuts]), so Android 11+ shows it as a
+ *   conversation: the picture on the left, the app's badge in its corner.
  * - Calendar, tasks and the rest: one per server tag.
  * Each kind has its own group and summary, so the system does not stack kinds together.
  * Their buttons (#170) are [NotificationAction]'s.
@@ -96,11 +101,15 @@ object Notifier {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    /** Opens the app at [hash] (or its start page); a direct activity intent, no trampoline. */
-    fun openIntent(context: Context, hash: String, requestCode: Int): PendingIntent {
+    /**
+     * Opens the app at [hash] (or its start page); a direct activity intent, no trampoline. With
+     * [conversation], its shortcut is reported used when opened.
+     */
+    fun openIntent(context: Context, hash: String, requestCode: Int, conversation: String? = null): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction(MainActivity.ACTION_OPEN)
             .putExtra(MainActivity.EXTRA_HASH, hash)
+            .apply { conversation?.let { putExtra(MainActivity.EXTRA_CONVERSATION, it) } }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
             context,
@@ -156,10 +165,28 @@ object Notifier {
         var title = payload.title.ifEmpty { context.getString(R.string.notification_new_mail) }
         var text = payload.body
         val style: NotificationCompat.Style
+        val photo = pictures.photo
+        // One mail from a contact with a photo: a conversation with them, keyed by their address.
+        val conversation = if (photo != null && Conversations.mailAsConversation(payload, words.stacked, true)) {
+            val sender = Person.Builder()
+                .setName(payload.sender)
+                .setKey(Conversations.mailId(payload.senderKey))
+                .apply { pictures.avatar?.let { setIcon(IconCompat.createWithBitmap(it)) } }
+                .build()
+            ConversationShortcuts.forMail(context, payload, sender, photo)?.let { it to sender }
+        } else {
+            null
+        }
         if (words.stacked) {
             title = context.resources.getQuantityString(R.plurals.notification_new_messages, words.newCount, words.newCount)
             text = words.text
             style = NotificationCompat.InboxStyle().setBigContentTitle(title).also { s -> lines.forEach { s.addLine(it) } }
+        } else if (conversation != null) {
+            val subject = Conversations.mailSubject(payload.title, payload.sender)
+            title = payload.sender!!
+            text = subject
+            style = NotificationCompat.MessagingStyle(me(context))
+                .addMessage(NotificationCompat.MessagingStyle.Message(subject, System.currentTimeMillis(), conversation.second))
         } else {
             style = NotificationCompat.BigTextStyle().bigText(payload.body)
         }
@@ -169,7 +196,7 @@ object Notifier {
             putStringArray(EXTRA_REFS, refs.encode())
             putBoolean(EXTRA_REFS_COMPLETE, refs.complete)
         }
-        val builder = base(context, Kind.MAIL, tag, payload.hash)
+        val builder = base(context, Kind.MAIL, tag, payload.hash, conversation?.first)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(title)
             .setContentText(text)
@@ -177,6 +204,7 @@ object Notifier {
             .setCategory(NotificationCompat.CATEGORY_EMAIL)
             .addExtras(extras)
         pictures.avatar?.let { builder.setLargeIcon(it) }
+        conversation?.first?.let { builder.asConversation(it) }
         // The badge's count, not shown in the text. 0 (read meanwhile) leaves it unset: shown as one.
         NotificationPlan.numberFor(Kind.MAIL, payload.unread)?.let { builder.setNumber(it) }
         NotificationAction.addMail(context, builder, tag, payload, refs)
@@ -204,16 +232,29 @@ object Notifier {
             .build()
         val message = NotificationCompat.MessagingStyle.Message(payload.body, System.currentTimeMillis(), sender)
         pictures.image?.let { message.setData("image/jpeg", it) }
-        val builder = chatBuilder(context, tag, payload, ChatHistory.append(earlier, message))
+        val shortcut = ConversationShortcuts.forChat(context, payload, sender, pictures.photo)
+        val builder = chatBuilder(context, tag, payload, ChatHistory.append(earlier, message), shortcut)
         // No number: the badge stays with the mail notification, renumbered here.
         post(context, Kind.CHAT, tag, builder)
         payload.unread?.takeIf { it > 0 }?.let { applyUnread(context, it) }
     }
 
-    /** A room's conversation notification with [messages], oldest first. */
-    private fun chatBuilder(context: Context, tag: String, payload: PushPayload, messages: List<NotificationCompat.MessagingStyle.Message>): NotificationCompat.Builder {
-        val me = Person.Builder().setName(context.getString(R.string.notification_you)).setKey("me").build()
-        val style = NotificationCompat.MessagingStyle(me)
+    /** The user, in a conversation. */
+    private fun me(context: Context): Person = Person.Builder().setName(context.getString(R.string.notification_you)).setKey("me").build()
+
+    /** Shown as the conversation of [shortcut] (Android 11+; earlier ones ignore it). */
+    private fun NotificationCompat.Builder.asConversation(shortcut: String): NotificationCompat.Builder =
+        setShortcutId(shortcut).setLocusId(LocusIdCompat(shortcut))
+
+    /** A room's conversation notification with [messages], oldest first; [shortcut]: its conversation's. */
+    private fun chatBuilder(
+        context: Context,
+        tag: String,
+        payload: PushPayload,
+        messages: List<NotificationCompat.MessagingStyle.Message>,
+        shortcut: String?,
+    ): NotificationCompat.Builder {
+        val style = NotificationCompat.MessagingStyle(me(context))
             .setGroupConversation(payload.group)
             .setConversationTitle(if (payload.group) payload.room else null)
         messages.forEach { style.addMessage(it) }
@@ -229,6 +270,7 @@ object Notifier {
                     putString(EXTRA_PAYLOAD, payload.toJson())
                 },
             )
+        shortcut?.let { builder.asConversation(it) }
         NotificationAction.addChat(context, builder, tag, payload)
         return builder
     }
@@ -243,7 +285,8 @@ object Notifier {
         val earlier = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(current.notification)?.messages.orEmpty()
         // No person: the user.
         val mine = NotificationCompat.MessagingStyle.Message(text, System.currentTimeMillis(), null as Person?)
-        val builder = chatBuilder(context, tag, payload, ChatHistory.append(earlier, mine)).setOnlyAlertOnce(true)
+        val shortcut = current.notification.shortcutId?.takeIf { Conversations.isConversation(it) }
+        val builder = chatBuilder(context, tag, payload, ChatHistory.append(earlier, mine), shortcut).setOnlyAlertOnce(true)
         notify(context, tag, builder)
     }
 
@@ -281,13 +324,13 @@ object Notifier {
         post(context, kind, tag, builder)
     }
 
-    private fun base(context: Context, kind: Kind, tag: String, hash: String): NotificationCompat.Builder =
+    private fun base(context: Context, kind: Kind, tag: String, hash: String, conversation: String? = null): NotificationCompat.Builder =
         NotificationCompat.Builder(context, kind.channel)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)
             .setGroup(kind.group)
-            .setContentIntent(openIntent(context, hash, tag.hashCode()))
+            .setContentIntent(openIntent(context, hash, tag.hashCode(), conversation))
             // Swiped away: the group's summary goes with its last child.
             .setDeleteIntent(dismissedIntent(context))
 

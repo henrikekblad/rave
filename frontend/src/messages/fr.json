@@ -362,6 +362,8 @@
       "soundOn": "Dans les navigateurs. L’application suit les paramètres de notification du téléphone.",
       "pictures": "Afficher les images dans les notifications",
       "picturesDescription": "La photo de l'expéditeur et un petit aperçu des images des discussions. Désactivé : texte seul.",
+      "mailConversations": "E-mails des contacts comme conversations",
+      "mailConversationsDescription": "Dans l'application Android, un e-mail d'un contact avec photo s'affiche comme un chat : sa photo, avec l'icône de Rave dans le coin. Nécessite les images dans les notifications.",
       "folders": "Notifier pour les dossiers",
       "foldersDescription": "Quels dossiers envoient des notifications. Spam et Corbeille jamais.",
       "from": "De",
@@ -1653,6 +1655,11 @@
         "label": "Afficher les images dans les notifications",
         "description": "La photo de l'expéditeur et un petit aperçu des images des discussions. Désactivé : texte seul.",
         "keywords": "images, avatars, photos, aperçu, miniatures"
+      },
+      "notificationMailConversations": {
+        "label": "E-mails des contacts comme conversations",
+        "description": "Dans l'application Android, un e-mail d'un contact avec photo s'affiche comme un chat : sa photo, avec l'icône de Rave dans le coin. Nécessite les images dans les notifications.",
+        "keywords": "conversations, photo du contact, personnes, android, application, avatar"
       },
       "notifyFolders": {
         "label": "Notifier pour les dossiers",

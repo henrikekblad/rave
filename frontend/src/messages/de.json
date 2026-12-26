@@ -362,6 +362,8 @@
       "soundOn": "In Browsern. Die App folgt den Benachrichtigungseinstellungen des Telefons.",
       "pictures": "Bilder in Benachrichtigungen anzeigen",
       "picturesDescription": "Das Bild des Absenders und eine kleine Vorschau von Bildern in Chats. Aus: nur Text.",
+      "mailConversations": "E-Mails von Kontakten als Unterhaltungen",
+      "mailConversationsDescription": "In der Android-App erscheinen E-Mails von Kontakten mit Foto wie ein Chat: ihr Foto, mit dem Rave-Symbol in der Ecke. Benötigt Bilder in Benachrichtigungen.",
       "folders": "Benachrichtigen für Ordner",
       "foldersDescription": "Welche Ordner benachrichtigen. Spam und Papierkorb nie.",
       "from": "Von",
@@ -1653,6 +1655,11 @@
         "label": "Bilder in Benachrichtigungen anzeigen",
         "description": "Das Bild des Absenders und eine kleine Vorschau von Bildern in Chats. Aus: nur Text.",
         "keywords": "Bilder, Avatare, Fotos, Vorschau, Miniaturen"
+      },
+      "notificationMailConversations": {
+        "label": "E-Mails von Kontakten als Unterhaltungen",
+        "description": "In der Android-App erscheinen E-Mails von Kontakten mit Foto wie ein Chat: ihr Foto, mit dem Rave-Symbol in der Ecke. Benötigt Bilder in Benachrichtigungen.",
+        "keywords": "Unterhaltungen, Kontaktfoto, Personen, Android, App, Avatar"
       },
       "notifyFolders": {
         "label": "Benachrichtigen für Ordner",
