@@ -2,7 +2,7 @@
  * Server errors in the language shown.
  *
  * The backend's error body is `{ error: { code, message, status, detail? } }`
- * (backend/src/error.rs). `code` is stable and machine-readable; `message` is
+ * (backend/crates/core/src/error.rs). `code` is stable and machine-readable; `message` is
  * English. Codes listed here are shown as `errors.server.<key>`, with `detail`
  * (a server's reply, a file name) filled in where the text has `{detail}`;
  * any other code shows the server's English message.

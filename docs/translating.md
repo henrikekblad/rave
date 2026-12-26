@@ -60,7 +60,7 @@ is already in the language shown: the server's error body has a stable `code` (a
 `detail`, e.g. the mail server's reply) beside its English `message`, and `lib/apiErrors.ts` maps
 known codes to `errors.server.<key>` (`{detail}` filled in); other codes show the English message.
 So `toast.error(err.message)` needs nothing more. To translate another error, give it a code in
-`backend/src/error.rs` (`error::codes`, `AppError::…(msg).with_code(codes::X)`, `.with_detail(…)`),
+`backend/crates/core/src/error.rs` (`error::codes`, `AppError::…(msg).with_code(codes::X)`, `.with_detail(…)`),
 then add the code to `SERVER_ERROR_KEYS` and its text to `errors.server`. `errorMessage(err)` also
 turns a request that never got an answer into "Could not reach the server".
 

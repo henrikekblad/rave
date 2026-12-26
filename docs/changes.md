@@ -1424,6 +1424,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   a shared build host, 1-minute load 6–28; before → after: a test build after a change to a
   route 41 → 40 s, after a change to a tasks file 39 → 36 s, an incremental release build
   20 → 19 s, clippy 22 → 21 s).
+  Then what the routes have in common (`rave-core`): the API's error (`AppError`, its codes and
+  JSON envelope, the answers of `DbError` and `FetchError`; `ChatError` now converts to and from
+  it in rave-chat), the session types a route takes (`AccountSession` as `SessionState`,
+  `AuthMethod`, `ServerEndpoint`, an agent's `AgentAccess`), the CSRF check, and route
+  registration with the demo's declarations (`Routes`, `Demo`, `RouteRule`), re-exported at their
+  old paths. `Routes::authed` runs the server's session check, which `app_routes` installs with
+  `rave_core::routes::install_auth_guard`; the sessions' store, the sign-in, the rate limits,
+  `AppServices` and `AppConfig` stay in the server. The first routes left with it: those of a
+  user's settings and saved things (`rave-prefs`: the vacation reply, notification preferences,
+  recent and saved searches, templates, PDF signatures, relay senders, the calendar's stickers),
+  unchanged and re-exported at their old `crate::routes::` paths; the route table and its test
+  are as before.
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
