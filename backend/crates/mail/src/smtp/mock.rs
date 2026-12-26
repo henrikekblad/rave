@@ -1,10 +1,9 @@
 //! Mock SMTP client for testing.
 
-use super::{AttachmentData, SendableMessage, SmtpClient, SmtpCredentials, SmtpError};
+use super::{SendableMessage, SmtpClient, SmtpCredentials, SmtpError};
 use async_trait::async_trait;
 use std::sync::Mutex;
 
-use crate::error::ConnectError;
 
 /// A mock SMTP client that records sent messages.
 ///
@@ -94,6 +93,8 @@ impl SmtpClient for MockSmtpClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::AttachmentData;
+    use crate::error::ConnectError;
 
     /// Convenience helper to build dummy credentials for tests.
     fn test_creds() -> SmtpCredentials {

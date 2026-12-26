@@ -372,31 +372,21 @@ pub async fn store_link_refresh_token(
     Ok(updated)
 }
 
-/// Whether a mailbox token request is a definitive authentication refusal or
-/// a retryable connectivity/configuration failure.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MailOAuthError {
-    AuthRefused(String),
-    Unavailable(String),
-}
+pub use rave_mail::oauth::{MailEndpoint, MailOAuthError};
 
-impl std::fmt::Display for MailOAuthError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            MailOAuthError::AuthRefused(m) | MailOAuthError::Unavailable(m) => f.write_str(m),
-        }
+/// How the IMAP and SMTP clients (rave-mail) get an SSO mailbox's token.
+struct OAuthHook;
+
+#[async_trait::async_trait]
+impl rave_mail::oauth::MailOAuth for OAuthHook {
+    async fn token(&self, secret: &str, requesting_login: &str, endpoint: MailEndpoint<'_>) -> Result<Option<String>, MailOAuthError> {
+        mail_oauth_token(secret, requesting_login, endpoint).await
     }
 }
 
-impl std::error::Error for MailOAuthError {}
-
-/// Where an SSO mailbox credential is about to connect. The token is only
-/// minted for the configured bundled mail server.
-#[derive(Debug, Clone, Copy)]
-pub enum MailEndpoint<'a> {
-    Imap { host: &'a str, port: u16, tls: bool },
-    Smtp { host: &'a str, port: u16, tls: bool },
-    Sieve { host: &'a str, port: u16 },
+/// Hand [`mail_oauth_token`] to rave-mail's IMAP and SMTP clients.
+pub(super) fn install_mail_oauth() {
+    rave_mail::oauth::install(std::sync::Arc::new(OAuthHook));
 }
 
 pub(super) fn endpoint_allowed(config: &AppConfig, endpoint: MailEndpoint<'_>) -> bool {

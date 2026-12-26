@@ -165,7 +165,7 @@ async fn get_text(client: &reqwest::Client, url: &str) -> Option<String> {
 /// A domain we may put into URLs and DNS names: letters, digits, dots, dashes,
 /// and not an IP address in any spelling (reqwest connects to an IP literal
 /// without asking the guarded resolver, and `0x7f.1` or `127.1` parse as IPv4).
-pub(crate) fn valid_domain(domain: &str) -> bool {
+pub fn valid_domain(domain: &str) -> bool {
     let last = domain.rsplit('.').next().unwrap_or("");
     let looks_numeric = last.chars().all(|c| c.is_ascii_digit()) || last.to_ascii_lowercase().starts_with("0x");
     domain.parse::<std::net::IpAddr>().is_err()
@@ -212,7 +212,7 @@ pub async fn lookup(email: &str) -> Option<Autoconfig> {
         }
     }
     if smtp.is_none()
-        && let Some((host, port, security)) = server.as_ref().and_then(|s| crate::smtp::identity::provider_smtp(&s.host))
+        && let Some((host, port, security)) = server.as_ref().and_then(|s| crate::smtp::provider_smtp(&s.host))
     {
         smtp = Some(Found { source: "provider", host: host.into(), port, security, username: email.to_string() });
     }

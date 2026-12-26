@@ -124,6 +124,12 @@ pub type MailDates = (chrono::NaiveDate, Option<chrono::NaiveDate>);
 /// The stateful mailbox: folder -> UID -> flags.
 pub type Mailboxes = std::collections::BTreeMap<String, std::collections::BTreeMap<u32, Vec<String>>>;
 
+impl Default for MockImapClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MockImapClient {
     /// Create a new empty mock.
     pub fn new() -> Self {

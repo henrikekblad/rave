@@ -16,12 +16,12 @@ pub use super::types::{
     ImapMessageBody, ImapMessageHeader, MailboxQuota,
 };
 
-pub(crate) use super::connection::connect;
+pub use super::connection::connect;
 
 /// IMAP fetch items used for bulk header sync. Both the polling path (client.rs) and the
 /// IDLE push path (idle.rs) must use this constant so the set of fetched attributes stays
 /// in sync.
-pub(crate) const HEADER_FETCH_ITEMS: &str =
+pub const HEADER_FETCH_ITEMS: &str =
     "(UID ENVELOPE INTERNALDATE FLAGS BODYSTRUCTURE RFC822.SIZE BODY.PEEK[HEADER.FIELDS \
      (Message-ID In-Reply-To References Content-Class x-ms-exchange-generated-message-class \
      X-Rave-Fetched-From Delivered-To X-Original-To \
@@ -32,14 +32,14 @@ pub(crate) const HEADER_FETCH_ITEMS: &str =
 /// a BODYSTRUCTURE the IMAP parser rejects (e.g. raw 8-bit bytes in an
 /// attachment filename), which aborts the whole FETCH; fetching them without
 /// it still yields a listable header, just without attachment detection.
-pub(crate) const HEADER_FETCH_ITEMS_BASIC: &str =
+pub const HEADER_FETCH_ITEMS_BASIC: &str =
     "(UID ENVELOPE INTERNALDATE FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS \
      (Message-ID In-Reply-To References Content-Class x-ms-exchange-generated-message-class \
      X-Rave-Fetched-From Delivered-To X-Original-To \
      List-Id List-Unsubscribe List-Post Precedence Auto-Submitted X-Rave-Gmail-Category \
      Feedback-ID X-CSA-Complaints X-Mailgun-Sid X-SG-EID X-MC-User X-PM-Message-Id X-SES-Outgoing)])";
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "mock.rs"]
 pub mod mock;
 
@@ -87,7 +87,7 @@ pub trait ImapClient: Send + Sync {
         uid_range: &str,
     ) -> Result<Vec<ImapMessageHeader>, ImapError>;
 
-    /// The header facts the split inbox reads (`crate::inbox_tabs::signals`)
+    /// The header facts the split inbox reads (`crate::signals`)
     /// of the messages in `uid_range`, by UID: only those header fields, no
     /// ENVELOPE or BODYSTRUCTURE (its backfill of older mail).
     async fn fetch_mail_signals(
@@ -95,7 +95,7 @@ pub trait ImapClient: Send + Sync {
         creds: &ImapCredentials,
         folder: &str,
         uid_range: &str,
-    ) -> Result<Vec<(u32, crate::inbox_tabs::HeaderSignals)>, ImapError> {
+    ) -> Result<Vec<(u32, crate::signals::HeaderSignals)>, ImapError> {
         Ok(self
             .fetch_headers(creds, folder, uid_range)
             .await?
@@ -800,10 +800,10 @@ fn headers_from_fetches(fetches: &[async_imap::types::Fetch], folder: &str) -> V
             references,
             cc,
             reaction,
-            fetched_from: raw_header_bytes.map(crate::fetch::deliver::fetched_from_in),
-            delivered_to: raw_header_bytes.map(crate::fetch::source::envelope_recipients_in).unwrap_or_default(),
+            fetched_from: raw_header_bytes.map(crate::headers::fetched_from_in),
+            delivered_to: raw_header_bytes.map(crate::headers::envelope_recipients_in).unwrap_or_default(),
             arrived: arrival.map(|d| d.timestamp()),
-            signals: raw_header_bytes.map(crate::inbox_tabs::HeaderSignals::from_header_block),
+            signals: raw_header_bytes.map(crate::signals::HeaderSignals::from_header_block),
         });
     }
     headers
@@ -940,17 +940,17 @@ impl ImapClient for RealImapClient {
         creds: &ImapCredentials,
         folder: &str,
         uid_range: &str,
-    ) -> Result<Vec<(u32, crate::inbox_tabs::HeaderSignals)>, ImapError> {
+    ) -> Result<Vec<(u32, crate::signals::HeaderSignals)>, ImapError> {
         let mut session = self.session(creds).await?;
         session.select(folder).await.map_err(|e| select_error(e, folder))?;
-        let items = format!("(UID BODY.PEEK[HEADER.FIELDS ({})])", crate::inbox_tabs::signals::FETCH_FIELDS);
+        let items = format!("(UID BODY.PEEK[HEADER.FIELDS ({})])", crate::signals::FETCH_FIELDS);
         let found = {
             let mut stream = session.uid_fetch(uid_range, &items).await.map_err(map_imap_error)?;
             let mut found = Vec::new();
             while let Some(result) = stream.next().await {
                 let fetch = result.map_err(map_imap_error)?;
                 if let Some(uid) = fetch.uid {
-                    found.push((uid, crate::inbox_tabs::HeaderSignals::from_header_block(fetch.header().unwrap_or_default())));
+                    found.push((uid, crate::signals::HeaderSignals::from_header_block(fetch.header().unwrap_or_default())));
                 }
             }
             found
@@ -2299,7 +2299,7 @@ where
 const EXPIRE_REMOVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// The server offers neither MOVE nor UIDPLUS.
-pub(crate) const MOVE_UNSUPPORTED: &str =
+pub const MOVE_UNSUPPORTED: &str =
     "The mail server offers neither MOVE nor UIDPLUS, so messages cannot be moved without risking others: nothing was moved";
 
 /// Marks the error of a move that copied the messages but could not remove
@@ -2308,13 +2308,13 @@ const COPIED_NOT_REMOVED: &str = "copied but not removed from the source folder"
 
 /// The error of a move that copied the messages to `to_folder` but could not
 /// remove them from where they were.
-pub(crate) fn copied_not_removed(to_folder: &str, detail: &str) -> ImapError {
+pub fn copied_not_removed(to_folder: &str, detail: &str) -> ImapError {
     ImapError::ProtocolError(format!("Messages {COPIED_NOT_REMOVED} (they are also in {to_folder}): {detail}"))
 }
 
 /// Whether a move failed after the copy (see [`copied_not_removed`]): the
 /// messages must not be copied again.
-pub(crate) fn is_copied_not_removed(e: &ImapError) -> bool {
+pub fn is_copied_not_removed(e: &ImapError) -> bool {
     matches!(e, ImapError::ProtocolError(m) if m.contains(COPIED_NOT_REMOVED))
 }
 

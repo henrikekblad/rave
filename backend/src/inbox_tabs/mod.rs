@@ -24,7 +24,7 @@
 //! "Only this message" marks the one message (`messages.category_manual`).
 
 pub mod classify;
-pub mod signals;
+pub use rave_mail::signals;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};

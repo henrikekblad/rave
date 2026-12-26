@@ -68,9 +68,9 @@ pub struct ImapMessageHeader {
     #[serde(skip)]
     pub arrived: Option<i64>,
     /// What its header says about the kind of mail it is (list headers,
-    /// Auto-Submitted, …; `crate::inbox_tabs::signals`), `None` when the
+    /// Auto-Submitted, …; `crate::signals`), `None` when the
     /// header fields were not fetched.
-    pub signals: Option<crate::inbox_tabs::HeaderSignals>,
+    pub signals: Option<crate::signals::HeaderSignals>,
 }
 
 /// Whether a message is PGP encrypted, signed, or both.

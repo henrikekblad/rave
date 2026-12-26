@@ -2,7 +2,7 @@ use super::types::EmailAddress;
 
 // ---- Helper: convert NameAttribute to string ------------------------------
 
-pub(crate) fn name_attribute_to_string(attr: &async_imap::types::NameAttribute<'_>) -> String {
+pub fn name_attribute_to_string(attr: &async_imap::types::NameAttribute<'_>) -> String {
     use async_imap::types::NameAttribute;
     match attr {
         NameAttribute::NoInferiors => "\\Noinferiors".to_string(),
@@ -23,7 +23,7 @@ pub(crate) fn name_attribute_to_string(attr: &async_imap::types::NameAttribute<'
 
 // ---- Helper: convert Flag to string ---------------------------------------
 
-pub(crate) fn flag_to_string(flag: &async_imap::types::Flag<'_>) -> String {
+pub fn flag_to_string(flag: &async_imap::types::Flag<'_>) -> String {
     use async_imap::types::Flag;
     match flag {
         Flag::Seen => "\\Seen".to_string(),
@@ -40,7 +40,7 @@ pub(crate) fn flag_to_string(flag: &async_imap::types::Flag<'_>) -> String {
 // ---- Helper: decode RFC 2047 encoded words --------------------------------
 
 /// Decode RFC 2047 encoded-word sequences like `=?utf-8?b?SGVsbG8=?=`.
-pub(crate) fn decode_rfc2047(input: &str) -> String {
+pub fn decode_rfc2047(input: &str) -> String {
     // Quick check: if there's no encoded-word marker, return as-is.
     if !input.contains("=?") {
         return input.to_string();
@@ -104,7 +104,7 @@ pub(crate) fn decode_rfc2047(input: &str) -> String {
 }
 
 /// Decode quoted-printable as used in RFC 2047 headers (underscores = spaces).
-pub(crate) fn decode_quoted_printable_header(input: &str) -> Option<Vec<u8>> {
+pub fn decode_quoted_printable_header(input: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(input.len());
     let mut chars = input.bytes();
     while let Some(b) = chars.next() {
@@ -125,7 +125,7 @@ pub(crate) fn decode_quoted_printable_header(input: &str) -> Option<Vec<u8>> {
 }
 
 /// Best-effort charset decoding. UTF-8 and Latin-1 are the most common.
-pub(crate) fn decode_charset(charset: &str, bytes: &[u8]) -> String {
+pub fn decode_charset(charset: &str, bytes: &[u8]) -> String {
     match charset.to_ascii_lowercase().as_str() {
         "utf-8" | "utf8" => String::from_utf8_lossy(bytes).into_owned(),
         "iso-8859-1" | "latin1" | "latin-1" => bytes.iter().map(|&b| b as char).collect(),
@@ -140,11 +140,11 @@ pub(crate) fn decode_charset(charset: &str, bytes: &[u8]) -> String {
 /// Text of an ENVELOPE field (subject, display name): RFC 2047 encoded words are decoded, and
 /// raw 8-bit bytes (UTF-8 as Proton Mail Bridge and UTF8=ACCEPT servers send it) are read as
 /// UTF-8, with invalid bytes replaced instead of dropping the whole field.
-pub(crate) fn envelope_text(bytes: &[u8]) -> String {
+pub fn envelope_text(bytes: &[u8]) -> String {
     decode_rfc2047(&String::from_utf8_lossy(bytes))
 }
 
-pub(crate) fn imap_address_to_email(addr: &async_imap::imap_proto::types::Address<'_>) -> EmailAddress {
+pub fn imap_address_to_email(addr: &async_imap::imap_proto::types::Address<'_>) -> EmailAddress {
     let name = addr.name.as_deref().map(envelope_text);
 
     let mailbox = addr
@@ -169,7 +169,7 @@ pub(crate) fn imap_address_to_email(addr: &async_imap::imap_proto::types::Addres
 
 // ---- Helper: detect attachments from BODYSTRUCTURE -----------------------
 
-pub(crate) fn has_attachments(bs: &async_imap::imap_proto::types::BodyStructure<'_>) -> bool {
+pub fn has_attachments(bs: &async_imap::imap_proto::types::BodyStructure<'_>) -> bool {
     has_attachments_in(bs, false)
 }
 
@@ -212,7 +212,7 @@ fn has_attachments_in(bs: &async_imap::imap_proto::types::BodyStructure<'_>, in_
 
 /// A detached signature part (`application/pkcs7-signature`,
 /// `application/x-pkcs7-signature`, `application/pgp-signature`).
-pub(crate) fn is_signature_part(ty: &str, subtype: &str) -> bool {
+pub fn is_signature_part(ty: &str, subtype: &str) -> bool {
     ty.eq_ignore_ascii_case("application")
         && ["pkcs7-signature", "x-pkcs7-signature", "pgp-signature"].iter().any(|s| subtype.eq_ignore_ascii_case(s))
 }

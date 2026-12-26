@@ -5,6 +5,7 @@
 //! Outbox and its worker, calendar scheduling, invitations and AI agents.
 
 use std::sync::Arc;
+use crate::mail_transport::MailTransportExt;
 
 use serde::Deserialize;
 

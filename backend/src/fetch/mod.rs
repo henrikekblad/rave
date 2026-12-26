@@ -43,7 +43,7 @@
 //!   Takeout archive or any mbox, or an Outlook .pst file, stored the same
 //!   way (`import_store`).
 
-pub mod autoconfig;
+pub use rave_mail::fetch::autoconfig;
 pub mod cleanup;
 pub mod cycle;
 pub mod deliver;
@@ -51,8 +51,7 @@ pub mod deliver;
 mod flags_tests;
 #[cfg(test)]
 pub mod fake;
-pub mod gmail;
-pub mod guard;
+pub use rave_mail::fetch::gmail;
 pub mod import;
 pub mod import_imap;
 pub mod import_store;
@@ -60,16 +59,16 @@ pub mod import_store;
 mod import_imap_e2e;
 #[cfg(test)]
 mod import_imap_tests;
-pub mod import_plan;
+pub use rave_mail::fetch::import_plan;
 #[cfg(test)]
 mod import_tests;
-pub mod lmtp;
+pub use rave_mail::fetch::lmtp;
 pub mod mail_import;
 pub mod matching;
 pub mod mirror;
 pub mod flags;
 pub mod oauth;
-pub mod remote;
+pub use rave_mail::fetch::remote;
 pub mod source;
 pub mod source_cleanup;
 #[cfg(test)]
@@ -92,99 +91,7 @@ use crate::imap::client::{ImapClient, ImapCredentials};
 use remote::{RemoteConnector, RemoteLogin, Security};
 
 /// Error codes of this feature (translated in the frontend, `errors.server`).
-pub mod codes {
-    /// The feature is turned off on this server.
-    pub const DISABLED: &str = "FETCH_DISABLED";
-    /// The other server rejected the username or password.
-    pub const AUTH_FAILED: &str = "FETCH_AUTH_FAILED";
-    /// The port is not one the admin allows; `detail` has it.
-    pub const PORT_NOT_ALLOWED: &str = "FETCH_PORT_NOT_ALLOWED";
-    /// The host is on a private network and the admin does not allow that.
-    pub const HOST_NOT_ALLOWED: &str = "FETCH_HOST_NOT_ALLOWED";
-    /// Unencrypted IMAP is only for test servers.
-    pub const PLAIN_NOT_ALLOWED: &str = "FETCH_PLAIN_NOT_ALLOWED";
-    /// STARTTLS was asked for but the server would not start TLS.
-    pub const STARTTLS_FAILED: &str = "FETCH_STARTTLS_FAILED";
-    /// The other server answered something unexpected; `detail` has it.
-    pub const PROTOCOL: &str = "FETCH_PROTOCOL";
-    /// The remote folder is missing.
-    pub const FOLDER_MISSING: &str = "FETCH_FOLDER_MISSING";
-    /// Delivering here failed (LMTP or APPEND); `detail` has why.
-    pub const DELIVERY_FAILED: &str = "FETCH_DELIVERY_FAILED";
-    /// The LMTP server refused the recipient or sender (`detail` has its
-    /// reply): LMTP_RECIPIENT or the server's userdb is wrong.
-    pub const RECIPIENT_REFUSED: &str = "FETCH_RECIPIENT_REFUSED";
-    /// Without LMTP, fetched mail is appended with the user's login, which
-    /// the server only has while they are signed in (or watched in the background).
-    pub const NEEDS_LOGIN: &str = "FETCH_NEEDS_LOGIN";
-    /// The user has as many accounts as FETCH_MAX_ACCOUNTS allows; `detail` has the limit.
-    pub const TOO_MANY: &str = "FETCH_TOO_MANY_ACCOUNTS";
-    /// The server or login of a saved account changed: its stored password
-    /// is not sent anywhere else, it must be typed again.
-    pub const PASSWORD_REQUIRED: &str = "FETCH_PASSWORD_REQUIRED";
-    /// A required field is empty or out of range; `detail` names it.
-    pub const INVALID: &str = "FETCH_INVALID";
-    /// Importing the whole account is offered for Gmail only (X-GM-EXT-1).
-    pub const IMPORT_NOT_GMAIL: &str = "FETCH_IMPORT_NOT_GMAIL";
-    /// Gmail does not show All Mail over IMAP (Gmail's settings, Labels).
-    pub const IMPORT_NO_ALL_MAIL: &str = "FETCH_IMPORT_NO_ALL_MAIL";
-    /// Another account of the user is being imported (one at a time).
-    pub const IMPORT_BUSY: &str = "FETCH_IMPORT_BUSY";
-    /// The account is the login's own mailbox (MAIL_PROXY_USER): nothing is
-    /// fetched, cleaned up or imported from it, as that would act on the very
-    /// mail shown here.
-    pub const OWN_MAILBOX: &str = "FETCH_OWN_MAILBOX";
-    /// Imported mail of the account is being removed at the source already.
-    pub const SOURCE_CLEANUP_BUSY: &str = "FETCH_SOURCE_CLEANUP_BUSY";
-    /// Nothing in the folders chosen can be removed at the source.
-    pub const SOURCE_CLEANUP_NOTHING: &str = "FETCH_SOURCE_CLEANUP_NOTHING";
-    /// The imported mail changed since the preview (`detail`: how many now).
-    pub const SOURCE_CLEANUP_CHANGED: &str = "FETCH_SOURCE_CLEANUP_CHANGED";
-    /// The account has no trash folder: nothing is moved there (mail is never
-    /// expunged outright at the source).
-    pub const NO_TRASH: &str = "FETCH_NO_TRASH";
-    /// The folder picked as the account's trash is gone at the source:
-    /// nothing is moved until another is picked (or the server marks one).
-    pub const TRASH_MISSING: &str = "FETCH_TRASH_MISSING";
-    /// The folder given cannot be the account's trash (not listed, INBOX, or
-    /// a folder of another special use), or the server marks one already.
-    pub const TRASH_NOT_PICKABLE: &str = "FETCH_TRASH_NOT_PICKABLE";
-    /// The other server offers neither MOVE nor UIDPLUS: moving there would
-    /// need a plain EXPUNGE, which removes other messages too. Nothing is moved.
-    pub const MOVE_UNSUPPORTED: &str = "FETCH_MOVE_UNSUPPORTED";
-}
-
-/// A failure with a code for the frontend and an English message.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FetchError {
-    pub code: &'static str,
-    pub message: String,
-    pub detail: Option<String>,
-}
-
-impl FetchError {
-    pub fn new(code: &'static str, message: &str) -> Self {
-        FetchError { code, message: message.to_string(), detail: None }
-    }
-
-    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
-        self.detail = Some(detail.into());
-        self
-    }
-
-    pub fn is_auth(&self) -> bool {
-        self.code == codes::AUTH_FAILED
-    }
-}
-
-impl std::fmt::Display for FetchError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.detail {
-            Some(d) => write!(f, "{} ({d})", self.message),
-            None => write!(f, "{}", self.message),
-        }
-    }
-}
+pub use rave_mail::fetch::{FetchError, codes};
 
 impl From<FetchError> for crate::error::AppError {
     fn from(e: FetchError) -> Self {
@@ -193,6 +100,17 @@ impl From<FetchError> for crate::error::AppError {
             Some(d) => err.with_detail(d),
             None => err,
         }
+    }
+}
+
+/// What the admin allows other accounts to connect to (`FETCH_ALLOWED_PORTS`,
+/// `FETCH_ALLOW_PRIVATE_HOSTS`, `FETCH_ALLOW_PLAIN_IMAP`, `TLS_CA_CERT_PATH`).
+pub fn net_policy(config: &AppConfig) -> remote::NetPolicy {
+    remote::NetPolicy {
+        allowed_ports: crate::config::parse_ports(&config.fetch_allowed_ports),
+        allow_private: config.fetch_allow_private_hosts,
+        allow_plain: config.fetch_allow_plain_imap,
+        extra_ca: crate::extra_ca::global(),
     }
 }
 
@@ -294,7 +212,7 @@ pub async fn init(
     let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "fetch_account.key")?;
     let max_message_bytes = config.fetch_max_message_mb.clamp(1, 1024).saturating_mul(1024 * 1024);
     let connector = Arc::new(remote::RealConnector {
-        policy: remote::NetPolicy::from_config(config),
+        policy: net_policy(config),
         max_literal: max_message_bytes as u64 + (1 << 20),
     });
     let mut svc = FetchService::new(&key, db, connector, local_imap, LmtpTarget::from_config(config), config.fetch_allow_plain_imap);

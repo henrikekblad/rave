@@ -111,34 +111,7 @@ impl SourceFacts {
     }
 }
 
-/// The `Delivered-To` and `X-Original-To` addresses of a header block, top to
-/// bottom (folded lines joined). Only the header section is read.
-pub fn envelope_recipients_in(headers: &[u8]) -> Vec<String> {
-    let text = String::from_utf8_lossy(headers);
-    let mut fields: Vec<(String, String)> = Vec::new();
-    for line in text.split('\n') {
-        let line = line.trim_end_matches('\r');
-        if line.is_empty() {
-            break;
-        }
-        if line.starts_with([' ', '\t']) {
-            if let Some((_, value)) = fields.last_mut() {
-                value.push(' ');
-                value.push_str(line.trim());
-            }
-            continue;
-        }
-        if let Some((name, value)) = line.split_once(':') {
-            fields.push((name.trim().to_string(), value.trim().to_string()));
-        }
-    }
-    fields
-        .into_iter()
-        .filter(|(name, _)| name.eq_ignore_ascii_case("Delivered-To") || name.eq_ignore_ascii_case("X-Original-To"))
-        .map(|(_, value)| super::matching::sender_address(&value))
-        .filter(|a| !a.is_empty())
-        .collect()
-}
+pub use rave_mail::headers::envelope_recipients_in;
 
 /// The connected accounts' addresses for one folder.
 #[derive(Debug, Clone, Default)]

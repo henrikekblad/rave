@@ -36,13 +36,13 @@ pub trait SmtpClient: Send + Sync {
 /// Resolve an SSO session's linked identity to a fresh short-lived Rave
 /// mailbox token, using SASL XOAUTH2 for the configured Dovecot. Ordinary
 /// password credentials are returned unchanged.
-async fn resolved_credentials(creds: &SmtpCredentials) -> Result<SmtpCredentials, SmtpError> {
-    let endpoint = crate::auth::oidc::MailEndpoint::Smtp {
+pub async fn resolved_credentials(creds: &SmtpCredentials) -> Result<SmtpCredentials, SmtpError> {
+    let endpoint = crate::oauth::MailEndpoint::Smtp {
         host: &creds.host,
         port: creds.port,
         tls: creds.tls,
     };
-    match crate::auth::oidc::mail_oauth_token(&creds.password, &creds.email, endpoint).await {
+    match crate::oauth::mail_oauth_token(&creds.password, &creds.email, endpoint).await {
         Ok(Some(token)) => {
             let mut c = creds.clone();
             c.password = token;
@@ -50,11 +50,11 @@ async fn resolved_credentials(creds: &SmtpCredentials) -> Result<SmtpCredentials
             Ok(c)
         }
         Ok(None) => Ok(creds.clone()),
-        Err(crate::auth::oidc::MailOAuthError::AuthRefused(e)) => {
+        Err(crate::oauth::MailOAuthError::AuthRefused(e)) => {
             warn!(error = %e, host = creds.host, "SSO mailbox token refused");
             Err(SmtpError::AuthenticationFailed)
         }
-        Err(crate::auth::oidc::MailOAuthError::Unavailable(e)) => {
+        Err(crate::oauth::MailOAuthError::Unavailable(e)) => {
             warn!(error = %e, host = creds.host, "SSO mailbox token request failed transiently");
             Err(SmtpError::ConnectionFailed(ConnectError::Unreachable))
         }
@@ -183,7 +183,7 @@ fn map_send_error(e: lettre::transport::smtp::Error, host: &str) -> SmtpError {
 /// file, base64 `application/octet-stream` under its .eml name: RFC 2046
 /// allows no other encoding for `message/rfc822`. Inside OpenPGP every other
 /// file is base64 too.
-pub(crate) fn attachment_part(filename: &str, data: &[u8], content_type: &str, seven_bit: bool) -> lettre::message::SinglePart {
+pub fn attachment_part(filename: &str, data: &[u8], content_type: &str, seven_bit: bool) -> lettre::message::SinglePart {
     use lettre::message::{header::ContentTransferEncoding, header::ContentType, Attachment, Body};
     let ct: ContentType = content_type.parse().unwrap_or(ContentType::TEXT_PLAIN);
     let attachment = Attachment::new(filename.to_string());
@@ -243,7 +243,7 @@ fn message_encoding(crlf: &[u8]) -> Option<bool> {
 }
 
 /// The `text/calendar` part for an iCalendar object, with `method=` from its METHOD.
-pub(crate) fn calendar_part(ics: &str) -> lettre::message::SinglePart {
+pub fn calendar_part(ics: &str) -> lettre::message::SinglePart {
     let method = ics
         .lines()
         .find_map(|l| l.trim().strip_prefix("METHOD:"))
@@ -317,14 +317,14 @@ fn filter_envelope_headers(raw: &str) -> String {
 /// client) holds the text, HTML, inline images and attachments, so they are
 /// not built here as well (attachments up to `PGP_REQUEST_LIMIT`). Only a
 /// signature from an older client, which covered the text alone, needs it.
-pub(crate) fn pgp_headers_only(pgp: &PgpSendParams, text: &str) -> lettre::message::MultiPart {
+pub fn pgp_headers_only(pgp: &PgpSendParams, text: &str) -> lettre::message::MultiPart {
     use lettre::message::{header::ContentType, MultiPart, SinglePart};
     let text = if matches!(pgp.mode, PgpMode::Sign) && pgp.signed_part.is_none() { text } else { "" };
     MultiPart::alternative().singlepart(SinglePart::builder().content_type(ContentType::TEXT_PLAIN).body(text.to_string()))
 }
 
 /// Wrap the inner email bytes in a PGP/MIME envelope per RFC 3156.
-pub(crate) fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<Vec<u8>, String> {
+pub fn wrap_pgp_mime(inner_bytes: &[u8], pgp: &PgpSendParams) -> Result<Vec<u8>, String> {
     let raw = std::str::from_utf8(inner_bytes)
         .map_err(|e| format!("Message bytes are not valid UTF-8: {e}"))?;
 
@@ -709,7 +709,7 @@ impl SmtpClient for RealSmtpClient {
 // Mock implementation (test-only)
 // ---------------------------------------------------------------------------
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "mock.rs"]
 pub mod mock;
 
@@ -979,20 +979,27 @@ mod auth_tests {
         assert!(seen.recv().await.unwrap().starts_with("AUTH XOAUTH2"));
     }
 
+    /// An SSO mailbox whose token cannot be had now (the server's hook says
+    /// so: `auth::oidc` without its runtime) is a connection error.
+    struct Outage;
+
+    #[async_trait::async_trait]
+    impl crate::oauth::MailOAuth for Outage {
+        async fn token(&self, secret: &str, _: &str, _: crate::oauth::MailEndpoint<'_>) -> Result<Option<String>, crate::oauth::MailOAuthError> {
+            match secret.strip_prefix("sso-outage:") {
+                Some(_) => Err(crate::oauth::MailOAuthError::Unavailable("SSO mailbox sign-in is not configured on this server".into())),
+                None => Ok(None),
+            }
+        }
+    }
+
     #[tokio::test]
     async fn sso_mailbox_outage_is_a_connection_error_not_a_wrong_password() {
-        let dir = tempfile::tempdir().unwrap();
-        let config: crate::config::AppConfig = figment::Figment::new()
-            .merge(("data_dir", dir.path().to_string_lossy().to_string()))
-            .extract()
-            .unwrap();
-        let _ = crate::auth::oidc::init(&config);
-        let marker = crate::auth::oidc::encode_mail_secret("example", "https://idp.example", "alice-sub").unwrap();
-        let mut c = creds(587, &marker, false);
+        crate::oauth::install(std::sync::Arc::new(Outage));
+        let mut c = creds(587, "sso-outage:alice", false);
         c.host = "smtp.example.com".into();
-        // No runtime is installed in this test, so resolving the marker is an
-        // unavailable SSO path; it must stay retryable rather than become an
-        // authentication failure that drops queues/agents.
+        // It must stay retryable rather than become an authentication
+        // failure that drops queues/agents.
         let err = resolved_credentials(&c).await.unwrap_err();
         assert!(matches!(err, SmtpError::ConnectionFailed(_)), "{err}");
     }

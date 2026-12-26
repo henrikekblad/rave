@@ -197,8 +197,8 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(if (200..300).contains(&code) { LmtpOutcome::Delivered } else { refusal(code, text, true) })
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "test-support"))]
+pub mod fake {
     use super::*;
     use tokio::io::AsyncReadExt;
 
@@ -263,6 +263,13 @@ pub(crate) mod tests {
         });
         (port, rx)
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::fake::fake_server;
+
 
     #[tokio::test]
     async fn dot_stuffing_and_line_ends() {

@@ -180,6 +180,7 @@ struct Runtime {
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
 pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
+    mailbox::install_mail_oauth();
     let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "oidc_signin.key")?;
     let key_bytes: [u8; 32] = key.try_into().map_err(|_| "OIDC sign-in key has the wrong size".to_string())?;
     let mailbox_key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "oidc_mailbox.key")?;
@@ -222,6 +223,7 @@ pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
 
 /// Wire the runtime state used by IMAP/SMTP mailbox connections.
 pub fn init_runtime(config: Arc<AppConfig>, server_db: Arc<ServerDb>, flags: Arc<UserFlags>) {
+    mailbox::install_mail_oauth();
     let _ = RUNTIME.set(Runtime { config, server_db, flags });
 }
 

@@ -480,6 +480,7 @@ fn note_chat_owner(dir: &Path, from: &str) {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::mail_transport::MailTransportExt;
     use crate::auth::session::ServerEndpoint;
     use crate::auth::session_persist::SessionPersist;
     use crate::auth::user_data::{hash_email, provision_user_data};

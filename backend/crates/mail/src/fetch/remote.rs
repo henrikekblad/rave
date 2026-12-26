@@ -476,15 +476,6 @@ pub struct NetPolicy {
 }
 
 impl NetPolicy {
-    pub fn from_config(config: &crate::config::AppConfig) -> Self {
-        NetPolicy {
-            allowed_ports: crate::config::parse_ports(&config.fetch_allowed_ports),
-            allow_private: config.fetch_allow_private_hosts,
-            allow_plain: config.fetch_allow_plain_imap,
-            extra_ca: crate::extra_ca::global(),
-        }
-    }
-
     /// Refuse what the policy does not allow before any connection is made.
     pub fn check(&self, login: &RemoteLogin) -> Result<(), FetchError> {
         if !self.allowed_ports.contains(&login.port) {
@@ -663,7 +654,7 @@ impl RealConnector {
             Err(_) => return Err(connect_failed(ConnectError::Timeout)),
             // Gmail answers a locked account's login with NO [ALERT] ...
             // bandwidth limits: not a wrong password.
-            Ok(Err((async_imap::error::Error::No(text), _))) if super::import::is_lockout(&FetchError::new(super::codes::PROTOCOL, &text)) => {
+            Ok(Err((async_imap::error::Error::No(text), _))) if super::is_lockout(&FetchError::new(super::codes::PROTOCOL, &text)) => {
                 return Err(FetchError::new(super::codes::PROTOCOL, "The other server limits this account for now").with_detail(text));
             }
             Ok(Err((async_imap::error::Error::No(_), _))) => {
@@ -1620,7 +1611,7 @@ mod tests {
         let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false };
         let e = c.connect(&login).await.err().unwrap();
         assert_eq!(e.code, super::super::codes::PROTOCOL);
-        assert!(super::super::import::is_lockout(&e));
+        assert!(super::super::is_lockout(&e));
     }
 
     /// The production limit for a body: FETCH_MAX_MESSAGE_MB (50) + 1 MiB.

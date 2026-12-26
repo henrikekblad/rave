@@ -98,45 +98,7 @@ pub struct Target<'a> {
     pub spam_scan: bool,
 }
 
-/// The header line added at the top: printable ASCII only, no line breaks.
-pub fn fetched_from_header(account_name: &str) -> Vec<u8> {
-    format!("X-Rave-Fetched-From: {}\r\n", fetched_from_value(account_name)).into_bytes()
-}
-
-/// The header with the delivery's trust token, right below
-/// `X-Rave-Fetched-From`.
-pub const TOKEN_HEADER: &str = "X-Rave-Fetch-Token";
-
-/// The lines added at the top of a fetched message: the account's name and,
-/// with one, the delivery's trust token (hex, as the ledger makes it).
-pub fn fetched_headers(account_name: &str, token: Option<&str>) -> Vec<u8> {
-    let mut out = fetched_from_header(account_name);
-    if let Some(t) = token.filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric())) {
-        out.extend(format!("{TOKEN_HEADER}: {t}\r\n").into_bytes());
-    }
-    out
-}
-
-pub use crate::db::fetch_accounts::fetched_from_value;
-
-/// The `X-Rave-Fetched-From` value in a header block (the first one), or ""
-/// when it has none: the message arrived directly. Only the header section
-/// is read.
-pub fn fetched_from_in(headers: &[u8]) -> String {
-    let text = String::from_utf8_lossy(headers);
-    for line in text.split('\n') {
-        let line = line.trim_end_matches('\r');
-        if line.is_empty() {
-            break;
-        }
-        if let Some((name, value)) = line.split_once(':')
-            && name.eq_ignore_ascii_case("X-Rave-Fetched-From")
-        {
-            return fetched_from_value(value);
-        }
-    }
-    String::new()
-}
+pub use rave_mail::headers::{fetched_from_header, fetched_from_in, fetched_from_value, fetched_headers};
 
 /// The envelope sender for LMTP: the message's Return-Path, else empty.
 ///
