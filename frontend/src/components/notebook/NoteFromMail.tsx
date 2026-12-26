@@ -15,17 +15,15 @@ export interface MailForNote {
 }
 
 export interface NoteFromMailActions {
-  /** Save as note: a new note in the Inbox. */
+  /** Save to note…: the note picker, a new note in the Inbox chosen first, else the end of a note picked. */
   save: (mail: MailForNote) => void;
-  /** Add to note…: pick a note, the mail goes at its end. */
-  add: (mail: MailForNote) => void;
 }
 
 /**
- * "Save as note" and "Add to note…" for the open mail (reading pane ⋯ menu,
- * the phone's menu): `actions` is null when the server has no Notes, and
- * `dialog` (the note picker of Add to note…) is to be rendered by the caller.
- * After saving, a toast opens the note.
+ * "Save to note…" for the open mail (reading pane ⋯ menu, the phone's menu):
+ * `actions` is null when the server has no Notes, and `dialog` (the note
+ * picker, with "New note in Inbox" chosen first) is to be rendered by the
+ * caller. After saving, a toast opens the note.
  */
 export function useNoteFromMail(): { actions: NoteFromMailActions | null; dialog: ReactNode } {
   const t = useTranslations("notes.capture");
@@ -41,9 +39,17 @@ export function useNoteFromMail(): { actions: NoteFromMailActions | null; dialog
 
   const dialog = picking ? (
     <NotePickerDialog
-      title={t("addToNoteTitle")}
-      confirmLabel={t("add")}
+      title={t("saveToNoteTitle")}
+      confirmLabel={t("save")}
       allowTop={false}
+      newNote={{
+        label: t("newNoteInInbox"),
+        onPick: () => {
+          const mail = picking;
+          setPicking(null);
+          run(mail);
+        },
+      }}
       onClose={() => setPicking(null)}
       onPick={(id) => {
         const mail = picking;
@@ -53,5 +59,5 @@ export function useNoteFromMail(): { actions: NoteFromMailActions | null; dialog
     />
   ) : null;
 
-  return { actions: enabled ? { save: (mail) => run(mail), add: setPicking } : null, dialog };
+  return { actions: enabled ? { save: setPicking } : null, dialog };
 }

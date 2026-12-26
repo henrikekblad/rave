@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip, Bell, BellOff, FileArchive, NotebookPen, FilePlus2 } from "lucide-react";
+import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode, Search, AlarmClock, AlarmClockOff, Printer, ListTodo, Download, Paperclip, Bell, BellOff, FileArchive, NotebookPen } from "lucide-react";
 import { SnoozePicker, useSnoozeWithUndo, useUnsnoozeNow } from "@/components/mail/SnoozeMenu";
 import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
 import { useSnoozedFolder } from "@/hooks/useSnooze";
@@ -130,7 +130,7 @@ function ReadingHeader() {
   const unsnoozeNow = useUnsnoozeNow();
   const tm = useTranslations("mute");
   const tnc = useTranslations("notes.capture");
-  // Save as note / Add to note… (with Notes on the server).
+  // Save to note… (with Notes on the server).
   const noteFromMail = useNoteFromMail();
   const mutedMessages = useMutedMessages();
   const muteWithUndo = useMuteWithUndo();
@@ -393,32 +393,18 @@ function ReadingHeader() {
               {ta("makeTask")}
             </button>
             {noteFromMail.actions && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    if (data) noteFromMail.actions?.save({ folderId: data.folder_id, uid: data.uid });
-                  }}
-                  disabled={!data}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <NotebookPen className="size-3.5" />
-                  {tnc("saveAsNote")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    if (data) noteFromMail.actions?.add({ folderId: data.folder_id, uid: data.uid });
-                  }}
-                  disabled={!data}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <FilePlus2 className="size-3.5" />
-                  {tnc("addToNote")}
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (data) noteFromMail.actions?.save({ folderId: data.folder_id, uid: data.uid });
+                }}
+                disabled={!data}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
+              >
+                <NotebookPen className="size-3.5" />
+                {tnc("saveToNote")}
+              </button>
             )}
             <button
               type="button"

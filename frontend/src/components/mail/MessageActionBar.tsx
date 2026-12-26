@@ -335,7 +335,7 @@ export function MessageActionBar() {
   }, [data, identities]);
 
   // "Make task": a small form prefilled with the subject and a link back here.
-  // Save as note / Add to note… (with Notes on the server).
+  // Save to note… (with Notes on the server).
   const noteFromMail = useNoteFromMail();
 
   const handleMakeTask = () => {
@@ -675,7 +675,6 @@ export function MessageActionBar() {
           data && noteFromMail.actions
             ? {
                 onSave: () => noteFromMail.actions?.save({ folderId: data.folder_id, uid: data.uid }),
-                onAdd: () => noteFromMail.actions?.add({ folderId: data.folder_id, uid: data.uid }),
               }
             : undefined
         }
