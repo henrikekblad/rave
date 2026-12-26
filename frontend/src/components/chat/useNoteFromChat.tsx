@@ -31,11 +31,12 @@ async function snippetLanguage(path: string, name: string, text: string): Promis
 }
 
 /**
- * "Save as note" and "Add to note…" for a chat message (the ⋮ menu and the
- * phone's sheet): its text as Markdown under who wrote it, where and when,
+ * "Save to note…" for a chat message (the ⋮ menu and the phone's sheet): the
+ * note picker, "New note in Inbox" chosen first, else the end of a note
+ * picked. The note gets its text as Markdown under who wrote it, where and when,
  * with a link back; a snippet as a code block; a picture or file as the
- * note's attachment. `save`/`add` are null when the server has no Notes;
- * `dialog` (the note picker of Add to note…) is rendered by the caller.
+ * note's attachment. `save` is null when the server has no Notes; `dialog`
+ * (the note picker) is rendered by the caller.
  */
 export function useNoteFromChat(room: ChatRoom, textOf: (m: ChatMessage) => string) {
   const t = useTranslations("notes.capture");
@@ -80,9 +81,17 @@ export function useNoteFromChat(room: ChatRoom, textOf: (m: ChatMessage) => stri
 
   const dialog: ReactNode = picking ? (
     <NotePickerDialog
-      title={t("addChatToNoteTitle")}
-      confirmLabel={t("add")}
+      title={t("saveChatToNoteTitle")}
+      confirmLabel={t("save")}
       allowTop={false}
+      newNote={{
+        label: t("newNoteInInbox"),
+        onPick: () => {
+          const m = picking;
+          setPicking(null);
+          run(m);
+        },
+      }}
       onClose={() => setPicking(null)}
       onPick={(id) => {
         const m = picking;
@@ -93,8 +102,7 @@ export function useNoteFromChat(room: ChatRoom, textOf: (m: ChatMessage) => stri
   ) : null;
 
   return {
-    save: enabled ? (m: ChatMessage) => run(m) : null,
-    add: enabled ? (m: ChatMessage) => setPicking(m) : null,
+    save: enabled ? (m: ChatMessage) => setPicking(m) : null,
     picking: !!picking,
     dialog,
   };

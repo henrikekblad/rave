@@ -1,5 +1,5 @@
 /**
- * A chat message as Notes Markdown ("Save as note" / "Add to note…" in the
+ * A chat message as Notes Markdown ("Save to note…" in the
  * message menu): who wrote it, where and when, a link back, then its text
  * (its HTML's marks as Markdown), a snippet as a fenced code block, or a
  * file as the note's attachment.

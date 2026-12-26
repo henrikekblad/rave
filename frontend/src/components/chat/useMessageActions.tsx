@@ -259,8 +259,7 @@ export function useMessageActions({
       copyLink: () => void copy(link(m), t("linkCopied"), t("copyFailed")),
       copyMatrixLink: sharesMatrixLinks(room) ? () => void copy(matrixToLink(room.id, m.event_id), t("linkCopied"), t("copyFailed")) : null,
       copyText: shown ? () => void copy(textOf(m), t("textCopied"), t("copyFailed")) : null,
-      saveAsNote: shown && toNote.save && m.event_id ? () => toNote.save?.(m) : null,
-      addToNote: shown && toNote.add && m.event_id ? () => toNote.add?.(m) : null,
+      saveToNote: shown && toNote.save && m.event_id ? () => toNote.save?.(m) : null,
       viewSource: () => setSourceFor(m.event_id),
     };
   };

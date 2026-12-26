@@ -68,7 +68,7 @@ const TEXT_MIMES = new Set([
 /** The largest text file shown in place; a bigger one is a file card. */
 export const SNIPPET_MAX_BYTES = 256 * 1024;
 
-/** "View as" picked on a snippet (by its media path), for this visit: the view and "Save as note" follow it. */
+/** "View as" picked on a snippet (by its media path), for this visit: the view and "Save to note…" follow it. */
 export const SNIPPET_VIEW_AS = new Map<string, string>();
 
 /** highlight.js's guess for a snippet (by its media path, whose bytes never change), for this visit. */

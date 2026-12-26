@@ -538,3 +538,31 @@ describe("files and pictures in the message menu", () => {
     expect(await screen.findByRole("dialog", { name: "Save to Files" })).toBeTruthy();
   });
 });
+
+describe("saving a message in Notes", () => {
+  const notes = {
+    "GET /health": () => json(200, { status: "ok", capabilities: ["notebook"] }),
+    "GET /notebook/titles": () => json(200, [{ id: "plan00000001", title: "Plans", parent_id: null }]),
+    "POST /notebook/inbox?name=Inbox": () => json(200, { id: "inbox0000001", title: "Inbox", body: "", etag: "1" }),
+    "POST /notebook/notes": () => json(201, { id: "new000000001", title: "message 1", body: "", etag: "1" }),
+  };
+
+  it("has one Save to note… entry that opens the note picker with New note in Inbox chosen, and saves into the Inbox", async () => {
+    const { fetchMock } = setup([msg(1)], ROOM, notes);
+    await screen.findByText("message 1");
+    fireEvent.click(within(rowOf("message 1")).getByTestId("chat-action-more"));
+    const menu = screen.getByTestId("chat-message-menu");
+    const entry = await within(menu).findByTestId("chat-menu-save-to-note");
+    expect(entry.textContent).toBe("Save to note…");
+    expect(within(menu).queryByText(/Save as note|Add to note/)).toBeNull();
+    fireEvent.click(entry);
+    const dialog = await screen.findByRole("dialog", { name: "Save the message to a note" });
+    expect(within(dialog).getByRole("button", { name: "New note in Inbox" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await within(dialog).findByRole("button", { name: "Plans" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Saved as a note", expect.anything()));
+    const [call] = callsTo(fetchMock, "POST", "/notebook/notes");
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toMatchObject({ parent_id: "inbox0000001" });
+    expect(screen.queryByRole("dialog", { name: "Save the message to a note" })).toBeNull();
+  });
+});
