@@ -233,7 +233,7 @@ export function FiltersSettings() {
       <FilterSuggestionsSettings />
 
       {dialogMode && (
-        <FilterRuleDialog mode={dialogMode} folders={folders} tags={tags} sieveMode={sieveMode} sievePush={!!data?.sieve_push} spamScan={!!data?.spam_scan} rules={rules} onClose={() => setDialogMode(null)} />
+        <FilterRuleDialog mode={dialogMode} folders={folders} folderDetails={foldersData?.folders} tags={tags} sieveMode={sieveMode} sievePush={!!data?.sieve_push} spamScan={!!data?.spam_scan} rules={rules} onClose={() => setDialogMode(null)} />
       )}
     </SettingsPage>
   );

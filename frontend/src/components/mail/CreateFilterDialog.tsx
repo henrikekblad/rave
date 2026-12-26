@@ -25,6 +25,7 @@ export function CreateFilterDialog({ source, onClose }: { source: FilterSource; 
     <FilterRuleDialog
       mode={{ type: "create", source: sieveMode ? withoutBodyConditions(source) : source }}
       folders={folders}
+      folderDetails={foldersData?.folders}
       tags={tags}
       sieveMode={sieveMode}
       sievePush={!!data?.sieve_push}

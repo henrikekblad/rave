@@ -229,6 +229,19 @@ describe("FilterRuleDialog from a search", () => {
     expect(box(dialog).disabled).toBe(false);
   });
 
+  it("a trash known by its special-use flag counts as the trash", () => {
+    count.extra = { at_least: true };
+    const folders = ["INBOX", "Receipts", "INBOX.Deleted"];
+    const details = [{ name: "INBOX" }, { name: "Receipts" }, { name: "INBOX.Deleted", attributes: ["\\HasNoChildren", "\\Trash"] }];
+    render(<FilterRuleDialog mode={{ type: "create", source: sourceFromSearch("from:bob invoice") }} folders={folders} folderDetails={details} tags={TAGS} sieveMode={false} onClose={vi.fn()} />);
+    const dialog = screen.getByRole("dialog", { name: "Create filter" });
+    const box = within(dialog).getByRole("checkbox", { name: /that match now/ }) as HTMLInputElement;
+    fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: "Receipts" } });
+    expect(box.disabled).toBe(false);
+    fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: "INBOX.Deleted" } });
+    expect(box.disabled).toBe(true);
+  });
+
   it("forwarding only: old mail is not sent on", () => {
     const { dialog } = open({ type: "create", source: sourceFromSearch("from:bob") });
     fireEvent.change(within(dialog).getByDisplayValue("Move to folder"), { target: { value: "forward" } });

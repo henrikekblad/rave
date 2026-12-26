@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { errorMessage } from "@/lib/apiErrors";
 import { formatNumber } from "@/lib/i18n/format";
-import { emptiableKind } from "@/lib/swipe";
+import { emptiableKind, type FolderLike } from "@/lib/swipe";
 import {
   applyFolder,
   applySetFor,
@@ -459,9 +459,12 @@ export function FilterRuleDialog({
   sievePush = false,
   spamScan = false,
   rules = [],
+  folderDetails,
 }: {
   mode: DialogMode;
   folders: string[];
+  /** The folders with their special-use attributes (GET /api/folders): tells the trash by its flag. */
+  folderDetails?: readonly FolderLike[];
   tags: { id: string; name: string }[];
   onClose: () => void;
   sieveMode: boolean;
@@ -622,9 +625,9 @@ export function FilterRuleDialog({
   // A count the cached mail cannot vouch for: some conditions cannot be
   // checked there at all, or (for a rule that deletes or moves to the
   // trash) the message text is only partly there.
-  const destructive = actions.some(
-    (a) => a.action_type === "delete" || (a.action_type === "move" && !!a.action_value && emptiableKind({ name: a.action_value }) === "trash"),
-  );
+  const known = folderDetails ?? folders.map((name) => ({ name }));
+  const isTrash = (name: string) => emptiableKind(known.find((f) => f.name === name) ?? { name }, known) === "trash";
+  const destructive = actions.some((a) => a.action_type === "delete" || (a.action_type === "move" && !!a.action_value && isTrash(a.action_value)));
   const unsureCount = applyCount === null ? null : (matching?.uncountable?.length ?? 0) > 0 ? "uncountable" : matching?.at_least && destructive ? "atLeast" : null;
   const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail && !unsureCount;
   const above = rulesAbove(rules, { editing: initial?.id, first: !!source, sieveMode });
