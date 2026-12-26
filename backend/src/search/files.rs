@@ -54,20 +54,11 @@ pub const PRIO_BACKFILL: u64 = 0;
 const KIND_FILE: &str = "file";
 const KIND_TEXT: &str = "text";
 
-/// A live file as the database has it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LiveFile {
-    pub id: i64,
-    pub name: String,
-    pub mime: String,
-    pub sha: String,
-    pub size: i64,
-}
+/// A live file as the database has it (`files::db::live_contents`).
+pub use rave_files::db::LiveFile;
 
-impl LiveFile {
-    fn sig(&self) -> String {
-        sig(&self.sha, &self.name, &self.mime)
-    }
+fn live_sig(f: &LiveFile) -> String {
+    sig(&f.sha, &f.name, &f.mime)
 }
 
 /// What a document's name, type and content are, in one value: a change
@@ -395,7 +386,7 @@ impl FilesIndex {
         }
         for f in live {
             let existing = have.get(&f.id);
-            if existing.is_some_and(|(s, _, _)| *s == f.sig()) {
+            if existing.is_some_and(|(s, _, _)| *s == live_sig(f)) {
                 continue;
             }
             let wr = self.lazy_writer(&mut writer)?;

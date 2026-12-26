@@ -3,7 +3,7 @@
 //! capped before parsing), and of the answers, written as text with every
 //! value escaped.
 
-use crate::dav::escape;
+use super::escape;
 
 pub const NS: &str = "DAV:";
 
@@ -45,15 +45,16 @@ pub enum Propfind {
     Props(Vec<Name>),
 }
 
-pub(crate) fn name_of(n: roxmltree::Node) -> Name {
+pub fn name_of(n: roxmltree::Node) -> Name {
     Name { ns: n.tag_name().namespace().unwrap_or_default().to_string(), local: n.tag_name().name().to_string() }
 }
 
-pub(crate) fn is(n: &roxmltree::Node, local: &str) -> bool {
+pub fn is(n: &roxmltree::Node, local: &str) -> bool {
     n.is_element() && n.tag_name().name() == local && n.tag_name().namespace() == Some(NS)
 }
 
-pub(crate) fn parse(body: &[u8]) -> Result<roxmltree::Document<'_>, ()> {
+#[allow(clippy::result_unit_err)] // `Err(())`: refused, nothing more to say (as before the crate split).
+pub fn parse(body: &[u8]) -> Result<roxmltree::Document<'_>, ()> {
     let text = std::str::from_utf8(body).map_err(|_| ())?;
     let doc = roxmltree::Document::parse(text).map_err(|_| ())?;
     // A prefix bound to no namespace (`xmlns:a=""`) is not namespace-well-formed XML.
@@ -63,7 +64,7 @@ pub(crate) fn parse(body: &[u8]) -> Result<roxmltree::Document<'_>, ()> {
     Ok(doc)
 }
 
-pub(crate) fn blank(body: &[u8]) -> bool {
+pub fn blank(body: &[u8]) -> bool {
     body.iter().all(u8::is_ascii_whitespace)
 }
 
@@ -123,6 +124,7 @@ pub fn propfind(body: &[u8]) -> Result<Propfind, BadPropfind> {
 
 /// The property names a PROPPATCH sets or removes, in order. `Err`: not a
 /// `propertyupdate` (400).
+#[allow(clippy::result_unit_err)] // `Err(())`: refused, nothing more to say (as before the crate split).
 pub fn proppatch(body: &[u8]) -> Result<Vec<Name>, ()> {
     Ok(patches(body)?.into_iter().map(|p| p.name).collect())
 }
@@ -135,6 +137,7 @@ pub struct Patch {
 }
 
 /// [`proppatch`] with the values set.
+#[allow(clippy::result_unit_err)] // `Err(())`: refused, nothing more to say (as before the crate split).
 pub fn patches(body: &[u8]) -> Result<Vec<Patch>, ()> {
     let doc = parse(body)?;
     let root = doc.root_element();
@@ -172,6 +175,7 @@ pub struct LockInfo {
 const MAX_OWNER: usize = 4096;
 
 /// A LOCK body. `Err`: not a write lock's `lockinfo` (400).
+#[allow(clippy::result_unit_err)] // `Err(())`: refused, nothing more to say (as before the crate split).
 pub fn lockinfo(body: &[u8]) -> Result<LockInfo, ()> {
     let doc = parse(body)?;
     let root = doc.root_element();

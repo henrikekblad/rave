@@ -150,7 +150,7 @@ pub fn drive_source(email: &str) -> String {
 /// another import is running. A finished one starts a new run: the Drive is
 /// listed again from the top.
 pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, names: (&str, &str), now: i64) -> Result<Option<Job>, String> {
-    crate::db::write_atomic(conn, |c| {
+    rave_db::write_atomic(conn, |c| {
         let source = drive_source(email);
         let existing = drive_job(c, &source)?;
         if running(c)?.is_some_and(|r| existing.as_ref().is_none_or(|j| j.id != r)) {
@@ -198,7 +198,7 @@ pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, n
 
 /// A new Takeout job for an archive being uploaded (`None`: another import runs).
 pub fn create_takeout(conn: &Connection, name: &str, root_name: &str, now: i64) -> Result<Option<i64>, String> {
-    crate::db::write_atomic(conn, |c| {
+    rave_db::write_atomic(conn, |c| {
         if running(c)?.is_some() {
             return Ok(None);
         }
@@ -242,7 +242,7 @@ pub fn paperless_job(conn: &Connection, source: &str) -> Result<Option<Job>, Str
 /// lists the documents again and brings those it has not brought (its
 /// ledger stays). Earlier dry runs of the server go.
 pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Result<Option<Job>, String> {
-    crate::db::write_atomic(conn, |c| {
+    rave_db::write_atomic(conn, |c| {
         if running(c)?.is_some() {
             return Ok(None);
         }
@@ -256,8 +256,8 @@ pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Resul
                        root_name = CASE WHEN ?8 AND root_name IS NOT NULL THEN root_name ELSE ?6 END, report = NULL, started_at = ?7, finished_at = NULL,
                        wait_until = NULL, wait_reason = NULL, last_error = NULL, last_error_code = NULL, updated_at = ?7
                      WHERE id = ?1",
-                    // What earlier runs made stays known (`paperless::Made`).
-                    params![j.id, p.url, p.token_enc, super::paperless::with_made(&p.options, &super::paperless::made_of(&j.options)), p.root_id, p.root_name, now, p.keep_root],
+                    // What earlier runs made stays known (`super::Made`).
+                    params![j.id, p.url, p.token_enc, super::with_made(&p.options, &super::made_of(&j.options)), p.root_id, p.root_name, now, p.keep_root],
                 )
                 .map_err(sql)?;
                 j.id
@@ -308,7 +308,7 @@ pub fn clear_token(conn: &Connection, id: i64) -> Result<(), String> {
 
 /// Resume a stopped (or failed) job; `false` when another one runs.
 pub fn resume(conn: &Connection, id: i64, now: i64) -> Result<bool, String> {
-    crate::db::write_atomic(conn, |c| {
+    rave_db::write_atomic(conn, |c| {
         if running(c)?.is_some_and(|r| r != id) {
             return Ok(false);
         }
@@ -452,7 +452,7 @@ pub struct Listed {
 /// before is pending again when it changed at the source since it was last
 /// listed, or when it failed; the rest keeps its result.
 pub fn upsert_listed(conn: &Connection, job: i64, run: i64, items: &[Listed], now: i64) -> Result<(), String> {
-    crate::db::write_atomic(conn, |c| {
+    rave_db::write_atomic(conn, |c| {
         let mut get = c.prepare("SELECT modified, md5, state FROM files_import_items WHERE job_id = ?1 AND item_id = ?2").map_err(sql)?;
         for it in items {
             let old: Option<(Option<String>, Option<String>, String)> =
@@ -504,7 +504,7 @@ pub fn pending_files(conn: &Connection, job: i64, limit: u32) -> Result<Vec<Item
     st.query_map(params![job, limit], item_row).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn get_item(conn: &Connection, job: i64, item_id: &str) -> Result<Option<Item>, String> {
     conn.query_row(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND item_id = ?2"), params![job, item_id], item_row)
         .optional()
@@ -514,7 +514,7 @@ pub fn get_item(conn: &Connection, job: i64, item_id: &str) -> Result<Option<Ite
 /// Mark items shared (outside My Drive) or not, and leave out the shared
 /// ones that were not chosen. Returns how many are left out.
 pub fn mark_shared(conn: &Connection, job: i64, shared: &[String], keep_shared: bool) -> Result<i64, String> {
-    crate::db::write_atomic(conn, |c| {
+    rave_db::write_atomic(conn, |c| {
         c.execute("UPDATE files_import_items SET shared = 0 WHERE job_id = ?1", [job]).map_err(sql)?;
         let mut st = c.prepare("UPDATE files_import_items SET shared = 1 WHERE job_id = ?1 AND item_id = ?2").map_err(sql)?;
         for id in shared {

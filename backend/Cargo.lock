@@ -5175,6 +5175,7 @@ dependencies = [
  "rave-db",
  "rave-decode",
  "rave-doc-fields",
+ "rave-files",
  "rave-sieve",
  "rave-smime",
  "rave-text",
@@ -5200,7 +5201,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ts-rs",
- "unicode-normalization",
  "url",
  "uuid",
  "webauthn-rs",
@@ -5325,6 +5325,36 @@ dependencies = [
  "chrono",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "rave-files"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "flate2",
+ "futures",
+ "md-5 0.10.6",
+ "mime_guess",
+ "rand 0.9.4",
+ "rave-db",
+ "rave-doc-fields",
+ "regex",
+ "roxmltree 0.20.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha1 0.10.6",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "unicode-normalization",
+ "url",
+ "uuid",
+ "zip",
 ]
 
 [[package]]

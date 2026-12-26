@@ -72,7 +72,7 @@ pub fn mime_for(name: &str, sent: Option<&str>) -> String {
 
 /// A HEIC/HEIF picture (by its type or name): browsers other than Safari
 /// cannot show one.
-pub(crate) fn is_heic(mime: &str, name: &str) -> bool {
+pub fn is_heic(mime: &str, name: &str) -> bool {
     let m = mime.to_ascii_lowercase();
     let n = name.to_ascii_lowercase();
     m.starts_with("image/heic") || m.starts_with("image/heif") || n.ends_with(".heic") || n.ends_with(".heif")

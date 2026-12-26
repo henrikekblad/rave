@@ -1225,6 +1225,17 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   what a shared build host measures (medians of three with 6 build jobs, before → after: a test
   build after a change to a route 61 → 56 s, an incremental release build 30 → 33 s, clippy
   33 → 39 s, a test build after a change to a chat file 62 → 59 s).
+  Files followed (`rave-files`): the rows and the content-addressed blob store, names and kinds,
+  retention and the retention lock's rules, maintenance and the export manifest, ingest, scan
+  folders, people outside the server, the rows of *Make scans searchable*, the document fields'
+  rows and rules with the payment details kept per file, the import jobs' tables, and WebDAV's
+  paths, XML, locks and ownCloud properties, re-exported at their old paths (`Store::of` takes the
+  configuration through `store::Dirs`). The placement checks and sweep, sharing, thumbnails, the
+  text for search, the OCR jobs, the document rules' run, the importers' runs, the WebDAV handlers
+  and the routes stay in the server. `cargo test -p rave-files` runs its 82 tests in a second; the
+  server crate is 3 % smaller (332k → 322k lines), and with 6 build jobs a test build after a
+  change to a route takes about 55 s instead of 60 s, the other builds as before within what a
+  shared build host measures (an incremental release build 32–34 s, clippy 30–33 s).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config

@@ -12,12 +12,12 @@
 
 use std::sync::Arc;
 
-use axum::body::Bytes;
+use bytes::Bytes;
 use futures::Stream;
 use rusqlite::Connection;
 
 use super::store::{self, Slot, StageError, Staged, Store};
-use crate::db::pool::DbPoolManager;
+use rave_db::pool::DbPoolManager;
 
 /// Why an ingest stopped; `E` is the caller's own refusal (its rows').
 #[derive(Debug)]
@@ -61,7 +61,7 @@ impl Ingest {
 
     /// What the quota leaves now (`u64::MAX`: no quota).
     pub async fn room<E>(&self) -> Result<u64, IngestError<E>> {
-        let used = crate::db::pool::with_user_db(&self.pools, &self.user, |c| Ok(super::db::usage(c).map(|u| u.used)))
+        let used = rave_db::pool::with_user_db(&self.pools, &self.user, |c| Ok(super::db::usage(c).map(|u| u.used)))
             .await
             .map_err(IngestError::Internal)?
             .map_err(|e| {
@@ -163,7 +163,7 @@ impl Ingest {
             let placing = st.clone();
             let placed = tokio::task::spawn_blocking(move || staged.into_iter().try_for_each(|s| s.place(&placing))).await;
             let written = match placed {
-                Ok(Ok(())) => crate::db::pool::with_user_db(&pools, &user, move |c| Ok(in_tx(c, f)))
+                Ok(Ok(())) => rave_db::pool::with_user_db(&pools, &user, move |c| Ok(in_tx(c, f)))
                     .await
                     .map_err(IngestError::Internal)
                     .and_then(|r| r.map_err(IngestError::Refused)),
@@ -195,7 +195,7 @@ fn in_tx<T, E: From<rusqlite::Error>>(conn: &Connection, f: impl FnOnce(&Connect
     if !conn.is_autocommit() {
         return f(conn);
     }
-    let tx = crate::db::write_tx(conn)?;
+    let tx = rave_db::write_tx(conn)?;
     let out = f(&tx)?;
     tx.commit()?;
     Ok(out)
@@ -204,9 +204,9 @@ fn in_tx<T, E: From<rusqlite::Error>>(conn: &Connection, f: impl FnOnce(&Connect
 /// The rows were not written: blobs placed for them that no row uses go
 /// now (call under the user's lock), not at the next sweep. Kept when the
 /// database cannot say.
-pub(crate) async fn forget_unused(pools: &DbPoolManager, user: &str, store: &Store, shas: &[String]) {
+pub async fn forget_unused(pools: &DbPoolManager, user: &str, store: &Store, shas: &[String]) {
     let wanted = shas.to_vec();
-    let unused = crate::db::pool::with_user_db(pools, user, move |c| {
+    let unused = rave_db::pool::with_user_db(pools, user, move |c| {
         let mut unused = Vec::new();
         for sha in wanted {
             let used = c.query_row("SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)", [&sha], |r| r.get::<_, bool>(0)).map_err(|e| e.to_string())?;
@@ -226,7 +226,7 @@ pub(crate) async fn forget_unused(pools: &DbPoolManager, user: &str, store: &Sto
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::db::{self as fdb, FilesError};
+    use crate::db::{self as fdb, FilesError};
 
     const USER: &str = "ab12cd34";
 
@@ -239,7 +239,7 @@ mod tests {
     fn env() -> Env {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().to_str().unwrap().to_string();
-        crate::auth::user_data::provision_user_data(&data, USER).unwrap();
+        rave_db::user_data::provision_user_data(&data, USER).unwrap();
         let pools = Arc::new(DbPoolManager::new(data.clone(), 2, std::time::Duration::from_secs(60), 10));
         let store = Store::for_user(&data, None, USER).unwrap();
         Env { _dir: dir, pools, store }
@@ -255,7 +255,7 @@ mod tests {
     }
 
     async fn blob_rows(e: &Env) -> i64 {
-        crate::db::pool::with_user_db(&e.pools, USER, |c| c.query_row("SELECT COUNT(*) FROM file_blobs", [], |r| r.get(0)).map_err(|x| x.to_string())).await.unwrap()
+        rave_db::pool::with_user_db(&e.pools, USER, |c| c.query_row("SELECT COUNT(*) FROM file_blobs", [], |r| r.get(0)).map_err(|x| x.to_string())).await.unwrap()
     }
 
     #[tokio::test]

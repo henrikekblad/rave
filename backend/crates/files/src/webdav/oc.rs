@@ -10,7 +10,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use axum::body::Bytes;
+use bytes::Bytes;
 use futures::{Stream, TryStreamExt};
 use md5::Md5;
 // sha1 and md-5 share digest 0.10 (sha2 is on 0.11).

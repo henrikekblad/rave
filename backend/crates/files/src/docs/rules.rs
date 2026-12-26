@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::store::{self, DocChange, DocError, DocFieldChange, List, R, RegexWhy};
-use crate::files::db as fdb;
+use crate::db as fdb;
 
 pub const MAX_RULES: i64 = 200;
 const MAX_PARTS: usize = 20;

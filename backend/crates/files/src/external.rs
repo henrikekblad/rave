@@ -43,7 +43,7 @@ fn sql(e: rusqlite::Error) -> String {
     format!("external users: {e}")
 }
 
-pub use crate::db::pool::{EXTERNAL_HASH_PREFIX as HASH_PREFIX, is_external_hash};
+pub use rave_db::pool::{EXTERNAL_HASH_PREFIX as HASH_PREFIX, is_external_hash};
 
 /// The user hash of an account's sessions and shares.
 pub fn hash_of(id: &str) -> String {
@@ -172,7 +172,7 @@ pub enum Invited {
 /// disabled inviter row stays disabled.
 pub fn invite(conn: &Connection, email: &str, name: &str, inviter_hash: &str, inviter_login: &str, now: i64) -> Result<Invited, String> {
     let email = normalize_email(email);
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).map_err(sql)?;
     let existing = by_email(&tx, &email)?;
     let known = match &existing {
         Some(u) => inviter(&tx, &u.id, inviter_hash)?.is_some(),
@@ -344,7 +344,7 @@ fn delete_in(conn: &Connection, id: &str) -> Result<(), String> {
 
 /// Delete an account (administrators). Its inviters, for their log.
 pub fn delete(conn: &Connection, id: &str) -> Result<Vec<Inviter>, String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).map_err(sql)?;
     let who = inviters(&tx, id)?;
     delete_in(&tx, id)?;
     tx.commit().map_err(sql)?;
@@ -363,7 +363,7 @@ pub struct Removed {
 /// the account goes when no inviter is left. `None` when they had not
 /// invited them.
 pub fn remove_inviter(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Removed>, String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).map_err(sql)?;
     let gone = remove_inviter_in(&tx, user_id, inviter_hash)?;
     tx.commit().map_err(sql)?;
     Ok(gone)
@@ -473,7 +473,7 @@ pub fn usable(conn: &Connection, id: &str) -> Result<Result<ExternalUser, Refusa
 
 /// Mark files of an owner as seen (`true`) or not.
 pub fn set_seen(conn: &Connection, id: &str, owner_hash: &str, file_ids: &[i64], seen: bool, now: i64) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).map_err(sql)?;
     for f in file_ids {
         if seen {
             tx.execute(
@@ -534,7 +534,7 @@ pub fn set_fields_shown(conn: &Connection, share_id: &str, shown: bool) -> Resul
 /// Replace the tags a share's recipient may set (*Show document fields*
 /// stays as it is).
 pub fn set_share_tags(conn: &Connection, share_id: &str, tag_ids: &[String]) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).map_err(sql)?;
     tx.execute("DELETE FROM file_share_tags WHERE share_id = ?1 AND tag_id <> ?2", params![share_id, FIELDS_HIDDEN]).map_err(sql)?;
     for t in tag_ids {
         tx.execute("INSERT OR IGNORE INTO file_share_tags (share_id, tag_id) VALUES (?1, ?2)", params![share_id, t]).map_err(sql)?;
@@ -604,7 +604,7 @@ pub fn locked(conn: &Connection, id: &str, source: &str, now: i64) -> Result<boo
 /// Count a wrong password from `source`; at [`MAX_FAILURES`] the source is
 /// locked out for [`LOCKOUT_SECS`] and starts counting again after.
 pub fn record_failure(conn: &Connection, id: &str, source: &str, now: i64) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).map_err(sql)?;
     // A lock that has run out starts the count over.
     tx.execute(
         "DELETE FROM external_user_lockouts WHERE user_id = ?1 AND source = ?2 AND locked_until IS NOT NULL AND locked_until <= ?3",
@@ -697,7 +697,7 @@ pub fn sharer_label(conn: &Connection, login: &str) -> Result<String, String> {
         let name = if s.name.is_empty() { identity_name(conn, &s.address)?.unwrap_or_default() } else { s.name };
         return Ok(label(&name, &s.address));
     }
-    let default = crate::db::identities::get_default_identity(conn)?.filter(|i| i.shared_mailbox_id.is_none() && !i.email.trim().is_empty());
+    let default = rave_db::identities::get_default_identity(conn)?.filter(|i| i.shared_mailbox_id.is_none() && !i.email.trim().is_empty());
     if let Some(i) = default {
         return Ok(label(&i.display_name, &i.email));
     }
@@ -710,8 +710,8 @@ mod tests {
 
     fn db() -> Connection {
         let mut c = Connection::open_in_memory().unwrap();
-        crate::db::server::register_functions(&c).unwrap();
-        crate::db::server::run_migrations_for_tests(&mut c);
+        rave_db::server::register_functions(&c).unwrap();
+        rave_db::server::run_migrations_for_tests(&mut c);
         c
     }
 
@@ -720,10 +720,10 @@ mod tests {
         let id = new_id();
         let h = hash_of(&id);
         assert!(is_external_hash(&h));
-        assert!(!crate::db::pool::valid_user_hash(&h), "an external hash is no hex data directory");
+        assert!(!rave_db::pool::valid_user_hash(&h), "an external hash is no hex data directory");
         assert_eq!(id_of(&h), Some(id.as_str()));
         assert_eq!(id_of("ext-"), None);
-        assert!(!is_external_hash(&crate::auth::user_data::hash_email("ext-a@example.com")));
+        assert!(!is_external_hash(&rave_db::user_data::hash_email("ext-a@example.com")));
     }
 
     #[test]
@@ -779,7 +779,7 @@ mod tests {
         assert_eq!(usable(&c, &user.id).unwrap(), Err(Refusal::NoPassword));
         set_password(&c, &user.id, "hash", 2).unwrap();
         assert_eq!(usable(&c, &user.id).unwrap(), Err(Refusal::NoActiveInviter), "the inviter has no active Rave account");
-        crate::db::server::record_login(&c, "a@example.com", "aa", 2).unwrap();
+        rave_db::server::record_login(&c, "a@example.com", "aa", 2).unwrap();
         assert!(usable(&c, &user.id).unwrap().is_ok());
         c.execute("UPDATE users SET disabled_at = 3 WHERE user_hash = 'aa'", []).unwrap();
         assert_eq!(usable(&c, &user.id).unwrap(), Err(Refusal::NoActiveInviter), "the inviter's account is disabled");
@@ -787,7 +787,7 @@ mod tests {
         set_inviter_disabled(&c, &user.id, "aa", Some(3)).unwrap();
         assert_eq!(usable(&c, &user.id).unwrap(), Err(Refusal::NoInviter));
         set_inviter_disabled(&c, &user.id, "aa", None).unwrap();
-        crate::db::server::record_login(&c, "P@example.com", &crate::auth::user_data::hash_email("p@example.com"), 4).unwrap();
+        rave_db::server::record_login(&c, "P@example.com", &rave_db::user_data::hash_email("p@example.com"), 4).unwrap();
         assert_eq!(usable(&c, &user.id).unwrap(), Err(Refusal::Mailbox), "a mailbox user with the address wins");
         assert_eq!(usable(&c, "nobody").unwrap(), Err(Refusal::Unknown));
         set_disabled(&c, &user.id, Some(5)).unwrap();
@@ -865,8 +865,8 @@ mod tests {
 
     #[test]
     fn the_sharer_is_who_the_mail_came_from_never_the_login() {
-        use crate::db::identities::{create_identity, CreateIdentity};
-        let c = crate::db::pool::open_test_db();
+        use rave_db::identities::{create_identity, CreateIdentity};
+        let c = rave_db::pool::open_test_db();
         let login = "alice@mail.internal";
         // Nothing known: the login is all there is.
         assert_eq!(sharer_label(&c, login).unwrap(), login);

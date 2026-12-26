@@ -35,6 +35,7 @@ rave-text = { path = "crates/text" }
 rave-smime = { path = "crates/smime" }
 rave-calendar = { path = "crates/calendar" }
 rave-chat = { path = "crates/chat" }
+rave-files = { path = "crates/files" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -65,6 +66,10 @@ matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encr
 # The SDK's attachment encryptor (AES-CTR + SHA-256 as a reader), which the SDK
 # does not re-export. Already in the tree as matrix-sdk's own dependency.
 matrix-sdk-crypto = { version = "0.20", default-features = false }
+sha1 = "0.10"
+md-5 = "0.10"
+roxmltree = "0.20"
+mime_guess = "2"
 
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
@@ -83,6 +88,10 @@ rave-smime = { workspace = true }
 # The calendar's iCalendar code (read, edit, time zones, .ics files, feeds,
 # CalDAV objects) and its tables (crates/calendar).
 rave-calendar = { workspace = true }
+# Files without the server around it: the rows and blob store, names, kinds,
+# retention, document fields, the import jobs' tables, WebDAV's XML, paths
+# and locks (crates/files).
+rave-files = { workspace = true }
 # Chat without the server around it: rooms, notification levels, history
 # removal, media and uploads, bridges, verification (crates/chat, feature `matrix`).
 rave-chat = { workspace = true }
@@ -140,7 +149,7 @@ reqwest = { workspace = true }
 totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
 aes-gcm = "0.10"
 hmac = "0.13.0"
-sha1 = "0.10"
+sha1 = { workspace = true }
 webauthn-rs = { version = "0.5.5", features = ["resident-key-support"] }
 url = { workspace = true }
 ipnet = "2"
@@ -151,24 +160,20 @@ p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 hkdf = "0.12"
 sha2_10 = { package = "sha2", version = "0.10" }
 psl = "2"
-# Files (#79): names compared and stored in Unicode NFC (a name typed on a
-# Mac and one from Windows are the same name); already in the tree via the
-# Matrix SDK.
-unicode-normalization = "0.1"
 # Files: a type for an uploaded file from its name (the browser's is only a
 # hint); already in the tree via tower-http.
-mime_guess = "2"
+mime_guess = { workspace = true }
 # Sender trust: international (punycode) domains decoded for the look-alike check.
 idna = "1"
 # ARGON2ID hashes for the built-in passwd-file user directory (users/directory.rs).
 argon2 = "0.5"
-roxmltree = "0.20"
+roxmltree = { workspace = true }
 # HTML an AI agent writes into a draft (MCP create_draft/draft_reply), sanitized
 # on the server: the agent is not the browser's editor.
 ammonia = { workspace = true }
 # Its tokenizer reads schema.org microdata and JSON-LD in mail (bookings); the version ammonia already brings.
 html5ever = "0.40"
-md-5 = "0.10"
+md-5 = { workspace = true }
 # Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK, also in
 # crates/chat, and its timeline and sync service.
 matrix-sdk = { workspace = true, optional = true }
@@ -198,7 +203,7 @@ stickers = ["rave-db/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "rave-chat/matrix", "dep:matrix-sdk", "dep:matrix-sdk-ui", "dep:mime"]
@@ -225,6 +230,7 @@ rave-db = { workspace = true, features = ["test-support"] }
 rave-calendar = { workspace = true, features = ["test-support"] }
 # The mock bridge and `InternalConfig::for_tests` for the chat tests.
 rave-chat = { workspace = true, features = ["test-support"] }
+rave-files = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

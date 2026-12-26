@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::names::{self, NameError};
 use super::retention_lock;
-use crate::db::tags::MessageTag;
+use rave_db::tags::MessageTag;
 
 pub const KIND_FILE: &str = "file";
 pub const KIND_FOLDER: &str = "folder";
@@ -344,7 +344,7 @@ pub fn set_pages(conn: &Connection, sha: &str, pages: i64) -> R<()> {
 }
 
 /// Up to `limit` contents not counted yet, each with the type and name of a
-/// file that has it (the background count, `crate::files::pages`).
+/// file that has it (the background count, the server's `files::pages`).
 pub fn uncounted(conn: &Connection, limit: u32) -> R<Vec<(String, String, String, i64)>> {
     let mut stmt = conn.prepare(
         "SELECT b.sha256, MIN(f.mime), MIN(f.name), b.size FROM file_blobs b
@@ -407,16 +407,27 @@ pub fn blob_shas(conn: &Connection) -> R<HashSet<String>> {
     Ok(rows)
 }
 
+/// A live file as the database has it (the server's Files search index
+/// compares these with what it holds).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveFile {
+    pub id: i64,
+    pub name: String,
+    pub mime: String,
+    pub sha: String,
+    pub size: i64,
+}
+
 /// Every live file (not in the trash) with its current version's content:
-/// what the Files search index holds (`crate::search::files`).
-pub fn live_contents(conn: &Connection) -> R<Vec<crate::search::files::LiveFile>> {
+/// what the Files search index holds (the server's `search::files`).
+pub fn live_contents(conn: &Connection) -> R<Vec<LiveFile>> {
     let mut stmt = conn.prepare(
         "SELECT f.id, f.name, f.mime, v.sha256, v.size FROM files f JOIN file_versions v ON v.id = f.current_version_id
          WHERE f.kind = 'file' AND f.trashed_at IS NULL ORDER BY f.id",
     )?;
     let rows = stmt
         .query_map([], |r| {
-            Ok(crate::search::files::LiveFile { id: r.get(0)?, name: r.get(1)?, mime: r.get(2)?, sha: r.get(3)?, size: r.get(4)? })
+            Ok(LiveFile { id: r.get(0)?, name: r.get(1)?, mime: r.get(2)?, sha: r.get(3)?, size: r.get(4)? })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
@@ -512,7 +523,7 @@ pub fn tx<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R<T>) -> R<T> {
     if !conn.is_autocommit() {
         return f(conn);
     }
-    let tx = crate::db::write_tx(conn)?;
+    let tx = rave_db::write_tx(conn)?;
     let out = f(&tx)?;
     tx.commit()?;
     Ok(out)
@@ -598,7 +609,7 @@ impl OnExisting {
 }
 
 /// Record a use of the blob, checking the quota when it is new.
-pub(crate) fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option<u64>, now: i64) -> R<()> {
+pub fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option<u64>, now: i64) -> R<()> {
     let known = conn.execute("UPDATE file_blobs SET refcount = refcount + 1 WHERE sha256 = ?1", [sha256])? > 0;
     if known {
         return Ok(());
@@ -619,7 +630,7 @@ pub(crate) fn use_blob(conn: &Connection, sha256: &str, size: u64, quota: Option
 /// Drop one use of each blob (one entry per version removed). Returns the
 /// blobs no version uses any more (their rows are gone, with what was kept
 /// about their bytes; remove the files).
-pub(crate) fn release(conn: &Connection, shas: &[String]) -> R<Vec<String>> {
+pub fn release(conn: &Connection, shas: &[String]) -> R<Vec<String>> {
     let mut gone = Vec::new();
     for sha in shas {
         conn.execute("UPDATE file_blobs SET refcount = refcount - 1 WHERE sha256 = ?1", [sha])?;
@@ -627,7 +638,7 @@ pub(crate) fn release(conn: &Connection, shas: &[String]) -> R<Vec<String>> {
         if left.is_some_and(|n| n <= 0) {
             conn.execute("DELETE FROM file_blobs WHERE sha256 = ?1", [sha])?;
             // What *Make searchable* found of these bytes goes with them.
-            super::searchable::forget_look(conn, sha)?;
+            crate::searchable::forget_look(conn, sha)?;
             gone.push(sha.clone());
         }
     }
@@ -927,7 +938,7 @@ pub fn restore_version(conn: &Connection, file_id: i64, version_id: i64, created
         let old = version(c, file_id, version_id)?;
         // A file made searchable: the picture's own name and type come back
         // with its bytes (and `.pdf` with the PDF's).
-        let rename = super::searchable::name_for_version(c, &f, &old)?;
+        let rename = crate::searchable::name_for_version(c, &f, &old)?;
         let content = NewContent {
             sha256: old.sha256.clone(),
             size: old.size as u64,
@@ -1113,7 +1124,7 @@ pub fn purge(conn: &Connection, ids: &[i64]) -> R<Vec<String>> {
 }
 
 /// Delete a desktop client's scratch file for good, held or not: only for
-/// what `crate::webdav` takes as a throwaway (a lock or metadata file, or
+/// what WebDAV (`crate::webdav::scratch`) takes as a throwaway (a lock or metadata file, or
 /// a `*.tmp` WebDAV wrote minutes ago with one version), never a document.
 pub fn purge_scratch(conn: &Connection, id: i64) -> R<Vec<String>> {
     purge_unchecked(conn, &[id])
@@ -1200,7 +1211,7 @@ pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::pool::open_test_db;
+    use rave_db::pool::open_test_db;
 
     pub(crate) fn content(sha: &str, size: u64) -> NewContent {
         NewContent { sha256: sha.repeat(64 / sha.len()), size, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() }
@@ -1458,15 +1469,15 @@ mod tests {
     #[test]
     fn tags_are_the_mail_tags() {
         let conn = open_test_db();
-        crate::db::tags::create_tag(&conn, "t1", "Receipts", "#ff0000").unwrap();
-        crate::db::tags::create_tag(&conn, "t2", "Project X", "#00ff00").unwrap();
+        rave_db::tags::create_tag(&conn, "t1", "Receipts", "#ff0000").unwrap();
+        rave_db::tags::create_tag(&conn, "t2", "Project X", "#00ff00").unwrap();
         let (f, _) = add_file(&conn, None, "a", &content("ab", 1), OnExisting::Rename, None, 1).unwrap();
         set_tag(&conn, f.id, "t1", true).unwrap();
         set_tag(&conn, f.id, "t1", true).unwrap();
         assert!(matches!(set_tag(&conn, f.id, "nope", true), Err(FilesError::NotFound)));
         assert_eq!(tags_of(&conn, &[f.id]).unwrap()[&f.id].len(), 1);
         merge_tag(&conn, "t1", "t2").unwrap();
-        crate::db::tags::delete_tag(&conn, "t1").unwrap();
+        rave_db::tags::delete_tag(&conn, "t1").unwrap();
         assert_eq!(tags_of(&conn, &[f.id]).unwrap()[&f.id][0].name, "Project X");
         set_tag(&conn, f.id, "t2", false).unwrap();
         assert!(tags_of(&conn, &[f.id]).unwrap().is_empty());

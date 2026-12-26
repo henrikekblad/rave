@@ -306,31 +306,9 @@ pub fn parse_options(raw: &str) -> PaperlessOptions {
     serde_json::from_str(raw).unwrap_or_default()
 }
 
-/// The rules and saved views (lower-case names) an import of a server made
-/// in its runs: one deleted here since is not made again. Kept in the job's
-/// options JSON (`made`), carried over when the import is started again.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Made {
-    #[serde(default)]
-    pub rules: std::collections::BTreeSet<String>,
-    #[serde(default)]
-    pub views: std::collections::BTreeSet<String>,
-}
-
-/// The `made` of a job's options JSON.
-pub fn made_of(options: &str) -> Made {
-    serde_json::from_str::<Value>(options).ok().and_then(|v| serde_json::from_value(v["made"].clone()).ok()).unwrap_or_default()
-}
-
-/// Options JSON `options` with `made` in it.
-pub fn with_made(options: &str, made: &Made) -> String {
-    let mut v: Value = serde_json::from_str(options).unwrap_or_else(|_| serde_json::json!({}));
-    if !v.is_object() {
-        v = serde_json::json!({});
-    }
-    v["made"] = serde_json::to_value(made).unwrap_or_default();
-    v.to_string()
-}
+// What an import made (`Made` in the job's options) is in rave-files, with
+// the job tables.
+pub use rave_files::import::{Made, made_of, with_made};
 
 /// Change the job's report in place (in the caller's transaction).
 fn update_report(c: &Connection, job: i64, f: impl FnOnce(&mut PaperlessReport)) -> Result<(), String> {
