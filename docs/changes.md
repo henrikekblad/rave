@@ -1255,6 +1255,24 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   route 50 → 40 s, an incremental release build 26 → 25 s, clippy 26 → 24 s, a test build after a
   change to a chat file 49 → 44 s; the first full builds: tests 411 → 335 s, release 834 → 689 s,
   clippy 225 → 147 s, one run each).
+  Contacts followed (`rave-contacts`): what Rave reads of a vCard and its surgical edits,
+  contacts as CSV, what is kept of the address books' cards and the contacts made from them,
+  likely duplicates, merges with the merge log and undo, contacts of different books linked as
+  one person, links that fill in both books or move into one, chat people who look like a
+  contact, and the dispatch of writes to a contact's book, re-exported at their old
+  `crate::contacts::` paths. A write to a book goes through `rave_contacts::books::{GoogleBooks,
+  DavBooks}`, which the server implements for its People API and CardDAV clients; why a fetch
+  or a change failed (`FetchFail`, `EditError`) moved to `rave_calendar::fail` for that. CardDAV
+  (discovery, the sync, the writes), Google's People API, the contact form's and agents' writes
+  and lookups, the routes, the MCP tools and the CardDAV server stay in the server, and so do the
+  tests of a link's writes against its CardDAV and Google fakes. `cargo test -p rave-contacts`
+  runs its 84 tests in under a second, and its test build after a change to a contacts file
+  takes about a second. The server crate is about 3 % smaller (303k → 293k lines); its own
+  builds are as before within what a shared build host measures (medians of three with 6 build
+  jobs, 1-minute load about 4–13 before and 7–14 after; before → after: a test build after a
+  change to a route 43 → 45 s, an incremental release build 24 → 26 s, clippy 23 → 28 s, and a
+  test build of everything after a change to a contacts file 43 → 55 s, which now builds the
+  crate and its tests before the server).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
