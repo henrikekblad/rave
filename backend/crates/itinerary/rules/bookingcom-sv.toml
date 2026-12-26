@@ -1,0 +1,22 @@
+# Booking.com: the booking confirmation in Swedish ("Tack! Din bokning på …
+# är bekräftad", fixtures/bookingcom-bekraftelse.txt), one stay from the
+# check-in to the check-out day. The property is the line before
+# "Bokningsuppgifter", its address the lines after "Läge" (one part per
+# line, each but the last ending in a comma) and each guest the line after
+# "Gästens namn". The Swedish mail is laid out differently from the
+# English one, so it has a rule of its own (bookingcom.toml).
+id = "bookingcom-sv"
+kind = "lodging"
+from = ["booking.com"]
+subject = ["Tack! Din bokning"]
+markers = ["Bekräftelsenummer", "Bokningsuppgifter", "Incheckning", "Utcheckning"]
+
+[fields]
+reference = '^Bekräftelsenummer: (\d{8,12})$'
+name = '^(.+)\n\n?Bokningsuppgifter$'
+place = '^(.+)\n\n?Bokningsuppgifter$'
+address = '^Läge\n\n?((?:.+,\n)*.+)$'
+start = '^Incheckning\n\n?\p{L}+ (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4})$'
+end = '^Utcheckning\n\n?\p{L}+ (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4})$'
+party_size = '^Du har bokat för\n\n?(\d{1,3}) (?:vuxen|vuxna)$'
+people = '^Gästens namn\n\n?(\p{L}[\p{L} .\x27’-]*)$'

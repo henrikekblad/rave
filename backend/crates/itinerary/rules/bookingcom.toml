@@ -1,0 +1,23 @@
+# Booking.com: the booking confirmation in English ("Thanks! Your booking
+# is confirmed at …", fixtures/bookingcom-confirmation.html), one stay from
+# the check-in to the check-out day. The property is named in "… is
+# expecting you on …", its address is the line after "Location" and each
+# guest the line after "Guest name" (one per room). The mail carries no
+# schema.org data. The property's own mails through Booking.com, the
+# reminders, offers and review requests have other subjects and are not
+# read; nor are its taxi bookings (a ride is no kind of booking Rave knows).
+id = "bookingcom"
+kind = "lodging"
+from = ["booking.com"]
+subject = ["Your booking is confirmed"]
+markers = ["Reservation details", "Check-in", "Check-out", "is expecting you on"]
+
+[fields]
+reference = '^Confirmation: (\d{8,12})$'
+name = '^(.+) is expecting you on '
+place = '^(.+) is expecting you on '
+address = '^Location\n\n?(.+)$'
+start = '^Check-in\n\n?\p{L}+, (?P<month>\p{L}+) (?P<day>\d{1,2}), (?P<year>\d{4})\b'
+end = '^Check-out\n\n?\p{L}+, (?P<month>\p{L}+) (?P<day>\d{1,2}), (?P<year>\d{4})\b'
+party_size = '^You booked for\n\n?(\d{1,3}) adults?$'
+people = '^Guest name\n\n?(\p{L}[\p{L} .\x27’-]*)$'

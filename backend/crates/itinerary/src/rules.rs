@@ -75,13 +75,18 @@ const BUILTIN: &[(&str, &str)] = &[
     ("sj", include_str!("../rules/sj.toml")),
     ("amadeus", include_str!("../rules/amadeus.toml")),
     ("aohostels", include_str!("../rules/aohostels.toml")),
+    ("bookingcom", include_str!("../rules/bookingcom.toml")),
+    ("bookingcom-sv", include_str!("../rules/bookingcom-sv.toml")),
     ("brusselsairlines", include_str!("../rules/brusselsairlines.toml")),
     ("eurowings", include_str!("../rules/eurowings.toml")),
     ("fcmtravel", include_str!("../rules/fcmtravel.toml")),
     ("iberia", include_str!("../rules/iberia.toml")),
+    ("norwegian", include_str!("../rules/norwegian.toml")),
     ("regiojet-bus", include_str!("../rules/regiojet-bus.toml")),
     ("regiojet-train", include_str!("../rules/regiojet-train.toml")),
     ("swiss", include_str!("../rules/swiss.toml")),
+    ("witbooking", include_str!("../rules/witbooking.toml")),
+    ("witbooking-es", include_str!("../rules/witbooking-es.toml")),
 ];
 
 /// The example rules (`rules/examples/*.toml`), for the format's tests.

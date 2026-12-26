@@ -1,0 +1,25 @@
+# Norwegian: the travel documents in Swedish ("Resehandlingar Ref. …",
+# fixtures/norwegian-resehandlingar.html), one booking per flight; the
+# boarding pass mail ("Boarding pass Ref. …") has the same text. Each flight
+# is a row of the "Flyginformation" table: the flight number and the day
+# ("XY1234-2027 mar 12") with the departure time and city, then the arrival
+# time and city on the next line. The cities have no airport codes. The
+# reference and the passengers ("SURNAME/GIVEN", kept that way) are given
+# once. Only the Swedish mail with one flight is known; a second flight is
+# taken to be a second row of the same table.
+id = "norwegian"
+kind = "flight"
+from = ["norwegian.com", "norwegian.se", "norwegian.no"]
+subject = ["Resehandlingar", "Boarding pass"]
+markers = ["Bokningsreferens", "Tack för att du reser med Norwegian", "Flyginformation"]
+name = "Norwegian"
+each = '^[A-Z0-9]{2}\d{1,4}-\d{4} \p{L}+ \d{1,2} \d{1,2}:\d{2} '
+
+[fields]
+reference = '^Bokningsreferens: ([A-Z0-9]{6})$'
+number = '^([A-Z0-9]{2}\d{1,4})-\d{4} \p{L}+ \d{1,2} \d{1,2}:\d{2} '
+start = '^[A-Z0-9]{2}\d{1,4}-(?P<year>\d{4}) (?P<month>\p{L}+) (?P<day>\d{1,2}) (?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+from = '^[A-Z0-9]{2}\d{1,4}-\d{4} \p{L}+ \d{1,2} \d{1,2}:\d{2} (.+)$'
+end = '^[A-Z0-9]{2}\d{1,4}-\d{4} \p{L}+ \d{1,2} \d{1,2}:\d{2} .+\n(?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+to = '^[A-Z0-9]{2}\d{1,4}-\d{4} \p{L}+ \d{1,2} \d{1,2}:\d{2} .+\n\d{1,2}:\d{2} (.+)$'
+people = '^(\p{Lu}[\p{Lu} \x27-]*/\p{Lu}[\p{Lu} \x27-]*)$'

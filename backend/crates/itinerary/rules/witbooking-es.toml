@@ -1,0 +1,19 @@
+# WitBooking: the booking confirmation in Spanish ("Reserva (confirmada)
+# P…", fixtures/witbooking-reserva.txt), laid out as the English one
+# (witbooking.toml): one stay from "Entrada" to "Salida", the property the
+# line after the status "Confirmada", its address the line after that. The
+# guest is not read.
+id = "witbooking-es"
+kind = "lodging"
+from = ["witbooking.com"]
+subject = ["Reserva (confirmada)"]
+markers = ["Datos de la reserva:", "#Reserva:", "Entrada:", "Salida:"]
+
+[fields]
+reference = '^#Reserva: ([A-Z]?\d{5,12})$'
+name = '^Estado\n\n?Confirmada\n\n?(.+)$'
+place = '^Estado\n\n?Confirmada\n\n?(.+)$'
+address = '^Estado\n\n?Confirmada\n\n?.+\n\n?(.+)$'
+start = '^Entrada:\n\n?(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})$'
+end = '^Salida:\n\n?(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})$'
+party_size = '^Huéspedes:\n\n?(\d{1,3})$'
