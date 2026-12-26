@@ -416,6 +416,22 @@ fn a_senders_rule_reads_mail_without_schema_org_data() {
     assert!(store::for_message(&c, "INBOX", 2).unwrap().is_empty());
 }
 
+/// A made-up SJ confirmation as HTML, made plain as the server does.
+const SJ_HTML: &str = include_str!("../../crates/itinerary/fixtures/sj-confirmation.html");
+
+#[test]
+fn the_built_in_sj_rule_reads_its_html_confirmation() {
+    let c = conn();
+    message_from(&c, 1, "<sj1@info.sj.se>", "SJ <no-reply@info.sj.se>", "Bokningsbekräftelse ABC123XY", at("2027-02-20T10:00"));
+    let s = scan_with(&c, "INBOX", 1, Some(SJ_HTML), Some("Gå till länken nedan för att se detta e-postmeddelande på en webbsida"), false, rave_itinerary::rules::builtin()).unwrap();
+    assert_eq!(s.found, 1);
+    let b = &store::for_message(&c, "INBOX", 1).unwrap()[0].booking;
+    assert_eq!((b.kind, b.start.as_str(), b.end.as_deref()), (BookingKind::Train, "2027-03-12T07:05", Some("2027-03-12T10:12")));
+    assert_eq!((b.number.as_deref(), b.reference.as_deref()), (Some("421"), Some("ABC123XY")));
+    assert_eq!(b.people, ["Alice Example"]);
+    assert_eq!(b.title(), "Train 421 Stockholm Central → Göteborg Central");
+}
+
 #[test]
 fn a_boarding_pass_fills_in_the_confirmations_flight() {
     let c = conn();

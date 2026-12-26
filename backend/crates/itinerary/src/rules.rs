@@ -58,9 +58,9 @@ pub const MAX_TEXT: usize = 256 << 10;
 /// Compiled size a pattern may have.
 const MAX_REGEX: usize = 1 << 20;
 
-/// The rule files Rave ships (`rules/*.toml`). None yet: senders are added
-/// with sample mails as fixtures, made-up data only.
-const BUILTIN: &[(&str, &str)] = &[];
+/// The rule files Rave ships (`rules/*.toml`), each with a sample mail in
+/// `fixtures/` (made-up data only, in the sender's layout).
+const BUILTIN: &[(&str, &str)] = &[("sj", include_str!("../rules/sj.toml"))];
 
 /// The example rules (`rules/examples/*.toml`), for the format's tests.
 const EXAMPLES: &[(&str, &str)] = &[
@@ -518,5 +518,65 @@ mod tests {
         assert_eq!(plain("  a \u{a0} b \n\n\n\t c  \n"), "a b\n\nc\n");
         assert!(plain(&"é".repeat(MAX_TEXT)).len() <= MAX_TEXT + 1);
         assert!(examples().any_for("x@rail.example.com") && !examples().any_for("x@example.net"));
+    }
+
+    fn sj(subject: &str, text: &str) -> Vec<Booking> {
+        body(builtin(), &mail("SJ <no-reply@info.sj.se>", subject), text)
+    }
+
+    #[test]
+    fn an_sj_confirmation() {
+        let got = sj("Bokningsbekräftelse ABC123XY", &fixture("sj-confirmation.txt"));
+        assert_eq!(got.len(), 1, "{got:#?}");
+        let b = &got[0];
+        assert_eq!((b.kind, b.status, b.start.as_str(), b.end.as_deref()), (Kind::Train, Status::Confirmed, "2027-03-12T07:05", Some("2027-03-12T10:12")));
+        assert_eq!(b.from.as_ref().unwrap().name.as_deref(), Some("Stockholm Central"));
+        assert_eq!(b.to.as_ref().unwrap().name.as_deref(), Some("Göteborg Central"));
+        assert_eq!((b.number.as_deref(), b.reference.as_deref(), b.name.as_deref()), (Some("421"), Some("ABC123XY"), Some("SJ")));
+        // The traveller, not who booked.
+        assert_eq!(b.people, ["Alice Example"]);
+        // From the tickets' sender too (the same domain), but not from another.
+        assert!(!builtin().any_for("no-reply@sj.example.com") && builtin().any_for("noreply@ticket.sj.se"));
+    }
+
+    #[test]
+    fn an_sj_round_trip_with_two_travellers() {
+        // A second journey after the first, in the same layout, and two travellers.
+        let text = fixture("sj-confirmation.txt")
+            .replace(
+                "Resenär\n\nAlice Example\n\nVuxen\n",
+                "Göteborg Central-Stockholm Central\n\nSön 14 mars 2027\n\n22:40 Göteborg Central\n\nSJ Nattåg, tåg 3941, Liggvagn\n\n06:15 Stockholm Central\n\n\
+                 Resenär\n\nAlice Example\n\nVuxen\n\nBob Example\n\nBarn\n",
+            );
+        let got = sj("Bokningsbekräftelse ABC123XY", &text);
+        assert_eq!(got.len(), 2, "{got:#?}");
+        let (out, back) = (&got[0], &got[1]);
+        assert_eq!((out.start.as_str(), out.number.as_deref()), ("2027-03-12T07:05", Some("421")));
+        // Overnight: it arrives the next day.
+        assert_eq!((back.start.as_str(), back.end.as_deref(), back.number.as_deref()), ("2027-03-14T22:40", Some("2027-03-15T06:15"), Some("3941")));
+        assert_eq!(back.from.as_ref().unwrap().name.as_deref(), Some("Göteborg Central"));
+        assert_eq!(back.to.as_ref().unwrap().name.as_deref(), Some("Stockholm Central"));
+        assert_eq!(back.reference.as_deref(), Some("ABC123XY"));
+        for b in &got {
+            assert_eq!(b.people, ["Alice Example", "Bob Example"]);
+        }
+    }
+
+    #[test]
+    fn other_sj_mail_gives_nothing() {
+        let text = fixture("sj-confirmation.txt");
+        // A reminder before the trip and the tickets mail may hold the same
+        // journey, but have another subject; a changed layout reads nothing.
+        for (subject, text) in [
+            ("Snart dags för din resa", text.clone()),
+            ("Biljetter till bokning ABC123XY", "Bokningsnummer: ABC123XY\n\nHej!\n\nDet här mejlet innehåller dina biljetter.\n".to_string()),
+            ("Bokningsbekräftelse ABC123XY", text.replace("Tack för att du reser med oss", "Välkommen")),
+            ("Bokningsbekräftelse ABC123XY", text.replace("tåg 421", "tågnummer 421")),
+            ("Bokningsbekräftelse ABC123XY", text.replace("Fre 12 mars 2027", "12/3")),
+        ] {
+            assert!(sj(subject, &text).is_empty(), "{subject}");
+        }
+        let got = sj("Avbokningsbekräftelse ABC123XY", &text);
+        assert!(!got.is_empty() && got.iter().all(|b| b.status == Status::Cancelled));
     }
 }
