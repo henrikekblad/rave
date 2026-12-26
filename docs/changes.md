@@ -222,7 +222,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`fetch_accounts.flags_to_source`, V169) read, starred and answered go back to the source after
   each fetch run, one way: `db::fetch_flags` compares the state in Rave's cache with what was last
   sent (`fetch_ledger.flags_sent`, set for all mail when it is turned on), so every way of
-  changing a flag counts, and `fetch::flags` sends the net change with `UID STORE`, in All Mail
+  changing a flag counts (a run looks only at rows marked `fetch_ledger.flags_dirty`, per-user
+  V170: new rows, and triggers on `messages` insert, delete and changes of `flags`, `folder` or
+  `message_id` while an account has the option on; `candidates` clears the rows with nothing to
+  send in one statement first), and `fetch::flags` sends the net change with `UID STORE`, in All Mail
   for Gmail mail no longer where it was fetched from.
 - **Send through, per identity**: send through a connected account or any SMTP server (relay),
   chosen by the From identity on every send path including the outbox worker.
