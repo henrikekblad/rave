@@ -10,15 +10,23 @@
 //!   ([`routes::Routes`], [`routes::Demo`]) and the session check and CSRF in
 //!   front of a group ([`routes::Routes::authed`]).
 //! - [`csrf`]: the CSRF header check.
+//! - [`config`]: the configuration ([`config::AppConfig`], read from the
+//!   environment at start), with what it checks settings against:
+//!   [`demo`] (DEMO_MODE's own settings) and [`pgp_keyserver`]
+//!   (`PGP_KEYSERVERS`, and how those servers are asked).
 //!
 //! The server re-exports these at their old paths (`crate::error`,
-//! `crate::auth::session`, `crate::auth::csrf`, `crate::routes::{Routes,
-//! Demo}`). The sessions' store, the sign-in, the session check itself (the
-//! server installs it with [`routes::install_auth_guard`]), the services
-//! (`AppServices`) and the configuration stay in the server.
+//! `crate::config`, `crate::pgp_keyserver`, `crate::auth::session`,
+//! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
+//! store, the sign-in, the session check itself (the server installs it
+//! with [`routes::install_auth_guard`]) and the services (`AppServices`)
+//! stay in the server.
 
+pub mod config;
 pub mod csrf;
+pub mod demo;
 pub mod error;
+pub mod pgp_keyserver;
 #[cfg(any(test, feature = "test-support"))]
 pub mod probe;
 pub mod routes;

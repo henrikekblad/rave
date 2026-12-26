@@ -5,7 +5,7 @@ name = "rave-core"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's web core: the API's errors, the signed-in session, CSRF and route registration with the demo's rules"
+description = "Rave's web core: the configuration, the API's errors, the signed-in session, CSRF and route registration with the demo's rules"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -18,6 +18,14 @@ rave-db = { workspace = true }
 # The IMAP errors' codes, connection failures, the fetch errors, IMAP logins
 # (crates/mail).
 rave-mail = { workspace = true }
+# Which FILES_DIR belongs to which DATA_DIR, and where the stores are
+# (`marker`, `store::Dirs`; crates/files).
+rave-files = { workspace = true }
+# The configuration: serde defaults layered with the environment.
+figment = { workspace = true }
+# DEMO_ACCOUNTS' addresses.
+lettre = { workspace = true }
+url = { workspace = true }
 axum = { workspace = true }
 tower = "0.5"
 futures = { workspace = true }
@@ -31,8 +39,10 @@ http-body-util = "0.1"
 # A SQLite error to convert (`From<DbError>`).
 rusqlite = { workspace = true }
 tokio = { workspace = true }
+tempfile = { workspace = true }
 
 [features]
 # For the server's tests: the route-table probes (`probe`), which let a
-# probe request through every route middleware and note its name.
+# probe request through every route middleware and note its name, and
+# `AppConfig::test_defaults`.
 test-support = []

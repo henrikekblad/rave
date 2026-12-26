@@ -5341,16 +5341,21 @@ name = "rave-core"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "figment",
  "futures",
  "http-body-util",
+ "lettre",
  "rave-db",
+ "rave-files",
  "rave-mail",
  "rusqlite",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tower",
  "tracing",
+ "url",
  "uuid",
 ]
 

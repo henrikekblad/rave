@@ -66,17 +66,6 @@ use crate::config::AppConfig;
 
 const MB: u64 = 1024 * 1024;
 
-/// Where the stores are, as configured (`store::Store::of`).
-impl store::Dirs for AppConfig {
-    fn data_dir(&self) -> &str {
-        &self.data_dir
-    }
-
-    fn files_dir(&self) -> Option<&str> {
-        AppConfig::files_dir(self)
-    }
-}
-
 /// The user's quota in bytes: the administrator's for them (`quota_mb`
 /// from the server database), else `FILES_QUOTA_MB`. `None`: no limit (0).
 pub fn quota_bytes(config: &AppConfig, quota_mb: Option<u64>) -> Option<u64> {
