@@ -388,8 +388,8 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
   data is not read yet); signed formats that need the issuer's keys are left alone.
 - **Rules per sender**: small rule files that read a sender's confirmations (the booking
   reference, times and places by fixed patterns) for senders that send no schema.org data. A
-  rule only reads mail from its own sender and gives nothing at all when the mail no longer looks
-  as it expects. Rave ships rules for these senders, one booking per journey, flight or stay;
+  rule only reads mail from its own sender, and only when the sender check found that it really
+  is (see below), and gives nothing at all when the mail no longer looks as it expects. Rave ships rules for these senders, one booking per journey, flight or stay;
   administrators can add their own ([Rules per sender](#rules-per-sender)):
   - **SJ** (Swedish railways): the booking confirmation, in Swedish.
   - **Eurowings**: the passenger receipt, in English.
@@ -417,14 +417,26 @@ A rule is a small TOML file for one sender. It names the sender's domains (`from
 under one of them counts too), what the subject and the text must contain (`subject`: one of
 these; `markers`: all of these, any case), and a regular expression per field whose first group
 is the value. It reads the mail's HTML made plain (tags removed, one line per paragraph or table
-row, spaces made single, lines trimmed and runs of blank lines made one), else its plain text;
-`source = "pdf"` reads the text of PDF attachments instead. Patterns are per line (`^` and `$`
-are a line's start and end), case-sensitive unless they say `(?i)`, and run in linear time.
+row, spaces made single, lines trimmed and runs of blank lines made one, at most 64 kB), else its
+plain text; `source = "ticket"` reads the printed layout of the rail tickets in the attachments'
+barcodes instead. `source = "pdf"` is meant for the text of PDF attachments, which the server
+does not hand to the rules yet: such a rule finds nothing for now. Patterns are per line (`^` and
+`$` are a line's start and end), case-sensitive unless they say `(?i)`, and run in linear time.
 Dates and times come from named groups: `day`, `month` (a number or a month's name, also in
 Swedish), `year` (optional: then the mail's), `hour`, `minute`, `ampm`, or `iso`. An end with
 a time alone is on the start's day, or the next day when it is earlier. `each` makes one booking
-per part of the text starting where it matches (each journey of a round trip); a reference or
-travellers given once count for every part.
+per part of the text starting where it matches (each journey of a round trip, at most 40 parts;
+a pattern that can match empty text is refused); a reference or travellers given once count for
+every part.
+
+**Only mail that really comes from the sender.** A From address is easy to forge, and a rule
+trusts it: it reads the mail as the sender's and fills in fixed values such as the carrier's
+name. So a rule reads a mail only when a receiving server Rave trusts (`TRUSTED_AUTHSERV_IDS`, a
+connected account's provider, or one the user trusted from a message: the [sender
+check](privacy-security.md#sender-check)) found DMARC passed for the From domain, or a DKIM
+signature valid for it (the same organization's domain counts). Without such a server the rules
+read nothing; schema.org data, Wallet passes and boarding passes are read as before. Of a From
+with several addresses only the first counts.
 
 ```toml
 id = "example-rail"            # unique; the same id as a built-in rule replaces it
@@ -457,7 +469,10 @@ not the HTML: the full description is in `backend/crates/itinerary/src/rules.rs`
 
 **Your own rules.** Put rule files in a directory and point `BOOKING_RULES_DIR` at it
 ([configuration](configuration.md)); Rave reads them at start, logs each one (read, replacing a
-built-in rule, or skipped with the reason) and never stops for a bad one.
+built-in rule, or skipped with the reason: for a file that is not valid TOML, where, by line and
+column, not the text) and never stops for a bad one. A symbolic link is followed when it points
+to a regular file (as mounted configuration in containers has them); one to anything else is
+skipped.
 
 **Contribute a rule.** Rules for more senders are welcome as pull requests: the rule in
 `backend/crates/itinerary/rules/`, added to `BUILTIN` in `rules.rs`, a sample mail in `fixtures/`
