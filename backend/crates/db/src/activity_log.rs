@@ -166,7 +166,11 @@ pub fn finish(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<(), Str
     .map_err(err("finish"))
 }
 
-/// List messages under an entry; the moved ones count as changes at the source.
+/// Message statuses that are a change at the source (the entry's
+/// `changes`): a confirmed move, or a flag sent back (`fetch::flags`).
+pub const CHANGE_STATUSES: [&str; 6] = ["moved", "read", "unread", "starred", "unstarred", "answered"];
+
+/// List messages under an entry; those of `CHANGE_STATUSES` count as changes at the source.
 pub fn add_messages(conn: &Connection, entry_id: i64, rows: &[MessageRow], at: i64) -> Result<(), String> {
     if rows.is_empty() {
         return Ok(());
@@ -182,7 +186,7 @@ pub fn add_messages(conn: &Connection, entry_id: i64, rows: &[MessageRow], at: i
         .map_err(err("count messages"))?;
     let Some(have) = have else { return Ok(()) };
     let room = (MAX_MESSAGES_PER_ENTRY - have).max(0) as usize;
-    let moved = rows.iter().filter(|m| m.status == "moved").count() as i64;
+    let moved = rows.iter().filter(|m| CHANGE_STATUSES.contains(&m.status.as_str())).count() as i64;
     crate::write_atomic(conn, |tx| {
         let mut st = tx
             .prepare(

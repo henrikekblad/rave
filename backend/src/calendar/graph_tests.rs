@@ -342,6 +342,7 @@ async fn fixture(fake: Fake) -> Fixture {
             local_login: "anna@here.example".into(),
             deliver_folder: None,
             mirror_deletes: None,
+            flags_to_source: None,
         };
         db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, b"refresh-1"), 0)
     })

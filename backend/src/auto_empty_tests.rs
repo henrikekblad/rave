@@ -300,6 +300,7 @@ async fn deletions_of_fetched_mail_are_recorded_trash_deliberate_junk_not() {
             local_login: "alice@example.com".into(),
             deliver_folder: None,
             mirror_deletes: None,
+            flags_to_source: None,
         };
         let account = fa::insert_account_sealed(c, &f, |_| b"sealed".to_vec(), 0)?;
         for id in ["<t@example.com>", "<j@example.com>"] {

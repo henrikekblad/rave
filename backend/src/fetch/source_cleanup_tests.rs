@@ -55,6 +55,7 @@ async fn env(remote: FakeRemote) -> Env {
         local_login: "anna@here.example".into(),
         deliver_folder: None,
         mirror_deletes: None,
+        flags_to_source: None,
     };
     let id = db::pool::with_user_db(&db, USER, move |c| fa::insert_account_sealed(c, &f, |id| seal(id, b"secret"), 1)).await.unwrap();
     Env { _tmp: tmp, svc, remote, local, id }
@@ -458,6 +459,7 @@ async fn an_account_pointed_elsewhere_ends_the_batch_and_moves_nothing() {
         local_login: "anna@here.example".into(),
         deliver_folder: None,
         mirror_deletes: None,
+        flags_to_source: None,
     };
     e.q(move |c| fa::update_account(c, id, &f, None, now())).await;
     assert_eq!(e.run().await, Outcome::Stopped);

@@ -100,6 +100,9 @@ pub struct AccountView {
     pub mirror_blocked: Option<String>,
     /// The folder at the source picked as its trash (the server marks none).
     pub trash_folder: Option<String>,
+    /// Send read, starred and answered back to the source after each fetch
+    /// run (see `fetch::flags`); off unless the user turned it on.
+    pub flags_to_source: bool,
     /// The colour of the account's dot on message rows where the inbox mixes
     /// accounts: "auto" (the browser picks one no other account has),
     /// "none" (no dot) or a name in `db::fetch_accounts::colour::NAMED`.
@@ -192,6 +195,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         mirror_deletes: a.mirror_deletes,
         mirror_blocked: a.mirror_blocked,
         trash_folder: a.trash_folder,
+        flags_to_source: a.flags_to_source,
         colour: a.colour.unwrap_or_else(|| db::fetch_accounts::colour::AUTO.to_string()),
         spam_scan: a.spam_scan,
         not_delivered: not_delivered.0,
@@ -292,6 +296,10 @@ pub struct AccountInput {
     /// the saved level (off for a new account).
     #[serde(default)]
     pub mirror_deletes: Option<String>,
+    /// Send read, starred and answered back to the source; omitted keeps the
+    /// saved setting (off for a new account).
+    #[serde(default)]
+    pub flags_to_source: Option<bool>,
     /// Scan its fetched inbox mail for spam when the server scans; omitted
     /// keeps the saved setting (on for a new account).
     #[serde(default)]
@@ -368,6 +376,7 @@ fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result
         local_login: local_login.to_string(),
         deliver_folder,
         mirror_deletes: input.mirror_deletes.clone(),
+        flags_to_source: input.flags_to_source,
     })
 }
 
@@ -1435,6 +1444,7 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
         deliver_folder: deliver_folder(o.deliver_folder.as_deref()).flatten(),
         // Off for a new sign-in; one signing in again keeps its settings.
         mirror_deletes: None,
+        flags_to_source: None,
     };
     let seal = svc.sealer(&st.user);
     let now = crate::fetch::now();
@@ -1733,6 +1743,7 @@ mod tests {
             local_login: "me@example.com".into(),
             deliver_folder: None,
             mirror_deletes: None,
+            flags_to_source: None,
         };
         insert_account(c, &f, b"x", 1).unwrap()
     }

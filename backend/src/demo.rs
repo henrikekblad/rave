@@ -891,6 +891,7 @@ pub fn add_example_accounts(
             local_login: local_login.into(),
             deliver_folder: None,
             mirror_deletes: None,
+            flags_to_source: None,
         };
         let id = insert_account(&tx, &fields, &[], now)?;
         crate::db::identities::ensure_account_identity(&tx, id, &a.address, display_name)?;

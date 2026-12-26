@@ -48,6 +48,7 @@ fn fields(fetch_spam: bool, backfill: Option<u32>) -> AccountFields {
         local_login: "anna@here".into(),
         deliver_folder: None,
         mirror_deletes: None,
+        flags_to_source: None,
     }
 }
 

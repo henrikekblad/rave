@@ -46,6 +46,11 @@ pub struct FetchAccount {
     /// The folder at the source picked as its trash, for a server that
     /// marks none `\Trash` (V127); `None`: none picked.
     pub trash_folder: Option<String>,
+    /// Send read, starred and answered back to the source after each fetch
+    /// run (see `crate::fetch_flags`), V167; off by default.
+    pub flags_to_source: bool,
+    /// When that was turned on.
+    pub flags_since: Option<i64>,
     /// The colour of the account's dot in the inbox (kept in user_meta, see
     /// `colour`): one of `colour::NAMED` or `colour::NONE`; `None`: automatic.
     pub colour: Option<String>,
@@ -234,11 +239,15 @@ pub struct AccountFields {
     pub deliver_folder: Option<String>,
     /// A `mirror` level; `None` keeps the saved one (off for a new account).
     pub mirror_deletes: Option<String>,
+    /// Send read, starred and answered back to the source; `None` keeps the
+    /// saved setting (off for a new account).
+    pub flags_to_source: Option<bool>,
 }
 
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
-     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder";
+     last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder,
+     flags_to_source, flags_since";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -269,6 +278,8 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         mirror_since: row.get(24)?,
         mirror_blocked: row.get(25)?,
         trash_folder: row.get(26)?,
+        flags_to_source: row.get::<_, i64>(27)? != 0,
+        flags_since: row.get(28)?,
         // Filled in from user_meta by the callers (`with_colours`).
         colour: None,
         spam_scan: true,
@@ -313,15 +324,16 @@ pub fn get_account(conn: &Connection, id: i64) -> Result<Option<FetchAccount>, S
 pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8], now: i64) -> Result<i64, String> {
     let level = f.mirror_deletes.as_deref().unwrap_or(mirror::OFF);
     let since = (level != mirror::OFF).then_some(now);
+    let flags = f.flags_to_source.unwrap_or(false);
     conn.execute(
         "INSERT INTO fetch_accounts (name, host, port, security, username, password_enc, fetch_spam, enabled,
              apply_filters, cleanup_days, backfill_days, local_login, created_at, updated_at, auth, deliver_folder,
-             mirror_deletes, mirror_since)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?15, ?16, ?17)",
+             mirror_deletes, mirror_since, flags_to_source, flags_since)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             f.name, f.host, f.port, f.security, f.username, password_enc, f.fetch_spam, f.enabled,
             f.apply_filters, f.cleanup_days, f.backfill_days, f.local_login, now, f.auth, f.deliver_folder,
-            level, since
+            level, since, flags, flags.then_some(now)
         ],
     )
     .map_err(err("insert fetch account"))?;
@@ -337,6 +349,8 @@ pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8],
 /// Turning mirroring on notes the time (deletions for good before it stay at
 /// the source) and settles what is in the Trash here then
 /// ([`settle_trashed_before`]), as does turning its Trash level on.
+/// Turning on sending read, starred and answered back takes the state here
+/// as the starting point ([`crate::fetch_flags::start`]).
 /// Returns whether the account exists.
 pub fn update_account(
     conn: &Connection,
@@ -362,17 +376,23 @@ fn update_account_in(
         (mirror::OFF, _) => Some(now),
         _ => old.mirror_since.or(Some(now)),
     };
+    let flags = f.flags_to_source.unwrap_or(old.flags_to_source);
+    let flags_since = match (old.flags_to_source, flags) {
+        (_, false) => None,
+        (false, true) => Some(now),
+        (true, true) => old.flags_since.or(Some(now)),
+    };
     conn.execute(
         "UPDATE fetch_accounts SET name = ?2, host = ?3, port = ?4, security = ?5, username = ?6,
              fetch_spam = ?7, enabled = ?8, apply_filters = ?9, cleanup_days = ?10,
              backfill_days = COALESCE(?11, backfill_days), local_login = ?12, updated_at = ?13,
              password_enc = COALESCE(?14, password_enc), auth = ?15, deliver_folder = ?16,
-             mirror_deletes = ?17, mirror_since = ?18
+             mirror_deletes = ?17, mirror_since = ?18, flags_to_source = ?19, flags_since = ?20
          WHERE id = ?1",
         params![
             id, f.name, f.host, f.port, f.security, f.username, f.fetch_spam, f.enabled, f.apply_filters,
             f.cleanup_days, f.backfill_days, f.local_login, now, password_enc, f.auth, f.deliver_folder,
-            level, since
+            level, since, flags, flags_since
         ],
     )
     .map_err(err("update fetch account"))?;
@@ -391,6 +411,9 @@ fn update_account_in(
     let was_trash = old.mirror_deletes == mirror::TRASH;
     if (old.mirror_deletes == mirror::OFF && level != mirror::OFF) || (!was_trash && level == mirror::TRASH) {
         settle_trashed_before(conn, id, now)?;
+    }
+    if flags && !old.flags_to_source {
+        crate::fetch_flags::start(conn, id)?;
     }
     Ok(true)
 }
@@ -1551,6 +1574,7 @@ mod tests {
             local_login: "me@example.com".into(),
             deliver_folder: None,
             mirror_deletes: None,
+            flags_to_source: None,
         }
     }
 

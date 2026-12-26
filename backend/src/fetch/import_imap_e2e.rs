@@ -175,6 +175,7 @@ async fn import_imap_e2e_from_a_real_dovecot() {
         local_login: here_user.clone(),
         deliver_folder: None,
         mirror_deletes: None,
+        flags_to_source: None,
     };
     let seal = svc.sealer(USER);
     let id = db::pool::with_user_db(&db, USER, move |c| fa::insert_account_sealed(c, &fields, |id| seal(id, PASSWORD.as_bytes()), 1)).await.unwrap();
