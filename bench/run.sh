@@ -215,7 +215,9 @@ check_images() {
         name=$ref digest=$(pinned_digest "$ref")
         [[ $role == product && -n $digest ]] || die "$ref ($role, setup $SETUP) is not pinned by digest (image line or pins.txt)"
       fi
-      docker image inspect "$name@$digest" >/dev/null 2>&1 || docker pull -q "$name" >/dev/null || die "cannot pull $name"
+      # The tag must be on this host (an image pulled by digest alone is untagged; compose
+      # starts the tag), and it must point at the pinned digest.
+      docker image inspect "$name" >/dev/null 2>&1 || docker pull -q "$name" >/dev/null || die "cannot pull $name"
       docker image inspect -f '{{join .RepoDigests "\n"}}' "$name" | grep -q "@$digest$" ||
         die "digest mismatch: $name is not $digest (what was pulled differs)"
       echo "$name@$digest $digest $role"
