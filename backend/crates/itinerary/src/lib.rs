@@ -232,7 +232,10 @@ fn fill<T: Clone>(slot: &mut Option<T>, other: &Option<T>) {
 /// What the readers need of the mail around a barcode, pass or text.
 #[derive(Debug, Clone)]
 pub struct Mail<'a> {
-    /// The sender's address (`From`), as `name@domain` or with a display name.
+    /// The sender's address (`From`), as `name@domain` or with a display
+    /// name. The rules for a sender believe it: the caller passes it only
+    /// when the sender's domain is authenticated (the server: DMARC or an
+    /// aligned DKIM signature, from a receiving server it trusts), else "".
     pub from: &'a str,
     pub subject: &'a str,
     /// The day the mail was sent: the year of a boarding pass's date.

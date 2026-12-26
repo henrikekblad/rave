@@ -89,6 +89,29 @@ fn deeply_nested_tags_neither_overflow_the_stack_nor_take_long() {
 }
 
 #[test]
+fn items_nested_under_many_names_stay_small() {
+    // Twelve items, each nested in the one before under ten names: every
+    // name once took a copy of everything below it (10^12 values from a few
+    // hundred bytes).
+    let mut html = String::from(r#"<html><body><p>schema.org</p><div itemscope itemtype="http://schema.org/FlightReservation">"#);
+    for _ in 0..12 {
+        html.push_str(r#"<div itemprop="a a a a a a a a a a" itemscope itemtype="http://schema.org/Thing"><span itemprop="b c d e">x</span>"#);
+    }
+    html.push_str(&"</div>".repeat(13));
+    html.push_str("</body></html>");
+    let run = move || {
+        let started = std::time::Instant::now();
+        let objects = extract::schema_objects(&html);
+        (started.elapsed(), serde_json::to_string(&objects).unwrap().len(), objects.len())
+    };
+    // On a thread with a small stack, like spawn_blocking's.
+    let (took, bytes, items) = std::thread::Builder::new().stack_size(512 * 1024).spawn(run).unwrap().join().unwrap();
+    assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
+    assert_eq!(items, 1);
+    assert!(bytes < 1 << 20, "{bytes} bytes of JSON");
+}
+
+#[test]
 fn a_hotel_stay_in_microdata() {
     let found = find(HOTEL);
     assert_eq!(found.len(), 1, "{found:#?}");
@@ -282,9 +305,9 @@ fn at(s: &str) -> i64 {
 fn a_message_is_read_once_and_its_bookings_kept() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap().found, 2);
+    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap().found, 2);
     // Read again: what was kept (the HTML is not looked at).
-    assert_eq!(scan(&c, "INBOX", 1, Some("<p>schema.org</p>"), None, false).unwrap().found, 2);
+    assert_eq!(scan(&c, "INBOX", 1, Some("<p>schema.org</p>"), None, false, &NO_CHECK).unwrap().found, 2);
     let kept = store::for_message(&c, "INBOX", 1).unwrap();
     assert_eq!(kept.len(), 2);
     assert_eq!(kept[0].booking, find(FLIGHT)[0]);
@@ -297,7 +320,7 @@ fn a_message_is_read_once_and_its_bookings_kept() {
 
     // Mail without schema.org data leaves no row behind.
     message(&c, "INBOX", 2, "<n@example.com>", 100);
-    assert_eq!(scan(&c, "INBOX", 2, Some("<p>Hello Bob</p>"), None, false).unwrap().found, 0);
+    assert_eq!(scan(&c, "INBOX", 2, Some("<p>Hello Bob</p>"), None, false, &NO_CHECK).unwrap().found, 0);
     let scans: i64 = c.query_row("SELECT COUNT(*) FROM mail_booking_scans", [], |r| r.get(0)).unwrap();
     assert_eq!(scans, 1);
 }
@@ -306,9 +329,9 @@ fn a_message_is_read_once_and_its_bookings_kept() {
 fn junk_trash_and_mail_without_a_message_id_are_not_read() {
     let c = conn();
     message(&c, "Junk", 1, "<j@example.com>", 100);
-    assert_eq!(scan(&c, "Junk", 1, Some(FLIGHT), None, true).unwrap().found, 0);
+    assert_eq!(scan(&c, "Junk", 1, Some(FLIGHT), None, true, &NO_CHECK).unwrap().found, 0);
     c.execute("INSERT INTO messages (folder, uid, subject, date) VALUES ('INBOX', 3, 's', '')", []).unwrap();
-    assert_eq!(scan(&c, "INBOX", 3, Some(FLIGHT), None, false).unwrap().found, 0);
+    assert_eq!(scan(&c, "INBOX", 3, Some(FLIGHT), None, false, &NO_CHECK).unwrap().found, 0);
     let rows: i64 = c.query_row("SELECT COUNT(*) FROM mail_bookings", [], |r| r.get(0)).unwrap();
     assert_eq!(rows, 0);
 }
@@ -317,13 +340,13 @@ fn junk_trash_and_mail_without_a_message_id_are_not_read() {
 fn happening_soon_has_the_newest_mail_of_each_booking_and_leaves_out_dismissed_and_junk() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap();
     // The airline moves the outbound flight two hours later.
     let moved = FLIGHT.replace("T07:05:00+01:00", "T09:05:00+01:00").replace("T08:15:00+01:00", "T10:15:00+01:00");
     message(&c, "INBOX", 2, "<f2@air.example.com>", 200);
-    scan(&c, "INBOX", 2, Some(&moved), None, false).unwrap();
+    scan(&c, "INBOX", 2, Some(&moved), None, false, &NO_CHECK).unwrap();
     message(&c, "INBOX", 3, "<h@hotel.example.com>", 150);
-    scan(&c, "INBOX", 3, Some(HOTEL), None, false).unwrap();
+    scan(&c, "INBOX", 3, Some(HOTEL), None, false, &NO_CHECK).unwrap();
 
     let soon = store::coming(&c, at("2027-01-10T00:00"), at("2027-01-20T00:00")).unwrap();
     let titles: Vec<(String, u32)> = soon.iter().map(|s| (s.found.booking.title(), s.uid)).collect();
@@ -350,7 +373,7 @@ fn happening_soon_has_the_newest_mail_of_each_booking_and_leaves_out_dismissed_a
 fn the_link_to_the_event_lasts_while_the_event_does() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap();
     let key = store::for_message(&c, "INBOX", 1).unwrap()[0].key.clone();
     c.execute(
         "INSERT INTO calendar_events (id, title, start_time, end_time) VALUES ('ev-1', 'Flight', '2027-01-12T06:05:00Z', '2027-01-12T07:15:00Z')",
@@ -364,7 +387,7 @@ fn the_link_to_the_event_lasts_while_the_event_does() {
 
     // A later mail about the same flight finds the same event.
     message(&c, "INBOX", 2, "<f2@air.example.com>", 200);
-    scan(&c, "INBOX", 2, Some(FLIGHT), None, false).unwrap();
+    scan(&c, "INBOX", 2, Some(FLIGHT), None, false, &NO_CHECK).unwrap();
     assert_eq!(store::one(&c, "INBOX", 2, 0).unwrap().unwrap().event_id.as_deref(), Some("ev-1"));
 
     c.execute("DELETE FROM calendar_events WHERE id = 'ev-1'", []).unwrap();
@@ -376,12 +399,24 @@ fn a_newer_reader_reads_old_scans_again() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
     store::save(&c, "<f1@air.example.com>", &[], VERSION - 1).unwrap();
-    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap().found, 2);
+    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap().found, 2);
 }
 
 // ---------------------------------------------------------------------------
 // Without schema.org data (#272): rules, attachments
 // ---------------------------------------------------------------------------
+
+/// No sender authenticated (no `Authentication-Results` anyone trusts).
+const NO_CHECK: SenderCheck = SenderCheck { raw_headers: "", login: "alice@example.com", admin_ids: &[] };
+
+static TRUSTED: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| vec!["mx.example.com".to_string()]);
+/// The receiving server (trusted) found DMARC passed for the rail and SJ
+/// senders' domains, as it writes it.
+static AUTHENTICATED: std::sync::LazyLock<SenderCheck<'static>> = std::sync::LazyLock::new(|| SenderCheck {
+    raw_headers: "Authentication-Results: mx.example.com; dkim=pass header.d=rail.example.com; dkim=pass header.d=sj.se\r\n",
+    login: "alice@example.com",
+    admin_ids: &TRUSTED,
+});
 
 fn message_from(c: &Connection, uid: u32, message_id: &str, from: &str, subject: &str, date_epoch: i64) {
     c.execute(
@@ -400,7 +435,7 @@ fn a_senders_rule_reads_mail_without_schema_org_data() {
     let c = conn();
     let rules = rave_itinerary::rules::examples();
     message_from(&c, 1, "<r1@rail.example.com>", "no-reply@rail.example.com", "Booking confirmation", at("2027-02-20T10:00"));
-    let s = scan_with(&c, "INBOX", 1, Some(RAIL_HTML), None, false, rules).unwrap();
+    let s = scan_with(&c, "INBOX", 1, Some(RAIL_HTML), None, rules, &AUTHENTICATED).unwrap();
     assert_eq!((s.found, s.read_now), (1, true));
     let kept = store::for_message(&c, "INBOX", 1).unwrap();
     let b = &kept[0].booking;
@@ -409,11 +444,19 @@ fn a_senders_rule_reads_mail_without_schema_org_data() {
     assert_eq!(b.people, ["Alice Example"]);
     assert_eq!(b.title(), "Train 421 Example Central → Sampleton");
     // Read once.
-    assert!(!scan_with(&c, "INBOX", 1, Some(RAIL_HTML), None, false, rules).unwrap().read_now);
+    assert!(!scan_with(&c, "INBOX", 1, Some(RAIL_HTML), None, rules, &AUTHENTICATED).unwrap().read_now);
     // The same text from another sender: no rule, nothing kept.
     message_from(&c, 2, "<r2@example.net>", "someone@example.net", "Booking confirmation", at("2027-02-20T10:00"));
-    assert_eq!(scan_with(&c, "INBOX", 2, Some(RAIL_HTML), None, false, rules).unwrap().found, 0);
+    assert_eq!(scan_with(&c, "INBOX", 2, Some(RAIL_HTML), None, rules, &AUTHENTICATED).unwrap().found, 0);
     assert!(store::for_message(&c, "INBOX", 2).unwrap().is_empty());
+    // The rail sender's address, but nothing trusted vouches for it (anyone
+    // can write a From): the rule does not read it.
+    message_from(&c, 3, "<r3@rail.example.com>", "no-reply@rail.example.com", "Booking confirmation", at("2027-02-20T10:00"));
+    let s = scan_with(&c, "INBOX", 3, Some(RAIL_HTML), None, rules, &NO_CHECK).unwrap();
+    assert_eq!((s.found, s.sender.as_str()), (0, ""));
+    // Authenticated: its sender goes on to the attachments' rules.
+    message_from(&c, 4, "<r4@rail.example.com>", "no-reply@rail.example.com", "Booking confirmation", at("2027-02-20T10:00"));
+    assert_eq!(scan_with(&c, "INBOX", 4, Some(RAIL_HTML), None, rules, &AUTHENTICATED).unwrap().sender, "no-reply@rail.example.com");
 }
 
 /// A made-up SJ confirmation as HTML, made plain as the server does.
@@ -422,8 +465,8 @@ const SJ_HTML: &str = include_str!("../../crates/itinerary/fixtures/sj-confirmat
 #[test]
 fn the_built_in_sj_rule_reads_its_html_confirmation() {
     let c = conn();
-    message_from(&c, 1, "<sj1@info.sj.se>", "SJ <no-reply@info.sj.se>", "Bokningsbekräftelse ABC123XY", at("2027-02-20T10:00"));
-    let s = scan_with(&c, "INBOX", 1, Some(SJ_HTML), Some("Gå till länken nedan för att se detta e-postmeddelande på en webbsida"), false, rave_itinerary::rules::builtin()).unwrap();
+    message_from(&c, 1, "<sj1@info.sj.se>", "no-reply@info.sj.se", "Bokningsbekräftelse ABC123XY", at("2027-02-20T10:00"));
+    let s = scan_with(&c, "INBOX", 1, Some(SJ_HTML), Some("Gå till länken nedan för att se detta e-postmeddelande på en webbsida"), rave_itinerary::rules::builtin(), &AUTHENTICATED).unwrap();
     assert_eq!(s.found, 1);
     let b = &store::for_message(&c, "INBOX", 1).unwrap()[0].booking;
     assert_eq!((b.kind, b.start.as_str(), b.end.as_deref()), (BookingKind::Train, "2027-03-12T07:05", Some("2027-03-12T10:12")));
@@ -438,7 +481,7 @@ fn the_built_in_sj_rule_reads_its_html_confirmation() {
 fn a_boarding_pass_fills_in_the_confirmations_flight() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", at("2027-01-05T10:00"));
-    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap();
     // The outbound flight's boarding pass (EX 1415 on 12 January, day 12).
     let mut pass = rave_itinerary::Booking::new(rave_itinerary::Kind::Flight, "2027-01-12".into());
     pass.number = Some("EX1415".into());
@@ -474,11 +517,11 @@ fn which_attachments_are_read_for_bookings() {
     assert_eq!(input_of("image/gif", Some("pixel.gif"), 40, false), None);
     assert_eq!(input_of("application/pdf", Some("huge.pdf"), 50 << 20, false), None);
     assert_eq!(input_of("text/plain", Some("notes.txt"), 100, false), None);
-    let scanned = Scanned { found: 0, read_now: true, date_epoch: chrono::Utc::now().timestamp() - 86_400 };
+    let scanned = Scanned { found: 0, read_now: true, date_epoch: chrono::Utc::now().timestamp() - 86_400, ..Default::default() };
     let pdf = vec![("application/pdf".to_string(), Some("t.pdf".to_string()), 9000usize, false)];
     assert!(wants_attachments(&scanned, &pdf));
-    assert!(!wants_attachments(&Scanned { read_now: false, ..scanned }, &pdf), "read before");
-    assert!(!wants_attachments(&Scanned { date_epoch: 1_000, ..scanned }, &pdf), "old mail");
+    assert!(!wants_attachments(&Scanned { read_now: false, ..scanned.clone() }, &pdf), "read before");
+    assert!(!wants_attachments(&Scanned { date_epoch: 1_000, ..scanned.clone() }, &pdf), "old mail");
     assert!(!wants_attachments(&scanned, &[]));
 }
 
@@ -515,7 +558,7 @@ async fn a_wallet_pass_attachment_gives_its_flight() {
     };
     let inputs = itinerary::inputs(std::slice::from_ref(&attachment));
     assert_eq!(inputs.len(), 1);
-    let found = itinerary::from_attachments("user-itin", &inputs, chrono::NaiveDate::from_ymd_opt(2027, 2, 13).unwrap()).await;
+    let found = itinerary::from_attachments("user-itin", &inputs, &itinerary::MailFacts { from: String::new(), subject: String::new(), date: chrono::NaiveDate::from_ymd_opt(2027, 2, 13).unwrap() }).await;
     let b = itinerary::from_itinerary(found.into_iter().next().unwrap());
     assert_eq!((b.kind, b.start.as_str(), b.start_offset), (BookingKind::Flight, "2027-02-14T07:05", Some(60)));
     assert_eq!((b.number.as_deref(), b.seat.as_deref(), b.reference.as_deref()), (Some("XY 123"), Some("12A"), Some("ABC123")));
@@ -556,8 +599,9 @@ async fn bookings_found_in_the_attachments_tell_the_open_rave() {
     let mut alice = bus.subscribe(&user).await;
     let mut bob = bus.subscribe(&crate::auth::user_data::hash_email("bob@example.com")).await;
     let inputs = itinerary::inputs(&[wallet_pass()]);
+    let sent_scan = Scanned { date_epoch: sent, read_now: true, ..Default::default() };
 
-    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &inputs, sent).await.unwrap(), 1);
+    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &inputs, &sent_scan).await.unwrap(), 1);
     match alice.try_recv() {
         Ok(MailEvent::BookingsFound { folder, uid, count }) => assert_eq!((folder.as_str(), uid, count), ("INBOX", 7, 1)),
         other => panic!("expected BookingsFound, got {other:?}"),
@@ -565,10 +609,10 @@ async fn bookings_found_in_the_attachments_tell_the_open_rave() {
     assert!(bob.try_recv().is_err(), "only the user whose message it is");
 
     // Read again (nothing new): nothing to tell.
-    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &inputs, sent).await.unwrap(), 1);
+    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &inputs, &sent_scan).await.unwrap(), 1);
     assert!(alice.try_recv().is_err(), "what the message has did not change");
     // Attachments without bookings: nothing either.
-    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &[], sent).await.unwrap(), 1);
+    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &[], &sent_scan).await.unwrap(), 1);
     assert!(alice.try_recv().is_err());
 }
 
@@ -576,7 +620,7 @@ async fn bookings_found_in_the_attachments_tell_the_open_rave() {
 fn adding_reports_whether_the_message_changed() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", at("2027-01-05T10:00"));
-    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap();
     assert_eq!(store::add(&c, "INBOX", 1, vec![], VERSION).unwrap(), store::Added { total: 2, changed: false });
     // The confirmation's own flight again, nothing more to it.
     let same = itinerary::to_itinerary(find(FLIGHT)[0].clone());
@@ -594,7 +638,7 @@ fn adding_reports_whether_the_message_changed() {
 fn a_booking_read_again_with_another_key_keeps_its_event() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false, &NO_CHECK).unwrap();
     // As an older reader keyed it (the flight number read differently).
     c.execute("UPDATE mail_bookings SET item_key = 'old-key' WHERE idx = 0", []).unwrap();
     c.execute(

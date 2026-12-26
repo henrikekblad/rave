@@ -23,6 +23,15 @@ const MAX_DEPTH: usize = 12;
 const MAX_OPEN: usize = 256;
 /// Longest text value kept from microdata (characters).
 const MAX_TEXT: usize = 2000;
+/// Most names taken from one `itemprop` (it may list several for the same
+/// value; real mail names one or two).
+const MAX_NAMES: usize = 4;
+/// Most values built from one mail's microdata: items and texts, a value
+/// given to several names counted once per name. A value nested in items
+/// that each give it several names would otherwise be copied once per
+/// combination of names (ten names at twelve levels: 10^12 copies from a
+/// few hundred bytes of HTML); past this the rest is left out.
+const MAX_VALUES: usize = 10_000;
 
 /// Void elements: never have children or an end tag.
 const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
@@ -180,7 +189,8 @@ pub fn schema_objects(html: &str) -> Vec<Value> {
         push_objects(value, &mut out);
     }
     if tree.any_itemscope {
-        microdata(&tree, 0, &mut out);
+        let mut budget = MAX_VALUES;
+        microdata(&tree, 0, &mut out, &mut budget);
     }
     out.truncate(MAX_ITEMS);
     out
@@ -215,47 +225,77 @@ fn parse_json_ld(block: &str) -> Option<Value> {
 }
 
 /// Top-level items (`itemscope` without `itemprop`) at or below `at`.
-fn microdata(tree: &Tree, at: usize, out: &mut Vec<Value>) {
+/// `budget`: values still to be built ([`MAX_VALUES`]).
+fn microdata(tree: &Tree, at: usize, out: &mut Vec<Value>, budget: &mut usize) {
     for child in &tree.elements[at].children {
         let Child::Element(i) = *child else { continue };
-        if out.len() >= MAX_ITEMS {
+        if out.len() >= MAX_ITEMS || *budget == 0 {
             return;
         }
         let el = &tree.elements[i];
         if el.attr("itemscope").is_some() && el.attr("itemprop").is_none() {
-            out.push(item(tree, i, 0));
+            out.push(item(tree, i, 0, budget));
         } else {
-            microdata(tree, i, out);
+            microdata(tree, i, out, budget);
         }
     }
 }
 
 /// The item of the `itemscope` element `at`: its type and its properties.
-fn item(tree: &Tree, at: usize, depth: usize) -> Value {
+fn item(tree: &Tree, at: usize, depth: usize, budget: &mut usize) -> Value {
+    *budget = budget.saturating_sub(1);
     let mut map = Map::new();
     if let Some(t) = tree.elements[at].attr("itemtype").and_then(|t| t.split_whitespace().next()) {
         map.insert("@type".to_string(), Value::String(t.to_string()));
     }
     if depth < MAX_DEPTH {
-        properties(tree, at, depth, &mut map);
+        properties(tree, at, depth, &mut map, budget);
     }
     Value::Object(map)
 }
 
-/// The properties under `at`, not those of items nested in it.
-fn properties(tree: &Tree, at: usize, depth: usize, map: &mut Map<String, Value>) {
+/// How many values (objects, lists, texts) `v` is made of.
+fn size(v: &Value) -> usize {
+    match v {
+        Value::Object(m) => 1 + m.values().map(size).sum::<usize>(),
+        Value::Array(l) => 1 + l.iter().map(size).sum::<usize>(),
+        _ => 1,
+    }
+}
+
+/// The properties under `at`, not those of items nested in it. Each value
+/// is built once and counted against `budget` for every name it is given
+/// (at most [`MAX_NAMES`]); with the budget spent nothing more is added.
+fn properties(tree: &Tree, at: usize, depth: usize, map: &mut Map<String, Value>, budget: &mut usize) {
     for child in &tree.elements[at].children {
+        if *budget == 0 {
+            return;
+        }
         let Child::Element(i) = *child else { continue };
         let el = &tree.elements[i];
         let scoped = el.attr("itemscope").is_some();
         if let Some(names) = el.attr("itemprop") {
-            let value = if scoped { item(tree, i, depth + 1) } else { Value::String(property_value(tree, i)) };
-            for name in names.split_whitespace() {
+            let value = if scoped {
+                item(tree, i, depth + 1, budget)
+            } else {
+                *budget = budget.saturating_sub(1);
+                Value::String(property_value(tree, i))
+            };
+            // The first name takes the value as built (counted above); each
+            // further one a copy, counted in full.
+            let cost = size(&value);
+            for (n, name) in names.split_whitespace().take(MAX_NAMES).enumerate() {
+                if n > 0 {
+                    if *budget < cost {
+                        break;
+                    }
+                    *budget -= cost;
+                }
                 add(map, name, value.clone());
             }
         }
         if !scoped {
-            properties(tree, i, depth, map);
+            properties(tree, i, depth, map, budget);
         }
     }
 }

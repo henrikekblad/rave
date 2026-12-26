@@ -387,6 +387,10 @@ fn people(v: &Value) -> Vec<String> {
     };
     let mut names: Vec<String> = Vec::new();
     for p in list {
+        // A list of thousands (all the same name, say) is not read to its end.
+        if names.len() >= MAX_PEOPLE {
+            break;
+        }
         let name = as_text(p).or_else(|| {
             let full = [text(p, "givenName"), text(p, "familyName")].into_iter().flatten().collect::<Vec<_>>().join(" ");
             clip(&full)
@@ -395,7 +399,6 @@ fn people(v: &Value) -> Vec<String> {
             names.push(n);
         }
     }
-    names.truncate(MAX_PEOPLE);
     names
 }
 

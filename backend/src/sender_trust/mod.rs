@@ -606,6 +606,19 @@ pub fn known_for(conn: &Connection, login: &str, from_name: &str, from_address: 
     Ok(known)
 }
 
+/// Whether a trusted server's results ([`SenderTrust::checked`]) show that
+/// mail from `from_address` really comes from its domain: DMARC passed for
+/// it, or a DKIM signature of the same registrable domain passed (relaxed
+/// alignment, as DMARC has it). Where the sender's domain decides what Rave
+/// does with the mail (the booking rules per sender), only such mail counts.
+pub fn authenticates(trust: &SenderTrust, from_address: &str) -> bool {
+    let Some(from) = address_domain(from_address) else { return false };
+    let aligned = |d: &Option<String>| d.as_deref().and_then(registrable_domain).is_some_and(|d| d == from);
+    trust.checked
+        && (trust.dmarc.as_ref().is_some_and(|d| d.result == Outcome::Pass && aligned(&d.domain))
+            || trust.dkim.iter().any(|d| d.result == Outcome::Pass && aligned(&d.domain)))
+}
+
 /// Sender trust for a message, from the user's database.
 pub struct MessageFacts<'a> {
     /// The folder the message is in.

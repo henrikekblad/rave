@@ -272,8 +272,8 @@ pub(crate) async fn read(
     // A cached body was indexed when it was fetched (below, or by the sync's
     // deep-index phase), so only a freshly fetched one needs indexing.
     let fetched_body = matches!(outcome, CachedBodyOutcome::NeedsFetch);
-    // A fetched message's attachments the bookings readers would look at
-    // (`crate::bookings::itinerary`), for after its bookings are read.
+    // A fetched message's attachments, for the bookings readers
+    // (`crate::bookings::itinerary`) after its bookings are read.
     let mut booking_attachments: Option<Vec<crate::imap::types::ImapAttachment>> = None;
     let BodyData { body_html, body_text, attachments, raw_headers, email_theme, pgp_status, inline_key } = match outcome {
         CachedBodyOutcome::Ready(data) => *data,
@@ -287,7 +287,7 @@ pub(crate) async fn read(
                     other => AppError::ServiceUnavailable(format!("IMAP error: {other}")),
                 });
 
-            let body = match body {
+            let mut body = match body {
                 Ok(b) => b,
                 // IMAP out of reach: the message is still there. Bodies are
                 // fetched on demand now (body cache policy), so this is no
@@ -316,7 +316,6 @@ pub(crate) async fn read(
 
             let PreparedBody { html: resolved_html, attachments: attachment_meta, attachments_json: att_json, email_theme: detected_theme, invite_uid, inline_key, inline_parts } =
                 prepare_body_for_cache(&body);
-            booking_attachments = Some(crate::bookings::itinerary::inputs(&body.attachments));
 
             {
                 let folder = folder.clone();
@@ -348,6 +347,9 @@ pub(crate) async fn read(
                 }
             }
 
+            // Kept (not copied) for the bookings readers, who take the
+            // attachments they read only if the message is read for them.
+            booking_attachments = Some(std::mem::take(&mut body.attachments));
             BodyData {
                 body_html: resolved_html,
                 body_text: body.text_plain,
@@ -374,8 +376,10 @@ pub(crate) async fn read(
         // per-sender rules over its text; its attachments after (below).
         let (booking_html, booking_text) = (body_html.clone(), body_text.clone());
         let excluded = crate::folder_kind::is_excluded(&session.user_hash, &folder);
+        let (booking_headers, login, admin_ids) = (raw_headers.clone(), session.email.clone(), crate::sender_trust::parse_id_list(&config.trusted_authserv_ids));
         db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-            let bookings = crate::bookings::scan(conn, &folder, uid, booking_html.as_deref(), booking_text.as_deref(), excluded).unwrap_or_else(|e| {
+            let check = crate::bookings::SenderCheck { raw_headers: &booking_headers, login: &login, admin_ids: &admin_ids };
+            let bookings = crate::bookings::scan(conn, &folder, uid, booking_html.as_deref(), booking_text.as_deref(), excluded, &check).unwrap_or_else(|e| {
                 tracing::debug!(error = %e, "Reading the bookings in a message failed");
                 crate::bookings::Scanned::default()
             });
@@ -408,11 +412,11 @@ pub(crate) async fn read(
     let shapes: Vec<(String, Option<String>, usize, bool)> =
         attachments.iter().map(|a| (a.content_type.clone(), a.filename.clone(), a.size, a.inline || (a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/")))).collect();
     if crate::bookings::wants_attachments(&bookings, &shapes) {
-        let (pools, events, imap, creds, user, folder, date_epoch) = (db_pool_manager.clone(), services.event_bus.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.date_epoch);
+        let (pools, events, imap, creds, user, folder, scanned) = (db_pool_manager.clone(), services.event_bus.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.clone());
         let fetched = booking_attachments.take();
         tokio::spawn(async move {
             let atts = match fetched {
-                Some(a) => a,
+                Some(a) => crate::bookings::itinerary::into_inputs(a),
                 None => {
                     let want = |ct: &str, name: Option<&str>, size: u64| crate::bookings::itinerary::input_of(ct, name, usize::try_from(size).unwrap_or(usize::MAX), false).is_some();
                     match imap.fetch_attachments(&creds, &folder, uid, &want).await {
@@ -424,7 +428,7 @@ pub(crate) async fn read(
                     }
                 }
             };
-            if let Err(e) = crate::bookings::read_attachments(&pools, &events, &user, &folder, uid, &atts, date_epoch).await {
+            if let Err(e) = crate::bookings::read_attachments(&pools, &events, &user, &folder, uid, &atts, &scanned).await {
                 tracing::debug!(error = %e, "Bookings: reading the attachments failed");
             }
         });

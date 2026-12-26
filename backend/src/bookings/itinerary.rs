@@ -19,6 +19,9 @@ use crate::imap::types::ImapAttachment;
 
 /// Pictures and PDFs looked at per message, at most.
 pub const MAX_BARCODE_FILES: usize = 3;
+/// Wallet passes read per message, at most (a family's boarding passes
+/// for one flight; more is not a booking mail).
+pub const MAX_PASSES: usize = 6;
 /// Largest picture or PDF looked at for barcodes (bytes): a boarding pass
 /// or ticket is far smaller.
 pub const MAX_BARCODE_BYTES: usize = 10 << 20;
@@ -130,6 +133,8 @@ pub fn merge(found: Vec<Booking>, more: Vec<rave_itinerary::Booking>) -> Vec<Boo
 
 /// The mail's facts the readers need.
 pub struct MailFacts {
+    /// The sender's address; empty when the per-sender rules may not read
+    /// the mail (its domain not authenticated, `super::scan`).
     pub from: String,
     pub subject: String,
     pub date: NaiveDate,
@@ -189,22 +194,27 @@ pub fn has_inputs(attachments: &[(String, Option<String>, usize, bool)]) -> bool
     attachments.iter().any(|(ct, name, size, inline)| input_of(ct, name.as_deref(), *size, *inline).is_some())
 }
 
+fn is_input(a: &ImapAttachment) -> bool {
+    let inline = a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/");
+    !a.data.is_empty() && input_of(&a.content_type, a.filename.as_deref(), a.data.len(), inline).is_some()
+}
+
 /// The attachments the readers look at, copied out of a message's (with their data).
 pub fn inputs(attachments: &[ImapAttachment]) -> Vec<ImapAttachment> {
+    attachments.iter().filter(|a| is_input(a)).cloned().collect()
+}
+
+/// The attachments the readers look at, the others dropped (nothing copied).
+pub fn into_inputs(mut attachments: Vec<ImapAttachment>) -> Vec<ImapAttachment> {
+    attachments.retain(is_input);
     attachments
-        .iter()
-        .filter(|a| {
-            let inline = a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/");
-            !a.data.is_empty() && input_of(&a.content_type, a.filename.as_deref(), a.data.len(), inline).is_some()
-        })
-        .cloned()
-        .collect()
 }
 
 /// The bookings in a message's attachments: its Wallet passes, and the
 /// barcodes in its PDFs and pictures (in the OCR worker, the user's slot).
-/// `mail_date` gives a boarding pass's barcode its year.
-pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_date: NaiveDate) -> Vec<rave_itinerary::Booking> {
+/// `mail.date` gives a boarding pass's barcode its year; the sender's rules
+/// (`mail.from`, when authenticated) read the rail tickets' layouts.
+pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail: &MailFacts) -> Vec<rave_itinerary::Booking> {
     let mut passes: Vec<Vec<u8>> = Vec::new();
     let mut codes: Vec<Vec<u8>> = Vec::new();
     let mut files = 0usize;
@@ -213,7 +223,11 @@ pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_d
         let inline = a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/");
         let Some(input) = input_of(&a.content_type, a.filename.as_deref(), a.data.len(), inline) else { continue };
         match input {
-            Input::Pass => passes.push(a.data.clone()),
+            Input::Pass => {
+                if passes.len() < MAX_PASSES {
+                    passes.push(a.data.clone());
+                }
+            }
             Input::Pdf | Input::Picture => {
                 if files >= MAX_BARCODE_FILES {
                     continue;
@@ -237,15 +251,27 @@ pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_d
             }
         }
     }
-    let sources = rave_itinerary::Sources {
-        mail: rave_itinerary::Mail { from: "", subject: "", date: mail_date },
-        body: "",
-        schema: Vec::new(),
-        passes: &passes,
-        codes: &codes,
-        pdf_texts: &[],
-    };
-    rave_itinerary::bookings(&sources, super::rules())
+    // Inflating the passes and reading the codes is CPU work: off the
+    // async runtime.
+    let (from, subject, date) = (mail.from.clone(), mail.subject.clone(), mail.date);
+    let rules = super::rules();
+    tokio::task::spawn_blocking(move || {
+        let sources = rave_itinerary::Sources {
+            mail: rave_itinerary::Mail { from: &from, subject: &subject, date },
+            body: "",
+            schema: Vec::new(),
+            passes: &passes,
+            codes: &codes,
+            // Not read yet: rules with `source = "pdf"` find nothing (docs/calendar.md).
+            pdf_texts: &[],
+        };
+        rave_itinerary::bookings(&sources, rules)
+    })
+    .await
+    .unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "Bookings: reading the attachments' passes and barcodes failed");
+        Vec::new()
+    })
 }
 
 /// Whether mail of `date_epoch` is recent enough to read its attachments

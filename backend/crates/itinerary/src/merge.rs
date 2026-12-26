@@ -6,7 +6,7 @@
 //! reference. The first found keeps its fields; what it lacks comes from
 //! the others (a time for a barcode's date, a seat, a gate, people).
 
-use crate::{Booking, MAX_BOOKINGS, MAX_PEOPLE, fill};
+use crate::{Booking, MAX_BOOKINGS, MAX_PEOPLE, Place, fill};
 
 fn norm(s: &Option<String>) -> Option<String> {
     s.as_deref().map(|s| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase()).filter(|s| !s.is_empty())
@@ -26,8 +26,24 @@ pub fn same(a: &Booking, b: &Booking) -> bool {
         (Some(x), Some(y)) => x == y && refs_agree,
         // No number on one side: the reference decides, unless both give a
         // time and the times differ (the two ways of a return trip on one
-        // day, under one reference, are two bookings).
-        _ => ra.is_some() && ra == rb && !(a.start.len() > 10 && b.start.len() > 10 && a.start != b.start),
+        // day, under one reference, are two bookings), or both give the
+        // places' codes and they differ (connecting flights on one day,
+        // under one reference).
+        _ => {
+            ra.is_some()
+                && ra == rb
+                && !(a.start.len() > 10 && b.start.len() > 10 && a.start != b.start)
+                && codes_agree(&a.from, &b.from)
+                && codes_agree(&a.to, &b.to)
+        }
+    }
+}
+
+/// Whether two places' codes (ARN) are the same, or one has none.
+fn codes_agree(a: &Option<Place>, b: &Option<Place>) -> bool {
+    match (a.as_ref().and_then(|p| p.code.as_deref()), b.as_ref().and_then(|p| p.code.as_deref())) {
+        (Some(x), Some(y)) => x.eq_ignore_ascii_case(y),
+        _ => true,
     }
 }
 
@@ -81,7 +97,7 @@ pub fn add_all(list: &mut Vec<Booking>, more: Vec<Booking>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Kind, Place};
+    use crate::Kind;
 
     fn flight(start: &str, number: &str, reference: Option<&str>) -> Booking {
         let mut b = Booking::new(Kind::Flight, start.into());
@@ -136,5 +152,25 @@ mod tests {
         assert!(!same(&bus("2027-06-10T09:30"), &bus("2027-06-10T22:40")));
         assert!(same(&bus("2027-06-10T09:30"), &bus("2027-06-10T09:30")));
         assert!(same(&bus("2027-06-10"), &bus("2027-06-10T22:40")));
+    }
+
+    #[test]
+    fn connecting_legs_under_one_reference_stay_apart() {
+        // A rule's leg without a number (a date only) and the next leg's, the
+        // same reference and day: other airports, other flights.
+        let leg = |start: &str, from: &str, to: &str| Booking {
+            reference: Some("ABC123".into()),
+            from: Some(Place::code(from)),
+            to: Some(Place::code(to)),
+            ..Booking::new(Kind::Flight, start.into())
+        };
+        let mut list = vec![leg("2027-02-14", "ARN", "CPH")];
+        add_all(&mut list, vec![leg("2027-02-14T10:40", "CPH", "LHR")]);
+        assert_eq!(list.len(), 2, "{list:#?}");
+        assert_eq!(list[0].start, "2027-02-14", "the first leg did not take the second's time");
+        // The same leg again (or without its codes) is still one booking.
+        add_all(&mut list, vec![leg("2027-02-14T07:05", "arn", "CPH"), Booking { from: None, to: None, ..leg("2027-02-14T10:40", "", "") }]);
+        assert_eq!(list.len(), 2, "{list:#?}");
+        assert_eq!(list[0].start, "2027-02-14T07:05");
     }
 }

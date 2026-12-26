@@ -580,3 +580,19 @@ fn only_a_valid_smime_signature_made_out_to_from_counts() {
     // Encrypted mail has no verdict.
     assert_eq!(signed(Some(&rave_smime::encrypted()), "alice@example.com"), None);
 }
+
+#[test]
+fn only_a_trusted_aligned_pass_authenticates_the_from_domain() {
+    let ok = |raw: &str, from: &str| authenticates(&evaluate(raw, "", from, &admin(&["mx.example.com"]), &Known::default()), from);
+    let dmarc = "Authentication-Results: mx.example.com; dmarc=pass header.from=mail.example.org\r\n";
+    assert!(ok(dmarc, "a@mail.example.org"));
+    // A DKIM signature of the same organization's domain is aligned, another's is not.
+    let dkim = "Authentication-Results: mx.example.com; dkim=pass header.d=example.org; dmarc=none header.from=mail.example.org\r\n";
+    assert!(ok(dkim, "a@mail.example.org"));
+    assert!(!ok("Authentication-Results: mx.example.com; dkim=pass header.d=relay.example.net\r\n", "a@example.org"));
+    // DMARC passed for another domain, failed, or a pass nobody trusted wrote.
+    assert!(!ok(dmarc, "a@example.net"));
+    assert!(!ok(DMARC_FAIL, "bob@example.org"), "the forged pass below the receiving server's fail");
+    assert!(!ok("Authentication-Results: spoof.example.net; dmarc=pass header.from=example.org\r\n", "a@example.org"));
+    assert!(!ok("", "a@example.org"));
+}

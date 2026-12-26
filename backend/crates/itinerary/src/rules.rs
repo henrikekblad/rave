@@ -36,8 +36,13 @@
 //! `from` and `to` (or their codes), the others a `name` or `place`.
 //! Patterns are multi-line (`^` and `$` are lines) and case-sensitive
 //! unless they say `(?i)`; the text has its spaces made single and its
-//! lines trimmed first. The `regex` crate runs in linear time, so no
-//! pattern can take long on any text.
+//! lines trimmed first. The `regex` crate runs in time linear in the text,
+//! and a rule reads at most [`MAX_TEXT`] bytes, split by `each` into at most
+//! [`MAX_PARTS`] parts (a pattern that can match nothing is refused); the
+//! fields given once for the whole mail (reference, name, people) are read
+//! over the whole text once per rule, not once per part. So the work per
+//! mail grows with the rules for its sender, their fields and its text,
+//! nothing more.
 //!
 //! The rules Rave ships are `rules/*.toml` ([`builtin`]); `rules/examples`
 //! has rules for made-up senders, with their sample mails in `fixtures/`,
@@ -57,8 +62,10 @@ use serde::Deserialize;
 use crate::when::{self, When};
 use crate::{Booking, Kind, MAX_BOOKINGS, Mail, Place, Status, clip, web_link};
 
-/// The most text a rule reads (bytes; a confirmation is a few kB).
-pub const MAX_TEXT: usize = 256 << 10;
+/// The most text a rule reads (bytes; a confirmation made plain is a few kB).
+pub const MAX_TEXT: usize = 64 << 10;
+/// Most parts a rule's `each` splits a text into (each may be a booking).
+pub const MAX_PARTS: usize = MAX_BOOKINGS * 2;
 /// Compiled size a pattern may have.
 const MAX_REGEX: usize = 1 << 20;
 
@@ -141,6 +148,20 @@ pub struct Rule {
     fields: BTreeMap<&'static str, Regex>,
 }
 
+/// Where a rule file fails to parse, by line and column only: the parser's
+/// message quotes the file's text, which is not for the log.
+fn toml_error(e: &toml::de::Error, text: &str) -> String {
+    match e.span() {
+        Some(span) => {
+            let before = &text[..span.start.min(text.len())];
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+            format!("not a valid rule file (line {line}, column {column})")
+        }
+        None => "not a valid rule file".into(),
+    }
+}
+
 fn compile(pattern: &str) -> Result<Regex, String> {
     RegexBuilder::new(pattern).multi_line(true).size_limit(MAX_REGEX).build().map_err(|e| e.to_string())
 }
@@ -148,7 +169,7 @@ fn compile(pattern: &str) -> Result<Regex, String> {
 impl Rule {
     /// Parses and checks a rule file.
     pub fn parse(toml_text: &str) -> Result<Rule, String> {
-        let f: RuleFile = toml::from_str(toml_text).map_err(|e| e.to_string())?;
+        let f: RuleFile = toml::from_str(toml_text).map_err(|e| toml_error(&e, toml_text))?;
         let id = f.id.clone();
         let err = |e: String| format!("rule {id}: {e}");
         let kind = Kind::parse(&f.kind).ok_or_else(|| err(format!("unknown kind {}", f.kind)))?;
@@ -189,7 +210,11 @@ impl Rule {
             subject: lower(f.subject),
             markers: lower(f.markers),
             cancelled: lower(f.cancelled),
-            each: f.each.as_deref().map(compile).transpose().map_err(|e| err(format!("each: {e}")))?,
+            each: match f.each.as_deref().map(compile).transpose().map_err(|e| err(format!("each: {e}")))? {
+                // A pattern that matches nothing at all would start a part anywhere.
+                Some(re) if re.is_match("") => return Err(err("each: must not match empty text".into())),
+                each => each,
+            },
             fixed,
             fields,
         })
@@ -215,15 +240,23 @@ impl Rule {
         let cancelled = self.cancelled.iter().any(|c| lower.contains(c.as_str()) || mail.subject.to_lowercase().contains(c.as_str()));
         let parts: Vec<&str> = match &self.each {
             Some(re) => {
-                let starts: Vec<usize> = re.find_iter(text).map(|m| m.start()).collect();
+                // An empty match starts no part (the pattern is checked not
+                // to match empty text, but may match empty at a boundary).
+                let starts: Vec<usize> = re.find_iter(text).filter(|m| !m.is_empty()).map(|m| m.start()).take(MAX_PARTS).collect();
                 starts.iter().enumerate().map(|(i, &s)| &text[s..starts.get(i + 1).copied().unwrap_or(text.len())]).collect()
             }
             None => vec![text],
         };
+        // A reference, name or people given once for the whole mail count
+        // for each part: read once here.
+        let whole = Whole {
+            reference: self.first_value("reference", text),
+            name: self.first_value("name", text),
+            people: self.fields.get("people").map(|re| people_in(re, text)).unwrap_or_default(),
+        };
         let mut out = Vec::new();
         for part in parts {
-            // A reference or people given once for the whole mail count for each part.
-            if let Some(mut b) = self.booking(mail.date, part, text) {
+            if let Some(mut b) = self.booking(mail.date, part, &whole) {
                 if cancelled {
                     b.status = Status::Cancelled;
                 }
@@ -236,14 +269,23 @@ impl Rule {
         out
     }
 
-    fn value(&self, field: &str, part: &str, whole: &str) -> Option<String> {
-        let re = self.fields.get(field)?;
-        let caps = re.captures(part).or_else(|| if matches!(field, "reference" | "name") { re.captures(whole) } else { None })?;
+    /// The value of `field`'s first match in `text`.
+    fn first_value(&self, field: &str, text: &str) -> Option<String> {
+        let caps = self.fields.get(field)?.captures(text)?;
         let m = caps.name("v").or_else(|| caps.iter().skip(1).flatten().next())?;
         clip(m.as_str())
     }
 
-    fn booking(&self, mail_date: NaiveDate, part: &str, whole: &str) -> Option<Booking> {
+    /// `field` in `part`, else (reference, name) as the whole mail gives it.
+    fn value(&self, field: &str, part: &str, whole: &Whole) -> Option<String> {
+        self.first_value(field, part).or_else(|| match field {
+            "reference" => whole.reference.clone(),
+            "name" => whole.name.clone(),
+            _ => None,
+        })
+    }
+
+    fn booking(&self, mail_date: NaiveDate, part: &str, whole: &Whole) -> Option<Booking> {
         let start = self.fields.get("start").and_then(|re| re.captures(part)).and_then(|c| when_of(&c, mail_date, None))?;
         let mut b = Booking::new(self.kind, start.wall());
         b.start_offset = start.offset_minutes();
@@ -269,19 +311,30 @@ impl Rule {
         b.to = place(get("to"), get("to_code"));
         b.place = get("place").map(|n| Place { name: Some(n), code: None, address: get("address") });
         if let Some(re) = self.fields.get("people") {
-            let mut source = part;
-            if re.captures(part).is_none() {
-                source = whole;
-            }
-            for c in re.captures_iter(source).take(crate::MAX_PEOPLE * 2) {
-                if let Some(m) = c.name("v").or_else(|| c.iter().skip(1).flatten().next()) {
-                    b.add_person(m.as_str());
-                }
+            let here = people_in(re, part);
+            for p in if here.is_empty() { &whole.people } else { &here } {
+                b.add_person(p);
             }
         }
         let complete = if self.kind.is_travel() { b.from.is_some() && b.to.is_some() } else { b.name.is_some() || b.place.is_some() };
         complete.then_some(b)
     }
+}
+
+/// What a rule reads once over the whole text, for every part.
+struct Whole {
+    reference: Option<String>,
+    name: Option<String>,
+    people: Vec<String>,
+}
+
+/// The people `re` matches in `text` (its first group or `v`), a few more
+/// than a booking takes (some may be the same name twice).
+fn people_in(re: &Regex, text: &str) -> Vec<String> {
+    re.captures_iter(text)
+        .take(crate::MAX_PEOPLE * 2)
+        .filter_map(|c| c.name("v").or_else(|| c.iter().skip(1).flatten().next()).map(|m| m.as_str().to_string()))
+        .collect()
 }
 
 /// A date and time from a pattern's named groups (`iso`, or `day`,
@@ -315,13 +368,22 @@ fn when_of(c: &Captures, mail_date: NaiveDate, after: Option<When>) -> Option<Wh
 }
 
 /// The domain of a From address (`Example Rail <no-reply@mail.rail.example.com>`).
+/// Of a From with several addresses only the first counts (the one the
+/// server stores, and the one DMARC is about): a second address cannot
+/// borrow a rule's sender.
 pub fn domain_of(from: &str) -> Option<String> {
-    let addr = match (from.rfind('<'), from.rfind('>')) {
-        (Some(a), Some(b)) if a < b => &from[a + 1..b],
-        _ => from,
+    let addr = match from.find('<') {
+        Some(a) => {
+            let rest = &from[a + 1..];
+            &rest[..rest.find('>')?]
+        }
+        None => from.split(',').next()?,
     };
-    let domain = addr.trim().rsplit_once('@')?.1.trim().trim_end_matches('.').to_lowercase();
-    (domain.contains('.') && !domain.contains(char::is_whitespace)).then_some(domain)
+    // A quoted local part may hold an `@`; else the first one ends it.
+    let addr = addr.trim();
+    let local_end = if let Some(quoted) = addr.strip_prefix('"') { quoted.find('"')? + 2 } else { 0 };
+    let domain = addr[local_end..].split_once('@')?.1.trim().trim_end_matches('.').to_lowercase();
+    (domain.contains('.') && domain.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '.')).then_some(domain)
 }
 
 /// Text as the rules read it: no-break and other spaces made single
@@ -373,7 +435,11 @@ pub enum Loaded {
 type RuleFiles = Vec<(String, Result<String, String>)>;
 
 /// The `*.toml` files of `dir` by name, each with its text or why it is
-/// not read (too large, not UTF-8, not a file, one too many).
+/// not read (too large, not UTF-8, not a file, one too many). A symbolic
+/// link is followed only to a regular file (as a container's mounted
+/// configuration has them): a link to a directory, a device or a pipe is
+/// skipped, and nothing is read past [`MAX_RULE_FILE`] bytes however the
+/// file grows.
 fn read_dir(dir: &Path) -> Result<RuleFiles, String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut names: Vec<(String, std::path::PathBuf)> = entries
@@ -390,16 +456,32 @@ fn read_dir(dir: &Path) -> Result<RuleFiles, String> {
         let text = if i >= MAX_RULE_FILES {
             Err(format!("more than {MAX_RULE_FILES} rule files"))
         } else {
-            match std::fs::metadata(&path) {
-                Err(e) => Err(e.to_string()),
-                Ok(m) if !m.is_file() => Err("not a file".into()),
-                Ok(m) if m.len() > MAX_RULE_FILE as u64 => Err(format!("larger than {} kB", MAX_RULE_FILE >> 10)),
-                Ok(_) => std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| String::from_utf8(b).map_err(|_| "not UTF-8 text".into())),
-            }
+            read_rule_file(&path)
         };
         out.push((name, text));
     }
     Ok(out)
+}
+
+/// One rule file's text ([`read_dir`]).
+fn read_rule_file(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let link = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    // A link: what it points to (it must be a regular file, as any other).
+    let meta = if link.file_type().is_symlink() { std::fs::metadata(path).map_err(|e| e.to_string())? } else { link };
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    let too_large = || format!("larger than {} kB", MAX_RULE_FILE >> 10);
+    if meta.len() > MAX_RULE_FILE as u64 {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(MAX_RULE_FILE as u64 + 1).read_to_end(&mut bytes)).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_RULE_FILE {
+        return Err(too_large());
+    }
+    String::from_utf8(bytes).map_err(|_| "not UTF-8 text".into())
 }
 
 /// The texts of a mail the rules read.
@@ -616,6 +698,8 @@ mod tests {
             format!("{}{start}", base.replace("train", "boat")),
             format!("{}{start}", base.replace("x.example.com", "someone@example.com")),
             format!("{base}surprise = 1\n{start}"),
+            format!("{base}each = '^'\n{start}"),
+            format!("{base}each = '(Outbound)?'\n{start}"),
         ] {
             assert!(Rule::parse(&bad).is_err(), "{bad}");
         }
@@ -623,10 +707,40 @@ mod tests {
     }
 
     #[test]
+    fn a_text_of_many_parts_stays_bounded() {
+        // Every line starts a part, each a complete journey but for the
+        // reference and the people, which only the top of the text has:
+        // these were once read again over the whole text for every part.
+        let rule = Rule::parse(
+            "id = \"x\"\nkind = \"train\"\nfrom = [\"x.example.com\"]\neach = '^Go'\n[fields]\n\
+             start = '(?P<day>\\d+) (?P<month>\\w+) (?P<hour>\\d+):(?P<minute>\\d+)'\nfrom = 'from (\\w+)'\nto = 'to (\\w+)'\n\
+             reference = 'Ref ([A-Z]+)'\npeople = 'Passenger: (.+)'\n",
+        )
+        .unwrap();
+        let mut text = String::from("Ref ABC\nPassenger: Alice Example\n");
+        let mut i = 0;
+        while text.len() < MAX_TEXT {
+            text.push_str(&format!("Go {} March 07:{:02} from A{i} to B{i}\n", i % 28 + 1, i % 60));
+            i += 1;
+        }
+        let started = std::time::Instant::now();
+        let got = Rules(vec![rule]).bookings(&mail("a@x.example.com", "Booking"), &Texts { body: &text, ..Default::default() });
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
+        assert!(!got.is_empty() && got.len() <= MAX_BOOKINGS, "{}", got.len());
+        assert!(got.iter().all(|b| b.reference.as_deref() == Some("ABC") && b.people == ["Alice Example"]));
+    }
+
+    #[test]
     fn senders_and_text() {
         assert_eq!(domain_of("Example <a@Mail.Example.COM>").as_deref(), Some("mail.example.com"));
         assert_eq!(domain_of("a@example.com").as_deref(), Some("example.com"));
         assert_eq!(domain_of("nobody"), None);
+        // Several addresses: the first one's.
+        assert_eq!(domain_of("a@example.net, b@rail.example.com").as_deref(), Some("example.net"));
+        assert_eq!(domain_of("A <a@example.net>, B <b@rail.example.com>").as_deref(), Some("example.net"));
+        assert_eq!(domain_of("\"Rail, Example\" <b@rail.example.com>").as_deref(), Some("rail.example.com"));
+        assert_eq!(domain_of("a@example.net>b@rail.example.com"), None);
+        assert_eq!(domain_of("\"a@x\"@rail.example.com").as_deref(), Some("rail.example.com"));
         assert_eq!(plain("  a \u{a0} b \n\n\n\t c  \n"), "a b\n\nc\n");
         assert!(plain(&"é".repeat(MAX_TEXT)).len() <= MAX_TEXT + 1);
         assert!(examples().any_for("x@rail.example.com") && !examples().any_for("x@example.net"));
@@ -711,20 +825,38 @@ mod tests {
         std::fs::write(dir.join("40-binary.toml"), [0xff, 0xfe, 0x00]).unwrap();
         std::fs::write(dir.join("50-again.toml"), rail).unwrap();
         std::fs::create_dir(dir.join("60-dir.toml")).unwrap();
+        // A link to a directory is skipped; one to a rule file is read.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("60-dir.toml"), dir.join("65-link-dir.toml")).unwrap();
+            let elsewhere = scratch_dir("rules-target");
+            std::fs::write(elsewhere.join("air.toml"), include_str!("../rules/examples/example-air.toml")).unwrap();
+            std::os::unix::fs::symlink(elsewhere.join("air.toml"), dir.join("80-air.toml")).unwrap();
+        }
+        // A syntax error: where, not what the file says.
+        std::fs::write(dir.join("90-syntax.toml"), "id = \"secret-looking value\nkind = 1\n").unwrap();
         // A fix for a built-in rule: the same id.
         let fix = include_str!("../rules/sj.toml").replace(r#"markers = ["Bokningsnummer", "Tack för att du reser med oss"]"#, r#"markers = ["Bokningsnummer"]"#);
         std::fs::write(dir.join("70-sj.toml"), &fix).unwrap();
 
         let (rules, log) = Rules::builtin_with_dir(&dir).unwrap();
         let skipped: Vec<&str> = log.iter().filter_map(|l| if let Loaded::Skipped { file, .. } = l { Some(file.as_str()) } else { None }).collect();
-        assert_eq!(skipped, ["20-broken.toml", "30-large.toml", "40-binary.toml", "50-again.toml", "60-dir.toml"], "{log:#?}");
+        let mut expected = vec!["20-broken.toml", "30-large.toml", "40-binary.toml", "50-again.toml", "60-dir.toml"];
+        if cfg!(unix) {
+            expected.push("65-link-dir.toml");
+        }
+        expected.push("90-syntax.toml");
+        assert_eq!(skipped, expected, "{log:#?}");
+        let syntax = log.iter().find_map(|l| if let Loaded::Skipped { file, reason } = l { (file == "90-syntax.toml").then_some(reason) } else { None }).unwrap();
+        assert!(syntax.starts_with("not a valid rule file (line 1, column ") && !syntax.contains("secret"), "{syntax}");
         assert!(log.contains(&Loaded::Added { file: "10-rail.toml".into(), id: "example-rail".into() }));
         assert!(log.contains(&Loaded::Replaced { file: "70-sj.toml".into(), id: "sj".into() }));
         assert!(matches!(&log[1], Loaded::Skipped { reason, .. } if reason.contains("unknown kind boat")), "{log:#?}");
         assert!(matches!(&log[4], Loaded::Skipped { reason, .. } if reason.contains("10-rail.toml")), "{log:#?}");
         // The built-in rule once, the administrator's in its place.
         let ids: Vec<&str> = rules.0.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!((ids.len(), ids[0], ids[ids.len() - 1]), (BUILTIN.len() + 1, "sj", "example-rail"), "{ids:?}");
+        let theirs = if cfg!(unix) { ["example-rail", "example-air"].as_slice() } else { ["example-rail"].as_slice() };
+        assert_eq!((ids.len(), ids[0], &ids[BUILTIN.len()..]), (BUILTIN.len() + theirs.len(), "sj", theirs), "{ids:?}");
         assert_eq!(rules.0[0].markers, ["bokningsnummer"]);
         // Both read mail.
         let m = mail("no-reply@rail.example.com", "Booking confirmation");
