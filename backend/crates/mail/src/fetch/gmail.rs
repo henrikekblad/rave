@@ -134,7 +134,7 @@ fn label_token(label: &str) -> String {
 /// The header lines added at the top of an imported message: where it came
 /// from, its labels (folded at commas), and Gmail's ids.
 pub fn import_headers(account_name: &str, labels: &[String], msgid: Option<u64>, thrid: Option<u64>) -> Vec<u8> {
-    let mut out = super::deliver::fetched_from_header(account_name);
+    let mut out = crate::headers::fetched_from_header(account_name);
     if !labels.is_empty() {
         let mut line = String::from("X-Gmail-Labels: ");
         let mut width = line.len();

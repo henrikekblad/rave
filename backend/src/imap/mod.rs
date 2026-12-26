@@ -1,8 +1,3 @@
-pub(crate) mod attachment_parts;
-pub mod client;
-pub mod connection;
-pub(crate) mod copyuid;
-pub mod error;
-pub mod parse;
-pub mod session_cache;
-pub mod types;
+//! IMAP for the user's own mailbox: rave-mail's (`crates/mail`), at its old paths.
+
+pub use rave_mail::imap::{client, connection, copyuid, error, parse, types};

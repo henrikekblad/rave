@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn only_a_dropped_connection_waits_for_its_retry() {
-        use crate::error::codes as server;
+        use rave_mail::error::codes as server;
         assert!(is_dropped_connection(&FetchError::new(server::SERVER_UNREACHABLE, "Connection reset by peer")));
         assert!(is_dropped_connection(&FetchError::new(server::SERVER_TIMEOUT, "timed out")));
         for code in [codes::AUTH_FAILED, codes::PROTOCOL, codes::HOST_NOT_ALLOWED, codes::FOLDER_MISSING, server::SERVER_TLS_FAILED, server::SERVER_CONNECTION_REFUSED] {

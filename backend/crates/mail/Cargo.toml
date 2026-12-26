@@ -1,0 +1,48 @@
+[package]
+name = "rave-mail"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's mail protocols: the IMAP and SMTP clients, LMTP, other accounts' IMAP servers, the connect policy and TLS"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# Message dates, safe Message-IDs, the split inbox's categories (crates/db).
+rave-db = { workspace = true }
+# Opaque signed S/MIME bodies opened for the reader (crates/smime).
+rave-smime = { workspace = true }
+# IMAP modified UTF-7, tag keywords (crates/sieve).
+rave-sieve = { workspace = true }
+# The workspace's patched async-imap (vendor/async-imap, [patch] in backend/Cargo.toml).
+async-imap = { workspace = true }
+async-native-tls = { workspace = true }
+native-tls = { workspace = true }
+lettre = { workspace = true }
+socket2 = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+reqwest = { workspace = true }
+base64 = { workspace = true }
+mail-parser = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+
+[features]
+# TypeScript bindings of the wire types, as the server's `ts-export`.
+ts-export = ["dep:ts-rs", "rave-db/ts-export"]
+# For the server's tests: the mock IMAP and SMTP clients, the self-signed
+# test certificate (`extra_ca::test_cert`), `test_support::FAKE_PASSWORD`.
+test-support = []

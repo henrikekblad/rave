@@ -299,7 +299,7 @@ async fn delivers_into_the_chosen_folder_creating_it_and_spam_still_to_junk() {
 #[tokio::test]
 async fn with_lmtp_and_filters_sieve_decides_over_the_chosen_folder() {
     let e = env();
-    let (port, mut rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let (port, mut rx) = lmtp::fake::fake_server("250 2.0.0 Saved\r\n").await;
     let remote = FakeRemote::gmail();
     let local = Arc::new(MockImapClient::new());
     let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() };
@@ -319,7 +319,7 @@ async fn with_lmtp_and_filters_sieve_decides_over_the_chosen_folder() {
 #[tokio::test]
 async fn the_proxied_login_is_stored_by_append_not_lmtp() {
     let e = env();
-    let (port, mut rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let (port, mut rx) = lmtp::fake::fake_server("250 2.0.0 Saved\r\n").await;
     let remote = FakeRemote::gmail();
     let local = Arc::new(MockImapClient::new());
     let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() };
@@ -338,7 +338,7 @@ async fn the_proxied_login_is_stored_by_append_not_lmtp() {
 #[tokio::test]
 async fn delivers_over_lmtp_and_spam_by_append_to_junk() {
     let e = env();
-    let (port, mut rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let (port, mut rx) = lmtp::fake::fake_server("250 2.0.0 Saved\r\n").await;
     let remote = FakeRemote::gmail();
     let local = Arc::new(MockImapClient::new());
     let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() };
@@ -370,7 +370,7 @@ async fn delivers_over_lmtp_and_spam_by_append_to_junk() {
 #[tokio::test]
 async fn lmtp_carries_the_remote_flags_and_drops_a_forged_header() {
     let e = env();
-    let (port, mut rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let (port, mut rx) = lmtp::fake::fake_server("250 2.0.0 Saved\r\n").await;
     let remote = FakeRemote::gmail();
     let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() };
     // No login at hand: fetching in the background.
@@ -827,7 +827,7 @@ async fn cleanup_skips_a_folder_renumbered_before_the_move() {
 #[tokio::test]
 async fn a_refused_lmtp_recipient_stops_without_recording() {
     let e = env();
-    let (port, _rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let (port, _rx) = lmtp::fake::fake_server("250 2.0.0 Saved\r\n").await;
     let remote = FakeRemote::new();
     let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "nobody@{local}".into() };
     let svc = service(Arc::clone(&e.db), remote.clone(), Some(lmtp));
@@ -846,7 +846,7 @@ async fn a_refused_lmtp_recipient_stops_without_recording() {
 async fn lmtp_quota_is_temporary_and_a_refused_message_is_recorded() {
     let e = env();
     let remote = FakeRemote::new();
-    let (port, _rx) = lmtp::tests::fake_server("552 5.2.2 <anna@here> Mailbox is full\r\n").await;
+    let (port, _rx) = lmtp::fake::fake_server("552 5.2.2 <anna@here> Mailbox is full\r\n").await;
     let svc = service(Arc::clone(&e.db), remote.clone(), Some(LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() }));
     let account = add_account(&svc, fields(false, None)).await;
     run_account(&svc, USER, &account).await.unwrap();
@@ -855,7 +855,7 @@ async fn lmtp_quota_is_temporary_and_a_refused_message_is_recorded() {
     assert_eq!(err.code, crate::error::codes::QUOTA_EXCEEDED);
     assert!(ledger(&svc).await.is_empty());
 
-    let (port, _rx) = lmtp::tests::fake_server("554 5.6.0 Message refused\r\n").await;
+    let (port, _rx) = lmtp::fake::fake_server("554 5.6.0 Message refused\r\n").await;
     let svc = service(Arc::clone(&e.db), remote.clone(), Some(LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() }));
     let r = run_account(&svc, USER, &account).await.unwrap();
     assert_eq!((r.fetched, r.rejected), (0, 1));
@@ -2306,7 +2306,7 @@ async fn scanned_inbox_mail_gets_rspamds_verdict_and_never_the_senders() {
 async fn ham_over_lmtp_says_no_below_the_flags() {
     let e = env();
     let (url, _) = spam_scan::mock::serve(spam_scan::mock::Answer::Verdict(-1.25, "no action")).await;
-    let (port, mut rx) = lmtp::tests::fake_server("250 2.0.0 Saved\r\n").await;
+    let (port, mut rx) = lmtp::fake::fake_server("250 2.0.0 Saved\r\n").await;
     let remote = FakeRemote::gmail();
     let lmtp = LmtpTarget { host: "127.0.0.1".into(), port, recipient: "{login}".into() };
     let svc = scanning(service(Arc::clone(&e.db), remote.clone(), Some(lmtp)), &url);

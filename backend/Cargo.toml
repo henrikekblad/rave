@@ -37,6 +37,7 @@ rave-calendar = { path = "crates/calendar" }
 rave-chat = { path = "crates/chat" }
 rave-files = { path = "crates/files" }
 rave-contacts = { path = "crates/contacts" }
+rave-mail = { path = "crates/mail" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -75,6 +76,14 @@ mime_guess = "2"
 # The SDK's timeline and sync service (rave-chat).
 matrix-sdk-ui = { version = "0.20", default-features = false }
 
+# The mail protocols (the server and rave-mail).
+socket2 = { version = "0.6", features = ["all"] }
+async-imap = { version = "0.11", default-features = false, features = ["runtime-tokio"] }
+async-native-tls = { version = "0.6", default-features = false, features = ["runtime-tokio"] }
+native-tls = "0.2"
+async-trait = "0.1.89"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
+
 [dependencies]
 # The readers of untrusted files: OCR decoders, the worker process, the
 # attachment text readers (crates/decode).
@@ -104,9 +113,12 @@ rave-chat = { workspace = true }
 # cards and contacts, duplicates, merges, linked people, chat suggestions
 # (crates/contacts).
 rave-contacts = { workspace = true }
+# The mail protocols (crates/mail): the IMAP and SMTP clients, LMTP, other
+# accounts' IMAP servers under the admin's policy, net_guard, extra_ca.
+rave-mail = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
-socket2 = { version = "0.6", features = ["all"] }
+socket2 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 jsonwebtoken = "9"
@@ -117,16 +129,16 @@ tower-http = { version = "0.7", features = ["cors", "compression-gzip", "compres
 tower = "0.5"
 dashmap = "6"
 libc = { workspace = true }
-async-imap = { version = "0.11", default-features = false, features = ["runtime-tokio"] }
-async-native-tls = { version = "0.6", default-features = false, features = ["runtime-tokio"] }
-native-tls = "0.2"
+async-imap = { workspace = true }
+async-native-tls = { workspace = true }
+native-tls = { workspace = true }
 tower_governor = "0.8"
 governor = "0.10"
 rand = { workspace = true }
 base64 = { workspace = true }
 sha2 = { workspace = true }
 rusqlite = { workspace = true }
-async-trait = "0.1.89"
+async-trait = { workspace = true }
 mail-parser = { workspace = true }
 encoding_rs = { workspace = true }
 futures = { workspace = true }
@@ -140,7 +152,7 @@ flate2 = { workspace = true }
 # Files: Google Takeout archives (import into Files). Deflate only, through
 # flate2 (already here); no encryption or other codecs.
 zip = { workspace = true }
-lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "builder"] }
+lettre = { workspace = true }
 uuid = { workspace = true }
 tantivy = "0.26"
 ical = { workspace = true }
@@ -202,7 +214,7 @@ stickers = ["rave-db/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "rave-chat/matrix"]
@@ -230,6 +242,8 @@ rave-calendar = { workspace = true, features = ["test-support"] }
 # The mock bridge and `InternalConfig::for_tests` for the chat tests.
 rave-chat = { workspace = true, features = ["test-support"] }
 rave-files = { workspace = true, features = ["test-support"] }
+# The mock IMAP and SMTP clients, the self-signed test certificate.
+rave-mail = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

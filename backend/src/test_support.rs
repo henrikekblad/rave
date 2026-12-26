@@ -5,6 +5,6 @@
 
 pub(crate) mod probe;
 
-/// Fake password used across mock IMAP/SMTP credentials and login test fixtures.
-/// Not a real secret - never used outside `#[cfg(test)]` code.
-pub(crate) const FAKE_PASSWORD: &str = "hunter2";
+/// Fake password used across mock IMAP/SMTP credentials and login test
+/// fixtures: rave-mail's, which its mock servers use too.
+pub(crate) use rave_mail::test_support::FAKE_PASSWORD;

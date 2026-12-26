@@ -33,14 +33,7 @@ pub const MAX_LOCAL_SEARCHES: usize = 300;
 
 pub use crate::db::import_cleanup::sizes_match;
 
-/// The address in a From header (`Name <a@b>` → `a@b`), lower case.
-pub fn sender_address(from: &str) -> String {
-    let inner = match (from.rfind('<'), from.rfind('>')) {
-        (Some(a), Some(b)) if a < b => &from[a + 1..b],
-        _ => from,
-    };
-    inner.trim().trim_matches('"').to_lowercase()
-}
+pub use rave_mail::headers::sender_address;
 
 /// Whether one of `copies` is this remote message. `own` holds the user's
 /// own addresses (lower case): mail from them must be in Sent here, and so

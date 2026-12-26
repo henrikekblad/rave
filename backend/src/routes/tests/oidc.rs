@@ -2648,7 +2648,7 @@ fn notification_dir_config(c: &mut AppConfig) {
 
 #[tokio::test]
 async fn accepting_an_invitation_notifies_the_user_by_mail() {
-    let (port, mut deliveries) = crate::fetch::lmtp::tests::fake_server("250 2.0.0 OK\r\n").await;
+    let (port, mut deliveries) = crate::fetch::lmtp::fake::fake_server("250 2.0.0 OK\r\n").await;
     NOTIFY_LMTP_PORT.store(port, std::sync::atomic::Ordering::SeqCst);
     let idp = mock_idp().await;
     let e = env_with(notification_dir_config).await;

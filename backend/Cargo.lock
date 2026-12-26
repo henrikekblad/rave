@@ -5173,6 +5173,7 @@ dependencies = [
  "rave-decode",
  "rave-doc-fields",
  "rave-files",
+ "rave-mail",
  "rave-sieve",
  "rave-smime",
  "rave-text",
@@ -5382,6 +5383,34 @@ dependencies = [
  "url",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "rave-mail"
+version = "0.0.0"
+dependencies = [
+ "async-imap",
+ "async-native-tls",
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "futures",
+ "lettre",
+ "mail-parser",
+ "native-tls",
+ "rand 0.9.4",
+ "rave-db",
+ "rave-sieve",
+ "rave-smime",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "socket2",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
 ]
 
 [[package]]

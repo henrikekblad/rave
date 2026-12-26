@@ -29,6 +29,7 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
+use crate::mail_transport::MailTransportExt;
 
 pub const INVITE_TTL_SECS: i64 = 7 * 24 * 3600;
 const INVITE_PATH: &str = "/onboarding";

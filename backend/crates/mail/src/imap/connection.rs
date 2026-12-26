@@ -11,14 +11,14 @@ use super::types::ImapCredentials;
 /// configured address or a custom host when private hosts are allowed;
 /// `Addrs` is the checked address list resolved once for a custom server.
 #[derive(Debug, Clone)]
-pub(crate) enum ConnectTarget {
+pub enum ConnectTarget {
     Host(String),
     Addrs(Vec<std::net::SocketAddr>),
 }
 
 /// Connect to the target's TCP address(es), trying all checked addresses in
 /// turn for `Addrs`.
-pub(crate) async fn connect_tcp(target: &ConnectTarget, port: u16) -> Result<tokio::net::TcpStream, ConnectError> {
+pub async fn connect_tcp(target: &ConnectTarget, port: u16) -> Result<tokio::net::TcpStream, ConnectError> {
     let result = match target {
         ConnectTarget::Host(host) => tokio::net::TcpStream::connect((host.as_str(), port)).await,
         ConnectTarget::Addrs(addrs) => tokio::net::TcpStream::connect(&addrs[..]).await,
@@ -29,7 +29,7 @@ pub(crate) async fn connect_tcp(target: &ConnectTarget, port: u16) -> Result<tok
 /// Whether these capabilities include CONDSTORE (RFC 7162); QRESYNC implies
 /// it. Without it a server may refuse `HIGHESTMODSEQ` in STATUS and
 /// `(CONDSTORE)` in SELECT outright (Proton Mail Bridge answers `BAD`).
-pub(crate) fn has_condstore(caps: &async_imap::types::Capabilities) -> bool {
+pub fn has_condstore(caps: &async_imap::types::Capabilities) -> bool {
     caps.has_str("CONDSTORE") || caps.has_str("QRESYNC")
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn has_condstore(caps: &async_imap::types::Capabilities) -> bool {
 /// plain TCP stream.  Because the two stream types are different concrete
 /// types we use an enum wrapper that implements the traits `async-imap`
 /// requires (`tokio::io::AsyncRead + AsyncWrite + Unpin + Debug`).
-pub(crate) async fn connect(
+pub async fn connect(
     creds: &ImapCredentials,
     target: &ConnectTarget,
     tls_connector: &async_native_tls::TlsConnector,
@@ -53,18 +53,18 @@ pub(crate) async fn connect(
     // An SSO session holds a linked identity, never a mailbox password or a
     // provider token. Refresh the provider token and mint a short-lived Rave
     // mailbox token for Dovecot on every new connection.
-    let endpoint = crate::auth::oidc::MailEndpoint::Imap {
+    let endpoint = crate::oauth::MailEndpoint::Imap {
         host: &creds.host,
         port: creds.port,
         tls: creds.tls,
     };
-    let oauth = match crate::auth::oidc::mail_oauth_token(&creds.password, &creds.email, endpoint).await {
+    let oauth = match crate::oauth::mail_oauth_token(&creds.password, &creds.email, endpoint).await {
         Ok(token) => token,
-        Err(crate::auth::oidc::MailOAuthError::AuthRefused(e)) => {
+        Err(crate::oauth::MailOAuthError::AuthRefused(e)) => {
             warn!(error = %e, "SSO mailbox token refused");
             return Err(ImapError::AuthenticationFailed);
         }
-        Err(crate::auth::oidc::MailOAuthError::Unavailable(e)) => {
+        Err(crate::oauth::MailOAuthError::Unavailable(e)) => {
             warn!(error = %e, "SSO mailbox token request failed transiently");
             return Err(ImapError::ConnectionFailed(ConnectError::Unreachable));
         }
@@ -195,7 +195,7 @@ async fn login(
 }
 
 /// Classify an `async_imap::error::Error` that occurred during LOGIN.
-pub(crate) fn classify_login_error(err: async_imap::error::Error) -> ImapError {
+pub fn classify_login_error(err: async_imap::error::Error) -> ImapError {
     match err {
         async_imap::error::Error::No(_) => ImapError::AuthenticationFailed,
         async_imap::error::Error::Io(e) => {
@@ -214,7 +214,7 @@ pub(crate) fn classify_login_error(err: async_imap::error::Error) -> ImapError {
 }
 
 /// Map a generic `async_imap` error to our `ImapError`.
-pub(crate) fn map_imap_error(err: async_imap::error::Error) -> ImapError {
+pub fn map_imap_error(err: async_imap::error::Error) -> ImapError {
     match err {
         async_imap::error::Error::No(msg) => ImapError::ProtocolError(format!("NO: {msg}")),
         async_imap::error::Error::Io(e) => {
@@ -234,7 +234,7 @@ pub(crate) fn map_imap_error(err: async_imap::error::Error) -> ImapError {
 /// A wrapper enum so that `Session` can be generic over a single type
 /// regardless of whether TLS is used.
 #[derive(Debug)]
-pub(crate) enum ImapStream {
+pub enum ImapStream {
     Tls(async_native_tls::TlsStream<tokio::net::TcpStream>),
     Plain(tokio::net::TcpStream),
 }

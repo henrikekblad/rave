@@ -147,26 +147,7 @@ pub struct RunState {
     pub poison: HashMap<String, u32>,
 }
 
-/// Whether an answer of the source means Gmail limits the account for now.
-pub fn is_lockout(e: &FetchError) -> bool {
-    let text = format!("{} {}", e.message, e.detail.as_deref().unwrap_or("")).to_ascii_uppercase();
-    ["[ALERT]", "[THROTTLED]", "[UNAVAILABLE]", "OVERQUOTA", "BANDWIDTH", "TOO MANY SIMULTANEOUS"]
-        .iter()
-        .any(|k| text.contains(k))
-}
-
-/// Whether an answer of another server means it limits us for now: too many
-/// connections (Dovecot's `mail_max_userip_connections`, Yahoo, iCloud),
-/// throttling (Outlook, Microsoft 365), `[LIMIT]` / `[INUSE]` (RFC 5530).
-pub fn is_throttled(e: &FetchError) -> bool {
-    let text = format!("{} {}", e.message, e.detail.as_deref().unwrap_or("")).to_ascii_uppercase();
-    [
-        "[LIMIT]", "[INUSE]", "[UNAVAILABLE]", "THROTTL", "TOO MANY", "MAXIMUM NUMBER OF CONNECTIONS", "CONNECTION LIMIT",
-        "MAX_USERIP_CONNECTIONS", "SERVER UNAVAILABLE", "TRY AGAIN LATER", "RATE LIMIT", "LIMITS THIS ACCOUNT",
-    ]
-    .iter()
-    .any(|k| text.contains(k))
-}
+pub use rave_mail::fetch::{is_lockout, is_throttled};
 
 /// Errors after which the import cannot go on by itself.
 fn is_fatal(e: &FetchError) -> bool {

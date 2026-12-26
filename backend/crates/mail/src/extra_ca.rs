@@ -137,7 +137,7 @@ pub fn smtp_params(ca: Option<&ExtraCa>, host: &str) -> Result<TlsParameters, le
     builder.build_native()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_cert {
     //! A self-signed certificate for 127.0.0.1 only (EC P-256, valid until
     //! 2126), standing in for a server like Proton Mail Bridge.

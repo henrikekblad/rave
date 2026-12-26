@@ -11,7 +11,7 @@ use super::types::ImapCredentials;
 /// An authenticated IMAP session over our stream wrapper, with the
 /// account's [`SessionCache::forget`] count when it was handed out: one
 /// handed out before the account was forgotten is not kept after use.
-pub(crate) struct ImapSession {
+pub struct ImapSession {
     inner: async_imap::Session<ImapStream>,
     epoch: u64,
     /// Whether the server has CONDSTORE, asked once per session.
@@ -22,7 +22,7 @@ impl ImapSession {
     /// Whether the server supports CONDSTORE (RFC 7162), so `HIGHESTMODSEQ`
     /// and `CHANGEDSINCE` may be sent. Asked with CAPABILITY on first use and
     /// remembered for this session.
-    pub(crate) async fn condstore(&mut self) -> async_imap::error::Result<bool> {
+    pub async fn condstore(&mut self) -> async_imap::error::Result<bool> {
         if let Some(known) = self.condstore {
             return Ok(known);
         }
@@ -71,6 +71,12 @@ pub struct SessionCache {
     epochs: Mutex<HashMap<String, u64>>,
 }
 
+impl Default for SessionCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SessionCache {
     pub fn new() -> Self {
         SessionCache {
@@ -100,7 +106,7 @@ impl SessionCache {
     ///
     /// The lock is released before the async connect so we never hold a
     /// `std::sync::MutexGuard` across an `.await`.
-    pub(crate) async fn acquire(
+    pub async fn acquire(
         &self,
         creds: &ImapCredentials,
         target: &ConnectTarget,
@@ -137,7 +143,7 @@ impl SessionCache {
     }
 
     /// Return a healthy session to the cache after a successful operation.
-    pub(crate) fn release(&self, creds: &ImapCredentials, session: ImapSession) {
+    pub fn release(&self, creds: &ImapCredentials, session: ImapSession) {
         if session.epoch != self.epoch(&creds.email) {
             // Handed out before the account was forgotten (its rights changed).
             return;

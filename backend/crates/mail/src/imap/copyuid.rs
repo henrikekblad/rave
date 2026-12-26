@@ -34,7 +34,7 @@ fn expand(set: &[UidSetMember]) -> Option<Vec<u32>> {
 /// Source → destination UID pairs of one COPYUID: the n-th source UID went to
 /// the n-th destination UID. `None` when the two sets differ in size (the
 /// response cannot be trusted; the caller falls back to searching).
-pub(crate) fn pair(src: &[UidSetMember], dst: &[UidSetMember]) -> Option<Vec<(u32, u32)>> {
+pub fn pair(src: &[UidSetMember], dst: &[UidSetMember]) -> Option<Vec<(u32, u32)>> {
     let src = expand(src)?;
     let dst = expand(dst)?;
     if src.len() != dst.len() {
@@ -45,7 +45,7 @@ pub(crate) fn pair(src: &[UidSetMember], dst: &[UidSetMember]) -> Option<Vec<(u3
 
 /// The UID pairs of a response carrying an OK `COPYUID` code, tagged or not.
 /// `Some(None)` is a COPYUID whose sets do not match up.
-pub(crate) fn of_response(resp: &Response<'_>) -> Option<Option<Vec<(u32, u32)>>> {
+pub fn of_response(resp: &Response<'_>) -> Option<Option<Vec<(u32, u32)>>> {
     let (Response::Data { status: Status::Ok, code: Some(ResponseCode::CopyUid(_, src, dst)), .. }
     | Response::Done { status: Status::Ok, code: Some(ResponseCode::CopyUid(_, src, dst)), .. }) = resp
     else {
@@ -55,7 +55,7 @@ pub(crate) fn of_response(resp: &Response<'_>) -> Option<Option<Vec<(u32, u32)>>
 }
 
 /// The new UID of `uid` among the pairs.
-pub(crate) fn lookup(pairs: &[(u32, u32)], uid: u32) -> Option<u32> {
+pub fn lookup(pairs: &[(u32, u32)], uid: u32) -> Option<u32> {
     pairs.iter().find(|(s, _)| *s == uid).map(|(_, d)| *d)
 }
 

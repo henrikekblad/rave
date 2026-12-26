@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
+use crate::mail_transport::MailTransportExt;
 
 use dashmap::DashMap;
 use tokio::task::JoinHandle;

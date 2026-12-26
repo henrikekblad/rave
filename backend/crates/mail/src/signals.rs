@@ -5,7 +5,7 @@
 //! Only facts are stored, not the category rules, so the category can be
 //! worked out again (a sender rule, a new contact) without asking the server.
 
-use super::Category;
+use rave_db::display_preferences::Category;
 
 /// A List-Id header.
 pub const LIST_ID: i64 = 1;

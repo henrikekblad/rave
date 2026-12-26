@@ -8,6 +8,7 @@ use super::*;
 use crate::auth::session::AuthMethod;
 use crate::auth::user_data::hash_email;
 use std::sync::Mutex;
+use crate::mail_transport::MailTransportExt;
 
 const ADMIN: &str = super::second_factor::ADMIN;
 
