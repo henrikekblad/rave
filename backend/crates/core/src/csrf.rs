@@ -22,8 +22,8 @@ const STATE_CHANGING_METHODS: [Method; 4] = [
 /// requests, while this header check blocks cross-origin form submissions
 /// (browsers do not allow custom headers in simple/form requests).
 pub async fn csrf_protection(request: Request, next: Next) -> Response {
-    #[cfg(test)]
-    if crate::test_support::probe::passes(&request, "csrf") {
+    #[cfg(any(test, feature = "test-support"))]
+    if crate::probe::passes(&request, "csrf") {
         return next.run(request).await;
     }
     if STATE_CHANGING_METHODS.contains(request.method())

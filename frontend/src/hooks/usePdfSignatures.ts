@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBytes, apiDelete, apiGet, apiLinkUrl, apiPostBytes } from "@/lib/api";
 import type { PdfSignature } from "@/types/generated/PdfSignature";
 
-/** Signatures kept for signing PDFs (#265, backend routes/pdf_signatures.rs). */
+/** Signatures kept for signing PDFs (#265, backend crates/prefs/src/pdf_signatures.rs). */
 export const pdfSignatureKeys = {
   list: ["pdf-signatures"] as const,
 };

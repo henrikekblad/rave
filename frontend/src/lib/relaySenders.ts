@@ -9,7 +9,7 @@
  * - the services below (add one by adding an entry), and
  * - the server's list of addresses seen in the user's mail with three or more
  *   clearly different display names (`GET /api/relay-senders`, backend
- *   routes/relay_senders.rs), passed in as `extra`.
+ *   crates/prefs/src/relay_senders.rs), passed in as `extra`.
  *
  * Mail whose display name is the service itself ("GitHub",
  * "github-actions[bot]", "LinkedIn Messages", the address) keeps the plain

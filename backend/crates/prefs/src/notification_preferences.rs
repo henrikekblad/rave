@@ -49,7 +49,7 @@ pub async fn update_notification_preferences(
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::{Demo, Routes};
     use axum::http::Method;
     use axum::routing::get;

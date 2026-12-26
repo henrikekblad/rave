@@ -93,15 +93,7 @@ use remote::{RemoteConnector, RemoteLogin, Security};
 /// Error codes of this feature (translated in the frontend, `errors.server`).
 pub use rave_mail::fetch::{FetchError, codes};
 
-impl From<FetchError> for crate::error::AppError {
-    fn from(e: FetchError) -> Self {
-        let err = crate::error::AppError::BadRequest(e.to_string()).with_code(e.code);
-        match e.detail {
-            Some(d) => err.with_detail(d),
-            None => err,
-        }
-    }
-}
+// `From<FetchError> for AppError` is rave-core's (`rave_core::error`).
 
 /// What the admin allows other accounts to connect to (`FETCH_ALLOWED_PORTS`,
 /// `FETCH_ALLOW_PRIVATE_HOSTS`, `FETCH_ALLOW_PLAIN_IMAP`, `TLS_CA_CERT_PATH`).

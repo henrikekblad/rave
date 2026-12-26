@@ -1,9 +1,10 @@
 //! Errors of chat's operations for the server's routes and agents' tools:
 //! the same shapes as the server's `AppError`, which each converts to one to
-//! one (`From<ChatError> for AppError` in the server), so a chat request
+//! one (`From<ChatError> for AppError` below, rave-core's), so a chat request
 //! answers as before; its text (`Display`, `error_code`) is the same too.
 
 use http::StatusCode;
+use rave_core::error::AppError;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatError {
@@ -93,5 +94,35 @@ impl ChatError {
 impl std::fmt::Display for ChatError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[{}] {}", self.error_code(), self.message())
+    }
+}
+
+/// A server error (the board routes' for chat's join) as the same chat error.
+impl From<AppError> for ChatError {
+    fn from(e: AppError) -> Self {
+        match e {
+            AppError::InternalError(m) => ChatError::InternalError(m),
+            AppError::NotFound(m) => ChatError::NotFound(m),
+            AppError::Unauthorized(m) => ChatError::Unauthorized(m),
+            AppError::BadRequest(m) => ChatError::BadRequest(m),
+            AppError::ServiceUnavailable(m) => ChatError::ServiceUnavailable(m),
+            AppError::Status { status, code, message } => ChatError::Status { status, code, message },
+            AppError::Coded { code, detail, inner } => ChatError::Coded { code, detail, inner: Box::new(ChatError::from(*inner)) },
+        }
+    }
+}
+
+/// A chat error answers as the same `AppError`.
+impl From<ChatError> for AppError {
+    fn from(e: ChatError) -> Self {
+        match e {
+            ChatError::InternalError(m) => AppError::InternalError(m),
+            ChatError::NotFound(m) => AppError::NotFound(m),
+            ChatError::Unauthorized(m) => AppError::Unauthorized(m),
+            ChatError::BadRequest(m) => AppError::BadRequest(m),
+            ChatError::ServiceUnavailable(m) => AppError::ServiceUnavailable(m),
+            ChatError::Status { status, code, message } => AppError::Status { status, code, message },
+            ChatError::Coded { code, detail, inner } => AppError::Coded { code, detail, inner: Box::new(AppError::from(*inner)) },
+        }
     }
 }
