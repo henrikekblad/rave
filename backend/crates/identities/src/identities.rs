@@ -15,13 +15,12 @@ pub async fn list_identities_handler(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    let (identities, smtp) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        Ok((db::identities::list_identities(conn)?, crate::smtp::identity::all(conn)?))
+    let identities = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
+        Ok(crate::host::host().with_smtp(conn, db::identities::list_identities(conn)?)?)
     })
     .await
     .map_err(AppError::InternalError)?;
 
-    let identities = super::identity_smtp::with_smtp(identities, &smtp);
     Ok(Json(serde_json::json!({ "identities": identities })).into_response())
 }
 
@@ -87,7 +86,7 @@ pub async fn create_identity_handler(
     .await
     .map_err(AppError::InternalError)?;
     if identity.as_ref().is_some_and(|i| i.account_id.is_some()) {
-        crate::realtime::sync::restart_source_backfill(&session.user_hash);
+        crate::host::host().restart_source_backfill(&session.user_hash);
     }
 
     match identity {
@@ -105,8 +104,7 @@ fn inherit_account_route(conn: &rusqlite::Connection, identity_id: i64, account_
         .into_iter()
         .find(|(id, _, route)| *id != identity_id && matches!(route, Some((mode, via, _)) if mode == "account" && *via == Some(account_id)));
     let Some((sibling, _, _)) = sibling else { return Ok(()) };
-    let Some(settings) = crate::smtp::identity::get(conn, sibling)? else { return Ok(()) };
-    crate::smtp::identity::set(conn, identity_id, Some(&crate::smtp::identity::Settings { identity_id, ..settings }))
+    crate::host::host().copy_route(conn, sibling, identity_id)
 }
 
 /// An identity with this address already exists (case-insensitive).
@@ -125,8 +123,8 @@ fn email_exists() -> AppError {
 /// (`fetch::source`). True when the identity belongs to an account (the
 /// caller then restarts the backfill).
 fn reclassify_for(conn: &rusqlite::Connection, identity_id: i64) -> DbResult<bool> {
-    match crate::fetch::source::identity_account(conn, identity_id)? {
-        Some(account) => crate::fetch::source::reclassify(conn, &[&account]).map(|_| true),
+    match crate::host::host().identity_account(conn, identity_id)? {
+        Some(account) => crate::host::host().reclassify(conn, &[&account]).map(|_| true),
         None => Ok(false),
     }
 }
@@ -201,7 +199,7 @@ pub async fn update_identity_handler(
         if let Some(to) = moving {
             db::identities::set_account(conn, id, to)?;
             if let Some(to) = to
-                && crate::smtp::identity::get(conn, id)?.is_none()
+                && !crate::host::host().has_route(conn, id)?
             {
                 inherit_account_route(conn, id, to)?;
             }
@@ -211,7 +209,7 @@ pub async fn update_identity_handler(
         // a changed address, or one that joined or left an account, classifies
         // the inbox again (the old account counts too when it was moved away).
         let reset = if moving.is_some() && before.account_id.is_some() {
-            crate::fetch::source::reclassify(conn, &[])?;
+            crate::host::host().reclassify(conn, &[])?;
             true
         } else {
             (data.email.is_some() || moving.is_some()) && reclassify_for(conn, id)?
@@ -222,7 +220,7 @@ pub async fn update_identity_handler(
     .map_err(AppError::InternalError)?;
     let identity = identity.map(|(identity, reset)| {
         if reset {
-            crate::realtime::sync::restart_source_backfill(&session.user_hash);
+            crate::host::host().restart_source_backfill(&session.user_hash);
         }
         identity
     });
@@ -257,10 +255,10 @@ pub async fn delete_identity_handler(
         if db::identities::shared_mailbox_of(conn, id).map_err(|e| e.to_string())?.is_some() {
             return Ok(Err(crate::error::codes::IDENTITY_SHARED_MAILBOX));
         }
-        let account = crate::fetch::source::identity_account(conn, id)?;
+        let account = crate::host::host().identity_account(conn, id)?;
         let deleted = db::identities::delete_identity(conn, id)?;
         if deleted && let Some(account) = &account {
-            crate::fetch::source::reclassify(conn, &[account])?;
+            crate::host::host().reclassify(conn, &[account])?;
         }
         Ok(Ok((deleted, account)))
     })
@@ -275,7 +273,7 @@ pub async fn delete_identity_handler(
         Err(code) => return Err(AppError::BadRequest("A connected account's own address is removed with the account".to_string()).with_code(code)),
     };
     if deleted && account.is_some() {
-        crate::realtime::sync::restart_source_backfill(&session.user_hash);
+        crate::host::host().restart_source_backfill(&session.user_hash);
     }
 
     if deleted {
@@ -286,7 +284,7 @@ pub async fn delete_identity_handler(
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::{Demo, Routes};
     use axum::http::Method;
     use axum::routing::get;

@@ -74,7 +74,8 @@ pub mod filters;
 pub mod folder_mgmt;
 pub mod folders;
 pub mod health;
-pub mod identities;
+// The sender identities' routes (rave-identities), at their old path.
+pub use rave_identities::identities;
 pub mod identity_smtp;
 pub mod image_proxy;
 pub mod link_proxy;
@@ -160,6 +161,8 @@ pub use crate::app::AppServices;
 fn app_routes(config: &AppConfig) -> Routes {
     // `Routes::authed` (rave-core) checks the session with the server's guard.
     rave_core::routes::install_auth_guard(|req, next| Box::pin(crate::auth::middleware::auth_guard(req, next)));
+    // The identities' routes (rave-identities) reach the outgoing servers and the inbox's classification here.
+    rave_identities::host::install(Arc::new(identity_smtp::IdentitiesHost));
     let limits = RateLimits::new(RealIpKeyExtractor { rule: ClientIpRule::from_config(config) });
 
     let api_router = Routes::new()

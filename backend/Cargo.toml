@@ -43,6 +43,7 @@ rave-itinerary = { path = "crates/itinerary" }
 rave-core = { path = "crates/core" }
 rave-prefs = { path = "crates/prefs" }
 rave-pgp = { path = "crates/pgp" }
+rave-identities = { path = "crates/identities" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -139,6 +140,8 @@ rave-core = { workspace = true }
 rave-prefs = { workspace = true }
 # PGP's routes: the user's keys, WKD and key server lookups (crates/pgp).
 rave-pgp = { workspace = true }
+# The sender identities' routes (crates/identities).
+rave-identities = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }

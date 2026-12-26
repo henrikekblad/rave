@@ -5227,6 +5227,7 @@ dependencies = [
  "rave-decode",
  "rave-doc-fields",
  "rave-files",
+ "rave-identities",
  "rave-itinerary",
  "rave-mail",
  "rave-pgp",
@@ -5468,6 +5469,18 @@ dependencies = [
  "url",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "rave-identities"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "rave-core",
+ "rave-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

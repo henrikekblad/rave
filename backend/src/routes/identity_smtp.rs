@@ -182,6 +182,38 @@ pub fn with_smtp(identities: Vec<db::identities::Identity>, smtp: &std::collecti
         .collect()
 }
 
+/// The identities' routes' side of the server (rave-identities, installed
+/// by `routes::app_routes`): the outgoing servers here, the inbox's
+/// classification by account (`fetch::source`) and its backfill.
+pub(crate) struct IdentitiesHost;
+
+impl rave_identities::host::IdentitiesHost for IdentitiesHost {
+    fn with_smtp(&self, conn: &rusqlite::Connection, identities: Vec<db::identities::Identity>) -> db::DbResult<Vec<serde_json::Value>> {
+        Ok(with_smtp(identities, &crate::smtp::identity::all(conn)?))
+    }
+
+    fn has_route(&self, conn: &rusqlite::Connection, identity_id: i64) -> db::DbResult<bool> {
+        Ok(crate::smtp::identity::get(conn, identity_id)?.is_some())
+    }
+
+    fn copy_route(&self, conn: &rusqlite::Connection, from: i64, to: i64) -> db::DbResult<()> {
+        let Some(settings) = crate::smtp::identity::get(conn, from)? else { return Ok(()) };
+        crate::smtp::identity::set(conn, to, Some(&crate::smtp::identity::Settings { identity_id: to, ..settings }))
+    }
+
+    fn identity_account(&self, conn: &rusqlite::Connection, identity_id: i64) -> db::DbResult<Option<String>> {
+        crate::fetch::source::identity_account(conn, identity_id)
+    }
+
+    fn reclassify(&self, conn: &rusqlite::Connection, accounts: &[&str]) -> db::DbResult<usize> {
+        crate::fetch::source::reclassify(conn, accounts)
+    }
+
+    fn restart_source_backfill(&self, user_hash: &str) {
+        crate::realtime::sync::restart_source_backfill(user_hash);
+    }
+}
+
 /// This module's routes (`routes::registry`): signed in, with CSRF.
 pub(crate) fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
