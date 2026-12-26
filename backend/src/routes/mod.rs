@@ -357,6 +357,10 @@ pub(crate) fn route_rules(config: &AppConfig) -> Vec<crate::demo::RouteRule> {
 }
 
 pub fn create_router(svc: AppServices) -> Router {
+    // The chat routes' handlers (rave-chat) read the session and answer
+    // errors as the routes here do.
+    #[cfg(feature = "matrix")]
+    crate::matrix::host::install_web();
     build_router(svc, false)
 }
 

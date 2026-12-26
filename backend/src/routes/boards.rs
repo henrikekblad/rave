@@ -61,7 +61,7 @@ use super::chat_new::remote_for_internal;
 
 pub const LAST_OWNER: &str = "BOARD_LAST_OWNER";
 pub const NOT_ALLOWED: &str = "BOARD_NOT_ALLOWED";
-pub const LIMIT: &str = "BOARD_LIMIT";
+pub const LIMIT: &str = rave_chat::BOARD_LIMIT;
 pub const FAILED: &str = "BOARD_FAILED";
 pub const TOO_MANY: &str = "BOARD_TOO_MANY";
 pub const TOO_LONG: &str = "BOARD_TOO_LONG";
@@ -339,7 +339,7 @@ pub async fn join(
 /// address): joined first when `join` (an invite; or a room joined in another
 /// client that is still an invite here, which joining settles), and its list
 /// made, with the whole state read, when Rave has none yet. The list (JSON).
-pub(super) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: RoomHandle, join: bool) -> Result<Value, AppError> {
+pub(crate) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: RoomHandle, join: bool) -> Result<Value, AppError> {
     let (account, rid) = (c.account.as_str(), room.id());
     let known = db::pool::with_user_db(pool, user, move |conn| shared::list_for_room(conn, account, &rid)).await.map_err(db_err)?;
     if known.is_none() {

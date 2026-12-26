@@ -160,6 +160,7 @@ pub trait ChatSearch: Send + Sync {
 
 /// The server around chat.
 pub trait ChatHost: Send + Sync {
+
     /// To the user's open Rave windows (and Web Push's view of them).
     fn publish<'a>(&'a self, user: &'a str, event: ChatEvent) -> BoxFuture<'a, ()>;
     /// Whether Web Push is set up.
@@ -185,6 +186,14 @@ pub trait ChatHost: Send + Sync {
     fn spawn_boards(&self, client: crate::handle::ClientHandle, user: &str, account: crate::Account) -> Vec<tokio::task::JoinHandle<()>>;
     /// The user's board rooms changed (an invite joined elsewhere).
     fn boards_rooms_changed(&self, user: &str);
+    /// The user's list of a board room (if Rave has one) and how many
+    /// shared boards they are on.
+    fn board_lists<'a>(&'a self, user: &'a str, account: &'a str, room: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>>;
+    /// A board room as a list under Tasks (joined first when `join`): the
+    /// list as the board routes give it.
+    fn open_board<'a>(&'a self, user: &'a str, c: &'a crate::UserClient, room: crate::handle::RoomHandle, join: bool) -> BoxFuture<'a, Result<Value, crate::ChatError>>;
+    /// Remove a task (the task store: task webhooks and agents hear of it).
+    fn remove_task(&self, conn: &rusqlite::Connection, id: &str) -> Result<(), String>;
 }
 
 static HOST: OnceLock<Arc<dyn ChatHost>> = OnceLock::new();
@@ -206,6 +215,7 @@ pub fn host() -> &'static dyn ChatHost {
 pub struct NoHost;
 
 impl ChatHost for NoHost {
+
     fn publish<'a>(&'a self, _: &'a str, _: ChatEvent) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
@@ -238,6 +248,15 @@ impl ChatHost for NoHost {
         Vec::new()
     }
     fn boards_rooms_changed(&self, _: &str) {}
+    fn remove_task(&self, _: &rusqlite::Connection, _: &str) -> Result<(), String> {
+        Err("no task store".to_string())
+    }
+    fn board_lists<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>> {
+        Box::pin(async { Err("no task store".to_string()) })
+    }
+    fn open_board<'a>(&'a self, _: &'a str, _: &'a crate::UserClient, _: crate::handle::RoomHandle, _: bool) -> BoxFuture<'a, Result<Value, crate::ChatError>> {
+        Box::pin(async { Err(crate::ChatError::ServiceUnavailable("no task store".to_string())) })
+    }
 }
 
 /// For the tests here: a host whose events go to the tests that listen,
@@ -257,6 +276,7 @@ pub(crate) mod testing {
     }
 
     impl ChatHost for TestHost {
+
         fn publish<'a>(&'a self, user: &'a str, event: ChatEvent) -> BoxFuture<'a, ()> {
             if let Some(l) = self.listeners.lock().unwrap().get_mut(user) {
                 l.retain(|tx| tx.send(event.clone()).is_ok());
@@ -291,6 +311,15 @@ pub(crate) mod testing {
             NoHost.spawn_boards(c, u, a)
         }
         fn boards_rooms_changed(&self, _: &str) {}
+        fn remove_task(&self, c: &rusqlite::Connection, id: &str) -> Result<(), String> {
+            NoHost.remove_task(c, id)
+        }
+        fn board_lists<'a>(&'a self, u: &'a str, a: &'a str, r: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>> {
+            NoHost.board_lists(u, a, r)
+        }
+        fn open_board<'a>(&'a self, u: &'a str, c: &'a crate::UserClient, r: crate::handle::RoomHandle, j: bool) -> BoxFuture<'a, Result<Value, crate::ChatError>> {
+            NoHost.open_board(u, c, r, j)
+        }
     }
 
     static TEST_HOST: std::sync::LazyLock<Arc<TestHost>> = std::sync::LazyLock::new(Default::default);

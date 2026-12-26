@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, wrap};
 use crate::auth::app_tokens::{SCOPE_CHAT_READ, SCOPE_CHAT_SEND};
 use crate::error::AppError;
+use rave_chat::handle::RoomHandle;
 use rave_chat::ChatError;
 use crate::matrix::UserClient;
 use crate::matrix::chat::{self, direct::DirectBody, send::SendBody};
@@ -193,9 +194,9 @@ async fn clients(ctx: &ToolCtx) -> Result<Vec<std::sync::Arc<UserClient>>, ToolE
 }
 
 /// A joined room of the user's, by its exact id.
-async fn joined_room(ctx: &ToolCtx, id: &str) -> Result<(std::sync::Arc<UserClient>, matrix_sdk::Room), ToolError> {
+async fn joined_room(ctx: &ToolCtx, id: &str) -> Result<(std::sync::Arc<UserClient>, RoomHandle), ToolError> {
     clients(ctx).await?;
-    chat::joined(&ctx.session.user_hash, id.trim()).await.map_err(|e| match e {
+    rave_chat::handle::joined(&ctx.session.user_hash, id.trim()).await.map_err(|e| match e {
         ChatError::NotFound(_) | ChatError::BadRequest(_) => ToolError::from(NO_ROOM),
         _ => ToolError::from("Rave could not open this chat"),
     })
@@ -444,7 +445,7 @@ pub(super) async fn read_messages(ctx: &ToolCtx, a: ReadArgs) -> Result<ToolOutp
     let anchor = a.before.as_deref().map(parse_cursor).transpose()?;
     let thread = a.thread.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let (c, room) = joined_room(ctx, &a.room).await?;
-    let room_id = room.room_id().to_string();
+    let room_id = room.id();
     // A thread's messages are spread over the room: start with more.
     let mut back = anchor.as_ref().map_or(0, |(n, _)| *n) + if thread.is_some() { limit.max(100) } else { limit };
     let (messages, next) = loop {
@@ -460,7 +461,7 @@ pub(super) async fn read_messages(ctx: &ToolCtx, a: ReadArgs) -> Result<ToolOutp
     };
     let rows: Vec<Value> = messages.iter().map(message_row).collect();
     let data = json!({
-        "room": { "id": room_id, "name": c.meta.room_name(&room).await, "network": c.meta.network(&room).await.unwrap_or_else(|| "matrix".into()), "account": c.account },
+        "room": { "id": room_id, "name": c.room_name(&room).await, "network": c.network(&room).await.unwrap_or_else(|| "matrix".into()), "account": c.account },
         "thread": thread,
         "messages": rows,
         "next_before": next,
@@ -561,7 +562,7 @@ fn send_error(e: AppError) -> ToolError {
 pub(super) async fn send_message(ctx: &ToolCtx, a: SendArgs) -> Result<ToolOutput, ToolError> {
     check_body(&a.body)?;
     let (c, room) = joined_room(ctx, &a.room).await?;
-    let network = c.meta.network(&room).await.unwrap_or_else(|| "matrix".into());
+    let network = c.network(&room).await.unwrap_or_else(|| "matrix".into());
     let nonempty = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let (reply_to, thread) = (nonempty(a.reply_to), nonempty(a.thread));
     let (reply, in_thread) = (reply_to.is_some(), thread.is_some());
@@ -575,8 +576,8 @@ pub(super) async fn send_message(ctx: &ToolCtx, a: SendArgs) -> Result<ToolOutpu
         thread,
         also_in_room: false,
     };
-    chat::send::send_message(&c, &room, body).await.map_err(|e| send_error(e.into()))?;
-    let room_id = room.room_id().to_string();
+    c.send(&room, body).await.map_err(|e| send_error(e.into()))?;
+    let room_id = room.id();
     Ok(ToolOutput {
         text: json!({ "status": "sent", "room": room_id, "network": network, "note": "Sent at once; there is no undo." }).to_string(),
         count: Some(1),
@@ -592,13 +593,13 @@ pub struct DirectArgs {
 
 pub(super) async fn open_direct(ctx: &ToolCtx, a: DirectArgs) -> Result<ToolOutput, ToolError> {
     let (_, room) = joined_room(ctx, &a.room).await?;
-    let body = DirectBody { user_id: a.user_id.trim().to_string(), room: room.room_id().to_string(), create: true };
+    let body = DirectBody { user_id: a.user_id.trim().to_string(), room: room.id(), create: true };
     let v = outcome(chat::direct::direct(&ctx.session.user_hash, body).await.map_err(AppError::from)).await?;
     let data = json!({ "room": v["room"], "created": v["created"], "joined": v["joined"] });
     Ok(ToolOutput {
         text: data.to_string(),
         count: Some(1),
-        detail: Some(json!({ "room": v["room"], "from_room": room.room_id().as_str(), "created": v["created"] })),
+        detail: Some(json!({ "room": v["room"], "from_room": room.id(), "created": v["created"] })),
     })
 }
 

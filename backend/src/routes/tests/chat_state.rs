@@ -26,7 +26,7 @@ async fn the_debug_route_is_gone() {
 
 #[test]
 fn chat_mode_needs_internal_or_external_accounts() {
-    use crate::routes::chat::chat_mode;
+    use rave_chat::routes::chat::chat_mode;
     assert_eq!(chat_mode(true, false, false), Some("internal"));
     assert_eq!(chat_mode(true, true, true), Some("internal"));
     assert_eq!(chat_mode(false, true, false), Some("external"));

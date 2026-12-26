@@ -626,6 +626,17 @@ pub fn content_name(content: &Value) -> String {
         .to_string()
 }
 
+/// The largest file a client may send: this server's limit
+/// (`CHAT_MAX_UPLOAD_MB`) and its homeserver's (`m.upload.size`), the
+/// smaller. The room's network may take less (its room features).
+pub async fn max_upload(client: &matrix_sdk::Client) -> u64 {
+    let own = crate::upload::max_upload_bytes();
+    match client.load_or_fetch_max_upload_size().await {
+        Ok(hs) => own.min(u64::from(hs)),
+        Err(_) => own,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

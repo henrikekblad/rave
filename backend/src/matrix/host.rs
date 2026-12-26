@@ -12,8 +12,10 @@ use futures::future::BoxFuture;
 use rave_chat::handle::ClientHandle;
 use rave_chat::host::{AddressGuard, ChatEvent, ChatHost, ChatSearch, ExtractFailure, FileReaders, Sealer};
 use rave_chat::search_doc::{ChatDoc, Removal};
+use rave_chat::web::{ChatConfig, ChatSession};
 use rave_chat::{Account, ChatBadgeRoom, ChatError, ChatMeta, ChatPush, ChatSource};
 
+use crate::auth::session::SessionState;
 use crate::calendar::http::PrivateHosts;
 use crate::db::pool::DbPoolManager;
 use crate::error::AppError;
@@ -122,6 +124,21 @@ impl From<ChatEvent> for MailEvent {
     }
 }
 
+/// A server error (the board routes' for chat's join) as the same chat error.
+impl From<AppError> for ChatError {
+    fn from(e: AppError) -> Self {
+        match e {
+            AppError::InternalError(m) => ChatError::InternalError(m),
+            AppError::NotFound(m) => ChatError::NotFound(m),
+            AppError::Unauthorized(m) => ChatError::Unauthorized(m),
+            AppError::BadRequest(m) => ChatError::BadRequest(m),
+            AppError::ServiceUnavailable(m) => ChatError::ServiceUnavailable(m),
+            AppError::Status { status, code, message } => ChatError::Status { status, code, message },
+            AppError::Coded { code, detail, inner } => ChatError::Coded { code, detail, inner: Box::new(ChatError::from(*inner)) },
+        }
+    }
+}
+
 /// A chat error answers as the same `AppError`.
 impl From<ChatError> for AppError {
     fn from(e: ChatError) -> Self {
@@ -194,6 +211,56 @@ impl ChatHost for ServerHost {
 
     fn boards_rooms_changed(&self, user: &str) {
         super::boards::rooms_changed(user);
+    }
+
+    fn remove_task(&self, conn: &rusqlite::Connection, id: &str) -> Result<(), String> {
+        crate::tasks::store::remove_task(conn, id).map(drop)
+    }
+
+    fn board_lists<'a>(&'a self, user: &'a str, account: &'a str, room: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>> {
+        let (account, room) = (account.to_string(), room.to_string());
+        Box::pin(crate::db::pool::with_user_db(&self.db, user, move |conn| {
+            use crate::tasks::shared;
+            Ok((shared::list_for_room(conn, &account, &room)?, shared::count(conn)?))
+        }))
+    }
+
+    fn open_board<'a>(&'a self, user: &'a str, c: &'a rave_chat::UserClient, room: rave_chat::handle::RoomHandle, join: bool) -> BoxFuture<'a, Result<serde_json::Value, ChatError>> {
+        Box::pin(async move { crate::routes::boards::open_board(&self.db, user, c, room, join).await.map_err(ChatError::from) })
+    }
+}
+
+/// The chat routes' HTTP side: the session, the configuration and errors
+/// as the server's own routes have them.
+struct ServerWeb;
+
+/// Install the chat routes' HTTP side (with the router: also in tests).
+pub fn install_web() {
+    rave_chat::web::install(Arc::new(ServerWeb));
+}
+
+impl rave_chat::web::WebHost for ServerWeb {
+    fn session(&self, extensions: &axum::http::Extensions) -> Option<ChatSession> {
+        extensions.get::<SessionState>().map(|s| ChatSession { user_hash: s.user_hash.clone(), email: s.email.clone() })
+    }
+
+    fn missing(&self) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        AppError::InternalError("Missing request extension".to_string()).into_response()
+    }
+
+    fn config(&self, extensions: &axum::http::Extensions) -> Option<ChatConfig> {
+        let c = extensions.get::<Arc<crate::config::AppConfig>>()?;
+        Some(ChatConfig { base_path: c.base_path.clone(), webauthn_rp_origin: c.webauthn_rp_origin.clone() })
+    }
+
+    fn secure_cookies(&self, parts: &axum::http::request::Parts) -> bool {
+        crate::client_ip::secure_cookies_of(parts)
+    }
+
+    fn error_response(&self, e: ChatError) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        AppError::from(e).into_response()
     }
 }
 

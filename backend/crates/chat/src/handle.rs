@@ -470,6 +470,38 @@ impl crate::UserClient {
         self.meta.sender_name(&room.0, who).await
     }
 
+    /// The name a contact the user linked to a room's person gives it.
+    pub async fn linked_room_name(&self, room: &RoomHandle) -> Option<String> {
+        self.meta.linked_room_name(&room.0).await
+    }
+
+    /// How many rooms the chat index reads: joined, not task boards, not
+    /// bridge management rooms.
+    pub async fn indexed_rooms(&self) -> i64 {
+        let mut n = 0;
+        for r in self.client.joined_rooms() {
+            if !is_board(&r) && self.meta.bridge_room(&r).await.is_none() {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// A room's name as the chat list shows it.
+    pub async fn room_name(&self, room: &RoomHandle) -> Option<String> {
+        self.meta.room_name(&room.0).await
+    }
+
+    /// The network a room is bridged to (`None`: a plain Matrix room).
+    pub async fn network(&self, room: &RoomHandle) -> Option<String> {
+        self.meta.network(&room.0).await
+    }
+
+    /// Send a message as the composer does ([`crate::chat::send::send_message`]).
+    pub async fn send(&self, room: &RoomHandle, body: crate::chat::send::SendBody) -> Result<(), crate::ChatError> {
+        crate::chat::send::send_message(self, &room.0, body).await
+    }
+
     /// A sender's picture in a room (a path under `/api`), as chat shows it.
     pub async fn sender_avatar(&self, room: &RoomHandle, who: &str) -> Option<String> {
         self.meta.sender_avatar(&room.0, who).await

@@ -56,11 +56,7 @@ pub async fn status(
     // The rooms the index reads: not task boards, not bridge management rooms.
     let mut joined: i64 = 0;
     for c in &clients {
-        for r in c.client.joined_rooms() {
-            if !crate::matrix::boards::is_board(&r) && c.meta.bridge_room(&r).await.is_none() {
-                joined += 1;
-            }
-        }
+        joined += c.indexed_rooms().await;
     }
     let progress = db::pool::with_user_db(&db_pool_manager, &user, move |c| db::chat_index::progress(c, &accounts))
         .await

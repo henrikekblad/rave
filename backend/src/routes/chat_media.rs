@@ -4,34 +4,22 @@
 //! files. See [`crate::matrix::media`] and the contract in
 //! [`crate::routes::chat`].
 
-use std::time::Duration;
-
-use axum::extract::{Multipart, Path, Query};
+use axum::extract::{Path, Query};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use matrix_sdk::attachment::{AttachmentInfo, BaseAudioInfo, BaseFileInfo, BaseImageInfo, BaseVideoInfo, Thumbnail};
-use matrix_sdk::media::MediaError;
-use matrix_sdk::ruma::events::room::message::{RoomMessageEventContent, TextMessageEventContent};
-use matrix_sdk::ruma::events::room::MediaSource;
-use matrix_sdk::ruma::{OwnedEventId, UInt};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 pub(crate) use crate::matrix::media::content_name;
-use crate::matrix::chat::joined;
 use crate::auth::session::SessionState;
 use crate::error::AppError;
-use crate::matrix::media::{self, FetchError, FileRefusal};
-use crate::matrix::{unkept, upload};
-use crate::matrix::rooms::{cap, MAX_BODY, MEDIA_TYPES};
-
-/// The room's network or the homeserver does not take a file this large.
-const CHAT_FILE_TOO_LARGE: &str = "CHAT_FILE_TOO_LARGE";
-/// The room's network does not take this kind of file.
-const CHAT_FILE_NOT_ALLOWED: &str = "CHAT_FILE_NOT_ALLOWED";
-/// Longest file name kept, in bytes.
-const MAX_FILENAME: usize = 255;
+use crate::matrix::media::{self, FetchError};
+use crate::matrix::rooms::MEDIA_TYPES;
+use crate::matrix::UserClient;
+// Sending files, and the message a file is in: rave-chat's.
+pub(crate) use rave_chat::routes::attachments::{message_content, MessageContent};
+use rave_chat::routes::attachments::{attachment_body_limit, clean_filename, send_attachment, CHAT_FILE_NOT_ALLOWED, CHAT_FILE_TOO_LARGE};
 
 #[derive(Deserialize)]
 pub struct MediaQuery {
@@ -53,40 +41,6 @@ fn flag(v: &Option<String>) -> bool {
     matches!(v.as_deref(), Some("1" | "true"))
 }
 
-/// A file name fit for a header and a disk: no control characters, no
-/// directories, not empty.
-/// Most waveform points kept.
-const MAX_WAVEFORM: usize = 256;
-
-/// A voice message's waveform as the web app sends it (comma-separated
-/// numbers 0–1); anything else is dropped.
-fn waveform(s: &str) -> Vec<f32> {
-    s.split(',').filter_map(|v| v.trim().parse::<f32>().ok()).filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)).take(MAX_WAVEFORM).collect()
-}
-
-fn clean_filename(name: &str) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
-    let s: String = base.chars().filter(|c| !c.is_control()).collect();
-    let s = cap(s.trim(), MAX_FILENAME);
-    if s.is_empty() || s == "." || s == ".." { "file".to_string() } else { s }
-}
-
-/// The new content of a message's latest edit (as the room's timeline has
-/// it, so only an edit by the message's sender) when that is a media message.
-async fn latest_media_edit(c: &crate::matrix::UserClient, room: &matrix_sdk::Room, eid: &OwnedEventId) -> Option<Value> {
-    let t = c.timeline(room.room_id()).await.ok()?;
-    let item = t.item_by_event_id(eid).await?;
-    let edit: Value = item.latest_edit_json()?.deserialize_as().ok()?;
-    media_edit_content(&edit)
-}
-
-/// An edit event's `m.new_content` when it is a media message.
-fn media_edit_content(edit: &Value) -> Option<Value> {
-    let new = &edit["content"]["m.new_content"];
-    new["msgtype"].as_str().filter(|t| MEDIA_TYPES.contains(t))?;
-    Some(new.clone())
-}
-
 /// `GET /api/chat/rooms/{id}/media/{event_id}` (`?thumbnail=1`,
 /// `?thumbnail=small` for a list's thumbnail, `?thumbnail=grid` for a tile's,
 /// `?thumbnail=frame` for a video's poster, `?download=1`,
@@ -104,7 +58,7 @@ pub async fn media(
     let found = message_content(&session.user_hash, &id, &event_id).await?;
     let content = &found.content;
     if let Some(index) = q.preview {
-        return preview_image(&found.client.client, content, index).await;
+        return preview_image(&found.client, content, index).await;
     }
     let msgtype = found.msgtype.as_deref().ok_or_else(no_file)?;
     if q.thumbnail.as_deref() == Some("frame") {
@@ -115,9 +69,9 @@ pub async fn media(
         Some("grid") => Some(media::GRID_THUMB),
         _ => None,
     } {
-        return small_thumbnail(&found.client.client, msgtype, content, side).await;
+        return small_thumbnail(&found.client, msgtype, content, side).await;
     }
-    let (data, mime) = fetch_bytes(&found.client.client, msgtype, content, flag(&q.thumbnail)).await?;
+    let (data, mime) = fetch_bytes(&found.client, msgtype, content, flag(&q.thumbnail)).await?;
     let name = q
         .name
         .as_deref()
@@ -130,13 +84,13 @@ pub async fn media(
 /// `?thumbnail=small|grid`: a list's (or tile's) thumbnail of a picture or video
 /// ([`media::fetch_list_thumbnail`]), never the original; 404 when there is
 /// none, and the list shows the file's icon.
-async fn small_thumbnail(client: &matrix_sdk::Client, msgtype: &str, content: &Value, side: u32) -> Result<Response, AppError> {
+async fn small_thumbnail(c: &UserClient, msgtype: &str, content: &Value, side: u32) -> Result<Response, AppError> {
     let name = content_name(content);
     let heic = crate::files::kinds::is_heic(content["info"]["mimetype"].as_str().unwrap_or_default(), &name);
     if !crate::search::chat::list_thumbnail(msgtype, content, heic) {
         return Err(no_file());
     }
-    let (data, mime) = media::fetch_list_thumbnail(client, msgtype, content, heic, side).await.map_err(fetch_error)?;
+    let (data, mime) = media::fetch_list_thumbnail(&c.client, msgtype, content, heic, side).await.map_err(fetch_error)?;
     Ok(file_response(data, mime, &clean_filename(&name), false, None))
 }
 
@@ -205,7 +159,7 @@ async fn video_poster(data_dir: &str, user: &str, room: &str, event_id: &str, fo
     }
     let has_thumb = info["thumbnail_url"].as_str().is_some() || info["thumbnail_file"]["url"].as_str().is_some();
     if has_thumb {
-        match fetch_bytes(&found.client.client, msgtype, content, true).await {
+        match fetch_bytes(&found.client, msgtype, content, true).await {
             Ok((data, mime)) if media::sniff_image(&data).is_some() => return Ok(poster_response(data, &mime)),
             Ok(_) => {}
             Err(e) => tracing::debug!(error = %e, "Chat: a video's own thumbnail failed, a frame instead"),
@@ -234,7 +188,7 @@ async fn video_poster(data_dir: &str, user: &str, room: &str, event_id: &str, fo
     if let Some(t) = thumbs::read_cached(&path).await.map_err(io)? {
         return cached(t);
     }
-    let (data, mime) = fetch_bytes(&found.client.client, msgtype, content, false).await.inspect_err(|_| {
+    let (data, mime) = fetch_bytes(&found.client, msgtype, content, false).await.inspect_err(|_| {
         poster_failed(&path, true);
     })?;
     if data.len() as u64 > MAX_FRAME_SOURCE {
@@ -266,56 +220,9 @@ fn no_file() -> AppError {
     AppError::NotFound("No such file".to_string())
 }
 
-/// A message of a joined room the user may see, with the content its file
-/// is in.
-pub(crate) struct MessageContent {
-    pub client: std::sync::Arc<crate::matrix::UserClient>,
-    /// The content shown: a media edit's new content, a kept file's noted one.
-    pub content: Value,
-    /// `m.image`, `m.file`, `m.video`, `m.audio` or `m.sticker`; `None` for
-    /// a message without a file.
-    pub msgtype: Option<String>,
-}
-
-/// The message `event_id` of the user's joined room `id`, as its file is
-/// served (not one hidden by a removal of history or of the message).
-pub(crate) async fn message_content(user: &str, id: &str, event_id: &str) -> Result<MessageContent, AppError> {
-    let (c, room) = joined(user, id).await?;
-    super::chat_actions::check_visible(user, &c, id, event_id).await?;
-    let eid = OwnedEventId::try_from(event_id).map_err(|_| AppError::BadRequest("bad event id".to_string()))?;
-    let ev = room.load_or_fetch_event(&eid, None).await.map_err(|_| no_file())?;
-    let v: Value = ev.raw().deserialize_as().unwrap_or_default();
-    // A deleted file the user kept (its content noted when it arrived; the
-    // homeserver pruned the event's): that content.
-    let kept = if v["unsigned"]["redacted_because"].is_object() || v["content"].as_object().is_some_and(|o| o.is_empty()) {
-        crate::matrix::index::kept_media(user, c.account, event_id).await
-    } else {
-        None
-    };
-    let (kind, content) = match kept {
-        Some(k) => (Some("m.room.message".to_string()), k),
-        None => {
-            let content = match latest_media_edit(&c, &room, &eid).await {
-                // A placeholder the bridge later edited into the file (Google
-                // Messages sends "Waiting for attachment …" until the phone
-                // has delivered it): the edit's file, as the timeline shows it.
-                Some(edited) => edited,
-                None => v["content"].clone(),
-            };
-            (v["type"].as_str().map(str::to_string), content)
-        }
-    };
-    let msgtype = match kind.as_deref() {
-        Some("m.room.message") => content["msgtype"].as_str().filter(|t| MEDIA_TYPES.contains(t)).map(str::to_string),
-        Some("m.sticker") => Some("m.sticker".to_string()),
-        _ => None,
-    };
-    Ok(MessageContent { client: c, content, msgtype })
-}
-
 /// The file (or its thumbnail) of a media content, decrypted, with its type.
-pub(crate) async fn fetch_bytes(client: &matrix_sdk::Client, msgtype: &str, content: &Value, thumbnail: bool) -> Result<(Vec<u8>, String), AppError> {
-    media::fetch(client, msgtype, content, thumbnail).await.map_err(fetch_error)
+pub(crate) async fn fetch_bytes(c: &UserClient, msgtype: &str, content: &Value, thumbnail: bool) -> Result<(Vec<u8>, String), AppError> {
+    media::fetch(&c.client, msgtype, content, thumbnail).await.map_err(fetch_error)
 }
 
 fn fetch_error(e: FetchError) -> AppError {
@@ -346,7 +253,7 @@ pub(crate) struct ChatFile {
 pub(crate) async fn chat_file(user: &str, id: &str, event_id: &str) -> Result<ChatFile, AppError> {
     let found = message_content(user, id, event_id).await?;
     let msgtype = found.msgtype.as_deref().filter(|t| MEDIA_TYPES.contains(t)).ok_or_else(no_file)?;
-    let (data, mime) = fetch_bytes(&found.client.client, msgtype, &found.content, false).await?;
+    let (data, mime) = fetch_bytes(&found.client, msgtype, &found.content, false).await?;
     Ok(ChatFile { data, mime, name: clean_filename(&content_name(&found.content)), account: found.client.account })
 }
 
@@ -535,8 +442,8 @@ fn avatar_headers(h: &mut HeaderMap, etag: &str) {
 
 /// The picture of a link preview (`?preview=<index>`): raster images only,
 /// hardened as chat media, cached privately.
-async fn preview_image(client: &matrix_sdk::Client, content: &Value, index: usize) -> Result<Response, AppError> {
-    let data = media::fetch_preview_image(client, content, index).await.map_err(|e| match e {
+async fn preview_image(c: &UserClient, content: &Value, index: usize) -> Result<Response, AppError> {
+    let data = media::fetch_preview_image(&c.client, content, index).await.map_err(|e| match e {
         FetchError::NotFound => AppError::NotFound("No such picture".to_string()),
         FetchError::TooLarge => AppError::Status {
             status: StatusCode::PAYLOAD_TOO_LARGE,
@@ -591,248 +498,6 @@ fn file_response(data: Vec<u8>, mime: &str, filename: &str, download: bool, rang
     }
     res
 }
-
-fn refusal(r: FileRefusal) -> AppError {
-    match r {
-        FileRefusal::TooLarge { max } => AppError::Status {
-            status: StatusCode::PAYLOAD_TOO_LARGE,
-            code: CHAT_FILE_TOO_LARGE,
-            message: format!("This chat takes files up to {max} bytes"),
-        },
-        FileRefusal::NotAllowed => AppError::Status {
-            status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            code: CHAT_FILE_NOT_ALLOWED,
-            message: "This chat does not take this kind of file".to_string(),
-        },
-    }
-}
-
-/// What the web app sent with a file: the file itself staged on disk.
-#[derive(Default)]
-struct Upload {
-    file: Option<(String, String, upload::Staged)>,
-    thumbnail: Option<Vec<u8>>,
-    caption: Option<String>,
-    width: Option<u64>,
-    height: Option<u64>,
-    duration_ms: Option<u64>,
-    thumbnail_width: Option<u64>,
-    thumbnail_height: Option<u64>,
-    /// A recorded voice message (MSC3245), with its waveform (0–1 each).
-    voice: bool,
-    waveform: Option<Vec<f32>>,
-    reply_to: Option<String>,
-    thread: Option<String>,
-    /// `keep=0`: the user chose not to keep a large file here ([`unkept`]).
-    not_kept: bool,
-}
-
-fn upload_error(e: upload::UploadError) -> AppError {
-    match e {
-        upload::UploadError::TooLarge { max } => refusal(FileRefusal::TooLarge { max }),
-        upload::UploadError::Body(e) => AppError::BadRequest(format!("The file did not arrive: {e}")),
-        upload::UploadError::Io(e) => {
-            tracing::warn!(error = %e, "Matrix: staging a file failed");
-            AppError::InternalError("The file could not be stored for sending".to_string())
-        }
-        upload::UploadError::Failed(e) => {
-            tracing::warn!(error = %e, "Matrix: uploading a file failed");
-            AppError::Status { status: StatusCode::BAD_GATEWAY, code: "CHAT_SEND_FAILED", message: "The file could not be sent".to_string() }
-        }
-    }
-}
-
-/// Read the form; the file is streamed to `dir` (at most `max` bytes),
-/// whatever order the fields come in.
-async fn read_upload(mut multipart: Multipart, dir: &std::path::Path, max: u64) -> Result<Upload, AppError> {
-    let bad = |e: axum::extract::multipart::MultipartError| AppError::BadRequest(format!("Invalid multipart data: {e}"));
-    let mut u = Upload::default();
-    while let Some(field) = multipart.next_field().await.map_err(bad)? {
-        let name = field.name().unwrap_or("").to_string();
-        match name.as_str() {
-            "file" => {
-                let filename = clean_filename(field.file_name().unwrap_or("file"));
-                let ct = field.content_type().unwrap_or("application/octet-stream").to_string();
-                let staged = upload::stage(dir, field, max).await.map_err(upload_error)?;
-                u.file = Some((filename, ct, staged));
-            }
-            "thumbnail" => {
-                let data = field.bytes().await.map_err(bad)?;
-                if data.len() > media::MAX_THUMBNAIL {
-                    return Err(AppError::BadRequest("thumbnail too large".to_string()));
-                }
-                u.thumbnail = Some(data.to_vec());
-            }
-            "caption" => u.caption = Some(cap(&field.text().await.map_err(bad)?, MAX_BODY)),
-            "voice" => u.voice = field.text().await.map_err(bad)?.trim() == "1",
-            "keep" => u.not_kept = field.text().await.map_err(bad)?.trim() == "0",
-            "waveform" => u.waveform = Some(waveform(&field.text().await.map_err(bad)?)),
-            "reply_to" | "thread" => {
-                let v = field.text().await.map_err(bad)?.trim().to_string();
-                let v = (!v.is_empty()).then_some(v);
-                if name == "thread" { u.thread = v } else { u.reply_to = v }
-            }
-            "width" | "height" | "duration" | "thumbnail_width" | "thumbnail_height" => {
-                let v = field.text().await.map_err(bad)?.trim().parse::<u64>().ok();
-                match name.as_str() {
-                    "width" => u.width = v,
-                    "height" => u.height = v,
-                    "duration" => u.duration_ms = v,
-                    "thumbnail_width" => u.thumbnail_width = v,
-                    _ => u.thumbnail_height = v,
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(u)
-}
-
-/// The largest file a client may send: this server's limit
-/// (`CHAT_MAX_UPLOAD_MB`) and its homeserver's (`m.upload.size`), the
-/// smaller. The room's network may take less (its room features).
-pub async fn max_upload(client: &matrix_sdk::Client) -> u64 {
-    let own = upload::max_upload_bytes();
-    match client.load_or_fetch_max_upload_size().await {
-        Ok(hs) => own.min(u64::from(hs)),
-        Err(_) => own,
-    }
-}
-
-/// Whether a file sent to this room may go "not kept": a bridged room of
-/// the main account on this server's homeserver, deleting set up, and a
-/// file at least [`upload::ASK_KEEP_BYTES`].
-async fn may_not_keep(c: &crate::matrix::UserClient, room: &matrix_sdk::Room, size: u64) -> bool {
-    size >= upload::ASK_KEEP_BYTES
-        && c.account == crate::matrix::Account::Main
-        && unkept::available()
-        && crate::matrix::global().is_some_and(|m| m.internal().is_some())
-        && c.meta.is_bridged(room).await
-}
-
-/// `POST /api/chat/rooms/{id}/attachments` (multipart): upload a file and
-/// send it as an image, video, audio or file message (encrypted in an
-/// encrypted room), with the image size, a thumbnail and a caption the web
-/// app made; `voice=1` (with `waveform`) makes a recorded clip a voice
-/// message, `reply_to` / `thread` relate it as text does
-/// ([`super::chat_compose`]); `keep=0` sends a large file to a bridged chat
-/// without keeping it here ([`unkept`]). The file is streamed to disk and
-/// from there to the homeserver ([`upload`]), never held in memory whole.
-/// Checked against `CHAT_MAX_UPLOAD_MB` as it comes, then the network's
-/// `com.beeper.room_features` and the homeserver's upload limit.
-pub async fn send_attachment(
-    Extension(session): Extension<SessionState>,
-    Path(id): Path<String>,
-    multipart: Multipart,
-) -> Result<Response, AppError> {
-    let (c, room) = joined(&session.user_hash, &id).await?;
-    let m = crate::matrix::global().ok_or_else(|| AppError::InternalError("Chat is not set up".to_string()))?;
-    let u = read_upload(multipart, &m.upload_dir(&session.user_hash), upload::max_upload_bytes()).await?;
-    let (filename, ct, staged) = u.file.ok_or_else(|| AppError::BadRequest("No file".to_string()))?;
-    let mime: mime::Mime = ct.parse().unwrap_or(mime::APPLICATION_OCTET_STREAM);
-    let msgtype = media::msgtype_for(mime.essence_str());
-    let size = staged.size;
-    let features = c.meta.features(&room).await;
-    // A voice message goes by the network's voice entry when it has one.
-    let kind = match features.as_ref() {
-        Some(f) if u.voice && msgtype == "m.audio" && f["file"][media::VOICE_TYPE].is_object() => media::VOICE_TYPE,
-        _ => msgtype,
-    };
-    media::check_file(features.as_ref(), kind, mime.essence_str(), size).map_err(refusal)?;
-    if let Ok(max) = c.client.load_or_fetch_max_upload_size().await
-        && size > u64::from(max)
-    {
-        return Err(refusal(FileRefusal::TooLarge { max: max.into() }));
-    }
-    let not_kept = u.not_kept && may_not_keep(&c, &room, size).await;
-
-    let n = |v: Option<u64>| v.and_then(UInt::new);
-    let duration = u.duration_ms.map(Duration::from_millis);
-    let info = match msgtype {
-        "m.image" => AttachmentInfo::Image(BaseImageInfo { width: n(u.width), height: n(u.height), size: UInt::new(size), ..Default::default() }),
-        "m.video" => AttachmentInfo::Video(BaseVideoInfo { width: n(u.width), height: n(u.height), size: UInt::new(size), duration, ..Default::default() }),
-        "m.audio" if u.voice => AttachmentInfo::Voice(BaseAudioInfo { duration, size: UInt::new(size), waveform: u.waveform }),
-        "m.audio" => AttachmentInfo::Audio(BaseAudioInfo { duration, size: UInt::new(size), ..Default::default() }),
-        _ => AttachmentInfo::File(BaseFileInfo { size: UInt::new(size) }),
-    };
-    // A thumbnail only for pictures and videos, and only a raster image.
-    let thumbnail = u.thumbnail.filter(|_| matches!(msgtype, "m.image" | "m.video")).and_then(|t| {
-        let ty: mime::Mime = media::sniff_image(&t)?.parse().ok()?;
-        Some(Thumbnail {
-            size: UInt::new(t.len() as u64)?,
-            width: n(u.thumbnail_width)?,
-            height: n(u.thumbnail_height)?,
-            content_type: ty,
-            data: t,
-        })
-    });
-    let reply = crate::matrix::chat::send::reply_for(u.reply_to.as_deref(), u.thread.as_deref())?;
-    let caption = u.caption.filter(|c| !c.trim().is_empty()).map(TextMessageEventContent::markdown);
-
-    let sdk_failed = |e: matrix_sdk::Error| match e {
-        matrix_sdk::Error::Media(MediaError::MediaTooLargeToUpload { max, .. }) => refusal(FileRefusal::TooLarge { max: max.into() }),
-        e => {
-            tracing::warn!(error = %e, "Matrix: sending a file failed");
-            AppError::Status { status: StatusCode::BAD_GATEWAY, code: "CHAT_SEND_FAILED", message: "The file could not be sent".to_string() }
-        }
-    };
-    let encrypted = room.latest_encryption_state().await.map_err(sdk_failed)?.is_encrypted();
-    let (source, thumbnail) = if encrypted {
-        let file = upload::upload_encrypted(&c.client, &staged).await.map_err(upload_error)?;
-        let thumb = match thumbnail {
-            Some(t) => {
-                let (data, _, info) = t.into_parts();
-                let f = c.client.upload_encrypted_file(&mut std::io::Cursor::new(data)).await.map_err(sdk_failed)?;
-                Some((MediaSource::Encrypted(Box::new(f)), info))
-            }
-            None => None,
-        };
-        (MediaSource::Encrypted(Box::new(file)), thumb)
-    } else {
-        let uri = upload::upload_plain(&c.client, &staged, mime.essence_str()).await.map_err(upload_error)?;
-        let thumb = match thumbnail {
-            Some(t) => {
-                let (data, ty, info) = t.into_parts();
-                let r = c.client.media().upload(&ty, data, None).await.map_err(sdk_failed)?;
-                Some((MediaSource::Plain(r.content_uri), info))
-            }
-            None => None,
-        };
-        (MediaSource::Plain(uri), thumb)
-    };
-    // The bytes are on the homeserver: the temporary file goes now.
-    drop(staged);
-    let mxc = match &source {
-        MediaSource::Plain(u) => u.to_string(),
-        MediaSource::Encrypted(f) => f.url.to_string(),
-    };
-    let mut content = RoomMessageEventContent::new(upload::message_type(&mime, filename, source, caption, info, thumbnail));
-    if let Some(reply) = reply {
-        content = room.make_reply_event(content.into(), reply).await.map_err(|e| {
-            tracing::debug!(error = %e, "Matrix: reply target of a file");
-            AppError::NotFound("The message to answer was not found".to_string())
-        })?;
-    }
-    let event_id = if not_kept {
-        let mut raw = serde_json::to_value(&content).map_err(|e| AppError::InternalError(e.to_string()))?;
-        raw[unkept::NOT_KEPT_FIELD] = Value::Bool(true);
-        room.send_raw("m.room.message", raw).await.map_err(sdk_failed)?.response.event_id
-    } else {
-        room.send(content).await.map_err(sdk_failed)?.response.event_id
-    };
-    if not_kept {
-        let p = unkept::Pending { room: room.room_id().to_string(), event: event_id.to_string(), mxc, at: chrono::Utc::now().timestamp(), tries: 0, retry_at: 0 };
-        unkept::add(&m.unkept_file(&session.user_hash), &session.user_hash, p).await;
-    }
-    Ok(Json(json!({ "status": "sent", "kept": !not_kept })).into_response())
-}
-
-/// The body a file request may bring: the largest file, its thumbnail and
-/// the other fields.
-fn attachment_body_limit() -> usize {
-    usize::try_from(upload::max_upload_bytes()).unwrap_or(usize::MAX).saturating_add(media::MAX_THUMBNAIL + 256 * 1024)
-}
-
 
 /// This module's routes (`routes::registry`): signed in, with CSRF; slow ones logged (`matrix::timing`).
 pub(crate) fn routes() -> crate::routes::Routes {
@@ -894,38 +559,6 @@ mod tests {
         assert!(poster_failed(path, false));
         POSTER_FAILED.lock().unwrap().insert(path.to_path_buf(), std::time::Instant::now() - POSTER_FAILED_FOR);
         assert!(!poster_failed(path, false));
-    }
-
-    #[test]
-    fn a_placeholder_edited_into_a_file_serves_the_file() {
-        // Google Messages: "Waiting for attachment" first, the picture as an edit.
-        let edit = json!({"type": "m.room.message", "content": {
-            "msgtype": "m.image", "body": "* photo.jpeg",
-            "m.new_content": {"msgtype": "m.image", "body": "photo.jpeg", "url": "mxc://example.com/p", "info": {"mimetype": "image/jpeg"}},
-            "m.relates_to": {"rel_type": "m.replace", "event_id": "$placeholder"}}});
-        let new = media_edit_content(&edit).expect("the edit's file");
-        assert_eq!(new["url"], "mxc://example.com/p");
-        assert!(media::source(&new).is_some());
-        // A text edit is not a file.
-        let text = json!({"content": {"m.new_content": {"msgtype": "m.text", "body": "hi"}}});
-        assert!(media_edit_content(&text).is_none());
-        assert!(media_edit_content(&json!({"content": {}})).is_none());
-    }
-
-    #[test]
-    fn waveforms_are_clamped() {
-        assert_eq!(waveform("0, 0.5,2,-1,x,NaN"), vec![0.0, 0.5, 1.0, 0.0]);
-        assert_eq!(waveform(&"0.1,".repeat(1000)).len(), MAX_WAVEFORM);
-    }
-
-    #[test]
-    fn file_names_are_cleaned() {
-        assert_eq!(clean_filename("../../etc/passwd"), "passwd");
-        assert_eq!(clean_filename("C:\\x\\a b.png"), "a b.png");
-        assert_eq!(clean_filename("a\r\nb.txt"), "ab.txt");
-        assert_eq!(clean_filename(""), "file");
-        assert_eq!(clean_filename(".."), "file");
-        assert!(clean_filename(&"å".repeat(400)).len() <= MAX_FILENAME);
     }
 
     #[test]

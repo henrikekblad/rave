@@ -222,12 +222,17 @@ where
         parts: &mut axum::http::request::Parts,
         _state: &S,
     ) -> Result<Self, Self::Rejection> {
-        // No config: the safe answer.
-        let Some(config) = parts.extensions.get::<Arc<AppConfig>>() else { return Ok(SecureCookies(true)) };
-        let socket_ip = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|ci| ci.0.ip());
-        let trusted = socket_ip.is_some_and(|ip| ClientIpRule::from_config(config).is_trusted(&ip));
-        Ok(SecureCookies(secure_cookies(config, trusted, &parts.headers)))
+        Ok(SecureCookies(secure_cookies_of(parts)))
     }
+}
+
+/// [`SecureCookies`] of a request (also for the chat routes, rave-chat's).
+pub(crate) fn secure_cookies_of(parts: &axum::http::request::Parts) -> bool {
+    // No config: the safe answer.
+    let Some(config) = parts.extensions.get::<Arc<AppConfig>>() else { return true };
+    let socket_ip = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|ci| ci.0.ip());
+    let trusted = socket_ip.is_some_and(|ip| ClientIpRule::from_config(config).is_trusted(&ip));
+    secure_cookies(config, trusted, &parts.headers)
 }
 
 /// Whether cookies set in answer to a request get `Secure`.

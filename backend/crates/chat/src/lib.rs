@@ -36,6 +36,12 @@ pub struct ChatPerson {
 /// The room type (`m.room.create` `type`) of a shared task board.
 pub const BOARD_ROOM_TYPE: &str = "se.sensnology.rave.board";
 
+/// Shared boards a user may be on at most.
+pub const MAX_SHARED_BOARDS: i64 = 50;
+
+/// The error code when that many are reached.
+pub const BOARD_LIMIT: &str = "BOARD_LIMIT";
+
 /// In a data directory moved to another name: the name it had, which its
 /// chat secrets stay bound to (see `manager::MatrixManager`).
 pub const CHAT_OWNER_FILE: &str = "matrix-owner";
@@ -121,6 +127,10 @@ pub mod index;
 pub mod manager;
 #[cfg(feature = "matrix")]
 pub mod pages;
+#[cfg(feature = "matrix")]
+pub mod routes;
+#[cfg(feature = "matrix")]
+pub mod web;
 #[cfg(feature = "matrix")]
 pub mod history;
 #[cfg(feature = "matrix")]

@@ -11,47 +11,7 @@
 //!   typing in a room now (not the user or their own network accounts), an
 //!   empty list when nobody is (see [`crate::matrix::chat::typing_users`]).
 
-use std::sync::Arc;
-
-use axum::extract::Path;
-use axum::response::{IntoResponse, Response};
-use axum::{Extension, Json};
-use serde::Deserialize;
-use serde_json::json;
-
-use crate::auth::session::SessionState;
-use crate::db;
-use crate::error::AppError;
-
-use crate::matrix::chat::joined;
-
-#[derive(Deserialize)]
-pub struct TypingBody {
-    pub typing: bool,
-}
-
-pub async fn typing(
-    Extension(session): Extension<SessionState>,
-    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
-    Path(id): Path<String>,
-    Json(b): Json<TypingBody>,
-) -> Result<Response, AppError> {
-    let (_, room) = joined(&session.user_hash, &id).await?;
-    if b.typing
-        && !db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::display_preferences::chat_send_typing)
-            .await
-            .map_err(AppError::InternalError)?
-    {
-        return Ok(Json(json!({ "status": "off" })).into_response());
-    }
-    // Typing is a hint: a homeserver that refuses it is not the user's problem.
-    if let Err(e) = room.typing_notice(b.typing).await {
-        tracing::debug!(error = %e, "Matrix: typing notice");
-    }
-    Ok(Json(json!({ "status": "ok" })).into_response())
-}
-
-
+use rave_chat::routes::typing::typing;
 
 /// This module's routes (`routes::registry`): signed in, with CSRF; slow ones logged (`matrix::timing`).
 pub(crate) fn routes() -> crate::routes::Routes {

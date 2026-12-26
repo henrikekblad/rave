@@ -21,7 +21,7 @@
 //!   own, and the board rooms are the sliding sync's room subscriptions
 //!   (more timeline per sync than the room list's one event).
 //!
-//! Board rooms are left out of the chat: [`is_board`].
+//! Board rooms are left out of the chat: `rave_chat::is_board`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,9 +59,6 @@ const RETRY: Duration = Duration::from_secs(30);
 /// A notice from someone whose board changes Rave has not seen for this
 /// long: their changes were cut off the sync; read the state.
 const NOTICE_WITHOUT_STATE: Duration = Duration::from_secs(120);
-
-/// Whether a room is a shared board (by its type, fixed at creation).
-pub use rave_chat::is_board;
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()

@@ -81,7 +81,7 @@ pub const MAX_CARD_ITEMS: usize = 20;
 pub const MAX_LIVE_CARDS: i64 = 2_000;
 pub const MAX_TOTAL_CARDS: i64 = 5_000;
 /// Shared boards per user (each is a room in sync).
-pub const MAX_SHARED_BOARDS: i64 = 50;
+pub const MAX_SHARED_BOARDS: i64 = rave_chat::MAX_SHARED_BOARDS;
 /// One notice per user and board at most this often.
 pub const NOTICE_GAP_MS: i64 = 60_000;
 /// A change waits this long for others to join its notice.
