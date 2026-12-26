@@ -89,6 +89,29 @@ fn deeply_nested_tags_neither_overflow_the_stack_nor_take_long() {
 }
 
 #[test]
+fn items_nested_under_many_names_stay_small() {
+    // Twelve items, each nested in the one before under ten names: every
+    // name once took a copy of everything below it (10^12 values from a few
+    // hundred bytes).
+    let mut html = String::from(r#"<html><body><p>schema.org</p><div itemscope itemtype="http://schema.org/FlightReservation">"#);
+    for _ in 0..12 {
+        html.push_str(r#"<div itemprop="a a a a a a a a a a" itemscope itemtype="http://schema.org/Thing"><span itemprop="b c d e">x</span>"#);
+    }
+    html.push_str(&"</div>".repeat(13));
+    html.push_str("</body></html>");
+    let run = move || {
+        let started = std::time::Instant::now();
+        let objects = extract::schema_objects(&html);
+        (started.elapsed(), serde_json::to_string(&objects).unwrap().len(), objects.len())
+    };
+    // On a thread with a small stack, like spawn_blocking's.
+    let (took, bytes, items) = std::thread::Builder::new().stack_size(512 * 1024).spawn(run).unwrap().join().unwrap();
+    assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
+    assert_eq!(items, 1);
+    assert!(bytes < 1 << 20, "{bytes} bytes of JSON");
+}
+
+#[test]
 fn a_hotel_stay_in_microdata() {
     let found = find(HOTEL);
     assert_eq!(found.len(), 1, "{found:#?}");
