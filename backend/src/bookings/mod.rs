@@ -29,6 +29,38 @@ use crate::realtime::events::{EventBus, MailEvent};
 /// opened. 3: the per-sender rules and the attachments (#272).
 pub const VERSION: i64 = 3;
 
+/// The per-sender rules in use: the built-in ones, with an administrator's
+/// `BOOKING_RULES_DIR` once [`load_rules`] has read it.
+static RULES: std::sync::OnceLock<rave_itinerary::rules::Rules> = std::sync::OnceLock::new();
+
+/// The per-sender rules the readers use ([`load_rules`]).
+pub fn rules() -> &'static rave_itinerary::rules::Rules {
+    RULES.get().unwrap_or_else(|| rave_itinerary::rules::builtin())
+}
+
+/// At start: the built-in rules with the rule files in `dir`
+/// (`BOOKING_RULES_DIR`), each file logged: read, replacing a built-in
+/// rule, or skipped with the reason. A directory that cannot be read is
+/// logged and the built-in rules apply alone; nothing here stops the server.
+pub fn load_rules(dir: Option<&str>) {
+    use rave_itinerary::rules::{Loaded, Rules};
+    let Some(dir) = dir else { return };
+    match Rules::builtin_with_dir(std::path::Path::new(dir)) {
+        Ok((rules, log)) => {
+            for l in &log {
+                match l {
+                    Loaded::Added { file, id } => tracing::info!(file, rule = id, "Bookings: rule file read from BOOKING_RULES_DIR"),
+                    Loaded::Replaced { file, id } => tracing::warn!(file, rule = id, "Bookings: a rule file in BOOKING_RULES_DIR replaces the built-in rule with the same id"),
+                    Loaded::Skipped { file, reason } => tracing::warn!(file, reason = %reason, "Bookings: rule file in BOOKING_RULES_DIR skipped"),
+                }
+            }
+            tracing::info!(dir, rules = rules.0.len(), "Bookings: per-sender rules loaded");
+            let _ = RULES.set(rules);
+        }
+        Err(e) => tracing::error!(error = %e, "Bookings: BOOKING_RULES_DIR cannot be read; only the built-in rules apply"),
+    }
+}
+
 /// Whether the HTML may hold schema.org data at all (a quick look first).
 pub fn mentions_schema(html: &str) -> bool {
     ["schema.org", "Schema.org", "SCHEMA.ORG"].iter().any(|s| html.contains(s))
@@ -60,7 +92,7 @@ pub struct Scanned {
 /// Message-ID), and keeps them. Its attachments are read after, off this
 /// connection ([`read_attachments`]).
 pub fn scan(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, excluded: bool) -> Result<Scanned, String> {
-    scan_with(conn, folder, uid, html, text, excluded, rave_itinerary::rules::builtin())
+    scan_with(conn, folder, uid, html, text, excluded, rules())
 }
 
 fn scan_with(conn: &rusqlite::Connection, folder: &str, uid: u32, html: Option<&str>, text: Option<&str>, excluded: bool, rules: &rave_itinerary::rules::Rules) -> Result<Scanned, String> {

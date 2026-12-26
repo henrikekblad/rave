@@ -244,6 +244,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     routes::log_cookie_mode(&config);
+    // The per-sender booking rules: the built-in ones and the administrator's.
+    bookings::load_rules(config.booking_rules_dir());
     mcp::oauth::log_at_start(&config);
     // The administrator made on the first-run page, if any (routes::setup).
     routes::setup::load(&config);

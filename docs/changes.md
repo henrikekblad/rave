@@ -749,9 +749,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   split the text, a regex per field with named groups for dates and times, a year from the mail
   when missing, a time alone for the end on the start's day or the next), checked when loaded,
   matching nothing unless every marker and the fields a booking needs are found; `merge` makes
-  one booking of the same kind, day and number (and reference when both have one). `rave_itinerary::bookings(&Sources, &Rules)` is the one entry point (the mail's text, the schema.org reader's bookings, Wallet passes, barcode contents, PDF texts in; every booking out, merged); the server's schema.org reader still runs in the server and hands its bookings in, and is meant to move into the crate. Rave ships no
-  sender rules yet (`rules/*.toml`); `rules/examples/` has five for made-up senders with their
-  mails in `fixtures/`. Dependencies: `serde`, `serde_json`, `chrono`, `regex`, `flate2`, `zip`
+  one booking of the same kind, day and number (and reference when both have one). `rave_itinerary::bookings(&Sources, &Rules)` is the one entry point (the mail's text, the schema.org reader's bookings, Wallet passes, barcode contents, PDF texts in; every booking out, merged); the server's schema.org reader still runs in the server and hands its bookings in, and is meant to move into the crate. Rave ships
+  one sender rule (`rules/sj.toml`: SJ's Swedish booking confirmation, `each` journey from its
+  date line, the train line's `tåg <n>`, the travellers by the line before their fare category;
+  tested on a made-up mail in its text and HTML forms, the HTML through the server's
+  `html_to_text`); `rules/examples/` has five for made-up senders with their mails in
+  `fixtures/`. `BOOKING_RULES_DIR` adds an administrator's rule files
+  (`Rules::builtin_with_dir`: `*.toml` by name, at most 200 of 64 kB; each skipped one, and each
+  that replaces a built-in rule by its id, comes back as `rules::Loaded` for the log), loaded
+  once at start into `bookings::rules()`, which `scan` and the attachment readers use. Dependencies: `serde`, `serde_json`, `chrono`, `regex`, `flate2`, `zip`
   (all already in the tree) and `toml` 1 (MIT/Apache, already in the lock file). Barcodes in
   pixels: `rave-decode`'s `ocr::barcode` with [rxing](https://github.com/rxing-core/rxing) 0.9
   (Apache-2.0, a pure-Rust ZXing port, no unsafe code; without default features, so no image,

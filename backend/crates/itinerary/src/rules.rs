@@ -41,9 +41,13 @@
 //!
 //! The rules Rave ships are `rules/*.toml` ([`builtin`]); `rules/examples`
 //! has rules for made-up senders, with their sample mails in `fixtures/`,
-//! to show the format and test it ([`examples`]).
+//! to show the format and test it ([`examples`]). An administrator can add
+//! rule files of their own in a directory ([`Rules::builtin_with_dir`], the
+//! server's `BOOKING_RULES_DIR`): checked as the built-in ones, a bad file
+//! skipped with the reason, and one with a built-in rule's id replacing it.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::OnceLock;
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -58,9 +62,15 @@ pub const MAX_TEXT: usize = 256 << 10;
 /// Compiled size a pattern may have.
 const MAX_REGEX: usize = 1 << 20;
 
-/// The rule files Rave ships (`rules/*.toml`). None yet: senders are added
-/// with sample mails as fixtures, made-up data only.
-const BUILTIN: &[(&str, &str)] = &[];
+/// Largest rule file read from an administrator's directory (bytes; a rule
+/// is a few hundred).
+pub const MAX_RULE_FILE: usize = 64 << 10;
+/// Most rule files read from an administrator's directory.
+pub const MAX_RULE_FILES: usize = 200;
+
+/// The rule files Rave ships (`rules/*.toml`), each with a sample mail in
+/// `fixtures/` (made-up data only, in the sender's layout).
+const BUILTIN: &[(&str, &str)] = &[("sj", include_str!("../rules/sj.toml"))];
 
 /// The example rules (`rules/examples/*.toml`), for the format's tests.
 const EXAMPLES: &[(&str, &str)] = &[
@@ -335,6 +345,51 @@ pub fn plain(text: &str) -> String {
 #[derive(Debug, Default)]
 pub struct Rules(pub Vec<Rule>);
 
+/// What became of a rule file in an administrator's directory
+/// ([`Rules::builtin_with_dir`]), for the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Loaded {
+    /// Read: a rule beside the built-in ones.
+    Added { file: String, id: String },
+    /// Read, in place of the built-in rule with the same id.
+    Replaced { file: String, id: String },
+    /// Not read, and why.
+    Skipped { file: String, reason: String },
+}
+
+/// Rule files by name, each with its text or why it is not read.
+type RuleFiles = Vec<(String, Result<String, String>)>;
+
+/// The `*.toml` files of `dir` by name, each with its text or why it is
+/// not read (too large, not UTF-8, not a file, one too many).
+fn read_dir(dir: &Path) -> Result<RuleFiles, String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut names: Vec<(String, std::path::PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_string();
+            let toml = Path::new(&name).extension().is_some_and(|x| x.eq_ignore_ascii_case("toml"));
+            (toml && !name.starts_with('.')).then(|| (name, e.path()))
+        })
+        .collect();
+    names.sort();
+    let mut out = Vec::with_capacity(names.len());
+    for (i, (name, path)) in names.into_iter().enumerate() {
+        let text = if i >= MAX_RULE_FILES {
+            Err(format!("more than {MAX_RULE_FILES} rule files"))
+        } else {
+            match std::fs::metadata(&path) {
+                Err(e) => Err(e.to_string()),
+                Ok(m) if !m.is_file() => Err("not a file".into()),
+                Ok(m) if m.len() > MAX_RULE_FILE as u64 => Err(format!("larger than {} kB", MAX_RULE_FILE >> 10)),
+                Ok(_) => std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| String::from_utf8(b).map_err(|_| "not UTF-8 text".into())),
+            }
+        };
+        out.push((name, text));
+    }
+    Ok(out)
+}
+
 /// The texts of a mail the rules read.
 #[derive(Debug, Clone, Default)]
 pub struct Texts<'a> {
@@ -357,6 +412,51 @@ impl Rules {
             rules.push(rule);
         }
         Ok(Rules(rules))
+    }
+
+    /// The built-in rules and an administrator's rule files in `dir`
+    /// (`*.toml`, read in name order), each checked as the built-in ones
+    /// are. A file that does not parse or is too large is skipped, as is
+    /// one whose id an earlier file of `dir` has; one with a built-in
+    /// rule's id replaces that rule. Err when `dir` cannot be read (the
+    /// built-in rules alone then apply).
+    pub fn builtin_with_dir(dir: &Path) -> Result<(Rules, Vec<Loaded>), String> {
+        Ok(Rules::with_files(BUILTIN, read_dir(dir)?))
+    }
+
+    /// `base` (checked rule files, as [`Rules::parse`]) with `files` added
+    /// over them ([`Rules::builtin_with_dir`]).
+    fn with_files(base: &[(&str, &str)], files: RuleFiles) -> (Rules, Vec<Loaded>) {
+        let mut rules = Rules::parse(base).map(|r| r.0).unwrap_or_default();
+        let mut theirs: Vec<(String, String)> = Vec::new();
+        let mut log = Vec::with_capacity(files.len());
+        for (file, text) in files {
+            let rule = match text.and_then(|t| Rule::parse(&t)) {
+                Ok(rule) => rule,
+                Err(reason) => {
+                    log.push(Loaded::Skipped { file, reason });
+                    continue;
+                }
+            };
+            if let Some((other, _)) = theirs.iter().find(|(_, id)| *id == rule.id) {
+                log.push(Loaded::Skipped { reason: format!("rule id {} is in {other} already", rule.id), file });
+                continue;
+            }
+            let id = rule.id.clone();
+            theirs.push((file.clone(), id.clone()));
+            // Ids in `theirs` are unique, so a rule found here is a built-in one.
+            match rules.iter().position(|r| r.id == id) {
+                Some(i) => {
+                    rules[i] = rule;
+                    log.push(Loaded::Replaced { file, id });
+                }
+                None => {
+                    rules.push(rule);
+                    log.push(Loaded::Added { file, id });
+                }
+            }
+        }
+        (Rules(rules), log)
     }
 
     /// Whether any rule is for this sender (a quick look before reading).
@@ -518,5 +618,110 @@ mod tests {
         assert_eq!(plain("  a \u{a0} b \n\n\n\t c  \n"), "a b\n\nc\n");
         assert!(plain(&"é".repeat(MAX_TEXT)).len() <= MAX_TEXT + 1);
         assert!(examples().any_for("x@rail.example.com") && !examples().any_for("x@example.net"));
+    }
+
+    fn sj(subject: &str, text: &str) -> Vec<Booking> {
+        body(builtin(), &mail("SJ <no-reply@info.sj.se>", subject), text)
+    }
+
+    #[test]
+    fn an_sj_confirmation() {
+        let got = sj("Bokningsbekräftelse ABC123XY", &fixture("sj-confirmation.txt"));
+        assert_eq!(got.len(), 1, "{got:#?}");
+        let b = &got[0];
+        assert_eq!((b.kind, b.status, b.start.as_str(), b.end.as_deref()), (Kind::Train, Status::Confirmed, "2027-03-12T07:05", Some("2027-03-12T10:12")));
+        assert_eq!(b.from.as_ref().unwrap().name.as_deref(), Some("Stockholm Central"));
+        assert_eq!(b.to.as_ref().unwrap().name.as_deref(), Some("Göteborg Central"));
+        assert_eq!((b.number.as_deref(), b.reference.as_deref(), b.name.as_deref()), (Some("421"), Some("ABC123XY"), Some("SJ")));
+        // The traveller, not who booked.
+        assert_eq!(b.people, ["Alice Example"]);
+        // From the tickets' sender too (the same domain), but not from another.
+        assert!(!builtin().any_for("no-reply@sj.example.com") && builtin().any_for("noreply@ticket.sj.se"));
+    }
+
+    #[test]
+    fn an_sj_round_trip_with_two_travellers() {
+        // A second journey after the first, in the same layout, and two travellers.
+        let text = fixture("sj-confirmation.txt")
+            .replace(
+                "Resenär\n\nAlice Example\n\nVuxen\n",
+                "Göteborg Central-Stockholm Central\n\nSön 14 mars 2027\n\n22:40 Göteborg Central\n\nSJ Nattåg, tåg 3941, Liggvagn\n\n06:15 Stockholm Central\n\n\
+                 Resenär\n\nAlice Example\n\nVuxen\n\nBob Example\n\nBarn\n",
+            );
+        let got = sj("Bokningsbekräftelse ABC123XY", &text);
+        assert_eq!(got.len(), 2, "{got:#?}");
+        let (out, back) = (&got[0], &got[1]);
+        assert_eq!((out.start.as_str(), out.number.as_deref()), ("2027-03-12T07:05", Some("421")));
+        // Overnight: it arrives the next day.
+        assert_eq!((back.start.as_str(), back.end.as_deref(), back.number.as_deref()), ("2027-03-14T22:40", Some("2027-03-15T06:15"), Some("3941")));
+        assert_eq!(back.from.as_ref().unwrap().name.as_deref(), Some("Göteborg Central"));
+        assert_eq!(back.to.as_ref().unwrap().name.as_deref(), Some("Stockholm Central"));
+        assert_eq!(back.reference.as_deref(), Some("ABC123XY"));
+        for b in &got {
+            assert_eq!(b.people, ["Alice Example", "Bob Example"]);
+        }
+    }
+
+    #[test]
+    fn other_sj_mail_gives_nothing() {
+        let text = fixture("sj-confirmation.txt");
+        // A reminder before the trip and the tickets mail may hold the same
+        // journey, but have another subject; a changed layout reads nothing.
+        for (subject, text) in [
+            ("Snart dags för din resa", text.clone()),
+            ("Biljetter till bokning ABC123XY", "Bokningsnummer: ABC123XY\n\nHej!\n\nDet här mejlet innehåller dina biljetter.\n".to_string()),
+            ("Bokningsbekräftelse ABC123XY", text.replace("Tack för att du reser med oss", "Välkommen")),
+            ("Bokningsbekräftelse ABC123XY", text.replace("tåg 421", "tågnummer 421")),
+            ("Bokningsbekräftelse ABC123XY", text.replace("Fre 12 mars 2027", "12/3")),
+        ] {
+            assert!(sj(subject, &text).is_empty(), "{subject}");
+        }
+        let got = sj("Avbokningsbekräftelse ABC123XY", &text);
+        assert!(!got.is_empty() && got.iter().all(|b| b.status == Status::Cancelled));
+    }
+
+    fn scratch_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("rave-itinerary-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn an_administrators_rule_files() {
+        let dir = scratch_dir("rules");
+        let rail = include_str!("../rules/examples/example-rail.toml");
+        std::fs::write(dir.join("10-rail.toml"), rail).unwrap();
+        // Broken, too large, not a rule file, not UTF-8, an id twice, a directory.
+        std::fs::write(dir.join("20-broken.toml"), rail.replace("example-rail", "broken").replace("\"train\"", "\"boat\"")).unwrap();
+        std::fs::write(dir.join("30-large.toml"), format!("{rail}\n#{}\n", "x".repeat(MAX_RULE_FILE))).unwrap();
+        std::fs::write(dir.join("notes.txt"), "not read").unwrap();
+        std::fs::write(dir.join("40-binary.toml"), [0xff, 0xfe, 0x00]).unwrap();
+        std::fs::write(dir.join("50-again.toml"), rail).unwrap();
+        std::fs::create_dir(dir.join("60-dir.toml")).unwrap();
+        // A fix for a built-in rule: the same id.
+        let fix = include_str!("../rules/sj.toml").replace(r#"markers = ["Bokningsnummer", "Tack för att du reser med oss"]"#, r#"markers = ["Bokningsnummer"]"#);
+        std::fs::write(dir.join("70-sj.toml"), &fix).unwrap();
+
+        let (rules, log) = Rules::builtin_with_dir(&dir).unwrap();
+        let skipped: Vec<&str> = log.iter().filter_map(|l| if let Loaded::Skipped { file, .. } = l { Some(file.as_str()) } else { None }).collect();
+        assert_eq!(skipped, ["20-broken.toml", "30-large.toml", "40-binary.toml", "50-again.toml", "60-dir.toml"], "{log:#?}");
+        assert!(log.contains(&Loaded::Added { file: "10-rail.toml".into(), id: "example-rail".into() }));
+        assert!(log.contains(&Loaded::Replaced { file: "70-sj.toml".into(), id: "sj".into() }));
+        assert!(matches!(&log[1], Loaded::Skipped { reason, .. } if reason.contains("unknown kind boat")), "{log:#?}");
+        assert!(matches!(&log[4], Loaded::Skipped { reason, .. } if reason.contains("10-rail.toml")), "{log:#?}");
+        // The built-in rule once, the administrator's in its place.
+        assert_eq!(rules.0.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["sj", "example-rail"]);
+        assert_eq!(rules.0[0].markers, ["bokningsnummer"]);
+        // Both read mail.
+        let m = mail("no-reply@rail.example.com", "Booking confirmation");
+        assert_eq!(body(&rules, &m, &fixture("rail-confirmation.txt")).len(), 2);
+        let text = fixture("sj-confirmation.txt").replace("Tack för att du reser med oss", "Hej");
+        assert!(sj("Bokningsbekräftelse ABC123XY", &text).is_empty(), "the built-in rule wants the marker");
+        assert_eq!(body(&rules, &mail("no-reply@info.sj.se", "Bokningsbekräftelse ABC123XY"), &text).len(), 1);
+
+        // No such directory: an error, the caller keeps the built-in rules.
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(Rules::builtin_with_dir(&dir).is_err());
     }
 }

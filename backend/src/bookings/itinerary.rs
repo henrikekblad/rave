@@ -245,7 +245,7 @@ pub async fn from_attachments(user: &str, attachments: &[ImapAttachment], mail_d
         codes: &codes,
         pdf_texts: &[],
     };
-    rave_itinerary::bookings(&sources, rave_itinerary::rules::builtin())
+    rave_itinerary::bookings(&sources, super::rules())
 }
 
 /// Whether mail of `date_epoch` is recent enough to read its attachments

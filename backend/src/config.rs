@@ -692,6 +692,14 @@ pub struct AppConfig {
     #[serde(default = "default_itip_max_per_day")]
     pub itip_max_per_day: u64,
 
+    /// `BOOKING_RULES_DIR`: a directory of per-sender booking rule files
+    /// (`*.toml`, the format of `rave_itinerary::rules`), read at start in
+    /// addition to the built-in rules; one with a built-in rule's id
+    /// replaces it, a bad one is logged and skipped
+    /// (`crate::bookings::load_rules`). Unset: the built-in rules only.
+    #[serde(default)]
+    pub booking_rules_dir: Option<String>,
+
     /// `FILES_DIR`: where Files keeps the users' file contents (their
     /// blobs, thumbnails, unfinished uploads and import archives), one
     /// directory per user (`FILES_DIR/<user>`), e.g. a NAS share. Unset:
@@ -1178,6 +1186,11 @@ impl AppConfig {
             return Err("OFFICE_EDITOR_URL is on Rave's own origin (WEBAUTHN_RP_ORIGIN); the editors must have an origin of their own (another host name), so they are off");
         }
         Ok(Some(OfficeEditor { url: u.as_str().trim_end_matches('/').to_string(), origin: u.origin().ascii_serialization() }))
+    }
+
+    /// `BOOKING_RULES_DIR` when set (not blank).
+    pub fn booking_rules_dir(&self) -> Option<&str> {
+        self.booking_rules_dir.as_deref().map(str::trim).filter(|d| !d.is_empty())
     }
 
     /// `FILES_DIR` when set (not blank).

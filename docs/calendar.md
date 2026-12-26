@@ -389,14 +389,68 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
 - **Rules per sender**: small rule files that read a sender's confirmations (the booking
   reference, times and places by fixed patterns) for senders that send no schema.org data. A
   rule only reads mail from its own sender and gives nothing at all when the mail no longer looks
-  as it expects. Rave ships none yet; how they are written is in
-  `backend/crates/itinerary/src/rules.rs`, with examples for made-up senders.
+  as it expects. Rave ships a rule for SJ's (Swedish railways) booking confirmations, one booking
+  per journey; administrators can add their own ([Rules per sender](#rules-per-sender)).
 
 Pictures and PDFs are read by the same worker process, with the same limits, as the text
 recognition of attachments; at most three per message and up to 10 MB each. This happens in the
 background, after the message is opened or when Rave fetches it for search: when its attachments
 hold a booking, the open message shows the booking card as soon as they are read, and "Happening
 soon" lists it.
+
+#### Rules per sender
+
+A rule is a small TOML file for one sender. It names the sender's domains (`from`; a domain
+under one of them counts too), what the subject and the text must contain (`subject`: one of
+these; `markers`: all of these, any case), and a regular expression per field whose first group
+is the value. It reads the mail's HTML made plain (tags removed, one line per paragraph or table
+row, spaces made single, lines trimmed and runs of blank lines made one), else its plain text;
+`source = "pdf"` reads the text of PDF attachments instead. Patterns are per line (`^` and `$`
+are a line's start and end), case-sensitive unless they say `(?i)`, and run in linear time.
+Dates and times come from named groups: `day`, `month` (a number or a month's name, also in
+Swedish), `year` (optional: then the mail's), `hour`, `minute`, `ampm`, or `iso`. An end with
+a time alone is on the start's day, or the next day when it is earlier. `each` makes one booking
+per part of the text starting where it matches (each journey of a round trip); a reference or
+travellers given once count for every part.
+
+```toml
+id = "example-rail"            # unique; the same id as a built-in rule replaces it
+kind = "train"                 # flight, train, bus, lodging, restaurant, event, rental_car
+from = ["rail.example.com"]
+subject = ["Booking confirmation", "Bokningsbekräftelse"]
+markers = ["Your journey", "Booking reference"]
+name = "Example Rail"          # a fixed value for name, number, gate or seat
+cancelled = ["has been cancelled"]  # in the subject or text: the booking is cancelled
+each = '^(Outbound|Return)$'
+
+[fields]
+reference = '^Booking reference:\s*([A-Z0-9]{6})$'
+start = '^Departs:\s*(?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4}) (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+end = '^Arrives:\s*(?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+from = '^From:\s*(.+)$'
+to = '^To:\s*(.+)$'
+number = '^Train\s+(\d{1,5})$'
+seat = '^Seat:\s*(.+)$'
+people = '^Passenger:\s*(.+)$'  # every match
+```
+
+The fields are `reference`, `number`, `name`, `from`, `to`, `from_code`, `to_code`, `place`,
+`address`, `start`, `end`, `seat`, `gate`, `party_size`, `people` and `url`. A booking needs
+`start`; a trip also `from` and `to` (or their codes), anything else a `name` or `place`.
+When a field a booking needs is not found the rule gives nothing, so a sender that changes its
+mail gives no booking rather than a wrong one. Write patterns for the text as it is made plain,
+not the HTML: the full description is in `backend/crates/itinerary/src/rules.rs`, and
+`rules/examples/` has rules for made-up senders with their mails in `fixtures/`.
+
+**Your own rules.** Put rule files in a directory and point `BOOKING_RULES_DIR` at it
+([configuration](configuration.md)); Rave reads them at start, logs each one (read, replacing a
+built-in rule, or skipped with the reason) and never stops for a bad one.
+
+**Contribute a rule.** Rules for more senders are welcome as pull requests: the rule in
+`backend/crates/itinerary/rules/`, added to `BUILTIN` in `rules.rs`, a sample mail in `fixtures/`
+that follows the sender's layout line by line with **made-up data only** (Alice Example, an
+invented booking reference and times; never a real mail), and a test that the rule finds the
+bookings in it and nothing in the sender's other mail (reminders, newsletters).
 
 ## Calendars on your phone (CalDAV)
 

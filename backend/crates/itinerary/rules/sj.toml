@@ -1,0 +1,26 @@
+# SJ (Swedish railways): the booking confirmation in Swedish
+# ("Bokningsbekräftelse <bokningsnummer>", fixtures/sj-confirmation.txt and
+# .html), one booking per journey. A journey is a date line followed by the
+# departure line ("HH:MM <station>"), the train line ("…, tåg <number>, …")
+# and the arrival line; the reference and the travellers are given once.
+# The tickets SJ sends after ("Biljetter till bokning …", the seat and
+# carriage in their PDF) and the reminders before the trip have another
+# subject and are not read. Only the Swedish confirmation is known; a
+# journey with a change of trains gives its first train.
+id = "sj"
+kind = "train"
+from = ["sj.se"]
+subject = ["Bokningsbekräftelse"]
+markers = ["Bokningsnummer", "Tack för att du reser med oss"]
+name = "SJ"
+cancelled = ["avbokningsbekräftelse", "din bokning är avbokad", "har avbokats"]
+each = '^\p{L}+ \d{1,2} \p{L}+ \d{4}\n\n?\d{1,2}:\d{2} '
+
+[fields]
+reference = '^Bokningsnummer:?\n\n?([A-Z0-9]{6,10})$'
+start = '^\p{L}+ (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4})\n\n?(?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+from = '^\p{L}+ \d{1,2} \p{L}+ \d{4}\n\n?\d{1,2}:\d{2} (.+)$'
+number = '^.*\b(?i:tåg) (\d{1,5})\b.*\n\n?\d{1,2}:\d{2} '
+end = '^.*\b(?i:tåg) \d{1,5}\b.*\n\n?(?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+to = '^.*\b(?i:tåg) \d{1,5}\b.*\n\n?\d{1,2}:\d{2} (.+)$'
+people = '^(\p{L}[\p{L} .\x27’-]*)\n\n?(?:Vuxen|Barn|Ungdom|Student|Pensionär|Senior)\b'
