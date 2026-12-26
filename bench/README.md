@@ -50,7 +50,7 @@ bench/corpus/load-dovecot.sh load /srv/bench/build /srv/bench/snap
 # then 10 and 50 users (A and B; server suite only for C and D)
 bench/run.sh --host n150 --snapshot /srv/bench/snap --product rave --setup A \
   --suite server,web,users --publishable \
-  --pve-ssh root@nas2.internal --pve-node proxmox2 --pve-self-vmid 920
+  --pve-ssh root@pve.example.internal --pve-node NODE --pve-self-vmid VMID
 ```
 
 How long that takes: one fresh start of setup A with every suite took
@@ -159,13 +159,13 @@ node); the bench VM needs a key that may run `pvesh get` there.
 
 ## Hardware
 
-- **Published figures** come from VM 920 `rave-bench` on the Intel N150
-  mini PC (proxmox2): Debian 13 + Docker, 12 GB / 4 vCPU, started only for a
+- **Published figures** come from a VM on an Intel N150
+  mini PC running Proxmox: Debian 13 + Docker, 12 GB / 4 vCPU, started only for a
   run, at night, and stopped afterwards. Not set up yet (phase 1c): it needs
   Docker, Node 20 + Playwright's Chromium, the corpus (fetch, build, load as
   above, about 6 GB of disk with the snapshot) and an ssh key for the
   Proxmox guard; then `run.sh --host n150 --publishable --pve-ssh ...
-  --pve-node proxmox2 --pve-self-vmid 920` per setup. The sampler can record the node's other guests'
+  --pve-node NODE --pve-self-vmid VMID` per setup. The sampler can record the node's other guests'
   CPU (`--pve-ssh root@node --pve-node NAME --pve-self-vmid ID`) so a run on
   a busy node can be thrown away. Results from it are made with
   `--publishable`.
