@@ -402,12 +402,13 @@ pub(crate) async fn read(
 
     // Read now: its attachments too (Wallet passes, barcodes in PDFs and
     // pictures), in the background, the OCR worker doing the decoding. A
-    // cached body's attachments are fetched for it; the reading pane shows
-    // what they held the next time the message is opened.
+    // cached body's attachments are fetched for it; when they held a
+    // booking, the open reading pane is told and shows it
+    // (`MailEvent::BookingsFound`).
     let shapes: Vec<(String, Option<String>, usize, bool)> =
         attachments.iter().map(|a| (a.content_type.clone(), a.filename.clone(), a.size, a.inline || (a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/")))).collect();
     if crate::bookings::wants_attachments(&bookings, &shapes) {
-        let (pools, imap, creds, user, folder, date_epoch) = (db_pool_manager.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.date_epoch);
+        let (pools, events, imap, creds, user, folder, date_epoch) = (db_pool_manager.clone(), services.event_bus.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.date_epoch);
         let fetched = booking_attachments.take();
         tokio::spawn(async move {
             let atts = match fetched {
@@ -423,7 +424,7 @@ pub(crate) async fn read(
                     }
                 }
             };
-            if let Err(e) = crate::bookings::read_attachments(&pools, &user, &folder, uid, &atts, date_epoch).await {
+            if let Err(e) = crate::bookings::read_attachments(&pools, &events, &user, &folder, uid, &atts, date_epoch).await {
                 tracing::debug!(error = %e, "Bookings: reading the attachments failed");
             }
         });

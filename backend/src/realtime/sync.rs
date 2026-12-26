@@ -60,7 +60,7 @@ pub(crate) async fn run_sync_then(
     seen: impl Fn(&str, &crate::imap::types::FolderStatusExtended),
     reconciled: impl FnOnce(),
 ) -> Result<(), String> {
-    let SyncCtx { user_hash, creds, imap_client, event_bus, search_engine, db_pool_manager } = ctx;
+    let SyncCtx { user_hash, creds, imap_client, event_bus, db_pool_manager, .. } = ctx;
     // Collect folder metadata via a pooled connection.
     let mut folder_snapshots: Vec<FolderSnapshot> = db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
         let cached_folders = db::folders::get_all_folders(conn)?;
@@ -227,7 +227,7 @@ pub(crate) async fn run_sync_then(
 
     // ── Deep index phase: fetch & index bodies if enabled ────────────
     let readers = crate::search::extract::global().map(|t| t.as_ref());
-    match index_message_bodies(user_hash, creds, imap_client, search_engine, db_pool_manager, readers).await {
+    match index_message_bodies(ctx, readers).await {
         Ok(true) => event_bus.publish(user_hash, MailEvent::FolderUpdated { folder: None }).await,
         Ok(false) => {}
         Err(e) => tracing::debug!(error = %e, "Deep index phase skipped or failed"),
@@ -364,14 +364,8 @@ fn now_epoch() -> i64 {
 /// with readers, attachment text. When no body is left, attachments of messages
 /// cached before (or that failed) are filled in (`index_attachments`).
 /// True when list previews of recent mail changed (open lists should refresh).
-async fn index_message_bodies(
-    user_hash: &str,
-    creds: &ImapCredentials,
-    imap_client: &dyn ImapClient,
-    search_engine: &SearchEngine,
-    db_pool_manager: &db::pool::DbPoolManager,
-    readers: Option<&Extractor>,
-) -> Result<bool, String> {
+async fn index_message_bodies(ctx: SyncCtx<'_>, readers: Option<&Extractor>) -> Result<bool, String> {
+    let SyncCtx { user_hash, creds, imap_client, event_bus, search_engine, db_pool_manager } = ctx;
     let enabled = db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
         Ok(db::display_preferences::get_preferences(conn)?.deep_index)
     })
@@ -438,7 +432,7 @@ async fn index_message_bodies(
                 flush_index(user_index, &mut pending, &mut updates, &mut done, user_hash, db_pool_manager).await;
                 return Ok(recent_previews);
             }
-            let fetched = BodyFetch { user_hash, creds, imap_client, db_pool_manager, readers, attachment_deadline };
+            let fetched = BodyFetch { user_hash, creds, imap_client, event_bus, db_pool_manager, readers, attachment_deadline };
             match index_one_body(fetched, folder, *uid, &mut pending, &mut updates).await? {
                 Some(date_epoch) => {
                     done.push((folder.clone(), *uid));
@@ -462,7 +456,7 @@ async fn index_message_bodies(
         && let Some(readers) = readers
         && !crate::realtime::worker::wake_pending(user_hash)
     {
-        index_attachments(BodyFetch { user_hash, creds, imap_client, db_pool_manager, readers: Some(readers), attachment_deadline }, search_engine, readers).await;
+        index_attachments(BodyFetch { user_hash, creds, imap_client, event_bus, db_pool_manager, readers: Some(readers), attachment_deadline }, search_engine, readers).await;
     }
 
     let backfilled = backfill_snippets(user_hash, db_pool_manager).await?;
@@ -789,6 +783,8 @@ struct BodyFetch<'a> {
     user_hash: &'a str,
     creds: &'a ImapCredentials,
     imap_client: &'a dyn ImapClient,
+    /// Told when the attachments held bookings (`MailEvent::BookingsFound`).
+    event_bus: &'a EventBus,
     db_pool_manager: &'a db::pool::DbPoolManager,
     readers: Option<&'a Extractor>,
     /// Attachments are not read past this (left to the backfill).
@@ -907,7 +903,7 @@ async fn index_one_body(
     pending: &mut Vec<IndexableMessage>,
     updates: &mut Vec<AttachmentUpdate>,
 ) -> Result<Option<i64>, String> {
-    let BodyFetch { user_hash, creds, imap_client, db_pool_manager, readers, attachment_deadline } = ctx;
+    let BodyFetch { user_hash, creds, imap_client, event_bus, db_pool_manager, readers, attachment_deadline } = ctx;
     let uid = &uid;
     let date_epoch = {
         let body = match imap_client.fetch_body(creds, folder, *uid).await {
@@ -981,7 +977,7 @@ async fn index_one_body(
             // The attachments' bookings: Wallet passes, barcodes (OCR worker).
             if crate::bookings::wants_attachments(&bookings, &crate::bookings::shapes(&body.attachments)) {
                 let inputs = crate::bookings::itinerary::inputs(&body.attachments);
-                if let Err(e) = crate::bookings::read_attachments(db_pool_manager, user_hash, &booking_folder, uid, &inputs, bookings.date_epoch).await {
+                if let Err(e) = crate::bookings::read_attachments(db_pool_manager, event_bus, user_hash, &booking_folder, uid, &inputs, bookings.date_epoch).await {
                     tracing::debug!(error = %e, "Deep index: reading the bookings in the attachments failed");
                 }
             }
@@ -3260,6 +3256,12 @@ mod tests {
         engine.open_user_index(user).unwrap().search(&crate::search::engine::SearchQuery { text: q.into(), limit: 50, ..Default::default() }).unwrap().0
     }
 
+    /// One deep index cycle for `user` (its events go nowhere).
+    async fn deep_index(user: &str, mock: &dyn ImapClient, engine: &SearchEngine, db: &db::pool::DbPoolManager, readers: Option<&Extractor>) -> Result<bool, String> {
+        let (creds, event_bus) = (test_creds(), EventBus::new());
+        index_message_bodies(SyncCtx { user_hash: user, creds: &creds, imap_client: mock, event_bus: &event_bus, search_engine: engine, db_pool_manager: db }, readers).await
+    }
+
     async fn progress(db: &db::pool::DbPoolManager, user: &str) -> db::attachment_index::Progress {
         db::pool::with_user_db(db, user, db::attachment_index::progress).await.unwrap()
     }
@@ -3273,7 +3275,7 @@ mod tests {
         let reader = FakeReader::new(Fake::Echo, 10);
         let (readers, hits) = (&reader.x, || reader.hits());
 
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(readers)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(readers)).await.unwrap();
 
         let results = search(&engine, &user, "xylophone");
         assert_eq!(results.len(), 1);
@@ -3298,17 +3300,17 @@ mod tests {
         // Read without images: the PDF gives text, the scan is not read.
         let plain_reader = FakeReader::new(Fake::Echo, 1 << 30);
         let (plain, hits) = (&plain_reader.x, || plain_reader.hits());
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(plain)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(plain)).await.unwrap();
         assert_eq!(hits(), 1);
         assert!(search(&engine, &user, "räksmörgås").is_empty());
         // Later cycles with the same setup send nothing more.
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(plain)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(plain)).await.unwrap();
         assert_eq!(hits(), 1);
 
         // Images read too: the message is queued again and only the scan is read.
         let ocr_reader = FakeReader::new(Fake::Echo, 10);
         let (ocr, ocr_hits) = (&ocr_reader.x, || ocr_reader.hits());
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(ocr)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(ocr)).await.unwrap();
         assert_eq!(ocr_hits(), 1, "the PDF that gave text is not sent again");
         let results = search(&engine, &user, "räksmörgås");
         assert_eq!(results.len(), 1);
@@ -3319,7 +3321,7 @@ mod tests {
         assert!(recheck.is_none(), "the re-check is through");
 
         // Idempotent: another cycle reads nothing again.
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(ocr)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(ocr)).await.unwrap();
         assert_eq!(ocr_hits(), 1);
     }
 
@@ -3342,7 +3344,7 @@ mod tests {
         assert_eq!(progress(&db, &user).await.done, 1);
 
         // A cycle with nothing left for the body indexer runs the backfill.
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(readers)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(readers)).await.unwrap();
 
         assert_eq!(hits(), 2, "only the two not done");
         let results = search(&engine, &user, "word2");
@@ -3352,7 +3354,7 @@ mod tests {
         assert_eq!(progress(&db, &user).await, db::attachment_index::Progress { messages: 3, done: 3, attachments: 2, ..Default::default() });
 
         // Nothing left: the next cycle sends nothing.
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(readers)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(readers)).await.unwrap();
         assert_eq!(hits(), 2);
     }
 
@@ -3378,7 +3380,7 @@ mod tests {
         let mock = MockImapClient::new().with_bodies(vec![body_with_pdf(1, "old"), body_with_pdf(2, "new")]);
         let engine = SearchEngine::new(data_dir.path().to_path_buf());
 
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, None).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, None).await.unwrap();
 
         assert_eq!(cached_and_indexed(&db, &user, 1).await, (false, true, "Please see the attached quote.".to_string()));
         assert_eq!(cached_and_indexed(&db, &user, 2).await, (true, true, "Please see the attached quote.".to_string()));
@@ -3400,7 +3402,7 @@ mod tests {
         let reader = FakeReader::new(Fake::Echo, 10);
         let readers = &reader.x;
 
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(readers)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(readers)).await.unwrap();
 
         assert_eq!(search(&engine, &user, "vibraphone").len(), 1);
         assert_eq!(search(&engine, &user, "attached").len(), 1, "the body text is indexed with it");
@@ -3416,7 +3418,7 @@ mod tests {
         let mock = MockImapClient::new().with_bodies((1..=3).map(|u| body_with_pdf(u, &format!("word{u}"))).collect());
         let engine = SearchEngine::new(data_dir.path().to_path_buf());
         // Indexed long ago; the old bodies are not cached (dropped by the policy).
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, None).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, None).await.unwrap();
         assert_eq!(search(&engine, &user, "attached").len(), 3);
         assert!(!cached_and_indexed(&db, &user, 1).await.0);
 
@@ -3426,7 +3428,7 @@ mod tests {
         assert_eq!(search(&engine, &user, "quote").len(), 3, "subjects are back at once");
         assert!(!cached_and_indexed(&db, &user, 2).await.1, "left to the deep indexer");
 
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, None).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, None).await.unwrap();
         assert_eq!(search(&engine, &user, "attached").len(), 3, "bodies fetched over IMAP");
         assert!((1..=3).all(|u| mock.fetch_body_calls().iter().filter(|c| c.1 == u).count() == 2));
     }
@@ -3464,16 +3466,16 @@ mod tests {
         let reader = FakeReader::new(Fake::Fail, 10);
         let (readers, hits) = (&reader.x, || reader.hits());
 
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(readers)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(readers)).await.unwrap();
         assert_eq!(progress(&db, &user).await.retrying, 1);
         assert_eq!(search(&engine, &user, "offert").len(), 1, "names are indexed meanwhile");
         // Not again before the backoff is over.
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, Some(readers)).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, Some(readers)).await.unwrap();
         assert_eq!(hits(), 1);
 
         // Without readers there is no backfill at all.
         db::pool::with_user_db(&db, &user, db::attachment_index::reset_all).await.unwrap();
-        index_message_bodies(&user, &test_creds(), &mock, &engine, &db, None).await.unwrap();
+        deep_index(&user, &mock, &engine, &db, None).await.unwrap();
         assert_eq!(progress(&db, &user).await.done, 0);
     }
 }

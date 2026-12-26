@@ -118,6 +118,14 @@ pub enum MailEvent {
     /// (`rave:<id>`, as the calendar's quick list names them). The calendar
     /// loads again; nothing is notified.
     CalendarChanged { calendars: Vec<String>, removed: Vec<String> },
+    /// Reading message `uid` in `folder` for bookings in its attachments
+    /// (Wallet passes, barcodes; `crate::bookings::read_attachments`, after
+    /// the message was opened or by the deep indexing) changed what it has:
+    /// `count` the bookings it has now. The reading pane's card and
+    /// "Happening soon" load again; nothing is notified. For a shared
+    /// mailbox's folder, only the member whose reading it was (the bookings
+    /// are in their own data).
+    BookingsFound { folder: String, uid: u32, count: u32 },
     /// A shared mailbox's conversations changed for its members
     /// (`crate::shared_mailbox::assign`): assigned, unassigned or answered
     /// (`threads` their keys). `assigned` only in the copy to the member they
