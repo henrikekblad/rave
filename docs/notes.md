@@ -260,9 +260,10 @@ opens in the viewer (pictures, PDF, office documents, text; others are downloade
 
 ## Mail and shares in Notes
 
-In a mail's **⋯** menu (on a phone, the menu at the top of the mail), **Save as note** makes a new
-note in your **Inbox** note, and **Add to note…** adds the mail at the end of a note you pick, under
-a heading with its subject. The note gets the mail's text with a short header: who it is from,
+In a mail's **⋯** menu (on a phone, the menu at the top of the mail), **Save to note…** opens a
+note picker with **New note in Inbox** chosen first: Enter (or **Save**) makes a new note in your
+**Inbox** note, and picking a note instead adds the mail at the end of it, under a heading with its
+subject. The note gets the mail's text with a short header: who it is from,
 when it was sent (in your time zone) and **Open the email**, a link back to the mail that still
 finds it after it has been moved (it goes by the mail's Message-ID). The pictures the mail carries
 itself and its attached files become the note's attachments (counted in your Files quota);
@@ -270,7 +271,7 @@ pictures the mail loads from the web are left out (most are trackers), the table
 use for their layout are read as their content, and a Mermaid diagram in the mail stays code (it is
 not drawn). A message then offers to *Open* the note.
 
-A chat message's **⋮** menu (on a phone, a long press) has **Save as note** and **Add to note…**
+A chat message's **⋮** menu (on a phone, a long press) has **Save to note…**
 too. The note gets who wrote it and in which chat, when, and **Open in chat**, a link back to the
 message, then its text with its formatting (bold, lists, quotes, links, code blocks) as Markdown.
 A text snippet becomes a code block in its language (as **View as** shows it); a picture or other
