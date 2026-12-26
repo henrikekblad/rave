@@ -87,9 +87,9 @@ pub fn local_path<'a>(raw: &'a str, base: &str) -> Option<&'a str> {
 /// The key a path is compared by (locks): each name's [`name_key`], so
 /// `Docs/A.txt` and `docs/a.txt` are one resource, as in Files.
 ///
-/// [`name_key`]: crate::files::names::name_key
+/// [`name_key`]: crate::names::name_key
 pub fn key(names: &[String]) -> String {
-    names.iter().map(|n| crate::files::names::name_key(n)).collect::<Vec<_>>().join("/")
+    names.iter().map(|n| crate::names::name_key(n)).collect::<Vec<_>>().join("/")
 }
 
 #[cfg(test)]

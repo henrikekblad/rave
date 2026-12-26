@@ -39,6 +39,10 @@ futures = { workspace = true }
 unicode-normalization = "0.1"
 # A type for an uploaded file from its name (the browser's is only a hint).
 mime_guess = { workspace = true }
+# WebDAV: request XML, and the SHA-1 and MD5 a client's `OC-Checksum` may be.
+roxmltree = { workspace = true }
+sha1 = { workspace = true }
+md-5 = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]

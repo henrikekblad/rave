@@ -54,6 +54,9 @@ ical = "0.11"
 rrule = "0.11"
 url = "2"
 futures = "0.3.32"
+sha1 = "0.10"
+md-5 = "0.10"
+roxmltree = "0.20"
 mime_guess = "2"
 
 [dependencies]
@@ -131,7 +134,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
 aes-gcm = "0.10"
 hmac = "0.13.0"
-sha1 = "0.10"
+sha1 = { workspace = true }
 webauthn-rs = { version = "0.5.5", features = ["resident-key-support"] }
 url = { workspace = true }
 ipnet = "2"
@@ -149,13 +152,13 @@ mime_guess = { workspace = true }
 idna = "1"
 # ARGON2ID hashes for the built-in passwd-file user directory (users/directory.rs).
 argon2 = "0.5"
-roxmltree = "0.20"
+roxmltree = { workspace = true }
 # HTML an AI agent writes into a draft (MCP create_draft/draft_reply), sanitized
 # on the server: the agent is not the browser's editor.
 ammonia = { workspace = true }
 # Its tokenizer reads schema.org microdata and JSON-LD in mail (bookings); the version ammonia already brings.
 html5ever = "0.40"
-md-5 = "0.10"
+md-5 = { workspace = true }
 # Matrix chat (feature `matrix`, docs/design/matrix-chat.md): the SDK runs one
 # client per user who connects an account. Not `bundled-sqlite`: rusqlite above
 # already bundles SQLite and both link the same libsqlite3-sys.

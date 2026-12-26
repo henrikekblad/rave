@@ -190,6 +190,7 @@ pub struct List {
 }
 
 /// The `If` header's lists; `Err` when it cannot be parsed (400).
+#[allow(clippy::result_unit_err)] // `Err(())`: refused, nothing more to say (as before the crate split).
 pub fn parse_if(raw: &str) -> Result<Vec<List>, ()> {
     let mut lists = Vec::new();
     let mut resource: Option<String> = None;

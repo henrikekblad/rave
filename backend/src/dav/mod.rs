@@ -44,21 +44,8 @@ const MAX_HOPS: usize = 5;
 // XML
 // ---------------------------------------------------------------------------
 
-/// Text for an XML body.
-pub fn escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            c => out.push(c),
-        }
-    }
-    out
-}
+/// Text for an XML body (one for every DAV part: WebDAV's is in rave-files).
+pub use rave_files::webdav::escape;
 
 /// One property of a response, read into what the client uses.
 #[derive(Debug, Clone, Default, PartialEq)]

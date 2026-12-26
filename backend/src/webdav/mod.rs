@@ -41,13 +41,9 @@
 //!
 //! [`SCOPE_FILES_WEBDAV`]: crate::auth::app_tokens::SCOPE_FILES_WEBDAV
 
-pub mod locks;
-pub mod oc;
-pub mod path;
-// Clients' scratch files are in the rave-files crate (a retention lock
-// never holds them).
-pub use rave_files::webdav::scratch;
-pub mod xml;
+// Paths, XML, locks, ownCloud properties and scratch files are in the
+// rave-files crate (`rave_files::webdav`); the handlers are here.
+pub use rave_files::webdav::{locks, oc, path, scratch, xml};
 
 
 use std::net::IpAddr;
