@@ -15,7 +15,9 @@ doctest = false
 # Resolution 792; UIC 918.3; Apple's PassKit pass.json): no code or rules
 # taken from other itinerary extractors. Some test fixtures are adapted from
 # KDE Itinerary's CC0 sample mails (fixtures/README.md), never its LGPL
-# extractor scripts. Dependencies: permissive licences only.
+# extractor scripts. FCB (rail tickets' data) is read with the UIC's own ASN.1
+# modules in asn/ (Apache-2.0, see NOTICE) by a reader written here.
+# Dependencies: permissive licences only.
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }

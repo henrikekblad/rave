@@ -24,3 +24,12 @@ typed signatures when signing a PDF.
 backend/crates/itinerary/fixtures/ holds test samples adapted from KDE Itinerary's
 test data (https://invent.kde.org/pim/kitinerary, autotests/extractordata/), which
 is under CC0-1.0; each has a .license file naming its source (fixtures/README.md).
+
+backend/crates/itinerary/asn/ holds the UIC's ASN.1 modules for the Flexible
+Content Barcode (uicRailTicketData, versions 1.3.5, 2.0.3 and 3.0.7), and
+backend/crates/itinerary/fixtures/uic/ three of the UIC's encoded test
+tickets, from https://github.com/UnionInternationalCheminsdeFer/UIC-barcode
+(Copyright Union Internationale des Chemins de fer), offered there under the
+EUPL-1.2 or the Apache License 2.0 and used here under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0); the modules are unchanged, each
+file has a .license file naming its source.

@@ -1,0 +1,7 @@
+SPDX-FileCopyrightText: Union Internationale des Chemins de fer
+SPDX-License-Identifier: Apache-2.0
+
+The encoded test ticket of https://github.com/UnionInternationalCheminsdeFer/UIC-barcode,
+src/test/java/org/uic/barcode/ticket/api/test/testtickets/OpenTestComplexTicketV2.java, getEncodingHex()
+(commit 89a8b63230ca6973cf37866d0ac743bb048c6ad9), as hex; offered there under the EUPL-1.2 or
+the Apache License 2.0, used here under the Apache License 2.0. Test data only (made-up values).

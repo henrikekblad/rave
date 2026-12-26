@@ -17,3 +17,8 @@ are written from the samples alone. Each sample keeps the sender's layout and te
 person's name, address, phone number and email, the booking references, ticket numbers and
 payment details replaced with made-up ones (Alice Example, ABC123, example.com). The `.license`
 file names the sample it comes from.
+
+`uic/fcb-*.hex` are three of the UIC's own encoded FCB test tickets (made-up values), as hex,
+from [UIC-barcode](https://github.com/UnionInternationalCheminsdeFer/UIC-barcode)'s tests
+(Apache-2.0; the `.license` file beside each names its source): they check the FCB reader
+against the UIC's encoder. The other FCB tests encode their own made-up tickets.

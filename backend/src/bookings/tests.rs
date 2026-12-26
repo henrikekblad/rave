@@ -659,3 +659,71 @@ fn a_booking_read_again_with_another_key_keeps_its_event() {
     store::save(&c, "<f1@air.example.com>", &find(FLIGHT), VERSION).unwrap();
     assert_eq!(store::for_message(&c, "INBOX", 1).unwrap()[1].event_id, None);
 }
+
+/// A one-page PDF with `lines` as its text (Helvetica, a line each).
+fn text_pdf(lines: &[String]) -> Vec<u8> {
+    use lopdf::{Object, dictionary};
+    let mut content = String::from("BT /F1 11 Tf 14 TL 50 750 Td ");
+    for l in lines {
+        content.push_str(&format!("({l}) Tj T* "));
+    }
+    content.push_str("ET");
+    let font = (900, 0);
+    let res = dictionary! { "Font" => dictionary! { "F1" => Object::Reference(font) } };
+    let extra = vec![(font, Object::Dictionary(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" }))];
+    crate::search::builtin::tests::pdf_page(content.into_bytes(), &[], Some(res), extra)
+}
+
+/// A made-up coach company's e-ticket (the example rule `example-coach`) as a PDF attachment.
+fn coach_ticket_pdf(ticket: &str, day: u32) -> crate::imap::types::ImapAttachment {
+    let lines = [
+        "EXAMPLE COACH E-TICKET".to_string(),
+        format!("Ticket no. {ticket}"),
+        "Passenger Carol Example".into(),
+        "Line X12".into(),
+        "From Example Town Bus Station".into(),
+        "To Sampleton Airport".into(),
+        format!("Date 2027-06-{day:02} Departure 08:00 Arrival 10:30"),
+    ];
+    let data = text_pdf(&lines);
+    crate::imap::types::ImapAttachment { filename: Some(format!("{ticket}.pdf")), content_type: "application/pdf".into(), size: data.len(), data, content_id: None }
+}
+
+#[tokio::test]
+async fn the_text_of_a_pdf_attachment_reaches_the_senders_rules() {
+    let reader = crate::search::extract::tests::builtin_reading_pdfs();
+    let rules = rave_itinerary::rules::examples();
+    let coach = "tickets@coach.example.com";
+    let inputs = itinerary::inputs(&[coach_ticket_pdf("EC-55001", 1)]);
+    assert_eq!(inputs.len(), 1);
+    let texts = itinerary::pdf_texts(&inputs, coach, rules, Some(&reader)).await;
+    assert_eq!(texts.len(), 1);
+    // As `from_attachments` hands them to the rules.
+    let date = chrono::NaiveDate::from_ymd_opt(2027, 5, 20).unwrap();
+    let sources = rave_itinerary::Sources {
+        mail: rave_itinerary::Mail { from: coach, subject: "Your e-ticket", date },
+        body: "",
+        schema: Vec::new(),
+        passes: &[],
+        codes: &[],
+        pdf_texts: &texts,
+    };
+    let found = rave_itinerary::bookings(&sources, rules);
+    assert_eq!(found.len(), 1, "{found:#?} from {texts:?}");
+    let b = itinerary::from_itinerary(found.into_iter().next().unwrap());
+    assert_eq!((b.kind, b.start.as_str(), b.end.as_deref()), (BookingKind::Bus, "2027-06-01T08:00", Some("2027-06-01T10:30")));
+    assert_eq!((b.number.as_deref(), b.reference.as_deref(), b.name.as_deref()), (Some("X12"), Some("EC-55001"), Some("Example Coach")));
+    assert_eq!(b.people, ["Carol Example"]);
+
+    // A sender that is not authenticated (`scan` leaves `from` empty) or
+    // has no rule for PDFs: the PDF's text is not read. No reader: no text.
+    assert!(itinerary::pdf_texts(&inputs, "", rules, Some(&reader)).await.is_empty());
+    assert!(itinerary::pdf_texts(&inputs, "no-reply@rail.example.com", rules, Some(&reader)).await.is_empty());
+    assert!(itinerary::pdf_texts(&inputs, coach, rules, None).await.is_empty());
+
+    // At most three PDFs a mail are read.
+    let four: Vec<_> = (1..=4).map(|d| coach_ticket_pdf(&format!("EC-5500{d}"), d)).collect();
+    let texts = itinerary::pdf_texts(&itinerary::inputs(&four), coach, rules, Some(&reader)).await;
+    assert_eq!(texts.len(), 3);
+    assert!(texts[2].contains("EC-55003"), "{texts:?}");
+}
