@@ -71,6 +71,24 @@ fn a_flight_number_written_as_an_amount_and_a_code_that_is_not_iata() {
 }
 
 #[test]
+fn deeply_nested_tags_neither_overflow_the_stack_nor_take_long() {
+    // A mail nesting 400k tags inside an item (and as many stray end tags)
+    // once overflowed the blocking thread's stack while its items were read.
+    let mut html = String::from(r#"<html><body><p>schema.org</p><div itemscope itemtype="http://schema.org/FlightReservation">"#);
+    html.push_str(&"<i>".repeat(400_000));
+    html.push_str(r#"<span itemprop="reservationNumber">AB12CD</span>"#);
+    html.push_str(&"</b>".repeat(100_000));
+    html.push_str("</div></body></html>");
+    let started = std::time::Instant::now();
+    let objects = extract::schema_objects(&html);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    assert_eq!(objects.len(), 1, "{objects:#?}");
+    // Run on a thread with a small stack, like spawn_blocking's.
+    let html2 = html.clone();
+    std::thread::Builder::new().stack_size(512 * 1024).spawn(move || extract::schema_objects(&html2)).unwrap().join().unwrap();
+}
+
+#[test]
 fn a_hotel_stay_in_microdata() {
     let found = find(HOTEL);
     assert_eq!(found.len(), 1, "{found:#?}");

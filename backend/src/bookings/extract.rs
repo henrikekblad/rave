@@ -16,6 +16,11 @@ const MAX_HTML: usize = 2 * 1024 * 1024;
 const MAX_ITEMS: usize = 50;
 /// Deepest nesting of microdata items followed.
 const MAX_DEPTH: usize = 12;
+/// Deepest nesting of elements kept open: deeper ones are added to the
+/// element at this depth without being opened, so the tree (and the
+/// recursion over it, and the search for an end tag's element) stays
+/// bounded however a mail nests its tags.
+const MAX_OPEN: usize = 256;
 /// Longest text value kept from microdata (characters).
 const MAX_TEXT: usize = 2000;
 
@@ -92,7 +97,7 @@ impl Tree {
         self.elements.push(Element { name: name.clone(), attrs, children: Vec::new() });
         let parent = self.current();
         self.elements[parent].children.push(Child::Element(index));
-        if !(tag.self_closing || VOID.contains(&name.as_str())) {
+        if !(tag.self_closing || VOID.contains(&name.as_str())) && self.open.len() < MAX_OPEN {
             self.open.push(index);
         }
         match raw {
