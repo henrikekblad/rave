@@ -45,6 +45,12 @@ data class PushPayload(
      * null from older servers, which leaves the app's own ([NotificationActions.mailButtons]).
      */
     val mailActions: List<String>? = null,
+    /**
+     * Mail: from one of the user's contacts, [avatar] is their photo and the user wants such mail
+     * as a conversation (Settings → Notifications); [sender] and [senderKey] (of the address) come
+     * with it. See [Conversations.mailAsConversation].
+     */
+    val conversation: Boolean = false,
 ) {
     val isChat: Boolean get() = kind == "chat"
 
@@ -78,6 +84,7 @@ data class PushPayload(
         uids?.let { put("uids", org.json.JSONArray(it)) }
         event?.let { put("event", it) }
         mailActions?.let { put("mail_actions", org.json.JSONArray(it)) }
+        if (conversation) put("conversation", true)
     }.toString()
 
     companion object {
@@ -118,6 +125,7 @@ data class PushPayload(
                     ?.takeIf { it.isNotEmpty() },
                 event = o.optString("event", "").takeIf { it.length in 2..255 && it.startsWith("$") && it.none { c -> c.isWhitespace() || c.isISOControl() } },
                 mailActions = o.optJSONArray("mail_actions")?.let { a -> (0 until minOf(a.length(), MAX_MAIL_ACTIONS)).mapNotNull { i -> a.opt(i) as? String } },
+                conversation = o.optBoolean("conversation", false),
             )
         } catch (_: JSONException) {
             null
