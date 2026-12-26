@@ -5,6 +5,7 @@
 //! - [`imap`]: the client for the user's mailbox, its sessions, the
 //!   connection (TLS, SSO login), FETCH parsing, COPYUID, the types.
 //! - [`smtp`]: sending, its errors and the message types.
+//! - [`managesieve`]: pushing the filter rules' script (ManageSieve).
 //! - [`mail_transport`]: the TLS connectors and connect addresses built once
 //!   at start ([`mail_transport::TransportSettings`]).
 //! - [`fetch`]: other accounts' IMAP servers under the admin's policy
@@ -28,6 +29,7 @@ pub mod fetch;
 pub mod headers;
 pub mod imap;
 pub mod mail_transport;
+pub mod managesieve;
 pub mod net_guard;
 pub mod oauth;
 pub mod signals;

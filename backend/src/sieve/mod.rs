@@ -1,4 +1,4 @@
-mod client;
+use rave_mail::managesieve as client;
 // The script parser and generator are in the rave-sieve crate (crates/sieve).
 use rave_sieve::generator;
 pub use rave_sieve::script;

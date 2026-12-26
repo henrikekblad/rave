@@ -88,8 +88,8 @@ impl SieveConn {
         // An SSO session stores a sealed identity marker in the password slot.
         // Exchange it for a short-lived Rave mailbox token and use XOAUTH2, the
         // same token Dovecot accepts for IMAP/SMTP, so ManageSieve works too.
-        let endpoint = crate::auth::oidc::MailEndpoint::Sieve { host: &target.host, port: target.port };
-        let oauth_token = match crate::auth::oidc::mail_oauth_token(password, email, endpoint).await {
+        let endpoint = crate::oauth::MailEndpoint::Sieve { host: &target.host, port: target.port };
+        let oauth_token = match crate::oauth::mail_oauth_token(password, email, endpoint).await {
             Ok(token) => token,
             Err(e) => return Err(format!("ManageSieve: SSO mailbox token request failed: {e}")),
         };
