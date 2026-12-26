@@ -25,6 +25,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 use super::db::{self as fdb, FileRow, FilesError};
+use crate::db::{DbContext, DbError};
 
 /// Live links one user may have.
 pub const MAX_LINKS_PER_USER: i64 = 200;
@@ -53,10 +54,6 @@ pub const MIN_PASSWORD: usize = 8;
 pub const MAX_PASSWORD: usize = 256;
 
 const DAY: i64 = 86400;
-
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
 
 fn random_b64(n: usize) -> String {
     let mut b = vec![0u8; n];
@@ -218,7 +215,7 @@ pub fn expiry(days: Option<u32>, max_days: u32, now: i64) -> Result<Option<i64>,
 
 /// Store a new link unless the owner has [`MAX_LINKS_PER_USER`] live ones
 /// (one statement). False at the limit.
-pub fn create_link(conn: &Connection, l: &Link) -> Result<bool, String> {
+pub fn create_link(conn: &Connection, l: &Link) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "INSERT INTO file_links (id, token_sha256, token, owner_hash, owner_login, file_id, created_at, expires_at, password_hash, max_downloads)
@@ -238,61 +235,61 @@ pub fn create_link(conn: &Connection, l: &Link) -> Result<bool, String> {
                 MAX_LINKS_PER_USER
             ],
         )
-        .map_err(sql)?;
+        .context("Files sharing")?;
     Ok(n == 1)
 }
 
 /// The link a token names (whatever its state).
-pub fn link_by_token(conn: &Connection, token: &str) -> Result<Option<Link>, String> {
+pub fn link_by_token(conn: &Connection, token: &str) -> Result<Option<Link>, DbError> {
     if !token_shape_ok(token) {
         return Ok(None);
     }
     conn.query_row(&format!("SELECT {LINK_COLS} FROM file_links WHERE token_sha256 = ?1"), [token_sha256(token)], link_row)
         .optional()
-        .map_err(sql)
+        .context("Files sharing")
 }
 
 /// The owner's links that are not revoked, newest first; of one item when
 /// `file_id` is given.
-pub fn links_of(conn: &Connection, owner_hash: &str, file_id: Option<i64>) -> Result<Vec<Link>, String> {
+pub fn links_of(conn: &Connection, owner_hash: &str, file_id: Option<i64>) -> Result<Vec<Link>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {LINK_COLS} FROM file_links WHERE owner_hash = ?1 AND revoked_at IS NULL AND (?2 IS NULL OR file_id = ?2)
              ORDER BY created_at DESC, id"
         ))
-        .map_err(sql)?;
-    let rows = stmt.query_map(params![owner_hash, file_id], link_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .context("Files sharing")?;
+    let rows = stmt.query_map(params![owner_hash, file_id], link_row).context("Files sharing")?;
+    rows.collect::<Result<_, _>>().context("Files sharing")
 }
 
 /// Revoke one of the owner's links. The link, if it was theirs and live.
-pub fn revoke_link(conn: &Connection, owner_hash: &str, id: &str, now: i64) -> Result<Option<Link>, String> {
+pub fn revoke_link(conn: &Connection, owner_hash: &str, id: &str, now: i64) -> Result<Option<Link>, DbError> {
     let n = conn
         .execute("UPDATE file_links SET revoked_at = ?3 WHERE id = ?1 AND owner_hash = ?2 AND revoked_at IS NULL", params![id, owner_hash, now])
-        .map_err(sql)?;
+        .context("Files sharing")?;
     if n == 0 {
         return Ok(None);
     }
-    conn.query_row(&format!("SELECT {LINK_COLS} FROM file_links WHERE id = ?1"), [id], link_row).optional().map_err(sql)
+    conn.query_row(&format!("SELECT {LINK_COLS} FROM file_links WHERE id = ?1"), [id], link_row).optional().context("Files sharing")
 }
 
 /// Count a download, unless the limit is reached (checked and counted in
 /// one statement). False: not counted, the limit is reached.
-pub fn count_download(conn: &Connection, id: &str, now: i64) -> Result<bool, String> {
+pub fn count_download(conn: &Connection, id: &str, now: i64) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "UPDATE file_links SET downloads = downloads + 1, last_access_at = ?2
              WHERE id = ?1 AND (max_downloads IS NULL OR downloads < max_downloads)",
             params![id, now],
         )
-        .map_err(sql)?;
+        .context("Files sharing")?;
     Ok(n == 1)
 }
 
 /// A visit: the last access, and whether it is worth a log entry (the first
 /// in [`OPENED_LOG_EVERY`]).
-pub fn touch_link(conn: &Connection, link: &Link, now: i64) -> Result<bool, String> {
-    conn.execute("UPDATE file_links SET last_access_at = ?2 WHERE id = ?1", params![link.id, now]).map_err(sql)?;
+pub fn touch_link(conn: &Connection, link: &Link, now: i64) -> Result<bool, DbError> {
+    conn.execute("UPDATE file_links SET last_access_at = ?2 WHERE id = ?1", params![link.id, now]).context("Files sharing")?;
     Ok(link.last_access_at.is_none_or(|t| now - t >= OPENED_LOG_EVERY))
 }
 
@@ -311,7 +308,7 @@ pub enum Attempt {
 /// together cannot all pass the lock). Every [`LOCK_AFTER`]th attempt in a
 /// row locks the link, the first time for 15 minutes and every time after
 /// for an hour ([`LOCK_STEPS`]); only a right password starts the count again.
-pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, String> {
+pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, DbError> {
     let [first, later] = LOCK_STEPS;
     let locked_until: Option<Option<i64>> = conn
         .query_row(
@@ -326,7 +323,7 @@ pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, 
             |r| r.get(0),
         )
         .optional()
-        .map_err(sql)?;
+        .context("Files sharing")?;
     Ok(match locked_until {
         None => Attempt::Locked,
         Some(until) => Attempt::Counted { locks: until.is_some_and(|t| t > now) },
@@ -335,8 +332,8 @@ pub fn unlock_attempt(conn: &Connection, id: &str, now: i64) -> Result<Attempt, 
 
 /// The right password: the count starts again and a lock its own attempt
 /// set is lifted.
-pub fn unlock_succeeded(conn: &Connection, id: &str) -> Result<(), String> {
-    conn.execute("UPDATE file_links SET failed_unlocks = 0, locked_until = NULL WHERE id = ?1", [id]).map(|_| ()).map_err(sql)
+pub fn unlock_succeeded(conn: &Connection, id: &str) -> Result<(), DbError> {
+    conn.execute("UPDATE file_links SET failed_unlocks = 0, locked_until = NULL WHERE id = ?1", [id]).map(|_| ()).context("Files sharing")
 }
 
 // ---------------------------------------------------------------------------
@@ -380,7 +377,7 @@ pub enum Created {
 
 /// Share an item with a user (once per item and user), unless the owner has
 /// [`MAX_SHARES_PER_USER`].
-pub fn create_share(conn: &Connection, s: &Share) -> Result<Created, String> {
+pub fn create_share(conn: &Connection, s: &Share) -> Result<Created, DbError> {
     if let Some(old) = conn
         .query_row(
             &format!("SELECT {SHARE_COLS} FROM file_shares WHERE owner_hash = ?1 AND file_id = ?2 AND recipient_hash = ?3"),
@@ -388,7 +385,7 @@ pub fn create_share(conn: &Connection, s: &Share) -> Result<Created, String> {
             share_row,
         )
         .optional()
-        .map_err(sql)?
+        .context("Files sharing")?
     {
         return Ok(Created::Exists(old));
     }
@@ -400,19 +397,19 @@ pub fn create_share(conn: &Connection, s: &Share) -> Result<Created, String> {
              ON CONFLICT (owner_hash, file_id, recipient_hash) DO NOTHING",
             params![s.id, s.owner_hash, s.owner_login, s.file_id, s.recipient_hash, s.recipient_login, s.created_at, MAX_SHARES_PER_USER],
         )
-        .map_err(sql)?;
+        .context("Files sharing")?;
     Ok(if n == 1 { Created::New(s.clone()) } else { Created::Limit })
 }
 
 /// What the owner shared, newest first; of one item when `file_id` is given.
-pub fn shares_of_owner(conn: &Connection, owner_hash: &str, file_id: Option<i64>) -> Result<Vec<Share>, String> {
+pub fn shares_of_owner(conn: &Connection, owner_hash: &str, file_id: Option<i64>) -> Result<Vec<Share>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {SHARE_COLS} FROM file_shares WHERE owner_hash = ?1 AND (?2 IS NULL OR file_id = ?2) ORDER BY created_at DESC, id"
         ))
-        .map_err(sql)?;
-    let rows = stmt.query_map(params![owner_hash, file_id], share_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .context("Files sharing")?;
+    let rows = stmt.query_map(params![owner_hash, file_id], share_row).context("Files sharing")?;
+    rows.collect::<Result<_, _>>().context("Files sharing")
 }
 
 /// For a person outside Rave (`files::external`), only shares whose owner
@@ -421,24 +418,24 @@ const INVITER_LIVE: &str = "(recipient_hash NOT LIKE 'ext-%' OR EXISTS (SELECT 1
      WHERE 'ext-' || i.user_id = file_shares.recipient_hash AND i.inviter_hash = file_shares.owner_hash AND i.disabled_at IS NULL))";
 
 /// What was shared with the user, newest first.
-pub fn shares_for(conn: &Connection, recipient_hash: &str) -> Result<Vec<Share>, String> {
+pub fn shares_for(conn: &Connection, recipient_hash: &str) -> Result<Vec<Share>, DbError> {
     let mut stmt = conn
         .prepare(&format!("SELECT {SHARE_COLS} FROM file_shares WHERE recipient_hash = ?1 AND {INVITER_LIVE} ORDER BY created_at DESC, id"))
-        .map_err(sql)?;
-    let rows = stmt.query_map([recipient_hash], share_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .context("Files sharing")?;
+    let rows = stmt.query_map([recipient_hash], share_row).context("Files sharing")?;
+    rows.collect::<Result<_, _>>().context("Files sharing")
 }
 
 /// A share by id, only for its recipient.
-pub fn share_for_recipient(conn: &Connection, id: &str, recipient_hash: &str) -> Result<Option<Share>, String> {
+pub fn share_for_recipient(conn: &Connection, id: &str, recipient_hash: &str) -> Result<Option<Share>, DbError> {
     conn.query_row(&format!("SELECT {SHARE_COLS} FROM file_shares WHERE id = ?1 AND recipient_hash = ?2 AND {INVITER_LIVE}"), params![id, recipient_hash], share_row)
         .optional()
-        .map_err(sql)
+        .context("Files sharing")
 }
 
 /// Remove a share: its owner revokes it, or its recipient takes it off
 /// their list. Nobody else. The share, when it went.
-pub fn remove_share(conn: &Connection, id: &str, user_hash: &str) -> Result<Option<Share>, String> {
+pub fn remove_share(conn: &Connection, id: &str, user_hash: &str) -> Result<Option<Share>, DbError> {
     let s = conn
         .query_row(
             &format!("SELECT {SHARE_COLS} FROM file_shares WHERE id = ?1 AND (owner_hash = ?2 OR recipient_hash = ?2)"),
@@ -446,16 +443,16 @@ pub fn remove_share(conn: &Connection, id: &str, user_hash: &str) -> Result<Opti
             share_row,
         )
         .optional()
-        .map_err(sql)?;
+        .context("Files sharing")?;
     if s.is_some() {
-        conn.execute("DELETE FROM file_shares WHERE id = ?1", [id]).map_err(sql)?;
-        conn.execute("DELETE FROM file_share_tags WHERE share_id = ?1", [id]).map_err(sql)?;
+        conn.execute("DELETE FROM file_shares WHERE id = ?1", [id]).context("Files sharing")?;
+        conn.execute("DELETE FROM file_share_tags WHERE share_id = ?1", [id]).context("Files sharing")?;
     }
     Ok(s)
 }
 
-pub fn touch_share(conn: &Connection, id: &str, now: i64) -> Result<(), String> {
-    conn.execute("UPDATE file_shares SET last_access_at = ?2 WHERE id = ?1", params![id, now]).map(|_| ()).map_err(sql)
+pub fn touch_share(conn: &Connection, id: &str, now: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE file_shares SET last_access_at = ?2 WHERE id = ?1", params![id, now]).map(|_| ()).context("Files sharing")
 }
 
 // ---------------------------------------------------------------------------
@@ -465,7 +462,7 @@ pub fn touch_share(conn: &Connection, id: &str, now: i64) -> Result<(), String> 
 /// Someone a user may share with: a login Rave knows (any spelling), not
 /// disabled or being deleted, whose data is not bound to another mail
 /// server (ALLOW_CUSTOM_MAIL_SERVERS). Their `(user_hash, login)`.
-pub fn recipient(conn: &Connection, login: &str) -> Result<Option<(String, String)>, String> {
+pub fn recipient(conn: &Connection, login: &str) -> Result<Option<(String, String)>, DbError> {
     conn.query_row(
         "SELECT u.user_hash, u.login FROM users u
          WHERE rave_lower(u.login) = rave_lower(?1) AND u.disabled_at IS NULL AND u.deletion_pending_at IS NULL
@@ -475,23 +472,23 @@ pub fn recipient(conn: &Connection, login: &str) -> Result<Option<(String, Strin
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .optional()
-    .map_err(sql)
+    .context("Files sharing")
 }
 
 /// Whether the owner may still share: a login with that data directory that
 /// is neither disabled nor being deleted.
-pub fn owner_active(conn: &Connection, owner_hash: &str) -> Result<bool, String> {
+pub fn owner_active(conn: &Connection, owner_hash: &str) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM users WHERE user_hash = ?1 AND disabled_at IS NULL AND deletion_pending_at IS NULL)",
         [owner_hash],
         |r| r.get(0),
     )
-    .map_err(sql)
+    .context("Files sharing")
 }
 
 /// Whether the user's data is bound to another mail server.
-pub fn on_custom_server(conn: &Connection, user_hash: &str) -> Result<bool, String> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM custom_host_dirs WHERE user_hash = ?1)", [user_hash], |r| r.get(0)).map_err(sql)
+pub fn on_custom_server(conn: &Connection, user_hash: &str) -> Result<bool, DbError> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM custom_host_dirs WHERE user_hash = ?1)", [user_hash], |r| r.get(0)).context("Files sharing")
 }
 
 /// One entry of the owner's sharing log.
@@ -506,23 +503,23 @@ pub fn log(conn: &Connection, owner_hash: &str, link_id: Option<&str>, share_id:
 
 /// Whether the owner's log has this event with this detail for the share
 /// since `since` (a view noted once in a while, not on every load).
-pub fn logged_since(conn: &Connection, owner_hash: &str, share_id: &str, event: &str, detail: &str, since: i64) -> Result<bool, String> {
+pub fn logged_since(conn: &Connection, owner_hash: &str, share_id: &str, event: &str, detail: &str, since: i64) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM file_share_log WHERE owner_hash = ?1 AND share_id = ?2 AND event = ?3 AND detail = ?4 AND at >= ?5)",
         params![owner_hash, share_id, event, detail, since],
         |r| r.get(0),
     )
-    .map_err(sql)
+    .context("Files sharing")
 }
 
 /// Drop log entries older than [`LOG_KEEP_SECS`], and links revoked or
 /// expired that long ago.
-pub fn prune(conn: &Connection, now: i64) -> Result<usize, String> {
+pub fn prune(conn: &Connection, now: i64) -> Result<usize, DbError> {
     let before = now - LOG_KEEP_SECS;
-    let a = conn.execute("DELETE FROM file_share_log WHERE at < ?1", [before]).map_err(sql)?;
+    let a = conn.execute("DELETE FROM file_share_log WHERE at < ?1", [before]).context("Files sharing")?;
     let b = conn
         .execute("DELETE FROM file_links WHERE COALESCE(revoked_at, expires_at, ?2) < ?1", params![before, i64::MAX])
-        .map_err(sql)?;
+        .context("Files sharing")?;
     Ok(a + b)
 }
 
@@ -547,30 +544,30 @@ pub fn spawn_prune(config: std::sync::Arc<crate::config::AppConfig>, server_db: 
 /// login forgotten): their links, the shares they made and those made with
 /// them, and their log. Never on a sign-out, reset or disable. How many rows
 /// went.
-pub fn forget_user(conn: &Connection, user_hash: &str) -> Result<usize, String> {
-    let mut n = conn.execute("DELETE FROM file_links WHERE owner_hash = ?1", [user_hash]).map_err(sql)?;
+pub fn forget_user(conn: &Connection, user_hash: &str) -> Result<usize, DbError> {
+    let mut n = conn.execute("DELETE FROM file_links WHERE owner_hash = ?1", [user_hash]).context("Files sharing")?;
     conn.execute(
         "DELETE FROM file_share_tags WHERE share_id IN (SELECT id FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1)",
         [user_hash],
     )
-    .map_err(sql)?;
-    n += conn.execute("DELETE FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1", [user_hash]).map_err(sql)?;
-    conn.execute("DELETE FROM external_user_seen WHERE owner_hash = ?1", [user_hash]).map_err(sql)?;
-    conn.execute("DELETE FROM file_share_log WHERE owner_hash = ?1", [user_hash]).map_err(sql)?;
+    .context("Files sharing")?;
+    n += conn.execute("DELETE FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1", [user_hash]).context("Files sharing")?;
+    conn.execute("DELETE FROM external_user_seen WHERE owner_hash = ?1", [user_hash]).context("Files sharing")?;
+    conn.execute("DELETE FROM file_share_log WHERE owner_hash = ?1", [user_hash]).context("Files sharing")?;
     // The people outside Rave they invited lose them as an inviter.
     super::external::forget_inviter(conn, user_hash)?;
     Ok(n)
 }
 
 /// The data directory `from` became `to` (LOGIN_CASE): the rows follow.
-pub fn move_user(conn: &Connection, from: &str, to: &str) -> Result<(), String> {
+pub fn move_user(conn: &Connection, from: &str, to: &str) -> Result<(), DbError> {
     for q in [
         "UPDATE file_links SET owner_hash = ?2 WHERE owner_hash = ?1",
         "UPDATE file_shares SET owner_hash = ?2 WHERE owner_hash = ?1",
         "UPDATE file_shares SET recipient_hash = ?2 WHERE recipient_hash = ?1",
         "UPDATE file_share_log SET owner_hash = ?2 WHERE owner_hash = ?1",
     ] {
-        conn.execute(q, params![from, to]).map_err(sql)?;
+        conn.execute(q, params![from, to]).context("Files sharing")?;
     }
     super::external::move_inviter(conn, from, to)
 }

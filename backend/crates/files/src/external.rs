@@ -14,6 +14,7 @@
 
 use rand::RngCore;
 use rusqlite::{Connection, OptionalExtension, params};
+use rave_db::{DbContext, DbError};
 
 
 /// How long an onboarding link works.
@@ -39,9 +40,6 @@ pub const LOCKOUT_SECS: i64 = 900;
 /// id has this shape): so a failed sign-in does the same work either way.
 pub const UNKNOWN_ACCOUNT: &str = "-";
 
-fn sql(e: rusqlite::Error) -> String {
-    format!("external users: {e}")
-}
 
 pub use rave_db::pool::{EXTERNAL_HASH_PREFIX as HASH_PREFIX, is_external_hash};
 
@@ -142,20 +140,20 @@ fn inviter_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Inviter> {
     Ok(Inviter { user_id: r.get(0)?, inviter_hash: r.get(1)?, inviter_login: r.get(2)?, created_at: r.get(3)?, disabled_at: r.get(4)? })
 }
 
-pub fn by_id(conn: &Connection, id: &str) -> Result<Option<ExternalUser>, String> {
-    conn.query_row(&format!("SELECT {USER_COLS} FROM external_users WHERE id = ?1"), [id], user_row).optional().map_err(sql)
+pub fn by_id(conn: &Connection, id: &str) -> Result<Option<ExternalUser>, DbError> {
+    conn.query_row(&format!("SELECT {USER_COLS} FROM external_users WHERE id = ?1"), [id], user_row).optional().context("external users")
 }
 
-pub fn by_email(conn: &Connection, email: &str) -> Result<Option<ExternalUser>, String> {
+pub fn by_email(conn: &Connection, email: &str) -> Result<Option<ExternalUser>, DbError> {
     conn.query_row(&format!("SELECT {USER_COLS} FROM external_users WHERE email = ?1"), [normalize_email(email)], user_row)
         .optional()
-        .map_err(sql)
+        .context("external users")
 }
 
 /// Whether `email` is (any spelling of) a login this server's database knows:
 /// a mailbox user, who never signs in as an external account.
-pub fn is_known_login(conn: &Connection, email: &str) -> Result<bool, String> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM users WHERE rave_lower(login) = rave_lower(?1))", [email.trim()], |r| r.get(0)).map_err(sql)
+pub fn is_known_login(conn: &Connection, email: &str) -> Result<bool, DbError> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM users WHERE rave_lower(login) = rave_lower(?1))", [email.trim()], |r| r.get(0)).context("external users")
 }
 
 /// What [`invite`] did.
@@ -170,16 +168,16 @@ pub enum Invited {
 /// The account for `email` (made, with `name`, when there is none) with
 /// `inviter` among its inviters. An existing account keeps its name. A
 /// disabled inviter row stays disabled.
-pub fn invite(conn: &Connection, email: &str, name: &str, inviter_hash: &str, inviter_login: &str, now: i64) -> Result<Invited, String> {
+pub fn invite(conn: &Connection, email: &str, name: &str, inviter_hash: &str, inviter_login: &str, now: i64) -> Result<Invited, DbError> {
     let email = normalize_email(email);
-    let tx = rave_db::write_tx(conn).map_err(sql)?;
+    let tx = rave_db::write_tx(conn).context("external users")?;
     let existing = by_email(&tx, &email)?;
     let known = match &existing {
         Some(u) => inviter(&tx, &u.id, inviter_hash)?.is_some(),
         None => false,
     };
     if !known {
-        let n: i64 = tx.query_row("SELECT COUNT(*) FROM external_user_inviters WHERE inviter_hash = ?1", [inviter_hash], |r| r.get(0)).map_err(sql)?;
+        let n: i64 = tx.query_row("SELECT COUNT(*) FROM external_user_inviters WHERE inviter_hash = ?1", [inviter_hash], |r| r.get(0)).context("external users")?;
         if n >= MAX_PER_INVITER {
             return Ok(Invited::Limit);
         }
@@ -192,8 +190,8 @@ pub fn invite(conn: &Connection, email: &str, name: &str, inviter_hash: &str, in
                 "INSERT INTO external_users (id, email, name, created_at) VALUES (?1, ?2, ?3, ?4)",
                 params![id, email, name.trim(), now],
             )
-            .map_err(sql)?;
-            (by_id(&tx, &id)?.ok_or("external users: the new account is gone")?, true)
+            .context("external users")?;
+            (by_id(&tx, &id)?.ok_or(DbError::no_row("external users: the new account is gone"))?, true)
         }
     };
     if !known {
@@ -201,36 +199,36 @@ pub fn invite(conn: &Connection, email: &str, name: &str, inviter_hash: &str, in
             "INSERT INTO external_user_inviters (user_id, inviter_hash, inviter_login, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![user.id, inviter_hash, inviter_login, now],
         )
-        .map_err(sql)?;
+        .context("external users")?;
     }
-    tx.commit().map_err(sql)?;
+    tx.commit().context("external users")?;
     Ok(Invited::Ok { user, new_account, new_inviter: !known })
 }
 
 /// Store a new onboarding link's token hash (the old link stops working).
-pub fn set_invite(conn: &Connection, id: &str, token_sha256: &str, expires_at: i64) -> Result<bool, String> {
+pub fn set_invite(conn: &Connection, id: &str, token_sha256: &str, expires_at: i64) -> Result<bool, DbError> {
     conn.execute(
         "UPDATE external_users SET invite_sha256 = ?2, invite_expires_at = ?3 WHERE id = ?1 AND disabled_at IS NULL",
         params![id, token_sha256, expires_at],
     )
     .map(|n| n == 1)
-    .map_err(sql)
+    .context("external users")
 }
 
 /// The account a live onboarding link belongs to (not disabled).
-pub fn by_invite(conn: &Connection, token_sha256: &str, now: i64) -> Result<Option<ExternalUser>, String> {
+pub fn by_invite(conn: &Connection, token_sha256: &str, now: i64) -> Result<Option<ExternalUser>, DbError> {
     conn.query_row(
         &format!("SELECT {USER_COLS} FROM external_users WHERE invite_sha256 = ?1 AND invite_expires_at > ?2 AND disabled_at IS NULL"),
         params![token_sha256, now],
         user_row,
     )
     .optional()
-    .map_err(sql)
+    .context("external users")
 }
 
 /// Use an onboarding link: set the password and end the link, in one step
 /// (a second use finds nothing). The account, when the link was live.
-pub fn take_invite(conn: &Connection, token_sha256: &str, password_hash: &str, now: i64) -> Result<Option<ExternalUser>, String> {
+pub fn take_invite(conn: &Connection, token_sha256: &str, password_hash: &str, now: i64) -> Result<Option<ExternalUser>, DbError> {
     let id: Option<String> = conn
         .query_row(
             "UPDATE external_users SET password_hash = ?2, password_set_at = ?3, invite_sha256 = NULL, invite_expires_at = NULL
@@ -240,47 +238,47 @@ pub fn take_invite(conn: &Connection, token_sha256: &str, password_hash: &str, n
             |r| r.get(0),
         )
         .optional()
-        .map_err(sql)?;
+        .context("external users")?;
     match id {
         Some(id) => by_id(conn, &id),
         None => Ok(None),
     }
 }
 
-pub fn set_password(conn: &Connection, id: &str, password_hash: &str, now: i64) -> Result<bool, String> {
+pub fn set_password(conn: &Connection, id: &str, password_hash: &str, now: i64) -> Result<bool, DbError> {
     conn.execute("UPDATE external_users SET password_hash = ?2, password_set_at = ?3 WHERE id = ?1", params![id, password_hash, now])
         .map(|n| n == 1)
-        .map_err(sql)
+        .context("external users")
 }
 
 /// A sign-in: the last one becomes the previous (what is new is counted
 /// from there).
-pub fn record_login(conn: &Connection, id: &str, now: i64) -> Result<(), String> {
+pub fn record_login(conn: &Connection, id: &str, now: i64) -> Result<(), DbError> {
     conn.execute("UPDATE external_users SET previous_login_at = last_login_at, last_login_at = ?2 WHERE id = ?1", params![id, now])
         .map(|_| ())
-        .map_err(sql)
+        .context("external users")
 }
 
-pub fn inviter(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Inviter>, String> {
+pub fn inviter(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Inviter>, DbError> {
     conn.query_row(
         &format!("SELECT {INVITER_COLS} FROM external_user_inviters WHERE user_id = ?1 AND inviter_hash = ?2"),
         params![user_id, inviter_hash],
         inviter_row,
     )
     .optional()
-    .map_err(sql)
+    .context("external users")
 }
 
-pub fn inviters(conn: &Connection, user_id: &str) -> Result<Vec<Inviter>, String> {
+pub fn inviters(conn: &Connection, user_id: &str) -> Result<Vec<Inviter>, DbError> {
     let mut stmt = conn
         .prepare(&format!("SELECT {INVITER_COLS} FROM external_user_inviters WHERE user_id = ?1 ORDER BY created_at, inviter_hash"))
-        .map_err(sql)?;
-    let rows = stmt.query_map([user_id], inviter_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .context("external users")?;
+    let rows = stmt.query_map([user_id], inviter_row).context("external users")?;
+    rows.collect::<Result<_, _>>().context("external users")
 }
 
 /// The people a user invited, with their row for that user, by name.
-pub fn of_inviter(conn: &Connection, inviter_hash: &str) -> Result<Vec<(ExternalUser, Inviter)>, String> {
+pub fn of_inviter(conn: &Connection, inviter_hash: &str) -> Result<Vec<(ExternalUser, Inviter)>, DbError> {
     let cols: String = USER_COLS.split(", ").map(|c| format!("u.{c}")).collect::<Vec<_>>().join(", ");
     let icols: String = INVITER_COLS.split(", ").map(|c| format!("i.{c}")).collect::<Vec<_>>().join(", ");
     let mut stmt = conn
@@ -288,37 +286,37 @@ pub fn of_inviter(conn: &Connection, inviter_hash: &str) -> Result<Vec<(External
             "SELECT {cols}, {icols} FROM external_users u JOIN external_user_inviters i ON i.user_id = u.id
              WHERE i.inviter_hash = ?1 ORDER BY rave_lower(u.name), u.email"
         ))
-        .map_err(sql)?;
+        .context("external users")?;
     let rows = stmt
         .query_map([inviter_hash], |r| {
             let u = user_row(r)?;
             let i = Inviter { user_id: r.get(10)?, inviter_hash: r.get(11)?, inviter_login: r.get(12)?, created_at: r.get(13)?, disabled_at: r.get(14)? };
             Ok((u, i))
         })
-        .map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .context("external users")?;
+    rows.collect::<Result<_, _>>().context("external users")
 }
 
 /// Every account (administrators), by address.
-pub fn all(conn: &Connection) -> Result<Vec<ExternalUser>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {USER_COLS} FROM external_users ORDER BY email")).map_err(sql)?;
-    let rows = stmt.query_map([], user_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn all(conn: &Connection) -> Result<Vec<ExternalUser>, DbError> {
+    let mut stmt = conn.prepare(&format!("SELECT {USER_COLS} FROM external_users ORDER BY email")).context("external users")?;
+    let rows = stmt.query_map([], user_row).context("external users")?;
+    rows.collect::<Result<_, _>>().context("external users")
 }
 
 /// Turn one inviter's access off (`Some(now)`) or on again (`None`).
-pub fn set_inviter_disabled(conn: &Connection, user_id: &str, inviter_hash: &str, at: Option<i64>) -> Result<bool, String> {
+pub fn set_inviter_disabled(conn: &Connection, user_id: &str, inviter_hash: &str, at: Option<i64>) -> Result<bool, DbError> {
     conn.execute(
         "UPDATE external_user_inviters SET disabled_at = ?3 WHERE user_id = ?1 AND inviter_hash = ?2",
         params![user_id, inviter_hash, at],
     )
     .map(|n| n == 1)
-    .map_err(sql)
+    .context("external users")
 }
 
 /// Disable the account (`Some(now)`: no sign-in, its onboarding link ends)
 /// or enable it again (`None`).
-pub fn set_disabled(conn: &Connection, id: &str, at: Option<i64>) -> Result<bool, String> {
+pub fn set_disabled(conn: &Connection, id: &str, at: Option<i64>) -> Result<bool, DbError> {
     let n = match at {
         Some(at) => conn.execute(
             "UPDATE external_users SET disabled_at = ?2, invite_sha256 = NULL, invite_expires_at = NULL WHERE id = ?1",
@@ -326,28 +324,28 @@ pub fn set_disabled(conn: &Connection, id: &str, at: Option<i64>) -> Result<bool
         ),
         None => conn.execute("UPDATE external_users SET disabled_at = NULL WHERE id = ?1", [id]),
     }
-    .map_err(sql)?;
+    .context("external users")?;
     Ok(n == 1)
 }
 
 /// Delete an account, the shares made with it and what is kept about it.
-fn delete_in(conn: &Connection, id: &str) -> Result<(), String> {
+fn delete_in(conn: &Connection, id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM file_share_tags WHERE share_id IN (SELECT id FROM file_shares WHERE recipient_hash = ?1)", [hash_of(id)])
-        .map_err(sql)?;
-    conn.execute("DELETE FROM file_shares WHERE recipient_hash = ?1", [hash_of(id)]).map_err(sql)?;
-    conn.execute("DELETE FROM external_user_seen WHERE user_id = ?1", [id]).map_err(sql)?;
-    conn.execute("DELETE FROM external_user_inviters WHERE user_id = ?1", [id]).map_err(sql)?;
-    conn.execute("DELETE FROM external_user_lockouts WHERE user_id = ?1", [id]).map_err(sql)?;
-    conn.execute("DELETE FROM external_users WHERE id = ?1", [id]).map_err(sql)?;
+        .context("external users")?;
+    conn.execute("DELETE FROM file_shares WHERE recipient_hash = ?1", [hash_of(id)]).context("external users")?;
+    conn.execute("DELETE FROM external_user_seen WHERE user_id = ?1", [id]).context("external users")?;
+    conn.execute("DELETE FROM external_user_inviters WHERE user_id = ?1", [id]).context("external users")?;
+    conn.execute("DELETE FROM external_user_lockouts WHERE user_id = ?1", [id]).context("external users")?;
+    conn.execute("DELETE FROM external_users WHERE id = ?1", [id]).context("external users")?;
     Ok(())
 }
 
 /// Delete an account (administrators). Its inviters, for their log.
-pub fn delete(conn: &Connection, id: &str) -> Result<Vec<Inviter>, String> {
-    let tx = rave_db::write_tx(conn).map_err(sql)?;
+pub fn delete(conn: &Connection, id: &str) -> Result<Vec<Inviter>, DbError> {
+    let tx = rave_db::write_tx(conn).context("external users")?;
     let who = inviters(&tx, id)?;
     delete_in(&tx, id)?;
-    tx.commit().map_err(sql)?;
+    tx.commit().context("external users")?;
     Ok(who)
 }
 
@@ -362,17 +360,17 @@ pub struct Removed {
 /// An inviter removes the person: their shares with them and their row;
 /// the account goes when no inviter is left. `None` when they had not
 /// invited them.
-pub fn remove_inviter(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Removed>, String> {
-    let tx = rave_db::write_tx(conn).map_err(sql)?;
+pub fn remove_inviter(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Removed>, DbError> {
+    let tx = rave_db::write_tx(conn).context("external users")?;
     let gone = remove_inviter_in(&tx, user_id, inviter_hash)?;
-    tx.commit().map_err(sql)?;
+    tx.commit().context("external users")?;
     Ok(gone)
 }
 
-fn remove_inviter_in(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Removed>, String> {
+fn remove_inviter_in(conn: &Connection, user_id: &str, inviter_hash: &str) -> Result<Option<Removed>, DbError> {
     let n = conn
         .execute("DELETE FROM external_user_inviters WHERE user_id = ?1 AND inviter_hash = ?2", params![user_id, inviter_hash])
-        .map_err(sql)?;
+        .context("external users")?;
     if n == 0 {
         return Ok(None);
     }
@@ -380,12 +378,12 @@ fn remove_inviter_in(conn: &Connection, user_id: &str, inviter_hash: &str) -> Re
         "DELETE FROM file_share_tags WHERE share_id IN (SELECT id FROM file_shares WHERE owner_hash = ?1 AND recipient_hash = ?2)",
         params![inviter_hash, hash_of(user_id)],
     )
-    .map_err(sql)?;
+    .context("external users")?;
     let shares = conn
         .execute("DELETE FROM file_shares WHERE owner_hash = ?1 AND recipient_hash = ?2", params![inviter_hash, hash_of(user_id)])
-        .map_err(sql)?;
-    conn.execute("DELETE FROM external_user_seen WHERE user_id = ?1 AND owner_hash = ?2", params![user_id, inviter_hash]).map_err(sql)?;
-    let left: i64 = conn.query_row("SELECT COUNT(*) FROM external_user_inviters WHERE user_id = ?1", [user_id], |r| r.get(0)).map_err(sql)?;
+        .context("external users")?;
+    conn.execute("DELETE FROM external_user_seen WHERE user_id = ?1 AND owner_hash = ?2", params![user_id, inviter_hash]).context("external users")?;
+    let left: i64 = conn.query_row("SELECT COUNT(*) FROM external_user_inviters WHERE user_id = ?1", [user_id], |r| r.get(0)).context("external users")?;
     let account_deleted = left == 0;
     if account_deleted {
         delete_in(conn, user_id)?;
@@ -396,11 +394,11 @@ fn remove_inviter_in(conn: &Connection, user_id: &str, inviter_hash: &str) -> Re
 /// A user's data was deleted (`files::sharing::forget_user`): the people
 /// they invited lose them as an inviter, and an account left with none goes.
 /// Runs inside the caller's transaction.
-pub fn forget_inviter(conn: &Connection, inviter_hash: &str) -> Result<(), String> {
+pub fn forget_inviter(conn: &Connection, inviter_hash: &str) -> Result<(), DbError> {
     let ids: Vec<String> = {
-        let mut stmt = conn.prepare("SELECT user_id FROM external_user_inviters WHERE inviter_hash = ?1").map_err(sql)?;
-        let rows = stmt.query_map([inviter_hash], |r| r.get(0)).map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)?
+        let mut stmt = conn.prepare("SELECT user_id FROM external_user_inviters WHERE inviter_hash = ?1").context("external users")?;
+        let rows = stmt.query_map([inviter_hash], |r| r.get(0)).context("external users")?;
+        rows.collect::<Result<_, _>>().context("external users")?
     };
     for id in ids {
         remove_inviter_in(conn, &id, inviter_hash)?;
@@ -409,11 +407,11 @@ pub fn forget_inviter(conn: &Connection, inviter_hash: &str) -> Result<(), Strin
 }
 
 /// The data directory `from` became `to` (LOGIN_CASE): the inviter rows follow.
-pub fn move_inviter(conn: &Connection, from: &str, to: &str) -> Result<(), String> {
-    conn.execute("UPDATE OR IGNORE external_user_inviters SET inviter_hash = ?2 WHERE inviter_hash = ?1", params![from, to]).map_err(sql)?;
-    conn.execute("DELETE FROM external_user_inviters WHERE inviter_hash = ?1", [from]).map_err(sql)?;
-    conn.execute("UPDATE OR IGNORE external_user_seen SET owner_hash = ?2 WHERE owner_hash = ?1", params![from, to]).map_err(sql)?;
-    conn.execute("DELETE FROM external_user_seen WHERE owner_hash = ?1", [from]).map_err(sql)?;
+pub fn move_inviter(conn: &Connection, from: &str, to: &str) -> Result<(), DbError> {
+    conn.execute("UPDATE OR IGNORE external_user_inviters SET inviter_hash = ?2 WHERE inviter_hash = ?1", params![from, to]).context("external users")?;
+    conn.execute("DELETE FROM external_user_inviters WHERE inviter_hash = ?1", [from]).context("external users")?;
+    conn.execute("UPDATE OR IGNORE external_user_seen SET owner_hash = ?2 WHERE owner_hash = ?1", params![from, to]).context("external users")?;
+    conn.execute("DELETE FROM external_user_seen WHERE owner_hash = ?1", [from]).context("external users")?;
     Ok(())
 }
 
@@ -436,7 +434,7 @@ pub enum Refusal {
 /// The account when it may be used now: there, not disabled, with a
 /// password, at least one inviter who has not turned it off and whose Rave
 /// account is active, and an address that no mailbox user of this server has.
-pub fn usable(conn: &Connection, id: &str) -> Result<Result<ExternalUser, Refusal>, String> {
+pub fn usable(conn: &Connection, id: &str) -> Result<Result<ExternalUser, Refusal>, DbError> {
     let Some(user) = by_id(conn, id)? else { return Ok(Err(Refusal::Unknown)) };
     if user.disabled_at.is_some() {
         return Ok(Err(Refusal::Disabled));
@@ -446,7 +444,7 @@ pub fn usable(conn: &Connection, id: &str) -> Result<Result<ExternalUser, Refusa
     }
     let live: bool = conn
         .query_row("SELECT EXISTS(SELECT 1 FROM external_user_inviters WHERE user_id = ?1 AND disabled_at IS NULL)", [id], |r| r.get(0))
-        .map_err(sql)?;
+        .context("external users")?;
     if !live {
         return Ok(Err(Refusal::NoInviter));
     }
@@ -457,7 +455,7 @@ pub fn usable(conn: &Connection, id: &str) -> Result<Result<ExternalUser, Refusa
             [id],
             |r| r.get(0),
         )
-        .map_err(sql)?;
+        .context("external users")?;
     if !active {
         return Ok(Err(Refusal::NoActiveInviter));
     }
@@ -472,8 +470,8 @@ pub fn usable(conn: &Connection, id: &str) -> Result<Result<ExternalUser, Refusa
 // ---------------------------------------------------------------------------
 
 /// Mark files of an owner as seen (`true`) or not.
-pub fn set_seen(conn: &Connection, id: &str, owner_hash: &str, file_ids: &[i64], seen: bool, now: i64) -> Result<(), String> {
-    let tx = rave_db::write_tx(conn).map_err(sql)?;
+pub fn set_seen(conn: &Connection, id: &str, owner_hash: &str, file_ids: &[i64], seen: bool, now: i64) -> Result<(), DbError> {
+    let tx = rave_db::write_tx(conn).context("external users")?;
     for f in file_ids {
         if seen {
             tx.execute(
@@ -481,20 +479,20 @@ pub fn set_seen(conn: &Connection, id: &str, owner_hash: &str, file_ids: &[i64],
                  ON CONFLICT (user_id, owner_hash, file_id) DO UPDATE SET seen_at = excluded.seen_at",
                 params![id, owner_hash, f, now],
             )
-            .map_err(sql)?;
+            .context("external users")?;
         } else {
             tx.execute("DELETE FROM external_user_seen WHERE user_id = ?1 AND owner_hash = ?2 AND file_id = ?3", params![id, owner_hash, f])
-                .map_err(sql)?;
+                .context("external users")?;
         }
     }
-    tx.commit().map_err(sql)
+    tx.commit().context("external users")
 }
 
 /// Which of an owner's files the person marked as seen.
-pub fn seen_of(conn: &Connection, id: &str, owner_hash: &str) -> Result<std::collections::HashSet<i64>, String> {
-    let mut stmt = conn.prepare("SELECT file_id FROM external_user_seen WHERE user_id = ?1 AND owner_hash = ?2").map_err(sql)?;
-    let rows = stmt.query_map(params![id, owner_hash], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn seen_of(conn: &Connection, id: &str, owner_hash: &str) -> Result<std::collections::HashSet<i64>, DbError> {
+    let mut stmt = conn.prepare("SELECT file_id FROM external_user_seen WHERE user_id = ?1 AND owner_hash = ?2").context("external users")?;
+    let rows = stmt.query_map(params![id, owner_hash], |r| r.get(0)).context("external users")?;
+    rows.collect::<Result<_, _>>().context("external users")
 }
 
 // ---------------------------------------------------------------------------
@@ -509,37 +507,37 @@ pub fn seen_of(conn: &Connection, id: &str, owner_hash: &str) -> Result<std::col
 pub const FIELDS_HIDDEN: &str = "~fields-hidden";
 
 /// The owner's tags the share's recipient may put on and take off.
-pub fn share_tags(conn: &Connection, share_id: &str) -> Result<Vec<String>, String> {
-    let mut stmt = conn.prepare("SELECT tag_id FROM file_share_tags WHERE share_id = ?1 AND tag_id <> ?2 ORDER BY tag_id").map_err(sql)?;
-    let rows = stmt.query_map(params![share_id, FIELDS_HIDDEN], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn share_tags(conn: &Connection, share_id: &str) -> Result<Vec<String>, DbError> {
+    let mut stmt = conn.prepare("SELECT tag_id FROM file_share_tags WHERE share_id = ?1 AND tag_id <> ?2 ORDER BY tag_id").context("external users")?;
+    let rows = stmt.query_map(params![share_id, FIELDS_HIDDEN], |r| r.get(0)).context("external users")?;
+    rows.collect::<Result<_, _>>().context("external users")
 }
 
 /// Whether the share's recipient sees the document fields of its files.
-pub fn fields_shown(conn: &Connection, share_id: &str) -> Result<bool, String> {
+pub fn fields_shown(conn: &Connection, share_id: &str) -> Result<bool, DbError> {
     conn.query_row("SELECT NOT EXISTS(SELECT 1 FROM file_share_tags WHERE share_id = ?1 AND tag_id = ?2)", params![share_id, FIELDS_HIDDEN], |r| r.get(0))
-        .map_err(sql)
+        .context("external users")
 }
 
 /// Show the share's recipient its files' document fields, or not.
-pub fn set_fields_shown(conn: &Connection, share_id: &str, shown: bool) -> Result<(), String> {
+pub fn set_fields_shown(conn: &Connection, share_id: &str, shown: bool) -> Result<(), DbError> {
     if shown {
-        conn.execute("DELETE FROM file_share_tags WHERE share_id = ?1 AND tag_id = ?2", params![share_id, FIELDS_HIDDEN]).map_err(sql)?;
+        conn.execute("DELETE FROM file_share_tags WHERE share_id = ?1 AND tag_id = ?2", params![share_id, FIELDS_HIDDEN]).context("external users")?;
     } else {
-        conn.execute("INSERT OR IGNORE INTO file_share_tags (share_id, tag_id) VALUES (?1, ?2)", params![share_id, FIELDS_HIDDEN]).map_err(sql)?;
+        conn.execute("INSERT OR IGNORE INTO file_share_tags (share_id, tag_id) VALUES (?1, ?2)", params![share_id, FIELDS_HIDDEN]).context("external users")?;
     }
     Ok(())
 }
 
 /// Replace the tags a share's recipient may set (*Show document fields*
 /// stays as it is).
-pub fn set_share_tags(conn: &Connection, share_id: &str, tag_ids: &[String]) -> Result<(), String> {
-    let tx = rave_db::write_tx(conn).map_err(sql)?;
-    tx.execute("DELETE FROM file_share_tags WHERE share_id = ?1 AND tag_id <> ?2", params![share_id, FIELDS_HIDDEN]).map_err(sql)?;
+pub fn set_share_tags(conn: &Connection, share_id: &str, tag_ids: &[String]) -> Result<(), DbError> {
+    let tx = rave_db::write_tx(conn).context("external users")?;
+    tx.execute("DELETE FROM file_share_tags WHERE share_id = ?1 AND tag_id <> ?2", params![share_id, FIELDS_HIDDEN]).context("external users")?;
     for t in tag_ids {
-        tx.execute("INSERT OR IGNORE INTO file_share_tags (share_id, tag_id) VALUES (?1, ?2)", params![share_id, t]).map_err(sql)?;
+        tx.execute("INSERT OR IGNORE INTO file_share_tags (share_id, tag_id) VALUES (?1, ?2)", params![share_id, t]).context("external users")?;
     }
-    tx.commit().map_err(sql)
+    tx.commit().context("external users")
 }
 
 // ---------------------------------------------------------------------------
@@ -550,8 +548,8 @@ pub fn set_share_tags(conn: &Connection, share_id: &str, tag_ids: &[String]) -> 
 /// does: a session is only good while `password_set_at` is not after it
 /// began, `auth::middleware`), also those persisted and not restored yet.
 /// The caller signs this browser in again.
-pub fn end_sessions(conn: &Connection, id: &str, now: i64) -> Result<(), String> {
-    conn.execute("UPDATE external_users SET password_set_at = ?2 WHERE id = ?1 AND password_hash IS NOT NULL", params![id, now]).map_err(sql)?;
+pub fn end_sessions(conn: &Connection, id: &str, now: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE external_users SET password_set_at = ?2 WHERE id = ?1 AND password_hash IS NOT NULL", params![id, now]).context("external users")?;
     Ok(())
 }
 
@@ -592,25 +590,25 @@ pub fn device_of(session_id: &str) -> Option<(String, i64)> {
 // ---------------------------------------------------------------------------
 
 /// Whether `source` is locked out of the account now.
-pub fn locked(conn: &Connection, id: &str, source: &str, now: i64) -> Result<bool, String> {
+pub fn locked(conn: &Connection, id: &str, source: &str, now: i64) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM external_user_lockouts WHERE user_id = ?1 AND source = ?2 AND locked_until > ?3)",
         params![id, source, now],
         |r| r.get(0),
     )
-    .map_err(sql)
+    .context("external users")
 }
 
 /// Count a wrong password from `source`; at [`MAX_FAILURES`] the source is
 /// locked out for [`LOCKOUT_SECS`] and starts counting again after.
-pub fn record_failure(conn: &Connection, id: &str, source: &str, now: i64) -> Result<(), String> {
-    let tx = rave_db::write_tx(conn).map_err(sql)?;
+pub fn record_failure(conn: &Connection, id: &str, source: &str, now: i64) -> Result<(), DbError> {
+    let tx = rave_db::write_tx(conn).context("external users")?;
     // A lock that has run out starts the count over.
     tx.execute(
         "DELETE FROM external_user_lockouts WHERE user_id = ?1 AND source = ?2 AND locked_until IS NOT NULL AND locked_until <= ?3",
         params![id, source, now],
     )
-    .map_err(sql)?;
+    .context("external users")?;
     let count: i64 = tx
         .query_row(
             "INSERT INTO external_user_lockouts (user_id, source, failed_count, last_failure) VALUES (?1, ?2, 1, ?3)
@@ -619,22 +617,22 @@ pub fn record_failure(conn: &Connection, id: &str, source: &str, now: i64) -> Re
             params![id, source, now],
             |r| r.get(0),
         )
-        .map_err(sql)?;
+        .context("external users")?;
     if count >= MAX_FAILURES {
         tx.execute(
             "UPDATE external_user_lockouts SET locked_until = ?3 WHERE user_id = ?1 AND source = ?2 AND locked_until IS NULL",
             params![id, source, now + LOCKOUT_SECS],
         )
-        .map_err(sql)?;
+        .context("external users")?;
     }
     // Old counts go (a day without a failure).
-    tx.execute("DELETE FROM external_user_lockouts WHERE locked_until IS NULL AND last_failure < ?1", [now - 86_400]).map_err(sql)?;
-    tx.commit().map_err(sql)
+    tx.execute("DELETE FROM external_user_lockouts WHERE locked_until IS NULL AND last_failure < ?1", [now - 86_400]).context("external users")?;
+    tx.commit().context("external users")
 }
 
 /// The source signed in: its count starts over.
-pub fn reset_failures(conn: &Connection, id: &str, source: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM external_user_lockouts WHERE user_id = ?1 AND source = ?2", params![id, source]).map(|_| ()).map_err(sql)
+pub fn reset_failures(conn: &Connection, id: &str, source: &str) -> Result<(), DbError> {
+    conn.execute("DELETE FROM external_user_lockouts WHERE user_id = ?1 AND source = ?2", params![id, source]).map(|_| ()).context("external users")
 }
 
 // ---------------------------------------------------------------------------
@@ -658,9 +656,9 @@ struct SentFrom {
 }
 
 /// Keep the name and address a mail to a person outside Rave went from.
-pub fn record_sender(conn: &Connection, name: &str, address: &str) -> Result<(), String> {
-    let v = serde_json::to_string(&SentFrom { name: name.trim().to_string(), address: address.trim().to_string() }).map_err(|e| e.to_string())?;
-    conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", params![SENDER_META_KEY, v]).map(|_| ()).map_err(sql)
+pub fn record_sender(conn: &Connection, name: &str, address: &str) -> Result<(), DbError> {
+    let v = serde_json::to_string(&SentFrom { name: name.trim().to_string(), address: address.trim().to_string() }).context("external users")?;
+    conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", params![SENDER_META_KEY, v]).map(|_| ()).context("external users")
 }
 
 /// "Name (address)", or the address alone when there is no other name.
@@ -674,7 +672,7 @@ pub fn label(name: &str, address: &str) -> String {
 }
 
 /// An identity's name for `address` (never a shared mailbox's), if any.
-fn identity_name(conn: &Connection, address: &str) -> Result<Option<String>, String> {
+fn identity_name(conn: &Connection, address: &str) -> Result<Option<String>, DbError> {
     let name: Option<String> = conn
         .query_row(
             "SELECT display_name FROM identities WHERE shared_mailbox_id IS NULL AND lower(email) = lower(?1)
@@ -683,7 +681,7 @@ fn identity_name(conn: &Connection, address: &str) -> Result<Option<String>, Str
             |r| r.get(0),
         )
         .optional()
-        .map_err(sql)?;
+        .context("external users")?;
     Ok(name.filter(|n| !n.trim().is_empty()))
 }
 
@@ -691,8 +689,8 @@ fn identity_name(conn: &Connection, address: &str) -> Result<Option<String>, Str
 /// Rave: the name and address their mail to them went from; for shares made
 /// before that was kept, the default identity (Compose's From, as that mail
 /// would have used); the login only when there is neither.
-pub fn sharer_label(conn: &Connection, login: &str) -> Result<String, String> {
-    let kept: Option<String> = conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [SENDER_META_KEY], |r| r.get(0)).optional().map_err(sql)?;
+pub fn sharer_label(conn: &Connection, login: &str) -> Result<String, DbError> {
+    let kept: Option<String> = conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [SENDER_META_KEY], |r| r.get(0)).optional().context("external users")?;
     if let Some(s) = kept.and_then(|v| serde_json::from_str::<SentFrom>(&v).ok()).filter(|s| !s.address.is_empty()) {
         let name = if s.name.is_empty() { identity_name(conn, &s.address)?.unwrap_or_default() } else { s.name };
         return Ok(label(&name, &s.address));

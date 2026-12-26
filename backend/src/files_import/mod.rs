@@ -55,6 +55,7 @@ use rusqlite::{Connection, params};
 use tokio::sync::Notify;
 
 use crate::config::AppConfig;
+use crate::db::DbError;
 use crate::files::db::{self as fdb, FilesError, NewContent};
 use crate::files::ingest::{Ingest, IngestError};
 use crate::files::store::{StageError, Store};
@@ -144,8 +145,26 @@ fn http_client() -> reqwest::Client {
         .clone()
 }
 
-pub(crate) async fn dbq<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> Result<T, Fail> {
+pub(crate) async fn dbq<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&Connection) -> Result<T, DbError> + Send + 'static) -> Result<T, Fail> {
     crate::db::pool::with_user_db(&env.pools, user, f).await.map_err(Fail::transient)
+}
+
+/// A Files refusal in a step of [`dbq`] (an import's rows refused, which
+/// stops the job a while with its text): its database error as it is, any
+/// other refusal as its debug text.
+pub(crate) fn files_db(e: FilesError) -> DbError {
+    match e {
+        FilesError::Db(e) => e,
+        other => DbError::invalid(format!("{other:?}")),
+    }
+}
+
+/// [`files_db`] for the document fields.
+pub(crate) fn docs_db(e: crate::files::docs::DocError) -> DbError {
+    match e {
+        crate::files::docs::DocError::Db(e) => e,
+        other => DbError::invalid(format!("{other:?}")),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -639,7 +658,7 @@ pub struct FilesImportView {
 /// Files not imported listed in the summary.
 const NOT_IMPORTED_LISTED: u32 = 50;
 
-pub fn view(conn: &Connection, job: &db::Job) -> Result<FilesImportView, String> {
+pub fn view(conn: &Connection, job: &db::Job) -> Result<FilesImportView, DbError> {
     let error_detail = match job.last_error_code.as_deref() {
         Some(codes::API_DISABLED) => job.last_error.as_deref().and_then(crate::calendar::google::api_error::disabled_url),
         _ => None,
@@ -679,7 +698,7 @@ pub fn view(conn: &Connection, job: &db::Job) -> Result<FilesImportView, String>
     })
 }
 
-pub fn views(conn: &Connection) -> Result<Vec<FilesImportView>, String> {
+pub fn views(conn: &Connection) -> Result<Vec<FilesImportView>, DbError> {
     // A Paperless token is not kept for long by an import that does not run.
     db::expire_tokens(conn, now())?;
     db::jobs(conn)?.iter().map(|j| view(conn, j)).collect()

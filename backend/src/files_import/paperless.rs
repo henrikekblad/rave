@@ -56,7 +56,8 @@ use serde_json::Value;
 use super::db::{self, Listed, Settle, item, phase};
 use super::drive::{still_running, stopped};
 use super::paperless_api::{self as api, ApiError, Conn, codes as pcodes};
-use super::{Env, Fail, Outcome, RunState, Sink, Wrote, codes, dbq};
+use super::{Env, Fail, Outcome, RunState, Sink, Wrote, codes, dbq, docs_db, files_db};
+use crate::db::DbError;
 use crate::files::db::{self as fdb, FilesError, OnExisting};
 use crate::files::docs::rules::{self, DocRuleAction, DocRuleBody, DocRuleCondition};
 use crate::files::docs::store::{self as ds, DocChange, DocError, DocFieldChange, List};
@@ -311,8 +312,8 @@ pub fn parse_options(raw: &str) -> PaperlessOptions {
 pub use rave_files::import::{Made, made_of, with_made};
 
 /// Change the job's report in place (in the caller's transaction).
-fn update_report(c: &Connection, job: i64, f: impl FnOnce(&mut PaperlessReport)) -> Result<(), String> {
-    let raw: Option<String> = c.query_row("SELECT report FROM files_import_jobs WHERE id = ?1", [job], |r| r.get(0)).map_err(|e| e.to_string())?;
+fn update_report(c: &Connection, job: i64, f: impl FnOnce(&mut PaperlessReport)) -> Result<(), DbError> {
+    let raw: Option<String> = c.query_row("SELECT report FROM files_import_jobs WHERE id = ?1", [job], |r| r.get(0)).map_err(DbError::from)?;
     let mut r = parse_report(raw.as_deref()).unwrap_or_default();
     f(&mut r);
     db::set_report(c, job, &serde_json::to_string(&r).unwrap_or_default())
@@ -850,7 +851,7 @@ async fn run_connected(env: &Env, user: &str, job: &db::Job, rs: &mut RunState, 
                 let mut report = PaperlessReport { documents: total, ..PaperlessReport::default() };
                 let raw = db::job(c, id)?.map(|j| j.options).unwrap_or_default();
                 let mut made = made_of(&raw);
-                setup(c, &l2, &o2, &mut made, &mut report, false, super::now()).map_err(|e| format!("{e:?}"))?;
+                setup(c, &l2, &o2, &mut made, &mut report, false, super::now()).map_err(docs_db)?;
                 db::set_options(c, id, &with_made(&raw, &made))?;
                 db::set_report(c, id, &serde_json::to_string(&report).unwrap_or_default())
             })
@@ -967,11 +968,11 @@ async fn list_documents(env: &Env, user: &str, job: &db::Job, src: &Source<'_>, 
         let renamed = dbq(env, user, move |c| {
             db::upsert_listed(c, id, run, &items, now)?;
             let renamed = crate::db::write_atomic(c, |c| {
-                let r = rename_given(c, id, &names, scheme, now).map_err(|e| format!("{e:?}"))?;
+                let r = rename_given(c, id, &names, scheme, now).map_err(files_db)?;
                 if !r.is_empty() {
                     update_report(c, id, |rep| rep.renamed += r.len() as u64)?;
                 }
-                Ok::<_, String>(r)
+                Ok::<_, DbError>(r)
             })?;
             db::set_listing(c, id, n2.as_deref(), None, now)?;
             Ok(renamed)
@@ -1003,11 +1004,11 @@ pub fn setup(c: &Connection, lists: &Lists, _options: &PaperlessOptions, made: &
         push_capped(&mut report.nested_tags, t.name.clone());
     }
     for t in lists.tags.values() {
-        if crate::db::tags::tag_named(c, &t.name, None).map_err(|e| DocError::Db(e.to_string()))?.is_some() {
+        if crate::db::tags::tag_named(c, &t.name, None)?.is_some() {
             continue;
         }
         if !dry {
-            crate::db::tags::ensure_tag_named(c, &t.name, t.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR)).map_err(|e| DocError::Db(e.to_string()))?;
+            crate::db::tags::ensure_tag_named(c, &t.name, t.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR))?;
         }
         push_capped(&mut report.tags.new, t.name.clone());
     }
@@ -1113,7 +1114,7 @@ pub fn setup(c: &Connection, lists: &Lists, _options: &PaperlessOptions, made: &
         }
         let note = (!m.insensitive).then(|| "case_insensitive_here".to_string());
         let action = match what {
-            "tag" => crate::db::tags::tag_named(c, &n.name, None).map_err(|e| DocError::Db(e.to_string()))?.map(|t| DocRuleAction { kind: "tag".into(), id: None, tag_id: Some(t.id), value: None }),
+            "tag" => crate::db::tags::tag_named(c, &n.name, None)?.map(|t| DocRuleAction { kind: "tag".into(), id: None, tag_id: Some(t.id), value: None }),
             "correspondent" => ds::find_named(c, List::Correspondents, &n.name)?.map(|id| DocRuleAction { kind: "correspondent".into(), id: Some(id), tag_id: None, value: None }),
             _ => ds::find_named(c, List::Types, &n.name)?.map(|id| DocRuleAction { kind: "type".into(), id: Some(id), tag_id: None, value: None }),
         };
@@ -1176,7 +1177,7 @@ pub fn setup(c: &Connection, lists: &Lists, _options: &PaperlessOptions, made: &
             push_capped(&mut report.saved_views, left_out(name, "same_search", String::new()));
             continue;
         }
-        let db = |e: rusqlite::Error| DocError::Db(e.to_string());
+        let db = |e: rusqlite::Error| DocError::Db(e.into());
         let search_here: Option<String> =
             c.query_row("SELECT name FROM saved_searches WHERE kind = 'files' AND query = ?1 LIMIT 1", [&q], |r| r.get(0)).optional().map_err(db)?;
         if let Some(other) = search_here {
@@ -1220,18 +1221,18 @@ async fn dry_run(env: &Env, user: &str, job: &db::Job, src: &Source<'_>, total: 
         let mut report = PaperlessReport { documents: total, ..PaperlessReport::default() };
         let real = db::paperless_job(c, &source)?;
         let mut made = real.as_ref().map(|j| made_of(&j.options)).unwrap_or_default();
-        setup(c, &l2, &o2, &mut made, &mut report, true, super::now()).map_err(|e| format!("{e:?}"))?;
+        setup(c, &l2, &o2, &mut made, &mut report, true, super::now()).map_err(docs_db)?;
         let done: HashSet<String> = match real {
             Some(j) => {
-                let mut st = c.prepare("SELECT item_id FROM files_import_items WHERE job_id = ?1 AND state = 'done'").map_err(|e| e.to_string())?;
-                st.query_map([j.id], |r| r.get(0)).map_err(|e| e.to_string())?.collect::<rusqlite::Result<_>>().map_err(|e| e.to_string())?
+                let mut st = c.prepare("SELECT item_id FROM files_import_items WHERE job_id = ?1 AND state = 'done'").map_err(DbError::from)?;
+                st.query_map([j.id], |r| r.get(0)).map_err(DbError::from)?.collect::<rusqlite::Result<_>>().map_err(DbError::from)?
             }
             None => HashSet::new(),
         };
         let mut st = c
             .prepare("SELECT d.asn, f.name FROM file_documents d JOIN files f ON f.id = d.file_id WHERE d.asn IS NOT NULL AND f.trashed_at IS NULL")
-            .map_err(|e| e.to_string())?;
-        let asns: HashMap<i64, String> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<rusqlite::Result<_>>().map_err(|e| e.to_string())?;
+            .map_err(DbError::from)?;
+        let asns: HashMap<i64, String> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(DbError::from)?.collect::<rusqlite::Result<_>>().map_err(DbError::from)?;
         Ok((report, done, asns))
     })
     .await?;
@@ -1321,9 +1322,9 @@ async fn bring(env: &Env, user: &str, job: &db::Job, src: &Source<'_>, rs: &mut 
     let Source { pl, conn, lists, options } = *src;
     let id = job.id;
     let (j, now) = (job.clone(), super::now());
-    let root = dbq(env, user, move |c| fdb::tx(c, |c| super::ensure_roots(c, &j, false, now).map(|r| r.0)).map_err(|e| format!("{e:?}"))).await?;
+    let root = dbq(env, user, move |c| fdb::tx(c, |c| super::ensure_roots(c, &j, false, now).map(|r| r.0)).map_err(files_db)).await?;
     // Documents an earlier version skipped for content outside the folder come now.
-    let back = dbq(env, user, move |c| fdb::tx(c, |c| requeue_elsewhere(c, id, root, now)).map_err(|e| format!("{e:?}"))).await?;
+    let back = dbq(env, user, move |c| fdb::tx(c, |c| requeue_elsewhere(c, id, root, now)).map_err(files_db)).await?;
     if back > 0 {
         tracing::info!(job = id, documents = back, "Files import: Paperless-ngx documents skipped for content elsewhere come into the folder now");
     }
@@ -1398,14 +1399,14 @@ async fn settle(env: &Env, user: &str, job: i64, item_id: &str, s: Settle) -> Re
 /// now, the name the import gave it. Paperless items have no checksum of
 /// their own, so the ledger's `imported_md5` holds that name (empty for
 /// files brought before it was kept; see [`still_given`]).
-fn settle_tx(c: &Connection, job: i64, item_id: &str, s: &Settle, now: i64) -> Result<(), String> {
+fn settle_tx(c: &Connection, job: i64, item_id: &str, s: &Settle, now: i64) -> Result<(), DbError> {
     db::settle(c, job, item_id, s, now)?;
     if s.state == item::DONE {
         c.execute(
             "UPDATE files_import_items SET imported_md5 = (SELECT name FROM files WHERE id = local_id) WHERE job_id = ?1 AND item_id = ?2 AND local_id IS NOT NULL",
             rusqlite::params![job, item_id],
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(DbError::from)?;
     }
     Ok(())
 }
@@ -1560,7 +1561,7 @@ fn apply_doc(c: &Connection, fid: i64, doc: &Value, notes: &[Value], lists: &Lis
     // Tags (made when missing, as at the start).
     for t in doc["tags"].as_array().into_iter().flatten() {
         let Some(tag) = id_of(t).and_then(|i| lists.tags.get(&i)) else { continue };
-        let made = crate::db::tags::ensure_tag_named(c, &tag.name, tag.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR)).map_err(|e| FilesError::Db(e.to_string()))?;
+        let made = crate::db::tags::ensure_tag_named(c, &tag.name, tag.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR))?;
         fdb::set_tag(c, fid, &made.0.id, true)?;
     }
     // Notes: who wrote them and when, in the text (Paperless' users are not Rave's).
@@ -1699,7 +1700,7 @@ async fn one(env: &Env, user: &str, sink: &mut Sink<'_>, ctx: &Ctx<'_>, it: &db:
         let live = dbq(env, user, move |c| {
             let Ok(f) = fdb::get_live(c, lid) else { return Ok(None) };
             let sha: Option<String> =
-                c.query_row("SELECT sha256 FROM file_versions WHERE id = ?1", [f.current_version_id], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
+                c.query_row("SELECT sha256 FROM file_versions WHERE id = ?1", [f.current_version_id], |r| r.get(0)).optional().map_err(DbError::from)?;
             Ok(Some((f, sha.unwrap_or_default())))
         })
         .await?;
@@ -1837,7 +1838,7 @@ async fn one(env: &Env, user: &str, sink: &mut Sink<'_>, ctx: &Ctx<'_>, it: &db:
         }
     };
     let (quota, iid) = (sink.quota, it.item_id.clone());
-    let name_now = dbq(env, user, move |c| fdb::get(c, fid).map(|f| f.name).map_err(|e| format!("{e:?}"))).await?;
+    let name_now = dbq(env, user, move |c| fdb::get(c, fid).map(|f| f.name).map_err(files_db)).await?;
     // A picture's name ends in .pdf with the searchable copy: named by the
     // chosen way again rather than numbered when that name is taken.
     let pdf_name = DocName { ext: Some("pdf".into()), ..DocName::of(&doc, ctx.lists, "") };

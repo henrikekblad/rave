@@ -40,6 +40,7 @@ use super::files::parse_id;
 use super::oidc::{session_sender, SenderError, SessionSender};
 use crate::auth::external_scope::ExternalListener;
 use crate::auth::session::SessionState;
+use crate::db::{DbContext, DbError};
 use crate::error::{AppError, codes};
 use crate::files::db::{self as fdb, FileRow};
 use crate::files::external::{self as ext, ExternalUser, Inviter, Invited, Refusal};
@@ -93,7 +94,7 @@ async fn mailbox_address(services: &AppServices, email: &str) -> Result<bool, St
     Ok(false)
 }
 
-async fn server_db<T: Send + 'static>(services: &AppServices, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+async fn server_db<T: Send + 'static>(services: &AppServices, f: impl FnOnce(&rusqlite::Connection) -> Result<T, DbError> + Send + 'static) -> Result<T, DbError> {
     crate::db::server::with_server_db(&services.server_db, f).await
 }
 
@@ -143,7 +144,7 @@ async fn send_invitation(services: &AppServices, session: &SessionState, base: &
     let token = sh::new_token();
     let expires = now() + ext::INVITE_TTL_SECS;
     let (id, hash) = (user.id.clone(), sh::token_sha256(&token));
-    if !server_db(services, move |c| ext::set_invite(c, &id, &hash, expires)).await.map_err(SenderError::Failed)? {
+    if !server_db(services, move |c| ext::set_invite(c, &id, &hash, expires)).await.map_err(|e| SenderError::Failed(e.to_string()))? {
         return Err(SenderError::Failed("the account is disabled".into()));
     }
     let from = &sender.address;
@@ -480,20 +481,20 @@ fn about(detail: &str, email: &str) -> bool {
 /// (share id, detail, the line) of [`activity_log`].
 type LogLine = (Option<String>, Option<String>, Activity);
 
-fn activity_log(c: &rusqlite::Connection, owner: &str) -> Result<Vec<LogLine>, String> {
+fn activity_log(c: &rusqlite::Connection, owner: &str) -> Result<Vec<LogLine>, DbError> {
     let mut stmt = c
         .prepare(
             "SELECT at, event, detail, share_id FROM file_share_log WHERE owner_hash = ?1 AND event LIKE 'external_%'
              ORDER BY at DESC, id DESC LIMIT 2000",
         )
-        .map_err(|e| e.to_string())?;
+        .context("Failed to read the sharing log")?;
     let rows = stmt
         .query_map([owner], |r| {
             let detail: Option<String> = r.get(2)?;
             Ok((r.get::<_, Option<String>>(3)?, detail.clone(), Activity { at: r.get(0)?, event: r.get(1)?, detail }))
         })
-        .map_err(|e| e.to_string())?;
-    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+        .context("Failed to read the sharing log")?;
+    rows.collect::<Result<_, _>>().context("Failed to read the sharing log")
 }
 
 #[derive(Debug, Serialize)]
@@ -1300,7 +1301,7 @@ fn invite_invalid() -> Response {
 }
 
 /// The live account of an onboarding token.
-async fn invited(services: &AppServices, token: &str) -> Result<Option<ExternalUser>, String> {
+async fn invited(services: &AppServices, token: &str) -> Result<Option<ExternalUser>, DbError> {
     if !sh::token_shape_ok(token) {
         return Ok(None);
     }
@@ -1446,7 +1447,7 @@ pub async fn admin_list(services: AppServices) -> Result<Response, AppError> {
         let mut out = Vec::new();
         for u in ext::all(c)? {
             let who = ext::inviters(c, &u.id)?;
-            let shares: i64 = c.query_row("SELECT COUNT(*) FROM file_shares WHERE recipient_hash = ?1", [u.user_hash()], |r| r.get(0)).map_err(|e| e.to_string())?;
+            let shares: i64 = c.query_row("SELECT COUNT(*) FROM file_shares WHERE recipient_hash = ?1", [u.user_hash()], |r| r.get(0))?;
             out.push(AdminPerson {
                 invite_pending: u.invite_pending(now),
                 password_set: u.password_hash.is_some(),

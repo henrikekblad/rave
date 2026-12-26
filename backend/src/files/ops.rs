@@ -114,7 +114,7 @@ pub(crate) fn ingest_error(e: IngestError<FilesError>) -> AppError {
     match e {
         IngestError::Stage(e) => stage_error(e),
         IngestError::Place(e) => AppError::InternalError(format!("Files: could not store the upload: {e}")),
-        IngestError::Internal(e) => AppError::InternalError(e),
+        IngestError::Internal(e) => AppError::from(e),
         IngestError::Refused(e) => files_error(e),
     }
 }
@@ -365,7 +365,8 @@ pub(crate) fn entries(conn: &Connection, rows: Vec<FileRow>, cipher: &FolderCiph
 pub(crate) fn doc_db_error(e: crate::files::docs::DocError) -> FilesError {
     match e {
         crate::files::docs::DocError::NotFound => FilesError::NotFound,
-        other => FilesError::Db(format!("{other:?}")),
+        crate::files::docs::DocError::Db(e) => FilesError::Db(e),
+        other => FilesError::Db(crate::db::DbError::corrupt(format!("{other:?}"))),
     }
 }
 
@@ -641,7 +642,7 @@ pub(crate) async fn save_staged(
             let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, now)?;
             // The message's tags become the file's own.
             if let Some((uid, folder)) = &tags_of {
-                let tags = crate::db::tags::get_message_tags(c, *uid, folder).map_err(|e| FilesError::Db(e.to_string()))?;
+                let tags = crate::db::tags::get_message_tags(c, *uid, folder)?;
                 for t in tags {
                     fdb::set_tag(c, f.id, &t.id, true)?;
                 }

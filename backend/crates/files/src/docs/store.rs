@@ -22,7 +22,8 @@ pub enum DocError {
     Invalid(String),
     /// A rule's regular expression cannot be used: [`RegexWhy`].
     Regex(RegexWhy),
-    Db(String),
+    /// The database failed (or its data does not read).
+    Db(rave_db::DbError),
 }
 
 /// Why a rule's regular expression cannot be used.
@@ -36,7 +37,13 @@ pub enum RegexWhy {
 
 impl From<rusqlite::Error> for DocError {
     fn from(e: rusqlite::Error) -> Self {
-        DocError::Db(e.to_string())
+        DocError::Db(e.into())
+    }
+}
+
+impl From<rave_db::DbError> for DocError {
+    fn from(e: rave_db::DbError) -> Self {
+        DocError::Db(e)
     }
 }
 

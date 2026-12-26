@@ -2072,7 +2072,7 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
         let Ok(atts) = serde_json::from_str::<Vec<AttMeta>>(&json) else { continue };
         let tags = if tag_filter || !atts.is_empty() {
             crate::db::tags::get_tags_for_messages(conn, &[(uid, folder.as_str(), flags.as_str())])
-                .map_err(|e| FilesError::Db(e.to_string()))?
+                ?
                 .remove(&(uid, folder.clone()))
                 .unwrap_or_default()
         } else {

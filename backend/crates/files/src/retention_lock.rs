@@ -92,10 +92,10 @@ pub fn set(conn: &Connection, folder: i64, years: Option<u32>, now: i64) -> R<Op
     let before = lock_of(conn, folder)?;
     match years {
         Some(y) if (1..=MAX_YEARS).contains(&y) => {
-            let value = serde_json::to_string(&FolderLock { years: y, set_at: now }).map_err(|e| FilesError::Db(e.to_string()))?;
+            let value = serde_json::to_string(&FolderLock { years: y, set_at: now }).map_err(|e| FilesError::Db(e.into()))?;
             conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", params![key(folder), value])?;
         }
-        Some(_) => return Err(FilesError::Db(format!("years must be 1 to {MAX_YEARS}"))),
+        Some(_) => return Err(FilesError::Db(rave_db::DbError::invalid(format!("years must be 1 to {MAX_YEARS}")))),
         None => {
             conn.execute("DELETE FROM user_meta WHERE key = ?1", [key(folder)])?;
         }
@@ -177,7 +177,7 @@ impl Holds {
             }
             let Some(id) = at else { break };
             if chain.len() > 4096 {
-                return Err(FilesError::Db("folder loop".into()));
+                return Err(FilesError::Db(rave_db::DbError::corrupt("folder loop")));
             }
             chain.push(at);
             at = conn.query_row("SELECT parent_id FROM files WHERE id = ?1", [id], |r| r.get(0)).optional()?.flatten();
@@ -267,7 +267,7 @@ fn longest_hold(conn: &Connection, holds: &mut Holds, id: i64, parent: Option<i6
             at = parents.get(&folder).copied().flatten();
             seen += 1;
             if seen > 4096 {
-                return Err(FilesError::Db("folder loop".into()));
+                return Err(FilesError::Db(rave_db::DbError::corrupt("folder loop")));
             }
         }
         if let Some(folder) = parents.get(fid).copied().flatten() {

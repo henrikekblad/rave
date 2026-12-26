@@ -313,7 +313,7 @@ async fn fixture(mock: Mock) -> Fx {
 }
 
 impl Fx {
-    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, crate::db::DbError> + Send + 'static) -> T {
         crate::db::pool::with_user_db(&self.env.pools, USER, f).await.unwrap()
     }
 
@@ -352,7 +352,7 @@ impl Fx {
 
     /// Every live item in Files by its path.
     async fn tree(&self) -> BTreeMap<String, fdb::FileRow> {
-        let rows = self.q(|c| fdb::all(c).map_err(|e| format!("{e:?}"))).await;
+        let rows = self.q(|c| fdb::all(c).map_err(files_db)).await;
         let by_id: HashMap<i64, fdb::FileRow> = rows.iter().map(|r| (r.id, r.clone())).collect();
         rows.into_iter()
             .filter(|r| r.trashed_at.is_none())
@@ -371,7 +371,7 @@ impl Fx {
 
     /// The versions' bytes, oldest first, with their pinned mark and maker.
     async fn versions(&self, id: i64) -> Vec<(Vec<u8>, bool, String)> {
-        let mut v = self.q(move |c| fdb::versions(c, id).map_err(|e| format!("{e:?}"))).await;
+        let mut v = self.q(move |c| fdb::versions(c, id).map_err(files_db)).await;
         v.reverse();
         let store = crate::files::store::Store::of(&self.env.config, USER).unwrap();
         v.into_iter().map(|v| (std::fs::read(store.blob_path(&v.sha256)).unwrap(), v.pinned, v.created_by)).collect()
@@ -386,8 +386,8 @@ fn p(s: &str) -> String {
     format!("{TOP}/{s}")
 }
 
-fn rules_of(c: &Connection) -> Result<Vec<crate::files::docs::rules::DocRule>, String> {
-    crate::files::docs::rules::list(c).map_err(|e| format!("{e:?}"))
+fn rules_of(c: &Connection) -> Result<Vec<crate::files::docs::rules::DocRule>, crate::db::DbError> {
+    crate::files::docs::rules::list(c).map_err(docs_db)
 }
 
 #[tokio::test]
@@ -420,7 +420,7 @@ async fn imports_documents_with_versions_fields_tags_and_notes() {
 
     // Document fields.
     let bid = bill.id;
-    let d = fx.q(move |c| ds::document(c, bid).map_err(|e| format!("{e:?}"))).await;
+    let d = fx.q(move |c| ds::document(c, bid).map_err(docs_db)).await;
     assert_eq!(d.summary.date.as_deref(), Some("2026-03-04"));
     assert_eq!(d.summary.correspondent.as_deref(), Some("Example Power Ltd"));
     assert_eq!(d.summary.doc_type.as_deref(), Some("Invoice"));
@@ -438,26 +438,26 @@ async fn imports_documents_with_versions_fields_tags_and_notes() {
     assert!(val("Related").is_none() && val("Summary").is_none());
     // The date was set by hand: date reading leaves it; the rules do not run.
     let (auto, processed): (i64, Option<i64>) = fx
-        .q(move |c| c.query_row("SELECT date_auto, processed_at FROM file_documents WHERE file_id = ?1", [bid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string()))
+        .q(move |c| c.query_row("SELECT date_auto, processed_at FROM file_documents WHERE file_id = ?1", [bid], |r| Ok((r.get(0)?, r.get(1)?))).map_err(crate::db::DbError::from))
         .await;
     assert_eq!(auto, 0);
     assert!(processed.is_some_and(|t| t > 0), "processed with Paperless' text");
     // No text at Paperless: Rave's rules run once text is read here.
     let pid = plain.id;
-    assert!(fx.q(move |c| ds::is_awaiting_text(c, pid).map_err(|e| format!("{e:?}"))).await);
+    assert!(fx.q(move |c| ds::is_awaiting_text(c, pid).map_err(docs_db)).await);
     // Notes: who and when in the text; a long text field became a note.
     let notes: Vec<String> = d.notes.iter().map(|n| n.body.clone()).collect();
     assert!(notes.iter().any(|n| n.starts_with("Paid by card") && n.contains("Alex Example, 2026-03-06 08:30 UTC")), "{notes:?}");
     assert!(notes.iter().any(|n| n.starts_with("Summary:\nxxx")), "{notes:?}");
     assert!(d.notes.iter().all(|n| n.author == "import"));
     let pid = plain.id;
-    let pnotes = fx.q(move |c| ds::notes(c, pid).map_err(|e| format!("{e:?}"))).await;
+    let pnotes = fx.q(move |c| ds::notes(c, pid).map_err(docs_db)).await;
     assert_eq!(pnotes.len(), 1);
     assert!(pnotes[0].body.starts_with("Kept for the holidays"));
     assert_eq!(pnotes[0].created_at, chrono::DateTime::parse_from_rfc3339("2025-12-25T10:00:00Z").unwrap().timestamp());
 
     // Tags with their colours.
-    let tags = fx.q(move |c| fdb::tags_of(c, &[bid]).map_err(|e| format!("{e:?}"))).await;
+    let tags = fx.q(move |c| fdb::tags_of(c, &[bid]).map_err(files_db)).await;
     let mut t: Vec<(String, String)> = tags[&bid].iter().map(|t| (t.name.clone(), t.color.clone())).collect();
     t.sort();
     assert_eq!(t, [("Bills".to_string(), "#a6cee3".to_string()), ("Home".to_string(), "#1f78b4".to_string())]);
@@ -480,9 +480,9 @@ async fn imports_documents_with_versions_fields_tags_and_notes() {
     assert_eq!(left["Paperless document type: Invoice"].as_deref(), Some("case_insensitive_here"));
     let views = fx
         .q(|c| {
-            let mut st = c.prepare("SELECT name, query FROM saved_searches WHERE kind = 'files'").map_err(|e| e.to_string())?;
-            let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
-            rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())
+            let mut st = c.prepare("SELECT name, query FROM saved_searches WHERE kind = 'files'").map_err(crate::db::DbError::from)?;
+            let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(crate::db::DbError::from)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().map_err(crate::db::DbError::from)
         })
         .await;
     assert_eq!(views, [("Power bills".to_string(), "tag:Bills correspondent:\"Example Power Ltd\" after:2026-01-01".to_string())]);
@@ -503,7 +503,7 @@ async fn imports_documents_with_versions_fields_tags_and_notes() {
 #[tokio::test]
 async fn a_folder_per_type_and_originals_only() {
     let fx = fixture(paperless()).await;
-    let target = fx.q(|c| fdb::create_folder(c, None, "Archive", now()).map(|f| f.id).map_err(|e| format!("{e:?}"))).await;
+    let target = fx.q(|c| fdb::create_folder(c, None, "Archive", now()).map(|f| f.id).map_err(files_db)).await;
     let id = fx.start_with(pp::PaperlessOptions { archive_current: false, per_type: true, ..Default::default() }, false, Some(target), TOKEN).await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     let tree = fx.tree().await;
@@ -521,8 +521,8 @@ async fn an_asn_another_file_has_is_kept_there_and_reported() {
     let fx = fixture(paperless()).await;
     fx.q(|c| {
         let content = fdb::NewContent { sha256: "ab".repeat(32), size: 3, mime: "text/plain".into(), created_by: "web".into(), note: None, source: "upload".into() };
-        let (f, _) = fdb::add_file(c, None, "binder.txt", &content, fdb::OnExisting::Rename, None, now()).map_err(|e| format!("{e:?}"))?;
-        ds::apply(c, f.id, &ds::DocChange { asn: Some(Some(1)), ..Default::default() }, now()).map_err(|e| format!("{e:?}"))
+        let (f, _) = fdb::add_file(c, None, "binder.txt", &content, fdb::OnExisting::Rename, None, now()).map_err(files_db)?;
+        ds::apply(c, f.id, &ds::DocChange { asn: Some(Some(1)), ..Default::default() }, now()).map_err(docs_db)
     })
     .await;
     let id = fx.start().await;
@@ -532,7 +532,7 @@ async fn an_asn_another_file_has_is_kept_there_and_reported() {
     assert_eq!((r.asn_conflicts[0].asn, r.asn_conflicts[0].title.as_str(), r.asn_conflicts[0].other.as_str()), (1, "Power bill March", "binder.txt"));
     let tree = fx.tree().await;
     let bid = tree[&p("Power bill March.pdf")].id;
-    let d = fx.q(move |c| ds::document(c, bid).map_err(|e| format!("{e:?}"))).await;
+    let d = fx.q(move |c| ds::document(c, bid).map_err(docs_db)).await;
     assert_eq!(d.summary.asn, None);
     assert_eq!(d.summary.doc_type.as_deref(), Some("Invoice"), "the rest is set");
 }
@@ -574,7 +574,7 @@ async fn running_again_brings_only_new_documents() {
 #[tokio::test]
 async fn running_again_goes_into_the_earlier_folder_unless_another_is_asked_for() {
     let fx = fixture(paperless()).await;
-    let target = fx.q(|c| fdb::create_folder(c, None, "Archive", now()).map(|f| f.id).map_err(|e| format!("{e:?}"))).await;
+    let target = fx.q(|c| fdb::create_folder(c, None, "Archive", now()).map(|f| f.id).map_err(files_db)).await;
     let id = fx.start_with(pp::PaperlessOptions::default(), false, Some(target), TOKEN).await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     let again = |keep_root: bool, name: &str| {
@@ -622,8 +622,8 @@ async fn rules_and_views_deleted_after_an_import_are_not_made_again() {
     // The user deletes a rule and the saved view the import made.
     fx.q(|c| {
         let bills = rules_of(c)?.into_iter().find(|r| r.name == "Paperless tag: Bills").unwrap();
-        crate::files::docs::rules::delete(c, bills.id).map_err(|e| format!("{e:?}"))?;
-        c.execute("DELETE FROM saved_searches WHERE kind = 'files'", []).map_err(|e| e.to_string())
+        crate::files::docs::rules::delete(c, bills.id).map_err(docs_db)?;
+        c.execute("DELETE FROM saved_searches WHERE kind = 'files'", []).map_err(crate::db::DbError::from)
     })
     .await;
     assert_eq!(fx.start().await, id);
@@ -631,7 +631,7 @@ async fn rules_and_views_deleted_after_an_import_are_not_made_again() {
     let names: Vec<String> = fx.q(rules_of).await.into_iter().map(|r| r.name).collect();
     assert!(!names.contains(&"Paperless tag: Bills".to_string()), "{names:?}");
     assert_eq!(names.len(), 2);
-    let views: i64 = fx.q(|c| c.query_row("SELECT COUNT(*) FROM saved_searches WHERE kind = 'files'", [], |r| r.get(0)).map_err(|e| e.to_string())).await;
+    let views: i64 = fx.q(|c| c.query_row("SELECT COUNT(*) FROM saved_searches WHERE kind = 'files'", [], |r| r.get(0)).map_err(crate::db::DbError::from)).await;
     assert_eq!(views, 0);
     let r = fx.view(id).await.report.unwrap();
     assert!(r.rules.iter().any(|x| x.name == "Paperless tag: Bills" && x.reason.as_deref() == Some("deleted")));
@@ -650,14 +650,14 @@ async fn file_with(fx: &Fx, parent: Option<i64>, name: &'static str, bytes: &'st
     fx.q(move |c| {
         let sha = crate::files::filter_save::sha256_hex(bytes);
         let content = fdb::NewContent { sha256: sha, size: bytes.len() as u64, mime: mime.into(), created_by: "web".into(), note: None, source: "upload".into() };
-        let (f, _) = fdb::add_file(c, parent, name, &content, fdb::OnExisting::Rename, None, now()).map_err(|e| format!("{e:?}"))?;
+        let (f, _) = fdb::add_file(c, parent, name, &content, fdb::OnExisting::Rename, None, now()).map_err(files_db)?;
         Ok(f.id)
     })
     .await
 }
 
 async fn folder(fx: &Fx, parent: Option<i64>, name: &'static str) -> i64 {
-    fx.q(move |c| fdb::create_folder(c, parent, name, now()).map(|f| f.id).map_err(|e| format!("{e:?}"))).await
+    fx.q(move |c| fdb::create_folder(c, parent, name, now()).map(|f| f.id).map_err(files_db)).await
 }
 
 #[tokio::test]
@@ -668,8 +668,8 @@ async fn a_document_already_in_the_target_folder_fills_in_what_the_file_lacks() 
     // The receipt's original is a file in the target (a folder below it), with a correspondent of its own.
     let existing = file_with(&fx, Some(below), "receipt.jpg", b"\xff\xd8\xff jpeg receipt", "image/jpeg").await;
     fx.q(move |c| {
-        let mine = ds::find_or_add(c, ds::List::Correspondents, "Corner Cafe", now()).map_err(|e| format!("{e:?}"))?;
-        ds::apply(c, existing, &ds::DocChange { correspondent_id: Some(Some(mine)), ..Default::default() }, now()).map_err(|e| format!("{e:?}"))
+        let mine = ds::find_or_add(c, ds::List::Correspondents, "Corner Cafe", now()).map_err(docs_db)?;
+        ds::apply(c, existing, &ds::DocChange { correspondent_id: Some(Some(mine)), ..Default::default() }, now()).map_err(docs_db)
     })
     .await;
     fx.mock.lock().unwrap().docs.get_mut(&2).unwrap().meta["correspondent"] = json!(5);
@@ -677,12 +677,12 @@ async fn a_document_already_in_the_target_folder_fills_in_what_the_file_lacks() 
     assert_eq!(fx.run(id).await, Outcome::Done);
     let tree = fx.tree().await;
     assert!(!tree.contains_key("Archive/Coffee receipt.pdf"), "not brought again");
-    let d = fx.q(move |c| ds::document(c, existing).map_err(|e| format!("{e:?}"))).await;
+    let d = fx.q(move |c| ds::document(c, existing).map_err(docs_db)).await;
     assert_eq!(d.summary.correspondent.as_deref(), Some("Corner Cafe"), "what was set stays");
     assert_eq!(d.summary.doc_type.as_deref(), Some("Receipt"), "what was empty is filled in");
     assert_eq!(d.summary.date.as_deref(), Some("2026-02-01"));
     let processed: Option<i64> =
-        fx.q(move |c| c.query_row("SELECT processed_at FROM file_documents WHERE file_id = ?1", [existing], |r| r.get(0)).map_err(|e| e.to_string())).await;
+        fx.q(move |c| c.query_row("SELECT processed_at FROM file_documents WHERE file_id = ?1", [existing], |r| r.get(0)).map_err(crate::db::DbError::from)).await;
     assert_eq!(processed, None, "whether the rules ran stays as it was");
     let v = fx.view(id).await;
     let r = v.report.unwrap();
@@ -706,7 +706,7 @@ async fn a_document_whose_content_is_elsewhere_is_added_to_the_target_on_the_sam
     // The receipt's original came with another import, into another folder.
     let elsewhere = file_with(&fx, Some(drive), "IMG_2001.jpg", b"\xff\xd8\xff jpeg receipt", "image/jpeg").await;
     let sha = crate::files::filter_save::sha256_hex(b"\xff\xd8\xff jpeg receipt");
-    let used_before = fx.q(|c| fdb::usage(c).map(|u| u.used as i64).map_err(|e| format!("{e:?}"))).await;
+    let used_before = fx.q(|c| fdb::usage(c).map(|u| u.used as i64).map_err(files_db)).await;
     let id = fx.start_with(pp::PaperlessOptions::default(), false, Some(target), TOKEN).await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     let tree = fx.tree().await;
@@ -717,17 +717,17 @@ async fn a_document_whose_content_is_elsewhere_is_added_to_the_target_on_the_sam
     assert_eq!(v[0].0, b"\xff\xd8\xff jpeg receipt");
     let s2 = sha.clone();
     let (rows, refs): (i64, i64) =
-        fx.q(move |c| c.query_row("SELECT COUNT(*), COALESCE(SUM(refcount), 0) FROM file_blobs WHERE sha256 = ?1", [&s2], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())).await;
+        fx.q(move |c| c.query_row("SELECT COUNT(*), COALESCE(SUM(refcount), 0) FROM file_blobs WHERE sha256 = ?1", [&s2], |r| Ok((r.get(0)?, r.get(1)?))).map_err(crate::db::DbError::from)).await;
     assert_eq!((rows, refs), (1, 2));
     // The quota counts the bytes once: what grew is the other documents and the archive copies.
-    let used_after = fx.q(|c| fdb::usage(c).map(|u| u.used as i64).map_err(|e| format!("{e:?}"))).await;
+    let used_after = fx.q(|c| fdb::usage(c).map(|u| u.used as i64).map_err(files_db)).await;
     let others = (pdf("original 1").len() + pdf("archive 1").len() + pdf("archive 2").len() + b"plain notes".len()) as i64;
     assert_eq!(used_after - used_before, others);
     // The document's fields are on the new file; the file elsewhere is as it was.
     let mid = made.id;
-    let d = fx.q(move |c| ds::document(c, mid).map_err(|e| format!("{e:?}"))).await;
+    let d = fx.q(move |c| ds::document(c, mid).map_err(docs_db)).await;
     assert_eq!((d.summary.doc_type.as_deref(), d.summary.date.as_deref()), (Some("Receipt"), Some("2026-02-01")));
-    let o = fx.q(move |c| ds::document(c, elsewhere).map_err(|e| format!("{e:?}"))).await;
+    let o = fx.q(move |c| ds::document(c, elsewhere).map_err(docs_db)).await;
     assert_eq!((o.summary.doc_type.as_deref(), o.summary.date.as_deref()), (None, None), "left as it was");
     assert_eq!(tree["Drive/IMG_2001.jpg"].id, elsewhere);
     // Counted as brought, with where the content was.
@@ -749,7 +749,7 @@ async fn a_document_whose_content_is_elsewhere_is_added_to_the_target_on_the_sam
     assert_eq!(fx.tree().await.len(), files);
     assert_eq!(fx.downloads(2, true), 1);
     // The copy deleted here: not brought again, as any document deleted after its import.
-    fx.q(move |c| fdb::trash(c, mid, now()).map(|_| ()).map_err(|e| format!("{e:?}"))).await;
+    fx.q(move |c| fdb::trash(c, mid, now()).map(|_| ()).map_err(files_db)).await;
     assert_eq!(fx.start().await, id);
     assert_eq!(fx.run(id).await, Outcome::Done);
     assert!(!fx.tree().await.contains_key("Archive/Coffee receipt.pdf"));
@@ -767,12 +767,12 @@ async fn documents_an_earlier_version_skipped_for_content_elsewhere_come_on_the_
     // As an earlier version left it: the copy not made, the document skipped for the file elsewhere.
     let made = fx.tree().await["Archive/Coffee receipt.pdf"].id;
     fx.q(move |c| {
-        fdb::trash(c, made, now()).map_err(|e| format!("{e:?}"))?;
+        fdb::trash(c, made, now()).map_err(files_db)?;
         c.execute(
             "UPDATE files_import_items SET state = 'skipped', reason = 'duplicate', local_id = ?2, imported_modified = NULL, imported_md5 = NULL WHERE job_id = ?1 AND item_id = 'doc:2'",
             rusqlite::params![id, elsewhere],
         )
-        .map_err(|e| e.to_string())
+        .map_err(crate::db::DbError::from)
     })
     .await;
     assert_eq!(fx.start().await, id);
@@ -830,7 +830,7 @@ async fn a_document_gone_before_its_archive_copy_came_stays_imported() {
 #[tokio::test]
 async fn a_dry_run_reports_and_writes_nothing() {
     let fx = fixture(paperless()).await;
-    let before = fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len()).map_err(String::from)).await;
+    let before = fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len())).await;
     let id = fx.start_with(pp::PaperlessOptions::default(), true, None, TOKEN).await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     let v = fx.view(id).await;
@@ -855,13 +855,13 @@ async fn a_dry_run_reports_and_writes_nothing() {
                 [],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
-            .map_err(|e| e.to_string())
+            .map_err(crate::db::DbError::from)
         })
         .await;
     assert_eq!(counts, (0, 0, 0, 0, 0));
-    assert_eq!(fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len()).map_err(String::from)).await, before);
+    assert_eq!(fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len())).await, before);
     assert_eq!(fx.downloads(1, true) + fx.downloads(1, false), 0);
-    let items: i64 = fx.q(move |c| c.query_row("SELECT COUNT(*) FROM files_import_items WHERE job_id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())).await;
+    let items: i64 = fx.q(move |c| c.query_row("SELECT COUNT(*) FROM files_import_items WHERE job_id = ?1", [id], |r| r.get(0)).map_err(crate::db::DbError::from)).await;
     assert_eq!(items, 0);
     // After an import, a dry run counts what was brought; the old dry run went.
     let real = fx.start().await;
@@ -929,7 +929,7 @@ async fn a_token_that_cannot_be_opened_any_more_is_asked_for_again() {
     let fx = fixture(paperless()).await;
     let id = fx.start().await;
     // Sealed with another key (the key file replaced).
-    fx.q(move |c| c.execute("UPDATE files_import_jobs SET token_enc = ?2 WHERE id = ?1", rusqlite::params![id, vec![2u8; 60]]).map_err(|e| e.to_string())).await;
+    fx.q(move |c| c.execute("UPDATE files_import_jobs SET token_enc = ?2 WHERE id = ?1", rusqlite::params![id, vec![2u8; 60]]).map_err(crate::db::DbError::from)).await;
     assert!(matches!(fx.run(id).await, Outcome::Failed(_)));
     let v = fx.view(id).await;
     assert_eq!(v.error_code.as_deref(), Some(pa::codes::TOKEN_NEEDED));
@@ -942,7 +942,7 @@ async fn a_stopped_imports_token_is_forgotten_after_a_week() {
     let id = fx.start().await;
     fx.q(move |c| db::stop(c, id, now())).await;
     let age = |days: i64| {
-        move |c: &Connection| c.execute("UPDATE files_import_jobs SET updated_at = ?2 WHERE id = ?1", rusqlite::params![id, now() - days * 24 * 3600]).map_err(|e| e.to_string())
+        move |c: &Connection| c.execute("UPDATE files_import_jobs SET updated_at = ?2 WHERE id = ?1", rusqlite::params![id, now() - days * 24 * 3600]).map_err(crate::db::DbError::from)
     };
     fx.q(age(6)).await;
     let v = fx.q(views).await;
@@ -953,7 +953,7 @@ async fn a_stopped_imports_token_is_forgotten_after_a_week() {
     assert!(fx.job(id).await.token_enc.is_none());
     // A running import keeps it, however old.
     let other = fx.start_with(pp::PaperlessOptions::default(), true, None, TOKEN).await;
-    fx.q(move |c| c.execute("UPDATE files_import_jobs SET updated_at = 1 WHERE id = ?1", [other]).map_err(|e| e.to_string())).await;
+    fx.q(move |c| c.execute("UPDATE files_import_jobs SET updated_at = 1 WHERE id = ?1", [other]).map_err(crate::db::DbError::from)).await;
     fx.q(views).await;
     assert!(fx.job(other).await.token_enc.is_some());
 }
@@ -970,7 +970,7 @@ async fn tags_with_a_slash_become_nested_tags_and_the_dry_run_says_so() {
     let id = fx.start().await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     assert_eq!(fx.view(id).await.report.unwrap().nested_tags, ["Home/Insurance"]);
-    let names: Vec<String> = fx.q(|c| crate::db::tags::all_tags(c).map_err(String::from)).await.into_iter().map(|t| t.name).collect();
+    let names: Vec<String> = fx.q(crate::db::tags::all_tags).await.into_iter().map(|t| t.name).collect();
     assert!(names.contains(&"Home/Insurance".to_string()) && names.contains(&"Home".to_string()));
 }
 
@@ -1118,9 +1118,9 @@ async fn running_again_renames_the_files_it_named_and_leaves_those_the_user_rena
     // As an earlier version named them (numbers, no name kept in the ledger), and one renamed by the user.
     fx.q(move |c| {
         for (fid, name) in [(b, "Broadband (2).pdf"), (c3, "Broadband (3).pdf"), (d, "Phone and net.pdf")] {
-            fdb::rename_move(c, fid, Some(name), None, now()).map_err(|e| format!("{e:?}"))?;
+            fdb::rename_move(c, fid, Some(name), None, now()).map_err(files_db)?;
         }
-        c.execute("UPDATE files_import_items SET imported_md5 = NULL WHERE job_id = ?1", [id]).map_err(|e| e.to_string())
+        c.execute("UPDATE files_import_items SET imported_md5 = NULL WHERE job_id = ?1", [id]).map_err(crate::db::DbError::from)
     })
     .await;
     let modified_before = fx.tree().await[&p("Broadband (2).pdf")].modified_at;
@@ -1136,7 +1136,7 @@ async fn running_again_renames_the_files_it_named_and_leaves_those_the_user_rena
     assert_eq!(fx.downloads(1, true), 1, "nothing downloaded again");
 
     // Another way chosen: the files the import named follow it; the user's own name stays.
-    fx.q(move |c| fdb::rename_move(c, a, Some("Broadband first.pdf"), None, now()).map(|_| ()).map_err(|e| format!("{e:?}"))).await;
+    fx.q(move |c| fdb::rename_move(c, a, Some("Broadband first.pdf"), None, now()).map(|_| ()).map_err(files_db)).await;
     let again = fx.start_with(with_names(pp::NameScheme::DateCorrespondentTitle), false, None, TOKEN).await;
     assert_eq!(again, id);
     assert_eq!(fx.run(id).await, Outcome::Done);
@@ -1174,7 +1174,11 @@ async fn saved_views_of_one_name_each_get_a_name_of_their_own() {
     );
     let fx = fixture(m).await;
     // The user has a view of a name Paperless uses, with another search.
-    fx.q(|c| crate::routes::saved_searches::insert(c, "Bills", "tag:Mine", "files")).await;
+    fx.q(|c| {
+        crate::routes::saved_searches::insert(c, "Bills", "tag:Mine", "files").unwrap();
+        Ok(())
+    })
+    .await;
     fx.mock.lock().unwrap().lists.get_mut("saved_views").unwrap().push(json!({"id": 4, "name": "Bills", "filter_rules": [{"rule_type": 6, "value": "1"}]}));
     let id = fx.start().await;
     assert_eq!(fx.run(id).await, Outcome::Done);
@@ -1193,7 +1197,7 @@ async fn saved_views_of_one_name_each_get_a_name_of_their_own() {
     assert!(reasons.contains(&("This month".into(), Some("search_exists".into()))), "{reasons:?}");
     assert!(reasons.contains(&("This month (2)".into(), Some("search_exists".into()))), "{reasons:?}");
     // The second deleted here: that one is not made again; the first is still there.
-    fx.q(|c| c.execute("DELETE FROM saved_searches WHERE name = 'This month (2)'", []).map_err(|e| e.to_string())).await;
+    fx.q(|c| c.execute("DELETE FROM saved_searches WHERE name = 'This month (2)'", []).map_err(crate::db::DbError::from)).await;
     assert_eq!(fx.start().await, id);
     assert_eq!(fx.run(id).await, Outcome::Done);
     let r = fx.view(id).await.report.unwrap();

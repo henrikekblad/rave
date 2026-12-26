@@ -179,7 +179,7 @@ fn fields_of(body: PageBody, zone: &str) -> Result<PageFields, FlowError> {
 /// Accounts on another mail server have no booking pages (as they share no calendars).
 async fn check_owner(services: &AppServices, session: &SessionState) -> Result<(), AppError> {
     let hash = session.user_hash.clone();
-    let custom = db::server::with_server_db(&services.server_db, move |c| crate::files::sharing::on_custom_server(c, &hash)).await.map_err(db_err)?;
+    let custom = db::server::with_server_db(&services.server_db, move |c| crate::files::sharing::on_custom_server(c, &hash)).await.map_err(AppError::from)?;
     if custom || session.is_agent() || session.is_external() {
         return Err(status(StatusCode::FORBIDDEN, codes::CUSTOM_SERVER, "Booking pages are not available for this account"));
     }

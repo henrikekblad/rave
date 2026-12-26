@@ -126,7 +126,7 @@ async fn calendars(services: &AppServices, session: &SessionState, out: &mut Ove
         out.with_me.push(item);
     }
     let owner = session.user_hash.clone();
-    let shares = files::server(services, move |c| calendar::shares_of_owner(c, &owner)).await?;
+    let shares = db::server::with_server_db(&services.server_db, move |c| calendar::shares_of_owner(c, &owner)).await.map_err(internal)?;
     if shares.is_empty() {
         return Ok(());
     }

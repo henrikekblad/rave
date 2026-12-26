@@ -475,7 +475,7 @@ pub(crate) async fn owner_usable(env: &Env, owner_hash: &str) -> bool {
         return false;
     }
     let owner = owner_hash.to_string();
-    server(env, move |c| crate::files::sharing::owner_active(c, &owner)).await.unwrap_or(false)
+    server(env, move |c| Ok(crate::files::sharing::owner_active(c, &owner)?)).await.unwrap_or(false)
 }
 
 /// A calendar shared with the caller, reached: the share as it is now and
@@ -1310,7 +1310,7 @@ pub async fn add_member(env: &Env, bus: &EventBus, owner_hash: &str, owner_login
         return Err(ShareError::Invalid("Not a role that can be given".to_string()));
     }
     let owner = owner_hash.to_string();
-    if server(env, move |c| crate::files::sharing::on_custom_server(c, &owner)).await? {
+    if server(env, move |c| Ok(crate::files::sharing::on_custom_server(c, &owner)?)).await? {
         return Err(ShareError::CustomServer);
     }
     let uid = own_uid(env, owner_hash, calendar_id).await?;

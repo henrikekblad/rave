@@ -202,7 +202,7 @@ async fn fixture(mock: Mock, scopes: Option<&str>, change: impl FnOnce(&mut AppC
             [scopes],
         )
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(crate::db::DbError::from)
     })
     .await
     .unwrap();
@@ -226,7 +226,7 @@ async fn fixture(mock: Mock, scopes: Option<&str>, change: impl FnOnce(&mut AppC
 const ALL: &str = "openid email https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/drive.readonly";
 
 impl Fx {
-    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, crate::db::DbError> + Send + 'static) -> T {
         crate::db::pool::with_user_db(&self.env.pools, USER, f).await.unwrap()
     }
 
@@ -249,7 +249,7 @@ impl Fx {
 
     /// Every live item in Files by its path.
     async fn tree(&self) -> BTreeMap<String, fdb::FileRow> {
-        let rows = self.q(|c| fdb::all(c).map_err(|e| format!("{e:?}"))).await;
+        let rows = self.q(|c| fdb::all(c).map_err(files_db)).await;
         let by_id: HashMap<i64, fdb::FileRow> = rows.iter().map(|r| (r.id, r.clone())).collect();
         rows.into_iter()
             .filter(|r| r.trashed_at.is_none())
@@ -267,8 +267,8 @@ impl Fx {
     }
 
     async fn bytes_of(&self, id: i64) -> Vec<u8> {
-        let row = self.q(move |c| fdb::get(c, id).map_err(|e| format!("{e:?}"))).await;
-        let v = self.q(move |c| fdb::versions(c, id).map_err(|e| format!("{e:?}"))).await;
+        let row = self.q(move |c| fdb::get(c, id).map_err(files_db)).await;
+        let v = self.q(move |c| fdb::versions(c, id).map_err(files_db)).await;
         let sha = v.iter().find(|v| Some(v.id) == row.current_version_id).unwrap().sha256.clone();
         let store = crate::files::store::Store::of(&self.env.config, USER).unwrap();
         std::fs::read(store.blob_path(&sha)).unwrap()
@@ -429,7 +429,7 @@ async fn running_again_brings_what_is_new_or_changed_and_never_overwrites_local_
     drop(slot);
     fx.q(move |c| {
         let content = fdb::NewContent { sha256: sha, size: 11, mime: "application/pdf".into(), created_by: "web".into(), note: None, source: String::new() };
-        fdb::add_version(c, b, &content, None, false, None, now()).map(|_| ()).map_err(|e| format!("{e:?}"))
+        fdb::add_version(c, b, &content, None, false, None, now()).map(|_| ()).map_err(files_db)
     })
     .await;
     // At Google: a.txt and b.pdf change, a new file comes.
@@ -452,7 +452,7 @@ async fn running_again_brings_what_is_new_or_changed_and_never_overwrites_local_
     assert_eq!(tree.keys().filter(|k| k.contains("/a")).count(), 1, "{:?}", tree.keys());
     // a.txt: a new version; b.pdf: kept as edited here, with a note.
     assert_eq!(fx.bytes_of(a).await, b"alpha v2");
-    assert_eq!(fx.q(move |c| fdb::versions(c, a).map_err(|e| format!("{e:?}"))).await.len(), 2);
+    assert_eq!(fx.q(move |c| fdb::versions(c, a).map_err(files_db)).await.len(), 2);
     assert_eq!(fx.bytes_of(b).await, b"edited here");
     let it = fx.q(move |c| db::get_item(c, id, "b")).await.unwrap();
     assert_eq!((it.state.as_str(), it.reason.as_deref()), (item::SKIPPED, Some("local_changes")));

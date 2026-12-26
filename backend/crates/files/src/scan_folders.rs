@@ -191,7 +191,7 @@ pub fn save(c: &Connection, input: Vec<ScanFolderInput>) -> fdb::R<Result<(), In
     if out.is_empty() {
         c.execute("DELETE FROM user_meta WHERE key = ?1", [SETTING_KEY])?;
     } else {
-        let json = serde_json::to_string(&out).map_err(|e| fdb::FilesError::Db(e.to_string()))?;
+        let json = serde_json::to_string(&out).map_err(|e| fdb::FilesError::Db(e.into()))?;
         c.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", [SETTING_KEY, json.as_str()])?;
     }
     Ok(Ok(()))

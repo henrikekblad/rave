@@ -776,7 +776,7 @@ fn attachment_error(e: IngestError<NotebookError>) -> AppError {
         IngestError::Stage(StageError::Body(e)) => AppError::BadRequest(format!("The upload broke off: {e}")),
         IngestError::Stage(StageError::Io(e)) => AppError::InternalError(format!("Notes: could not store the upload: {e}")),
         IngestError::Place(e) => AppError::InternalError(format!("Notes: {e}")),
-        IngestError::Internal(e) => AppError::InternalError(e),
+        IngestError::Internal(e) => AppError::from(e),
         IngestError::Refused(e) => notebook_error(e),
     }
 }

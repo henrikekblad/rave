@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::names::{self, NameError};
 use super::retention_lock;
 use rave_db::tags::MessageTag;
+use rave_db::{DbContext, DbError};
 
 pub const KIND_FILE: &str = "file";
 pub const KIND_FOLDER: &str = "folder";
@@ -32,12 +33,19 @@ pub enum FilesError {
     /// Held by a folder's retention lock until then (unix seconds): not
     /// deleted, moved out or its versions removed (`super::retention_lock`).
     Retained(i64),
-    Db(String),
+    /// The database failed (or its data does not read).
+    Db(DbError),
 }
 
 impl From<rusqlite::Error> for FilesError {
     fn from(e: rusqlite::Error) -> Self {
-        FilesError::Db(e.to_string())
+        FilesError::Db(e.into())
+    }
+}
+
+impl From<DbError> for FilesError {
+    fn from(e: DbError) -> Self {
+        FilesError::Db(e)
     }
 }
 
@@ -261,7 +269,7 @@ pub fn path_of(conn: &Connection, id: i64) -> R<Vec<FileRow>> {
     while let Some(id) = next {
         // A loop cannot be made through the API; stop anyway.
         if out.len() > 4096 {
-            return Err(FilesError::Db("folder loop".into()));
+            return Err(FilesError::Db(DbError::corrupt("folder loop")));
         }
         let f = get(conn, id)?;
         next = f.parent_id;
@@ -1202,10 +1210,10 @@ pub fn set_tag(conn: &Connection, id: i64, tag_id: &str, on: bool) -> R<()> {
 }
 
 /// A tag merged into another (`tag_jobs`): its files get the other one.
-pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), String> {
+pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), DbError> {
     conn.execute("INSERT OR IGNORE INTO file_tags (file_id, tag_id) SELECT file_id, ?2 FROM file_tags WHERE tag_id = ?1", params![from, into])
         .map(|_| ())
-        .map_err(|e| format!("Failed to move file tags: {e}"))
+        .context("Failed to move file tags")
 }
 
 #[cfg(test)]
