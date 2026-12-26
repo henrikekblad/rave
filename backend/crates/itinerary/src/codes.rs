@@ -25,13 +25,16 @@ pub fn classify(bytes: &[u8]) -> Code {
     }
 }
 
-/// The bookings in the barcodes of a mail's attachments, the same booking
-/// found twice (a pass printed with two codes, a PDF and its picture) once.
+/// The bookings in the barcodes of a mail's attachments (boarding passes,
+/// and rail tickets with FCB data), the same booking found twice (a pass
+/// printed with two codes, a PDF and its picture) once.
 pub fn bookings(codes: &[Vec<u8>], mail_date: NaiveDate) -> Vec<Booking> {
     let mut out = Vec::new();
     for c in codes {
-        if let Code::BoardingPass(bp) = classify(c) {
-            crate::merge::add_all(&mut out, bp.bookings(mail_date));
+        match classify(c) {
+            Code::BoardingPass(bp) => crate::merge::add_all(&mut out, bp.bookings(mail_date)),
+            Code::RailTicket(t) => crate::merge::add_all(&mut out, t.bookings()),
+            Code::Other => {}
         }
     }
     out
@@ -66,6 +69,10 @@ mod tests {
         let found = bookings(&[bp.clone().into_bytes(), bp.into_bytes(), b"other".to_vec()], d);
         assert_eq!(found.len(), 1);
         let ticket = crate::uic::tests::ticket(&[(0, 0, "Example Rail")]);
-        assert_eq!(ticket_texts(&[ticket, b"x".to_vec()]), ["Example Rail"]);
+        assert_eq!(ticket_texts(&[ticket.clone(), b"x".to_vec()]), ["Example Rail"]);
+        assert!(bookings(&[ticket], d).is_empty(), "no FCB data Rave reads");
+        // A ticket with FCB data, twice (two codes on one ticket): its bookings once.
+        let fcb = crate::uic::tests::ticket_with_fcb();
+        assert_eq!(bookings(&[fcb.clone(), fcb], d).len(), 3);
     }
 }

@@ -15,12 +15,12 @@
 //!   - records of single companies (`0080BL` and the like), not read.
 //!
 //! The signature is not checked (it needs the issuer's public key, and says
-//! nothing the mail's own sender does not). What is read: the header and
-//! the layout, whose text the per-sender rules can read (`crate::rules`,
-//! source `ticket`). Decoding FCB is a follow-up (#272); until then a
-//! ticket alone gives no booking. The newer UIC 918.9 (DOSIPAS) barcodes
-//! and static single-company formats are not this container and are left
-//! alone.
+//! nothing the mail's own sender does not). What is read: the header, the
+//! layout, whose text the per-sender rules can read (`crate::rules`, source
+//! `ticket`), and the FCB data (versions 1.3, 2 and 3, `crate::fcb`), whose
+//! reservations and one-day tickets are bookings ([`Ticket::bookings`]).
+//! The newer UIC 918.9 (DOSIPAS) barcodes and static single-company formats
+//! are not this container and are left alone.
 
 use std::io::Read;
 
@@ -197,6 +197,13 @@ impl Ticket {
     pub fn has_flex(&self) -> bool {
         self.record("U_FLEX").is_some()
     }
+
+    /// The bookings in its FCB data (`U_FLEX`, in a version Rave reads);
+    /// none without.
+    pub fn bookings(&self) -> Vec<crate::Booking> {
+        let Some(r) = self.record("U_FLEX") else { return Vec::new() };
+        crate::fcb::Version::of_record(&r.version).map(|v| crate::fcb::bookings(v, &r.data)).unwrap_or_default()
+    }
 }
 
 #[cfg(test)]
@@ -205,14 +212,28 @@ pub mod tests {
     use std::io::Write;
 
     fn record(id: &str, body: &[u8]) -> Vec<u8> {
-        let mut r = format!("{id}01{:04}", body.len() + 12).into_bytes();
+        versioned(id, "01", body)
+    }
+
+    fn versioned(id: &str, version: &str, body: &[u8]) -> Vec<u8> {
+        let mut r = format!("{id}{version}{:04}", body.len() + 12).into_bytes();
         r.extend_from_slice(body);
         r
     }
 
     /// A version-1 ticket (made-up company 9999, a zeroed signature) with a
-    /// head, a plain layout of `fields` and a FCB record.
+    /// head, a plain layout of `fields` and a FCB record Rave does not read.
     pub fn ticket(fields: &[(usize, usize, &str)]) -> Vec<u8> {
+        container(fields, &versioned("U_FLEX", "01", &[0x7f, 0x00]))
+    }
+
+    /// A ticket with the FCB 1.3 data of `crate::fcb::tests::sample`.
+    pub fn ticket_with_fcb() -> Vec<u8> {
+        let fcb = crate::fcb::tests::encode(crate::fcb::Version::V1, &crate::fcb::tests::sample());
+        container(&[(0, 0, "EXAMPLE RAIL")], &versioned("U_FLEX", "13", &fcb))
+    }
+
+    fn container(fields: &[(usize, usize, &str)], flex: &[u8]) -> Vec<u8> {
         let mut layout = format!("PLAI{:04}", fields.len()).into_bytes();
         for (line, col, text) in fields {
             layout.extend(format!("{line:02}{col:02}01{:02}0{:04}", text.chars().count(), text.len()).bytes());
@@ -221,7 +242,7 @@ pub mod tests {
         let head = format!("9999{:<20}{}0DE  ", "EXAMPLE0000000000123", "010320270815");
         let mut records = record("U_HEAD", head.as_bytes());
         records.extend(record("U_TLAY", &layout));
-        records.extend(record("U_FLEX", &[0x7f, 0x00]));
+        records.extend_from_slice(flex);
         let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
         z.write_all(&records).unwrap();
         let compressed = z.finish().unwrap();
@@ -244,6 +265,10 @@ pub mod tests {
         assert_eq!((standard.as_str(), fields.len()), ("PLAI", 4));
         assert_eq!(t.layout_text().unwrap(), "EXAMPLE RAIL\n\n  Example Central             Sampleton\n\n01.03.27 08:15");
         assert!(t.has_flex());
+        assert!(t.bookings().is_empty(), "FCB in a version Rave does not read");
+        let t = parse(&ticket_with_fcb()).unwrap();
+        let got = t.bookings();
+        assert_eq!(got.iter().map(|b| b.number.as_deref()).collect::<Vec<_>>(), [Some("EX 421"), Some("EX 422"), None]);
     }
 
     #[test]
