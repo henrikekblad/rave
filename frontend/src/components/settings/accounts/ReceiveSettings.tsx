@@ -111,6 +111,7 @@ export function ReceiveSettings({ mail, ctx }: { mail: FetchAccount; ctx: Accoun
   const save = useSaveFetchAccount();
   const [cleanupDays, setCleanupDays] = useState(String(mail.cleanup_days ?? SUGGESTED_DAYS));
   const mirror = mail.mirror_deletes ?? "off";
+  const flagsBack = mail.flags_to_source === true;
   const sieveDecides = ctx.lmtp && mail.apply_filters;
   const scanned = mail.spam_scan !== false;
 
@@ -188,6 +189,16 @@ export function ReceiveSettings({ mail, ctx }: { mail: FetchAccount; ctx: Accoun
               </CheckRow>
             </div>
           )}
+        </div>
+        <div className="py-1" data-testid="flags-to-source">
+          <CheckRow
+            checked={flagsBack}
+            disabled={save.isPending}
+            onChange={() => patch({ flags_to_source: !flagsBack })}
+            hint={to("flagsToSourceHint")}
+          >
+            {to("flagsToSource", { account: mail.name })}
+          </CheckRow>
         </div>
       </div>
       <p className="text-xs text-muted-foreground" data-testid="delivery-hint">

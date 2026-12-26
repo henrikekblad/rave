@@ -10,11 +10,11 @@ import { goToView } from "@/lib/crossView";
 export const ACTIVITY_TAB = "activity";
 
 /** Jobs (backend activity_log::kind), in the order the filter lists them. */
-export const ACTIVITY_KINDS = ["fetch", "backfill", "import", "cleanup", "mirror", "import_cleanup", "spam", "quiet", "invitations", "calendar_mail", "new_access", "file_retention", "doc_rules"] as const;
+export const ACTIVITY_KINDS = ["fetch", "backfill", "import", "cleanup", "mirror", "flags", "import_cleanup", "spam", "quiet", "invitations", "calendar_mail", "new_access", "file_retention", "doc_rules"] as const;
 /** How a job went (backend activity_log::outcome). */
 export const ACTIVITY_OUTCOMES = ["ok", "recovered", "failed", "interrupted", "stopped", "waiting", "blocked", "running"] as const;
 /** The kinds that change mail at the source ("Changes at source"). */
-export const SOURCE_CHANGE_KINDS = ["cleanup", "mirror", "import_cleanup", "spam"] as const;
+export const SOURCE_CHANGE_KINDS = ["cleanup", "mirror", "flags", "import_cleanup", "spam"] as const;
 
 export interface ActivityFilters {
   /** "account:<id>" or null for every source. */

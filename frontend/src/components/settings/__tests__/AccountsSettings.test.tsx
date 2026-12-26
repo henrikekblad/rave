@@ -1027,6 +1027,28 @@ describe("Accounts", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ mirror_deletes: "deleted", cleanup_days: null })));
   });
 
+  it("turns on sending read, starred and answered back to the account, saying it is one way (#176)", async () => {
+    api.put.mockResolvedValue({});
+    renderIt();
+    const d = await card("Work");
+    const on = within(d).getByRole("checkbox", { name: /^Send read, starred and answered back to Work/ });
+    expect(on.getAttribute("aria-checked")).toBe("false");
+    expect(on.textContent).toContain("Changes made there are not brought back here.");
+    fireEvent.click(on);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ flags_to_source: true })));
+  });
+
+  it("turns sending read, starred and answered back off again", async () => {
+    accounts = [gmail, { ...work, flags_to_source: true }];
+    api.put.mockResolvedValue({});
+    renderIt();
+    const d = await card("Work");
+    const on = within(d).getByRole("checkbox", { name: /^Send read, starred and answered back to Work/ });
+    expect(on.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(on);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ flags_to_source: false })));
+  });
+
   it("offers the Trash level and previews the deletions that go at the source", async () => {
     accounts = [gmail, { ...work, mirror_deletes: "deleted" }];
     api.put.mockResolvedValue({});
