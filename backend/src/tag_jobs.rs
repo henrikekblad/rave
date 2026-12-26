@@ -40,6 +40,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::db;
+use crate::db::DbContext;
 use crate::db::filters::{FilterAction, FilterRule};
 use crate::db::tag_jobs::{self as store, state, JobFailure};
 use crate::db::tags::MessageTag;
@@ -152,7 +153,7 @@ pub async fn resume_pending(ctx: JobCtx) {
     if RUNNING.contains_key(&ctx.user_hash) {
         return;
     }
-    match db::pool::with_user_db(&ctx.db, &ctx.user_hash, |c| Ok::<_, String>(store::running_job(c)?)).await {
+    match db::pool::with_user_db(&ctx.db, &ctx.user_hash, store::running_job).await {
         Ok(Some(id)) => {
             tracing::info!(job = %id, "Resuming a tag job");
             spawn(ctx, id);
@@ -202,12 +203,17 @@ async fn run_plan(ctx: &JobCtx, job_id: &str) -> Result<Ended, String> {
 // Helpers
 // ---------------------------------------------------------------------------
 
-pub(crate) async fn db_call<T, F>(ctx: &JobCtx, f: F) -> Result<T, String>
+/// Database work for a job, in the user's database. The closure's error is
+/// a `DbError` (or a `String` where it calls code still on strings, such as
+/// rave-files); the job's own error is the text it stops with.
+pub(crate) async fn db_call<T, E, F>(ctx: &JobCtx, f: F) -> Result<T, String>
 where
-    F: FnOnce(&Connection) -> Result<T, String> + Send + 'static,
+    F: FnOnce(&Connection) -> Result<T, E> + Send + 'static,
     T: Send + 'static,
+    E: From<db::DbError> + Send + 'static,
+    String: From<E>,
 {
-    db::pool::with_user_db(&ctx.db, &ctx.user_hash, f).await
+    db::pool::with_user_db(&ctx.db, &ctx.user_hash, f).await.map_err(String::from)
 }
 
 /// An IMAP command with [`IMAP_TIMEOUT`].
@@ -256,7 +262,7 @@ pub(crate) async fn folders_changed(ctx: &JobCtx) {
 
 async fn load_tag(ctx: &JobCtx, id: &str) -> Result<Option<MessageTag>, String> {
     let id = id.to_string();
-    db_call(ctx, move |c| db::tags::get_tag(c, &id).map_err(String::from)).await
+    db_call(ctx, move |c| db::tags::get_tag(c, &id)).await
 }
 
 /// Selectable folders on the server.
@@ -282,14 +288,14 @@ pub(crate) async fn moved_in_cache(ctx: &JobCtx, from: &str, to: &str, uids: Vec
     let (from, to, user) = (from.to_string(), to.to_string(), ctx.user_hash.clone());
     db_call(ctx, move |conn| {
         crate::mute::note_move(conn, &user, &from, &uids, &to);
-        let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
+        let tx = crate::db::write_tx(conn).context("Transaction error")?;
         db::snooze::cancel_for_uids(&tx, &from, &uids)?;
         for uid in &uids {
             db::messages::delete_message(&tx, &from, *uid)?;
         }
         db::folders::refresh_unread_count(&tx, &from)?;
         db::folders::invalidate_folder_freshness(&tx, &to)?;
-        tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
+        tx.commit().context("Transaction commit error")
     })
     .await
 }
@@ -382,7 +388,7 @@ async fn tag_folder(
             };
             if !stored.is_empty() {
                 let (f, k) = (folder.to_string(), kw.clone());
-                db_call(ctx, move |c| db::tags::set_keyword_in_cache(c, &f, &stored, &k, true).map_err(String::from)).await?;
+                db_call(ctx, move |c| db::tags::set_keyword_in_cache(c, &f, &stored, &k, true)).await?;
             }
         }
     }
@@ -485,7 +491,7 @@ async fn delete_emptied(ctx: &JobCtx, job_id: &str, steps: &[ArchiveStep]) -> Re
             Ok(()) => {
                 names.remove(folder);
                 let f = folder.clone();
-                db_call(ctx, move |c| db::folders::delete_folder_and_messages(c, &f).map_err(String::from)).await?;
+                db_call(ctx, move |c| db::folders::delete_folder_and_messages(c, &f)).await?;
             }
             Err(e) if stops_job(&e) => return Err(format!("Deleting {folder} failed: {e}")),
             Err(e) => {
@@ -501,14 +507,12 @@ async fn delete_emptied(ctx: &JobCtx, job_id: &str, steps: &[ArchiveStep]) -> Re
 // ---------------------------------------------------------------------------
 
 /// UIDs in `folder` that carry the tag only in Rave (servers refusing keywords).
-fn local_uids(conn: &Connection, tag_id: &str, folder: &str) -> Result<Vec<u32>, String> {
+fn local_uids(conn: &Connection, tag_id: &str, folder: &str) -> db::DbResult<Vec<u32>> {
     let mut stmt = conn
         .prepare("SELECT message_uid FROM message_tags WHERE tag_id = ?1 AND message_folder = ?2 ORDER BY message_uid")
-        .map_err(|e| format!("Failed to prepare local tags: {e}"))?;
-    let rows = stmt
-        .query_map(rusqlite::params![tag_id, folder], |r| r.get::<_, u32>(0))
-        .map_err(|e| format!("Failed to read local tags: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read local tag: {e}"))
+        .context("Failed to prepare local tags")?;
+    let rows = stmt.query_map(rusqlite::params![tag_id, folder], |r| r.get::<_, u32>(0)).context("Failed to read local tags")?;
+    rows.collect::<Result<_, _>>().context("Failed to read local tag")
 }
 
 async fn merge(ctx: &JobCtx, job_id: &str, source_id: &str, target_id: &str, mut folders_done: Vec<String>) -> Result<Ended, String> {
@@ -566,7 +570,8 @@ async fn merge(ctx: &JobCtx, job_id: &str, source_id: &str, target_id: &str, mut
         if let Some(kw) = db::tags::start_tag_removal(c, &sid)? {
             db::tags::finish_tag_removal(c, &kw)?;
         }
-        Ok(())
+        // rave-files and the notebook still answer in strings.
+        Ok::<_, String>(())
     })
     .await?;
     Ok(Ended::Done)
@@ -587,7 +592,7 @@ async fn restore(ctx: &JobCtx, job_id: &str, tag_id: &str, archive: &str, folder
     if !names.contains(folder) {
         timed(ctx.imap.create_folder(&ctx.creds, folder)).await.map_err(|e| format!("Creating {folder} failed: {e}"))?;
         let f = folder.to_string();
-        db_call(ctx, move |c| db::folders::insert_folder_if_new(c, &f, None, "").map_err(String::from)).await?;
+        db_call(ctx, move |c| db::folders::insert_folder_if_new(c, &f, None, "")).await?;
         folders_changed(ctx).await;
     }
     let uids = timed(ctx.imap.search_keyword(&ctx.creds, archive, &tag.keyword))
@@ -599,9 +604,7 @@ async fn restore(ctx: &JobCtx, job_id: &str, tag_id: &str, archive: &str, folder
     let id = job_id.to_string();
     let total = done_before + uids.len() as u32;
     db_call(ctx, move |c| {
-        c.execute("UPDATE tag_jobs SET total = ?1 WHERE id = ?2", rusqlite::params![total, id])
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        c.execute("UPDATE tag_jobs SET total = ?1 WHERE id = ?2", rusqlite::params![total, id]).map(|_| ()).map_err(db::DbError::from)
     })
     .await?;
     let (_, _, stopped) = move_in_batches(ctx, job_id, archive, folder, &uids).await?;

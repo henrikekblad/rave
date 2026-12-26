@@ -144,7 +144,7 @@ fn name_of(c: &rusqlite::Connection, id: i64) -> Result<String, String> {
 pub async fn stop(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let job = id.clone();
     let known = db(&services, &session, move |c| match sj::job(c, &job)? {
-        Some(_) => jobs::request_cancel(c, &job).map(|_| true),
+        Some(_) => jobs::request_cancel(c, &job).map(|_| true).map_err(String::from),
         None => Ok(false),
     })
     .await?;
@@ -194,7 +194,7 @@ pub async fn resume(Extension(session): Extension<SessionState>, services: AppSe
 /// `DELETE /api/files/searchable/jobs/{id}`: forget a job that has ended.
 pub async fn delete(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let deleted = db(&services, &session, move |c| match sj::job(c, &id)? {
-        Some(v) if v.state != state::RUNNING => jobs::delete_job(c, &id),
+        Some(v) if v.state != state::RUNNING => jobs::delete_job(c, &id).map_err(String::from),
         _ => Ok(false),
     })
     .await?;

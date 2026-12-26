@@ -66,9 +66,10 @@ fn user_dir(env: &mi::Env, session: &SessionState) -> Result<std::path::PathBuf,
 async fn db<T: Send + 'static>(
     env: &mi::Env,
     session: &SessionState,
-    f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
+    f: impl FnOnce(&rusqlite::Connection) -> crate::db::DbResult<T> + Send + 'static,
 ) -> Result<T, AppError> {
-    crate::db::pool::with_user_db(&env.svc.db, &session.user_hash, f).await.map_err(AppError::InternalError)
+    // Always a 500, as when these were strings.
+    crate::db::pool::with_user_db(&env.svc.db, &session.user_hash, f).await.map_err(|e| AppError::InternalError(e.to_string()))
 }
 
 fn not_found() -> AppError {
@@ -247,7 +248,8 @@ async fn source_of(env: &mi::Env, services: &AppServices, session: &SessionState
             if !services.config.files_enabled {
                 return Err(crate::files::ops::disabled());
             }
-            let found = db(env, session, move |c| {
+            // rave-files still answers in strings.
+            let found = crate::db::pool::with_user_db(&env.svc.db, &session.user_hash, move |c| {
                 let f = match crate::files::db::get_live(c, file_id) {
                     Ok(f) => f,
                     Err(crate::files::db::FilesError::NotFound) => return Ok(None),
@@ -257,7 +259,8 @@ async fn source_of(env: &mi::Env, services: &AppServices, session: &SessionState
                 let v = crate::files::db::version(c, file_id, v).map_err(|e| format!("{e:?}"))?;
                 Ok(Some((f.name, v.sha256)))
             })
-            .await?;
+            .await
+            .map_err(AppError::InternalError)?;
             let Some((name, sha256)) = found else { return Err(AppError::NotFound("No such file".into())) };
             (SourceRef::Files { file_id, sha256 }, name)
         }

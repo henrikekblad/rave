@@ -207,20 +207,20 @@ pub fn store_for_header(conn: &Connection, facts: &SenderFacts, folder: &str, he
 
 /// Whether the split inbox is on, and the categories with a tab of their own
 /// (in tab order; Primary is not listed, it always has one).
-pub fn settings(conn: &Connection) -> Result<(bool, Vec<Category>), String> {
+pub fn settings(conn: &Connection) -> crate::db::DbResult<(bool, Vec<Category>)> {
     Ok((crate::db::display_preferences::split_inbox(conn)?, crate::db::display_preferences::inbox_tabs(conn)?))
 }
 
 /// The folders tabs are shown in: the inbox and the folders accounts
 /// deliver into.
-pub fn tab_folders(conn: &Connection) -> Result<Vec<String>, String> {
-    crate::fetch::source::source_folders(conn).map_err(String::from)
+pub fn tab_folders(conn: &Connection) -> crate::db::DbResult<Vec<String>> {
+    crate::fetch::source::source_folders(conn)
 }
 
 /// The category filter of a list: `tab` of `folder` while the split inbox is
 /// on there; None (the whole folder) otherwise, or without a tab. Primary is
 /// every category without a tab of its own.
-pub fn list_filter(conn: &Connection, folder: &str, tab: Option<Category>) -> Result<Option<crate::db::messages::CategoryFilter>, String> {
+pub fn list_filter(conn: &Connection, folder: &str, tab: Option<Category>) -> crate::db::DbResult<Option<crate::db::messages::CategoryFilter>> {
     use crate::db::messages::CategoryFilter;
     let Some(tab) = tab else { return Ok(None) };
     let (on, shown) = settings(conn)?;

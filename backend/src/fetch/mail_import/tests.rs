@@ -702,7 +702,7 @@ async fn setup() -> T {
 }
 
 impl T {
-    async fn q<V: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<V, String> + Send + 'static) -> V {
+    async fn q<V: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> db::DbResult<V> + Send + 'static) -> V {
         db::pool::with_user_db(&self.env.svc.db, USER, f).await.unwrap()
     }
 
@@ -857,8 +857,7 @@ async fn duplicates_and_deleted_mail_are_not_imported() {
         c.execute(
             "INSERT INTO fetch_tombstones (message_key, folder, from_address, date_epoch, size, origin, deleted_at) VALUES ('<gone@example.com>', 'INBOX', 'dave@example.com', ?1, 300, 'user', 1)",
             rusqlite::params![date],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
         Ok(())
     })
     .await;
@@ -1022,14 +1021,14 @@ async fn an_import_left_unfinished_keeps_its_upload_a_week_then_the_sweep_takes_
     let id = t.q(move |c| create(c, &plan)).await;
     // Running: kept however old.
     let i = id.clone();
-    t.q(move |c| c.execute("UPDATE tag_jobs SET updated_at = '2000-01-01T00:00:00Z' WHERE id = ?1", [&i]).map(|_| ()).map_err(|e| e.to_string())).await;
+    t.q(move |c| c.execute("UPDATE tag_jobs SET updated_at = '2000-01-01T00:00:00Z' WHERE id = ?1", [&i]).map(|_| ()).map_err(db::DbError::from)).await;
     assert_eq!(t.q(uploads_in_use).await.len(), 1);
     // A dry run that ended (or a failed import): kept while recent, let go after a week.
     let i = id.clone();
     t.q(move |c| jobs::set_state(c, &i, jobs::state::DONE, None)).await;
     assert_eq!(t.q(uploads_in_use).await.len(), 1);
     let i = id.clone();
-    t.q(move |c| c.execute("UPDATE tag_jobs SET updated_at = '2000-01-01T00:00:00Z' WHERE id = ?1", [&i]).map(|_| ()).map_err(|e| e.to_string())).await;
+    t.q(move |c| c.execute("UPDATE tag_jobs SET updated_at = '2000-01-01T00:00:00Z' WHERE id = ?1", [&i]).map(|_| ()).map_err(db::DbError::from)).await;
     assert!(t.q(uploads_in_use).await.is_empty());
     // The periodic sweep goes through every user (no visit to Import needed).
     assert_eq!(sweep_users(&t.env, crate::fetch::now() + uploads::KEEP_UNUSED).await, 1);

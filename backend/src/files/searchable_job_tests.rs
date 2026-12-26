@@ -251,11 +251,11 @@ async fn a_second_start_adds_to_the_running_job_and_a_round_counts_once() {
     assert_eq!((v.done, v.counts.made, v.current.as_deref()), (1, 1, Some("a.jpg")));
     // Stopped: it ends cancelled where it stood, and resumes from there.
     let id = first.clone();
-    fx.q(move |c| jobs::request_cancel(c, &id)).await;
+    fx.q(move |c| jobs::request_cancel(c, &id).map_err(String::from)).await;
     let v = run_to_end(&fx, &first).await;
     assert_eq!((v.state.as_str(), v.done), ("cancelled", 1));
     let id = first.clone();
-    fx.q(move |c| jobs::set_state(c, &id, state::RUNNING, None)).await;
+    fx.q(move |c| jobs::set_state(c, &id, state::RUNNING, None).map_err(String::from)).await;
     let v = run_to_end(&fx, &first).await;
     assert_eq!((v.state.as_str(), v.done, v.counts.made), ("done", 2, 2));
     assert_eq!(fx.name(b).await, "b.pdf");
@@ -286,7 +286,7 @@ async fn files_added_while_stopping_are_made() {
     let b = fx.add(None, "b.jpg", b"photo b").await;
     let first = fx.q(move |c| start(c, Scope::Files { ids: vec![a] }, "a.jpg", vec![a])).await;
     let id = first.clone();
-    fx.q(move |c| jobs::request_cancel(c, &id)).await;
+    fx.q(move |c| jobs::request_cancel(c, &id).map_err(String::from)).await;
     let second = fx.q(move |c| start(c, Scope::Files { ids: vec![b] }, "b.jpg", vec![b])).await;
     assert_eq!(first, second);
     assert!(!fx.job(&first).await.cancel_requested);
@@ -327,7 +327,7 @@ async fn resume_tries_the_failed_files_again() {
     let i = id.clone();
     assert!(fx.q(move |c| ready_to_resume(c, &i)).await);
     let i = id.clone();
-    fx.q(move |c| jobs::set_state(c, &i, state::RUNNING, None)).await;
+    fx.q(move |c| jobs::set_state(c, &i, state::RUNNING, None).map_err(String::from)).await;
     run(&fixed, USER, &id).await;
     let v = fx.job(&id).await;
     assert_eq!((v.state.as_str(), v.total, v.done), ("done", 3, 3));
