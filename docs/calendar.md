@@ -389,8 +389,21 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
 - **Rules per sender**: small rule files that read a sender's confirmations (the booking
   reference, times and places by fixed patterns) for senders that send no schema.org data. A
   rule only reads mail from its own sender and gives nothing at all when the mail no longer looks
-  as it expects. Rave ships a rule for SJ's (Swedish railways) booking confirmations, one booking
-  per journey; administrators can add their own ([Rules per sender](#rules-per-sender)).
+  as it expects. Rave ships rules for these senders, one booking per journey, flight or stay;
+  administrators can add their own ([Rules per sender](#rules-per-sender)):
+  - **SJ** (Swedish railways): the booking confirmation, in Swedish.
+  - **Eurowings**: the passenger receipt, in English.
+  - **SWISS**: the booking confirmation, in German.
+  - **Brussels Airlines**: the booking confirmation, in English.
+  - **Iberia**: the e-ticket and itinerary, in German and English (the traveller as "SURNAME,
+    GIVEN NAME").
+  - **Amadeus**: the travel document agencies send from Amadeus, its flights only (the traveller
+    as "SURNAME/GIVEN NAME").
+  - **FCM Travel / Travellink**: the booking confirmation, in English and Swedish, its flights.
+  - **RegioJet / Student Agency**: the electronic ticket for buses and trains, in Czech and
+    English, one booking per way.
+  - **a&o Hostels and Hotels**: the booking confirmation, in English (the stay's days; no guest
+    names, which the mail gives in two separate fields).
 
 Pictures and PDFs are read by the same worker process, with the same limits, as the text
 recognition of attachments; at most three per message and up to 10 MB each. This happens in the
@@ -450,7 +463,11 @@ built-in rule, or skipped with the reason) and never stops for a bad one.
 `backend/crates/itinerary/rules/`, added to `BUILTIN` in `rules.rs`, a sample mail in `fixtures/`
 that follows the sender's layout line by line with **made-up data only** (Alice Example, an
 invented booking reference and times; never a real mail), and a test that the rule finds the
-bookings in it and nothing in the sender's other mail (reminders, newsletters).
+bookings in it and nothing in the sender's other mail (reminders, newsletters). A sample may also
+come from [KDE Itinerary](https://invent.kde.org/pim/kitinerary)'s test data
+(`autotests/extractordata/`, CC0), with every personal detail replaced and a `.license` file
+naming its source beside it (`fixtures/README.md`); KDE Itinerary's extractor scripts are LGPL,
+so never base a rule on them.
 
 ## Calendars on your phone (CalDAV)
 
