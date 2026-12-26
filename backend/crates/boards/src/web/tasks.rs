@@ -219,7 +219,7 @@ pub async fn task_mail(
     let reader = session.clone();
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |c| {
         let Some(t) = store::task(c, &id)? else { return Ok::<_, db::DbError>(None) };
-        Ok(Some(tasks::find_mail(c, &t, |f| crate::routes::messages::may_read(&reader, f).is_ok())?))
+        Ok(Some(tasks::find_mail(c, &t, |f| crate::host::host().may_read(&reader, f).is_ok())?))
     })
     .await
     .map_err(db_err)?
@@ -249,14 +249,14 @@ fn yes() -> bool {
     true
 }
 
-fn google() -> Result<crate::tasks::google::GoogleTasks<'static>, AppError> {
-    crate::calendar::google::global()
-        .map(|g| crate::tasks::google::GoogleTasks::new(g))
+fn google() -> Result<Box<dyn crate::host::GoogleSwitch>, AppError> {
+    crate::host::host()
+        .google()
         .ok_or_else(|| AppError::ServiceUnavailable("Google is not set up on this server".to_string()).with_code(codes::UNAVAILABLE))
 }
 
-async fn google_view(pool: &db::pool::DbPoolManager, user: &str, account: i64) -> Result<crate::tasks::google::GoogleTasksView, AppError> {
-    db::pool::with_user_db(pool, user, move |c| crate::tasks::google::view(c, account)).await.map_err(db_err)
+async fn google_view(pool: &db::pool::DbPoolManager, user: &str, account: i64) -> Result<crate::host::GoogleTasksView, AppError> {
+    db::pool::with_user_db(pool, user, move |c| crate::host::host().google_view(c, account)).await.map_err(db_err)
 }
 
 pub async fn set_google(
@@ -286,7 +286,7 @@ pub async fn set_google_list(
 
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::{Demo, Routes};
     use axum::http::Method;
     use axum::routing::{get, put, patch};

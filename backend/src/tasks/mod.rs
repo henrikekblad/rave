@@ -11,14 +11,17 @@
 //! - [`caldav`], [`google`]: the two kinds of synced lists, which the crate
 //!   writes through (`CalDavTasks`, `GoogleTasksApi`, installed by
 //!   [`install_backends`]).
-//! - [`ops`]: tasks, boards and comments as the web and AI agents change and
-//!   read them, with the API's errors.
+//!
+//! Tasks, boards and comments as the web and AI agents change and read them,
+//! with the API's errors ([`ops`]), and the routes are `rave-boards`
+//! (crates/boards, #241), re-exported at their old paths; [`BoardsHost`] is
+//! the server's side of it (installed by `routes::app_routes`).
 
 pub use rave_tasks::*;
 
 pub mod caldav;
 pub mod google;
-pub mod ops;
+pub use rave_boards::ops;
 
 use futures::future::BoxFuture;
 
@@ -69,6 +72,62 @@ fn backends() -> Backends<'static> {
 /// Google (called where either is set up).
 pub fn install_backends() {
     rave_tasks::set_backends(backends);
+}
+
+/// Google Tasks switched on and off, as `tasks::google` does (rave-boards' routes).
+impl rave_boards::host::GoogleSwitch for google::GoogleTasks<'static> {
+    fn set_enabled<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, account: i64, on: bool, keep: bool) -> BoxFuture<'a, Result<bool, TaskError>> {
+        Box::pin(google::GoogleTasks::set_enabled(self, pool, user, account, on, keep))
+    }
+
+    fn set_list<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, account: i64, list: i64, on: bool, keep: bool) -> BoxFuture<'a, Result<bool, TaskError>> {
+        Box::pin(google::GoogleTasks::set_list(self, pool, user, account, list, on, keep))
+    }
+}
+
+/// The server's side of rave-boards (installed by `routes::app_routes`): who
+/// may read a mail folder, Google, the event bus, the chat routes' log.
+pub(crate) struct BoardsHost;
+
+impl rave_boards::host::BoardsHost for BoardsHost {
+    fn may_read(&self, session: &crate::auth::session::SessionState, folder: &str) -> Result<(), crate::error::AppError> {
+        crate::messages::may_read(session, folder)
+    }
+
+    fn google_sync_soon(&self, pool: &std::sync::Arc<db::pool::DbPoolManager>, user: &str) {
+        if let Some(g) = crate::calendar::google::global() {
+            g.sync_soon(std::sync::Arc::clone(pool), user);
+        }
+    }
+
+    fn google(&self) -> Option<Box<dyn rave_boards::host::GoogleSwitch>> {
+        crate::calendar::google::global().map(|g| Box::new(google::GoogleTasks::new(g)) as Box<dyn rave_boards::host::GoogleSwitch>)
+    }
+
+    fn google_view(&self, conn: &rusqlite::Connection, account: i64) -> db::DbResult<google::GoogleTasksView> {
+        google::view(conn, account)
+    }
+
+    fn board_seen<'a>(&'a self, extensions: &'a axum::http::Extensions, user: &'a str, list_id: i64) -> BoxFuture<'a, ()> {
+        use crate::realtime::events::{EventBus, MailEvent};
+        Box::pin(async move {
+            if let Some(bus) = extensions.get::<std::sync::Arc<EventBus>>() {
+                bus.publish(user, MailEvent::BoardUpdate { list_id, kind: "seen".into(), cards: Vec::new(), by: None, column: None, title: None, joined: false }).await;
+            }
+        })
+    }
+
+    fn slow_requests(&self, matched: Option<axum::extract::MatchedPath>, req: axum::extract::Request, next: axum::middleware::Next) -> BoxFuture<'static, axum::response::Response> {
+        #[cfg(feature = "matrix")]
+        {
+            Box::pin(crate::matrix::timing::slow_requests(matched, req, next))
+        }
+        #[cfg(not(feature = "matrix"))]
+        {
+            let _ = matched;
+            Box::pin(next.run(req))
+        }
+    }
 }
 
 #[cfg(test)]

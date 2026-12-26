@@ -35,8 +35,9 @@ pub mod chat_kept;
 pub mod auth;
 pub mod oidc;
 pub mod avatars;
+// Shared boards' routes (rave-boards), at their old path.
 #[cfg(feature = "matrix")]
-pub mod boards;
+pub use rave_boards::web::boards;
 pub mod mfa;
 pub mod booking;
 pub mod calendar;
@@ -102,11 +103,9 @@ pub mod smime;
 pub mod push;
 pub mod push_actions;
 pub mod google_calendar;
-pub mod task_comments;
-pub mod task_seen;
-pub mod tasks;
+// The tasks' routes (rave-boards), at their old paths.
+pub use rave_boards::web::{task_comments, task_marks, task_seen, tasks};
 pub mod video_preview;
-pub mod task_marks;
 pub mod send;
 pub mod shared_mailboxes;
 pub mod shared_conversations;
@@ -163,6 +162,8 @@ fn app_routes(config: &AppConfig) -> Routes {
     rave_core::routes::install_auth_guard(|req, next| Box::pin(crate::auth::middleware::auth_guard(req, next)));
     // The identities' routes (rave-identities) reach the outgoing servers and the inbox's classification here.
     rave_identities::host::install(Arc::new(identity_smtp::IdentitiesHost));
+    // The tasks' and boards' code (rave-boards) reaches mail folders, Google and the event bus here.
+    rave_boards::host::install(Arc::new(crate::tasks::BoardsHost));
     let limits = RateLimits::new(RealIpKeyExtractor { rule: ClientIpRule::from_config(config) });
 
     let api_router = Routes::new()

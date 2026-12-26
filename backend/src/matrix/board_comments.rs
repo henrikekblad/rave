@@ -26,8 +26,6 @@
 //! The roots, sending, reading and the history need no worker: they are
 //! `rave_boards::threads` (#241).
 
-pub use rave_boards::threads::{ensure_root, read_comments, read_history, send_comment, NewComment};
-
 use rave_chat::handle::RoomHandle;
 use serde_json::{json, Value};
 
