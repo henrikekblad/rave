@@ -1,0 +1,42 @@
+# Rave setup D (Editors): the all-in-one image's `full` variant with the
+# document editors and the chat on (design §3). One container with its own
+# Dovecot, Office converter, editors, homeserver and bridges, so it is one
+# bar on the page and its Dovecot counts in it. The shared Dovecot is not
+# used: products/rave/prestart.sh restores the corpus snapshot into this
+# container's /data/mail before every fresh start and setup.sh adds the test
+# users with `rave-aio adduser` (the documented way without a shell).
+#
+#   docker compose -f compose.D.yml ...   (run.sh --setup D)
+#
+# Settings: deploy/aio/README.md defaults, plus what plain http on the bench
+# host needs (cookies, the WebAuthn origin, the editors' address). The
+# bridges are whatsapp,signal (the image's default) and are not signed in.
+name: rave-bench-rave
+
+services:
+  rave:
+    image: ${BENCH_RAVE_AIO_IMAGE:-ghcr.io/henrikekblad/rave-aio:0.27.0-full@sha256:1715740eac20ef1747c249ae08342682a0b49d9e4de0bc9309f6817e7025c51a}
+    stop_grace_period: 20s
+    environment:
+      RAVE_CHAT: "on"
+      RAVE_EDITORS: "on"
+      OFFICE_EDITOR_URL: http://${BENCH_HOSTNAME:-localhost}:${BENCH_EDITORS_PORT:-3104}
+      RAVE_ORIGIN: http://${BENCH_HOSTNAME:-localhost}:${BENCH_RAVE_PORT:-3001}
+      COOKIE_SECURE: "false"
+      WEBAUTHN_RP_ID: ${BENCH_HOSTNAME:-localhost}
+      WEBAUTHN_RP_ORIGIN: http://${BENCH_HOSTNAME:-localhost}:${BENCH_RAVE_PORT:-3001}
+      # The bench's logins are plain userNN@example.com; administrators are
+      # not needed.
+      RUST_LOG: info,tantivy=warn,async_imap=warn
+    volumes:
+      - data:/data
+    ports:
+      - "${BENCH_RAVE_BIND:-127.0.0.1}:${BENCH_RAVE_PORT:-3001}:3001"
+      - "${BENCH_RAVE_BIND:-127.0.0.1}:${BENCH_EDITORS_PORT:-3104}:3104"
+
+volumes:
+  # Made and filled by prestart.sh (the mail from the snapshot); removed and
+  # made again before every fresh start.
+  data:
+    name: rave-bench-aio-data
+    external: true

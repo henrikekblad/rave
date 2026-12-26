@@ -5,9 +5,12 @@ the server, and client timings in the browser, taken the same way every time
 on named hardware. This directory holds the harness; results that are
 published are committed under `results/`.
 
-Phase 0 (this): corpus builder, Dovecot loader, sampler, Playwright runner,
-result schema and summary, Rave setup A. Setups B-D, more users, other
-products and Android follow (see "Not built yet").
+Phase 0: corpus builder, Dovecot loader, sampler, Playwright runner, result
+schema and summary, Rave setup A. Phase 1a: the Enron corpus end to end,
+Rave setups B-D, memory with 1/10/50 users, image sizes, the Proxmox guard,
+and the site page's renderer (rave-site `deploy/build-performance.py`).
+Other products and Android follow (see "Not built yet"). The method as the
+site shows it: `docs/performance.md`.
 
 ## What runs
 
@@ -23,7 +26,8 @@ corpus/
 dovecot/               the shared Dovecot 2.4 (stack image, pinned by digest), fts-flatcurve on
 server/sampler.py      cgroup v2 memory/CPU per container + host load -> CSV
 client/                Playwright as a library: run.ts, metrics.ts, adapter.ts
-products/rave/         compose.yml (pinned by version and digest), adapter.ts, NOTES.md
+products/rave/         compose.yml (setup A) and compose.B/C/D.yml (pinned by version and digest),
+                       prestart.sh + setup.sh (setup D's own Dovecot), adapter.ts, NOTES.md, setups.md
 report/                schema.json, summarize.py (median/p10/p90/min/max, --compare)
 results/               committed summaries (results/<date>-<rave version>/<host>/)
 ```
@@ -42,9 +46,22 @@ bench/corpus/fetch-enron.sh /srv/bench/enron
 bench/corpus/build.py /srv/bench/enron /srv/bench/build --source-sha256 "$(cut -d' ' -f1 bench/corpus/enron.sha256)"
 bench/corpus/load-dovecot.sh load /srv/bench/build /srv/bench/snap
 
-# a run set: 3 fresh starts x 10 iterations, 30 min settle, 10 min idle
-bench/run.sh --host n150 --snapshot /srv/bench/snap --product rave --setup A --publishable
+# a run set: 3 fresh starts x 10 iterations, 30 min settle, 10 min idle,
+# then 10 and 50 users (A and B; server suite only for C and D)
+bench/run.sh --host n150 --snapshot /srv/bench/snap --product rave --setup A \
+  --suite server,web,users --publishable \
+  --pve-ssh root@nas2.internal --pve-node proxmox2 --pve-self-vmid 920
 ```
+
+How long that takes: one fresh start of setup A with every suite took
+5 hours on the development VM with 10 minutes settle (first sync 8 min,
+full-text index 3.8 h, web suite 10 min, users 40 min); with the 30-minute
+settles of a run set, about 6 hours, so 18 hours for the three. The
+client waits at most 6 hours for a sync or the index
+(`BENCH_SYNC_TIMEOUT_S`, seconds); raise it on a slower host.
+
+`run.sh` must run from a full checkout of the repository: setup B mounts the
+stack's own `deploy/stack/chat/*.sh`.
 
 For developing the harness, a small synthetic corpus and short windows:
 
@@ -53,6 +70,15 @@ bench/corpus/make-synthetic.py /tmp/syn
 bench/corpus/build.py /tmp/syn /tmp/build --large 5000 --source synthetic
 bench/corpus/load-dovecot.sh load /tmp/build /tmp/snap
 bench/run.sh --host nas2-dev --snapshot /tmp/snap --runs 2 --iterations 3 --settle 60 --idle 120 --wait-load 600
+```
+
+On the Enron corpus a development run can skip the hours of full-text
+indexing (`--index-wait sync`); searches then miss older mail and the idle
+window is not idle for long, so such figures are only for the harness:
+
+```bash
+bench/run.sh --host nas2-dev --snapshot /srv/bench/snap --setup B --suite server \
+  --index-wait sync --runs 1 --settle 120 --idle 120
 ```
 
 `run.sh` writes `bench/out/<stamp>-<product>-<setup>-<host>/` (ignored by git):
@@ -69,9 +95,17 @@ For each of `--runs` fresh starts:
 1. Restore the Dovecot volume from the snapshot, so every product sees the
    same bytes and UIDs. Start Dovecot, then the product with no data.
 2. Sign in as `user01` through the web UI ("keep me signed in"), and wait
-   until the server has synced and indexed the whole mailbox (Rave: its
-   `/api/status`). The time is kept as `server.first_sync`; the peak memory
-   meanwhile as `server.memory_peak_first_sync`. The browser closes.
+   until the server has synced the whole mailbox (Rave: every message in its
+   cache and a document for each in its index, from `/api/status`). The time
+   is kept as `server.first_sync`; the peak memory meanwhile as
+   `server.memory_peak_first_sync`. Setups B and D then turn the chat on for
+   the user. With `--index-wait full` (the default) the client keeps the app
+   open until the product's full-text index covers the mailbox too (Rave's
+   deep indexer fetches every body and reads every attachment, 20 s of
+   work every 40 s and only while a window is open: 3.8 hours for user01's
+   78 000 messages on the development VM, 100 to 1 500 messages a cycle
+   depending on their size): `server.full_index`,
+   from the sign-in, and `server.memory_peak_full_index`. The browser closes.
 3. Settle (`--settle`, 30 min by default), then sample while idle
    (`--idle`, 10 min, every `--interval` 5 s): `server.memory_idle` is the
    median of `memory.current - inactive_file` summed over the product's
@@ -83,7 +117,21 @@ For each of `--runs` fresh starts:
    folder (the first open of a fresh start is `web.open_folder_first`), wheel
    through 2 000 rows (p95 frame time, long tasks, blank rows at the end),
    10 searches (to the first result and to the count), open 5 messages that
-   carry the attachment pack (body and attachment chips shown).
+   carry the attachment pack (body and attachment chips shown). The note of
+   each search sample keeps the count the product showed, to check queries.
+5. With `--suite users`: for each N of `--users` (default 1,10,50), the
+   users up to userN sign in through the web UI, four at a time
+   (`--users-parallel` in the client), each with the app kept open until the
+   server has synced that user's mailbox (headers: Rave syncs a whole
+   mailbox, and builds its full-text index, only while one of the user's
+   windows is open; with all of them closed it only watches the inbox), then
+   closed with the session kept. Then settle and sample idle again:
+   `server.memory_users.N` and `server.memory_peak_users.N` (N = 1 is
+   step 3's figure). Each user's sync time is `server.first_sync_user`.
+
+Once per run set `run.sh` also records the product's images: their size on
+this host's disk and their compressed download for amd64 and arm64 from the
+registry's manifests (`image.disk_bytes`, `image.download_bytes.<arch>`).
 
 Times are measured in the page with `performance.now()`: from navigation
 start, or from the click's `pointerdown` / the Enter `keydown`, to the first
@@ -96,14 +144,28 @@ its reason, never dropped.
 `run.sh` refuses to start when other containers run on the host, when the
 1-minute load average is above 0.2 (`--max-load`; `--wait-load N` waits up
 to N s for it to drop), or when a pulled image's digest is not the one pinned
-in the compose files. Every image in `dovecot/compose.yml` and
-`products/<name>/compose.yml` must be pinned as `name:tag@sha256:...`.
+in the compose files. Every image in `dovecot/compose.yml` and the setup's
+`products/<name>/compose*.yml` must be pinned as `name:tag@sha256:...`.
+
+With `--pve-ssh root@NODE --pve-node NAME --pve-self-vmid ID` (the reference
+VM) it also asks Proxmox (`pvesh get /nodes/NAME/qemu` and `/lxc`, over ssh)
+how many cores the node's other running guests use, and refuses to start a
+fresh start above `--max-other-cpu` (0.4 cores by default; `--wait-load`
+waits for it as for the load). The sampler records the same figure every
+30 s during the run (`host.other_guests_cpu` in the summary: the highest
+seen while idle or in the web suite); a run with a high one is thrown away.
+The ssh target can be any node of the cluster (`pvesh` answers for every
+node); the bench VM needs a key that may run `pvesh get` there.
 
 ## Hardware
 
-- **Published figures** come from a VM on the Intel N150 mini PC (proxmox2):
-  Debian 13 + Docker, about 12 GB / 4 vCPU, started only for a run, at night,
-  and stopped afterwards. The sampler can record the node's other guests'
+- **Published figures** come from VM 920 `rave-bench` on the Intel N150
+  mini PC (proxmox2): Debian 13 + Docker, 12 GB / 4 vCPU, started only for a
+  run, at night, and stopped afterwards. Not set up yet (phase 1c): it needs
+  Docker, Node 20 + Playwright's Chromium, the corpus (fetch, build, load as
+  above, about 6 GB of disk with the snapshot) and an ssh key for the
+  Proxmox guard; then `run.sh --host n150 --publishable --pve-ssh ...
+  --pve-node proxmox2 --pve-self-vmid 920` per setup. The sampler can record the node's other guests'
   CPU (`--pve-ssh root@node --pve-node NAME --pve-self-vmid ID`) so a run on
   a busy node can be thrown away. Results from it are made with
   `--publishable`.
@@ -147,17 +209,15 @@ TODO for later phases:
   be listed here.
 - **Notes** (Trilium comparison): 5 000 notes generated from a pinned Simple
   English Wikipedia dump (CC BY-SA, to be attributed here).
-- **Enron queries** in `corpus/queries.json` are a first draft: check each
-  returns results once the corpus is downloaded.
 
-## Not built yet (phase 1a and later)
+## Not built yet (phase 1b and later)
 
-- Rave setups B (chat), C (Files and OCR), D (AIO `:full`):
-  `products/rave/setups.md`. `run.sh` accepts only A.
-- Memory with 1 / 10 / 50 users signed in.
-- Image sizes (amd64 and arm64, compressed and on disk) as metrics; the
-  local image size is already in `meta.json`.
-- OCR batch timing; the "slow laptop" profile (`--throttle 4` exists but is
-  not part of a default run set).
-- Other products (Roundcube, SnappyMail, Nextcloud AIO, ...), Android
-  (`client/android.ts`), `deploy/build-performance.py` and the site page.
+- The OCR batch (setup C with the OCR document set) and its metrics
+  (`ocr.batch_time`, `ocr.memory_peak`, `ocr.memory_after`, which the site
+  page already reads); the "slow laptop" profile (`--throttle 4` exists but
+  is not part of a default run set).
+- Image sizes on disk for arm64 (the download sizes of both architectures
+  are measured; disk only for the host's).
+- Other products (Roundcube, SnappyMail, Nextcloud AIO, ...): phase 1b.
+- Android (`client/android.ts`), VM 920 set up and the first published
+  figures: phase 1c.

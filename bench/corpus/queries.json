@@ -1,5 +1,5 @@
 {
- "_comment": "The 10 fixed searches (design §3): common word, rare word, phrase, from:, a date range, and a few more. 'synthetic' matches make-synthetic.py's vocabulary; 'enron' is a first draft to check against the real corpus once it is downloaded (no people's names or addresses here, only Enron's generic no.address placeholder). Rave's from: matches a whole address, not a part of one).",
+ "_comment": "The 10 fixed searches (design §3): common word, rare word, phrase, from:, a date range, and a few more. 'synthetic' matches make-synthetic.py's vocabulary. 'enron' was checked on the real corpus (2026-12-25, user01, 78 465 messages): every query finds mail, from a rare word (kilowatt: 34 in Dovecot's index) to common ones (pipeline: 2 339); has:attachment and filename: hit the attachment pack. Topic words only: no people's names or addresses, only Enron's generic no.address placeholder sender (Rave's from: matches a whole address, not a part of one).",
  "synthetic": [
   "pipeline",
   "zephyrine",

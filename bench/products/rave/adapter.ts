@@ -66,6 +66,17 @@ function searchCount(): boolean {
   return !!header && /\d/.test(header.textContent || "");
 }
 
+function searchCountText(): string {
+  const header = document.querySelector<HTMLElement>('[data-testid="search-results-header"]');
+  // The header also holds the sort menu and the query's chips: keep the count.
+  const text = (header?.textContent || "").replace(/\s+/g, " ");
+  return (/[\d][\d ,.]*\+?\s*results?/i.exec(text)?.[0] ?? text.slice(0, 40)).trim();
+}
+
+function folderListShown(): boolean {
+  return Array.from(document.querySelectorAll("nav button span.truncate")).some((e) => (e.textContent || "").trim() === "Inbox");
+}
+
 function noSearch(): boolean {
   return !document.querySelector("[data-search-hit]") && !document.querySelector('[data-testid="search-results-header"]');
 }
@@ -93,6 +104,35 @@ function messageShown(arg: { uid: number; names: string[] }): boolean {
 
 // --- The adapter ----------------------------------------------------------
 
+/** Poll /api/status until `check` returns a note, or BENCH_SYNC_TIMEOUT_S (default 6 h) passes (null). */
+async function pollStatus(
+  page: Page,
+  ctx: RunContext,
+  state: Record<string, unknown>,
+  check: (s: any) => string | null,
+  everyMs = 5000,
+): Promise<string | null> {
+  const deadline = Date.now() + Number(process.env.BENCH_SYNC_TIMEOUT_S || 21600) * 1000;
+  let shown = "";
+  while (Date.now() < deadline) {
+    const res = await page.request.get(ctx.base + "/api/status", {
+      headers: { ...API_HEADERS, "X-Active-Account": String(state.accountId) },
+    });
+    if (res.ok()) {
+      const s = await res.json();
+      const note = check(s);
+      const line = `  status: cached ${s.storage?.messages_cached}, docs ${s.storage?.indexed}, attachments ${s.search?.attachments?.done ?? 0}/${s.search?.attachments?.messages ?? 0}, index complete ${!!s.search?.index_complete}`;
+      if (line !== shown) {
+        ctx.log(line);
+        shown = line;
+      }
+      if (note !== null) return note;
+    }
+    await page.waitForTimeout(everyMs);
+  }
+  return null;
+}
+
 function folderButton(page: Page, label: string) {
   return page
     .locator("nav button")
@@ -109,7 +149,7 @@ const ROWS_MIN = 25;
 
 export const adapter: Adapter = {
   product: "rave",
-  probes: { rowsShown, scrollInfo, blankRows, searchHit, searchCount, noSearch, noMessageOpen, messageShown },
+  probes: { rowsShown, scrollInfo, blankRows, searchHit, searchCount, searchCountText, noSearch, noMessageOpen, messageShown },
 
   async signIn(page: Page, ctx: RunContext) {
     await page.goto(ctx.base + "/");
@@ -120,53 +160,90 @@ export const adapter: Adapter = {
     if (!(await remember.isChecked())) await remember.check();
     const login = page.waitForResponse((r) => r.url().endsWith("/api/auth/login") && r.request().method() === "POST");
     await page.locator('form button[type="submit"]').click();
-    const body = await (await login).json();
+    const resp = await login;
+    if (resp.status() === 429) throw new Error("sign-in: 429 Too Many Requests (rate limit per address)");
+    const body = await resp.json();
     const accountId = body?.account?.id;
     if (!accountId) throw new Error(`sign-in failed: ${JSON.stringify(body).slice(0, 200)}`);
-    await page.waitForURL(/\/mail/, { timeout: ctx.timeoutMs });
-    await page.waitForFunction(rowsShown, { min: 1 }, { timeout: ctx.timeoutMs });
+    // "commit", not "load": while the first sync starts the page's load event
+    // can wait on slow requests; the rows below are what counts.
+    await page.waitForURL(/\/mail/, { timeout: ctx.timeoutMs, waitUntil: "commit" });
+    // The app is up once its folder list shows (some Enron mailboxes have
+    // no inbox messages, so no rows to wait for).
+    await page.waitForFunction(folderListShown, undefined, { timeout: ctx.timeoutMs });
     return { inboxUrl: ctx.base + "/mail#/mail/INBOX", state: { accountId } };
   },
 
   async waitSynced(page: Page, ctx: RunContext, state: Record<string, unknown>) {
-    // Rave syncs every folder into its own cache and index once signed in,
-    // and reads attachment text. Done when the cache holds every message
-    // Dovecot has, the index has every searched one, and no attachment is
-    // waiting.
+    // Rave syncs every folder's headers into its own cache and index once
+    // signed in: done when the cache holds every message Dovecot has and the
+    // index has a document for every searched one (Trash and Junk are cached
+    // but not searched). Message bodies and attachment text follow in the
+    // deep indexer, newest first, 20 s of work every 40 s: that is
+    // waitIndexed below.
     const expected = ctx.user.messages;
-    const deadline = Date.now() + Number(process.env.BENCH_SYNC_TIMEOUT_S || 7200) * 1000;
+    const toIndex = expected - (ctx.user.folders.Trash ?? 0) - (ctx.user.folders.Junk ?? 0);
     let last = "";
-    let stableSince = 0;
+    let stableSince = Date.now();
     let lastKey = "";
-    while (Date.now() < deadline) {
-      const res = await page.request.get(ctx.base + "/api/status", {
-        headers: { ...API_HEADERS, "X-Active-Account": String(state.accountId) },
-      });
-      if (res.ok()) {
-        const s = await res.json();
-        const cached = s.storage?.messages_cached ?? 0;
-        const indexed = s.storage?.indexed ?? 0;
-        const att = s.search?.attachments ?? { messages: 0, done: 0 };
-        const key = `${cached}/${indexed}/${att.done}/${att.messages}`;
-        if (key !== lastKey) {
-          lastKey = key;
-          stableSince = Date.now();
-        }
-        last = `cached ${cached}/${expected}, indexed ${indexed}, attachments ${att.done}/${att.messages}`;
-        ctx.log(`  sync: ${last}`);
-        // Trash and Junk are cached but not searched, so not indexed.
-        const toIndex = expected - (ctx.user.folders.Trash ?? 0) - (ctx.user.folders.Junk ?? 0);
-        const complete = cached >= expected && indexed >= toIndex && att.done >= att.messages;
-        if (complete) return last;
-        // Some servers report a little less than Dovecot's count (folders
-        // Rave does not sync); accept a plateau of 2 minutes above 95 %.
-        if (cached >= expected * 0.95 && att.done >= att.messages && Date.now() - stableSince > 120_000) {
-          return `${last} (plateau, accepted)`;
-        }
+    const done = await pollStatus(page, ctx, state, (s) => {
+      const cached = s.storage?.messages_cached ?? 0;
+      const docs = s.storage?.indexed ?? 0;
+      const key = `${cached}/${docs}`;
+      if (key !== lastKey) {
+        lastKey = key;
+        stableSince = Date.now();
       }
-      await page.waitForTimeout(5000);
+      last = `cached ${cached}/${expected}, in the index ${docs}/${toIndex}`;
+      if (cached >= expected && docs >= toIndex) return last;
+      // Some servers report a little less than Dovecot's count (folders
+      // Rave does not sync); accept a plateau of 2 minutes above 95 %.
+      if (cached >= expected * 0.95 && docs >= toIndex * 0.95 && Date.now() - stableSince > 120_000) {
+        return `${last} (plateau, accepted)`;
+      }
+      return null;
+    });
+    if (done === null) throw new Error(`sync did not finish: ${last}`);
+    return done;
+  },
+
+  async waitIndexed(page: Page, ctx: RunContext, state: Record<string, unknown>) {
+    // Rave's own index covers the mailbox: every body fetched and indexed,
+    // every attachment read or given up on (/api/status search.index_complete,
+    // what SERVER_SEARCH=auto goes by).
+    let last = "";
+    const done = await pollStatus(page, ctx, state, (s) => {
+      const att = s.search?.attachments ?? { messages: 0, done: 0 };
+      last = `index complete: ${!!s.search?.index_complete}, attachments ${att.done}/${att.messages}`;
+      return s.search?.index_complete ? last : null;
+    }, 30_000);
+    if (done === null) throw new Error(`full-text index did not finish: ${last}`);
+    return done;
+  },
+
+  async afterSync(page: Page, ctx: RunContext, state: Record<string, unknown>) {
+    // Setups B and D: the user turns the chat on (Settings -> Chat), with no
+    // network signed in (design §3, §12). Rave then keeps a Matrix client
+    // for the user, which is part of what B and D measure.
+    if (ctx.setup !== "B" && ctx.setup !== "D") return "no chat in this setup";
+    const headers = { ...API_HEADERS, "X-Active-Account": String(state.accountId) };
+    const res = await page.request.post(ctx.base + "/api/chat/connect/internal", { headers, data: {} });
+    if (!res.ok()) {
+      const body = (await res.text()).slice(0, 200);
+      // Rave runs at most MATRIX_MAX_CLIENTS chat accounts (20 by default);
+      // the bench keeps the default, so with 50 users only the first 20 get
+      // the chat. That is the setup as shipped, not a failed sign-in.
+      if (res.status() === 400 && /as many Matrix connections as it allows/.test(body)) {
+        return `chat not on for ${ctx.user.login}: the server's MATRIX_MAX_CLIENTS (20 by default) is reached`;
+      }
+      throw new Error(`chat on: HTTP ${res.status()} ${body}`);
     }
-    throw new Error(`sync did not finish: ${last}`);
+    for (let i = 0; i < 60; i++) {
+      const st = await page.request.get(ctx.base + "/api/chat/state", { headers });
+      if (st.ok() && (await st.json()).connected) return `chat on for ${ctx.user.login}`;
+      await page.waitForTimeout(1000);
+    }
+    throw new Error("chat on: /api/chat/state never said connected");
   },
 
   inboxReady: () => ({ probe: "rowsShown", arg: { min: ROWS_MIN, folder: "INBOX" } }),
