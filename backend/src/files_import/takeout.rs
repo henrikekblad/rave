@@ -432,7 +432,7 @@ async fn go(env: &Env, user: &str, job: &db::Job, path: &std::path::Path, rs: &m
             let made = make_folders(c, j.id, root, now)?;
             Ok((root, made))
         })
-        .map_err(|e| format!("{e:?}"))
+        .map_err(super::files_db)
     })
     .await?;
     let mut sink = Sink::open(env, user).await?;

@@ -39,7 +39,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 
 use super::db::{self, item, phase, Item, Listed, Settle};
-use super::{codes, dbq, Env, Fail, FailKind, Outcome, RunState, Sink, Wrote};
+use super::{codes, dbq, files_db, Env, Fail, FailKind, Outcome, RunState, Sink, Wrote};
+use crate::db::{DbContext, DbError};
 use crate::calendar::google::api_error;
 use crate::files::db::{self as fdb, FilesError, OnExisting};
 
@@ -318,13 +319,13 @@ fn body(resp: reqwest::Response) -> impl Stream<Item = Result<Bytes, reqwest::Er
 /// The connected Google account of the job's address now (its id may have
 /// changed by a reconnect) and whether its grant holds the scope (`None`:
 /// not known, the API answers).
-fn account_now(c: &Connection, email: &str) -> Result<Option<(i64, Option<bool>)>, String> {
+fn account_now(c: &Connection, email: &str) -> Result<Option<(i64, Option<bool>)>, DbError> {
     c.query_row("SELECT id, scopes FROM google_accounts WHERE lower(email) = lower(?1)", [email], |r| {
         Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
     })
     .optional()
     .map(|o| o.map(|(id, scopes)| (id, scopes.as_deref().map(|s| has_drive_scope(Some(s))))))
-    .map_err(|e| e.to_string())
+    .context("Files import")
 }
 
 pub async fn run(env: &Env, user: &str, job: &db::Job, rs: &mut RunState, stop: &AtomicBool) -> Result<Outcome, Fail> {
@@ -457,7 +458,7 @@ async fn bring(api: &Api<'_>, job: &db::Job, rs: &mut RunState, stop: &AtomicBoo
             let made = make_folders(c, &j, root, shared_root, now)?;
             Ok((made, root, shared_root))
         })
-        .map_err(|e| format!("{e:?}"))
+        .map_err(files_db)
     })
     .await?;
     let mut sink = Sink::open(env, user).await?;
@@ -607,7 +608,7 @@ async fn one(api: &Api<'_>, sink: &mut Sink<'_>, job: &db::Job, roots: &Roots, i
         return settle(api, id, &it.item_id, skipped(reason)).await;
     }
     let it2 = it.clone();
-    let before = dbq(api.env, api.user, move |c| here(c, &it2).map_err(|e| format!("{e:?}"))).await?;
+    let before = dbq(api.env, api.user, move |c| here(c, &it2).map_err(files_db)).await?;
     if let Here::Not(reason) = before {
         return settle(api, id, &it.item_id, skipped(reason)).await;
     }

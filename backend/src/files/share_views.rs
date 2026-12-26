@@ -17,9 +17,9 @@ use crate::app::AppServices;
 /// Run `f` on the server database.
 pub(crate) async fn server<T: Send + 'static>(
     services: &AppServices,
-    f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
+    f: impl FnOnce(&rusqlite::Connection) -> Result<T, crate::db::DbError> + Send + 'static,
 ) -> Result<T, AppError> {
-    with_server_db(&services.server_db, f).await.map_err(AppError::InternalError)
+    with_server_db(&services.server_db, f).await.map_err(AppError::from)
 }
 
 /// Run `f` on another user's (the owner's) database.

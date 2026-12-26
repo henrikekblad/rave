@@ -117,7 +117,7 @@ impl Env {
         v["files"][0]["id"].as_i64().unwrap()
     }
 
-    async fn server<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn server<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, crate::db::DbError> + Send + 'static) -> T {
         crate::db::server::with_server_db(&self.services.server_db, f).await.unwrap()
     }
 
@@ -140,7 +140,7 @@ impl Env {
     async fn sent_at(&self, id: &str) -> Option<i64> {
         let id = id.to_string();
         self.server(move |c| {
-            c.query_row("SELECT digest_sent_at FROM external_user_inviters WHERE user_id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())
+            c.query_row("SELECT digest_sent_at FROM external_user_inviters WHERE user_id = ?1", [id], |r| r.get(0)).map_err(crate::db::DbError::from)
         })
         .await
     }
@@ -211,7 +211,7 @@ async fn new_files_go_once_a_night_as_the_sharers_mail() {
     // Turned off by Alice (or blocked): no mail even with something new.
     e.server({
         let id = id.clone();
-        move |c| c.execute("UPDATE external_user_inviters SET digest_sent_at = NULL WHERE user_id = ?1", [id]).map(|_| ()).map_err(|x| x.to_string())
+        move |c| c.execute("UPDATE external_user_inviters SET digest_sent_at = NULL WHERE user_id = ?1", [id]).map(|_| ()).map_err(crate::db::DbError::from)
     })
     .await;
     let (s, _) = e.json(Some(&e.alice), "POST", &format!("/api/files/external-people/{id}/disable"), None).await;

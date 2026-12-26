@@ -4,10 +4,8 @@
 use std::collections::HashMap;
 
 use rusqlite::{params, Connection, OptionalExtension};
+use rave_db::{DbContext, DbError};
 
-fn sql(e: rusqlite::Error) -> String {
-    format!("Files import: {e}")
-}
 
 pub mod kind {
     pub const DRIVE: &str = "drive";
@@ -121,24 +119,24 @@ fn job_row(r: &rusqlite::Row) -> rusqlite::Result<Job> {
     })
 }
 
-pub fn job(conn: &Connection, id: i64) -> Result<Option<Job>, String> {
-    conn.query_row(&format!("SELECT {JOB_COLS} FROM files_import_jobs WHERE id = ?1"), [id], job_row).optional().map_err(sql)
+pub fn job(conn: &Connection, id: i64) -> Result<Option<Job>, DbError> {
+    conn.query_row(&format!("SELECT {JOB_COLS} FROM files_import_jobs WHERE id = ?1"), [id], job_row).optional().context("Files import")
 }
 
-pub fn jobs(conn: &Connection) -> Result<Vec<Job>, String> {
-    let mut st = conn.prepare(&format!("SELECT {JOB_COLS} FROM files_import_jobs ORDER BY id DESC")).map_err(sql)?;
-    st.query_map([], job_row).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+pub fn jobs(conn: &Connection) -> Result<Vec<Job>, DbError> {
+    let mut st = conn.prepare(&format!("SELECT {JOB_COLS} FROM files_import_jobs ORDER BY id DESC")).context("Files import")?;
+    st.query_map([], job_row).context("Files import")?.collect::<rusqlite::Result<_>>().context("Files import")
 }
 
-pub fn drive_job(conn: &Connection, source: &str) -> Result<Option<Job>, String> {
+pub fn drive_job(conn: &Connection, source: &str) -> Result<Option<Job>, DbError> {
     conn.query_row(&format!("SELECT {JOB_COLS} FROM files_import_jobs WHERE kind = 'drive' AND source = ?1"), [source], job_row)
         .optional()
-        .map_err(sql)
+        .context("Files import")
 }
 
 /// The running job, if any (one at a time per user).
-pub fn running(conn: &Connection) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT id FROM files_import_jobs WHERE state = 'running' LIMIT 1", [], |r| r.get(0)).optional().map_err(sql)
+pub fn running(conn: &Connection) -> Result<Option<i64>, DbError> {
+    conn.query_row("SELECT id FROM files_import_jobs WHERE state = 'running' LIMIT 1", [], |r| r.get(0)).optional().context("Files import")
 }
 
 /// The source key of a Google account's Drive.
@@ -149,7 +147,7 @@ pub fn drive_source(email: &str) -> String {
 /// Start (or run again) a Google account's Drive import; `None` when
 /// another import is running. A finished one starts a new run: the Drive is
 /// listed again from the top.
-pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, names: (&str, &str), now: i64) -> Result<Option<Job>, String> {
+pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, names: (&str, &str), now: i64) -> Result<Option<Job>, DbError> {
     rave_db::write_atomic(conn, |c| {
         let source = drive_source(email);
         let existing = drive_job(c, &source)?;
@@ -174,10 +172,10 @@ pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, n
                      WHERE id = ?1",
                     params![j.id, account, shared, again, now, names.0, names.1],
                 )
-                .map_err(sql)?;
+                .context("Files import")?;
                 // Shared with me now chosen: what was left out is brought.
                 if shared {
-                    c.execute("UPDATE files_import_items SET state = 'pending' WHERE job_id = ?1 AND state = 'left_out'", [j.id]).map_err(sql)?;
+                    c.execute("UPDATE files_import_items SET state = 'pending' WHERE job_id = ?1 AND state = 'left_out'", [j.id]).context("Files import")?;
                 }
                 j.id
             }
@@ -188,7 +186,7 @@ pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, n
                      VALUES ('drive', ?1, ?2, ?3, ?4, 'running', 'list', 1, ?6, ?7, ?5, ?5, ?5)",
                     params![source, account, email, shared, now, names.0, names.1],
                 )
-                .map_err(sql)?;
+                .context("Files import")?;
                 c.last_insert_rowid()
             }
         };
@@ -197,7 +195,7 @@ pub fn start_drive(conn: &Connection, account: i64, email: &str, shared: bool, n
 }
 
 /// A new Takeout job for an archive being uploaded (`None`: another import runs).
-pub fn create_takeout(conn: &Connection, name: &str, root_name: &str, now: i64) -> Result<Option<i64>, String> {
+pub fn create_takeout(conn: &Connection, name: &str, root_name: &str, now: i64) -> Result<Option<i64>, DbError> {
     rave_db::write_atomic(conn, |c| {
         if running(c)?.is_some() {
             return Ok(None);
@@ -207,7 +205,7 @@ pub fn create_takeout(conn: &Connection, name: &str, root_name: &str, now: i64) 
              VALUES ('takeout', 'takeout', ?1, 'running', 'list', 1, ?3, ?2, ?2, ?2)",
             params![name, now, root_name],
         )
-        .map_err(sql)?;
+        .context("Files import")?;
         Ok(Some(c.last_insert_rowid()))
     })
 }
@@ -231,22 +229,22 @@ pub struct PaperlessStart {
 }
 
 /// The (not dry run) import of a Paperless server, if any.
-pub fn paperless_job(conn: &Connection, source: &str) -> Result<Option<Job>, String> {
+pub fn paperless_job(conn: &Connection, source: &str) -> Result<Option<Job>, DbError> {
     conn.query_row(&format!("SELECT {JOB_COLS} FROM files_import_jobs WHERE kind = 'paperless' AND dry_run = 0 AND source = ?1"), [source], job_row)
         .optional()
-        .map_err(sql)
+        .context("Files import")
 }
 
 /// Start a Paperless import, or a dry run (`None` when another import
 /// runs). An import of a server imported before is that job run again: it
 /// lists the documents again and brings those it has not brought (its
 /// ledger stays). Earlier dry runs of the server go.
-pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Result<Option<Job>, String> {
+pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Result<Option<Job>, DbError> {
     rave_db::write_atomic(conn, |c| {
         if running(c)?.is_some() {
             return Ok(None);
         }
-        c.execute("DELETE FROM files_import_jobs WHERE kind = 'paperless' AND dry_run = 1 AND source = ?1", [&p.source]).map_err(sql)?;
+        c.execute("DELETE FROM files_import_jobs WHERE kind = 'paperless' AND dry_run = 1 AND source = ?1", [&p.source]).context("Files import")?;
         let existing = if p.dry_run { None } else { paperless_job(c, &p.source)? };
         let id = match existing {
             Some(j) => {
@@ -259,7 +257,7 @@ pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Resul
                     // What earlier runs made stays known (`super::Made`).
                     params![j.id, p.url, p.token_enc, super::with_made(&p.options, &super::made_of(&j.options)), p.root_id, p.root_name, now, p.keep_root],
                 )
-                .map_err(sql)?;
+                .context("Files import")?;
                 j.id
             }
             None => {
@@ -269,7 +267,7 @@ pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Resul
                      VALUES ('paperless', ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'running', 'list', 1, ?8, ?8, ?8)",
                     params![p.source, p.url, p.token_enc, p.options, p.root_id, p.root_name, p.dry_run, now],
                 )
-                .map_err(sql)?;
+                .context("Files import")?;
                 c.last_insert_rowid()
             }
         };
@@ -277,13 +275,13 @@ pub fn start_paperless(conn: &Connection, p: &PaperlessStart, now: i64) -> Resul
     })
 }
 
-pub fn set_options(conn: &Connection, id: i64, options: &str) -> Result<(), String> {
-    conn.execute("UPDATE files_import_jobs SET options = ?2 WHERE id = ?1", params![id, options]).map_err(sql)?;
+pub fn set_options(conn: &Connection, id: i64, options: &str) -> Result<(), DbError> {
+    conn.execute("UPDATE files_import_jobs SET options = ?2 WHERE id = ?1", params![id, options]).context("Files import")?;
     Ok(())
 }
 
-pub fn set_report(conn: &Connection, id: i64, report: &str) -> Result<(), String> {
-    conn.execute("UPDATE files_import_jobs SET report = ?2 WHERE id = ?1", params![id, report]).map_err(sql)?;
+pub fn set_report(conn: &Connection, id: i64, report: &str) -> Result<(), DbError> {
+    conn.execute("UPDATE files_import_jobs SET report = ?2 WHERE id = ?1", params![id, report]).context("Files import")?;
     Ok(())
 }
 
@@ -292,22 +290,22 @@ pub const TOKEN_KEEP_SECS: i64 = 7 * 24 * 3600;
 
 /// Forget the Paperless tokens of imports stopped or failed more than
 /// [`TOKEN_KEEP_SECS`] ago: going on then needs the token again.
-pub fn expire_tokens(conn: &Connection, now: i64) -> Result<usize, String> {
+pub fn expire_tokens(conn: &Connection, now: i64) -> Result<usize, DbError> {
     conn.execute(
         "UPDATE files_import_jobs SET token_enc = NULL WHERE token_enc IS NOT NULL AND state IN ('stopped', 'error') AND updated_at < ?1",
         [now - TOKEN_KEEP_SECS],
     )
-    .map_err(sql)
+    .context("Files import")
 }
 
 /// Forget a job's Paperless token (the server refused it).
-pub fn clear_token(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("UPDATE files_import_jobs SET token_enc = NULL WHERE id = ?1", [id]).map_err(sql)?;
+pub fn clear_token(conn: &Connection, id: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE files_import_jobs SET token_enc = NULL WHERE id = ?1", [id]).context("Files import")?;
     Ok(())
 }
 
 /// Resume a stopped (or failed) job; `false` when another one runs.
-pub fn resume(conn: &Connection, id: i64, now: i64) -> Result<bool, String> {
+pub fn resume(conn: &Connection, id: i64, now: i64) -> Result<bool, DbError> {
     rave_db::write_atomic(conn, |c| {
         if running(c)?.is_some_and(|r| r != id) {
             return Ok(false);
@@ -317,12 +315,12 @@ pub fn resume(conn: &Connection, id: i64, now: i64) -> Result<bool, String> {
                last_error = NULL, last_error_code = NULL, updated_at = ?2 WHERE id = ?1",
             params![id, now],
         )
-        .map_err(sql)?;
+        .context("Files import")?;
         Ok(true)
     })
 }
 
-pub fn set_state(conn: &Connection, id: i64, st: &str, now: i64) -> Result<(), String> {
+pub fn set_state(conn: &Connection, id: i64, st: &str, now: i64) -> Result<(), DbError> {
     let finished = matches!(st, state::DONE | state::ERROR);
     // A Paperless token is not kept once the job is done.
     conn.execute(
@@ -330,58 +328,58 @@ pub fn set_state(conn: &Connection, id: i64, st: &str, now: i64) -> Result<(), S
            wait_until = NULL, wait_reason = NULL, token_enc = CASE WHEN ?2 = 'done' THEN NULL ELSE token_enc END WHERE id = ?1",
         params![id, st, now, finished],
     )
-    .map_err(sql)?;
+    .context("Files import")?;
     Ok(())
 }
 
 /// Stop a running job (what was imported stays).
-pub fn stop(conn: &Connection, id: i64, now: i64) -> Result<(), String> {
+pub fn stop(conn: &Connection, id: i64, now: i64) -> Result<(), DbError> {
     conn.execute("UPDATE files_import_jobs SET state = 'stopped', wait_until = NULL, wait_reason = NULL, updated_at = ?2 WHERE id = ?1 AND state = 'running'", params![id, now])
-        .map_err(sql)?;
+        .context("Files import")?;
     Ok(())
 }
 
-pub fn set_error(conn: &Connection, id: i64, error: Option<(&str, &str)>, now: i64) -> Result<(), String> {
+pub fn set_error(conn: &Connection, id: i64, error: Option<(&str, &str)>, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE files_import_jobs SET last_error_code = ?2, last_error = ?3, updated_at = ?4 WHERE id = ?1",
         params![id, error.map(|e| e.0), error.map(|e| e.1), now],
     )
-    .map_err(sql)?;
+    .context("Files import")?;
     Ok(())
 }
 
-pub fn set_wait(conn: &Connection, id: i64, until: Option<i64>, reason: Option<&str>, now: i64) -> Result<(), String> {
+pub fn set_wait(conn: &Connection, id: i64, until: Option<i64>, reason: Option<&str>, now: i64) -> Result<(), DbError> {
     conn.execute("UPDATE files_import_jobs SET wait_until = ?2, wait_reason = ?3, updated_at = ?4 WHERE id = ?1", params![id, until, reason, now])
-        .map_err(sql)?;
+        .context("Files import")?;
     Ok(())
 }
 
-pub fn set_listing(conn: &Connection, id: i64, page_token: Option<&str>, drive_root: Option<&str>, now: i64) -> Result<(), String> {
+pub fn set_listing(conn: &Connection, id: i64, page_token: Option<&str>, drive_root: Option<&str>, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE files_import_jobs SET page_token = ?2, drive_root = COALESCE(?3, drive_root), updated_at = ?4 WHERE id = ?1",
         params![id, page_token, drive_root, now],
     )
-    .map_err(sql)?;
+    .context("Files import")?;
     Ok(())
 }
 
-pub fn set_phase(conn: &Connection, id: i64, ph: &str, now: i64) -> Result<(), String> {
-    conn.execute("UPDATE files_import_jobs SET phase = ?2, updated_at = ?3 WHERE id = ?1", params![id, ph, now]).map_err(sql)?;
+pub fn set_phase(conn: &Connection, id: i64, ph: &str, now: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE files_import_jobs SET phase = ?2, updated_at = ?3 WHERE id = ?1", params![id, ph, now]).context("Files import")?;
     Ok(())
 }
 
-pub fn set_archive_size(conn: &Connection, id: i64, size: u64) -> Result<(), String> {
-    conn.execute("UPDATE files_import_jobs SET archive_size = ?2 WHERE id = ?1", params![id, size as i64]).map_err(sql)?;
+pub fn set_archive_size(conn: &Connection, id: i64, size: u64) -> Result<(), DbError> {
+    conn.execute("UPDATE files_import_jobs SET archive_size = ?2 WHERE id = ?1", params![id, size as i64]).context("Files import")?;
     Ok(())
 }
 
-pub fn set_shared_left_out(conn: &Connection, id: i64, n: i64) -> Result<(), String> {
-    conn.execute("UPDATE files_import_jobs SET shared_left_out = ?2 WHERE id = ?1", params![id, n]).map_err(sql)?;
+pub fn set_shared_left_out(conn: &Connection, id: i64, n: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE files_import_jobs SET shared_left_out = ?2 WHERE id = ?1", params![id, n]).context("Files import")?;
     Ok(())
 }
 
-pub fn delete_job(conn: &Connection, id: i64) -> Result<bool, String> {
-    Ok(conn.execute("DELETE FROM files_import_jobs WHERE id = ?1 AND state <> 'running'", [id]).map_err(sql)? > 0)
+pub fn delete_job(conn: &Connection, id: i64) -> Result<bool, DbError> {
+    Ok(conn.execute("DELETE FROM files_import_jobs WHERE id = ?1 AND state <> 'running'", [id]).context("Files import")? > 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -451,12 +449,12 @@ pub struct Listed {
 /// Record what a listing page found. New items are pending; one seen
 /// before is pending again when it changed at the source since it was last
 /// listed, or when it failed; the rest keeps its result.
-pub fn upsert_listed(conn: &Connection, job: i64, run: i64, items: &[Listed], now: i64) -> Result<(), String> {
+pub fn upsert_listed(conn: &Connection, job: i64, run: i64, items: &[Listed], now: i64) -> Result<(), DbError> {
     rave_db::write_atomic(conn, |c| {
-        let mut get = c.prepare("SELECT modified, md5, state FROM files_import_items WHERE job_id = ?1 AND item_id = ?2").map_err(sql)?;
+        let mut get = c.prepare("SELECT modified, md5, state FROM files_import_items WHERE job_id = ?1 AND item_id = ?2").context("Files import")?;
         for it in items {
             let old: Option<(Option<String>, Option<String>, String)> =
-                get.query_row(params![job, it.item_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(sql)?;
+                get.query_row(params![job, it.item_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().context("Files import")?;
             match old {
                 None => {
                     c.execute(
@@ -464,7 +462,7 @@ pub fn upsert_listed(conn: &Connection, job: i64, run: i64, items: &[Listed], no
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'pending', ?12)",
                         params![job, it.item_id, it.kind, it.name, it.parent_item, it.mime, it.size.map(|s| s as i64), it.md5, it.modified, it.modified_at, run, now],
                     )
-                    .map_err(sql)?;
+                    .context("Files import")?;
                 }
                 Some((modified, md5, st)) => {
                     let changed = modified != it.modified || md5 != it.md5;
@@ -477,7 +475,7 @@ pub fn upsert_listed(conn: &Connection, job: i64, run: i64, items: &[Listed], no
                          WHERE job_id = ?1 AND item_id = ?2",
                         params![job, it.item_id, it.kind, it.name, it.parent_item, it.mime, it.size.map(|s| s as i64), it.md5, it.modified, it.modified_at, run, again, now],
                     )
-                    .map_err(sql)?;
+                    .context("Files import")?;
                 }
             }
         }
@@ -486,44 +484,44 @@ pub fn upsert_listed(conn: &Connection, job: i64, run: i64, items: &[Listed], no
 }
 
 /// Every item listed in this run, folders and files (for the tree).
-pub fn listed(conn: &Connection, job: i64, run: i64) -> Result<Vec<Item>, String> {
-    let mut st = conn.prepare(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND seen_run = ?2")).map_err(sql)?;
-    st.query_map(params![job, run], item_row).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+pub fn listed(conn: &Connection, job: i64, run: i64) -> Result<Vec<Item>, DbError> {
+    let mut st = conn.prepare(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND seen_run = ?2")).context("Files import")?;
+    st.query_map(params![job, run], item_row).context("Files import")?.collect::<rusqlite::Result<_>>().context("Files import")
 }
 
-pub fn items_of_kind(conn: &Connection, job: i64, kind: &str) -> Result<Vec<Item>, String> {
-    let mut st = conn.prepare(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND kind = ?2 ORDER BY rowid")).map_err(sql)?;
-    st.query_map(params![job, kind], item_row).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+pub fn items_of_kind(conn: &Connection, job: i64, kind: &str) -> Result<Vec<Item>, DbError> {
+    let mut st = conn.prepare(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND kind = ?2 ORDER BY rowid")).context("Files import")?;
+    st.query_map(params![job, kind], item_row).context("Files import")?.collect::<rusqlite::Result<_>>().context("Files import")
 }
 
 /// The next pending files, in the order they were listed.
-pub fn pending_files(conn: &Connection, job: i64, limit: u32) -> Result<Vec<Item>, String> {
+pub fn pending_files(conn: &Connection, job: i64, limit: u32) -> Result<Vec<Item>, DbError> {
     let mut st = conn
         .prepare(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND kind = 'file' AND state = 'pending' ORDER BY rowid LIMIT ?2"))
-        .map_err(sql)?;
-    st.query_map(params![job, limit], item_row).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+        .context("Files import")?;
+    st.query_map(params![job, limit], item_row).context("Files import")?.collect::<rusqlite::Result<_>>().context("Files import")
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub fn get_item(conn: &Connection, job: i64, item_id: &str) -> Result<Option<Item>, String> {
+pub fn get_item(conn: &Connection, job: i64, item_id: &str) -> Result<Option<Item>, DbError> {
     conn.query_row(&format!("SELECT {ITEM_COLS} FROM files_import_items WHERE job_id = ?1 AND item_id = ?2"), params![job, item_id], item_row)
         .optional()
-        .map_err(sql)
+        .context("Files import")
 }
 
 /// Mark items shared (outside My Drive) or not, and leave out the shared
 /// ones that were not chosen. Returns how many are left out.
-pub fn mark_shared(conn: &Connection, job: i64, shared: &[String], keep_shared: bool) -> Result<i64, String> {
+pub fn mark_shared(conn: &Connection, job: i64, shared: &[String], keep_shared: bool) -> Result<i64, DbError> {
     rave_db::write_atomic(conn, |c| {
-        c.execute("UPDATE files_import_items SET shared = 0 WHERE job_id = ?1", [job]).map_err(sql)?;
-        let mut st = c.prepare("UPDATE files_import_items SET shared = 1 WHERE job_id = ?1 AND item_id = ?2").map_err(sql)?;
+        c.execute("UPDATE files_import_items SET shared = 0 WHERE job_id = ?1", [job]).context("Files import")?;
+        let mut st = c.prepare("UPDATE files_import_items SET shared = 1 WHERE job_id = ?1 AND item_id = ?2").context("Files import")?;
         for id in shared {
-            st.execute(params![job, id]).map_err(sql)?;
+            st.execute(params![job, id]).context("Files import")?;
         }
         if !keep_shared {
-            c.execute("UPDATE files_import_items SET state = 'left_out' WHERE job_id = ?1 AND shared = 1 AND state = 'pending'", [job]).map_err(sql)?;
+            c.execute("UPDATE files_import_items SET state = 'left_out' WHERE job_id = ?1 AND shared = 1 AND state = 'pending'", [job]).context("Files import")?;
         }
-        c.query_row("SELECT COUNT(*) FROM files_import_items WHERE job_id = ?1 AND state = 'left_out'", [job], |r| r.get(0)).map_err(sql)
+        c.query_row("SELECT COUNT(*) FROM files_import_items WHERE job_id = ?1 AND state = 'left_out'", [job], |r| r.get(0)).context("Files import")
     })
 }
 
@@ -539,7 +537,7 @@ pub struct Settle {
     pub bytes: u64,
 }
 
-pub fn settle(conn: &Connection, job: i64, item_id: &str, s: &Settle, now: i64) -> Result<(), String> {
+pub fn settle(conn: &Connection, job: i64, item_id: &str, s: &Settle, now: i64) -> Result<(), DbError> {
     let (im, imd5) = s.imported.clone().unzip();
     conn.execute(
         "UPDATE files_import_items SET state = ?3, reason = ?4, local_id = COALESCE(?5, local_id),
@@ -550,19 +548,19 @@ pub fn settle(conn: &Connection, job: i64, item_id: &str, s: &Settle, now: i64) 
          WHERE job_id = ?1 AND item_id = ?2",
         params![job, item_id, s.state, s.reason, s.local_id, s.local_version_id, s.imported.is_some(), im.flatten(), imd5.flatten(), s.bytes as i64, now],
     )
-    .map_err(sql)?;
+    .context("Files import")?;
     Ok(())
 }
 
 /// One more failed try of an item; returns the tries so far.
-pub fn add_try(conn: &Connection, job: i64, item_id: &str) -> Result<i64, String> {
-    conn.execute("UPDATE files_import_items SET tries = tries + 1 WHERE job_id = ?1 AND item_id = ?2", params![job, item_id]).map_err(sql)?;
-    conn.query_row("SELECT tries FROM files_import_items WHERE job_id = ?1 AND item_id = ?2", params![job, item_id], |r| r.get(0)).map_err(sql)
+pub fn add_try(conn: &Connection, job: i64, item_id: &str) -> Result<i64, DbError> {
+    conn.execute("UPDATE files_import_items SET tries = tries + 1 WHERE job_id = ?1 AND item_id = ?2", params![job, item_id]).context("Files import")?;
+    conn.query_row("SELECT tries FROM files_import_items WHERE job_id = ?1 AND item_id = ?2", params![job, item_id], |r| r.get(0)).context("Files import")
 }
 
 /// A file with this name and fingerprint brought by another Takeout
 /// archive, still in Files: its id.
-pub fn takeout_twin(conn: &Connection, job: i64, item_id: &str, fingerprint: &str) -> Result<Option<i64>, String> {
+pub fn takeout_twin(conn: &Connection, job: i64, item_id: &str, fingerprint: &str) -> Result<Option<i64>, DbError> {
     conn.query_row(
         "SELECT i.local_id FROM files_import_items i JOIN files_import_jobs j ON j.id = i.job_id
            JOIN files f ON f.id = i.local_id AND f.trashed_at IS NULL
@@ -571,7 +569,7 @@ pub fn takeout_twin(conn: &Connection, job: i64, item_id: &str, fingerprint: &st
         |r| r.get(0),
     )
     .optional()
-    .map_err(sql)
+    .context("Files import")
 }
 
 // ---------------------------------------------------------------------------
@@ -603,7 +601,7 @@ pub struct ImportCounts {
     pub bytes_pending: i64,
 }
 
-pub fn counts(conn: &Connection, job: i64) -> Result<ImportCounts, String> {
+pub fn counts(conn: &Connection, job: i64) -> Result<ImportCounts, DbError> {
     conn.query_row(
         "SELECT
            COALESCE(SUM(kind = 'file' AND state <> 'left_out'), 0),
@@ -629,27 +627,27 @@ pub fn counts(conn: &Connection, job: i64) -> Result<ImportCounts, String> {
             })
         },
     )
-    .map_err(sql)
+    .context("Files import")
 }
 
 /// Skipped and failed items by reason (failed ones under `failed`).
-pub fn reasons(conn: &Connection, job: i64) -> Result<HashMap<String, i64>, String> {
+pub fn reasons(conn: &Connection, job: i64) -> Result<HashMap<String, i64>, DbError> {
     let mut st = conn
         .prepare(
             "SELECT CASE WHEN state = 'failed' THEN 'failed' ELSE COALESCE(reason, 'unsupported') END, COUNT(*)
              FROM files_import_items WHERE job_id = ?1 AND kind = 'file' AND state IN ('skipped', 'failed') GROUP BY 1",
         )
-        .map_err(sql)?;
-    st.query_map([job], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+        .context("Files import")?;
+    st.query_map([job], |r| Ok((r.get(0)?, r.get(1)?))).context("Files import")?.collect::<rusqlite::Result<_>>().context("Files import")
 }
 
 /// The latest skipped or failed files: name, state, reason.
-pub fn not_imported(conn: &Connection, job: i64, limit: u32) -> Result<Vec<(String, String, String)>, String> {
+pub fn not_imported(conn: &Connection, job: i64, limit: u32) -> Result<Vec<(String, String, String)>, DbError> {
     let mut st = conn
         .prepare(
             "SELECT name, state, COALESCE(reason, '') FROM files_import_items
              WHERE job_id = ?1 AND kind = 'file' AND state IN ('skipped', 'failed') ORDER BY updated_at DESC, rowid DESC LIMIT ?2",
         )
-        .map_err(sql)?;
-    st.query_map(params![job, limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+        .context("Files import")?;
+    st.query_map(params![job, limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).context("Files import")?.collect::<rusqlite::Result<_>>().context("Files import")
 }

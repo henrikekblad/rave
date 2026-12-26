@@ -20,6 +20,7 @@ use sha2::Sha256;
 
 use super::external::{self as ext, ExternalUser};
 use super::sharing::{self as sh, Share};
+use crate::db::{DbContext, DbError};
 
 /// How many files of a share the mail names; then "and N more".
 pub const MAX_LISTED: usize = 20;
@@ -31,34 +32,30 @@ pub const DEFAULT_HOUR: u32 = 3;
 /// mail off.
 pub const KEY_FILE: &str = "files_external_digest.key";
 
-fn sql(e: rusqlite::Error) -> String {
-    format!("external digest: {e}")
-}
-
 /// Whether the person wants the daily mail (on unless turned off).
-pub fn is_on(conn: &Connection, id: &str) -> Result<Option<bool>, String> {
-    conn.query_row("SELECT digest_off_at IS NULL FROM external_users WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(sql)
+pub fn is_on(conn: &Connection, id: &str) -> Result<Option<bool>, DbError> {
+    conn.query_row("SELECT digest_off_at IS NULL FROM external_users WHERE id = ?1", [id], |r| r.get(0)).optional().context("external digest")
 }
 
 /// Turn the person's daily mail on or off. Whether it changed (false when
 /// already so, or no such account).
-pub fn set_on(conn: &Connection, id: &str, on: bool, now: i64) -> Result<bool, String> {
+pub fn set_on(conn: &Connection, id: &str, on: bool, now: i64) -> Result<bool, DbError> {
     let n = if on {
         conn.execute("UPDATE external_users SET digest_off_at = NULL WHERE id = ?1 AND digest_off_at IS NOT NULL", [id])
     } else {
         conn.execute("UPDATE external_users SET digest_off_at = ?2 WHERE id = ?1 AND digest_off_at IS NULL", params![id, now])
     }
-    .map_err(sql)?;
+    .context("external digest")?;
     Ok(n > 0)
 }
 
 /// A sharer's mail went to the person at `now`.
-pub fn mark_sent(conn: &Connection, user_id: &str, inviter_hash: &str, now: i64) -> Result<(), String> {
+pub fn mark_sent(conn: &Connection, user_id: &str, inviter_hash: &str, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE external_user_inviters SET digest_sent_at = ?3 WHERE user_id = ?1 AND inviter_hash = ?2",
         params![user_id, inviter_hash, now],
     )
-    .map_err(sql)?;
+    .context("external digest")?;
     Ok(())
 }
 
@@ -75,7 +72,7 @@ pub struct Candidate {
     pub shares: Vec<Share>,
 }
 
-pub fn candidates(conn: &Connection) -> Result<Vec<Candidate>, String> {
+pub fn candidates(conn: &Connection) -> Result<Vec<Candidate>, DbError> {
     let mut out = Vec::new();
     for u in ext::all(conn)? {
         if is_on(conn, &u.id)? != Some(true) {
@@ -97,7 +94,7 @@ pub fn candidates(conn: &Connection) -> Result<Vec<Candidate>, String> {
                     params![user.id, i.inviter_hash],
                     |r| r.get(0),
                 )
-                .map_err(sql)?;
+                .context("external digest")?;
             out.push(Candidate { user: user.clone(), inviter_hash: i.inviter_hash, inviter_login: i.inviter_login, sent_at, shares: theirs });
         }
     }

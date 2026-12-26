@@ -155,7 +155,7 @@ fn fixture() -> Fx {
 }
 
 impl Fx {
-    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, crate::db::DbError> + Send + 'static) -> T {
         crate::db::pool::with_user_db(&self.env.pools, USER, f).await.unwrap()
     }
 
@@ -175,7 +175,7 @@ impl Fx {
     }
 
     async fn paths(&self) -> BTreeMap<String, fdb::FileRow> {
-        let rows = self.q(|c| fdb::all(c).map_err(|e| format!("{e:?}"))).await;
+        let rows = self.q(|c| fdb::all(c).map_err(files_db)).await;
         let by_id: std::collections::HashMap<i64, fdb::FileRow> = rows.iter().map(|r| (r.id, r.clone())).collect();
         rows.into_iter()
             .map(|r| {

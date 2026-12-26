@@ -165,7 +165,7 @@ impl Booker {
     pub async fn signed_in(services: &AppServices, session: &SessionState) -> R<Option<Booker>> {
         let booker = Booker::of(session)?;
         let hash = session.user_hash.clone();
-        if server(services, move |c| crate::files::sharing::on_custom_server(c, &hash)).await? {
+        if server(services, move |c| Ok(crate::files::sharing::on_custom_server(c, &hash)?)).await? {
             return Ok(None);
         }
         Ok(Some(booker))

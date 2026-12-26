@@ -373,9 +373,9 @@ impl FilterSaver {
                     }
                     let parent = parent_for(c, target, now)?;
                     let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, now)?;
-                    let mut tags = crate::db::tags::get_message_tags(c, uid, &msg_folder).map_err(|e| FilesError::Db(e.to_string()))?.into_iter().map(|t| t.id).collect::<Vec<_>>();
+                    let mut tags = crate::db::tags::get_message_tags(c, uid, &msg_folder)?.into_iter().map(|t| t.id).collect::<Vec<_>>();
                     if let Some(t) = tag.filter(|t| !tags.contains(t))
-                        && crate::db::tags::get_tag(c, &t).map_err(|e| FilesError::Db(e.to_string()))?.is_some()
+                        && crate::db::tags::get_tag(c, &t)?.is_some()
                     {
                         tags.push(t);
                     }

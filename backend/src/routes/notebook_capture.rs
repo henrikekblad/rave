@@ -130,7 +130,7 @@ fn part_error(e: IngestError<NotebookError>) -> AppError {
         IngestError::Stage(StageError::OverQuota) => notebook_error(NotebookError::OverQuota),
         IngestError::Stage(StageError::Body(e) | StageError::Io(e)) => AppError::InternalError(format!("Notes: could not store a part of the mail: {e}")),
         IngestError::Place(e) => AppError::InternalError(format!("Notes: {e}")),
-        IngestError::Internal(e) => AppError::InternalError(e),
+        IngestError::Internal(e) => AppError::from(e),
         IngestError::Refused(e) => notebook_error(e),
     }
 }

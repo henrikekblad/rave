@@ -145,7 +145,7 @@ impl Env {
         v["id"].as_i64().unwrap()
     }
 
-    async fn server<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn server<T: Send + 'static>(&self, f: impl FnOnce(&rusqlite::Connection) -> Result<T, crate::db::DbError> + Send + 'static) -> T {
         crate::db::server::with_server_db(&self.services.server_db, f).await.unwrap()
     }
 
@@ -270,7 +270,7 @@ async fn a_mailbox_address_never_is_an_external_account() {
     // A guest whose address later signs in as a mailbox: the mailbox wins.
     let id = e.invite(file).await;
     let guest = e.onboard(&id).await;
-    e.server(|c| crate::db::server::record_login(c, GUEST, &crate::auth::user_data::hash_email(GUEST), 5).map_err(String::from)).await;
+    e.server(|c| crate::db::server::record_login(c, GUEST, &crate::auth::user_data::hash_email(GUEST), 5)).await;
     let (s, v, _) = e.login(PASSWORD, "10.2.0.1").await;
     assert_eq!((s, code(&v)), (StatusCode::UNAUTHORIZED, codes::INVALID_CREDENTIALS));
     let (s, v) = e.json(Some(&guest), "GET", "/api/files/shared-with-me", None).await;
@@ -400,7 +400,7 @@ async fn changing_the_password_ends_the_other_sessions() {
     let second = auth_from(&h, &v);
     // Set the password a second back so the sessions are clearly older.
     let i = id.clone();
-    e.server(move |c| c.execute("UPDATE external_users SET password_set_at = password_set_at - 5 WHERE id = ?1", [i]).map_err(|e| e.to_string())).await;
+    e.server(move |c| c.execute("UPDATE external_users SET password_set_at = password_set_at - 5 WHERE id = ?1", [i]).map_err(crate::db::DbError::from)).await;
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
     let (s, v) = e.json(Some(&second), "POST", "/api/external/password", Some(json!({ "current_password": "wrong one!!", "new_password": "a new long password" }))).await;
     assert_eq!((s, code(&v)), (StatusCode::UNAUTHORIZED, codes::INVALID_CREDENTIALS));
@@ -492,7 +492,7 @@ async fn allowed_tags_new_files_and_seen() {
 
     // New since the last visit: what came after it, until marked seen.
     let i = id.clone();
-    e.server(move |c| c.execute("UPDATE external_users SET previous_login_at = ?2 WHERE id = ?1", rusqlite::params![i, crate::files::now() - 1]).map_err(|e| e.to_string())).await;
+    e.server(move |c| c.execute("UPDATE external_users SET previous_login_at = ?2 WHERE id = ?1", rusqlite::params![i, crate::files::now() - 1]).map_err(crate::db::DbError::from)).await;
     // `old` was made before: backdate it in Alice's database.
     {
         let conn = rusqlite::Connection::open(std::path::Path::new(&e.t.data).join(&e.alice_hash).join("db.sqlite")).unwrap();
@@ -506,7 +506,7 @@ async fn allowed_tags_new_files_and_seen() {
         .query_row("SELECT created_at FROM files WHERE id = ?1", [fresh], |r| r.get(0))
         .unwrap();
     let i = id.clone();
-    e.server(move |c| c.execute("UPDATE external_users SET previous_login_at = ?2 WHERE id = ?1", rusqlite::params![i, at]).map_err(|e| e.to_string())).await;
+    e.server(move |c| c.execute("UPDATE external_users SET previous_login_at = ?2 WHERE id = ?1", rusqlite::params![i, at]).map_err(crate::db::DbError::from)).await;
     let (_, v) = e.json(Some(&guest), "GET", &format!("/api/files/shared-with-me/{share}/new"), None).await;
     let names: Vec<&str> = v["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap()).collect();
     assert_eq!(names, vec!["new.pdf"]);
@@ -710,7 +710,7 @@ async fn page_counts_go_with_the_lists() {
     crate::db::pool::with_user_db(&e.services.db_pool_manager, &alice, move |c| {
         let sha: String = c
             .query_row("SELECT v.sha256 FROM files f JOIN file_versions v ON v.id = f.current_version_id WHERE f.id = ?1", [counted], |r| r.get(0))
-            .map_err(|e| e.to_string())?;
+            .map_err(crate::db::DbError::from)?;
         crate::files::db::set_pages(c, &sha, 12).map_err(|e| format!("{e:?}"))
     })
     .await
@@ -1181,7 +1181,7 @@ async fn no_turn_for_a_password_check_is_a_503_that_counts_nothing() {
         assert_eq!(code(&v), codes::EXTERNAL_BUSY, "{uri}");
     }
     // Not counted as wrong passwords, and the link still works.
-    let n: i64 = e.server(|c| c.query_row("SELECT COUNT(*) FROM external_user_lockouts", [], |r| r.get(0)).map_err(|e| e.to_string())).await;
+    let n: i64 = e.server(|c| c.query_row("SELECT COUNT(*) FROM external_user_lockouts", [], |r| r.get(0)).map_err(crate::db::DbError::from)).await;
     assert_eq!(n, 0);
     assert_eq!(e.slow.delay(GUEST, std::time::Instant::now() + std::time::Duration::from_secs(1)), std::time::Duration::ZERO);
 }
@@ -1194,7 +1194,7 @@ async fn a_wrong_password_for_an_unknown_address_is_counted_like_any_other() {
     let n: i64 = e
         .server(|c| {
             c.query_row("SELECT failed_count FROM external_user_lockouts WHERE user_id = ?1 AND source = '10.9.0.1'", [ext::UNKNOWN_ACCOUNT], |r| r.get(0))
-                .map_err(|e| e.to_string())
+                .map_err(crate::db::DbError::from)
         })
         .await;
     assert_eq!(n, 1, "the same database work as a wrong password for an account");
@@ -1254,13 +1254,13 @@ async fn a_guest_whose_inviters_accounts_are_all_disabled_cannot_sign_in() {
     let id = e.invite(file).await;
     let guest = e.onboard(&id).await;
     let alice = e.alice_hash.clone();
-    e.server(move |c| c.execute("UPDATE users SET disabled_at = 1 WHERE user_hash = ?1", [alice]).map(|_| ()).map_err(|e| e.to_string())).await;
+    e.server(move |c| c.execute("UPDATE users SET disabled_at = 1 WHERE user_hash = ?1", [alice]).map(|_| ()).map_err(crate::db::DbError::from)).await;
     assert_eq!(e.json(Some(&guest), "GET", "/api/files/shared-with-me", None).await.0, StatusCode::UNAUTHORIZED, "the session ends");
     let (s, v, _) = e.login(PASSWORD, "10.7.0.1").await;
     let (_, wrong, _) = e.login("wrong password", "10.7.0.2").await;
     assert_eq!((s, &v), (StatusCode::UNAUTHORIZED, &wrong), "the same 401 as a wrong password");
     let alice = e.alice_hash.clone();
-    e.server(move |c| c.execute("UPDATE users SET disabled_at = NULL WHERE user_hash = ?1", [alice]).map(|_| ()).map_err(|e| e.to_string())).await;
+    e.server(move |c| c.execute("UPDATE users SET disabled_at = NULL WHERE user_hash = ?1", [alice]).map(|_| ()).map_err(crate::db::DbError::from)).await;
     assert_eq!(e.login(PASSWORD, "10.7.0.1").await.0, StatusCode::CREATED);
 }
 
@@ -1296,7 +1296,7 @@ async fn another_inviter_sees_only_what_happened_since_they_invited() {
         )
         .and_then(|_| c.execute("UPDATE external_user_inviters SET created_at = created_at - 100 WHERE user_id = ?1", [&i]))
         .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(crate::db::DbError::from)
     })
     .await;
     let bob_file = {

@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use super::AppServices;
 use crate::auth::session::SessionState;
+use crate::db::DbContext;
 use crate::error::AppError;
 use crate::files::names;
 use crate::files_import::{self as fi, FilesImportView, codes, db as idb};
@@ -40,12 +41,12 @@ fn env(services: &AppServices) -> fi::Env {
 async fn db<T: Send + 'static>(
     services: &AppServices,
     session: &SessionState,
-    f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
+    f: impl FnOnce(&rusqlite::Connection) -> Result<T, crate::db::DbError> + Send + 'static,
 ) -> Result<T, AppError> {
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
-    crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, f).await.map_err(AppError::InternalError)
+    crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, f).await.map_err(AppError::from)
 }
 
 fn busy() -> AppError {
@@ -157,7 +158,7 @@ pub async fn start_drive(Extension(session): Extension<SessionState>, services: 
         use rusqlite::OptionalExtension;
         c.query_row("SELECT email, scopes FROM google_accounts WHERE id = ?1", [account], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
             .optional()
-            .map_err(|e| e.to_string())
+            .context("Failed to read the Google account")
     })
     .await?;
     let Some((email, scopes)) = found else { return Err(AppError::NotFound("No such Google account".into())) };
@@ -216,7 +217,7 @@ pub async fn takeout(
     let size = match received {
         Ok(size) => size,
         Err(e) => {
-            let _ = db(&services, &session, move |c| crate::db::write_atomic(c, |c| c.execute("DELETE FROM files_import_jobs WHERE id = ?1", [id]).map(|_| ()).map_err(|e| e.to_string()))).await;
+            let _ = db(&services, &session, move |c| crate::db::write_atomic(c, |c| c.execute("DELETE FROM files_import_jobs WHERE id = ?1", [id]).map(|_| ()).context("Failed to remove the import"))).await;
             return Err(match e {
                 fi::takeout::UploadError::TooLarge => too_large(),
                 fi::takeout::UploadError::Body(e) => status(StatusCode::BAD_REQUEST, crate::files::ops::codes::UPLOAD_FAILED, format!("The upload broke off: {e}")),

@@ -17,6 +17,7 @@ use futures::Stream;
 use rusqlite::Connection;
 
 use super::store::{self, Slot, StageError, Staged, Store};
+use rave_db::DbError;
 use rave_db::pool::DbPoolManager;
 
 /// Why an ingest stopped; `E` is the caller's own refusal (its rows').
@@ -29,7 +30,7 @@ pub enum IngestError<E> {
     Place(std::io::Error),
     /// The user's database could not be reached (or a blocking task
     /// failed).
-    Internal(String),
+    Internal(DbError),
     /// The caller's rows were refused (nothing of them written).
     Refused(E),
 }
@@ -61,15 +62,12 @@ impl Ingest {
 
     /// What the quota leaves now (`u64::MAX`: no quota).
     pub async fn room<E>(&self) -> Result<u64, IngestError<E>> {
-        let used = rave_db::pool::with_user_db(&self.pools, &self.user, |c| Ok(super::db::usage(c).map(|u| u.used)))
-            .await
-            .map_err(IngestError::Internal)?
-            .map_err(|e| {
-                IngestError::Internal(match e {
-                    super::db::FilesError::Db(e) => format!("Files: {e}"),
-                    other => format!("Files: {other:?}"),
-                })
-            })?;
+        let used = rave_db::pool::with_user_db(&self.pools, &self.user, |c| super::db::usage(c).map(|u| u.used)).await.map_err(|e| {
+            IngestError::Internal(match e {
+                super::db::FilesError::Db(e) => e.context("Files"),
+                other => DbError::unavailable(format!("Files: {other:?}")),
+            })
+        })?;
         Ok(self.quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX))
     }
 
@@ -168,7 +166,7 @@ impl Ingest {
                     .map_err(IngestError::Internal)
                     .and_then(|r| r.map_err(IngestError::Refused)),
                 Ok(Err(e)) => Err(IngestError::Place(e)),
-                Err(e) => Err(IngestError::Internal(e.to_string())),
+                Err(e) => Err(IngestError::Internal(DbError::unavailable(e.to_string()))),
             };
             match written {
                 Ok((t, gone)) => {
@@ -183,7 +181,7 @@ impl Ingest {
                 }
             }
         });
-        let out = task.await.unwrap_or_else(|e| Err(IngestError::Internal(e.to_string())));
+        let out = task.await.unwrap_or_else(|e| Err(IngestError::Internal(DbError::unavailable(e.to_string()))));
         // The bytes are in the rows now (or gone): no longer counted here.
         self.slot.settle();
         out
@@ -209,12 +207,12 @@ pub async fn forget_unused(pools: &DbPoolManager, user: &str, store: &Store, sha
     let unused = rave_db::pool::with_user_db(pools, user, move |c| {
         let mut unused = Vec::new();
         for sha in wanted {
-            let used = c.query_row("SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)", [&sha], |r| r.get::<_, bool>(0)).map_err(|e| e.to_string())?;
+            let used = c.query_row("SELECT EXISTS (SELECT 1 FROM file_blobs WHERE sha256 = ?1)", [&sha], |r| r.get::<_, bool>(0))?;
             if !used && !unused.contains(&sha) {
                 unused.push(sha);
             }
         }
-        Ok::<_, String>(unused)
+        Ok::<_, DbError>(unused)
     })
     .await
     .unwrap_or_default();
