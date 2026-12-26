@@ -5229,6 +5229,7 @@ dependencies = [
  "rave-files",
  "rave-itinerary",
  "rave-mail",
+ "rave-prefs",
  "rave-sieve",
  "rave-smime",
  "rave-tasks",
@@ -5501,6 +5502,21 @@ dependencies = [
  "tracing",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "rave-prefs"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "image",
+ "rave-core",
+ "rave-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -43,17 +43,15 @@ pub mod calendar;
 pub mod calendar_caldav;
 pub mod calendar_graph;
 pub mod calendar_subscriptions;
+// A user's settings and saved things (rave-prefs), at their old paths.
+pub use rave_prefs::{notification_preferences, pdf_signatures, recent_searches, relay_senders, saved_searches, templates, vacation};
 #[cfg(feature = "stickers")]
-pub mod stickers;
+pub use rave_prefs::stickers;
 pub mod contact_groups;
 pub mod contact_merge;
 pub mod contacts;
 pub mod activity_log;
 pub mod display_preferences;
-pub mod recent_searches;
-pub mod saved_searches;
-pub mod pdf_signatures;
-pub mod templates;
 pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
@@ -81,7 +79,6 @@ pub mod image_proxy;
 pub mod link_proxy;
 pub mod mail_import;
 pub mod messages;
-pub mod notification_preferences;
 pub mod oauth_bounce;
 pub mod outbox;
 #[cfg(test)]
@@ -92,7 +89,6 @@ pub mod mute;
 pub mod inbox_tabs;
 pub mod quota;
 mod registry;
-pub mod relay_senders;
 pub mod remote_images;
 pub mod search;
 pub mod notebook;
@@ -122,7 +118,6 @@ pub mod bulk_jobs;
 pub mod tag_admin;
 pub mod tags;
 pub(crate) mod untrusted;
-pub mod vacation;
 pub mod auto_empty;
 pub mod webhooks;
 

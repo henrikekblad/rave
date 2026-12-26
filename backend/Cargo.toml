@@ -41,6 +41,7 @@ rave-mail = { path = "crates/mail" }
 rave-tasks = { path = "crates/tasks" }
 rave-itinerary = { path = "crates/itinerary" }
 rave-core = { path = "crates/core" }
+rave-prefs = { path = "crates/prefs" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -129,6 +130,10 @@ rave-itinerary = { workspace = true }
 # What the routes have in common: the API's errors, the signed-in session,
 # CSRF, route registration with the demo's rules (crates/core).
 rave-core = { workspace = true }
+# The routes of a user's settings and saved things: vacation reply,
+# notifications, searches, templates, PDF signatures, relay senders, calendar
+# stickers (crates/prefs).
+rave-prefs = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -223,7 +228,7 @@ craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b
 
 [features]
 default = ["stickers"]
-stickers = ["rave-db/stickers"]
+stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).

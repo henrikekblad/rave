@@ -1,0 +1,34 @@
+[package]
+name = "rave-prefs"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's routes for a user's settings and saved things: vacation reply, notifications, recent and saved searches, templates, PDF signatures, the senders that relay for several people, calendar stickers"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The API's errors, the signed-in session, route registration (crates/core).
+rave-core = { workspace = true }
+# The per-user database and its queries (crates/db).
+rave-db = { workspace = true }
+axum = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+# A PDF signature's picture: its size read from the PNG.
+image = { workspace = true }
+
+[dev-dependencies]
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+
+[features]
+# The calendar's stickers (`/api/calendar/stickers`), as the server's `stickers`.
+stickers = ["rave-db/stickers"]
