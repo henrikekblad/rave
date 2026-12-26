@@ -48,6 +48,7 @@ use crate::merge::{self, MergeError, MergeInput, Merged, Snapshot, UndoError, Un
 use crate::people;
 use crate::vcard::{self, Fields};
 use crate::db;
+use crate::db::DbError;
 use crate::db::contacts::{Contact, Entry, LocalExtra};
 
 /// A merge inside one book on its log row (`after.write.in_book`).
@@ -73,10 +74,6 @@ impl Written {
     pub(super) fn forget_cards(&mut self) {
         self.after.clear();
     }
-}
-
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
 }
 
 fn to_fields(f: &MergeFields) -> Fields {
@@ -144,8 +141,8 @@ fn prepare(conn: &Connection, input: &MergeInput, serves: (bool, bool)) -> Resul
     let main = fields.emails.first().map(|e| e.value.clone()).unwrap_or_default();
     if !main.is_empty() {
         let holders: Vec<String> = {
-            let mut st = conn.prepare("SELECT id FROM contacts WHERE email = ?1 COLLATE NOCASE").map_err(sql)?;
-            st.query_map([&main], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+            let mut st = conn.prepare("SELECT id FROM contacts WHERE email = ?1 COLLATE NOCASE")?;
+            st.query_map([&main], |r| r.get(0))?.collect::<Result<_, _>>()?
         };
         if holders.iter().any(|h| !ids.contains(h)) {
             return Err(MergeError::AddressTaken);
@@ -198,7 +195,7 @@ fn prepare(conn: &Connection, input: &MergeInput, serves: (bool, bool)) -> Resul
 pub async fn merge(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str, input: MergeInput, now: i64) -> Result<(Merged, Report), MergeError> {
     let _running = running(pool, user).ok_or(MergeError::Busy)?;
     let serves = (books.serves(BookOwner::Google(0)), books.serves(BookOwner::CalDav(0)));
-    let plan = db::pool::with_user_db(pool, user, move |c| Ok::<_, String>(prepare(c, &input, serves))).await??;
+    let plan = db::pool::with_user_db(pool, user, move |c| Ok::<_, DbError>(prepare(c, &input, serves))).await??;
     // Each card as its server has it now: one changed there since it was
     // shown is reviewed again; nothing is written.
     for (id, etag, raw) in &plan.cards {
@@ -221,19 +218,18 @@ pub async fn merge(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str
     let Plan { survivor, snap, photos, mut record, after, .. } = plan;
     let (row_survivor, row_record) = (survivor.clone(), record.clone());
     let id = db::pool::with_user_db(pool, user, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
+        let tx = db::write_tx(c)?;
         let mut after = after;
-        after.insert("write".into(), serde_json::to_value(&row_record).map_err(|e| e.to_string())?);
+        after.insert("write".into(), serde_json::to_value(&row_record)?);
         tx.execute(
             "INSERT INTO contact_merges (batch, created_at, survivor, before, after, state, kind) VALUES (NULL, ?1, ?2, ?3, ?4, 'partial', 'merge')",
-            params![now, row_survivor, serde_json::to_string(&snap).map_err(|e| e.to_string())?, Value::Object(after).to_string()],
-        )
-        .map_err(sql)?;
+            params![now, row_survivor, serde_json::to_string(&snap)?, Value::Object(after).to_string()],
+        )?;
         let id = tx.last_insert_rowid();
         merge::keep_photos(&tx, id, photos)?;
         merge::prune_log(&tx, now)?;
-        tx.commit().map_err(sql)?;
-        Ok::<_, String>(id)
+        tx.commit()?;
+        Ok::<_, DbError>(id)
     })
     .await?;
     run(books, pool, user, id, &mut record).await?;
@@ -248,7 +244,7 @@ pub async fn merge(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str
             _ => false,
         };
         if unchanged {
-            db::pool::with_user_db(pool, user, move |c| c.execute("DELETE FROM contact_merges WHERE id = ?1", [id]).map(|_| ()).map_err(sql)).await?;
+            db::pool::with_user_db(pool, user, move |c| c.execute("DELETE FROM contact_merges WHERE id = ?1", [id]).map(|_| ()).map_err(DbError::from)).await?;
             return Err(MergeError::Write(stays.error));
         }
     }
@@ -269,7 +265,7 @@ pub(super) async fn run(books: &Books<'_>, pool: &db::pool::DbPoolManager, user:
     // An undo that stopped half-way is undone again, not finished.
     if r.undoing || r.parts.iter().any(|p| p.state == "restored") {
         r.parts[into_n].error = "undoing".into();
-        return save(pool, user, id, r).await;
+        return Ok(save(pool, user, id, r).await?);
     }
     if r.parts[into_n].state == "pending" {
         // Not written over when changed at its server since it was shown
@@ -282,7 +278,7 @@ pub(super) async fn run(books: &Books<'_>, pool: &db::pool::DbPoolManager, user:
         }
     }
     if r.parts[into_n].state != "written" {
-        return save(pool, user, id, r).await;
+        return Ok(save(pool, user, id, r).await?);
     }
     let into = r.parts[into_n].id.clone();
     let google_into = r.parts[into_n].card.as_ref().is_some_and(|k| k.google);
@@ -331,7 +327,7 @@ pub(super) async fn run(books: &Books<'_>, pool: &db::pool::DbPoolManager, user:
         }
         save(pool, user, id, r).await?;
     }
-    save(pool, user, id, r).await
+    Ok(save(pool, user, id, r).await?)
 }
 
 /// Read part `p`'s card from its server again: whether it is as the user
@@ -382,7 +378,7 @@ async fn write_survivor(books: &Books<'_>, pool: &db::pool::DbPoolManager, user:
         w.after = place.raw.clone();
         r.in_book = Some(w);
         r.parts[n].error = "not_kept".into();
-        return save(pool, user, id, r).await;
+        return Ok(save(pool, user, id, r).await?);
     }
     w.after = place.raw;
     r.parts[n].state = "written".into();
@@ -404,7 +400,7 @@ async fn write_survivor(books: &Books<'_>, pool: &db::pool::DbPoolManager, user:
     }
     w.rave = true;
     r.in_book = Some(w);
-    save(pool, user, id, r).await
+    Ok(save(pool, user, id, r).await?)
 }
 
 /// Rave's side of a merge inside one book (one transaction): the group's
@@ -412,13 +408,13 @@ async fn write_survivor(books: &Books<'_>, pool: &db::pool::DbPoolManager, user:
 /// other's place in people to `into`, and what `into` kept in Rave only
 /// cleared (the merged card has what was chosen). Gives `true` when a
 /// Google card is to be starred at Google (another of them was).
-fn rave_side(conn: &Connection, id: i64, into: &str, cards: &[String], mut snap: TargetSnap, google: bool) -> Result<(TargetSnap, bool), String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
-    let before: String = tx.query_row("SELECT before FROM contact_merges WHERE id = ?1", [id], |r| r.get(0)).map_err(sql)?;
-    let s: Snapshot = serde_json::from_str(&before).map_err(|e| e.to_string())?;
+fn rave_side(conn: &Connection, id: i64, into: &str, cards: &[String], mut snap: TargetSnap, google: bool) -> Result<(TargetSnap, bool), DbError> {
+    let tx = db::write_tx(conn)?;
+    let before: String = tx.query_row("SELECT before FROM contact_merges WHERE id = ?1", [id], |r| r.get(0))?;
+    let s: Snapshot = serde_json::from_str(&before)?;
     let all: Vec<String> = s.members.iter().map(|m| merge::str_of(&m.row, "id").to_string()).filter(|m| m != into).collect();
     let own: Vec<String> = all.iter().filter(|m| !cards.contains(m)).cloned().collect();
-    let target = db::contacts::get_contact(&tx, into)?.ok_or("The contact that stays is gone")?;
+    let target = db::contacts::get_contact(&tx, into)?.ok_or_else(|| DbError::not_found("The contact that stays is gone"))?;
     if snap.counts.is_none() {
         snap.counts = Some((target.contact_count, target.last_contacted.clone()));
     }
@@ -434,26 +430,26 @@ fn rave_side(conn: &Connection, id: i64, into: &str, cards: &[String], mut snap:
     for o in &own {
         let theirs = merge::groups_of(&tx, into)?;
         for g in merge::groups_of(&tx, o)?.into_iter().filter(|g| !theirs.contains(g)) {
-            tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)", params![g, into]).map_err(sql)?;
+            tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)", params![g, into])?;
             if !snap.groups_added.contains(&g) {
                 snap.groups_added.push(g);
             }
         }
-        tx.execute("UPDATE chat_contact_links SET contact_id = ?2 WHERE contact_id = ?1", params![o, into]).map_err(sql)?;
-        tx.execute("DELETE FROM contact_group_members WHERE contact_id = ?1", [o]).map_err(sql)?;
-        tx.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [o]).map_err(sql)?;
-        tx.execute("DELETE FROM contacts WHERE id = ?1", [o]).map_err(sql)?;
+        tx.execute("UPDATE chat_contact_links SET contact_id = ?2 WHERE contact_id = ?1", params![o, into])?;
+        tx.execute("DELETE FROM contact_group_members WHERE contact_id = ?1", [o])?;
+        tx.execute("DELETE FROM contact_photos WHERE contact_id = ?1", [o])?;
+        tx.execute("DELETE FROM contacts WHERE id = ?1", [o])?;
     }
-    tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![into, count, last]).map_err(sql)?;
+    tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![into, count, last])?;
     // A Google contact's star is Google's: set there (by the caller).
     let star = favourite && !target.is_favorite;
     if star && !google {
-        tx.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [into]).map_err(sql)?;
+        tx.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [into])?;
         snap.starred = true;
     }
     people::merged(&tx, into, &all)?;
     address_books::set_local_extra(&tx, into, None)?;
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok((snap, star && google))
 }
 
@@ -462,21 +458,20 @@ fn rave_side(conn: &Connection, id: i64, into: &str, cards: &[String], mut snap:
 // ---------------------------------------------------------------------------
 
 /// Whether log row `id` is a merge inside one book (undone with [`undo`]).
-pub fn is_in_book(conn: &Connection, id: i64) -> Result<bool, String> {
-    let after: Option<String> = conn.query_row("SELECT after FROM contact_merges WHERE id = ?1 AND kind = 'merge'", [id], |r| r.get(0)).optional().map_err(sql)?;
+pub fn is_in_book(conn: &Connection, id: i64) -> Result<bool, DbError> {
+    let after: Option<String> = conn.query_row("SELECT after FROM contact_merges WHERE id = ?1 AND kind = 'merge'", [id], |r| r.get(0)).optional()?;
     Ok(after.as_deref().and_then(record_of).is_some_and(|r| r.kind == WriteKind::Merge))
 }
 
 /// The log row as an undo needs it.
 type Loaded = (String, Snapshot, Record);
 
-fn load_row(conn: &Connection, id: i64, now: i64) -> Result<Result<Loaded, UndoError>, String> {
+fn load_row(conn: &Connection, id: i64, now: i64) -> Result<Result<Loaded, UndoError>, DbError> {
     let row: Option<(String, String, String, String, i64)> = conn
         .query_row("SELECT survivor, before, after, state, created_at FROM contact_merges WHERE id = ?1 AND kind = 'merge'", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((survivor, before, after, state, created_at)) = row else { return Ok(Err(UndoError::NotFound)) };
     let Some(record) = record_of(&after).filter(|r| r.kind == WriteKind::Merge) else { return Ok(Err(UndoError::NotFound)) };
     // An undo that did not finish can be finished also after the window
@@ -484,7 +479,7 @@ fn load_row(conn: &Connection, id: i64, now: i64) -> Result<Result<Loaded, UndoE
     if !(state == "done" || state == "partial") || (created_at < now - merge::KEEP_SECS && !record.undoing) {
         return Ok(Err(UndoError::Gone));
     }
-    let snap: Snapshot = serde_json::from_str(&before).map_err(|e| e.to_string())?;
+    let snap: Snapshot = serde_json::from_str(&before)?;
     let all: Vec<String> = snap.members.iter().map(|m| merge::str_of(&m.row, "id").to_string()).collect();
     if let Some(later) = merge::later_change(conn, id, &all, !snap.people.is_empty())? {
         return Ok(Err(UndoError::Later(later)));
@@ -594,15 +589,16 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
     // star, counts, what the card kept in Rave only.
     let (sid, rec) = (survivor.clone(), r.clone());
     let back = db::pool::with_user_db(pool, user, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
+        let tx = db::write_tx(c)?;
         let mut back = Vec::new();
         if rec.in_book.as_ref().is_some_and(|w| w.rave) {
             let cards: Vec<&str> = rec.parts.iter().map(|p| p.id.as_str()).collect();
             for m in snap.members.iter().filter(|m| !cards.contains(&merge::str_of(&m.row, "id"))) {
                 match merge::put_back_removed(&tx, id, &sid, m) {
                     Ok(mid) => back.push(mid),
-                    Err(UndoError::AddressTaken) => return Ok(Err(UndoError::AddressTaken)),
-                    Err(e) => return Err(format!("{e:?}")),
+                    Err(UndoError::AddressTaken) => return Ok::<_, DbError>(Err(UndoError::AddressTaken)),
+                    // As the text it was: a failure (`UndoError::Db`), not a refusal.
+                    Err(e) => return Ok(Err(UndoError::Db(format!("{e:?}")))),
                 }
             }
             let all: Vec<String> = snap.members.iter().map(|m| merge::str_of(&m.row, "id").to_string()).collect();
@@ -613,17 +609,17 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
             }
         }
         for g in &rec.target.groups_added {
-            tx.execute("DELETE FROM contact_group_members WHERE group_id = ?1 AND contact_id = ?2", params![g, sid]).map_err(sql)?;
+            tx.execute("DELETE FROM contact_group_members WHERE group_id = ?1 AND contact_id = ?2", params![g, sid])?;
         }
         if rec.target.starred {
-            tx.execute("UPDATE contacts SET is_favorite = 0 WHERE id = ?1", [&sid]).map_err(sql)?;
+            tx.execute("UPDATE contacts SET is_favorite = 0 WHERE id = ?1", [&sid])?;
         }
         if let Some((count, last)) = &rec.target.counts {
-            tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![sid, count, last]).map_err(sql)?;
+            tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![sid, count, last])?;
         }
         store(&tx, id, &rec)?;
-        tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id]).map_err(sql)?;
-        tx.commit().map_err(sql)?;
+        tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id])?;
+        tx.commit()?;
         Ok(Ok(back))
     })
     .await?

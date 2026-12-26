@@ -472,9 +472,9 @@ pub fn view(after: &str) -> Option<WriteView> {
 }
 
 /// Whether log row `id` wrote to the address books (undone with [`undo`]).
-pub fn needs_books(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn needs_books(conn: &Connection, id: i64) -> Result<bool, DbError> {
     let row: Option<(String, String)> =
-        conn.query_row("SELECT kind, after FROM contact_merges WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(|e| e.to_string())?;
+        conn.query_row("SELECT kind, after FROM contact_merges WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
     Ok(match row {
         Some((kind, _)) if kind == "move" => true,
         Some((_, after)) => record_of(&after).is_some_and(|r| r.kind == WriteKind::Merge || r.parts.iter().any(|p| !p.added.is_empty())),
@@ -513,9 +513,9 @@ pub fn store(conn: &Connection, id: i64, r: &Record) -> Result<(), DbError> {
     Ok(())
 }
 
-async fn save(pool: &db::pool::DbPoolManager, user: &str, id: i64, r: &Record) -> Result<(), String> {
+async fn save(pool: &db::pool::DbPoolManager, user: &str, id: i64, r: &Record) -> Result<(), DbError> {
     let r = r.clone();
-    db::pool::with_user_db(pool, user, move |c| store(c, id, &r)).await.map_err(String::from)
+    db::pool::with_user_db(pool, user, move |c| store(c, id, &r)).await
 }
 
 /// Why a write did not happen, as a part's `error`.
@@ -558,17 +558,13 @@ fn running(pool: &db::pool::DbPoolManager, user: &str) -> Option<Running> {
 // Link with writes
 // ---------------------------------------------------------------------------
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
-
-fn book_name(conn: &Connection, book: i64) -> Result<String, String> {
-    conn.query_row("SELECT name FROM card_books WHERE id = ?1", [book], |r| r.get(0)).optional().map_err(sql).map(Option::unwrap_or_default)
+fn book_name(conn: &Connection, book: i64) -> Result<String, DbError> {
+    Ok(conn.query_row("SELECT name FROM card_books WHERE id = ?1", [book], |r| r.get(0)).optional()?.unwrap_or_default())
 }
 
 /// Who does what (see the module docs), before anything is written.
 /// `serves`: whether Rave can write to (Google, CardDAV) books here.
-fn plan(conn: &Connection, ids: &[String], primary: &str, kind: WriteKind, serves: (bool, bool)) -> Result<Result<(Record, String), WriteError>, String> {
+fn plan(conn: &Connection, ids: &[String], primary: &str, kind: WriteKind, serves: (bool, bool)) -> Result<Result<(Record, String), WriteError>, DbError> {
     let mut members = Vec::new();
     for id in ids {
         match db::contacts::get_contact(conn, id)? {
@@ -640,7 +636,7 @@ pub async fn link_and_write(books: &Books<'_>, pool: &db::pool::DbPoolManager, u
     let serves = (books.serves(BookOwner::Google(0)), books.serves(BookOwner::CalDav(0)));
     let (mut record, primary) = db::pool::with_user_db(pool, user, move |c| plan(c, &ids, &primary, kind, serves)).await??;
     let link_input = LinkInput { primary, ..input };
-    let linked = db::pool::with_user_db(pool, user, move |c| Ok::<_, String>(people::link(c, &link_input, None, now))).await?.map_err(WriteError::Link)?;
+    let linked = db::pool::with_user_db(pool, user, move |c| Ok::<_, DbError>(people::link(c, &link_input, None, now))).await?.map_err(WriteError::Link)?;
     let id = linked.id;
     let first = record.clone();
     db::pool::with_user_db(pool, user, move |c| {
@@ -662,12 +658,11 @@ pub async fn link_and_write(books: &Books<'_>, pool: &db::pool::DbPoolManager, u
 pub async fn abandon(pool: &db::pool::DbPoolManager, user: &str, id: i64) -> Result<(), WriteError> {
     let _running = running(pool, user).ok_or(WriteError::Busy)?;
     db::pool::with_user_db(pool, user, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
+        let tx = db::write_tx(c)?;
         let after: Option<String> = tx
             .query_row("SELECT after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move', 'merge') AND state = 'partial'", [id], |r| r.get(0))
-            .optional()
-            .map_err(sql)?;
-        let Some(mut r) = after.as_deref().and_then(record_of) else { return Ok::<_, String>(Err(WriteError::NotFound)) };
+            .optional()?;
+        let Some(mut r) = after.as_deref().and_then(record_of) else { return Ok::<_, DbError>(Err(WriteError::NotFound)) };
         if !r.undoing {
             return Ok(Err(WriteError::Invalid("Only an undo that did not finish can be given up".into())));
         }
@@ -683,8 +678,8 @@ pub async fn abandon(pool: &db::pool::DbPoolManager, user: &str, id: i64) -> Res
             w.forget_cards();
         }
         store(&tx, id, &r)?;
-        tx.execute("UPDATE contact_merges SET state = 'abandoned' WHERE id = ?1", [id]).map_err(sql)?;
-        tx.commit().map_err(sql)?;
+        tx.execute("UPDATE contact_merges SET state = 'abandoned' WHERE id = ?1", [id])?;
+        tx.commit()?;
         Ok(Ok(()))
     })
     .await?
@@ -696,7 +691,7 @@ pub async fn finish(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
     let row: Option<(String, i64, String)> = db::pool::with_user_db(pool, user, move |c| {
         c.query_row("SELECT state, created_at, after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move', 'merge')", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()
-            .map_err(sql)
+            .map_err(DbError::from)
     })
     .await?;
     let (state, created_at, after) = row.ok_or(WriteError::NotFound)?;
@@ -733,7 +728,7 @@ async fn run(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str, id: 
 /// numbers written without one.
 type Loaded = (Vec<(String, Option<Contact>, Option<CardPlace>)>, Option<String>);
 
-async fn load(pool: &db::pool::DbPoolManager, user: &str, ids: Vec<String>) -> Result<Loaded, String> {
+async fn load(pool: &db::pool::DbPoolManager, user: &str, ids: Vec<String>) -> Result<Loaded, DbError> {
     db::pool::with_user_db(pool, user, move |c| {
         let mut out = Vec::new();
         for id in ids {
@@ -930,7 +925,7 @@ async fn mark_undoing(pool: &db::pool::DbPoolManager, user: &str, id: i64, r: &m
         return Ok(());
     }
     r.undoing = true;
-    save(pool, user, id, r).await
+    Ok(save(pool, user, id, r).await?)
 }
 
 /// Undo: what was carried to `into` from the contacts deleted taken out of
@@ -959,14 +954,14 @@ fn absent(p: &Part) -> &'static str {
 }
 
 /// The card of contact `id` as stored: its etag and vCard.
-fn stored_card(conn: &Connection, id: &str) -> Result<Option<(Option<String>, String)>, String> {
+fn stored_card(conn: &Connection, id: &str) -> Result<Option<(Option<String>, String)>, DbError> {
     conn.query_row(
         "SELECT o.etag, o.raw FROM contacts c JOIN card_objects o ON o.book_id = c.book_id AND o.href = c.card_href WHERE c.id = ?1",
         [id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// Delete contact `id` from its book only as its card is stored (read
@@ -974,23 +969,23 @@ fn stored_card(conn: &Connection, id: &str) -> Result<Option<(Option<String>, St
 /// ([`EditError::Conflict`], never tried again with the newer etag).
 async fn delete_as_read(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str, id: &str) -> Result<(), EditError> {
     let cid = id.to_string();
-    let (etag, raw) = db::pool::with_user_db(pool, user, move |c| stored_card(c, &cid)).await.map_err(EditError::Internal)?.ok_or(EditError::NotFound)?;
+    let (etag, raw) = db::pool::with_user_db(pool, user, move |c| stored_card(c, &cid)).await.map_err(|e| EditError::Internal(e.to_string()))?.ok_or(EditError::NotFound)?;
     books.delete_exact(user, id, etag.as_deref(), &raw).await
 }
 
-fn strings(conn: &Connection, sql_text: &str, id: &str) -> Result<Vec<String>, String> {
-    let mut st = conn.prepare(sql_text).map_err(sql)?;
-    st.query_map([id], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+fn strings(conn: &Connection, sql_text: &str, id: &str) -> Result<Vec<String>, DbError> {
+    let mut st = conn.prepare(sql_text)?;
+    st.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Before contact `from` is deleted from its book: its card kept, and what
 /// it has in Rave (chat links, groups, star, counts) given to `into`
 /// (`prev`: kept by an earlier try, whose Rave side is kept).
-fn hand_over(conn: &Connection, from: &str, into: &str, prev: Option<KeptCard>, mut snap: TargetSnap, google_into: bool) -> Result<(Option<KeptCard>, TargetSnap), String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+fn hand_over(conn: &Connection, from: &str, into: &str, prev: Option<KeptCard>, mut snap: TargetSnap, google_into: bool) -> Result<(Option<KeptCard>, TargetSnap), DbError> {
+    let tx = db::write_tx(conn)?;
     let Some(c) = db::contacts::get_contact(&tx, from)? else { return Ok((prev, snap)) };
     let Some(place) = card_place(&tx, from)? else { return Ok((prev, snap)) };
-    let local_extra: Option<String> = tx.query_row("SELECT local_extra FROM contacts WHERE id = ?1", [from], |r| r.get(0)).map_err(sql)?;
+    let local_extra: Option<String> = tx.query_row("SELECT local_extra FROM contacts WHERE id = ?1", [from], |r| r.get(0))?;
     let links = strings(&tx, "SELECT user_id FROM chat_contact_links WHERE contact_id = ?1 ORDER BY user_id", from)?;
     let groups = strings(&tx, "SELECT group_id FROM contact_group_members WHERE contact_id = ?1 ORDER BY group_id", from)?;
     let mut card = prev.unwrap_or(KeptCard {
@@ -1007,26 +1002,26 @@ fn hand_over(conn: &Connection, from: &str, into: &str, prev: Option<KeptCard>, 
             card.links.push(l.clone());
         }
     }
-    tx.execute("UPDATE chat_contact_links SET contact_id = ?2 WHERE contact_id = ?1", params![from, into]).map_err(sql)?;
+    tx.execute("UPDATE chat_contact_links SET contact_id = ?2 WHERE contact_id = ?1", params![from, into])?;
     let theirs = strings(&tx, "SELECT group_id FROM contact_group_members WHERE contact_id = ?1", into)?;
     for g in groups.iter().filter(|g| !theirs.contains(g)) {
-        tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)", params![g, into]).map_err(sql)?;
+        tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)", params![g, into])?;
         if !snap.groups_added.contains(g) {
             snap.groups_added.push(g.clone());
         }
     }
-    let target = db::contacts::get_contact(&tx, into)?.ok_or("The contact moved into is gone")?;
+    let target = db::contacts::get_contact(&tx, into)?.ok_or_else(|| DbError::not_found("The contact moved into is gone"))?;
     // A Google contact's star is Google's (as in a merge).
     if c.is_favorite && !target.is_favorite && !google_into {
-        tx.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [into]).map_err(sql)?;
+        tx.execute("UPDATE contacts SET is_favorite = 1 WHERE id = ?1", [into])?;
         snap.starred = true;
     }
     if snap.counts.is_none() {
         snap.counts = Some((target.contact_count, target.last_contacted.clone()));
     }
     let last = [target.last_contacted.clone(), c.last_contacted.clone()].into_iter().flatten().max();
-    tx.execute("UPDATE contacts SET contact_count = MAX(contact_count, ?2), last_contacted = ?3 WHERE id = ?1", params![into, c.contact_count, last]).map_err(sql)?;
-    tx.commit().map_err(sql)?;
+    tx.execute("UPDATE contacts SET contact_count = MAX(contact_count, ?2), last_contacted = ?3 WHERE id = ?1", params![into, c.contact_count, last])?;
+    tx.commit()?;
     Ok((Some(card), snap))
 }
 
@@ -1044,12 +1039,12 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
         if let Err(e) = people::check_undo(c, id, now) {
             return Ok(Err(e));
         }
-        c.query_row("SELECT after FROM contact_merges WHERE id = ?1", [id], |r| r.get::<_, String>(0)).map(Ok).map_err(sql)
+        c.query_row("SELECT after FROM contact_merges WHERE id = ?1", [id], |r| r.get::<_, String>(0)).map(Ok).map_err(DbError::from)
     })
     .await?;
     let after = checked.map_err(UndoFail::Undo)?;
     let Some(mut r) = record_of(&after) else {
-        let done = db::pool::with_user_db(pool, user, move |c| Ok::<_, String>(people::undo_link(c, id, now))).await?;
+        let done = db::pool::with_user_db(pool, user, move |c| Ok::<_, DbError>(people::undo_link(c, id, now))).await?;
         return done.map(|u| (u, Vec::new())).map_err(UndoFail::Undo);
     };
     let (_, country) = load(pool, user, Vec::new()).await?;
@@ -1124,18 +1119,18 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
     // The contact moved into as it was in Rave, then unlinked.
     let (target, snap) = (into, r.target.clone());
     let done = db::pool::with_user_db(pool, user, move |c| {
-        let tx = db::write_tx(c).map_err(sql)?;
+        let tx = db::write_tx(c)?;
         for g in &snap.groups_added {
-            tx.execute("DELETE FROM contact_group_members WHERE group_id = ?1 AND contact_id = ?2", params![g, target]).map_err(sql)?;
+            tx.execute("DELETE FROM contact_group_members WHERE group_id = ?1 AND contact_id = ?2", params![g, target])?;
         }
         if snap.starred {
-            tx.execute("UPDATE contacts SET is_favorite = 0 WHERE id = ?1", [&target]).map_err(sql)?;
+            tx.execute("UPDATE contacts SET is_favorite = 0 WHERE id = ?1", [&target])?;
         }
         if let Some((count, last)) = &snap.counts {
-            tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![target, count, last]).map_err(sql)?;
+            tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![target, count, last])?;
         }
-        tx.commit().map_err(sql)?;
-        Ok::<_, String>(people::undo_link(c, id, now))
+        tx.commit()?;
+        Ok::<_, DbError>(people::undo_link(c, id, now))
     })
     .await?;
     let undone = done.map_err(UndoFail::Undo)?;
@@ -1158,11 +1153,11 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
         } else {
             r.parts[n].state = "restored".into();
         }
-        return save(pool, user, id, r).await;
+        return Ok(save(pool, user, id, r).await?);
     };
     let Some(book) = r.parts[n].book else {
         r.parts[n].error = "invalid".into();
-        return save(pool, user, id, r).await;
+        return Ok(save(pool, user, id, r).await?);
     };
     let mut there = false;
     if r.parts[n].state != "deleted" {
@@ -1174,7 +1169,7 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
                 Ok(None) => {}
                 Err(e) => {
                     r.parts[n].error = code(&e);
-                    return save(pool, user, id, r).await;
+                    return Ok(save(pool, user, id, r).await?);
                 }
             }
         }
@@ -1183,15 +1178,15 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
         let (p, target) = (pid.clone(), into.to_string());
         db::pool::with_user_db(pool, user, move |c| {
             for l in &card.links {
-                c.execute("UPDATE chat_contact_links SET contact_id = ?3 WHERE user_id = ?1 AND contact_id = ?2", params![l, target, p]).map_err(sql)?;
+                c.execute("UPDATE chat_contact_links SET contact_id = ?3 WHERE user_id = ?1 AND contact_id = ?2", params![l, target, p])?;
             }
-            Ok::<_, String>(())
+            Ok::<_, DbError>(())
         })
         .await?;
     } else {
         if card.raw.is_empty() {
             r.parts[n].error = "expired".into();
-            return save(pool, user, id, r).await;
+            return Ok(save(pool, user, id, r).await?);
         }
         // A Google person made again carries a mark, saved first: a try
         // whose answer was lost is found on the next try, not made twice.
@@ -1202,7 +1197,7 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
                 Ok(f) => found = f,
                 Err(e) => {
                     r.parts[n].error = code(&e);
-                    return save(pool, user, id, r).await;
+                    return Ok(save(pool, user, id, r).await?);
                 }
             }
         }
@@ -1221,7 +1216,7 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
                     Ok(h) => h,
                     Err(e) => {
                         r.parts[n].error = code(&e);
-                        return save(pool, user, id, r).await;
+                        return Ok(save(pool, user, id, r).await?);
                     }
                 }
             }
@@ -1238,42 +1233,42 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
     if let Some(k) = &mut r.parts[n].card {
         k.making.clear();
     }
-    save(pool, user, id, r).await
+    Ok(save(pool, user, id, r).await?)
 }
 
 /// A deleted contact put back in its book (`href`): the contact made from
 /// it gets its old id `old` (a Google person comes back under a new
 /// resource name, so with a new contact), and its groups, chat links, star,
 /// counts and what it kept in Rave only, from `into` where the move gave them.
-fn put_back(conn: &Connection, book: i64, href: &str, old: &str, into: &str, card: &KeptCard) -> Result<(), String> {
-    let tx = db::write_tx(conn).map_err(sql)?;
+fn put_back(conn: &Connection, book: i64, href: &str, old: &str, into: &str, card: &KeptCard) -> Result<(), DbError> {
+    let tx = db::write_tx(conn)?;
     let Some(made) = address_books::contact_of_card(&tx, book, href)? else {
         tracing::warn!("A contact put back in its book got no contact in Rave");
-        return tx.commit().map_err(sql);
+        return tx.commit().map_err(DbError::from);
     };
     if made.id != old {
-        let taken: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM contacts WHERE id = ?1)", [old], |r| r.get(0)).map_err(sql)?;
+        let taken: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM contacts WHERE id = ?1)", [old], |r| r.get(0))?;
         if taken {
-            return Err("Another contact has the id of the contact to put back".into());
+            return Err(DbError::conflict("Another contact has the id of the contact to put back"));
         }
-        tx.execute("UPDATE contacts SET id = ?2 WHERE id = ?1", params![made.id, old]).map_err(sql)?;
-        tx.execute("UPDATE contact_photos SET contact_id = ?2 WHERE contact_id = ?1", params![made.id, old]).map_err(sql)?;
+        tx.execute("UPDATE contacts SET id = ?2 WHERE id = ?1", params![made.id, old])?;
+        tx.execute("UPDATE contact_photos SET contact_id = ?2 WHERE contact_id = ?1", params![made.id, old])?;
     }
     for g in &card.groups {
-        tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) SELECT id, ?2 FROM contact_groups WHERE id = ?1", params![g, old]).map_err(sql)?;
+        tx.execute("INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) SELECT id, ?2 FROM contact_groups WHERE id = ?1", params![g, old])?;
     }
     for l in &card.links {
-        tx.execute("UPDATE chat_contact_links SET contact_id = ?3 WHERE user_id = ?1 AND contact_id = ?2", params![l, into, old]).map_err(sql)?;
+        tx.execute("UPDATE chat_contact_links SET contact_id = ?3 WHERE user_id = ?1 AND contact_id = ?2", params![l, into, old])?;
     }
     if !card.google {
-        tx.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", params![old, card.favourite]).map_err(sql)?;
+        tx.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", params![old, card.favourite])?;
     }
-    tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![old, card.count, card.last_contacted]).map_err(sql)?;
+    tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![old, card.count, card.last_contacted])?;
     if card.local_extra.is_some() {
         let extra = LocalExtra::from_column(card.local_extra.as_deref());
         address_books::set_local_extra(&tx, old, extra.as_ref())?;
     }
-    tx.commit().map_err(sql)
+    tx.commit().map_err(DbError::from)
 }
 
 pub mod in_book;
