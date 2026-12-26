@@ -18,6 +18,7 @@ use crate::db::pool::DbPoolManager;
 use crate::db::server::{self, ServerDb};
 
 use super::doveadm::{Doveadm, DoveadmError};
+use crate::db::DbResult;
 
 /// The first run comes a minute after the start (not in the way of it).
 const FIRST_RUN: Duration = Duration::from_secs(60);
@@ -48,11 +49,11 @@ impl PurgeCtx {
 /// again gets the same directory name and must not find them), then its own
 /// rows and app tokens (`db::server::forget_login_rows`). The log keeps its
 /// entries. Returns how many user rows went.
-pub fn forget_user(conn: &rusqlite::Connection, login: &str) -> Result<usize, String> {
+pub fn forget_user(conn: &rusqlite::Connection, login: &str) -> DbResult<usize> {
     for hash in server::hashes_for_login(conn, login)? {
         crate::files::sharing::forget_user(conn, &hash)?;
     }
-    server::forget_login_rows(conn, login).map_err(String::from)
+    server::forget_login_rows(conn, login)
 }
 
 /// When the user's mail is purged, for a deletion at `pending_at`.
