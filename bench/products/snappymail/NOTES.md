@@ -41,3 +41,15 @@ recommendations, nothing more.
 - **Open a message**: a click shows the message beside the list; the time
   ends when its body text and the seven attachment names are shown.
 - **Users**: every user signs in through the login form; nothing to sync.
+
+## Known issue (3.3.3.1)
+
+On the development VM, once user01 had opened messages in the web suite,
+SnappyMail's PHP workers kept hanging in `gpgconf --kill gpg-agent <user01's
+.gnupg>`, which its GnuPG wrapper runs when a request ends
+(`app/libraries/snappymail/gpg/base.php`, `__destruct`; GnuPG is on by
+default, `[security] gnupg = On`). Those `gpgconf` processes never exit and
+spin, so the PHP-FPM pool fills up and the next users' sign-ins time out:
+the users suite records them as "did not finish", and the CPU figures taken
+after the web suite are not idle. The setting stays at its default (no
+tuning); to be checked against SnappyMail's next release before phase 1c.
