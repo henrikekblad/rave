@@ -225,6 +225,37 @@ describe("forward as attachment", () => {
     expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["small.pdf"]);
   });
 
+  it("checks the signed copy's own size against the limit, not the original's", async () => {
+    apiFile.mockImplementation(async (path: string) => new File(["x"], path, { type: "application/pdf" }));
+    apiPostFormData.mockImplementation(async (_: string, form: FormData) => {
+      const f = form.get("file") as File;
+      return { attachments: [{ id: f.name, filename: f.name, content_type: f.type, size: f.size }] };
+    });
+    const sized = (name: string, bytes: number) => {
+      const f = new File(["%PDF signed"], name, { type: "application/pdf" });
+      Object.defineProperty(f, "size", { value: bytes });
+      return f;
+    };
+    const withOffer = (size: number) =>
+      ({
+        ...message,
+        attachments: [
+          { id: "2", filename: "Offer.pdf", content_type: "application/pdf", size, content_id: null, inline: false },
+          { id: "3", filename: "Terms.pdf", content_type: "application/pdf", size: 3, content_id: null, inline: false },
+        ],
+      }) as MessageDetail;
+    // Grown past 25 MB by its signature: named, the others still go.
+    useComposeStore.getState().openForward({ subject: "Fwd: Offer", body: "<p></p>", isHtml: true });
+    const skipped = await attachForwardedFiles(withOffer(24 * 1024 * 1024), { attachmentId: "2", file: sized("Offer (signed).pdf", 26 * 1024 * 1024) });
+    expect(skipped).toEqual(["Offer (signed).pdf"]);
+    expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["Terms.pdf"]);
+    // An original over the limit whose copy is under it: the copy goes.
+    useComposeStore.getState().reset();
+    useComposeStore.getState().openForward({ subject: "Fwd: Offer", body: "<p></p>", isHtml: true });
+    expect(await attachForwardedFiles(withOffer(26 * 1024 * 1024), { attachmentId: "2", file: sized("Offer (signed).pdf", 1000) })).toEqual([]);
+    expect(useComposeStore.getState().attachments.map((a) => a.filename)).toEqual(["Offer (signed).pdf", "Terms.pdf"]);
+  });
+
   it("a forward without attachments fetches nothing", async () => {
     await attachForwardedFiles({ ...message, attachments: [] } as MessageDetail);
     expect(apiFile).not.toHaveBeenCalled();

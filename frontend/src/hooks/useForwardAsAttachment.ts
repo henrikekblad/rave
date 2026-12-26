@@ -68,15 +68,19 @@ export async function attachToOpenCompose(files: File[], mode: "forward" | "repl
  * after opening the forward. A PGP/MIME or S/MIME signature is left out: it
  * would not verify on the new message. A file over the 25 MB a draft takes is left
  * out too, the others still come; the names left out are returned. With
- * `replace`, that attachment goes as the file given instead.
+ * `replace`, that attachment goes as the file given instead, and the limit
+ * is the given file's size.
  */
 export async function attachForwardedFiles(message: MessageDetail, replace?: ForwardReplacement): Promise<string[]> {
   const files = message.attachments.filter(
     // The one replaced goes along even when it was shown inline.
     (a) => (!a.inline || a.id === replace?.attachmentId) && a.content_type.toLowerCase() !== "application/pgp-signature" && !isSmimePart(a, message.smime_status),
   );
-  const tooLarge = files.filter((a) => a.size > MAX_ATTACHMENT_BYTES).map((a) => a.filename || a.id);
-  const listed = files.filter((a) => a.size <= MAX_ATTACHMENT_BYTES);
+  // The size of what goes: the file given for the one replaced (a signed
+  // copy is larger than the original, or smaller).
+  const size = (a: (typeof files)[number]) => (replace && a.id === replace.attachmentId ? replace.file.size : a.size);
+  const tooLarge = files.filter((a) => size(a) > MAX_ATTACHMENT_BYTES).map((a) => (replace && a.id === replace.attachmentId ? replace.file.name : a.filename || a.id));
+  const listed = files.filter((a) => size(a) <= MAX_ATTACHMENT_BYTES);
   if (listed.length === 0) return tooLarge;
   const forward = claimForward();
   if (!forward) return tooLarge;
