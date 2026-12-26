@@ -466,6 +466,12 @@ fn web_page(data: &[u8]) -> Option<Sniffed> {
 /// `xls`. Only the directory is read. PowerPoint keeps its macros inside
 /// its document stream, which is not looked into.
 fn ole_macros(data: &[u8]) -> Option<&'static str> {
+    // The data is the sender's: a panic in the parser is no macro found,
+    // not a message that fails to show.
+    std::panic::catch_unwind(|| ole_macros_in(data)).ok().flatten()
+}
+
+fn ole_macros_in(data: &[u8]) -> Option<&'static str> {
     let file = cfb::CompoundFile::open(std::io::Cursor::new(data)).ok()?;
     let mut found = None;
     for entry in file.walk().take(MAX_ENTRIES) {
