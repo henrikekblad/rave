@@ -367,3 +367,48 @@ describe("useWebSocket: a message sent from the outbox", () => {
     expect(invalidatedKeys()).toContainEqual(["messages", "Sent"]);
   });
 });
+
+describe("useWebSocket: bookings found in a message's attachments", () => {
+  const ACCOUNT = { id: "acc-1", email: "alice@example.com", imapHost: "imap", smtpHost: "smtp" };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWebSocket.instances = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    useAuthStore.setState({ accounts: [ACCOUNT], activeAccountId: ACCOUNT.id });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function found(accountId = ACCOUNT.id) {
+    const event = { type: "BookingsFound", data: { folder: "INBOX", uid: 7, count: 1 } };
+    act(() => latestSocket().onmessage?.({ data: JSON.stringify({ accountId, event }) }));
+  }
+
+  it("shows the open message's card and loads \"Happening soon\" again", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["message", "INBOX", 7], { uid: 7, folder_name: "INBOX", flags: [] });
+    const { invalidatedKeys } = setup(queryClient);
+    act(() => latestSocket().open());
+    found();
+    expect(queryClient.getQueryData<{ bookings?: number }>(["message", "INBOX", 7])?.bookings).toBe(1);
+    expect(invalidatedKeys()).toEqual([["bookings", "message", "INBOX", 7], ["bookings", "upcoming"]]);
+  });
+
+  it("asks for the message again when it was not answered yet", () => {
+    const { invalidatedKeys } = setup();
+    act(() => latestSocket().open());
+    found();
+    expect(invalidatedKeys()).toEqual([["message", "INBOX", 7], ["bookings", "message", "INBOX", 7], ["bookings", "upcoming"]]);
+  });
+
+  it("leaves another account's caches alone", () => {
+    const { invalidate } = setup();
+    act(() => latestSocket().open());
+    found("acc-2");
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+});

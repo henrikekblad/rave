@@ -10,6 +10,7 @@ import { appLocale } from "@/lib/dateLocale";
 import type { useTranslations } from "@/lib/i18n";
 import type { Booking } from "@/types/generated/Booking";
 import type { FoundBooking } from "@/types/generated/FoundBooking";
+import type { MessageDetail } from "@/types/message";
 import type { MessageBookingsResponse } from "@/types/generated/MessageBookingsResponse";
 import type { UpcomingBookingsResponse } from "@/types/generated/UpcomingBookingsResponse";
 
@@ -65,6 +66,36 @@ export function dismissBooking(key: string, dismissed = true): Promise<unknown> 
 export function bookingsChanged(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: bookingKeys.all });
   void queryClient.invalidateQueries({ queryKey: ["calendar-events"] });
+}
+
+/**
+ * `BookingsFound`: reading a message's attachments (Wallet passes, barcodes)
+ * after it was opened, or by the deep indexing, changed its bookings; `count`
+ * how many it has now.
+ */
+export interface BookingsFoundEvent {
+  type: "BookingsFound";
+  data?: { folder?: string; uid?: number; count?: number };
+}
+
+/**
+ * The open reading pane shows the card at once (the message's count, its
+ * bookings), and "Happening soon" loads again.
+ */
+export function applyBookingsFound(queryClient: QueryClient, event: BookingsFoundEvent): void {
+  const { folder, uid, count } = event.data ?? {};
+  if (folder !== undefined && uid !== undefined) {
+    const messageKey = ["message", folder, uid];
+    const detail = queryClient.getQueryData<MessageDetail>(messageKey);
+    if (detail && count !== undefined) {
+      queryClient.setQueryData<MessageDetail>(messageKey, { ...detail, bookings: count });
+    } else {
+      // Not answered yet (the attachments were read first): ask again.
+      void queryClient.invalidateQueries({ queryKey: messageKey });
+    }
+    void queryClient.invalidateQueries({ queryKey: bookingKeys.message(folder, uid) });
+  }
+  void queryClient.invalidateQueries({ queryKey: ["bookings", "upcoming"] });
 }
 
 // ---------------------------------------------------------------------------

@@ -428,7 +428,7 @@ fn a_boarding_pass_fills_in_the_confirmations_flight() {
     pass.seat = Some("14C".into());
     pass.people = vec!["Carol Example".into()];
     pass.from = Some(rave_itinerary::Place::code("ARN"));
-    let n = store::add(&c, "INBOX", 1, vec![pass], VERSION).unwrap();
+    let n = store::add(&c, "INBOX", 1, vec![pass], VERSION).unwrap().total;
     assert_eq!(n, 2, "one booking each way, as before");
     let kept = store::for_message(&c, "INBOX", 1).unwrap();
     // The confirmation's fields stay; what it lacks comes from the pass.
@@ -440,7 +440,7 @@ fn a_boarding_pass_fills_in_the_confirmations_flight() {
     other.number = Some("XY 9".into());
     other.from = Some(rave_itinerary::Place::code("GOT"));
     other.to = Some(rave_itinerary::Place::code("AMS"));
-    assert_eq!(store::add(&c, "INBOX", 1, vec![other], VERSION).unwrap(), 3);
+    assert_eq!(store::add(&c, "INBOX", 1, vec![other], VERSION).unwrap().total, 3);
     let kept = store::for_message(&c, "INBOX", 1).unwrap();
     assert!(kept[2].booking.all_day());
     assert_eq!(kept[2].booking.title(), "Flight XY 9 GOT → AMS");
@@ -502,6 +502,74 @@ async fn a_wallet_pass_attachment_gives_its_flight() {
     assert_eq!((b.kind, b.start.as_str(), b.start_offset), (BookingKind::Flight, "2027-02-14T07:05", Some(60)));
     assert_eq!((b.number.as_deref(), b.seat.as_deref(), b.reference.as_deref()), (Some("XY 123"), Some("12A"), Some("ABC123")));
     assert_eq!(b.title(), "Flight XY 123 ARN → LHR");
+}
+
+/// A Wallet pass for flight XY 123 on 14 February 2027, as an attachment.
+fn wallet_pass() -> crate::imap::types::ImapAttachment {
+    use std::io::Write;
+    let pass = serde_json::json!({
+        "organizationName": "Example Air", "relevantDate": "2027-02-14T07:05+01:00",
+        "barcodes": [{"format": "PKBarcodeFormatPDF417", "message": bcbp(45)}],
+        "boardingPass": {"transitType": "PKTransitTypeAir"}
+    });
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("pass.json", zip::write::SimpleFileOptions::default()).unwrap();
+    zip.write_all(pass.to_string().as_bytes()).unwrap();
+    let data = zip.finish().unwrap().into_inner();
+    crate::imap::types::ImapAttachment { filename: Some("BoardingPass.pkpass".into()), content_type: "application/vnd.apple.pkpass".into(), size: data.len(), data, content_id: None }
+}
+
+#[tokio::test]
+async fn bookings_found_in_the_attachments_tell_the_open_rave() {
+    use crate::realtime::events::{EventBus, MailEvent};
+    let dir = tempfile::TempDir::new().unwrap();
+    let user = crate::auth::user_data::hash_email("alice@example.com");
+    crate::auth::user_data::provision_user_data(dir.path().to_str().unwrap(), &user).unwrap();
+    let pools = crate::db::pool::DbPoolManager::new(dir.path().to_str().unwrap().to_string(), 2, std::time::Duration::from_secs(600), 100);
+    let sent = at("2027-02-10T10:00");
+    crate::db::pool::with_user_db(&pools, &user, move |c| {
+        c.execute("INSERT INTO folders (name, flags) VALUES ('INBOX', '')", []).unwrap();
+        message(c, "INBOX", 7, "<p1@air.example.com>", sent);
+        Ok::<_, String>(())
+    })
+    .await
+    .unwrap();
+    let bus = EventBus::new();
+    let mut alice = bus.subscribe(&user).await;
+    let mut bob = bus.subscribe(&crate::auth::user_data::hash_email("bob@example.com")).await;
+    let inputs = itinerary::inputs(&[wallet_pass()]);
+
+    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &inputs, sent).await.unwrap(), 1);
+    match alice.try_recv() {
+        Ok(MailEvent::BookingsFound { folder, uid, count }) => assert_eq!((folder.as_str(), uid, count), ("INBOX", 7, 1)),
+        other => panic!("expected BookingsFound, got {other:?}"),
+    }
+    assert!(bob.try_recv().is_err(), "only the user whose message it is");
+
+    // Read again (nothing new): nothing to tell.
+    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &inputs, sent).await.unwrap(), 1);
+    assert!(alice.try_recv().is_err(), "what the message has did not change");
+    // Attachments without bookings: nothing either.
+    assert_eq!(read_attachments(&pools, &bus, &user, "INBOX", 7, &[], sent).await.unwrap(), 1);
+    assert!(alice.try_recv().is_err());
+}
+
+#[test]
+fn adding_reports_whether_the_message_changed() {
+    let c = conn();
+    message(&c, "INBOX", 1, "<f1@air.example.com>", at("2027-01-05T10:00"));
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    assert_eq!(store::add(&c, "INBOX", 1, vec![], VERSION).unwrap(), store::Added { total: 2, changed: false });
+    // The confirmation's own flight again, nothing more to it.
+    let same = itinerary::to_itinerary(find(FLIGHT)[0].clone());
+    assert!(!store::add(&c, "INBOX", 1, vec![same], VERSION).unwrap().changed);
+    let mut seat = rave_itinerary::Booking::new(rave_itinerary::Kind::Flight, "2027-01-12".into());
+    seat.number = Some("EX1415".into());
+    seat.reference = find(FLIGHT)[0].reference.clone();
+    seat.people = vec!["Carol Example".into()];
+    seat.from = Some(rave_itinerary::Place::code("ARN"));
+    assert_eq!(store::add(&c, "INBOX", 1, vec![seat], VERSION).unwrap(), store::Added { total: 2, changed: true }, "filled in");
+    assert_eq!(store::add(&c, "INBOX", 9, vec![], VERSION).unwrap(), store::Added::default(), "no such message");
 }
 
 #[test]

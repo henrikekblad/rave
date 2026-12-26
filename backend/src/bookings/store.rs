@@ -52,13 +52,25 @@ pub fn bookings_of(conn: &Connection, message_id: &str) -> Result<Vec<Booking>, 
     Ok(rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect())
 }
 
+/// What [`add`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Added {
+    /// How many bookings the message has now.
+    pub total: usize,
+    /// What is kept for the message changed (a booking more, or one filled in).
+    pub changed: bool,
+}
+
 /// Adds `more` (from the message's attachments) to what message `uid` in
-/// `folder` has, the same booking once. Returns how many it has then.
-pub fn add(conn: &Connection, folder: &str, uid: u32, more: Vec<rave_itinerary::Booking>, version: i64) -> Result<usize, String> {
-    let Some(message_id) = message_id_of(conn, folder, uid)? else { return Ok(0) };
-    let merged = super::itinerary::merge(bookings_of(conn, &message_id)?, more);
+/// `folder` has, the same booking once.
+pub fn add(conn: &Connection, folder: &str, uid: u32, more: Vec<rave_itinerary::Booking>, version: i64) -> Result<Added, String> {
+    let Some(message_id) = message_id_of(conn, folder, uid)? else { return Ok(Added::default()) };
+    let before = bookings_of(conn, &message_id)?;
+    let merged = super::itinerary::merge(before.clone(), more);
     save(conn, &message_id, &merged, version)?;
-    Ok(merged.len())
+    // Only the bookings with a time are kept (`save`).
+    let changed = !merged.iter().filter(|b| b.span().is_some()).eq(before.iter());
+    Ok(Added { total: merged.len(), changed })
 }
 
 /// How many bookings the message was found to have, when it was read by

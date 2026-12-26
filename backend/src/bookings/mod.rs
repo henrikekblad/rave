@@ -23,6 +23,7 @@ mod tests;
 pub use normalize::{Booking, BookingKind, BookingPlace};
 
 use crate::imap::types::ImapAttachment;
+use crate::realtime::events::{EventBus, MailEvent};
 
 /// The reader's version: mail read by an older one is read again when
 /// opened. 3: the per-sender rules and the attachments (#272).
@@ -102,9 +103,17 @@ pub fn shapes(attachments: &[ImapAttachment]) -> Vec<(String, Option<String>, us
 /// Reads the bookings in the attachments of message `uid` in `folder`
 /// (Wallet passes; barcodes in PDFs and pictures, in the OCR worker) and
 /// adds them to what it has, noting the message as read (so they are not
-/// read again on every opening). Returns how many it has then.
-pub async fn read_attachments(pools: &crate::db::pool::DbPoolManager, user: &str, folder: &str, uid: u32, attachments: &[ImapAttachment], date_epoch: i64) -> Result<usize, String> {
+/// read again on every opening). When that changed what the message has,
+/// the user's open Rave is told (`MailEvent::BookingsFound`), so a reading
+/// pane showing it gets the card now. `user` is the one whose data has the
+/// message (a member's own, for a shared mailbox's folder). Returns how many
+/// it has then.
+pub async fn read_attachments(pools: &crate::db::pool::DbPoolManager, events: &EventBus, user: &str, folder: &str, uid: u32, attachments: &[ImapAttachment], date_epoch: i64) -> Result<usize, String> {
     let more = itinerary::from_attachments(user, attachments, itinerary::mail_day(date_epoch)).await;
-    let folder = folder.to_string();
-    crate::db::pool::with_user_db(pools, user, move |conn| store::add(conn, &folder, uid, more, VERSION)).await
+    let name = folder.to_string();
+    let added = crate::db::pool::with_user_db(pools, user, move |conn| store::add(conn, &name, uid, more, VERSION)).await?;
+    if added.changed {
+        events.publish(user, MailEvent::BookingsFound { folder: folder.to_string(), uid, count: u32::try_from(added.total).unwrap_or(u32::MAX) }).await;
+    }
+    Ok(added.total)
 }

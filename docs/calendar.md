@@ -393,8 +393,10 @@ Many senders put no schema.org data in their mail. Rave also reads, in mail up t
   `backend/crates/itinerary/src/rules.rs`, with examples for made-up senders.
 
 Pictures and PDFs are read by the same worker process, with the same limits, as the text
-recognition of attachments; at most three per message and up to 10 MB each. What a message's
-attachments held shows the next time it is opened.
+recognition of attachments; at most three per message and up to 10 MB each. This happens in the
+background, after the message is opened or when Rave fetches it for search: when its attachments
+hold a booking, the open message shows the booking card as soon as they are read, and "Happening
+soon" lists it.
 
 ## Calendars on your phone (CalDAV)
 
