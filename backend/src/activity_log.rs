@@ -60,6 +60,8 @@ pub mod kind {
     pub const CLEANUP: &str = "cleanup";
     /// Deletions here mirrored to the source.
     pub const MIRROR: &str = "mirror";
+    /// Read, starred and answered sent back to the source.
+    pub const FLAGS: &str = "flags";
     /// Imported mail removed at the source.
     pub const IMPORT_CLEANUP: &str = "import_cleanup";
     /// Moves into or out of the spam folder at the source.
@@ -163,6 +165,13 @@ pub mod status {
     pub const AMBIGUOUS: &str = "ambiguous";
     /// Already where it was to go.
     pub const UNCHANGED: &str = "unchanged";
+    /// Marked read at the source (sending read, starred and answered back;
+    /// one row per change, see `db::activity_log::CHANGE_STATUSES`).
+    pub const READ: &str = "read";
+    pub const UNREAD: &str = "unread";
+    pub const STARRED: &str = "starred";
+    pub const UNSTARRED: &str = "unstarred";
+    pub const ANSWERED: &str = "answered";
 }
 
 /// The status of messages whose move ended in `e`: unconfirmed only when

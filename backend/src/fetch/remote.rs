@@ -208,6 +208,10 @@ pub trait RemoteSession: Send {
     async fn uid_copy(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
     /// UID STORE +FLAGS.SILENT (\Deleted).
     async fn mark_deleted(&mut self, uids: &[u32]) -> Result<(), FetchError>;
+    /// UID STORE +FLAGS.SILENT (`add`) or -FLAGS.SILENT of these system
+    /// flags (`\Seen`, `\Flagged`, `\Answered`) on messages of the
+    /// selected folder; a UID gone meanwhile is skipped by the server.
+    async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError>;
     /// UID EXPUNGE (RFC 4315, UIDPLUS): removes only these UIDs. There is
     /// deliberately no plain EXPUNGE here.
     async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError>;
@@ -1005,6 +1009,26 @@ impl RemoteSession for RealSession {
         let s = self.s(META_BUDGET)?;
         let r = timed_for(COMMAND_TIMEOUT, async {
             let stream = s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?;
+            let _ = stream.collect::<Vec<_>>().await;
+            Ok(())
+        })
+        .await;
+        self.check(r)
+    }
+
+    async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError> {
+        if uids.is_empty() || flags.is_empty() {
+            return Ok(());
+        }
+        // Only system flags Rave names, never text from elsewhere.
+        if !flags.iter().all(|f| ["\\Seen", "\\Flagged", "\\Answered"].contains(f)) {
+            return Err(FetchError::new(super::codes::INVALID, "Not a flag Rave sends"));
+        }
+        let set = uid_set(uids);
+        let query = format!("{}FLAGS.SILENT ({})", if add { "+" } else { "-" }, flags.join(" "));
+        let s = self.s(META_BUDGET)?;
+        let r = timed_for(COMMAND_TIMEOUT, async {
+            let stream = s.uid_store(&set, &query).await?;
             let _ = stream.collect::<Vec<_>>().await;
             Ok(())
         })

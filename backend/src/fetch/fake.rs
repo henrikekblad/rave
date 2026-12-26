@@ -106,6 +106,10 @@ pub struct FakeState {
     pub remove_on_select: Option<(String, usize)>,
     /// The `check` of every IDLE (the fake waits for it, or for a wake).
     pub idles: Vec<Option<Duration>>,
+    /// (folder, uids, "+" or "-", flags) of every flag STORE but `\Deleted`.
+    pub stores: Vec<(String, Vec<u32>, String, Vec<String>)>,
+    /// The next this many flag STOREs fail and break the session.
+    pub fail_stores: u32,
 }
 
 /// The connection dropping, as the real session reports it.
@@ -638,6 +642,34 @@ impl RemoteSession for FakeSession {
                     && !m.flags.iter().any(|x| x == "\\Deleted")
                 {
                     m.flags.push("\\Deleted".into());
+                }
+            }
+        })
+    }
+
+    async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError> {
+        self.alive()?;
+        let folder = self.selected.clone().ok_or_else(|| FetchError::new(codes::PROTOCOL, "nothing selected"))?;
+        {
+            let mut s = self.server.state.lock().unwrap();
+            if s.fail_stores > 0 {
+                s.fail_stores -= 1;
+                drop(s);
+                self.broken = true;
+                return Err(dropped());
+            }
+            s.stores.push((folder, uids.to_vec(), if add { "+" } else { "-" }.into(), flags.iter().map(|f| f.to_string()).collect()));
+        }
+        self.with(|f| {
+            for u in uids {
+                let Some(m) = f.messages.get_mut(u) else { continue };
+                for flag in flags {
+                    let has = m.flags.iter().any(|x| x.eq_ignore_ascii_case(flag));
+                    if add && !has {
+                        m.flags.push(flag.to_string());
+                    } else if !add {
+                        m.flags.retain(|x| !x.eq_ignore_ascii_case(flag));
+                    }
                 }
             }
         })
