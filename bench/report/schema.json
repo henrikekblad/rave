@@ -20,7 +20,7 @@
     },
     "setup": { "type": "string", "description": "Rave: A (mail only), B (+ chat), C (+ Files and OCR), D (AIO :full). Others: default." },
     "shared_dovecot": { "type": "boolean", "description": "false when the product brings its own mail server (Rave D, the all-in-one image); its memory then includes it." },
-    "publishable": { "type": "boolean", "description": "false for development hosts (nas2): such figures are never published." },
+    "publishable": { "type": "boolean", "description": "false for development hosts: such figures are never published." },
     "images": {
       "type": "array",
       "items": {

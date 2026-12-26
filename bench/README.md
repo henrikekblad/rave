@@ -99,7 +99,7 @@ For developing the harness, a small synthetic corpus and short windows:
 bench/corpus/make-synthetic.py /tmp/syn
 bench/corpus/build.py /tmp/syn /tmp/build --large 5000 --source synthetic
 bench/corpus/load-dovecot.sh load /tmp/build /tmp/snap
-bench/run.sh --host nas2-dev --snapshot /tmp/snap --runs 2 --iterations 3 --settle 60 --idle 120 --wait-load 600
+bench/run.sh --host dev --snapshot /tmp/snap --runs 2 --iterations 3 --settle 60 --idle 120 --wait-load 600
 ```
 
 On the Enron corpus a development run can skip the hours of full-text
@@ -107,7 +107,7 @@ indexing (`--index-wait sync`); searches then miss older mail and the idle
 window is not idle for long, so such figures are only for the harness:
 
 ```bash
-bench/run.sh --host nas2-dev --snapshot /srv/bench/snap --setup B --suite server \
+bench/run.sh --host dev --snapshot /srv/bench/snap --setup B --suite server \
   --index-wait sync --runs 1 --settle 120 --idle 120
 ```
 
@@ -206,8 +206,8 @@ node); the bench VM needs a key that may run `pvesh get` there.
   CPU (`--pve-ssh root@node --pve-node NAME --pve-self-vmid ID`) so a run on
   a busy node can be thrown away. Results from it are made with
   `--publishable`.
-- **Development**: VM 915 `rave-bench-dev` on nas2 (4 vCPU host, 8 GB, 64 GB,
-  Debian 13, tag `rave-test`, snapshot `clean`). nas2 shares its CPU with
+- **Development**: a VM on a shared Proxmox host (4 vCPU host, 8 GB, 64 GB,
+  Debian 13, tag `rave-test`, snapshot `clean`). That host shares its CPU with
   other guests, so **its figures are never published**: results from it say
   `"publishable": false`.
 - **Client**: by default the browser runs on the bench host itself

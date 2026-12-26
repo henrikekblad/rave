@@ -52,7 +52,7 @@
 #     pvesh; the sampler records it during the run as well).
 #
 # --publishable marks the result as measured on the reference host. Without
-# it (development hosts such as the VM on nas2) the result says
+# it (development hosts on a shared machine) the result says
 # "publishable": false and must not be published.
 set -euo pipefail
 
@@ -98,7 +98,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n $HOST_NAME ]] || die "--host is required (a name for the result, e.g. n150 or nas2-dev)"
+[[ -n $HOST_NAME ]] || die "--host is required (a name for the result, e.g. n150 or dev)"
 [[ -f $SNAP/snapshot.json && -f $SNAP/mail.tar.zst ]] || die "--snapshot: no snapshot.json + mail.tar.zst in '$SNAP' (corpus/load-dovecot.sh load)"
 SNAP=$(cd "$SNAP" && pwd)
 PRODUCT_DIR=$BENCH_DIR/products/$PRODUCT
