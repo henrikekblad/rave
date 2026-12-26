@@ -24,6 +24,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/hooks/useSwipeActions", () => ({
   useSwipeActions: () => ({
     folders: { archive: "Archive", trash: "Trash", spam: "Spam", snoozed: "Snoozed" },
+    foldersOf: () => ({ archive: "Archive", trash: "Trash", spam: "Spam", snoozed: "Snoozed" }),
     run: m.run,
     moveTo: m.moveTo,
     notSpam: m.notSpam,

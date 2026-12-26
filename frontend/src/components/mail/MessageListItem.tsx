@@ -369,8 +369,8 @@ export const MessageListItem = memo(function MessageListItem({
     if (!swipe) return row;
     return (
       <SwipeableRow
-        right={bulkSelectMode ? "none" : effectiveSwipeAction(swipe.right, message.folder_name, swipe.folders)}
-        left={bulkSelectMode ? "none" : effectiveSwipeAction(swipe.left, message.folder_name, swipe.folders)}
+        right={bulkSelectMode ? "none" : effectiveSwipeAction(swipe.right, message.folder_name, swipe.foldersOf?.(message.folder_name) ?? swipe.folders)}
+        left={bulkSelectMode ? "none" : effectiveSwipeAction(swipe.left, message.folder_name, swipe.foldersOf?.(message.folder_name) ?? swipe.folders)}
         unread={isUnread}
         flagged={isFlagged}
         reducedMotion={swipe.reducedMotion}

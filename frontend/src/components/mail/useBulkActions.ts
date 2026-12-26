@@ -390,28 +390,65 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const canAssign = !allMatching && sharedFolder?.rights === "send";
   const handleAssign = () => (canAssign ? openAssignPicker(selectedMessages[0].folder, selectedMessages.map((m) => m.uid), true) : false);
 
-  const archiveFolder = findSpecialFolder(folders, "archive", activeFolder);
-  const canArchive = !!archiveFolder && selectedMessages.some(({ folder }) => folder !== archiveFolder);
+  /**
+   * Archive and spam: each message to its own mailbox's folder (a shared
+   * mailbox has its own), as delete takes each to its own trash, so a
+   * selection over several mailbox's folders (All Sent, a search) never
+   * moves mail from one mailbox into another. For all matching the server
+   * does the same (`routes::bulk_jobs`).
+   */
+  const moveEachTo = (
+    toOf: (folder: string) => string | null,
+    label: (count: number) => string,
+    before?: (selection: Selection) => void,
+    each?: MoveUndo["each"],
+  ) =>
+    runBulkAction(
+      (folder, uids) => {
+        const to = toOf(folder);
+        // A mailbox without such a folder: its messages stay, counted as skipped.
+        if (!to) return Promise.resolve({ failed_uids: uids });
+        return folder === to
+          ? Promise.resolve({ failed_uids: [] })
+          : bulkMoveMessages.mutateAsync({ fromFolder: folder, toFolder: to, uids });
+      },
+      true,
+      (selection) => {
+        closeOpenIfSelected(toOf(activeFolder) ?? undefined, selection);
+        before?.(selection);
+      },
+      { to: toOf, label, each },
+    );
+  const leaves = (toOf: (folder: string) => string | null) =>
+    selectedMessages.some(({ folder }) => {
+      const to = toOf(folder);
+      return !!to && folder !== to;
+    });
+
+  const archiveOf = (folder: string) => findSpecialFolder(folders, "archive", folder);
+  const archiveFolder = archiveOf(activeFolder) ?? selectedMessages.map(({ folder }) => archiveOf(folder)).find(Boolean) ?? null;
+  const canArchive = leaves(archiveOf);
   const handleArchive = () => {
     if (!archiveFolder || !canArchive) return;
     if (allMatching) return runOnAllMatching({ action: "archive", to: archiveFolder });
-    handleMoveTo(archiveFolder, (count) => t("archivedCount", { count }));
+    void moveEachTo(archiveOf, (count) => t("archivedCount", { count }));
   };
 
   // Spam: into the spam folder, telling the spam filter (as a single
   // message's Spam does; for all matching the move alone). Undo tells it
   // they are not spam after all, as the spam swipe's Undo does.
-  const spamFolder = findSpecialFolder(folders, "spam", activeFolder);
-  const canSpam = !!spamFolder && selectedMessages.some(({ folder }) => folder !== spamFolder);
+  const spamOf = (folder: string) => findSpecialFolder(folders, "spam", folder);
+  const spamFolder = spamOf(activeFolder) ?? selectedMessages.map(({ folder }) => spamOf(folder)).find(Boolean) ?? null;
+  const canSpam = leaves(spamOf);
   const handleSpam = () => {
     if (!spamFolder || !canSpam) return;
     if (allMatching) return runOnAllMatching({ action: "spam", to: spamFolder });
-    void moveTo(
-      spamFolder,
+    void moveEachTo(
+      spamOf,
       (count) => t("spamCount", { count }),
       (selection) => {
         for (const [folder, uids] of present(selection)) {
-          if (folder !== spamFolder) for (const uid of uids) reportSpam.mutate({ folder, uid });
+          if (folder !== spamOf(folder)) for (const uid of uids) reportSpam.mutate({ folder, uid });
         }
       },
       (folder, uid) => reportHam.mutate({ folder, uid }),

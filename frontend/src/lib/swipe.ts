@@ -192,6 +192,8 @@ export interface RowSwipe {
   right: SwipeAction;
   left: SwipeAction;
   folders: SwipeFolders;
+  /** A row's own mailbox's folders, where a list spans several (a search, All Sent); else `folders`. */
+  foldersOf?: (folder: string) => SwipeFolders;
   reducedMotion: boolean;
   onAction: (action: SwipeAction, message: MessageHeader) => Promise<unknown> | void;
 }
