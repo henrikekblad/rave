@@ -20,3 +20,7 @@ Script Project Authors) and Caveat (Copyright 2014 The Caveat Project Authors),
 Latin and Latin Extended subsets as Google Fonts serves them, under the SIL Open
 Font License 1.1 (OFL-DancingScript.txt and OFL-Caveat.txt beside them), for
 typed signatures when signing a PDF.
+
+backend/crates/itinerary/fixtures/ holds test samples adapted from KDE Itinerary's
+test data (https://invent.kde.org/pim/kitinerary, autotests/extractordata/), which
+is under CC0-1.0; each has a .license file naming its source (fixtures/README.md).
