@@ -13,7 +13,7 @@
 // The decoders and the worker process's side live in the rave-decode crate
 // (backend/crates/decode); they are re-exported here so `crate::ocr::pdf`
 // and the like keep working.
-pub use rave_decode::ocr::{IMAGE_TESSDATA, heif, jpx, order, pdf_thumb, psd, qr, worker};
+pub use rave_decode::ocr::{IMAGE_TESSDATA, barcode, heif, jpx, order, pdf_thumb, psd, qr, worker};
 pub mod langs;
 pub mod render;
 pub mod video;

@@ -1,0 +1,15 @@
+# A made-up hairdresser's booking in Swedish (fixtures/salon-booking.txt):
+# no year in the date, so it comes from the mail's date.
+id = "example-salon"
+kind = "event"
+from = ["salon.example.com"]
+subject = ["Bokningsbekräftelse"]
+markers = ["Tack för din bokning"]
+cancelled = ["din bokning är avbokad"]
+
+[fields]
+name = '^Behandling:\s*(.+)$'
+place = '^Tack för din bokning hos (.+?)\.$'
+address = '^Adress:\s*(.+)$'
+start = '^Tid: \p{L}+ (?P<day>\d{1,2}) (?P<month>\p{L}+) kl\. (?P<hour>\d{1,2}):(?P<minute>\d{2})'
+end = '^Tid: .+?–(?P<hour>\d{1,2}):(?P<minute>\d{2})$'

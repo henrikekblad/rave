@@ -1,0 +1,7 @@
+EXAMPLE COACH E-TICKET
+Ticket no. EC-55001
+Passenger Carol Example
+Line X12
+From Example Town Bus Station
+To Sampleton Airport
+Date 2027-06-01 Departure 08:00 Arrival 10:30

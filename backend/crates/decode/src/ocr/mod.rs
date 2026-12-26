@@ -1,10 +1,11 @@
 //! The OCR's decoders and the `ocr-worker` process (`worker`): pictures and
 //! scanned PDF pages decoded to grey pixels, Tesseract (feature `ocr`), the
-//! searchable PDFs, QR codes and the JPEG previews. All of it runs in the
+//! searchable PDFs, QR codes and other barcodes, and the JPEG previews. All of it runs in the
 //! worker process only; the server's side (starting the worker with its
 //! limits, the language settings) is the server's `ocr` module, which
 //! re-exports these. See docs/search.md.
 
+pub mod barcode;
 pub mod decode;
 pub mod gray;
 pub mod heif;

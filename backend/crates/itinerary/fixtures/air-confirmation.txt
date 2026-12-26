@@ -1,0 +1,13 @@
+Example Air
+Thank you for booking with Example Air!
+
+Booking code: QX7PLM
+Passenger: Alice Example
+
+Flight XY 1234
+Gothenburg (GOT) → Amsterdam (AMS)
+Date: Fri 2 April 2027
+Departure 18:25 – Arrival 20:10
+
+Baggage: 1 × 23 kg
+Manage your booking at https://air.example.com/manage

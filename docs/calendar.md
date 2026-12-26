@@ -365,11 +365,36 @@ your server when the mail is opened or indexed, and shows a card above the messa
   than once, the newest mail's version is shown.
 
 Only mail outside Junk/Spam and Trash is read, and a booking whose mails all went to the trash
-leaves the list. Nothing is guessed from the text of a mail: without the schema.org data there is
-no card. Nothing is sent anywhere and no AI is involved. The kinds read are `FlightReservation`,
-`TrainReservation`, `BusReservation`, `LodgingReservation`, `FoodEstablishmentReservation`,
-`EventReservation` and `RentalCarReservation`; mail opened before this version is read the next
-time you open it, and new mail as it is indexed (Settings → Search → *Full text*) or opened.
+leaves the list. Nothing is guessed from the text of a mail. Nothing is sent anywhere and no AI is
+involved. The kinds read are `FlightReservation`, `TrainReservation`, `BusReservation`,
+`LodgingReservation`, `FoodEstablishmentReservation`, `EventReservation` and
+`RentalCarReservation`; mail opened before this version is read the next time you open it, and
+new mail as it is indexed (Settings → Search → *Full text*) or opened.
+
+### Boarding passes, Wallet passes and senders without schema.org
+
+Many senders put no schema.org data in their mail. Rave also reads, in mail up to 60 days old:
+
+- **Boarding passes**: the barcode (PDF417, Aztec or QR) on a boarding pass sent as a PDF or a
+  picture holds the passenger, the booking reference, the flight, the airports, the seat and the
+  day of the flight (IATA's BCBP format). The barcode has no year and no time: the year comes
+  from the boarding pass's date of issue when it has one, else from the mail's date, and the
+  booking is for the whole day until a confirmation with the times (or the pass's Wallet file)
+  says when. With a confirmation for the same flight (same booking reference and flight number)
+  the two are one booking: the confirmation's times with the boarding pass's seat.
+- **Apple Wallet passes** (`.pkpass` attachments): boarding passes, train and bus tickets and
+  event tickets, with the times, places, seats and confirmation number the pass gives.
+- **Rail tickets** in the UIC 918.3 barcode are recognised, but give no booking yet (their FCB
+  data is not read yet); signed formats that need the issuer's keys are left alone.
+- **Rules per sender**: small rule files that read a sender's confirmations (the booking
+  reference, times and places by fixed patterns) for senders that send no schema.org data. A
+  rule only reads mail from its own sender and gives nothing at all when the mail no longer looks
+  as it expects. Rave ships none yet; how they are written is in
+  `backend/crates/itinerary/src/rules.rs`, with examples for made-up senders.
+
+Pictures and PDFs are read by the same worker process, with the same limits, as the text
+recognition of attachments; at most three per message and up to 10 MB each. What a message's
+attachments held shows the next time it is opened.
 
 ## Calendars on your phone (CalDAV)
 
