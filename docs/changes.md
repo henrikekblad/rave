@@ -724,6 +724,16 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   make lists with `X509CrlBuilder` (reason codes, stale, forged, the issuer revoked, lists inside
   the signature); `backend/testdata/smime/test.crl` (`make-crl.sh`) for the store's tests.
 
+- **Only the signed part of OpenPGP signed mail** ([mail.md](mail.md#pgp)): `parse_body`
+  reads child 0 of an OpenPGP `multipart/signed` (`pgp_signed_parts`, as `rave_smime::signed_part`
+  for S/MIME) for the text, HTML and files, lists child 1 when it is `application/pgp-signature`,
+  and detects the PGP status on the whole message; `PgpMessageStatus.outside` is set for more
+  than two children, and the web then shows *Invalid signature* without verifying. Per-user
+  migration V172 marks signed messages (an attachment list naming a PKCS#7 or PGP signature, or
+  such headers) `indexed = 0` with their attachment indexing reset, so the deep indexer replaces
+  index entries made with the parts beside the signed one (V171 had dropped the S/MIME bodies
+  but kept them indexed), and drops cached OpenPGP signed bodies.
+
 - **Bookings found in mail** ([calendar.md](calendar.md#bookings-found-in-mail), board card
   #264): `bookings::extract` reads a mail's HTML with html5ever's tokenizer (the version ammonia
   already brings) into a small element tree: `<script type="application/ld+json">` blocks (also in
