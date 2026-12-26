@@ -292,19 +292,24 @@ pub fn mine(conn: &Connection, page: i64, who: &Who, now: i64) -> Result<Vec<Spa
     Ok(out)
 }
 
-/// Unconfirmed bookings that still hold a place, on the page and for `email`.
-pub fn unverified_counts(conn: &Connection, page: i64, email: &str, now: i64) -> Result<(i64, i64), String> {
-    conn.query_row(
-        "SELECT COUNT(*), COALESCE(SUM(email = ?2), 0) FROM bookings WHERE page_id = ?1 AND status = 'unverified' AND hold_until > ?3",
-        params![page, email, now],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .map_err(sql)
+/// The addresses of the page's unconfirmed bookings that still hold a place
+/// (at most [`super::MAX_UNVERIFIED_PER_PAGE`] are let in, so few).
+pub fn unverified_addresses(conn: &Connection, page: i64, now: i64) -> Result<Vec<String>, String> {
+    let mut st = conn.prepare("SELECT email FROM bookings WHERE page_id = ?1 AND status = 'unverified' AND hold_until > ?2").map_err(sql)?;
+    let rows = st.query_map(params![page, now], |r| r.get(0)).map_err(sql)?;
+    rows.collect::<Result<Vec<String>, _>>().map_err(sql)
 }
 
-/// Bookings made on the page since `since`.
+/// Bookings made on the page since `since` that counted: not those still
+/// waiting for their address to be confirmed, nor those whose hold ran out
+/// (they are limited apart, and must not use up the page's hour).
 pub fn made_since(conn: &Connection, page: i64, since: i64) -> Result<i64, String> {
-    conn.query_row("SELECT COUNT(*) FROM bookings WHERE page_id = ?1 AND created_at >= ?2", params![page, since], |r| r.get(0)).map_err(sql)
+    conn.query_row(
+        "SELECT COUNT(*) FROM bookings WHERE page_id = ?1 AND created_at >= ?2 AND status NOT IN ('unverified', 'expired')",
+        params![page, since],
+        |r| r.get(0),
+    )
+    .map_err(sql)
 }
 
 /// Unconfirmed bookings whose hold ran out are 'expired'.

@@ -20,7 +20,7 @@ use serde::Serialize;
 use super::mail::{self, Sending, Words};
 use super::slots::{self, Ask, Slot};
 use super::store::{self, Booking, Page, Who};
-use super::{Mode, busy, codes};
+use super::{Mode, busy, codes, limits};
 use crate::app::AppServices;
 use crate::auth::session::SessionState;
 use crate::db;
@@ -149,6 +149,20 @@ impl Booker {
             return Err(FlowError::SignIn);
         }
         Ok(Booker::User { hash: session.user_hash.clone(), login: session.email.to_lowercase() })
+    }
+
+    /// The booker of a signed-in session as this server knows them; `None`
+    /// for an account that signs in through a mail server of its own
+    /// (`ALLOW_CUSTOM_MAIL_SERVERS`): anyone can sign in as any address
+    /// there, so it is no user of this server for a page and books as
+    /// someone with the link does (as Files and calendar sharing treat it).
+    pub async fn signed_in(services: &AppServices, session: &SessionState) -> R<Option<Booker>> {
+        let booker = Booker::of(session)?;
+        let hash = session.user_hash.clone();
+        if server(services, move |c| crate::files::sharing::on_custom_server(c, &hash)).await? {
+            return Ok(None);
+        }
+        Ok(Some(booker))
     }
 
     fn who(&self, email: &str) -> Who {
@@ -380,6 +394,9 @@ pub struct Request {
     pub note: String,
     /// The booker's zone (IANA), for the mails.
     pub time_zone: Option<String>,
+    /// Who sent the request, for the per-client limits
+    /// (`limits::client_of_ip`, `limits::client_of_user`).
+    pub client: String,
 }
 
 /// What became of a booking.
@@ -397,10 +414,32 @@ fn clean(s: &str, max: usize) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect::<String>().trim().to_string()
 }
 
+/// A booker's name: one line, white space run together.
+fn clean_name(s: &str) -> String {
+    let one_line: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    one_line.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect::<String>().trim().to_string()
+}
+
+/// A booking's times as its event stores them: local times on the page's
+/// zone, or (when a local time does not name the instant alone: the hour
+/// repeated as the clocks go back, where a slot can even end before it
+/// starts by the clock) UTC. Returns (start, end, zone).
+fn event_times(rules: &super::Rules, start: DateTime<Utc>, end: DateTime<Utc>) -> (String, String, String) {
+    use chrono::TimeZone;
+    let zone = rules.zone();
+    let fmt = |t: chrono::NaiveDateTime| t.format("%Y-%m-%dT%H:%M:%S").to_string();
+    let (s, e) = (start.with_timezone(&zone).naive_local(), end.with_timezone(&zone).naive_local());
+    let alone = |n: chrono::NaiveDateTime, t: DateTime<Utc>| zone.from_local_datetime(&n).single().is_some_and(|x| x.with_timezone(&Utc) == t);
+    if s < e && alone(s, start) && alone(e, end) {
+        (fmt(s), fmt(e), rules.time_zone.clone())
+    } else {
+        (fmt(start.naive_utc()), fmt(end.naive_utc()), "UTC".to_string())
+    }
+}
+
 /// The event a pending or confirmed booking is in the page's calendar.
 fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, confirmed: bool) -> R<String> {
-    let zone = page.rules.zone();
-    let fmt = |t: DateTime<Utc>| t.with_timezone(&zone).naive_local().format("%Y-%m-%dT%H:%M:%S").to_string();
+    let (start_time, end_time, time_zone) = event_times(&page.rules, b.start(), b.end());
     let sender = crate::calendar::scheduling::deliver::organizer_for(conn, page.calendar_id, owner_login).map_err(|e| FlowError::Db(format!("{e:?}")))?;
     let mut description = format!("Booked by {} <{}> on the booking page \"{}\".", b.name, b.email, page.title);
     if !b.note.is_empty() {
@@ -408,12 +447,12 @@ fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, co
         description.push_str(&b.note);
     }
     let attendees = if confirmed { serde_json::to_string(&[&b.email]).unwrap_or_else(|_| "[]".into()) } else { "[]".to_string() };
-    let mut ev = db::calendar::CreateEvent {
+    let ev = db::calendar::CreateEvent {
         title: format!("{}: {}", page.title, b.name),
         description,
         location: String::new(),
-        start_time: fmt(b.start()),
-        end_time: fmt(b.end()),
+        start_time,
+        end_time,
         all_day: false,
         recurrence_rule: None,
         attendees,
@@ -426,9 +465,8 @@ fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, co
         meeting_url: None,
         color: None,
         reminder_minutes: None,
-        time_zone: None,
+        time_zone: Some(time_zone),
     };
-    ev.time_zone = Some(page.rules.time_zone.clone());
     let made = db::calendar::create_event_in(conn, &ev, Some(page.calendar_id))?;
     db::calendar::mark_created(conn, &made.id, owner_login)?;
     store::set_event(conn, &b.id, Some(&made.id))?;
@@ -443,7 +481,7 @@ fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, co
 pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: Request) -> R<Booked> {
     admitted(services, &visit.page, booker)?;
     let page = visit.page.clone();
-    let name = clean(&req.name, MAX_NAME);
+    let name = clean_name(&req.name);
     let email = req.email.trim().to_lowercase();
     if name.is_empty() {
         return Err(FlowError::Invalid("name"));
@@ -457,6 +495,22 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
     let anonymous = matches!(booker, Booker::Anonymous);
     let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
     let hold = if sending.now { super::HOLD_SECS } else { super::HOLD_WAITING_SECS };
+    // Someone with the link: a few bookings waiting for their confirmation
+    // per client address and page, and a few confirmation mails an hour per
+    // client address in all (taken back if the booking is refused).
+    let held = if anonymous {
+        let ttl = std::time::Duration::from_secs(hold.unsigned_abs());
+        let on_page = limits::hold(&format!("unconfirmed\n{}\n{}", page.slug, req.client), limits::CLIENT_UNCONFIRMED_PER_PAGE, ttl).ok_or(FlowError::Busy)?;
+        match limits::hold(&format!("mails\n{}", req.client), limits::CLIENT_CONFIRMATION_MAILS_PER_HOUR, std::time::Duration::from_secs(3600)) {
+            Some(mails) => vec![on_page, mails],
+            None => {
+                limits::release(on_page);
+                return Err(FlowError::Busy);
+            }
+        }
+    } else {
+        Vec::new()
+    };
     let who = booker.who(&email);
     let booker_ids = match booker {
         Booker::User { hash, login } => Some((hash.clone(), login.clone())),
@@ -470,7 +524,7 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
     let mail_links = Links::new(services, &page.slug);
     let (start, vt, mt, bid) = (req.start, verify_token.clone(), manage_token.clone(), id.clone());
     let p = page.clone();
-    let (booking, event, mails) = owner_db(services, &visit.owner_hash, move |conn| {
+    let written = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic_typed(conn, |c| {
             let now_t = Utc::now();
             let now = now_t.timestamp();
@@ -479,8 +533,13 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
                 return Err(FlowError::Busy);
             }
             if anonymous {
-                let (on_page, for_email) = store::unverified_counts(c, p.id, &email, now)?;
-                if on_page >= super::MAX_UNVERIFIED_PER_PAGE || for_email >= super::MAX_UNVERIFIED_PER_EMAIL {
+                let waiting = store::unverified_addresses(c, p.id, now)?;
+                let (mailbox, domain) = super::address_key(&email);
+                let keys: Vec<(String, String)> = waiting.iter().map(|e| super::address_key(e)).collect();
+                if waiting.len() >= super::MAX_UNVERIFIED_PER_PAGE
+                    || keys.iter().filter(|(m, _)| *m == mailbox).count() >= super::MAX_UNVERIFIED_PER_EMAIL
+                    || keys.iter().filter(|(_, d)| *d == domain).count() >= super::MAX_UNVERIFIED_PER_DOMAIN
+                {
                     return Err(FlowError::Busy);
                 }
             }
@@ -519,10 +578,12 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
             let mut mails = Vec::new();
             let event = match status {
                 "unverified" => {
+                    // Without the name the booker typed: this mail goes to an
+                    // address nobody has confirmed yet, so nothing in it is
+                    // the sender's own words.
                     let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
                     let text = format!(
-                        "Hello {},\r\n\r\nPlease confirm your booking of \"{}\" on {} by opening this link:\r\n\r\n{}\r\n\r\nThe time is held for you until then{}. If you did not ask for this booking, ignore this mail.\r\n",
-                        b.name,
+                        "Hello,\r\n\r\nPlease confirm your booking of \"{}\" on {} by opening this link:\r\n\r\n{}\r\n\r\nThe time is held for you until then{}. If you did not ask for this booking, ignore this mail.\r\n",
                         p.title,
                         mail::when(b.start(), b.end(), zone),
                         mail_links.verify(&b.id, &vt),
@@ -540,7 +601,14 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
             Ok((b, event, mails))
         })
     })
-    .await?;
+    .await;
+    let (booking, event, mails) = match written {
+        Ok(w) => w,
+        Err(e) => {
+            held.into_iter().for_each(limits::release);
+            return Err(e);
+        }
+    };
     after_write(services, visit, &sending, &booking, booker, &mails).await;
     if let Some(event) = event
         && booking.status == "confirmed"
@@ -650,7 +718,8 @@ pub fn split_ref(r: &str) -> Option<(&str, &str)> {
 
 /// The address was confirmed: the booking counts (or waits for the owner's
 /// approval) and gets its event. Opening the link again shows the booking
-/// as it is.
+/// as it is. A link opened after the hold ran out still books the time if
+/// it is free (and within the booker's limits) then.
 pub async fn verify(services: &AppServices, visit: &Visit, id: &str, token: &str) -> R<Booked> {
     let page = visit.page.clone();
     let owner_login = visit.owner_login.clone();
@@ -667,11 +736,19 @@ pub async fn verify(services: &AppServices, visit: &Visit, id: &str, token: &str
             if !b.verify_hash.as_deref().is_some_and(|h| super::token_matches(&token, h)) {
                 return Err(FlowError::BadToken);
             }
-            if b.status != "unverified" {
+            let lapsed = b.status == "expired" || (b.status == "unverified" && !b.holds(now));
+            if b.status != "unverified" && !lapsed {
                 return Ok((b, None, Vec::new(), false));
             }
-            if !b.holds(now) {
-                return Err(FlowError::BadToken);
+            if lapsed {
+                // Its place was given up: the time must be free again now.
+                let now_dt = Utc::now();
+                let duration = duration_of(&p, Some(((b.end_at - b.start_at) / 60) as u32));
+                let free = slot_at(c, &p, duration, b.start(), now_dt)?.filter(|s| s.start == b.start() && s.end == b.end());
+                let Some(slot) = free else { return Err(FlowError::SlotTaken) };
+                if !slots::within_limits(&p.rules, slot.start, now_dt, &store::mine(c, p.id, &Who::Email(b.email.clone()), now)?) {
+                    return Err(FlowError::Limit);
+                }
             }
             let status = if p.rules.approval { "pending" } else { "confirmed" };
             c.execute(
@@ -756,18 +833,25 @@ pub async fn cancel(services: &AppServices, visit: &Visit, id: &str, actor: Acto
     let (bid, login) = (b.id.clone(), visit.owner_login.clone());
     let before = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic_typed(conn, |c| {
+            // Again in the transaction: an approval, a decline or another
+            // cancel may have come in between.
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            let now = now();
+            if !b.holds(now) || b.end_at <= now {
+                return Err(FlowError::Closed);
+            }
             let mut before = None;
             if let Some(ev) = b.event_id.as_deref().filter(|e| store::event_exists(c, e).unwrap_or(false)) {
                 before = mail::object_of(c, ev, &login, None)?;
                 db::calendar::delete_event(c, ev)?;
             }
-            store::set_status(c, &bid, "cancelled", Some(by), now())?;
+            store::set_status(c, &bid, "cancelled", Some(by), now)?;
             store::set_event(c, &bid, None)?;
-            Ok(before)
+            Ok((before, b))
         })
     })
     .await?;
+    let (before, b) = before;
     if let Some((obj, me, calendar)) = before
         && b.status == "confirmed"
     {
@@ -786,7 +870,10 @@ pub async fn cancel(services: &AppServices, visit: &Visit, id: &str, actor: Acto
 
 /// Move a booking to another slot (and, for free times, another length).
 /// The new slot is computed without the booking itself, in the write
-/// transaction that moves it; the booker gets the updated invitation.
+/// transaction that moves it; the booker gets the updated invitation. On a
+/// page with approval, a confirmed booking the booker moves waits for the
+/// owner again: pending, its event tentative and without the booker as a
+/// guest (their calendar gets the CANCEL, with the words of a request).
 pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor: Actor, start: DateTime<Utc>, duration: Option<u32>) -> R<BookingView> {
     let b = reach(services, visit, id, &actor).await?;
     let now_t = now();
@@ -801,11 +888,17 @@ pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor
         Some(h) => Who::User(h.clone()),
         None => Who::Email(b.email.clone()),
     };
-    let (moved, objs) = owner_db(services, &visit.owner_hash, move |conn| {
+    let by_owner = matches!(actor, Actor::Owner);
+    let (moved, objs, was) = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic_typed(conn, |c| {
             let now_dt = Utc::now();
             let now = now_dt.timestamp();
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            // Again in the transaction: it may have been cancelled meanwhile.
+            if !b.holds(now) || b.end_at <= now || b.status == "unverified" {
+                return Err(FlowError::Closed);
+            }
+            let status = if p.rules.approval && !by_owner { "pending" } else { b.status.as_str() };
             let event = b.event_id.clone().filter(|e| store::event_exists(c, e).unwrap_or(false));
             // Out of the way while the new slot is computed (rolled back if refused).
             c.execute("UPDATE bookings SET status = 'expired' WHERE id = ?1", [&bid]).map_err(|e| e.to_string())?;
@@ -816,22 +909,24 @@ pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor
             if !slots::within_limits(&p.rules, slot.start, now_dt, &store::mine(c, p.id, &who, now)?) {
                 return Err(FlowError::Limit);
             }
-            c.execute("UPDATE bookings SET status = ?2 WHERE id = ?1", rusqlite::params![bid, b.status]).map_err(|e| e.to_string())?;
+            c.execute("UPDATE bookings SET status = ?2 WHERE id = ?1", rusqlite::params![bid, status]).map_err(|e| e.to_string())?;
             store::set_times(c, &bid, slot.start, slot.end, now)?;
             let mut objs = None;
             if let Some(ev) = &event {
+                // The event as the booker had it, for what changes.
                 c.execute(
                     "UPDATE calendar_events SET status = ?2 WHERE id = ?1",
                     rusqlite::params![ev, if b.status == "confirmed" { "confirmed" } else { "tentative" }],
                 )
                 .map_err(|e| e.to_string())?;
                 let before = mail::object_of(c, ev, &login, None)?;
-                let zone = p.rules.zone();
-                let fmt = |t: DateTime<Utc>| t.with_timezone(&zone).naive_local().format("%Y-%m-%dT%H:%M:%S").to_string();
+                let (start_time, end_time, time_zone) = event_times(&p.rules, slot.start, slot.end);
                 let change = db::calendar::UpdateEvent {
-                    start_time: Some(fmt(slot.start)),
-                    end_time: Some(fmt(slot.end)),
-                    time_zone: Some(p.rules.time_zone.clone()),
+                    start_time: Some(start_time),
+                    end_time: Some(end_time),
+                    time_zone: Some(time_zone),
+                    status: Some(if status == "confirmed" { "confirmed" } else { "tentative" }.to_string()),
+                    attendees: (status != "confirmed").then(|| "[]".to_string()),
                     ..Default::default()
                 };
                 db::calendar::update_event(c, ev, &change)?;
@@ -841,19 +936,41 @@ pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor
                 let after = mail::object_of(c, ev, &login, Some(seq))?;
                 objs = Some((before, after, ev.clone()));
             }
-            let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
-            Ok((b, objs))
+            let moved = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            Ok((moved, objs, b.status))
         })
     })
     .await?;
+    let manage = match &actor {
+        Actor::Token(t) => Some(Links::new(services, &page.slug).manage(&moved.id, t)),
+        _ => None,
+    };
+    let requested = was == "confirmed" && moved.status == "pending";
+    let mut told = false;
     if let Some((Some((before, me, calendar)), Some((after, _, _)), ev)) = objs
-        && moved.status == "confirmed"
+        && was == "confirmed"
     {
         let messages = mail::planned(Some(&before), Some(&after), &me);
         if !messages.is_empty() {
-            let current = mail::request_now(&after, &me);
-            let w = words("move", &page, &moved, None);
+            let (w, current) = if requested {
+                let zone = moved.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(page.rules.zone());
+                (Words { subject: format!("Booking requested: {}", page.title), text: pending_text(&page, &moved, zone, manage.as_deref()) }, None)
+            } else {
+                (words("move", &page, &moved, None), mail::request_now(&after, &me))
+            };
             mail::send_itip(services, &sending, calendar, messages, current, &ev, w).await;
+            told = true;
+        }
+    }
+    if requested && !told {
+        // No invitation to take back: the request in a plain mail.
+        let (m, p, login, to) = (moved.clone(), page.clone(), visit.owner_login.clone(), moved.email.clone());
+        let zone = m.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
+        let text = pending_text(&p, &m, zone, manage.as_deref());
+        let queued = owner_db(services, &visit.owner_hash, move |c| Ok(mail::plain(c, p.calendar_id, &login, &to, &format!("Booking requested: {}", p.title), &text)?)).await;
+        match queued {
+            Ok(id) => mail::kick(services, &sending, &[id]).await,
+            Err(e) => tracing::warn!(error = ?e, "Booking: the request mail for a moved booking was not queued"),
         }
     }
     crate::calendar::notify(services, &visit.owner_hash, Some(page.calendar_id), None).await;
@@ -877,6 +994,11 @@ pub async fn approve(services: &AppServices, session: &SessionState, visit: &Vis
     let (b, event) = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic_typed(conn, |c| {
             let now = now();
+            // Again in the transaction: the booker may have cancelled it, or
+            // another approval or decline come in, since it was read.
+            if store::booking(c, &bid)?.is_none_or(|b| b.status != "pending") {
+                return Err(FlowError::Closed);
+            }
             c.execute(
                 "UPDATE bookings SET status = 'confirmed', secret_hash = ?2, updated_at = ?3 WHERE id = ?1",
                 rusqlite::params![bid, super::token_hash(&mt), now],
@@ -891,6 +1013,9 @@ pub async fn approve(services: &AppServices, session: &SessionState, visit: &Vis
                         ..Default::default()
                     };
                     db::calendar::update_event(c, &ev, &change)?;
+                    // The next SEQUENCE: a booking moved back to pending was
+                    // cancelled in the booker's calendar at the last one.
+                    c.execute("UPDATE calendar_events SET sequence = sequence + 1 WHERE id = ?1", [&ev]).map_err(|e| e.to_string())?;
                     ev
                 }
                 None => make_event(c, &p, &b, &login, true)?,
@@ -918,6 +1043,9 @@ pub async fn decline(services: &AppServices, session: &SessionState, visit: &Vis
     let mails = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic_typed(conn, |c| {
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            if b.status != "pending" {
+                return Err(FlowError::Closed);
+            }
             if let Some(ev) = b.event_id.as_deref() {
                 db::calendar::delete_event(c, ev)?;
             }
@@ -1014,5 +1142,38 @@ pub async fn visit_of_mine(services: &AppServices, booker_hash: &str, id: &str) 
     match slug {
         Some(s) => resolve(services, &s).await,
         None => Err(FlowError::NotFound),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn events_keep_their_instants_across_the_clock_change() {
+        let rules = super::super::Rules::defaults(Mode::Slots, "Europe/Stockholm");
+        // An ordinary day: local times on the page's zone.
+        assert_eq!(
+            event_times(&rules, at("2027-03-01T08:00:00Z"), at("2027-03-01T09:00:00Z")),
+            ("2027-03-01T09:00:00".into(), "2027-03-01T10:00:00".into(), "Europe/Stockholm".into())
+        );
+        // 31 October 2027, clocks go back at 03:00 CEST: 02:30 CEST to 02:00
+        // CET ends "before" it starts by the clock, and 02:30 is twice.
+        assert_eq!(
+            event_times(&rules, at("2027-10-31T00:30:00Z"), at("2027-10-31T01:00:00Z")),
+            ("2027-10-31T00:30:00".into(), "2027-10-31T01:00:00".into(), "UTC".into())
+        );
+        // A slot that starts in the repeated hour (its second time) too.
+        assert_eq!(event_times(&rules, at("2027-10-31T01:15:00Z"), at("2027-10-31T02:15:00Z")).2, "UTC");
+    }
+
+    #[test]
+    fn a_bookers_name_is_one_line() {
+        assert_eq!(clean_name("  Dana\r\nVisit https://spam.example \t now "), "Dana Visit https://spam.example now");
+        assert_eq!(clean_name(&"x".repeat(300)).len(), MAX_NAME);
     }
 }
