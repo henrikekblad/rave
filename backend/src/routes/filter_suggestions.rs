@@ -12,6 +12,7 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
 use crate::filter_suggest::{self as fs, DismissedSender};
+use crate::db::DbResult;
 
 /// Settings → Filters: whether filters are suggested, and the senders and
 /// domains turned down.
@@ -23,7 +24,7 @@ pub struct FilterSuggestionSettings {
     pub dismissed: Vec<DismissedSender>,
 }
 
-fn settings(conn: &rusqlite::Connection) -> Result<FilterSuggestionSettings, String> {
+fn settings(conn: &rusqlite::Connection) -> DbResult<FilterSuggestionSettings> {
     Ok(FilterSuggestionSettings { enabled: fs::enabled(conn)?, dismissed: fs::dismissed(conn)? })
 }
 
@@ -32,7 +33,7 @@ pub async fn get_settings(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    let v = db::pool::with_user_db(&pool, &session.user_hash, settings).await.map_err(AppError::InternalError)?;
+    let v = db::pool::with_user_db(&pool, &session.user_hash, settings).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -55,7 +56,7 @@ pub async fn set_settings(
         settings(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -90,7 +91,7 @@ pub async fn dismiss(
         settings(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -106,7 +107,7 @@ pub async fn undismiss(
         settings(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 

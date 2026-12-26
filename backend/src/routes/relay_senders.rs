@@ -25,6 +25,7 @@ use rusqlite::Connection;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
+use crate::db::{DbContext, DbResult};
 
 /// Clearly different display names an address needs to count as a relay.
 pub const MIN_NAMES: usize = 3;
@@ -195,13 +196,13 @@ pub fn relay_addresses<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) 
 
 /// The relay addresses in the user's mail (every folder but junk and trash:
 /// spam must not make an address a relay).
-pub fn find_relay_addresses(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn find_relay_addresses(conn: &Connection) -> DbResult<Vec<String>> {
     let folders: Vec<String> = {
-        let mut st = conn.prepare("SELECT DISTINCT folder FROM messages").map_err(|e| format!("Failed to read folders: {e}"))?;
+        let mut st = conn.prepare("SELECT DISTINCT folder FROM messages").context("Failed to read folders")?;
         st.query_map([], |r| r.get::<_, String>(0))
-            .map_err(|e| format!("Failed to read folders: {e}"))?
+            .context("Failed to read folders")?
             .collect::<Result<_, _>>()
-            .map_err(|e| format!("Failed to read folders: {e}"))?
+            .context("Failed to read folders")?
     };
     let ignored: Vec<String> =
         folders.into_iter().filter(|f| db::folders::mail_direction(conn, f) == db::contacts::MailDirection::Ignored).collect();
@@ -212,13 +213,13 @@ pub fn find_relay_addresses(conn: &Connection) -> Result<Vec<String>, String> {
              WHERE from_address <> '' AND from_name <> '' AND folder NOT IN ({marks})
              GROUP BY lower(from_address), lower(trim(from_name))",
         ))
-        .map_err(|e| format!("Failed to prepare relay senders query: {e}"))?;
+        .context("Failed to prepare relay senders query")?;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(ignored.iter()), |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
-        .map_err(|e| format!("Failed to query relay senders: {e}"))?;
+        .context("Failed to query relay senders")?;
     let mut pairs = Vec::new();
     for row in rows {
-        pairs.push(row.map_err(|e| format!("Failed to read relay sender row: {e}"))?);
+        pairs.push(row.context("Failed to read relay sender row")?);
     }
     Ok(relay_addresses(pairs.iter().map(|(a, n)| (a.as_str(), n.as_str()))))
 }

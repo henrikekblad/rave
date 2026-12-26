@@ -55,6 +55,7 @@ use crate::db::auto_empty::{FolderRun, Settings};
 use crate::folder_kind::Emptiable;
 use crate::imap::client::{ImapClient, ImapCredentials, EXPIRE_UNSAFE};
 use crate::realtime::events::{EventBus, MailEvent};
+use crate::db::{DbContext, DbResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -309,8 +310,8 @@ async fn run_folder(ctx: &Ctx<'_>, folders: &[(String, String)], kind: Kind, day
 
 /// Drop the messages that went from the cache, recording the deletion of
 /// fetched mail first (see the module docs for which origin).
-pub fn forget(conn: &rusqlite::Connection, kind: Kind, folder: &str, uids: &[u32], now: i64) -> Result<(), String> {
-    let tx = db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
+pub fn forget(conn: &rusqlite::Connection, kind: Kind, folder: &str, uids: &[u32], now: i64) -> DbResult<()> {
+    let tx = db::write_tx(conn).context("Transaction error")?;
     db::snooze::cancel_for_uids(&tx, folder, uids)?;
     match kind {
         Kind::Trash => db::fetch_accounts::record_vanished(&tx, folder, uids, now)?,
@@ -320,7 +321,7 @@ pub fn forget(conn: &rusqlite::Connection, kind: Kind, folder: &str, uids: &[u32
         db::messages::delete_message(&tx, folder, *uid)?;
     }
     db::folders::refresh_unread_count(&tx, folder)?;
-    tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
+    tx.commit().context("Transaction commit error")
 }
 
 #[cfg(test)]

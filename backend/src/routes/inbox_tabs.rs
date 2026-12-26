@@ -227,7 +227,7 @@ pub async fn undo_move_to_tab(
         crate::inbox_tabs::undo(conn, &folders, &before)
     })
     .await
-    .map_err(db_err)?;
+    .map_err(|e| db_err(e.to_string()))?;
     event_bus.publish(&session.user_hash, MailEvent::FolderUpdated { folder: if rules { None } else { Some(folder) } }).await;
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }

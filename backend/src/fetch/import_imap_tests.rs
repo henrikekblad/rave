@@ -587,7 +587,7 @@ async fn a_folder_refused_for_good_is_left_out_visibly() {
     assert_eq!(e.left_out().await, vec![("Work".to_string(), fi::left_out::SOURCE.to_string())]);
     let id = e.id;
     let now = e.clock.now();
-    let view = e.q(move |c| import::view(c, id, 1, now)).await.unwrap();
+    let view = e.q(move |c| import::view(c, id, 1, now).map_err(String::from)).await.unwrap();
     assert_eq!(view.state, state::DONE);
     assert_eq!(view.left_out.len(), 1);
     assert!(view.left_out[0].detail.as_deref().is_some_and(|d| d.contains("NOPERM")));

@@ -14,6 +14,7 @@ use crate::folder_cipher::FolderId;
 use crate::app::AppServices;
 use crate::search::engine::{SearchEngine, SearchQuery};
 use crate::search::highlight::{Highlighter, Target};
+use crate::db::DbResult;
 
 // ---------------------------------------------------------------------------
 // Search query parser
@@ -97,7 +98,7 @@ impl Combined {
 /// `in:sent`; the archive as Archive does it), each shared mailbox's (in the
 /// user's folder list, so only those they are a member of), and every folder
 /// under one of those. Only folders that exist and can hold mail.
-pub(crate) fn combined_folders(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], kind: Combined) -> Result<Vec<String>, String> {
+pub(crate) fn combined_folders(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], kind: Combined) -> DbResult<Vec<String>> {
     let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
     let own_base = match kind {
         Combined::Sent => Some(db::folders::special_folder(conn, db::folders::SpecialFolder::Sent)?),
@@ -252,7 +253,7 @@ fn parse_search_query(input: &str) -> ParsedQuery {
 /// the user has one, else the flag (`is:unread`) or the folder with that role
 /// (`in:inbox`); `in:x` is the folder named exactly x when there is one, else
 /// the folder with that role. Reads the tags and folders only when needed.
-fn resolve_roles(conn: &rusqlite::Connection, p: &mut ParsedQuery) -> Result<(), String> {
+fn resolve_roles(conn: &rusqlite::Connection, p: &mut ParsedQuery) -> DbResult<()> {
     let combined = std::mem::take(&mut p.combined);
     if !combined.is_empty() {
         let folders = db::folders::get_all_folders(conn)?;

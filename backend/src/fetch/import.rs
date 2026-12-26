@@ -67,6 +67,7 @@ use crate::db;
 use crate::db::fetch_accounts::{FetchAccount, LocalCopy};
 use crate::db::fetch_import::{self as fi, result, state, FolderPos, ImportEntry};
 use crate::imap::client::ImapCredentials;
+use crate::db::DbResult;
 
 /// FETCH_IMPORT_DAILY_MB's default: 2 GB in 24 hours.
 pub const DEFAULT_DAILY_BYTES: u64 = 2048 * 1024 * 1024;
@@ -1034,7 +1035,7 @@ pub struct ImportView {
 }
 
 /// The import of an account (`None`: never asked for).
-pub fn view(conn: &rusqlite::Connection, account_id: i64, daily_bytes: u64, now: i64) -> Result<Option<ImportView>, String> {
+pub fn view(conn: &rusqlite::Connection, account_id: i64, daily_bytes: u64, now: i64) -> DbResult<Option<ImportView>> {
     let Some(j) = fi::get_job(conn, account_id)? else { return Ok(None) };
     Ok(Some(ImportView {
         counts: fi::counts(conn, account_id)?,

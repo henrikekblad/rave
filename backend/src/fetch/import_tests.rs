@@ -690,7 +690,7 @@ async fn the_view_shows_progress_and_the_budget() {
     e.start().await;
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
     let (id, now) = (e.id, e.clock.now());
-    let v = e.q(move |c| import::view(c, id, 1 << 30, now)).await.unwrap();
+    let v = e.q(move |c| import::view(c, id, 1 << 30, now).map_err(String::from)).await.unwrap();
     assert_eq!((v.state.as_str(), v.counts.imported, v.counts.drafts, v.daily_bytes), (state::DONE, 6, 1, 1 << 30));
     assert!(v.bytes_today > 0 && v.bytes_today == v.counts.bytes);
     // Imports are not "not delivered" on the account card.

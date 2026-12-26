@@ -12,6 +12,7 @@
 
 use dashmap::DashMap;
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::db::{DbContext, DbResult};
 
 const KEY: &str = "new_mail_processed";
 
@@ -31,28 +32,28 @@ pub(crate) struct Mark {
     pub uid: u32,
 }
 
-pub(crate) fn load(conn: &Connection) -> Result<Option<Mark>, String> {
+pub(crate) fn load(conn: &Connection) -> DbResult<Option<Mark>> {
     let value: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", [KEY], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read the new-mail mark: {e}"))?;
+        .context("Failed to read the new-mail mark")?;
     Ok(value.and_then(|v| {
         let (uv, uid) = v.split_once(':')?;
         Some(Mark { uid_validity: uv.parse().ok()?, uid: uid.parse().ok()? })
     }))
 }
 
-pub(crate) fn store(conn: &Connection, mark: Mark) -> Result<(), String> {
+pub(crate) fn store(conn: &Connection, mark: Mark) -> DbResult<()> {
     conn.execute(
         "INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)",
         params![KEY, format!("{}:{}", mark.uid_validity, mark.uid)],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to save the new-mail mark: {e}"))
+    .context("Failed to save the new-mail mark")
 }
 
 /// Moves the mark forward to `uid` (never back), for the INBOX as it is now.
-pub(crate) fn advance(conn: &Connection, uid_validity: u32, uid: u32) -> Result<(), String> {
+pub(crate) fn advance(conn: &Connection, uid_validity: u32, uid: u32) -> DbResult<()> {
     match load(conn)? {
         Some(m) if m.uid_validity == uid_validity && m.uid >= uid => Ok(()),
         _ => store(conn, Mark { uid_validity, uid }),
