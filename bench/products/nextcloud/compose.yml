@@ -1,0 +1,55 @@
+# Nextcloud All-in-One (AIO), as its README documents it for a host behind a
+# reverse proxy (reverse-proxy.md), with Mail, Talk, Deck and Files. Only the
+# mastercontainer is started here; it creates the other containers itself
+# (Apache, Nextcloud, PostgreSQL, Redis, notify_push, and the optional ones
+# at their defaults) in the same compose project, `nextcloud-aio`, so the
+# sampler counts all of them. setup.sh drives the AIO interface through the
+# first start, then adds the users and their mail accounts with occ.
+#
+# The reverse proxy (Caddy, as AIO recommends, with a local certificate
+# because the bench host has no public domain) is products/nextcloud/proxy.yml,
+# a project of its own: it is not part of Nextcloud's sum, as no front proxy
+# is in Rave's (see NOTES.md).
+#
+# Pinned by version AND digest: the mastercontainer 20261218_164617 (AIO
+# 15.3.2). The containers it creates follow its `latest` channel; their
+# digests are recorded in the result (setup.sh, extra-images.txt).
+name: nextcloud-aio
+
+# AIO's containers are on its own network; setup.sh connects the shared
+# Dovecot to it, so run.sh is told here that this product reads it.
+x-bench:
+  shared-dovecot: true
+
+services:
+  nextcloud-aio-mastercontainer:
+    # AIO refuses a digest in the image line (start.sh), so the digest is in
+    # pins.txt and run.sh checks it there.
+    image: ghcr.io/nextcloud-releases/all-in-one:20261218_164617
+    init: true
+    container_name: nextcloud-aio-mastercontainer
+    volumes:
+      - nextcloud_aio_mastercontainer:/mnt/docker-aio-config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    network_mode: bridge
+    ports:
+      # The AIO interface (self-signed certificate), for setup.sh only.
+      - "127.0.0.1:8080:8080"
+    environment:
+      # reverse-proxy.md, "Use this startup command": Apache on 11000 for the
+      # proxy, only on the loopback address (the proxy runs on this host).
+      APACHE_PORT: "11000"
+      APACHE_IP_BINDING: 127.0.0.1
+      # The bench host has no public domain, so the domain check (which
+      # needs one) is skipped, as the README describes for such cases.
+      SKIP_DOMAIN_VALIDATION: "true"
+      # README, "How to change the Nextcloud apps that are installed on the
+      # first startup": the default list plus Mail.
+      NEXTCLOUD_STARTUP_APPS: deck twofactor_totp tasks calendar contacts notes mail
+      # The containers reach the Nextcloud domain through the proxy on this
+      # host (README, AIO_EXTRA_HOSTS).
+      AIO_EXTRA_HOSTS: ${BENCH_NC_DOMAIN:-nextcloud.bench.test}:host-gateway
+
+volumes:
+  nextcloud_aio_mastercontainer:
+    name: nextcloud_aio_mastercontainer

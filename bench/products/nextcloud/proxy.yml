@@ -1,0 +1,19 @@
+# The reverse proxy in front of Nextcloud AIO: Caddy, AIO's recommended one
+# (reverse-proxy.md, "Caddy (recommended)"), on the host network as that page
+# describes for a proxy in a container on the same host. The bench host has
+# no public domain, so Caddy issues a local certificate (`tls internal`) and
+# the browser accepts it (adapter.ts). Its own project: not in Nextcloud's sum.
+name: rave-bench-proxy
+
+services:
+  caddy:
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    network_mode: host
+    environment:
+      BENCH_NC_DOMAIN: ${BENCH_NC_DOMAIN:-nextcloud.bench.test}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

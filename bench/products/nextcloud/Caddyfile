@@ -1,0 +1,5 @@
+# reverse-proxy.md, "Caddy (recommended)", with a local certificate.
+https://{$BENCH_NC_DOMAIN:nextcloud.bench.test}:443 {
+	tls internal
+	reverse_proxy 127.0.0.1:11000
+}

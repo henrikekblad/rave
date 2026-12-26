@@ -214,6 +214,15 @@ def summarize(run_set):
         "runs": len(runs),
         "metrics": metrics,
     }
+    # A product's setup.sh may list what it installed (versions.txt in the
+    # first run: "product <version>" and "<kind> <name> <version>" lines).
+    vf = os.path.join(runs[0], "versions.txt") if runs else ""
+    if vf and os.path.exists(vf):
+        comps = [l.strip() for l in open(vf) if l.strip()]
+        for l in comps:
+            if l.startswith("product "):
+                result["product_version"] = l.split(" ", 1)[1]
+        result["components"] = [l for l in comps if not l.startswith("product ")]
     if notes:
         result["notes"] = notes[:200]
     return result

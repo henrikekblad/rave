@@ -1,0 +1,39 @@
+# SnappyMail, against the benchmark's shared Dovecot (bench/dovecot, network
+# rave-bench-mail). The project's own image (djmaze/snappymail, built from
+# the-djmaze/snappymail's .docker/release: nginx + php-fpm on Alpine) at its
+# defaults: no database (contacts off), SnappyMail's file cache on, the
+# entrypoint's PHP limits (MEMORY_LIMIT 128M). setup.sh adds the mail domain
+# (example.com -> dovecot:143), which is what SnappyMail's admin panel writes.
+# See NOTES.md.
+#
+# Pinned by version AND digest; run.sh checks them before every run.
+name: rave-bench-snappymail
+
+services:
+  snappymail:
+    image: djmaze/snappymail:v3.3.3.1@sha256:fde20b42f6f9fcfdba0b7304abd6d341cb4461943e657e6c5110ca3ef6e3e28f
+    environment:
+      # The bench host serves plain http (as Rave's COOKIE_SECURE=false).
+      SECURE_COOKIES: "false"
+    volumes:
+      - data:/var/lib/snappymail
+    ports:
+      - "${BENCH_RAVE_BIND:-127.0.0.1}:${BENCH_SM_PORT:-3003}:8888"
+    networks:
+      - mail
+      - default
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 10s
+
+volumes:
+  # Removed with `down -v` between fresh starts.
+  data:
+
+networks:
+  mail:
+    name: rave-bench-mail
+    external: true

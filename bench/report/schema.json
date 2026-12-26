@@ -13,6 +13,11 @@
     "rave_version": { "type": "string", "description": "The Rave release the run set belongs to (the page's version), also for other products' rows." },
     "product": { "type": "string", "pattern": "^[a-z0-9-]+$" },
     "product_version": { "type": "string" },
+    "components": {
+      "type": "array",
+      "description": "What the product's setup installed, from its setup.sh (Nextcloud: AIO, server and app versions, the containers AIO started).",
+      "items": { "type": "string" }
+    },
     "setup": { "type": "string", "description": "Rave: A (mail only), B (+ chat), C (+ Files and OCR), D (AIO :full). Others: default." },
     "shared_dovecot": { "type": "boolean", "description": "false when the product brings its own mail server (Rave D, the all-in-one image); its memory then includes it." },
     "publishable": { "type": "boolean", "description": "false for development hosts (nas2): such figures are never published." },
