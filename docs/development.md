@@ -100,15 +100,18 @@ rest, and no single `rustc` holds all the code at once:
 | `rave-decode` (`crates/decode`) | The OCR worker's decoders and the `ocr-worker` process, the attachment text readers (PDF text layers, Office, OpenDocument, RTF), the picture edits of Files, the MIME helpers | `crate::ocr::{pdf, heif, worker, …}`, `crate::search::builtin`, `crate::search::mime`, `crate::files::image_edit` |
 | `rave-sieve` (`crates/sieve`) | Filter rule types, the Sieve script parser, editor and generator, IMAP modified UTF-7, tag keywords | `crate::db::filters::{FilterRule, …}`, `crate::sieve::script`, `crate::imap_utf7`, `crate::tag_keywords` |
 | `rave-doc-fields` (`crates/doc-fields`) | Dates and payment details read from documents' text and QR codes | `crate::files::docs::date`, `crate::files::docs::payment`, `crate::files::docs::store::parse_decimal` |
-| `rave-db` (`crates/db`) | The per-user and server SQLite databases: the pool, the queries, the migrations (`crates/db/migrations/`, `crates/db/migrations_server/`), and the small rules the queries share with the rest of the server (folder kinds, token scopes, the shared-mailbox registry, signature sanitising, usage counters) | `crate::db::*` (but `db::calendar`, `calendar_series`, `calendars`, `tag_jobs`), `crate::auth::user_data`, `crate::folder_kind`, `crate::users::{flags, gate}`, `crate::shared_mailbox::names`, `crate::internal_stats` |
+| `rave-db` (`crates/db`) | The per-user and server SQLite databases: the pool, the queries, the migrations (`crates/db/migrations/`, `crates/db/migrations_server/`), and the small rules the queries share with the rest of the server (folder kinds, token scopes, the shared-mailbox registry, signature sanitising, usage counters) | `crate::db::*` (but `db::tag_jobs`), `crate::auth::user_data`, `crate::folder_kind`, `crate::users::{flags, gate}`, `crate::shared_mailbox::names`, `crate::internal_stats` |
 | `rave-text` (`crates/text`) | The plain text of mail bodies: message snippets, HTML made plain (used by `rave-decode` and `rave-db`) | `crate::snippet` |
 | `rave-smime` (`crates/smime`) | S/MIME in received mail: which messages are S/MIME, signatures checked (OpenSSL), the content of opaque signed mail | `crate::smime` uses it |
+| `rave-calendar` (`crates/calendar`) | The calendar without the server around it: iCalendar read and edited, time zones, `.ics` files and subscribed feeds, CalDAV objects to and from Rave's events, the calendar tables with recurrence and RDATE expansion, the fetch error codes, the event colours, and what a guest or a shared calendar's member sees of an event | `crate::calendar::{ical_edit, tz, ics, feed, safe_link}`, `crate::caldav_server::ical_map`, `crate::db::{calendar, calendar_series, calendars}`, `crate::calendar::http::codes`, `crate::calendar::store::{PALETTE, nearest_color}`, `crate::calendar::sharing::{Role, SharedInfo}`, `crate::calendar::scheduling::own::GuestView` |
 
 The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
 so the rest of its code does not know the difference: `src/db/mod.rs` is `pub use rave_db::*` plus
-the tables whose queries need the server's own code, which stay there (the calendar's: a series'
-RDATEs are read with the CalDAV server's iCalendar code; the tag and bulk jobs': their undo reads
-the job plans). A new migration goes in `crates/db/migrations/` (the server database's in
+the calendar's tables (rave-calendar, with the iCalendar code that reads a series' RDATEs) and
+the tables whose queries need the server's own code, which stay there (the tag and bulk jobs':
+their undo reads the job plans). Fetching calendars (subscriptions, CalDAV accounts, Google,
+Microsoft), the routes, the CalDAV server's handlers and store, sharing, scheduling, reminders and
+free/busy stay in the server: they need its state, HTTP client or mail. A new migration goes in `crates/db/migrations/` (the server database's in
 `crates/db/migrations_server/`). What the crates need of the server stays in the server (the OCR
 worker's limits and slots, routes, sessions): a crate never depends on the server. A crate has only
 the dependencies and features it uses; the server's features `ocr`, `heic`, `matrix`, `stickers`
@@ -117,7 +120,7 @@ and `ts-export` turn on the crates' own. Dependencies used by more than one memb
 crates have the fixed version `0.0.0` (never published; a release bumps only the server).
 
 `cargo build`, `cargo test` and `cargo clippy` in `backend/` take every member;
-`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`, `-p rave-smime`) runs one
+`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`, `-p rave-smime`, `-p rave-calendar`) runs one
 crate's tests without building the server. `cargo test --bins` runs only the server's: add `--lib`
 for the crates'. A crate's test fixtures the server's tests use are behind its `test-support`
 feature (the server's dev-dependency turns it on): rave-db's makes a new user database in tests a

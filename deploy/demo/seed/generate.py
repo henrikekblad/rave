@@ -47,7 +47,7 @@ Maildir/                Dovecot Maildir++ tree (mail_driver=maildir,
                         then one mailbox per line with "\\t" as the hierarchy
                         separator (version 2 of the format).
 calendar.json           list of bodies for POST /api/calendar/events
-                        (CreateEvent in backend/src/db/calendar.rs).
+                        (CreateEvent in backend/crates/calendar/src/db/calendar.rs).
 contacts.json           list of bodies for POST /api/contacts
                         (CreateContactBody in backend/src/routes/contacts.rs).
 tags.json               the tags (keyword, name, colour): the Maildir carries
