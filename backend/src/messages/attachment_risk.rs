@@ -175,6 +175,29 @@ pub fn assess(filename: Option<&str>, content_type: &str, data: Option<&[u8]>) -
     out
 }
 
+/// The reasons stored for an attachment (`stored`, from when it was
+/// cached), with what its name gives now added: mail cached before a kind
+/// was checked (web pages, `.one`, `.url`...) gets its warning on reading.
+/// Only the name is read again, so what needs the data (an old Office
+/// file's macros, a zip's files) is known only for mail cached since.
+pub fn with_name_risks(filename: Option<&str>, stored: Vec<AttachmentRisk>) -> Vec<AttachmentRisk> {
+    let name = Name::of(filename.unwrap_or(""));
+    let mut out = name_risks(&name);
+    if name.ext_in(OTHER_ARCHIVES) {
+        out.push(AttachmentRisk::new(AttachmentRiskKind::ArchiveUnchecked, None));
+    }
+    if out.is_empty() {
+        return stored;
+    }
+    // In `assess`'s order: the name's reasons, then the data's.
+    for risk in stored {
+        if !out.iter().any(|r| r.kind == risk.kind) {
+            out.push(risk);
+        }
+    }
+    out
+}
+
 /// A name as Windows would run it: without hidden characters, trailing dots
 /// and spaces, and the path a sender may give.
 struct Name {
@@ -667,5 +690,21 @@ mod tests {
         assert_eq!(sniff(b"<BODY onload=x>"), Some(Sniffed::Html));
         assert_eq!(sniff(b"plain text"), None);
         assert_eq!(sniff(b""), None);
+    }
+
+    #[test]
+    fn stored_checks_get_the_name_rules_of_now() {
+        // Cached before web pages were checked: an empty list.
+        let found: Vec<K> = with_name_risks(Some("invoice.html"), Vec::new()).into_iter().map(|r| r.kind).collect();
+        assert_eq!(found, [K::WebPage]);
+        // What the data told is kept, after the name's reasons, once.
+        let macros = AttachmentRisk::new(K::OfficeMacros, Some("doc".into()));
+        let found = with_name_risks(Some("notes.pdf.html"), vec![macros.clone(), AttachmentRisk::new(K::WebPage, Some("html".into()))]);
+        let kinds: Vec<K> = found.iter().map(|r| r.kind).collect();
+        assert_eq!(kinds, [K::WebPage, K::DoubleExtension, K::OfficeMacros]);
+        // A zip checked when cached is not marked unchecked again.
+        assert!(with_name_risks(Some("photos.zip"), Vec::new()).is_empty());
+        assert_eq!(with_name_risks(Some("photos.7z"), Vec::new())[0].kind, K::ArchiveUnchecked);
+        assert_eq!(with_name_risks(Some("report.pdf"), vec![macros.clone()]), vec![macros]);
     }
 }

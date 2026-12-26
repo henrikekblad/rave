@@ -522,10 +522,12 @@ pub(crate) struct AttachmentMeta {
 
 impl AttachmentMeta {
     /// Checks a list cached before attachments were (`risk` missing) by
-    /// their names.
+    /// their names, and adds to a stored check what the name rules find
+    /// now (kinds added since it was cached).
     pub(crate) fn fill_risk(&mut self) {
-        if self.risk.is_none() {
-            self.risk = Some(super::attachment_risk::assess(self.filename.as_deref(), &self.content_type, None));
-        }
+        self.risk = Some(match self.risk.take() {
+            None => super::attachment_risk::assess(self.filename.as_deref(), &self.content_type, None),
+            Some(stored) => super::attachment_risk::with_name_risks(self.filename.as_deref(), stored),
+        });
     }
 }
