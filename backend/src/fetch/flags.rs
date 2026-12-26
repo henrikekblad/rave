@@ -191,7 +191,7 @@ impl Progress<'_> {
             }
         }
         alog::add_messages(&self.svc.db, self.user_hash, log.entry, rows).await;
-        user_db(self.svc, self.user_hash, move |c| db::fetch_flags::set_sent(c, &sent)).await
+        user_db(self.svc, self.user_hash, move |c| db::fetch_flags::set_sent(c, &sent).map_err(String::from)).await
     }
 
     /// Nothing is sent for these (not found, or not one message): their
@@ -213,7 +213,7 @@ impl Progress<'_> {
             rows.push(alog::message(status, Some(c.remote_folder.as_str()), None, "", "", "", Some(&c.message_key)));
         }
         alog::add_messages(&self.svc.db, self.user_hash, log.entry, rows).await;
-        user_db(self.svc, self.user_hash, move |c| db::fetch_flags::set_sent(c, &sent)).await
+        user_db(self.svc, self.user_hash, move |c| db::fetch_flags::set_sent(c, &sent).map_err(String::from)).await
     }
 }
 
@@ -230,7 +230,7 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
     // Turned on without a time (never by the settings): from now on.
     let since = account.flags_since.unwrap_or_else(now);
     let id = account.id;
-    let candidates = user_db(svc, user_hash, move |c| db::fetch_flags::candidates(c, id, MAX_PER_RUN)).await?;
+    let candidates = user_db(svc, user_hash, move |c| db::fetch_flags::candidates(c, id, MAX_PER_RUN).map_err(String::from)).await?;
     p.r.capped = candidates.len() >= MAX_PER_RUN;
     let mut to_send: Vec<(&Candidate, i64, i64)> = Vec::new();
     let mut started = Vec::new();
@@ -242,7 +242,7 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
     }
     p.r.started = started.len() as u32;
     if !started.is_empty() {
-        user_db(svc, user_hash, move |c| db::fetch_flags::set_sent(c, &started)).await?;
+        user_db(svc, user_hash, move |c| db::fetch_flags::set_sent(c, &started).map_err(String::from)).await?;
     }
     if to_send.is_empty() {
         return Ok(p.r);

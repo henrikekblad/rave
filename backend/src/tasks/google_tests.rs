@@ -204,7 +204,7 @@ async fn fixture(mock: Mock, scopes: Option<&str>) -> (Fixture, Shared) {
             [scopes],
         )
         .map_err(store::sql)?;
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();

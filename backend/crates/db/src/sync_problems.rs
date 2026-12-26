@@ -5,6 +5,7 @@
 //! refused the account's sign-in (`calendar::google::REFUSED`).
 
 use rusqlite::Connection;
+use crate::DbError;
 use serde::Serialize;
 
 /// A failure counts once nothing has worked for this long (a sync that
@@ -34,11 +35,7 @@ fn lasting(status: Option<&str>, last_ok_at: Option<i64>, now: i64) -> bool {
     status == Some("error") && last_ok_at.is_none_or(|t| now - t >= LASTING_AFTER_SECONDS)
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
-
-pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String> {
+pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, DbError> {
     let mut out = Vec::new();
     let mut stmt = conn
         .prepare(
@@ -46,8 +43,7 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
                     calendars, contacts, card_status, card_error, card_last_ok_at,
                     tasks, task_status, task_error, task_last_ok_at
              FROM cal_sources ORDER BY id",
-        )
-        .map_err(sql)?;
+        )?;
     type Row = (i64, String, String, String, String, Option<i64>, Option<String>, Option<i64>, bool, bool, Option<String>, Option<String>, Option<i64>, bool, Option<String>, Option<String>, Option<i64>);
     let rows: Vec<Row> = stmt
         .query_map([], |r| {
@@ -70,10 +66,8 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
                 r.get(15)?,
                 r.get(16)?,
             ))
-        })
-        .map_err(sql)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(sql)?;
+        })?
+        .collect::<rusqlite::Result<_>>()?;
     for (id, kind, name, login, status, last_ok_at, last_error, fetch_account_id, calendars, contacts, card_status, card_error, card_last_ok_at, tasks, task_status, task_error, task_last_ok_at) in rows {
         let problem = |area, source, reason, error: Option<String>, last_ok_at, settings_target: String| SyncProblem {
             area,
@@ -90,8 +84,7 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
                 // A subscription turned off (its calendar hidden) is not in
                 // the calendar: its failures are not shown there either.
                 let off: bool = conn
-                    .query_row("SELECT EXISTS (SELECT 1 FROM cal_calendars WHERE source_id = ?1 AND visible = 0)", [id], |r| r.get(0))
-                    .map_err(sql)?;
+                    .query_row("SELECT EXISTS (SELECT 1 FROM cal_calendars WHERE source_id = ?1 AND visible = 0)", [id], |r| r.get(0))?;
                 let shown = !off;
                 if shown && lasting(Some(&status), last_ok_at, now) {
                     out.push(problem("calendar", "ics", "failing", last_error, last_ok_at, "setting-calendar-subscriptions".into()));
@@ -142,8 +135,7 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
             "SELECT id, email, fetch_account_id, contacts, contact_status, contact_error, contact_last_ok_at,
                     tasks, task_status, task_error, task_last_ok_at, calendar, scopes, access_expires
              FROM google_accounts ORDER BY id",
-        )
-        .map_err(sql)?;
+        )?;
     type GRow = (i64, String, Option<i64>, bool, Option<String>, Option<String>, Option<i64>, bool, Option<String>, Option<String>, Option<i64>, bool, Option<String>, i64);
     let rows: Vec<GRow> = stmt
         .query_map([], |r| {
@@ -163,10 +155,8 @@ pub fn problems(conn: &Connection, now: i64) -> Result<Vec<SyncProblem>, String>
                 r.get(12)?,
                 r.get(13)?,
             ))
-        })
-        .map_err(sql)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(sql)?;
+        })?
+        .collect::<rusqlite::Result<_>>()?;
     for (id, email, fetch_account_id, contacts, contact_status, contact_error, contact_last_ok_at, tasks, task_status, task_error, task_last_ok_at, calendar, scopes, access_expires) in rows {
         let target = match fetch_account_id {
             Some(f) => format!("account-card-mail-{f}"),

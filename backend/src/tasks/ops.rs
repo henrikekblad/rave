@@ -262,7 +262,7 @@ async fn patch_of(pool: &db::pool::DbPoolManager, session: &SessionState, b: &Ta
         crate::messages::may_read(session, &folder)?;
         let uid = m.uid;
         let f = folder.clone();
-        let msg = db::pool::with_user_db(pool, &session.user_hash, move |c| db::messages::get_single_message(c, &f, uid)).await.map_err(db_err)?;
+        let msg = db::pool::with_user_db(pool, &session.user_hash, move |c| db::messages::get_single_message(c, &f, uid)).await.map_err(|e| db_err(e.to_string()))?;
         let message_id = msg.and_then(|m| m.message_id).map(|m| crate::calendar::ics::clip_chars(m.trim(), 998)).filter(|m| !m.is_empty());
         p.mail = Some(Some(MailLink { message_id, folder: Some(folder), uid: Some(uid) }));
     }

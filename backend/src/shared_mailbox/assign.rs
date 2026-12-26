@@ -204,7 +204,7 @@ pub async fn assign(
         Ok(out)
     })
     .await
-    .map_err(db_err)?;
+    .map_err(db_err::<DbError>)?;
     if found.is_empty() {
         return Err(AppError::BadRequest("These messages cannot be assigned (they have no Message-ID)".into()).with_code(codes::SHARED_MAILBOX_ONLY));
     }

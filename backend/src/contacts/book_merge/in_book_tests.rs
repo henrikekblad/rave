@@ -76,7 +76,7 @@ impl Fx {
     }
 
     async fn merges(&self) -> Vec<merge::MergeView> {
-        self.db(|c| recent(c, now())).await
+        self.db(|c| recent(c, now()).map_err(String::from)).await
     }
 }
 
@@ -107,7 +107,7 @@ async fn google_merge_updates_the_one_that_stays_deletes_the_other_and_undo_make
     .await;
 
     // Duplicates offers the merge inside the book.
-    let view = f.db(duplicates::view).await;
+    let view = f.db(|c| duplicates::view(c).map_err(String::from)).await;
     let g = view.groups.iter().find(|g| g.members.iter().any(|m| m.id == a.id)).expect("a group");
     assert!(g.in_book && g.mergeable && g.blocked.is_none(), "{g:?}");
 
@@ -135,7 +135,7 @@ async fn google_merge_updates_the_one_that_stays_deletes_the_other_and_undo_make
     assert_eq!(merges[0].write.as_ref().map(|w| w.kind), Some(WriteKind::Merge));
     // The removed contact names the one it went into (chat names follow it).
     let wid = w.id.clone();
-    assert_eq!(f.db(move |c| merge::merged_into(c, &wid)).await.as_deref(), Some(a.id.as_str()));
+    assert_eq!(f.db(move |c| merge::merged_into(c, &wid).map_err(String::from)).await.as_deref(), Some(a.id.as_str()));
 
     let undone = f.undo_in_book(done.id, UndoMode::Ask).await.unwrap();
     assert_eq!(undone.restored, std::slice::from_ref(&w.id));
@@ -326,8 +326,8 @@ async fn an_undo_that_stopped_half_way_can_be_finished_after_the_undo_window() {
     assert_eq!(f.google.lock().unwrap().people.len(), 1);
 
     let later = now() + 31 * 86_400;
-    f.db(move |c| merge::prune_log(c, later)).await;
-    let listed = f.db(move |c| recent(c, later)).await;
+    f.db(move |c| merge::prune_log(c, later).map_err(String::from)).await;
+    let listed = f.db(move |c| recent(c, later).map_err(String::from)).await;
     let row = listed.iter().find(|m| m.id == done.id).expect("still listed");
     assert!(row.can_undo && row.write.as_ref().is_some_and(|w| w.undoing), "{row:?}");
     f.google.lock().unwrap().refuse_create = false;
@@ -594,11 +594,11 @@ async fn a_read_only_carddav_book_stays_blocked_and_nothing_is_written() {
     let a = f.by_email("alice@example.com").await.unwrap();
     let w = f.by_email("alice@work.example").await.unwrap();
 
-    let view = f.db(duplicates::view).await;
+    let view = f.db(|c| duplicates::view(c).map_err(String::from)).await;
     let g = view.groups.iter().find(|g| g.members.iter().any(|m| m.id == a.id)).expect("a group");
     assert!(!g.in_book && !g.mergeable && g.blocked == Some("read_only"), "{g:?}");
     let (aid, wid) = (a.id.clone(), w.id.clone());
-    let preview = f.db(move |c| duplicates::preview(c, &aid, &wid)).await.unwrap();
+    let preview = f.db(move |c| duplicates::preview(c, &aid, &wid).map_err(String::from)).await.unwrap();
     assert_eq!(preview.blocked, Some("read_only"));
 
     assert_eq!(f.merge_in_book(&[&a.id, &w.id], &a.id, None).await.err(), Some(MergeError::ReadOnly));

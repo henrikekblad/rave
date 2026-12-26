@@ -253,7 +253,7 @@ impl FetchService {
             Role::Spam => {
                 crate::db::pool::with_user_db(&self.db, t.user_hash, |c| Ok(crate::db::fetch_accounts::local_junk_folder(c)))
                     .await
-                    .unwrap_or_else(|_| "Junk".into())
+                    .unwrap_or_else(|_: String| "Junk".into())
             }
         };
         let date = meta.internal_date.as_ref().map(imap_internal_date);

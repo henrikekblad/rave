@@ -90,7 +90,7 @@ pub fn refused(message: &str) -> AppError {
 pub async fn may_send_now(server: &db::server::ServerDb, token_id: &str, member: &str, mailbox_id: i64) -> Result<(), AppError> {
     let (id, login) = (token_id.to_string(), member.trim().to_lowercase());
     let found = db::server::with_server_db(server, move |c| {
-        let token = db::app_tokens::find(c, &id).map_err(DbError::Unavailable)?;
+        let token = db::app_tokens::find(c, &id).map_err(|e| DbError::Unavailable(e.to_string()))?;
         let reach = store::agent_reach(c, &id, &login)?;
         Ok::<_, DbError>((token, reach))
     })

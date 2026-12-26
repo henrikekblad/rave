@@ -372,7 +372,7 @@ pub async fn run(
     let looked = p.blocked.is_some() || p.trash.is_some();
     if looked && account.mirror_blocked.as_deref() != p.blocked {
         let (id, why) = (account.id, p.blocked);
-        user_db(svc, user_hash, move |c| db::fetch_accounts::set_mirror_blocked(c, id, why)).await?;
+        user_db(svc, user_hash, move |c| db::fetch_accounts::set_mirror_blocked(c, id, why).map_err(String::from)).await?;
         // Logged when it changes, not at every run while it lasts.
         if let Some(why) = why {
             let mut entry = alog::account_entry(account, kind::MIRROR, log.trigger, outcome::BLOCKED);
@@ -415,12 +415,12 @@ pub async fn run(
             let bytes = chunk.iter().filter_map(|(_, id)| p.sizes.get(id)).sum();
             svc.db.stats().messages(user_hash, crate::internal_stats::Key::SourceRemoved, crate::internal_stats::Key::SourceRemovedBytes, chunk.len() as u64, bytes);
             let (ids, at): (Vec<i64>, i64) = (chunk.iter().map(|(_, id)| *id).collect(), now());
-            user_db(svc, user_hash, move |c| ids.iter().try_for_each(|id| db::fetch_accounts::set_mirrored(c, *id, result::MOVED, at))).await?;
+            user_db(svc, user_hash, move |c| ids.iter().try_for_each(|id| db::fetch_accounts::set_mirrored(c, *id, result::MOVED, at)).map_err(String::from)).await?;
         }
     }
     let (settled, at) = (p.settled.clone(), now());
     if !settled.is_empty() {
-        user_db(svc, user_hash, move |c| settled.iter().try_for_each(|(id, r)| db::fetch_accounts::set_mirrored(c, *id, r, at))).await?;
+        user_db(svc, user_hash, move |c| settled.iter().try_for_each(|(id, r)| db::fetch_accounts::set_mirrored(c, *id, r, at)).map_err(String::from)).await?;
     }
     alog::add_messages(&svc.db, user_hash, log.entry, std::mem::take(&mut p.settled_listed)).await;
     let details = serde_json::json!({ "counts": counts(&p), "policy": policy(account, Some(&trash)) });

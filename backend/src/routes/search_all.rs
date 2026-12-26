@@ -255,7 +255,7 @@ async fn calendar(session: SessionState, s: AppServices, q: String, limit: usize
         Ok(events)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
     // Calendars other users share with this one (not free/busy ones; never an agent's).
     match crate::calendar::sharing::search(&crate::calendar::sharing::Env::of(&s), &session.user_hash, &shared_q, 100).await {
         Ok(found) => events.extend(found),
@@ -324,7 +324,7 @@ async fn tasks(session: SessionState, s: AppServices, q: String, limit: usize) -
         Ok((lists, by_comment))
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
     let names: std::collections::HashMap<i64, String> = lists.into_iter().map(|l| (l.id, l.name)).collect();
     let words = crate::tasks::marks::Query::parse(&q).words;
     let mut all: Vec<(bool, bool, Value)> = Vec::new();

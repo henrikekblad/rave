@@ -85,7 +85,7 @@ the user sends their own drafts from Rave."
             .into());
     }
     let uid = uid.ok_or_else(|| ToolError::from(NO_SUCH_DRAFT))?;
-    let identities = user_db(ctx, db::identities::list_identities).await?;
+    let identities = user_db(ctx, |c| db::identities::list_identities(c).map_err(String::from)).await?;
     let drafts = drafts_folder(ctx).await?;
     let (detail, stored) = stored_draft(ctx, &drafts, uid, "This draft has images in its text; the user has to send it from Rave").await?;
     let raw = stored.raw_headers.as_str();

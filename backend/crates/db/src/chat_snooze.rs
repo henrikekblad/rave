@@ -2,6 +2,7 @@
 //! and goes back to the mode it had when the time is up (`crate::matrix::mute`).
 
 use rusqlite::{params, Connection};
+use crate::{DbContext, DbError};
 
 /// One snoozed room.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,38 +19,36 @@ pub struct Snooze {
 
 /// Snooze a room until `until_ms`. Snoozing a room that already is changes
 /// only the time: the mode to go back to stays the one from before the first.
-pub fn set(conn: &Connection, account: &str, room_id: &str, until_ms: i64, previous: &str) -> Result<(), String> {
+pub fn set(conn: &Connection, account: &str, room_id: &str, until_ms: i64, previous: &str) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO chat_snooze (account, room_id, until_ms, previous) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT (account, room_id) DO UPDATE SET until_ms = excluded.until_ms",
         params![account, room_id, until_ms, previous],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to snooze the chat: {e}"))
+    .context("Failed to snooze the chat")
 }
 
 /// The room's snooze, if any.
 #[cfg(any(test, feature = "test-support"))]
-pub fn get(conn: &Connection, account: &str, room_id: &str) -> Result<Option<Snooze>, String> {
+pub fn get(conn: &Connection, account: &str, room_id: &str) -> Result<Option<Snooze>, DbError> {
     Ok(list(conn, account)?.into_iter().find(|s| s.room_id == room_id))
 }
 
 /// Every snoozed room of one account.
-pub fn list(conn: &Connection, account: &str) -> Result<Vec<Snooze>, String> {
+pub fn list(conn: &Connection, account: &str) -> Result<Vec<Snooze>, DbError> {
     let mut stmt = conn
-        .prepare("SELECT account, room_id, until_ms, previous FROM chat_snooze WHERE account = ?1 ORDER BY until_ms")
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT account, room_id, until_ms, previous FROM chat_snooze WHERE account = ?1 ORDER BY until_ms")?;
     let rows = stmt
-        .query_map([account], |r| Ok(Snooze { account: r.get(0)?, room_id: r.get(1)?, until_ms: r.get(2)?, previous: r.get(3)? }))
-        .map_err(|e| e.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        .query_map([account], |r| Ok(Snooze { account: r.get(0)?, room_id: r.get(1)?, until_ms: r.get(2)?, previous: r.get(3)? }))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
 /// Forget a room's snooze (it ran out, or the user chose a mode).
-pub fn delete(conn: &Connection, account: &str, room_id: &str) -> Result<bool, String> {
+pub fn delete(conn: &Connection, account: &str, room_id: &str) -> Result<bool, DbError> {
     conn.execute("DELETE FROM chat_snooze WHERE account = ?1 AND room_id = ?2", params![account, room_id])
         .map(|n| n > 0)
-        .map_err(|e| format!("Failed to update the chat snooze: {e}"))
+        .context("Failed to update the chat snooze")
 }
 
 #[cfg(test)]

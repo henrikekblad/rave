@@ -415,7 +415,7 @@ pub(crate) async fn search_notes(services: &AppServices, session: &SessionState,
     let title_words = parsed.title_words.clone();
     let (tags, not_tags) = (parsed.tags.clone(), parsed.not_tags.clone());
     let (mut items, total) = run(services, session, move |c| {
-        let all_tags = crate::db::tags::all_tags(c).map_err(NotebookError::Db)?;
+        let all_tags = crate::db::tags::all_tags(c).map_err(|e| NotebookError::Db(e.to_string()))?;
         let tag_ids = |names: &[String]| -> Vec<Option<String>> {
             names.iter().map(|n| all_tags.iter().find(|t| t.name.to_lowercase() == *n).map(|t| t.id.clone())).collect()
         };

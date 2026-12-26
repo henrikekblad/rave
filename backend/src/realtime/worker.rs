@@ -572,7 +572,7 @@ async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials
                 }
             })
             .await
-            .unwrap_or_else(|e| {
+            .unwrap_or_else(|e: String| {
                 tracing::warn!(user_hash = %user_hash, error = %e, "new mail: could not read the INBOX mark");
                 None
             });
@@ -629,7 +629,7 @@ async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials
 
 async fn inbox_max_uid(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str) -> u32 {
     db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
-        Ok(db::messages::max_uid(conn, "INBOX").unwrap_or(0))
+        Ok::<_, String>(db::messages::max_uid(conn, "INBOX").unwrap_or(0))
     })
     .await
     .unwrap_or(0)

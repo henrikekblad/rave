@@ -1,4 +1,5 @@
 use rusqlite::{Connection, params};
+use crate::{DbContext, DbError};
 
 /// Maps a client-generated draft UUID to local state that IMAP doesn't store.
 #[derive(Debug, Clone)]
@@ -33,7 +34,7 @@ pub fn upsert_staging(
     uuid: &str,
     imap_uid: Option<u32>,
     reply_message_id: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO draft_staging (uuid, imap_uid, reply_message_id) VALUES (?1, ?2, ?3)
          ON CONFLICT(uuid) DO UPDATE SET
@@ -41,12 +42,12 @@ pub fn upsert_staging(
              reply_message_id = COALESCE(draft_staging.reply_message_id, excluded.reply_message_id)",
         params![uuid, imap_uid, reply_message_id],
     )
-    .map_err(|e| format!("Failed to upsert draft_staging: {e}"))?;
+    .context("Failed to upsert draft_staging")?;
     Ok(())
 }
 
 /// Retrieve a staging record by UUID.
-pub fn get_staging(conn: &Connection, uuid: &str) -> Result<Option<DraftStaging>, String> {
+pub fn get_staging(conn: &Connection, uuid: &str) -> Result<Option<DraftStaging>, DbError> {
     let result = conn.query_row(
         "SELECT uuid, imap_uid, reply_message_id FROM draft_staging WHERE uuid = ?1",
         params![uuid],
@@ -59,12 +60,12 @@ pub fn get_staging(conn: &Connection, uuid: &str) -> Result<Option<DraftStaging>
     match result {
         Ok(s) => Ok(Some(s)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get draft_staging: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get draft_staging")),
     }
 }
 
 /// Find a staging record by the Message-ID of the message being replied to.
-pub fn find_by_reply_message_id(conn: &Connection, reply_message_id: &str) -> Result<Option<DraftStaging>, String> {
+pub fn find_by_reply_message_id(conn: &Connection, reply_message_id: &str) -> Result<Option<DraftStaging>, DbError> {
     let result = conn.query_row(
         "SELECT uuid, imap_uid, reply_message_id FROM draft_staging WHERE reply_message_id = ?1",
         params![reply_message_id],
@@ -77,41 +78,41 @@ pub fn find_by_reply_message_id(conn: &Connection, reply_message_id: &str) -> Re
     match result {
         Ok(s) => Ok(Some(s)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to find draft_staging by reply_message_id: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to find draft_staging by reply_message_id")),
     }
 }
 
 /// Note the AI agent token (`crate::mcp`) that created the draft: only such
 /// drafts can be sent by an agent's `send_draft`.
-pub fn set_mcp_token(conn: &Connection, uuid: &str, token_id: &str) -> Result<(), String> {
+pub fn set_mcp_token(conn: &Connection, uuid: &str, token_id: &str) -> Result<(), DbError> {
     conn.execute("UPDATE draft_staging SET mcp_token_id = ?2 WHERE uuid = ?1", params![uuid, token_id])
         .map(|_| ())
-        .map_err(|e| format!("Failed to mark the draft as an agent's: {e}"))
+        .context("Failed to mark the draft as an agent's")
 }
 
 /// The agent token that created the draft (None: made in Rave, or unknown).
-pub fn mcp_token_of(conn: &Connection, uuid: &str) -> Result<Option<String>, String> {
+pub fn mcp_token_of(conn: &Connection, uuid: &str) -> Result<Option<String>, DbError> {
     use rusqlite::OptionalExtension;
     conn.query_row("SELECT mcp_token_id FROM draft_staging WHERE uuid = ?1", params![uuid], |r| r.get::<_, Option<String>>(0))
         .optional()
         .map(Option::flatten)
-        .map_err(|e| format!("Failed to read draft_staging: {e}"))
+        .context("Failed to read draft_staging")
 }
 
 /// Rave's drafts at these UIDs of the Drafts folder: (uid, draft id, made by
 /// an AI agent). UIDs without a staging row (drafts from other mail apps)
 /// are left out.
-pub fn drafts_at_uids(conn: &Connection, uids: &[u32]) -> Result<Vec<(u32, String, bool)>, String> {
+pub fn drafts_at_uids(conn: &Connection, uids: &[u32]) -> Result<Vec<(u32, String, bool)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT uuid, mcp_token_id IS NOT NULL FROM draft_staging WHERE imap_uid = ?1")
-        .map_err(|e| format!("Failed to prepare drafts_at_uids: {e}"))?;
+        .context("Failed to prepare drafts_at_uids")?;
     let mut out = Vec::new();
     for &uid in uids {
         let rows = stmt
             .query_map(params![uid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))
-            .map_err(|e| format!("Failed to read draft_staging: {e}"))?;
+            .context("Failed to read draft_staging")?;
         for row in rows {
-            let (id, agent) = row.map_err(|e| format!("Failed to read draft_staging: {e}"))?;
+            let (id, agent) = row.context("Failed to read draft_staging")?;
             out.push((uid, id, agent));
         }
     }
@@ -119,10 +120,10 @@ pub fn drafts_at_uids(conn: &Connection, uids: &[u32]) -> Result<Vec<(u32, Strin
 }
 
 /// Delete a staging record. Cascades to draft_attachments.
-pub fn delete_staging(conn: &Connection, uuid: &str) -> Result<bool, String> {
+pub fn delete_staging(conn: &Connection, uuid: &str) -> Result<bool, DbError> {
     let n = conn
         .execute("DELETE FROM draft_staging WHERE uuid = ?1", params![uuid])
-        .map_err(|e| format!("Failed to delete draft_staging: {e}"))?;
+        .context("Failed to delete draft_staging")?;
     Ok(n > 0)
 }
 
@@ -135,28 +136,28 @@ pub fn add_draft_attachment(
     content_type: &str,
     size: i64,
     file_path: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     // Ensure staging row exists so the FK doesn't fail; an existing row
     // keeps its UID (the draft is still there in Drafts).
     conn.execute("INSERT INTO draft_staging (uuid) VALUES (?1) ON CONFLICT(uuid) DO NOTHING", params![draft_uuid])
-        .map_err(|e| format!("Failed to add draft_staging: {e}"))?;
+        .context("Failed to add draft_staging")?;
     conn.execute(
         "INSERT INTO draft_attachments (id, draft_uuid, filename, content_type, size, file_path)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![id, draft_uuid, filename, content_type, size, file_path],
     )
-    .map_err(|e| format!("Failed to add draft attachment: {e}"))?;
+    .context("Failed to add draft attachment")?;
     Ok(())
 }
 
 /// Get all attachments for a draft UUID.
-pub fn get_draft_attachments(conn: &Connection, draft_uuid: &str) -> Result<Vec<DraftAttachment>, String> {
+pub fn get_draft_attachments(conn: &Connection, draft_uuid: &str) -> Result<Vec<DraftAttachment>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT id, draft_uuid, filename, content_type, size, file_path, created_at
              FROM draft_attachments WHERE draft_uuid = ?1 ORDER BY created_at ASC",
         )
-        .map_err(|e| format!("Failed to prepare get_draft_attachments: {e}"))?;
+        .context("Failed to prepare get_draft_attachments")?;
 
     let rows = stmt
         .query_map(params![draft_uuid], |row| {
@@ -170,20 +171,20 @@ pub fn get_draft_attachments(conn: &Connection, draft_uuid: &str) -> Result<Vec<
                 created_at: row.get(6)?,
             })
         })
-        .map_err(|e| format!("Failed to query draft attachments: {e}"))?;
+        .context("Failed to query draft attachments")?;
 
     let mut out = Vec::new();
     for row in rows {
-        out.push(row.map_err(|e| format!("Failed to read attachment row: {e}"))?);
+        out.push(row.context("Failed to read attachment row")?);
     }
     Ok(out)
 }
 
 /// Delete a single attachment by ID.
-pub fn delete_draft_attachment(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_draft_attachment(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let n = conn
         .execute("DELETE FROM draft_attachments WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete draft attachment: {e}"))?;
+        .context("Failed to delete draft attachment")?;
     Ok(n > 0)
 }
 

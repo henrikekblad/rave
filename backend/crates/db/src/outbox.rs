@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 /// A queued send. IMAP/SMTP credentials are never stored here — the
@@ -116,10 +117,10 @@ fn row_to_entry(row: &rusqlite::Row) -> rusqlite::Result<OutboxEntry> {
 }
 
 /// Insert a new outbox entry in the `scheduled` state.
-pub fn enqueue(conn: &Connection, entry: &NewOutboxEntry) -> Result<OutboxEntry, String> {
-    let to_json = serde_json::to_string(entry.to_addrs).map_err(|e| e.to_string())?;
-    let cc_json = serde_json::to_string(entry.cc_addrs).map_err(|e| e.to_string())?;
-    let bcc_json = serde_json::to_string(entry.bcc_addrs).map_err(|e| e.to_string())?;
+pub fn enqueue(conn: &Connection, entry: &NewOutboxEntry) -> Result<OutboxEntry, DbError> {
+    let to_json = serde_json::to_string(entry.to_addrs)?;
+    let cc_json = serde_json::to_string(entry.cc_addrs)?;
+    let bcc_json = serde_json::to_string(entry.bcc_addrs)?;
 
     conn.execute(
         "INSERT INTO outbox (id, draft_id, to_addrs, cc_addrs, bcc_addrs, subject, text_body,
@@ -146,71 +147,71 @@ pub fn enqueue(conn: &Connection, entry: &NewOutboxEntry) -> Result<OutboxEntry,
             entry.agent_token.map(|(_, name)| name),
         ],
     )
-    .map_err(|e| format!("Failed to enqueue outbox entry: {e}"))?;
+    .context("Failed to enqueue outbox entry")?;
 
-    get(conn, entry.id)?.ok_or_else(|| "Outbox entry vanished immediately after insert".to_string())
+    get(conn, entry.id)?.ok_or_else(|| DbError::no_row("Outbox entry vanished immediately after insert"))
 }
 
-pub fn get(conn: &Connection, id: &str) -> Result<Option<OutboxEntry>, String> {
+pub fn get(conn: &Connection, id: &str) -> Result<Option<OutboxEntry>, DbError> {
     conn.query_row(
         &format!("SELECT {SELECT_COLUMNS} FROM outbox WHERE id = ?1"),
         params![id],
         row_to_entry,
     )
     .optional()
-    .map_err(|e| format!("Failed to load outbox entry: {e}"))
+    .context("Failed to load outbox entry")
 }
 
 /// List entries visible in the Outbox UI: everything still scheduled
 /// (including ones mid-retry) or permanently failed. Sent entries are
 /// deleted on success and never appear here.
-pub fn list_visible(conn: &Connection) -> Result<Vec<OutboxEntry>, String> {
+pub fn list_visible(conn: &Connection) -> Result<Vec<OutboxEntry>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {LIST_COLUMNS} FROM outbox WHERE state IN ('scheduled', 'sending', 'failed') \
              ORDER BY scheduled ASC, send_after ASC, created_at ASC"
         ))
-        .map_err(|e| format!("Failed to prepare outbox list query: {e}"))?;
+        .context("Failed to prepare outbox list query")?;
     let rows = stmt
         .query_map([], row_to_entry)
-        .map_err(|e| format!("Failed to list outbox entries: {e}"))?;
+        .context("Failed to list outbox entries")?;
     rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read outbox entries: {e}"))
+        .context("Failed to read outbox entries")
 }
 
 /// Entries due for a send attempt right now.
-pub fn list_due(conn: &Connection, now: &str) -> Result<Vec<OutboxEntry>, String> {
+pub fn list_due(conn: &Connection, now: &str) -> Result<Vec<OutboxEntry>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {SELECT_COLUMNS} FROM outbox WHERE state = 'scheduled' AND send_after <= ?1 \
              ORDER BY send_after ASC"
         ))
-        .map_err(|e| format!("Failed to prepare due-entries query: {e}"))?;
+        .context("Failed to prepare due-entries query")?;
     let rows = stmt
         .query_map(params![now], row_to_entry)
-        .map_err(|e| format!("Failed to list due outbox entries: {e}"))?;
+        .context("Failed to list due outbox entries")?;
     rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read due outbox entries: {e}"))
+        .context("Failed to read due outbox entries")
 }
 
 /// Earliest `send_after` among still-scheduled entries, so the worker knows
 /// how long it can sleep before the next one comes due.
-pub fn next_send_after(conn: &Connection) -> Result<Option<String>, String> {
+pub fn next_send_after(conn: &Connection) -> Result<Option<String>, DbError> {
     conn.query_row(
         "SELECT MIN(send_after) FROM outbox WHERE state = 'scheduled'",
         [],
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to query next send_after: {e}"))
+    .context("Failed to query next send_after")
 }
 
 /// Claim a due entry for sending. False when it is gone or no longer
 /// scheduled (cancelled, or replaced by sending its draft again), in which
 /// case the worker must not send it.
-pub fn mark_sending(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn mark_sending(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let changed = conn
         .execute("UPDATE outbox SET state = 'sending' WHERE id = ?1 AND state = 'scheduled'", params![id])
-        .map_err(|e| format!("Failed to mark outbox entry sending: {e}"))?;
+        .context("Failed to mark outbox entry sending")?;
     Ok(changed > 0)
 }
 
@@ -227,35 +228,35 @@ pub enum DraftResend {
 /// so a draft that was scheduled with "Send later" and then sent from Drafts
 /// goes only once. Deleting first and then looking for an in-flight send is
 /// race-free with [`mark_sending`], which only claims entries still here.
-pub fn cancel_for_draft(conn: &Connection, draft_id: &str) -> Result<DraftResend, String> {
+pub fn cancel_for_draft(conn: &Connection, draft_id: &str) -> Result<DraftResend, DbError> {
     let mut stmt = conn
         .prepare("DELETE FROM outbox WHERE draft_id = ?1 AND state IN ('scheduled', 'failed') RETURNING id")
-        .map_err(|e| format!("Failed to prepare draft cancel: {e}"))?;
+        .context("Failed to prepare draft cancel")?;
     let ids = stmt
         .query_map(params![draft_id], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("Failed to cancel queued sends of draft: {e}"))?
+        .context("Failed to cancel queued sends of draft")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read cancelled ids: {e}"))?;
+        .context("Failed to read cancelled ids")?;
     let sending: bool = conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM outbox WHERE draft_id = ?1 AND state = 'sending')",
             params![draft_id],
             |row| row.get(0),
         )
-        .map_err(|e| format!("Failed to check in-flight sends: {e}"))?;
+        .context("Failed to check in-flight sends")?;
     Ok(if sending { DraftResend::Sending } else { DraftResend::Cancelled(ids) })
 }
 
 /// Transient failure: bump the attempt count and reschedule for `next_send_after`,
 /// staying in `scheduled` so a restart naturally resumes it.
-pub fn mark_retry(conn: &Connection, id: &str, next_send_after: &str, reason: &str) -> Result<(), String> {
+pub fn mark_retry(conn: &Connection, id: &str, next_send_after: &str, reason: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE outbox SET state = 'scheduled', send_after = ?2, attempt_count = attempt_count + 1,
                             fail_reason = ?3
          WHERE id = ?1",
         params![id, next_send_after, reason],
     )
-    .map_err(|e| format!("Failed to reschedule outbox entry: {e}"))?;
+    .context("Failed to reschedule outbox entry")?;
     Ok(())
 }
 
@@ -269,71 +270,71 @@ pub const INTERRUPTED_REASON: &str =
 /// took the message, so they become `failed` for the user to check and
 /// resend rather than going out again on their own. Returns their ids.
 /// Only for a worker that is starting: the user's previous one is gone.
-pub fn fail_interrupted(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn fail_interrupted(conn: &Connection) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare("UPDATE outbox SET state = 'failed', fail_reason = ?1 WHERE state = 'sending' RETURNING id")
-        .map_err(|e| format!("Failed to prepare interrupted-send recovery: {e}"))?;
+        .context("Failed to prepare interrupted-send recovery")?;
     let ids = stmt
         .query_map(params![INTERRUPTED_REASON], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("Failed to recover interrupted sends: {e}"))?
+        .context("Failed to recover interrupted sends")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read interrupted sends: {e}"))?;
+        .context("Failed to read interrupted sends")?;
     Ok(ids)
 }
 
-pub fn mark_failed(conn: &Connection, id: &str, reason: &str) -> Result<(), String> {
+pub fn mark_failed(conn: &Connection, id: &str, reason: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE outbox SET state = 'failed', fail_reason = ?2 WHERE id = ?1",
         params![id, reason],
     )
-    .map_err(|e| format!("Failed to mark outbox entry failed: {e}"))?;
+    .context("Failed to mark outbox entry failed")?;
     Ok(())
 }
 
 /// Delete an entry outright — used both for undo/cancel (state must be
 /// `scheduled`, checked by the caller before calling this) and for cleanup
 /// after a successful send.
-pub fn delete(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let changed = conn
         .execute("DELETE FROM outbox WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete outbox entry: {e}"))?;
+        .context("Failed to delete outbox entry")?;
     Ok(changed > 0)
 }
 
 /// "Send now" on a scheduled entry: bring its send time forward to `now`.
 /// Only entries still waiting are affected (not one already being sent).
-pub fn send_now(conn: &Connection, id: &str, now: &str) -> Result<bool, String> {
+pub fn send_now(conn: &Connection, id: &str, now: &str) -> Result<bool, DbError> {
     let changed = conn
         .execute(
             "UPDATE outbox SET send_after = ?2 WHERE id = ?1 AND state = 'scheduled' AND send_after > ?2",
             params![id, now],
         )
-        .map_err(|e| format!("Failed to bring outbox entry forward: {e}"))?;
+        .context("Failed to bring outbox entry forward")?;
     Ok(changed > 0)
 }
 
 /// Whether the user has mail scheduled for later that is still waiting to
 /// go. The background watch keeps the login and the outbox worker alive
 /// while this holds, so the message goes on time with no client open.
-pub fn has_scheduled(conn: &Connection) -> Result<bool, String> {
+pub fn has_scheduled(conn: &Connection) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'scheduled')",
         [],
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to query scheduled outbox entries: {e}"))
+    .context("Failed to query scheduled outbox entries")
 }
 
 /// User-triggered retry of a permanently failed entry: reset it back to
 /// `scheduled` with a fresh attempt count so the backoff schedule restarts.
-pub fn requeue(conn: &Connection, id: &str, send_after: &str) -> Result<bool, String> {
+pub fn requeue(conn: &Connection, id: &str, send_after: &str) -> Result<bool, DbError> {
     let changed = conn
         .execute(
             "UPDATE outbox SET state = 'scheduled', send_after = ?2, attempt_count = 0, fail_reason = NULL
              WHERE id = ?1 AND state = 'failed'",
             params![id, send_after],
         )
-        .map_err(|e| format!("Failed to requeue outbox entry: {e}"))?;
+        .context("Failed to requeue outbox entry")?;
     Ok(changed > 0)
 }
 

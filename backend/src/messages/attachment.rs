@@ -77,7 +77,7 @@ async fn fetch_attachment_part(
     let cached: Vec<AttachmentMeta> = {
         let folder = folder.to_string();
         let json = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
-            Ok(db::messages::get_cached_body(conn, &folder, uid)?.and_then(|b| b.attachments_json))
+            Ok::<_, String>(db::messages::get_cached_body(conn, &folder, uid)?.and_then(|b| b.attachments_json))
         })
         .await
         .ok()??;

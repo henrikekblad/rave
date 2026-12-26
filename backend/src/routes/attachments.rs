@@ -45,7 +45,7 @@ pub async fn list_attachments(
         db::drafts::get_draft_attachments(conn, &draft_uuid)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     let items: Vec<AttachmentItem> = rows
         .into_iter()
@@ -135,7 +135,7 @@ pub async fn get_attachment_content(
         db::drafts::get_draft_attachments(conn, &draft_id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     let attachment = attachments
         .iter()
@@ -168,7 +168,7 @@ pub async fn delete_attachment(
         move |conn| db::drafts::get_draft_attachments(conn, &draft_id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     let attachment = attachments
         .iter()
@@ -187,7 +187,7 @@ pub async fn delete_attachment(
         move |conn| db::drafts::delete_draft_attachment(conn, &attachment_id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     Ok(Json(DeleteResponse {
         status: "deleted".to_string(),

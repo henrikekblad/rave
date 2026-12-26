@@ -343,7 +343,7 @@ async fn fill_local_lists(f: &Fixture) {
     db::pool::with_user_db(&f.pool, USER, |c| {
         store::ensure_default_list(c)?;
         while store::create_local_list(c, "Filler", "blue")?.is_some() {}
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -408,7 +408,7 @@ async fn a_listing_cut_at_its_limit_detaches_nothing() {
         let still: i64 = conn.query_row("SELECT COUNT(*) FROM tasks WHERE list_id = ?1", [list], |r| r.get(0)).map_err(e)?;
         // One fewer: complete, so the list is detached.
         let again = store::apply_listing(conn, "caldav", 1, "Server", &listed[1..], |s| s.to_string())?;
-        Ok(((applied.detached.len(), still), again.detached.len()))
+        Ok::<_, String>(((applied.detached.len(), still), again.detached.len()))
     })
     .await
     .unwrap();

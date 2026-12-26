@@ -276,7 +276,7 @@ async fn tags(ctx: &ToolCtx, a: TagArgs, add: bool) -> Result<ToolOutput, ToolEr
     if a.create_missing && !add {
         return Err("create_missing is for add_tags only".into());
     }
-    let all = user_db(ctx, db::tags::list_tags).await?;
+    let all = user_db(ctx, |c| db::tags::list_tags(c).map_err(String::from)).await?;
     let mut ids = Vec::new();
     let mut missing = Vec::new();
     for name in &a.tags {

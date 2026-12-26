@@ -85,7 +85,7 @@ pub(crate) async fn run(services: &AppServices, now: DateTime<Utc>) -> usize {
     let mut sent = 0;
     for c in candidates {
         let owner = c.inviter_hash.clone();
-        let tz = crate::db::pool::with_user_db(&services.db_pool_manager, &owner, |conn| Ok(crate::db::calendar::saved_time_zone(conn)))
+        let tz = crate::db::pool::with_user_db(&services.db_pool_manager, &owner, |conn| Ok::<_, String>(crate::db::calendar::saved_time_zone(conn)))
             .await
             .ok()
             .flatten()

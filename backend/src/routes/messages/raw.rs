@@ -77,7 +77,7 @@ pub async fn download_raw(
         let folder = folder.clone();
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::messages::get_single_message(conn, &folder, uid))
             .await
-            .map_err(AppError::InternalError)?
+            .map_err(AppError::from)?
     };
     if cached.as_ref().is_some_and(|m| m.size as usize > MAX_RAW_BYTES) {
         return Err(too_large());

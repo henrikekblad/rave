@@ -30,7 +30,7 @@ pub async fn typing(
     if b.typing
         && !db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::display_preferences::chat_send_typing)
             .await
-            .map_err(ChatError::InternalError)?
+            .map_err(|e| ChatError::InternalError(e.to_string()))?
     {
         return Ok(Json(json!({ "status": "off" })).into_response());
     }

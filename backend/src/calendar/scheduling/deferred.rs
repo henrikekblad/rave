@@ -115,7 +115,7 @@ fn same_as(baseline: &str, after: &str) -> bool {
 /// the limits.
 pub fn defer(conn: &Connection, sender: &Sender, messages: &[Message], target: &str, now: i64, s: &Settings, baseline: &Baseline) -> Result<Deferred, Refusal> {
     deliver::plain_recipients(messages)?;
-    db::write_atomic_typed(conn, |tx| {
+    db::write_atomic(conn, |tx| {
         let due = now + DEFER_SECS;
         let mut out = Deferred { due, ..Default::default() };
         let mut queue: Vec<(&Message, Vec<String>, String)> = Vec::new();

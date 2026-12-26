@@ -1,4 +1,5 @@
 use rusqlite::{params, Connection};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 use crate::contacts::Contact;
@@ -18,17 +19,17 @@ pub struct ContactGroup {
 // ---------------------------------------------------------------------------
 
 /// Create a new contact group.
-pub fn create_group(conn: &Connection, id: &str, name: &str) -> Result<(), String> {
+pub fn create_group(conn: &Connection, id: &str, name: &str) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO contact_groups (id, name) VALUES (?1, ?2)",
         params![id, name],
     )
-    .map_err(|e| format!("Failed to create contact group: {e}"))?;
+    .context("Failed to create contact group")?;
     Ok(())
 }
 
 /// List all contact groups with their member counts.
-pub fn list_groups(conn: &Connection) -> Result<Vec<ContactGroup>, String> {
+pub fn list_groups(conn: &Connection) -> Result<Vec<ContactGroup>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT g.id, g.name, g.created_at, g.updated_at,
@@ -36,7 +37,7 @@ pub fn list_groups(conn: &Connection) -> Result<Vec<ContactGroup>, String> {
              FROM contact_groups g
              ORDER BY g.name ASC",
         )
-        .map_err(|e| format!("Failed to prepare list_groups: {e}"))?;
+        .context("Failed to prepare list_groups")?;
 
     let rows = stmt
         .query_map([], |row| {
@@ -48,76 +49,76 @@ pub fn list_groups(conn: &Connection) -> Result<Vec<ContactGroup>, String> {
                 member_count: row.get(4)?,
             })
         })
-        .map_err(|e| format!("Failed to query groups: {e}"))?;
+        .context("Failed to query groups")?;
 
     let mut groups = Vec::new();
     for row in rows {
-        groups.push(row.map_err(|e| format!("Failed to read group row: {e}"))?);
+        groups.push(row.context("Failed to read group row")?);
     }
     Ok(groups)
 }
 
 /// Update a group's name.
-pub fn update_group(conn: &Connection, id: &str, name: &str) -> Result<bool, String> {
+pub fn update_group(conn: &Connection, id: &str, name: &str) -> Result<bool, DbError> {
     let updated = conn
         .execute(
             "UPDATE contact_groups SET name = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
             params![name, id],
         )
-        .map_err(|e| format!("Failed to update contact group: {e}"))?;
+        .context("Failed to update contact group")?;
     Ok(updated > 0)
 }
 
 /// Delete a contact group. CASCADE handles member rows.
-pub fn delete_group(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_group(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM contact_groups WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete contact group: {e}"))?;
+        .context("Failed to delete contact group")?;
     Ok(deleted > 0)
 }
 
 /// Add a contact to a group (INSERT OR IGNORE to avoid duplicates);
 /// whether it was not in it before.
-pub fn add_member(conn: &Connection, group_id: &str, contact_id: &str) -> Result<bool, String> {
+pub fn add_member(conn: &Connection, group_id: &str, contact_id: &str) -> Result<bool, DbError> {
     let added = conn
         .execute(
             "INSERT OR IGNORE INTO contact_group_members (group_id, contact_id) VALUES (?1, ?2)",
             params![group_id, contact_id],
         )
-        .map_err(|e| format!("Failed to add group member: {e}"))?;
+        .context("Failed to add group member")?;
     Ok(added > 0)
 }
 
 /// The names of the groups each contact is in (by contact id, names in
 /// alphabetical order), for exports.
-pub fn group_names_by_contact(conn: &Connection) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
+pub fn group_names_by_contact(conn: &Connection) -> Result<std::collections::HashMap<String, Vec<String>>, DbError> {
     let mut stmt = conn
         .prepare("SELECT m.contact_id, g.name FROM contact_group_members m JOIN contact_groups g ON g.id = m.group_id ORDER BY g.name ASC")
-        .map_err(|e| format!("Failed to prepare group_names_by_contact: {e}"))?;
+        .context("Failed to prepare group_names_by_contact")?;
     let rows = stmt
         .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
-        .map_err(|e| format!("Failed to query group members: {e}"))?;
+        .context("Failed to query group members")?;
     let mut out: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
     for row in rows {
-        let (contact, name) = row.map_err(|e| format!("Failed to read group member row: {e}"))?;
+        let (contact, name) = row.context("Failed to read group member row")?;
         out.entry(contact).or_default().push(name);
     }
     Ok(out)
 }
 
 /// Remove a contact from a group.
-pub fn remove_member(conn: &Connection, group_id: &str, contact_id: &str) -> Result<bool, String> {
+pub fn remove_member(conn: &Connection, group_id: &str, contact_id: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute(
             "DELETE FROM contact_group_members WHERE group_id = ?1 AND contact_id = ?2",
             params![group_id, contact_id],
         )
-        .map_err(|e| format!("Failed to remove group member: {e}"))?;
+        .context("Failed to remove group member")?;
     Ok(deleted > 0)
 }
 
 /// List members (full Contact objects) for a group.
-pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Contact>, String> {
+pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Contact>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT c.id, c.email, c.name, c.company, c.notes, c.is_favorite,
@@ -128,21 +129,21 @@ pub fn list_group_members(conn: &Connection, group_id: &str) -> Result<Vec<Conta
              WHERE m.group_id = ?1
              ORDER BY c.name ASC",
         )
-        .map_err(|e| format!("Failed to prepare list_group_members: {e}"))?;
+        .context("Failed to prepare list_group_members")?;
 
     let rows = stmt
         .query_map(params![group_id], crate::contacts::row_to_contact)
-        .map_err(|e| format!("Failed to query group members: {e}"))?;
+        .context("Failed to query group members")?;
 
     let mut contacts = Vec::new();
     for row in rows {
-        contacts.push(row.map_err(|e| format!("Failed to read group member row: {e}"))?);
+        contacts.push(row.context("Failed to read group member row")?);
     }
     Ok(contacts)
 }
 
 /// List all groups a given contact belongs to.
-pub fn list_contact_groups(conn: &Connection, contact_id: &str) -> Result<Vec<ContactGroup>, String> {
+pub fn list_contact_groups(conn: &Connection, contact_id: &str) -> Result<Vec<ContactGroup>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT g.id, g.name, g.created_at, g.updated_at,
@@ -152,7 +153,7 @@ pub fn list_contact_groups(conn: &Connection, contact_id: &str) -> Result<Vec<Co
              WHERE m.contact_id = ?1
              ORDER BY g.name ASC",
         )
-        .map_err(|e| format!("Failed to prepare list_contact_groups: {e}"))?;
+        .context("Failed to prepare list_contact_groups")?;
 
     let rows = stmt
         .query_map(params![contact_id], |row| {
@@ -164,11 +165,11 @@ pub fn list_contact_groups(conn: &Connection, contact_id: &str) -> Result<Vec<Co
                 member_count: row.get(4)?,
             })
         })
-        .map_err(|e| format!("Failed to query contact groups: {e}"))?;
+        .context("Failed to query contact groups")?;
 
     let mut groups = Vec::new();
     for row in rows {
-        groups.push(row.map_err(|e| format!("Failed to read contact group row: {e}"))?);
+        groups.push(row.context("Failed to read contact group row")?);
     }
     Ok(groups)
 }

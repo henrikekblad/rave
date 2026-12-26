@@ -244,7 +244,7 @@ pub async fn sidebar_handler(
         db::tags::set_show_in_sidebar(conn, &body.ids, body.show)
     })
     .await
-    .map_err(db_err)?;
+    .map_err(|e| db_err(e.to_string()))?;
     Ok(Json(serde_json::json!({ "changed": changed })).into_response())
 }
 
@@ -260,7 +260,7 @@ pub async fn merge_handler(
     if body.into == id {
         return Err(AppError::BadRequest("A tag cannot be merged into itself".into()));
     }
-    let tags = db::pool::with_user_db(db_pool_manager, &session.user_hash, db::tags::list_tags).await.map_err(db_err)?;
+    let tags = db::pool::with_user_db(db_pool_manager, &session.user_hash, db::tags::list_tags).await.map_err(|e| db_err(e.to_string()))?;
     let source = tags.iter().find(|t| t.id == id).ok_or_else(|| AppError::NotFound(format!("Tag '{id}' not found")))?;
     let target = tags.iter().find(|t| t.id == body.into).ok_or_else(|| AppError::NotFound(format!("Tag '{}' not found", body.into)))?;
     let ctx = job_ctx(&services, &session)?;
@@ -321,7 +321,7 @@ struct Subtree {
 
 impl Subtree {
     async fn load(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str, root: String) -> Result<Self, AppError> {
-        let folders = db::pool::with_user_db(db_pool_manager, user_hash, db::folders::get_all_folders).await.map_err(db_err)?;
+        let folders = db::pool::with_user_db(db_pool_manager, user_hash, db::folders::get_all_folders).await.map_err(|e| db_err(e.to_string()))?;
         let root = folders.iter().find(|f| f.name == root).cloned().ok_or_else(|| AppError::NotFound(format!("Folder '{root}' not found")))?;
         let delimiter = root.delimiter.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "/".into());
         let archive = tag_jobs::find_archive(&folders);
@@ -560,7 +560,7 @@ pub async fn archive_start_handler(
                 db::folders::insert_folder_if_new(conn, "Archive", None, "\\Archive")
             })
             .await
-            .map_err(db_err)?;
+            .map_err(|e| db_err(e.to_string()))?;
             "Archive".to_string()
         }
         None => return Err(AppError::BadRequest("There is no archive folder".into()).with_code(codes::ARCHIVE_FOLDER_MISSING)),

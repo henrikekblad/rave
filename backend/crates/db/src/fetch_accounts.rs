@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::{DbContext, DbError};
+
 /// One connected account as stored (the password still encrypted).
 #[derive(Debug, Clone)]
 pub struct FetchAccount {
@@ -115,6 +117,8 @@ pub mod colour {
 
     use rusqlite::{Connection, OptionalExtension};
 
+    use crate::{DbContext, DbError};
+
     const META_KEY: &str = "display.account_colours";
 
     /// Picked by the browser: one no other account has.
@@ -130,11 +134,11 @@ pub mod colour {
 
     /// The colours picked, by account id. A broken or unknown value reads
     /// as automatic.
-    pub fn all(conn: &Connection) -> Result<HashMap<i64, String>, String> {
+    pub fn all(conn: &Connection) -> Result<HashMap<i64, String>, DbError> {
         let raw: Option<String> = conn
             .query_row("SELECT value FROM user_meta WHERE key = ?1", [META_KEY], |r| r.get(0))
             .optional()
-            .map_err(|e| format!("read account colours: {e}"))?;
+            .context("read account colours")?;
         let map: HashMap<String, String> = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
         Ok(map
             .into_iter()
@@ -143,17 +147,17 @@ pub mod colour {
             .collect())
     }
 
-    fn save(conn: &Connection, map: &HashMap<i64, String>) -> Result<(), String> {
+    fn save(conn: &Connection, map: &HashMap<i64, String>) -> Result<(), DbError> {
         let json = serde_json::to_string(&map.iter().map(|(k, v)| (k.to_string(), v)).collect::<HashMap<_, _>>())
-            .map_err(|e| format!("write account colours: {e}"))?;
+            .context("write account colours")?;
         conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", [META_KEY, json.as_str()])
             .map(|_| ())
-            .map_err(|e| format!("write account colours: {e}"))
+            .context("write account colours")
     }
 
     /// Sets an account's colour (a setting checked by the caller; "auto"
     /// removes it from the map).
-    pub(super) fn set(conn: &Connection, id: i64, value: &str) -> Result<(), String> {
+    pub(super) fn set(conn: &Connection, id: i64, value: &str) -> Result<(), DbError> {
         let mut map = all(conn)?;
         if value == AUTO {
             map.remove(&id);
@@ -164,7 +168,7 @@ pub mod colour {
     }
 
     /// Forgets a removed account's colour, so an account that gets its id later starts automatic.
-    pub(super) fn forget(conn: &Connection, id: i64) -> Result<(), String> {
+    pub(super) fn forget(conn: &Connection, id: i64) -> Result<(), DbError> {
         let mut map = all(conn)?;
         if map.remove(&id).is_some() {
             save(conn, &map)?;
@@ -286,18 +290,14 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     })
 }
 
-fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
-    move |e| format!("{what}: {e}")
-}
-
 /// The accounts with their dot colours and spam scanning from user_meta
 /// (see `colour` and `spam_scan`).
-fn with_colours(conn: &Connection, mut accounts: Vec<FetchAccount>) -> Result<Vec<FetchAccount>, String> {
+fn with_colours(conn: &Connection, mut accounts: Vec<FetchAccount>) -> Result<Vec<FetchAccount>, DbError> {
     if accounts.is_empty() {
         return Ok(accounts);
     }
     let mut colours = colour::all(conn)?;
-    let unscanned = spam_scan::off(conn).map_err(err("read spam scanning"))?;
+    let unscanned = spam_scan::off(conn).context("read spam scanning")?;
     for a in &mut accounts {
         a.colour = colours.remove(&a.id);
         a.spam_scan = !unscanned.contains(&a.id);
@@ -305,23 +305,23 @@ fn with_colours(conn: &Connection, mut accounts: Vec<FetchAccount>) -> Result<Ve
     Ok(accounts)
 }
 
-pub fn list_accounts(conn: &Connection) -> Result<Vec<FetchAccount>, String> {
+pub fn list_accounts(conn: &Connection) -> Result<Vec<FetchAccount>, DbError> {
     let mut stmt = conn
         .prepare(&format!("SELECT {COLUMNS} FROM fetch_accounts ORDER BY id"))
-        .map_err(err("list fetch accounts"))?;
-    let rows = stmt.query_map([], row_to_account).map_err(err("list fetch accounts"))?;
-    with_colours(conn, rows.collect::<Result<Vec<_>, _>>().map_err(err("list fetch accounts"))?)
+        .context("list fetch accounts")?;
+    let rows = stmt.query_map([], row_to_account).context("list fetch accounts")?;
+    with_colours(conn, rows.collect::<Result<Vec<_>, _>>().context("list fetch accounts")?)
 }
 
-pub fn get_account(conn: &Connection, id: i64) -> Result<Option<FetchAccount>, String> {
+pub fn get_account(conn: &Connection, id: i64) -> Result<Option<FetchAccount>, DbError> {
     let account = conn
         .query_row(&format!("SELECT {COLUMNS} FROM fetch_accounts WHERE id = ?1"), [id], row_to_account)
         .optional()
-        .map_err(err("get fetch account"))?;
+        .context("get fetch account")?;
     Ok(with_colours(conn, account.into_iter().collect())?.pop())
 }
 
-pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8], now: i64) -> Result<i64, String> {
+pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8], now: i64) -> Result<i64, DbError> {
     let level = f.mirror_deletes.as_deref().unwrap_or(mirror::OFF);
     let since = (level != mirror::OFF).then_some(now);
     let flags = f.flags_to_source.unwrap_or(false);
@@ -336,7 +336,7 @@ pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8],
             level, since, flags, flags.then_some(now)
         ],
     )
-    .map_err(err("insert fetch account"))?;
+    .context("insert fetch account")?;
     Ok(conn.last_insert_rowid())
 }
 
@@ -358,7 +358,7 @@ pub fn update_account(
     f: &AccountFields,
     password_enc: Option<&[u8]>,
     now: i64,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     crate::write_atomic(conn, |conn| update_account_in(conn, id, f, password_enc, now))
 }
 
@@ -368,7 +368,7 @@ fn update_account_in(
     f: &AccountFields,
     password_enc: Option<&[u8]>,
     now: i64,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let Some(old) = get_account(conn, id)? else { return Ok(false) };
     let level = f.mirror_deletes.clone().unwrap_or_else(|| old.mirror_deletes.clone());
     let since = match (old.mirror_deletes.as_str(), level.as_str()) {
@@ -395,11 +395,11 @@ fn update_account_in(
             level, since, flags, flags_since
         ],
     )
-    .map_err(err("update fetch account"))?;
+    .context("update fetch account")?;
     let repointed = !old.host.eq_ignore_ascii_case(&f.host) || old.username != f.username;
     if repointed || old.port != f.port {
         conn.execute("DELETE FROM fetch_folders WHERE account_id = ?1", [id])
-            .map_err(err("reset fetch folders"))?;
+            .context("reset fetch folders")?;
     }
     if repointed {
         settle_stale(conn, id, now)?;
@@ -423,13 +423,13 @@ fn update_account_in(
 /// import rows, `gmuid:` keys included, and a queued batch's), so nothing is
 /// looked for by Message-ID or UID on the new server; a running batch of
 /// removing imported mail at the source stops.
-pub fn settle_stale(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+pub fn settle_stale(conn: &Connection, account_id: i64, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_ledger SET mirrored_at = ?2, mirror_result = ?3, cleanup_queued = NULL
          WHERE account_id = ?1 AND (mirrored_at IS NULL OR mirror_result LIKE 'skipped:%' OR cleanup_queued IS NOT NULL)",
         params![account_id, now, settled::STALE],
     )
-    .map_err(err("settle old server"))?;
+    .context("settle old server")?;
     conn.execute(
         "UPDATE import_cleanups SET state = 'error', last_error = 'The account was pointed at another server or login', finished_at = ?2,
              updated_at = ?2, wait_until = NULL
@@ -437,7 +437,7 @@ pub fn settle_stale(conn: &Connection, account_id: i64, now: i64) -> Result<(), 
         params![account_id, now],
     )
     .map(|_| ())
-    .map_err(err("settle old server"))
+    .context("settle old server")
 }
 
 /// Mirroring (or its Trash level) was turned on: what is in the Trash here
@@ -448,7 +448,7 @@ pub fn settle_stale(conn: &Connection, account_id: i64, now: i64) -> Result<(), 
 /// cache; when a Trash folder is not fully cached, every row without a copy
 /// cached outside the Trash is settled too (the Trash may hold it), copies
 /// that are another account's (`MirrorOwners`) not counting.
-pub fn settle_trashed_before(conn: &Connection, account_id: i64, now: i64) -> Result<usize, String> {
+pub fn settle_trashed_before(conn: &Connection, account_id: i64, now: i64) -> Result<usize, DbError> {
     let folders = crate::folders::get_all_folders(conn)?;
     let trash: Vec<String> = folders.iter().filter(|f| crate::folder_kind::is_trash(&f.name, &f.flags)).map(|f| f.name.clone()).collect();
     if trash.is_empty() {
@@ -468,7 +468,7 @@ pub fn settle_trashed_before(conn: &Connection, account_id: i64, now: i64) -> Re
     );
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id, &now, &settled::TRASHED_BEFORE];
     args.extend(trash.iter().map(|t| t as &dyn rusqlite::ToSql));
-    let mut n = conn.execute(&sql, args.as_slice()).map_err(err("settle trashed before"))?;
+    let mut n = conn.execute(&sql, args.as_slice()).context("settle trashed before")?;
     if !partial {
         return Ok(n);
     }
@@ -499,30 +499,30 @@ pub fn settle_trashed_before(conn: &Connection, account_id: i64, now: i64) -> Re
     let rows: Vec<(i64, String, String, String)> = conn
         .prepare(&sql)
         .and_then(|mut stmt| stmt.query_map(args.as_slice(), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect())
-        .map_err(err("settle trashed before"))?;
+        .context("settle trashed before")?;
     for (id, key, result, remote_folder) in rows {
         if owners.blocking_copy(conn, &key, &trash, MirrorOwners::waives_sent(&result, &remote_folder))?.is_none() {
             n += conn
                 .execute("UPDATE fetch_ledger SET mirrored_at = ?2, mirror_result = ?3 WHERE id = ?1", params![id, now, settled::TRASHED_BEFORE])
-                .map_err(err("settle trashed before"))?;
+                .context("settle trashed before")?;
         }
     }
     Ok(n)
 }
 
 /// Note why mirroring cannot go on (`mirror::blocked`), or `None`.
-pub fn set_mirror_blocked(conn: &Connection, account_id: i64, why: Option<&str>) -> Result<(), String> {
+pub fn set_mirror_blocked(conn: &Connection, account_id: i64, why: Option<&str>) -> Result<(), DbError> {
     conn.execute("UPDATE fetch_accounts SET mirror_blocked = ?2 WHERE id = ?1", params![account_id, why])
         .map(|_| ())
-        .map_err(err("mirror status"))
+        .context("mirror status")
 }
 
 /// Sets the colour of an account's dot (a `colour` setting, checked by the
 /// caller); returns whether the account exists.
-pub fn set_colour(conn: &Connection, account_id: i64, value: &str) -> Result<bool, String> {
+pub fn set_colour(conn: &Connection, account_id: i64, value: &str) -> Result<bool, DbError> {
     let exists: bool = conn
         .query_row("SELECT EXISTS(SELECT 1 FROM fetch_accounts WHERE id = ?1)", [account_id], |r| r.get(0))
-        .map_err(err("set account colour"))?;
+        .context("set account colour")?;
     if exists {
         colour::set(conn, account_id, value)?;
     }
@@ -530,10 +530,10 @@ pub fn set_colour(conn: &Connection, account_id: i64, value: &str) -> Result<boo
 }
 
 /// Note the folder at the source picked as its trash, or `None`.
-pub fn set_trash_folder(conn: &Connection, account_id: i64, folder: Option<&str>) -> Result<(), String> {
+pub fn set_trash_folder(conn: &Connection, account_id: i64, folder: Option<&str>) -> Result<(), DbError> {
     conn.execute("UPDATE fetch_accounts SET trash_folder = ?2 WHERE id = ?1", params![account_id, folder])
         .map(|_| ())
-        .map_err(err("trash folder"))
+        .context("trash folder")
 }
 
 /// Insert an account whose secret is sealed for its id (known only after the
@@ -543,29 +543,29 @@ pub fn insert_account_sealed(
     f: &AccountFields,
     seal: impl Fn(i64) -> Vec<u8>,
     now: i64,
-) -> Result<i64, String> {
-    let tx = crate::write_tx(conn).map_err(err("insert fetch account"))?;
+) -> Result<i64, DbError> {
+    let tx = crate::write_tx(conn).context("insert fetch account")?;
     let id = insert_account(&tx, f, &[], now)?;
     tx.execute("UPDATE fetch_accounts SET password_enc = ?2 WHERE id = ?1", params![id, seal(id)])
-        .map_err(err("insert fetch account"))?;
-    tx.commit().map_err(err("insert fetch account"))?;
+        .context("insert fetch account")?;
+    tx.commit().context("insert fetch account")?;
     Ok(id)
 }
 
 /// Replace an account's stored secret, only if it is still `old`
 /// (compare-and-set: a concurrent change wins). Returns whether it was replaced.
-pub fn replace_secret(conn: &Connection, id: i64, old: &[u8], new: &[u8]) -> Result<bool, String> {
+pub fn replace_secret(conn: &Connection, id: i64, old: &[u8], new: &[u8]) -> Result<bool, DbError> {
     let n = conn
         .execute("UPDATE fetch_accounts SET password_enc = ?3 WHERE id = ?1 AND password_enc = ?2", params![id, old, new])
-        .map_err(err("replace secret"))?;
+        .context("replace secret")?;
     Ok(n == 1)
 }
 
-pub fn delete_account(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn delete_account(conn: &Connection, id: i64) -> Result<bool, DbError> {
     // The ledger and folder state go with it (ON DELETE CASCADE).
-    let n = conn.execute("DELETE FROM fetch_accounts WHERE id = ?1", [id]).map_err(err("delete fetch account"))?;
+    let n = conn.execute("DELETE FROM fetch_accounts WHERE id = ?1", [id]).context("delete fetch account")?;
     colour::forget(conn, id)?;
-    spam_scan::forget(conn, id).map_err(err("delete fetch account"))?;
+    spam_scan::forget(conn, id).context("delete fetch account")?;
     // Its Activity log goes too.
     crate::activity_log::clear_source(conn, crate::activity_log::source::ACCOUNT, &id.to_string())?;
     Ok(n > 0)
@@ -586,26 +586,26 @@ pub enum IdentityChoice {
 /// through it go back to the default server. A linked Google calendar
 /// connection is unlinked here (the caller disconnects it first when asked).
 /// Local mail is never touched.
-pub fn delete_account_with(conn: &Connection, id: i64, identities: IdentityChoice) -> Result<bool, String> {
-    let tx = crate::write_tx(conn).map_err(err("delete fetch account"))?;
+pub fn delete_account_with(conn: &Connection, id: i64, identities: IdentityChoice) -> Result<bool, DbError> {
+    let tx = crate::write_tx(conn).context("delete fetch account")?;
     tx.execute("DELETE FROM identity_smtp WHERE mode = 'account' AND account_id = ?1", [id])
-        .map_err(err("delete fetch account"))?;
+        .context("delete fetch account")?;
     if identities == IdentityChoice::Delete {
         tx.execute("DELETE FROM identities WHERE account_id = ?1 AND is_default = 0", [id])
-            .map_err(err("delete fetch account"))?;
+            .context("delete fetch account")?;
     }
     tx.execute("UPDATE identities SET account_id = NULL WHERE account_id = ?1", [id])
-        .map_err(err("delete fetch account"))?;
+        .context("delete fetch account")?;
     tx.execute("UPDATE google_accounts SET fetch_account_id = NULL WHERE fetch_account_id = ?1", [id])
-        .map_err(err("delete fetch account"))?;
+        .context("delete fetch account")?;
     let deleted = delete_account(&tx, id)?;
-    tx.commit().map_err(err("delete fetch account"))?;
+    tx.commit().context("delete fetch account")?;
     Ok(deleted)
 }
 
 /// Link Google calendar connections to the connected account with the same
 /// address (a Google sign-in preferred), where not linked yet.
-pub fn link_calendars(conn: &Connection) -> Result<(), String> {
+pub fn link_calendars(conn: &Connection) -> Result<(), DbError> {
     conn.execute(
         "UPDATE google_accounts SET fetch_account_id = (
              SELECT f.id FROM fetch_accounts f WHERE lower(f.username) = lower(google_accounts.email)
@@ -615,7 +615,7 @@ pub fn link_calendars(conn: &Connection) -> Result<(), String> {
         [],
     )
     .map(|_| ())
-    .map_err(err("link calendars"))
+    .context("link calendars")
 }
 
 /// Whether the user has an account to fetch from.
@@ -624,38 +624,38 @@ pub fn has_enabled(conn: &Connection) -> bool {
         .unwrap_or(false)
 }
 
-pub fn set_ok(conn: &Connection, id: i64, at: i64) -> Result<(), String> {
+pub fn set_ok(conn: &Connection, id: i64, at: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_accounts SET last_ok_at = ?2, last_error = NULL, last_error_code = NULL, last_error_at = NULL
          WHERE id = ?1",
         params![id, at],
     )
     .map(|_| ())
-    .map_err(err("fetch status"))
+    .context("fetch status")
 }
 
-pub fn set_error(conn: &Connection, id: i64, code: &str, message: &str, at: i64) -> Result<(), String> {
+pub fn set_error(conn: &Connection, id: i64, code: &str, message: &str, at: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_accounts SET last_error = ?2, last_error_code = ?3, last_error_at = ?4 WHERE id = ?1",
         params![id, message, code, at],
     )
     .map(|_| ())
-    .map_err(err("fetch status"))
+    .context("fetch status")
 }
 
-pub fn clear_backfill(conn: &Connection, id: i64) -> Result<(), String> {
+pub fn clear_backfill(conn: &Connection, id: i64) -> Result<(), DbError> {
     conn.execute("UPDATE fetch_accounts SET backfill_days = NULL WHERE id = ?1", [id])
         .map(|_| ())
-        .map_err(err("clear backfill"))
+        .context("clear backfill")
 }
 
-pub fn set_cleanup_result(conn: &Connection, id: i64, at: i64, moved: u32) -> Result<(), String> {
+pub fn set_cleanup_result(conn: &Connection, id: i64, at: i64, moved: u32) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_accounts SET last_cleanup_at = ?2, last_cleanup_moved = ?3 WHERE id = ?1",
         params![id, at, moved],
     )
     .map(|_| ())
-    .map_err(err("cleanup status"))
+    .context("cleanup status")
 }
 
 // ---------------------------------------------------------------------------
@@ -670,24 +670,24 @@ pub struct FolderState {
     pub last_uid: u32,
 }
 
-pub fn get_folder_state(conn: &Connection, account_id: i64, role: &str) -> Result<Option<FolderState>, String> {
+pub fn get_folder_state(conn: &Connection, account_id: i64, role: &str) -> Result<Option<FolderState>, DbError> {
     conn.query_row(
         "SELECT remote_name, uid_validity, last_uid FROM fetch_folders WHERE account_id = ?1 AND role = ?2",
         params![account_id, role],
         |r| Ok(FolderState { remote_name: r.get(0)?, uid_validity: r.get(1)?, last_uid: r.get(2)? }),
     )
     .optional()
-    .map_err(err("get fetch folder"))
+    .context("get fetch folder")
 }
 
-pub fn set_folder_state(conn: &Connection, account_id: i64, role: &str, state: &FolderState) -> Result<(), String> {
+pub fn set_folder_state(conn: &Connection, account_id: i64, role: &str, state: &FolderState) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO fetch_folders (account_id, role, remote_name, uid_validity, last_uid) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(account_id, role) DO UPDATE SET remote_name = ?3, uid_validity = ?4, last_uid = ?5",
         params![account_id, role, state.remote_name, state.uid_validity, state.last_uid],
     )
     .map(|_| ())
-    .map_err(err("set fetch folder"))
+    .context("set fetch folder")
 }
 
 // ---------------------------------------------------------------------------
@@ -709,9 +709,9 @@ pub struct LedgerEntry {
 
 /// Record a message; false when its key was already recorded for the account.
 /// A key is a hash or a Message-ID safe to search for (see `safe_message_id`).
-pub fn ledger_insert(conn: &Connection, e: &LedgerEntry) -> Result<bool, String> {
+pub fn ledger_insert(conn: &Connection, e: &LedgerEntry) -> Result<bool, DbError> {
     if !e.message_key.starts_with("hash:") && !safe_message_id(&e.message_key) {
-        return Err("ledger: Message-ID with unsafe characters".into());
+        return Err(DbError::invalid("ledger: Message-ID with unsafe characters"));
     }
     let n = conn
         .execute(
@@ -720,7 +720,7 @@ pub fn ledger_insert(conn: &Connection, e: &LedgerEntry) -> Result<bool, String>
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![e.account_id, e.remote_folder, e.remote_uid, e.uid_validity, e.message_key, e.size, e.fetched_at, e.result],
         )
-        .map_err(err("ledger insert"))?;
+        .context("ledger insert")?;
     Ok(n > 0)
 }
 
@@ -729,17 +729,17 @@ pub fn ledger_insert(conn: &Connection, e: &LedgerEntry) -> Result<bool, String>
 /// filters: the server's Sieve never saw them, so Rave runs the rules it
 /// pushed there itself. `pending` rows (delivery not confirmed yet, the new
 /// mail may be seen first) count when `no_lmtp`: then every delivery is an APPEND.
-pub fn appended_for_filters(conn: &Connection, message_ids: &[String], now: i64, within: i64, no_lmtp: bool) -> Result<HashSet<String>, String> {
+pub fn appended_for_filters(conn: &Connection, message_ids: &[String], now: i64, within: i64, no_lmtp: bool) -> Result<HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger l JOIN fetch_accounts a ON a.id = l.account_id
               WHERE l.message_key = ?1 AND l.fetched_at >= ?2 AND a.apply_filters != 0
                 AND (l.result = 'append' OR (?3 AND l.result = 'pending'))",
         )
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashSet::new();
     for id in message_ids {
-        if stmt.exists(params![id, now - within, no_lmtp]).map_err(err("ledger lookup"))? {
+        if stmt.exists(params![id, now - within, no_lmtp]).context("ledger lookup")? {
             out.insert(id.clone());
         }
     }
@@ -759,19 +759,19 @@ pub const PENDING: &str = "pending";
 /// one a `pending` row from an earlier try already holds, so every copy that
 /// may have arrived carries the token the ledger keeps (see
 /// `crate::sender_trust`).
-pub fn ledger_begin(conn: &Connection, e: &LedgerEntry, fresh: &str) -> Result<String, String> {
+pub fn ledger_begin(conn: &Connection, e: &LedgerEntry, fresh: &str) -> Result<String, DbError> {
     ledger_insert(conn, &LedgerEntry { result: PENDING.into(), ..e.clone() })?;
     conn.execute(
         "UPDATE fetch_ledger SET trust_token = ?3 WHERE account_id = ?1 AND message_key = ?2 AND trust_token IS NULL",
         params![e.account_id, e.message_key, fresh],
     )
-    .map_err(err("ledger token"))?;
+    .context("ledger token")?;
     conn.query_row(
         "SELECT trust_token FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2",
         params![e.account_id, e.message_key],
         |r| r.get::<_, Option<String>>(0),
     )
-    .map_err(err("ledger token"))
+    .context("ledger token")
     .map(|t| t.unwrap_or_else(|| fresh.to_string()))
 }
 
@@ -785,9 +785,9 @@ pub fn new_trust_token() -> String {
 
 /// Record a message's result: a new row, or the result of a `pending` one.
 /// A settled row is left as it is (false).
-pub fn ledger_record(conn: &Connection, e: &LedgerEntry) -> Result<bool, String> {
+pub fn ledger_record(conn: &Connection, e: &LedgerEntry) -> Result<bool, DbError> {
     if !e.message_key.starts_with("hash:") && !safe_message_id(&e.message_key) {
-        return Err("ledger: Message-ID with unsafe characters".into());
+        return Err(DbError::invalid("ledger: Message-ID with unsafe characters"));
     }
     let n = conn
         .execute(
@@ -801,25 +801,25 @@ pub fn ledger_record(conn: &Connection, e: &LedgerEntry) -> Result<bool, String>
              WHERE fetch_ledger.result = 'pending'",
             params![e.account_id, e.remote_folder, e.remote_uid, e.uid_validity, e.message_key, e.size, e.fetched_at, e.result],
         )
-        .map_err(err("ledger record"))?;
+        .context("ledger record")?;
     Ok(n > 0)
 }
 
 /// Drop the `pending` row of a message that was certainly not delivered.
-pub fn ledger_forget_pending(conn: &Connection, account_id: i64, key: &str) -> Result<(), String> {
+pub fn ledger_forget_pending(conn: &Connection, account_id: i64, key: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2 AND result = 'pending'", params![account_id, key])
         .map(|_| ())
-        .map_err(err("ledger"))
+        .context("ledger")
 }
 
 /// Which of `keys` have a `pending` ledger row (delivery begun, not confirmed).
-pub fn ledger_pending(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashSet<String>, String> {
+pub fn ledger_pending(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2 AND result = 'pending'")
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashSet::new();
     for k in keys {
-        if stmt.exists(params![account_id, k]).map_err(err("ledger lookup"))? {
+        if stmt.exists(params![account_id, k]).context("ledger lookup")? {
             out.insert(k.clone());
         }
     }
@@ -829,16 +829,16 @@ pub fn ledger_pending(conn: &Connection, account_id: i64, keys: &[String]) -> Re
 /// Which of `keys` the ledger has settled for the account (not `pending`),
 /// also by the Message-ID of a message the account's import brought or found
 /// here (so the ongoing fetch does not deliver it again).
-pub fn ledger_known(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashSet<String>, String> {
+pub fn ledger_known(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND result != 'pending'
                  AND (message_key = ?2 OR (message_id = ?2 AND result IN ('import', 'local')))",
         )
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashSet::new();
     for k in keys {
-        if stmt.exists(params![account_id, k]).map_err(err("ledger lookup"))? {
+        if stmt.exists(params![account_id, k]).context("ledger lookup")? {
             out.insert(k.clone());
         }
     }
@@ -855,16 +855,16 @@ pub fn is_delivered(result: &str) -> bool {
 }
 
 /// The ledger's rows for these keys of the account: key → (result, size).
-pub fn ledger_rows(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashMap<String, (String, u32)>, String> {
+pub fn ledger_rows(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashMap<String, (String, u32)>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT result, size FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2")
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashMap::new();
     for k in keys {
         if let Some(row) = stmt
             .query_row(params![account_id, k], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))
             .optional()
-            .map_err(err("ledger lookup"))?
+            .context("ledger lookup")?
         {
             out.insert(k.clone(), row);
         }
@@ -938,7 +938,7 @@ pub struct SpamChange {
 /// first time only sets where it is (mail the server's own filter put in
 /// Junk is not reported); one with copies in and out of Junk, or only in
 /// Trash, is left as it is.
-pub fn spam_changes(conn: &Connection, since: i64) -> Result<Vec<SpamChange>, String> {
+pub fn spam_changes(conn: &Connection, since: i64) -> Result<Vec<SpamChange>, DbError> {
     let junk = local_junk_folder(conn);
     let trash: HashSet<String> = crate::folders::get_all_folders(conn)
         .unwrap_or_default()
@@ -956,12 +956,12 @@ pub fn spam_changes(conn: &Connection, since: i64) -> Result<Vec<SpamChange>, St
              WHERE l.fetched_at >= ?1 AND l.message_key NOT LIKE 'hash:%'
              GROUP BY l.id",
         )
-        .map_err(err("spam changes"))?;
+        .context("spam changes")?;
     let rows: Vec<(i64, i64, String, String, Option<String>, String)> = stmt
         .query_map([since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
-        .map_err(err("spam changes"))?
+        .context("spam changes")?
         .collect::<Result<_, _>>()
-        .map_err(err("spam changes"))?;
+        .context("spam changes")?;
     let mut out = Vec::new();
     for (id, account_id, remote_folder, message_id, state, folders) in rows {
         let folders: Vec<&str> = folders.split('\u{1f}').collect();
@@ -983,20 +983,20 @@ pub fn spam_changes(conn: &Connection, since: i64) -> Result<Vec<SpamChange>, St
     Ok(out)
 }
 
-pub fn set_local_state(conn: &Connection, ledger_id: i64, state: &str) -> Result<(), String> {
+pub fn set_local_state(conn: &Connection, ledger_id: i64, state: &str) -> Result<(), DbError> {
     conn.execute("UPDATE fetch_ledger SET local_state = ?2 WHERE id = ?1", params![ledger_id, state])
         .map(|_| ())
-        .map_err(err("set local state"))
+        .context("set local state")
 }
 
 /// A reported message is now in `folder` at the source (UID 0: unknown).
-pub fn set_remote_place(conn: &Connection, ledger_id: i64, folder: &str, uid: u32, uid_validity: u32, state: &str) -> Result<(), String> {
+pub fn set_remote_place(conn: &Connection, ledger_id: i64, folder: &str, uid: u32, uid_validity: u32, state: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_ledger SET remote_folder = ?2, remote_uid = ?3, uid_validity = ?4, local_state = ?5 WHERE id = ?1",
         params![ledger_id, folder, uid, uid_validity, state],
     )
     .map(|_| ())
-    .map_err(err("set remote place"))
+    .context("set remote place")
 }
 
 /// A copy of a message in the mailbox here, as far as matching needs it.
@@ -1020,14 +1020,14 @@ pub fn is_sent_folder(name: &str, flags: &str) -> bool {
 }
 
 /// The copies Rave's cache has of these Message-IDs (any folder).
-pub fn local_copies(conn: &Connection, message_ids: &[String]) -> Result<HashMap<String, Vec<LocalCopy>>, String> {
+pub fn local_copies(conn: &Connection, message_ids: &[String]) -> Result<HashMap<String, Vec<LocalCopy>>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT m.folder, m.from_address, m.date_epoch, m.size, COALESCE(f.flags, '')
              FROM messages m LEFT JOIN folders f ON f.name = m.folder
              WHERE m.message_id = ?1",
         )
-        .map_err(err("message-id lookup"))?;
+        .context("message-id lookup")?;
     let mut out: HashMap<String, Vec<LocalCopy>> = HashMap::new();
     for id in message_ids {
         let rows = stmt
@@ -1042,9 +1042,9 @@ pub fn local_copies(conn: &Connection, message_ids: &[String]) -> Result<HashMap
                     size: r.get(3)?,
                 })
             })
-            .map_err(err("message-id lookup"))?;
+            .context("message-id lookup")?;
         for row in rows {
-            out.entry(id.clone()).or_default().push(row.map_err(err("message-id lookup"))?);
+            out.entry(id.clone()).or_default().push(row.context("message-id lookup")?);
         }
     }
     Ok(out)
@@ -1053,16 +1053,16 @@ pub fn local_copies(conn: &Connection, message_ids: &[String]) -> Result<HashMap
 /// Cached folders whose cache does not hold every message the server has
 /// (still loading, or never opened): Message-IDs not found in the cache are
 /// looked up on the server in these.
-pub fn incompletely_cached_folders(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn incompletely_cached_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT f.name FROM folders f
              WHERE f.total_count > (SELECT COUNT(*) FROM messages m WHERE m.folder = f.name)
              ORDER BY f.name",
         )
-        .map_err(err("cache coverage"))?;
-    let rows = stmt.query_map([], |r| r.get(0)).map_err(err("cache coverage"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err("cache coverage"))
+        .context("cache coverage")?;
+    let rows = stmt.query_map([], |r| r.get(0)).context("cache coverage")?;
+    rows.collect::<Result<Vec<_>, _>>().context("cache coverage")
 }
 
 // ---------------------------------------------------------------------------
@@ -1087,18 +1087,18 @@ pub mod origin {
 /// Record the deletion of these cached messages of `folder` (`None`: all of
 /// the folder's), for the ones the fetch ledger has (fetched, or imported).
 /// Call before the rows go.
-pub fn record_deleted(conn: &Connection, folder: &str, uids: Option<&[u32]>, origin: &str, now: i64) -> Result<usize, String> {
+pub fn record_deleted(conn: &Connection, folder: &str, uids: Option<&[u32]>, origin: &str, now: i64) -> Result<usize, DbError> {
     let insert = "INSERT INTO fetch_tombstones (message_key, folder, from_address, date_epoch, size, origin, deleted_at)
          SELECT m.message_id, m.folder, lower(m.from_address), m.date_epoch, m.size, ?2, ?3 FROM messages m
          WHERE m.folder = ?1 AND m.message_id IS NOT NULL
            AND EXISTS (SELECT 1 FROM fetch_ledger l WHERE l.message_key = m.message_id OR l.message_id = m.message_id)";
     match uids {
-        None => conn.execute(insert, params![folder, origin, now]).map_err(err("record deletions")),
+        None => conn.execute(insert, params![folder, origin, now]).context("record deletions"),
         Some(uids) => {
-            let mut stmt = conn.prepare_cached(&format!("{insert} AND m.uid = ?4")).map_err(err("record deletions"))?;
+            let mut stmt = conn.prepare_cached(&format!("{insert} AND m.uid = ?4")).context("record deletions")?;
             let mut n = 0;
             for uid in uids {
-                n += stmt.execute(params![folder, origin, now, uid]).map_err(err("record deletions"))?;
+                n += stmt.execute(params![folder, origin, now, uid]).context("record deletions")?;
             }
             Ok(n)
         }
@@ -1107,11 +1107,11 @@ pub fn record_deleted(conn: &Connection, folder: &str, uids: Option<&[u32]>, ori
 
 /// Messages that vanished from `folder` on the server (seen by the sync):
 /// deliberate when the folder is the Trash, not otherwise.
-pub fn record_vanished(conn: &Connection, folder: &str, uids: &[u32], now: i64) -> Result<usize, String> {
+pub fn record_vanished(conn: &Connection, folder: &str, uids: &[u32], now: i64) -> Result<usize, DbError> {
     let flags: String = conn
         .query_row("SELECT flags FROM folders WHERE name = ?1", [folder], |r| r.get(0))
         .optional()
-        .map_err(err("folder flags"))?
+        .context("folder flags")?
         .unwrap_or_default();
     let origin = if crate::folder_kind::is_trash(folder, &flags) { origin::TRASH } else { origin::SERVER };
     record_deleted(conn, folder, Some(uids), origin, now)
@@ -1119,10 +1119,10 @@ pub fn record_vanished(conn: &Connection, folder: &str, uids: &[u32], now: i64) 
 
 /// The deletion records of these Message-IDs (as [`LocalCopy`], with `folder`
 /// where it was), and whether each was deliberate.
-pub fn tombstones(conn: &Connection, message_ids: &[String]) -> Result<HashMap<String, Vec<(LocalCopy, bool)>>, String> {
+pub fn tombstones(conn: &Connection, message_ids: &[String]) -> Result<HashMap<String, Vec<(LocalCopy, bool)>>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT folder, from_address, date_epoch, size, origin FROM fetch_tombstones WHERE message_key = ?1")
-        .map_err(err("deletion records"))?;
+        .context("deletion records")?;
     let mut out: HashMap<String, Vec<(LocalCopy, bool)>> = HashMap::new();
     for id in message_ids {
         let rows = stmt
@@ -1133,9 +1133,9 @@ pub fn tombstones(conn: &Connection, message_ids: &[String]) -> Result<HashMap<S
                     origin::deliberate(&origin),
                 ))
             })
-            .map_err(err("deletion records"))?;
+            .context("deletion records")?;
         for row in rows {
-            out.entry(id.clone()).or_default().push(row.map_err(err("deletion records"))?);
+            out.entry(id.clone()).or_default().push(row.context("deletion records")?);
         }
     }
     Ok(out)
@@ -1244,7 +1244,7 @@ pub struct MirrorOwners {
 }
 
 impl MirrorOwners {
-    pub fn load(conn: &Connection, account_id: i64) -> Result<Self, String> {
+    pub fn load(conn: &Connection, account_id: i64) -> Result<Self, DbError> {
         let accounts = list_accounts(conn)?;
         let mut addresses: HashMap<i64, Vec<String>> = HashMap::new();
         for a in &accounts {
@@ -1252,12 +1252,12 @@ impl MirrorOwners {
         }
         let mut stmt = conn
             .prepare_cached("SELECT account_id, email FROM identities WHERE account_id IS NOT NULL")
-            .map_err(err("account addresses"))?;
+            .context("account addresses")?;
         let rows = stmt
             .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
-            .map_err(err("account addresses"))?;
+            .context("account addresses")?;
         for row in rows {
-            let (id, email) = row.map_err(err("account addresses"))?;
+            let (id, email) = row.context("account addresses")?;
             addresses.entry(id).or_default().push(email);
         }
         let name = accounts.iter().find(|a| a.id == account_id).map(|a| fetched_from_value(&a.name));
@@ -1303,20 +1303,20 @@ impl MirrorOwners {
     /// account's message at the source (see the type's docs), leaving out
     /// the copies in `skip` (the Trash, for the Trash level). `waive_sent`:
     /// the account's ledger row `waives_sent`.
-    pub fn blocking_copy(&self, conn: &Connection, message_key: &str, skip: &[String], waive_sent: bool) -> Result<Option<String>, String> {
+    pub fn blocking_copy(&self, conn: &Connection, message_key: &str, skip: &[String], waive_sent: bool) -> Result<Option<String>, DbError> {
         let mut stmt = conn
             .prepare_cached(
                 "SELECT m.folder, COALESCE(f.flags, ''), m.from_address, COALESCE(m.fetched_from, '') FROM messages m
                  LEFT JOIN folders f ON f.name = m.folder
                  WHERE m.message_id = ?1 ORDER BY m.folder, m.uid",
             )
-            .map_err(err("copies here"))?;
+            .context("copies here")?;
         let copies: Vec<(String, String, String, String)> = stmt
             .query_map([message_key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-            .map_err(err("copies here"))?
+            .context("copies here")?
             .filter(|c| !c.as_ref().is_ok_and(|c| skip.contains(&c.0)))
             .collect::<Result<_, _>>()
-            .map_err(err("copies here"))?;
+            .context("copies here")?;
         if copies.is_empty() {
             return Ok(None);
         }
@@ -1326,13 +1326,13 @@ impl MirrorOwners {
                 "SELECT DISTINCT a.name FROM fetch_ledger l JOIN fetch_accounts a ON a.id = l.account_id
                  WHERE l.account_id != ?1 AND (l.message_key = ?2 OR l.message_id = ?2) AND l.result IN ('lmtp', 'append', 'import')",
             )
-            .map_err(err("copies here"))?;
+            .context("copies here")?;
         let fetched_by: HashSet<String> = stmt
             .query_map(params![self.account_id, message_key], |r| r.get::<_, String>(0))
-            .map_err(err("copies here"))?
+            .context("copies here")?
             .map(|n| n.map(|n| fetched_from_value(&n)))
             .collect::<Result<_, _>>()
-            .map_err(err("copies here"))?;
+            .context("copies here")?;
         let mut claimed: HashSet<&str> = HashSet::new();
         for (folder, flags, from, source) in &copies {
             let copy = LocalCopy { folder: folder.clone(), from: from.to_lowercase(), date_epoch: 0, size: 0, sent: is_sent_folder(folder, flags) };
@@ -1361,13 +1361,13 @@ const MIRROR_SCAN_ROWS: usize = 1000;
 /// every copy here is in the Trash. Copies and deletions that are another
 /// account's (`MirrorOwners`) do not count either way.
 #[cfg(any(test, feature = "test-support"))]
-pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: bool, limit: usize) -> Result<Vec<MirrorCandidate>, String> {
+pub fn mirror_candidates(conn: &Connection, account_id: i64, since: i64, trash: bool, limit: usize) -> Result<Vec<MirrorCandidate>, DbError> {
     let owners = MirrorOwners::load(conn, account_id)?;
     mirror_candidates_for(conn, &owners, since, trash, limit)
 }
 
 /// `mirror_candidates` with the account's `MirrorOwners` loaded already.
-pub fn mirror_candidates_for(conn: &Connection, owners: &MirrorOwners, since: i64, trash: bool, limit: usize) -> Result<Vec<MirrorCandidate>, String> {
+pub fn mirror_candidates_for(conn: &Connection, owners: &MirrorOwners, since: i64, trash: bool, limit: usize) -> Result<Vec<MirrorCandidate>, DbError> {
     use rusqlite::types::Value;
     let account_id = owners.account_id;
     let folders = crate::folders::get_all_folders(conn)?;
@@ -1408,19 +1408,19 @@ pub fn mirror_candidates_for(conn: &Connection, owners: &MirrorOwners, since: i6
             origin::TRASH,
             kept(false, 4),
         ))
-        .map_err(err("mirror candidates"))?;
+        .context("mirror candidates")?;
     let rows: Vec<CandidateRow> = stmt
         .query_map(rusqlite::params_from_iter(args.iter()), candidate_row)
-        .map_err(err("mirror candidates"))?
+        .context("mirror candidates")?
         .collect::<Result<_, _>>()
-        .map_err(err("mirror candidates"))?;
+        .context("mirror candidates")?;
     let mut proof = conn
         .prepare_cached(
             "SELECT t.folder, t.from_address, t.date_epoch, t.size, COALESCE(f.flags, '') FROM fetch_tombstones t
              LEFT JOIN folders f ON f.name = t.folder
              WHERE t.message_key = ?1 AND t.origin IN ('user', 'trash') AND t.deleted_at >= ?2",
         )
-        .map_err(err("mirror candidates"))?;
+        .context("mirror candidates")?;
     for (ledger_id, message_key, remote_folder, size, remote_uid, uid_validity, result) in rows {
         if out.len() >= limit {
             break;
@@ -1432,9 +1432,9 @@ pub fn mirror_candidates_for(conn: &Connection, owners: &MirrorOwners, since: i6
                 let flags: String = r.get(4)?;
                 Ok(LocalCopy { sent: is_sent_folder(&folder, &flags), folder, from: r.get(1)?, date_epoch: r.get(2)?, size: r.get(3)? })
             })
-            .map_err(err("mirror candidates"))?
+            .context("mirror candidates")?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(err("mirror candidates"))?;
+            .context("mirror candidates")?;
         // Deleting what another account sent is not deleting this one's mail.
         copies.retain(|c| !(waive_sent && owners.sent_by_other(c)));
         if copies.is_empty() {
@@ -1465,12 +1465,12 @@ pub fn mirror_candidates_for(conn: &Connection, owners: &MirrorOwners, since: i6
             marks(3, trash_folders.len()),
             kept(true, first),
         ))
-        .map_err(err("mirror candidates"))?;
+        .context("mirror candidates")?;
     let rows: Vec<CandidateRow> = stmt
         .query_map(rusqlite::params_from_iter(args.iter()), candidate_row)
-        .map_err(err("mirror candidates"))?
+        .context("mirror candidates")?
         .collect::<Result<_, _>>()
-        .map_err(err("mirror candidates"))?;
+        .context("mirror candidates")?;
     let rows: Vec<CandidateRow> = rows.into_iter().filter(|r| !out.iter().any(|c| c.ledger_id == r.0)).collect();
     let keys: Vec<String> = rows.iter().map(|r| r.1.clone()).collect();
     let copies = local_copies(conn, &keys)?;
@@ -1492,10 +1492,10 @@ pub fn mirror_candidates_for(conn: &Connection, owners: &MirrorOwners, since: i6
 
 /// Note how mirroring a deletion went ('moved', 'gone' or 'different'): the
 /// row is not looked at again.
-pub fn set_mirrored(conn: &Connection, ledger_id: i64, result: &str, at: i64) -> Result<(), String> {
+pub fn set_mirrored(conn: &Connection, ledger_id: i64, result: &str, at: i64) -> Result<(), DbError> {
     conn.execute("UPDATE fetch_ledger SET mirrored_at = ?2, mirror_result = ?3 WHERE id = ?1", params![ledger_id, at, result])
         .map(|_| ())
-        .map_err(err("mirrored"))
+        .context("mirrored")
 }
 
 /// The local folder that takes spam: the one marked `\Junk`, else a folder

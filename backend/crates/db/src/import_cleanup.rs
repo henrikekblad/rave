@@ -8,10 +8,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::fetch_accounts::{local_copies, LocalCopy};
-
-fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
-    move |e| format!("{what}: {e}")
-}
+use crate::{DbContext, DbError};
 
 /// Batch states.
 pub mod state {
@@ -68,7 +65,7 @@ pub struct Classified {
 /// Every not yet removed imported message of the account, classified from
 /// Rave's records and its cache of the mailbox here (nothing at the source
 /// is looked at; the batch checks each message there before moving it).
-pub fn classify(conn: &Connection, account_id: i64) -> Result<Vec<Classified>, String> {
+pub fn classify(conn: &Connection, account_id: i64) -> Result<Vec<Classified>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT l.id, l.result, l.message_id, l.size, COALESCE(l.local_folder, '') FROM fetch_ledger l
@@ -78,22 +75,22 @@ pub fn classify(conn: &Connection, account_id: i64) -> Result<Vec<Classified>, S
             outcome::GONE,
             crate::fetch_accounts::settled::STALE
         ))
-        .map_err(err("imported messages"))?;
+        .context("imported messages")?;
     let rows: Vec<(i64, String, Option<String>, u32, String)> = stmt
         .query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
-        .map_err(err("imported messages"))?
+        .context("imported messages")?
         .collect::<Result<_, _>>()
-        .map_err(err("imported messages"))?;
+        .context("imported messages")?;
     // Message-IDs more than one imported message of the account has (whatever their result).
     let mut seen: HashMap<&str, u32> = HashMap::new();
     let mut all = conn
         .prepare(&format!("SELECT l.message_id FROM fetch_ledger l WHERE {IMPORT_ROW} AND l.message_id IS NOT NULL"))
-        .map_err(err("imported messages"))?;
+        .context("imported messages")?;
     let ids: Vec<String> = all
         .query_map([account_id], |r| r.get(0))
-        .map_err(err("imported messages"))?
+        .context("imported messages")?
         .collect::<Result<_, _>>()
-        .map_err(err("imported messages"))?;
+        .context("imported messages")?;
     for id in &ids {
         *seen.entry(id.as_str()).or_default() += 1;
     }
@@ -133,7 +130,7 @@ fn is_imported(result: &str) -> bool {
 
 /// The copies here of these Message-IDs, leaving out those in the Trash
 /// (about to go here too).
-pub fn copies_outside_trash(conn: &Connection, message_ids: &[String]) -> Result<HashMap<String, Vec<LocalCopy>>, String> {
+pub fn copies_outside_trash(conn: &Connection, message_ids: &[String]) -> Result<HashMap<String, Vec<LocalCopy>>, DbError> {
     let trash: HashSet<String> = crate::folders::get_all_folders(conn)?
         .into_iter()
         .filter(|f| crate::folder_kind::is_trash(&f.name, &f.flags))
@@ -189,7 +186,7 @@ fn token_of(verified: &[i64]) -> String {
     Sha256::digest(text.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn preview(conn: &Connection, account_id: i64) -> Result<Preview, String> {
+pub fn preview(conn: &Connection, account_id: i64) -> Result<Preview, DbError> {
     let mut by_folder: BTreeMap<String, FolderCounts> = BTreeMap::new();
     let mut p = Preview::default();
     let classified = classify(conn, account_id)?;
@@ -228,7 +225,7 @@ pub fn preview(conn: &Connection, account_id: i64) -> Result<Preview, String> {
             [account_id],
             |r| r.get(0),
         )
-        .map_err(err("imported messages"))?;
+        .context("imported messages")?;
     p.folders = by_folder.into_values().collect();
     Ok(p)
 }
@@ -256,7 +253,7 @@ pub struct Batch {
     pub remaining: u32,
 }
 
-pub fn get(conn: &Connection, account_id: i64) -> Result<Option<Batch>, String> {
+pub fn get(conn: &Connection, account_id: i64) -> Result<Option<Batch>, DbError> {
     let b = conn
         .query_row(
             "SELECT state, folders, total, moved, gone, skipped, trash, created_at, updated_at, finished_at, wait_until, last_error
@@ -282,22 +279,22 @@ pub fn get(conn: &Connection, account_id: i64) -> Result<Option<Batch>, String> 
             },
         )
         .optional()
-        .map_err(err("source cleanup"))?;
+        .context("source cleanup")?;
     let Some(mut b) = b else { return Ok(None) };
     b.remaining = remaining(conn, account_id)?;
     Ok(Some(b))
 }
 
 /// The accounts whose batch is running.
-pub fn running(conn: &Connection) -> Result<Vec<i64>, String> {
-    let mut stmt = conn.prepare("SELECT account_id FROM import_cleanups WHERE state = 'running'").map_err(err("source cleanup"))?;
-    let rows = stmt.query_map([], |r| r.get(0)).map_err(err("source cleanup"))?;
-    rows.collect::<Result<_, _>>().map_err(err("source cleanup"))
+pub fn running(conn: &Connection) -> Result<Vec<i64>, DbError> {
+    let mut stmt = conn.prepare("SELECT account_id FROM import_cleanups WHERE state = 'running'").context("source cleanup")?;
+    let rows = stmt.query_map([], |r| r.get(0)).context("source cleanup")?;
+    rows.collect::<Result<_, _>>().context("source cleanup")
 }
 
-pub fn remaining(conn: &Connection, account_id: i64) -> Result<u32, String> {
+pub fn remaining(conn: &Connection, account_id: i64) -> Result<u32, DbError> {
     conn.query_row("SELECT COUNT(*) FROM fetch_ledger WHERE account_id = ?1 AND cleanup_queued IS NOT NULL", [account_id], |r| r.get(0))
-        .map_err(err("source cleanup"))
+        .context("source cleanup")
 }
 
 fn verified_ids(classified: &[Classified]) -> Vec<i64> {
@@ -320,8 +317,8 @@ pub enum Refused {
 /// Confirm a batch: the verified messages in `folders` (here) are queued and
 /// the batch runs. `token` is the preview's the user confirmed: the very
 /// messages it showed as verified, not only as many.
-pub fn start(conn: &Connection, account_id: i64, folders: &[String], token: &str, now: i64) -> Result<Result<u32, Refused>, String> {
-    let tx = crate::write_tx(conn).map_err(err("source cleanup"))?;
+pub fn start(conn: &Connection, account_id: i64, folders: &[String], token: &str, now: i64) -> Result<Result<u32, Refused>, DbError> {
+    let tx = crate::write_tx(conn).context("source cleanup")?;
     if get(&tx, account_id)?.is_some_and(|b| b.state == state::RUNNING) {
         return Ok(Err(Refused::Busy));
     }
@@ -339,11 +336,11 @@ pub fn start(conn: &Connection, account_id: i64, folders: &[String], token: &str
         return Ok(Err(Refused::Changed { now: ids.len() as u32 }));
     }
     tx.execute("UPDATE fetch_ledger SET cleanup_queued = NULL WHERE account_id = ?1 AND cleanup_queued IS NOT NULL", [account_id])
-        .map_err(err("source cleanup"))?;
+        .context("source cleanup")?;
     {
-        let mut q = tx.prepare_cached("UPDATE fetch_ledger SET cleanup_queued = 1 WHERE id = ?1").map_err(err("source cleanup"))?;
+        let mut q = tx.prepare_cached("UPDATE fetch_ledger SET cleanup_queued = 1 WHERE id = ?1").context("source cleanup")?;
         for id in &ids {
-            q.execute([id]).map_err(err("source cleanup"))?;
+            q.execute([id]).context("source cleanup")?;
         }
     }
     let list = serde_json::to_string(folders).unwrap_or_else(|_| "[]".into());
@@ -353,47 +350,47 @@ pub fn start(conn: &Connection, account_id: i64, folders: &[String], token: &str
              trash = NULL, created_at = ?4, updated_at = ?4, finished_at = NULL, wait_until = NULL, last_error = NULL",
         params![account_id, list, ids.len() as u32, now],
     )
-    .map_err(err("source cleanup"))?;
-    tx.commit().map_err(err("source cleanup"))?;
+    .context("source cleanup")?;
+    tx.commit().context("source cleanup")?;
     Ok(Ok(ids.len() as u32))
 }
 
 /// End the batch (`done`, `stopped`, `error`): what is still queued stays at the source.
-pub fn finish(conn: &Connection, account_id: i64, state: &str, error: Option<&str>, now: i64) -> Result<(), String> {
+pub fn finish(conn: &Connection, account_id: i64, state: &str, error: Option<&str>, now: i64) -> Result<(), DbError> {
     conn.execute("UPDATE fetch_ledger SET cleanup_queued = NULL WHERE account_id = ?1 AND cleanup_queued IS NOT NULL", [account_id])
-        .map_err(err("source cleanup"))?;
+        .context("source cleanup")?;
     conn.execute(
         "UPDATE import_cleanups SET state = ?2, last_error = ?3, finished_at = ?4, updated_at = ?4, wait_until = NULL WHERE account_id = ?1",
         params![account_id, state, error, now],
     )
     .map(|_| ())
-    .map_err(err("source cleanup"))
+    .context("source cleanup")
 }
 
 /// The batch ran through: done, unless it was ended meanwhile (stopped).
-pub fn complete(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+pub fn complete(conn: &Connection, account_id: i64, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE import_cleanups SET state = ?3, last_error = NULL, finished_at = ?2, updated_at = ?2, wait_until = NULL
          WHERE account_id = ?1 AND state = ?4",
         params![account_id, now, state::DONE, state::RUNNING],
     )
     .map(|_| ())
-    .map_err(err("source cleanup"))
+    .context("source cleanup")
 }
 
-pub fn set_wait(conn: &Connection, account_id: i64, until: Option<i64>, error: Option<&str>, now: i64) -> Result<(), String> {
+pub fn set_wait(conn: &Connection, account_id: i64, until: Option<i64>, error: Option<&str>, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE import_cleanups SET wait_until = ?2, last_error = ?3, updated_at = ?4 WHERE account_id = ?1",
         params![account_id, until, error, now],
     )
     .map(|_| ())
-    .map_err(err("source cleanup"))
+    .context("source cleanup")
 }
 
-pub fn set_trash(conn: &Connection, account_id: i64, trash: &str) -> Result<(), String> {
+pub fn set_trash(conn: &Connection, account_id: i64, trash: &str) -> Result<(), DbError> {
     conn.execute("UPDATE import_cleanups SET trash = ?2 WHERE account_id = ?1", params![account_id, trash])
         .map(|_| ())
-        .map_err(err("source cleanup"))
+        .context("source cleanup")
 }
 
 /// A queued message, as the batch checks it at the source.
@@ -411,13 +408,13 @@ pub struct Queued {
 }
 
 /// The next queued messages of the account, by source folder and UID.
-pub fn next(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Queued>, String> {
+pub fn next(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Queued>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT id, remote_folder, remote_uid, uid_validity, gm_msgid, message_id, size, result FROM fetch_ledger
              WHERE account_id = ?1 AND cleanup_queued IS NOT NULL ORDER BY remote_folder, remote_uid LIMIT ?2",
         )
-        .map_err(err("source cleanup"))?;
+        .context("source cleanup")?;
     let rows = stmt
         .query_map(params![account_id, limit as i64], |r| {
             Ok(Queued {
@@ -431,23 +428,23 @@ pub fn next(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Queu
                 result: r.get(7)?,
             })
         })
-        .map_err(err("source cleanup"))?;
-    rows.collect::<Result<_, _>>().map_err(err("source cleanup"))
+        .context("source cleanup")?;
+    rows.collect::<Result<_, _>>().context("source cleanup")
 }
 
 /// Whether another imported message of the account has this Message-ID.
-pub fn id_shared(conn: &Connection, account_id: i64, ledger_id: i64, message_id: &str) -> Result<bool, String> {
+pub fn id_shared(conn: &Connection, account_id: i64, ledger_id: i64, message_id: &str) -> Result<bool, DbError> {
     conn.prepare_cached(&format!("SELECT 1 FROM fetch_ledger l WHERE {IMPORT_ROW} AND l.message_id = ?2 AND l.id != ?3"))
         .and_then(|mut s| s.exists(params![account_id, message_id, ledger_id]))
-        .map_err(err("source cleanup"))
+        .context("source cleanup")
 }
 
 /// Record how these messages of the batch went, in one go. A message moved
 /// or gone at the source is recorded even when it is no longer queued (the
 /// batch was stopped while its chunk was being moved); a skip only while it
 /// is queued.
-pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: i64) -> Result<(), String> {
-    let tx = crate::write_tx(conn).map_err(err("source cleanup"))?;
+pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: i64) -> Result<(), DbError> {
+    let tx = crate::write_tx(conn).context("source cleanup")?;
     let (mut moved, mut gone, mut skipped) = (0u32, 0u32, 0u32);
     {
         let mut q = tx
@@ -457,9 +454,9 @@ pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: 
                    AND (cleanup_queued IS NOT NULL
                         OR (?3 IN ('moved', 'gone') AND (mirror_result IS NULL OR mirror_result NOT IN ('moved', 'gone'))))",
             )
-            .map_err(err("source cleanup"))?;
+            .context("source cleanup")?;
         for (id, result) in results {
-            if q.execute(params![id, now, result, account_id]).map_err(err("source cleanup"))? == 0 {
+            if q.execute(params![id, now, result, account_id]).context("source cleanup")? == 0 {
                 continue;
             }
             match *result {
@@ -474,8 +471,8 @@ pub fn record(conn: &Connection, account_id: i64, results: &[(i64, &str)], now: 
          WHERE account_id = ?1",
         params![account_id, moved, gone, skipped, now],
     )
-    .map_err(err("source cleanup"))?;
-    tx.commit().map_err(err("source cleanup"))
+    .context("source cleanup")?;
+    tx.commit().context("source cleanup")
 }
 
 /// Sizes this close count as the same message.

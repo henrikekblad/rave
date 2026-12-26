@@ -134,7 +134,7 @@ async fn archive_runs_in_batches_and_can_be_undone() {
     let boxes = env.mock.mailbox();
     assert!(boxes["INBOX"].is_empty());
     assert_eq!(boxes["Archive"].len(), 1200);
-    let left = env.sql(|c| db::messages::count_messages(c, "INBOX")).await;
+    let left = env.sql(|c| db::messages::count_messages(c, "INBOX").map_err(String::from)).await;
     assert_eq!(left, 0, "moved messages leave the cache");
 
     // Undo: back with the UIDs the server gave them.
@@ -202,7 +202,7 @@ async fn flags_change_on_the_server_and_in_the_cache() {
     assert_eq!((row.job.state.as_str(), row.job.done), ("done", 600));
     assert!(!row.job.undoable, "marking read has no undo");
     let unread = env
-        .sql(|c| db::messages::count_messages_in(c, "INBOX", db::messages::ListFilter { unread: true, ..Default::default() }))
+        .sql(|c| db::messages::count_messages_in(c, "INBOX", db::messages::ListFilter { unread: true, ..Default::default() }).map_err(String::from))
         .await;
     assert_eq!(unread, 0);
 }
@@ -210,7 +210,7 @@ async fn flags_change_on_the_server_and_in_the_cache() {
 #[tokio::test]
 async fn tags_are_added_and_removed() {
     let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 30)]));
-    let kw = env.sql(|c| db::tags::create_tag(c, "tag-work", "Work", "#3b82f6")).await;
+    let kw = env.sql(|c| db::tags::create_tag(c, "tag-work", "Work", "#3b82f6").map_err(String::from)).await;
     for add in [true, false] {
         let plan = BulkPlan {
             action: BulkAction::Tag { tag_id: "tag-work".into(), add },
@@ -239,7 +239,7 @@ async fn delete_expunges_the_trash() {
     let boxes = env.mock.mailbox();
     assert!(boxes["Trash"].is_empty());
     assert_eq!(boxes["INBOX"].len(), 5);
-    assert_eq!(env.sql(|c| db::messages::count_messages(c, "Trash")).await, 0);
+    assert_eq!(env.sql(|c| db::messages::count_messages(c, "Trash").map_err(String::from)).await, 0);
 }
 
 #[tokio::test]
@@ -300,7 +300,7 @@ async fn a_copy_that_could_not_be_removed_is_not_copied_again() {
     assert_eq!((row.job.state.as_str(), row.job.done, row.job.failed), ("done", 0, 3));
     assert_eq!(env.mock.moves.lock().unwrap().len(), 1, "one try");
     assert_eq!(env.mock.mailbox()["Archive"].len(), 3, "one copy each");
-    assert_eq!(env.sql(|c| db::messages::count_messages(c, "INBOX")).await, 3, "still cached where they are");
+    assert_eq!(env.sql(|c| db::messages::count_messages(c, "INBOX").map_err(String::from)).await, 3, "still cached where they are");
 }
 
 /// Undoing a bulk archive of a muted conversation: the mail moved back into
@@ -316,7 +316,7 @@ async fn moving_back_into_the_inbox_is_remembered_for_mute() {
                 to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: "\\Seen", size: 1, has_attachments: false, snippet: "", reaction: None,
             })?;
         }
-        db::mute::mute(c, "<bu-root@example.org>", "Plans", 1)
+        db::mute::mute(c, "<bu-root@example.org>", "Plans", 1).map_err(String::from)
     })
     .await;
     let id = env.job("bulk:undo", BulkPlan::new(BulkAction::Move, plan_steps(&all("Archive", 2), Some("INBOX")))).await;
@@ -333,7 +333,7 @@ async fn a_filter_flags_tags_then_moves() {
     let env = Env::new(MockImapClient::new().with_mailbox(&[("INBOX", 20), ("News", 5)]));
     env.cache("INBOX", 20, "").await;
     env.cache("News", 5, "").await;
-    let kw = env.sql(|c| db::tags::create_tag(c, "tag-news", "News", "#3b82f6")).await;
+    let kw = env.sql(|c| db::tags::create_tag(c, "tag-news", "News", "#3b82f6").map_err(String::from)).await;
     let mut steps = plan_steps(&all("INBOX", 20), None);
     steps[0].to = Some("News".into());
     // Already in News: only flagged and tagged.

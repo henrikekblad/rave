@@ -936,7 +936,7 @@ impl GoogleCalendar {
                 let row = GrantRow { email: &email2, sealed: &sealed, access: &access, expires, fetch_account_id: None, scope: scope.as_deref(), assumed: "" };
                 let (_, before) = store_grant(conn, &row, true, Replace::Always)?;
                 db::fetch_accounts::link_calendars(conn)?;
-                Ok(before)
+                Ok::<_, String>(before)
             })
         })
         .await?;
@@ -1045,12 +1045,12 @@ impl GoogleCalendar {
         keep: bool,
     ) -> Result<Option<CalendarSwitch>, db::calendars::CalendarsError> {
         let scopes: Option<Option<String>> = db::pool::with_user_db(pool, user_hash, move |c| {
-            c.query_row("SELECT scopes FROM google_accounts WHERE id = ?1", [account_id], |r| r.get(0)).optional().map_err(|e| e.to_string())
+            c.query_row("SELECT scopes FROM google_accounts WHERE id = ?1", [account_id], |r| r.get(0)).optional().map_err(db::DbError::from)
         })
         .await?;
         let Some(scopes) = scopes else { return Ok(None) };
         if !on {
-            let released = db::pool::with_user_db(pool, user_hash, move |c| Ok(keep::release(c, account_id, keep))).await??;
+            let released = db::pool::with_user_db(pool, user_hash, move |c| Ok::<_, db::DbError>(keep::release(c, account_id, keep))).await??;
             return Ok(Some(CalendarSwitch { needs_scope: false, kept_in: released.calendar_id, events: released.events }));
         }
         db::pool::with_user_db(pool, user_hash, move |c| keep::turn_on(c, account_id)).await?;
@@ -1094,7 +1094,7 @@ impl GoogleCalendar {
             conn.execute("DELETE FROM google_events WHERE account_id = ?1", [account_id]).map_err(|e| e.to_string())?;
             conn.execute("DELETE FROM google_calendars WHERE account_id = ?1", [account_id]).map_err(|e| e.to_string())?;
             conn.execute("DELETE FROM google_accounts WHERE id = ?1", [account_id]).map_err(|e| e.to_string())?;
-            Ok(sealed)
+            Ok::<_, String>(sealed)
         })
         .await?;
         if let Some(token) = sealed.and_then(|s| self.open(&s)).and_then(|t| String::from_utf8(t).ok()) {
@@ -1158,7 +1158,7 @@ impl GoogleCalendar {
                 params![account_id, tokens.access_token, expires, tokens.scope, sealed],
             )
             .map_err(|e| e.to_string())?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await?;
         Ok(token)
@@ -1333,7 +1333,7 @@ impl GoogleCalendar {
                         params![account_id, cal],
                     )
                     .map_err(|e| e.to_string())?;
-                    Ok(())
+                    Ok::<_, String>(())
                 })
                 .await?;
                 return Ok(());

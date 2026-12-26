@@ -192,7 +192,7 @@ pub async fn start_if_requested(search_engine: &std::sync::Arc<SearchEngine>, db
     // Opening the index is what finds an old schema.
     let _ = search_engine.open_user_index(user_hash);
     let fresh = search_engine.take_rebuild_request(user_hash);
-    let resume = !fresh && db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok(pending(c))).await.unwrap_or(false);
+    let resume = !fresh && db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok::<_, String>(pending(c))).await.unwrap_or(false);
     if (fresh || resume) && !start(search_engine.clone(), db_pool_manager.clone(), user_hash.to_string(), fresh) {
         tracing::debug!("Search index rebuild already running");
     }

@@ -1079,7 +1079,7 @@ mod tests {
             // Durable commits: 2 = FULL (NORMAL, 1, could lose the last ones).
             let synchronous: i32 = conn.query_row("PRAGMA synchronous", [], |row| row.get(0)).unwrap();
             assert_eq!(synchronous, 2);
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -1100,7 +1100,7 @@ mod tests {
         drop(conn);
         let manager = DbPoolManager::new(data_dir, 4, Duration::from_secs(600), 500);
         let e = with_user_db(&manager, user, |_| Ok(())).await.unwrap_err();
-        assert!(e.contains("could not be upgraded"), "{e}");
+        assert!(matches!(e, DbError::Unavailable(ref m) if m.contains("could not be upgraded")), "{e}");
         assert!(!manager.has_pool(user), "tried again at the next request");
     }
 
@@ -1112,11 +1112,11 @@ mod tests {
         // Cap at 2 users so a 3rd access forces an eviction.
         let manager = DbPoolManager::new(data_dir, 4, Duration::from_secs(600), 2);
 
-        with_user_db(&manager, "user_a", |_| Ok(())).await.unwrap();
-        with_user_db(&manager, "user_b", |_| Ok(())).await.unwrap();
+        with_user_db(&manager, "user_a", |_| Ok::<_, DbError>(())).await.unwrap();
+        with_user_db(&manager, "user_b", |_| Ok::<_, DbError>(())).await.unwrap();
         assert_eq!(manager.pools.lock().unwrap().len(), 2);
 
-        with_user_db(&manager, "user_c", |_| Ok(())).await.unwrap();
+        with_user_db(&manager, "user_c", |_| Ok::<_, DbError>(())).await.unwrap();
 
         let pools = manager.pools.lock().unwrap();
         assert_eq!(pools.len(), 2);
@@ -1134,7 +1134,7 @@ mod tests {
         // Zero-second timeout: any pool is immediately eligible for eviction.
         let manager = DbPoolManager::new(data_dir, 4, Duration::from_secs(0), 500);
 
-        with_user_db(&manager, "abc123", |_| Ok(())).await.unwrap();
+        with_user_db(&manager, "abc123", |_| Ok::<_, DbError>(())).await.unwrap();
         assert_eq!(manager.pools.lock().unwrap().len(), 1);
 
         manager.evict_idle();

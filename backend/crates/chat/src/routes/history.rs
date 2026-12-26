@@ -134,7 +134,7 @@ async fn remove_one(pool: &DbPoolManager, user: &str, id: i64) -> Result<Option<
     let room = db::pool::with_user_db(pool, user, move |conn| {
         let _guard = guard;
         let tx = db::write_tx(conn).map_err(|e| e.to_string())?;
-        let Some(room) = clear(&tx, id, &account, crate::now_ms() as i64, anchor.as_deref())? else { return Ok(None) };
+        let Some(room) = clear(&tx, id, &account, crate::now_ms() as i64, anchor.as_deref())? else { return Ok::<_, String>(None) };
         // A failed index write rolls back the selection so it remains retryable.
         index::remove_room_index(&owner, &account, &room)?;
         tx.commit().map_err(|e| e.to_string())?;

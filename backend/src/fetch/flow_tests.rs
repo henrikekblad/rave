@@ -62,7 +62,7 @@ async fn add_account(svc: &FetchService, f: AccountFields) -> fa::FetchAccount {
 async fn ledger(svc: &FetchService) -> Vec<(String, String, String)> {
     db::pool::with_user_db(&svc.db, USER, |c| {
         let mut st = c.prepare("SELECT remote_folder, message_key, result FROM fetch_ledger ORDER BY id").unwrap();
-        Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect())
+        Ok::<_, String>(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect())
     })
     .await
     .unwrap()
@@ -146,7 +146,7 @@ async fn first_connection_fetches_only_new_mail_and_appends_with_internaldate() 
     let token = token.unwrap_or_else(|| panic!("{text}"));
     assert_eq!(token.len(), 32);
     let stored: Option<String> = db::pool::with_user_db(&svc.db, USER, |c| {
-        Ok(c.query_row("SELECT trust_token FROM fetch_ledger WHERE message_key = '<new@x>'", [], |r| r.get(0)).unwrap())
+        Ok::<_, String>(c.query_row("SELECT trust_token FROM fetch_ledger WHERE message_key = '<new@x>'", [], |r| r.get(0)).unwrap())
     })
     .await
     .unwrap();
@@ -159,7 +159,7 @@ async fn first_connection_fetches_only_new_mail_and_appends_with_internaldate() 
     // Nothing new: nothing fetched again.
     assert_eq!(run_account(&svc, USER, &account).await.unwrap(), cycle::Report::default());
     // Status counts today's mail.
-    assert_eq!(db::pool::with_user_db(&svc.db, USER, move |c| Ok(fa::fetched_since(c, account.id, 0))).await.unwrap(), 1);
+    assert_eq!(db::pool::with_user_db(&svc.db, USER, move |c| Ok::<_, String>(fa::fetched_since(c, account.id, 0))).await.unwrap(), 1);
 }
 
 /// Delivered mail wakes the user's sync worker, so it reaches the cache, the
@@ -617,7 +617,7 @@ async fn an_unsafe_message_id_does_not_stop_spam_reports() {
             )
             .unwrap();
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -628,7 +628,7 @@ async fn an_unsafe_message_id_does_not_stop_spam_reports() {
     // The bad one is settled, not retried every minute.
     let states: Vec<Option<String>> = db::pool::with_user_db(&svc.db, USER, |c| {
         let mut st = c.prepare("SELECT local_state FROM fetch_ledger ORDER BY id").unwrap();
-        Ok(st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect())
+        Ok::<_, String>(st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect())
     })
     .await
     .unwrap();
@@ -653,7 +653,7 @@ async fn cleanup_keeps_mail_that_was_never_delivered() {
     assert!(p.kept_examples.iter().any(|k| k.detail.as_deref() == Some("rejected: 554 5.6.0 Message too big")));
     assert!(remote.state.lock().unwrap().moves.is_empty());
     let id = account.id;
-    let nd = db::pool::with_user_db(&svc.db, USER, move |c| Ok(fa::not_delivered(c, id))).await.unwrap();
+    let nd = db::pool::with_user_db(&svc.db, USER, move |c| Ok::<_, String>(fa::not_delivered(c, id))).await.unwrap();
     assert_eq!(nd.0, 2);
 }
 
@@ -674,7 +674,7 @@ async fn a_forged_message_id_does_not_clean_up_real_mail() {
     cache_copy(&svc, &remote, "[Gmail]/All Mail", other, "INBOX", 2, "<other@x>").await;
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE messages SET from_address = 'mallory@example.com' WHERE message_id = '<other@x>'", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -683,7 +683,7 @@ async fn a_forged_message_id_does_not_clean_up_real_mail() {
     ledger_row(&svc, &remote, account.id, "[Gmail]/All Mail", twin, "<twin@x>", "append").await;
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE fetch_ledger SET size = size + 50000 WHERE message_key = '<twin@x>'", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -730,7 +730,7 @@ async fn cleanup_needs_the_copy_here_or_a_deliberate_deletion() {
         fa::record_vanished(c, "INBOX", &[4], 0)?;
         fa::record_vanished(c, "Trash", &[5], 0)?;
         c.execute("DELETE FROM messages WHERE uid IN (3, 4, 5)", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -766,7 +766,7 @@ async fn deletion_records_are_kept_for_fetched_mail_only() {
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE fetch_tombstones SET from_address = 'mallory@example.com'", []).unwrap();
         c.execute("DELETE FROM messages", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -952,7 +952,7 @@ async fn mail_in_the_source_sent_folder_needs_a_sent_copy() {
 async fn mirror_level(svc: &FetchService, id: i64, level: &'static str, since: i64) -> fa::FetchAccount {
     db::pool::with_user_db(&svc.db, USER, move |c| {
         c.execute("UPDATE fetch_accounts SET mirror_deletes = ?2, mirror_since = ?3 WHERE id = ?1", rusqlite::params![id, level, since]).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -964,7 +964,7 @@ async fn delete_for_good(svc: &FetchService, folder: &'static str, uid: u32, at:
     db::pool::with_user_db(&svc.db, USER, move |c| {
         fa::record_deleted(c, folder, Some(&[uid]), fa::origin::USER, at)?;
         c.execute("DELETE FROM messages WHERE folder = ?1 AND uid = ?2", rusqlite::params![folder, uid]).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -974,7 +974,7 @@ async fn delete_for_good(svc: &FetchService, folder: &'static str, uid: u32, at:
 async fn mirror_results(svc: &FetchService) -> Vec<(String, Option<String>)> {
     db::pool::with_user_db(&svc.db, USER, |c| {
         let mut st = c.prepare("SELECT message_key, mirror_result FROM fetch_ledger ORDER BY id").unwrap();
-        Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect())
+        Ok::<_, String>(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect())
     })
     .await
     .unwrap()
@@ -1078,7 +1078,7 @@ async fn imported_mail_is_never_mirrored() {
                 rusqlite::params![aid, uid, id, size, result, gm],
             )
             .unwrap();
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -1113,7 +1113,7 @@ async fn a_message_that_cannot_be_matched_at_the_source_stays_there() {
     delete_for_good(&svc, "INBOX", 2, now()).await;
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE fetch_tombstones SET from_address = 'mallory@example.com' WHERE message_key = '<other@x>'", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1235,7 +1235,7 @@ async fn another_accounts_sent_copy_does_not_keep_a_deletion_at_the_source() {
             let flags = if name == "Sent" { "\\Sent" } else { "" };
             db::folders::upsert_folder(c, UpsertFolderParams { name, delimiter: Some("/"), parent: None, flags_csv: flags, is_subscribed: true, total_count: 5, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1340,7 +1340,7 @@ async fn a_missing_copy_or_a_matching_message_id_alone_moves_nothing() {
     db::pool::with_user_db(&svc.db, USER, |c| {
         fa::record_vanished(c, "INBOX", &[2], now())?;
         c.execute("DELETE FROM messages WHERE uid = 2", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1446,7 +1446,7 @@ async fn a_retry_after_a_dropped_connection_skips_completed_moves() {
     cache_copy(&svc, &remote, "[Gmail]/Spam", b, "INBOX", 2, "<b@x>").await;
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE fetch_ledger SET remote_folder = '[Gmail]/Spam' WHERE message_key = '<b@x>'", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1497,7 +1497,7 @@ async fn mail_in_the_trash_before_mirroring_was_turned_on_stays_at_the_source() 
     db::pool::with_user_db(&svc.db, USER, |c| {
         fa::record_vanished(c, "Trash", &[2], now() + 5)?;
         c.execute("DELETE FROM messages WHERE folder = 'Trash' AND uid = 2", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1511,14 +1511,14 @@ async fn mail_in_the_trash_before_mirroring_was_turned_on_stays_at_the_source() 
     // once the level is on, goes.
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE messages SET folder = 'Trash' WHERE message_id = '<after@x>'", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
     let account = save(&svc, account.id, AccountFields { mirror_deletes: Some(fa::mirror::TRASH.into()), ..fields(false, None) }).await;
     db::pool::with_user_db(&svc.db, USER, |c| {
         c.execute("UPDATE messages SET folder = 'Trash' WHERE message_id = '<level@x>'", []).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1847,7 +1847,7 @@ async fn trash_expiry_keeps_the_mirroring_exclusions_and_imported_mail_stays() {
             rusqlite::params![aid, imported, size],
         )
         .unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -1927,7 +1927,7 @@ async fn the_activity_log_records_fetches_and_cleanups_with_their_policy() {
     // A later policy change leaves the reason recorded then.
     db::pool::with_user_db(&svc.db, USER, move |c| {
         c.execute("UPDATE fetch_accounts SET cleanup_days = 90 WHERE id = ?1", [account.id]).unwrap();
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();

@@ -47,7 +47,7 @@ pub async fn set(
     Json(b): Json<KeepBody>,
 ) -> Result<Response, AppError> {
     let on = b.enabled;
-    db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_kept::set_enabled(c, on)).await.map_err(AppError::InternalError)?;
+    db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_kept::set_enabled(c, on)).await.map_err(AppError::from)?;
     state(&pool, &session.user_hash).await
 }
 
@@ -58,7 +58,7 @@ pub async fn purge(
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
     Extension(engine): Extension<Arc<SearchEngine>>,
 ) -> Result<Response, AppError> {
-    let gone = db::pool::with_user_db(&pool, &session.user_hash, chat_kept::purge).await.map_err(AppError::InternalError)?;
+    let gone = db::pool::with_user_db(&pool, &session.user_hash, chat_kept::purge).await.map_err(AppError::from)?;
     let n = gone.len();
     let user = session.user_hash.clone();
     if !gone.is_empty() && engine.has_chat_index(&user) {

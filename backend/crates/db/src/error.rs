@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use std::fmt;
 
 /// What went wrong in database code.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum DbError {
     /// No such row, as the function's answer (not a `query_row` that found
     /// nothing, which is [`DbError::Sql`]): the message is for the user.
@@ -65,6 +65,12 @@ impl DbError {
         DbError::Unavailable(message.into())
     }
 
+    /// A row that should be there and is not (read back after a write): a
+    /// [`DbError::Sql`] of [`rusqlite::Error::QueryReturnedNoRows`], a 500.
+    pub fn no_row(what: &'static str) -> Self {
+        DbError::Sql { context: Cow::Borrowed(what), source: rusqlite::Error::QueryReturnedNoRows }
+    }
+
     /// This error with what was being done in front (`"{what}: {error}"`,
     /// as the old strings read). The refusals for the user keep their message.
     pub fn context(self, what: impl Into<Cow<'static, str>>) -> Self {
@@ -97,6 +103,13 @@ impl DbError {
     /// A SQLite constraint failed (UNIQUE, FOREIGN KEY, CHECK, NOT NULL).
     pub fn is_constraint(&self) -> bool {
         self.sqlite().and_then(rusqlite::Error::sqlite_error_code) == Some(rusqlite::ErrorCode::ConstraintViolation)
+    }
+
+    /// A UNIQUE (or primary key) constraint failed: a duplicate, the
+    /// "UNIQUE constraint failed" of SQLite's message.
+    pub fn is_unique(&self) -> bool {
+        matches!(self.sqlite(), Some(rusqlite::Error::SqliteFailure(f, _))
+            if f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE || f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY)
     }
 
     /// A `query_row` that found no row.
@@ -171,6 +184,21 @@ impl From<serde_json::Error> for DbError {
     }
 }
 
+/// The migrations did not run: the database is not used until they do.
+impl From<refinery::Error> for DbError {
+    fn from(e: refinery::Error) -> Self {
+        DbError::Unavailable(e.to_string())
+    }
+}
+
+/// A file next to the database (its directory, a blob) that could not be
+/// read or written.
+impl From<std::io::Error> for DbError {
+    fn from(e: std::io::Error) -> Self {
+        DbError::Unavailable(e.to_string())
+    }
+}
+
 /// The text callers that still work with `String` errors log (the same as
 /// [`fmt::Display`]).
 impl From<DbError> for String {
@@ -225,7 +253,9 @@ mod tests {
         let c = conn();
         c.execute("INSERT INTO t (name, n) VALUES ('a', 1)", []).unwrap();
         let dup: DbError = c.execute("INSERT INTO t (name) VALUES ('a')", []).unwrap_err().into();
-        assert!(matches!(dup, DbError::Sql { .. }) && dup.is_constraint(), "{dup:?}");
+        assert!(matches!(dup, DbError::Sql { .. }) && dup.is_constraint() && dup.is_unique(), "{dup:?}");
+        let null: DbError = c.execute("INSERT INTO t (n) VALUES (2)", []).unwrap_err().into();
+        assert!(null.is_constraint() && !null.is_unique(), "{null:?}");
         let none: DbError = c.query_row("SELECT n FROM t WHERE name = 'b'", [], |r| r.get::<_, i64>(0)).unwrap_err().into();
         assert!(none.is_no_rows() && !none.is_refusal());
         let bad: DbError = c.query_row("SELECT name FROM t", [], |r| r.get::<_, i64>(0)).unwrap_err().into();

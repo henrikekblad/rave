@@ -2,6 +2,7 @@
 //! See `crate::web_push` and `crate::realtime::background`.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 
 /// One browser's push subscription: endpoint and its two keys (base64url).
 #[derive(Debug, Clone, PartialEq)]
@@ -11,36 +12,36 @@ pub struct PushSubscriptionRow {
     pub auth: String,
 }
 
-pub fn list_subscriptions(conn: &Connection) -> Result<Vec<PushSubscriptionRow>, String> {
+pub fn list_subscriptions(conn: &Connection) -> Result<Vec<PushSubscriptionRow>, DbError> {
     let mut stmt = conn
         .prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions ORDER BY created_at, rowid")
-        .map_err(|e| format!("Failed to read push subscriptions: {e}"))?;
+        .context("Failed to read push subscriptions")?;
     stmt.query_map([], |r| {
         Ok(PushSubscriptionRow { endpoint: r.get(0)?, p256dh: r.get(1)?, auth: r.get(2)? })
     })
     .and_then(|rows| rows.collect())
-    .map_err(|e| format!("Failed to read push subscriptions: {e}"))
+    .context("Failed to read push subscriptions")
 }
 
 /// Endpoints with the time each was subscribed (Unix seconds).
-pub fn list_devices(conn: &Connection) -> Result<Vec<(String, i64)>, String> {
+pub fn list_devices(conn: &Connection) -> Result<Vec<(String, i64)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT endpoint, created_at FROM push_subscriptions ORDER BY created_at, rowid")
-        .map_err(|e| format!("Failed to read push subscriptions: {e}"))?;
+        .context("Failed to read push subscriptions")?;
     stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
         .and_then(|rows| rows.collect())
-        .map_err(|e| format!("Failed to read push subscriptions: {e}"))
+        .context("Failed to read push subscriptions")
 }
 
 /// Push devices of the user: browser subscriptions and app devices together.
-pub fn count_subscriptions(conn: &Connection) -> Result<usize, String> {
+pub fn count_subscriptions(conn: &Connection) -> Result<usize, DbError> {
     conn.query_row(
         "SELECT (SELECT COUNT(*) FROM push_subscriptions) + (SELECT COUNT(*) FROM native_push_devices)",
         [],
         |r| r.get::<_, i64>(0),
     )
     .map(|n| n as usize)
-    .map_err(|e| format!("Failed to count push subscriptions: {e}"))
+    .context("Failed to count push subscriptions")
 }
 
 /// A device running the Android app (see `crate::native_push`).
@@ -64,10 +65,10 @@ pub struct NativeDeviceRow {
 /// registered (or re-registered) longest ago.
 pub const MAX_NATIVE_DEVICES: usize = 10;
 
-pub fn list_native(conn: &Connection) -> Result<Vec<NativeDeviceRow>, String> {
+pub fn list_native(conn: &Connection) -> Result<Vec<NativeDeviceRow>, DbError> {
     let mut stmt = conn
         .prepare("SELECT device_id, push_ref, p256dh, auth, name, platform, created_at, gone_since FROM native_push_devices ORDER BY created_at, rowid")
-        .map_err(|e| format!("Failed to read app push devices: {e}"))?;
+        .context("Failed to read app push devices")?;
     stmt.query_map([], |r| {
         Ok(NativeDeviceRow {
             device_id: r.get(0)?,
@@ -81,7 +82,7 @@ pub fn list_native(conn: &Connection) -> Result<Vec<NativeDeviceRow>, String> {
         })
     })
     .and_then(|rows| rows.collect())
-    .map_err(|e| format!("Failed to read app push devices: {e}"))
+    .context("Failed to read app push devices")
 }
 
 /// Add an app device, or replace the ref, keys and name of the same device
@@ -89,8 +90,8 @@ pub fn list_native(conn: &Connection) -> Result<Vec<NativeDeviceRow>, String> {
 /// device row with the same ref (the app's id changed, e.g. after its data was
 /// cleared) is replaced. Beyond [`MAX_NATIVE_DEVICES`], the devices registered
 /// longest ago are dropped. Returns how many were dropped for the cap.
-pub fn upsert_native(conn: &Connection, d: &NativeDeviceRow, now: i64) -> Result<usize, String> {
-    let err = |e: rusqlite::Error| format!("Failed to save app push device: {e}");
+pub fn upsert_native(conn: &Connection, d: &NativeDeviceRow, now: i64) -> Result<usize, DbError> {
+    let err = |e: rusqlite::Error| DbError::from(e).context("Failed to save app push device");
     let tx = crate::write_tx(conn).map_err(err)?;
     tx.execute("DELETE FROM native_push_devices WHERE push_ref = ?1 AND device_id <> ?2", params![d.push_ref, d.device_id])
         .map_err(err)?;
@@ -118,7 +119,7 @@ pub fn upsert_native(conn: &Connection, d: &NativeDeviceRow, now: i64) -> Result
 /// The relay said this device's ref is no good: note when that started (kept
 /// from the first time) and return it. Nothing when the device has since
 /// registered another ref.
-pub fn mark_native_gone(conn: &Connection, device_id: &str, push_ref: &str, now: i64) -> Result<Option<i64>, String> {
+pub fn mark_native_gone(conn: &Connection, device_id: &str, push_ref: &str, now: i64) -> Result<Option<i64>, DbError> {
     conn.query_row(
         "UPDATE native_push_devices SET gone_since = COALESCE(gone_since, ?3)
          WHERE device_id = ?1 AND push_ref = ?2 RETURNING gone_since",
@@ -126,95 +127,95 @@ pub fn mark_native_gone(conn: &Connection, device_id: &str, push_ref: &str, now:
         |r| r.get(0),
     )
     .optional()
-    .map_err(|e| format!("Failed to update app push device: {e}"))
+    .context("Failed to update app push device")
 }
 
 /// A push reached the device again: it is not gone after all.
-pub fn clear_native_gone(conn: &Connection, device_id: &str) -> Result<(), String> {
+pub fn clear_native_gone(conn: &Connection, device_id: &str) -> Result<(), DbError> {
     conn.execute("UPDATE native_push_devices SET gone_since = NULL WHERE device_id = ?1", params![device_id])
         .map(|_| ())
-        .map_err(|e| format!("Failed to update app push device: {e}"))
+        .context("Failed to update app push device")
 }
 
 /// Remove an app device; returns how many push devices (of both kinds) are left.
-pub fn delete_native(conn: &Connection, device_id: &str) -> Result<usize, String> {
+pub fn delete_native(conn: &Connection, device_id: &str) -> Result<usize, DbError> {
     conn.execute("DELETE FROM native_push_devices WHERE device_id = ?1", params![device_id])
-        .map_err(|e| format!("Failed to delete app push device: {e}"))?;
+        .context("Failed to delete app push device")?;
     count_subscriptions(conn)
 }
 
 /// Remove an app device only while it still has this ref (a re-registration
 /// meanwhile keeps the new one); returns how many push devices are left.
-pub fn delete_native_ref(conn: &Connection, device_id: &str, push_ref: &str) -> Result<usize, String> {
+pub fn delete_native_ref(conn: &Connection, device_id: &str, push_ref: &str) -> Result<usize, DbError> {
     conn.execute("DELETE FROM native_push_devices WHERE device_id = ?1 AND push_ref = ?2", params![device_id, push_ref])
-        .map_err(|e| format!("Failed to delete app push device: {e}"))?;
+        .context("Failed to delete app push device")?;
     count_subscriptions(conn)
 }
 
 /// Add a subscription, or replace the keys of one with the same endpoint.
-pub fn upsert_subscription(conn: &Connection, sub: &PushSubscriptionRow) -> Result<(), String> {
+pub fn upsert_subscription(conn: &Connection, sub: &PushSubscriptionRow) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO push_subscriptions (endpoint, p256dh, auth) VALUES (?1, ?2, ?3)
          ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth",
         params![sub.endpoint, sub.p256dh, sub.auth],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to save push subscription: {e}"))
+    .context("Failed to save push subscription")
 }
 
 /// Remove one subscription; returns how many are left.
-pub fn delete_subscription(conn: &Connection, endpoint: &str) -> Result<usize, String> {
+pub fn delete_subscription(conn: &Connection, endpoint: &str) -> Result<usize, DbError> {
     conn.execute("DELETE FROM push_subscriptions WHERE endpoint = ?1", params![endpoint])
-        .map_err(|e| format!("Failed to delete push subscription: {e}"))?;
+        .context("Failed to delete push subscription")?;
     count_subscriptions(conn)
 }
 
-pub fn delete_all_subscriptions(conn: &Connection) -> Result<(), String> {
+pub fn delete_all_subscriptions(conn: &Connection) -> Result<(), DbError> {
     conn.execute_batch("DELETE FROM push_subscriptions; DELETE FROM native_push_devices;")
-        .map_err(|e| format!("Failed to delete push subscriptions: {e}"))
+        .context("Failed to delete push subscriptions")
 }
 
 /// The stored background login: AES-GCM ciphertext and last client contact.
-pub fn get_background_login(conn: &Connection) -> Result<Option<(Vec<u8>, u64)>, String> {
+pub fn get_background_login(conn: &Connection) -> Result<Option<(Vec<u8>, u64)>, DbError> {
     conn.query_row("SELECT ciphertext, last_seen FROM background_login WHERE id = 1", [], |r| {
         Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)? as u64))
     })
     .optional()
-    .map_err(|e| format!("Failed to read background login: {e}"))
+    .context("Failed to read background login")
 }
 
-pub fn set_background_login(conn: &Connection, ciphertext: &[u8], last_seen: u64) -> Result<(), String> {
+pub fn set_background_login(conn: &Connection, ciphertext: &[u8], last_seen: u64) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO background_login (id, ciphertext, last_seen) VALUES (1, ?1, ?2)
          ON CONFLICT(id) DO UPDATE SET ciphertext = excluded.ciphertext, last_seen = excluded.last_seen",
         params![ciphertext, last_seen as i64],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to save background login: {e}"))
+    .context("Failed to save background login")
 }
 
-pub fn set_background_last_seen(conn: &Connection, last_seen: u64) -> Result<(), String> {
+pub fn set_background_last_seen(conn: &Connection, last_seen: u64) -> Result<(), DbError> {
     conn.execute("UPDATE background_login SET last_seen = ?1 WHERE id = 1", params![last_seen as i64])
         .map(|_| ())
-        .map_err(|e| format!("Failed to save background last_seen: {e}"))
+        .context("Failed to save background last_seen")
 }
 
-pub fn delete_background_login(conn: &Connection) -> Result<(), String> {
+pub fn delete_background_login(conn: &Connection) -> Result<(), DbError> {
     conn.execute("DELETE FROM background_login", [])
         .map(|_| ())
-        .map_err(|e| format!("Failed to delete background login: {e}"))
+        .context("Failed to delete background login")
 }
 
 /// Run `f` in a transaction that is synced to disk on commit, also when the
 /// connection otherwise runs with `synchronous=NORMAL`: used when moving data
 /// out of a file that is deleted right after (a power cut must not lose both).
-pub fn durable_transaction<T>(conn: &Connection, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+pub fn durable_transaction<T>(conn: &Connection, f: impl FnOnce(&Connection) -> Result<T, DbError>) -> Result<T, DbError> {
     let previous: i64 = conn
         .query_row("PRAGMA synchronous", [], |r| r.get(0))
-        .map_err(|e| format!("PRAGMA synchronous: {e}"))?;
+        .context("PRAGMA synchronous")?;
     conn.execute_batch("PRAGMA synchronous=FULL; BEGIN IMMEDIATE;")
-        .map_err(|e| format!("Failed to begin transaction: {e}"))?;
-    let result = f(conn).and_then(|v| conn.execute_batch("COMMIT;").map(|_| v).map_err(|e| format!("Commit failed: {e}")));
+        .context("Failed to begin transaction")?;
+    let result = f(conn).and_then(|v| conn.execute_batch("COMMIT;").map(|_| v).context("Commit failed"));
     if result.is_err() {
         let _ = conn.execute_batch("ROLLBACK;");
     }
@@ -338,9 +339,9 @@ mod tests {
     #[test]
     fn durable_transaction_rolls_back_on_error() {
         let conn = open_test_db();
-        let r: Result<(), String> = durable_transaction(&conn, |c| {
+        let r: Result<(), DbError> = durable_transaction(&conn, |c| {
             upsert_subscription(c, &sub("https://a", "k"))?;
-            Err("boom".into())
+            Err(DbError::invalid("boom"))
         });
         assert!(r.is_err());
         assert_eq!(count_subscriptions(&conn).unwrap(), 0);

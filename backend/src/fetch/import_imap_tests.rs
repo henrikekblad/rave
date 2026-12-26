@@ -92,7 +92,7 @@ impl Env {
         let choices = fi::FolderChoices { folders: choices.iter().map(|(f, c)| (f.to_string(), *c)).collect(), prefix: prefix.map(str::to_string) };
         self.q(move |c| {
             fi::set_kind(c, id, Some(&choices), now)?;
-            fi::start(c, id, now)
+            fi::start(c, id, now).map_err(String::from)
         })
         .await;
     }
@@ -104,7 +104,7 @@ impl Env {
     /// Start again (resume, or run again after done) as it was.
     async fn resume(&self) {
         let (id, now) = (self.id, self.clock.now());
-        self.q(move |c| fi::start(c, id, now)).await;
+        self.q(move |c| fi::start(c, id, now).map_err(String::from)).await;
     }
 
     async fn run(&self, rs: &mut RunState) -> Outcome {
@@ -113,12 +113,12 @@ impl Env {
 
     async fn counts(&self) -> fi::Counts {
         let id = self.id;
-        self.q(move |c| fi::counts(c, id)).await
+        self.q(move |c| fi::counts(c, id).map_err(String::from)).await
     }
 
     async fn job(&self) -> fi::ImportJob {
         let id = self.id;
-        self.q(move |c| fi::get_job(c, id)).await.unwrap()
+        self.q(move |c| fi::get_job(c, id).map_err(String::from)).await.unwrap()
     }
 
     /// What was appended here: (folder, message as text, flags).
@@ -225,7 +225,7 @@ async fn every_folder_is_imported_once_where_it_belongs() {
     // Imports are not "not delivered" and never mirrored or cleaned up as fetched mail.
     let id = e.id;
     assert_eq!(e.q(move |c| Ok(fa::not_delivered(c, id))).await.0, 0);
-    assert_eq!(e.q(move |c| fi::imported_ids(c, &["<work@x.example>".to_string()])).await.len(), 1);
+    assert_eq!(e.q(move |c| fi::imported_ids(c, &["<work@x.example>".to_string()]).map_err(String::from)).await.len(), 1);
 }
 
 /// Trash and Junk come when ticked; a folder unticked stays out; a prefix
@@ -274,7 +274,7 @@ async fn nothing_twice_with_the_backfill_copies_and_deletions() {
         )
         .map_err(|e| e.to_string())?;
         db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "Archive", delimiter: Some("/"), parent: None, flags_csv: "\\Archive", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
-        db::messages::upsert_message(c, "Archive", 5, db::messages::UpsertMessageParams { message_id: Some("<copy@x.example>"), in_reply_to: None, references_header: None, subject: "Copy here", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size, has_attachments: false, snippet: "", reaction: None })
+        db::messages::upsert_message(c, "Archive", 5, db::messages::UpsertMessageParams { message_id: Some("<copy@x.example>"), in_reply_to: None, references_header: None, subject: "Copy here", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size, has_attachments: false, snippet: "", reaction: None }).map_err(String::from)
     })
     .await;
     e.start().await;
@@ -392,7 +392,7 @@ async fn budget_stop_resume_and_a_crash_after_the_claim() {
     // Stopped by the user while it waits; Start resumes.
     let id = e.id;
     let now = e.clock.now();
-    e.q(move |c| fi::set_state(c, id, state::STOPPED, now)).await;
+    e.q(move |c| fi::set_state(c, id, state::STOPPED, now).map_err(String::from)).await;
     assert_eq!(e.run(&mut rs).await, Outcome::Stopped);
     e.resume().await;
     e.svc.import_daily_bytes = import::DEFAULT_DAILY_BYTES;
@@ -420,7 +420,7 @@ async fn budget_stop_resume_and_a_crash_after_the_claim() {
                 local_uid: None,
             },
         )
-        .map(|_| ())
+        .map(|_| ()).map_err(String::from)
     })
     .await;
     let header = format!("{}: {}\r\nSubject: Sent mail\r\n\r\nx", import_imap::IMPORT_ID_HEADER, e.svc.import_id(USER, e.id, &key));
@@ -546,7 +546,7 @@ async fn folders_without_keywords_get_no_tags() {
 impl Env {
     async fn left_out(&self) -> Vec<(String, String)> {
         let id = self.id;
-        self.q(move |c| fi::left_out_list(c, id)).await.into_iter().map(|l| (l.display, l.reason)).collect()
+        self.q(move |c| fi::left_out_list(c, id).map_err(String::from)).await.into_iter().map(|l| (l.display, l.reason)).collect()
     }
 
     fn refuse(&self, folder: &str, times: u32, answer: &str) {
@@ -653,7 +653,7 @@ async fn an_interrupted_claim_never_adopts_another_accounts_message() {
     // A second account on a server numbered the same way.
     let seal = e.svc.sealer(USER);
     let f = fa::AccountFields { name: "Second".into(), username: "bob@example.com".into(), ..fields() };
-    let id2 = e.q(move |c| fa::insert_account_sealed(c, &f, |id| seal(id, b"secret"), 1)).await;
+    let id2 = e.q(move |c| fa::insert_account_sealed(c, &f, |id| seal(id, b"secret"), 1).map_err(String::from)).await;
     let (now, key) = (e.clock.now(), import_imap::ledger_key(None, "INBOX", 1, 1));
     let k = key.clone();
     e.q(move |c| {
@@ -676,13 +676,13 @@ async fn an_interrupted_claim_never_adopts_another_accounts_message() {
                 local_uid: None,
             },
         )
-        .map(|_| ())
+        .map(|_| ()).map_err(String::from)
     })
     .await;
     assert_ne!(e.svc.import_id(USER, e.id, &key), e.svc.import_id(USER, id2, &key));
     assert_eq!(import::run_once(&e.svc, USER, id2, &e.clock, &mut RunState::default(), &e.stop).await, Outcome::Done);
     let k = key.clone();
-    let rows = e.q(move |c| fi::rows(c, id2, &[k])).await;
+    let rows = e.q(move |c| Ok(fi::rows(c, id2, &[k])?)).await;
     assert_ne!(rows[&key].0, "import", "not settled by the first account's copy");
     assert_eq!(rows[&key].0, "local", "it is here already (from the first account), by its Message-ID");
 }

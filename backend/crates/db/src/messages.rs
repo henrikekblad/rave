@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 #[cfg(test)]
@@ -143,7 +144,7 @@ pub fn upsert_message(
     folder: &str,
     uid: u32,
     p: UpsertMessageParams,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     let thread_id = compute_thread_id(p.message_id, p.in_reply_to, p.references_header);
     let from_name = cap_chars(p.from_name, MAX_FROM_NAME_CHARS);
     conn.execute(
@@ -173,26 +174,26 @@ pub fn upsert_message(
             thread_id,
         ],
     )
-    .map_err(|e| format!("Failed to upsert message: {e}"))?;
+    .context("Failed to upsert message")?;
     Ok(())
 }
 
 /// Delete all messages in a folder (used when UIDVALIDITY changes).
-pub fn delete_folder_messages(conn: &Connection, folder: &str) -> Result<usize, String> {
+pub fn delete_folder_messages(conn: &Connection, folder: &str) -> Result<usize, DbError> {
     let deleted = conn
         .execute("DELETE FROM messages WHERE folder = ?1", params![folder])
-        .map_err(|e| format!("Failed to delete folder messages: {e}"))?;
+        .context("Failed to delete folder messages")?;
     Ok(deleted)
 }
 
 /// Return the highest cached UID for a folder, or 0 if no messages are cached.
-pub fn max_uid(conn: &Connection, folder: &str) -> Result<u32, String> {
+pub fn max_uid(conn: &Connection, folder: &str) -> Result<u32, DbError> {
     conn.query_row(
         "SELECT COALESCE(MAX(uid), 0) FROM messages WHERE folder = ?1",
         params![folder],
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to get max uid: {e}"))
+    .context("Failed to get max uid")
 }
 
 /// How far a Date header may lie after the arrival time (or, without one,
@@ -468,7 +469,7 @@ pub fn get_messages(
     folder: &str,
     page: u32,
     per_page: u32,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     get_messages_in(conn, folder, DateRange::ALL, page, per_page)
 }
 
@@ -479,7 +480,7 @@ pub fn get_messages_in(
     filter: impl Into<ListFilter>,
     page: u32,
     per_page: u32,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     let (cond, mut args) = filter.into().args(folder);
     args.push(rusqlite::types::Value::from(i64::from(per_page)));
     args.push(rusqlite::types::Value::from(i64::from(page) * i64::from(per_page)));
@@ -493,66 +494,66 @@ pub fn get_messages_in(
 
     let mut stmt = conn
         .prepare_cached(&sql)
-        .map_err(|e| format!("Failed to prepare get_messages: {e}"))?;
+        .context("Failed to prepare get_messages")?;
 
     let rows = stmt
         .query_map(rusqlite::params_from_iter(args), row_to_cached_message)
-        .map_err(|e| format!("Failed to query messages: {e}"))?;
+        .context("Failed to query messages")?;
 
     let mut messages = Vec::new();
     for row in rows {
-        messages.push(row.map_err(|e| format!("Failed to read message row: {e}"))?);
+        messages.push(row.context("Failed to read message row")?);
     }
     Ok(messages)
 }
 
 /// Return the total number of cached messages for a folder.
-pub fn count_messages(conn: &Connection, folder: &str) -> Result<u32, String> {
+pub fn count_messages(conn: &Connection, folder: &str) -> Result<u32, DbError> {
     conn.query_row(
         "SELECT COUNT(*) FROM messages WHERE folder = ?1",
         params![folder],
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to count messages: {e}"))
+    .context("Failed to count messages")
 }
 
 /// The number of cached messages of a folder that `filter` lets through.
-pub fn count_messages_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>) -> Result<u32, String> {
+pub fn count_messages_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>) -> Result<u32, DbError> {
     let (cond, args) = filter.into().args(folder);
     conn.query_row(
         &format!("SELECT COUNT(*) FROM messages WHERE folder = ?{cond}"),
         rusqlite::params_from_iter(args),
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to count messages: {e}"))
+    .context("Failed to count messages")
 }
 
 /// The UIDs of a folder's cached messages that `filter` lets through,
 /// newest first, at most `limit` ("Select all N matching").
-pub fn uids_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>, limit: usize) -> Result<Vec<u32>, String> {
+pub fn uids_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>, limit: usize) -> Result<Vec<u32>, DbError> {
     let (cond, mut args) = filter.into().args(folder);
     args.push(rusqlite::types::Value::from(limit as i64));
     let mut stmt = conn
         .prepare(&format!("SELECT uid FROM messages WHERE folder = ?{cond} ORDER BY date_epoch DESC, uid DESC LIMIT ?"))
-        .map_err(|e| format!("Failed to prepare uids_in: {e}"))?;
+        .context("Failed to prepare uids_in")?;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(args), |row| row.get::<_, u32>(0))
-        .map_err(|e| format!("Failed to query messages: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read message row: {e}"))
+        .context("Failed to query messages")?;
+    rows.collect::<Result<_, _>>().context("Failed to read message row")
 }
 
 /// The newest unread messages of a folder up to UID `up_to`, newest first,
 /// at most `limit`: the mails a push about `limit` new ones stands for (its
 /// Mark as read and Archive act on them, #170). Mail a filter moved has left
 /// the folder, and mail read meanwhile needs nothing done.
-pub fn newest_unread_uids(conn: &Connection, folder: &str, up_to: u32, limit: u32) -> Result<Vec<u32>, String> {
+pub fn newest_unread_uids(conn: &Connection, folder: &str, up_to: u32, limit: u32) -> Result<Vec<u32>, DbError> {
     let mut stmt = conn
         .prepare("SELECT uid FROM messages WHERE folder = ?1 AND uid <= ?2 AND flags NOT LIKE '%\\Seen%' ORDER BY uid DESC LIMIT ?3")
-        .map_err(|e| format!("Failed to prepare newest_unread_uids: {e}"))?;
+        .context("Failed to prepare newest_unread_uids")?;
     let rows = stmt
         .query_map(rusqlite::params![folder, up_to, limit], |row| row.get::<_, u32>(0))
-        .map_err(|e| format!("Failed to query messages: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read message row: {e}"))
+        .context("Failed to query messages")?;
+    rows.collect::<Result<_, _>>().context("Failed to read message row")
 }
 
 /// Messages and unread messages of one year of a folder (archive by year).
@@ -571,14 +572,14 @@ pub struct YearCount {
 ///
 /// Two index-only GROUP BYs: all messages on idx_messages_folder_date_thread,
 /// the unread ones on the partial idx_messages_folder_unread_date (V074).
-pub fn count_by_year(conn: &Connection, folder: &str, tz_offset_min: i32) -> Result<Vec<YearCount>, String> {
+pub fn count_by_year(conn: &Connection, folder: &str, tz_offset_min: i32) -> Result<Vec<YearCount>, DbError> {
     let offset_secs = i64::from(tz_offset_min) * 60;
-    let group = |sql: &str| -> Result<Vec<(i32, u32)>, String> {
-        let mut stmt = conn.prepare_cached(sql).map_err(|e| format!("Failed to prepare year counts: {e}"))?;
+    let group = |sql: &str| -> Result<Vec<(i32, u32)>, DbError> {
+        let mut stmt = conn.prepare_cached(sql).context("Failed to prepare year counts")?;
         let rows = stmt
             .query_map(params![folder, offset_secs], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(|e| format!("Failed to query year counts: {e}"))?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read year count row: {e}"))
+            .context("Failed to query year counts")?;
+        rows.collect::<Result<Vec<_>, _>>().context("Failed to read year count row")
     };
     let totals = group(
         "SELECT CAST(strftime('%Y', date_epoch + ?2, 'unixepoch') AS INTEGER) AS y, COUNT(*)
@@ -604,7 +605,7 @@ pub fn count_by_year(conn: &Connection, folder: &str, tz_offset_min: i32) -> Res
 /// V085): the account's name as `fetch::source` classifies it (its
 /// recipients, else its `X-Rave-Fetched-From` header), "" for direct mail.
 /// `None` (headers not fetched) leaves it unknown.
-pub fn set_fetched_from(conn: &Connection, folder: &str, uid: u32, fetched_from: Option<&str>) -> Result<(), String> {
+pub fn set_fetched_from(conn: &Connection, folder: &str, uid: u32, fetched_from: Option<&str>) -> Result<(), DbError> {
     let Some(value) = fetched_from else {
         return Ok(());
     };
@@ -612,19 +613,19 @@ pub fn set_fetched_from(conn: &Connection, folder: &str, uid: u32, fetched_from:
         "UPDATE messages SET fetched_from = ?1 WHERE folder = ?2 AND uid = ?3",
         params![value, folder, uid],
     )
-    .map_err(|e| format!("Failed to set message source: {e}"))?;
+    .context("Failed to set message source")?;
     Ok(())
 }
 
 /// When a cached message arrived on the server (INTERNALDATE, Unix seconds).
 /// Nothing happens without one.
-pub fn set_arrived(conn: &Connection, folder: &str, uid: u32, arrived: Option<i64>) -> Result<(), String> {
+pub fn set_arrived(conn: &Connection, folder: &str, uid: u32, arrived: Option<i64>) -> Result<(), DbError> {
     let Some(at) = arrived.filter(|a| *a > 0) else {
         return Ok(());
     };
     conn.prepare_cached("UPDATE messages SET arrived_epoch = ?1 WHERE folder = ?2 AND uid = ?3")
         .and_then(|mut stmt| stmt.execute(params![at, folder, uid]))
-        .map_err(|e| format!("Failed to set the arrival time: {e}"))?;
+        .context("Failed to set the arrival time")?;
     Ok(())
 }
 
@@ -633,20 +634,20 @@ pub fn set_arrived(conn: &Connection, folder: &str, uid: u32, arrived: Option<i6
 /// filled in). Both from indexes: the unread ones from V074's partial index
 /// of unread messages (one row lookup each; the inbox's unread mail, not all
 /// of it), the unknown ones from idx_messages_folder_unknown_source.
-pub fn unread_by_source(conn: &Connection, folder: &str) -> Result<(std::collections::HashMap<String, u32>, u32), String> {
+pub fn unread_by_source(conn: &Connection, folder: &str) -> Result<(std::collections::HashMap<String, u32>, u32), DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT fetched_from, COUNT(*) FROM messages INDEXED BY idx_messages_folder_unread_date
              WHERE folder = ?1 AND flags NOT LIKE '%\\Seen%'
              GROUP BY fetched_from",
         )
-        .map_err(|e| format!("Failed to prepare source counts: {e}"))?;
+        .context("Failed to prepare source counts")?;
     let rows = stmt
         .query_map(params![folder], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, u32>(1)?)))
-        .map_err(|e| format!("Failed to query source counts: {e}"))?;
+        .context("Failed to query source counts")?;
     let mut unread = std::collections::HashMap::new();
     for row in rows {
-        let (source, n) = row.map_err(|e| format!("Failed to read source count row: {e}"))?;
+        let (source, n) = row.context("Failed to read source count row")?;
         if let Some(source) = source {
             unread.insert(source, n);
         }
@@ -657,7 +658,7 @@ pub fn unread_by_source(conn: &Connection, folder: &str) -> Result<(std::collect
             params![folder],
             |r| r.get(0),
         )
-        .map_err(|e| format!("Failed to count unknown sources: {e}"))?;
+        .context("Failed to count unknown sources")?;
     Ok((unread, unknown))
 }
 
@@ -673,50 +674,50 @@ pub struct UnknownSource {
 
 /// Up to `limit` messages of `folder` below uid `before` whose source is not
 /// known yet, newest first: the source backfill's next batch.
-pub fn unknown_source_batch(conn: &Connection, folder: &str, before: u32, limit: u32) -> Result<Vec<UnknownSource>, String> {
+pub fn unknown_source_batch(conn: &Connection, folder: &str, before: u32, limit: u32) -> Result<Vec<UnknownSource>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT uid, raw_headers, to_addresses, cc_addresses FROM messages
              WHERE folder = ?1 AND fetched_from IS NULL AND uid < ?2
              ORDER BY uid DESC LIMIT ?3",
         )
-        .map_err(|e| format!("Failed to prepare source backfill: {e}"))?;
+        .context("Failed to prepare source backfill")?;
     let rows = stmt
         .query_map(params![folder, i64::from(before), limit], |r| {
             Ok(UnknownSource { uid: r.get(0)?, raw_headers: r.get(1)?, to_json: r.get(2)?, cc_json: r.get(3)? })
         })
-        .map_err(|e| format!("Failed to query source backfill: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read source backfill row: {e}"))
+        .context("Failed to query source backfill")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read source backfill row")
 }
 
 /// Store the sources the backfill found, in one transaction. Only rows still
 /// unknown change (a sync may have stored the source meanwhile). Returns how
 /// many changed.
-pub fn set_fetched_from_batch(conn: &Connection, folder: &str, sources: &[(u32, String)]) -> Result<usize, String> {
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+pub fn set_fetched_from_batch(conn: &Connection, folder: &str, sources: &[(u32, String)]) -> Result<usize, DbError> {
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     let mut changed = 0;
     {
         let mut stmt = tx
             .prepare_cached("UPDATE messages SET fetched_from = ?1 WHERE folder = ?2 AND uid = ?3 AND fetched_from IS NULL")
-            .map_err(|e| format!("Failed to prepare source update: {e}"))?;
+            .context("Failed to prepare source update")?;
         for (uid, source) in sources {
             changed += stmt
                 .execute(params![source, folder, uid])
-                .map_err(|e| format!("Failed to set message source: {e}"))?;
+                .context("Failed to set message source")?;
         }
     }
-    tx.commit().map_err(|e| format!("Failed to commit sources: {e}"))?;
+    tx.commit().context("Failed to commit sources")?;
     Ok(changed)
 }
 
 /// An account renamed: its cached messages follow (their header keeps the
 /// old name; the cache is what the inbox's account entries count).
-pub fn rename_fetched_from(conn: &Connection, old: &str, new: &str) -> Result<usize, String> {
+pub fn rename_fetched_from(conn: &Connection, old: &str, new: &str) -> Result<usize, DbError> {
     if old == new || old.is_empty() {
         return Ok(0);
     }
     conn.execute("UPDATE messages SET fetched_from = ?1 WHERE fetched_from = ?2", params![new, old])
-        .map_err(|e| format!("Failed to rename message source: {e}"))
+        .context("Failed to rename message source")
 }
 
 /// A row returned by the threaded list query: the latest message in each thread
@@ -760,7 +761,7 @@ pub fn get_threaded_messages(
     folder: &str,
     page: u32,
     per_page: u32,
-) -> Result<Vec<ThreadedMessage>, String> {
+) -> Result<Vec<ThreadedMessage>, DbError> {
     get_threaded_messages_in(conn, folder, DateRange::ALL, page, per_page)
 }
 
@@ -774,7 +775,7 @@ pub fn get_threaded_messages_in(
     filter: impl Into<ListFilter>,
     page: u32,
     per_page: u32,
-) -> Result<Vec<ThreadedMessage>, String> {
+) -> Result<Vec<ThreadedMessage>, DbError> {
     let (cond, filter_args) = filter.into().args(folder);
     let offset = page as usize * per_page as usize;
     let wanted = offset + per_page as usize;
@@ -791,17 +792,17 @@ pub fn get_threaded_messages_in(
                  WHERE folder = ?{cond}
                  ORDER BY date_epoch DESC, uid DESC"
             ))
-            .map_err(|e| format!("Failed to prepare get_threaded_messages: {e}"))?;
+            .context("Failed to prepare get_threaded_messages")?;
         let mut rows = stmt
             .query(rusqlite::params_from_iter(filter_args.iter()))
-            .map_err(|e| format!("Failed to query threaded messages: {e}"))?;
+            .context("Failed to query threaded messages")?;
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         while threads.len() < wanted {
-            let Some(row) = rows.next().map_err(|e| format!("Failed to read threaded message row: {e}"))? else {
+            let Some(row) = rows.next().context("Failed to read threaded message row")? else {
                 break;
             };
-            let uid: u32 = row.get(0).map_err(|e| format!("Failed to read threaded message row: {e}"))?;
-            let key: String = row.get(1).map_err(|e| format!("Failed to read threaded message row: {e}"))?;
+            let uid: u32 = row.get(0).context("Failed to read threaded message row")?;
+            let key: String = row.get(1).context("Failed to read threaded message row")?;
             if seen.insert(key.clone()) {
                 threads.push((uid, key));
             }
@@ -824,16 +825,16 @@ pub fn get_threaded_messages_in(
                  WHERE folder = ?{cond} AND {THREAD_KEY} IN ({placeholders})
                  GROUP BY {THREAD_KEY}"
             ))
-            .map_err(|e| format!("Failed to prepare thread counts: {e}"))?;
+            .context("Failed to prepare thread counts")?;
         let args = filter_args
             .iter()
             .cloned()
             .chain(chunk.iter().map(|(_, k)| rusqlite::types::Value::from(k.clone())));
         let rows = stmt
             .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))
-            .map_err(|e| format!("Failed to query thread counts: {e}"))?;
+            .context("Failed to query thread counts")?;
         for row in rows {
-            let (key, n, unread) = row.map_err(|e| format!("Failed to read thread count row: {e}"))?;
+            let (key, n, unread) = row.context("Failed to read thread count row")?;
             counts.insert(key, (n, unread));
         }
     }
@@ -846,14 +847,14 @@ pub fn get_threaded_messages_in(
             .prepare(&format!(
                 "SELECT {MSG_SELECT_COLS} FROM messages WHERE folder = ? AND uid IN ({placeholders})"
             ))
-            .map_err(|e| format!("Failed to prepare thread messages: {e}"))?;
+            .context("Failed to prepare thread messages")?;
         let args = std::iter::once(rusqlite::types::Value::from(folder.to_string()))
             .chain(chunk.iter().map(|(uid, _)| rusqlite::types::Value::from(i64::from(*uid))));
         let rows = stmt
             .query_map(rusqlite::params_from_iter(args), row_to_cached_message)
-            .map_err(|e| format!("Failed to query thread messages: {e}"))?;
+            .context("Failed to query thread messages")?;
         for row in rows {
-            let msg = row.map_err(|e| format!("Failed to read thread message row: {e}"))?;
+            let msg = row.context("Failed to read thread message row")?;
             msgs.insert(msg.uid, msg);
         }
     }
@@ -869,13 +870,13 @@ pub fn get_threaded_messages_in(
 }
 
 /// Return the number of distinct threads in a folder (for pagination).
-pub fn count_threads(conn: &Connection, folder: &str) -> Result<u32, String> {
+pub fn count_threads(conn: &Connection, folder: &str) -> Result<u32, DbError> {
     count_threads_in(conn, folder, DateRange::ALL)
 }
 
 /// The number of distinct threads among the messages of a folder that
 /// `filter` lets through.
-pub fn count_threads_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>) -> Result<u32, String> {
+pub fn count_threads_in(conn: &Connection, folder: &str, filter: impl Into<ListFilter>) -> Result<u32, DbError> {
     let (cond, args) = filter.into().args(folder);
     conn.query_row(
         &format!(
@@ -885,7 +886,7 @@ pub fn count_threads_in(conn: &Connection, folder: &str, filter: impl Into<ListF
         rusqlite::params_from_iter(args),
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to count threads: {e}"))
+    .context("Failed to count threads")
 }
 
 /// Update only the flags column for a specific message.
@@ -894,12 +895,12 @@ pub fn update_message_flags(
     folder: &str,
     uid: u32,
     flags_csv: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE messages SET flags = ?1 WHERE folder = ?2 AND uid = ?3",
         params![flags_csv, folder, uid],
     )
-    .map_err(|e| format!("Failed to update message flags: {e}"))?;
+    .context("Failed to update message flags")?;
     Ok(())
 }
 
@@ -928,9 +929,9 @@ pub fn cache_message_body(
     folder: &str,
     uid: u32,
     p: CacheMessageBodyParams,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     let snippet = rave_text::snippet::make_snippet(p.text, p.html);
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     if let Some(key) = p.inline_key {
         crate::inline_parts::store(&tx, key, p.inline_parts)?;
     }
@@ -942,8 +943,8 @@ pub fn cache_message_body(
          WHERE folder = ?6 AND uid = ?7",
         params![p.html, p.text, p.attachments_json, p.raw_headers, p.email_theme, folder, uid, snippet, p.inline_key, p.opened_at],
     )
-    .map_err(|e| format!("Failed to cache message body: {e}"))?;
-    tx.commit().map_err(|e| format!("Failed to commit message body: {e}"))
+    .context("Failed to cache message body")?;
+    tx.commit().context("Failed to commit message body")
 }
 
 /// What the deep indexer keeps of a body the cache policy does not keep (old
@@ -956,14 +957,14 @@ pub fn record_uncached_body(
     text: Option<&str>,
     html: Option<&str>,
     attachments_json: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     let snippet = rave_text::snippet::make_snippet(text, html);
     conn.execute(
         "UPDATE messages SET snippet = ?1, attachments_json = ?2 WHERE folder = ?3 AND uid = ?4",
         params![snippet, attachments_json, folder, uid],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to record the message preview: {e}"))
+    .context("Failed to record the message preview")
 }
 
 /// `user_meta` key: how far (`messages.rowid`) cached rows have been listed
@@ -976,8 +977,8 @@ const META_RELIST_CURSOR: &str = "relist_by_arrival_rowid";
 /// place. Rows cached without one keep theirs: a delay of hours hardly moves
 /// mail that old. The search index keeps the time it has until the message
 /// is indexed again. Returns the folders that changed; none once done.
-pub fn relist_by_arrival(conn: &Connection, limit: u32, now: i64) -> Result<Vec<String>, String> {
-    let err = |e: rusqlite::Error| format!("Failed to list mail by arrival: {e}");
+pub fn relist_by_arrival(conn: &Connection, limit: u32, now: i64) -> Result<Vec<String>, DbError> {
+    let err = |e: rusqlite::Error| DbError::from(e).context("Failed to list mail by arrival");
     let cursor: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", [META_RELIST_CURSOR], |r| r.get(0))
         .optional()
@@ -1032,8 +1033,8 @@ pub fn relist_by_arrival(conn: &Connection, limit: u32, now: i64) -> Result<Vec<
 
 /// Cached messages whose date is to be read again from the server (V109),
 /// per folder, at most `limit`. Rows whose message is gone are dropped first.
-pub fn date_rechecks(conn: &Connection, limit: u32) -> Result<Vec<(String, Vec<u32>)>, String> {
-    let err = |e: rusqlite::Error| format!("Failed to read date rechecks: {e}");
+pub fn date_rechecks(conn: &Connection, limit: u32) -> Result<Vec<(String, Vec<u32>)>, DbError> {
+    let err = |e: rusqlite::Error| DbError::from(e).context("Failed to read date rechecks");
     conn.execute(
         "DELETE FROM date_recheck WHERE NOT EXISTS
              (SELECT 1 FROM messages m WHERE m.folder = date_recheck.folder AND m.uid = date_recheck.uid)",
@@ -1059,8 +1060,8 @@ pub fn date_rechecks(conn: &Connection, limit: u32) -> Result<Vec<(String, Vec<u
 /// and `date_epoch` only (body, flags and the rest stay), and the deep
 /// indexer indexes a corrected one again. Returns the UIDs that changed;
 /// their rechecks (`uids`, all of them) are done.
-pub fn correct_dates(conn: &Connection, folder: &str, uids: &[u32], dates: &[(u32, &str, i64)]) -> Result<Vec<u32>, String> {
-    let err = |e: rusqlite::Error| format!("Failed to correct dates: {e}");
+pub fn correct_dates(conn: &Connection, folder: &str, uids: &[u32], dates: &[(u32, &str, i64)]) -> Result<Vec<u32>, DbError> {
+    let err = |e: rusqlite::Error| DbError::from(e).context("Failed to correct dates");
     let tx = crate::write_tx(conn).map_err(err)?;
     let mut changed = Vec::new();
     {
@@ -1086,17 +1087,17 @@ pub fn correct_dates(conn: &Connection, folder: &str, uids: &[u32], dates: &[(u3
 
 /// The search index has these messages (body and attachments): the deep
 /// indexer's cursor moves past them.
-pub fn mark_indexed(conn: &Connection, messages: &[(String, u32)]) -> Result<(), String> {
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+pub fn mark_indexed(conn: &Connection, messages: &[(String, u32)]) -> Result<(), DbError> {
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     {
         let mut stmt = tx
             .prepare_cached("UPDATE messages SET indexed = 1 WHERE folder = ?1 AND uid = ?2")
-            .map_err(|e| format!("Failed to prepare mark_indexed: {e}"))?;
+            .context("Failed to prepare mark_indexed")?;
         for (folder, uid) in messages {
-            stmt.execute(params![folder, uid]).map_err(|e| format!("Failed to mark indexed: {e}"))?;
+            stmt.execute(params![folder, uid]).context("Failed to mark indexed")?;
         }
     }
-    tx.commit().map_err(|e| format!("Failed to commit mark_indexed: {e}"))
+    tx.commit().context("Failed to commit mark_indexed")
 }
 
 pub fn update_email_theme(
@@ -1104,20 +1105,20 @@ pub fn update_email_theme(
     folder: &str,
     uid: u32,
     email_theme: i32,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE messages SET email_theme = ?1 WHERE folder = ?2 AND uid = ?3",
         params![email_theme, folder, uid],
     )
-    .map_err(|e| format!("Failed to update email theme: {e}"))?;
+    .context("Failed to update email theme")?;
     Ok(())
 }
 
 /// Forgets every cached theme, so each mail's theme is detected again (by
 /// the current classifier) the next time it is opened. Returns how many.
-pub fn clear_email_themes(conn: &Connection) -> Result<usize, String> {
+pub fn clear_email_themes(conn: &Connection) -> Result<usize, DbError> {
     conn.execute("UPDATE messages SET email_theme = NULL WHERE email_theme IS NOT NULL", [])
-        .map_err(|e| format!("Failed to clear email themes: {e}"))
+        .context("Failed to clear email themes")
 }
 
 /// The server database key of [`reclassify_email_themes`]. Bump the version
@@ -1135,7 +1136,7 @@ pub async fn reclassify_email_themes(
     server_db: &crate::server::ServerDb,
     db_pool_manager: &crate::pool::DbPoolManager,
     data_dir: &str,
-) -> Result<Option<usize>, String> {
+) -> Result<Option<usize>, DbError> {
     use crate::server;
     if server::with_server_db(server_db, |c| server::meta(c, EMAIL_THEME_MARKER)).await?.is_some() {
         return Ok(None);
@@ -1167,7 +1168,7 @@ pub struct CachedBody {
 /// the table by rowid from `after_rowid`. Returns the last rowid looked at (pass
 /// it back next time; unchanged means done) and how many previews were set.
 /// Messages with an empty body keep an empty preview and are not revisited.
-pub fn backfill_snippets(conn: &Connection, after_rowid: i64, limit: u32) -> Result<(i64, usize), String> {
+pub fn backfill_snippets(conn: &Connection, after_rowid: i64, limit: u32) -> Result<(i64, usize), DbError> {
     let rows: Vec<(i64, Option<String>, Option<String>)> = {
         let mut stmt = conn
             .prepare(
@@ -1175,11 +1176,11 @@ pub fn backfill_snippets(conn: &Connection, after_rowid: i64, limit: u32) -> Res
                  WHERE rowid > ?1 AND body_cached = 1 AND snippet = ''
                  ORDER BY rowid LIMIT ?2",
             )
-            .map_err(|e| format!("Failed to prepare backfill_snippets: {e}"))?;
+            .context("Failed to prepare backfill_snippets")?;
         stmt.query_map(params![after_rowid, limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .map_err(|e| format!("Failed to query backfill_snippets: {e}"))?
+            .context("Failed to query backfill_snippets")?
             .collect::<Result<_, _>>()
-            .map_err(|e| format!("Failed to read backfill_snippets row: {e}"))?
+            .context("Failed to read backfill_snippets row")?
     };
     let mut last = after_rowid;
     let mut updated = 0;
@@ -1188,7 +1189,7 @@ pub fn backfill_snippets(conn: &Connection, after_rowid: i64, limit: u32) -> Res
         let snippet = rave_text::snippet::make_snippet(text.as_deref(), html.as_deref());
         if !snippet.is_empty() {
             conn.execute("UPDATE messages SET snippet = ?1 WHERE rowid = ?2", params![snippet, rowid])
-                .map_err(|e| format!("Failed to set snippet: {e}"))?;
+                .context("Failed to set snippet")?;
             updated += 1;
         }
     }
@@ -1196,13 +1197,13 @@ pub fn backfill_snippets(conn: &Connection, after_rowid: i64, limit: u32) -> Res
 }
 
 /// The deep indexer could not fetch this body; after three failures it is skipped.
-pub fn mark_index_failure(conn: &Connection, folder: &str, uid: u32) -> Result<(), String> {
+pub fn mark_index_failure(conn: &Connection, folder: &str, uid: u32) -> Result<(), DbError> {
     conn.execute(
         "UPDATE messages SET index_failures = index_failures + 1 WHERE folder = ?1 AND uid = ?2",
         params![folder, uid],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to mark index failure: {e}"))
+    .context("Failed to mark index failure")
 }
 
 /// A message's plain-text and HTML parts, either possibly missing.
@@ -1210,14 +1211,14 @@ pub type BodyParts = (Option<String>, Option<String>);
 
 /// The cached plain-text and HTML parts of a message (`None` when its body
 /// is not cached).
-pub fn cached_body_parts(conn: &Connection, folder: &str, uid: u32) -> Result<Option<BodyParts>, String> {
+pub fn cached_body_parts(conn: &Connection, folder: &str, uid: u32) -> Result<Option<BodyParts>, DbError> {
     conn.query_row(
         "SELECT body_text, body_html FROM messages WHERE folder = ?1 AND uid = ?2 AND body_cached = 1",
         params![folder, uid],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )
     .optional()
-    .map_err(|e| format!("Failed to get cached body: {e}"))
+    .context("Failed to get cached body")
 }
 
 /// Return the cached body if `body_cached = 1`, otherwise `None`.
@@ -1225,7 +1226,7 @@ pub fn get_cached_body(
     conn: &Connection,
     folder: &str,
     uid: u32,
-) -> Result<Option<CachedBody>, String> {
+) -> Result<Option<CachedBody>, DbError> {
     let result = conn.query_row(
         "SELECT body_cached, body_html, body_text, attachments_json, raw_headers, email_theme, inline_key
          FROM messages
@@ -1251,20 +1252,20 @@ pub fn get_cached_body(
     match result {
         Ok(body) => Ok(body),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get cached body: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get cached body")),
     }
 }
 
 /// Clear a message's attachment mark (a signed message synced before
 /// signature parts stopped counting as attachments). Returns whether it changed.
-pub fn clear_has_attachments(conn: &Connection, folder: &str, uid: u32) -> Result<bool, String> {
+pub fn clear_has_attachments(conn: &Connection, folder: &str, uid: u32) -> Result<bool, DbError> {
     conn.execute("UPDATE messages SET has_attachments = 0 WHERE folder = ?1 AND uid = ?2 AND has_attachments = 1", params![folder, uid])
         .map(|n| n > 0)
-        .map_err(|e| format!("Failed to clear attachment mark: {e}"))
+        .context("Failed to clear attachment mark")
 }
 
 /// Return a single message by folder and UID, or None if not found.
-pub fn get_single_message(conn: &Connection, folder: &str, uid: u32) -> Result<Option<CachedMessage>, String> {
+pub fn get_single_message(conn: &Connection, folder: &str, uid: u32) -> Result<Option<CachedMessage>, DbError> {
     let sql = format!(
         "SELECT {MSG_SELECT_COLS}
          FROM messages
@@ -1278,22 +1279,22 @@ pub fn get_single_message(conn: &Connection, folder: &str, uid: u32) -> Result<O
     match result {
         Ok(msg) => Ok(Some(msg)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get single message: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get single message")),
     }
 }
 
 /// Find the folder and UID for a message by its Message-ID header value,
 /// in the folders `keep` lets through (those the user may read: a shared
 /// mailbox's need membership). Returns `None` if not in the local cache.
-pub fn find_by_message_id_in(conn: &Connection, message_id: &str, keep: impl Fn(&str) -> bool) -> Result<Option<(String, u32)>, String> {
+pub fn find_by_message_id_in(conn: &Connection, message_id: &str, keep: impl Fn(&str) -> bool) -> Result<Option<(String, u32)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT folder, uid FROM messages WHERE message_id = ?1")
-        .map_err(|e| format!("Failed to find message by id: {e}"))?;
+        .context("Failed to find message by id")?;
     let rows = stmt
         .query_map(params![message_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))
-        .map_err(|e| format!("Failed to find message by id: {e}"))?;
+        .context("Failed to find message by id")?;
     for row in rows {
-        let (folder, uid) = row.map_err(|e| format!("Failed to find message by id: {e}"))?;
+        let (folder, uid) = row.context("Failed to find message by id")?;
         if keep(&folder) {
             return Ok(Some((folder, uid)));
         }
@@ -1310,7 +1311,7 @@ pub fn filter_existing_uids(
     conn: &Connection,
     folder: &str,
     uids: &[u32],
-) -> Result<std::collections::HashSet<u32>, String> {
+) -> Result<std::collections::HashSet<u32>, DbError> {
     if uids.is_empty() {
         return Ok(std::collections::HashSet::new());
     }
@@ -1321,17 +1322,17 @@ pub fn filter_existing_uids(
         placeholders.join(", ")
     );
 
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("prepare error: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("prepare error")?;
     let mut params: Vec<&dyn rusqlite::types::ToSql> = vec![&folder];
     params.extend(uids.iter().map(|u| u as &dyn rusqlite::types::ToSql));
 
     let rows = stmt
         .query_map(params.as_slice(), |row| row.get::<_, u32>(0))
-        .map_err(|e| format!("Failed to query existing uids: {e}"))?;
+        .context("Failed to query existing uids")?;
 
     let mut found = std::collections::HashSet::with_capacity(uids.len());
     for row in rows {
-        found.insert(row.map_err(|e| format!("Failed to read uid row: {e}"))?);
+        found.insert(row.context("Failed to read uid row")?);
     }
     Ok(found)
 }
@@ -1347,7 +1348,7 @@ pub fn conversation_uids_in(
     folder: &str,
     filter: impl Into<ListFilter>,
     uids: &[u32],
-) -> Result<(Vec<u32>, Vec<u32>), String> {
+) -> Result<(Vec<u32>, Vec<u32>), DbError> {
     use std::collections::HashSet;
     let mut keys: Vec<String> = Vec::new();
     let mut found: HashSet<u32> = HashSet::new();
@@ -1355,14 +1356,14 @@ pub fn conversation_uids_in(
         let placeholders = vec!["?"; chunk.len()].join(",");
         let mut stmt = conn
             .prepare(&format!("SELECT uid, {THREAD_KEY} FROM messages WHERE folder = ? AND uid IN ({placeholders})"))
-            .map_err(|e| format!("Failed to prepare conversation keys: {e}"))?;
+            .context("Failed to prepare conversation keys")?;
         let args = std::iter::once(rusqlite::types::Value::from(folder.to_string()))
             .chain(chunk.iter().map(|uid| rusqlite::types::Value::from(i64::from(*uid))));
         let rows = stmt
             .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)))
-            .map_err(|e| format!("Failed to query conversation keys: {e}"))?;
+            .context("Failed to query conversation keys")?;
         for row in rows {
-            let (uid, key) = row.map_err(|e| format!("Failed to read conversation key: {e}"))?;
+            let (uid, key) = row.context("Failed to read conversation key")?;
             found.insert(uid);
             keys.push(key);
         }
@@ -1378,13 +1379,13 @@ pub fn conversation_uids_in(
             .prepare(&format!(
                 "SELECT date_epoch, uid FROM messages WHERE folder = ?{cond} AND {THREAD_KEY} IN ({placeholders})"
             ))
-            .map_err(|e| format!("Failed to prepare conversation members: {e}"))?;
+            .context("Failed to prepare conversation members")?;
         let args = filter_args.iter().cloned().chain(chunk.iter().map(|k| rusqlite::types::Value::from(k.clone())));
         let rows = stmt
             .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, Option<i64>>(0)?.unwrap_or(0), r.get::<_, u32>(1)?)))
-            .map_err(|e| format!("Failed to query conversation members: {e}"))?;
+            .context("Failed to query conversation members")?;
         for row in rows {
-            members.push(row.map_err(|e| format!("Failed to read conversation member: {e}"))?);
+            members.push(row.context("Failed to read conversation member")?);
         }
     }
     members.sort_unstable();
@@ -1404,12 +1405,12 @@ pub fn conversation_uids_in(
 }
 
 /// Delete a single message by folder and UID.
-pub fn delete_message(conn: &Connection, folder: &str, uid: u32) -> Result<(), String> {
+pub fn delete_message(conn: &Connection, folder: &str, uid: u32) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM messages WHERE folder = ?1 AND uid = ?2",
         params![folder, uid],
     )
-    .map_err(|e| format!("Failed to delete message: {e}"))?;
+    .context("Failed to delete message")?;
     Ok(())
 }
 
@@ -1423,7 +1424,7 @@ pub fn delete_message(conn: &Connection, folder: &str, uid: u32) -> Result<(), S
 /// [`crate::folder_kind`]) are left out here: the indexer never caches
 /// their bodies, so returning them would keep the same rows at the head of the
 /// queue forever and stall indexing of everything older.
-pub fn get_unindexed_messages(conn: &Connection, limit: u32, offset: u32) -> Result<Vec<(String, u32)>, String> {
+pub fn get_unindexed_messages(conn: &Connection, limit: u32, offset: u32) -> Result<Vec<(String, u32)>, DbError> {
     let sql = format!(
         "SELECT folder, uid FROM messages
          WHERE indexed = 0 AND index_failures < 3 AND {}
@@ -1433,17 +1434,17 @@ pub fn get_unindexed_messages(conn: &Connection, limit: u32, offset: u32) -> Res
     );
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare get_unindexed_messages: {e}"))?;
+        .context("Failed to prepare get_unindexed_messages")?;
 
     let rows = stmt
         .query_map(params![limit, offset], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
         })
-        .map_err(|e| format!("Failed to query unindexed messages: {e}"))?;
+        .context("Failed to query unindexed messages")?;
 
     let mut result = Vec::new();
     for row in rows {
-        result.push(row.map_err(|e| format!("Failed to read unindexed row: {e}"))?);
+        result.push(row.context("Failed to read unindexed row")?);
     }
     Ok(result)
 }
@@ -1455,60 +1456,60 @@ pub fn get_messages_after_uid(
     conn: &Connection,
     folder: &str,
     min_uid: u32,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     let sql = format!(
         "SELECT {MSG_SELECT_COLS} FROM messages WHERE folder = ?1 AND uid > ?2 ORDER BY uid ASC"
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("prepare error: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("prepare error")?;
     let rows = stmt
         .query_map(rusqlite::params![folder, min_uid], row_to_cached_message)
-        .map_err(|e| format!("query error: {e}"))?;
+        .context("query error")?;
     let mut msgs = Vec::new();
     for row in rows {
-        msgs.push(row.map_err(|e| format!("row error: {e}"))?);
+        msgs.push(row.context("row error")?);
     }
     Ok(msgs)
 }
 
-pub fn list_messages_in_folder(conn: &Connection, folder: &str) -> Result<Vec<CachedMessage>, String> {
+pub fn list_messages_in_folder(conn: &Connection, folder: &str) -> Result<Vec<CachedMessage>, DbError> {
     let sql = format!(
         "SELECT {MSG_SELECT_COLS} FROM messages WHERE folder = ?1 ORDER BY uid ASC"
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("prepare error: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("prepare error")?;
     let rows = stmt
         .query_map(rusqlite::params![folder], row_to_cached_message)
-        .map_err(|e| format!("query error: {e}"))?;
+        .context("query error")?;
     let mut msgs = Vec::new();
     for row in rows {
-        msgs.push(row.map_err(|e| format!("row error: {e}"))?);
+        msgs.push(row.context("row error")?);
     }
     Ok(msgs)
 }
 
 /// Every cached UID of `folder` (the index on (folder, uid) answers it alone).
-pub fn get_all_uids(conn: &Connection, folder: &str) -> Result<Vec<u32>, String> {
+pub fn get_all_uids(conn: &Connection, folder: &str) -> Result<Vec<u32>, DbError> {
     let mut stmt = conn
         .prepare("SELECT uid FROM messages WHERE folder = ?1")
-        .map_err(|e| format!("Failed to prepare get_all_uids: {e}"))?;
+        .context("Failed to prepare get_all_uids")?;
     let rows = stmt
         .query_map(params![folder], |row| row.get::<_, u32>(0))
-        .map_err(|e| format!("Failed to query uids: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read uid row: {e}"))
+        .context("Failed to query uids")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read uid row")
 }
 
-pub fn get_all_uids_and_flags(conn: &Connection, folder: &str) -> Result<Vec<(u32, String)>, String> {
+pub fn get_all_uids_and_flags(conn: &Connection, folder: &str) -> Result<Vec<(u32, String)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT uid, flags FROM messages WHERE folder = ?1")
-        .map_err(|e| format!("Failed to prepare get_all_uids_and_flags: {e}"))?;
+        .context("Failed to prepare get_all_uids_and_flags")?;
     let rows = stmt
         .query_map(params![folder], |row| {
             Ok((row.get::<_, u32>(0)?, row.get::<_, String>(1)?))
         })
-        .map_err(|e| format!("Failed to query uids and flags: {e}"))?;
+        .context("Failed to query uids and flags")?;
 
     let mut result = Vec::new();
     for row in rows {
-        result.push(row.map_err(|e| format!("Failed to read uid/flags row: {e}"))?);
+        result.push(row.context("Failed to read uid/flags row")?);
     }
     Ok(result)
 }
@@ -1522,7 +1523,7 @@ pub fn get_all_uids_and_flags(conn: &Connection, folder: &str) -> Result<Vec<(u3
 pub fn get_thread_messages(
     conn: &Connection,
     target_message_id: &str,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     // Every column here is indexed. Messages whose References name the target
     // are found through thread_id (the first id in References, see
     // compute_thread_id): a `references_header LIKE '%id%'` scan read the whole
@@ -1539,17 +1540,17 @@ pub fn get_thread_messages(
 
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare get_thread_messages: {e}"))?;
+        .context("Failed to prepare get_thread_messages")?;
 
     let rows = stmt
         .query_map(params![target_message_id], |row| {
             row_to_cached_message(row)
         })
-        .map_err(|e| format!("Failed to query thread messages: {e}"))?;
+        .context("Failed to query thread messages")?;
 
     let mut messages = Vec::new();
     for row in rows {
-        messages.push(row.map_err(|e| format!("Failed to read thread message row: {e}"))?);
+        messages.push(row.context("Failed to read thread message row")?);
     }
     Ok(messages)
 }
@@ -1566,7 +1567,7 @@ pub fn get_full_thread(
     conn: &Connection,
     message_id: &str,
     references: Option<&str>,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     use std::collections::HashSet;
 
     // Step 1: Seed the set of known message IDs.
@@ -1778,7 +1779,7 @@ impl PostFilters {
 
 /// Whether a cached message passes `filters` (for hits from the full-text
 /// index or the IMAP server, which can't apply them themselves).
-pub fn message_matches(conn: &Connection, folder: &str, uid: u32, filters: &PostFilters) -> Result<bool, String> {
+pub fn message_matches(conn: &Connection, folder: &str, uid: u32, filters: &PostFilters) -> Result<bool, DbError> {
     if filters.is_empty() {
         return Ok(true);
     }
@@ -1789,7 +1790,7 @@ pub fn message_matches(conn: &Connection, folder: &str, uid: u32, filters: &Post
         conditions.join(" AND ")
     );
     conn.query_row(&sql, rusqlite::params_from_iter(params.iter().map(|p| p.as_ref())), |row| row.get(0))
-        .map_err(|e| format!("Failed to check search filters: {e}"))
+        .context("Failed to check search filters")
 }
 
 /// The WHERE clause (with its parameters) of [`search_messages_sqlite`] and
@@ -1876,7 +1877,7 @@ pub fn search_messages_sqlite(
     text: &str,
     filters: SearchFilters,
     limit: usize,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     let (offset, order) = (filters.offset, if filters.oldest_first { "ASC" } else { "DESC" });
     let (where_clause, mut param_values) = search_where(conn, text, filters);
 
@@ -1895,17 +1896,17 @@ pub fn search_messages_sqlite(
 
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare search query: {e}"))?;
+        .context("Failed to prepare search query")?;
 
     let rows = stmt
         .query_map(rusqlite::params_from_iter(params_refs), |row| {
             row_to_cached_message(row)
         })
-        .map_err(|e| format!("Failed to execute search query: {e}"))?;
+        .context("Failed to execute search query")?;
 
     let mut results = Vec::new();
     for row in rows {
-        results.push(row.map_err(|e| format!("Failed to read search row: {e}"))?);
+        results.push(row.context("Failed to read search row")?);
     }
     Ok(results)
 }
@@ -1913,12 +1914,12 @@ pub fn search_messages_sqlite(
 /// How many cached messages [`search_messages_sqlite`] would find without a
 /// limit: a view's whole count (a search made only of `in:`, `is:`, `tag:`,
 /// which the cache answers alone), so its list can load page by page.
-pub fn count_messages_sqlite(conn: &Connection, text: &str, filters: SearchFilters) -> Result<usize, String> {
+pub fn count_messages_sqlite(conn: &Connection, text: &str, filters: SearchFilters) -> Result<usize, DbError> {
     let (where_clause, param_values) = search_where(conn, text, filters);
     let sql = format!("SELECT COUNT(*) FROM messages {where_clause}");
     conn.query_row(&sql, rusqlite::params_from_iter(param_values.iter().map(|p| p.as_ref())), |row| row.get::<_, i64>(0))
         .map(|n| n as usize)
-        .map_err(|e| format!("Failed to count search results: {e}"))
+        .context("Failed to count search results")
 }
 
 /// A cached message as the search index needs it (see `crate::search::rebuild`).
@@ -1984,33 +1985,33 @@ fn index_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRow> {
 
 /// The next `limit` cached messages after `after_rowid`, skipping folders
 /// that are not searched (junk, trash).
-pub fn index_rows_after(conn: &Connection, after_rowid: i64, limit: u32) -> Result<Vec<IndexRow>, String> {
+pub fn index_rows_after(conn: &Connection, after_rowid: i64, limit: u32) -> Result<Vec<IndexRow>, DbError> {
     let sql = format!(
         "SELECT {INDEX_ROW_COLUMNS}
          FROM messages WHERE rowid > ?1 AND {} ORDER BY rowid LIMIT ?2",
         crate::folder_kind::sql_not_excluded(conn, "folder")
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare index_rows_after: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare index_rows_after")?;
     stmt.query_map(params![after_rowid, limit], index_row)
         .and_then(|rows| rows.collect())
-        .map_err(|e| format!("Failed to read messages for indexing: {e}"))
+        .context("Failed to read messages for indexing")
 }
 
 /// One cached message as the search index needs it.
-pub fn index_row_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<IndexRow>, String> {
+pub fn index_row_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<IndexRow>, DbError> {
     conn.query_row(&format!("SELECT {INDEX_ROW_COLUMNS} FROM messages WHERE folder = ?1 AND uid = ?2"), params![folder, uid], index_row)
         .optional()
-        .map_err(|e| format!("Failed to read the message for indexing: {e}"))
+        .context("Failed to read the message for indexing")
 }
 
 /// Messages in the cache, and how many of them have their body cached.
-pub fn cache_counts(conn: &Connection) -> Result<(u64, u64), String> {
+pub fn cache_counts(conn: &Connection) -> Result<(u64, u64), DbError> {
     conn.query_row(
         "SELECT COUNT(*), COALESCE(SUM(body_cached), 0) FROM messages",
         [],
         |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
     )
-    .map_err(|e| format!("Failed to count messages: {e}"))
+    .context("Failed to count messages")
 }
 
 #[cfg(test)]
@@ -2899,7 +2900,7 @@ mod tests {
                 cache_message_body(c, "INBOX", 1, CacheMessageBodyParams { html: Some("<p>a</p>"), email_theme: Some(1), ..Default::default() })?;
                 cache_message_body(c, "INBOX", 2, CacheMessageBodyParams { html: Some("<p>b</p>"), email_theme: Some(0), ..Default::default() })?;
                 cache_message_body(c, "INBOX", 3, CacheMessageBodyParams { html: Some("<p>c</p>"), ..Default::default() })?;
-                Ok(())
+                Ok::<_, DbError>(())
             })
             .await
             .unwrap();
@@ -2918,7 +2919,7 @@ mod tests {
         // Once: a theme detected afterwards stays.
         crate::pool::with_user_db(&pool, "ab12", |c| update_email_theme(c, "INBOX", 1, 0)).await.unwrap();
         assert_eq!(reclassify_email_themes(&server_db, &pool, &dir).await.unwrap(), None);
-        let theme = crate::pool::with_user_db(&pool, "ab12", |c| Ok(get_cached_body(c, "INBOX", 1)?.unwrap().email_theme)).await.unwrap();
+        let theme = crate::pool::with_user_db(&pool, "ab12", |c| Ok::<_, DbError>(get_cached_body(c, "INBOX", 1)?.unwrap().email_theme)).await.unwrap();
         assert_eq!(theme, Some(0));
     }
 

@@ -25,7 +25,7 @@ fn my_attendee<'a>(invite: &'a Invite, mine: &[String]) -> Option<&'a crate::cal
 async fn my_addresses(services: &AppServices, session: &SessionState) -> Result<Vec<(String, String, i64)>, AppError> {
     let identities = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::identities::list_identities)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(identities.into_iter().map(|i| (i.email, i.display_name, i.id)).collect())
 }
 
@@ -383,7 +383,7 @@ async fn keep_in_local_calendar(
     // cancellation by mail can be told from an older one.
     let stamp = crate::calendar::scheduling::Object::parse(ics, Some(uid)).map(|o| (o.sequence(), o.dtstamp()));
     let uid = uid.to_string();
-    let result = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
         let kept = keep_copy(conn, events, &uid, answer, chosen)?;
         if let Some((sequence, dtstamp)) = &stamp {
             conn.execute(

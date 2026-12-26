@@ -78,20 +78,15 @@ pub fn write_tx(conn: &rusqlite::Connection) -> rusqlite::Result<rusqlite::Trans
 }
 
 /// Run `f` as one write: in a [`write_tx`] of its own, or as part of the
-/// transaction already open on `conn` (the caller's, which commits it).
-pub fn write_atomic<T>(conn: &rusqlite::Connection, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String>) -> Result<T, String> {
-    write_atomic_typed(conn, f)
-}
-
-/// [`write_atomic`] for a function with its own error type (one that can
-/// carry a database failure given as text).
-pub fn write_atomic_typed<T, E: From<String>>(conn: &rusqlite::Connection, f: impl FnOnce(&rusqlite::Connection) -> Result<T, E>) -> Result<T, E> {
+/// transaction already open on `conn` (the caller's, which commits it). The
+/// error is `f`'s: a [`DbError`] or a type one converts into.
+pub fn write_atomic<T, E: From<DbError>>(conn: &rusqlite::Connection, f: impl FnOnce(&rusqlite::Connection) -> Result<T, E>) -> Result<T, E> {
     if !conn.is_autocommit() {
         return f(conn);
     }
-    let tx = write_tx(conn).map_err(|e| E::from(format!("Failed to begin: {e}")))?;
+    let tx = write_tx(conn).map_err(|e| E::from(DbError::from(e).context("Failed to begin")))?;
     let out = f(&tx)?;
-    tx.commit().map_err(|e| E::from(format!("Failed to commit: {e}")))?;
+    tx.commit().map_err(|e| E::from(DbError::from(e).context("Failed to commit")))?;
     Ok(out)
 }
 

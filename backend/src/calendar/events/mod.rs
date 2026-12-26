@@ -242,7 +242,7 @@ pub async fn list(
         Ok(events)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     // Fetch changes from Google in the background (at most once a minute).
     if let Some(g) = crate::calendar::google::global() {
@@ -298,7 +298,7 @@ pub async fn get(db_pool_manager: &db::pool::DbPoolManager, session: &SessionSta
 /// and to organize meetings as.
 pub(crate) async fn my_addresses(pool: &db::pool::DbPoolManager, session: &SessionState) -> Vec<String> {
     let mut out: Vec<String> = vec![session.email.clone()];
-    let found = db::pool::with_user_db(pool, &session.user_hash, |c| {
+    let found: Result<_, String> = db::pool::with_user_db(pool, &session.user_hash, |c| {
         let mut all: Vec<String> = db::identities::list_identities(c)?.into_iter().map(|i| i.email).collect();
         // Connected accounts (mail, Microsoft) and Google accounts: their
         // addresses are the user's too.
@@ -410,7 +410,7 @@ async fn form_zone(pool: &db::pool::DbPoolManager, user_hash: &str, given: Optio
         let _ = db::pool::with_user_db(pool, user_hash, move |c| db::calendar::remember_time_zone(c, remember.as_deref())).await;
         return z;
     }
-    db::pool::with_user_db(pool, user_hash, |c| Ok(db::calendar::saved_time_zone(c)))
+    db::pool::with_user_db(pool, user_hash, |c| Ok::<_, String>(db::calendar::saved_time_zone(c)))
         .await
         .ok()
         .flatten()

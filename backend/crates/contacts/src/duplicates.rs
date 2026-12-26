@@ -20,6 +20,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::db::DbError;
 use crate::db::contacts::{Contact, Entry, PostalAddress};
 
 /// From this score a pair is shown (*possible*).
@@ -836,14 +837,14 @@ pub fn pair_key(x: &str, y: &str) -> (String, String) {
     if x <= y { (x.to_string(), y.to_string()) } else { (y.to_string(), x.to_string()) }
 }
 
-pub fn dismissed(conn: &Connection) -> Result<HashSet<(String, String)>, String> {
-    let mut st = conn.prepare("SELECT a, b FROM contact_dup_dismissals").map_err(|e| e.to_string())?;
-    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
+pub fn dismissed(conn: &Connection) -> Result<HashSet<(String, String)>, DbError> {
+    let mut st = conn.prepare("SELECT a, b FROM contact_dup_dismissals")?;
+    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Not duplicates: every pair of `members` remembered (or, `on` false, forgotten).
-pub fn set_dismissed(conn: &Connection, members: &[String], on: bool, now: i64) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+pub fn set_dismissed(conn: &Connection, members: &[String], on: bool, now: i64) -> Result<(), DbError> {
+    let tx = crate::db::write_tx(conn)?;
     for (n, x) in members.iter().enumerate() {
         for y in &members[n + 1..] {
             if x == y {
@@ -854,11 +855,10 @@ pub fn set_dismissed(conn: &Connection, members: &[String], on: bool, now: i64) 
                 tx.execute("INSERT OR IGNORE INTO contact_dup_dismissals (a, b, created_at) VALUES (?1, ?2, ?3)", params![a, b, now])
             } else {
                 tx.execute("DELETE FROM contact_dup_dismissals WHERE a = ?1 AND b = ?2", params![a, b])
-            }
-            .map_err(|e| e.to_string())?;
+            }?;
         }
     }
-    tx.commit().map_err(|e| e.to_string())
+    tx.commit().map_err(DbError::from)
 }
 
 /// A dismissed pair whose contacts both still exist.
@@ -868,10 +868,10 @@ pub struct Dismissed {
     pub created_at: i64,
 }
 
-pub fn dismissed_pairs(conn: &Connection) -> Result<Vec<Dismissed>, String> {
+pub fn dismissed_pairs(conn: &Connection) -> Result<Vec<Dismissed>, DbError> {
     let rows: Vec<(String, String, i64)> = {
-        let mut st = conn.prepare("SELECT a, b, created_at FROM contact_dup_dismissals ORDER BY created_at DESC, a, b").map_err(|e| e.to_string())?;
-        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+        let mut st = conn.prepare("SELECT a, b, created_at FROM contact_dup_dismissals ORDER BY created_at DESC, a, b")?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?
     };
     let mut out = Vec::new();
     for (a, b, created_at) in rows {
@@ -911,11 +911,10 @@ pub fn guess_country<'a>(phones: impl Iterator<Item = &'a str>) -> Option<String
     counts.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(c, _)| c)
 }
 
-pub fn phone_country(conn: &Connection, contacts: &[Contact]) -> Result<PhoneCountry, String> {
+pub fn phone_country(conn: &Connection, contacts: &[Contact]) -> Result<PhoneCountry, DbError> {
     let chosen: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", [PHONE_COUNTRY_KEY], |r| r.get(0))
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let guessed = guess_country(contacts.iter().flat_map(|c| c.phones.iter().map(|p| p.value.as_str())));
     Ok(PhoneCountry { chosen: chosen.filter(|c| valid_country(c)), guessed })
 }
@@ -926,21 +925,20 @@ pub fn valid_country(code: &str) -> bool {
 }
 
 /// Choose the default country calling code (`None`: guess it).
-pub fn set_phone_country(conn: &Connection, code: Option<&str>) -> Result<(), String> {
+pub fn set_phone_country(conn: &Connection, code: Option<&str>) -> Result<(), DbError> {
     match code {
         Some(c) => conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", params![PHONE_COUNTRY_KEY, c]),
         None => conn.execute("DELETE FROM user_meta WHERE key = ?1", [PHONE_COUNTRY_KEY]),
     }
     .map(|_| ())
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// Every contact, for finding duplicates.
-pub fn all_contacts(conn: &Connection) -> Result<Vec<Contact>, String> {
+pub fn all_contacts(conn: &Connection) -> Result<Vec<Contact>, DbError> {
     let mut st = conn
-        .prepare(&format!("SELECT {} FROM contacts ORDER BY created_at, id", crate::db::contacts::CONTACT_SELECT_COLS))
-        .map_err(|e| e.to_string())?;
-    st.query_map([], crate::db::contacts::row_to_contact).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())
+        .prepare(&format!("SELECT {} FROM contacts ORDER BY created_at, id", crate::db::contacts::CONTACT_SELECT_COLS))?;
+    st.query_map([], crate::db::contacts::row_to_contact)?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// What the Duplicates view shows.
@@ -951,7 +949,7 @@ pub struct DuplicatesView {
     pub phone_country: PhoneCountry,
 }
 
-pub fn view(conn: &Connection) -> Result<DuplicatesView, String> {
+pub fn view(conn: &Connection) -> Result<DuplicatesView, DbError> {
     let contacts = all_contacts(conn)?;
     let phone_country = phone_country(conn, &contacts)?;
     // Contacts linked as one person are not duplicates of each other.
@@ -969,7 +967,7 @@ pub fn view(conn: &Connection) -> Result<DuplicatesView, String> {
 /// dialog: `survivor` first (the one dropped on; an address-book contact
 /// whichever way, the other folded into it), its evidence if any.
 /// `None` when either is gone or they are the same.
-pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<Group>, String> {
+pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<Group>, DbError> {
     if survivor == other {
         return Ok(None);
     }
@@ -1007,14 +1005,13 @@ pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<
 
 /// Contacts of one address book (`same_book`): merged there when Rave can
 /// write to the book (`in_book`), else `read_only`.
-pub fn settle(conn: &Connection, g: &mut Group) -> Result<(), String> {
+pub fn settle(conn: &Connection, g: &mut Group) -> Result<(), DbError> {
     if g.blocked != Some("same_book") {
         return Ok(());
     }
     let book = g.members.iter().find_map(|c| c.book_id);
     let writable: bool = conn
-        .query_row("SELECT EXISTS(SELECT 1 FROM card_books WHERE id = ?1 AND can_write = 1 AND enabled = 1)", [book], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT EXISTS(SELECT 1 FROM card_books WHERE id = ?1 AND can_write = 1 AND enabled = 1)", [book], |r| r.get(0))?;
     if writable {
         (g.blocked, g.mergeable, g.in_book) = (None, true, true);
     } else {

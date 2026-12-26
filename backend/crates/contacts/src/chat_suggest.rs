@@ -33,6 +33,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::duplicates::{self, Phone, Prepared, Reason, LIKELY, MAX_BUCKET, POSSIBLE};
+use crate::db::{DbContext, DbError};
 use crate::db;
 use crate::db::contacts::Contact;
 
@@ -201,22 +202,19 @@ pub fn suggest(
     out
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    format!("Database error: {e}")
-}
 
 // ---------------------------------------------------------------------------
 // Not the same
 // ---------------------------------------------------------------------------
 
 /// The (person, contact) pairs the user said are not the same.
-pub fn dismissed(conn: &Connection) -> Result<HashSet<(String, String)>, String> {
-    let mut st = conn.prepare("SELECT user_id, contact_id FROM chat_link_dismissals").map_err(sql)?;
-    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+pub fn dismissed(conn: &Connection) -> Result<HashSet<(String, String)>, DbError> {
+    let mut st = conn.prepare("SELECT user_id, contact_id FROM chat_link_dismissals").context("Database error")?;
+    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).context("Database error")?.collect::<Result<_, _>>().context("Database error")
 }
 
 /// Remember (`on`) or forget that a person is not a contact.
-pub fn set_dismissed(conn: &Connection, user_id: &str, contact_id: &str, name: &str, on: bool, now: i64) -> Result<(), String> {
+pub fn set_dismissed(conn: &Connection, user_id: &str, contact_id: &str, name: &str, on: bool, now: i64) -> Result<(), DbError> {
     if on {
         conn.execute(
             "INSERT OR REPLACE INTO chat_link_dismissals (user_id, contact_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
@@ -226,7 +224,7 @@ pub fn set_dismissed(conn: &Connection, user_id: &str, contact_id: &str, name: &
         conn.execute("DELETE FROM chat_link_dismissals WHERE user_id = ?1 AND contact_id = ?2", params![user_id, contact_id])
     }
     .map(|_| ())
-    .map_err(sql)
+    .context("Database error")
 }
 
 /// A pair in the Not the same list.
@@ -242,10 +240,10 @@ pub struct DismissedLink {
 }
 
 /// The Not the same list, newest first.
-pub fn dismissed_list(conn: &Connection) -> Result<Vec<DismissedLink>, String> {
+pub fn dismissed_list(conn: &Connection) -> Result<Vec<DismissedLink>, DbError> {
     let rows: Vec<(String, String, String, i64)> = {
-        let mut st = conn.prepare("SELECT user_id, contact_id, name, created_at FROM chat_link_dismissals ORDER BY created_at DESC, user_id").map_err(sql)?;
-        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = conn.prepare("SELECT user_id, contact_id, name, created_at FROM chat_link_dismissals ORDER BY created_at DESC, user_id").context("Database error")?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).context("Database error")?.collect::<Result<_, _>>().context("Database error")?
     };
     let mut out = Vec::new();
     for (user_id, contact_id, name, created_at) in rows {
@@ -260,7 +258,7 @@ pub fn dismissed_list(conn: &Connection) -> Result<Vec<DismissedLink>, String> {
 // ---------------------------------------------------------------------------
 
 /// Why a link was not made.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum LinkError {
     /// Not a Matrix user ID.
     Invalid,
@@ -268,7 +266,7 @@ pub enum LinkError {
     NoContact,
     /// The person was linked (to a contact) since.
     Linked,
-    Db(String),
+    Db(DbError),
 }
 
 /// Link a person to a contact, as Link to contact… does, and log it.
@@ -278,10 +276,10 @@ pub fn link(conn: &Connection, user_id: &str, contact_id: &str, name: &str, batc
     if !db::chat_links::is_user_id(user_id) {
         return Err(LinkError::Invalid);
     }
-    let tx = crate::db::write_tx(conn).map_err(|e| LinkError::Db(sql(e)))?;
+    let tx = crate::db::write_tx(conn).map_err(|e| LinkError::Db(DbError::from(e).context("Database error")))?;
     let linked: bool = tx
         .query_row("SELECT EXISTS (SELECT 1 FROM chat_contact_links WHERE user_id = ?1)", [user_id], |r| r.get(0))
-        .map_err(|e| LinkError::Db(sql(e)))?;
+        .map_err(|e| LinkError::Db(DbError::from(e).context("Database error")))?;
     if linked {
         return Err(LinkError::Linked);
     }
@@ -292,29 +290,29 @@ pub fn link(conn: &Connection, user_id: &str, contact_id: &str, name: &str, batc
         "INSERT INTO chat_link_log (batch, created_at, user_id, contact_id, name) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![batch, now, user_id, contact_id, name.chars().take(200).collect::<String>()],
     )
-    .map_err(|e| LinkError::Db(sql(e)))?;
+    .map_err(|e| LinkError::Db(DbError::from(e).context("Database error")))?;
     let id = tx.last_insert_rowid();
-    tx.execute("DELETE FROM chat_link_log WHERE created_at < ?1", [now - KEEP_SECS]).map_err(|e| LinkError::Db(sql(e)))?;
-    tx.commit().map_err(|e| LinkError::Db(sql(e)))?;
+    tx.execute("DELETE FROM chat_link_log WHERE created_at < ?1", [now - KEEP_SECS]).map_err(|e| LinkError::Db(DbError::from(e).context("Database error")))?;
+    tx.commit().map_err(|e| LinkError::Db(DbError::from(e).context("Database error")))?;
     Ok(id)
 }
 
 /// Why a link could not be undone.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum UndoLinkError {
     NotFound,
     /// Undone already, or older than 30 days.
     Gone,
     /// The person was linked to another contact since (by the user).
     Changed,
-    Db(String),
+    Db(DbError),
 }
 
 /// Undo a logged link: the person is unlinked, unless the user linked them
 /// to another contact since. A link that followed its contact into a merge
 /// is the same link. One removed already: only marked undone.
 pub fn undo(conn: &Connection, id: i64, now: i64) -> Result<(), UndoLinkError> {
-    let db_err = |e: rusqlite::Error| UndoLinkError::Db(sql(e));
+    let db_err = |e: rusqlite::Error| UndoLinkError::Db(DbError::from(e).context("Database error"));
     let tx = crate::db::write_tx(conn).map_err(db_err)?;
     let row: Option<(String, String, String, i64)> = tx
         .query_row("SELECT user_id, contact_id, state, created_at FROM chat_link_log WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
@@ -353,16 +351,16 @@ pub struct LinkView {
 }
 
 /// The links of the last 30 days, newest first.
-pub fn recent(conn: &Connection, now: i64) -> Result<Vec<LinkView>, String> {
+pub fn recent(conn: &Connection, now: i64) -> Result<Vec<LinkView>, DbError> {
     type Row = (i64, i64, Option<String>, String, String, String, String);
     let rows: Vec<Row> = {
         let mut st = conn
             .prepare("SELECT id, created_at, batch, user_id, contact_id, name, state FROM chat_link_log WHERE created_at >= ?1 ORDER BY id DESC")
-            .map_err(sql)?;
+            .context("Database error")?;
         st.query_map([now - KEEP_SECS], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
-            .map_err(sql)?
+            .context("Database error")?
             .collect::<Result<_, _>>()
-            .map_err(sql)?
+            .context("Database error")?
     };
     let mut out = Vec::new();
     for (id, created_at, batch, user_id, contact_id, name, state) in rows {
@@ -379,9 +377,9 @@ pub fn recent(conn: &Connection, now: i64) -> Result<Vec<LinkView>, String> {
 }
 
 /// The people already linked.
-pub fn linked(conn: &Connection) -> Result<HashSet<String>, String> {
-    let mut st = conn.prepare("SELECT user_id FROM chat_contact_links").map_err(sql)?;
-    st.query_map([], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+pub fn linked(conn: &Connection) -> Result<HashSet<String>, DbError> {
+    let mut st = conn.prepare("SELECT user_id FROM chat_contact_links").context("Database error")?;
+    st.query_map([], |r| r.get(0)).context("Database error")?.collect::<Result<_, _>>().context("Database error")
 }
 
 /// What the Duplicates view shows for chat people.
@@ -395,7 +393,7 @@ pub struct ChatView {
 }
 
 /// The view for `people` (`None`: chat is not available).
-pub fn view(conn: &Connection, people: Option<&[ChatPerson]>, now: i64) -> Result<ChatView, String> {
+pub fn view(conn: &Connection, people: Option<&[ChatPerson]>, now: i64) -> Result<ChatView, DbError> {
     let suggestions = match people {
         Some(people) if !people.is_empty() => {
             let contacts = duplicates::all_contacts(conn)?;
@@ -408,7 +406,7 @@ pub fn view(conn: &Connection, people: Option<&[ChatPerson]>, now: i64) -> Resul
 }
 
 /// How many people have a suggestion (the Duplicates button's badge).
-pub fn count(conn: &Connection, people: &[ChatPerson]) -> Result<usize, String> {
+pub fn count(conn: &Connection, people: &[ChatPerson]) -> Result<usize, DbError> {
     if people.is_empty() {
         return Ok(0);
     }

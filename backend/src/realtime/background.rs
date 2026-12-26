@@ -494,7 +494,7 @@ impl BackgroundWatch {
             return true;
         }
         db::pool::with_user_db(&self.db_pool_manager, user_hash, |conn| {
-            Ok(db::vacation::get_vacation(conn)
+            Ok::<_, String>(db::vacation::get_vacation(conn)
                 .map(|v| v.enabled)
                 .unwrap_or(false)
                 || db::snooze::has_pending(conn)
@@ -564,7 +564,7 @@ impl BackgroundWatch {
     async fn ring_if_snooze_due(&self, user_hash: &str) {
         let due = db::pool::with_user_db(&self.db_pool_manager, user_hash, |conn| {
             let now = crate::snooze::now();
-            Ok(db::snooze::has_due(conn, now) || db::follow_up::has_due(conn, now) || db::auto_empty::is_due(conn, now))
+            Ok::<_, String>(db::snooze::has_due(conn, now) || db::follow_up::has_due(conn, now) || db::auto_empty::is_due(conn, now))
         })
         .await
         .unwrap_or(false);

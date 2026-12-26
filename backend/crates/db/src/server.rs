@@ -9,7 +9,7 @@ use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-use crate::DbError;
+use crate::{DbContext, DbError};
 
 mod embedded {
     use refinery::embed_migrations;
@@ -50,14 +50,14 @@ pub struct ServerDb {
 
 impl ServerDb {
     /// Open (or create) `data_dir/server.sqlite` and bring its schema up to date.
-    pub fn open(data_dir: &str) -> Result<Self, String> {
-        std::fs::create_dir_all(data_dir).map_err(|e| format!("Failed to create {data_dir}: {e}"))?;
+    pub fn open(data_dir: &str) -> Result<Self, DbError> {
+        std::fs::create_dir_all(data_dir).with_context(|| format!("Failed to create {data_dir}"))?;
         let path = Path::new(data_dir).join("server.sqlite");
         // Switch a new file to WAL once, alone: the pool opens its connections
         // in parallel, and each switching a fresh file logged "database is locked".
         rusqlite::Connection::open(&path)
             .and_then(|c| c.execute_batch("PRAGMA journal_mode=WAL;"))
-            .map_err(|e| format!("Failed to open the server database: {e}"))?;
+            .context("Failed to open the server database")?;
         Self::build(SqliteConnectionManager::file(path), 4)
     }
 
@@ -68,21 +68,21 @@ impl ServerDb {
         Self::build(SqliteConnectionManager::memory(), 1).expect("in-memory server database")
     }
 
-    fn build(manager: SqliteConnectionManager, max_size: u32) -> Result<Self, String> {
+    fn build(manager: SqliteConnectionManager, max_size: u32) -> Result<Self, DbError> {
         let errors = super::pool::PoolErrors::new("server");
         let pool = Pool::builder()
             .max_size(max_size)
             .connection_customizer(Box::new(ServerCustomizer))
             .error_handler(Box::new(errors.clone()))
             .build(manager)
-            .map_err(|e| format!("Failed to open the server database: {}", errors.explain(e)))?;
-        let mut conn = pool.get().map_err(|e| format!("Failed to open the server database: {}", errors.explain(e)))?;
+            .map_err(|e| DbError::Unavailable(format!("Failed to open the server database: {}", errors.explain(e))))?;
+        let mut conn = pool.get().map_err(|e| DbError::Unavailable(format!("Failed to open the server database: {}", errors.explain(e))))?;
         // Tests start a new database as a copy of one migrated once per process.
         #[cfg(any(test, feature = "test-support"))]
         test_template::restore_if_empty(&mut conn)?;
         embedded::migrations::runner()
             .run(&mut *conn)
-            .map_err(|e| format!("Server database migrations failed: {e}"))?;
+            .context("Server database migrations failed")?;
         drop(conn);
         Ok(Self { pool })
     }
@@ -104,6 +104,8 @@ mod test_template {
 
     use rusqlite::{Connection, MAIN_DB};
 
+    use crate::{DbContext, DbError};
+
     static TEMPLATE: LazyLock<Mutex<Connection>> = LazyLock::new(|| {
         let mut conn = Connection::open_in_memory().expect("server template database");
         super::embedded::migrations::runner().run(&mut conn).expect("server template migrations");
@@ -111,15 +113,15 @@ mod test_template {
     });
 
     /// Copy the template into `conn` when its database has no schema yet.
-    pub fn restore_if_empty(conn: &mut Connection) -> Result<(), String> {
+    pub fn restore_if_empty(conn: &mut Connection) -> Result<(), DbError> {
         let objects: i64 = conn
             .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |r| r.get(0))
-            .map_err(|e| format!("failed to read the server schema: {e}"))?;
+            .context("failed to read the server schema")?;
         if objects == 0 {
             let template = TEMPLATE.lock().unwrap_or_else(|e| e.into_inner());
             rusqlite::backup::Backup::new_with_names(&template, MAIN_DB, conn, MAIN_DB)
                 .and_then(|b| b.step(-1).map(|_| ()))
-                .map_err(|e| format!("failed to copy the server template: {e}"))?;
+                .context("failed to copy the server template")?;
         }
         Ok(())
     }
@@ -168,24 +170,20 @@ where
     .map_err(|e| DbError::Unavailable(format!("Blocking task panicked: {e}")))?
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
 
 /// A successful sign-in: add the user on their first, note the time on every one.
 /// A directory of that name left by an earlier, removed login was gone when
 /// the sign-in looked (`users::login_case`): this one is new, and the login's.
 /// One transaction: both or neither.
-pub fn record_login(conn: &Connection, login: &str, user_hash: &str, now: i64) -> Result<(), String> {
-    let tx = crate::write_tx(conn).map_err(sql)?;
+pub fn record_login(conn: &Connection, login: &str, user_hash: &str, now: i64) -> Result<(), DbError> {
+    let tx = crate::write_tx(conn)?;
     claim_dir(&tx, user_hash)?;
     tx.execute(
         "INSERT INTO users (login, user_hash, created_at, last_login_at) VALUES (?1, ?2, ?3, ?3)
          ON CONFLICT (login) DO UPDATE SET user_hash = excluded.user_hash, last_login_at = excluded.last_login_at",
         params![login, user_hash, now],
-    )
-    .map_err(sql)?;
-    tx.commit().map_err(sql)
+    )?;
+    tx.commit().map_err(DbError::from)
 }
 
 /// A sign-in is about to make the directory `user_hash` for a new login: one
@@ -193,8 +191,8 @@ pub fn record_login(conn: &Connection, login: &str, user_hash: &str, now: i64) -
 /// (`users::login_case::resolve`), so the new one is not left behind. Done
 /// before the directory is made, so a sign-in whose record then fails does
 /// not leave a new user's directory marked as left behind.
-pub fn claim_dir(conn: &Connection, user_hash: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM orphaned_dirs WHERE user_hash = ?1", [user_hash]).map(|_| ()).map_err(sql)
+pub fn claim_dir(conn: &Connection, user_hash: &str) -> Result<(), DbError> {
+    conn.execute("DELETE FROM orphaned_dirs WHERE user_hash = ?1", [user_hash]).map(|_| ()).map_err(DbError::from)
 }
 
 const USER_COLUMNS: &str =
@@ -214,16 +212,16 @@ fn user_row(r: &rusqlite::Row) -> rusqlite::Result<ServerUser> {
 }
 
 #[cfg_attr(not(test), allow(dead_code))] // tests read single users
-pub fn get_user(conn: &Connection, login: &str) -> Result<Option<ServerUser>, String> {
+pub fn get_user(conn: &Connection, login: &str) -> Result<Option<ServerUser>, DbError> {
     conn.query_row(&format!("SELECT {USER_COLUMNS} FROM users WHERE login = ?1"), [login], user_row)
-        .optional()
-        .map_err(sql)
+        .optional().map_err(DbError::from)
+        
 }
 
 /// As [`get_user`], ignoring case and returning the spelling recorded in the
 /// server database first (the same person may have rows from before
 /// LOGIN_CASE=lower). Used by SSO sign-in and mailbox-token checks.
-pub fn get_user_ci(conn: &Connection, login: &str) -> Result<Option<ServerUser>, String> {
+pub fn get_user_ci(conn: &Connection, login: &str) -> Result<Option<ServerUser>, DbError> {
     conn.query_row(
         &format!(
             "SELECT {USER_COLUMNS} FROM users WHERE rave_lower(login) = rave_lower(?1)
@@ -232,119 +230,119 @@ pub fn get_user_ci(conn: &Connection, login: &str) -> Result<Option<ServerUser>,
         [login],
         user_row,
     )
-    .optional()
-    .map_err(sql)
+    .optional().map_err(DbError::from)
+    
 }
 
 /// Whether any spelling of the login has signed in to Rave.
-pub fn login_signed_in(conn: &Connection, login: &str) -> Result<bool, String> {
+pub fn login_signed_in(conn: &Connection, login: &str) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM users WHERE rave_lower(login) = rave_lower(?1) AND last_login_at IS NOT NULL)",
         [login],
         |r| r.get(0),
-    )
-    .map_err(sql)
+    ).map_err(DbError::from)
+    
 }
 
 /// The logins Rave has seen with this data directory (normally one).
-pub fn logins_for_hash(conn: &Connection, user_hash: &str) -> Result<Vec<String>, String> {
-    let mut stmt = conn.prepare("SELECT login FROM users WHERE user_hash = ?1").map_err(sql)?;
-    let rows = stmt.query_map([user_hash], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn logins_for_hash(conn: &Connection, user_hash: &str) -> Result<Vec<String>, DbError> {
+    let mut stmt = conn.prepare("SELECT login FROM users WHERE user_hash = ?1")?;
+    let rows = stmt.query_map([user_hash], |r| r.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
-pub fn list_users(conn: &Connection) -> Result<Vec<ServerUser>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {USER_COLUMNS} FROM users ORDER BY login")).map_err(sql)?;
-    let rows = stmt.query_map([], user_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn list_users(conn: &Connection) -> Result<Vec<ServerUser>, DbError> {
+    let mut stmt = conn.prepare(&format!("SELECT {USER_COLUMNS} FROM users ORDER BY login"))?;
+    let rows = stmt.query_map([], user_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// A row for `login`, if there is none yet (an administrator acts on a user
 /// who never signed in to Rave).
-fn ensure_row(conn: &Connection, login: &str, user_hash: &str) -> Result<(), String> {
+fn ensure_row(conn: &Connection, login: &str, user_hash: &str) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO users (login, user_hash) VALUES (?1, ?2) ON CONFLICT (login) DO NOTHING",
         params![login, user_hash],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// An administrator added the user: who and when, and they must choose a
 /// password of their own. A row left from an earlier user of the login is
 /// taken over (not disabled any more).
-pub fn add_user(conn: &Connection, login: &str, user_hash: &str, created_by: &str, now: i64) -> Result<(), String> {
+pub fn add_user(conn: &Connection, login: &str, user_hash: &str, created_by: &str, now: i64) -> Result<(), DbError> {
     ensure_row(conn, login, user_hash)?;
     conn.execute(
         "UPDATE users SET user_hash = ?2, created_at = ?3, created_by = ?4, must_change_password = 1,
                           disabled_at = NULL WHERE login = ?1",
         params![login, user_hash, now, created_by],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// An administrator's Files quota for the user (MB); `None` goes back to
 /// `FILES_QUOTA_MB`.
-pub fn set_files_quota(conn: &Connection, login: &str, user_hash: &str, quota_mb: Option<u64>) -> Result<(), String> {
+pub fn set_files_quota(conn: &Connection, login: &str, user_hash: &str, quota_mb: Option<u64>) -> Result<(), DbError> {
     ensure_row(conn, login, user_hash)?;
     let mb = quota_mb.map(|q| q.min(i64::MAX as u64) as i64);
     conn.execute("UPDATE users SET files_quota_mb = ?2 WHERE rave_lower(login) = rave_lower(?1)", params![login, mb])
-        .map(|_| ())
-        .map_err(sql)
+        .map(|_| ()).map_err(DbError::from)
+        
 }
 
 /// The administrator's Files quota for a data directory (MB), if set (the
 /// largest, should two logins share it).
-pub fn files_quota_for_hash(conn: &Connection, user_hash: &str) -> Result<Option<u64>, String> {
+pub fn files_quota_for_hash(conn: &Connection, user_hash: &str) -> Result<Option<u64>, DbError> {
     conn.query_row("SELECT MAX(files_quota_mb) FROM users WHERE user_hash = ?1", [user_hash], |r| r.get::<_, Option<i64>>(0))
-        .map(|v| v.map(|v| v.max(0) as u64))
-        .map_err(sql)
+        .map(|v| v.map(|v| v.max(0) as u64)).map_err(DbError::from)
+        
 }
 
 /// Every Files quota an administrator set, by lower-case login.
-pub fn files_quotas(conn: &Connection) -> Result<std::collections::HashMap<String, u64>, String> {
-    let mut stmt = conn.prepare("SELECT login, files_quota_mb FROM users WHERE files_quota_mb IS NOT NULL").map_err(sql)?;
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?.to_lowercase(), r.get::<_, i64>(1)?.max(0) as u64))).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn files_quotas(conn: &Connection) -> Result<std::collections::HashMap<String, u64>, DbError> {
+    let mut stmt = conn.prepare("SELECT login, files_quota_mb FROM users WHERE files_quota_mb IS NOT NULL")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?.to_lowercase(), r.get::<_, i64>(1)?.max(0) as u64)))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Set or clear "must change password" for the user.
-pub fn set_must_change(conn: &Connection, login: &str, user_hash: &str, on: bool) -> Result<(), String> {
+pub fn set_must_change(conn: &Connection, login: &str, user_hash: &str, on: bool) -> Result<(), DbError> {
     ensure_row(conn, login, user_hash)?;
     conn.execute("UPDATE users SET must_change_password = ?2 WHERE login = ?1", params![login, on as i64])
-        .map(|_| ())
-        .map_err(sql)
+        .map(|_| ()).map_err(DbError::from)
+        
 }
 
 /// The user chose a new password: clear the flag on every row of the login,
 /// whatever case it was signed in with.
-pub fn clear_must_change(conn: &Connection, login: &str) -> Result<usize, String> {
-    conn.execute("UPDATE users SET must_change_password = 0 WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)
+pub fn clear_must_change(conn: &Connection, login: &str) -> Result<usize, DbError> {
+    conn.execute("UPDATE users SET must_change_password = 0 WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(DbError::from)
 }
 
 /// Mark the user disabled (`Some(time)`) or enabled (`None`).
-pub fn set_disabled(conn: &Connection, login: &str, user_hash: &str, at: Option<i64>) -> Result<(), String> {
+pub fn set_disabled(conn: &Connection, login: &str, user_hash: &str, at: Option<i64>) -> Result<(), DbError> {
     ensure_row(conn, login, user_hash)?;
     conn.execute("UPDATE users SET disabled_at = ?2 WHERE rave_lower(login) = rave_lower(?1)", params![login, at])
-        .map(|_| ())
-        .map_err(sql)
+        .map(|_| ()).map_err(DbError::from)
+        
 }
 
 /// The data directories of the login, in whatever case it was signed in with.
-pub fn hashes_for_login(conn: &Connection, login: &str) -> Result<Vec<String>, String> {
-    let mut stmt = conn.prepare("SELECT DISTINCT user_hash FROM users WHERE rave_lower(login) = rave_lower(?1)").map_err(sql)?;
-    let rows = stmt.query_map([login], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn hashes_for_login(conn: &Connection, login: &str) -> Result<Vec<String>, DbError> {
+    let mut stmt = conn.prepare("SELECT DISTINCT user_hash FROM users WHERE rave_lower(login) = rave_lower(?1)")?;
+    let rows = stmt.query_map([login], |r| r.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// The data directory `from` was moved to `to` (LOGIN_CASE=lower, see
 /// `users::login_case`): the login's rows here follow it, in `conn`'s
 /// transaction (the server's `users::login_case::move_user_hash` moves the
 /// Files and calendar shares in the same one). Returns how many user rows.
-pub fn move_user_hash_rows(conn: &Connection, from: &str, to: &str) -> Result<usize, String> {
-    let n = conn.execute("UPDATE users SET user_hash = ?2 WHERE user_hash = ?1", params![from, to]).map_err(sql)?;
-    conn.execute("UPDATE oidc_links SET user_hash = ?2 WHERE user_hash = ?1", params![from, to]).map_err(sql)?;
+pub fn move_user_hash_rows(conn: &Connection, from: &str, to: &str) -> Result<usize, DbError> {
+    let n = conn.execute("UPDATE users SET user_hash = ?2 WHERE user_hash = ?1", params![from, to])?;
+    conn.execute("UPDATE oidc_links SET user_hash = ?2 WHERE user_hash = ?1", params![from, to])?;
     Ok(n)
 }
 
@@ -352,82 +350,79 @@ pub fn move_user_hash_rows(conn: &Connection, from: &str, to: &str) -> Result<us
 /// line). The log keeps its entries. Returns how many user rows went. The
 /// server's `users::deletion::forget_user` drops the Files shares of the
 /// login's data directories first, then calls this.
-pub fn forget_login_rows(conn: &Connection, login: &str) -> Result<usize, String> {
+pub fn forget_login_rows(conn: &Connection, login: &str) -> Result<usize, DbError> {
     // The browser language noted for the OCR's languages (`ocr::langs`).
     conn.execute(
         "DELETE FROM server_meta WHERE key IN (SELECT 'ui_language:' || user_hash FROM users WHERE rave_lower(login) = rave_lower(?1))",
         [login],
-    )
-    .map_err(sql)?;
-    conn.execute("DELETE FROM app_tokens WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)?;
+    )?;
+    conn.execute("DELETE FROM app_tokens WHERE rave_lower(login) = rave_lower(?1)", [login])?;
     conn.execute(
         "DELETE FROM oidc_links WHERE rave_lower(login) = rave_lower(?1) OR user_hash IN (SELECT user_hash FROM users WHERE rave_lower(login) = rave_lower(?1))",
         [login],
-    )
-    .map_err(sql)?;
-    conn.execute("DELETE FROM users WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(sql)
+    )?;
+    conn.execute("DELETE FROM users WHERE rave_lower(login) = rave_lower(?1)", [login]).map_err(DbError::from)
 }
 
 /// The user was deleted by an administrator: sign-in off and the mail kept
 /// until the purge (`at` starts the grace period).
-pub fn mark_deletion(conn: &Connection, login: &str, user_hash: &str, at: i64) -> Result<(), String> {
+pub fn mark_deletion(conn: &Connection, login: &str, user_hash: &str, at: i64) -> Result<(), DbError> {
     ensure_row(conn, login, user_hash)?;
     conn.execute(
         "UPDATE users SET deletion_pending_at = ?2, disabled_at = ?2 WHERE rave_lower(login) = rave_lower(?1)",
         params![login, at],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// Restored within the grace period: neither pending nor disabled. Returns
 /// how many rows were pending (0: there was nothing to restore).
-pub fn clear_deletion(conn: &Connection, login: &str) -> Result<usize, String> {
+pub fn clear_deletion(conn: &Connection, login: &str) -> Result<usize, DbError> {
     conn.execute(
         "UPDATE users SET deletion_pending_at = NULL, disabled_at = NULL
          WHERE rave_lower(login) = rave_lower(?1) AND deletion_pending_at IS NOT NULL",
         [login],
-    )
-    .map_err(sql)
+    ).map_err(DbError::from)
+    
 }
 
 /// When the login (any spelling) was deleted, if it waits for the purge.
-pub fn deletion_pending(conn: &Connection, login: &str) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT max(deletion_pending_at) FROM users WHERE rave_lower(login) = rave_lower(?1)", [login], |r| r.get(0))
-        .map_err(sql)
+pub fn deletion_pending(conn: &Connection, login: &str) -> Result<Option<i64>, DbError> {
+    conn.query_row("SELECT max(deletion_pending_at) FROM users WHERE rave_lower(login) = rave_lower(?1)", [login], |r| r.get(0)).map_err(DbError::from)
+        
 }
 
 /// Users waiting to be purged, oldest first; with `before`, only those
 /// deleted before it (their grace period is over).
-pub fn pending_deletions(conn: &Connection, before: Option<i64>) -> Result<Vec<ServerUser>, String> {
+pub fn pending_deletions(conn: &Connection, before: Option<i64>) -> Result<Vec<ServerUser>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT {USER_COLUMNS} FROM users WHERE deletion_pending_at IS NOT NULL
              AND (?1 IS NULL OR deletion_pending_at <= ?1) ORDER BY deletion_pending_at, login"
-        ))
-        .map_err(sql)?;
-    let rows = stmt.query_map([before], user_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        ))?;
+    let rows = stmt.query_map([before], user_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// An administrator exported the user's mailbox: show them a notice.
-pub fn set_export_notice(conn: &Connection, login: &str, user_hash: &str, at: i64) -> Result<(), String> {
+pub fn set_export_notice(conn: &Connection, login: &str, user_hash: &str, at: i64) -> Result<(), DbError> {
     ensure_row(conn, login, user_hash)?;
     conn.execute("UPDATE users SET export_notice_at = ?2 WHERE rave_lower(login) = rave_lower(?1)", params![login, at])
-        .map(|_| ())
-        .map_err(sql)
+        .map(|_| ()).map_err(DbError::from)
+        
 }
 
 /// When the user's mailbox was last exported, while they have not dismissed it.
-pub fn export_notice(conn: &Connection, login: &str) -> Result<Option<i64>, String> {
-    conn.query_row("SELECT max(export_notice_at) FROM users WHERE rave_lower(login) = rave_lower(?1)", [login], |r| r.get(0))
-        .map_err(sql)
+pub fn export_notice(conn: &Connection, login: &str) -> Result<Option<i64>, DbError> {
+    conn.query_row("SELECT max(export_notice_at) FROM users WHERE rave_lower(login) = rave_lower(?1)", [login], |r| r.get(0)).map_err(DbError::from)
+        
 }
 
-pub fn dismiss_export_notice(conn: &Connection, login: &str) -> Result<(), String> {
+pub fn dismiss_export_notice(conn: &Connection, login: &str) -> Result<(), DbError> {
     conn.execute("UPDATE users SET export_notice_at = NULL WHERE rave_lower(login) = rave_lower(?1)", [login])
-        .map(|_| ())
-        .map_err(sql)
+        .map(|_| ()).map_err(DbError::from)
+        
 }
 
 /// Append to the administrators' log. Returns the entry's id.
@@ -438,12 +433,11 @@ pub fn log_admin_action(
     action: &str,
     target: Option<&str>,
     detail: Option<&str>,
-) -> Result<i64, String> {
+) -> Result<i64, DbError> {
     conn.execute(
         "INSERT INTO admin_log (at, admin, action, target, detail) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![at, admin, action, target, detail],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(conn.last_insert_rowid())
 }
 
@@ -451,50 +445,47 @@ pub fn log_admin_action(
 /// server database recorded sign-ins) and whose login was proven by its hash
 /// (`users::login_case::backfill_logins`). Nothing happens when the login has
 /// a row already.
-pub fn record_known_login(conn: &Connection, login: &str, user_hash: &str) -> Result<bool, String> {
+pub fn record_known_login(conn: &Connection, login: &str, user_hash: &str) -> Result<bool, DbError> {
     conn.execute(
         "INSERT INTO users (login, user_hash) VALUES (?1, ?2) ON CONFLICT (login) DO NOTHING",
         params![login, user_hash],
     )
-    .map(|n| n > 0)
-    .map_err(sql)
+    .map(|n| n > 0).map_err(DbError::from)
+    
 }
 
 /// Every data directory hash the server database knows (users,
 /// custom-server directories and those left by a removed login).
-pub fn known_hashes(conn: &Connection) -> Result<std::collections::HashSet<String>, String> {
+pub fn known_hashes(conn: &Connection) -> Result<std::collections::HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT user_hash FROM users UNION SELECT user_hash FROM custom_host_dirs
              UNION SELECT user_hash FROM orphaned_dirs",
-        )
-        .map_err(sql)?;
-    let rows = stmt.query_map([], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        )?;
+    let rows = stmt.query_map([], |r| r.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// The mail server a data directory is bound to (ALLOW_CUSTOM_MAIL_SERVERS),
 /// lower case; `None` for a directory of the configured server.
-pub fn custom_host_of(conn: &Connection, user_hash: &str) -> Result<Option<String>, String> {
+pub fn custom_host_of(conn: &Connection, user_hash: &str) -> Result<Option<String>, DbError> {
     conn.query_row("SELECT imap_host FROM custom_host_dirs WHERE user_hash = ?1", [user_hash], |r| r.get(0))
-        .optional()
-        .map_err(sql)
+        .optional().map_err(DbError::from)
+        
 }
 
 /// The data directories bound to the login (any spelling) on that mail
 /// server: host, port and TLS. Rows from before the port and TLS were
 /// recorded (V012) bind to no server.
-pub fn custom_host_dirs_for(conn: &Connection, login: &str, imap_host: &str, port: u16, tls: bool) -> Result<Vec<String>, String> {
+pub fn custom_host_dirs_for(conn: &Connection, login: &str, imap_host: &str, port: u16, tls: bool) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT user_hash FROM custom_host_dirs
              WHERE rave_lower(login) = rave_lower(?1) AND imap_host = ?2 AND imap_port = ?3 AND imap_tls = ?4",
-        )
-        .map_err(sql)?;
+        )?;
     let rows = stmt
-        .query_map(params![login.trim(), imap_host.trim().to_lowercase(), port, tls], |r| r.get(0))
-        .map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .query_map(params![login.trim(), imap_host.trim().to_lowercase(), port, tls], |r| r.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Bind the data directory to the login on that mail server (see
@@ -507,68 +498,67 @@ pub fn bind_custom_host(
     port: u16,
     tls: bool,
     now: i64,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO custom_host_dirs (user_hash, login, imap_host, imap_port, imap_tls, bound_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (user_hash) DO UPDATE SET login = excluded.login, imap_host = excluded.imap_host,
              imap_port = excluded.imap_port, imap_tls = excluded.imap_tls",
         params![user_hash, login.trim().to_lowercase(), imap_host.trim().to_lowercase(), port, tls, now],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// Every data directory ever used with a mail server other than IMAP_HOST
 /// (bound, now or before V012).
-pub fn custom_host_hashes(conn: &Connection) -> Result<Vec<String>, String> {
-    let mut stmt = conn.prepare("SELECT user_hash FROM custom_host_dirs ORDER BY user_hash").map_err(sql)?;
-    let rows = stmt.query_map([], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn custom_host_hashes(conn: &Connection) -> Result<Vec<String>, DbError> {
+    let mut stmt = conn.prepare("SELECT user_hash FROM custom_host_dirs ORDER BY user_hash")?;
+    let rows = stmt.query_map([], |r| r.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// The directory was left behind when `login` was removed (see V012).
-pub fn orphan_dir(conn: &Connection, user_hash: &str, login: &str, now: i64) -> Result<(), String> {
+pub fn orphan_dir(conn: &Connection, user_hash: &str, login: &str, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO orphaned_dirs (user_hash, login, orphaned_at) VALUES (?1, ?2, ?3) ON CONFLICT (user_hash) DO NOTHING",
         params![user_hash, login, now],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// The directories left behind by a removed login of any spelling of `login`.
-pub fn orphaned_for_login(conn: &Connection, login: &str) -> Result<Vec<String>, String> {
+pub fn orphaned_for_login(conn: &Connection, login: &str) -> Result<Vec<String>, DbError> {
     let mut stmt =
-        conn.prepare("SELECT user_hash FROM orphaned_dirs WHERE rave_lower(login) = rave_lower(?1)").map_err(sql)?;
-    let rows = stmt.query_map([login.trim()], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        conn.prepare("SELECT user_hash FROM orphaned_dirs WHERE rave_lower(login) = rave_lower(?1)")?;
+    let rows = stmt.query_map([login.trim()], |r| r.get(0))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Whether the directory was left behind by a removed login.
-pub fn is_orphaned(conn: &Connection, user_hash: &str) -> Result<bool, String> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM orphaned_dirs WHERE user_hash = ?1)", [user_hash], |r| r.get(0))
-        .map_err(sql)
+pub fn is_orphaned(conn: &Connection, user_hash: &str) -> Result<bool, DbError> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM orphaned_dirs WHERE user_hash = ?1)", [user_hash], |r| r.get(0)).map_err(DbError::from)
+        
 }
 
 /// A one-time step at start (`key`) has run: when, or `None`.
-pub fn meta(conn: &Connection, key: &str) -> Result<Option<String>, String> {
-    conn.query_row("SELECT value FROM server_meta WHERE key = ?1", [key], |r| r.get(0)).optional().map_err(sql)
+pub fn meta(conn: &Connection, key: &str) -> Result<Option<String>, DbError> {
+    conn.query_row("SELECT value FROM server_meta WHERE key = ?1", [key], |r| r.get(0)).optional().map_err(DbError::from)
 }
 
-pub fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+pub fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO server_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         params![key, value],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// The latest `limit` entries, newest first.
-pub fn list_admin_log(conn: &Connection, limit: u32) -> Result<Vec<AdminLogEntry>, String> {
+pub fn list_admin_log(conn: &Connection, limit: u32) -> Result<Vec<AdminLogEntry>, DbError> {
     let mut stmt = conn
-        .prepare("SELECT id, at, admin, action, target, detail FROM admin_log ORDER BY id DESC LIMIT ?1")
-        .map_err(sql)?;
+        .prepare("SELECT id, at, admin, action, target, detail FROM admin_log ORDER BY id DESC LIMIT ?1")?;
     let rows = stmt
         .query_map([limit], |r| {
             Ok(AdminLogEntry {
@@ -579,9 +569,8 @@ pub fn list_admin_log(conn: &Connection, limit: u32) -> Result<Vec<AdminLogEntry
                 target: r.get(4)?,
                 detail: r.get(5)?,
             })
-        })
-        .map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        })?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 
@@ -617,20 +606,20 @@ fn row_oidc_provider(r: &rusqlite::Row<'_>) -> rusqlite::Result<OidcProviderReco
     })
 }
 
-pub fn list_oidc_providers(c: &Connection) -> Result<Vec<OidcProviderRecord>, String> {
+pub fn list_oidc_providers(c: &Connection) -> Result<Vec<OidcProviderRecord>, DbError> {
     let mut stmt = c
         .prepare(
             "SELECT id, display_name, issuer, client_id, client_secret_sealed, redirect_uri, scopes, enabled, trusted_admin_two_step, created_at, updated_at
              FROM oidc_providers ORDER BY display_name COLLATE NOCASE, id",
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     let rows = stmt
         .query_map([], row_oidc_provider)
-        .map_err(|e| format!("DB error: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+        .context("DB error")?;
+    rows.collect::<Result<Vec<_>, _>>().context("DB error")
 }
 
-pub fn get_oidc_provider(c: &Connection, id: &str) -> Result<Option<OidcProviderRecord>, String> {
+pub fn get_oidc_provider(c: &Connection, id: &str) -> Result<Option<OidcProviderRecord>, DbError> {
     c.query_row(
         "SELECT id, display_name, issuer, client_id, client_secret_sealed, redirect_uri, scopes, enabled, trusted_admin_two_step, created_at, updated_at
          FROM oidc_providers WHERE id = ?1",
@@ -638,12 +627,12 @@ pub fn get_oidc_provider(c: &Connection, id: &str) -> Result<Option<OidcProvider
         row_oidc_provider,
     )
     .optional()
-    .map_err(|e| format!("DB error: {e}"))
+    .context("DB error")
 }
 
 /// Insert a new provider. Returns `false` when a provider with this ID exists
 /// already (and leaves it untouched).
-pub fn create_oidc_provider(c: &Connection, p: &OidcProviderRecord) -> Result<bool, String> {
+pub fn create_oidc_provider(c: &Connection, p: &OidcProviderRecord) -> Result<bool, DbError> {
     let n = c
         .execute(
             "INSERT INTO oidc_providers (id, display_name, issuer, client_id, client_secret_sealed, redirect_uri, scopes, enabled, trusted_admin_two_step, created_at, updated_at)
@@ -654,24 +643,24 @@ pub fn create_oidc_provider(c: &Connection, p: &OidcProviderRecord) -> Result<bo
                 p.scopes, p.enabled as i64, p.trusted_admin_two_step as i64, p.created_at, p.updated_at
             ],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     Ok(n > 0)
 }
 
-pub fn save_oidc_provider(c: &Connection, p: &OidcProviderRecord) -> Result<(), String> {
-    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+pub fn save_oidc_provider(c: &Connection, p: &OidcProviderRecord) -> Result<(), DbError> {
+    let tx = c.unchecked_transaction().context("DB error")?;
     // A link's issuer is part of the linked identity: changing the issuer
     // invalidates the provider's existing links.
     let old_issuer: Option<String> = tx
         .query_row("SELECT issuer FROM oidc_providers WHERE id = ?1", [&p.id], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     if old_issuer
         .as_deref()
         .is_some_and(|old| old.trim_end_matches('/') != p.issuer.trim_end_matches('/'))
     {
         tx.execute("DELETE FROM oidc_links WHERE provider_id = ?1", [&p.id])
-            .map_err(|e| format!("DB error: {e}"))?;
+            .context("DB error")?;
     }
     tx.execute(
         "INSERT INTO oidc_providers (id, display_name, issuer, client_id, client_secret_sealed, redirect_uri, scopes, enabled, trusted_admin_two_step, created_at, updated_at)
@@ -685,15 +674,15 @@ pub fn save_oidc_provider(c: &Connection, p: &OidcProviderRecord) -> Result<(), 
             p.scopes, p.enabled as i64, p.trusted_admin_two_step as i64, p.created_at, p.updated_at
         ],
     )
-    .map_err(|e| format!("DB error: {e}"))?;
-    tx.commit().map_err(|e| format!("DB error: {e}"))
+    .context("DB error")?;
+    tx.commit().context("DB error")
 }
 
-pub fn delete_oidc_provider(c: &Connection, id: &str) -> Result<bool, String> {
-    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
-    tx.execute("DELETE FROM oidc_links WHERE provider_id = ?1", [id]).map_err(|e| format!("DB error: {e}"))?;
-    let n = tx.execute("DELETE FROM oidc_providers WHERE id = ?1", [id]).map_err(|e| format!("DB error: {e}"))?;
-    tx.commit().map_err(|e| format!("DB error: {e}"))?;
+pub fn delete_oidc_provider(c: &Connection, id: &str) -> Result<bool, DbError> {
+    let tx = c.unchecked_transaction().context("DB error")?;
+    tx.execute("DELETE FROM oidc_links WHERE provider_id = ?1", [id]).context("DB error")?;
+    let n = tx.execute("DELETE FROM oidc_providers WHERE id = ?1", [id]).context("DB error")?;
+    tx.commit().context("DB error")?;
     Ok(n > 0)
 }
 
@@ -719,7 +708,11 @@ pub struct OidcLink {
 const OIDC_LINK_COLUMNS: &str =
     "provider_id, issuer, subject, user_hash, login, email, refresh_sealed, last_login_at";
 
-fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) -> Result<(), String> {
+/// [`save_oidc_link`]'s refusal ([`DbError::Conflict`]): the provider
+/// identity is another Rave account's.
+pub const LINKED_ELSEWHERE: &str = "that account is linked to another Rave account";
+
+fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) -> Result<(), DbError> {
     // Replacing the same provider identity for the same account (for example
     // when re-linking) keeps its proof of a successful SSO sign-in. A different
     // subject or issuer is another identity and starts unqualified.
@@ -730,7 +723,7 @@ fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) 
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     let previous_last_login = previous.and_then(|(last_login, issuer, subject)| {
         (issuer == link.issuer && subject == link.subject).then_some(last_login).flatten()
     });
@@ -740,7 +733,7 @@ fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) 
         "DELETE FROM oidc_links WHERE user_hash = ?1 AND provider_id = ?2",
         params![link.user_hash, link.provider_id],
     )
-    .map_err(|e| format!("DB error: {e}"))?;
+    .context("DB error")?;
     // One Rave account per provider identity: refuse if another account has
     // this issuer and subject.
     let owner: Option<String> = tx
@@ -750,9 +743,9 @@ fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) 
             |r| r.get(0),
         )
         .optional()
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     if owner.as_deref().is_some_and(|h| h != link.user_hash) {
-        return Err("that account is linked to another Rave account".into());
+        return Err(DbError::conflict(LINKED_ELSEWHERE));
     }
     tx.execute(
         "INSERT INTO oidc_links (provider_id, issuer, subject, user_hash, login, email, refresh_sealed, created_at, last_login_at)
@@ -765,15 +758,15 @@ fn save_oidc_link_tx(tx: &rusqlite::Transaction<'_>, link: &OidcLink, now: i64) 
             link.refresh_sealed, now, link.last_login_at.or(previous_last_login)
         ],
     )
-    .map_err(|e| format!("DB error: {e}"))?;
+    .context("DB error")?;
     Ok(())
 }
 
 /// Save a link made from an authenticated session.
-pub fn save_oidc_link(c: &Connection, link: &OidcLink, now: i64) -> Result<(), String> {
-    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+pub fn save_oidc_link(c: &Connection, link: &OidcLink, now: i64) -> Result<(), DbError> {
+    let tx = c.unchecked_transaction().context("DB error")?;
     save_oidc_link_tx(&tx, link, now)?;
-    tx.commit().map_err(|e| format!("DB error: {e}"))
+    tx.commit().context("DB error")
 }
 
 fn row_oidc_link(r: &rusqlite::Row<'_>) -> rusqlite::Result<OidcLink> {
@@ -792,36 +785,36 @@ fn row_oidc_link(r: &rusqlite::Row<'_>) -> rusqlite::Result<OidcLink> {
 /// The link of one provider identity. The same issuer and subject can be
 /// linked through two providers (two clients of one identity provider), so
 /// the provider is part of the key.
-pub fn find_oidc_link_by_subject(c: &Connection, provider_id: &str, issuer: &str, subject: &str) -> Result<Option<OidcLink>, String> {
+pub fn find_oidc_link_by_subject(c: &Connection, provider_id: &str, issuer: &str, subject: &str) -> Result<Option<OidcLink>, DbError> {
     c.query_row(
         &format!("SELECT {OIDC_LINK_COLUMNS} FROM oidc_links WHERE provider_id = ?1 AND issuer = ?2 AND subject = ?3"),
         params![provider_id, issuer, subject],
         row_oidc_link,
     )
     .optional()
-    .map_err(|e| format!("DB error: {e}"))
+    .context("DB error")
 }
 
-pub fn find_oidc_link_by_user(c: &Connection, user_hash: &str, provider_id: &str) -> Result<Option<OidcLink>, String> {
+pub fn find_oidc_link_by_user(c: &Connection, user_hash: &str, provider_id: &str) -> Result<Option<OidcLink>, DbError> {
     c.query_row(
         &format!("SELECT {OIDC_LINK_COLUMNS} FROM oidc_links WHERE user_hash = ?1 AND provider_id = ?2"),
         params![user_hash, provider_id],
         row_oidc_link,
     )
     .optional()
-    .map_err(|e| format!("DB error: {e}"))
+    .context("DB error")
 }
 
 /// A sign-in returned a refresh token: keep the new one on the link.
 /// Callers serialise writers through the per-link lock; returns false when
 /// the link was removed meanwhile.
-pub fn update_oidc_link_refresh(c: &Connection, provider_id: &str, issuer: &str, subject: &str, sealed: &[u8]) -> Result<bool, String> {
+pub fn update_oidc_link_refresh(c: &Connection, provider_id: &str, issuer: &str, subject: &str, sealed: &[u8]) -> Result<bool, DbError> {
     let n = c
         .execute(
             "UPDATE oidc_links SET refresh_sealed = ?1 WHERE provider_id = ?2 AND issuer = ?3 AND subject = ?4",
             params![sealed, provider_id, issuer, subject],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     Ok(n > 0)
 }
 
@@ -834,7 +827,7 @@ pub fn record_oidc_link_login(
     subject: &str,
     sealed: Option<&[u8]>,
     now: i64,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let n = match sealed {
         Some(sealed) => c.execute(
             "UPDATE oidc_links SET refresh_sealed = ?1, last_login_at = ?2 WHERE provider_id = ?3 AND issuer = ?4 AND subject = ?5",
@@ -845,7 +838,7 @@ pub fn record_oidc_link_login(
             params![now, provider_id, issuer, subject],
         ),
     }
-    .map_err(|e| format!("DB error: {e}"))?;
+    .context("DB error")?;
     Ok(n > 0)
 }
 
@@ -859,69 +852,69 @@ pub fn update_oidc_link_refresh_if_current(
     subject: &str,
     expected: &[u8],
     sealed: &[u8],
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let n = c
         .execute(
             "UPDATE oidc_links SET refresh_sealed = ?1 WHERE provider_id = ?2 AND issuer = ?3 AND subject = ?4 AND refresh_sealed = ?5",
             params![sealed, provider_id, issuer, subject, expected],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     Ok(n > 0)
 }
 
 /// Every account link (for the SSO-only policy's unlinked-user list and
 /// last-administrator guard).
-pub fn list_oidc_links(c: &Connection) -> Result<Vec<OidcLink>, String> {
+pub fn list_oidc_links(c: &Connection) -> Result<Vec<OidcLink>, DbError> {
     let mut stmt = c
         .prepare(&format!("SELECT {OIDC_LINK_COLUMNS} FROM oidc_links ORDER BY login COLLATE NOCASE, provider_id"))
-        .map_err(|e| format!("DB error: {e}"))?;
-    let rows = stmt.query_map([], row_oidc_link).map_err(|e| format!("DB error: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+        .context("DB error")?;
+    let rows = stmt.query_map([], row_oidc_link).context("DB error")?;
+    rows.collect::<Result<Vec<_>, _>>().context("DB error")
 }
 
 /// Every link made through a provider (used to revoke their tokens before
 /// deleting the provider or changing its issuer).
-pub fn list_oidc_links_by_provider(c: &Connection, provider_id: &str) -> Result<Vec<OidcLink>, String> {
+pub fn list_oidc_links_by_provider(c: &Connection, provider_id: &str) -> Result<Vec<OidcLink>, DbError> {
     let mut stmt = c
         .prepare(&format!("SELECT {OIDC_LINK_COLUMNS} FROM oidc_links WHERE provider_id = ?1"))
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     let rows = stmt
         .query_map([provider_id], row_oidc_link)
-        .map_err(|e| format!("DB error: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+        .context("DB error")?;
+    rows.collect::<Result<Vec<_>, _>>().context("DB error")
 }
 
 /// Every link of a login: made with it (in any case) or naming one of the
 /// data directories recorded for it.
-pub fn list_oidc_links_by_login(c: &Connection, login: &str) -> Result<Vec<OidcLink>, String> {
+pub fn list_oidc_links_by_login(c: &Connection, login: &str) -> Result<Vec<OidcLink>, DbError> {
     let mut stmt = c
         .prepare(&format!(
             "SELECT {OIDC_LINK_COLUMNS} FROM oidc_links WHERE rave_lower(login) = rave_lower(?1)
                OR user_hash IN (SELECT user_hash FROM users WHERE rave_lower(login) = rave_lower(?1))
              ORDER BY provider_id"
         ))
-        .map_err(|e| format!("DB error: {e}"))?;
-    let rows = stmt.query_map([login], row_oidc_link).map_err(|e| format!("DB error: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+        .context("DB error")?;
+    let rows = stmt.query_map([login], row_oidc_link).context("DB error")?;
+    rows.collect::<Result<Vec<_>, _>>().context("DB error")
 }
 
 /// How many links each login has (lower case), for the administrators' list.
-pub fn count_oidc_links_by_login(c: &Connection) -> Result<std::collections::HashMap<String, usize>, String> {
+pub fn count_oidc_links_by_login(c: &Connection) -> Result<std::collections::HashMap<String, usize>, DbError> {
     let mut stmt = c
         .prepare("SELECT rave_lower(login), COUNT(*) FROM oidc_links GROUP BY rave_lower(login)")
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     rows.map(|r| r.map(|(login, n)| (login, usize::try_from(n).unwrap_or(0))))
         .collect::<Result<_, _>>()
-        .map_err(|e| format!("DB error: {e}"))
+        .context("DB error")
 }
 
-pub fn delete_oidc_link(c: &Connection, user_hash: &str, provider_id: &str) -> Result<bool, String> {
+pub fn delete_oidc_link(c: &Connection, user_hash: &str, provider_id: &str) -> Result<bool, DbError> {
     let n = c
         .execute("DELETE FROM oidc_links WHERE user_hash = ?1 AND provider_id = ?2", params![user_hash, provider_id])
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     Ok(n > 0)
 }
 
@@ -929,11 +922,11 @@ pub fn delete_oidc_link(c: &Connection, user_hash: &str, provider_id: &str) -> R
 
 /// The stored "Only allow SSO for authentication" setting (ignores the
 /// DISABLE_SSO_ONLY startup override; callers decide with `active`).
-pub fn sso_only(c: &Connection) -> Result<bool, String> {
+pub fn sso_only(c: &Connection) -> Result<bool, DbError> {
     c.query_row("SELECT sso_only FROM auth_settings WHERE id = 1", [], |r| r.get::<_, i64>(0))
         .optional()
         .map(|v| v.unwrap_or(0) != 0)
-        .map_err(|e| format!("DB error: {e}"))
+        .context("DB error")
 }
 
 /// When SSO-only last took effect on enabling (Unix milliseconds): persisted
@@ -944,14 +937,14 @@ pub const LOCAL_SESSIONS_REVOKED_META: &str = "sso_only_local_sessions_revoked_a
 /// Store the SSO-only setting. `revoke_local_sessions` (enabling while the
 /// policy takes effect, not under DISABLE_SSO_ONLY) also moves the local
 /// session revocation cutoff to now, as the sessions in memory are signed out.
-pub fn set_sso_only(c: &Connection, enabled: bool, revoke_local_sessions: bool, by: &str, now: i64) -> Result<(), String> {
-    let tx = c.unchecked_transaction().map_err(|e| format!("DB error: {e}"))?;
+pub fn set_sso_only(c: &Connection, enabled: bool, revoke_local_sessions: bool, by: &str, now: i64) -> Result<(), DbError> {
+    let tx = c.unchecked_transaction().context("DB error")?;
     tx.execute(
         "INSERT INTO auth_settings (id, sso_only, updated_at, updated_by) VALUES (1, ?1, ?2, ?3)
          ON CONFLICT (id) DO UPDATE SET sso_only = excluded.sso_only, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
         params![enabled as i64, now, by],
     )
-    .map_err(|e| format!("DB error: {e}"))?;
+    .context("DB error")?;
     if enabled && revoke_local_sessions {
         tx.execute(
             "INSERT INTO server_meta (key, value) VALUES (?1, ?2)
@@ -960,12 +953,12 @@ pub fn set_sso_only(c: &Connection, enabled: bool, revoke_local_sessions: bool, 
                ELSE server_meta.value END",
             params![LOCAL_SESSIONS_REVOKED_META, chrono::Utc::now().timestamp_millis().to_string()],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     }
-    tx.commit().map_err(|e| format!("DB error: {e}"))
+    tx.commit().context("DB error")
 }
 
-pub fn local_sessions_revoked_at(c: &Connection) -> Result<Option<i64>, String> {
+pub fn local_sessions_revoked_at(c: &Connection) -> Result<Option<i64>, DbError> {
     Ok(meta(c, LOCAL_SESSIONS_REVOKED_META)?.and_then(|v| v.parse::<i64>().ok()))
 }
 
@@ -1024,15 +1017,15 @@ pub struct NewSsoInvitation {
 }
 
 /// Create an invitation, revoking any still-pending one for the same login.
-pub fn create_sso_invitation(c: &Connection, new: NewSsoInvitation) -> Result<(), String> {
+pub fn create_sso_invitation(c: &Connection, new: NewSsoInvitation) -> Result<(), DbError> {
     let _ = c.busy_timeout(std::time::Duration::from_secs(2));
-    let tx = crate::write_tx(c).map_err(|e| format!("DB error: {e}"))?;
+    let tx = crate::write_tx(c).context("DB error")?;
     tx.execute(
         "UPDATE sso_invitations SET revoked_at = ?1
          WHERE rave_lower(login) = rave_lower(?2) AND accepted_at IS NULL AND revoked_at IS NULL",
         params![new.created_at, new.login],
     )
-    .map_err(|e| format!("DB error: {e}"))?;
+    .context("DB error")?;
     tx.execute(
         "INSERT INTO sso_invitations (id, token_sha256, login, provider_id, created_by, created_at, expires_at, last_sent_at, created_user)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6, ?8)",
@@ -1047,55 +1040,55 @@ pub fn create_sso_invitation(c: &Connection, new: NewSsoInvitation) -> Result<()
             new.created_user as i64
         ],
     )
-    .map_err(|e| format!("DB error: {e}"))?;
-    tx.commit().map_err(|e| format!("DB error: {e}"))
+    .context("DB error")?;
+    tx.commit().context("DB error")
 }
 
 /// Pending invitations (not accepted, not revoked), including expired ones
 /// for the administrator to resend or revoke.
-pub fn list_sso_invitations(c: &Connection) -> Result<Vec<SsoInvitation>, String> {
+pub fn list_sso_invitations(c: &Connection) -> Result<Vec<SsoInvitation>, DbError> {
     let mut stmt = c
         .prepare(&format!(
             "SELECT {INVITATION_COLUMNS} FROM sso_invitations
              WHERE accepted_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC"
         ))
-        .map_err(|e| format!("DB error: {e}"))?;
-    let rows = stmt.query_map([], row_invitation).map_err(|e| format!("DB error: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("DB error: {e}"))
+        .context("DB error")?;
+    let rows = stmt.query_map([], row_invitation).context("DB error")?;
+    rows.collect::<Result<Vec<_>, _>>().context("DB error")
 }
 
-pub fn find_sso_invitation_by_token_hash(c: &Connection, token_sha256: &str) -> Result<Option<SsoInvitation>, String> {
+pub fn find_sso_invitation_by_token_hash(c: &Connection, token_sha256: &str) -> Result<Option<SsoInvitation>, DbError> {
     c.query_row(
         &format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE token_sha256 = ?1"),
         [token_sha256],
         row_invitation,
     )
     .optional()
-    .map_err(|e| format!("DB error: {e}"))
+    .context("DB error")
 }
 
-pub fn find_sso_invitation_by_id(c: &Connection, id: &str) -> Result<Option<SsoInvitation>, String> {
+pub fn find_sso_invitation_by_id(c: &Connection, id: &str) -> Result<Option<SsoInvitation>, DbError> {
     c.query_row(&format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE id = ?1"), [id], row_invitation)
         .optional()
-        .map_err(|e| format!("DB error: {e}"))
+        .context("DB error")
 }
 
-pub fn revoke_sso_invitation(c: &Connection, id: &str, now: i64) -> Result<bool, String> {
+pub fn revoke_sso_invitation(c: &Connection, id: &str, now: i64) -> Result<bool, DbError> {
     let n = c
         .execute(
             "UPDATE sso_invitations SET revoked_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND revoked_at IS NULL",
             params![now, id],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     Ok(n > 0)
 }
 
-pub fn revoke_sso_invitations_for_login(c: &Connection, login: &str, now: i64) -> Result<usize, String> {
+pub fn revoke_sso_invitations_for_login(c: &Connection, login: &str, now: i64) -> Result<usize, DbError> {
     c.execute(
         "UPDATE sso_invitations SET revoked_at = ?1 WHERE rave_lower(login) = rave_lower(?2) AND accepted_at IS NULL AND revoked_at IS NULL",
         params![now, login],
     )
-    .map_err(|e| format!("DB error: {e}"))
+    .context("DB error")
 }
 
 /// A resend: replace the token hash (the previous link stops working) and
@@ -1106,14 +1099,14 @@ pub fn rotate_sso_invitation_token(
     token_sha256: &str,
     now: i64,
     expires_at: i64,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let n = c
         .execute(
             "UPDATE sso_invitations SET token_sha256 = ?1, last_sent_at = ?2, expires_at = ?3
              WHERE id = ?4 AND accepted_at IS NULL AND revoked_at IS NULL",
             params![token_sha256, now, expires_at, id],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     Ok(n > 0)
 }
 
@@ -1145,12 +1138,12 @@ pub fn accept_sso_invitation_with_link(
     token_sha256: &str,
     link: &OidcLink,
     now: i64,
-) -> Result<AcceptInvitation, String> {
+) -> Result<AcceptInvitation, DbError> {
     // Two callbacks may arrive together; wait for the first transaction to
     // commit instead of failing with "database is locked" (the second then
     // reads the accepted invitation and returns Invalid).
     let _ = c.busy_timeout(std::time::Duration::from_secs(5));
-    let tx = crate::write_tx(c).map_err(|e| format!("DB error: {e}"))?;
+    let tx = crate::write_tx(c).context("DB error")?;
     let invitation: Option<SsoInvitation> = tx
         .query_row(
             &format!("SELECT {INVITATION_COLUMNS} FROM sso_invitations WHERE id = ?1"),
@@ -1158,7 +1151,7 @@ pub fn accept_sso_invitation_with_link(
             row_invitation,
         )
         .optional()
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     let Some(invitation) = invitation else { return Ok(AcceptInvitation::Invalid) };
     if invitation.accepted_at.is_some()
         || invitation.revoked_at.is_some()
@@ -1180,7 +1173,7 @@ pub fn accept_sso_invitation_with_link(
             params![link.user_hash, link.provider_id],
             |r| r.get(0),
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     if has_link {
         return Ok(AcceptInvitation::AlreadyLinked);
     }
@@ -1191,7 +1184,7 @@ pub fn accept_sso_invitation_with_link(
             |r| r.get(0),
         )
         .optional()
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     if owner.is_some_and(|h| h != link.user_hash) {
         return Ok(AcceptInvitation::IdentityLinked);
     }
@@ -1201,12 +1194,12 @@ pub fn accept_sso_invitation_with_link(
              WHERE id = ?4 AND token_sha256 = ?5 AND provider_id = ?6 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?1",
             params![now, link.provider_id, link.subject, invitation_id, token_sha256, link.provider_id],
         )
-        .map_err(|e| format!("DB error: {e}"))?;
+        .context("DB error")?;
     if changed != 1 {
         return Ok(AcceptInvitation::Invalid);
     }
     save_oidc_link_tx(&tx, link, now)?;
-    tx.commit().map_err(|e| format!("DB error: {e}"))?;
+    tx.commit().context("DB error")?;
     Ok(AcceptInvitation::Accepted)
 }
 
@@ -1220,10 +1213,10 @@ mod tests {
         let db = ServerDb::open(tmp.path().to_str().unwrap()).unwrap();
         assert!(tmp.path().join("server.sqlite").exists());
         let (journal, sync, fk) = with_server_db(&db, |c| {
-            let journal: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0)).map_err(sql)?;
-            let sync: i64 = c.query_row("PRAGMA synchronous", [], |r| r.get(0)).map_err(sql)?;
-            let fk: i64 = c.query_row("PRAGMA foreign_keys", [], |r| r.get(0)).map_err(sql)?;
-            Ok((journal, sync, fk))
+            let journal: String = c.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+            let sync: i64 = c.query_row("PRAGMA synchronous", [], |r| r.get(0))?;
+            let fk: i64 = c.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+            Ok::<_, DbError>((journal, sync, fk))
         })
         .await
         .unwrap();
@@ -1309,7 +1302,7 @@ mod tests {
             assert_eq!(forget_login_rows(c, "carol@example.com")?, 2);
             assert!(get_user(c, "carol@example.com")?.is_none());
             assert_eq!((meta(c, "ui_language:cc33")?, meta(c, "ui_language:bb22")?.as_deref()), (None, Some("de")), "the browser language goes too");
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -1335,7 +1328,7 @@ mod tests {
             assert_eq!(clear_deletion(c, "carol@example.com")?, 0, "nothing left to restore");
             let carol = get_user(c, "carol@example.com")?.unwrap();
             assert!(carol.deletion_pending_at.is_none() && carol.disabled_at.is_none());
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -1350,7 +1343,7 @@ mod tests {
             assert_eq!(export_notice(c, "Bob@example.com")?, Some(500));
             dismiss_export_notice(c, "bob@example.com")?;
             assert_eq!(export_notice(c, "bob@example.com")?, None);
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();

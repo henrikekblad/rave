@@ -204,7 +204,7 @@ pub async fn list_keys(
         db::pgp::list_keys(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     Ok(Json(serde_json::json!({ "keys": keys })).into_response())
 }
 
@@ -251,7 +251,7 @@ pub async fn get_key(
         db::pgp::get_key(conn, &id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     match key {
         Some(key) => Ok(Json(key).into_response()),
@@ -271,7 +271,7 @@ pub async fn delete_key(
         db::pgp::delete_key(conn, &id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     if deleted {
         Ok(Json(serde_json::json!({ "status": "deleted" })).into_response())
@@ -293,7 +293,7 @@ pub async fn assign_identity(
         db::pgp::assign_identity(conn, &id, req.identity_id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     if updated {
         Ok(Json(serde_json::json!({ "status": "updated" })).into_response())
@@ -391,7 +391,7 @@ pub async fn keyserver_lookup(
         db::pgp::list_keys(conn).map(|keys| !keys.is_empty())
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     if !has_keys {
         return Ok(not_found());
     }

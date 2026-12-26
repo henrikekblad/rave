@@ -652,7 +652,7 @@ pub async fn put_share_tags(
     }
     let known: HashSet<String> = crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, crate::db::tags::all_tags)
         .await
-        .map_err(db_err)?
+        .map_err(|e| db_err(e.to_string()))?
         .into_iter()
         .map(|t| t.id)
         .collect();
@@ -724,7 +724,7 @@ async fn allowed_tags(services: &AppServices, share: &Share) -> Result<Vec<Share
     if ids.is_empty() {
         return Ok(vec![]);
     }
-    let tags = crate::db::pool::with_user_db(&services.db_pool_manager, &share.owner_hash, crate::db::tags::all_tags).await.map_err(db_err)?;
+    let tags = crate::db::pool::with_user_db(&services.db_pool_manager, &share.owner_hash, crate::db::tags::all_tags).await.map_err(|e| db_err(e.to_string()))?;
     Ok(tags.into_iter().filter(|t| ids.contains(&t.id)).map(|t| ShareTag { id: t.id, name: t.name, color: t.color }).collect())
 }
 

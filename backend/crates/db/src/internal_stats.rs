@@ -28,6 +28,7 @@ use chrono::{Datelike, TimeZone, Timelike, Utc};
 use rusqlite::{Connection, params};
 
 use crate as db;
+use crate::DbError;
 use crate::pool::DbPoolManager;
 
 /// How often the counts in memory are written to the users' databases.
@@ -417,9 +418,9 @@ fn local(tz: chrono_tz::Tz, hour: i64) -> Option<(i32, u32, u32, u32)> {
     Some((t.year(), t.month(), t.weekday().num_days_from_monday(), t.hour()))
 }
 
-fn write(conn: &Connection, p: &Pending) -> Result<(), String> {
+fn write(conn: &Connection, p: &Pending) -> Result<(), DbError> {
     let tz = zone(conn);
-    let sql = |e: rusqlite::Error| format!("Internal stats: {e}");
+    let sql = |e: rusqlite::Error| DbError::from(e).context("Internal stats");
     db::write_atomic(conn, |c| {
         {
             let mut up = c
@@ -461,8 +462,8 @@ pub struct Year {
 
 /// Read a year's counts (what was written; see [`flush_user`]).
 #[allow(dead_code)] // read by what shows them, later
-pub fn year(conn: &Connection, year: i32) -> Result<Year, String> {
-    let sql = |e: rusqlite::Error| format!("Internal stats: {e}");
+pub fn year(conn: &Connection, year: i32) -> Result<Year, DbError> {
+    let sql = |e: rusqlite::Error| DbError::from(e).context("Internal stats");
     let mut out = Year { year, ..Year::default() };
     let mut stmt = conn.prepare("SELECT month, key, value FROM internal_stats WHERE year = ?1").map_err(sql)?;
     let rows = stmt.query_map([year], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))).map_err(sql)?;

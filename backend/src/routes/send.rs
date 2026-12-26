@@ -57,7 +57,7 @@ pub async fn send_message_handler(
             db::outbox::cancel_for_draft(conn, &d)
         })
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
         match outcome {
             db::outbox::DraftResend::Sending => {
                 return Err(AppError::BadRequest(crate::outbox::DRAFT_IN_FLIGHT.to_string()));

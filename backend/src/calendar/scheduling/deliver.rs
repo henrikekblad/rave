@@ -69,6 +69,12 @@ impl From<String> for Refusal {
     }
 }
 
+impl From<crate::db::DbError> for Refusal {
+    fn from(e: crate::db::DbError) -> Self {
+        Refusal::Db(e.to_string())
+    }
+}
+
 impl From<rusqlite::Error> for Refusal {
     fn from(e: rusqlite::Error) -> Self {
         Refusal::Db(e.to_string())
@@ -185,7 +191,7 @@ pub fn queue(conn: &Connection, sender: &Sender, messages: &[Message], target: &
         return Ok(Vec::new());
     }
     plain_recipients(messages)?;
-    db::write_atomic_typed(conn, |tx| {
+    db::write_atomic(conn, |tx| {
         // Updates held back for these events give way (`super::deferred`).
         super::deferred::settle_pending(tx, messages, &sender.email, now)?;
         check_limits(tx, now, recipients, s)?;

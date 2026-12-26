@@ -288,7 +288,7 @@ async fn imported_mail_is_never_sent() {
                 rusqlite::params![aid, uid, id, result, gm],
             )
             .unwrap();
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();

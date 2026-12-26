@@ -94,7 +94,7 @@ impl FetchService {
                     let (ledger_id, state) = (c.ledger_id, if c.to_spam { "spam" } else { "ham" });
                     db::pool::with_user_db(&self.db, user_hash, move |conn| db::fetch_accounts::set_local_state(conn, ledger_id, state))
                         .await
-                        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                        .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
                 }
                 return Ok(());
             }
@@ -108,7 +108,7 @@ impl FetchService {
                     let (ledger_id, state) = (c.ledger_id, state.to_string());
                     db::pool::with_user_db(&self.db, user_hash, move |conn| db::fetch_accounts::set_local_state(conn, ledger_id, &state))
                         .await
-                        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                        .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
                     continue;
                 }
                 // Look where it was fetched from / last put, then in All Mail.
@@ -166,7 +166,7 @@ impl FetchService {
                     None => db::fetch_accounts::set_local_state(conn, ledger_id, &state),
                 })
                 .await
-                .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
             }
             Ok(())
         }

@@ -142,7 +142,7 @@ pub async fn list_folders(
             Ok(())
         })
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
     }
 
     struct FoldersPage {
@@ -180,7 +180,7 @@ pub async fn list_folders(
         Ok(FoldersPage { cached, folder_previews, tags_map })
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     let cipher = crate::folder_cipher::FolderCipher::new(&session.folder_key);
     let memberships = if cached.iter().any(|f| crate::shared_mailbox::is_shared(&f.name)) {

@@ -268,7 +268,7 @@ async fn actions(ctx: &ToolCtx, a: Map<String, Value>) -> Result<Vec<FilterActio
 
     let mut out = Vec::new();
     if !tag_names.is_empty() {
-        let all = user_db(ctx, db::tags::list_tags).await?;
+        let all = user_db(ctx, |c| db::tags::list_tags(c).map_err(String::from)).await?;
         for name in &tag_names {
             let tag = all.iter().find(|t| t.name.eq_ignore_ascii_case(name)).ok_or_else(|| {
                 let names: Vec<&str> = all.iter().map(|t| t.name.as_str()).collect();
@@ -306,7 +306,7 @@ async fn actions(ctx: &ToolCtx, a: Map<String, Value>) -> Result<Vec<FilterActio
 /// The filter in words, for the answer and the audit log (`None`, a rule a
 /// server script did not give back: its fields null).
 async fn summary(ctx: &ToolCtx, rule: Option<&FilterRule>) -> Result<Value, ToolError> {
-    let tags: HashMap<String, String> = user_db(ctx, db::tags::list_tags).await?.into_iter().map(|t| (t.id, t.name)).collect();
+    let tags: HashMap<String, String> = user_db(ctx, |c| db::tags::list_tags(c).map_err(String::from)).await?.into_iter().map(|t| (t.id, t.name)).collect();
     let (conditions, actions) = rule.map_or((&[][..], &[][..]), |r| (r.conditions.as_slice(), r.actions.as_slice()));
     Ok(json!({
         "id": rule.map(|r| &r.id),

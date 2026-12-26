@@ -224,7 +224,7 @@ async fn catch_up(ctx: &ToolCtx, folders: &[String]) {
 /// other folders are not asked about on every call.
 async fn arrival_folders(ctx: &ToolCtx) -> Vec<String> {
     let mut folders = vec!["INBOX".to_string()];
-    let accounts = user_db(ctx, db::fetch_accounts::list_accounts).await.unwrap_or_default();
+    let accounts = user_db(ctx, |c| db::fetch_accounts::list_accounts(c).map_err(String::from)).await.unwrap_or_default();
     for folder in accounts.into_iter().filter(|a| a.enabled).filter_map(|a| a.deliver_folder) {
         if !folder.trim().is_empty() && !folders.iter().any(|f| f.eq_ignore_ascii_case(&folder)) {
             folders.push(folder);
@@ -301,7 +301,7 @@ async fn get_message_tool(ctx: &ToolCtx, a: MessageArgs) -> Result<ToolOutput, T
     }
     if in_drafts {
         let uid = a.uid;
-        if let Some((_, id, by_agent)) = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &[uid])).await?.into_iter().next() {
+        if let Some((_, id, by_agent)) = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &[uid]).map_err(String::from)).await?.into_iter().next() {
             view["draft_id"] = json!(id);
             view["draft_of"] = json!(draft_of(by_agent));
         }
@@ -317,7 +317,7 @@ async fn mark_drafts(ctx: &ToolCtx, rows: &mut [Value]) -> Result<(), ToolError>
     if uids.is_empty() {
         return Ok(());
     }
-    let found = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &uids)).await?;
+    let found = user_db(ctx, move |c| db::drafts::drafts_at_uids(c, &uids).map_err(String::from)).await?;
     for row in rows.iter_mut().filter(|r| r["folder"] == drafts.as_str()) {
         if let Some((_, id, by_agent)) = found.iter().find(|(uid, _, _)| row["uid"].as_u64() == Some(u64::from(*uid))) {
             row["draft_id"] = json!(id);

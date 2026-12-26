@@ -38,7 +38,7 @@ pub async fn get_settings(
 ) -> Result<Response, AppError> {
     let s = db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::auto_empty::get)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(Json(s).into_response())
 }
 

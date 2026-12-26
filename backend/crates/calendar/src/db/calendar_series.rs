@@ -11,6 +11,7 @@
 //! (UNTIL), and a new master starts at it.
 
 use chrono::{Duration, NaiveDateTime, TimeZone};
+use crate::db::{DbContext, DbError};
 use rusqlite::{params, Connection};
 use uuid::Uuid;
 
@@ -239,7 +240,7 @@ enum Target {
     Occurrence { master: Box<CalendarEvent>, rid: String, changed: Option<Box<CalendarEvent>> },
 }
 
-fn locate(conn: &Connection, id: &str) -> Result<Option<Target>, String> {
+fn locate(conn: &Connection, id: &str) -> Result<Option<Target>, DbError> {
     if let Some(row) = get_row(conn, id)? {
         // A master: its first occurrence.
         if super::calendar::is_series_master(conn, &row) {
@@ -308,10 +309,10 @@ fn merged(base: &CalendarEvent, data: &UpdateEvent) -> CalendarEvent {
 /// the series columns. Columns the row has beyond those (V155: the CalDAV
 /// href and object, who changed it) are kept; its calendar and UID are the
 /// event's (a new row of a series has the master's).
-fn write_row(conn: &Connection, e: &CalendarEvent) -> Result<(), String> {
+fn write_row(conn: &Connection, e: &CalendarEvent) -> Result<(), DbError> {
     let calendar = match e.calendar_id {
         Some(c) => c,
-        None => crate::db::calendars::default_id(conn).map_err(|e| e.to_string())?,
+        None => crate::db::calendars::default_id(conn)?,
     };
     let uid = e.uid.clone().unwrap_or_else(|| format!("{}@rave", e.series_id.as_deref().unwrap_or(&e.id)));
     conn.execute(
@@ -320,8 +321,7 @@ fn write_row(conn: &Connection, e: &CalendarEvent) -> Result<(), String> {
              status, source, source_uid, source_message_uid, source_message_folder, meeting_url, color, reminder_minutes,
              created_at, updated_at, time_zone, series_id, recurrence_id, exdates, calendar_id, uid, created_by)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, NULLIF(?17, ''), ?18,
-                 COALESCE(NULLIF(?19, ''), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
-                 ?20, ?21, ?22, ?23, ?24, ?25, ?26)
+                 COALESCE(NULLIF(?19, ''), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),?20, ?21, ?22, ?23, ?24, ?25, ?26)
          ON CONFLICT(id) DO UPDATE SET
             title = excluded.title, description = excluded.description, location = excluded.location,
             start_time = excluded.start_time, end_time = excluded.end_time, all_day = excluded.all_day,
@@ -362,15 +362,15 @@ fn write_row(conn: &Connection, e: &CalendarEvent) -> Result<(), String> {
         ],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to save event: {e}"))
+    .context("Failed to save event")
 }
 
 /// Override rows of a series.
-fn overrides(conn: &Connection, master: &str) -> Result<Vec<CalendarEvent>, String> {
+fn overrides(conn: &Connection, master: &str) -> Result<Vec<CalendarEvent>, DbError> {
     let ids: Vec<String> = conn
         .prepare("SELECT id FROM calendar_events WHERE series_id = ?1")
         .and_then(|mut st| st.query_map([master], |r| r.get(0))?.collect())
-        .map_err(|e| format!("Failed to read changed occurrences: {e}"))?;
+        .context("Failed to read changed occurrences")?;
     let mut out = Vec::new();
     for id in ids {
         if let Some(row) = get_row(conn, &id)? {
@@ -380,8 +380,8 @@ fn overrides(conn: &Connection, master: &str) -> Result<Vec<CalendarEvent>, Stri
     Ok(out)
 }
 
-fn delete_row(conn: &Connection, id: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM calendar_events WHERE id = ?1", [id]).map(|_| ()).map_err(|e| format!("Failed to delete event: {e}"))
+fn delete_row(conn: &Connection, id: &str) -> Result<(), DbError> {
+    conn.execute("DELETE FROM calendar_events WHERE id = ?1", [id]).map(|_| ()).context("Failed to delete event")
 }
 
 fn exdates_json(list: &[String]) -> Option<String> {
@@ -399,7 +399,7 @@ fn times(e: &CalendarEvent) -> Option<(NaiveDateTime, NaiveDateTime, TimeForm)> 
 /// `data.recurrence_rule` must already be checked ([`validate_rule`]); an
 /// empty rule ends the repetition. Returns the changed event (for "all", the
 /// edited occurrence where it still exists, else the master).
-pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Scope) -> Result<Option<CalendarEvent>, String> {
+pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Scope) -> Result<Option<CalendarEvent>, DbError> {
     // One write, also as part of a caller's transaction (a move to another calendar first).
     crate::db::write_atomic(conn, |tx| {
         let out = match locate(tx, id)? {
@@ -411,7 +411,7 @@ pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Sco
                     Some(e) if e.recurrence_rule.is_some() => {
                         let form = parse_stored_time(&e.start_time).map_or(TimeForm::Floating, |(_, f)| f);
                         let rule = localize_until(e.recurrence_rule.as_deref().unwrap_or_default(), form, e.time_zone.as_deref());
-                        tx.execute("UPDATE calendar_events SET recurrence_rule = ?2 WHERE id = ?1", params![id, rule]).map_err(|e| e.to_string())?;
+                        tx.execute("UPDATE calendar_events SET recurrence_rule = ?2 WHERE id = ?1", params![id, rule])?;
                         get_row(tx, id)?
                     }
                     other => other,
@@ -433,10 +433,10 @@ pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Sco
     })
 }
 
-fn update_this(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Option<&CalendarEvent>, data: &UpdateEvent) -> Result<CalendarEvent, String> {
+fn update_this(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Option<&CalendarEvent>, data: &UpdateEvent) -> Result<CalendarEvent, DbError> {
     let base = match changed {
         Some(c) => c.clone(),
-        None => virtual_occurrence(conn, master, rid).ok_or("Occurrence not found")?,
+        None => virtual_occurrence(conn, master, rid).ok_or_else(|| DbError::no_row("Occurrence not found"))?,
     };
     let mut e = merged(&base, data);
     e.id = occurrence_id(&master.id, rid);
@@ -446,7 +446,7 @@ fn update_this(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Op
     e.exdates = None;
     e.created_at = changed.map(|c| c.created_at.clone()).unwrap_or_default();
     write_row(conn, &e)?;
-    get_event(conn, &e.id)?.ok_or_else(|| "Changed occurrence not found".to_string())
+    get_event(conn, &e.id)?.ok_or_else(|| DbError::no_row("Changed occurrence not found"))
 }
 
 fn update_following(
@@ -455,9 +455,9 @@ fn update_following(
     rid: &str,
     changed: Option<&CalendarEvent>,
     data: &UpdateEvent,
-) -> Result<CalendarEvent, String> {
-    let (m_start, _, form) = times(master).ok_or("Unreadable series start")?;
-    let (split, _) = parse_stored_time(rid).ok_or("Unreadable occurrence")?;
+) -> Result<CalendarEvent, DbError> {
+    let (m_start, _, form) = times(master).ok_or_else(|| DbError::corrupt("Unreadable series start"))?;
+    let (split, _) = parse_stored_time(rid).ok_or_else(|| DbError::corrupt("Unreadable occurrence"))?;
     let rule = master.recurrence_rule.clone().unwrap_or_default();
     let before = count_before(&master.id, &rule, m_start, form, split);
     let (old_rule, rest_rule) = split_rules(&rule, split, form, before);
@@ -466,7 +466,7 @@ fn update_following(
     // or the rule the form sent.
     let base = match changed {
         Some(c) => c.clone(),
-        None => virtual_occurrence(conn, master, rid).ok_or("Occurrence not found")?,
+        None => virtual_occurrence(conn, master, rid).ok_or_else(|| DbError::no_row("Occurrence not found"))?,
     };
     let mut new = merged(&base, data);
     new.id = Uuid::new_v4().to_string();
@@ -516,13 +516,13 @@ fn update_following(
     old.exdates = exdates_json(&keep);
     write_row(conn, &old)?;
 
-    get_event(conn, &new.id)?.ok_or_else(|| "New series not found".to_string())
+    get_event(conn, &new.id)?.ok_or_else(|| DbError::no_row("New series not found"))
 }
 
-fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Option<&CalendarEvent>, data: &UpdateEvent) -> Result<CalendarEvent, String> {
-    let (m_start, m_end, form) = times(master).ok_or("Unreadable series start")?;
+fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Option<&CalendarEvent>, data: &UpdateEvent) -> Result<CalendarEvent, DbError> {
+    let (m_start, m_end, form) = times(master).ok_or_else(|| DbError::corrupt("Unreadable series start"))?;
     let tz = super::calendar::valid_time_zone(data.time_zone.as_deref()).or(master.time_zone.clone());
-    let (rid_t, _) = parse_stored_time(rid).ok_or("Unreadable occurrence")?;
+    let (rid_t, _) = parse_stored_time(rid).ok_or_else(|| DbError::corrupt("Unreadable occurrence"))?;
     // What the user saw: the occurrence as it was shown.
     let (shown_start, shown_end) = match changed {
         Some(c) => (
@@ -588,18 +588,18 @@ fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Opt
     let edited = occurrence_id(&m.id, &format_stored_time(rid_t + delta, form));
     Ok(match get_event(conn, &edited)? {
         Some(e) => e,
-        None => get_event(conn, &m.id)?.ok_or("Series not found")?,
+        None => get_event(conn, &m.id)?.ok_or_else(|| DbError::no_row("Series not found"))?,
     })
 }
 
 /// Delete an event; for an occurrence of a series, `scope` says which ones.
 /// Returns whether anything was deleted.
-pub fn delete_scoped(conn: &Connection, id: &str, scope: Scope) -> Result<bool, String> {
+pub fn delete_scoped(conn: &Connection, id: &str, scope: Scope) -> Result<bool, DbError> {
     // One write, also as part of a caller's transaction (a shared calendar's check first).
     crate::db::write_atomic(conn, |tx| delete_scoped_in(tx, id, scope))
 }
 
-fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, String> {
+fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, DbError> {
     let done = match locate(tx, id)? {
         None => false,
         Some(Target::Single) => {
@@ -618,13 +618,12 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, Str
                     if !list.contains(&rid) {
                         list.push(rid);
                     }
-                    tx.execute("UPDATE calendar_events SET exdates = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1", params![master.id, exdates_json(&list)])
-                        .map_err(|e| e.to_string())?;
+                    tx.execute("UPDATE calendar_events SET exdates = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1", params![master.id, exdates_json(&list)])?;
                 }
                 Scope::Following if !first && master.recurrence_rule.is_none() => {
                     // RDATEs alone: the ones from here on are removed.
-                    let (split, _) = parse_stored_time(&rid).ok_or("Unreadable occurrence")?;
-                    let (_, _, form) = times(&master).ok_or("Unreadable series start")?;
+                    let (split, _) = parse_stored_time(&rid).ok_or_else(|| DbError::corrupt("Unreadable occurrence"))?;
+                    let (_, _, form) = times(&master).ok_or_else(|| DbError::corrupt("Unreadable series start"))?;
                     let mut list = master.exdates.as_deref().map(parse_exdates).unwrap_or_default();
                     for r in super::calendar::master_rdates(tx, &master).into_iter().filter(|r| r.start >= split) {
                         let x = format_stored_time(r.start, form);
@@ -632,8 +631,7 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, Str
                             list.push(x);
                         }
                     }
-                    tx.execute("UPDATE calendar_events SET exdates = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1", params![master.id, exdates_json(&list)])
-                        .map_err(|e| e.to_string())?;
+                    tx.execute("UPDATE calendar_events SET exdates = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1", params![master.id, exdates_json(&list)])?;
                     for o in overrides(tx, &master.id)? {
                         if o.recurrence_id.as_deref().and_then(parse_stored_time).is_some_and(|(t, _)| t >= split) {
                             delete_row(tx, &o.id)?;
@@ -641,8 +639,8 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, Str
                     }
                 }
                 Scope::Following if !first => {
-                    let (m_start, _, form) = times(&master).ok_or("Unreadable series start")?;
-                    let (split, _) = parse_stored_time(&rid).ok_or("Unreadable occurrence")?;
+                    let (m_start, _, form) = times(&master).ok_or_else(|| DbError::corrupt("Unreadable series start"))?;
+                    let (split, _) = parse_stored_time(&rid).ok_or_else(|| DbError::corrupt("Unreadable occurrence"))?;
                     let rule = master.recurrence_rule.clone().unwrap_or_default();
                     let (old_rule, _) = split_rules(&rule, split, form, count_before(&master.id, &rule, m_start, form, split));
                     let keep: Vec<String> = master
@@ -656,8 +654,7 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, Str
                     tx.execute(
                         "UPDATE calendar_events SET recurrence_rule = ?2, exdates = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
                         params![master.id, old_rule, exdates_json(&keep)],
-                    )
-                    .map_err(|e| e.to_string())?;
+                    )?;
                     for o in overrides(tx, &master.id)? {
                         if o.recurrence_id.as_deref().and_then(parse_stored_time).is_some_and(|(t, _)| t >= split) {
                             delete_row(tx, &o.id)?;
@@ -665,7 +662,7 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, Str
                     }
                 }
                 _ => {
-                    tx.execute("DELETE FROM calendar_events WHERE id = ?1 OR series_id = ?1", [&master.id]).map_err(|e| e.to_string())?;
+                    tx.execute("DELETE FROM calendar_events WHERE id = ?1 OR series_id = ?1", [&master.id])?;
                 }
             }
             true

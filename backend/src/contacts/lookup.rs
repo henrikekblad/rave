@@ -39,7 +39,7 @@ pub async fn list(pool: &Arc<DbPoolManager>, user_hash: &str, q: Option<String>,
         Ok(ContactsPage { contacts, total_count })
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))
 }
 
 /// A single autocomplete suggestion.
@@ -119,5 +119,5 @@ pub async fn autocomplete(pool: &DbPoolManager, user_hash: &str, q: Option<&str>
         Ok(suggestions)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))
 }

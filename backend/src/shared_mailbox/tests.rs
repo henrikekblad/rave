@@ -195,14 +195,14 @@ async fn a_removed_members_copy_of_the_mailbox_goes() {
         db::folders::insert_folder_if_new(c, &inbox, Some("/"), "")?;
         db::folders::insert_folder_if_new(c, &sent, Some("/"), "")?;
         db::identities::ensure_shared_identity(c, id, "team@example.com", "Team").map_err(|e| e.to_string())?;
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
 
     remove_member(&s.ctx, mailbox.id, BOB).await.unwrap();
     let (folders, identities) = db::pool::with_user_db(&s.env.ctx.db_pool_manager, &s.env.bob, |c| {
-        Ok((db::folders::get_all_folders(c)?, db::identities::list_identities(c)?))
+        Ok::<_, String>((db::folders::get_all_folders(c)?, db::identities::list_identities(c)?))
     })
     .await
     .unwrap();

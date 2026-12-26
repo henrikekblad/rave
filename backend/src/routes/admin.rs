@@ -356,7 +356,7 @@ pub(crate) async fn verify_reauth(
         // A passwordless passkey stands in only when it is the only factor.
         let passwordless_only = !totp_enrolled && !has_keys && db::mfa::has_passkeys(conn)?;
         if !totp_enrolled && !has_keys && !passwordless_only {
-            return Ok(FactorCheck::NotEnrolled);
+            return Ok::<_, String>(FactorCheck::NotEnrolled);
         }
         if totp::is_locked_out_from(conn, &src)? {
             return Ok(FactorCheck::LockedOut);
@@ -600,7 +600,7 @@ pub async fn list_users(services: AppServices) -> Response {
     };
     let rows = match server::with_server_db(&services.server_db, server::list_users).await {
         Ok(rows) => rows,
-        Err(e) => return directory_error(ChangeError::Failed(e)),
+        Err(e) => return directory_error(ChangeError::Failed(e.to_string())),
     };
     // One row per login whatever its case; the lower-case spelling wins
     // (the one LOGIN_CASE=lower records).
@@ -1155,7 +1155,7 @@ pub async fn start_export(
         for h in &member_of {
             all.extend(crate::calendar::sharing::memberships(c, h)?);
         }
-        Ok(all)
+        Ok::<_, String>(all)
     })
     .await
     .unwrap_or_default();

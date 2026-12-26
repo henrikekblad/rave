@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 use serde::{Deserialize, Serialize};
 
 /// Vacation responder settings (singleton per user).
@@ -36,7 +37,7 @@ fn default_vacation() -> VacationResponder {
     }
 }
 
-pub fn get_vacation(conn: &Connection) -> Result<VacationResponder, String> {
+pub fn get_vacation(conn: &Connection) -> Result<VacationResponder, DbError> {
     let result = conn.query_row(
         "SELECT enabled, subject, body, start_date, end_date, reply_interval_hours
          FROM vacation_responder WHERE id = 1",
@@ -57,19 +58,19 @@ pub fn get_vacation(conn: &Connection) -> Result<VacationResponder, String> {
     match result {
         Ok(v) => Ok(v),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(default_vacation()),
-        Err(e) => Err(format!("Failed to get vacation responder: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get vacation responder")),
     }
 }
 
 pub fn update_vacation(
     conn: &Connection,
     data: &UpdateVacationResponder,
-) -> Result<VacationResponder, String> {
+) -> Result<VacationResponder, DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO vacation_responder (id) VALUES (1)",
         [],
     )
-    .map_err(|e| format!("Failed to ensure vacation row: {e}"))?;
+    .context("Failed to ensure vacation row")?;
 
     let mut sets: Vec<String> = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
@@ -100,7 +101,7 @@ pub fn update_vacation(
     }
     if let Some(h) = data.reply_interval_hours {
         if h < 1 {
-            return Err("reply_interval_hours must be >= 1".to_string());
+            return Err(DbError::invalid("reply_interval_hours must be >= 1"));
         }
         push!("reply_interval_hours", h);
     }
@@ -114,7 +115,7 @@ pub fn update_vacation(
         values.push(Box::new(1i32));
         let refs: Vec<&dyn rusqlite::types::ToSql> = values.iter().map(|v| v.as_ref()).collect();
         conn.execute(&sql, refs.as_slice())
-            .map_err(|e| format!("Failed to update vacation responder: {e}"))?;
+            .context("Failed to update vacation responder")?;
     }
 
     get_vacation(conn)
@@ -126,7 +127,7 @@ pub fn should_reply_and_record(
     conn: &Connection,
     sender_email: &str,
     interval_hours: i64,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     crate::write_atomic(conn, |conn| should_reply_and_record_in(conn, sender_email, interval_hours))
 }
 
@@ -134,7 +135,7 @@ fn should_reply_and_record_in(
     conn: &Connection,
     sender_email: &str,
     interval_hours: i64,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let existing: Option<String> = conn
         .query_row(
             "SELECT replied_at FROM vacation_replies WHERE sender_email = ?1",
@@ -142,7 +143,7 @@ fn should_reply_and_record_in(
             |row| row.get(0),
         )
         .optional()
-        .map_err(|e| format!("Failed to query vacation_replies: {e}"))?;
+        .context("Failed to query vacation_replies")?;
 
     if let Some(replied_at) = existing {
         // Check if enough time has passed.
@@ -152,7 +153,7 @@ fn should_reply_and_record_in(
                 params![replied_at],
                 |row| row.get(0),
             )
-            .map_err(|e| format!("Failed to compute elapsed time: {e}"))?;
+            .context("Failed to compute elapsed time")?;
         if elapsed < interval_hours {
             return Ok(false);
         }
@@ -161,13 +162,13 @@ fn should_reply_and_record_in(
             "UPDATE vacation_replies SET replied_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE sender_email = ?1",
             params![sender_email],
         )
-        .map_err(|e| format!("Failed to update vacation_replies: {e}"))?;
+        .context("Failed to update vacation_replies")?;
     } else {
         conn.execute(
             "INSERT INTO vacation_replies (sender_email) VALUES (?1)",
             params![sender_email],
         )
-        .map_err(|e| format!("Failed to insert vacation_reply: {e}"))?;
+        .context("Failed to insert vacation_reply")?;
     }
 
     Ok(true)
@@ -175,13 +176,13 @@ fn should_reply_and_record_in(
 
 /// Purge stale vacation reply records older than interval_hours, so the
 /// table doesn't grow unbounded when vacation is toggled on/off repeatedly.
-pub fn purge_old_replies(conn: &Connection, interval_hours: i64) -> Result<(), String> {
+pub fn purge_old_replies(conn: &Connection, interval_hours: i64) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM vacation_replies
          WHERE CAST((julianday('now') - julianday(replied_at)) * 24 AS INTEGER) > ?1",
         params![interval_hours * 2],
     )
-    .map_err(|e| format!("Failed to purge vacation_replies: {e}"))?;
+    .context("Failed to purge vacation_replies")?;
     Ok(())
 }
 

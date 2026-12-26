@@ -52,7 +52,7 @@ pub fn forget_user(conn: &rusqlite::Connection, login: &str) -> Result<usize, St
     for hash in server::hashes_for_login(conn, login)? {
         crate::files::sharing::forget_user(conn, &hash)?;
     }
-    server::forget_login_rows(conn, login)
+    server::forget_login_rows(conn, login).map_err(String::from)
 }
 
 /// When the user's mail is purged, for a deletion at `pending_at`.
@@ -80,7 +80,7 @@ pub async fn begin(services: &crate::app::AppServices, login: &str) -> Result<i6
     // Sign-in is off in the directory; without the mark there is no purge.
     server::with_server_db(&services.server_db, move |c| server::mark_deletion(c, &l, &hash, now))
         .await
-        .map_err(BeginError::Mark)?;
+        .map_err(|e| BeginError::Mark(e.to_string()))?;
     let l = login.to_string();
     if let Err(e) = server::with_server_db(&services.server_db, move |c| {
         server::revoke_sso_invitations_for_login(c, &l, now)
@@ -123,7 +123,7 @@ pub async fn purge_user(ctx: &PurgeCtx, login: &str) -> Result<(), String> {
     let left = server::with_server_db(&ctx.server_db, move |c| {
         let left = crate::users::login_case::orphan_leftovers(c, &data_dir, &l, now)?;
         forget_user(c, &l)?;
-        Ok(left)
+        Ok::<_, String>(left)
     })
     .await?;
     // A shared mailbox's owner: the mailbox is gone with it.

@@ -1,4 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::{DbContext, DbError};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -328,43 +329,43 @@ fn escape_like(term: &str) -> String {
 /// address, it fails (the unique address). A contact without an address
 /// has `email` empty (any number of them). Atomic, in a transaction or not
 /// (a savepoint of its own).
-pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), String> {
+pub fn upsert_contact(conn: &Connection, contact: &Contact) -> Result<(), DbError> {
     upsert_in_savepoint(conn, contact, false)
 }
 
 /// Another contact than `id` whose main address is exactly `email`: whether
 /// it is in an address book. `None` when there is none (or `email` is empty).
-pub fn address_holder(conn: &Connection, email: &str, id: &str) -> Result<Option<bool>, String> {
+pub fn address_holder(conn: &Connection, email: &str, id: &str) -> Result<Option<bool>, DbError> {
     if email.is_empty() {
         return Ok(None);
     }
     conn.query_row("SELECT book_id IS NOT NULL FROM contacts WHERE email = ?1 AND id <> ?2 LIMIT 1", params![email, id], |r| r.get::<_, bool>(0))
         .optional()
-        .map_err(|e| format!("Failed to read contacts: {e}"))
+        .context("Failed to read contacts")
 }
 
 /// [`upsert_contact`] for the contact form (and older clients that relied on
 /// INSERT OR REPLACE): another contact with this very address gives way.
 /// Only for a change the user made; syncs never remove contacts this way.
-pub fn upsert_contact_replacing(conn: &Connection, contact: &Contact) -> Result<(), String> {
+pub fn upsert_contact_replacing(conn: &Connection, contact: &Contact) -> Result<(), DbError> {
     upsert_in_savepoint(conn, contact, true)
 }
 
-fn upsert_in_savepoint(conn: &Connection, contact: &Contact, replace: bool) -> Result<(), String> {
-    conn.execute_batch("SAVEPOINT upsert_contact").map_err(|e| format!("Failed to upsert contact: {e}"))?;
+fn upsert_in_savepoint(conn: &Connection, contact: &Contact, replace: bool) -> Result<(), DbError> {
+    conn.execute_batch("SAVEPOINT upsert_contact").context("Failed to upsert contact")?;
     let r = upsert_contact_rows(conn, contact, replace);
     let end = if r.is_ok() { "RELEASE upsert_contact" } else { "ROLLBACK TO upsert_contact; RELEASE upsert_contact" };
-    conn.execute_batch(end).map_err(|e| format!("Failed to upsert contact: {e}"))?;
+    conn.execute_batch(end).context("Failed to upsert contact")?;
     r
 }
 
-fn upsert_contact_rows(conn: &Connection, contact: &Contact, replace: bool) -> Result<(), String> {
+fn upsert_contact_rows(conn: &Connection, contact: &Contact, replace: bool) -> Result<(), DbError> {
     if replace {
         // Only another contact with this very address: contacts without one
         // never give way to each other, nor one of an address book (the
         // insert then fails on the unique address).
         conn.execute("DELETE FROM contacts WHERE email = ?2 AND email <> '' AND id <> ?1 AND book_id IS NULL", params![contact.id, contact.email])
-            .map_err(|e| format!("Failed to upsert contact: {e}"))?;
+            .context("Failed to upsert contact")?;
     }
     conn.execute(
         "INSERT INTO contacts
@@ -399,22 +400,20 @@ fn upsert_contact_rows(conn: &Connection, contact: &Contact, replace: bool) -> R
             serde_json::to_string(&contact.addresses).unwrap_or_else(|_| "[]".into()),
         ],
     )
-    .map_err(|e| format!("Failed to upsert contact: {e}"))?;
+    .context("Failed to upsert contact")?;
     Ok(())
 }
 
 /// Every address of a contact with a photo (lower-case; the first address
 /// first), with the contact's id and photo version: senders' photos.
-pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, String)>, DbError> {
     let mut stmt = conn
-        .prepare("SELECT id, email, emails, photo FROM contacts WHERE photo IS NOT NULL AND photo != ''")
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT id, email, emails, photo FROM contacts WHERE photo IS NOT NULL AND photo != ''")?;
     let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json_list(r.get(2)?), r.get::<_, String>(3)?)))
-        .map_err(|e| e.to_string())?;
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json_list(r.get(2)?), r.get::<_, String>(3)?)))?;
     let mut out = Vec::new();
     for row in rows {
-        let (id, email, more, photo) = row.map_err(|e| e.to_string())?;
+        let (id, email, more, photo) = row?;
         for address in std::iter::once(email).chain(more.into_iter().map(|e| e.value)) {
             // A contact without an address (only a phone) has no sender photo.
             if address.trim().is_empty() {
@@ -427,20 +426,20 @@ pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, Strin
 }
 
 /// Get a contact by its primary key `id`. Returns `None` if not found.
-pub fn get_contact(conn: &Connection, id: &str) -> Result<Option<Contact>, String> {
+pub fn get_contact(conn: &Connection, id: &str) -> Result<Option<Contact>, DbError> {
     let sql = format!("SELECT {CONTACT_SELECT_COLS} FROM contacts WHERE id = ?1");
     let result = conn.query_row(&sql, params![id], row_to_contact);
 
     match result {
         Ok(c) => Ok(Some(c)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get contact: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get contact")),
     }
 }
 
 /// Get a contact by email address. Returns `None` if not found, and for an
 /// empty address (contacts without one are not found by it).
-pub fn get_contact_by_email(conn: &Connection, email: &str) -> Result<Option<Contact>, String> {
+pub fn get_contact_by_email(conn: &Connection, email: &str) -> Result<Option<Contact>, DbError> {
     if email.trim().is_empty() {
         return Ok(None);
     }
@@ -450,7 +449,7 @@ pub fn get_contact_by_email(conn: &Connection, email: &str) -> Result<Option<Con
     match result {
         Ok(c) => Ok(Some(c)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get contact by email: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get contact by email")),
     }
 }
 
@@ -466,7 +465,7 @@ pub fn list_contacts(
     search: Option<&str>,
     limit: u32,
     offset: u32,
-) -> Result<Vec<Contact>, String> {
+) -> Result<Vec<Contact>, DbError> {
     let (sql, has_search) = match search {
         Some(q) if !q.is_empty() => {
             let escaped = escape_like(q);
@@ -497,26 +496,26 @@ pub fn list_contacts(
             let pattern = format!("%{escaped}%");
             let mut stmt = conn
                 .prepare(&sql)
-                .map_err(|e| format!("Failed to prepare list_contacts: {e}"))?;
+                .context("Failed to prepare list_contacts")?;
             let rows = stmt
                 .query_map(params![pattern, limit, offset], row_to_contact)
-                .map_err(|e| format!("Failed to query contacts: {e}"))?;
+                .context("Failed to query contacts")?;
             let mut contacts = Vec::new();
             for row in rows {
-                contacts.push(row.map_err(|e| format!("Failed to read contact row: {e}"))?);
+                contacts.push(row.context("Failed to read contact row")?);
             }
             Ok(contacts)
         }
         None => {
             let mut stmt = conn
                 .prepare(&sql)
-                .map_err(|e| format!("Failed to prepare list_contacts: {e}"))?;
+                .context("Failed to prepare list_contacts")?;
             let rows = stmt
                 .query_map(params![limit, offset], row_to_contact)
-                .map_err(|e| format!("Failed to query contacts: {e}"))?;
+                .context("Failed to query contacts")?;
             let mut contacts = Vec::new();
             for row in rows {
-                contacts.push(row.map_err(|e| format!("Failed to read contact row: {e}"))?);
+                contacts.push(row.context("Failed to read contact row")?);
             }
             Ok(contacts)
         }
@@ -524,7 +523,7 @@ pub fn list_contacts(
 }
 
 /// Count contacts with optional search filter (same WHERE clause as list_contacts).
-pub fn count_contacts(conn: &Connection, search: Option<&str>) -> Result<usize, String> {
+pub fn count_contacts(conn: &Connection, search: Option<&str>) -> Result<usize, DbError> {
     match search {
         Some(q) if !q.is_empty() => {
             let escaped = escape_like(q);
@@ -534,21 +533,21 @@ pub fn count_contacts(conn: &Connection, search: Option<&str>) -> Result<usize, 
                 params![pattern],
                 |row| row.get::<_, usize>(0),
             )
-            .map_err(|e| format!("Failed to count contacts: {e}"))
+            .context("Failed to count contacts")
         }
         _ => conn
             .query_row("SELECT COUNT(*) FROM contacts", [], |row| {
                 row.get::<_, usize>(0)
             })
-            .map_err(|e| format!("Failed to count contacts: {e}")),
+            .context("Failed to count contacts"),
     }
 }
 
 /// Delete a contact by id. Returns `true` if a row was deleted.
-pub fn delete_contact(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_contact(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM contacts WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete contact: {e}"))?;
+        .context("Failed to delete contact")?;
     if deleted > 0 {
         // People in chats linked to it show their network names again.
         crate::chat_links::remove_contact(conn, id)?;
@@ -559,7 +558,7 @@ pub fn delete_contact(conn: &Connection, id: &str) -> Result<bool, String> {
 /// Search contacts by name or email using LIKE with escaped wildcards, for
 /// suggesting recipients: only contacts with an address.
 /// Results are ordered by name ascending.
-pub fn search_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<Contact>, String> {
+pub fn search_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<Contact>, DbError> {
     let escaped = escape_like(query);
     let pattern = format!("%{escaped}%");
 
@@ -572,14 +571,14 @@ pub fn search_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec
 
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare search_contacts: {e}"))?;
+        .context("Failed to prepare search_contacts")?;
     let rows = stmt
         .query_map(params![pattern, limit], row_to_contact)
-        .map_err(|e| format!("Failed to query search contacts: {e}"))?;
+        .context("Failed to query search contacts")?;
 
     let mut contacts = Vec::new();
     for row in rows {
-        contacts.push(row.map_err(|e| format!("Failed to read contact row: {e}"))?);
+        contacts.push(row.context("Failed to read contact row")?);
     }
     Ok(contacts)
 }
@@ -611,16 +610,16 @@ pub fn phone_matches(phone: &str, query_digits: &str) -> bool {
 /// The name and phone numbers of every named contact with a phone number
 /// (chat: names for people the networks only know by number).
 #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
-pub fn names_with_phones(conn: &Connection) -> Result<Vec<(String, Vec<String>)>, String> {
+pub fn names_with_phones(conn: &Connection) -> Result<Vec<(String, Vec<String>)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT name, phones FROM contacts WHERE name <> '' AND phones IS NOT NULL AND phones <> '[]' ORDER BY name COLLATE NOCASE, id")
-        .map_err(|e| format!("Failed to prepare names_with_phones: {e}"))?;
+        .context("Failed to prepare names_with_phones")?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, json_list(r.get(1)?))))
-        .map_err(|e| format!("Failed to query contacts: {e}"))?;
+        .context("Failed to query contacts")?;
     let mut out = Vec::new();
     for row in rows {
-        let (name, phones) = row.map_err(|e| format!("Failed to read contact row: {e}"))?;
+        let (name, phones) = row.context("Failed to read contact row")?;
         out.push((name, phones.into_iter().map(|p| p.value).collect()));
     }
     Ok(out)
@@ -630,7 +629,7 @@ pub fn names_with_phones(conn: &Connection) -> Result<Vec<(String, Vec<String>)>
 /// name, any email address, the company, a postal address or a phone
 /// number (as written, or by its digits when the query looks like one).
 /// Contacts without an email address are included. By name, at most `limit`.
-pub fn find_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<Contact>, String> {
+pub fn find_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<Contact>, DbError> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(Vec::new());
@@ -642,25 +641,25 @@ pub fn find_contacts(conn: &Connection, query: &str, limit: u32) -> Result<Vec<C
          ORDER BY name COLLATE NOCASE ASC, id
          LIMIT ?2"
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare find_contacts: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare find_contacts")?;
     let mut found: Vec<Contact> = stmt
         .query_map(params![pattern, limit], row_to_contact)
-        .map_err(|e| format!("Failed to query contacts: {e}"))?
+        .context("Failed to query contacts")?
         .collect::<Result<_, _>>()
-        .map_err(|e| format!("Failed to read contact row: {e}"))?;
+        .context("Failed to read contact row")?;
     if let Some(digits) = phone_query_digits(q) {
         // Only the names and phones of every contact are read; the hits that
         // make the limit in full after.
         let mut stmt = conn
             .prepare("SELECT id, name, phones FROM contacts WHERE phones IS NOT NULL AND phones <> '[]'")
-            .map_err(|e| format!("Failed to prepare find_contacts: {e}"))?;
+            .context("Failed to prepare find_contacts")?;
         let rows = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json_list(r.get(2)?))))
-            .map_err(|e| format!("Failed to query contacts: {e}"))?;
+            .context("Failed to query contacts")?;
         // (lower-case name, id, the contact when already read)
         let mut all: Vec<(String, String, Option<Contact>)> = found.drain(..).map(|c| (c.name.to_lowercase(), c.id.clone(), Some(c))).collect();
         for row in rows {
-            let (id, name, phones) = row.map_err(|e| format!("Failed to read contact row: {e}"))?;
+            let (id, name, phones) = row.context("Failed to read contact row")?;
             if !all.iter().any(|(_, f, _)| *f == id) && phones.iter().any(|p| phone_matches(&p.value, &digits)) {
                 all.push((name.to_lowercase(), id, None));
             }
@@ -684,7 +683,7 @@ pub fn search_known_addresses(
     conn: &Connection,
     query: &str,
     limit: u32,
-) -> Result<Vec<KnownAddress>, String> {
+) -> Result<Vec<KnownAddress>, DbError> {
     let escaped = escape_like(query);
     let pattern = format!("%{escaped}%");
 
@@ -699,7 +698,7 @@ pub fn search_known_addresses(
 
     let mut stmt = conn
         .prepare(sql)
-        .map_err(|e| format!("Failed to prepare search_known_addresses: {e}"))?;
+        .context("Failed to prepare search_known_addresses")?;
 
     let rows = stmt
         .query_map(params![pattern, limit], |row| {
@@ -708,11 +707,11 @@ pub fn search_known_addresses(
                 name: row.get(1)?,
             })
         })
-        .map_err(|e| format!("Failed to query known addresses: {e}"))?;
+        .context("Failed to query known addresses")?;
 
     let mut addresses = Vec::new();
     for row in rows {
-        addresses.push(row.map_err(|e| format!("Failed to read known address row: {e}"))?);
+        addresses.push(row.context("Failed to read known address row")?);
     }
     Ok(addresses)
 }
@@ -736,13 +735,13 @@ pub fn is_plausible_address(email: &str) -> bool {
 }
 
 /// `(last_sent, last_received)` per lower-cased known address.
-pub fn address_recency(conn: &Connection) -> Result<std::collections::HashMap<String, (i64, i64)>, String> {
+pub fn address_recency(conn: &Connection) -> Result<std::collections::HashMap<String, (i64, i64)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT lower(email), MAX(last_sent), MAX(last_received) FROM known_addresses GROUP BY lower(email)")
-        .map_err(|e| format!("Failed to prepare address_recency: {e}"))?;
+        .context("Failed to prepare address_recency")?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))))
-        .map_err(|e| format!("Failed to query address_recency: {e}"))?;
+        .context("Failed to query address_recency")?;
     Ok(rows.flatten().collect())
 }
 
@@ -768,7 +767,7 @@ pub fn populate_known_addresses(
     cc_json: &str,
     date_epoch: i64,
     direction: MailDirection,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     // Junk and trash teach nothing: spam senders must not become suggestions.
     if direction == MailDirection::Ignored {
         return Ok(());
@@ -782,7 +781,7 @@ pub fn populate_known_addresses(
                  last_received = MAX(last_received, excluded.last_received)",
             params![from_address, from_name, received],
         )
-        .map_err(|e| format!("Failed to insert known address (from): {e}"))?;
+        .context("Failed to insert known address (from)")?;
     }
 
     let sent = if direction == MailDirection::Sent { date_epoch } else { 0 };
@@ -794,7 +793,7 @@ pub fn populate_known_addresses(
 
 /// Parse a JSON array of `{"address": "...", "name": "..."}` objects and insert
 /// each into `known_addresses`.
-fn insert_addresses_from_json(conn: &Connection, json: &str, last_sent: i64) -> Result<(), String> {
+fn insert_addresses_from_json(conn: &Connection, json: &str, last_sent: i64) -> Result<(), DbError> {
     let entries: Vec<serde_json::Value> = match serde_json::from_str(json) {
         Ok(v) => v,
         Err(_) => return Ok(()), // Invalid JSON, skip silently.
@@ -816,7 +815,7 @@ fn insert_addresses_from_json(conn: &Connection, json: &str, last_sent: i64) -> 
                  last_sent = MAX(last_sent, excluded.last_sent)",
             params![email, name, last_sent],
         )
-        .map_err(|e| format!("Failed to insert known address (json): {e}"))?;
+        .context("Failed to insert known address (json)")?;
     }
 
     Ok(())
@@ -825,7 +824,7 @@ fn insert_addresses_from_json(conn: &Connection, json: &str, last_sent: i64) -> 
 /// Increment the contact_count by 1 and set last_contacted to now for the
 /// contact with the given email address.
 #[allow(dead_code)]
-pub fn increment_contact_count(conn: &Connection, email: &str) -> Result<(), String> {
+pub fn increment_contact_count(conn: &Connection, email: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE contacts
          SET contact_count = contact_count + 1,
@@ -834,7 +833,7 @@ pub fn increment_contact_count(conn: &Connection, email: &str) -> Result<(), Str
          WHERE email = ?1 AND email <> ''",
         params![email],
     )
-    .map_err(|e| format!("Failed to increment contact count: {e}"))?;
+    .context("Failed to increment contact count")?;
     Ok(())
 }
 
@@ -842,7 +841,7 @@ pub fn increment_contact_count(conn: &Connection, email: &str) -> Result<(), Str
 /// Uses INSERT OR IGNORE so existing contacts are not overwritten.
 /// Source is set to 'auto'.
 #[allow(dead_code)]
-pub fn auto_add_contact(conn: &Connection, email: &str, name: &str) -> Result<(), String> {
+pub fn auto_add_contact(conn: &Connection, email: &str, name: &str) -> Result<(), DbError> {
     if email.trim().is_empty() {
         return Ok(());
     }
@@ -852,7 +851,7 @@ pub fn auto_add_contact(conn: &Connection, email: &str, name: &str) -> Result<()
          VALUES (?1, ?2, ?3, 'auto')",
         params![id, email, name],
     )
-    .map_err(|e| format!("Failed to auto-add contact: {e}"))?;
+    .context("Failed to auto-add contact")?;
     Ok(())
 }
 

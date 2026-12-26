@@ -31,7 +31,7 @@ async fn mailbox(e: &Env, owner: &str, id: i64, role: Role, allowed: bool, ticke
             ids.push(id);
             store::set_token_mailboxes(c, &token_id, &ids).map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -433,7 +433,7 @@ async fn members_tick_only_mailboxes_that_allow_agents_and_adding_one_asks_for_t
         store::set_member(c, others, "bob@example.com", Role::Send, 2, "a").map_err(s)?;
         store::set_agents_allowed(c, open, true).map_err(s)?;
         store::set_agents_allowed(c, others, true).map_err(s)?;
-        Ok((open, closed, others))
+        Ok::<_, String>((open, closed, others))
     })
     .await
     .unwrap();

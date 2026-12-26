@@ -356,7 +356,7 @@ pub async fn get_sync_problems(Extension(session): Extension<SessionState>, serv
     let now = chrono::Utc::now().timestamp();
     let problems = crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| crate::db::sync_problems::problems(c, now))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(Json(serde_json::json!({ "problems": problems })).into_response())
 }
 

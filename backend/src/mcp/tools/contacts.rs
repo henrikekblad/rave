@@ -147,7 +147,7 @@ pub(super) async fn search_contacts(ctx: &ToolCtx, a: SearchArgs) -> Result<Tool
         return Err("Give a name, address, company or phone number".into());
     }
     let limit = a.limit.unwrap_or(20).clamp(1, MAX_CONTACTS as u32);
-    let found = user_db(ctx, move |c| db::contacts::find_contacts(c, &a.query, limit)).await?;
+    let found = user_db(ctx, move |c| db::contacts::find_contacts(c, &a.query, limit).map_err(String::from)).await?;
     let rows: Vec<Value> = found
         .iter()
         .map(|c| {
@@ -176,7 +176,7 @@ async fn find(ctx: &ToolCtx, id: Option<String>, email: Option<String>) -> Resul
     let email = email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let asked = id.clone();
     let found = match (id, email) {
-        (Some(id), None) => user_db(ctx, move |c| db::contacts::get_contact(c, &id)).await?,
+        (Some(id), None) => user_db(ctx, move |c| db::contacts::get_contact(c, &id).map_err(String::from)).await?,
         (None, Some(email)) => user_db(ctx, move |c| {
             let hits = db::contacts::find_contacts(c, &email, 200)?;
             Ok(hits.into_iter().find(|h| all_emails(h).iter().any(|e| e.value.trim().eq_ignore_ascii_case(&email))))
@@ -186,7 +186,7 @@ async fn find(ctx: &ToolCtx, id: Option<String>, email: Option<String>) -> Resul
     };
     if found.is_none()
         && let Some(id) = asked
-        && let Some(into) = user_db(ctx, move |c| crate::contacts::merge::merged_into(c, &id)).await?
+        && let Some(into) = user_db(ctx, move |c| crate::contacts::merge::merged_into(c, &id).map_err(String::from)).await?
     {
         // Merged into another contact (Contacts → Duplicates): that one has it all now.
         return Err(ToolError::from(format!("No such contact: it was merged into contact_id {into}")));
@@ -195,7 +195,7 @@ async fn find(ctx: &ToolCtx, id: Option<String>, email: Option<String>) -> Resul
 }
 
 async fn books(ctx: &ToolCtx) -> Result<Vec<ContactBook>, ToolError> {
-    user_db(ctx, crate::contacts::address_books::contact_books).await
+    user_db(ctx, |c| crate::contacts::address_books::contact_books(c).map_err(String::from)).await
 }
 
 pub(super) async fn get_contact(ctx: &ToolCtx, a: GetArgs) -> Result<ToolOutput, ToolError> {

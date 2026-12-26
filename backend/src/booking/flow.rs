@@ -47,6 +47,12 @@ impl From<String> for FlowError {
     }
 }
 
+impl From<crate::db::DbError> for FlowError {
+    fn from(e: crate::db::DbError) -> Self {
+        FlowError::Db(e.to_string())
+    }
+}
+
 impl FlowError {
     pub fn code(&self) -> &'static str {
         match self {
@@ -471,7 +477,7 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
     let (start, vt, mt, bid) = (req.start, verify_token.clone(), manage_token.clone(), id.clone());
     let p = page.clone();
     let (booking, event, mails) = owner_db(services, &visit.owner_hash, move |conn| {
-        db::write_atomic_typed(conn, |c| {
+        db::write_atomic(conn, |c| {
             let now_t = Utc::now();
             let now = now_t.timestamp();
             store::expire(c, now)?;
@@ -661,7 +667,7 @@ pub async fn verify(services: &AppServices, visit: &Visit, id: &str, token: &str
     let links = Links::new(services, &page.slug);
     let p = page.clone();
     let (b, event, mails, changed) = owner_db(services, &visit.owner_hash, move |conn| {
-        db::write_atomic_typed(conn, |c| {
+        db::write_atomic(conn, |c| {
             let now = now();
             let Some(b) = store::booking(c, &id)?.filter(|b| b.page_id == p.id) else { return Err(FlowError::BadToken) };
             if !b.verify_hash.as_deref().is_some_and(|h| super::token_matches(&token, h)) {
@@ -755,7 +761,7 @@ pub async fn cancel(services: &AppServices, visit: &Visit, id: &str, actor: Acto
     let sending = sending.unwrap_or_else(|| mail::sending_for(services, &visit.owner_hash, &visit.owner_login));
     let (bid, login) = (b.id.clone(), visit.owner_login.clone());
     let before = owner_db(services, &visit.owner_hash, move |conn| {
-        db::write_atomic_typed(conn, |c| {
+        db::write_atomic(conn, |c| {
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
             let mut before = None;
             if let Some(ev) = b.event_id.as_deref().filter(|e| store::event_exists(c, e).unwrap_or(false)) {
@@ -802,7 +808,7 @@ pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor
         None => Who::Email(b.email.clone()),
     };
     let (moved, objs) = owner_db(services, &visit.owner_hash, move |conn| {
-        db::write_atomic_typed(conn, |c| {
+        db::write_atomic(conn, |c| {
             let now_dt = Utc::now();
             let now = now_dt.timestamp();
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
@@ -875,7 +881,7 @@ pub async fn approve(services: &AppServices, session: &SessionState, visit: &Vis
     let bid = b.id.clone();
     let (p, login) = (visit.page.clone(), visit.owner_login.clone());
     let (b, event) = owner_db(services, &visit.owner_hash, move |conn| {
-        db::write_atomic_typed(conn, |c| {
+        db::write_atomic(conn, |c| {
             let now = now();
             c.execute(
                 "UPDATE bookings SET status = 'confirmed', secret_hash = ?2, updated_at = ?3 WHERE id = ?1",
@@ -916,7 +922,7 @@ pub async fn decline(services: &AppServices, session: &SessionState, visit: &Vis
     }
     let (bid, p, login) = (b.id.clone(), visit.page.clone(), visit.owner_login.clone());
     let mails = owner_db(services, &visit.owner_hash, move |conn| {
-        db::write_atomic_typed(conn, |c| {
+        db::write_atomic(conn, |c| {
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
             if let Some(ev) = b.event_id.as_deref() {
                 db::calendar::delete_event(c, ev)?;

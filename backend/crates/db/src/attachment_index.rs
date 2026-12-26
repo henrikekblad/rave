@@ -3,6 +3,7 @@
 //! to try them again. The text itself lives only in the search index.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 pub const FAILED: i64 = 2;
@@ -19,7 +20,7 @@ fn backoff_secs(attempts: i64) -> i64 {
 /// Messages whose attachments are still to be indexed (newest first): body
 /// indexed (cached or not), never looked at or due for another try, in a
 /// searched folder.
-pub fn pending(conn: &Connection, limit: u32, now: i64) -> Result<Vec<(String, u32)>, String> {
+pub fn pending(conn: &Connection, limit: u32, now: i64) -> Result<Vec<(String, u32)>, DbError> {
     let sql = format!(
         "SELECT folder, uid FROM messages
          WHERE has_attachments = 1 AND indexed = 1 AND attachment_state IN (0, 2)
@@ -27,26 +28,26 @@ pub fn pending(conn: &Connection, limit: u32, now: i64) -> Result<Vec<(String, u
          ORDER BY date_epoch DESC LIMIT ?1",
         crate::folder_kind::sql_not_excluded(conn, "folder")
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare attachment backlog: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare attachment backlog")?;
     stmt.query_map(params![limit, now], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))
         .and_then(|rows| rows.collect())
-        .map_err(|e| format!("Failed to read attachment backlog: {e}"))
+        .context("Failed to read attachment backlog")
 }
 
 /// The message's attachments are in the index (`count` of them with text).
-pub fn mark_done(conn: &Connection, folder: &str, uid: u32, count: u32) -> Result<(), String> {
+pub fn mark_done(conn: &Connection, folder: &str, uid: u32, count: u32) -> Result<(), DbError> {
     conn.execute(
         "UPDATE messages SET attachment_state = 1, attachment_retry_at = 0, attachments_indexed = ?3
          WHERE folder = ?1 AND uid = ?2",
         params![folder, uid, count],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to record indexed attachments: {e}"))
+    .context("Failed to record indexed attachments")
 }
 
 /// Extraction failed (some text, `count` attachments, may be indexed): try
 /// again after a backoff, or give up after `MAX_ATTEMPTS`.
-pub fn mark_failed(conn: &Connection, folder: &str, uid: u32, count: u32, now: i64) -> Result<(), String> {
+pub fn mark_failed(conn: &Connection, folder: &str, uid: u32, count: u32, now: i64) -> Result<(), DbError> {
     let attempts: i64 = conn
         .query_row("SELECT attachment_attempts FROM messages WHERE folder = ?1 AND uid = ?2", params![folder, uid], |r| r.get(0))
         .unwrap_or(0)
@@ -59,20 +60,20 @@ pub fn mark_failed(conn: &Connection, folder: &str, uid: u32, count: u32, now: i
         params![folder, uid, state, attempts, retry_at, count],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to record an attachment failure: {e}"))
+    .context("Failed to record an attachment failure")
 }
 
 /// Start over (the search index was cleared): every message is to do again.
-pub fn reset_all(conn: &Connection) -> Result<usize, String> {
+pub fn reset_all(conn: &Connection) -> Result<usize, DbError> {
     // Everything is read again with today's setup: no re-check needed.
     conn.execute("UPDATE attachment_recheck SET finished = 1", [])
-        .map_err(|e| format!("Failed to reset attachment indexing: {e}"))?;
+        .context("Failed to reset attachment indexing")?;
     conn.execute(
         "UPDATE messages SET attachment_state = 0, attachment_attempts = 0, attachment_retry_at = 0, attachments_indexed = 0
          WHERE attachment_state != 0 OR attachment_attempts != 0 OR attachments_indexed != 0",
         [],
     )
-    .map_err(|e| format!("Failed to reset attachment indexing: {e}"))
+    .context("Failed to reset attachment indexing")
 }
 
 // ---------------------------------------------------------------------------
@@ -98,19 +99,19 @@ pub struct RecheckRow {
 /// when it changed. A database that never recorded one counts as read with
 /// `legacy_key` (Rave before OCR support). True while a re-check is to do.
 #[cfg(any(test, feature = "test-support"))]
-pub fn start_recheck(conn: &Connection, key: &str, legacy_key: &str) -> Result<bool, String> {
+pub fn start_recheck(conn: &Connection, key: &str, legacy_key: &str) -> Result<bool, DbError> {
     start_recheck_unless(conn, key, legacy_key, |_| false)
 }
 
 /// `start_recheck`, except that a recorded key for which `reads_no_less`
 /// holds (it read at least what `key` reads: languages dropped) is replaced
 /// by `key` without a re-check.
-pub fn start_recheck_unless(conn: &Connection, key: &str, legacy_key: &str, reads_no_less: impl Fn(&str) -> bool) -> Result<bool, String> {
+pub fn start_recheck_unless(conn: &Connection, key: &str, legacy_key: &str, reads_no_less: impl Fn(&str) -> bool) -> Result<bool, DbError> {
     let row: Option<(String, bool)> = conn
         .query_row("SELECT extractor, finished FROM attachment_recheck WHERE id = 1", [], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)))
         .optional()
-        .map_err(|e| format!("Failed to read the attachment re-check: {e}"))?;
-    let err = |e: rusqlite::Error| format!("Failed to record the attachment re-check: {e}");
+        .context("Failed to read the attachment re-check")?;
+    let err = |e: rusqlite::Error| DbError::from(e).context("Failed to record the attachment re-check");
     match row {
         Some((known, finished)) if known == key => Ok(!finished),
         Some((known, finished)) if reads_no_less(&known) => {
@@ -138,10 +139,10 @@ pub fn start_recheck_unless(conn: &Connection, key: &str, legacy_key: &str, read
 }
 
 /// The extractor key recorded by the last `start_recheck_unless`, if any.
-pub fn recorded_extractor(conn: &Connection) -> Result<Option<String>, String> {
+pub fn recorded_extractor(conn: &Connection) -> Result<Option<String>, DbError> {
     conn.query_row("SELECT extractor FROM attachment_recheck WHERE id = 1", [], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read the attachment re-check: {e}"))
+        .context("Failed to read the attachment re-check")
 }
 
 /// Record `key` as the extractor setup and queue again only the messages
@@ -151,9 +152,9 @@ pub fn recorded_extractor(conn: &Connection) -> Result<Option<String>, String> {
 /// type, instead of the full re-check of every attachment that gave no
 /// text. A re-check under way carries on as it was. In one transaction.
 /// Returns the messages queued.
-pub fn requeue_for_key(conn: &Connection, key: &str, like: &[&str], wants: impl Fn(&str) -> bool) -> Result<usize, String> {
-    let err = |e: rusqlite::Error| format!("Failed to queue attachments again: {e}");
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+pub fn requeue_for_key(conn: &Connection, key: &str, like: &[&str], wants: impl Fn(&str) -> bool) -> Result<usize, DbError> {
+    let err = |e: rusqlite::Error| DbError::from(e).context("Failed to queue attachments again");
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     let matches = if like.is_empty() { "0".to_string() } else { like.iter().map(|_| "attachments_json LIKE ?").collect::<Vec<_>>().join(" OR ") };
     let sql = format!(
         "SELECT rowid, attachments_json FROM messages
@@ -177,38 +178,38 @@ pub fn requeue_for_key(conn: &Connection, key: &str, like: &[&str], wants: impl 
         }
     }
     tx.execute("UPDATE attachment_recheck SET extractor = ?1 WHERE id = 1", [key])
-        .map_err(|e| format!("Failed to record the attachment re-check: {e}"))?;
-    tx.commit().map_err(|e| format!("Failed to commit: {e}"))?;
+        .context("Failed to record the attachment re-check")?;
+    tx.commit().context("Failed to commit")?;
     Ok(queued)
 }
 
 /// The next `limit` messages with attachments the re-check has not seen
 /// (in searched folders), and where it is.
-pub fn recheck_batch(conn: &Connection, limit: u32) -> Result<Vec<RecheckRow>, String> {
+pub fn recheck_batch(conn: &Connection, limit: u32) -> Result<Vec<RecheckRow>, DbError> {
     let after: i64 = conn
         .query_row("SELECT after_rowid FROM attachment_recheck WHERE id = 1 AND finished = 0", [], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read the attachment re-check: {e}"))?
+        .context("Failed to read the attachment re-check")?
         .unwrap_or(i64::MAX);
     let sql = format!(
         "SELECT rowid, attachment_state, attachments_indexed, attachments_json FROM messages
          WHERE rowid > ?1 AND has_attachments = 1 AND {} ORDER BY rowid LIMIT ?2",
         crate::folder_kind::sql_not_excluded(conn, "folder")
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare the attachment re-check: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare the attachment re-check")?;
     stmt.query_map(params![after, limit], |r| {
         Ok(RecheckRow { rowid: r.get(0)?, state: r.get(1)?, with_text: r.get::<_, i64>(2)?.max(0) as u32, attachments_json: r.get(3)? })
     })
     .and_then(|rows| rows.collect())
-    .map_err(|e| format!("Failed to read the attachment re-check: {e}"))
+    .context("Failed to read the attachment re-check")
 }
 
 /// Record a step: `checked` (from `recheck_batch`) were looked at and
 /// `requeue` (rowids among them) go back to the backfill. A batch shorter
 /// than `limit` was the last. In one transaction, so a restart repeats the
 /// step or nothing (queuing again is idempotent).
-pub fn recheck_record(conn: &Connection, checked: &[RecheckRow], requeue: &[i64], limit: u32) -> Result<(), String> {
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+pub fn recheck_record(conn: &Connection, checked: &[RecheckRow], requeue: &[i64], limit: u32) -> Result<(), DbError> {
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     let mut queued = 0usize;
     for rowid in requeue {
         // Only what is still done: the backfill may have got to it meanwhile.
@@ -218,7 +219,7 @@ pub fn recheck_record(conn: &Connection, checked: &[RecheckRow], requeue: &[i64]
                  WHERE rowid = ?1 AND attachment_state IN (1, 3)",
                 [rowid],
             )
-            .map_err(|e| format!("Failed to queue attachments again: {e}"))?;
+            .context("Failed to queue attachments again")?;
     }
     let last = checked.last().map(|r| r.rowid);
     tx.execute(
@@ -226,15 +227,15 @@ pub fn recheck_record(conn: &Connection, checked: &[RecheckRow], requeue: &[i64]
                 requeued = requeued + ?3, finished = ?4 WHERE id = 1",
         params![last, checked.len() as i64, queued as i64, i64::from(checked.len() < limit as usize)],
     )
-    .map_err(|e| format!("Failed to record the attachment re-check: {e}"))?;
-    tx.commit().map_err(|e| format!("Failed to commit: {e}"))
+    .context("Failed to record the attachment re-check")?;
+    tx.commit().context("Failed to commit")
 }
 
 /// One re-check step with the decision `again` (true: read it again). True
 /// when the re-check is through. (The sync does the same in two database
 /// calls, deciding in between with the readers.)
 #[cfg(any(test, feature = "test-support"))]
-pub fn recheck_step(conn: &Connection, limit: u32, again: impl Fn(&RecheckRow) -> bool) -> Result<bool, String> {
+pub fn recheck_step(conn: &Connection, limit: u32, again: impl Fn(&RecheckRow) -> bool) -> Result<bool, DbError> {
     let rows = recheck_batch(conn, limit)?;
     let requeue: Vec<i64> = rows.iter().filter(|r| matches!(r.state, 1 | GAVE_UP) && again(r)).map(|r| r.rowid).collect();
     recheck_record(conn, &rows, &requeue, limit)?;
@@ -251,12 +252,12 @@ pub struct RecheckProgress {
 }
 
 /// The re-check, while one runs.
-pub fn recheck_progress(conn: &Connection) -> Result<Option<RecheckProgress>, String> {
+pub fn recheck_progress(conn: &Connection) -> Result<Option<RecheckProgress>, DbError> {
     conn.query_row("SELECT checked, requeued FROM attachment_recheck WHERE id = 1 AND finished = 0", [], |r| {
         Ok(RecheckProgress { checked: r.get::<_, i64>(0)? as u64, requeued: r.get::<_, i64>(1)? as u64 })
     })
     .optional()
-    .map_err(|e| format!("Failed to read the attachment re-check: {e}"))
+    .context("Failed to read the attachment re-check")
 }
 
 /// How far attachment indexing has come, for Settings → Status.
@@ -274,7 +275,7 @@ pub struct Progress {
     pub attachments: u64,
 }
 
-pub fn progress(conn: &Connection) -> Result<Progress, String> {
+pub fn progress(conn: &Connection) -> Result<Progress, DbError> {
     let sql = format!(
         "SELECT COUNT(*),
                 COALESCE(SUM(attachment_state IN (1, 3)), 0),
@@ -293,17 +294,17 @@ pub fn progress(conn: &Connection) -> Result<Progress, String> {
             attachments: r.get::<_, i64>(4)? as u64,
         })
     })
-    .map_err(|e| format!("Failed to count indexed attachments: {e}"))
+    .context("Failed to count indexed attachments")
 }
 
 /// Rave's index holds every message body (none left for the deep indexer)
 /// and, when `with_attachments`, every attachment. Both questions are
 /// answered from partial indexes (V063, V068).
-pub fn index_complete(conn: &Connection, with_attachments: bool) -> Result<bool, String> {
+pub fn index_complete(conn: &Connection, with_attachments: bool) -> Result<bool, DbError> {
     let not_excluded = crate::folder_kind::sql_not_excluded(conn, "folder");
-    let exists = |where_: &str| -> Result<bool, String> {
+    let exists = |where_: &str| -> Result<bool, DbError> {
         conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM messages WHERE {where_} AND {not_excluded})"), [], |r| r.get(0))
-            .map_err(|e| format!("Failed to check the search index: {e}"))
+            .context("Failed to check the search index")
     };
     if exists("indexed = 0 AND index_failures < 3")? {
         return Ok(false);

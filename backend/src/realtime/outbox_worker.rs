@@ -452,7 +452,7 @@ mod identity_transport_tests {
             };
             let s = crate::smtp::identity::settings_from(&input, None, None, USER, id).map_err(|e| e.to_string())?;
             crate::smtp::identity::set(c, id, s.as_ref())?;
-            Ok(id)
+            Ok::<_, String>(id)
         })
         .await
         .unwrap()
@@ -547,7 +547,7 @@ mod identity_transport_tests {
 
         let (s, w) = (stuck.id.clone(), waiting.id.clone());
         let (s, w) = db::pool::with_user_db(&e.deps.db_pool_manager, user, move |c| {
-            Ok((db::outbox::get(c, &s)?.unwrap(), db::outbox::get(c, &w)?.unwrap()))
+            Ok::<_, String>((db::outbox::get(c, &s)?.unwrap(), db::outbox::get(c, &w)?.unwrap()))
         })
         .await
         .unwrap();
@@ -585,7 +585,7 @@ mod identity_transport_tests {
             let sender = crate::calendar::scheduling::deliver::Sender { identity_id: Some(id), email: "anna@company.example".into(), name: "Anna".into() };
             let settings = crate::calendar::scheduling::Settings::default();
             let ids = crate::calendar::scheduling::deliver::queue(c, &sender, &[message], "m", chrono::Utc::now().timestamp(), &settings).map_err(|e| format!("{e:?}"))?;
-            Ok(db::outbox::get(c, &ids[0])?.unwrap())
+            Ok::<_, String>(db::outbox::get(c, &ids[0])?.unwrap())
         })
         .await
         .unwrap();

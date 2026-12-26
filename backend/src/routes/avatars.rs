@@ -59,7 +59,7 @@ pub async fn lookup(
         Some(_) => Sources::from_list(
             &db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::display_preferences::sender_images)
                 .await
-                .map_err(AppError::InternalError)?,
+                .map_err(AppError::from)?,
         ),
         None => Sources::default(),
     };

@@ -135,8 +135,8 @@ pub async fn append(svc: &FetchService, user: &str, creds: &ImapCredentials, m: 
 pub async fn quiet(svc: &FetchService, user: &str, folder: &str, uid: Option<u32>, mid: Option<&str>, now: i64) -> Result<(), FetchError> {
     let (folder, mid) = (folder.to_string(), mid.map(str::to_string));
     super::import::dbq(svc, user, move |c| match (uid, mid) {
-        (Some(uid), _) => fi::quiet_by_uid(c, &folder, uid, now),
-        (None, Some(mid)) => fi::quiet_by_id(c, &folder, &mid, now),
+        (Some(uid), _) => fi::quiet_by_uid(c, &folder, uid, now).map_err(String::from),
+        (None, Some(mid)) => fi::quiet_by_id(c, &folder, &mid, now).map_err(String::from),
         (None, None) => Ok(()),
     })
     .await
@@ -158,7 +158,7 @@ impl Keywords {
             if let Some(t) = tags.iter().find(|t| t.name.to_lowercase() == n.to_lowercase()) {
                 return Ok(t.keyword.clone());
             }
-            db::tags::create_tag(c, &uuid::Uuid::new_v4().to_string(), &n, crate::tag_keywords::DEFAULT_TAG_COLOR)
+            db::tags::create_tag(c, &uuid::Uuid::new_v4().to_string(), &n, crate::tag_keywords::DEFAULT_TAG_COLOR).map_err(String::from)
         })
         .await?;
         self.0.insert(name.to_lowercase(), keyword.clone());

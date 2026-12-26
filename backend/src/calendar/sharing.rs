@@ -746,7 +746,7 @@ async fn open_owner(env: &Env, owner_hash: &str, shares: Vec<Share>) -> Result<V
             .optional()
             .ok()
             .flatten();
-        Ok((out, name.filter(|n| !n.trim().is_empty())))
+        Ok::<_, String>((out, name.filter(|n| !n.trim().is_empty())))
     })
     .await?;
     Ok(shares
@@ -992,7 +992,7 @@ pub async fn list_events(env: &Env, member_hash: &str, start: &str, end: &str) -
     let mut out = Vec::new();
     for (owner, shares) in by_owner {
         let (start, end) = (start.to_string(), end.to_string());
-        let found = db::pool::with_user_db(&env.pool, &owner, move |c| {
+        let found: Result<_, String> = db::pool::with_user_db(&env.pool, &owner, move |c| {
             let (detailed, busy): (Vec<Shared>, Vec<Shared>) = shares.into_iter().partition(|s| s.share.role.sees_details());
             let mut out = Vec::new();
             if !detailed.is_empty() {
@@ -1032,7 +1032,7 @@ pub async fn search(env: &Env, member_hash: &str, q: &str, limit: usize) -> Resu
     let mut out = Vec::new();
     for (owner, shares) in by_owner {
         let q = q.to_string();
-        let found = db::pool::with_user_db(&env.pool, &owner, move |c| {
+        let found: Result<_, String> = db::pool::with_user_db(&env.pool, &owner, move |c| {
             let ids: Vec<i64> = shares.iter().map(|s| s.calendar_id).collect();
             let events = db::calendar::search_events_in(c, &q, limit, Some(&ids))?;
             Ok(events
@@ -1064,7 +1064,7 @@ pub async fn due_reminders(env: &Env, member_hash: &str, from: i64, to: i64) -> 
     }
     let mut out = Vec::new();
     for (owner, shares) in by_owner {
-        let found = db::pool::with_user_db(&env.pool, &owner, move |c| {
+        let found: Result<_, String> = db::pool::with_user_db(&env.pool, &owner, move |c| {
             let mut all = Vec::new();
             for s in &shares {
                 let every = s.share.member_reminder.map(|m| m.min(MAX_REMINDER));
@@ -1462,7 +1462,7 @@ pub async fn changed(env: &Env, bus: &EventBus, owner_hash: &str, calendars: &[i
                 out.push(u);
             }
         }
-        Ok(out)
+        Ok::<_, String>(out)
     })
     .await
     .unwrap_or_default();

@@ -266,7 +266,7 @@ async fn save_locked(
         None => Vec::new(),
     };
 
-    let _ = db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
+    let _: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
         let drafts_folder = drafts_folder.clone();
         let search_engine = search_engine.clone();
         let user_hash = session.user_hash.clone();

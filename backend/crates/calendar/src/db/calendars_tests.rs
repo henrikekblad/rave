@@ -109,7 +109,7 @@ fn deleting_a_calendar_takes_its_events_and_log_but_never_the_default() {
     assert!(changes(&conn).iter().all(|(c, _, _)| *c != family.id), "its log went too");
     // An event cannot be put into a calendar that is gone.
     let err = create_event_in(&conn, &event("Late", "2026-12-04T09:00:00", "2026-12-04T10:00:00", None), Some(family.id)).unwrap_err();
-    assert!(err.contains("No such calendar"), "{err}");
+    assert!(matches!(&err, rave_db::DbError::NotFound(m) if m.contains("No such calendar")), "{err}");
 }
 
 #[test]

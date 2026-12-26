@@ -689,7 +689,7 @@ impl Ctx {
         let writers = sharing::writers_of(&self.env(), &self.user_hash).await.map_err(share_fail)?;
         let (uid, login, hash) = (name.to_string(), self.login.clone(), self.user_hash.clone());
         crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| {
-            let Some(coll) = own_coll(c, &uid, &login, &hash, &writers)? else { return Ok(Err(Fail::not_found())) };
+            let Some(coll) = own_coll(c, &uid, &login, &hash, &writers)? else { return Ok::<_, String>(Err(Fail::not_found())) };
             Ok(f(c, &coll).map(|t| (coll, t)))
         })
         .await
@@ -706,7 +706,7 @@ impl Ctx {
             for uid in uids {
                 out.extend(own_coll(c, &uid, &login, &hash, &writers)?);
             }
-            Ok(out)
+            Ok::<_, String>(out)
         })
         .await
         .map_err(Fail::internal)?;
@@ -979,7 +979,7 @@ impl Ctx {
         let color = value(&xml::name(APPLE, "calendar-color")).and_then(|c| palette_color(&c)).unwrap_or("blue");
         let uid = name.to_string();
         let made = crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| {
-            Ok(crate::db::calendars::create_as(c, Some(&uid), &display, color))
+            Ok::<_, String>(crate::db::calendars::create_as(c, Some(&uid), &display, color))
         })
         .await
         .map_err(Fail::internal)?;
@@ -1005,7 +1005,7 @@ impl Ctx {
         let env = self.env();
         sharing::calendar_deleted(&env, &self.services.event_bus, &self.user_hash, &self.login, coll.cal_id).await.map_err(share_fail)?;
         let id = coll.cal_id;
-        crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| Ok(crate::db::calendars::delete(c, id)))
+        crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| Ok::<_, String>(crate::db::calendars::delete(c, id)))
             .await
             .map_err(Fail::internal)?
             .map_err(|e| match e {
@@ -1075,7 +1075,7 @@ impl Ctx {
         }
         if own && (change.name.is_some() || change.color.is_some() || change.position.is_some()) {
             let id = coll.cal_id;
-            crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| Ok(crate::db::calendars::update(c, id, &change)))
+            crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.user_hash, move |c| Ok::<_, String>(crate::db::calendars::update(c, id, &change)))
                 .await
                 .map_err(Fail::internal)?
                 .map_err(|e| match e {

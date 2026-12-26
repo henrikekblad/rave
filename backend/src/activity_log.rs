@@ -43,6 +43,7 @@
 //! - Recording never fails a job: a failed write is logged as a warning.
 
 use crate::db;
+use crate::db::{DbContext, DbError};
 use crate::db::activity_log::{Finish, MessageRow, NewEntry};
 use crate::db::fetch_accounts::FetchAccount;
 use crate::fetch::FetchError;
@@ -263,14 +264,14 @@ pub fn failed(mut entry: NewEntry, e: &FetchError) -> NewEntry {
     entry
 }
 
-fn warn(e: &str) {
+fn warn(e: &dyn std::fmt::Display) {
     tracing::warn!(error = %e, "Activity log: could not record");
 }
 
 /// Whether the entry's source is still there: a job that was under way
 /// when its account was removed must not log anything after the account's
 /// entries were cleared. Sources other than accounts always are.
-fn source_exists(conn: &rusqlite::Connection, entry: &NewEntry) -> Result<bool, String> {
+fn source_exists(conn: &rusqlite::Connection, entry: &NewEntry) -> Result<bool, DbError> {
     if entry.source != source::ACCOUNT {
         return Ok(true);
     }
@@ -278,9 +279,9 @@ fn source_exists(conn: &rusqlite::Connection, entry: &NewEntry) -> Result<bool, 
     account_exists(conn, id)
 }
 
-fn account_exists(conn: &rusqlite::Connection, id: i64) -> Result<bool, String> {
+fn account_exists(conn: &rusqlite::Connection, id: i64) -> Result<bool, DbError> {
     conn.query_row("SELECT EXISTS(SELECT 1 FROM fetch_accounts WHERE id = ?1)", [id], |r| r.get(0))
-        .map_err(|e| format!("Activity log: source: {e}"))
+        .context("Activity log: source")
 }
 
 /// Write an entry; its id, or `None` when that failed (warned) or its
@@ -313,7 +314,7 @@ pub async fn record_failure(dbm: &db::pool::DbPoolManager, user: &str, entry: Ne
 /// its retry keeps its own time): folded into its row by
 /// `db::activity_log::note_repeat`.
 pub async fn record_repeat_at(dbm: &db::pool::DbPoolManager, user: &str, entry: NewEntry, at: i64) {
-    let written = db::pool::with_user_db(dbm, user, move |c| {
+    let written: Result<_, String> = db::pool::with_user_db(dbm, user, move |c| {
         if source_exists(c, &entry)? {
             db::activity_log::note_repeat(c, &entry, at)?;
         }

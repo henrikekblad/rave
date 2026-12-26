@@ -329,7 +329,7 @@ impl Webhooks {
             .unwrap_or_default();
         let this = Arc::clone(self);
         let owner = user.to_string();
-        let res = db::pool::with_user_db(&self.pool, user, move |c| {
+        let res: Result<_, String> = db::pool::with_user_db(&self.pool, user, move |c| {
             // Taking the changes and queueing their deliveries commit together:
             // a failed enqueue leaves the changes to be taken again. The hooks'
             // windows move on only once it has.

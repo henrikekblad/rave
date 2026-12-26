@@ -247,7 +247,7 @@ pub async fn mail_link(Extension(session): Extension<SessionState>, services: Ap
         crate::db::messages::find_by_message_id_in(c, &message_id, |f| crate::routes::messages::may_read(&reader, f).is_ok())
     })
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     let (folder, uid) = found.ok_or_else(gone)?;
     let folder_id = FolderCipher::new(&session.folder_key).encrypt(&folder);
     Ok(Json(serde_json::json!({ "folder": folder, "folder_id": folder_id, "uid": uid })).into_response())

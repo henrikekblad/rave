@@ -317,7 +317,7 @@ pub async fn activity(services: AppServices, Path(id): Path<i64>) -> Response {
     let page = db::pool::with_user_db(&services.db_pool_manager, &mailbox.user_hash, move |c| db::activity_log::list(c, &filter)).await;
     match page {
         Ok(page) => (StatusCode::OK, Json(page)).into_response(),
-        Err(e) => error(SharedError::Db(e)),
+        Err(e) => error(SharedError::Db(e.to_string())),
     }
 }
 

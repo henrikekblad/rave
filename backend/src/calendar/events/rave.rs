@@ -33,7 +33,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, calen
         Ok(Ok(event))
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     .map_err(calendars_error)?;
     notify(services, &session.user_hash, event.calendar_id, None).await;
 
@@ -98,7 +98,7 @@ pub(super) async fn delete(services: &AppServices, session: &SessionState, id: &
         }
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     .map_err(share_error)?;
 
     let Some((calendar, before)) = deleted else { return Err(AppError::NotFound(format!("Event '{id}' not found"))) };
@@ -170,7 +170,7 @@ async fn update_rave_event(
         }
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     .map_err(Refused::into_error)?;
 
     match updated {

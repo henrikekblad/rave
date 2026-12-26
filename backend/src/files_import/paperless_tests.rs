@@ -830,7 +830,7 @@ async fn a_document_gone_before_its_archive_copy_came_stays_imported() {
 #[tokio::test]
 async fn a_dry_run_reports_and_writes_nothing() {
     let fx = fixture(paperless()).await;
-    let before = fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len())).await;
+    let before = fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len()).map_err(String::from)).await;
     let id = fx.start_with(pp::PaperlessOptions::default(), true, None, TOKEN).await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     let v = fx.view(id).await;
@@ -859,7 +859,7 @@ async fn a_dry_run_reports_and_writes_nothing() {
         })
         .await;
     assert_eq!(counts, (0, 0, 0, 0, 0));
-    assert_eq!(fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len())).await, before);
+    assert_eq!(fx.q(|c| crate::db::tags::all_tags(c).map(|t| t.len()).map_err(String::from)).await, before);
     assert_eq!(fx.downloads(1, true) + fx.downloads(1, false), 0);
     let items: i64 = fx.q(move |c| c.query_row("SELECT COUNT(*) FROM files_import_items WHERE job_id = ?1", [id], |r| r.get(0)).map_err(|e| e.to_string())).await;
     assert_eq!(items, 0);
@@ -970,7 +970,7 @@ async fn tags_with_a_slash_become_nested_tags_and_the_dry_run_says_so() {
     let id = fx.start().await;
     assert_eq!(fx.run(id).await, Outcome::Done);
     assert_eq!(fx.view(id).await.report.unwrap().nested_tags, ["Home/Insurance"]);
-    let names: Vec<String> = fx.q(crate::db::tags::all_tags).await.into_iter().map(|t| t.name).collect();
+    let names: Vec<String> = fx.q(|c| crate::db::tags::all_tags(c).map_err(String::from)).await.into_iter().map(|t| t.name).collect();
     assert!(names.contains(&"Home/Insurance".to_string()) && names.contains(&"Home".to_string()));
 }
 

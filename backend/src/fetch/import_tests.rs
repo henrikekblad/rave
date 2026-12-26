@@ -94,7 +94,7 @@ impl Env {
 
     async fn start(&self) {
         let (id, now) = (self.id, self.clock.now());
-        self.q(move |c| fi::start(c, id, now)).await;
+        self.q(move |c| fi::start(c, id, now).map_err(String::from)).await;
     }
 
     async fn run(&self, rs: &mut RunState) -> Outcome {
@@ -103,12 +103,12 @@ impl Env {
 
     async fn counts(&self) -> fi::Counts {
         let id = self.id;
-        self.q(move |c| fi::counts(c, id)).await
+        self.q(move |c| fi::counts(c, id).map_err(String::from)).await
     }
 
     async fn job(&self) -> fi::ImportJob {
         let id = self.id;
-        self.q(move |c| fi::get_job(c, id)).await.unwrap()
+        self.q(move |c| fi::get_job(c, id).map_err(String::from)).await.unwrap()
     }
 
     /// What was appended here: (folder, message as text, flags).
@@ -395,7 +395,7 @@ async fn poison_messages_are_recorded_and_skipped() {
     assert_eq!((c.imported, c.failed), (7, 3));
     let failures = e.q({
         let id = e.id;
-        move |c| fi::failures(c, id, 10)
+        move |c| fi::failures(c, id, 10).map_err(String::from)
     })
     .await;
     assert!(failures.iter().any(|f| f.starts_with("failed: could not be read")), "{failures:?}");
@@ -425,7 +425,7 @@ async fn mail_already_here_is_not_imported_again() {
     let e = env(r.clone()).await;
     let (from, date, size) = r.copy_fields(ALL, copy);
     let (dfrom, ddate, dsize) = r.copy_fields(ALL, deleted);
-    let work = e.q(|c| fa::insert_account(c, &AccountFields { username: "anna@work.example".into(), ..fields("password") }, b"x", 1)).await;
+    let work = e.q(|c| fa::insert_account(c, &AccountFields { username: "anna@work.example".into(), ..fields("password") }, b"x", 1).map_err(String::from)).await;
     e.q(move |c| {
         c.execute(
             "INSERT INTO fetch_ledger (account_id, remote_folder, remote_uid, uid_validity, message_key, size, fetched_at, result) VALUES (?1, 'INBOX', 1, 1, '<other@x.example>', 1, 1, 'append')",
@@ -438,7 +438,7 @@ async fn mail_already_here_is_not_imported_again() {
         )
         .map_err(|e| e.to_string())?;
         db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "Archive", delimiter: Some("/"), parent: None, flags_csv: "\\Archive", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
-        db::messages::upsert_message(c, "Archive", 5, db::messages::UpsertMessageParams { message_id: Some("<copy@x.example>"), in_reply_to: None, references_header: None, subject: "Copy here", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size, has_attachments: false, snippet: "", reaction: None })
+        db::messages::upsert_message(c, "Archive", 5, db::messages::UpsertMessageParams { message_id: Some("<copy@x.example>"), in_reply_to: None, references_header: None, subject: "Copy here", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size, has_attachments: false, snippet: "", reaction: None }).map_err(String::from)
     })
     .await;
     e.start().await;
@@ -529,7 +529,7 @@ async fn a_message_begun_before_a_crash_is_found_here() {
                 local_uid: None,
             },
         )
-        .map(|_| ())
+        .map(|_| ()).map_err(String::from)
     })
     .await;
     // It did arrive before the crash.
@@ -617,7 +617,7 @@ async fn stop_keeps_what_was_imported_and_start_resumes() {
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Stopped);
     e.stop.store(false, Ordering::Relaxed);
     let id = e.id;
-    e.q(move |c| fi::set_state(c, id, state::STOPPED, 2)).await;
+    e.q(move |c| fi::set_state(c, id, state::STOPPED, 2).map_err(String::from)).await;
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Stopped, "a stopped job does not run");
     e.start().await;
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
@@ -661,7 +661,7 @@ async fn cleanup_never_moves_imported_mail() {
     let (from, date, size) = r.copy_fields(ALL, uid);
     e.q(move |c| {
         db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "INBOX", delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
-        db::messages::upsert_message(c, "INBOX", 1, db::messages::UpsertMessageParams { message_id: Some("<old@x.example>"), in_reply_to: None, references_header: None, subject: "Old", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size: size + 200, has_attachments: false, snippet: "", reaction: None })
+        db::messages::upsert_message(c, "INBOX", 1, db::messages::UpsertMessageParams { message_id: Some("<old@x.example>"), in_reply_to: None, references_header: None, subject: "Old", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: "", size: size + 200, has_attachments: false, snippet: "", reaction: None }).map_err(String::from)
     })
     .await;
     let plan = e.svc.cleanup_now(USER, e.id, Some(30), true).await.unwrap();
@@ -680,7 +680,7 @@ async fn the_inbox_fetch_skips_what_the_import_brought() {
     assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
     // The same message seen by the INBOX fetch (e.g. its backfill).
     let id = e.id;
-    let known = e.q(move |c| fa::ledger_known(c, id, &["<dup@x.example>".to_string()])).await;
+    let known = e.q(move |c| fa::ledger_known(c, id, &["<dup@x.example>".to_string()]).map_err(String::from)).await;
     assert!(known.contains("<dup@x.example>"));
 }
 

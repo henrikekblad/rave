@@ -264,7 +264,7 @@ pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Resul
     };
     let mut tags = Vec::new();
     for id in tag_ids {
-        tags.push(db_call(ctx, move |c| db::tags::get_tag(c, &id)).await?.ok_or("The tag was deleted")?);
+        tags.push(db_call(ctx, move |c| db::tags::get_tag(c, &id).map_err(String::from)).await?.ok_or("The tag was deleted")?);
     }
     // Each destination's UIDVALIDITY, for the undo (the COPYUID UIDs are in it).
     let mut dest_validity: HashMap<String, u32> = HashMap::new();

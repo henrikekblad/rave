@@ -217,7 +217,7 @@ pub async fn autocomplete_all_handler(
         Ok(suggestions)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(Json(AutocompleteResponse { suggestions }).into_response())
 }
@@ -239,7 +239,7 @@ pub async fn get_contact_handler(
         }
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     match contact {
         Some(c) => Ok(Json(c).into_response()),
@@ -262,7 +262,7 @@ pub async fn photos_handler(
         Ok(rows)
     })
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
     let mut photos = serde_json::Map::new();
     for (address, id, v) in rows {
         photos.entry(address).or_insert_with(|| serde_json::json!({ "id": id, "v": v }));
@@ -688,7 +688,7 @@ fn phone_key(p: &str) -> String {
 /// file again changes nothing.
 fn import_match(conn: &rusqlite::Connection, entry: &ParsedVCard) -> Result<Option<Contact>, String> {
     if !entry.email.is_empty() {
-        return db::contacts::get_contact_by_email(conn, &entry.email);
+        return db::contacts::get_contact_by_email(conn, &entry.email).map_err(String::from);
     }
     let name = entry.name.trim();
     let company = entry.company.trim();

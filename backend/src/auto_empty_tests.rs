@@ -66,12 +66,12 @@ fn put(e: &Env, folder: &'static str, uid: u32, age: i64, saved: Option<i64>, me
     e.imap.put_dated(folder, uid, &["\\Seen"], days_ago(age), saved.map(days_ago));
     let date_epoch = (now() - Duration::days(age)).timestamp();
     with_db(e, move |c| {
-        db::messages::upsert_message(c, folder, uid, UpsertMessageParams { message_id: Some(message_id), in_reply_to: None, references_header: None, subject: "s", from_address: "bob@example.com", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch, flags_csv: "\\Seen", size: 10, has_attachments: false, snippet: "", reaction: None })
+        db::messages::upsert_message(c, folder, uid, UpsertMessageParams { message_id: Some(message_id), in_reply_to: None, references_header: None, subject: "s", from_address: "bob@example.com", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch, flags_csv: "\\Seen", size: 10, has_attachments: false, snippet: "", reaction: None }).map_err(String::from)
     });
 }
 
 fn settings(e: &Env, trash: Option<u32>, junk: Option<u32>) -> Settings {
-    with_db(e, move |c| db::auto_empty::set(c, trash, junk))
+    with_db(e, move |c| db::auto_empty::set(c, trash, junk).map_err(String::from))
 }
 
 fn ctx(e: &Env) -> Ctx<'_> {
@@ -158,7 +158,7 @@ async fn each_folder_has_its_own_period() {
     // Usage counts: the message and its size from the cache (crate::internal_stats).
     let stats = e.dbm.stats();
     assert_eq!((stats.pending(USER, crate::internal_stats::Key::AutoEmptied), stats.pending(USER, crate::internal_stats::Key::AutoEmptiedBytes)), (1, 10));
-    let stored = with_db(&e, db::auto_empty::get);
+    let stored = with_db(&e, |c| db::auto_empty::get(c).map_err(String::from));
     assert_eq!(stored.last_run_at, Some(now().timestamp()));
     assert_eq!(stored.last_result, runs);
 }
@@ -417,8 +417,8 @@ async fn a_clock_far_ahead_deletes_nothing() {
     put(&e, "Trash", 1, 40, None, "<t@example.com>");
     settings(&e, Some(7), None);
     let last = now().timestamp();
-    with_db(&e, move |c| db::auto_empty::record_run(c, last, (Some(7), None), &[]));
-    let s = with_db(&e, db::auto_empty::get);
+    with_db(&e, move |c| db::auto_empty::record_run(c, last, (Some(7), None), &[]).map_err(String::from));
+    let s = with_db(&e, |c| db::auto_empty::get(c).map_err(String::from));
     let ahead = now() + Duration::days(400);
     let runs = run(&ctx(&e), &s, ahead).await;
     assert_eq!(runs.len(), 1);
@@ -426,7 +426,7 @@ async fn a_clock_far_ahead_deletes_nothing() {
     assert!(runs[0].error.as_deref().is_some_and(|m| m.contains("clock")));
     assert!(e.imap.expire_calls.lock().unwrap().is_empty(), "the server is not even asked");
     assert_eq!(server_uids(&e, "Trash"), vec![1]);
-    assert_eq!(with_db(&e, db::auto_empty::get).last_run_at, Some(last), "not moved into the clock's future");
+    assert_eq!(with_db(&e, |c| db::auto_empty::get(c).map_err(String::from)).last_run_at, Some(last), "not moved into the clock's future");
     // A normal clock goes on.
     assert_eq!(run_now(&e, &s).await[0].removed, 1);
 }

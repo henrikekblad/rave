@@ -354,7 +354,7 @@ async fn resolve_any(
         let found = crate::search::mail::matching_messages(search_engine, db_pool_manager, &session.user_hash, q, MAX_MESSAGES + 1).await?;
         let mut kept = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| db::filters::within_scope(conn, found, &scope))
             .await
-            .map_err(db_err)?;
+            .map_err(|e| db_err(e.to_string()))?;
         kept.truncate(limit);
         return Ok(kept);
     }
@@ -397,7 +397,7 @@ async fn resolve_any(
                         db::messages::uids_in(conn, &f, db::messages::ListFilter::default(), limit)
                     })
                     .await
-                    .map_err(db_err)?
+                    .map_err(|e| db_err(e.to_string()))?
                 }
             };
             Ok(uids.into_iter().map(|uid| (folder.clone(), uid)).collect())
@@ -458,7 +458,7 @@ async fn rule_matches(
         db::filters::cached_matches(conn, &rule.conditions, &rule.match_mode, &scope, only.as_ref(), limit)
     })
     .await
-    .map_err(db_err)
+    .map_err(|e| db_err(e.to_string()))
 }
 
 /// What a filter does to mail already there, checked against the account:
@@ -484,7 +484,7 @@ fn filter_plan(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder
                 }
             }
             "tag" => {
-                if db::tags::get_tag(conn, value).map_err(db_err)?.is_none() {
+                if db::tags::get_tag(conn, value).map_err(|e| db_err(e.to_string()))?.is_none() {
                     return Err(AppError::NotFound(format!("Tag '{value}' not found")));
                 }
                 if !plan.tags.iter().any(|t| t == value) {
@@ -495,7 +495,7 @@ fn filter_plan(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder
                 let to = if action.action_type == "move" {
                     value.to_string()
                 } else {
-                    db::folders::find_folder_by_attribute(conn, "\\Trash").map_err(db_err)?.unwrap_or_else(|| "Trash".to_string())
+                    db::folders::find_folder_by_attribute(conn, "\\Trash").map_err(|e| db_err(e.to_string()))?.unwrap_or_else(|| "Trash".to_string())
                 };
                 if !folders.iter().any(|f| f.name == to && !f.flags.contains("\\Noselect")) {
                     return Err(AppError::NotFound(format!("Folder '{to}' not found")));
@@ -612,7 +612,7 @@ pub async fn start_handler(
     }
     let folders = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::folders::get_all_folders)
         .await
-        .map_err(db_err)?;
+        .map_err(|e| db_err(e.to_string()))?;
 
     // The destination of a move, and the tag of tag/untag.
     let to = if body.action.moves() {
@@ -634,7 +634,7 @@ pub async fn start_handler(
                 move |conn| db::tags::get_tag(conn, &id)
             })
             .await
-            .map_err(db_err)?;
+            .map_err(|e| db_err(e.to_string()))?;
             Some(tag.ok_or_else(|| AppError::NotFound(format!("Tag '{id}' not found")))?)
         }
         _ => None,
@@ -828,7 +828,7 @@ pub async fn undo_handler(
         Ok(id) => id,
         Err(e) => {
             // Not started: the undo stays on offer.
-            let _ = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+            let _: Result<_, String> = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
                 let Some(row) = store::get_job(conn, &id)? else { return Ok(()) };
                 if let Ok(JobPlan::Bulk(mut plan)) = serde_json::from_str::<JobPlan>(&row.plan) {
                     plan.undone = false;

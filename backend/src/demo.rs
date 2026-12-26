@@ -485,7 +485,7 @@ async fn database_checks(
         return if checks_identity { identity_refused() } else { None };
     };
     let body = body.cloned().unwrap_or(serde_json::Value::Null);
-    let verdict = crate::db::pool::with_user_db(&pool, &state.user_hash, move |conn| {
+    let verdict: Result<_, String> = crate::db::pool::with_user_db(&pool, &state.user_hash, move |conn| {
         if let Some((table, cap)) = cap {
             // `table` is a constant from a route's declaration.
             let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap_or(0);

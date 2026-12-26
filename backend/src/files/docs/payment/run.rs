@@ -22,7 +22,7 @@ pub fn qr_input(content_type: &str) -> Option<bool> {
 /// The texts of the QR codes in file `id` (its current version), none when
 /// it is not a PDF or picture, too large, or cannot be read.
 pub async fn qr_codes(config: &AppConfig, pools: &Arc<DbPoolManager>, user: &str, id: i64) -> Vec<String> {
-    let found = crate::db::pool::with_user_db(pools, user, move |c| {
+    let found: Result<_, String> = crate::db::pool::with_user_db(pools, user, move |c| {
         let f = crate::files::db::get_live(c, id).map_err(|e| format!("{e:?}"))?;
         let Some(vid) = f.current_version_id.filter(|_| !f.is_folder()) else { return Ok(None) };
         let v = crate::files::db::version(c, id, vid).map_err(|e| format!("{e:?}"))?;
@@ -72,7 +72,7 @@ async fn codes_for(config: &AppConfig, pools: &Arc<DbPoolManager>, user: &str, i
 pub async fn with_qr_codes(config: &AppConfig, pools: &Arc<DbPoolManager>, user: &str, id: i64, text: &str, lang: &'static str, force: bool) -> Result<usize, String> {
     let today = chrono::Utc::now().date_naive();
     let known = crate::db::pool::with_user_db(pools, user, move |c| {
-        let Some(sha) = super::found::current_sha(c, id).map_err(|e| format!("{e:?}"))? else { return Ok(None) };
+        let Some(sha) = super::found::current_sha(c, id).map_err(|e| format!("{e:?}"))? else { return Ok::<_, String>(None) };
         let known = super::found::known_codes(c, id, &sha).map_err(|e| format!("{e:?}"))?;
         let receipt = super::found::receipt_typed(c, id).map_err(|e| format!("{e:?}"))?;
         Ok(Some((sha, known, receipt)))

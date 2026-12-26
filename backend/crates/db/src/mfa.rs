@@ -1,16 +1,17 @@
 use rusqlite::Connection;
+use crate::{DbContext, DbError};
 
 /// Returns `true` if a TOTP credential is enrolled for this user.
-pub fn is_totp_enrolled(conn: &Connection) -> Result<bool, String> {
+pub fn is_totp_enrolled(conn: &Connection) -> Result<bool, DbError> {
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM mfa_totp WHERE id = 1", [], |row| {
             row.get(0)
         })
-        .map_err(|e| format!("DB error checking TOTP enrollment: {e}"))?;
+        .context("DB error checking TOTP enrollment")?;
     Ok(count > 0)
 }
 
-type TotpSecretResult = Result<Option<(Vec<u8>, Vec<u8>)>, String>;
+type TotpSecretResult = Result<Option<(Vec<u8>, Vec<u8>)>, DbError>;
 
 /// Load the encrypted TOTP secret and nonce. Returns `None` if not enrolled.
 pub fn get_totp_secret(conn: &Connection) -> TotpSecretResult {
@@ -27,7 +28,7 @@ pub fn get_totp_secret(conn: &Connection) -> TotpSecretResult {
     match result {
         Ok(pair) => Ok(Some(pair)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("DB error reading TOTP secret: {e}")),
+        Err(e) => Err(DbError::from(e).context("DB error reading TOTP secret")),
     }
 }
 
@@ -36,7 +37,7 @@ pub fn upsert_totp_secret(
     conn: &Connection,
     encrypted_secret: &[u8],
     nonce: &[u8],
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO mfa_totp (id, encrypted_secret, nonce)
          VALUES (1, ?1, ?2)
@@ -46,50 +47,50 @@ pub fn upsert_totp_secret(
              created_at        = unixepoch()",
         rusqlite::params![encrypted_secret, nonce],
     )
-    .map_err(|e| format!("DB error storing TOTP secret: {e}"))?;
+    .context("DB error storing TOTP secret")?;
     Ok(())
 }
 
 /// Remove the TOTP credential and all associated replay/lockout state.
-pub fn delete_totp(conn: &Connection) -> Result<(), String> {
+pub fn delete_totp(conn: &Connection) -> Result<(), DbError> {
     conn.execute_batch(
         "DELETE FROM mfa_totp;
          DELETE FROM mfa_totp_used_steps;
          UPDATE mfa_lockout SET failed_count = 0, locked_until = NULL, last_failure = NULL, lock_count = 0 WHERE id = 1;",
     )
-    .map_err(|e| format!("DB error deleting TOTP: {e}"))?;
+    .context("DB error deleting TOTP")?;
     Ok(())
 }
 
 /// Returns `true` if the given time step has already been consumed.
-pub fn is_step_used(conn: &Connection, step: u64) -> Result<bool, String> {
+pub fn is_step_used(conn: &Connection, step: u64) -> Result<bool, DbError> {
     let count: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM mfa_totp_used_steps WHERE step = ?1",
             rusqlite::params![step as i64],
             |row| row.get(0),
         )
-        .map_err(|e| format!("DB error checking used step: {e}"))?;
+        .context("DB error checking used step")?;
     Ok(count > 0)
 }
 
 /// Mark a time step as consumed.
-pub fn record_used_step(conn: &Connection, step: u64) -> Result<(), String> {
+pub fn record_used_step(conn: &Connection, step: u64) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO mfa_totp_used_steps (step) VALUES (?1)",
         rusqlite::params![step as i64],
     )
-    .map_err(|e| format!("DB error recording used step: {e}"))?;
+    .context("DB error recording used step")?;
     Ok(())
 }
 
 /// Delete used steps with `used_at` before `cutoff_epoch`.
-pub fn prune_used_steps(conn: &Connection, cutoff_epoch: u64) -> Result<(), String> {
+pub fn prune_used_steps(conn: &Connection, cutoff_epoch: u64) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM mfa_totp_used_steps WHERE used_at < ?1",
         rusqlite::params![cutoff_epoch as i64],
     )
-    .map_err(|e| format!("DB error pruning used steps: {e}"))?;
+    .context("DB error pruning used steps")?;
     Ok(())
 }
 
@@ -107,20 +108,20 @@ pub const MAX_LOCK_SECONDS: i64 = 86_400;
 /// out is cleared with its counter, so the next failure does not lock again
 /// at once; how many locks came in a row is kept (the next one lasts longer)
 /// until a sign-in succeeds.
-pub fn check_lockout(conn: &Connection, now: i64) -> Result<bool, String> {
+pub fn check_lockout(conn: &Connection, now: i64) -> Result<bool, DbError> {
     let locked_until: Option<i64> = conn
         .query_row(
             "SELECT locked_until FROM mfa_lockout WHERE id = 1",
             [],
             |row| row.get(0),
         )
-        .map_err(|e| format!("DB error reading lockout: {e}"))?;
+        .context("DB error reading lockout")?;
 
     match locked_until {
         Some(t) if t > now => Ok(true),
         Some(_) => {
             conn.execute("UPDATE mfa_lockout SET failed_count = 0, locked_until = NULL WHERE id = 1", [])
-                .map_err(|e| format!("DB error clearing lockout: {e}"))?;
+                .context("DB error clearing lockout")?;
             Ok(false)
         }
         None => Ok(false),
@@ -133,7 +134,7 @@ pub fn increment_lockout(
     conn: &Connection,
     max_failures: i64,
     lockout_seconds: i64,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     let (new_count, locks): (i64, i64) = conn
         .query_row(
             "UPDATE mfa_lockout SET
@@ -144,7 +145,7 @@ pub fn increment_lockout(
             [],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
-        .map_err(|e| format!("DB error incrementing lockout: {e}"))?;
+        .context("DB error incrementing lockout")?;
 
     if new_count >= max_failures {
         conn.execute(
@@ -152,7 +153,7 @@ pub fn increment_lockout(
              WHERE id = 1 AND locked_until IS NULL",
             rusqlite::params![lock_seconds(lockout_seconds, locks)],
         )
-        .map_err(|e| format!("DB error setting lockout: {e}"))?;
+        .context("DB error setting lockout")?;
     }
 
     Ok(())
@@ -165,12 +166,12 @@ const MAX_SOURCES: i64 = 1000;
 /// Whether `source` (see `mfa::totp::source_key`) is locked out of this
 /// account now. A lock that has run out is cleared (its count of locks in a
 /// row is kept).
-pub fn check_source_lockout(conn: &Connection, source: &str, now: i64) -> Result<bool, String> {
+pub fn check_source_lockout(conn: &Connection, source: &str, now: i64) -> Result<bool, DbError> {
     let locked_until: Option<Option<i64>> = conn
         .query_row("SELECT locked_until FROM mfa_lockout_sources WHERE source = ?1", [source], |row| row.get(0))
         .map(Some)
         .or_else(|e| if matches!(e, rusqlite::Error::QueryReturnedNoRows) { Ok(None) } else { Err(e) })
-        .map_err(|e| format!("DB error reading source lockout: {e}"))?;
+        .context("DB error reading source lockout")?;
     match locked_until.flatten() {
         Some(t) if t > now => Ok(true),
         Some(_) => {
@@ -178,7 +179,7 @@ pub fn check_source_lockout(conn: &Connection, source: &str, now: i64) -> Result
                 "UPDATE mfa_lockout_sources SET failed_count = 0, locked_until = NULL WHERE source = ?1",
                 [source],
             )
-            .map_err(|e| format!("DB error clearing source lockout: {e}"))?;
+            .context("DB error clearing source lockout")?;
             Ok(false)
         }
         None => Ok(false),
@@ -195,7 +196,7 @@ pub fn check_source_lockout(conn: &Connection, source: &str, now: i64) -> Result
 /// Sources quiet for a day are pruned, and the quietest beyond
 /// [`MAX_SOURCES`], but never one whose lock still runs; as nothing else
 /// about a source outlives its lock, nothing relevant is lost.
-pub fn increment_source_lockout(conn: &Connection, source: &str, max_failures: i64, lockout_seconds: i64) -> Result<(), String> {
+pub fn increment_source_lockout(conn: &Connection, source: &str, max_failures: i64, lockout_seconds: i64) -> Result<(), DbError> {
     let (count, locked): (i64, bool) = conn
         .query_row(
             "INSERT INTO mfa_lockout_sources (source, failed_count, last_failure) VALUES (?1, 1, unixepoch())
@@ -204,13 +205,13 @@ pub fn increment_source_lockout(conn: &Connection, source: &str, max_failures: i
             [source],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .map_err(|e| format!("DB error counting a failure: {e}"))?;
+        .context("DB error counting a failure")?;
     if count >= max_failures && !locked {
         conn.execute(
             "UPDATE mfa_lockout_sources SET locked_until = unixepoch() + ?2, lock_count = lock_count + 1 WHERE source = ?1",
             rusqlite::params![source, lockout_seconds],
         )
-        .map_err(|e| format!("DB error setting source lockout: {e}"))?;
+        .context("DB error setting source lockout")?;
     }
     conn.execute(
         "DELETE FROM mfa_lockout_sources
@@ -219,24 +220,24 @@ pub fn increment_source_lockout(conn: &Connection, source: &str, max_failures: i
                 OR source NOT IN (SELECT source FROM mfa_lockout_sources ORDER BY last_failure DESC LIMIT ?1))",
         [MAX_SOURCES],
     )
-    .map_err(|e| format!("DB error pruning sources: {e}"))?;
+    .context("DB error pruning sources")?;
     Ok(())
 }
 
 /// A source passed every step: its count starts over.
-pub fn reset_source_lockout(conn: &Connection, source: &str) -> Result<(), String> {
+pub fn reset_source_lockout(conn: &Connection, source: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM mfa_lockout_sources WHERE source = ?1", [source])
-        .map_err(|e| format!("DB error resetting source lockout: {e}"))?;
+        .context("DB error resetting source lockout")?;
     Ok(())
 }
 
 /// Reset the failure counter and clear any lockout after a successful auth.
-pub fn reset_lockout(conn: &Connection) -> Result<(), String> {
+pub fn reset_lockout(conn: &Connection) -> Result<(), DbError> {
     conn.execute(
         "UPDATE mfa_lockout SET failed_count = 0, locked_until = NULL, last_failure = NULL, lock_count = 0 WHERE id = 1",
         [],
     )
-    .map_err(|e| format!("DB error resetting lockout: {e}"))?;
+    .context("DB error resetting lockout")?;
     Ok(())
 }
 
@@ -282,7 +283,7 @@ pub fn insert_passkey(
     p: NewPasskey,
     imap: PasskeyServer,
     smtp: PasskeyServer,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO mfa_passkeys
              (credential_id, passkey_json, prf_salt, encrypted_imap, imap_nonce,
@@ -303,7 +304,7 @@ pub fn insert_passkey(
             smtp.tls as i64,
         ],
     )
-    .map_err(|e| format!("DB error inserting passkey: {e}"))?;
+    .context("DB error inserting passkey")?;
     Ok(())
 }
 
@@ -312,17 +313,17 @@ pub fn update_passkey_json(
     conn: &Connection,
     credential_id: &str,
     passkey_json: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE mfa_passkeys SET passkey_json = ?1 WHERE credential_id = ?2",
         rusqlite::params![passkey_json, credential_id],
     )
-    .map_err(|e| format!("DB error updating passkey: {e}"))?;
+    .context("DB error updating passkey")?;
     Ok(())
 }
 
 /// Load a single passkey row by credential ID.
-pub fn get_passkey(conn: &Connection, credential_id: &str) -> Result<Option<PasskeyRow>, String> {
+pub fn get_passkey(conn: &Connection, credential_id: &str) -> Result<Option<PasskeyRow>, DbError> {
     let result = conn.query_row(
         "SELECT credential_id, passkey_json, prf_salt, encrypted_imap, imap_nonce,
                 imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls
@@ -347,19 +348,19 @@ pub fn get_passkey(conn: &Connection, credential_id: &str) -> Result<Option<Pass
     match result {
         Ok(row) => Ok(Some(row)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("DB error fetching passkey: {e}")),
+        Err(e) => Err(DbError::from(e).context("DB error fetching passkey")),
     }
 }
 
 /// Load all passkeys for the user (full rows, for the authentication ceremony).
-pub fn list_passkeys_full(conn: &Connection) -> Result<Vec<PasskeyRow>, String> {
+pub fn list_passkeys_full(conn: &Connection) -> Result<Vec<PasskeyRow>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT credential_id, passkey_json, prf_salt, encrypted_imap, imap_nonce,
                     imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls
              FROM mfa_passkeys ORDER BY created_at ASC",
         )
-        .map_err(|e| format!("DB error preparing passkey list: {e}"))?;
+        .context("DB error preparing passkey list")?;
 
     let rows = stmt
         .query_map([], |row| {
@@ -377,20 +378,20 @@ pub fn list_passkeys_full(conn: &Connection) -> Result<Vec<PasskeyRow>, String> 
                 smtp_tls: row.get::<_, i64>(10)? != 0,
             })
         })
-        .map_err(|e| format!("DB error listing passkeys: {e}"))?
+        .context("DB error listing passkeys")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("DB error collecting passkeys: {e}"))?;
+        .context("DB error collecting passkeys")?;
 
     Ok(rows)
 }
 
 /// Load summary info for the settings UI.
-pub fn list_passkeys_info(conn: &Connection) -> Result<Vec<PasskeyInfo>, String> {
+pub fn list_passkeys_info(conn: &Connection) -> Result<Vec<PasskeyInfo>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT credential_id, name, created_at FROM mfa_passkeys ORDER BY created_at ASC",
         )
-        .map_err(|e| format!("DB error preparing passkey info list: {e}"))?;
+        .context("DB error preparing passkey info list")?;
 
     let rows = stmt
         .query_map([], |row| {
@@ -400,37 +401,37 @@ pub fn list_passkeys_info(conn: &Connection) -> Result<Vec<PasskeyInfo>, String>
                 created_at: row.get(2)?,
             })
         })
-        .map_err(|e| format!("DB error listing passkey info: {e}"))?
+        .context("DB error listing passkey info")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("DB error collecting passkey info: {e}"))?;
+        .context("DB error collecting passkey info")?;
 
     Ok(rows)
 }
 
 /// Returns `true` if at least one passkey is enrolled.
-pub fn has_passkeys(conn: &Connection) -> Result<bool, String> {
+pub fn has_passkeys(conn: &Connection) -> Result<bool, DbError> {
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM mfa_passkeys", [], |row| row.get(0))
-        .map_err(|e| format!("DB error counting passkeys: {e}"))?;
+        .context("DB error counting passkeys")?;
     Ok(count > 0)
 }
 
 /// Delete a passkey by credential ID. Returns `true` if a row was deleted.
-pub fn delete_passkey(conn: &Connection, credential_id: &str) -> Result<bool, String> {
+pub fn delete_passkey(conn: &Connection, credential_id: &str) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "DELETE FROM mfa_passkeys WHERE credential_id = ?1",
             rusqlite::params![credential_id],
         )
-        .map_err(|e| format!("DB error deleting passkey: {e}"))?;
+        .context("DB error deleting passkey")?;
     Ok(n > 0)
 }
 
 /// Delete every passkey (they wrap the old password after a password
 /// change). Returns how many were deleted.
-pub fn delete_all_passkeys(conn: &Connection) -> Result<usize, String> {
+pub fn delete_all_passkeys(conn: &Connection) -> Result<usize, DbError> {
     conn.execute("DELETE FROM mfa_passkeys", [])
-        .map_err(|e| format!("DB error deleting passkeys: {e}"))
+        .context("DB error deleting passkeys")
 }
 
 // ---------------------------------------------------------------------------
@@ -451,36 +452,36 @@ pub fn insert_second_factor_key(
     credential_id: &str,
     passkey_json: &str,
     name: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO mfa_second_factor_keys (credential_id, passkey_json, name) VALUES (?1, ?2, ?3)",
         rusqlite::params![credential_id, passkey_json, name],
     )
-    .map_err(|e| format!("DB error inserting second-factor passkey: {e}"))?;
+    .context("DB error inserting second-factor passkey")?;
     Ok(())
 }
 
 /// Every second-factor passkey as `(credential_id, passkey_json)`, for a ceremony.
-pub fn list_second_factor_keys_full(conn: &Connection) -> Result<Vec<(String, String)>, String> {
+pub fn list_second_factor_keys_full(conn: &Connection) -> Result<Vec<(String, String)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT credential_id, passkey_json FROM mfa_second_factor_keys ORDER BY created_at ASC, rowid ASC")
-        .map_err(|e| format!("DB error preparing second-factor passkey list: {e}"))?;
+        .context("DB error preparing second-factor passkey list")?;
     let rows = stmt
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(|e| format!("DB error listing second-factor passkeys: {e}"))?
+        .context("DB error listing second-factor passkeys")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("DB error collecting second-factor passkeys: {e}"))?;
+        .context("DB error collecting second-factor passkeys")?;
     Ok(rows)
 }
 
 /// The settings list.
-pub fn list_second_factor_keys_info(conn: &Connection) -> Result<Vec<SecondFactorKeyInfo>, String> {
+pub fn list_second_factor_keys_info(conn: &Connection) -> Result<Vec<SecondFactorKeyInfo>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT credential_id, name, created_at, last_used_at FROM mfa_second_factor_keys
              ORDER BY created_at ASC, rowid ASC",
         )
-        .map_err(|e| format!("DB error preparing second-factor passkey info: {e}"))?;
+        .context("DB error preparing second-factor passkey info")?;
     let rows = stmt
         .query_map([], |row| {
             Ok(SecondFactorKeyInfo {
@@ -490,14 +491,14 @@ pub fn list_second_factor_keys_info(conn: &Connection) -> Result<Vec<SecondFacto
                 last_used_at: row.get(3)?,
             })
         })
-        .map_err(|e| format!("DB error listing second-factor passkey info: {e}"))?
+        .context("DB error listing second-factor passkey info")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("DB error collecting second-factor passkey info: {e}"))?;
+        .context("DB error collecting second-factor passkey info")?;
     Ok(rows)
 }
 
 /// The stored SecurityKey JSON of one second-factor passkey.
-pub fn get_second_factor_key(conn: &Connection, credential_id: &str) -> Result<Option<String>, String> {
+pub fn get_second_factor_key(conn: &Connection, credential_id: &str) -> Result<Option<String>, DbError> {
     match conn.query_row(
         "SELECT passkey_json FROM mfa_second_factor_keys WHERE credential_id = ?1",
         rusqlite::params![credential_id],
@@ -505,36 +506,36 @@ pub fn get_second_factor_key(conn: &Connection, credential_id: &str) -> Result<O
     ) {
         Ok(json) => Ok(Some(json)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("DB error fetching second-factor passkey: {e}")),
+        Err(e) => Err(DbError::from(e).context("DB error fetching second-factor passkey")),
     }
 }
 
 /// After a sign-in with it: the updated SecurityKey (sign count) and when.
-pub fn record_second_factor_key_use(conn: &Connection, credential_id: &str, passkey_json: &str) -> Result<(), String> {
+pub fn record_second_factor_key_use(conn: &Connection, credential_id: &str, passkey_json: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE mfa_second_factor_keys SET passkey_json = ?1, last_used_at = unixepoch() WHERE credential_id = ?2",
         rusqlite::params![passkey_json, credential_id],
     )
-    .map_err(|e| format!("DB error updating second-factor passkey: {e}"))?;
+    .context("DB error updating second-factor passkey")?;
     Ok(())
 }
 
 /// How many second-factor passkeys are enrolled.
-pub fn count_second_factor_keys(conn: &Connection) -> Result<usize, String> {
+pub fn count_second_factor_keys(conn: &Connection) -> Result<usize, DbError> {
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM mfa_second_factor_keys", [], |row| row.get(0))
-        .map_err(|e| format!("DB error counting second-factor passkeys: {e}"))?;
+        .context("DB error counting second-factor passkeys")?;
     Ok(count as usize)
 }
 
 /// Remove one. Returns `true` if a row was deleted.
-pub fn delete_second_factor_key(conn: &Connection, credential_id: &str) -> Result<bool, String> {
+pub fn delete_second_factor_key(conn: &Connection, credential_id: &str) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "DELETE FROM mfa_second_factor_keys WHERE credential_id = ?1",
             rusqlite::params![credential_id],
         )
-        .map_err(|e| format!("DB error deleting second-factor passkey: {e}"))?;
+        .context("DB error deleting second-factor passkey")?;
     Ok(n > 0)
 }
 
@@ -542,7 +543,7 @@ pub fn delete_second_factor_key(conn: &Connection, credential_id: &str) -> Resul
 /// passkey, or passwordless passkeys with passkey-only sign-in on. A
 /// passwordless passkey beside a working password is not a second step:
 /// the password alone still opens the account.
-pub fn has_two_step(conn: &Connection) -> Result<bool, String> {
+pub fn has_two_step(conn: &Connection) -> Result<bool, DbError> {
     Ok(is_totp_enrolled(conn)?
         || count_second_factor_keys(conn)? > 0
         || (has_passkeys(conn)? && get_mfa_settings(conn)?.passkey_only))
@@ -551,7 +552,7 @@ pub fn has_two_step(conn: &Connection) -> Result<bool, String> {
 /// Whether the account has any factor besides the password: TOTP, a
 /// second-factor or a passwordless passkey (`users::login_case` refuses a
 /// spelling whose directory has none beside one that has).
-pub fn has_any_factor(conn: &Connection) -> Result<bool, String> {
+pub fn has_any_factor(conn: &Connection) -> Result<bool, DbError> {
     Ok(is_totp_enrolled(conn)? || count_second_factor_keys(conn)? > 0 || has_passkeys(conn)?)
 }
 
@@ -566,11 +567,11 @@ pub struct TwoStepReset {
 /// An administrator's reset of two-step verification: TOTP (with its replay
 /// and lockout state), every second-factor and passwordless passkey, and
 /// passkey-only mode, so the user can sign in with their password alone.
-pub fn reset_two_step(conn: &Connection) -> Result<TwoStepReset, String> {
+pub fn reset_two_step(conn: &Connection) -> Result<TwoStepReset, DbError> {
     let totp = is_totp_enrolled(conn)?;
     let second_factor_keys = conn
         .execute("DELETE FROM mfa_second_factor_keys", [])
-        .map_err(|e| format!("DB error deleting second-factor passkeys: {e}"))?;
+        .context("DB error deleting second-factor passkeys")?;
     let passkeys = delete_all_passkeys(conn)?;
     delete_totp(conn)?;
     set_passkey_only(conn, false)?;
@@ -585,25 +586,25 @@ pub struct MfaSettings {
     pub passkey_only: bool,
 }
 
-pub fn get_mfa_settings(conn: &Connection) -> Result<MfaSettings, String> {
+pub fn get_mfa_settings(conn: &Connection) -> Result<MfaSettings, DbError> {
     let passkey_only: i64 = conn
         .query_row(
             "SELECT passkey_only FROM mfa_settings WHERE id = 1",
             [],
             |row| row.get(0),
         )
-        .map_err(|e| format!("DB error reading MFA settings: {e}"))?;
+        .context("DB error reading MFA settings")?;
     Ok(MfaSettings {
         passkey_only: passkey_only != 0,
     })
 }
 
-pub fn set_passkey_only(conn: &Connection, enabled: bool) -> Result<(), String> {
+pub fn set_passkey_only(conn: &Connection, enabled: bool) -> Result<(), DbError> {
     conn.execute(
         "UPDATE mfa_settings SET passkey_only = ?1 WHERE id = 1",
         rusqlite::params![enabled as i64],
     )
-    .map_err(|e| format!("DB error setting passkey_only: {e}"))?;
+    .context("DB error setting passkey_only")?;
     Ok(())
 }
 

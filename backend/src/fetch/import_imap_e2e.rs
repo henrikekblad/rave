@@ -210,7 +210,7 @@ async fn import_imap_e2e_from_a_real_dovecot() {
     let now = chrono::Utc::now().timestamp();
     q(Box::new(move |c| {
         fi::set_kind(c, id, Some(&fi::FolderChoices { folders: vec![("Trash".to_string(), true)], prefix: None }), now)?;
-        fi::start(c, id, now)
+        fi::start(c, id, now).map_err(String::from)
     }))
     .await;
     let clock = TestClock(AtomicI64::new(now));
@@ -249,7 +249,7 @@ async fn import_imap_e2e_from_a_real_dovecot() {
                     local_uid: None,
                 },
             )
-            .map(|_| ())
+            .map(|_| ()).map_err(String::from)
         }))
         .await;
         let (raw, date) = message(Some("<work@e2e.example>"), "Bob <bob@example.com>", "Work thing", 60);
@@ -300,7 +300,7 @@ async fn import_imap_e2e_from_a_real_dovecot() {
     put(&c2, &src, "Work/Clients", Some("<client-new@e2e.example>"), "Client new", 0, &[]).await;
     client(&host).delete_folder(&src, "Work/Old").await.unwrap();
     assert_ne!(client(&host).folder_status(&src, "Work/Clients").await.unwrap().uid_validity, before);
-    q(Box::new(move |c| fi::start(c, id, now))).await;
+    q(Box::new(move |c| fi::start(c, id, now).map_err(String::from))).await;
     assert_eq!(run(&svc, id, &clock, &mut RunState::default()).await, Outcome::Done);
     assert_eq!(subjects(&c, &mine, "Work/Clients").await, vec!["Client 0", "Client 1", "Client 2", "Client 3", "Client new"]);
     let job = {

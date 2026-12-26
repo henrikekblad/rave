@@ -159,11 +159,11 @@ pub async fn duplicates_handler(
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
     Query(params): Query<DuplicatesParams>,
 ) -> Result<Response, AppError> {
-    let view = db::pool::with_user_db(&pool, &session.user_hash, duplicates::view).await.map_err(internal)?;
+    let view = db::pool::with_user_db(&pool, &session.user_hash, duplicates::view).await.map_err(|e| internal(e.to_string()))?;
     if params.count.unwrap_or(0) != 0 {
         let likely = view.groups.iter().filter(|g| g.likely).count();
         let people = chat_people(&session.user_hash).await.unwrap_or_default();
-        let chat = db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_suggest::count(c, &people)).await.map_err(internal)?;
+        let chat = db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_suggest::count(c, &people)).await.map_err(|e| internal(e.to_string()))?;
         return Ok(Json(json!({ "likely": likely, "possible": view.groups.len() - likely, "chat": chat })).into_response());
     }
     Ok(Json(view).into_response())
@@ -184,7 +184,7 @@ fn checked_members(members: &[String]) -> Result<(), AppError> {
 
 async fn set_dismissed(session: &SessionState, pool: &Arc<db::pool::DbPoolManager>, members: Vec<String>, on: bool) -> Result<Response, AppError> {
     checked_members(&members)?;
-    db::pool::with_user_db(pool, &session.user_hash, move |c| duplicates::set_dismissed(c, &members, on, now())).await.map_err(internal)?;
+    db::pool::with_user_db(pool, &session.user_hash, move |c| duplicates::set_dismissed(c, &members, on, now())).await.map_err(|e| internal(e.to_string()))?;
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
@@ -337,7 +337,7 @@ pub async fn unlink_handler(
     if id.is_empty() || id.len() > 100 {
         return Err(AppError::BadRequest("Give a person".to_string()));
     }
-    let gone = db::pool::with_user_db(&pool, &session.user_hash, move |c| people::unlink(c, &id)).await.map_err(internal)?;
+    let gone = db::pool::with_user_db(&pool, &session.user_hash, move |c| people::unlink(c, &id)).await.map_err(|e| internal(e.to_string()))?;
     if !gone {
         return Err(AppError::NotFound("No such person".to_string()));
     }
@@ -361,7 +361,7 @@ pub async fn primary_handler(
     if id.is_empty() || id.len() > 100 || body.member.is_empty() || body.member.len() > 100 {
         return Err(AppError::BadRequest("Give a person and one of its contacts".to_string()));
     }
-    let done = db::pool::with_user_db(&pool, &session.user_hash, move |c| people::set_primary(c, &id, &body.member)).await.map_err(internal)?;
+    let done = db::pool::with_user_db(&pool, &session.user_hash, move |c| people::set_primary(c, &id, &body.member)).await.map_err(|e| internal(e.to_string()))?;
     if !done {
         return Err(AppError::NotFound("Not a contact of this person".to_string()));
     }
@@ -384,7 +384,7 @@ pub async fn preview_handler(
     if [&params.survivor, &params.other].iter().any(|id| id.is_empty() || id.len() > 100) {
         return Err(AppError::BadRequest("Give two contacts".to_string()));
     }
-    let group = db::pool::with_user_db(&pool, &session.user_hash, move |c| duplicates::preview(c, &params.survivor, &params.other)).await.map_err(internal)?;
+    let group = db::pool::with_user_db(&pool, &session.user_hash, move |c| duplicates::preview(c, &params.survivor, &params.other)).await.map_err(|e| internal(e.to_string()))?;
     match group {
         Some(g) => Ok(Json(g).into_response()),
         None => Err(AppError::NotFound("No such contacts".to_string())),
@@ -485,7 +485,7 @@ pub async fn merge_all_handler(
 
 /// `GET /api/contacts/merges`.
 pub async fn merges_handler(Extension(session): Extension<SessionState>, Extension(pool): Extension<Arc<db::pool::DbPoolManager>>) -> Result<Response, AppError> {
-    let merges = db::pool::with_user_db(&pool, &session.user_hash, |c| merge::recent(c, now())).await.map_err(internal)?;
+    let merges = db::pool::with_user_db(&pool, &session.user_hash, |c| merge::recent(c, now())).await.map_err(|e| internal(e.to_string()))?;
     Ok(Json(json!({ "merges": merges })).into_response())
 }
 
@@ -605,7 +605,7 @@ pub async fn chat_suggestions_handler(
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
     let people = chat_people(&session.user_hash).await;
-    let view = db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_suggest::view(c, people.as_deref(), now())).await.map_err(internal)?;
+    let view = db::pool::with_user_db(&pool, &session.user_hash, move |c| chat_suggest::view(c, people.as_deref(), now())).await.map_err(|e| internal(e.to_string()))?;
     Ok(Json(view).into_response())
 }
 
@@ -667,7 +667,7 @@ pub async fn chat_link_handler(
         Ok(out)
     })
     .await
-    .map_err(internal)?;
+    .map_err(|e| internal(e.to_string()))?;
     forget_chat_names(&session.user_hash).await;
     Ok(Json(json!({ "batch": batch, "results": results })).into_response())
 }
@@ -676,7 +676,7 @@ async fn set_chat_dismissed(session: &SessionState, pool: &Arc<db::pool::DbPoolM
     checked_pair(&p)?;
     db::pool::with_user_db(pool, &session.user_hash, move |c| chat_suggest::set_dismissed(c, p.user_id.trim(), p.contact_id.trim(), &p.name, on, now()))
         .await
-        .map_err(internal)?;
+        .map_err(|e| internal(e.to_string()))?;
     Ok(Json(json!({ "ok": true })).into_response())
 }
 
@@ -713,13 +713,13 @@ pub async fn chat_link_undo_handler(
         Err(UndoLinkError::NotFound) => Err(AppError::NotFound("No such link".to_string())),
         Err(UndoLinkError::Gone) => Err(conflict(codes::CONTACT_MERGE_GONE, "This link was undone already or is too old to undo")),
         Err(UndoLinkError::Changed) => Err(conflict(codes::CHAT_LINK_CHANGED, "The person was linked to another contact since")),
-        Err(UndoLinkError::Db(e)) => Err(internal(e)),
+        Err(UndoLinkError::Db(e)) => Err(internal(e.to_string())),
     }
 }
 
 /// `GET /api/contacts/settings`.
 pub async fn settings_handler(Extension(session): Extension<SessionState>, Extension(pool): Extension<Arc<db::pool::DbPoolManager>>) -> Result<Response, AppError> {
-    let country = db::pool::with_user_db(&pool, &session.user_hash, |c| duplicates::phone_country(c, &duplicates::all_contacts(c)?)).await.map_err(internal)?;
+    let country = db::pool::with_user_db(&pool, &session.user_hash, |c| duplicates::phone_country(c, &duplicates::all_contacts(c)?)).await.map_err(|e| internal(e.to_string()))?;
     Ok(Json(json!({ "phone_country": country })).into_response())
 }
 
@@ -739,7 +739,7 @@ pub async fn put_settings_handler(
     if code.as_deref().is_some_and(|c| !duplicates::valid_country(c)) {
         return Err(AppError::BadRequest("A country calling code is 1 to 3 digits, such as 46".to_string()).with_code(codes::INVALID_SETTING));
     }
-    db::pool::with_user_db(&pool, &session.user_hash, move |c| duplicates::set_phone_country(c, code.as_deref())).await.map_err(internal)?;
+    db::pool::with_user_db(&pool, &session.user_hash, move |c| duplicates::set_phone_country(c, code.as_deref())).await.map_err(|e| internal(e.to_string()))?;
     settings_handler(Extension(session), Extension(pool)).await
 }
 

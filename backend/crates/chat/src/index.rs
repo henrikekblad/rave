@@ -689,7 +689,7 @@ impl Indexer {
         let identity = self.client.user_id().map(ToString::to_string);
         let new_files = db::pool::with_user_db(&self.db, &self.user, move |c| {
             if !current() {
-                return Ok(false);
+                return Ok::<_, String>(false);
             }
             for (room, ev, session) in &utds {
                 chat_index::add_utd(c, account, room, ev, session, now)?;
@@ -804,7 +804,7 @@ impl Indexer {
                 rooms.push((r.room_id().to_string(), r.latest_event_timestamp().map_or(0, |t| u64::from(t.0) as i64)));
             }
             let owner = identity.clone();
-            let next = db::pool::with_user_db(&self.db, &self.user, move |c| {
+            let next: Result<_, String> = db::pool::with_user_db(&self.db, &self.user, move |c| {
                 chat_index::add_rooms(c, account, &rooms)?;
                 crate::history::finish_backfill(c, &owner, account)?;
                 if let Some((room, events)) = crate::history::pending_index(c, &owner, account)? {
@@ -1070,7 +1070,7 @@ impl Indexer {
             }
             let now = now_secs();
             let current = self.current();
-            let _ = db::pool::with_user_db(&self.db, &self.user, move |c| {
+            let _: Result<_, String> = db::pool::with_user_db(&self.db, &self.user, move |c| {
                 if !current() {
                     return Ok(());
                 }
@@ -1161,7 +1161,7 @@ impl Indexer {
         let found = tokio::task::spawn_blocking(move || engine.heic_files(&user, account)).await;
         let Ok(Ok(found)) = found else { return false };
         let current = self.current();
-        let queued = db::pool::with_user_db(&self.db, &self.user, move |c| {
+        let queued: Result<_, String> = db::pool::with_user_db(&self.db, &self.user, move |c| {
             if !current() {
                 return Ok(None);
             }

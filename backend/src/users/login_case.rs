@@ -167,8 +167,8 @@ pub(crate) fn has_any_factor(data_dir: &str, hash: &str) -> Result<bool, String>
     match crate::db::mfa::has_any_factor(&conn) {
         Ok(v) => Ok(v),
         // A database from before two-step verification existed has none.
-        Err(e) if e.contains("no such table") => Ok(false),
-        Err(e) => Err(e),
+        Err(e) if e.is_missing_table() => Ok(false),
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -189,7 +189,7 @@ pub async fn resolve(config: &AppConfig, server_db: &ServerDb, login: &str, scop
             let (l, s) = (login.to_string(), srv.clone());
             let bound = server::with_server_db(server_db, move |c| server::custom_host_dirs_for(c, &l, &s.host, s.port, s.tls))
                 .await
-                .map_err(ResolveError::Failed)?;
+                .map_err(|e| ResolveError::Failed(e.to_string()))?;
             let owned: Vec<String> = bound.into_iter().filter(|h| *h != scoped && exists(&data_dir, h)).collect();
             match owned.as_slice() {
                 [] => Ok(Resolution { hash: scoped, exists: false, scope }),
@@ -372,7 +372,7 @@ pub async fn claim_new_dir(server_db: &ServerDb, scope: &Scope, user_hash: &str)
         return Ok(());
     }
     let hash = user_hash.to_string();
-    server::with_server_db(server_db, move |c| server::claim_dir(c, &hash)).await
+    server::with_server_db(server_db, move |c| server::claim_dir(c, &hash)).await.map_err(String::from)
 }
 
 /// A sign-in passed every check and uses `user_hash`: note it in the server
@@ -474,7 +474,7 @@ pub async fn backfill_logins(data_dir: &str, server_db: &ServerDb) -> Result<(us
                 n += 1;
             }
         }
-        Ok(n)
+        Ok::<_, String>(n)
     })
     .await?;
     Ok((recorded, unknown))
@@ -542,7 +542,7 @@ mod tests {
 
     async fn read_mark(ctx: &UserServices, user_hash: &str) -> Option<String> {
         db::pool::with_user_db(&ctx.db_pool_manager, user_hash, |c| {
-            Ok(c.query_row("SELECT value FROM user_meta WHERE key = 'test_mark'", [], |r| r.get(0)).ok())
+            Ok::<_, String>(c.query_row("SELECT value FROM user_meta WHERE key = 'test_mark'", [], |r| r.get(0)).ok())
         })
         .await
         .unwrap()
@@ -741,8 +741,7 @@ mod tests {
             c.execute(
                 "INSERT INTO custom_host_dirs (user_hash, login, imap_host, bound_at) VALUES ('aa', 'erik@example.com', 'imap.other.example', 1)",
                 [],
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
             token("t1", "aa")(c)?;
             token("t2", "bb")(c)
         })

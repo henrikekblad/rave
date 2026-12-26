@@ -399,7 +399,7 @@ pub fn deliver_folder(given: Option<&str>) -> Option<Option<String>> {
 async fn check_limit(svc: &FetchService, user_hash: &str) -> Result<(), FetchError> {
     let count = db::pool::with_user_db(&svc.db, user_hash, |c| Ok(db::fetch_accounts::list_accounts(c)?.len()))
         .await
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?;
     if count as u32 >= svc.max_accounts {
         return Err(FetchError::new(codes::TOO_MANY, "You have as many other accounts as this server allows")
             .with_detail(svc.max_accounts.to_string()));
@@ -602,7 +602,7 @@ pub async fn create(
     if input.import_whole {
         db::pool::with_user_db(&svc.db, &session.user_hash, move |c| db::fetch_import::offer(c, id, now))
             .await
-            .map_err(AppError::InternalError)?;
+            .map_err(AppError::from)?;
     }
     // Sending is tried before it is turned on; a refusal leaves the account
     // added with sending off, and says why.
@@ -658,7 +658,7 @@ pub async fn link_new_account_as(
         }
         db::identities::ensure_account_identity(c, id, &email, &name).map(Some)
     })
-    .await?;
+    .await.map_err(|e: db::DbError| e.to_string())?;
     crate::realtime::sync::restart_source_backfill(user_hash);
     Ok(identity)
 }
@@ -760,12 +760,12 @@ async fn set_send(
     }
     let mut own = db::pool::with_user_db(&svc.db, &user, move |c| db::identities::account_identity_routes(c, id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     if own.is_empty() {
         link_new_account(&svc.db, &user, account, "").await.map_err(AppError::InternalError)?;
         own = db::pool::with_user_db(&svc.db, &user, move |c| db::identities::account_identity_routes(c, id))
             .await
-            .map_err(AppError::InternalError)?;
+            .map_err(AppError::from)?;
         if own.is_empty() {
             return Err(invalid("username"));
         }
@@ -903,7 +903,7 @@ pub async fn update(
     let account = svc.load(&session.user_hash, id).await?;
     let daily = daily_bytes();
     let (today, nd, import, source_cleanup) = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
-        Ok((
+        Ok::<_, String>((
             db::fetch_accounts::fetched_since(c, id, start_of_today(c, zone.time_zone.as_deref(), chrono::Utc::now())),
             db::fetch_accounts::not_delivered(c, id),
             crate::fetch::import::view(c, id, daily, now).unwrap_or(None),
@@ -1461,8 +1461,7 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
                 c.execute(
                     "UPDATE fetch_accounts SET password_enc = ?2, updated_at = ?3 WHERE id = ?1",
                     rusqlite::params![a.id, seal(a.id, refresh.as_bytes()), now],
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 Ok(Ok(a.id))
             }
             None if db::fetch_accounts::list_accounts(c)?.len() as u32 >= max_accounts => Ok(Err(())),
@@ -1470,14 +1469,14 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
         }
     })
     .await
-    .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+    .map_err(|e: db::DbError| FetchError::new(codes::PROTOCOL, &e.to_string()))?
     .map_err(|()| FetchError::new(codes::TOO_MANY, "You have as many other accounts as this server allows").with_detail(max_accounts.to_string()))?;
     svc.cache_token(&user, id, &access, expires_in);
     tracing::info!(provider = p.id, "Other accounts: account signed in with OAuth");
     if o.import_whole {
         db::pool::with_user_db(&svc.db, &user, move |c| db::fetch_import::offer(c, id, now))
             .await
-            .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+            .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
     }
     // The services chosen before signing in: the identity, sending, the calendar.
     let account = svc.load(&user, id).await?;

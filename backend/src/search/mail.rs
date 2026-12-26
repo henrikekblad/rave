@@ -319,7 +319,7 @@ async fn parse_for_user(db_pool_manager: &db::pool::DbPoolManager, user_hash: &s
         Ok(parsed)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Search error: {e}")))
+    .map_err(|e: String| AppError::InternalError(format!("Search error: {e}")))
 }
 
 /// The one folder `query` searches (`in:` or `folder:`, a role word such as
@@ -797,7 +797,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
             Ok((rows, total))
         })
         .await
-        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?;
+        .map_err(|e: String| AppError::InternalError(format!("Search error: {e}")))?;
         view_total = total;
 
         // Collect SQLite results as SearchResultItems.
@@ -876,7 +876,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
                 Ok(items)
             })
             .await
-            .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+            .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
             for (score, attachment, msg) in tantivy_enriched {
                 if seen.contains(&(msg.folder.clone(), msg.uid)) {
@@ -959,7 +959,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
         }
         let hits: Vec<(String, u32)> = hits.into_iter().filter(|k| !seen.contains(k)).collect();
         let found = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-            Ok(hits
+            Ok::<_, String>(hits
                 .iter()
                 .filter(|(f, u)| db::messages::message_matches(conn, f, *u, &post).unwrap_or(false))
                 .filter_map(|(f, u)| db::messages::get_single_message(conn, f, *u).ok().flatten())
@@ -1076,7 +1076,7 @@ async fn post_filters(
             Ok((resolve(&tag_names)?, resolve(&not_tag_names)?))
         })
         .await
-        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Search error: {e}")))?
     };
     Ok(db::messages::PostFilters {
         has_attachment,
@@ -1187,7 +1187,7 @@ pub(crate) async fn matching_messages(
             Ok(out)
         })
         .await
-        .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?;
+        .map_err(|e: String| AppError::InternalError(format!("Search error: {e}")))?;
         found.extend(extra);
     }
     found.sort_by_key(|m| std::cmp::Reverse(m.0));
@@ -1241,7 +1241,7 @@ async fn highlight_results(
                     out.push((i, f));
                 }
             }
-            Ok(out)
+            Ok::<_, String>(out)
         })
         .await
         .unwrap_or_default();

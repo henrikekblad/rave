@@ -27,7 +27,7 @@ pub async fn inline_image(
         db::inline_parts::get(conn, &key, part)
     })
     .await
-    .map_err(AppError::InternalError)?
+    .map_err(AppError::from)?
     .ok_or_else(|| AppError::NotFound("Inline image not found".into()))?;
     let name = crate::inline_parts::display_name(stored.filename.as_deref(), &stored.content_type, part);
 

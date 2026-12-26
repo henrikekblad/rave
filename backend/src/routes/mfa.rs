@@ -41,7 +41,7 @@ pub async fn status(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Response {
-    let result = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
         let totp_enabled = db::mfa::is_totp_enrolled(conn).unwrap_or(false);
         let passkey_count = db::mfa::list_passkeys_info(conn).map(|v| v.len()).unwrap_or(0);
         let passkey_only = db::mfa::get_mfa_settings(conn)
@@ -140,7 +140,7 @@ pub async fn totp_confirm(
         // Replacing the authenticator goes through removing it (with a
         // re-authentication), never silently over the old one.
         if db::mfa::is_totp_enrolled(conn)? {
-            return Ok(ConfirmOutcome::Enrolled);
+            return Ok::<_, String>(ConfirmOutcome::Enrolled);
         }
         if totp::is_locked_out(conn)? {
             return Ok(ConfirmOutcome::LockedOut);
@@ -210,7 +210,7 @@ pub async fn totp_delete(
     if let Some(refused) = refuse_oidc_session(&session) {
         return refused;
     }
-    let result = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         if !db::mfa::is_totp_enrolled(conn)? {
             return Ok(false);
         }
@@ -259,7 +259,7 @@ pub async fn passkey_register_begin(
     }
 
     // Collect existing credential IDs so the authenticator can exclude them.
-    let existing_ids_result = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
+    let existing_ids_result: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
         Ok(db::mfa::list_passkeys_info(conn)?.into_iter().map(|r| r.credential_id).collect::<Vec<String>>())
     })
     .await;
@@ -402,7 +402,7 @@ pub async fn passkey_register_complete(
             .to_string(),
         )
             .into_response(),
-        Err(e) if e.contains("UNIQUE constraint") => (
+        Err(e) if e.is_unique() => (
             StatusCode::CONFLICT,
             [("content-type", "application/json")],
             serde_json::json!({
@@ -736,7 +736,7 @@ pub async fn passkey_login_complete(
         return internal_error();
     }
 
-    let _ = db::pool::with_user_db(&db_pool_manager, &user_hash, {
+    let _: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &user_hash, {
         let email = email.clone();
         move |conn| {
             if let Ok(false) = db::identities::has_identities(conn) {
@@ -869,7 +869,7 @@ pub async fn passkey_delete(
         Deleted(bool),
     }
 
-    let result = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Refuse to delete the last passkey while passkey-only mode is enabled -
         // that would fully lock the account out with no recovery path except admin
         // intervention.
@@ -936,7 +936,7 @@ pub async fn passkey_only_set(
     }
 
     let enabled = body.enabled;
-    let result = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Disallow enabling passkey-only when no passkeys are enrolled.
         if enabled && !db::mfa::has_passkeys(conn)? {
             return Ok(SetOutcome::NoPasskeys);
@@ -1071,7 +1071,7 @@ pub async fn second_factor_register_complete(
             // The same authenticator as a passwordless passkey of this user
             // is refused too: one credential, one role.
             if db::mfa::get_passkey(conn, &cred_id)?.is_some() {
-                return Err("UNIQUE constraint: passwordless passkey".to_string());
+                return Err(db::DbError::conflict("already a passwordless passkey"));
             }
             db::mfa::insert_second_factor_key(conn, &cred_id, &json, &name)
         }
@@ -1084,7 +1084,7 @@ pub async fn second_factor_register_complete(
             serde_json::json!({ "id": cred_id, "name": name }).to_string(),
         )
             .into_response(),
-        Err(e) if e.contains("UNIQUE constraint") => already_enrolled(),
+        Err(e) if e.is_unique() || matches!(e, db::DbError::Conflict(_)) => already_enrolled(),
         Err(e) => {
             tracing::error!(error = %e, "second-factor/register/complete: DB insert failed");
             internal_error()

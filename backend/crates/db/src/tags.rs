@@ -11,6 +11,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::messages::CachedMessage;
+use crate::{DbContext, DbError};
 use rave_sieve::tag_keywords;
 
 /// A tag record, mirroring the `tags` table.
@@ -86,7 +87,7 @@ pub fn keyword_needle(keyword: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// Create a new tag; returns its keyword (derived from the name, unique).
-pub fn create_tag(conn: &Connection, id: &str, name: &str, color: &str) -> Result<String, String> {
+pub fn create_tag(conn: &Connection, id: &str, name: &str, color: &str) -> Result<String, DbError> {
     backfill_keywords(conn)?;
     let taken = taken_keywords(conn)?;
     let keyword = tag_keywords::derive_keyword(name, |k| taken.contains(k));
@@ -94,19 +95,19 @@ pub fn create_tag(conn: &Connection, id: &str, name: &str, color: &str) -> Resul
         "INSERT INTO tags (id, name, color, keyword) VALUES (?1, ?2, ?3, ?4)",
         params![id, name, color, keyword],
     )
-    .map_err(|e| format!("Failed to create tag: {e}"))?;
+    .context("Failed to create tag")?;
     Ok(keyword)
 }
 
 /// Lowercase keywords of all tags.
-fn taken_keywords(conn: &Connection) -> Result<HashSet<String>, String> {
+fn taken_keywords(conn: &Connection) -> Result<HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare("SELECT lower(keyword) FROM tags WHERE keyword IS NOT NULL")
-        .map_err(|e| format!("Failed to prepare taken_keywords: {e}"))?;
+        .context("Failed to prepare taken_keywords")?;
     let rows = stmt
         .query_map([], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("Failed to query keywords: {e}"))?;
-    let mut taken: HashSet<String> = rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read keyword: {e}"))?;
+        .context("Failed to query keywords")?;
+    let mut taken: HashSet<String> = rows.collect::<Result<_, _>>().context("Failed to read keyword")?;
     // A deleted tag's keyword is not reused while it is still being removed
     // from the server: the removal would strip it from the new tag's messages.
     taken.extend(removing_keywords(conn)?);
@@ -114,15 +115,15 @@ fn taken_keywords(conn: &Connection) -> Result<HashSet<String>, String> {
 }
 
 /// Give tags from before V052 their keyword.
-fn backfill_keywords(conn: &Connection) -> Result<(), String> {
+fn backfill_keywords(conn: &Connection) -> Result<(), DbError> {
     let missing: Vec<(String, String)> = {
         let mut stmt = conn
             .prepare("SELECT id, name FROM tags WHERE keyword IS NULL ORDER BY created_at, name")
-            .map_err(|e| format!("Failed to prepare backfill: {e}"))?;
+            .context("Failed to prepare backfill")?;
         let rows = stmt
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .map_err(|e| format!("Failed to query tags: {e}"))?;
-        rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read tag: {e}"))?
+            .context("Failed to query tags")?;
+        rows.collect::<Result<_, _>>().context("Failed to read tag")?
     };
     if missing.is_empty() {
         return Ok(());
@@ -131,35 +132,35 @@ fn backfill_keywords(conn: &Connection) -> Result<(), String> {
     for (id, name) in missing {
         let keyword = tag_keywords::derive_keyword(&name, |k| taken.contains(k));
         conn.execute("UPDATE tags SET keyword = ?1 WHERE id = ?2", params![keyword, id])
-            .map_err(|e| format!("Failed to set tag keyword: {e}"))?;
+            .context("Failed to set tag keyword")?;
         taken.insert(keyword.to_ascii_lowercase());
     }
     Ok(())
 }
 
 /// All tags (without counts), by name.
-pub fn all_tags(conn: &Connection) -> Result<Vec<MessageTag>, String> {
+pub fn all_tags(conn: &Connection) -> Result<Vec<MessageTag>, DbError> {
     backfill_keywords(conn)?;
     let mut stmt = conn
         .prepare("SELECT id, name, color, keyword FROM tags ORDER BY name COLLATE NOCASE ASC")
-        .map_err(|e| format!("Failed to prepare all_tags: {e}"))?;
+        .context("Failed to prepare all_tags")?;
     let rows = stmt
         .query_map([], |row| {
             Ok(MessageTag { id: row.get(0)?, name: row.get(1)?, color: row.get(2)?, keyword: row.get(3)? })
         })
-        .map_err(|e| format!("Failed to query tags: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read tag row: {e}"))
+        .context("Failed to query tags")?;
+    rows.collect::<Result<_, _>>().context("Failed to read tag row")
 }
 
 /// One tag by id.
-pub fn get_tag(conn: &Connection, id: &str) -> Result<Option<MessageTag>, String> {
+pub fn get_tag(conn: &Connection, id: &str) -> Result<Option<MessageTag>, DbError> {
     Ok(all_tags(conn)?.into_iter().find(|t| t.id == id))
 }
 
 /// The tag a search names: by name (case-insensitive) or by keyword. A name
 /// no tag has is taken as a keyword, which only messages with exactly that
 /// keyword match.
-pub fn resolve_tag(conn: &Connection, name: &str) -> Result<TagRef, String> {
+pub fn resolve_tag(conn: &Connection, name: &str) -> Result<TagRef, DbError> {
     let tags = all_tags(conn)?;
     let found = tags
         .iter()
@@ -174,7 +175,7 @@ pub fn resolve_tag(conn: &Connection, name: &str) -> Result<TagRef, String> {
 /// The keyword a filter's "tag" action stands for: the tag with id `value`,
 /// or `value` itself when it already is a tag's keyword (server-side Sieve
 /// rules carry keywords). Errors when it is neither.
-pub fn keyword_for_tag_value(conn: &Connection, value: &str) -> Result<String, String> {
+pub fn keyword_for_tag_value(conn: &Connection, value: &str) -> Result<String, DbError> {
     let tags = all_tags(conn)?;
     if let Some(t) = tags.iter().find(|t| t.id == value) {
         return Ok(t.keyword.clone());
@@ -182,7 +183,7 @@ pub fn keyword_for_tag_value(conn: &Connection, value: &str) -> Result<String, S
     if let Some(t) = tags.iter().find(|t| t.keyword.eq_ignore_ascii_case(value)) {
         return Ok(t.keyword.clone());
     }
-    Err(format!("Tag '{value}' not found"))
+    Err(DbError::not_found(format!("Tag '{value}' not found")))
 }
 
 /// Tag ids for keywords (lowercase key). Keywords no tag has yet get a tag
@@ -190,7 +191,7 @@ pub fn keyword_for_tag_value(conn: &Connection, value: &str) -> Result<String, S
 pub fn tag_ids_for_keywords<'a>(
     conn: &Connection,
     keywords: impl IntoIterator<Item = &'a str>,
-) -> Result<HashMap<String, String>, String> {
+) -> Result<HashMap<String, String>, DbError> {
     ensure_tags_for_keywords(conn, keywords)?;
     Ok(all_tags(conn)?.into_iter().map(|t| (t.keyword.to_ascii_lowercase(), t.id)).collect())
 }
@@ -198,16 +199,16 @@ pub fn tag_ids_for_keywords<'a>(
 /// Message counts per tag keyword (lowercase) over the whole cache: the
 /// keyword as the server spells it, all messages and unread ones. Reads each
 /// distinct flag list once.
-fn keyword_counts(conn: &Connection) -> Result<HashMap<String, KeywordCount>, String> {
+fn keyword_counts(conn: &Connection) -> Result<HashMap<String, KeywordCount>, DbError> {
     let mut stmt = conn
         .prepare("SELECT flags, COUNT(*) FROM messages WHERE flags <> '' GROUP BY flags")
-        .map_err(|e| format!("Failed to prepare keyword scan: {e}"))?;
+        .context("Failed to prepare keyword scan")?;
     let rows = stmt
         .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
-        .map_err(|e| format!("Failed to scan flags: {e}"))?;
+        .context("Failed to scan flags")?;
     let mut counts: HashMap<String, KeywordCount> = HashMap::new();
     for row in rows {
-        let (flags, n) = row.map_err(|e| format!("Failed to read flags: {e}"))?;
+        let (flags, n) = row.context("Failed to read flags")?;
         let unread = !tag_keywords::split_flags(&flags).any(|f| f.eq_ignore_ascii_case("\\Seen"));
         let mut seen = HashSet::new();
         for kw in tag_keywords::split_flags(&flags).filter(|f| tag_keywords::is_tag_keyword(f)) {
@@ -237,7 +238,7 @@ struct KeywordCount {
 pub fn ensure_tags_for_keywords<'a>(
     conn: &Connection,
     keywords: impl IntoIterator<Item = &'a str>,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let tags = all_tags(conn)?;
     let mut known: HashSet<String> = tags.iter().map(|t| t.keyword.to_ascii_lowercase()).collect();
     // Keywords of deleted tags that are still on some messages don't come back as tags.
@@ -264,7 +265,7 @@ pub fn ensure_tags_for_keywords<'a>(
             "INSERT INTO tags (id, name, color, keyword) VALUES (?1, ?2, ?3, ?4)",
             params![uuid::Uuid::new_v4().to_string(), name, color, kw],
         )
-        .map_err(|e| format!("Failed to create tag for keyword: {e}"))?;
+        .context("Failed to create tag for keyword")?;
         tracing::info!(keyword = %kw, name = %name, "Created tag for a keyword set by another client");
         created = true;
     }
@@ -273,14 +274,14 @@ pub fn ensure_tags_for_keywords<'a>(
 
 /// Scan the cached flags for keywords other clients set and create tags for
 /// them. Cheap: one pass over the distinct flag lists.
-pub fn discover_keyword_tags(conn: &Connection) -> Result<bool, String> {
+pub fn discover_keyword_tags(conn: &Connection) -> Result<bool, DbError> {
     let counts = keyword_counts(conn)?;
     ensure_tags_for_keywords(conn, counts.values().map(|c| c.keyword.as_str()))
 }
 
 /// List all tags with their message counts. Also creates tags for keywords
 /// set by other clients.
-pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, String> {
+pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, DbError> {
     let counts = keyword_counts(conn)?;
     ensure_tags_for_keywords(conn, counts.values().map(|c| c.keyword.as_str()))?;
     // Local tags (folders whose server refuses keywords): unread when the
@@ -295,11 +296,11 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, String> {
                  LEFT JOIN messages m ON m.uid = mt.message_uid AND m.folder = mt.message_folder
                  GROUP BY mt.tag_id",
             )
-            .map_err(|e| format!("Failed to prepare local counts: {e}"))?;
+            .context("Failed to prepare local counts")?;
         let rows = stmt
             .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))
-            .map_err(|e| format!("Failed to count local tags: {e}"))?;
-        rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read count: {e}"))?
+            .context("Failed to count local tags")?;
+        rows.collect::<Result<_, _>>().context("Failed to read count")?
     };
     let files = item_counts(conn, "SELECT ft.tag_id, COUNT(*) FROM file_tags ft JOIN files f ON f.id = ft.file_id WHERE f.trashed_at IS NULL GROUP BY ft.tag_id")?;
     let notes = item_counts(conn, "SELECT nt.tag_id, COUNT(*) FROM note_tags nt JOIN notes n ON n.id = nt.note_id WHERE n.trashed_at IS NULL GROUP BY nt.tag_id")?;
@@ -309,7 +310,7 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, String> {
             "SELECT id, name, color, keyword, created_at, updated_at, show_in_sidebar FROM tags
              ORDER BY name COLLATE NOCASE ASC",
         )
-        .map_err(|e| format!("Failed to prepare list_tags: {e}"))?;
+        .context("Failed to prepare list_tags")?;
     let rows = stmt
         .query_map([], |row| {
             Ok(Tag {
@@ -326,10 +327,10 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, String> {
                 note_count: 0,
             })
         })
-        .map_err(|e| format!("Failed to query tags: {e}"))?;
+        .context("Failed to query tags")?;
     let mut tags = Vec::new();
     for row in rows {
-        let mut tag = row.map_err(|e| format!("Failed to read tag row: {e}"))?;
+        let mut tag = row.context("Failed to read tag row")?;
         let remote = counts.get(&tag.keyword.to_ascii_lowercase());
         let (local_total, local_unread) = local.get(&tag.id).copied().unwrap_or((0, 0));
         tag.message_count = remote.map_or(0, |c| c.total) + local_total;
@@ -343,34 +344,34 @@ pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>, String> {
 
 /// Items per tag id for a `SELECT tag_id, COUNT(*) … GROUP BY tag_id` (files,
 /// notes): which parts of Rave a tag is used in.
-fn item_counts(conn: &Connection, sql: &str) -> Result<HashMap<String, i64>, String> {
-    let mut stmt = conn.prepare(sql).map_err(|e| format!("Failed to prepare tag use counts: {e}"))?;
+fn item_counts(conn: &Connection, sql: &str) -> Result<HashMap<String, i64>, DbError> {
+    let mut stmt = conn.prepare(sql).context("Failed to prepare tag use counts")?;
     let rows = stmt
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(|e| format!("Failed to count tag use: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read tag use: {e}"))
+        .context("Failed to count tag use")?;
+    rows.collect::<Result<_, _>>().context("Failed to read tag use")
 }
 
 /// Change a tag's colour.
-pub fn set_color(conn: &Connection, id: &str, color: &str) -> Result<bool, String> {
+pub fn set_color(conn: &Connection, id: &str, color: &str) -> Result<bool, DbError> {
     let updated = conn
         .execute(
             "UPDATE tags SET color = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
             params![color, id],
         )
-        .map_err(|e| format!("Failed to update tag: {e}"))?;
+        .context("Failed to update tag")?;
     Ok(updated > 0)
 }
 
 /// The tag whose name is `name` (case-insensitive), other than `except`.
-pub fn tag_named(conn: &Connection, name: &str, except: Option<&str>) -> Result<Option<MessageTag>, String> {
+pub fn tag_named(conn: &Connection, name: &str, except: Option<&str>) -> Result<Option<MessageTag>, DbError> {
     Ok(all_tags(conn)?
         .into_iter()
         .find(|t| t.name.to_lowercase() == name.to_lowercase() && Some(t.id.as_str()) != except))
 }
 
 /// A tag and the tags below it in its branch (`A/B` is below `A`): (id, name).
-fn branch(conn: &Connection, name: &str) -> Result<Vec<(String, String)>, String> {
+fn branch(conn: &Connection, name: &str) -> Result<Vec<(String, String)>, DbError> {
     let prefix = format!("{}/", name.to_lowercase());
     Ok(all_tags(conn)?
         .into_iter()
@@ -406,21 +407,21 @@ pub fn rename_tag(conn: &Connection, id: &str, new_name: &str, with_branch: bool
     if let Some((_, taken)) = renamed.iter().find(|(_, n)| others.contains(&n.to_lowercase())) {
         return Err(RenameError::Exists(taken.clone()));
     }
-    let tx = crate::write_tx(conn).map_err(|e| RenameError::Db(format!("Failed to begin: {e}")))?;
+    let tx = crate::write_tx(conn).map_err(|e| RenameError::Db(DbError::from(e).context("Failed to begin")))?;
     // Through a temporary name first: `A` → `B` while `B`... is in the same
     // branch would hit the UNIQUE index half-way.
     for (id, _) in &renamed {
         tx.execute("UPDATE tags SET name = '~renaming~' || id WHERE id = ?1", params![id])
-            .map_err(|e| RenameError::Db(format!("Failed to rename tag: {e}")))?;
+            .map_err(|e| RenameError::Db(DbError::from(e).context("Failed to rename tag")))?;
     }
     for (id, name) in &renamed {
         tx.execute(
             "UPDATE tags SET name = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
             params![name, id],
         )
-        .map_err(|e| RenameError::Db(format!("Failed to rename tag: {e}")))?;
+        .map_err(|e| RenameError::Db(DbError::from(e).context("Failed to rename tag")))?;
     }
-    tx.commit().map_err(|e| RenameError::Db(format!("Failed to commit rename: {e}")))?;
+    tx.commit().map_err(|e| RenameError::Db(DbError::from(e).context("Failed to commit rename")))?;
     Ok(Some(renamed.len()))
 }
 
@@ -429,11 +430,11 @@ pub fn rename_tag(conn: &Connection, id: &str, new_name: &str, with_branch: bool
 pub enum RenameError {
     /// Another tag has this name already.
     Exists(String),
-    Db(String),
+    Db(DbError),
 }
 
 /// Show or hide tags in the sidebar. Returns how many changed.
-pub fn set_show_in_sidebar(conn: &Connection, ids: &[String], show: bool) -> Result<usize, String> {
+pub fn set_show_in_sidebar(conn: &Connection, ids: &[String], show: bool) -> Result<usize, DbError> {
     let mut n = 0;
     for id in ids {
         n += conn
@@ -441,14 +442,14 @@ pub fn set_show_in_sidebar(conn: &Connection, ids: &[String], show: bool) -> Res
                 "UPDATE tags SET show_in_sidebar = ?1 WHERE id = ?2 AND show_in_sidebar <> ?1",
                 params![i64::from(show), id],
             )
-            .map_err(|e| format!("Failed to update tag: {e}"))?;
+            .context("Failed to update tag")?;
     }
     Ok(n)
 }
 
 /// The tag named `name` (case-insensitive), created with `color` when there
 /// is none. Returns it and whether it was created.
-pub fn ensure_tag_named(conn: &Connection, name: &str, color: &str) -> Result<(MessageTag, bool), String> {
+pub fn ensure_tag_named(conn: &Connection, name: &str, color: &str) -> Result<(MessageTag, bool), DbError> {
     if let Some(t) = tag_named(conn, name, None)? {
         return Ok((t, false));
     }
@@ -459,10 +460,10 @@ pub fn ensure_tag_named(conn: &Connection, name: &str, color: &str) -> Result<(M
 
 /// Delete a tag record. CASCADE removes its local rows; the caller removes
 /// the keyword from the server and the cache first.
-pub fn delete_tag(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_tag(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM tags WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete tag: {e}"))?;
+        .context("Failed to delete tag")?;
     Ok(deleted > 0)
 }
 
@@ -505,11 +506,11 @@ pub enum AgentTagError {
     DayCap,
     /// [`AgentTagCaps::total`] tags made by agents exist.
     TotalCap,
-    Db(String),
+    Db(DbError),
 }
 
-impl From<String> for AgentTagError {
-    fn from(e: String) -> Self {
+impl From<DbError> for AgentTagError {
+    fn from(e: DbError) -> Self {
         AgentTagError::Db(e)
     }
 }
@@ -521,17 +522,17 @@ pub fn folded_name(name: &str) -> String {
 }
 
 /// The tags agents made, as kept (deleted ones included).
-pub fn agent_tags(conn: &Connection) -> Result<Vec<AgentTag>, String> {
+pub fn agent_tags(conn: &Connection) -> Result<Vec<AgentTag>, DbError> {
     let raw: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", [AGENT_TAGS_KEY], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read agent tags: {e}"))?;
+        .context("Failed to read agent tags")?;
     // A list that does not read is no reason to stop tagging: start afresh.
     Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
 }
 
 /// Ids of the existing tags an agent made.
-pub fn agent_tag_ids(conn: &Connection) -> Result<HashSet<String>, String> {
+pub fn agent_tag_ids(conn: &Connection) -> Result<HashSet<String>, DbError> {
     let existing: HashSet<String> = all_tags(conn)?.into_iter().map(|t| t.id).collect();
     Ok(agent_tags(conn)?.into_iter().map(|t| t.id).filter(|id| existing.contains(id)).collect())
 }
@@ -547,7 +548,7 @@ pub fn create_tag_by_agent(
     now: i64,
     caps: AgentTagCaps,
 ) -> Result<(MessageTag, bool), AgentTagError> {
-    crate::write_atomic_typed(conn, |conn| {
+    crate::write_atomic(conn, |conn| {
         let tags = all_tags(conn)?;
         let wanted = folded_name(name);
         if let Some(t) = tags.iter().find(|t| folded_name(&t.name) == wanted) {
@@ -566,12 +567,12 @@ pub fn create_tag_by_agent(
         let id = uuid::Uuid::new_v4().to_string();
         let keyword = create_tag(conn, &id, name, color)?;
         made.push(AgentTag { id: id.clone(), token: token.to_string(), at: now });
-        let value = serde_json::to_string(&made).map_err(|e| format!("Failed to write agent tags: {e}"))?;
+        let value = serde_json::to_string(&made).context("Failed to write agent tags")?;
         conn.execute(
             "INSERT INTO user_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             params![AGENT_TAGS_KEY, value],
         )
-        .map_err(|e| format!("Failed to write agent tags: {e}"))?;
+        .context("Failed to write agent tags")?;
         Ok((MessageTag { id, name: name.to_string(), color: color.to_string(), keyword }, true))
     })
 }
@@ -585,19 +586,19 @@ pub fn create_tag_by_agent(
 const REMOVING_PREFIX: &str = "tag_removing:";
 
 /// Lowercase keywords of deleted tags still being removed from the server.
-fn removing_keywords(conn: &Connection) -> Result<HashSet<String>, String> {
+fn removing_keywords(conn: &Connection) -> Result<HashSet<String>, DbError> {
     Ok(pending_tag_removals(conn)?.into_iter().map(|k| k.to_ascii_lowercase()).collect())
 }
 
 /// Keywords of deleted tags still to be removed from the server.
-pub fn pending_tag_removals(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn pending_tag_removals(conn: &Connection) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare("SELECT value FROM user_meta WHERE key LIKE ?1 ORDER BY key")
-        .map_err(|e| format!("Failed to prepare pending removals: {e}"))?;
+        .context("Failed to prepare pending removals")?;
     let rows = stmt
         .query_map(params![format!("{REMOVING_PREFIX}%")], |row| row.get::<_, String>(0))
-        .map_err(|e| format!("Failed to query pending removals: {e}"))?;
-    rows.collect::<Result<_, _>>().map_err(|e| format!("Failed to read pending removal: {e}"))
+        .context("Failed to query pending removals")?;
+    rows.collect::<Result<_, _>>().context("Failed to read pending removal")
 }
 
 /// Delete a tag at once in Rav: its keyword leaves the cached flags, its
@@ -605,9 +606,9 @@ pub fn pending_tag_removals(conn: &Connection) -> Result<Vec<String>, String> {
 /// server (see [`finish_tag_removal`]), so it does not come back as a tag
 /// from messages not yet cleaned. Returns the keyword, or None when there is
 /// no such tag.
-pub fn start_tag_removal(conn: &Connection, id: &str) -> Result<Option<String>, String> {
+pub fn start_tag_removal(conn: &Connection, id: &str) -> Result<Option<String>, DbError> {
     let Some(tag) = get_tag(conn, id)? else { return Ok(None) };
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     for (folder, uids) in uids_with_keyword(&tx, &tag.keyword)? {
         set_keyword_in_cache(&tx, &folder, &uids, &tag.keyword, false)?;
     }
@@ -615,19 +616,19 @@ pub fn start_tag_removal(conn: &Connection, id: &str) -> Result<Option<String>, 
         "INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)",
         params![format!("{REMOVING_PREFIX}{}", tag.keyword.to_ascii_lowercase()), tag.keyword],
     )
-    .map_err(|e| format!("Failed to mark keyword for removal: {e}"))?;
+    .context("Failed to mark keyword for removal")?;
     delete_tag(&tx, id)?;
-    tx.commit().map_err(|e| format!("Failed to commit tag delete: {e}"))?;
+    tx.commit().context("Failed to commit tag delete")?;
     Ok(Some(tag.keyword))
 }
 
 /// The keyword is gone from every folder on the server.
-pub fn finish_tag_removal(conn: &Connection, keyword: &str) -> Result<(), String> {
+pub fn finish_tag_removal(conn: &Connection, keyword: &str) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM user_meta WHERE key = ?1",
         params![format!("{REMOVING_PREFIX}{}", keyword.to_ascii_lowercase())],
     )
-    .map_err(|e| format!("Failed to clear removal mark: {e}"))?;
+    .context("Failed to clear removal mark")?;
     Ok(())
 }
 
@@ -643,7 +644,7 @@ pub fn set_keyword_in_cache(
     uids: &[u32],
     keyword: &str,
     add: bool,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     for uid in uids {
         let flags: Option<String> = conn
             .query_row(
@@ -652,7 +653,7 @@ pub fn set_keyword_in_cache(
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|e| format!("Failed to read flags: {e}"))?;
+            .context("Failed to read flags")?;
         let Some(flags) = flags else { continue };
         let mut list: Vec<&str> = tag_keywords::split_flags(&flags)
             .filter(|f| !f.eq_ignore_ascii_case(keyword))
@@ -669,20 +670,20 @@ pub fn set_keyword_in_cache(
 }
 
 /// Folders and UIDs of cached messages that carry `keyword`.
-pub fn uids_with_keyword(conn: &Connection, keyword: &str) -> Result<Vec<(String, Vec<u32>)>, String> {
+pub fn uids_with_keyword(conn: &Connection, keyword: &str) -> Result<Vec<(String, Vec<u32>)>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT folder, uid FROM messages
              WHERE instr(',' || lower(replace(flags, ' ', ',')) || ',', ?1) > 0
              ORDER BY folder, uid",
         )
-        .map_err(|e| format!("Failed to prepare uids_with_keyword: {e}"))?;
+        .context("Failed to prepare uids_with_keyword")?;
     let rows = stmt
         .query_map(params![keyword_needle(keyword)], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))
-        .map_err(|e| format!("Failed to query keyword uids: {e}"))?;
+        .context("Failed to query keyword uids")?;
     let mut out: Vec<(String, Vec<u32>)> = Vec::new();
     for row in rows {
-        let (folder, uid) = row.map_err(|e| format!("Failed to read uid: {e}"))?;
+        let (folder, uid) = row.context("Failed to read uid")?;
         match out.last_mut() {
             Some((f, uids)) if *f == folder => uids.push(uid),
             _ => out.push((folder, vec![uid])),
@@ -697,12 +698,12 @@ pub fn add_tag_to_message(
     tag_id: &str,
     uid: u32,
     folder: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO message_tags (tag_id, message_uid, message_folder) VALUES (?1, ?2, ?3)",
         params![tag_id, uid, folder],
     )
-    .map_err(|e| format!("Failed to add tag to message: {e}"))?;
+    .context("Failed to add tag to message")?;
     Ok(())
 }
 
@@ -712,13 +713,13 @@ pub fn remove_tag_from_message(
     tag_id: &str,
     uid: u32,
     folder: &str,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let deleted = conn
         .execute(
             "DELETE FROM message_tags WHERE tag_id = ?1 AND message_uid = ?2 AND message_folder = ?3",
             params![tag_id, uid, folder],
         )
-        .map_err(|e| format!("Failed to remove tag from message: {e}"))?;
+        .context("Failed to remove tag from message")?;
     Ok(deleted > 0)
 }
 
@@ -734,11 +735,11 @@ pub struct PendingPush {
 /// Local rows waiting to be pushed to the server as keywords (left from
 /// before V051), grouped by tag and folder. Empty when there is nothing to
 /// push.
-pub fn pending_keyword_pushes(conn: &Connection) -> Result<Vec<PendingPush>, String> {
+pub fn pending_keyword_pushes(conn: &Connection) -> Result<Vec<PendingPush>, DbError> {
     let pending: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", params![TAGS_TO_PUSH_KEY], |row| row.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read user_meta: {e}"))?;
+        .context("Failed to read user_meta")?;
     if pending.is_none() {
         return Ok(Vec::new());
     }
@@ -749,15 +750,15 @@ pub fn pending_keyword_pushes(conn: &Connection) -> Result<Vec<PendingPush>, Str
              FROM message_tags mt JOIN tags t ON t.id = mt.tag_id
              ORDER BY mt.tag_id, mt.message_folder, mt.message_uid",
         )
-        .map_err(|e| format!("Failed to prepare pending pushes: {e}"))?;
+        .context("Failed to prepare pending pushes")?;
     let rows = stmt
         .query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, u32>(3)?))
         })
-        .map_err(|e| format!("Failed to query pending pushes: {e}"))?;
+        .context("Failed to query pending pushes")?;
     let mut out: Vec<PendingPush> = Vec::new();
     for row in rows {
-        let (tag_id, keyword, folder, uid) = row.map_err(|e| format!("Failed to read row: {e}"))?;
+        let (tag_id, keyword, folder, uid) = row.context("Failed to read row")?;
         match out.last_mut() {
             Some(p) if p.tag_id == tag_id && p.folder == folder => p.uids.push(uid),
             _ => out.push(PendingPush { tag_id, keyword, folder, uids: vec![uid] }),
@@ -767,9 +768,9 @@ pub fn pending_keyword_pushes(conn: &Connection) -> Result<Vec<PendingPush>, Str
 }
 
 /// The one-time push is done (rows the server refused stay local).
-pub fn finish_keyword_pushes(conn: &Connection) -> Result<(), String> {
+pub fn finish_keyword_pushes(conn: &Connection) -> Result<(), DbError> {
     conn.execute("DELETE FROM user_meta WHERE key = ?1", params![TAGS_TO_PUSH_KEY])
-        .map_err(|e| format!("Failed to update user_meta: {e}"))?;
+        .context("Failed to update user_meta")?;
     Ok(())
 }
 
@@ -782,7 +783,7 @@ pub fn finish_keyword_pushes(conn: &Connection) -> Result<(), String> {
 pub fn get_tags_for_messages(
     conn: &Connection,
     messages: &[(u32, &str, &str)],
-) -> Result<HashMap<(u32, String), Vec<MessageTag>>, String> {
+) -> Result<HashMap<(u32, String), Vec<MessageTag>>, DbError> {
     if messages.is_empty() {
         return Ok(HashMap::new());
     }
@@ -812,18 +813,18 @@ pub fn get_tags_for_messages(
     // Local tags (folders whose server refuses keywords).
     let any_local: bool = conn
         .query_row("SELECT EXISTS (SELECT 1 FROM message_tags)", [], |row| row.get(0))
-        .map_err(|e| format!("Failed to check local tags: {e}"))?;
+        .context("Failed to check local tags")?;
     if any_local {
         let by_id: HashMap<&str, &MessageTag> = tags.iter().map(|t| (t.id.as_str(), t)).collect();
         let mut stmt = conn
             .prepare("SELECT tag_id FROM message_tags WHERE message_uid = ?1 AND message_folder = ?2")
-            .map_err(|e| format!("Failed to prepare local tags: {e}"))?;
+            .context("Failed to prepare local tags")?;
         for (uid, folder, _) in messages {
             let ids = stmt
                 .query_map(params![uid, folder], |row| row.get::<_, String>(0))
-                .map_err(|e| format!("Failed to query local tags: {e}"))?;
+                .context("Failed to query local tags")?;
             for id in ids {
-                let id = id.map_err(|e| format!("Failed to read local tag: {e}"))?;
+                let id = id.context("Failed to read local tag")?;
                 if let Some(t) = by_id.get(id.as_str()) {
                     map.entry((*uid, folder.to_string())).or_default().push((*t).clone());
                 }
@@ -839,7 +840,7 @@ pub fn get_tags_for_messages(
 }
 
 /// Tags of one message.
-pub fn get_message_tags(conn: &Connection, uid: u32, folder: &str) -> Result<Vec<MessageTag>, String> {
+pub fn get_message_tags(conn: &Connection, uid: u32, folder: &str) -> Result<Vec<MessageTag>, DbError> {
     let flags: Option<String> = conn
         .query_row(
             "SELECT flags FROM messages WHERE folder = ?1 AND uid = ?2",
@@ -847,7 +848,7 @@ pub fn get_message_tags(conn: &Connection, uid: u32, folder: &str) -> Result<Vec
             |row| row.get(0),
         )
         .optional()
-        .map_err(|e| format!("Failed to read flags: {e}"))?;
+        .context("Failed to read flags")?;
     let flags = flags.unwrap_or_default();
     Ok(get_tags_for_messages(conn, &[(uid, folder, &flags)])?
         .remove(&(uid, folder.to_string()))
@@ -860,7 +861,7 @@ pub fn get_messages_by_tag(
     tag: &TagRef,
     page: u32,
     per_page: u32,
-) -> Result<Vec<CachedMessage>, String> {
+) -> Result<Vec<CachedMessage>, DbError> {
     let offset = page * per_page;
     let sql = format!(
         "SELECT uid, folder, message_id, in_reply_to, references_header,
@@ -875,7 +876,7 @@ pub fn get_messages_by_tag(
     );
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare get_messages_by_tag: {e}"))?;
+        .context("Failed to prepare get_messages_by_tag")?;
 
     let rows = stmt
         .query_map(params![keyword_needle(&tag.keyword), tag.id, per_page, offset], |row| {
@@ -901,23 +902,23 @@ pub fn get_messages_by_tag(
                 fetched_from: row.get::<_, Option<String>>(17)?.filter(|s| !s.is_empty()),
             })
         })
-        .map_err(|e| format!("Failed to query messages by tag: {e}"))?;
+        .context("Failed to query messages by tag")?;
 
     let mut messages = Vec::new();
     for row in rows {
-        messages.push(row.map_err(|e| format!("Failed to read message row: {e}"))?);
+        messages.push(row.context("Failed to read message row")?);
     }
     Ok(messages)
 }
 
 /// Count messages with a tag.
-pub fn count_messages_by_tag(conn: &Connection, tag: &TagRef) -> Result<u32, String> {
+pub fn count_messages_by_tag(conn: &Connection, tag: &TagRef) -> Result<u32, DbError> {
     conn.query_row(
         &format!("SELECT COUNT(*) FROM messages WHERE {}", has_tag_sql(1, 2)),
         params![keyword_needle(&tag.keyword), tag.id],
         |row| row.get(0),
     )
-    .map_err(|e| format!("Failed to count messages by tag: {e}"))
+    .context("Failed to count messages by tag")
 }
 
 #[cfg(test)]

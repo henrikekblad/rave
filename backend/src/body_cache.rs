@@ -462,7 +462,7 @@ pub async fn maintain(db_pool_manager: &db::pool::DbPoolManager, data_dir: &str,
     if RECLAIM.get(user_hash).is_some_and(|s| s.running) {
         return dropped;
     }
-    let Ok((estimate, mode)) = db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok((vacuum_estimate(c)?, pages(c)?.2))).await else {
+    let Ok((estimate, mode)) = db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok::<_, String>((vacuum_estimate(c)?, pages(c)?.2))).await else {
         return dropped;
     };
     let path = db_path(data_dir, user_hash);

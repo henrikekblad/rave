@@ -46,6 +46,7 @@ use super::people::{self, LinkError, LinkInput, Linked};
 use super::vcard::{Fields, MAX_ENTRIES};
 use rave_calendar::fail::EditError;
 use crate::db;
+use crate::db::DbError;
 use crate::db::contacts::{Contact, Entry, LocalExtra, PostalAddress};
 
 /// Which writes a link makes, or (`Merge`) a merge inside one address
@@ -76,6 +77,14 @@ impl From<String> for WriteError {
     }
 }
 
+/// The database code this calls has typed errors; the part codes and texts
+/// here are still text (#273).
+impl From<DbError> for WriteError {
+    fn from(e: DbError) -> Self {
+        WriteError::Db(e.to_string())
+    }
+}
+
 #[derive(Debug)]
 pub enum UndoFail {
     Undo(UndoError),
@@ -88,6 +97,12 @@ pub enum UndoFail {
 impl From<String> for UndoFail {
     fn from(e: String) -> Self {
         UndoFail::Undo(UndoError::Db(e))
+    }
+}
+
+impl From<DbError> for UndoFail {
+    fn from(e: DbError) -> Self {
+        UndoFail::Undo(e.into())
     }
 }
 
@@ -469,12 +484,11 @@ pub fn needs_books(conn: &Connection, id: i64) -> Result<bool, String> {
 
 /// The cards moves deleted before `before` (older than the undo window)
 /// are forgotten, except those of a row whose undo did not finish.
-pub fn forget_old_cards(conn: &Connection, before: i64) -> Result<(), String> {
+pub fn forget_old_cards(conn: &Connection, before: i64) -> Result<(), DbError> {
     let rows: Vec<(i64, String)> = {
         let mut st = conn
-            .prepare("SELECT id, after FROM contact_merges WHERE kind IN ('move', 'merge') AND created_at < ?1 AND after LIKE '%\"raw\":\"_%'")
-            .map_err(|e| e.to_string())?;
-        st.query_map([before], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+            .prepare("SELECT id, after FROM contact_merges WHERE kind IN ('move', 'merge') AND created_at < ?1 AND after LIKE '%\"raw\":\"_%'")?;
+        st.query_map([before], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
     };
     for (id, after) in rows {
         let Some(mut r) = record_of(&after).filter(|r| !r.undoing) else { continue };
@@ -490,19 +504,18 @@ pub fn forget_old_cards(conn: &Connection, before: i64) -> Result<(), String> {
 }
 
 /// Write the record (and the row's state from it).
-pub fn store(conn: &Connection, id: i64, r: &Record) -> Result<(), String> {
+pub fn store(conn: &Connection, id: i64, r: &Record) -> Result<(), DbError> {
     let state = if r.failed() { "partial" } else { "done" };
     conn.execute(
         "UPDATE contact_merges SET after = json_set(after, '$.write', json(?2)), state = CASE WHEN state IN ('undone', 'abandoned') THEN state ELSE ?3 END WHERE id = ?1",
-        params![id, serde_json::to_string(r).map_err(|e| e.to_string())?, state],
-    )
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+        params![id, serde_json::to_string(r)?, state],
+    )?;
+    Ok(())
 }
 
 async fn save(pool: &db::pool::DbPoolManager, user: &str, id: i64, r: &Record) -> Result<(), String> {
     let r = r.clone();
-    db::pool::with_user_db(pool, user, move |c| store(c, id, &r)).await
+    db::pool::with_user_db(pool, user, move |c| store(c, id, &r)).await.map_err(String::from)
 }
 
 /// Why a write did not happen, as a part's `error`.
@@ -627,12 +640,12 @@ pub async fn link_and_write(books: &Books<'_>, pool: &db::pool::DbPoolManager, u
     let serves = (books.serves(BookOwner::Google(0)), books.serves(BookOwner::CalDav(0)));
     let (mut record, primary) = db::pool::with_user_db(pool, user, move |c| plan(c, &ids, &primary, kind, serves)).await??;
     let link_input = LinkInput { primary, ..input };
-    let linked = db::pool::with_user_db(pool, user, move |c| Ok(people::link(c, &link_input, None, now))).await?.map_err(WriteError::Link)?;
+    let linked = db::pool::with_user_db(pool, user, move |c| Ok::<_, String>(people::link(c, &link_input, None, now))).await?.map_err(WriteError::Link)?;
     let id = linked.id;
     let first = record.clone();
     db::pool::with_user_db(pool, user, move |c| {
         if kind == WriteKind::Move {
-            c.execute("UPDATE contact_merges SET kind = 'move' WHERE id = ?1", [id]).map_err(sql)?;
+            c.execute("UPDATE contact_merges SET kind = 'move' WHERE id = ?1", [id])?;
         }
         store(c, id, &first)
     })
@@ -654,7 +667,7 @@ pub async fn abandon(pool: &db::pool::DbPoolManager, user: &str, id: i64) -> Res
             .query_row("SELECT after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move', 'merge') AND state = 'partial'", [id], |r| r.get(0))
             .optional()
             .map_err(sql)?;
-        let Some(mut r) = after.as_deref().and_then(record_of) else { return Ok(Err(WriteError::NotFound)) };
+        let Some(mut r) = after.as_deref().and_then(record_of) else { return Ok::<_, String>(Err(WriteError::NotFound)) };
         if !r.undoing {
             return Ok(Err(WriteError::Invalid("Only an undo that did not finish can be given up".into())));
         }
@@ -1036,7 +1049,7 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
     .await?;
     let after = checked.map_err(UndoFail::Undo)?;
     let Some(mut r) = record_of(&after) else {
-        let done = db::pool::with_user_db(pool, user, move |c| Ok(people::undo_link(c, id, now))).await?;
+        let done = db::pool::with_user_db(pool, user, move |c| Ok::<_, String>(people::undo_link(c, id, now))).await?;
         return done.map(|u| (u, Vec::new())).map_err(UndoFail::Undo);
     };
     let (_, country) = load(pool, user, Vec::new()).await?;
@@ -1122,7 +1135,7 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
             tx.execute("UPDATE contacts SET contact_count = ?2, last_contacted = ?3 WHERE id = ?1", params![target, count, last]).map_err(sql)?;
         }
         tx.commit().map_err(sql)?;
-        Ok(people::undo_link(c, id, now))
+        Ok::<_, String>(people::undo_link(c, id, now))
     })
     .await?;
     let undone = done.map_err(UndoFail::Undo)?;
@@ -1172,7 +1185,7 @@ async fn bring_back(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &st
             for l in &card.links {
                 c.execute("UPDATE chat_contact_links SET contact_id = ?3 WHERE user_id = ?1 AND contact_id = ?2", params![l, target, p]).map_err(sql)?;
             }
-            Ok(())
+            Ok::<_, String>(())
         })
         .await?;
     } else {

@@ -393,7 +393,7 @@ pub async fn resume_pending(user: &str) {
     if RUNNING.contains_key(user) {
         return;
     }
-    match db::pool::with_user_db(&env.svc.db, user, |c| Ok(jobs::running_of_kind(c, KIND)?)).await {
+    match db::pool::with_user_db(&env.svc.db, user, |c| Ok::<_, String>(jobs::running_of_kind(c, KIND)?)).await {
         Ok(Some(id)) => {
             tracing::info!(job = %id, "Resuming a mail import");
             spawn(env.clone(), user, &id);
@@ -575,13 +575,13 @@ impl<'a> Run<'a> {
         }
         if let Some(creds) = &self.creds {
             let mut own: HashSet<String> = [creds.email.to_lowercase()].into_iter().collect();
-            if let Ok(ids) = dbq(self.env, self.user, db::identities::list_identities).await {
+            if let Ok(ids) = dbq(self.env, self.user, |c| db::identities::list_identities(c).map_err(String::from)).await {
                 own.extend(ids.into_iter().map(|i| i.email.to_lowercase()));
             }
             own.retain(|a| a.contains('@'));
             self.own = own;
             let now = super::now();
-            let _ = dbq(self.env, self.user, move |c| db::fetch_import::prune_quiet(c, now - super::import::QUIET_KEEP)).await;
+            let _ = dbq(self.env, self.user, move |c| db::fetch_import::prune_quiet(c, now - super::import::QUIET_KEEP).map_err(String::from)).await;
         }
         let wanted: Vec<bool> = self.plan.folders.iter().map(|f| f.chosen).collect();
         // The reader takes its messages' bytes from `budget` before handing

@@ -804,7 +804,7 @@ async fn sending_addresses(ctx: &Ctx, mailbox: &SharedMailbox) -> Vec<(String, S
     }
     db::pool::with_user_db(&ctx.users.db_pool_manager, &mailbox.user_hash, |c| {
         let routes = crate::smtp::identity::all(c)?;
-        Ok(db::identities::list_identities(c)?
+        Ok::<_, String>(db::identities::list_identities(c)?
             .into_iter()
             .filter(|i| routes.contains_key(&i.id))
             .map(|i| (i.email, i.display_name))
@@ -868,7 +868,7 @@ async fn drop_mailbox_data(ctx: &Ctx, user_hash: &str, owner: &str, mailbox_id: 
                 let uids = db::messages::get_all_uids(c, &f.name)?;
                 out.push((f.name, uids));
             }
-            Ok(out)
+            Ok::<_, String>(out)
         }
     })
     .await?;

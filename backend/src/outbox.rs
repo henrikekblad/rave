@@ -122,7 +122,7 @@ pub(crate) async fn enqueue(
         };
         let delay_secs = db::display_preferences::get_preferences(conn)?.undo_send_delay;
         let (send_after, scheduled) = resolve_send_after(Utc::now(), delay_secs, req.send_at.as_deref())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| db::DbError::invalid(e.to_string()))?;
 
         let id = Uuid::new_v4().to_string();
         db::outbox::enqueue(conn, &NewOutboxEntry {
@@ -152,7 +152,7 @@ pub(crate) async fn enqueue(
         })
     })
     .await
-    .map_err(AppError::InternalError)?
+    .map_err(AppError::from)?
     .map_err(|()| AppError::BadRequest(DRAFT_IN_FLIGHT.to_string()))?;
 
     publish_cancelled(event_bus, &session.user_hash, &replaced).await;

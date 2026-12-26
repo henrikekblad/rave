@@ -119,7 +119,7 @@ impl Fx {
                     actions,
                     stop_processing: stop,
                 },
-            )
+            ).map_err(String::from)
         })
         .await
     }
@@ -153,7 +153,7 @@ impl Fx {
                     snippet: "",
                     reaction: None,
                 },
-            )
+            ).map_err(String::from)
         })
         .await
     }
@@ -388,7 +388,7 @@ async fn the_action_is_validated_when_a_rule_is_saved() {
     let fx = fixture(None);
     let bad = FilterAction { action_type: ACTION.into(), action_value: Some("{\"kinds\":\"everything\"}".into()) };
     let made = db::pool::with_user_db(&fx.saver.pools, USER, move |c| {
-        Ok(db::filters::create_filter(
+        Ok::<_, String>(db::filters::create_filter(
             c,
             &CreateFilterRule {
                 name: "Bad".into(),
@@ -426,7 +426,7 @@ const STOP_RULE: &str = "# rule:[Read and stop]\nif header :contains \"from\" \"
 
 async fn cached(fx: &Fx, folder: &str, uid: u32) -> db::messages::CachedMessage {
     let folder = folder.to_string();
-    fx.q(move |c| db::messages::get_single_message(c, &folder, uid)).await.unwrap()
+    fx.q(move |c| db::messages::get_single_message(c, &folder, uid).map_err(String::from)).await.unwrap()
 }
 
 #[tokio::test]

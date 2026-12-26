@@ -69,13 +69,13 @@ async fn counts_are_kept_in_memory_until_flushed_then_added_up() {
     assert_eq!(stats.pending(USER, Key::Searches), 3);
     // Nothing written yet: no database work per count.
     let year_now = Utc::now().year();
-    assert!(read(&e, move |c| year(c, year_now)).await.totals.is_empty());
+    assert!(read(&e, move |c| year(c, year_now).map_err(String::from)).await.totals.is_empty());
 
     flush_user(&e.pool, USER).await;
     assert_eq!(stats.pending(USER, Key::Searches), 0, "taken by the flush");
     stats.bump(USER, Key::Searches);
     flush_all(&e.pool).await;
-    let y = read(&e, move |c| year(c, year_now)).await;
+    let y = read(&e, move |c| year(c, year_now).map_err(String::from)).await;
     assert_eq!(y.totals.get("searches"), Some(&4), "upserted onto the month's row");
     assert!(!y.totals.contains_key("drafts.discarded"), "a zero is not written");
     assert_eq!(y.months.get(&Utc::now().month()).and_then(|m| m.get("searches")), Some(&4));
@@ -98,7 +98,7 @@ async fn months_and_hours_are_the_users_time_zone() {
     stats.mail_sent_at(USER, 700, 0, false, true, hour("2026-06-13T13:10:00Z"));
     flush_user(&e.pool, USER).await;
 
-    let y = read(&e, |c| year(c, 2026)).await;
+    let y = read(&e, |c| year(c, 2026).map_err(String::from)).await;
     assert_eq!(y.totals.get("mail.sent"), Some(&2));
     assert_eq!(y.totals.get("mail.sent.bytes"), Some(&1200));
     assert_eq!(y.totals.get("mail.sent.attachments"), Some(&1));
@@ -110,7 +110,7 @@ async fn months_and_hours_are_the_users_time_zone() {
     assert_eq!(grid[3][0], 1, "Thursday 00:00");
     assert_eq!(grid[5][15], 1, "Saturday 15:00");
     assert_eq!(grid.iter().flatten().sum::<u64>(), 2);
-    assert!(read(&e, |c| year(c, 2025)).await.totals.is_empty(), "not in UTC's year");
+    assert!(read(&e, |c| year(c, 2025).map_err(String::from)).await.totals.is_empty(), "not in UTC's year");
 }
 
 #[tokio::test]
@@ -187,7 +187,7 @@ async fn chat_messages_count_per_network_with_voice_and_files() {
     assert_eq!(stats.pending(USER, Key::ChatVoice), 1, "only the user's own");
     assert_eq!(stats.pending(USER, Key::ChatFiles), 1);
     flush_user(&e.pool, USER).await;
-    let y = read(&e, |c| year(c, Utc::now().year())).await;
+    let y = read(&e, |c| year(c, Utc::now().year()).map_err(String::from)).await;
     assert_eq!(y.totals.get("chat.sent.whatsapp"), Some(&2));
     assert_eq!(y.totals.get("chat.received.telegram"), Some(&2));
     assert_eq!(y.hours["chat.sent"].iter().flatten().sum::<u64>(), 4, "the user's own messages by hour");
@@ -230,7 +230,7 @@ async fn no_database_is_made_for_counts_and_a_deleted_user_is_dropped() {
     e.pool.gate().close(USER);
     flush_all(&e.pool).await;
     e.pool.gate().reopen(USER);
-    assert!(read(&e, |c| year(c, Utc::now().year())).await.totals.is_empty());
+    assert!(read(&e, |c| year(c, Utc::now().year()).map_err(String::from)).await.totals.is_empty());
 }
 
 #[tokio::test]
@@ -270,7 +270,7 @@ async fn the_counts_are_in_the_users_export() {
 async fn removed_counts_trash_moves_and_deletions_outside_the_trash() {
     let e = env();
     read(&e, |c| {
-        db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "Bin", delimiter: Some("/"), parent: None, flags_csv: "\\Trash", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 })
+        db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "Bin", delimiter: Some("/"), parent: None, flags_csv: "\\Trash", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 }).map_err(String::from)
     })
     .await;
     let stats = e.pool.stats().clone();

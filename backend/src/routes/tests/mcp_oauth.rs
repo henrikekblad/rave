@@ -934,7 +934,7 @@ async fn fill_registrations(e: &Env, from: &'static str, n: usize, at: i64) {
             )
             .map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();

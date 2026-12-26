@@ -14,7 +14,7 @@ fn map_error(err: NotifyPrefsError) -> AppError {
         NotifyPrefsError::Invalid { field, message } => {
             AppError::BadRequest(message).with_code(crate::error::codes::INVALID_SETTING).with_detail(field.to_string())
         }
-        NotifyPrefsError::Db(message) => AppError::InternalError(message),
+        NotifyPrefsError::Db(message) => AppError::InternalError(message.to_string()),
     }
 }
 

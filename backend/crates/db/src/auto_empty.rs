@@ -2,6 +2,7 @@
 //! `crate::auto_empty`). One row per user; no row: both off.
 
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::{DbContext, DbError};
 use serde::{Deserialize, Serialize};
 
 /// The retention periods that can be chosen, in days.
@@ -55,13 +56,13 @@ pub fn tightened(old: Option<u32>, new: Option<u32>) -> bool {
     }
 }
 
-pub fn get(conn: &Connection) -> Result<Settings, String> {
+pub fn get(conn: &Connection) -> Result<Settings, DbError> {
     let row = conn
         .query_row("SELECT trash_days, junk_days, last_run_at, last_result FROM auto_empty WHERE id = 1", [], |r| {
             Ok((r.get::<_, Option<u32>>(0)?, r.get::<_, Option<u32>>(1)?, r.get::<_, Option<i64>>(2)?, r.get::<_, Option<String>>(3)?))
         })
         .optional()
-        .map_err(|e| format!("Database error: {e}"))?;
+        .context("Database error")?;
     let Some((trash_days, junk_days, last_run_at, result)) = row else {
         return Ok(Settings { trash_days: None, junk_days: None, last_run_at: None, last_result: Vec::new() });
     };
@@ -71,9 +72,9 @@ pub fn get(conn: &Connection) -> Result<Settings, String> {
 
 /// Store the periods. A folder turned on or shortened makes the job run at
 /// the next sync (what the preview showed goes then, not a day later).
-pub fn set(conn: &Connection, trash_days: Option<u32>, junk_days: Option<u32>) -> Result<Settings, String> {
+pub fn set(conn: &Connection, trash_days: Option<u32>, junk_days: Option<u32>) -> Result<Settings, DbError> {
     if !valid_days(trash_days) || !valid_days(junk_days) {
-        return Err("Not a retention period".into());
+        return Err(DbError::invalid("Not a retention period"));
     }
     let old = get(conn)?;
     let sooner = tightened(old.trash_days, trash_days) || tightened(old.junk_days, junk_days);
@@ -83,7 +84,7 @@ pub fn set(conn: &Connection, trash_days: Option<u32>, junk_days: Option<u32>) -
              last_run_at = CASE WHEN ?3 THEN NULL ELSE last_run_at END",
         params![trash_days, junk_days, sooner],
     )
-    .map_err(|e| format!("Database error: {e}"))?;
+    .context("Database error")?;
     get(conn)
 }
 
@@ -106,15 +107,15 @@ pub fn is_due(conn: &Connection, now: i64) -> bool {
 /// Note a run (made with the periods `used`) and what it did per folder.
 /// When the periods were changed while it ran, its time is not kept: a
 /// folder turned on or shortened meanwhile still runs at the next sync.
-pub fn record_run(conn: &Connection, at: i64, used: (Option<u32>, Option<u32>), result: &[FolderRun]) -> Result<(), String> {
+pub fn record_run(conn: &Connection, at: i64, used: (Option<u32>, Option<u32>), result: &[FolderRun]) -> Result<(), DbError> {
     let failed = result.iter().any(|r| r.status == "failed");
-    let json = serde_json::to_string(result).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string(result)?;
     conn.execute(
         "UPDATE auto_empty SET last_run_at = CASE WHEN trash_days IS ?4 AND junk_days IS ?5 THEN ?1 ELSE last_run_at END,
              last_failed = ?2, last_result = ?3 WHERE id = 1",
         params![at, failed, json, used.0, used.1],
     )
-    .map_err(|e| format!("Database error: {e}"))?;
+    .context("Database error")?;
     Ok(())
 }
 

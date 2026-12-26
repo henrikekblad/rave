@@ -525,7 +525,7 @@ pub(crate) async fn login_with_browser(
             move |conn| {
                 // Passkey-only accounts cannot log in with a password.
                 if db::mfa::get_mfa_settings(conn)?.passkey_only {
-                    return Ok(MfaGate::PasskeyOnly);
+                    return Ok::<_, String>(MfaGate::PasskeyOnly);
                 }
 
                 let totp_enrolled = db::mfa::is_totp_enrolled(conn)?;
@@ -948,7 +948,7 @@ pub(super) async fn create_login_session(
         }
     }
 
-    let _ = db::pool::with_user_db(db_pool_manager, &user_hash, {
+    let _: Result<_, String> = db::pool::with_user_db(db_pool_manager, &user_hash, {
         let email = body.email.clone();
         // DEMO_MODE: the demo identity's name (visitors cannot change it).
         let display_name = if config.demo.mode { config.demo.name.clone().unwrap_or_default() } else { String::new() };
@@ -1533,7 +1533,7 @@ pub async fn change_password(
     // Passkey-only accounts would be locked out: their passkeys wrap the old
     // password and are removed below, and password login is disabled.
     let passkey_only = match db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        Ok(db::mfa::get_mfa_settings(conn)?.passkey_only)
+        Ok::<_, String>(db::mfa::get_mfa_settings(conn)?.passkey_only)
     })
     .await
     {

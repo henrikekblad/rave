@@ -17,7 +17,7 @@ pub async fn get_vacation_handler(
         db::vacation::get_vacation(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     Ok(Json(vacation).into_response())
 }
 
@@ -31,7 +31,11 @@ pub async fn update_vacation_handler(
         db::vacation::update_vacation(conn, &body)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| match e {
+        // Still a 500, as before DbError (a 400 would be right).
+        db::DbError::Invalid(m) => AppError::InternalError(m.into_owned()),
+        e => AppError::from(e),
+    })?;
     Ok(Json(vacation).into_response())
 }
 

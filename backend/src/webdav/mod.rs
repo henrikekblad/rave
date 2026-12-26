@@ -547,7 +547,7 @@ impl Ctx {
     async fn db<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> fdb::R<T> + Send + 'static) -> Result<T, Fail> {
         crate::db::pool::with_user_db(&self.services.db_pool_manager, &self.session.user_hash, move |c| Ok(f(c)))
             .await
-            .map_err(|e| {
+            .map_err(|e: String| {
                 tracing::warn!(error = %e, "WebDAV: database unavailable");
                 Fail::new(StatusCode::INTERNAL_SERVER_ERROR)
             })?

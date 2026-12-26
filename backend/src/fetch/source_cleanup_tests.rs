@@ -71,7 +71,7 @@ impl Env {
     /// has them too.
     async fn import(&self) {
         let (id, at) = (self.id, now());
-        self.q(move |c| fi::start(c, id, at)).await;
+        self.q(move |c| fi::start(c, id, at).map_err(String::from)).await;
         let stop = AtomicBool::new(false);
         let out = import::run_once(&self.svc, USER, self.id, &SystemClock, &mut RunState::default(), &stop).await;
         assert_eq!(out, import::Outcome::Done);
@@ -117,7 +117,7 @@ impl Env {
         let folders: Vec<String> = folders.iter().map(|f| f.to_string()).collect();
         self.q(move |c| {
             let token = ic::preview(c, id)?.token;
-            ic::start(c, id, &folders, &token, now())
+            ic::start(c, id, &folders, &token, now()).map_err(String::from)
         })
         .await
         .unwrap()
@@ -129,7 +129,7 @@ impl Env {
 
     async fn batch(&self) -> ic::Batch {
         let id = self.id;
-        self.q(move |c| ic::get(c, id)).await.unwrap()
+        self.q(move |c| ic::get(c, id).map_err(String::from)).await.unwrap()
     }
 
     fn moves(&self) -> Vec<(String, Vec<u32>, String)> {
@@ -203,7 +203,7 @@ async fn the_preview_counts_by_folder_and_changes_nothing() {
     assert!(e.moves().is_empty());
     assert!(e.results().await.iter().all(|(_, r)| r.is_none()));
     let id = e.id;
-    assert_eq!(e.q(move |c| ic::get(c, id)).await, None, "no batch");
+    assert_eq!(e.q(move |c| ic::get(c, id).map_err(String::from)).await, None, "no batch");
 }
 
 #[tokio::test]
@@ -215,7 +215,7 @@ async fn a_confirmed_folder_moves_only_its_verified_originals() {
     let err = e.svc.source_cleanup_start(USER, e.id, vec!["Archive".into()], "an older preview".into()).await.unwrap_err();
     assert_eq!((err.code, err.detail.as_deref()), (codes::SOURCE_CLEANUP_CHANGED, Some("2")));
     let id = e.id;
-    assert_eq!(e.q(move |c| ic::remaining(c, id)).await, 0);
+    assert_eq!(e.q(move |c| ic::remaining(c, id).map_err(String::from)).await, 0);
     let token = e.preview().await.token;
     let err = e.svc.source_cleanup_start(USER, e.id, vec!["Nowhere".into()], token.clone()).await.unwrap_err();
     assert_eq!(err.code, codes::SOURCE_CLEANUP_NOTHING);
@@ -461,7 +461,7 @@ async fn an_account_pointed_elsewhere_ends_the_batch_and_moves_nothing() {
         mirror_deletes: None,
         flags_to_source: None,
     };
-    e.q(move |c| fa::update_account(c, id, &f, None, now())).await;
+    e.q(move |c| fa::update_account(c, id, &f, None, now()).map_err(String::from)).await;
     assert_eq!(e.run().await, Outcome::Stopped);
     assert!(e.moves().is_empty());
     let b = e.batch().await;

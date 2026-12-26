@@ -198,7 +198,7 @@ fn prepare(conn: &Connection, input: &MergeInput, serves: (bool, bool)) -> Resul
 pub async fn merge(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str, input: MergeInput, now: i64) -> Result<(Merged, Report), MergeError> {
     let _running = running(pool, user).ok_or(MergeError::Busy)?;
     let serves = (books.serves(BookOwner::Google(0)), books.serves(BookOwner::CalDav(0)));
-    let plan = db::pool::with_user_db(pool, user, move |c| Ok(prepare(c, &input, serves))).await??;
+    let plan = db::pool::with_user_db(pool, user, move |c| Ok::<_, String>(prepare(c, &input, serves))).await??;
     // Each card as its server has it now: one changed there since it was
     // shown is reviewed again; nothing is written.
     for (id, etag, raw) in &plan.cards {
@@ -233,7 +233,7 @@ pub async fn merge(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str
         merge::keep_photos(&tx, id, photos)?;
         merge::prune_log(&tx, now)?;
         tx.commit().map_err(sql)?;
-        Ok(id)
+        Ok::<_, String>(id)
     })
     .await?;
     run(books, pool, user, id, &mut record).await?;

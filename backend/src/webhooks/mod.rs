@@ -793,7 +793,7 @@ impl Webhooks {
 
     async fn start(self: &Arc<Self>, data_dir: &str) {
         for user in db::pool::users_with_db(data_dir) {
-            let (queued, tasks) = db::pool::with_user_db(&self.pool, &user, |c| Ok((db::webhooks::has_queued(c), crate::tasks::hooks::has_changes(c))))
+            let (queued, tasks) = db::pool::with_user_db(&self.pool, &user, |c| Ok::<_, String>((db::webhooks::has_queued(c), crate::tasks::hooks::has_changes(c))))
                 .await
                 .unwrap_or((false, false));
             if tasks {
@@ -841,7 +841,7 @@ impl Webhooks {
             return *w;
         }
         let w = db::pool::with_user_db(&self.pool, user, |c| {
-            Ok(Wants { mail: db::webhooks::has_enabled_for(c, EVENT_MAIL), chat: db::webhooks::has_enabled_for(c, EVENT_CHAT) })
+            Ok::<_, String>(Wants { mail: db::webhooks::has_enabled_for(c, EVENT_MAIL), chat: db::webhooks::has_enabled_for(c, EVENT_CHAT) })
         })
         .await
         .unwrap_or_default();
@@ -869,7 +869,7 @@ impl Webhooks {
             return;
         }
         let login = login.to_string();
-        let res = db::pool::with_user_db(&self.pool, user, move |c| {
+        let res: Result<_, String> = db::pool::with_user_db(&self.pool, user, move |c| {
             let hooks: Vec<(db::webhooks::Hook, HookOptions)> = db::webhooks::enabled_for(c, EVENT_MAIL)?
                 .into_iter()
                 .map(|h| {
@@ -949,7 +949,7 @@ impl Webhooks {
             return;
         }
         let login = login.to_string();
-        let res = db::pool::with_user_db(&self.pool, user, move |c| {
+        let res: Result<_, String> = db::pool::with_user_db(&self.pool, user, move |c| {
             let hooks = db::webhooks::enabled_for(c, EVENT_CHAT)?;
             let at = now();
             let id = new_event_id();
@@ -1038,7 +1038,7 @@ impl Webhooks {
                 if heads.is_empty() {
                     db::webhooks::prune_events(c, at)?;
                 }
-                Ok(heads)
+                Ok::<_, String>(heads)
             })
             .await
             {
@@ -1151,7 +1151,7 @@ impl Webhooks {
         };
         let (event_row, client_errors) = (ev.id, ev.client_errors);
         let hook_id = hook.id.clone();
-        let result = db::pool::with_user_db(&self.pool, user, move |c| {
+        let result: Result<_, String> = db::pool::with_user_db(&self.pool, user, move |c| {
             db::webhooks::record_attempt(c, &hook_id, &log)?;
             let Some(mut h) = db::webhooks::get(c, &hook_id)? else { return Ok(None) };
             h.last_attempt_at = Some(at);

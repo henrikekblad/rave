@@ -3,6 +3,7 @@
 //! to be read. See `crate::matrix::index`.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 pub const FILE_FAILED: i64 = 2;
@@ -17,29 +18,25 @@ pub fn backoff_secs(attempts: i64) -> i64 {
     15 * 60 * 4i64.pow(attempts.clamp(1, 4) as u32 - 1)
 }
 
-fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
-    move |e| format!("{what}: {e}")
-}
-
 /// A room to read history of: the joined rooms not known yet are added
 /// (`last_ts`: their latest activity, newest are read first); known ones get
 /// their `last_ts` updated.
-pub fn add_rooms(conn: &Connection, account: &str, rooms: &[(String, i64)]) -> Result<(), String> {
+pub fn add_rooms(conn: &Connection, account: &str, rooms: &[(String, i64)]) -> Result<(), DbError> {
     let mut stmt = conn
         .prepare(
             "INSERT INTO chat_index_rooms (account, room_id, last_ts) VALUES (?1, ?2, ?3)
              ON CONFLICT (account, room_id) DO UPDATE SET last_ts = MAX(last_ts, excluded.last_ts)",
         )
-        .map_err(err("Failed to prepare chat rooms"))?;
+        .context("Failed to prepare chat rooms")?;
     for (room, ts) in rooms {
-        stmt.execute(params![account, room, ts]).map_err(err("Failed to add a chat room"))?;
+        stmt.execute(params![account, room, ts]).context("Failed to add a chat room")?;
     }
     Ok(())
 }
 
 /// The next room whose history is to be read (newest activity first) and
 /// where its next page starts.
-pub fn next_room(conn: &Connection, account: &str) -> Result<Option<(String, Option<String>)>, String> {
+pub fn next_room(conn: &Connection, account: &str) -> Result<Option<(String, Option<String>)>, DbError> {
     conn.query_row(
         "SELECT room_id, token FROM chat_index_rooms WHERE account = ?1 AND done = 0
          ORDER BY last_ts DESC, room_id LIMIT 1",
@@ -47,13 +44,13 @@ pub fn next_room(conn: &Connection, account: &str) -> Result<Option<(String, Opt
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .optional()
-    .map_err(err("Failed to read the chat backfill"))
+    .context("Failed to read the chat backfill")
 }
 
 /// A page was read: the next starts at `token`; `None` means the start of
 /// the room's history was reached. The first page (`from_newest`) covers
 /// the room up to its activity then: later activity is caught up.
-pub fn page_read(conn: &Connection, account: &str, room: &str, token: Option<&str>, events: i64, from_newest: bool, now: i64) -> Result<(), String> {
+pub fn page_read(conn: &Connection, account: &str, room: &str, token: Option<&str>, events: i64, from_newest: bool, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE chat_index_rooms SET token = ?3, done = ?4, events = events + ?5, updated_at = ?6,
                 synced_ts = CASE WHEN ?7 THEN last_ts ELSE synced_ts END
@@ -61,12 +58,12 @@ pub fn page_read(conn: &Connection, account: &str, room: &str, token: Option<&st
         params![account, room, token, i64::from(token.is_none()), events, now, from_newest],
     )
     .map(|_| ())
-    .map_err(err("Failed to record chat backfill progress"))
+    .context("Failed to record chat backfill progress")
 }
 
 /// A room whose history is read but that has had activity since it was
 /// last caught up: (room, its activity, caught up to).
-pub fn next_catch_up(conn: &Connection, account: &str) -> Result<Option<(String, i64, i64)>, String> {
+pub fn next_catch_up(conn: &Connection, account: &str) -> Result<Option<(String, i64, i64)>, DbError> {
     conn.query_row(
         "SELECT room_id, last_ts, synced_ts FROM chat_index_rooms
          WHERE account = ?1 AND done = 1 AND last_ts > synced_ts
@@ -75,24 +72,24 @@ pub fn next_catch_up(conn: &Connection, account: &str) -> Result<Option<(String,
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )
     .optional()
-    .map_err(err("Failed to read the chat catch-up"))
+    .context("Failed to read the chat catch-up")
 }
 
 /// The room is indexed up to its activity `ts`.
-pub fn caught_up(conn: &Connection, account: &str, room: &str, ts: i64) -> Result<(), String> {
+pub fn caught_up(conn: &Connection, account: &str, room: &str, ts: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE chat_index_rooms SET synced_ts = MAX(synced_ts, ?3) WHERE account = ?1 AND room_id = ?2",
         params![account, room, ts],
     )
     .map(|_| ())
-    .map_err(err("Failed to record a chat catch-up"))
+    .context("Failed to record a chat catch-up")
 }
 
 /// Start the room's history over (the stored token is no longer accepted).
-pub fn restart_room(conn: &Connection, account: &str, room: &str) -> Result<(), String> {
+pub fn restart_room(conn: &Connection, account: &str, room: &str) -> Result<(), DbError> {
     conn.execute("UPDATE chat_index_rooms SET token = NULL WHERE account = ?1 AND room_id = ?2", params![account, room])
         .map(|_| ())
-        .map_err(err("Failed to restart a chat room's backfill"))
+        .context("Failed to restart a chat room's backfill")
 }
 
 /// How far the history is read, over the given accounts.
@@ -107,7 +104,7 @@ pub struct Progress {
     pub history_scans: i64,
 }
 
-pub fn progress(conn: &Connection, accounts: &[&str]) -> Result<Progress, String> {
+pub fn progress(conn: &Connection, accounts: &[&str]) -> Result<Progress, DbError> {
     let mut p = Progress::default();
     for a in accounts {
         let (total, done): (i64, i64) = conn
@@ -116,80 +113,80 @@ pub fn progress(conn: &Connection, accounts: &[&str]) -> Result<Progress, String
                 params![a],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
-            .map_err(err("Failed to read chat backfill progress"))?;
+            .context("Failed to read chat backfill progress")?;
         p.rooms_total += total;
         p.rooms_done += done;
         p.pending_decrypt += conn
             .query_row("SELECT COUNT(*) FROM chat_index_utd WHERE account = ?1", params![a], |r| r.get::<_, i64>(0))
-            .map_err(err("Failed to count undecrypted chat messages"))?;
+            .context("Failed to count undecrypted chat messages")?;
         p.pending_files += conn
             .query_row(
                 "SELECT COUNT(*) FROM chat_index_files WHERE account = ?1 AND state IN (0, 2)",
                 params![a],
                 |r| r.get::<_, i64>(0),
             )
-            .map_err(err("Failed to count chat files"))?;
+            .context("Failed to count chat files")?;
         p.history_scans += conn
             .query_row(
                 "SELECT COUNT(*) FROM chat_history WHERE account = ?1 AND cutoff > 0 AND page_from IS NOT NULL",
                 params![a],
                 |r| r.get::<_, i64>(0),
             )
-            .map_err(err("Failed to count chat history scans"))?;
+            .context("Failed to count chat history scans")?;
     }
     Ok(p)
 }
 
 /// A message that could not be decrypted: tried again when keys arrive.
-pub fn add_utd(conn: &Connection, account: &str, room: &str, event_id: &str, session_id: &str, now: i64) -> Result<(), String> {
+pub fn add_utd(conn: &Connection, account: &str, room: &str, event_id: &str, session_id: &str, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO chat_index_utd (account, event_id, room_id, session_id, retry_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![account, event_id, room, session_id, now + backoff_secs(1)],
     )
     .map(|_| ())
-    .map_err(err("Failed to note an undecrypted chat message"))
+    .context("Failed to note an undecrypted chat message")
 }
 
 /// Undecrypted messages of these Megolm sessions (their keys arrived).
-pub fn utd_for_sessions(conn: &Connection, account: &str, sessions: &[String]) -> Result<Vec<(String, String)>, String> {
+pub fn utd_for_sessions(conn: &Connection, account: &str, sessions: &[String]) -> Result<Vec<(String, String)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT room_id, event_id FROM chat_index_utd WHERE account = ?1 AND session_id = ?2")
-        .map_err(err("Failed to prepare undecrypted messages"))?;
+        .context("Failed to prepare undecrypted messages")?;
     let mut out = Vec::new();
     for s in sessions {
         let rows = stmt
             .query_map(params![account, s], |r| Ok((r.get(0)?, r.get(1)?)))
             .and_then(|rows| rows.collect::<Result<Vec<(String, String)>, _>>())
-            .map_err(err("Failed to read undecrypted messages"))?;
+            .context("Failed to read undecrypted messages")?;
         out.extend(rows);
     }
     Ok(out)
 }
 
 /// Undecrypted messages due for another try.
-pub fn utd_due(conn: &Connection, account: &str, now: i64, limit: u32) -> Result<Vec<(String, String)>, String> {
+pub fn utd_due(conn: &Connection, account: &str, now: i64, limit: u32) -> Result<Vec<(String, String)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT room_id, event_id FROM chat_index_utd WHERE account = ?1 AND retry_at <= ?2 ORDER BY retry_at LIMIT ?3")
-        .map_err(err("Failed to prepare undecrypted messages"))?;
+        .context("Failed to prepare undecrypted messages")?;
     stmt.query_map(params![account, now, limit], |r| Ok((r.get(0)?, r.get(1)?)))
         .and_then(|rows| rows.collect())
-        .map_err(err("Failed to read undecrypted messages"))
+        .context("Failed to read undecrypted messages")
 }
 
 /// The message was decrypted (or is gone): forget it.
-pub fn utd_resolved(conn: &Connection, account: &str, event_id: &str) -> Result<(), String> {
+pub fn utd_resolved(conn: &Connection, account: &str, event_id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM chat_index_utd WHERE account = ?1 AND event_id = ?2", params![account, event_id])
         .map(|_| ())
-        .map_err(err("Failed to forget an undecrypted chat message"))
+        .context("Failed to forget an undecrypted chat message")
 }
 
 /// Still not decryptable: try later, or forget it after
 /// [`UTD_MAX_ATTEMPTS`] (keys arriving later still find it by session).
-pub fn utd_failed(conn: &Connection, account: &str, event_id: &str, now: i64) -> Result<(), String> {
+pub fn utd_failed(conn: &Connection, account: &str, event_id: &str, now: i64) -> Result<(), DbError> {
     let attempts: i64 = conn
         .query_row("SELECT attempts FROM chat_index_utd WHERE account = ?1 AND event_id = ?2", params![account, event_id], |r| r.get(0))
         .optional()
-        .map_err(err("Failed to read an undecrypted chat message"))?
+        .context("Failed to read an undecrypted chat message")?
         .unwrap_or(0)
         + 1;
     if attempts >= UTD_MAX_ATTEMPTS {
@@ -205,48 +202,48 @@ pub fn utd_failed(conn: &Connection, account: &str, event_id: &str, now: i64) ->
         )
     }
     .map(|_| ())
-    .map_err(err("Failed to record an undecrypted chat message"))
+    .context("Failed to record an undecrypted chat message")
 }
 
 /// A file whose text is to be read (once).
-pub fn add_file(conn: &Connection, account: &str, room: &str, event_id: &str, ts: i64) -> Result<bool, String> {
+pub fn add_file(conn: &Connection, account: &str, room: &str, event_id: &str, ts: i64) -> Result<bool, DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO chat_index_files (account, event_id, room_id, ts) VALUES (?1, ?2, ?3, ?4)",
         params![account, event_id, room, ts],
     )
     .map(|n| n > 0)
-    .map_err(err("Failed to note a chat file"))
+    .context("Failed to note a chat file")
 }
 
 /// Files due (never tried, or failed and due again), newest first.
-pub fn files_due(conn: &Connection, account: &str, now: i64, limit: u32) -> Result<Vec<(String, String)>, String> {
+pub fn files_due(conn: &Connection, account: &str, now: i64, limit: u32) -> Result<Vec<(String, String)>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT room_id, event_id FROM chat_index_files
              WHERE account = ?1 AND (state = 0 OR (state = 2 AND retry_at <= ?2))
              ORDER BY ts DESC LIMIT ?3",
         )
-        .map_err(err("Failed to prepare chat files"))?;
+        .context("Failed to prepare chat files")?;
     stmt.query_map(params![account, now, limit], |r| Ok((r.get(0)?, r.get(1)?)))
         .and_then(|rows| rows.collect())
-        .map_err(err("Failed to read chat files"))
+        .context("Failed to read chat files")
 }
 
-pub fn file_done(conn: &Connection, account: &str, event_id: &str) -> Result<(), String> {
+pub fn file_done(conn: &Connection, account: &str, event_id: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE chat_index_files SET state = 1, retry_at = 0 WHERE account = ?1 AND event_id = ?2",
         params![account, event_id],
     )
     .map(|_| ())
-    .map_err(err("Failed to record a chat file"))
+    .context("Failed to record a chat file")
 }
 
 /// Extraction failed: retry with backoff, or give up.
-pub fn file_failed(conn: &Connection, account: &str, event_id: &str, now: i64) -> Result<(), String> {
+pub fn file_failed(conn: &Connection, account: &str, event_id: &str, now: i64) -> Result<(), DbError> {
     let attempts: i64 = conn
         .query_row("SELECT attempts FROM chat_index_files WHERE account = ?1 AND event_id = ?2", params![account, event_id], |r| r.get(0))
         .optional()
-        .map_err(err("Failed to read a chat file"))?
+        .context("Failed to read a chat file")?
         .unwrap_or(0)
         + 1;
     let (state, retry) = if attempts >= FILE_MAX_ATTEMPTS { (FILE_GAVE_UP, 0) } else { (FILE_FAILED, now + backoff_secs(attempts)) };
@@ -255,67 +252,67 @@ pub fn file_failed(conn: &Connection, account: &str, event_id: &str, now: i64) -
         params![account, event_id, state, attempts, retry],
     )
     .map(|_| ())
-    .map_err(err("Failed to record a chat file failure"))
+    .context("Failed to record a chat file failure")
 }
 
 /// The file's text is to be read again (its document was written again
 /// with only the stored part of the text).
-pub fn file_again(conn: &Connection, account: &str, event_id: &str) -> Result<(), String> {
+pub fn file_again(conn: &Connection, account: &str, event_id: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE chat_index_files SET state = 0, attempts = 0, retry_at = 0 WHERE account = ?1 AND event_id = ?2",
         params![account, event_id],
     )
     .map(|_| ())
-    .map_err(err("Failed to queue a chat file again"))
+    .context("Failed to queue a chat file again")
 }
 
 /// The index was made new: read every room's history again (files are
 /// noted again as their messages are read). Undecrypted messages stay.
-pub fn restart_account(conn: &Connection, account: &str) -> Result<(), String> {
+pub fn restart_account(conn: &Connection, account: &str) -> Result<(), DbError> {
     for table in ["chat_index_rooms", "chat_index_files"] {
         conn.execute(&format!("DELETE FROM {table} WHERE account = ?1"), params![account])
-            .map_err(err("Failed to restart the chat index"))?;
+            .context("Failed to restart the chat index")?;
     }
     Ok(())
 }
 
 /// Rooms the index has state for.
-pub fn rooms(conn: &Connection, account: &str) -> Result<Vec<String>, String> {
+pub fn rooms(conn: &Connection, account: &str) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare("SELECT room_id FROM chat_index_rooms WHERE account = ?1")
-        .map_err(err("Failed to read chat index rooms"))?;
+        .context("Failed to read chat index rooms")?;
     let rows = stmt
         .query_map(params![account], |r| r.get(0))
-        .map_err(err("Failed to read chat index rooms"))?;
-    rows.collect::<Result<Vec<String>, _>>().map_err(err("Failed to read chat index rooms"))
+        .context("Failed to read chat index rooms")?;
+    rows.collect::<Result<Vec<String>, _>>().context("Failed to read chat index rooms")
 }
 
 /// Forget a room the account has left (a portal the bridge deleted).
-pub fn clear_room(conn: &Connection, account: &str, room: &str) -> Result<(), String> {
+pub fn clear_room(conn: &Connection, account: &str, room: &str) -> Result<(), DbError> {
     for table in ["chat_index_rooms", "chat_index_utd", "chat_index_files", "chat_kept"] {
         conn.execute(&format!("DELETE FROM {table} WHERE account = ?1 AND room_id = ?2"), params![account, room])
-            .map_err(err("Failed to clear chat index room"))?;
+            .context("Failed to clear chat index room")?;
     }
     Ok(())
 }
 
 /// Drop the payload and pending work while retaining a completed backfill.
-pub fn clear_history(conn: &Connection, account: &str, room: &str) -> Result<(), String> {
+pub fn clear_history(conn: &Connection, account: &str, room: &str) -> Result<(), DbError> {
     for table in ["chat_index_utd", "chat_index_files", "chat_kept"] {
         conn.execute(&format!("DELETE FROM {table} WHERE account=?1 AND room_id=?2"), params![account, room])
-            .map_err(err("Failed to clear chat index history"))?;
+            .context("Failed to clear chat index history")?;
     }
     conn.execute("INSERT INTO chat_index_rooms(account,room_id,done) VALUES (?1,?2,1)
         ON CONFLICT(account,room_id) DO UPDATE SET done=1,token=NULL,synced_ts=last_ts,events=0",
-        params![account,room]).map_err(err("Failed to stop chat history backfill"))?;
+        params![account,room]).context("Failed to stop chat history backfill")?;
     Ok(())
 }
 
 /// Forget everything about one account (disconnected).
-pub fn clear_account(conn: &Connection, account: &str) -> Result<(), String> {
+pub fn clear_account(conn: &Connection, account: &str) -> Result<(), DbError> {
     for table in ["chat_index_rooms", "chat_index_utd", "chat_index_files", "chat_kept"] {
         conn.execute(&format!("DELETE FROM {table} WHERE account = ?1"), params![account])
-            .map_err(err("Failed to clear chat index state"))?;
+            .context("Failed to clear chat index state")?;
     }
     Ok(())
 }

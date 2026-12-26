@@ -248,7 +248,7 @@ pub async fn snooze(meta: &RoomMeta, pool: &db::pool::DbPoolManager, user: &str,
         if !meta.mute.snoozes.lock().unwrap().contains_key(&id) {
             let _ = meta.mute.apply(&id, &previous).await;
         }
-        return Err(e);
+        return Err(e.to_string());
     }
     meta.mute.snoozes.lock().unwrap().insert(id, Snoozed { until_ms, ends_ms: until_ms, previous });
     meta.mute.wake.notify_one();
@@ -270,7 +270,7 @@ async fn end_snooze_record(mute: &Mute, pool: &db::pool::DbPoolManager, user: &s
         return Ok(());
     }
     let (acc, rid) = (account.as_str(), room.to_string());
-    db::pool::with_user_db(pool, user, move |c| db::chat_snooze::delete(c, acc, &rid)).await.map(|_| ())
+    db::pool::with_user_db(pool, user, move |c| db::chat_snooze::delete(c, acc, &rid)).await.map(|_| ()).map_err(String::from)
 }
 
 /// What the snooze task works with.

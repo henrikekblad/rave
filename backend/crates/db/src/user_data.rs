@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
+use crate::{DbContext, DbError};
+
 mod embedded {
     use refinery::embed_migrations;
     // The macro reads migrations/ at compile time; build.rs watches the
@@ -31,12 +33,12 @@ pub fn hash_email(email: &str) -> String {
 /// arguments is safe and will not produce errors.
 ///
 /// Returns the path to the user directory on success.
-pub fn provision_user_data(data_dir: &str, user_hash: &str) -> Result<PathBuf, String> {
+pub fn provision_user_data(data_dir: &str, user_hash: &str) -> Result<PathBuf, DbError> {
     let user_dir = PathBuf::from(data_dir).join(user_hash);
 
     // Create the user directory and the tantivy subdirectory.
     let tantivy_dir = user_dir.join("tantivy");
-    fs::create_dir_all(&tantivy_dir).map_err(|e| format!("failed to create directories: {e}"))?;
+    fs::create_dir_all(&tantivy_dir).context("failed to create directories")?;
 
     #[cfg(unix)]
     {
@@ -49,17 +51,17 @@ pub fn provision_user_data(data_dir: &str, user_hash: &str) -> Result<PathBuf, S
 
     let db_path = user_dir.join("db.sqlite");
     let mut conn =
-        Connection::open(&db_path).map_err(|e| format!("failed to open sqlite: {e}"))?;
+        Connection::open(&db_path).context("failed to open sqlite")?;
 
     // Freed pages go back to the disk bit by bit (`crate::body_cache`). Only
     // takes effect on a new database: an older one is switched by its
     // one-time VACUUM.
     conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")
-        .map_err(|e| format!("failed to set auto_vacuum: {e}"))?;
+        .context("failed to set auto_vacuum")?;
     conn.execute_batch("PRAGMA journal_mode=WAL;")
-        .map_err(|e| format!("failed to enable WAL: {e}"))?;
+        .context("failed to enable WAL")?;
     conn.execute_batch("PRAGMA foreign_keys=ON;")
-        .map_err(|e| format!("failed to enable foreign keys: {e}"))?;
+        .context("failed to enable foreign keys")?;
 
     run_user_migrations(&mut conn)?;
 
@@ -69,14 +71,14 @@ pub fn provision_user_data(data_dir: &str, user_hash: &str) -> Result<PathBuf, S
 /// Bring a user database up to the current schema. Run at login and when a
 /// database is first opened by this process, so a deploy with a new migration
 /// applies it without waiting for the next login (sessions survive restarts).
-pub fn run_user_migrations(conn: &mut Connection) -> Result<(), String> {
+pub fn run_user_migrations(conn: &mut Connection) -> Result<(), DbError> {
     // Tests start a new database as a copy of one migrated once per process.
     #[cfg(any(test, feature = "test-support"))]
     test_template::restore_if_empty(conn)?;
     embedded::migrations::runner()
         .run(conn)
         .map(|_| ())
-        .map_err(|e| format!("failed to run migrations: {e}"))
+        .context("failed to run migrations")
 }
 
 /// One fully migrated user database per test process: running the ~150
@@ -88,6 +90,8 @@ pub mod test_template {
     use std::sync::{LazyLock, Mutex};
 
     use rusqlite::{Connection, MAIN_DB};
+
+    use crate::{DbContext, DbError};
 
     /// The user migrations as (version, SQL), from the same embedded set
     /// production runs, for tests that build a database up to some version.
@@ -125,10 +129,10 @@ pub mod test_template {
     }
 
     /// Copy the template into `conn` when its database has no schema yet.
-    pub fn restore_if_empty(conn: &mut Connection) -> Result<(), String> {
+    pub fn restore_if_empty(conn: &mut Connection) -> Result<(), DbError> {
         let objects: i64 = conn
             .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |r| r.get(0))
-            .map_err(|e| format!("failed to read the schema: {e}"))?;
+            .context("failed to read the schema")?;
         if objects == 0 {
             restore(conn);
         }

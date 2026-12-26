@@ -266,7 +266,7 @@ pub(crate) async fn read(
             })))
         })
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     };
 
     // A cached body was indexed when it was fetched (below, or by the sync's
@@ -338,7 +338,7 @@ pub(crate) async fn read(
                     Ok(applied)
                 })
                 .await
-                .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+                .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
                 if let Some(a) = applied {
                     crate::realtime::sync::finish_itip(db_pool_manager, &session.user_hash, &session.email, a).await;
                 }
@@ -392,7 +392,7 @@ pub(crate) async fn read(
             Ok((msg, thread_messages, bookings))
         })
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     };
 
     // Re-index message with full body text for search, off the async
@@ -668,7 +668,7 @@ pub(crate) async fn set_flags(
         Ok(failed_uids)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(BulkMessageOpResponse { failed_uids, filter_suggestion: None, moved: None })
 }
@@ -773,7 +773,7 @@ pub(crate) async fn move_messages(
         Ok(failed_uids)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     let filter_suggestion = crate::filter_suggest::after_user_action(
         session,

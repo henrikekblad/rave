@@ -253,7 +253,7 @@ pub(super) async fn file_tags(ctx: &ToolCtx, a: TagArgs, add: bool) -> Result<To
     if a.tags.is_empty() || a.tags.len() > MAX_TAGS {
         return Err(format!("Give 1 to {MAX_TAGS} tags").into());
     }
-    let all = user_db(ctx, crate::db::tags::all_tags).await?;
+    let all = user_db(ctx, |c| crate::db::tags::all_tags(c).map_err(String::from)).await?;
     let mut ids = Vec::new();
     let mut unknown = Vec::new();
     for asked in &a.tags {

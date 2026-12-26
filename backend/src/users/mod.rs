@@ -170,7 +170,7 @@ pub async fn server_db_cli(config: &crate::config::AppConfig, args: &[String]) -
                     left.join(", ")
                 );
             }
-            let result = result.map(|(n, cmd, _)| (n, cmd));
+            let result: Result<_, String> = result.map(|(n, cmd, _)| (n, cmd));
             match result {
                 Ok((0, cmd)) if cmd == "restore" => {
                     eprintln!("server-db: not waiting for deletion");

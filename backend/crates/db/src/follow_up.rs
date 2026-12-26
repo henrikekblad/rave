@@ -1,6 +1,7 @@
 //! Follow-up reminders (table `follow_ups`, V129). See `crate::follow_up`.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 
 /// A day in seconds.
 pub const DAY: i64 = 24 * 60 * 60;
@@ -59,10 +60,10 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FollowUp> {
     })
 }
 
-fn query(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<Vec<FollowUp>, String> {
-    let mut stmt = conn.prepare(sql).map_err(|e| format!("Failed to prepare follow-ups: {e}"))?;
-    let rows = stmt.query_map(p, row).map_err(|e| format!("Failed to query follow-ups: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read follow-up: {e}"))
+fn query(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<Vec<FollowUp>, DbError> {
+    let mut stmt = conn.prepare(sql).context("Failed to prepare follow-ups")?;
+    let rows = stmt.query_map(p, row).context("Failed to query follow-ups")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read follow-up")
 }
 
 /// A reminder for a message already sent ([`add_sent`]).
@@ -80,74 +81,74 @@ pub struct SentFollowUp<'a> {
 
 /// A reminder for a message already sent: remind at `remind_at` unless a
 /// reply after `sent_at` arrives. Replaces one the message had.
-pub fn add_sent(conn: &Connection, f: &SentFollowUp<'_>, now: i64) -> Result<FollowUp, String> {
+pub fn add_sent(conn: &Connection, f: &SentFollowUp<'_>, now: i64) -> Result<FollowUp, DbError> {
     let SentFollowUp { message_id, thread_id, subject, days, sent_at, remind_at, copy } = *f;
     crate::write_atomic(conn, |c| {
         c.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])
-            .map_err(|e| format!("Failed to replace follow-up: {e}"))?;
+            .context("Failed to replace follow-up")?;
         let id = uuid::Uuid::new_v4().to_string();
         c.execute(
             "INSERT INTO follow_ups (id, message_id, thread_id, subject, days, sent_at, remind_at, created_at, folder, uid, uid_validity)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![id, message_id, thread_id, subject, days, sent_at, remind_at, now, copy.map(|c| &c.folder), copy.map(|c| c.uid), copy.map(|c| c.uid_validity)],
         )
-        .map_err(|e| format!("Failed to save follow-up: {e}"))?;
-        get(c, &id)?.ok_or_else(|| "Follow-up not saved".to_string())
+        .context("Failed to save follow-up")?;
+        get(c, &id)?.ok_or_else(|| DbError::no_row("Follow-up not saved"))
     })
 }
 
 /// A reminder chosen in Compose for a message queued in the Outbox; it
 /// starts when the message goes ([`attach_sent`]).
-pub fn add_queued(conn: &Connection, outbox_id: &str, subject: &str, days: i64, now: i64) -> Result<(), String> {
+pub fn add_queued(conn: &Connection, outbox_id: &str, subject: &str, days: i64, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO follow_ups (id, outbox_id, subject, days, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![uuid::Uuid::new_v4().to_string(), outbox_id, subject, days, now],
     )
-    .map_err(|e| format!("Failed to save follow-up: {e}"))?;
+    .context("Failed to save follow-up")?;
     Ok(())
 }
 
 /// The queued message went: its reminder counts from now, about the copy in
 /// the Sent folder when the server said where it went.
-pub fn attach_sent(conn: &Connection, outbox_id: &str, message_id: &str, thread_id: Option<&str>, sent_at: i64, copy: Option<&SentCopy>) -> Result<usize, String> {
+pub fn attach_sent(conn: &Connection, outbox_id: &str, message_id: &str, thread_id: Option<&str>, sent_at: i64, copy: Option<&SentCopy>) -> Result<usize, DbError> {
     crate::write_atomic(conn, |c| {
         let waiting: bool = c
             .query_row("SELECT EXISTS(SELECT 1 FROM follow_ups WHERE outbox_id = ?1 AND message_id IS NULL)", params![outbox_id], |r| r.get(0))
-            .map_err(|e| format!("Failed to look up follow-up: {e}"))?;
+            .context("Failed to look up follow-up")?;
         if !waiting {
             return Ok(0);
         }
         c.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])
-            .map_err(|e| format!("Failed to replace follow-up: {e}"))?;
+            .context("Failed to replace follow-up")?;
         c.execute(
             "UPDATE follow_ups SET message_id = ?2, thread_id = ?3, sent_at = ?4, remind_at = ?4 + days * ?5, outbox_id = NULL,
                     folder = ?6, uid = ?7, uid_validity = ?8
              WHERE outbox_id = ?1 AND message_id IS NULL",
             params![outbox_id, message_id, thread_id, sent_at, DAY, copy.map(|c| &c.folder), copy.map(|c| c.uid), copy.map(|c| c.uid_validity)],
         )
-        .map_err(|e| format!("Failed to start follow-up: {e}"))
+        .context("Failed to start follow-up")
     })
 }
 
 /// Forget reminders of Outbox entries that are gone without being sent
 /// (cancelled with Undo, deleted, or failed and removed).
-pub fn drop_orphans(conn: &Connection) -> Result<usize, String> {
+pub fn drop_orphans(conn: &Connection) -> Result<usize, DbError> {
     conn.execute(
         "DELETE FROM follow_ups WHERE message_id IS NULL
            AND (outbox_id IS NULL OR outbox_id NOT IN (SELECT id FROM outbox))",
         [],
     )
-    .map_err(|e| format!("Failed to drop follow-ups: {e}"))
+    .context("Failed to drop follow-ups")
 }
 
-pub fn get(conn: &Connection, id: &str) -> Result<Option<FollowUp>, String> {
+pub fn get(conn: &Connection, id: &str) -> Result<Option<FollowUp>, DbError> {
     conn.query_row(&format!("SELECT {COLS} FROM follow_ups WHERE id = ?1"), params![id], row)
         .optional()
-        .map_err(|e| format!("Failed to read follow-up: {e}"))
+        .context("Failed to read follow-up")
 }
 
 /// Every reminder of a sent message (waiting or brought back), soonest first.
-pub fn list(conn: &Connection) -> Result<Vec<FollowUp>, String> {
+pub fn list(conn: &Connection) -> Result<Vec<FollowUp>, DbError> {
     query(conn, &format!("SELECT {COLS} FROM follow_ups WHERE message_id IS NOT NULL ORDER BY remind_at, id"), [])
 }
 
@@ -173,7 +174,7 @@ pub fn has_due(conn: &Connection, now: i64) -> bool {
 }
 
 /// Reminders whose time has come, oldest first.
-pub fn due(conn: &Connection, now: i64) -> Result<Vec<FollowUp>, String> {
+pub fn due(conn: &Connection, now: i64) -> Result<Vec<FollowUp>, DbError> {
     query(
         conn,
         &format!("SELECT {COLS} FROM follow_ups WHERE returned_at IS NULL AND remind_at IS NOT NULL AND remind_at <= ?1 ORDER BY remind_at"),
@@ -222,7 +223,7 @@ pub fn replied(conn: &Connection, f: &FollowUp, own: &[String]) -> bool {
 
 /// A reply ends the reminder (and a note already shown): drop those whose
 /// conversation got one. Returns how many.
-pub fn cancel_replied(conn: &Connection, own: &[String]) -> Result<usize, String> {
+pub fn cancel_replied(conn: &Connection, own: &[String]) -> Result<usize, DbError> {
     let all = list(conn)?;
     let mut n = 0;
     for f in all.iter().filter(|f| replied(conn, f, own)) {
@@ -238,21 +239,21 @@ pub fn has_any(conn: &Connection) -> bool {
 }
 
 /// The message was brought back to the inbox, as `inbox_uid` there.
-pub fn mark_returned(conn: &Connection, id: &str, now: i64, inbox_uid: Option<u32>) -> Result<(), String> {
+pub fn mark_returned(conn: &Connection, id: &str, now: i64, inbox_uid: Option<u32>) -> Result<(), DbError> {
     conn.execute("UPDATE follow_ups SET returned_at = ?2, inbox_uid = ?3 WHERE id = ?1", params![id, now, inbox_uid])
-        .map_err(|e| format!("Failed to update follow-up: {e}"))?;
+        .context("Failed to update follow-up")?;
     Ok(())
 }
 
-pub fn remove(conn: &Connection, id: &str) -> Result<usize, String> {
+pub fn remove(conn: &Connection, id: &str) -> Result<usize, DbError> {
     conn.execute("DELETE FROM follow_ups WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to remove follow-up: {e}"))
+        .context("Failed to remove follow-up")
 }
 
 /// Forget notes of messages brought back long ago.
-pub fn purge_old_returned(conn: &Connection, now: i64) -> Result<usize, String> {
+pub fn purge_old_returned(conn: &Connection, now: i64) -> Result<usize, DbError> {
     conn.execute("DELETE FROM follow_ups WHERE returned_at IS NOT NULL AND returned_at < ?1", params![now - RETURNED_KEEP])
-        .map_err(|e| format!("Failed to purge follow-ups: {e}"))
+        .context("Failed to purge follow-ups")
 }
 
 /// Where a reminder's message is, as far as the cache knows.
@@ -337,7 +338,7 @@ pub fn locate(conn: &Connection, f: &FollowUp, own: &[String]) -> Located {
 /// the time it came back (the Date header, shown in the list, stays). Only
 /// the copy Rave put there is moved up. Run after new headers of the inbox
 /// are stored.
-pub fn bump_returned(conn: &Connection, folder: &str) -> Result<usize, String> {
+pub fn bump_returned(conn: &Connection, folder: &str) -> Result<usize, DbError> {
     if folder != "INBOX" {
         return Ok(0);
     }
@@ -351,7 +352,7 @@ pub fn bump_returned(conn: &Connection, folder: &str) -> Result<usize, String> {
                 AND f.returned_at IS NOT NULL AND messages.date_epoch < f.returned_at)",
         [],
     )
-    .map_err(|e| format!("Failed to sort returned messages: {e}"))
+    .context("Failed to sort returned messages")
 }
 
 #[cfg(test)]

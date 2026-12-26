@@ -134,7 +134,7 @@ pub async fn remove_follow_up(
 ) -> Result<Response, AppError> {
     let n = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::follow_up::remove(conn, &id))
         .await
-        .map_err(db_err)?;
+        .map_err(|e| db_err(e.to_string()))?;
     if n == 0 {
         return Err(AppError::NotFound("No such reminder".to_string()));
     }
