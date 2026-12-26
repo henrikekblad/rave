@@ -1716,9 +1716,18 @@ mod tests {
     /// (its DONE is answered with it).
     static IDLES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     static IDLE_TAG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    /// The server wakes the idling task when it gets this many-th IDLE (0: never).
+    static IDLE_WAKE_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static IDLE_WAKE: std::sync::LazyLock<Notify> = std::sync::LazyLock::new(Notify::new);
 
     /// IDLE is renewed every `idle_renew` until the check is due, and
     /// without a check until something wakes the task.
+    ///
+    /// No counts from wall-clock sleeps: under load each renewal's round trip
+    /// (DONE, OK, IDLE) took long enough that fewer renewals fitted before a
+    /// fixed check or wake. The check is bounded instead (at least one
+    /// renewal, at most what fits), and the wake comes from the server, at
+    /// a given IDLE.
     #[tokio::test]
     async fn idle_is_renewed_until_the_check() {
         use std::sync::atomic::Ordering;
@@ -1726,8 +1735,11 @@ mod tests {
             if line.contains("CAPABILITY") {
                 format!("* CAPABILITY IMAP4rev1 IDLE\r\n{tag} OK\r\n").into_bytes()
             } else if line.ends_with("IDLE") {
-                IDLES.fetch_add(1, Ordering::SeqCst);
+                let n = IDLES.fetch_add(1, Ordering::SeqCst) + 1;
                 *IDLE_TAG.lock().unwrap() = tag.to_string();
+                if n == IDLE_WAKE_AT.load(Ordering::SeqCst) {
+                    IDLE_WAKE.notify_one();
+                }
                 b"+ idling\r\n".to_vec()
             } else if line == "DONE" {
                 format!("{} OK idle done\r\n", IDLE_TAG.lock().unwrap()).into_bytes()
@@ -1743,23 +1755,23 @@ mod tests {
         let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false };
         let mut s = c.open(&login).await.unwrap();
         assert_eq!(s.idle_renew, IDLE_RENEW);
-        s.idle_renew = Duration::from_millis(150);
+        s.idle_renew = Duration::from_millis(100);
         s.select("INBOX").await.unwrap();
-        let wake = Notify::new();
+        let wake = &*IDLE_WAKE;
 
+        // Rounds of 100 ms until the check at 1 s: renewed, and never more
+        // often than the renewal (ten rounds at most, the last one cut short).
         let started = std::time::Instant::now();
-        assert!(!s.idle(Some(Duration::from_millis(500)), &wake).await.unwrap());
-        assert!(started.elapsed() >= Duration::from_millis(500), "waited for the check");
+        assert!(!s.idle(Some(Duration::from_millis(1000)), wake).await.unwrap());
+        assert!(started.elapsed() >= Duration::from_millis(1000), "waited for the check");
         let n = IDLES.swap(0, Ordering::SeqCst);
-        assert!((3..=4).contains(&n), "150 + 150 + 150 (+ 50) ms, not {n}");
+        assert!((2..=10).contains(&n), "renewed every 100 ms until the check at 1 s, not {n} IDLEs");
 
-        let (r, ()) = tokio::join!(s.idle(None, &wake), async {
-            tokio::time::sleep(Duration::from_millis(400)).await;
-            wake.notify_one();
-        });
-        assert!(!r.unwrap());
+        // No check: renewed until woken (by the server, at the third IDLE).
+        IDLE_WAKE_AT.store(3, Ordering::SeqCst);
+        assert!(!s.idle(None, wake).await.unwrap());
         let n = IDLES.swap(0, Ordering::SeqCst);
-        assert!((2..=3).contains(&n), "no check: renewed until woken, not {n}");
+        assert_eq!(n, 3, "no check: renewed until woken");
         // The session is usable after it.
         s.select("INBOX").await.unwrap();
     }

@@ -8,7 +8,18 @@ use super::*;
 use base64::Engine;
 use serde_json::json;
 
-const USER: &str = "alice@example.com";
+/// A login of its own for each test. WebDAV locks are kept in memory per
+/// user for the whole process ([`crate::webdav::locks::global`]), and these
+/// tests share one process and would share one user hash: a lock one test
+/// leaves behind (an hour unless unlocked) answered 423 to another test
+/// writing under the same path, depending on which ran first
+/// (`unmapped_locks_need_the_folder_lock` keeps a depth-infinity lock on
+/// `F/`, so the MKCOL of `F` in `proppatch_sets_modification_times` was
+/// refused and its folder PROPPATCH found nothing: 404).
+fn unique_login() -> String {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    format!("alice{}@example.com", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
 
 struct Env {
     _data: TempDir,
@@ -19,16 +30,17 @@ struct Env {
     auth: (String, String, String),
     services: AppServices,
     basic: String,
+    login: String,
 }
 
-async fn mint(services: &AppServices, hash: &str, scope: &str) -> String {
+async fn mint(services: &AppServices, hash: &str, login: &str, scope: &str) -> String {
     let m = crate::auth::app_tokens::mint();
-    let (id, secret, user_hash, scope) = (m.id.clone(), m.secret_sha256.clone(), hash.to_string(), scope.to_string());
+    let (id, secret, user_hash, login, scope) = (m.id.clone(), m.secret_sha256.clone(), hash.to_string(), login.to_string(), scope.to_string());
     let created = crate::db::server::with_server_db(&services.server_db, move |conn| {
         let row = crate::db::app_tokens::NewToken {
             id: &id,
             user_hash: &user_hash,
-            login: USER,
+            login: &login,
             name: "Laptop",
             scope: &scope,
             secret_sha256: &secret,
@@ -48,10 +60,11 @@ fn basic(user: &str, pass: &str) -> String {
 }
 
 async fn env(change: impl FnOnce(&mut AppConfig)) -> Env {
-    let t = TestEnv::builder(USER).config(|c| c.files_enabled = true).config(change).build();
+    let login = unique_login();
+    let t = TestEnv::builder(&login).config(|c| c.files_enabled = true).config(change).build();
     let app = create_router(t.services.clone());
-    let token = mint(&t.services, &t.hash, crate::auth::app_tokens::SCOPE_FILES_WEBDAV).await;
-    Env { _data: t.data_dir, _static: t.static_dir, data: t.data, hash: t.hash, app, auth: t.auth, services: t.services, basic: basic(USER, &token) }
+    let token = mint(&t.services, &t.hash, &login, crate::auth::app_tokens::SCOPE_FILES_WEBDAV).await;
+    Env { _data: t.data_dir, _static: t.static_dir, data: t.data, hash: t.hash, app, auth: t.auth, services: t.services, basic: basic(&login, &token), login }
 }
 
 impl Env {
@@ -133,22 +146,22 @@ async fn app_passwords_only_for_the_right_user_and_limited() {
     let pass = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(token.strip_prefix("Basic ").unwrap()).unwrap()).unwrap();
     let pass = pass.split_once(':').unwrap().1.to_string();
     // Case of the login does not matter; another login does.
-    assert_eq!(e.dav_as(Some(&basic("ALICE@example.com", &pass)), "PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS);
+    assert_eq!(e.dav_as(Some(&basic(&e.login.to_uppercase(), &pass)), "PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS);
     assert_eq!(e.dav_as(Some(&basic("bob@example.com", &pass)), "PROPFIND", "/dav/files/", &[], b"").await.0, StatusCode::UNAUTHORIZED);
     // A badge or agent token is no app password; nor is a bearer header.
-    let badge = mint(&e.services, &e.hash, "unread:read").await;
-    assert_eq!(e.dav_as(Some(&basic(USER, &badge)), "PROPFIND", "/dav/files/", &[], b"").await.0, StatusCode::UNAUTHORIZED);
-    let agent = mint(&e.services, &e.hash, "files.read files.write").await;
-    assert_eq!(e.dav_as(Some(&basic(USER, &agent)), "PROPFIND", "/dav/files/", &[], b"").await.0, StatusCode::UNAUTHORIZED);
+    let badge = mint(&e.services, &e.hash, &e.login, "unread:read").await;
+    assert_eq!(e.dav_as(Some(&basic(&e.login, &badge)), "PROPFIND", "/dav/files/", &[], b"").await.0, StatusCode::UNAUTHORIZED);
+    let agent = mint(&e.services, &e.hash, &e.login, "files.read files.write").await;
+    assert_eq!(e.dav_as(Some(&basic(&e.login, &agent)), "PROPFIND", "/dav/files/", &[], b"").await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(e.dav_as(Some(&format!("Bearer {pass}")), "PROPFIND", "/dav/files/", &[], b"").await.0, StatusCode::UNAUTHORIZED);
     // The token is not usable as anything else either.
     let res = e.app.clone().oneshot(Request::builder().uri("/api/badge").header("authorization", format!("Bearer {pass}")).body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     // Guessing: 429 once over the limit (the genuine one still works).
     for _ in 0..25 {
-        e.dav_as(Some(&basic(USER, "rave_00_wrong")), "PROPFIND", "/dav/files/", &[], b"").await;
+        e.dav_as(Some(&basic(&e.login, "rave_00_wrong")), "PROPFIND", "/dav/files/", &[], b"").await;
     }
-    let (status, h, _) = e.dav_as(Some(&basic(USER, "rave_00_wrong")), "PROPFIND", "/dav/files/", &[], b"").await;
+    let (status, h, _) = e.dav_as(Some(&basic(&e.login, "rave_00_wrong")), "PROPFIND", "/dav/files/", &[], b"").await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert!(h.contains_key("retry-after"));
     assert_eq!(e.dav("PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS);
@@ -167,13 +180,13 @@ async fn app_passwords_are_made_in_settings_and_go_with_a_password_change() {
     e.services.admin.stamp_ago(&e.auth.1, std::time::Duration::from_secs(1));
     let (status, body) = e.session_json("POST", "/api/tokens", json!({ "name": "Laptop", "scope": "files:webdav" })).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(body["login"], USER);
+    assert_eq!(body["login"], e.login.as_str());
     let token = body["token"].as_str().unwrap().to_string();
-    assert_eq!(e.dav_as(Some(&basic(USER, &token)), "PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS);
+    assert_eq!(e.dav_as(Some(&basic(&e.login, &token)), "PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::MULTI_STATUS);
     let hash = e.hash.clone();
     let revoked = crate::db::server::with_server_db(&e.services.server_db, move |c| crate::db::app_tokens::revoke_user_mcp(c, &hash)).await.unwrap();
     assert_eq!(revoked.len(), 2, "both app passwords");
-    assert_eq!(e.dav_as(Some(&basic(USER, &token)), "PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(e.dav_as(Some(&basic(&e.login, &token)), "PROPFIND", "/dav/files/", &[("depth", "0")], b"").await.0, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -771,7 +784,7 @@ async fn proppatch_sets_modification_times() {
     let body = patch(&format!(r#"<D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:lastmodified>{T}</D:lastmodified></D:prop></D:set></D:propertyupdate>"#));
     assert!(e.dav("PROPPATCH", "/dav/files/", &[], &body).await.2.contains("403 Forbidden"));
     // A folder takes one too.
-    e.dav("MKCOL", "/dav/files/F", &[], b"").await;
+    assert_eq!(e.dav("MKCOL", "/dav/files/F", &[], b"").await.0, StatusCode::CREATED);
     let (status, _, xml) = e.dav("PROPPATCH", "/dav/files/F/", &[], &body).await;
     assert!(xml.contains("200 OK"), "{status} {xml}");
     let folder: i64 = e.db().query_row("SELECT modified_at FROM files WHERE name = 'F'", [], |r| r.get(0)).unwrap();
