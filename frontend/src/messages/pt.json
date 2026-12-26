@@ -4384,6 +4384,7 @@
       "script": "Um script ({ext}): ao abri-lo, é executado no seu computador",
       "diskImage": "Uma imagem de disco ({ext}): aberta, torna-se uma unidade cujos programas escapam às verificações habituais dos ficheiros transferidos",
       "officeMacros": "Um ficheiro do Office com macros ({ext}): executam código se as ativar",
+      "webPage": "Uma página web ({ext}): aberta, corre no seu navegador e pode imitar a página de início de sessão de qualquer site",
       "doubleExtension": "Um nome enganador: {decoy} antes da verdadeira extensão {real}",
       "hiddenCharacters": "O nome contém caracteres que invertem o sentido de leitura; o nome verdadeiro é {name}",
       "disguisedProgram": "O ficheiro é um programa, diga o nome ou o tipo o que disser",

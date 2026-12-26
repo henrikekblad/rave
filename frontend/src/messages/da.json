@@ -4384,6 +4384,7 @@
       "script": "Et script ({ext}): åbner du det, kører det på din computer",
       "diskImage": "Et diskaftryk ({ext}): åbnet bliver det et drev, hvis programmer slipper for de sædvanlige kontroller af downloadede filer",
       "officeMacros": "En Office-fil med makroer ({ext}): de kører kode, hvis du aktiverer dem",
+      "webPage": "En webside ({ext}): åbnet kører den i din browser og kan efterligne enhver sides login",
       "doubleExtension": "Et vildledende navn: {decoy} foran det rigtige {real}",
       "hiddenCharacters": "Navnet indeholder tegn, der vender læseretningen; det rigtige navn er {name}",
       "disguisedProgram": "Filen er et program, uanset hvad navnet eller typen siger",

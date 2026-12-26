@@ -6,6 +6,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { expectFocusTrapped, expectModalDialog, expectNoAxeViolations } from "@/test/dialog";
 import { TAGS, entry, mailItem, requests, stubFilesServer } from "@/test/filesServer";
+import { answerConfirm } from "@/test/confirm";
 import type { MailAttachmentGroup } from "@/types/files";
 import { AttachFromFilesDialog, fileForAttaching } from "../AttachFromFilesDialog";
 import { setDateFormat } from "@/lib/dateLocale";
@@ -238,6 +239,24 @@ describe("Mail attachments", () => {
     } finally {
       useUiStore.setState({ filesPlaceViews: { mail: "list", chat: "list" } });
     }
+  });
+
+  it("ask before a risky file is saved, previewed or dragged out, as the reading pane does", async () => {
+    const risky = mailItem({ attachment_id: "3", filename: "setup.exe", file_type: "other", content_type: "application/octet-stream", risk: [{ kind: "program", level: "warning", detail: "exe" }] });
+    const { fetchMock } = stubFilesServer({ groups: [{ ...GROUPS[0], attachments: [risky] }] });
+    renderQ(<MailAttachmentsView isMobile={false} query="" />);
+    const row = (await screen.findAllByTestId("mail-attachment"))[0];
+    expect(row.getAttribute("draggable")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save setup.exe to Files" }));
+    const text = await answerConfirm("Cancel");
+    expect(text).toContain("A program (.exe)");
+    expect(screen.queryByRole("dialog", { name: "Save to Files" })).toBeNull();
+    // After a yes the file goes ahead, and drags out.
+    fireEvent.click(screen.getByRole("button", { name: "Save setup.exe to Files" }));
+    await answerConfirm("Continue anyway");
+    expect(await screen.findByRole("dialog", { name: "Save to Files" })).toBeTruthy();
+    expect(row.getAttribute("draggable")).toBe("true");
+    expect(requests(fetchMock, "POST", /save-to-files$/)).toEqual([]);
   });
 
   it("on a phone a row is not draggable", async () => {

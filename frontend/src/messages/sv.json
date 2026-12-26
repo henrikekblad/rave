@@ -4384,6 +4384,7 @@
       "script": "Ett skript ({ext}): öppnar du det körs det på din dator",
       "diskImage": "En diskavbild ({ext}): öppnad blir den en enhet vars program slipper de vanliga kontrollerna av nedladdade filer",
       "officeMacros": "En Office-fil med makron ({ext}): de kör kod om du aktiverar dem",
+      "webPage": "En webbsida ({ext}): öppnad körs den i webbläsaren och kan efterlikna vilken inloggningssida som helst",
       "doubleExtension": "Ett vilseledande namn: {decoy} framför det riktiga {real}",
       "hiddenCharacters": "Namnet innehåller tecken som vänder läsriktningen; det riktiga namnet är {name}",
       "disguisedProgram": "Filen är ett program, vad namnet eller typen än säger",

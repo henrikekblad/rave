@@ -4384,6 +4384,7 @@
       "script": "Ein Skript ({ext}): Beim Öffnen läuft es auf deinem Computer",
       "diskImage": "Ein Datenträgerabbild ({ext}): Geöffnet wird es ein Laufwerk, dessen Programme die üblichen Prüfungen heruntergeladener Dateien umgehen",
       "officeMacros": "Eine Office-Datei mit Makros ({ext}): Sie führen Code aus, wenn du sie aktivierst",
+      "webPage": "Eine Webseite ({ext}): geöffnet läuft sie im Browser und kann die Anmeldeseite jeder Website nachahmen",
       "doubleExtension": "Ein irreführender Name: {decoy} vor der eigentlichen Endung {real}",
       "hiddenCharacters": "Der Name enthält Zeichen, die die Leserichtung umkehren; der echte Name ist {name}",
       "disguisedProgram": "Die Datei ist ein Programm, was auch immer Name oder Typ sagen",

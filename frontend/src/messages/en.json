@@ -4384,6 +4384,7 @@
       "script": "A script ({ext}): opening it runs it on your computer",
       "diskImage": "A disk image ({ext}): opened, it becomes a drive whose programs skip the usual download checks",
       "officeMacros": "An Office file with macros ({ext}): they run code if you enable them",
+      "webPage": "A web page ({ext}): opened, it runs in your browser and can copy any site's sign-in page",
       "doubleExtension": "A misleading name: {decoy} in front of the real {real}",
       "hiddenCharacters": "The name holds characters that reverse how it reads; its real name is {name}",
       "disguisedProgram": "The file is a program, whatever its name or type says",

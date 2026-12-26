@@ -4384,6 +4384,7 @@
       "script": "Skripti ({ext}): avattuna se käynnistyy tietokoneellasi",
       "diskImage": "Levykuva ({ext}): avattuna siitä tulee asema, jonka ohjelmat ohittavat ladattujen tiedostojen tavalliset tarkistukset",
       "officeMacros": "Makroja sisältävä Office-tiedosto ({ext}): ne suorittavat koodia, jos otat ne käyttöön",
+      "webPage": "Verkkosivu ({ext}): avattuna se toimii selaimessasi ja voi jäljitellä minkä tahansa sivuston kirjautumissivua",
       "doubleExtension": "Harhaanjohtava nimi: {decoy} todellisen päätteen {real} edessä",
       "hiddenCharacters": "Nimessä on merkkejä, jotka kääntävät lukusuunnan; oikea nimi on {name}",
       "disguisedProgram": "Tiedosto on ohjelma, sanoipa nimi tai tyyppi mitä tahansa",
