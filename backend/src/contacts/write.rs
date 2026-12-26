@@ -93,6 +93,34 @@ fn address_taken() -> AppError {
     }
 }
 
+/// `had` and `wanted` (a book contact before and after an edit) without
+/// the entries only Rave keeps (`extra`, what merges brought): what is
+/// compared and written to the card. One the stored `card` has as well is
+/// the card's and stays.
+fn without_rave_only(extra: &db::contacts::LocalExtra, card: Option<&Fields>, had: &mut Fields, wanted: &mut Fields) {
+    let only = match card {
+        Some(card) => extra.beyond(&card.emails, &card.phones, &card.addresses),
+        None => extra.clone(),
+    };
+    only.strip(&mut had.emails, &mut had.phones, &mut had.addresses);
+    only.strip(&mut wanted.emails, &mut wanted.phones, &mut wanted.addresses);
+}
+
+/// The entries of the card an address book's contact was made from, as its
+/// server keeps it (`None`: no card stored).
+async fn stored_card(db_pool_manager: &Arc<db::pool::DbPoolManager>, user: &str, c: &Contact) -> Result<Option<Fields>, AppError> {
+    let (Some(book), Some(href)) = (c.book_id, c.card_href.clone()) else { return Ok(None) };
+    let raw = db::pool::with_user_db(db_pool_manager, user, move |conn| {
+        use rusqlite::OptionalExtension;
+        conn.query_row("SELECT raw FROM card_objects WHERE book_id = ?1 AND href = ?2", rusqlite::params![book, href], |r| r.get::<_, String>(0))
+            .optional()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    Ok(raw.as_deref().and_then(crate::contacts::vcard::parse).map(|card| card.fields.cleaned()))
+}
+
 /// Create or replace a contact (the contact form's `POST /api/contacts`, an
 /// agent's create_contact and update_contact), with the choice of [`Replacing`]:
 /// a contact of an address book is written to its server first.
@@ -170,12 +198,13 @@ pub async fn save_contact(
         .cleaned();
         // What contacts merged into it brought is kept in Rave only, never
         // written to the card: those of its entries still in the form stay
-        // so, those taken out go.
+        // so, those taken out go. An entry the card has as well is the
+        // card's: it stays in what is written, or the server would lose it.
         let (mut had, mut wanted, mut kept) = (had, wanted, None);
         if let Some(x) = &have.local_extra {
             kept = Some(x.kept_in(&wanted.emails, &wanted.phones, &wanted.addresses)).filter(|k| k != x);
-            x.strip(&mut had.emails, &mut had.phones, &mut had.addresses);
-            x.strip(&mut wanted.emails, &mut wanted.phones, &mut wanted.addresses);
+            let card = stored_card(&db_pool_manager, user, have).await?;
+            without_rave_only(x, card.as_ref(), &mut had, &mut wanted);
         }
         let google = matches!(owner_of(&db_pool_manager, user, have.book_id).await?, Some(BookOwner::Google(_)));
         let mut contact = if had == wanted {
@@ -326,4 +355,31 @@ pub async fn delete_contact(db_pool_manager: &db::pool::DbPoolManager, user: &st
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
 
     if deleted { Ok(()) } else { Err(AppError::NotFound(format!("Contact '{id}' not found"))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fields(emails: &[&str], phones: &[&str]) -> Fields {
+        Fields { name: "Bob Example".into(), emails: emails.iter().map(|e| (*e).into()).collect(), phones: phones.iter().map(|p| (*p).into()).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn an_entry_the_card_has_too_stays_on_the_card() {
+        // A merge brought bob@example.com, which the card has as well, and a
+        // work address it lacks; the phone changes the number.
+        let extra = db::contacts::LocalExtra { emails: vec!["Bob@Example.com".into(), "bob@work.example.org".into()], ..Default::default() };
+        let card = fields(&["bob@example.com"], &["+1 555 0100"]);
+        let mut had = fields(&["bob@example.com", "bob@work.example.org"], &["+1 555 0100"]);
+        let mut wanted = fields(&["bob@example.com", "bob@work.example.org"], &["+1 555 0101"]);
+        without_rave_only(&extra, Some(&card), &mut had, &mut wanted);
+        let emails = |f: &Fields| f.emails.iter().map(|e| e.value.clone()).collect::<Vec<_>>();
+        assert_eq!(emails(&wanted), ["bob@example.com"], "written to the server: the card's own address kept");
+        assert_eq!(emails(&had), ["bob@example.com"]);
+        // Without a stored card all of them are Rave's.
+        let (mut had, mut wanted) = (fields(&["bob@example.com"], &[]), fields(&["bob@example.com"], &[]));
+        without_rave_only(&extra, None, &mut had, &mut wanted);
+        assert!(wanted.emails.is_empty() && had.emails.is_empty());
+    }
 }
