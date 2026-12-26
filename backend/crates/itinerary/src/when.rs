@@ -80,24 +80,33 @@ pub fn parse_iso(s: &str) -> Option<When> {
     Some(When { local: date.and_time(time), offset, date_only: false })
 }
 
-/// How many days before the mail's date a boarding pass's flight may be:
-/// a pass mailed on the day of a late-evening flight, or a mail dated in
-/// another time zone, is still this year's flight.
+/// How many days before the mail's date a date without its year, read in
+/// a confirmation's text, may be: a mail sent on the day, or dated in
+/// another time zone, is still about this year's trip.
 pub const DAYS_BEFORE_MAIL: i64 = 7;
 
-/// The date of day `ordinal` (1–366) of a year, the year unknown: the first
-/// such day on or after `reference` less [`DAYS_BEFORE_MAIL`] (a boarding
-/// pass is sent before the flight, not long after it). Day 366 only falls
-/// in a leap year, so it may be years ahead: then nothing.
+/// How far after the mail's date a boarding pass's flight may be (days): a
+/// boarding pass comes with check-in, days before the flight, not months.
+pub const PASS_DAYS_AHEAD: i64 = 60;
+
+/// The date of day `ordinal` (1–366) of a year, the year unknown (a
+/// boarding pass without its date of issue): the one in the year around
+/// `reference` (the mail's date) from [`PASS_DAYS_AHEAD`] days after it
+/// back to 305 days before it. A pass is sent before the flight, but may be
+/// forwarded or sent on long after it, so a date some weeks before the mail
+/// is that past flight, not one next year. Day 366 only falls in a leap
+/// year: when there is none in that span, nothing.
 pub fn day_of_year_near(ordinal: u32, reference: NaiveDate) -> Option<NaiveDate> {
     if !(1..=366).contains(&ordinal) {
         return None;
     }
-    let earliest = reference - Duration::days(DAYS_BEFORE_MAIL);
-    (earliest.year()..=earliest.year() + 1)
+    // 365 days: a day of the year falls in it at most once.
+    let latest = reference + Duration::days(PASS_DAYS_AHEAD);
+    let earliest = latest - Duration::days(364);
+    (earliest.year()..=latest.year())
         .filter_map(|y| NaiveDate::from_yo_opt(y, ordinal))
-        .find(|d| *d >= earliest)
-        .filter(|d| *d < earliest + Duration::days(366) && YEARS.contains(&d.year()))
+        .find(|d| (earliest..=latest).contains(d))
+        .filter(|d| YEARS.contains(&d.year()))
 }
 
 /// The date of day `ordinal` in the year, given only the last digit of the
@@ -219,9 +228,16 @@ mod tests {
         assert_eq!(day_of_year_near(364, d(2027, 1, 2)), Some(d(2026, 12, 30)));
         // Mailed a few days after the flight: still that flight.
         assert_eq!(day_of_year_near(10, d(2027, 1, 13)), Some(d(2027, 1, 10)));
+        // Forwarded weeks or months after the flight: that flight, not next year's.
+        assert_eq!(day_of_year_near(10, d(2027, 1, 30)), Some(d(2027, 1, 10)));
+        assert_eq!(day_of_year_near(10, d(2027, 9, 30)), Some(d(2027, 1, 10)));
+        // Up to 60 days ahead is this year's; more is taken for last year's.
+        assert_eq!(day_of_year_near(70, d(2027, 1, 20)), Some(d(2027, 3, 11)));
+        assert_eq!(day_of_year_near(100, d(2027, 1, 20)), Some(d(2026, 4, 10)));
         // Day 366 only in leap years.
         assert_eq!(day_of_year_near(366, d(2028, 12, 1)), Some(d(2028, 12, 31)));
         assert_eq!(day_of_year_near(366, d(2027, 6, 1)), None);
+        assert_eq!(day_of_year_near(366, d(2029, 2, 1)), Some(d(2028, 12, 31)));
         assert_eq!(day_of_year_near(0, d(2027, 6, 1)), None);
         assert_eq!(day_of_year_near(367, d(2027, 6, 1)), None);
         // 1 March: day 60 in a common year, 61 in a leap year.

@@ -27,7 +27,9 @@ use crate::realtime::events::{EventBus, MailEvent};
 
 /// The reader's version: mail read by an older one is read again when
 /// opened. 3: the per-sender rules and the attachments (#272). 4: the rules
-/// only for mail whose sender's domain a trusted server authenticated.
+/// only for mail whose sender's domain a trusted server authenticated;
+/// connecting legs under one reference apart; a boarding pass forwarded
+/// after the flight keeps its year.
 pub const VERSION: i64 = 4;
 
 /// The per-sender rules in use: the built-in ones, with an administrator's
