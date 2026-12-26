@@ -178,6 +178,22 @@ another crate, move leaf modules (few `use crate::` edges into the rest of the s
 the server uses `pub`, and re-export it at the old path; add the crate's manifest to the dependency
 layer of the `Dockerfile`.
 
+## Errors in database code
+
+Queries return `rave_db::DbResult<T>`, a `Result<T, DbError>` (`crates/db/src/error.rs`). A
+`rusqlite`, pool, `serde_json`, migration or I/O error converts with `?`; say what failed with
+`.context("Failed to list folders")` (from `DbContext`), which keeps the logged text as it read
+when these were strings. The variants are what callers tell apart: `NotFound`, `Conflict` and
+`Invalid` carry a message for the user (a refusal: no such tag, the name is taken, a setting out
+of range), `Unavailable` is the database that cannot be reached (pool, busy, the user's data being
+removed, disk or permissions), `Corrupt` is data that does not read (a column of the wrong type,
+bad JSON) and `Sql` is any other SQLite error, with `is_unique()`, `is_no_rows()` and
+`is_missing_table()` to look at it: match on those, not on the error's text. In the server,
+`AppError::from` answers a refusal with 404, 409 or 400 and its message, anything else as an
+internal error (500, logged, never shown). `with_user_db` and `with_server_db` take a closure
+whose error is anything `From<DbError>`; one still working in `String` says so
+(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries.
+
 ## Writing a backend test
 
 Tests sit next to the code (`#[cfg(test)] mod tests`); the route tests, which go through the whole
