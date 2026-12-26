@@ -48,6 +48,12 @@ object ConversationShortcuts {
         return publish(context, id, name, arrayOf(sender), icon, p.hash)
     }
 
+    /** A contact's shortcut, for their mail shown as a conversation: their photo. */
+    fun forMail(context: Context, p: PushPayload, sender: Person, photo: Bitmap): String? {
+        val id = Conversations.mailId(p.senderKey) ?: return null
+        return publish(context, id, p.sender ?: p.title, arrayOf(sender), adaptive(photo), p.hash)
+    }
+
     private fun publish(context: Context, id: String, name: String, persons: Array<Person>, icon: IconCompat, hash: String): String? {
         val label = name.ifBlank { "?" }.take(MAX_LABEL)
         val intent = Intent(context, MainActivity::class.java)

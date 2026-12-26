@@ -41,7 +41,8 @@ import java.util.Date
  * - Mail: one notification ([UnreadBadge.MAIL_TAG]) that carries the badge's number and lists the
  *   latest mails. (#105, one notification per mail, would break that single badge carrier: on
  *   Launcher3 and One UI the badge would become the number of mails showing, and a read elsewhere
- *   would need the read UIDs in the ~2 KB badge push. See [UnreadBadge].)
+ *   would need the read UIDs in the ~2 KB badge push. See [UnreadBadge].) One mail from a contact
+ *   with a photo is shown as a conversation with them when the user wants it ([Conversations]).
  * - Chat: one conversation per room (`MessagingStyle`), with the senders' pictures and picture
  *   thumbnails when the server sends them ([PushPictures]); removed when the room is read elsewhere.
  *   Each room has a conversation shortcut ([ConversationShortcuts]), so Android 11+ shows it as a
@@ -164,10 +165,28 @@ object Notifier {
         var title = payload.title.ifEmpty { context.getString(R.string.notification_new_mail) }
         var text = payload.body
         val style: NotificationCompat.Style
+        val photo = pictures.photo
+        // One mail from a contact with a photo: a conversation with them, keyed by their address.
+        val conversation = if (photo != null && Conversations.mailAsConversation(payload, words.stacked, true)) {
+            val sender = Person.Builder()
+                .setName(payload.sender)
+                .setKey(Conversations.mailId(payload.senderKey))
+                .apply { pictures.avatar?.let { setIcon(IconCompat.createWithBitmap(it)) } }
+                .build()
+            ConversationShortcuts.forMail(context, payload, sender, photo)?.let { it to sender }
+        } else {
+            null
+        }
         if (words.stacked) {
             title = context.resources.getQuantityString(R.plurals.notification_new_messages, words.newCount, words.newCount)
             text = words.text
             style = NotificationCompat.InboxStyle().setBigContentTitle(title).also { s -> lines.forEach { s.addLine(it) } }
+        } else if (conversation != null) {
+            val subject = Conversations.mailSubject(payload.title, payload.sender)
+            title = payload.sender!!
+            text = subject
+            style = NotificationCompat.MessagingStyle(me(context))
+                .addMessage(NotificationCompat.MessagingStyle.Message(subject, System.currentTimeMillis(), conversation.second))
         } else {
             style = NotificationCompat.BigTextStyle().bigText(payload.body)
         }
@@ -177,7 +196,7 @@ object Notifier {
             putStringArray(EXTRA_REFS, refs.encode())
             putBoolean(EXTRA_REFS_COMPLETE, refs.complete)
         }
-        val builder = base(context, Kind.MAIL, tag, payload.hash)
+        val builder = base(context, Kind.MAIL, tag, payload.hash, conversation?.first)
             .setSmallIcon(R.drawable.ic_stat_mail)
             .setContentTitle(title)
             .setContentText(text)
@@ -185,6 +204,7 @@ object Notifier {
             .setCategory(NotificationCompat.CATEGORY_EMAIL)
             .addExtras(extras)
         pictures.avatar?.let { builder.setLargeIcon(it) }
+        conversation?.first?.let { builder.asConversation(it) }
         // The badge's count, not shown in the text. 0 (read meanwhile) leaves it unset: shown as one.
         NotificationPlan.numberFor(Kind.MAIL, payload.unread)?.let { builder.setNumber(it) }
         NotificationAction.addMail(context, builder, tag, payload, refs)
