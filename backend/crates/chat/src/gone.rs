@@ -22,9 +22,9 @@ use matrix_sdk_ui::room_list_service::{RoomListLoadingState, RoomListService};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use super::pages::Pages;
-use super::{boards, short};
-use crate::realtime::events::{EventBus, MailEvent};
+use crate::host::{host, ChatEvent};
+use crate::pages::Pages;
+use crate::{is_board, short};
 
 /// First check after start, then this often without a hint.
 const FIRST: Duration = Duration::from_secs(30);
@@ -48,7 +48,6 @@ fn asking() -> RequestConfig {
 /// What the check needs.
 pub struct Gone {
     pub client: Client,
-    pub bus: Arc<EventBus>,
     pub pages: Arc<Pages>,
     pub user: String,
     /// Woken when a room may have gone (the room count dropped).
@@ -152,10 +151,10 @@ async fn check(g: &Gone, failed: &mut HashMap<OwnedRoomId, Instant>) -> Checked 
         }
         tracing::info!(user = %short(user), "Matrix: a room the user was removed from left the list");
         g.pages.forget(id.as_str()).await;
-        if boards::is_board(&room) {
-            boards::rooms_changed(user);
+        if is_board(&room) {
+            host().boards_rooms_changed(user);
         }
-        g.bus.publish(user, MailEvent::ChatRoomGone { room: id.to_string() }).await;
+        host().publish(user, ChatEvent::RoomGone { room: id.to_string() }).await;
     }
     if more { Checked::More } else { Checked::Done }
 }
@@ -163,7 +162,7 @@ async fn check(g: &Gone, failed: &mut HashMap<OwnedRoomId, Instant>) -> Checked 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::secret_box::SecretBox;
+    use crate::host::testing;
     use axum::extract::Path;
     use axum::http::StatusCode;
     use axum::response::IntoResponse;
@@ -238,16 +237,16 @@ mod tests {
             tokens: matrix_sdk::SessionTokens { access_token: "test".into(), refresh_token: None },
         }).await.unwrap();
         client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
-        let pages = Arc::new(Pages::new(client.clone(), SecretBox::derive(&[3u8; 32], "matrix-page", false), "alice", "main"));
-        Gone { client, bus: Arc::new(EventBus::new()), pages, user: "alice".into(), wake: Arc::new(Notify::new()) }
+        let pages = Arc::new(Pages::new(client.clone(), testing::sealer(), "alice", "main"));
+        Gone { client, pages, user: "alice".into(), wake: Arc::new(Notify::new()) }
     }
 
     fn state(g: &Gone, id: &str) -> RoomState {
         g.client.get_room(<&RoomId>::try_from(id).unwrap()).unwrap().state()
     }
 
-    fn page() -> super::super::pages::Page {
-        super::super::pages::Page { messages: vec![json!({"event_id":"$e1","kind":"message","body":"hello","ts":1})], ..Default::default() }
+    fn page() -> crate::pages::Page {
+        crate::pages::Page { messages: vec![json!({"event_id":"$e1","kind":"message","body":"hello","ts":1})], ..Default::default() }
     }
 
     #[tokio::test]
@@ -258,7 +257,7 @@ mod tests {
         assert_eq!(g.client.joined_rooms().len(), 3, "sync never said the user was kicked");
         g.pages.save(KICKED, page(), 1_000, g.pages.generation(KICKED)).await.unwrap();
         g.pages.save(KEPT, page(), 1_000, g.pages.generation(KEPT)).await.unwrap();
-        let mut events = g.bus.subscribe("alice").await;
+        let mut events = testing::subscribe("alice");
 
         assert_eq!(check(&g, &mut HashMap::new()).await, Checked::Done);
 
@@ -269,7 +268,7 @@ mod tests {
         assert!(g.pages.get(KICKED).await.is_none(), "its kept page (#101) is dropped");
         assert!(g.pages.get(KEPT).await.is_some());
         match events.try_recv().unwrap() {
-            MailEvent::ChatRoomGone { room } => assert_eq!(room, KICKED),
+            ChatEvent::RoomGone { room } => assert_eq!(room, KICKED),
             other => panic!("unexpected event {other:?}"),
         }
         assert!(events.try_recv().is_err());

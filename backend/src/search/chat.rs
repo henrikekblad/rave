@@ -37,8 +37,6 @@ use tantivy::{Index, IndexReader, IndexWriter, Order, ReloadPolicy, TantivyDocum
 
 use super::highlight::{Highlighter, Target};
 
-/// Most body text indexed per message (as the chat timeline caps it).
-pub const MAX_BODY: usize = 64 * 1024;
 /// File text stored for snippets (the whole text is indexed).
 pub const FILE_HEAD_BYTES: usize = 16 * 1024;
 /// Longest snippet around a match, in characters.
@@ -53,68 +51,9 @@ const MAIL_ONLY: &[&str] = &[
     "deliveredto", "older", "newer", "date",
 ];
 
-/// A chat message (or the file it carries) as indexed.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ChatDoc {
-    /// `main` or `external`.
-    pub account: String,
-    pub room: String,
-    pub room_name: String,
-    /// `whatsapp`, `signal`, ..., `matrix`; empty for an internal plain room.
-    pub network: String,
-    /// The message's event ID (for an edit: the edited message's).
-    pub event_id: String,
-    pub sender: String,
-    pub sender_name: String,
-    pub own: bool,
-    /// When the message was sent (ms).
-    pub ts: i64,
-    pub msgtype: String,
-    /// Plain text (of the formatted body when there is one).
-    pub body: String,
-    pub filename: String,
-    /// Text read from the file; `None`: keep what is indexed.
-    /// Read back from the index: its stored first part only.
-    pub file_text: Option<String>,
-    /// The file's text is longer than what is stored
-    /// ([`FILE_HEAD_BYTES`]).
-    pub file_cut: bool,
-    /// When the text was written: `ts` for the message, the edit's time
-    /// for an edit.
-    pub content_ts: i64,
-    /// From an edit: `ts` and the sender are the edit's until the message
-    /// itself is seen.
-    pub is_edit: bool,
-    /// The edit event whose text `body` is (empty: the message's own).
-    pub edit_id: String,
-    /// The message's own text (to come back when its edit is redacted);
-    /// empty while only an edit is known.
-    pub orig_body: String,
-    /// A file message's content as JSON (`msgtype`, `body`, `filename`,
-    /// `url`/`file`, `info`; see `matrix::index::media_content`), for
-    /// Files' *Chat files*; empty for text. An edit that turns a
-    /// placeholder into the file brings the file's.
-    pub media: String,
-}
-
-/// A redaction: delete `event_id` (or bring back the text an edit with this
-/// ID replaced), if it is in `room`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Removal {
-    pub account: String,
-    pub room: String,
-    pub event_id: String,
-}
-
-impl ChatDoc {
-    fn key(&self) -> String {
-        doc_key(&self.account, &self.event_id)
-    }
-}
-
-fn doc_key(account: &str, event_id: &str) -> String {
-    format!("{account}|{event_id}")
-}
+// The documents themselves are rave-chat's, which writes them.
+pub use rave_chat::search_doc::{ChatDoc, Removal};
+use rave_chat::search_doc::doc_key;
 
 /// What to search for.
 #[derive(Debug, Clone, Default)]
@@ -767,24 +706,7 @@ pub struct FileScan {
 /// and never indexed).
 pub const FILE_MSGTYPES: [&str; 4] = ["m.file", "m.image", "m.video", "m.audio"];
 
-/// Whether a file message has a small thumbnail for a list, one that never
-/// needs the original: a picture's or video's thumbnail from the sender
-/// (`info.thumbnail_url`, or `info.thumbnail_file` in an encrypted room), or
-/// for a plain (unencrypted) picture the homeserver's. A HEIC picture only
-/// with the sender's JPEG thumbnail or the homeserver's (served only when it
-/// is a JPEG).
-pub(crate) fn list_thumbnail(msgtype: &str, content: &serde_json::Value, heic: bool) -> bool {
-    let info = &content["info"];
-    let sender = info["thumbnail_file"]["url"].as_str().is_some_and(|u| u.starts_with("mxc://"))
-        || info["thumbnail_url"].as_str().is_some_and(|u| u.starts_with("mxc://"));
-    let sender_ok = sender && (!heic || info["thumbnail_info"]["mimetype"].as_str() == Some("image/jpeg"));
-    let plain = !content["file"].is_object() && content["url"].as_str().is_some_and(|u| u.starts_with("mxc://"));
-    match msgtype {
-        "m.image" => sender_ok || plain,
-        "m.video" => sender,
-        _ => false,
-    }
-}
+pub(crate) use rave_chat::list_thumbnail;
 
 /// The longest start of `s` of at most `max` bytes, at a character boundary.
 fn head(s: &str, max: usize) -> &str {

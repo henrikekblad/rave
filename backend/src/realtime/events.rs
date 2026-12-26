@@ -236,14 +236,9 @@ pub struct SharedAssigned {
     pub count: u32,
 }
 
-/// Someone typing in a chat ([`MailEvent::ChatTyping`]).
+/// Someone typing in a chat ([`MailEvent::ChatTyping`]): rave-chat's.
 #[cfg(feature = "matrix")]
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct ChatTypingUser {
-    pub user_id: String,
-    /// The display name in the room, else the Matrix ID.
-    pub name: String,
-}
+pub use rave_chat::ChatTypingUser;
 
 /// Fan-out event bus: per-user broadcast channels.
 ///

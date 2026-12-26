@@ -13,15 +13,20 @@ doctest = false
 
 [dependencies]
 serde = { workspace = true }
+# Also without `matrix`: which file messages have a list thumbnail.
+serde_json = { workspace = true }
 # Without `matrix`, the rest is not built.
-serde_json = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 futures = { workspace = true, optional = true }
 # The user databases: chat snoozes, history, media retention, contact names (crates/db).
 rave-db = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
+# The plain text of formatted messages for the search index (crates/text).
+rave-text = { workspace = true, optional = true }
 matrix-sdk = { workspace = true, optional = true }
+# The timeline and the sync service (sliding sync) of each client.
+matrix-sdk-ui = { workspace = true, optional = true }
 # The SDK's attachment encryptor, which the SDK does not re-export (upload.rs).
 matrix-sdk-crypto = { workspace = true, optional = true }
 mime = { workspace = true, optional = true }
@@ -32,7 +37,17 @@ url = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 regex = { workspace = true, optional = true }
-# The mock bridge (`bridge_mock`) for the server's tests.
+# The store keys (HKDF of the server key), external sign-in nonces, and
+# random passwords.
+hkdf = { version = "0.12", optional = true }
+sha2_10 = { package = "sha2", version = "0.10", optional = true }
+sha2 = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+# The status of an error for the server's routes (`ChatError`).
+http = { version = "1", optional = true }
+# The chat routes' handlers (`routes`, `web`), and the mock bridge
+# (`bridge_mock`) for the server's tests.
 axum = { workspace = true, optional = true }
 
 [dev-dependencies]
@@ -48,10 +63,11 @@ rave-db = { workspace = true, features = ["test-support"] }
 # Matrix chat, as the server's `matrix`.
 matrix = [
     "rave-db/matrix",
-    "dep:serde_json", "dep:tokio", "dep:tracing", "dep:futures", "dep:rave-db", "dep:rusqlite",
+    "dep:tokio", "dep:tracing", "dep:futures", "dep:rave-db", "dep:rusqlite",
     "dep:matrix-sdk", "dep:matrix-sdk-crypto", "dep:mime", "dep:bytes", "dep:reqwest", "dep:url",
-    "dep:uuid", "dep:chrono", "dep:regex",
+    "dep:uuid", "dep:chrono", "dep:regex", "dep:matrix-sdk-ui", "dep:hkdf", "dep:sha2_10", "dep:sha2",
+    "dep:base64", "dep:rand", "dep:http", "dep:rave-text", "dep:axum",
 ]
 # For the server's tests: the mock bridge (`bridge_mock`) and
 # `InternalConfig::for_tests`.
-test-support = ["dep:axum", "dep:serde_json", "dep:tokio"]
+test-support = ["dep:axum", "dep:tokio"]

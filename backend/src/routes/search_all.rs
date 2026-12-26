@@ -190,8 +190,8 @@ async fn chat(session: SessionState, s: AppServices, q: String, limit: usize) ->
     if !s.search_engine.has_chat_index(&session.user_hash) {
         return Ok(None);
     }
-    let params = crate::matrix::chat::search::SearchParams { q, limit: Some(limit), ..Default::default() };
-    let mut v = crate::matrix::chat::search::search(&session.user_hash, s.search_engine, params).await?;
+    let params = crate::matrix::chat_search::SearchParams { q, limit: Some(limit), ..Default::default() };
+    let mut v = crate::matrix::chat_search::search(&session.user_hash, s.search_engine, params).await?;
     // A query with a mail-only operator (in:, is:unread, ...) is not for chat.
     if v["mail_only"].as_bool() == Some(true) {
         return Ok(None);

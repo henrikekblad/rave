@@ -35,15 +35,7 @@ pub use crate::db::notification_preferences::chat_source_muted;
 /// priority rooms and rooms whose network or login is muted
 /// ([`chat_source_muted`]); for `mentions` only what notifies (mentions and
 /// keywords: the push rules' count); else what the row shows.
-#[cfg_attr(not(feature = "matrix"), allow(dead_code))]
-pub struct ChatBadgeRoom<'a> {
-    pub notify: &'a str,
-    pub low_priority: bool,
-    pub network: Option<&'a str>,
-    pub logins: &'a [String],
-    pub unread: u64,
-    pub notifications: u64,
-}
+pub use rave_chat::ChatBadgeRoom;
 
 #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
 pub fn chat_room_badge(r: &ChatBadgeRoom<'_>, muted_networks: &[String], muted_logins: &[String]) -> u64 {

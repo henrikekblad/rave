@@ -21,23 +21,14 @@
 //!   own, and the board rooms are the sliding sync's room subscriptions
 //!   (more timeline per sync than the room list's one event).
 //!
-//! Board rooms are left out of the chat: [`is_board`].
+//! Board rooms are left out of the chat: `rave_chat::is_board`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use matrix_sdk::event_handler::RawEvent;
-use matrix_sdk::ruma::api::client::room::create_room;
-use matrix_sdk::ruma::api::client::state::{get_state_event_for_key, get_state_events};
-use matrix_sdk::ruma::api::error::{ErrorKind, RetryAfter};
-use matrix_sdk::ruma::events::room::power_levels::UserPowerLevel;
-use matrix_sdk::ruma::events::{AnySyncTimelineEvent, StateEventType, TimelineEventType};
-use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
-use matrix_sdk::{Client, Room, RoomState};
-use matrix_sdk_ui::sync_service::SyncService;
+use rave_chat::handle::{ClientHandle, HsError, Membership, NewRoom, RoomHandle};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
 
@@ -68,9 +59,6 @@ const RETRY: Duration = Duration::from_secs(30);
 /// A notice from someone whose board changes Rave has not seen for this
 /// long: their changes were cut off the sync; read the state.
 const NOTICE_WITHOUT_STATE: Duration = Duration::from_secs(120);
-
-/// Whether a room is a shared board (by its type, fixed at creation).
-pub use rave_chat::is_board;
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
@@ -131,45 +119,32 @@ pub fn rooms_changed(user: &str) {
 // Power levels
 // ---------------------------------------------------------------------------
 
-fn level(u: UserPowerLevel) -> i64 {
-    match u {
-        UserPowerLevel::Int(i) => i.into(),
-        _ => i64::MAX,
-    }
-}
-
 /// A member's power level in a board room (0 when it cannot be read; a
 /// room creator in room version 12: `i64::MAX`).
-pub async fn member_level(room: &Room, who: &str) -> i64 {
-    let (Ok(pl), Ok(uid)) = (room.power_levels().await, matrix_sdk::ruma::OwnedUserId::try_from(who)) else { return 0 };
-    level(pl.for_user(&uid))
+pub async fn member_level(room: &RoomHandle, who: &str) -> i64 {
+    room.member_level(who).await
 }
 
 /// The room's power levels as the board uses them, and its joined members.
-pub async fn levels(room: &Room) -> Option<(shared::Levels, i64)> {
-    let pl = room.power_levels().await.ok()?;
-    let me = level(pl.for_user(room.own_user_id()));
-    let state_default: i64 = pl.state_default.into();
-    let event = |t: &str| pl.events.get(&TimelineEventType::from(t)).map(|i| i64::from(*i)).unwrap_or(state_default);
-    let roles = event("m.room.power_levels");
+pub async fn levels(room: &RoomHandle) -> Option<(shared::Levels, i64)> {
+    let pl = room.power().await?;
+    let roles = pl.event("m.room.power_levels");
     let l = shared::Levels {
-        me,
-        card: event(shared::CARD_EVENT).max(event(shared::PLACE_EVENT)),
-        manage: event(shared::BOARD_EVENT),
-        invite: pl.invite.into(),
-        kick: pl.kick.into(),
+        me: pl.me,
+        card: pl.event(shared::CARD_EVENT).max(pl.event(shared::PLACE_EVENT)),
+        manage: pl.event(shared::BOARD_EVENT),
+        invite: pl.invite,
+        kick: pl.kick,
         roles,
-        users_default: pl.users_default.into(),
+        users_default: pl.users_default,
     };
     Some((l, room.joined_members_count() as i64))
 }
 
 /// The room's power levels content as the homeserver has it (to change
 /// one user's role without losing anything else).
-pub async fn power_levels_content(client: &Client, room: &Room) -> Result<Value, String> {
-    let req = get_state_event_for_key::v3::Request::new(room.room_id().to_owned(), StateEventType::RoomPowerLevels, String::new());
-    let resp = client.send(req).await.map_err(|e| e.to_string())?;
-    serde_json::from_str(resp.event_or_content.get()).map_err(|e| e.to_string())
+pub async fn power_levels_content(client: &ClientHandle, room: &RoomHandle) -> Result<Value, String> {
+    client.state_event(&room.id(), "m.room.power_levels", "").await.map_err(|e| e.to_string())
 }
 
 /// Who a card is assigned to by the state the user's homeserver holds now
@@ -179,16 +154,13 @@ pub async fn power_levels_content(client: &Client, room: &Room) -> Result<Value,
 pub async fn assignees_on_server(user: &str, account: &str, room_id: &str, card: &str) -> Option<Vec<String>> {
     let account = if account == Account::External.as_str() { Account::External } else { Account::Main };
     let c = super::global()?.get_account(user, account).await?;
-    let rid = OwnedRoomId::try_from(room_id).ok()?;
-    let req = get_state_event_for_key::v3::Request::new(rid, StateEventType::from(shared::CARD_EVENT), card.to_string());
-    let resp = match c.client.send(req).await {
-        Ok(r) => r,
+    let content = match c.handle().state_event(room_id, shared::CARD_EVENT, card).await {
+        Ok(v) => v,
         Err(e) => {
             tracing::info!(error = %e, "Boards: a claimed card's state not read");
             return None;
         }
     };
-    let content: Value = serde_json::from_str(resp.event_or_content.get()).ok()?;
     match shared::read_card(&content) {
         shared::CardRead::Card(f) => Some(f.assignees),
         _ => None,
@@ -199,27 +171,23 @@ pub async fn assignees_on_server(user: &str, account: &str, room_id: &str, card:
 // Creating a board
 // ---------------------------------------------------------------------------
 
-fn raw<T>(v: Value) -> Result<Raw<T>, String> {
-    Raw::from_json_string(v.to_string()).map_err(|e| e.to_string())
-}
-
 /// A new board room: the type, encryption (comments and notices), shared
 /// history, the board event, the board's power levels, the people invited.
-pub async fn create_room(client: &Client, title: &str, board: Value, invite: Vec<OwnedUserId>) -> Result<Room, matrix_sdk::Error> {
-    let mut req = create_room::v3::Request::new();
-    req.name = Some(title.to_string());
-    req.topic = Some("Shared task board (Rave). Open it in Rave to move cards; changes are posted here.".to_string());
-    req.preset = Some(create_room::v3::RoomPreset::PrivateChat);
-    req.invite = invite;
-    let bad = |e: String| matrix_sdk::Error::UnknownError(e.into());
-    req.creation_content = Some(raw(json!({ "type": shared::ROOM_TYPE })).map_err(bad)?);
-    req.initial_state = vec![
-        raw(json!({ "type": "m.room.encryption", "state_key": "", "content": { "algorithm": "m.megolm.v1.aes-sha2" } })).map_err(bad)?,
-        raw(json!({ "type": "m.room.history_visibility", "state_key": "", "content": { "history_visibility": "shared" } })).map_err(bad)?,
-        raw(json!({ "type": shared::BOARD_EVENT, "state_key": "", "content": board })).map_err(bad)?,
-    ];
-    req.power_level_content_override = Some(raw(shared::initial_power_levels()).map_err(bad)?);
-    client.create_room(req).await
+pub async fn create_room(client: &ClientHandle, title: &str, board: Value, invite: Vec<String>) -> Result<RoomHandle, HsError> {
+    client
+        .create_room(NewRoom {
+            name: title.to_string(),
+            topic: Some("Shared task board (Rave). Open it in Rave to move cards; changes are posted here.".to_string()),
+            creation: json!({ "type": shared::ROOM_TYPE }),
+            initial_state: vec![
+                json!({ "type": "m.room.encryption", "state_key": "", "content": { "algorithm": "m.megolm.v1.aes-sha2" } }),
+                json!({ "type": "m.room.history_visibility", "state_key": "", "content": { "history_visibility": "shared" } }),
+                json!({ "type": shared::BOARD_EVENT, "state_key": "", "content": board }),
+            ],
+            power_levels: shared::initial_power_levels(),
+            invite,
+        })
+        .await
 }
 
 // ---------------------------------------------------------------------------
@@ -227,26 +195,14 @@ pub async fn create_room(client: &Client, title: &str, board: Value, invite: Vec
 // ---------------------------------------------------------------------------
 
 /// Start looking after the account's boards (called when its client starts).
-pub fn spawn(client: &Client, sync: Arc<SyncService>, db: Arc<db::pool::DbPoolManager>, bus: Arc<EventBus>, user: &str, account: Account) -> Vec<tokio::task::JoinHandle<()>> {
-    let (tx, rx) = mpsc::unbounded_channel::<(Room, Value)>();
-    client.add_event_handler(move |_ev: AnySyncTimelineEvent, room: Room, raw: RawEvent| {
-        let tx = tx.clone();
-        async move {
-            if !is_board(&room) {
-                return;
-            }
-            if let Ok(v) = serde_json::from_str::<Value>(raw.get()) {
-                let _ = tx.send((room, v));
-            }
-        }
-    });
+pub fn spawn(client: ClientHandle, db: Arc<db::pool::DbPoolManager>, bus: Arc<EventBus>, user: &str, account: Account) -> Vec<tokio::task::JoinHandle<()>> {
+    let rx = client.board_events();
     let wake = Arc::new(Wake::default());
     register(user, &wake);
     let w = Worker {
         user: user.to_string(),
         account,
-        client: client.clone(),
-        sync,
+        client,
         db,
         bus,
         reads: HashMap::new(),
@@ -263,21 +219,20 @@ pub fn spawn(client: &Client, sync: Arc<SyncService>, db: Arc<db::pool::DbPoolMa
 struct Worker {
     user: String,
     account: Account,
-    client: Client,
-    sync: Arc<SyncService>,
+    client: ClientHandle,
     db: Arc<db::pool::DbPoolManager>,
     bus: Arc<EventBus>,
     /// Full reads asked for: the room, when.
-    reads: HashMap<OwnedRoomId, Instant>,
-    read_at: HashMap<OwnedRoomId, Instant>,
-    subscribed: Vec<OwnedRoomId>,
+    reads: HashMap<String, Instant>,
+    read_at: HashMap<String, Instant>,
+    subscribed: Vec<String>,
     /// Board invites already told to the browser.
-    invites: HashSet<OwnedRoomId>,
+    invites: HashSet<String>,
     /// When the worker began: boards found in the first minute (while the
     /// first syncs bring the rooms in) are not new to the user.
     started: Instant,
     /// When a board event from someone last came (room, sender).
-    state_from: HashMap<(OwnedRoomId, String), Instant>,
+    state_from: HashMap<(String, String), Instant>,
     /// When this board last sent a state event (the per-board pace).
     sent_at: HashMap<i64, Instant>,
 }
@@ -287,7 +242,7 @@ impl Worker {
         self.account.as_str()
     }
 
-    fn live<'a>(&'a self, room: &'a Room, list: i64) -> board_comments::Live<'a> {
+    fn live<'a>(&'a self, room: &'a RoomHandle, list: i64) -> board_comments::Live<'a> {
         board_comments::Live { room, pool: &self.db, bus: &self.bus, user: &self.user, list }
     }
 
@@ -297,18 +252,15 @@ impl Worker {
 
     /// The user's move lost to someone else's at the same time: they are
     /// told who moved the card and where it stays.
-    async fn publish_lost(&self, room: &Room, list_id: i64, m: shared::LostMove) {
-        let name = match OwnedUserId::try_from(m.by.as_str()) {
-            Ok(u) => room.get_member_no_sync(&u).await.ok().flatten().and_then(|x| x.display_name().map(str::to_string)),
-            Err(_) => None,
-        };
+    async fn publish_lost(&self, room: &RoomHandle, list_id: i64, m: shared::LostMove) {
+        let name = room.member_name(&m.by).await;
         tracing::info!(user = %short(&self.user), list_id, "Boards: a move lost to another at the same time");
         let by = name.filter(|n| !n.trim().is_empty()).unwrap_or(m.by);
         let ev = MailEvent::BoardUpdate { list_id, kind: "move_lost".into(), cards: vec![m.card], by: Some(by), column: Some(m.column), title: Some(m.title), joined: false };
         self.bus.publish(&self.user, ev).await;
     }
 
-    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(Room, Value)>, wake: Arc<Wake>) {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<(RoomHandle, Value)>, wake: Arc<Wake>) {
         // Let the first sync bring the rooms in.
         tokio::time::sleep(Duration::from_secs(3)).await;
         let mut swept: Option<Instant> = None;
@@ -336,16 +288,16 @@ impl Worker {
         }
     }
 
-    fn read_soon(&mut self, room: &OwnedRoomId, after: Duration) {
+    fn read_soon(&mut self, room: &str, after: Duration) {
         let at = Instant::now() + after;
-        self.reads.entry(room.clone()).and_modify(|t| *t = (*t).min(at)).or_insert(at);
+        self.reads.entry(room.to_string()).and_modify(|t| *t = (*t).min(at)).or_insert(at);
     }
 
     /// Board rooms joined without a list get one; lists of rooms left go;
     /// new invites are told; the rooms are subscribed; old reads redone.
     async fn sweep(&mut self) {
-        let own = self.client.user_id().map(|u| u.to_string()).unwrap_or_default();
-        let boards: Vec<Room> = self.client.joined_rooms().into_iter().filter(is_board).collect();
+        let own = self.client.user_id().unwrap_or_default();
+        let boards: Vec<RoomHandle> = self.client.joined_boards();
         let account = self.account_str();
         let known: Vec<(i64, String)> = match db::pool::with_user_db(&self.db, &self.user, move |c| shared::room_ids(c, account)).await {
             Ok(k) => k,
@@ -355,20 +307,20 @@ impl Worker {
             }
         };
         for room in &boards {
-            let rid = room.room_id().to_string();
+            let rid = room.id();
             if known.iter().any(|(_, r)| *r == rid) {
                 continue;
             }
             let name = room.name().unwrap_or_else(|| "Board".to_string());
             // Joined elsewhere just now, a board someone else made: the
             // browser says where it went (not for boards found at start).
-            let joined = self.started.elapsed() >= START && !room.creators().unwrap_or_default().iter().any(|c| c.as_str() == own);
+            let joined = self.started.elapsed() >= START && !room.creators().contains(&own);
             let title = name.clone();
             let (rid2, own2) = (rid.clone(), own.clone());
             match db::pool::with_user_db(&self.db, &self.user, move |c| shared::create_list(c, account, &rid2, &own2, &name)).await {
                 Ok(Some(list)) => {
                     tracing::info!(user = %short(&self.user), list, "Boards: a board room joined");
-                    self.read_soon(&room.room_id().to_owned(), Duration::ZERO);
+                    self.read_soon(&room.id(), Duration::ZERO);
                     let ev = MailEvent::BoardUpdate { list_id: list, kind: "added".into(), cards: Vec::new(), by: None, column: None, title: joined.then_some(title), joined };
                     self.bus.publish(&self.user, ev).await;
                 }
@@ -378,18 +330,16 @@ impl Worker {
         }
         // Rooms the user is no longer in.
         for (list, rid) in &known {
-            let Ok(id) = OwnedRoomId::try_from(rid.as_str()) else { continue };
-            let Some(room) = self.client.get_room(&id) else { continue };
-            if matches!(room.state(), RoomState::Left | RoomState::Banned) {
+            let Some(room) = self.client.room(rid) else { continue };
+            if matches!(room.membership(), Membership::Left | Membership::Banned) {
                 self.gone(*list).await;
             }
         }
         // Subscriptions: every board room, for its timeline.
-        let mut ids: Vec<OwnedRoomId> = boards.iter().map(|r| r.room_id().to_owned()).collect();
+        let mut ids: Vec<String> = boards.iter().map(|r| r.id()).collect();
         ids.sort();
         if ids != self.subscribed {
-            let refs: Vec<&matrix_sdk::ruma::RoomId> = ids.iter().map(|r| r.as_ref()).collect();
-            self.sync.room_list_service().set_room_subscriptions(&refs).await;
+            self.client.subscribe(&ids).await;
             self.subscribed = ids.clone();
         }
         // Every board read at start, then every few hours.
@@ -399,7 +349,7 @@ impl Worker {
             }
         }
         // New board invites: the Tasks view lists them.
-        let invited: HashSet<OwnedRoomId> = self.client.invited_rooms().into_iter().filter(is_board).map(|r| r.room_id().to_owned()).collect();
+        let invited: HashSet<String> = self.client.invited_boards().iter().map(|r| r.id()).collect();
         if invited.iter().any(|r| !self.invites.contains(r)) {
             self.publish(0, "invite", Vec::new()).await;
         }
@@ -417,23 +367,24 @@ impl Worker {
         }
     }
 
-    async fn list_of(&self, room: &Room) -> Option<i64> {
-        let (account, rid) = (self.account_str(), room.room_id().to_string());
+    async fn list_of(&self, room: &RoomHandle) -> Option<i64> {
+        let (account, rid) = (self.account_str(), room.id());
         db::pool::with_user_db(&self.db, &self.user, move |c| shared::list_for_room(c, account, &rid)).await.ok().flatten()
     }
 
-    async fn update_levels(&self, room: &Room, list: i64) {
+    async fn update_levels(&self, room: &RoomHandle, list: i64) {
         if let Some((l, members)) = levels(room).await {
             let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::set_levels(c, list, &l, Some(members))).await;
         }
     }
 
-    async fn on_event(&mut self, room: &Room, v: &Value) {
+    async fn on_event(&mut self, room: &RoomHandle, v: &Value) {
         let kind = v["type"].as_str().unwrap_or_default();
         let sender = v["sender"].as_str().unwrap_or_default().to_string();
-        let own = self.client.user_id().is_some_and(|u| u.as_str() == sender);
-        let rid = room.room_id().to_owned();
-        if kind == "m.room.member" && v["state_key"].as_str() == self.client.user_id().map(|u| u.as_str()) {
+        let me = self.client.user_id();
+        let own = me.as_deref() == Some(sender.as_str());
+        let rid = room.id();
+        if kind == "m.room.member" && v["state_key"].as_str() == me.as_deref() {
             match v["content"]["membership"].as_str() {
                 Some("join") => {
                     // Joined here or elsewhere: the sweep makes its list.
@@ -535,19 +486,19 @@ impl Worker {
     /// Full reads that are due; returns how long until the next one.
     async fn read_due(&mut self) -> Option<Duration> {
         let now = Instant::now();
-        let due: Vec<OwnedRoomId> = self.reads.iter().filter(|(_, t)| **t <= now).map(|(r, _)| r.clone()).collect();
+        let due: Vec<String> = self.reads.iter().filter(|(_, t)| **t <= now).map(|(r, _)| r.clone()).collect();
         for rid in due {
             self.reads.remove(&rid);
             self.read_at.insert(rid.clone(), Instant::now());
-            if let Some(room) = self.client.get_room(&rid)
-                && room.state() == RoomState::Joined
+            if let Some(room) = self.client.room(&rid)
+                && room.membership() == Membership::Joined
                 && let Err(e) = read_state(&self.client, &room, &self.db, &self.user, self.account).await
             {
                 tracing::warn!(user = %short(&self.user), error = %e, "Boards: state not read");
                 self.read_soon(&rid, RETRY);
                 continue;
             }
-            if let Some(room) = self.client.get_room(&rid)
+            if let Some(room) = self.client.room(&rid)
                 && let Some(list) = self.list_of(&room).await
             {
                 self.publish(list, "changed", Vec::new()).await;
@@ -568,7 +519,7 @@ impl Worker {
                 Ok(x) => x,
                 Err(_) => continue,
             };
-            let Ok(rid) = OwnedRoomId::try_from(r.room_id.as_str()) else { continue };
+            let rid = r.room_id.clone();
             if stale && !self.reads.contains_key(&rid) {
                 self.read_soon(&rid, Duration::ZERO);
             }
@@ -578,7 +529,7 @@ impl Worker {
                 next = Some(next.map_or(d, |n| n.min(d)));
                 continue;
             }
-            let Some(room) = self.client.get_room(&rid).filter(|r| r.state() == RoomState::Joined) else { continue };
+            let Some(room) = self.client.room(&rid).filter(|r| r.membership() == Membership::Joined) else { continue };
             // Sent something: more may be due at once. Nothing (changes
             // waiting for an echo): look again shortly; the echo itself
             // wakes the worker sooner.
@@ -589,7 +540,7 @@ impl Worker {
     }
 
     /// Send a board's due changes; returns how many went out.
-    async fn send_board(&mut self, room: &Room, list: i64) -> usize {
+    async fn send_board(&mut self, room: &RoomHandle, list: i64) -> usize {
         let now = now_ms();
         let (jobs, conflicts) = match db::pool::with_user_db(&self.db, &self.user, move |c| shared::due_jobs(c, list, now)).await {
             Ok(x) => x,
@@ -615,10 +566,9 @@ impl Worker {
                     }
                     self.sent_at.insert(list, Instant::now());
                     let title = (event_type == shared::BOARD_EVENT).then(|| content["title"].as_str().map(str::to_string)).flatten();
-                    match room.send_state_event_raw(event_type, &state_key, content).await {
-                        Ok(resp) => {
+                    match room.send_state(event_type, &state_key, content).await {
+                        Ok(id) => {
                             sent += 1;
-                            let id = resp.event_id.to_string();
                             let now = now_ms();
                             let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::state_sent(c, entry, &id, sent_on.as_deref(), &base, &taken, now)).await;
                             // The room's name follows the board's title.
@@ -629,7 +579,7 @@ impl Worker {
                             }
                         }
                         Err(e) => {
-                            let retry = retry_at(&e);
+                            let retry = e.retry_at;
                             tracing::info!(user = %short(&self.user), error = %e, retry = retry.is_some(), "Boards: change not sent");
                             let now = now_ms();
                             let _ = db::pool::with_user_db(&self.db, &self.user, move |c| {
@@ -645,14 +595,14 @@ impl Worker {
                         }
                     }
                 }
-                shared::Job::Notice { entries, content } => match room.send_raw("m.room.message", content).await {
+                shared::Job::Notice { entries, content } => match room.send_message(content).await {
                     Ok(_) => {
                         sent += 1;
                         let now = now_ms();
                         let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::notice_sent(c, list, &entries, now)).await;
                     }
                     Err(e) => {
-                        let retry = retry_at(&e);
+                        let retry = e.retry_at;
                         tracing::info!(user = %short(&self.user), error = %e, "Boards: notice not sent");
                         let now = now_ms();
                         let _ = db::pool::with_user_db(&self.db, &self.user, move |c| shared::send_failed(c, list, &entries, retry, now)).await;
@@ -667,32 +617,14 @@ impl Worker {
     }
 }
 
-/// When to send again after an error (`None`: refused for good).
-fn retry_at(e: &matrix_sdk::Error) -> Option<i64> {
-    let now = now_ms();
-    match e.client_api_error_kind() {
-        Some(ErrorKind::LimitExceeded(d)) => {
-            let wait = match &d.retry_after {
-                Some(RetryAfter::Delay(d)) => *d,
-                Some(RetryAfter::DateTime(t)) => t.duration_since(std::time::SystemTime::now()).unwrap_or_default(),
-                None => Duration::from_secs(5),
-            };
-            Some(now + wait.min(Duration::from_secs(600)).as_millis() as i64)
-        }
-        Some(ErrorKind::Forbidden | ErrorKind::TooLarge | ErrorKind::BadJson | ErrorKind::InvalidParam | ErrorKind::NotJson | ErrorKind::BadState) => None,
-        _ => Some(now + RETRY.as_millis() as i64),
-    }
-}
-
 /// [`read_state`]'s error when the user is on [`shared::MAX_SHARED_BOARDS`] already.
 pub const OVER_LIMIT: &str = "too many shared boards";
 
 /// Read a board room's whole state into its list (made when missing).
-pub async fn read_state(client: &Client, room: &Room, pool: &db::pool::DbPoolManager, user: &str, account: Account) -> Result<i64, String> {
-    let resp = client.send(get_state_events::v3::Request::new(room.room_id().to_owned())).await.map_err(|e| e.to_string())?;
-    let state: Vec<Value> = resp.room_state.iter().filter_map(|r| serde_json::from_str::<Value>(r.json().get()).ok()).collect();
+pub async fn read_state(client: &ClientHandle, room: &RoomHandle, pool: &db::pool::DbPoolManager, user: &str, account: Account) -> Result<i64, String> {
+    let state: Vec<Value> = client.state_events(&room.id()).await.map_err(|e| e.to_string())?;
     let events: Vec<StateEvent> = state.iter().filter_map(StateEvent::parse).collect();
-    let (acc, rid, own) = (account.as_str(), room.room_id().to_string(), client.user_id().map(|u| u.to_string()).unwrap_or_default());
+    let (acc, rid, own) = (account.as_str(), room.id(), client.user_id().unwrap_or_default());
     let name = room.name().unwrap_or_else(|| "Board".to_string());
     // From the state just read: the client's copy of a room it made or
     // joined a moment ago has no power levels or members yet.

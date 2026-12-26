@@ -447,31 +447,17 @@ pub fn mail_payload(id: &str, sent_at: i64, login: &str, hook: &str, m: &MailMet
 }
 
 /// A new chat message from someone else (metadata only: never its text or
-/// a file name).
-#[derive(Debug, Clone, Default)]
-pub struct ChatMeta {
-    pub account: String,
-    pub room: String,
-    pub room_name: Option<String>,
-    pub network: Option<String>,
-    pub direct: bool,
-    pub encrypted: bool,
-    pub event_id: String,
-    pub sender: String,
-    pub sender_name: String,
-    pub msgtype: String,
-    pub has_attachment: bool,
-    pub mention: bool,
-    pub reply_to_own: bool,
-    pub thread: Option<String>,
-    pub reply_to: Option<String>,
-    pub notify: bool,
-    pub ts: u64,
+/// a file name): rave-chat's, which sends it.
+pub use rave_chat::ChatMeta;
+
+/// Which hooks get a chat message.
+pub trait ChatPasses {
+    /// Whether a hook with `opts` gets it.
+    fn passes(&self, opts: &HookOptions) -> bool;
 }
 
-impl ChatMeta {
-    /// Whether a hook with `opts` gets it.
-    pub fn passes(&self, opts: &HookOptions) -> bool {
+impl ChatPasses for ChatMeta {
+    fn passes(&self, opts: &HookOptions) -> bool {
         if !opts.chat_accounts.contains(&self.account) {
             return false;
         }

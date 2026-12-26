@@ -44,8 +44,7 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use matrix_sdk::ruma::{OwnedUserId, RoomId, UserId};
-use matrix_sdk::{Room, RoomMemberships, RoomState};
+use rave_chat::handle::{user_id_parts, valid_room_id, Member, Membership, RoomHandle};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -62,7 +61,7 @@ use super::chat_new::remote_for_internal;
 
 pub const LAST_OWNER: &str = "BOARD_LAST_OWNER";
 pub const NOT_ALLOWED: &str = "BOARD_NOT_ALLOWED";
-pub const LIMIT: &str = "BOARD_LIMIT";
+pub const LIMIT: &str = rave_chat::BOARD_LIMIT;
 pub const FAILED: &str = "BOARD_FAILED";
 pub const TOO_MANY: &str = "BOARD_TOO_MANY";
 pub const TOO_LONG: &str = "BOARD_TOO_LONG";
@@ -93,26 +92,32 @@ fn failed(e: impl std::fmt::Display) -> AppError {
     refused(StatusCode::BAD_GATEWAY, FAILED, &format!("The chat server refused this: {e}"))
 }
 
-/// A person on another server, from the main account of an internal homeserver.
-fn unreachable(c: &UserClient, who: &UserId) -> bool {
+/// A person on another server (`server`: theirs), from the main account of
+/// an internal homeserver.
+fn unreachable(c: &UserClient, server: &str) -> bool {
     let internal = matrix::global().is_some_and(|m| m.internal().is_some());
-    c.account == Account::Main && remote_for_internal(internal, c.client.user_id().map(|u| u.server_name().as_str()), Some(who.server_name().as_str()))
+    c.account == Account::Main && remote_for_internal(internal, c.handle().server_name().as_deref(), Some(server))
 }
 
-fn person(c: &UserClient, s: &str) -> Result<OwnedUserId, AppError> {
-    let uid = UserId::parse(s.trim()).map_err(|_| AppError::BadRequest("bad user id".to_string()))?;
-    if unreachable(c, &uid) {
+/// A Matrix user ID as typed (trimmed), or 400.
+fn user_id(s: &str) -> Result<(String, String), AppError> {
+    user_id_parts(s.trim()).ok_or_else(|| AppError::BadRequest("bad user id".to_string()))
+}
+
+fn person(c: &UserClient, s: &str) -> Result<String, AppError> {
+    let (uid, server) = user_id(s)?;
+    if unreachable(c, &server) {
         return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, REMOTE, "This server's chat does not reach other Matrix servers"));
     }
     Ok(uid)
 }
 
 /// The people a new board's room invites (checked, without the user).
-fn invitees(c: &UserClient, people: &[String]) -> Result<Vec<OwnedUserId>, AppError> {
+fn invitees(c: &UserClient, people: &[String]) -> Result<Vec<String>, AppError> {
     if people.len() > MAX_PEOPLE {
         return Err(AppError::BadRequest("at most 50 people".to_string()));
     }
-    let mut invite: Vec<OwnedUserId> = Vec::new();
+    let mut invite: Vec<String> = Vec::new();
     for p in people {
         let uid = person(c, p)?;
         if !c.meta.is_own(uid.as_str()) && !invite.contains(&uid) {
@@ -162,8 +167,8 @@ pub async fn create(
         return Err(refused(StatusCode::FORBIDDEN, LIMIT, "You are on as many shared boards as Rave allows"));
     }
     let board = shared::initial_board(&name, layout.as_ref());
-    let room = boards::create_room(&c.client, &name, board, invite).await.map_err(failed)?;
-    let list = boards::read_state(&c.client, &room, &pool, &user, c.account).await.map_err(state_error)?;
+    let room = boards::create_room(&c.handle(), &name, board, invite).await.map_err(failed)?;
+    let list = boards::read_state(&c.handle(), &room, &pool, &user, c.account).await.map_err(state_error)?;
     boards::wake(&user);
     Ok((StatusCode::CREATED, Json(json!({ "list": list_json(&pool, &user, list).await? }))).into_response())
 }
@@ -242,7 +247,7 @@ pub async fn share(
     }
     let c = account_client(&user, b.account.unwrap_or_default()).await?;
     let invite = invitees(&c, &b.people)?;
-    let me = c.client.user_id().map(|u| u.to_string()).unwrap_or_default();
+    let me = c.handle().user_id().unwrap_or_default();
     let asked = b.name.clone();
     let me2 = me.clone();
     // Checked before the room is made: the list, its size, the boards limit.
@@ -260,8 +265,8 @@ pub async fn share(
         return Err(share_refused(shared::ShareRefused::Boards));
     }
     let board = shared::initial_board(&name, Some(&layout));
-    let room = boards::create_room(&c.client, &name, board.clone(), invite).await.map_err(failed)?;
-    let (acc, rid) = (c.account.as_str(), room.room_id().to_string());
+    let room = boards::create_room(&c.handle(), &name, board.clone(), invite).await.map_err(failed)?;
+    let (acc, rid) = (c.account.as_str(), room.id());
     let n2 = name.clone();
     let shared_list = db::pool::with_user_db(&pool, &user, move |conn| shared::share_list(conn, list, include_done, (acc, &rid, &me), &n2, &board)).await.map_err(db_err)?;
     let id = match shared_list {
@@ -274,7 +279,7 @@ pub async fn share(
             return Err(share_refused(e));
         }
     };
-    if let Err(e) = boards::read_state(&c.client, &room, &pool, &user, c.account).await {
+    if let Err(e) = boards::read_state(&c.handle(), &room, &pool, &user, c.account).await {
         // The worker reads it later; the cards are queued already.
         tracing::info!(error = %e, "Boards: a shared list's room not read yet");
     }
@@ -287,16 +292,16 @@ pub async fn invites(Extension(session): Extension<SessionState>) -> Result<Resp
     let Some(m) = matrix::global() else { return Ok(Json(json!({ "invites": [] })).into_response()) };
     let mut out = Vec::new();
     for c in m.all(&session.user_hash).await {
-        for room in c.client.invited_rooms().into_iter().filter(boards::is_board) {
-            let details = room.invite_details().await.ok();
-            let inviter = details.as_ref().and_then(|d| d.inviter.as_ref());
+        let h = c.handle();
+        for room in h.invited_boards() {
+            let (inviter, inviter_name) = room.inviter().await;
             out.push(json!({
-                "room": room.room_id().as_str(),
+                "room": room.id(),
                 "name": room.name(),
-                "inviter": inviter.map(|m| m.user_id().to_string()),
-                "inviter_name": inviter.and_then(|m| m.display_name().map(str::to_string)),
+                "inviter": inviter,
+                "inviter_name": inviter_name,
                 "account": c.account,
-                "homeserver": c.client.user_id().map(|u| u.server_name().to_string()),
+                "homeserver": h.server_name(),
             }));
         }
     }
@@ -304,11 +309,13 @@ pub async fn invites(Extension(session): Extension<SessionState>) -> Result<Resp
 }
 
 /// The invited board room `id` among the user's accounts.
-async fn invited(user: &str, id: &str) -> Result<(Arc<UserClient>, Room), AppError> {
-    let rid = RoomId::parse(id).map_err(|_| AppError::BadRequest("bad room id".to_string()))?;
+async fn invited(user: &str, id: &str) -> Result<(Arc<UserClient>, RoomHandle), AppError> {
+    if !valid_room_id(id) {
+        return Err(AppError::BadRequest("bad room id".to_string()));
+    }
     let m = matrix::global().ok_or_else(|| AppError::ServiceUnavailable("Chat is not set up".to_string()))?;
     for c in m.all(user).await {
-        if let Some(room) = c.client.get_room(&rid).filter(|r| r.state() == RoomState::Invited && boards::is_board(r)) {
+        if let Some(room) = c.handle().room(id).filter(|r| r.membership() == Membership::Invited && r.is_board()) {
             return Ok((c, room));
         }
     }
@@ -332,8 +339,8 @@ pub async fn join(
 /// address): joined first when `join` (an invite; or a room joined in another
 /// client that is still an invite here, which joining settles), and its list
 /// made, with the whole state read, when Rave has none yet. The list (JSON).
-pub(super) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: Room, join: bool) -> Result<Value, AppError> {
-    let (account, rid) = (c.account.as_str(), room.room_id().to_string());
+pub(crate) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &UserClient, room: RoomHandle, join: bool) -> Result<Value, AppError> {
+    let (account, rid) = (c.account.as_str(), room.id());
     let known = db::pool::with_user_db(pool, user, move |conn| shared::list_for_room(conn, account, &rid)).await.map_err(db_err)?;
     if known.is_none() {
         let count = db::pool::with_user_db(pool, user, shared::count).await.map_err(db_err)?;
@@ -347,8 +354,9 @@ pub(super) async fn open_board(pool: &db::pool::DbPoolManager, user: &str, c: &U
     let list = match known {
         Some(list) => list,
         None => {
-            let room = c.client.get_room(room.room_id()).unwrap_or(room);
-            boards::read_state(&c.client, &room, pool, user, c.account).await.map_err(state_error)?
+            let h = c.handle();
+            let room = h.room(&room.id()).unwrap_or(room);
+            boards::read_state(&h, &room, pool, user, c.account).await.map_err(state_error)?
         }
     };
     // The worker subscribes to the room (and finds any other board joined
@@ -365,20 +373,21 @@ pub async fn decline(Extension(session): Extension<SessionState>, Path(id): Path
 }
 
 /// A shared board's room, its client, and what Rave holds of it.
-async fn board(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<(Arc<UserClient>, Room, BoardRoom), AppError> {
+async fn board(pool: &db::pool::DbPoolManager, user: &str, list: i64) -> Result<(Arc<UserClient>, RoomHandle, BoardRoom), AppError> {
     let r = db::pool::with_user_db(pool, user, move |c| shared::room(c, list)).await.map_err(db_err)?.ok_or_else(|| AppError::NotFound("No such shared board".to_string()))?;
     let account = if r.account == "external" { Account::External } else { Account::Main };
     let c = account_client(user, account).await?;
-    let rid = RoomId::parse(&r.room_id).map_err(|_| AppError::NotFound("No such shared board".to_string()))?;
-    let room = c.client.get_room(&rid).filter(|r| r.state() == RoomState::Joined).ok_or_else(|| AppError::NotFound("Not on this board".to_string()))?;
+    if !valid_room_id(&r.room_id) {
+        return Err(AppError::NotFound("No such shared board".to_string()));
+    }
+    let room = c.handle().room(&r.room_id).filter(|r| r.membership() == Membership::Joined).ok_or_else(|| AppError::NotFound("Not on this board".to_string()))?;
     Ok((c, room, r))
 }
 
 /// The room's members as the server has them now (the SDK's list can miss
 /// a leave that the sliding sync did not bring).
-async fn members_now(room: &Room, which: RoomMemberships) -> Result<Vec<matrix_sdk::room::RoomMember>, AppError> {
-    room.mark_members_missing();
-    room.members(which).await.map_err(failed)
+async fn members_now(room: &RoomHandle, joined: bool, invited: bool) -> Result<Vec<Member>, AppError> {
+    room.members_now(joined, invited).await.map_err(failed)
 }
 
 fn not_allowed() -> AppError {
@@ -393,21 +402,19 @@ pub async fn members(
 ) -> Result<Response, AppError> {
     let (c, room, _) = board(&pool, &session.user_hash, list).await?;
     let (levels, _) = boards::levels(&room).await.unwrap_or_default();
-    let people = members_now(&room, RoomMemberships::JOIN | RoomMemberships::INVITE).await?;
+    let people = members_now(&room, true, true).await?;
+    let me = c.handle().user_id();
     let mut out: Vec<Value> = people
         .iter()
         .map(|m| {
-            let level = match m.power_level() {
-                matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i.into(),
-                _ => i64::MAX,
-            };
+            let level = m.level;
             json!({
-                "user_id": m.user_id().as_str(),
-                "name": m.display_name(),
-                "membership": m.membership().as_str(),
+                "user_id": m.user_id,
+                "name": m.name,
+                "membership": m.membership,
                 "level": level.min(i64::from(u32::MAX)),
                 "role": shared::role(level, &levels),
-                "me": c.client.user_id() == Some(m.user_id()),
+                "me": me.as_deref() == Some(m.user_id.as_str()),
             })
         })
         .collect();
@@ -439,7 +446,7 @@ pub async fn invite(
         return Err(not_allowed());
     }
     let uid = person(&c, &b.user)?;
-    room.invite_user_by_id(&uid).await.map_err(failed)?;
+    room.invite(&uid).await.map_err(failed)?;
     Ok(Json(json!({ "status": "ok" })).into_response())
 }
 
@@ -459,10 +466,10 @@ pub async fn set_role(
     if r.levels.me < r.levels.roles {
         return Err(not_allowed());
     }
-    let uid = UserId::parse(who.trim()).map_err(|_| AppError::BadRequest("bad user id".to_string()))?;
-    let current = boards::power_levels_content(&c.client, &room).await.map_err(failed)?;
+    let (uid, _) = user_id(&who)?;
+    let current = boards::power_levels_content(&c.handle(), &room).await.map_err(failed)?;
     let next = shared::with_role(&current, uid.as_str(), &b.role).ok_or_else(|| AppError::BadRequest("Invalid role".to_string()))?;
-    room.send_state_event_raw("m.room.power_levels", "", next).await.map_err(failed)?;
+    room.send_state("m.room.power_levels", "", next).await.map_err(failed)?;
     Ok(Json(json!({ "status": "ok" })).into_response())
 }
 
@@ -474,14 +481,14 @@ pub async fn remove(
     Path((list, who)): Path<(i64, String)>,
 ) -> Result<Response, AppError> {
     let (c, room, r) = board(&pool, &session.user_hash, list).await?;
-    let uid = UserId::parse(who.trim()).map_err(|_| AppError::BadRequest("bad user id".to_string()))?;
-    if c.client.user_id() == Some(&*uid) {
+    let (uid, _) = user_id(&who)?;
+    if c.handle().user_id().as_deref() == Some(uid.as_str()) {
         return Err(AppError::BadRequest("Leave the board instead".to_string()));
     }
     if r.levels.me < r.levels.kick {
         return Err(not_allowed());
     }
-    room.kick_user(&uid, None).await.map_err(failed)?;
+    room.kick(&uid, None).await.map_err(failed)?;
     Ok(Json(json!({ "status": "ok" })).into_response())
 }
 
@@ -530,15 +537,10 @@ pub async fn leave(
     let user = session.user_hash.clone();
     let mode = b.mode;
     let (c, room, r) = board(&pool, &user, list).await?;
-    let me = c.client.user_id().map(|u| u.to_owned());
-    let joined = members_now(&room, RoomMemberships::JOIN).await?;
-    let others: Vec<OwnedUserId> = joined.iter().map(|m| m.user_id().to_owned()).filter(|u| Some(u) != me.as_ref()).collect();
-    let owner_left = joined.iter().any(|m| Some(m.user_id()) != me.as_deref() && {
-        match m.power_level() {
-            matrix_sdk::ruma::events::room::power_levels::UserPowerLevel::Int(i) => i64::from(i) >= r.levels.roles,
-            _ => true,
-        }
-    });
+    let me = c.handle().user_id();
+    let joined = members_now(&room, true, false).await?;
+    let others: Vec<String> = joined.iter().map(|m| m.user_id.clone()).filter(|u| Some(u) != me.as_ref()).collect();
+    let owner_left = joined.iter().any(|m| Some(m.user_id.as_str()) != me.as_deref() && m.level >= r.levels.roles);
     let i_own = r.levels.me >= r.levels.roles;
     match mode.as_deref() {
         Some("close") => {
@@ -546,7 +548,7 @@ pub async fn leave(
                 return Err(not_allowed());
             }
             for u in &others {
-                if let Err(e) = room.kick_user(u, Some("The board was closed")).await {
+                if let Err(e) = room.kick(u, Some("The board was closed")).await {
                     tracing::info!(error = %e, "Boards: a member not removed at closing");
                 }
             }

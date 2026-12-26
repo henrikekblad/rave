@@ -12,10 +12,7 @@
 
 use std::collections::HashMap;
 
-use matrix_sdk::room::MessagesOptions;
-use matrix_sdk::ruma::api::client::filter::RoomEventFilter;
-use matrix_sdk::ruma::{OwnedEventId, UInt};
-use matrix_sdk::Room;
+use rave_chat::handle::RoomHandle;
 use serde_json::{json, Value};
 
 use super::rooms::message_shown;
@@ -63,7 +60,7 @@ pub enum ActivityError {
 
 /// The content a state event replaced: as the homeserver sent it, or that
 /// event fetched (`fetches` counts down).
-async fn prev_of(room: &Room, v: &Value, fetches: &mut usize, seen: &HashMap<String, Value>) -> Option<Value> {
+async fn prev_of(room: &RoomHandle, v: &Value, fetches: &mut usize, seen: &HashMap<String, Value>) -> Option<Value> {
     if let Some(p) = activity::prev_content(v) {
         return Some(p.clone());
     }
@@ -75,26 +72,25 @@ async fn prev_of(room: &Room, v: &Value, fetches: &mut usize, seen: &HashMap<Str
         return None;
     }
     *fetches -= 1;
-    let eid = OwnedEventId::try_from(id).ok()?;
-    let ev = room.load_or_fetch_event(&eid, None).await.ok()?;
-    let v: Value = serde_json::from_str(ev.raw().json().get()).ok()?;
+    if !rave_chat::handle::valid_event_id(id) {
+        return None;
+    }
+    let v = room.load_or_fetch(id).await.ok()?;
     Some(v["content"].clone())
 }
 
 /// Read the board's log from `ask.from` until `ask.limit` entries pass the
 /// filter (a page of events is read whole, so a few more may come).
-pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolManager, user: &str, list: i64, ask: Ask) -> Result<ActivityPage, ActivityError> {
+pub async fn read_activity(c: &UserClient, room: &RoomHandle, pool: &db::pool::DbPoolManager, user: &str, list: i64, ask: Ask) -> Result<ActivityPage, ActivityError> {
     let Ask { filter, from, limit } = ask;
     if from.as_deref().is_some_and(|f| f.len() > MAX_TOKEN || !f.bytes().all(|b| b.is_ascii_graphic())) {
         return Err(ActivityError::BadToken);
     }
     let ((board, me), cards) = db::pool::with_user_db(pool, user, move |conn| Ok((activity::board_of(conn, list)?, Cards::read(conn, list)?))).await.map_err(ActivityError::Failed)?;
     let types = vec![CARD_EVENT.to_string(), PLACE_EVENT.to_string(), "m.room.message".to_string(), "m.room.encrypted".to_string()];
-    let mut filt = RoomEventFilter::default();
-    filt.types = Some(types);
     let mut token = from;
     let mut out = Vec::new();
-    let page_size = UInt::try_from(limit.clamp(1, MAX_LIMIT) as u64).unwrap_or(UInt::from(50u32));
+    let page_size = limit.clamp(1, MAX_LIMIT) as u64;
     let mut fetches = MAX_FETCHES;
     // Card contents of this call by event id: an older event's replaced
     // content is often on the same pages.
@@ -103,22 +99,16 @@ pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolM
     for i in 0..MAX_REQUESTS {
         // The caller's token (one of ours after that).
         let theirs = i == 0 && token.is_some();
-        let mut opts = MessagesOptions::backward();
-        opts.from = token.clone();
-        opts.limit = page_size;
-        opts.filter = filt.clone();
-        let page = match tokio::time::timeout(REQUEST_TIMEOUT, room.messages(opts)).await {
+        let (events, end) = match tokio::time::timeout(REQUEST_TIMEOUT, room.messages_back(token.clone(), page_size, types.clone())).await {
             Ok(Ok(p)) => p,
             // Most likely a token the server cannot read (it answers 500).
             Err(_) if theirs => return Err(ActivityError::BadToken),
             Err(_) => return Err(ActivityError::Failed("timed out".into())),
             Ok(Err(e)) => {
-                use matrix_sdk::ruma::api::error::ErrorKind;
-                let bad = theirs && matches!(e.client_api_error_kind(), Some(ErrorKind::InvalidParam | ErrorKind::BadJson | ErrorKind::NotFound | ErrorKind::Unrecognized));
-                return Err(if bad { ActivityError::BadToken } else { ActivityError::Failed(e.to_string()) });
+                let bad = theirs && e.bad_request;
+                return Err(if bad { ActivityError::BadToken } else { ActivityError::Failed(e.text) });
             }
         };
-        let events: Vec<Value> = page.chunk.iter().filter_map(|ev| serde_json::from_str::<Value>(ev.raw().json().get()).ok()).collect();
         for v in &events {
             if v["type"] == CARD_EVENT
                 && let Some(id) = v["event_id"].as_str()
@@ -150,7 +140,7 @@ pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolM
                 }
                 let s = e["sender"].as_str().unwrap_or_default().to_string();
                 if !names.contains_key(&s) {
-                    let n = c.meta.sender_name(room, &s).await;
+                    let n = c.sender_name(room, &s).await;
                     names.insert(s.clone(), n);
                 }
                 e["sender_name"] = json!(names.get(&s));
@@ -158,7 +148,7 @@ pub async fn read_activity(c: &UserClient, room: &Room, pool: &db::pool::DbPoolM
             }
         }
         // No more: no end token, or the same token again.
-        let next = page.end.filter(|end| Some(end) != token.as_ref());
+        let next = end.filter(|end| Some(end) != token.as_ref());
         token = next;
         if token.is_none() || out.len() >= limit {
             break;

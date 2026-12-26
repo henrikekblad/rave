@@ -303,7 +303,7 @@ pub async fn chat(
     {
         return answer;
     }
-    let (data, _) = fetch_bytes(&found.client.client, msgtype, &found.content, false).await?;
+    let (data, _) = fetch_bytes(&found.client, msgtype, &found.content, false).await?;
     let key = video_transcode::content_key(&data);
     respond(&config, &session.user_hash, &key, Input::Bytes(data), &name, &headers, source.as_ref()).await
 }

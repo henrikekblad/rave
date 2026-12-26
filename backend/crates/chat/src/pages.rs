@@ -40,8 +40,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use super::rooms::Shown;
-use crate::secret_box::SecretBox;
+use crate::host::Sealer;
+use crate::rooms::Shown;
 
 /// Messages kept of a room's page (the web app asks for 50 at first).
 pub const MESSAGES: usize = 60;
@@ -97,7 +97,7 @@ struct Index {
 /// One account's pages.
 pub struct Pages {
     client: Client,
-    sealer: SecretBox,
+    sealer: std::sync::Arc<dyn Sealer>,
     /// `owner|account`, in each value's associated data.
     bound: String,
     index: Mutex<Option<Index>>,
@@ -170,7 +170,7 @@ pub enum Change {
 
 /// The change a timeline event (as JSON) makes, if any. `vet` takes bridge
 /// markers off an edit's new content as for any message
-/// ([`super::rooms::RoomMeta::vet_content`]).
+/// ([`crate::rooms::RoomMeta::vet_content`]).
 pub fn change(event: &Value, vet: impl Fn(&str, &mut Value)) -> Option<Change> {
     match event["type"].as_str()? {
         "m.room.redaction" => {
@@ -182,7 +182,7 @@ pub fn change(event: &Value, vet: impl Fn(&str, &mut Value)) -> Option<Change> {
             let sender = event["sender"].as_str()?;
             let mut content = event["content"]["m.new_content"].clone();
             vet(sender, &mut content);
-            let shown = super::rooms::message_shown(&content)?;
+            let shown = crate::rooms::message_shown(&content)?;
             Some(Change::Edited { target: target.to_string(), sender: sender.to_string(), shown: Box::new(shown) })
         }
         _ => None,
@@ -206,7 +206,7 @@ fn is(m: &Value, event: &str) -> bool {
 /// A message (or its quote) kept as deleted: only its place, as the
 /// timeline shows a redacted event (`kind: redacted`, no content). A
 /// deletion the user kept ("Keep messages others delete") is shown again
-/// when the page is ([`crate::matrix::chat::render::show_kept`]).
+/// when the page is ([`crate::chat::render::show_kept`]).
 fn redact(page: &mut Page, event: &str) -> Patched {
     let mut changed = false;
     for m in page.messages.iter_mut() {
@@ -291,7 +291,7 @@ async fn is_reaction(room: &Room, event: &str) -> bool {
 impl Pages {
     /// `owner`: the name the user's chat secrets are bound to; `account`:
     /// `main` or `external`.
-    pub fn new(client: Client, sealer: SecretBox, owner: &str, account: &str) -> Self {
+    pub fn new(client: Client, sealer: std::sync::Arc<dyn Sealer>, owner: &str, account: &str) -> Self {
         Pages { client, sealer, bound: format!("{owner}|{account}"), index: Mutex::new(None), generations: Default::default() }
     }
 
@@ -488,7 +488,7 @@ mod tests {
 
     async fn pages() -> Pages {
         let client = Client::builder().homeserver_url("http://127.0.0.1:9").build().await.unwrap();
-        Pages::new(client, SecretBox::derive(&[3u8; 32], "matrix-page", false), "alice", "external")
+        Pages::new(client, crate::host::testing::sealer(), "alice", "external")
     }
 
     fn msg(i: usize, body: &str) -> Value {
@@ -520,7 +520,7 @@ mod tests {
         }
         assert_eq!(p.get("!b:example.com").await, None, "a page copied to another room does not open");
         // Another account's key does not open it either.
-        let other = Pages::new(p.client.clone(), SecretBox::derive(&[3u8; 32], "matrix-page", false), "bob", "external");
+        let other = Pages::new(p.client.clone(), crate::host::testing::sealer(), "bob", "external");
         assert!(other.read(&room_key("!a:example.com")).await.is_none());
     }
 
@@ -589,7 +589,7 @@ mod tests {
         }
         p.opened("!x:example.com", 10).await;
         // A new Pages on the same store, as after a restart.
-        let again = Pages::new(p.client.clone(), SecretBox::derive(&[3u8; 32], "matrix-page", false), "alice", "external");
+        let again = Pages::new(p.client.clone(), crate::host::testing::sealer(), "alice", "external");
         assert_eq!(again.recent(2, 500).await, vec!["!c:example.com", "!b:example.com"]);
         assert_eq!(again.recent(10, 500).await.len(), 3);
     }
@@ -656,7 +656,7 @@ mod tests {
 
     #[test]
     fn an_edit_shows_at_once_but_only_by_the_sender() {
-        let shown = |body: &str| crate::matrix::rooms::message_shown(&json!({ "msgtype": "m.text", "body": body })).unwrap();
+        let shown = |body: &str| crate::rooms::message_shown(&json!({ "msgtype": "m.text", "body": body })).unwrap();
         let mut p = chat();
         assert_eq!(edit(&mut p, "$e1", "@bob:example.com", &shown("forged")), Patched::Unchanged, "someone else's edit");
         assert_eq!(edit(&mut p, "$e1", "@alice:example.com", &shown("nothing to see")), Patched::Changed);

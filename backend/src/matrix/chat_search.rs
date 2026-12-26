@@ -108,9 +108,8 @@ async fn linked_names(user: &str, mut hits: Vec<crate::search::chat::ChatHit>) -
             hit.sender_name = n;
             hit.sender_highlights.clear();
         }
-        if let Ok(id) = matrix_sdk::ruma::RoomId::parse(&hit.room)
-            && let Some(room) = c.client.get_room(&id)
-            && let Some(n) = c.meta.linked_room_name(&room).await
+        if let Some(room) = c.handle().room(&hit.room)
+            && let Some(n) = c.linked_room_name(&room).await
         {
             hit.room_name = n;
         }

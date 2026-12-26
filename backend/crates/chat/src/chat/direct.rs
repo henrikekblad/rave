@@ -24,16 +24,16 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use axum::http::StatusCode;
+use http::StatusCode;
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId, UserId};
 use matrix_sdk::{Client, Room, RoomState};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::error::AppError;
-use crate::matrix::bridges::{login_for, LoginError};
-use crate::matrix::{self, Account, UserClient};
+use crate::ChatError;
+use crate::bridges::{login_for, LoginError};
+use crate::{Account, UserClient};
 
 use super::joined;
 use super::login_error;
@@ -47,8 +47,8 @@ const CHAT_DIRECT_FAILED: &str = "CHAT_DIRECT_FAILED";
 const JOIN_WAIT: Duration = Duration::from_secs(15);
 const JOIN_POLL: Duration = Duration::from_millis(300);
 
-fn refused(status: StatusCode, code: &'static str, message: &str) -> AppError {
-    AppError::Status { status, code, message: message.to_string() }
+fn refused(status: StatusCode, code: &'static str, message: &str) -> ChatError {
+    ChatError::Status { status, code, message: message.to_string() }
 }
 
 #[derive(Deserialize)]
@@ -70,16 +70,16 @@ fn yes() -> bool {
 
 /// The one-to-one chat with `b.user_id`, found or made: `{room, created,
 /// joined}`.
-pub async fn direct(user: &str, b: DirectBody) -> Result<Value, AppError> {
+pub async fn direct(user: &str, b: DirectBody) -> Result<Value, ChatError> {
     let (c, room) = joined(user, &b.room).await?;
-    let target = UserId::parse(b.user_id.as_str()).map_err(|_| AppError::BadRequest("bad user id".to_string()))?;
+    let target = UserId::parse(b.user_id.as_str()).map_err(|_| ChatError::BadRequest("bad user id".to_string()))?;
     if c.meta.is_own(target.as_str()) {
         return Err(refused(StatusCode::BAD_REQUEST, CHAT_DIRECT_OWN, "This is you"));
     }
     if !seen_in(&room, &target).await {
         return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, CHAT_DIRECT_NOT_IN_ROOM, "This person is not in this chat"));
     }
-    let bridges = matrix::global().and_then(|m| m.bridges());
+    let bridges = crate::global().and_then(|m| m.bridges());
     let bot = c.meta.bots_of(&room).await.iter().any(|b| b == target.as_str())
         || bridges.is_some_and(|b| b.configs().any(|cfg| cfg.bot_mxid == target.as_str()));
     if bot {
@@ -99,7 +99,7 @@ pub async fn direct(user: &str, b: DirectBody) -> Result<Value, AppError> {
             (Account::Main, Some(p)) => p,
             _ => return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, CHAT_DIRECT_UNSUPPORTED, "No bridge to ask for this chat")),
         };
-        let mxid = c.client.user_id().map(|u| u.to_string()).ok_or_else(|| AppError::NotFound("Chat is not on".to_string()))?;
+        let mxid = c.client.user_id().map(|u| u.to_string()).ok_or_else(|| ChatError::NotFound("Chat is not on".to_string()))?;
         let bridge_failed = |e| login_error(LoginError::Bridge(e));
         let whoami = prov.whoami(&mxid).await.map_err(bridge_failed)?;
         let login = login_for(&whoami, &logins);
@@ -146,7 +146,7 @@ fn answer(room: &RoomId, created: bool, joined: bool) -> Value {
 
 /// The user's existing one-to-one chat with `target` on this account, see
 /// [`dm_with`] and [`pick_dm`].
-pub(crate) async fn existing(c: &UserClient, target: &UserId, logins: &[String]) -> Option<OwnedRoomId> {
+pub async fn existing(c: &UserClient, target: &UserId, logins: &[String]) -> Option<OwnedRoomId> {
     if let Some(rid) = recent_dm(c, target) {
         return Some(rid);
     }
@@ -178,7 +178,7 @@ async fn is_member(room: &Room, user: &UserId) -> bool {
 
 /// Wait (at most [`JOIN_WAIT`]) until the user is in a room a bridge opened,
 /// accepting its invite here rather than at the next invite sweep.
-pub(crate) async fn wait_joined(client: &Client, id: &RoomId) -> bool {
+pub async fn wait_joined(client: &Client, id: &RoomId) -> bool {
     let start = Instant::now();
     let mut asked = false;
     loop {
@@ -258,13 +258,13 @@ fn own_id(c: &UserClient) -> String {
 
 /// Held while looking for and making a one-to-one chat, so that two quick
 /// requests for the same person do not both make one.
-pub(crate) async fn dm_lock(c: &UserClient) -> tokio::sync::OwnedMutexGuard<()> {
+pub async fn dm_lock(c: &UserClient) -> tokio::sync::OwnedMutexGuard<()> {
     let lock = DM_LOCKS.lock().unwrap().entry(own_id(c)).or_default().clone();
     lock.lock_owned().await
 }
 
 /// Notes a one-to-one chat just made with `target`.
-pub(crate) fn remember_dm(c: &UserClient, target: &UserId, room: &RoomId) {
+pub fn remember_dm(c: &UserClient, target: &UserId, room: &RoomId) {
     let mut recent = RECENT_DM.lock().unwrap();
     recent.retain(|_, (at, _)| at.elapsed() < RECENT_DM_TTL);
     recent.insert((own_id(c), target.to_string()), (Instant::now(), room.to_string()));

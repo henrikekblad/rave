@@ -1254,40 +1254,10 @@ struct MailNews {
     email: Option<String>,
 }
 
-/// A chat message to push ([`WebPush::push_chat`]).
+/// A chat message to push ([`WebPush::push_chat`]) and where it comes
+/// from: rave-chat's, which sends them.
 #[cfg(feature = "matrix")]
-#[derive(Debug, Default)]
-pub struct ChatPush<'a> {
-    pub room_id: &'a str,
-    pub room: &'a str,
-    /// The sender's name and Matrix id.
-    pub sender: &'a str,
-    pub sender_id: &'a str,
-    /// The text to preview: None when the message could not be decrypted
-    /// (then nothing of it is shown, pictures included).
-    pub body: Option<&'a str>,
-    /// A group conversation, not one person.
-    pub group: bool,
-    /// The sender's avatar: their account (`main`, `external`) and `mxc://`.
-    pub avatar: Option<(&'a str, String)>,
-    /// The message's event id, when it is a picture or video with a
-    /// thumbnail to show.
-    pub picture: Option<&'a str>,
-    /// The message's event id (the notification's Mark as read, #170).
-    pub event_id: &'a str,
-}
-
-/// Where a chat message comes from, for the per-network and per-login
-/// notification settings: the room's network (`None`: a Matrix room not
-/// bridged) and the user's network logins it is in.
-#[cfg(feature = "matrix")]
-pub struct ChatSource<'a> {
-    pub network: Option<&'a str>,
-    pub logins: &'a [String],
-    /// A status update room (WhatsApp's status broadcast, #152): only
-    /// while the user shows status updates.
-    pub status_broadcast: bool,
-}
+pub use rave_chat::{ChatPush, ChatSource};
 
 /// Longest sender or room name in a chat notification's title: names come
 /// from the network and could otherwise push the payload past the push
