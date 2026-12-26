@@ -615,7 +615,7 @@ pub async fn list_users(services: AppServices) -> Response {
 
     // Shared mailboxes' owners are listed under Shared mailboxes, not here.
     let owners: std::collections::HashSet<String> =
-        db::server::with_server_db_as(&services.server_db, db::shared_mailboxes::list)
+        db::server::with_server_db(&services.server_db, db::shared_mailboxes::list)
             .await
             .map(|all| all.into_iter().map(|m| m.login).collect())
             .unwrap_or_default();

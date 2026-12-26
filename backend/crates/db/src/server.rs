@@ -9,6 +9,8 @@ use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use crate::DbError;
+
 mod embedded {
     use refinery::embed_migrations;
     // Read at compile time; build.rs watches migrations_server/, so a new
@@ -149,40 +151,21 @@ impl r2d2::CustomizeConnection<Connection, rusqlite::Error> for ServerCustomizer
 }
 
 /// Runs `f` against a pooled connection to the server database, off the async
-/// executor thread (as `with_user_db` does for a user's).
-pub async fn with_server_db<F, T>(db: &ServerDb, f: F) -> Result<T, String>
-where
-    F: FnOnce(&Connection) -> Result<T, String> + Send + 'static,
-    T: Send + 'static,
-{
-    let pool = db.pool.clone();
-    tokio::task::spawn_blocking(move || {
-        let conn = pool.get().map_err(|e| format!("Failed to get pooled connection: {e}"))?;
-        f(&conn)
-    })
-    .await
-    .map_err(|e| format!("Blocking task panicked: {e}"))?
-}
-
-/// The server database could not be reached (the pool, or the blocking task).
-#[derive(Debug)]
-pub struct ServerDbUnavailable(pub String);
-
-/// As [`with_server_db`], for code with a typed error that says when the
-/// database itself could not be reached.
-pub async fn with_server_db_as<F, T, E>(db: &ServerDb, f: F) -> Result<T, E>
+/// executor thread (as `with_user_db` does for a user's). The error is `f`'s,
+/// as there: a [`DbError`] or a type one converts into.
+pub async fn with_server_db<F, T, E>(db: &ServerDb, f: F) -> Result<T, E>
 where
     F: FnOnce(&Connection) -> Result<T, E> + Send + 'static,
     T: Send + 'static,
-    E: From<ServerDbUnavailable> + Send + 'static,
+    E: From<DbError> + Send + 'static,
 {
     let pool = db.pool.clone();
     tokio::task::spawn_blocking(move || {
-        let conn = pool.get().map_err(|e| E::from(ServerDbUnavailable(format!("Failed to get pooled connection: {e}"))))?;
+        let conn = pool.get().map_err(DbError::from)?;
         f(&conn)
     })
     .await
-    .map_err(|e| E::from(ServerDbUnavailable(format!("Blocking task panicked: {e}"))))?
+    .map_err(|e| DbError::Unavailable(format!("Blocking task panicked: {e}")))?
 }
 
 fn sql(e: rusqlite::Error) -> String {

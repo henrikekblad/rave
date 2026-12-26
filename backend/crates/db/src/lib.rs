@@ -5,6 +5,9 @@
 //! (docs/development.md, "Backend layout"); the calendar's tables stay in the
 //! server (`crate::calendar`), next to the iCalendar code they need.
 
+pub mod error;
+pub use error::{DbContext, DbError, DbResult};
+
 pub mod activity_log;
 pub mod app_tokens;
 #[cfg_attr(not(feature = "matrix"), allow(dead_code))]

@@ -6,9 +6,9 @@
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use super::shared_mailboxes::SharedDbError;
+use crate::DbError;
 
-type Result<T> = std::result::Result<T, SharedDbError>;
+type Result<T> = std::result::Result<T, DbError>;
 
 /// Who a conversation is assigned to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

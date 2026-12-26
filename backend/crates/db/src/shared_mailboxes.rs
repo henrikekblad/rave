@@ -4,45 +4,20 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use crate::DbError;
+
 /// At most this many members per mailbox: bounds the rights written per
 /// folder and the copies of its index (one per member).
 pub const MAX_MEMBERS: usize = 20;
 
-#[derive(Debug)]
-pub enum SharedDbError {
-    Sql(rusqlite::Error),
-    /// The server database could not be reached.
-    Unavailable(String),
-    /// A mailbox with this login exists.
-    Exists,
-    /// The mailbox already has [`MAX_MEMBERS`] members.
-    MemberLimit,
-}
+/// [`create`]'s refusal ([`DbError::Conflict`]): a mailbox with this login exists.
+pub const EXISTS: &str = "a shared mailbox with this address exists";
 
-impl std::fmt::Display for SharedDbError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SharedDbError::Sql(e) => write!(f, "shared mailboxes: {e}"),
-            SharedDbError::Unavailable(e) => write!(f, "shared mailboxes: {e}"),
-            SharedDbError::Exists => write!(f, "a shared mailbox with this address exists"),
-            SharedDbError::MemberLimit => write!(f, "a shared mailbox has at most {MAX_MEMBERS} members"),
-        }
-    }
-}
+/// [`set_member`]'s refusal ([`DbError::Conflict`]): the mailbox already has
+/// [`MAX_MEMBERS`] members.
+pub const MEMBER_LIMIT: &str = "a shared mailbox has at most 20 members";
 
-impl From<rusqlite::Error> for SharedDbError {
-    fn from(e: rusqlite::Error) -> Self {
-        SharedDbError::Sql(e)
-    }
-}
-
-impl From<super::server::ServerDbUnavailable> for SharedDbError {
-    fn from(e: super::server::ServerDbUnavailable) -> Self {
-        SharedDbError::Unavailable(e.0)
-    }
-}
-
-type Result<T> = std::result::Result<T, SharedDbError>;
+type Result<T> = std::result::Result<T, DbError>;
 
 /// What a member may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -148,7 +123,7 @@ pub fn create(
         params![login, user_hash, name, password_enc, now, by],
     )?;
     if done == 0 {
-        return Err(SharedDbError::Exists);
+        return Err(DbError::conflict(EXISTS));
     }
     Ok(c.last_insert_rowid())
 }
@@ -241,7 +216,7 @@ pub fn set_member(c: &Connection, mailbox_id: i64, login: &str, role: Role, now:
         |r| r.get(0),
     )?;
     if others as usize >= MAX_MEMBERS {
-        return Err(SharedDbError::MemberLimit);
+        return Err(DbError::conflict(MEMBER_LIMIT));
     }
     tx.execute(
         "INSERT INTO shared_members (mailbox_id, login, role, state, added_at, added_by)
@@ -384,7 +359,7 @@ mod tests {
     fn mailboxes_and_members() {
         let c = db();
         let id = create(&c, "team@example.com", "h1", "Team", b"sealed", 100, "admin@example.com").unwrap();
-        assert!(matches!(create(&c, "team@example.com", "h1", "Again", b"x", 101, "a"), Err(SharedDbError::Exists)));
+        assert!(matches!(create(&c, "team@example.com", "h1", "Again", b"x", 101, "a"), Err(DbError::Conflict(m)) if m == EXISTS));
         assert!(is_owner(&c, "Team@Example.com").unwrap());
         assert!(is_owner(&c, "team@example.com").unwrap());
         assert!(!is_owner(&c, "alice@example.com").unwrap());
@@ -495,7 +470,8 @@ mod tests {
         for i in 0..MAX_MEMBERS {
             set_member(&c, id, &format!("user{i}@example.com"), Role::Read, 2, "a").unwrap();
         }
-        assert!(matches!(set_member(&c, id, "one-more@example.com", Role::Read, 3, "a"), Err(SharedDbError::MemberLimit)));
+        assert!(matches!(set_member(&c, id, "one-more@example.com", Role::Read, 3, "a"), Err(DbError::Conflict(m)) if m == MEMBER_LIMIT));
+        assert!(MEMBER_LIMIT.contains(&MAX_MEMBERS.to_string()));
         // Changing an existing member's role is not adding one.
         set_member(&c, id, "user0@example.com", Role::Send, 3, "a").unwrap();
     }

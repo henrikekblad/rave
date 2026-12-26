@@ -36,7 +36,8 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::db::messages::ThreadFilter;
 use crate::db::shared_assignments::{self as rows, Answer, Assignment};
-use crate::db::shared_mailboxes::{self as store, Role, SharedDbError};
+use crate::db::DbError;
+use crate::db::shared_mailboxes::{self as store, Role};
 use crate::error::{AppError, codes};
 use crate::realtime::events::{EventBus, MailEvent, SharedAssigned};
 
@@ -69,7 +70,7 @@ pub fn load(all: Vec<Assignment>) {
 
 /// Read the assignments into memory (`super::start`).
 pub async fn load_from(server: &db::server::ServerDb) -> Result<(), String> {
-    let all = db::server::with_server_db_as(server, rows::all).await.map_err(|e: SharedDbError| e.to_string())?;
+    let all = db::server::with_server_db(server, rows::all).await.map_err(|e: DbError| format!("shared mailboxes: {e}"))?;
     load(all);
     Ok(())
 }
@@ -129,7 +130,7 @@ pub async fn member_hashes(server: &db::server::ServerDb, mailbox_id: i64) -> Ve
 
 /// The mailbox's active members with their roles (none for a deleted mailbox).
 pub async fn active_members(server: &db::server::ServerDb, mailbox_id: i64) -> Result<Vec<(String, Role)>, String> {
-    db::server::with_server_db_as(server, move |c| {
+    db::server::with_server_db(server, move |c| {
         let Some(m) = store::get(c, mailbox_id)? else { return Ok(Vec::new()) };
         if m.disabled_at.is_some() {
             return Ok(Vec::new());
@@ -137,7 +138,7 @@ pub async fn active_members(server: &db::server::ServerDb, mailbox_id: i64) -> R
         Ok(store::members(c, mailbox_id)?.into_iter().filter(|m| !m.revoking).map(|m| (m.login, m.role)).collect())
     })
     .await
-    .map_err(|e: SharedDbError| e.to_string())
+    .map_err(|e: DbError| format!("shared mailboxes: {e}"))
 }
 
 /// What a change did.
@@ -211,7 +212,7 @@ pub async fn assign(
     let now = chrono::Utc::now().timestamp();
     {
         let (t, who, by) = (threads.clone(), assignee.clone(), me.clone());
-        db::server::with_server_db_as(server, move |c| rows::set(c, id, &t, who.as_deref(), &by, now)).await.map_err(db_err::<SharedDbError>)?;
+        db::server::with_server_db(server, move |c| rows::set(c, id, &t, who.as_deref(), &by, now)).await.map_err(db_err::<DbError>)?;
     }
     {
         let mut index = INDEX.write().unwrap_or_else(|e| e.into_inner());
@@ -255,10 +256,10 @@ pub async fn assign(
 /// members left are told.
 pub async fn forget_assignee(server: &db::server::ServerDb, bus: &EventBus, mailbox_id: i64, login: &str) {
     let l = login.trim().to_lowercase();
-    let gone = match db::server::with_server_db_as(server, move |c| rows::forget_assignee(c, mailbox_id, &l)).await {
+    let gone = match db::server::with_server_db(server, move |c| rows::forget_assignee(c, mailbox_id, &l)).await {
         Ok(gone) => gone,
         Err(e) => {
-            let e: SharedDbError = e;
+            let e: DbError = e;
             tracing::warn!(error = %e, "Shared mailbox: a removed member's assignments were not cleared");
             return;
         }
@@ -297,7 +298,7 @@ pub struct Conversation {
 pub async fn conversations(server: &db::server::ServerDb, mailbox_id: i64, threads: Vec<String>) -> Result<Vec<Conversation>, AppError> {
     let mut assigned = assigned(mailbox_id, &threads);
     let t = threads.clone();
-    let answers = db::server::with_server_db_as(server, move |c| rows::answers(c, mailbox_id, &t)).await.map_err(db_err::<SharedDbError>)?;
+    let answers = db::server::with_server_db(server, move |c| rows::answers(c, mailbox_id, &t)).await.map_err(db_err::<DbError>)?;
     let mut by_thread: HashMap<String, Vec<Answer>> = HashMap::new();
     for a in answers {
         by_thread.entry(a.thread_id.clone()).or_default().push(a);
@@ -350,8 +351,8 @@ pub async fn record_answer(
     let irt = in_reply_to.unwrap_or_default().trim().to_string();
     let now = chrono::Utc::now().timestamp();
     let (t, i, m, a) = (thread.clone(), irt.clone(), member.to_lowercase(), agent.map(str::to_string));
-    if let Err(e) = db::server::with_server_db_as(server, move |c| rows::record_answer(c, mailbox_id, &t, &i, &m, a.as_deref(), now)).await {
-        let e: SharedDbError = e;
+    if let Err(e) = db::server::with_server_db(server, move |c| rows::record_answer(c, mailbox_id, &t, &i, &m, a.as_deref(), now)).await {
+        let e: DbError = e;
         tracing::warn!(error = %e, "Shared mailbox: an answer was not recorded");
         return;
     }

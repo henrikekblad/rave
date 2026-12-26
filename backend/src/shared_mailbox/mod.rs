@@ -44,7 +44,8 @@ use rand::RngCore;
 
 use crate::config::AppConfig;
 use crate::db;
-use crate::db::shared_mailboxes::{self as store, Role, SharedDbError, SharedMailbox};
+use crate::db::DbError;
+use crate::db::shared_mailboxes::{self as store, Role, SharedMailbox};
 use crate::realtime::events::MailEvent;
 use crate::secret_box::SecretBox;
 use crate::users::doveadm::{Doveadm, DoveadmError};
@@ -109,12 +110,12 @@ impl std::fmt::Display for SharedError {
     }
 }
 
-impl From<SharedDbError> for SharedError {
-    fn from(e: SharedDbError) -> Self {
+impl From<DbError> for SharedError {
+    fn from(e: DbError) -> Self {
         match e {
-            SharedDbError::Exists => SharedError::Exists,
-            SharedDbError::MemberLimit => SharedError::MemberLimit,
-            e => SharedError::Db(e.to_string()),
+            DbError::Conflict(m) if m == store::EXISTS => SharedError::Exists,
+            DbError::Conflict(m) if m == store::MEMBER_LIMIT => SharedError::MemberLimit,
+            e => SharedError::Db(format!("shared mailboxes: {e}")),
         }
     }
 }
@@ -127,7 +128,7 @@ impl From<DoveadmError> for SharedError {
 
 async fn server_db<F, T>(ctx: &Ctx, f: F) -> Result<T, SharedError>
 where
-    F: FnOnce(&rusqlite::Connection) -> Result<T, SharedDbError> + Send + 'static,
+    F: FnOnce(&rusqlite::Connection) -> Result<T, DbError> + Send + 'static,
     T: Send + 'static,
 {
     on(&ctx.users.server_db, f).await
@@ -135,10 +136,10 @@ where
 
 async fn on<F, T>(server: &db::server::ServerDb, f: F) -> Result<T, SharedError>
 where
-    F: FnOnce(&rusqlite::Connection) -> Result<T, SharedDbError> + Send + 'static,
+    F: FnOnce(&rusqlite::Connection) -> Result<T, DbError> + Send + 'static,
     T: Send + 'static,
 {
-    Ok(db::server::with_server_db_as(server, f).await?)
+    Ok(db::server::with_server_db(server, f).await?)
 }
 
 // --- The owner's password ------------------------------------------------------
@@ -902,7 +903,7 @@ async fn drop_mailbox_data(ctx: &Ctx, user_hash: &str, owner: &str, mailbox_id: 
 /// The shared mailboxes `login` is a member of: (root, role).
 pub async fn memberships(server: &db::server::ServerDb, login: &str) -> Result<Vec<(SharedRoot, Role)>, String> {
     let l = login.trim().to_lowercase();
-    let rows = db::server::with_server_db_as(server, move |c| store::memberships(c, &l)).await.map_err(|e: SharedDbError| e.to_string())?;
+    let rows = db::server::with_server_db(server, move |c| store::memberships(c, &l)).await.map_err(|e: DbError| format!("shared mailboxes: {e}"))?;
     Ok(rows.into_iter().map(|(m, role)| (SharedRoot { mailbox_id: m.id, owner: m.login, name: m.name }, role)).collect())
 }
 
@@ -934,7 +935,7 @@ pub async fn send_credentials(
 ) -> Result<crate::smtp::types::SmtpCredentials, crate::error::AppError> {
     use crate::error::{AppError, codes};
     let l = member.trim().to_lowercase();
-    let (role, mailbox) = db::server::with_server_db_as(server, move |c| Ok::<_, SharedDbError>((store::role_now(c, mailbox_id, &l)?, store::get(c, mailbox_id)?)))
+    let (role, mailbox) = db::server::with_server_db(server, move |c| Ok::<_, DbError>((store::role_now(c, mailbox_id, &l)?, store::get(c, mailbox_id)?)))
         .await
         .map_err(|e| AppError::InternalError(e.to_string()))?;
     match role {
@@ -1045,7 +1046,7 @@ pub async fn record_send(
     subject: &str,
     agent: Option<&str>,
 ) {
-    let Ok(Some(mailbox)) = db::server::with_server_db_as(server, move |c| store::get(c, mailbox_id)).await.map_err(|e: SharedDbError| e) else {
+    let Ok(Some(mailbox)) = db::server::with_server_db(server, move |c| store::get(c, mailbox_id)).await.map_err(|e: DbError| e) else {
         return;
     };
     let details = match agent {

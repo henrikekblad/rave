@@ -758,7 +758,7 @@ pub(crate) fn load_totp_secret(conn: &rusqlite::Connection, mfa_crypto: &MfaCryp
 /// nobody signs in as.
 pub(crate) async fn is_shared_mailbox(services: &AppServices, login: &str) -> Result<bool, String> {
     let l = login.trim().to_lowercase();
-    crate::db::server::with_server_db_as(&services.server_db, move |c| crate::db::shared_mailboxes::is_owner(c, &l))
+    crate::db::server::with_server_db(&services.server_db, move |c| crate::db::shared_mailboxes::is_owner(c, &l))
         .await
         .map_err(|e| e.to_string())
 }

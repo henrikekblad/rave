@@ -93,10 +93,10 @@ struct MailboxView {
 pub async fn list(Extension(session): Extension<SessionState>, services: AppServices) -> Response {
     let ctx = Ctx::from_app(&services);
     let available = shared::available(&ctx, &session.email).await;
-    let all = db::server::with_server_db_as(&services.server_db, |c| {
+    let all = db::server::with_server_db(&services.server_db, |c| {
         let mailboxes = store::list(c)?;
         let members = store::all_members(c)?;
-        Ok::<_, store::SharedDbError>((mailboxes, members))
+        Ok::<_, crate::db::DbError>((mailboxes, members))
     })
     .await;
     let (mailboxes, members) = match all {
@@ -293,7 +293,7 @@ pub async fn set_agents(
         Err(e) => return error(e),
     };
     let allowed = body.allowed;
-    if let Err(e) = db::server::with_server_db_as(&services.server_db, move |c| store::set_agents_allowed(c, id, allowed)).await {
+    if let Err(e) = db::server::with_server_db(&services.server_db, move |c| store::set_agents_allowed(c, id, allowed)).await {
         return error(e.into());
     }
     crate::shared_mailbox::names::note_agents_allowed(&mailbox.login, allowed);
