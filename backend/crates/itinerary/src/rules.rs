@@ -563,6 +563,12 @@ impl Rules {
         self.0.iter().any(|r| r.is_for(from))
     }
 
+    /// Whether a rule for this sender reads the text of PDF attachments
+    /// (`source = "pdf"`): only then is that text worth extracting.
+    pub fn reads_pdfs_for(&self, from: &str) -> bool {
+        self.0.iter().any(|r| r.source == Source::Pdf && r.is_for(from))
+    }
+
     /// The bookings the rules for this sender read in the mail's texts.
     pub fn bookings(&self, mail: &Mail, texts: &Texts) -> Vec<Booking> {
         let mut out = Vec::new();
@@ -667,6 +673,9 @@ mod tests {
         assert_eq!(b.people, ["Carol Example"]);
         // The same text in the body: the rule reads PDFs only.
         assert!(body(examples(), &m, &pdf[0]).is_empty());
+        // PDFs' text is worth reading for this sender only.
+        assert!(examples().reads_pdfs_for("tickets@coach.example.com"));
+        assert!(!examples().reads_pdfs_for("no-reply@rail.example.com") && !examples().reads_pdfs_for(""));
     }
 
     #[test]
