@@ -690,7 +690,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `mail_bookings` (Message-ID × index: item key, kind, the booking as JSON, start and end in
   epoch seconds, times without an offset counted as UTC), `mail_booking_scans` (messages read,
   with the count and the reader's `bookings::VERSION`; only mail that mentions schema.org gets a
-  row) and `mail_booking_links` (per item key: the calendar event and dismissed). The item key is
+  row) and `mail_booking_links` (per item key: the calendar event and dismissed; when a newer
+  reader reads a message again and a booking's key changes, `store::save` copies the link to the
+  new key for the same index, kind and start). The item key is
   a SHA-256 of the kind, the reference and the trip (flight/train/bus number and departure) or
   place, else what and the start date. A message is read once, when `messages::read` returns its
   body (fetched or cached) and in the deep indexer, never in junk or trash or without a
@@ -699,7 +701,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   /api/messages/{folder}/{uid}/bookings/{idx}/calendar` (`calendar`, `time_zone`, and the
   title and description the web app writes in the user's language; the event goes through
   `calendar::events::create` in one of Rave's own calendars, source `mail`, quiet, UTC times when
-  both ends have offsets, else floating in `time_zone`, all day through the last day for dates;
+  both ends have offsets (an arrival without one after a departure with one stays floating when
+  the booking names two different places, else takes the departure's offset), else floating in
+  `time_zone`, all day `{first}T00:00:00`–`{last}T23:59:59` for dates as the form stores them;
   a linked event that still exists is updated through `calendar::events::update` instead), `GET
   /api/bookings/upcoming?days=` (1–90, default 14; under way included; the newest mail of each
   item key outside junk and trash; long-over rows of uncached mail pruned) and `POST

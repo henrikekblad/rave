@@ -197,6 +197,19 @@ fn calendar_times_keep_each_end_in_its_zone() {
     let f = &find(html)[0];
     let t = times(f).unwrap();
     assert_eq!((t.start.as_str(), t.end.as_str()), ("2027-01-13T04:30:00Z", "2027-01-13T12:00:00Z"));
+
+    // Only the departure has an offset: the arrival elsewhere keeps its wall
+    // clock (floating), not the departure's zone.
+    let only_departure = html.replace("2027-01-13T13:00:00+01:00", "2027-01-13T13:00:00");
+    let t = times(&find(&only_departure)[0]).unwrap();
+    assert_eq!(t, Times { start: "2027-01-13T04:30:00Z".into(), end: "2027-01-13T13:00:00".into(), all_day: false, floating: false });
+    // Westbound, landing "before" it left by the clock: still the arrival.
+    let west = html.replace("2027-01-12T23:30:00-05:00", "2027-01-13T10:00:00+01:00").replace("2027-01-13T13:00:00+01:00", "2027-01-13T08:30:00");
+    assert_eq!(times(&find(&west)[0]).unwrap().end, "2027-01-13T08:30:00");
+    // No places to tell them apart: the end is in the start's zone.
+    let nowhere = only_departure.replace(r#""departureAirport":{"iataCode":"JFK"},"#, "").replace(r#""arrivalAirport":{"iataCode":"ARN"},"#, "");
+    let t = times(&find(&nowhere)[0]).unwrap();
+    assert_eq!((t.start.as_str(), t.end.as_str()), ("2027-01-13T04:30:00Z", "2027-01-13T18:00:00Z"));
 }
 
 #[test]
@@ -205,7 +218,10 @@ fn a_stay_by_dates_is_all_day_through_the_last_day() {
         "reservationFor":{"@type":"LodgingBusiness","name":"Example Inn"},"checkinDate":"2027-02-10","checkoutDate":"2027-02-12"}</script>"#;
     let h = &find(html)[0];
     assert!(h.all_day());
-    assert_eq!(times(h), Some(Times { start: "2027-02-10".into(), end: "2027-02-13".into(), all_day: true, floating: true }));
+    // Stored as the calendar's form stores days: the end is on the last day.
+    assert_eq!(times(h), Some(Times { start: "2027-02-10T00:00:00".into(), end: "2027-02-12T23:59:59".into(), all_day: true, floating: true }));
+    let (shown_start, shown_end) = crate::calendar::store::shown_times("2027-02-10".into(), "2027-02-13".into(), true);
+    assert_eq!((shown_start.as_str(), shown_end.as_str()), ("2027-02-10T00:00:00", "2027-02-12T23:59:59"), "as a synced all-day event of the same days");
     let (s, e) = h.span().unwrap();
     assert_eq!(e - s, 3 * 86_400);
 }
@@ -343,4 +359,30 @@ fn a_newer_reader_reads_old_scans_again() {
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
     store::save(&c, "<f1@air.example.com>", &[], VERSION - 1).unwrap();
     assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap(), 2);
+}
+
+#[test]
+fn a_booking_read_again_with_another_key_keeps_its_event() {
+    let c = conn();
+    message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
+    scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap();
+    // As an older reader keyed it (the flight number read differently).
+    c.execute("UPDATE mail_bookings SET item_key = 'old-key' WHERE idx = 0", []).unwrap();
+    c.execute(
+        "INSERT INTO calendar_events (id, title, start_time, end_time) VALUES ('ev-1', 'Flight', '2027-01-12T06:05:00Z', '2027-01-12T07:15:00Z')",
+        [],
+    )
+    .unwrap();
+    store::link(&c, "old-key", Some("ev-1")).unwrap();
+    store::save(&c, "<f1@air.example.com>", &find(FLIGHT), VERSION).unwrap();
+    let again = store::for_message(&c, "INBOX", 1).unwrap();
+    assert_ne!(again[0].key, "old-key");
+    assert_eq!(again[0].event_id.as_deref(), Some("ev-1"), "adding it again updates that event");
+    assert_eq!(again[1].event_id, None, "the other flight is another booking");
+
+    // Another booking in its place (another start) does not take the event.
+    c.execute("UPDATE mail_bookings SET item_key = 'old-key-2', starts_at = starts_at + 3600 WHERE idx = 1", []).unwrap();
+    store::link(&c, "old-key-2", Some("ev-1")).unwrap();
+    store::save(&c, "<f1@air.example.com>", &find(FLIGHT), VERSION).unwrap();
+    assert_eq!(store::for_message(&c, "INBOX", 1).unwrap()[1].event_id, None);
 }
