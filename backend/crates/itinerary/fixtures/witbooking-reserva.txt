@@ -1,0 +1,58 @@
+Estimado alice example
+
+Datos de la reserva:
+
+#Reserva: P7654321
+
+Estado
+
+Confirmada
+
+Camping Ejemplo
+
+Calle Ejemplo 1
+
+000 000 000
+
+Ref.
+M7654321
+
+Fecha:
+20-02-2027 10:00:00
+
+Información del huésped:
+
+alice, example
+
+E-mail:
+alice@example.com
+
+XX
+
+Teléfono:
++00 000000000
+
+Fecha:
+
+Entrada:
+06-05-2027
+
+Salida:
+09-05-2027
+
+noche/s:
+3
+
+Alojamiento:
+1 x
+PARCELA, 2 adultos, Sólo alojamiento
+
+Huéspedes:
+2
+
+Precio por noche (EUR):
+06-05-2027:
+25.00
+
+Total (EUR):
+75.00

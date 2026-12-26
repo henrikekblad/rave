@@ -1,0 +1,21 @@
+# WitBooking (the booking engine hotels and campsites send their own
+# confirmations from): the booking confirmation in English ("Booking
+# (confirmed) P…", fixtures/witbooking-confirmation.txt), one stay from the
+# check-in to the check-out day. The property is the line after the status
+# "Confirmed" and its address the line after that; the guest is written
+# "Given, Family" (in the case the guest typed it) and is not read. The
+# Spanish mail is witbooking-es.toml.
+id = "witbooking"
+kind = "lodging"
+from = ["witbooking.com"]
+subject = ["Booking (confirmed)"]
+markers = ["Booking details:", "#Booking:", "Check in:", "Check out:"]
+
+[fields]
+reference = '^#Booking: ([A-Z]?\d{5,12})$'
+name = '^Status\n\n?Confirmed\n\n?(.+)$'
+place = '^Status\n\n?Confirmed\n\n?(.+)$'
+address = '^Status\n\n?Confirmed\n\n?.+\n\n?(.+)$'
+start = '^Check in:\n\n?(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})$'
+end = '^Check out:\n\n?(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})$'
+party_size = '^Guests:\n\n?(\d{1,3})$'

@@ -4,6 +4,11 @@
 `coach-ticket.txt` are made up, for the example rules in `../rules/examples/`;
 `sj-confirmation.*` is made up in SJ's layout.
 
+`bookingcom-*`, `norwegian-*` and `witbooking-*` are hand-written fixtures modelled on the layout of
+real confirmations; no real data. Only the labels, headings and line layout the rules depend on are
+kept, in the sender's language; every name, booking reference, address, place, date and price is
+made up (Alice Example, ABC123, example.com).
+
 The other samples (each with a `.license` file beside it) are adapted from the test data of
 [KDE Itinerary](https://invent.kde.org/pim/kitinerary), `autotests/extractordata/`, which that
 project's `REUSE.toml` puts under CC0-1.0. Only those samples are used: KDE Itinerary's extractor

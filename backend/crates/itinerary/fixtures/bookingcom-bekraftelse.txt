@@ -1,0 +1,64 @@
+Bekräftelsenummer: 1234567890
+
+Pinkod: 0000
+
+(konfidentiell)
+
+Tack
+Alice
+!
+Din lägenhet i Exempelby är bekräftad.
+
+Använd länken här nedanför för att ändra eller avboka din bokning
+
+Exempelvillan
+
+Bokningsuppgifter
+
+Incheckning
+
+fredag 12 mars 2027
+
+(14:00–23:00)
+
+Utcheckning
+
+måndag 15 mars 2027
+
+(07:00–10:00)
+
+Din bokning
+
+3 nätter,
+1 lägenhet
+
+Du har bokat för
+
+2 vuxna
+
+Läge
+
+Exempelgatan 1,
+Exempelby,
+12345,
+Exempelland
+
+Telefon
+
++00 000 000 000
+
+Prisuppgifter
+
+Lägenhet med 2 sovrum
+
+EUR 300,00
+
+Lägenhet med 2 sovrum
+
+Gästens namn
+
+Alice Example
+
+Viktig information
+
+Du betalar boendet i den lokala valutan.

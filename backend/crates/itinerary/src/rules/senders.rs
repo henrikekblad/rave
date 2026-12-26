@@ -1,6 +1,7 @@
 //! The built-in rules on their senders' sample mails: KDE Itinerary's CC0
-//! test samples with the personal data replaced (`fixtures/README.md`),
-//! HTML made plain as the server does (`rave_text::snippet::html_to_text`).
+//! test samples with the personal data replaced, or mails written by hand
+//! in the sender's layout with made-up data (`fixtures/README.md`), HTML
+//! made plain as the server does (`rave_text::snippet::html_to_text`).
 
 use chrono::NaiveDate;
 
@@ -268,6 +269,164 @@ fn regiojet_buses_and_trains() {
 
     let bus = fixture("regiojet-bus-en.txt");
     nothing_from(from, (2015, 7, 20), &[NEWSLETTER.into(), bus.replace("OnlineTicket", "MyTickets"), bus.replace(" → ", " - "), train.replace(" (RJ, RJ 1010)", "")]);
+}
+
+/// For a rule that wants a subject: the sender's other mail under its own
+/// subject, and texts under the right subject that are not its layout,
+/// give nothing.
+fn nothing_under(from: &str, date: (i32, u32, u32), mail: &[(&str, &str)]) {
+    for (subject, text) in mail {
+        assert!(read(from, subject, date, text).is_empty(), "{from} {subject}: {text}");
+    }
+}
+
+/// Start, end, reference, property, address and party size of a stay.
+type Stay<'a> = (&'a str, Option<&'a str>, Option<&'a str>, Option<&'a str>, Option<&'a str>, Option<u32>);
+
+/// The stay of a lodging booking: its days, reference, property, address
+/// and party size.
+fn stay(b: &Booking) -> Stay<'_> {
+    let address = b.place.as_ref().and_then(|p| p.address.as_deref());
+    (b.start.as_str(), b.end.as_deref(), b.reference.as_deref(), name(&b.place), address, b.party_size)
+}
+
+#[test]
+fn booking_com() {
+    let html = fixture("bookingcom-confirmation.html");
+    let from = "Booking.com <noreply@booking.com>";
+    let subject = "🛄 Thanks! Your booking is confirmed at Hotel Example";
+    let got = read(from, subject, (2027, 2, 20), &html);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert_eq!(stay(&got[0]), ("2027-03-12", Some("2027-03-15"), Some("1234567890"), Some("Hotel Example"), Some("Example Street 1, 12345 Sampleton, Exampleland"), Some(2)));
+    all(&got, Kind::Lodging, "1234567890", Some("Hotel Example"), &["Alice Example"]);
+    // Two rooms, a guest named for each.
+    let two = html.replace("<tr><td>Alice Example</td></tr>", "<tr><td>Alice Example</td></tr>\n<tr><td><b>Guest name</b></td></tr>\n<tr><td>Bob Example</td></tr>");
+    assert_eq!(read(from, subject, (2027, 2, 20), &two)[0].people, ["Alice Example", "Bob Example"]);
+    // Children as well: the adults alone are not the party.
+    assert_eq!(read(from, subject, (2027, 2, 20), &html.replace("2 adults", "2 adults, 1 child"))[0].party_size, None);
+
+    for other in ["Booking.com <noreply@booking.example.com>", "noreply@notbooking.com"] {
+        assert!(read(other, subject, (2027, 2, 20), &html).is_empty(), "{other}");
+    }
+    // The property's messages, offers for the stay and review requests
+    // come from the same domain under other subjects.
+    let property = "Hotel Example through Booking.com <1234567890-abcd@property.booking.com>";
+    nothing_under(property, (2027, 2, 20), &[("Special Request for your Reservation 12345678", &html)]);
+    nothing_under(
+        from,
+        (2027, 2, 20),
+        &[
+            ("Booking 1234567890: Alice, you have a Genius discount to use", &html),
+            ("Rate Hotel Example", &html),
+            (subject, NEWSLETTER),
+            (subject, &html.replace("Reservation details", "Your stay")),
+            (subject, &html.replace("</b><br>Friday", "</b> Friday")),
+            (subject, &html.replace("is expecting you on", "awaits you on")),
+        ],
+    );
+}
+
+#[test]
+fn booking_com_in_swedish() {
+    let text = fixture("bookingcom-bekraftelse.txt");
+    let from = "noreply@booking.com";
+    let subject = "🛄 Tack! Din bokning på Exempelvillan är bekräftad";
+    let got = read(from, subject, (2027, 2, 20), &text);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    // The address's lines in one.
+    assert_eq!(stay(&got[0]), ("2027-03-12", Some("2027-03-15"), Some("1234567890"), Some("Exempelvillan"), Some("Exempelgatan 1, Exempelby, 12345, Exempelland"), Some(2)));
+    all(&got, Kind::Lodging, "1234567890", Some("Exempelvillan"), &["Alice Example"]);
+    // The English rule does not read it, nor the Swedish one the English mail.
+    assert!(read(from, "Thanks! Your booking is confirmed at Exempelvillan", (2027, 2, 20), &text).is_empty());
+    let html = fixture("bookingcom-confirmation.html");
+    nothing_under(
+        from,
+        (2027, 2, 20),
+        &[
+            (subject, &html),
+            ("Särskilt önskemål gällande bokning 1234567890", &text),
+            ("Betygsätt Exempelvillan", &text),
+            (subject, NEWSLETTER),
+            (subject, &text.replace("Bokningsuppgifter", "Din vistelse")),
+            (subject, &text.replace("fredag 12 mars 2027", "12/3")),
+        ],
+    );
+    assert!(read("noreply@booking.example.com", subject, (2027, 2, 20), &text).is_empty());
+}
+
+#[test]
+fn norwegian() {
+    let html = fixture("norwegian-resehandlingar.html");
+    let from = "\"Norwegian.se\" <noreply@norwegian.se>";
+    let subject = "Resehandlingar Ref. ABC123";
+    let got = read(from, subject, (2027, 2, 20), &html);
+    assert_eq!(legs(&got), [("2027-03-12T07:05", Some("2027-03-12T09:15"), Some("XY1234"), Some("Exempelstad"), Some("Sampleton"))]);
+    assert_eq!(codes(&got), [(None, None)]);
+    all(&got, Kind::Flight, "ABC123", Some("Norwegian"), &["EXAMPLE/ALICE", "EXAMPLE/BOB"]);
+    // The boarding pass mail has the same text.
+    assert_eq!(legs(&read(from, "Boarding pass Ref. ABC123", (2027, 2, 20), &html)), legs(&got));
+
+    // A way back as a second row of the table, overnight.
+    let row = r#"<tr><td>&nbsp;</td><td>XY1234-2027 mar 12</td><td>&nbsp;</td><td><table><tr><td>07:05 Exempelstad</td></tr><tr><td>09:15 Sampleton</td></tr></table></td><td>&nbsp;</td></tr>"#;
+    assert!(html.contains(row));
+    let back = row.replace("XY1234-2027 mar 12", "XY1235-2027 mar 15").replace("07:05 Exempelstad", "22:40 Sampleton").replace("09:15 Sampleton", "00:55 Exempelstad");
+    let round = html.replace(row, &format!("{row}\n<tr><td colspan=\"5\">&nbsp;</td></tr>\n{back}"));
+    let got = read(from, subject, (2027, 2, 20), &round);
+    assert_eq!(
+        legs(&got),
+        [
+            ("2027-03-12T07:05", Some("2027-03-12T09:15"), Some("XY1234"), Some("Exempelstad"), Some("Sampleton")),
+            ("2027-03-15T22:40", Some("2027-03-16T00:55"), Some("XY1235"), Some("Sampleton"), Some("Exempelstad")),
+        ]
+    );
+    all(&got, Kind::Flight, "ABC123", Some("Norwegian"), &["EXAMPLE/ALICE", "EXAMPLE/BOB"]);
+
+    assert!(builtin().any_for("customer@air.norwegian.com") && read("noreply@norwegian.example.com", subject, (2027, 2, 20), &html).is_empty());
+    // The reminders before and after the trip have other subjects.
+    nothing_under(
+        "Norwegian <customer@air.norwegian.com>",
+        (2027, 2, 20),
+        &[
+            ("Din resa: ABC123 om 6 dagar", &html),
+            (subject, NEWSLETTER),
+            (subject, &html.replace("Flyginformation", "Dina flyg")),
+            (subject, &html.replace("XY1234-2027 mar 12", "XY1234 - 2027 mar 12")),
+        ],
+    );
+}
+
+#[test]
+fn witbooking_in_english_and_spanish() {
+    let text = fixture("witbooking-confirmation.txt");
+    let from = "Hotel Example <no-reply@witbooking.com>";
+    let subject = "Booking (confirmed) P1234567, Hotel Example";
+    let got = read(from, subject, (2027, 2, 20), &text);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert_eq!(stay(&got[0]), ("2027-03-12", Some("2027-03-15"), Some("P1234567"), Some("Hotel Example"), Some("Example Street 1"), Some(2)));
+    // The guest as "Given, Family": not read.
+    all(&got, Kind::Lodging, "P1234567", Some("Hotel Example"), &[]);
+
+    let es = fixture("witbooking-reserva.txt");
+    let es_subject = "Reserva (confirmada) P7654321, Camping Ejemplo";
+    let got = read("Camping Ejemplo <no-reply@witbooking.com>", es_subject, (2027, 2, 20), &es);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert_eq!(stay(&got[0]), ("2027-05-06", Some("2027-05-09"), Some("P7654321"), Some("Camping Ejemplo"), Some("Calle Ejemplo 1"), Some(2)));
+    all(&got, Kind::Lodging, "P7654321", Some("Camping Ejemplo"), &[]);
+
+    assert!(read("no-reply@witbooking.example.com", subject, (2027, 2, 20), &text).is_empty());
+    nothing_under(
+        from,
+        (2027, 2, 20),
+        &[
+            ("Your stay at Hotel Example", &text),
+            (subject, &es),
+            (es_subject, &text),
+            (subject, NEWSLETTER),
+            (subject, &text.replace("#Booking:", "Booking number:")),
+            (subject, &text.replace("Status\n\nConfirmed", "Status: Confirmed")),
+            (es_subject, &es.replace("Entrada:\n06-05-2027", "Entrada: 06/05/2027")),
+        ],
+    );
 }
 
 #[test]

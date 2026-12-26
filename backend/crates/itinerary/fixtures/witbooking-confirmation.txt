@@ -1,0 +1,56 @@
+Booking details:
+
+#Booking: P1234567
+
+Status
+
+Confirmed
+
+Hotel Example
+
+Example Street 1
+
+000000000
+
+Ref.
+M1234567
+
+Date:
+20-02-2027 10:00:00
+
+Guest Information:
+
+Alice, Example
+
+E-mail:
+alice@example.com
+
+XX
+
+Phone:
++00 000000000
+
+Date:
+
+Check in:
+12-03-2027
+
+Check out:
+15-03-2027
+
+night/s:
+3
+
+Accommodation:
+1 x
+Double Room, 2 adults, Accommodation Only
+
+Guests:
+2
+
+Price per night (EUR):
+12-03-2027:
+100.00
+
+Total (EUR):
+300.00
