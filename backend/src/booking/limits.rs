@@ -175,6 +175,32 @@ pub fn release(held: Held) {
     }
 }
 
+/// Holds kept until a booking is confirmed ([`tie`]).
+fn tied() -> &'static Mutex<HashMap<String, (Held, Instant)>> {
+    static T: OnceLock<Mutex<HashMap<String, (Held, Instant)>>> = OnceLock::new();
+    T.get_or_init(Mutex::default)
+}
+
+/// Keep `held` (taken for `ttl`) with the booking `id`, so that confirming
+/// it gives the place back ([`release_tied`]) rather than at the end of
+/// `ttl`.
+pub fn tie(id: &str, held: Held, ttl: Duration) {
+    let now = Instant::now();
+    let mut t = tied().lock().unwrap_or_else(|e| e.into_inner());
+    if t.len() > 50_000 {
+        t.retain(|_, (_, until)| *until > now);
+    }
+    t.insert(id.to_string(), (held, now + ttl));
+}
+
+/// The booking `id` was confirmed: the hold tied to it goes.
+pub fn release_tied(id: &str) {
+    let held = tied().lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+    if let Some((held, _)) = held {
+        release(held);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +237,20 @@ mod tests {
         assert!(hold(short, 1, Duration::from_millis(1)).is_some());
         std::thread::sleep(Duration::from_millis(5));
         assert!(hold(short, 1, Duration::from_millis(1)).is_some(), "ran out");
+    }
+
+    #[test]
+    fn a_confirmed_booking_gives_its_hold_back() {
+        let key = "tied-limits-test";
+        let ttl = Duration::from_secs(60);
+        tie("booking-1", hold(key, 1, ttl).unwrap(), ttl);
+        assert!(hold(key, 1, ttl).is_none(), "held while unconfirmed");
+        release_tied("booking-other");
+        assert!(hold(key, 1, ttl).is_none());
+        release_tied("booking-1");
+        let again = hold(key, 1, ttl);
+        assert!(again.is_some(), "given back on confirming");
+        release_tied("booking-1");
     }
 
     #[test]

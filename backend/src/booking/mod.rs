@@ -74,7 +74,8 @@ pub const HOLD_SECS: i64 = 30 * 60;
 /// later still books the time if it is free then (`flow::verify`).
 pub const HOLD_WAITING_SECS: i64 = 2 * 3600;
 /// Unconfirmed bookings a page holds at once, per address (`+tags` and dots
-/// not counted, [`address_key`]) and per domain of the address.
+/// not counted, [`address_key`]) and per site of the address
+/// ([`domain_key`]: big free-mail providers not counted).
 pub const MAX_UNVERIFIED_PER_PAGE: usize = 20;
 pub const MAX_UNVERIFIED_PER_EMAIL: usize = 2;
 pub const MAX_UNVERIFIED_PER_DOMAIN: usize = 5;
@@ -438,6 +439,26 @@ pub const SLUG_LEN: usize = 22;
 /// Share-link tokens are 24 random bytes: 32 characters.
 pub const LINK_LEN: usize = 32;
 
+/// Free-mail providers whose users are too many to share one per-domain
+/// limit: their addresses count only per address and per page. `gmx.*`,
+/// `yahoo.*`, `hotmail.*` and `outlook.*` count in any country.
+const FREE_MAIL: &[&str] = &[
+    "gmail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com", "mac.com", "proton.me",
+    "protonmail.com", "pm.me", "aol.com", "web.de", "mail.ru", "yandex.ru", "zoho.com", "fastmail.com",
+];
+const FREE_MAIL_FAMILIES: &[&str] = &["gmx", "yahoo", "hotmail", "outlook", "live"];
+
+/// The site the per-domain limit counts an address's domain (from
+/// [`address_key`]) under: its registrable domain by the public suffix
+/// list, so `a.example.com` and `b.example.com` are one; `None` for a big
+/// free-mail provider (not limited per domain).
+pub fn domain_key(domain: &str) -> Option<String> {
+    let site = crate::smtp::identity::registrable_domain(domain).unwrap_or_else(|| domain.to_string());
+    let family = site.split('.').next().unwrap_or("");
+    let free = FREE_MAIL.contains(&site.as_str()) || FREE_MAIL_FAMILIES.contains(&family);
+    (!free).then_some(site)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,6 +502,17 @@ mod tests {
         assert_eq!(key("bob@googlemail.com"), "bob@gmail.com");
         assert_ne!(key("alice@example.com"), key("alice@example.org"));
         assert_eq!(address_key("x@Sub.Example.org").1, "sub.example.org");
+    }
+
+    #[test]
+    fn domains_count_as_their_site_and_free_mail_not_at_all() {
+        assert_eq!(domain_key("sub.example.org").as_deref(), Some("example.org"));
+        assert_eq!(domain_key("a.example.co.uk"), domain_key("b.example.co.uk"));
+        assert_eq!(domain_key("example.co.uk").as_deref(), Some("example.co.uk"));
+        for free in ["gmail.com", "hotmail.com", "gmx.de", "gmx.net", "yahoo.co.uk", "web.de", "proton.me"] {
+            assert_eq!(domain_key(free), None, "{free}");
+        }
+        assert_eq!(domain_key(&address_key("bob@googlemail.com").1), None);
     }
 
     #[test]
