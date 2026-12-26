@@ -67,6 +67,10 @@ pub struct NotificationPreferences {
     /// Pictures in notifications: the sender's avatar and a chat picture's
     /// thumbnail (`crate::push_images`). On unless turned off. In `user_meta`.
     pub pictures: bool,
+    /// The phone app shows mail from a contact with a photo as a
+    /// conversation (the sender's photo, like a chat). On unless turned off;
+    /// needs `pictures`. In `user_meta`.
+    pub mail_conversations: bool,
     /// Calendar and task reminders notify (`notify.reminders`). Until the
     /// user sets it, as mail's `enabled`, which used to gate them.
     pub reminders_enabled: bool,
@@ -96,6 +100,7 @@ impl Default for NotificationPreferences {
             chat_muted_networks: Vec::new(),
             chat_muted_logins: Vec::new(),
             pictures: true,
+            mail_conversations: true,
             reminders_enabled: true,
             boards_enabled: true,
             notices_enabled: true,
@@ -213,6 +218,8 @@ pub struct UpdateNotificationPreferences {
     #[serde(default)]
     pub pictures: Option<bool>,
     #[serde(default)]
+    pub mail_conversations: Option<bool>,
+    #[serde(default)]
     pub reminders_enabled: Option<bool>,
     #[serde(default)]
     pub boards_enabled: Option<bool>,
@@ -229,6 +236,7 @@ const MAX_MUTED_NETWORKS: usize = 32;
 const MAX_NETWORK_LEN: usize = 64;
 const META_CHAT_MUTED_LOGINS: &str = "notify.chat_muted_logins";
 const META_PICTURES: &str = "notify.pictures";
+const META_MAIL_CONVERSATIONS: &str = "notify.mail_conversations";
 const META_REMINDERS: &str = "notify.reminders";
 const META_BOARDS: &str = "notify.boards";
 const META_NOTICES: &str = "notify.notices";
@@ -262,6 +270,7 @@ fn meta_prefs(conn: &Connection, prefs: &mut NotificationPreferences) -> Result<
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default();
     prefs.pictures = meta_get(conn, META_PICTURES)?.is_none_or(|v| v != "0");
+    prefs.mail_conversations = meta_get(conn, META_MAIL_CONVERSATIONS)?.is_none_or(|v| v != "0");
     // Mail's switch used to gate these: until one is set, it follows that.
     let switch = |key: &str| -> Result<bool, NotifyPrefsError> { Ok(meta_get(conn, key)?.map_or(prefs.enabled, |v| v != "0")) };
     prefs.reminders_enabled = switch(META_REMINDERS)?;
@@ -435,6 +444,9 @@ pub fn update_preferences(
     if let Some(on) = data.pictures {
         meta_set(conn, META_PICTURES, if on { "1" } else { "0" })?;
     }
+    if let Some(on) = data.mail_conversations {
+        meta_set(conn, META_MAIL_CONVERSATIONS, if on { "1" } else { "0" })?;
+    }
     if let Some(muted) = muted {
         let json = serde_json::to_string(&muted).map_err(|e| NotifyPrefsError::Db(e.into()))?;
         meta_set(conn, META_CHAT_MUTED_NETWORKS, &json)?;
@@ -537,6 +549,18 @@ mod tests {
         let p = update_preferences(&conn, &UpdateNotificationPreferences { sound: Some(false), ..Default::default() }).unwrap();
         assert!(!p.pictures, "kept when other settings change");
         assert!(update_preferences(&conn, &UpdateNotificationPreferences { pictures: Some(true), ..Default::default() }).unwrap().pictures);
+    }
+
+    #[test]
+    fn mail_conversations_default_on_and_can_be_turned_off() {
+        let conn = open_test_db();
+        assert!(get_preferences(&conn).unwrap().mail_conversations);
+        let p = update_preferences(&conn, &UpdateNotificationPreferences { mail_conversations: Some(false), ..Default::default() }).unwrap();
+        assert!(!p.mail_conversations);
+        assert!(p.pictures, "pictures stay as they were");
+        let p = update_preferences(&conn, &UpdateNotificationPreferences { pictures: Some(false), ..Default::default() }).unwrap();
+        assert!(!p.mail_conversations, "kept when other settings change");
+        assert!(update_preferences(&conn, &UpdateNotificationPreferences { mail_conversations: Some(true), ..Default::default() }).unwrap().mail_conversations);
     }
 
     #[test]
