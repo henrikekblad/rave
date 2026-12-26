@@ -132,7 +132,7 @@ export function PublicBookingPage() {
       const body = { start: chosen.start, duration: page.mode === "free" ? page.duration : undefined, name, email, note, time_zone: browserZone() };
       let r: Booked;
       if (moving && parsed?.kind === "move") {
-        const b = await call<BookingView>("POST", `${BASE}/api/bookings/${moving.id}/move`, { start: chosen.start, duration: body.duration }, account);
+        const b = await call<BookingView>("POST", `${BASE}/api/my-bookings/${moving.id}/move`, { start: chosen.start, duration: body.duration }, account);
         r = { status: b.status, booking: b };
       } else if (moving && parsed?.kind === "manage") {
         const b = await call<BookingView>("POST", publicBookingApi(slug, "move"), { ref: parsed.ref, start: chosen.start, duration: body.duration });
@@ -164,7 +164,7 @@ export function PublicBookingPage() {
       const r =
         parsed?.kind === "manage"
           ? await call<BookingView>("POST", publicBookingApi(slug, "cancel"), { ref: parsed.ref })
-          : await call<BookingView>("DELETE", `${BASE}/api/bookings/${b.id}`, undefined, account);
+          : await call<BookingView>("DELETE", `${BASE}/api/my-bookings/${b.id}`, undefined, account);
       setManaged(r);
       setReload((n) => n + 1);
     } catch (err) {

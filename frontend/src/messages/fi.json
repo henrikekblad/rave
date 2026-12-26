@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Jo olemassa olevia viestejä ei lähetetä edelleen; muut toiminnot tehdään niille.",
       "applyNowNewMailOnly": "Edelleenlähetys ja Tiedostoihin tallentaminen koskevat vain uutta postia: jo oleville viesteille ei tehtäisi mitään.",
       "applyNowNoSave": "Jo olevien viestien liitteitä ei tallenneta Tiedostoihin; muut toiminnot koskevat niitä.",
+      "applyNowUncountable": "Ei voi käyttää jo oleviin viesteihin: joitakin ehtoja ei voi tarkistaa niistä.",
+      "applyNowAtLeastDestructive": "Ei voi käyttää jo oleviin viesteihin: kunkin viestin tekstistä on tallessa vain alku, joten määrä voi olla liian pieni, ja tämä sääntö poistaa.",
       "applyNowFailed": "Suodatin tallennettiin, mutta sitä ei voitu käyttää jo olemassa oleviin viesteihin: {reason}",
       "fromSearch": {
         "title": "Luo suodatin",
@@ -4384,6 +4386,7 @@
       "script": "Skripti ({ext}): avattuna se käynnistyy tietokoneellasi",
       "diskImage": "Levykuva ({ext}): avattuna siitä tulee asema, jonka ohjelmat ohittavat ladattujen tiedostojen tavalliset tarkistukset",
       "officeMacros": "Makroja sisältävä Office-tiedosto ({ext}): ne suorittavat koodia, jos otat ne käyttöön",
+      "webPage": "Verkkosivu ({ext}): avattuna se toimii selaimessasi ja voi jäljitellä minkä tahansa sivuston kirjautumissivua",
       "doubleExtension": "Harhaanjohtava nimi: {decoy} todellisen päätteen {real} edessä",
       "hiddenCharacters": "Nimessä on merkkejä, jotka kääntävät lukusuunnan; oikea nimi on {name}",
       "disguisedProgram": "Tiedosto on ohjelma, sanoipa nimi tai tyyppi mitä tahansa",
@@ -4581,6 +4584,7 @@
       "mismatch": "Linkki näyttää osoitteen {shown}, mutta vie osoitteeseen {host}",
       "lookalike": "{host} on kirjoitettu näyttämään osoitteelta {like}",
       "mixedScript": "{host} sekoittaa eri aakkostojen kirjaimia",
+      "unchecked": "{host} on kansainvälinen nimi, jota Rave ei voinut tarkistaa",
       "confirmTitle": "Avataanko linkki?",
       "confirmGoOn": "Avaa silti"
     },

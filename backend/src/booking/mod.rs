@@ -69,16 +69,34 @@ pub const MAX_LINKS_PER_CALENDAR: i64 = 10;
 /// How long an unconfirmed booking holds its slot (seconds) when its
 /// confirmation mail can go at once.
 pub const HOLD_SECS: i64 = 30 * 60;
-/// ... and when it waits for the owner's next sign-in (no kept login).
-pub const HOLD_WAITING_SECS: i64 = 24 * 3600;
-/// Unconfirmed bookings a page holds at once, and per address.
-pub const MAX_UNVERIFIED_PER_PAGE: i64 = 20;
-pub const MAX_UNVERIFIED_PER_EMAIL: i64 = 2;
-/// Bookings made on one page in an hour (any booker).
+/// ... and when it waits for the owner's next sign-in (no kept login). Kept
+/// short, so held places cannot keep a page full; a confirmation that comes
+/// later still books the time if it is free then (`flow::verify`).
+pub const HOLD_WAITING_SECS: i64 = 2 * 3600;
+/// Unconfirmed bookings a page holds at once, per address (`+tags` and dots
+/// not counted, [`address_key`]) and per domain of the address.
+pub const MAX_UNVERIFIED_PER_PAGE: usize = 20;
+pub const MAX_UNVERIFIED_PER_EMAIL: usize = 2;
+pub const MAX_UNVERIFIED_PER_DOMAIN: usize = 5;
+/// Bookings made on one page in an hour that counted (confirmed, pending,
+/// or since cancelled or declined; not those never confirmed).
 pub const MAX_BOOKINGS_PER_HOUR: i64 = 60;
 /// The longest a page looks ahead, and a request's longest span (days).
 pub const MAX_HORIZON_DAYS: u32 = 366;
 pub const MAX_RANGE_DAYS: i64 = 62;
+
+/// An address as the per-address limits count it: lower case, without a
+/// `+tag` and without dots in the part before the `@` (`a.lice+x@` is
+/// `alice@`), `googlemail.com` as `gmail.com`. One mailbox has many
+/// spellings; counting them as one only ever counts more.
+pub fn address_key(email: &str) -> (String, String) {
+    let email = email.trim().to_lowercase();
+    let (local, domain) = email.rsplit_once('@').unwrap_or((email.as_str(), ""));
+    let local = local.split('+').next().unwrap_or(local).replace('.', "");
+    let domain = domain.trim_end_matches('.');
+    let domain = if domain == "googlemail.com" { "gmail.com" } else { domain };
+    (format!("{local}@{domain}"), domain.to_string())
+}
 
 /// Error codes of the booking routes (the app translates them).
 pub mod codes {
@@ -453,6 +471,16 @@ mod tests {
         assert_eq!(r.validate(Mode::Free), Ok(()));
         r.max_open = Some(0);
         assert_eq!(r.validate(Mode::Free), Err("limits"));
+    }
+
+    #[test]
+    fn addresses_count_as_their_mailbox() {
+        let key = |e: &str| address_key(e).0;
+        assert_eq!(key("Al.ice+promo@Example.com"), "alice@example.com");
+        assert_eq!(key("alice@example.com"), key("a.l.i.c.e+1@example.com"));
+        assert_eq!(key("bob@googlemail.com"), "bob@gmail.com");
+        assert_ne!(key("alice@example.com"), key("alice@example.org"));
+        assert_eq!(address_key("x@Sub.Example.org").1, "sub.example.org");
     }
 
     #[test]

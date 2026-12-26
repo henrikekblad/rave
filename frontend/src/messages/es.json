@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Los mensajes que ya están no se reenvían; las demás acciones se les aplican.",
       "applyNowNewMailOnly": "Reenviar y guardar en Archivos solo se aplican al correo nuevo: no se haría nada con los mensajes que ya están.",
       "applyNowNoSave": "Los adjuntos de los mensajes que ya están no se guardan en Archivos; las demás acciones sí se aplican.",
+      "applyNowUncountable": "No se puede aplicar a los mensajes que ya están: algunas condiciones no se pueden comprobar en ellos.",
+      "applyNowAtLeastDestructive": "No se puede aplicar a los mensajes que ya están: solo se guarda el principio del texto de cada mensaje, así que el número puede quedarse corto, y esta regla elimina.",
       "applyNowFailed": "El filtro se guardó, pero no se pudo aplicar a los mensajes que ya están: {reason}",
       "fromSearch": {
         "title": "Crear filtro",
@@ -4384,6 +4386,7 @@
       "script": "Un script ({ext}): al abrirlo se ejecuta en tu ordenador",
       "diskImage": "Una imagen de disco ({ext}): al abrirla se convierte en una unidad cuyos programas se saltan las comprobaciones habituales de los archivos descargados",
       "officeMacros": "Un archivo de Office con macros ({ext}): ejecutan código si las activas",
+      "webPage": "Una página web ({ext}): al abrirla se ejecuta en tu navegador y puede imitar la página de inicio de sesión de cualquier sitio",
       "doubleExtension": "Un nombre engañoso: {decoy} delante de la extensión real {real}",
       "hiddenCharacters": "El nombre contiene caracteres que invierten el sentido de lectura; su nombre real es {name}",
       "disguisedProgram": "El archivo es un programa, digan lo que digan su nombre o su tipo",
@@ -4581,6 +4584,7 @@
       "mismatch": "El enlace muestra {shown} pero lleva a {host}",
       "lookalike": "{host} está escrito para parecerse a {like}",
       "mixedScript": "{host} mezcla letras de distintos alfabetos",
+      "unchecked": "{host} es un nombre internacional que Rave no pudo comprobar",
       "confirmTitle": "¿Abrir este enlace?",
       "confirmGoOn": "Abrir de todos modos"
     },

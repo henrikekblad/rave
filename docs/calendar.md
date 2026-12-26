@@ -210,9 +210,13 @@ calendar of your own like any other: make one with *New calendar* and give it a 
 - **Who may book**: anyone with the link, users of this Rave, both, or only the users you list (by
   login). Someone with the link gives their name and address and gets a mail with a link to
   confirm the booking; until they open it (30 minutes) the time is held for them, after that it is
-  free again. This keeps anyone from filling your calendar with addresses that are not theirs.
+  free again (opened later, the link still books the time if it is free then). This keeps anyone
+  from filling your calendar with addresses that are not theirs; the mail carries none of the
+  booker's own words.
   Users signed in to this Rave book at once, without the mail. A page for users of this Rave shows
-  others no times at all.
+  others no times at all. An account that signs in through a mail server of its own (allowed with
+  `ALLOW_CUSTOM_MAIL_SERVERS`) is not a user of this Rave here: anyone can sign in as any address
+  that way, so it sees and books a page as someone with the link does.
 - The page's times are on its time zone (yours unless you choose another); visitors see them in
   their own zone.
 
@@ -228,12 +232,14 @@ them; *Cancel* there (or deleting the event in the calendar) sends the booker a 
 Someone who booked with the link gets a link in their mail to cancel or move the booking; users of
 this Rave find theirs under Settings → Calendars → **My bookings**, with *Cancel* and *Move* (which
 opens the page to choose another time). A move is checked against the page again and mailed as an
-updated invitation.
+updated invitation. On a page where you approve each booking, a booking its booker moves waits for
+you again: tentative and without the booker as a guest until you approve it (their calendar lets
+the old time go, with a mail that the request was received).
 
 Two people taking the last place of a slot at the same moment: one gets it, the other is told the
 time is no longer free. Mails go out from your account: while Rave keeps no mail login of yours (you
 have not used Rave for a while), they wait for your next sign-in, and a booking waiting for its
-confirmation mail is held for 24 hours instead of 30 minutes.
+confirmation mail is held for two hours instead of 30 minutes.
 
 ### Share links
 
@@ -242,6 +248,10 @@ confirmation mail is held for 24 hours instead of 30 minutes.
 - **Busy times only**: when the calendar is busy, nothing else (as [Free/busy](#freebusy) shares do);
 - **Times and titles**;
 - **All details**: also the place, notes and meeting link. Guests are never shown.
+
+A booking shows by its page's name (*Sauna*) at the first two levels, and with the booker's name
+and message under *All details*; the booker's address is never shown. A link shows 30 days back
+and a year ahead at most, as its feed does.
 
 The link opens a page (`/c/<token>`) that lists the events two weeks at a time in the viewer's zone,
 and has the address of the same calendar as a feed for calendar apps (Google, Outlook, Apple
@@ -255,8 +265,13 @@ ends a link at once, in the browser and in calendar apps.
   without an account also needs `WEBAUTHN_RP_ORIGIN`, the address the mailed links point to (see
   [Configuration](configuration.md)). A reverse proxy must let the public pages through
   ([Reverse proxy](reverse-proxy.md#booking-pages-and-share-links)).
-- Per page: 60 bookings an hour, 20 unconfirmed ones at once and 2 per address; requests are limited
-  per address and per page too. Up to 50 pages per user and 10 share links per calendar.
+- Per page: 60 bookings an hour (bookings never confirmed do not count), and at once 20 unconfirmed
+  ones, 2 per mailbox (`a.lice+x@` is `alice@`) and 5 per mail domain. Per client address: 3
+  unconfirmed bookings per page and 10 confirmation mails an hour on the whole server. Requests
+  are limited per client address and page (60 views and 10 bookings or mailed-link requests a
+  minute) and per page (600 views and 20 new bookings a minute); the confirm, cancel and move links
+  have no page-wide limit, so a flood of bookings never locks a booker out of their own. Up to 50
+  pages per user and 10 share links per calendar.
 - The mails to bookers are in English; their calendar shows the event in their own language.
 - An account that signs in to another mail server cannot have booking pages or share links.
 
@@ -332,12 +347,16 @@ your server when the mail is opened or indexed, and shows a card above the messa
   several) with the title, place and details. When the mail gives the times with their UTC
   offset (most airlines do), the event is at that exact time in any time zone, also when a flight
   lands in another zone than it left; times without an offset are taken as your browser's zone.
-  A hotel stay by dates is an all-day event through the day you check out.
+  An arrival the mail gives without its offset after a departure with one keeps the clock time
+  the mail gives (Rave does not guess the other airport's zone). A hotel stay by dates is an
+  all-day event from the day you check in through the day you check out, stored as the event
+  form stores days.
 - **Adding again updates** the event instead of making a second one, also from a later mail about
   the same booking (a new departure time, a changed booking): the card then says *In your
   calendar* and offers *Update in calendar*. A booking is the same one when it has the same
   booking reference and flight, train or place. If you delete the event, *Add to calendar* makes
-  a new one.
+  a new one. When a newer version of Rave reads the mail again and the booking's key changes
+  with it, the event stays linked (the same place in the same mail, the same kind and start).
 - **Cancelled bookings** are shown struck through, with *Remove from calendar* when you had added
   them. Rave never adds, moves or removes an event by itself.
 - **Happening soon**: the calendar's toolbar (and the calendar's side drawer on a phone) lists the
@@ -346,11 +365,36 @@ your server when the mail is opened or indexed, and shows a card above the messa
   than once, the newest mail's version is shown.
 
 Only mail outside Junk/Spam and Trash is read, and a booking whose mails all went to the trash
-leaves the list. Nothing is guessed from the text of a mail: without the schema.org data there is
-no card. Nothing is sent anywhere and no AI is involved. The kinds read are `FlightReservation`,
-`TrainReservation`, `BusReservation`, `LodgingReservation`, `FoodEstablishmentReservation`,
-`EventReservation` and `RentalCarReservation`; mail opened before this version is read the next
-time you open it, and new mail as it is indexed (Settings → Search → *Full text*) or opened.
+leaves the list. Nothing is guessed from the text of a mail. Nothing is sent anywhere and no AI is
+involved. The kinds read are `FlightReservation`, `TrainReservation`, `BusReservation`,
+`LodgingReservation`, `FoodEstablishmentReservation`, `EventReservation` and
+`RentalCarReservation`; mail opened before this version is read the next time you open it, and
+new mail as it is indexed (Settings → Search → *Full text*) or opened.
+
+### Boarding passes, Wallet passes and senders without schema.org
+
+Many senders put no schema.org data in their mail. Rave also reads, in mail up to 60 days old:
+
+- **Boarding passes**: the barcode (PDF417, Aztec or QR) on a boarding pass sent as a PDF or a
+  picture holds the passenger, the booking reference, the flight, the airports, the seat and the
+  day of the flight (IATA's BCBP format). The barcode has no year and no time: the year comes
+  from the boarding pass's date of issue when it has one, else from the mail's date, and the
+  booking is for the whole day until a confirmation with the times (or the pass's Wallet file)
+  says when. With a confirmation for the same flight (same booking reference and flight number)
+  the two are one booking: the confirmation's times with the boarding pass's seat.
+- **Apple Wallet passes** (`.pkpass` attachments): boarding passes, train and bus tickets and
+  event tickets, with the times, places, seats and confirmation number the pass gives.
+- **Rail tickets** in the UIC 918.3 barcode are recognised, but give no booking yet (their FCB
+  data is not read yet); signed formats that need the issuer's keys are left alone.
+- **Rules per sender**: small rule files that read a sender's confirmations (the booking
+  reference, times and places by fixed patterns) for senders that send no schema.org data. A
+  rule only reads mail from its own sender and gives nothing at all when the mail no longer looks
+  as it expects. Rave ships none yet; how they are written is in
+  `backend/crates/itinerary/src/rules.rs`, with examples for made-up senders.
+
+Pictures and PDFs are read by the same worker process, with the same limits, as the text
+recognition of attachments; at most three per message and up to 10 MB each. What a message's
+attachments held shows the next time it is opened.
 
 ## Calendars on your phone (CalDAV)
 
@@ -463,7 +507,10 @@ After a move, a message says where it went, with **Undo** to put it back (the un
   once, with the final time. The message says so and has **Send now**. If the meeting is back at
   the time the guests have before the minute is up (with Undo, or dragged back), nothing is sent
   and their answers stand. The waiting update is in the server's outbox, so it goes even when you
-  close Rave. A change saved in the event form meanwhile replaces it at once. This holding back is
+  close Rave. A change saved in the event form meanwhile replaces it at once; deleting the
+  meeting, or changing it with *Email the guests* unticked, takes it back, so the guests never get
+  an update for a meeting that is gone. Until the update goes, an answer a guest sends to what
+  they have counts (also after an Undo), and they are asked again once it is sent. This holding back is
   for Rave's own calendars, where Rave mails the guests; Google, Outlook and CalDAV servers that
   send their own invitations get the change at once and tell the guests themselves, and CalDAV
   calendars Rave schedules for send it at once. Changes made in the event form are sent at once,

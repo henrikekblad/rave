@@ -506,8 +506,11 @@ pub fn booking(r: &Value) -> Option<Booking> {
     b.start = start.wall();
     b.start_offset = start.offset.map(|o| o.local_minus_utc() / 60);
     if let Some(end) = end {
-        // A stay with times keeps them; an end before the start is dropped.
-        let end_ok = end.epoch() >= start.epoch() || end.date_only;
+        // A stay with times keeps them; an end before the start is dropped
+        // (an end without an offset after a start with one may be in a zone
+        // up to 12 hours behind UTC: a westbound arrival by its own clock).
+        let slack = if start.offset.is_some() && end.offset.is_none() { 12 * 3600 } else { 0 };
+        let end_ok = end.epoch() + slack >= start.epoch() || end.date_only;
         if end_ok {
             // A date-only start with a timed end (a hotel's check-in day and
             // check-out time) is read as days.

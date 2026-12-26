@@ -7,6 +7,10 @@
 //! - `titles`: each event's times and title;
 //! - `full`: also its place, notes and meeting link. Guests are never shown.
 //!
+//! A booking's event (`busy::EVENT_SOURCE`) is titled with the booker's
+//! name and has their address and message in its notes: below `full` it
+//! shows as its page's title, and the booker's address is never shown.
+//!
 //! A feed covers 30 days back and a year ahead; repeating events are listed
 //! per occurrence. A link answers while it exists, its calendar exists, its
 //! owner is active and public pages are on (`CALENDAR_PUBLIC_PAGES`, never in
@@ -96,20 +100,83 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
             continue;
         }
         let key = hash_key(&link.token, &format!("{}|{}", e.id, e.recurrence_id.as_deref().unwrap_or(&start)));
+        let (mut title, mut description) = (e.title.clone(), e.description.clone());
+        if e.source == super::busy::EVENT_SOURCE {
+            let (email, page) = booked_by(conn, &e.id)?;
+            let named = without_addresses(&title, email.as_deref());
+            let named = named.trim().trim_end_matches(':').trim();
+            title = match (&page, full) {
+                // The booker's name shows only in full, and never an address
+                // (a signed-in booker without a name is named by their login).
+                (_, true) if !named.is_empty() && Some(named) != page.as_deref() => named.to_string(),
+                (Some(p), _) => p.clone(),
+                (None, _) => "Booked".to_string(),
+            };
+            description = without_addresses(&description, email.as_deref());
+        }
         out.push(Shown {
             start,
             end,
             all_day,
             status: e.status.to_lowercase(),
-            title: Some(if e.title.trim().is_empty() { "(No title)".to_string() } else { e.title.clone() }),
+            title: Some(if title.trim().is_empty() { "(No title)".to_string() } else { title }),
             location: full.then(|| e.location.clone()).filter(|l| !l.trim().is_empty()),
-            description: full.then(|| e.description.clone()).filter(|d| !d.trim().is_empty()),
+            description: full.then_some(description).filter(|d| !d.trim().is_empty()),
             meeting_url: if full { e.meeting_url.clone() } else { None },
             key,
         });
     }
     out.sort_by(|a, b| (&a.start, &a.end).cmp(&(&b.start, &b.end)));
     Ok(out)
+}
+
+/// The booker's address and the page's title of the booking an event is
+/// (both `None` when the booking is gone).
+fn booked_by(conn: &Connection, event: &str) -> Result<(Option<String>, Option<String>), String> {
+    use rusqlite::OptionalExtension;
+    let found = conn
+        .query_row(
+            "SELECT b.email, p.title FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id = ?1",
+            [event],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    Ok(found.map_or((None, None), |(email, title)| (Some(email), title)))
+}
+
+/// A booking's notes without the booker's address: `email` wherever it is,
+/// and any `<…@…>` (as "Booked by Name <address>" writes it).
+fn without_addresses(text: &str, email: Option<&str>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        match rest[open..].find('>') {
+            Some(close) if rest[open..open + close].contains('@') => {
+                out.push_str(rest[..open].trim_end_matches(' '));
+                rest = &rest[open + close + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..=open]);
+                rest = &rest[open + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    match email.filter(|e| !e.is_empty()) {
+        Some(e) => {
+            let lower = out.to_ascii_lowercase();
+            let mut clean = String::with_capacity(out.len());
+            let mut at = 0;
+            while let Some(i) = lower[at..].find(e) {
+                clean.push_str(&out[at..at + i]);
+                at += i + e.len();
+            }
+            clean.push_str(&out[at..]);
+            clean
+        }
+        None => out,
+    }
 }
 
 /// The feed of a link: a VCALENDAR with one VEVENT per event or block.
@@ -207,6 +274,13 @@ pub async fn resolve(services: &crate::app::AppServices, token: &str) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bookers_address_is_left_out() {
+        let d = "Booked by Dana <dana@example.org> on the booking page \"Sauna\".\n\nCall DANA@example.org if late; 2 < 3 > 1";
+        assert_eq!(without_addresses(d, Some("dana@example.org")), "Booked by Dana on the booking page \"Sauna\".\n\nCall  if late; 2 < 3 > 1");
+        assert_eq!(without_addresses("<a@b> x", None), " x");
+    }
 
     #[test]
     fn the_feed_is_valid_icalendar_with_only_what_the_level_shows() {

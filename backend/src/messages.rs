@@ -272,6 +272,9 @@ pub(crate) async fn read(
     // A cached body was indexed when it was fetched (below, or by the sync's
     // deep-index phase), so only a freshly fetched one needs indexing.
     let fetched_body = matches!(outcome, CachedBodyOutcome::NeedsFetch);
+    // A fetched message's attachments the bookings readers would look at
+    // (`crate::bookings::itinerary`), for after its bookings are read.
+    let mut booking_attachments: Option<Vec<crate::imap::types::ImapAttachment>> = None;
     let BodyData { body_html, body_text, attachments, raw_headers, email_theme, pgp_status, inline_key } = match outcome {
         CachedBodyOutcome::Ready(data) => *data,
         CachedBodyOutcome::NeedsFetch => {
@@ -313,6 +316,7 @@ pub(crate) async fn read(
 
             let PreparedBody { html: resolved_html, attachments: attachment_meta, attachments_json: att_json, email_theme: detected_theme, invite_uid, inline_key, inline_parts } =
                 prepare_body_for_cache(&body);
+            booking_attachments = Some(crate::bookings::itinerary::inputs(&body.attachments));
 
             {
                 let folder = folder.clone();
@@ -366,13 +370,14 @@ pub(crate) async fn read(
         let only_signatures = only_signatures(attachments.iter().map(|a| a.content_type.as_str()));
         let signed = is_multipart_signed(&raw_headers);
         // Bookings in the mail (`crate::bookings`), read here once when its
-        // body is fetched or first opened: only HTML with schema.org data.
-        let schema_html = body_html.as_deref().filter(|h| crate::bookings::mentions_schema(h)).map(str::to_string);
+        // body is fetched or first opened: schema.org data in the HTML, the
+        // per-sender rules over its text; its attachments after (below).
+        let (booking_html, booking_text) = (body_html.clone(), body_text.clone());
         let excluded = crate::folder_kind::is_excluded(&session.user_hash, &folder);
         db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-            let bookings = crate::bookings::scan(conn, &folder, uid, schema_html.as_deref(), excluded).unwrap_or_else(|e| {
+            let bookings = crate::bookings::scan(conn, &folder, uid, booking_html.as_deref(), booking_text.as_deref(), excluded).unwrap_or_else(|e| {
                 tracing::debug!(error = %e, "Reading the bookings in a message failed");
-                0
+                crate::bookings::Scanned::default()
             });
             let msg = db::messages::get_single_message(conn, &folder, uid)?;
             let mut msg = match msg {
@@ -394,6 +399,35 @@ pub(crate) async fn read(
         .await
         .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     };
+
+    // Read now: its attachments too (Wallet passes, barcodes in PDFs and
+    // pictures), in the background, the OCR worker doing the decoding. A
+    // cached body's attachments are fetched for it; the reading pane shows
+    // what they held the next time the message is opened.
+    let shapes: Vec<(String, Option<String>, usize, bool)> =
+        attachments.iter().map(|a| (a.content_type.clone(), a.filename.clone(), a.size, a.inline || (a.content_id.is_some() && a.content_type.to_ascii_lowercase().starts_with("image/")))).collect();
+    if crate::bookings::wants_attachments(&bookings, &shapes) {
+        let (pools, imap, creds, user, folder, date_epoch) = (db_pool_manager.clone(), imap_client.clone(), creds.clone(), session.user_hash.clone(), folder.clone(), bookings.date_epoch);
+        let fetched = booking_attachments.take();
+        tokio::spawn(async move {
+            let atts = match fetched {
+                Some(a) => a,
+                None => {
+                    let want = |ct: &str, name: Option<&str>, size: u64| crate::bookings::itinerary::input_of(ct, name, usize::try_from(size).unwrap_or(usize::MAX), false).is_some();
+                    match imap.fetch_attachments(&creds, &folder, uid, &want).await {
+                        Ok(a) => crate::bookings::itinerary::inputs(&a),
+                        Err(e) => {
+                            tracing::debug!(error = %e, "Bookings: the attachments could not be fetched");
+                            return;
+                        }
+                    }
+                }
+            };
+            if let Err(e) = crate::bookings::read_attachments(&pools, &user, &folder, uid, &atts, date_epoch).await {
+                tracing::debug!(error = %e, "Bookings: reading the attachments failed");
+            }
+        });
+    }
 
     // Re-index message with full body text for search, off the async
     // runtime: an index commit is blocking disk work, and the response
@@ -580,7 +614,7 @@ pub(crate) async fn read(
         fetched_from: msg.fetched_from,
         sender_trust,
         smime_status,
-        bookings: u32::try_from(bookings).ok().filter(|&n| n > 0),
+        bookings: u32::try_from(bookings.found).ok().filter(|&n| n > 0),
         link_hosts,
     })
 }

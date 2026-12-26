@@ -689,3 +689,38 @@ fn a_time_that_is_not_ascii_is_shown_as_it_is() {
     assert_eq!(when_of("2026120é"), "2026120é");
     assert_eq!(when_of("20261208T180000Z"), "2026-12-08 18:00 UTC");
 }
+
+#[test]
+fn a_dragged_meetings_guests_are_asked_again_only_once_its_update_goes_out() {
+    let conn = db();
+    let (id, uid) = organized(&conn);
+    // Dragged: the update waits a minute (`deferred`).
+    let before = own::load_by_id(&conn, &id).unwrap();
+    let change = db::calendar::UpdateEvent { start_time: Some("2027-01-05T11:00:00Z".into()), end_time: Some("2027-01-05T12:00:00Z".into()), ..Default::default() };
+    db::calendar::update_event(&conn, &id, &change).unwrap();
+    let p = own::prepare(&conn, before, Some(&id), &me(), (ME, &own::Authors::owner_only(ME)), now(), None).unwrap().unwrap();
+    let sender = Sender { identity_id: None, email: ME.into(), name: String::new() };
+    let d = deferred::defer(&conn, &sender, &p.messages, &id, now().timestamp(), &settings(200, 1000), &p.baseline).unwrap();
+    assert_eq!(d.ids.len(), 1);
+    own::record_deferred(&conn, &p).unwrap();
+    let ev = own::load_master(&conn, &id).unwrap().unwrap();
+    assert_eq!(ev.sequence, 1);
+    assert!(ev.statuses.values().all(|s| s.sent == Some(0)), "they have SEQUENCE 0 still: {:?}", ev.statuses);
+    // Bob answers what he has within the minute: current, not stale.
+    let ics = reply_from(&uid, "bob@example.com", "ACCEPTED", "20261221T110000Z");
+    assert_eq!(incoming::apply(&conn, &mail("From: bob@example.com\r\n", &ics, "<d1@example.com>"), &me(), 1).unwrap().unwrap().outcome, "applied");
+    // A plain mail or a cancellation sent by the worker changes nothing.
+    own::note_delivered(&conn, "not-an-invitation", &["bob@example.com".into()]).unwrap();
+    assert_eq!(own::load_master(&conn, &id).unwrap().unwrap().statuses["bob@example.com"].partstat, "ACCEPTED");
+    // The update goes out: both are asked again, and an answer to SEQUENCE 0 is old now.
+    own::note_delivered(&conn, &d.ids[0], &["bob@example.com".into(), "carol@example.com".into()]).unwrap();
+    let ev = own::load_master(&conn, &id).unwrap().unwrap();
+    assert!(ev.statuses.values().all(|s| s.partstat == "NEEDS-ACTION" && s.sent == Some(1)), "{:?}", ev.statuses);
+    let old = reply_from(&uid, "carol@example.com", "DECLINED", "20261221T120000Z");
+    assert_eq!(incoming::apply(&conn, &mail("From: carol@example.com\r\n", &old, "<d2@example.com>"), &me(), 2).unwrap().unwrap().outcome, "stale");
+    // Sent again (a retry): nothing changes for whoever answered since.
+    let new = old.replace("SEQUENCE:0", "SEQUENCE:1").replace("20261221T120000Z", "20261221T130000Z");
+    assert_eq!(incoming::apply(&conn, &mail("From: carol@example.com\r\n", &new, "<d3@example.com>"), &me(), 3).unwrap().unwrap().outcome, "applied");
+    own::note_delivered(&conn, &d.ids[0], &["carol@example.com".into()]).unwrap();
+    assert_eq!(own::load_master(&conn, &id).unwrap().unwrap().statuses["carol@example.com"].partstat, "DECLINED");
+}

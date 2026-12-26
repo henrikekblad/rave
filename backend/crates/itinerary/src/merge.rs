@@ -1,0 +1,132 @@
+//! One booking from what several sources say of the same one: a
+//! confirmation's schema.org data, the boarding pass's barcode, a Wallet
+//! pass and a rule may all describe the same flight. They are the same
+//! when they are of one kind, on one day, with one number (flight, train)
+//! and, when both have one, one reference; or, without a number, one
+//! reference. The first found keeps its fields; what it lacks comes from
+//! the others (a time for a barcode's date, a seat, a gate, people).
+
+use crate::{Booking, MAX_BOOKINGS, MAX_PEOPLE, fill};
+
+fn norm(s: &Option<String>) -> Option<String> {
+    s.as_deref().map(|s| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase()).filter(|s| !s.is_empty())
+}
+
+/// Whether `a` and `b` are the same booking.
+pub fn same(a: &Booking, b: &Booking) -> bool {
+    if a.kind != b.kind || a.day() != b.day() {
+        return false;
+    }
+    let (ra, rb) = (norm(&a.reference), norm(&b.reference));
+    let refs_agree = match (&ra, &rb) {
+        (Some(x), Some(y)) => x == y,
+        _ => true,
+    };
+    match (norm(&a.number), norm(&b.number)) {
+        (Some(x), Some(y)) => x == y && refs_agree,
+        // No number on one side: the reference decides.
+        _ => ra.is_some() && ra == rb,
+    }
+}
+
+/// `b`'s fields into `a` where `a` has none; `b`'s time when `a` has a date only.
+pub fn combine(a: &mut Booking, b: &Booking) {
+    if a.start.len() == 10 && b.start.len() > 10 {
+        a.start.clone_from(&b.start);
+        a.start_offset = b.start_offset;
+        if a.end.is_none() {
+            a.end.clone_from(&b.end);
+            a.end_offset = b.end_offset;
+        }
+    }
+    if a.end.is_none() && b.end.is_some() && a.start == b.start {
+        a.end.clone_from(&b.end);
+        a.end_offset = b.end_offset;
+    }
+    fill(&mut a.name, &b.name);
+    fill(&mut a.number, &b.number);
+    for (mine, theirs) in [(&mut a.from, &b.from), (&mut a.to, &b.to), (&mut a.place, &b.place)] {
+        match (mine.as_mut(), theirs) {
+            (Some(m), Some(t)) => m.fill(t),
+            (None, Some(t)) => *mine = Some(t.clone()),
+            _ => {}
+        }
+    }
+    fill(&mut a.reference, &b.reference);
+    fill(&mut a.seat, &b.seat);
+    fill(&mut a.gate, &b.gate);
+    fill(&mut a.party_size, &b.party_size);
+    fill(&mut a.url, &b.url);
+    for p in &b.people {
+        if a.people.len() < MAX_PEOPLE && !a.people.iter().any(|q| q.eq_ignore_ascii_case(p)) {
+            a.people.push(p.clone());
+        }
+    }
+}
+
+/// Adds `more` to `list`: each into the booking it is the same as, else as
+/// a new one (up to [`MAX_BOOKINGS`]).
+pub fn add_all(list: &mut Vec<Booking>, more: Vec<Booking>) {
+    for b in more {
+        if let Some(a) = list.iter_mut().find(|a| same(a, &b)) {
+            combine(a, &b);
+        } else if list.len() < MAX_BOOKINGS {
+            list.push(b);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Kind, Place};
+
+    fn flight(start: &str, number: &str, reference: Option<&str>) -> Booking {
+        let mut b = Booking::new(Kind::Flight, start.into());
+        b.number = Some(number.into());
+        b.reference = reference.map(String::from);
+        b
+    }
+
+    #[test]
+    fn a_confirmation_and_its_boarding_pass_are_one_booking() {
+        let mut confirmation = flight("2027-02-14T07:05", "XY 123", Some("ABC123"));
+        confirmation.start_offset = Some(60);
+        confirmation.from = Some(Place { name: Some("Example North".into()), code: Some("ARN".into()), address: None });
+        confirmation.people = vec!["Alice Example".into()];
+        let mut pass = flight("2027-02-14", "XY123", Some("abc123"));
+        pass.seat = Some("12A".into());
+        pass.from = Some(Place::code("ARN"));
+        pass.people = vec!["ALICE EXAMPLE".into(), "Bob Example".into()];
+        let mut list = vec![confirmation];
+        add_all(&mut list, vec![pass.clone()]);
+        assert_eq!(list.len(), 1);
+        let b = &list[0];
+        assert_eq!((b.start.as_str(), b.start_offset, b.seat.as_deref()), ("2027-02-14T07:05", Some(60), Some("12A")));
+        assert_eq!(b.people, ["Alice Example", "Bob Example"]);
+        // The barcode first, the confirmation after: its time is taken.
+        let mut list = vec![pass];
+        add_all(&mut list, vec![flight("2027-02-14T07:05", "XY 123", None)]);
+        assert_eq!(list[0].start, "2027-02-14T07:05");
+    }
+
+    #[test]
+    fn different_bookings_stay_apart() {
+        let mut list = vec![flight("2027-02-14", "XY 123", Some("ABC123"))];
+        add_all(
+            &mut list,
+            vec![
+                flight("2027-02-15", "XY 123", Some("ABC123")),
+                flight("2027-02-14", "XY 124", Some("ABC123")),
+                flight("2027-02-14", "XY 123", Some("ZZZ999")),
+                Booking { kind: Kind::Train, ..flight("2027-02-14", "XY 123", Some("ABC123")) },
+            ],
+        );
+        assert_eq!(list.len(), 5);
+        // Without numbers, the reference decides.
+        let event = |r: Option<&str>| Booking { reference: r.map(String::from), ..Booking::new(Kind::Event, "2027-06-10T19:30".into()) };
+        assert!(same(&event(Some("T1")), &event(Some("t1"))));
+        assert!(!same(&event(None), &event(None)));
+        assert!(!same(&event(Some("T1")), &event(Some("T2"))));
+    }
+}

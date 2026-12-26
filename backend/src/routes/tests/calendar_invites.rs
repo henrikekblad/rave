@@ -368,3 +368,46 @@ async fn dragging_without_telling_the_guests_holds_nothing_back() {
     assert_eq!(v["invitations"]["status"], "skipped", "{v}");
     assert!(e.waiting().is_empty());
 }
+
+#[tokio::test]
+async fn deleting_or_changing_a_dragged_meeting_without_telling_the_guests_withdraws_its_update() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    e.drag(&id, "10:00", "11:00").await;
+    assert_eq!(e.waiting().len(), 1);
+    // Deleted with "send cancellation" unticked: the move is not sent after the minute.
+    let (status, v) = e.call("DELETE", &format!("/api/calendar/events/{id}?quiet=true"), None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["invitations"]["status"], "skipped", "{v}");
+    assert!(e.waiting().is_empty(), "{:?}", e.waiting());
+    assert_eq!(e.outcomes(), ["queued", "superseded"]);
+
+    // Changed in the form without telling them: the same.
+    let id = invited_meeting(&e).await;
+    e.drag(&id, "10:00", "11:00").await;
+    let (_, v) = e.call("PUT", &format!("/api/calendar/events/{id}?quiet=true"), Some(json!({ "title": "Planning, quietly" }))).await;
+    assert_eq!(v["invitations"]["status"], "skipped", "{v}");
+    assert!(e.waiting().is_empty());
+    // Their answers stand: nothing new reached them.
+    let stored: Value = serde_json::from_str(&e.guest_status(&id).unwrap()).unwrap();
+    assert_eq!(stored["bob@example.com"]["sent"], 0, "{stored}");
+}
+
+#[tokio::test]
+async fn deleting_a_dragged_meeting_whose_cancellation_is_refused_still_withdraws_its_update() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    e.drag(&id, "10:00", "11:00").await;
+    // Over the hourly limit: the cancellation is refused, the event is gone all the same.
+    let conn = test_open_db(&e.t.data, &e.t.hash);
+    conn.execute(
+        "INSERT INTO itip_log (at, direction, method, ical_uid, recurrence_id, sequence, message_id, peer, recipients, target, outcome)
+         VALUES (?1, 'out', 'REQUEST', 'x@example.com', '', 0, 'x', 'x@example.com', 10000, 'x', 'queued')",
+        [chrono::Utc::now().timestamp()],
+    )
+    .unwrap();
+    let (status, v) = e.call("DELETE", &format!("/api/calendar/events/{id}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(v["invitations"]["status"], "refused", "{v}");
+    assert!(e.waiting().is_empty(), "{:?}", e.waiting());
+}

@@ -1,0 +1,16 @@
+# A made-up car rental's confirmation (fixtures/car-rental.txt): the place
+# on the line after the time.
+id = "example-cars"
+kind = "rental_car"
+from = ["cars.example.com"]
+subject = ["Reservation"]
+markers = ["Reservation number"]
+name = "Example Cars"
+
+[fields]
+reference = '^Reservation number:\s*([0-9-]+)$'
+start = '^Pick-up: (?P<day>\d{2})/(?P<month>\d{2})/(?P<year>\d{4}) (?P<hour>\d{2}):(?P<minute>\d{2})$'
+end = '^Return: (?P<day>\d{2})/(?P<month>\d{2})/(?P<year>\d{4}) (?P<hour>\d{2}):(?P<minute>\d{2})$'
+from = '^Pick-up: .+\n(.+)$'
+to = '^Return: .+\n(.+)$'
+people = '^Driver:\s*(.+)$'

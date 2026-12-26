@@ -27,6 +27,40 @@ pub fn message_id_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option
         .map_err(|e| e.to_string())
 }
 
+/// The Message-ID of the cached message, its sender, subject and day, and
+/// when it was sent (`None`: unknown, or it has no Message-ID).
+pub fn facts_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<(String, super::itinerary::MailFacts, i64)>, String> {
+    let row: Option<(Option<String>, String, String, i64)> = conn
+        .query_row(
+            "SELECT message_id, from_address, subject, COALESCE(date_epoch, 0) FROM messages WHERE folder = ?1 AND uid = ?2",
+            params![folder, uid],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((Some(message_id), from, subject, date_epoch)) = row else { return Ok(None) };
+    let date = super::itinerary::mail_day(date_epoch);
+    Ok(Some((message_id, super::itinerary::MailFacts { from, subject, date }, date_epoch)))
+}
+
+/// The bookings kept for a message, in mail order.
+pub fn bookings_of(conn: &Connection, message_id: &str) -> Result<Vec<Booking>, String> {
+    let rows: Vec<String> = conn
+        .prepare("SELECT data FROM mail_bookings WHERE message_id = ?1 ORDER BY idx")
+        .and_then(|mut st| st.query_map([message_id], |r| r.get(0))?.collect())
+        .map_err(|e| e.to_string())?;
+    Ok(rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect())
+}
+
+/// Adds `more` (from the message's attachments) to what message `uid` in
+/// `folder` has, the same booking once. Returns how many it has then.
+pub fn add(conn: &Connection, folder: &str, uid: u32, more: Vec<rave_itinerary::Booking>, version: i64) -> Result<usize, String> {
+    let Some(message_id) = message_id_of(conn, folder, uid)? else { return Ok(0) };
+    let merged = super::itinerary::merge(bookings_of(conn, &message_id)?, more);
+    save(conn, &message_id, &merged, version)?;
+    Ok(merged.len())
+}
+
 /// How many bookings the message was found to have, when it was read by
 /// reader `version` or a later one.
 pub fn scanned(conn: &Connection, message_id: &str, version: i64) -> Result<Option<usize>, String> {
@@ -40,18 +74,36 @@ pub fn scanned(conn: &Connection, message_id: &str, version: i64) -> Result<Opti
     .map_err(|e| e.to_string())
 }
 
-/// Keeps what was found in the message (replacing an earlier reading).
+/// Keeps what was found in the message (replacing an earlier reading). A
+/// booking read again by a newer reader can get another key (its identity
+/// read differently): what the user did with it (its calendar event,
+/// dismissed) carries over when the same place in the same message is the
+/// same kind of booking at the same start.
 pub fn save(conn: &Connection, message_id: &str, found: &[Booking], version: i64) -> Result<(), String> {
     let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
+    let earlier: Vec<(i64, String, String, i64)> = tx
+        .prepare("SELECT idx, item_key, kind, starts_at FROM mail_bookings WHERE message_id = ?1")
+        .and_then(|mut st| st.query_map([message_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect())
+        .map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM mail_bookings WHERE message_id = ?1", [message_id]).map_err(|e| e.to_string())?;
     for (idx, b) in found.iter().enumerate() {
         let Some((starts, ends)) = b.span() else { continue };
         let data = serde_json::to_string(b).map_err(|e| e.to_string())?;
+        let key = item_key(b);
         tx.execute(
             "INSERT INTO mail_bookings (message_id, idx, item_key, kind, data, starts_at, ends_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![message_id, idx as i64, item_key(b), b.kind.as_str(), data, starts, ends],
+            params![message_id, idx as i64, key, b.kind.as_str(), data, starts, ends],
         )
         .map_err(|e| e.to_string())?;
+        let same = earlier.iter().find(|(i, k, kind, s)| *i == idx as i64 && *k != key && kind == b.kind.as_str() && *s == starts);
+        if let Some((_, old, _, _)) = same {
+            tx.execute(
+                "INSERT OR IGNORE INTO mail_booking_links (item_key, event_id, dismissed, updated_at)
+                 SELECT ?2, event_id, dismissed, ?3 FROM mail_booking_links WHERE item_key = ?1",
+                params![old, key, now()],
+            )
+            .map_err(|e| e.to_string())?;
+        }
     }
     tx.execute(
         "INSERT INTO mail_booking_scans (message_id, found, version, scanned_at) VALUES (?1, ?2, ?3, ?4)

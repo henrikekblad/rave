@@ -3,4 +3,4 @@
 /**
  * Why an attachment may be dangerous.
  */
-export type AttachmentRiskKind = "program" | "script" | "disk_image" | "office_macros" | "double_extension" | "hidden_characters" | "disguised_program" | "type_mismatch" | "archive_contains" | "archive_encrypted" | "archive_unchecked";
+export type AttachmentRiskKind = "program" | "script" | "disk_image" | "office_macros" | "web_page" | "double_extension" | "hidden_characters" | "disguised_program" | "type_mismatch" | "archive_contains" | "archive_encrypted" | "archive_unchecked";

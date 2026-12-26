@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Meldinger som allerede er der, videresendes ikke; de andre handlingene brukes på dem.",
       "applyNowNewMailOnly": "Videresending og lagring i Filer gjelder bare ny e-post: ingenting ville skje med meldingene som allerede er der.",
       "applyNowNoSave": "Vedlegg i meldinger som allerede er der, lagres ikke i Filer; de andre handlingene brukes på dem.",
+      "applyNowUncountable": "Kan ikke brukes på meldinger som allerede er der: noen betingelser kan ikke sjekkes på dem.",
+      "applyNowAtLeastDestructive": "Kan ikke brukes på meldinger som allerede er der: bare begynnelsen av hver meldings tekst lagres, så antallet kan være for lavt, og denne regelen sletter.",
       "applyNowFailed": "Filteret ble lagret, men kunne ikke brukes på meldingene som allerede er der: {reason}",
       "fromSearch": {
         "title": "Opprett filter",
@@ -4384,6 +4386,7 @@
       "script": "Et skript ({ext}): åpner du det, kjører det på datamaskinen din",
       "diskImage": "Et diskbilde ({ext}): åpnet blir det en stasjon der programmene slipper de vanlige kontrollene av nedlastede filer",
       "officeMacros": "En Office-fil med makroer ({ext}): de kjører kode hvis du aktiverer dem",
+      "webPage": "En nettside ({ext}): åpnet kjører den i nettleseren og kan etterligne hvilken som helst innloggingsside",
       "doubleExtension": "Et villedende navn: {decoy} foran den egentlige {real}",
       "hiddenCharacters": "Navnet inneholder tegn som snur leseretningen; det egentlige navnet er {name}",
       "disguisedProgram": "Filen er et program, uansett hva navnet eller typen sier",
@@ -4581,6 +4584,7 @@
       "mismatch": "Lenken viser {shown}, men går til {host}",
       "lookalike": "{host} er skrevet for å ligne {like}",
       "mixedScript": "{host} blander bokstaver fra ulike alfabeter",
+      "unchecked": "{host} er et internasjonalt navn som Rave ikke kunne kontrollere",
       "confirmTitle": "Åpne denne lenken?",
       "confirmGoOn": "Åpne likevel"
     },

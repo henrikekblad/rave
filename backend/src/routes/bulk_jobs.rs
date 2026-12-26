@@ -209,7 +209,17 @@ fn per_mailbox_targets(
         };
         step.to = Some(dest);
     }
-    steps.retain(|s| s.to.as_deref() != Some(s.folder.as_str()));
+    // Mail already there stays; for the archive that includes the folders
+    // under it (`Archive/2023`, as All Archive lists them): archived already.
+    let archive = matches!(kind, crate::shared_mailbox::Kind::Archive);
+    let under = |folder: &str, to: &str| {
+        let delimiter = folders.iter().find(|f| f.name == to).and_then(|f| f.delimiter.as_deref()).unwrap_or("/");
+        folder.strip_prefix(to).is_some_and(|rest| rest.starts_with(delimiter))
+    };
+    steps.retain(|s| match s.to.as_deref() {
+        Some(to) => to != s.folder && !(archive && under(&s.folder, to)),
+        None => true,
+    });
     Ok(())
 }
 
@@ -886,6 +896,16 @@ mod mailbox_target_tests {
         per_mailbox_targets(&mut steps, "Archive", Kind::Archive, None, &folders).unwrap();
         let to: Vec<_> = steps.iter().map(|s| (s.folder.as_str(), s.to.as_deref())).collect();
         assert_eq!(to, [("Sent", Some("Archive")), ("shared/targets-team@example.com/Sent", Some("shared/targets-team@example.com/Archive"))], "mail already there is left out");
+
+        // All Archive archived: mail in the folders under an archive stays where it is.
+        let mut steps = vec![step("Archive/2023", "Archive"), step("Archived", "Archive"), step("shared/targets-team@example.com/Archive/Old", "Archive")];
+        per_mailbox_targets(&mut steps, "Archive", Kind::Archive, None, &folders).unwrap();
+        let to: Vec<_> = steps.iter().map(|s| (s.folder.as_str(), s.to.as_deref())).collect();
+        assert_eq!(to, [("Archived", Some("Archive"))], "only a folder beside it, not under it");
+        // Moved to the trash, they go.
+        let mut steps = vec![step("Archive/2023", "Trash")];
+        per_mailbox_targets(&mut steps, "Trash", Kind::Trash, None, &folders).unwrap();
+        assert_eq!(steps.len(), 1);
 
         // The destination in the team's mailbox: the user's own mail goes to theirs.
         let mut steps = vec![step("Sent", "shared/targets-team@example.com/Archive")];

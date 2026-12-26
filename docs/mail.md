@@ -44,7 +44,8 @@ an entry that gathers them, newest first:
   spam (from the row's menu, a swipe, the toolbar or the selection, also *Select all N
   matching*) move each message to its own mailbox's Archive, Trash or Junk, never from a shared
   mailbox into yours or the other way round. A mailbox without such a folder keeps its
-  messages, and Rave says how many it skipped. `j`/`k`, `x`, `e`, `#` and the other list keys
+  messages, and Rave says how many it skipped. Archive leaves mail in a folder under an archive
+  (*Archive/2023*) where it is: it is archived already. `j`/`k`, `x`, `e`, `#` and the other list keys
   work as in a folder.
 - They are searches made for the purpose, `in:all-sent`, `in:all-drafts` and `in:all-archive`,
   so they combine with the rest of the [search syntax](search.md) (`in:all-sent
@@ -129,10 +130,13 @@ an entry that gathers them, newest first:
   `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints); otherwise they download. Old
   Excel files (`.xls`) and OpenDocument presentations need an older-formats converter
   (`OFFICE_CONVERTER_URL`, [configuration](configuration.md)).
-- Risky attachments (programs, scripts, disk images, macro Office files, disguised names, archives
-  with such a file inside) have a warning and ask before they are opened, downloaded or saved;
-  links show where they really go on hover or a long press, and one that shows another domain
-  than it goes to asks first. See [Risky attachments and links](privacy-security.md#risky-attachments-and-links).
+- Risky attachments (programs, installers, scripts, disk images, web pages and SVG pictures,
+  macro Office files, old Word and Excel files with macros, disguised names, archives with such a
+  file inside) have a warning and ask before they are opened, downloaded, dragged out or saved, in
+  the reading pane and in Files → Mail attachments; links show where they really go on hover or a
+  long press, and one that shows another domain than it goes to (also two sites on one shared
+  host such as `github.io`), one to a look-alike, or one to an international domain Rave could not
+  check asks first. See [Risky attachments and links](privacy-security.md#risky-attachments-and-links).
 - Sign a PDF attachment: *Sign* in its preview puts your signature, initials and the date on its
   pages (a visual signature, not a digital one), then *Reply with signed copy* answers with the
   signed PDF attached, *Forward* sends the message on with it in place of the original, and
@@ -575,7 +579,8 @@ move teaches at most 500 senders; select fewer messages to move more.
   mail server. Rave keeps only the start of each message's text, so with a "body contains"
   condition the count says *at least*; for a condition it cannot check on mail already there
   (*Marked as spam by Rspamd*, or the text "does not contain", "is" or a pattern) it says so and
-  shows no number.
+  shows no number. *Also apply to the N messages that match now* is not offered then (with
+  *at least* only for a rule that deletes or moves to the trash), and the editor says why.
 - *Filter suggestions*: when you keep moving mail from the same sender to the same folder (or
   giving it the same tag), a note after the move asks "You often move mail from X to Y. Create a
   filter?" *Create filter* opens the editor with the sender (or its domain) and the move or tag,

@@ -23,4 +23,11 @@ warning?: LookalikeReason,
 /**
  * The brand it looks like.
  */
-like?: string, };
+like?: string, 
+/**
+ * Its site by the public suffix list (`example.co.uk`,
+ * `alice.github.io`): sent for every host listed, and the reason a
+ * plain host is listed when it is not the last two labels, which is all
+ * the reading pane can tell on its own.
+ */
+site?: string, };

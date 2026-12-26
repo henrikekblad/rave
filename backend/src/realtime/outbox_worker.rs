@@ -335,7 +335,15 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
             let _ = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let id = entry.id.clone();
                 let thread = db::messages::compute_thread_id(Some(&message_id), entry.in_reply_to.as_deref(), entry.references_hdr.as_deref());
+                let invitation = entry.calendar.is_some().then(|| entry.to_addrs.clone());
                 move |conn| {
+                    // An invitation or update of a meeting: its guests have
+                    // it now (an update held back after a drag asks them again).
+                    if let Some(to) = invitation
+                        && let Err(e) = crate::calendar::scheduling::note_delivered(conn, &id, &to)
+                    {
+                        tracing::warn!(error = %e, "Scheduling: noting a sent invitation failed");
+                    }
                     // A follow-up reminder chosen in Compose counts from now,
                     // about the copy in the Sent folder.
                     if let Err(e) = db::follow_up::attach_sent(conn, &id, &message_id, thread.as_deref(), chrono::Utc::now().timestamp(), copy.as_ref()) {

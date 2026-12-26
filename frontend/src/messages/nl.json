@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Berichten die er al zijn worden niet doorgestuurd; de andere acties worden erop toegepast.",
       "applyNowNewMailOnly": "Doorsturen en opslaan in Bestanden gelden alleen voor nieuwe mail: met de berichten die er al zijn zou niets gebeuren.",
       "applyNowNoSave": "Bijlagen van berichten die er al zijn worden niet in Bestanden opgeslagen; de andere acties gelden wel.",
+      "applyNowUncountable": "Kan niet worden toegepast op berichten die er al zijn: sommige voorwaarden zijn daar niet te controleren.",
+      "applyNowAtLeastDestructive": "Kan niet worden toegepast op berichten die er al zijn: van elk bericht is alleen het begin van de tekst bewaard, dus het aantal kan te laag zijn, en deze regel verwijdert.",
       "applyNowFailed": "Het filter is opgeslagen, maar kon niet worden toegepast op de berichten die er al zijn: {reason}",
       "fromSearch": {
         "title": "Filter maken",
@@ -4384,6 +4386,7 @@
       "script": "Een script ({ext}): openen start het op je computer",
       "diskImage": "Een schijfkopie ({ext}): geopend wordt het een station waarvan de programma’s de gewone controles van gedownloade bestanden overslaan",
       "officeMacros": "Een Office-bestand met macro’s ({ext}): die voeren code uit als je ze inschakelt",
+      "webPage": "Een webpagina ({ext}): geopend draait die in je browser en kan de inlogpagina van elke site nabootsen",
       "doubleExtension": "Een misleidende naam: {decoy} voor de echte extensie {real}",
       "hiddenCharacters": "De naam bevat tekens die de leesrichting omdraaien; de echte naam is {name}",
       "disguisedProgram": "Het bestand is een programma, wat de naam of het type ook zegt",
@@ -4581,6 +4584,7 @@
       "mismatch": "De link toont {shown} maar gaat naar {host}",
       "lookalike": "{host} is zo geschreven dat het op {like} lijkt",
       "mixedScript": "{host} mengt letters uit verschillende alfabetten",
+      "unchecked": "{host} is een internationale naam die Rave niet kon controleren",
       "confirmTitle": "Deze link openen?",
       "confirmGoOn": "Toch openen"
     },

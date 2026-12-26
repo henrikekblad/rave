@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "I messaggi già presenti non vengono inoltrati; le altre azioni si applicano a loro.",
       "applyNowNewMailOnly": "L’inoltro e il salvataggio in File valgono solo per la posta nuova: ai messaggi già presenti non verrebbe fatto nulla.",
       "applyNowNoSave": "Gli allegati dei messaggi già presenti non vengono salvati in File; le altre azioni si applicano a loro.",
+      "applyNowUncountable": "Non si può applicare ai messaggi già presenti: alcune condizioni non si possono verificare su di essi.",
+      "applyNowAtLeastDestructive": "Non si può applicare ai messaggi già presenti: di ogni messaggio si conserva solo l’inizio del testo, quindi il numero può essere inferiore, e questa regola elimina.",
       "applyNowFailed": "Il filtro è stato salvato, ma non è stato possibile applicarlo ai messaggi già presenti: {reason}",
       "fromSearch": {
         "title": "Crea filtro",
@@ -4384,6 +4386,7 @@
       "script": "Uno script ({ext}): aprendolo, viene eseguito sul tuo computer",
       "diskImage": "Un’immagine disco ({ext}): aperta, diventa un’unità i cui programmi saltano i normali controlli sui file scaricati",
       "officeMacros": "Un file Office con macro ({ext}): eseguono codice se le attivi",
+      "webPage": "Una pagina web ({ext}): aperta, viene eseguita nel browser e può imitare la pagina di accesso di qualsiasi sito",
       "doubleExtension": "Un nome ingannevole: {decoy} davanti alla vera estensione {real}",
       "hiddenCharacters": "Il nome contiene caratteri che invertono il senso di lettura; il nome vero è {name}",
       "disguisedProgram": "Il file è un programma, qualunque cosa dicano il nome o il tipo",
@@ -4581,6 +4584,7 @@
       "mismatch": "Il link mostra {shown} ma porta a {host}",
       "lookalike": "{host} è scritto per sembrare {like}",
       "mixedScript": "{host} mescola lettere di alfabeti diversi",
+      "unchecked": "{host} è un nome internazionale che Rave non ha potuto verificare",
       "confirmTitle": "Aprire questo link?",
       "confirmGoOn": "Apri comunque"
     },

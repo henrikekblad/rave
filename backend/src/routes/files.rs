@@ -1977,6 +1977,10 @@ pub struct MailAttachmentItem {
     pub account: Option<String>,
     /// The message's tags (inherited; changed by tagging the message).
     pub tags: Vec<MessageTag>,
+    /// Why the file may be dangerous (`messages::attachment_risk`), as the
+    /// reading pane has it: opening, downloading, dragging or saving it asks
+    /// first. Empty when nothing was found.
+    pub risk: Vec<crate::messages::attachment_risk::AttachmentRisk>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2016,6 +2020,9 @@ struct AttMeta {
     size: u64,
     #[serde(default)]
     inline: bool,
+    /// Missing in a list cached before risks were (checked by name then).
+    #[serde(default)]
+    risk: Option<Vec<crate::messages::attachment_risk::AttachmentRisk>>,
 }
 
 /// Messages looked at per request at most (newest first).
@@ -2078,6 +2085,7 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
             if a.inline || a.content_type.eq_ignore_ascii_case("application/pgp-signature") {
                 continue;
             }
+            let risk = a.risk.unwrap_or_else(|| crate::messages::attachment_risk::assess(a.filename.as_deref(), &a.content_type, None));
             let filename = a.filename.unwrap_or_else(|| format!("attachment_{}", a.id));
             if kinds::is_mail_part(&filename, &a.content_type) {
                 continue;
@@ -2120,6 +2128,7 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
                 from_address: from_address.clone(),
                 account: acct.clone(),
                 tags: tags.clone(),
+                risk,
             });
         }
     }

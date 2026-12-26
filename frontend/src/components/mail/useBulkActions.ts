@@ -425,8 +425,16 @@ export function useBulkActions(openers: BulkMenuOpeners) {
       return !!to && folder !== to;
     });
 
-  const archiveOf = (folder: string) => findSpecialFolder(folders, "archive", folder);
-  const archiveFolder = archiveOf(activeFolder) ?? selectedMessages.map(({ folder }) => archiveOf(folder)).find(Boolean) ?? null;
+  const archiveRoot = (folder: string) => findSpecialFolder(folders, "archive", folder);
+  // Mail in a folder under the archive (`Archive/2023`, as All Archive
+  // lists it) is archived already: it stays where it is.
+  const archiveOf = (folder: string) => {
+    const root = archiveRoot(folder);
+    if (!root) return null;
+    const delimiter = folders.find((f) => f.name === root)?.delimiter ?? "/";
+    return folder.startsWith(root + delimiter) ? folder : root;
+  };
+  const archiveFolder = archiveRoot(activeFolder) ?? selectedMessages.map(({ folder }) => archiveRoot(folder)).find(Boolean) ?? null;
   const canArchive = leaves(archiveOf);
   const handleArchive = () => {
     if (!archiveFolder || !canArchive) return;

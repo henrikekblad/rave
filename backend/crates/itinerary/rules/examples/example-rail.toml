@@ -1,0 +1,20 @@
+# A made-up rail company's confirmation (fixtures/rail-confirmation.txt):
+# one booking per journey, the reference and passengers given once.
+id = "example-rail"
+kind = "train"
+from = ["rail.example.com"]
+subject = ["Booking confirmation"]
+markers = ["Your journey", "Booking reference"]
+name = "Example Rail"
+cancelled = ["has been cancelled"]
+each = '^(Outbound|Return)$'
+
+[fields]
+reference = '^Booking reference:\s*([A-Z0-9]{6})$'
+start = '^Departs:\s*(?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4}) (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+end = '^Arrives:\s*(?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+from = '^From:\s*(.+)$'
+to = '^To:\s*(.+)$'
+number = '^Train\s+(\d{1,5})$'
+seat = '^Seat:\s*(.+)$'
+people = '^Passenger:\s*(.+)$'

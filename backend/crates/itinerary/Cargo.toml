@@ -1,0 +1,31 @@
+[package]
+name = "rave-itinerary"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's bookings from mail without schema.org data: boarding pass and rail ticket barcodes, Apple Wallet passes and per-sender rules"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+# Everything here is written from the public specifications (IATA BCBP,
+# Resolution 792; UIC 918.3; Apple's PassKit pass.json): no code or rules
+# taken from other itinerary extractors. Dependencies: permissive licences only.
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+regex = { workspace = true }
+# UIC 918.3 tickets carry their records zlib-compressed.
+flate2 = { workspace = true }
+# Apple Wallet passes (.pkpass) are zip files with a pass.json.
+zip = { workspace = true }
+# The per-sender rules (rules/*.toml), compiled in. MIT/Apache.
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
+[dev-dependencies]
+# Passes for the tests are written with the zip crate itself.
+zip = { workspace = true }

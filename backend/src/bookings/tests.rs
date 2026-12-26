@@ -215,6 +215,19 @@ fn calendar_times_keep_each_end_in_its_zone() {
     let f = &find(html)[0];
     let t = times(f).unwrap();
     assert_eq!((t.start.as_str(), t.end.as_str()), ("2027-01-13T04:30:00Z", "2027-01-13T12:00:00Z"));
+
+    // Only the departure has an offset: the arrival elsewhere keeps its wall
+    // clock (floating), not the departure's zone.
+    let only_departure = html.replace("2027-01-13T13:00:00+01:00", "2027-01-13T13:00:00");
+    let t = times(&find(&only_departure)[0]).unwrap();
+    assert_eq!(t, Times { start: "2027-01-13T04:30:00Z".into(), end: "2027-01-13T13:00:00".into(), all_day: false, floating: false });
+    // Westbound, landing "before" it left by the clock: still the arrival.
+    let west = html.replace("2027-01-12T23:30:00-05:00", "2027-01-13T10:00:00+01:00").replace("2027-01-13T13:00:00+01:00", "2027-01-13T08:30:00");
+    assert_eq!(times(&find(&west)[0]).unwrap().end, "2027-01-13T08:30:00");
+    // No places to tell them apart: the end is in the start's zone.
+    let nowhere = only_departure.replace(r#""departureAirport":{"iataCode":"JFK"},"#, "").replace(r#""arrivalAirport":{"iataCode":"ARN"},"#, "");
+    let t = times(&find(&nowhere)[0]).unwrap();
+    assert_eq!((t.start.as_str(), t.end.as_str()), ("2027-01-13T04:30:00Z", "2027-01-13T18:00:00Z"));
 }
 
 #[test]
@@ -223,7 +236,10 @@ fn a_stay_by_dates_is_all_day_through_the_last_day() {
         "reservationFor":{"@type":"LodgingBusiness","name":"Example Inn"},"checkinDate":"2027-02-10","checkoutDate":"2027-02-12"}</script>"#;
     let h = &find(html)[0];
     assert!(h.all_day());
-    assert_eq!(times(h), Some(Times { start: "2027-02-10".into(), end: "2027-02-13".into(), all_day: true, floating: true }));
+    // Stored as the calendar's form stores days: the end is on the last day.
+    assert_eq!(times(h), Some(Times { start: "2027-02-10T00:00:00".into(), end: "2027-02-12T23:59:59".into(), all_day: true, floating: true }));
+    let (shown_start, shown_end) = crate::calendar::store::shown_times("2027-02-10".into(), "2027-02-13".into(), true);
+    assert_eq!((shown_start.as_str(), shown_end.as_str()), ("2027-02-10T00:00:00", "2027-02-12T23:59:59"), "as a synced all-day event of the same days");
     let (s, e) = h.span().unwrap();
     assert_eq!(e - s, 3 * 86_400);
 }
@@ -266,9 +282,9 @@ fn at(s: &str) -> i64 {
 fn a_message_is_read_once_and_its_bookings_kept() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap(), 2);
+    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap().found, 2);
     // Read again: what was kept (the HTML is not looked at).
-    assert_eq!(scan(&c, "INBOX", 1, Some("<p>schema.org</p>"), false).unwrap(), 2);
+    assert_eq!(scan(&c, "INBOX", 1, Some("<p>schema.org</p>"), None, false).unwrap().found, 2);
     let kept = store::for_message(&c, "INBOX", 1).unwrap();
     assert_eq!(kept.len(), 2);
     assert_eq!(kept[0].booking, find(FLIGHT)[0]);
@@ -281,7 +297,7 @@ fn a_message_is_read_once_and_its_bookings_kept() {
 
     // Mail without schema.org data leaves no row behind.
     message(&c, "INBOX", 2, "<n@example.com>", 100);
-    assert_eq!(scan(&c, "INBOX", 2, Some("<p>Hello Bob</p>"), false).unwrap(), 0);
+    assert_eq!(scan(&c, "INBOX", 2, Some("<p>Hello Bob</p>"), None, false).unwrap().found, 0);
     let scans: i64 = c.query_row("SELECT COUNT(*) FROM mail_booking_scans", [], |r| r.get(0)).unwrap();
     assert_eq!(scans, 1);
 }
@@ -290,9 +306,9 @@ fn a_message_is_read_once_and_its_bookings_kept() {
 fn junk_trash_and_mail_without_a_message_id_are_not_read() {
     let c = conn();
     message(&c, "Junk", 1, "<j@example.com>", 100);
-    assert_eq!(scan(&c, "Junk", 1, Some(FLIGHT), true).unwrap(), 0);
+    assert_eq!(scan(&c, "Junk", 1, Some(FLIGHT), None, true).unwrap().found, 0);
     c.execute("INSERT INTO messages (folder, uid, subject, date) VALUES ('INBOX', 3, 's', '')", []).unwrap();
-    assert_eq!(scan(&c, "INBOX", 3, Some(FLIGHT), false).unwrap(), 0);
+    assert_eq!(scan(&c, "INBOX", 3, Some(FLIGHT), None, false).unwrap().found, 0);
     let rows: i64 = c.query_row("SELECT COUNT(*) FROM mail_bookings", [], |r| r.get(0)).unwrap();
     assert_eq!(rows, 0);
 }
@@ -301,13 +317,13 @@ fn junk_trash_and_mail_without_a_message_id_are_not_read() {
 fn happening_soon_has_the_newest_mail_of_each_booking_and_leaves_out_dismissed_and_junk() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
     // The airline moves the outbound flight two hours later.
     let moved = FLIGHT.replace("T07:05:00+01:00", "T09:05:00+01:00").replace("T08:15:00+01:00", "T10:15:00+01:00");
     message(&c, "INBOX", 2, "<f2@air.example.com>", 200);
-    scan(&c, "INBOX", 2, Some(&moved), false).unwrap();
+    scan(&c, "INBOX", 2, Some(&moved), None, false).unwrap();
     message(&c, "INBOX", 3, "<h@hotel.example.com>", 150);
-    scan(&c, "INBOX", 3, Some(HOTEL), false).unwrap();
+    scan(&c, "INBOX", 3, Some(HOTEL), None, false).unwrap();
 
     let soon = store::coming(&c, at("2027-01-10T00:00"), at("2027-01-20T00:00")).unwrap();
     let titles: Vec<(String, u32)> = soon.iter().map(|s| (s.found.booking.title(), s.uid)).collect();
@@ -334,7 +350,7 @@ fn happening_soon_has_the_newest_mail_of_each_booking_and_leaves_out_dismissed_a
 fn the_link_to_the_event_lasts_while_the_event_does() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
-    scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap();
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
     let key = store::for_message(&c, "INBOX", 1).unwrap()[0].key.clone();
     c.execute(
         "INSERT INTO calendar_events (id, title, start_time, end_time) VALUES ('ev-1', 'Flight', '2027-01-12T06:05:00Z', '2027-01-12T07:15:00Z')",
@@ -348,7 +364,7 @@ fn the_link_to_the_event_lasts_while_the_event_does() {
 
     // A later mail about the same flight finds the same event.
     message(&c, "INBOX", 2, "<f2@air.example.com>", 200);
-    scan(&c, "INBOX", 2, Some(FLIGHT), false).unwrap();
+    scan(&c, "INBOX", 2, Some(FLIGHT), None, false).unwrap();
     assert_eq!(store::one(&c, "INBOX", 2, 0).unwrap().unwrap().event_id.as_deref(), Some("ev-1"));
 
     c.execute("DELETE FROM calendar_events WHERE id = 'ev-1'", []).unwrap();
@@ -360,5 +376,156 @@ fn a_newer_reader_reads_old_scans_again() {
     let c = conn();
     message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
     store::save(&c, "<f1@air.example.com>", &[], VERSION - 1).unwrap();
-    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), false).unwrap(), 2);
+    assert_eq!(scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap().found, 2);
+}
+
+// ---------------------------------------------------------------------------
+// Without schema.org data (#272): rules, attachments
+// ---------------------------------------------------------------------------
+
+fn message_from(c: &Connection, uid: u32, message_id: &str, from: &str, subject: &str, date_epoch: i64) {
+    c.execute(
+        "INSERT INTO messages (folder, uid, subject, from_address, date, message_id, date_epoch) VALUES ('INBOX', ?1, ?2, ?3, '', ?4, ?5)",
+        rusqlite::params![uid, subject, from, message_id, date_epoch],
+    )
+    .unwrap();
+}
+
+const RAIL_HTML: &str = "<p>Booking confirmation</p><p>Booking reference: ER4821</p><p>Your journey</p>\
+<p>Outbound<br>Departs: 12 March 2027 07:42<br>Arrives: 10:58<br>From: Example Central<br>To: Sampleton<br>Train 421</p>\
+<p>Passenger: Alice Example</p>";
+
+#[test]
+fn a_senders_rule_reads_mail_without_schema_org_data() {
+    let c = conn();
+    let rules = rave_itinerary::rules::examples();
+    message_from(&c, 1, "<r1@rail.example.com>", "no-reply@rail.example.com", "Booking confirmation", at("2027-02-20T10:00"));
+    let s = scan_with(&c, "INBOX", 1, Some(RAIL_HTML), None, false, rules).unwrap();
+    assert_eq!((s.found, s.read_now), (1, true));
+    let kept = store::for_message(&c, "INBOX", 1).unwrap();
+    let b = &kept[0].booking;
+    assert_eq!((b.kind, b.start.as_str(), b.end.as_deref()), (BookingKind::Train, "2027-03-12T07:42", Some("2027-03-12T10:58")));
+    assert_eq!((b.number.as_deref(), b.reference.as_deref()), (Some("421"), Some("ER4821")));
+    assert_eq!(b.people, ["Alice Example"]);
+    assert_eq!(b.title(), "Train 421 Example Central → Sampleton");
+    // Read once.
+    assert!(!scan_with(&c, "INBOX", 1, Some(RAIL_HTML), None, false, rules).unwrap().read_now);
+    // The same text from another sender: no rule, nothing kept.
+    message_from(&c, 2, "<r2@example.net>", "someone@example.net", "Booking confirmation", at("2027-02-20T10:00"));
+    assert_eq!(scan_with(&c, "INBOX", 2, Some(RAIL_HTML), None, false, rules).unwrap().found, 0);
+    assert!(store::for_message(&c, "INBOX", 2).unwrap().is_empty());
+}
+
+#[test]
+fn a_boarding_pass_fills_in_the_confirmations_flight() {
+    let c = conn();
+    message(&c, "INBOX", 1, "<f1@air.example.com>", at("2027-01-05T10:00"));
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    // The outbound flight's boarding pass (EX 1415 on 12 January, day 12).
+    let mut pass = rave_itinerary::Booking::new(rave_itinerary::Kind::Flight, "2027-01-12".into());
+    pass.number = Some("EX1415".into());
+    pass.reference = find(FLIGHT)[0].reference.clone();
+    pass.seat = Some("14C".into());
+    pass.people = vec!["Carol Example".into()];
+    pass.from = Some(rave_itinerary::Place::code("ARN"));
+    let n = store::add(&c, "INBOX", 1, vec![pass], VERSION).unwrap();
+    assert_eq!(n, 2, "one booking each way, as before");
+    let kept = store::for_message(&c, "INBOX", 1).unwrap();
+    // The confirmation's fields stay; what it lacks comes from the pass.
+    assert_eq!(kept[0].booking.seat, find(FLIGHT)[0].seat);
+    assert!(kept[0].booking.people.contains(&"Carol Example".to_string()), "{:?}", kept[0].booking.people);
+    assert_eq!(kept[0].booking.start, find(FLIGHT)[0].start, "the confirmation's time kept");
+    // A pass for a flight the mail does not have: a booking of its own, all day.
+    let mut other = rave_itinerary::Booking::new(rave_itinerary::Kind::Flight, "2027-02-01".into());
+    other.number = Some("XY 9".into());
+    other.from = Some(rave_itinerary::Place::code("GOT"));
+    other.to = Some(rave_itinerary::Place::code("AMS"));
+    assert_eq!(store::add(&c, "INBOX", 1, vec![other], VERSION).unwrap(), 3);
+    let kept = store::for_message(&c, "INBOX", 1).unwrap();
+    assert!(kept[2].booking.all_day());
+    assert_eq!(kept[2].booking.title(), "Flight XY 9 GOT → AMS");
+}
+
+#[test]
+fn which_attachments_are_read_for_bookings() {
+    use itinerary::{Input, input_of};
+    assert_eq!(input_of("application/vnd.apple.pkpass", Some("pass.pkpass"), 40_000, false), Some(Input::Pass));
+    assert_eq!(input_of("application/octet-stream", Some("Boarding pass.pdf"), 90_000, false), Some(Input::Pdf));
+    assert_eq!(input_of("image/png", Some("ticket.png"), 30_000, false), Some(Input::Picture));
+    assert_eq!(input_of("image/png", Some("logo.png"), 30_000, true), None, "a picture in the HTML");
+    assert_eq!(input_of("image/gif", Some("pixel.gif"), 40, false), None);
+    assert_eq!(input_of("application/pdf", Some("huge.pdf"), 50 << 20, false), None);
+    assert_eq!(input_of("text/plain", Some("notes.txt"), 100, false), None);
+    let scanned = Scanned { found: 0, read_now: true, date_epoch: chrono::Utc::now().timestamp() - 86_400 };
+    let pdf = vec![("application/pdf".to_string(), Some("t.pdf".to_string()), 9000usize, false)];
+    assert!(wants_attachments(&scanned, &pdf));
+    assert!(!wants_attachments(&Scanned { read_now: false, ..scanned }, &pdf), "read before");
+    assert!(!wants_attachments(&Scanned { date_epoch: 1_000, ..scanned }, &pdf), "old mail");
+    assert!(!wants_attachments(&scanned, &[]));
+}
+
+#[test]
+fn bookings_map_one_to_one() {
+    for b in find(FLIGHT).into_iter().chain(find(HOTEL)).chain(find(MIXED)) {
+        assert_eq!(itinerary::from_itinerary(itinerary::to_itinerary(b.clone())), b);
+    }
+}
+
+/// A one-leg BCBP boarding pass (made-up data) for day `day` of the year.
+fn bcbp(day: u32) -> String {
+    format!("M1{:<20}E{:<7}{}{}{:<3}{:<5}{:03}Y{:>4}0001 100", "EXAMPLE/ALICE MS", "ABC123", "ARN", "LHR", "XY", "0123", day, "012A")
+}
+
+#[tokio::test]
+async fn a_wallet_pass_attachment_gives_its_flight() {
+    use std::io::Write;
+    let pass = serde_json::json!({
+        "organizationName": "Example Air", "relevantDate": "2027-02-14T07:05+01:00",
+        "barcodes": [{"format": "PKBarcodeFormatPDF417", "message": bcbp(45)}],
+        "boardingPass": {"transitType": "PKTransitTypeAir"}
+    });
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("pass.json", zip::write::SimpleFileOptions::default()).unwrap();
+    zip.write_all(pass.to_string().as_bytes()).unwrap();
+    let data = zip.finish().unwrap().into_inner();
+    let attachment = crate::imap::types::ImapAttachment {
+        filename: Some("BoardingPass.pkpass".into()),
+        content_type: "application/vnd.apple.pkpass".into(),
+        size: data.len(),
+        data,
+        content_id: None,
+    };
+    let inputs = itinerary::inputs(std::slice::from_ref(&attachment));
+    assert_eq!(inputs.len(), 1);
+    let found = itinerary::from_attachments("user-itin", &inputs, chrono::NaiveDate::from_ymd_opt(2027, 2, 13).unwrap()).await;
+    let b = itinerary::from_itinerary(found.into_iter().next().unwrap());
+    assert_eq!((b.kind, b.start.as_str(), b.start_offset), (BookingKind::Flight, "2027-02-14T07:05", Some(60)));
+    assert_eq!((b.number.as_deref(), b.seat.as_deref(), b.reference.as_deref()), (Some("XY 123"), Some("12A"), Some("ABC123")));
+    assert_eq!(b.title(), "Flight XY 123 ARN → LHR");
+}
+
+#[test]
+fn a_booking_read_again_with_another_key_keeps_its_event() {
+    let c = conn();
+    message(&c, "INBOX", 1, "<f1@air.example.com>", 100);
+    scan(&c, "INBOX", 1, Some(FLIGHT), None, false).unwrap();
+    // As an older reader keyed it (the flight number read differently).
+    c.execute("UPDATE mail_bookings SET item_key = 'old-key' WHERE idx = 0", []).unwrap();
+    c.execute(
+        "INSERT INTO calendar_events (id, title, start_time, end_time) VALUES ('ev-1', 'Flight', '2027-01-12T06:05:00Z', '2027-01-12T07:15:00Z')",
+        [],
+    )
+    .unwrap();
+    store::link(&c, "old-key", Some("ev-1")).unwrap();
+    store::save(&c, "<f1@air.example.com>", &find(FLIGHT), VERSION).unwrap();
+    let again = store::for_message(&c, "INBOX", 1).unwrap();
+    assert_ne!(again[0].key, "old-key");
+    assert_eq!(again[0].event_id.as_deref(), Some("ev-1"), "adding it again updates that event");
+    assert_eq!(again[1].event_id, None, "the other flight is another booking");
+
+    // Another booking in its place (another start) does not take the event.
+    c.execute("UPDATE mail_bookings SET item_key = 'old-key-2', starts_at = starts_at + 3600 WHERE idx = 1", []).unwrap();
+    store::link(&c, "old-key-2", Some("ev-1")).unwrap();
+    store::save(&c, "<f1@air.example.com>", &find(FLIGHT), VERSION).unwrap();
+    assert_eq!(store::for_message(&c, "INBOX", 1).unwrap()[1].event_id, None);
 }

@@ -1,0 +1,12 @@
+Example Cars – reservation confirmed
+
+Reservation number: 77-1203
+Driver: Bob Example
+
+Pick-up: 20/05/2027 09:00
+Sampleton Airport, desk 4
+
+Return: 24/05/2027 17:30
+Sampleton Airport, desk 4
+
+Car group: Compact (Example Hatch or similar)

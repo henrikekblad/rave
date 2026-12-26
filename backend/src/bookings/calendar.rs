@@ -4,7 +4,7 @@
 //! later mail about the same booking); a cancelled booking's event can be
 //! taken out again.
 
-use chrono::{Duration, NaiveDate};
+use chrono::Duration;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -40,7 +40,8 @@ pub struct AddBody {
 }
 
 /// The event's times: start, end, all day, and whether they are floating
-/// (local times in `time_zone`) rather than UTC.
+/// (local times in `time_zone`) rather than UTC. An end can float after a
+/// UTC start: an arrival the mail gives without its offset.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Times {
     pub start: String,
@@ -49,43 +50,44 @@ pub struct Times {
     pub floating: bool,
 }
 
-fn day_after(date: &str) -> String {
-    NaiveDate::parse_from_str(date, "%Y-%m-%d").map(|d| (d + Duration::days(1)).format("%Y-%m-%d").to_string()).unwrap_or_else(|_| date.to_string())
-}
+/// How far behind UTC a zone can be (UTC-12), in seconds.
+const FURTHEST_BEHIND: i64 = 12 * 3600;
 
 /// When the event is, from the booking's times: UTC when the mail gives
 /// offsets (a flight from one zone to another keeps both ends right), else
-/// local times; a date without a time makes it all day, through the last day.
+/// local times; a date without a time makes it all day, from 00:00 on the
+/// first day to 23:59:59 on the last (as the calendar's form stores days).
 pub fn times(b: &Booking) -> Option<Times> {
     let start = b.start_when()?;
     if b.all_day() {
         let last = b.end_when().map_or_else(|| b.start.clone(), |e| e.local.format("%Y-%m-%d").to_string());
         let last = if last < b.start { b.start.clone() } else { last };
-        return Some(Times { start: b.start.clone(), end: day_after(&last), all_day: true, floating: true });
+        return Some(Times { start: format!("{}T00:00:00", b.start), end: format!("{last}T23:59:59"), all_day: true, floating: true });
     }
     let fallback = |s: &When| When { local: s.local + Duration::minutes(if matches!(b.kind, super::BookingKind::Restaurant | super::BookingKind::Event) { 120 } else { 60 }), ..*s };
     let mut end = b.end_when().filter(|e| !e.date_only).unwrap_or_else(|| fallback(&start));
-    // An end without an offset after a start with one: in the start's zone.
-    if start.offset.is_some() && end.offset.is_none() {
+    // An end without an offset after a start with one: in the start's zone
+    // only when the booking names no two places (the same place, as far as
+    // anyone can tell); an arrival elsewhere keeps its wall clock, floating,
+    // rather than a zone guessed wrong.
+    let elsewhere = b.from.as_ref().and_then(|p| p.short()).zip(b.to.as_ref().and_then(|p| p.short())).is_some_and(|(f, t)| !f.eq_ignore_ascii_case(t));
+    if start.offset.is_some() && end.offset.is_none() && !elsewhere {
         end.offset = start.offset;
     }
     if start.offset.is_none() {
         end.offset = None;
     }
-    if end.epoch() < start.epoch() {
+    let mixed = start.offset.is_some() && end.offset.is_none();
+    // Before the start (for a floating end: whatever its zone).
+    if end.epoch() + if mixed { FURTHEST_BEHIND } else { 0 } < start.epoch() {
         end = fallback(&start);
     }
-    Some(match start.offset {
-        Some(_) => {
-            let utc = |w: &When| chrono::DateTime::from_timestamp(w.epoch(), 0).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-            Times { start: utc(&start), end: utc(&end), all_day: false, floating: false }
-        }
-        None => Times {
-            start: start.local.format("%Y-%m-%dT%H:%M:%S").to_string(),
-            end: end.local.format("%Y-%m-%dT%H:%M:%S").to_string(),
-            all_day: false,
-            floating: true,
-        },
+    let utc = |w: &When| chrono::DateTime::from_timestamp(w.epoch(), 0).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let wall = |w: &When| w.local.format("%Y-%m-%dT%H:%M:%S").to_string();
+    Some(match (start.offset, end.offset) {
+        (Some(_), Some(_)) => Times { start: utc(&start), end: utc(&end), all_day: false, floating: false },
+        (Some(_), None) => Times { start: utc(&start), end: wall(&end), all_day: false, floating: false },
+        _ => Times { start: wall(&start), end: wall(&end), all_day: false, floating: true },
     })
 }
 

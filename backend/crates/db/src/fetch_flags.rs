@@ -25,6 +25,11 @@
 //! a flag counts when any copy has it. A message with no copy in the cache
 //! (deleted here, or in a folder not loaded yet) is left until it has one.
 //! `\Answered` is only ever added at the source, never taken away.
+//!
+//! A run looks only at rows marked `flags_dirty` (V170): triggers on
+//! `messages` mark the rows of a message whose copy here was cached,
+//! changed, moved or removed, and every new row starts marked;
+//! [`candidates`] clears those with nothing to send.
 
 use rusqlite::{params, Connection};
 use crate::{DbContext, DbError};
@@ -95,7 +100,7 @@ pub fn note_fetched(conn: &Connection, account_id: i64, message_key: &str, fetch
 /// it starts when it is first seen). Returns the rows set.
 pub fn start(conn: &Connection, account_id: i64) -> Result<usize, DbError> {
     let sent = sent_folders(conn)?;
-    let sql = format!("UPDATE fetch_ledger AS l SET flags_sent = {} WHERE l.account_id = ?1", state_sql(2, sent.len()));
+    let sql = format!("UPDATE fetch_ledger AS l SET flags_sent = {}, flags_dirty = 0 WHERE l.account_id = ?1", state_sql(2, sent.len()));
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
     args.extend(sent.iter().map(|s| s as &dyn rusqlite::ToSql));
     conn.execute(&sql, args.as_slice()).context("start sending flags")
@@ -131,12 +136,27 @@ impl Candidate {
 }
 
 /// Up to `limit` of the account's messages whose state here differs from
-/// what was last sent, the newest first.
+/// what was last sent, the newest first. Only rows marked dirty are looked
+/// at; those with nothing to send (the same as sent, no copy here, not
+/// sendable) are cleared first, in one statement, so a change made
+/// meanwhile marks its row again.
 pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Candidate>, DbError> {
     let sent = sent_folders(conn)?;
+    {
+        let clear = format!(
+            "UPDATE fetch_ledger SET flags_dirty = 0 WHERE id IN (
+                 SELECT id FROM (SELECT l.id, l.flags_sent, {} AS here, ({SENDABLE}) AS sendable FROM fetch_ledger l WHERE l.account_id = ?1 AND l.flags_dirty = 1)
+                 WHERE NOT sendable OR here IS NULL OR here = flags_sent
+             )",
+            state_sql(2, sent.len())
+        );
+        let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
+        args.extend(sent.iter().map(|s| s as &dyn rusqlite::ToSql));
+        conn.execute(&clear, args.as_slice()).context("flags looked at")?;
+    }
     let sql = format!(
         "SELECT id, message_key, remote_folder, remote_uid, uid_validity, size, fetched_at, here, flags_sent, flags_fetched FROM (
-             SELECT l.*, {} AS here FROM fetch_ledger l WHERE {SENDABLE}
+             SELECT l.*, {} AS here FROM fetch_ledger l WHERE l.flags_dirty = 1 AND {SENDABLE}
          ) WHERE here IS NOT NULL AND (flags_sent IS NULL OR flags_sent != here)
          ORDER BY id DESC LIMIT ?2",
         state_sql(3, sent.len())
@@ -301,6 +321,47 @@ mod tests {
         assert!(fa::update_account(&conn, id, &on, None, 400).unwrap());
         assert_eq!(fa::get_account(&conn, id).unwrap().unwrap().flags_since, Some(400));
         assert!(candidates(&conn, id, 10).unwrap().is_empty(), "marked unread while it was off: not sent");
+    }
+
+    /// The ledger rows marked dirty: (key, dirty).
+    fn dirty(conn: &Connection) -> Vec<(String, bool)> {
+        conn.prepare("SELECT message_key, flags_dirty FROM fetch_ledger ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    #[test]
+    fn only_rows_whose_message_changed_here_are_looked_at() {
+        let conn = open_test_db();
+        folder(&conn, "INBOX", "");
+        folder(&conn, "Archive", "");
+        let on = AccountFields { flags_to_source: Some(true), ..fields() };
+        let id = fa::insert_account(&conn, &on, b"x", 10).unwrap();
+        for (uid, key) in [(1, "<a@x>"), (2, "<b@x>")] {
+            row(&conn, id, key, "lmtp", 20);
+            message(&conn, "INBOX", uid, key, "");
+        }
+        set_sent(&conn, &[(1, 0), (2, 0)]).unwrap();
+        // Looked at once: nothing to send, both cleared.
+        assert!(candidates(&conn, id, 10).unwrap().is_empty());
+        assert_eq!(dirty(&conn), vec![("<a@x>".into(), false), ("<b@x>".into(), false)]);
+        // A flag here marks its row only; the next run sends it.
+        crate::messages::update_message_flags(&conn, "INBOX", 2, "\\Seen").unwrap();
+        assert_eq!(dirty(&conn), vec![("<a@x>".into(), false), ("<b@x>".into(), true)]);
+        let c = candidates(&conn, id, 10).unwrap();
+        assert_eq!(c.iter().map(|c| c.message_key.as_str()).collect::<Vec<_>>(), vec!["<b@x>"]);
+        set_sent(&conn, &[(c[0].ledger_id, SEEN)]).unwrap();
+        assert!(candidates(&conn, id, 10).unwrap().is_empty());
+        assert_eq!(dirty(&conn)[1], ("<b@x>".into(), false));
+        // A copy elsewhere read (or removed again) marks it too.
+        message(&conn, "Archive", 1, "<a@x>", "\\Flagged");
+        assert_eq!(candidates(&conn, id, 10).unwrap()[0].here, FLAGGED);
+        set_sent(&conn, &[(1, FLAGGED)]).unwrap();
+        conn.execute("DELETE FROM messages WHERE folder = 'Archive'", []).unwrap();
+        assert_eq!(candidates(&conn, id, 10).unwrap()[0].here, 0);
     }
 
     #[test]

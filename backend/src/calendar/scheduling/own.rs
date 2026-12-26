@@ -373,6 +373,9 @@ pub(super) struct Prepared {
     pub(super) current: Option<super::Message>,
     /// The event as it was, for an update held back ([`super::deferred`]).
     pub(super) baseline: super::deferred::Baseline,
+    /// The event's iCalendar UID (as it was, for one deleted): what updates
+    /// held back for it are found by.
+    pub(super) uid: String,
 }
 
 /// Plan a change of an own event and keep its scheduling state: SEQUENCE
@@ -424,10 +427,8 @@ pub(super) fn prepare(
     let old_seq = before.as_ref().map(|b| b.sequence).or(after.as_ref().map(|a| a.sequence)).unwrap_or(0);
     let before_ics = before.as_ref().map(|b| render(b, &sender, &old_guests, old_seq, now));
     let before_obj = before_ics.as_deref().and_then(|t| Object::parse(t, None));
-    let baseline = super::deferred::Baseline {
-        ics: before_ics.clone().unwrap_or_default(),
-        statuses: before.as_ref().filter(|b| !b.statuses.is_empty()).map(|b| serde_json::to_string(&b.statuses).unwrap_or_default()),
-    };
+    let baseline = super::deferred::Baseline { ics: before_ics.clone().unwrap_or_default() };
+    let uid = base.uid();
     let mut sequence = old_seq;
     if let Some(a) = &after {
         let draft = Object::parse(&render(a, &sender, &new_guests, old_seq, now), None);
@@ -466,6 +467,7 @@ pub(super) fn prepare(
         old_sequence: old_seq,
         current: after_obj.as_ref().and_then(|a| super::current_request(a, &me, now)),
         baseline,
+        uid,
     }))
 }
 
@@ -495,6 +497,72 @@ pub(super) fn record_sent(conn: &Connection, p: &Prepared, queued: bool) -> Resu
     conn.execute(
         "UPDATE calendar_events SET i_organize = 1, organizer = ?2, guest_status = ?3 WHERE id = ?1",
         params![id, p.organizer, json],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// After a change's update was held back ([`super::deferred`]): the user
+/// organizes the meeting, and each guest keeps the SEQUENCE they last got
+/// as `sent` (the event's SEQUENCE is already raised), so an answer to
+/// what they have still counts while the update waits and an undo keeps
+/// it. They are asked again once it goes out ([`note_delivered`]).
+pub(super) fn record_deferred(conn: &Connection, p: &Prepared) -> Result<(), String> {
+    let Some(id) = p.master.as_deref() else { return Ok(()) };
+    let Some(ev) = load_master(conn, id)? else { return Ok(()) };
+    let mut statuses = ev.statuses.clone();
+    for m in p.messages.iter().filter(|m| m.method == super::Method::Request && m.recurrence_id.is_empty()) {
+        for g in &m.to {
+            let st = statuses.entry(g.clone()).or_insert_with(GuestStatus::needs_action);
+            st.sent = Some(st.sent.unwrap_or(p.old_sequence));
+        }
+    }
+    let json = (!statuses.is_empty()).then(|| serde_json::to_string(&statuses).unwrap_or_default());
+    conn.execute(
+        "UPDATE calendar_events SET i_organize = 1, organizer = ?2, guest_status = ?3 WHERE id = ?1",
+        params![id, p.organizer, json],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// The outbox worker sent the entry `outbox_id` to `to`: when it is a
+/// whole-event invitation of one of the user's own meetings, its guests
+/// have that SEQUENCE now (as [`record_sent`] notes when the invitation is
+/// queued; for an update held back, [`record_deferred`] waited until now):
+/// a guest who gets a higher one than they had is asked again. Anything
+/// else (plain mail, cancellations, a shared calendar's meeting kept in
+/// another database) is left alone.
+pub fn note_delivered(conn: &Connection, outbox_id: &str, to: &[String]) -> Result<(), String> {
+    let row: Option<(String, i64, String)> = conn
+        .query_row(
+            "SELECT ical_uid, sequence, target FROM itip_log
+             WHERE direction = 'out' AND message_id = ?1 AND method = 'REQUEST' AND recurrence_id = '' ORDER BY id DESC LIMIT 1",
+            [outbox_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((uid, sequence, target)) = row else { return Ok(()) };
+    let Some(ev) = load_master(conn, &target)?.filter(|e| e.i_organize && e.uid() == uid) else { return Ok(()) };
+    let guests = attendee_addresses(&ev.master.attendees);
+    let mut statuses = ev.statuses.clone();
+    let mut changed = false;
+    for g in to.iter().map(|a| address_of(a)).filter(|a| guests.contains(a)) {
+        let st = statuses.entry(g).or_insert_with(GuestStatus::needs_action);
+        let had = st.sent.unwrap_or(ev.sequence);
+        if sequence > had {
+            *st = GuestStatus::needs_action();
+            st.sent = Some(sequence);
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1",
+        params![ev.master.id, serde_json::to_string(&statuses).map_err(|e| e.to_string())?],
     )
     .map(|_| ())
     .map_err(|e| e.to_string())
@@ -612,29 +680,26 @@ pub(super) async fn run(
             };
             let current = p.current.clone();
             if *mode == deliver::Mode::Defer && super::deferred::deferrable(&p.messages) && p.guests <= super::MAX_GUESTS && !services.config.demo.mode {
-                let (outcome, withdrawn) = defer(services, session, from, &p).await;
-                if let Some(statuses) = withdrawn {
-                    // Nothing asked the guests again: their answers stand.
-                    let id = p.master.clone();
-                    let written = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| {
-                        match id {
-                            Some(id) => conn.execute("UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1", params![id, statuses]).map(|_| ()).map_err(|e| e.to_string()),
-                            None => Ok(()),
-                        }
-                    })
-                    .await;
-                    if let Err(e) = written {
-                        tracing::warn!(error = %e, "Scheduling: restoring the guests' answers failed");
-                    }
-                }
-                outcome
+                defer(services, session, from, &p).await
             } else {
                 deliver::send(services, session, from, (p.messages.clone(), current), p.guests, &p.target, mode).await
             }
         };
+        // Updates held back for the event give way to a change the guests
+        // are not told of, and to its deletion whatever became of the
+        // cancellation (`deferred::drop_pending`); one sent at once has
+        // settled them already (`deferred::settle_pending`).
+        let told = !quiet && matches!(mode, deliver::Mode::Now | deliver::Mode::Defer);
+        if !told || p.master.is_none() {
+            withdraw_pending(services, session, &p.uid).await;
+        }
         if matches!(outcome.status, "queued" | "held" | "deferred") && outcome.guests > 0 {
-            let queued = outcome.status != "held";
-            let written = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| record_sent(conn, &p, queued)).await;
+            let status = outcome.status;
+            let written = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| match status {
+                "deferred" => record_deferred(conn, &p),
+                s => record_sent(conn, &p, s != "held"),
+            })
+            .await;
             if let Err(e) = written {
                 tracing::warn!(error = %e, "Scheduling: noting the invitations sent failed");
             }
@@ -657,14 +722,34 @@ pub(super) async fn run(
     total
 }
 
-/// Hold a change's update back ([`super::deferred::defer`]): its outcome,
-/// and the guests' answers to restore when it was withdrawn.
+/// Withdraw the updates held back for the event `uid` in the session user's
+/// outbox, where [`defer`] puts them ([`super::deferred::drop_pending`]).
+async fn withdraw_pending(services: &crate::app::AppServices, session: &crate::auth::session::SessionState, uid: &str) {
+    let (uid, now) = (uid.to_string(), Utc::now().timestamp());
+    let dropped = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+        super::deferred::drop_pending(conn, &uid, now).map_err(|r| format!("{r:?}"))
+    })
+    .await;
+    match dropped {
+        Ok(ids) => {
+            for id in ids {
+                services
+                    .event_bus
+                    .publish(&session.user_hash, crate::realtime::events::MailEvent::OutboxStateChanged { id, state: "cancelled".to_string(), fail_reason: None })
+                    .await;
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "Scheduling: withdrawing the updates held back failed"),
+    }
+}
+
+/// Hold a change's update back ([`super::deferred::defer`]): its outcome.
 async fn defer(
     services: &crate::app::AppServices,
     session: &crate::auth::session::SessionState,
     from: deliver::SendAs,
     p: &Prepared,
-) -> (Outcome, Option<Option<String>>) {
+) -> Outcome {
     let settings = super::settings();
     let login = session.email.clone();
     let now = Utc::now().timestamp();
@@ -699,8 +784,8 @@ async fn defer(
                         .await;
                 }
             }
-            let status = if d.withdrawn.is_some() { "withdrawn" } else if d.ids.is_empty() { "none" } else { "deferred" };
-            let outcome = Outcome {
+            let status = if d.withdrawn { "withdrawn" } else if d.ids.is_empty() { "none" } else { "deferred" };
+            Outcome {
                 status,
                 guests: d.guests,
                 method,
@@ -708,18 +793,17 @@ async fn defer(
                 outbox: d.ids.clone(),
                 due: (!d.ids.is_empty()).then_some(d.due),
                 ..Default::default()
-            };
-            (outcome, d.withdrawn)
+            }
         }
         Ok(Err((r, from))) => {
             if let deliver::Refusal::Db(e) = &r {
                 tracing::warn!(error = %e, "Holding back a calendar update failed");
             }
-            (Outcome { status: if matches!(r, deliver::Refusal::Db(_)) { "failed" } else { "refused" }, from, code: r.code(), ..Default::default() }, None)
+            Outcome { status: if matches!(r, deliver::Refusal::Db(_)) { "failed" } else { "refused" }, from, code: r.code(), ..Default::default() }
         }
         Err(e) => {
             tracing::warn!(error = %e, "Holding back a calendar update failed");
-            (Outcome { status: "failed", ..Default::default() }, None)
+            Outcome { status: "failed", ..Default::default() }
         }
     }
 }

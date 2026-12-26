@@ -1270,6 +1270,8 @@
       "applyNowNoForward": "Les messages déjà présents ne sont pas transférés ; les autres actions leur sont appliquées.",
       "applyNowNewMailOnly": "Le transfert et l’enregistrement dans Fichiers ne concernent que le nouveau courrier : rien ne serait fait aux messages déjà présents.",
       "applyNowNoSave": "Les pièces jointes des messages déjà présents ne sont pas enregistrées dans Fichiers ; les autres actions s’appliquent à eux.",
+      "applyNowUncountable": "Impossible d’appliquer aux messages déjà présents : certaines conditions ne peuvent pas y être vérifiées.",
+      "applyNowAtLeastDestructive": "Impossible d’appliquer aux messages déjà présents : seul le début du texte de chaque message est conservé, le nombre peut donc être trop bas, et cette règle supprime.",
       "applyNowFailed": "Le filtre a été enregistré, mais n'a pas pu être appliqué aux messages déjà présents : {reason}",
       "fromSearch": {
         "title": "Créer un filtre",
@@ -4384,6 +4386,7 @@
       "script": "Un script ({ext}) : l’ouvrir le lance sur votre ordinateur",
       "diskImage": "Une image disque ({ext}) : ouverte, elle devient un lecteur dont les programmes échappent aux contrôles habituels des fichiers téléchargés",
       "officeMacros": "Un fichier Office avec des macros ({ext}) : elles exécutent du code si vous les activez",
+      "webPage": "Une page web ({ext}) : ouverte, elle s'exécute dans votre navigateur et peut imiter la page de connexion de n'importe quel site",
       "doubleExtension": "Un nom trompeur : {decoy} devant la vraie extension {real}",
       "hiddenCharacters": "Le nom contient des caractères qui inversent le sens de lecture ; son vrai nom est {name}",
       "disguisedProgram": "Le fichier est un programme, quoi qu’en disent son nom ou son type",
@@ -4581,6 +4584,7 @@
       "mismatch": "Le lien affiche {shown} mais mène à {host}",
       "lookalike": "{host} est écrit pour ressembler à {like}",
       "mixedScript": "{host} mélange des lettres de différents alphabets",
+      "unchecked": "{host} est un nom international que Rave n'a pas pu vérifier",
       "confirmTitle": "Ouvrir ce lien ?",
       "confirmGoOn": "Ouvrir quand même"
     },
