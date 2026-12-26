@@ -1225,6 +1225,25 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   what a shared build host measures (medians of three with 6 build jobs, before → after: a test
   build after a change to a route 61 → 56 s, an incremental release build 30 → 33 s, clippy
   33 → 39 s, a test build after a change to a chat file 62 → 59 s).
+  Then the rest of the chat followed, so that the server no longer depends on matrix-sdk or
+  matrix-sdk-ui (`cargo tree -p rav-email-server -e normal --depth 1` lists neither): the client
+  manager with its sync handlers, push and webhooks, external accounts, removed rooms, the kept
+  pages, filling the chat search index, the chat helpers of the routes and agents, the chat routes'
+  handlers (the server still registers them, with the session check, CSRF and the demo's rules)
+  and sending files. What chat needs of the server goes through `rave_chat::host::ChatHost`, a
+  trait object the server installs at start (events as the `MailEvent`s of the same names, Web
+  Push, webhooks, the Tantivy chat index and its file readers, the boards' worker, task
+  removal), and `rave_chat::web::WebHost`, installed with the router (the session, the
+  configuration, errors answered as `AppError`); secrets are sealed with the server's `SecretBox`
+  and external homeservers checked against `MATRIX_ALLOWED_PRIVATE_HOSTS` through small traits
+  handed to `rave_chat::init`. Shared boards stay with the tasks and reach their rooms through
+  `rave_chat::handle` (IDs as strings, events as JSON); chat search and serving media stay in the
+  server. The server crate is about 3.5 % smaller again (324k → 313k lines; rave-chat 9k → 22k)
+  and its builds are faster (medians of three with 6 build jobs on a shared build host, 1-minute
+  load about 4–14 after against 4–28 before; before → after: a test build after a change to a
+  route 50 → 40 s, an incremental release build 26 → 25 s, clippy 26 → 24 s, a test build after a
+  change to a chat file 49 → 44 s; the first full builds: tests 411 → 335 s, release 834 → 689 s,
+  clippy 225 → 147 s, one run each).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config

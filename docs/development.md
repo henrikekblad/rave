@@ -134,7 +134,7 @@ rest, and no single `rustc` holds all the code at once:
 | `rave-text` (`crates/text`) | The plain text of mail bodies: message snippets, HTML made plain (used by `rave-decode` and `rave-db`) | `crate::snippet` |
 | `rave-smime` (`crates/smime`) | S/MIME in received mail: which messages are S/MIME, signatures checked (OpenSSL) against the system's roots and Mozilla's email roots (`roots/mozilla-email.pem`, made by `roots/generate.py` from a pinned NSS `certdata.txt`, MPL 2.0), the content of opaque signed mail, an encrypted message's envelope as DER for the browser | `crate::smime` and `routes::smime` use it |
 | `rave-calendar` (`crates/calendar`) | The calendar without the server around it: iCalendar read and edited, time zones, `.ics` files and subscribed feeds, CalDAV objects to and from Rave's events, the calendar tables with recurrence and RDATE expansion, the fetch error codes, the event colours, and what a guest or a shared calendar's member sees of an event | `crate::calendar::{ical_edit, tz, ics, feed, safe_link}`, `crate::caldav_server::ical_map`, `crate::db::{calendar, calendar_series, calendars}`, `crate::calendar::http::codes`, `crate::calendar::store::{PALETTE, nearest_color}`, `crate::calendar::sharing::{Role, SharedInfo}`, `crate::calendar::scheduling::own::GuestView` |
-| `rave-chat` (`crates/chat`) | Chat without the server around it (feature `matrix`, with matrix-sdk): rooms and what the chat list shows of them, bridge special messages, contact names for numbers, notification levels and snoozes, personal history removal, media and the media cache, large uploads and files not kept, the bridges' provisioning API and internal mode, device verification, sync supervision and slow-request timing; without `matrix` only `ChatPerson` and the board room type | `crate::matrix::{rooms, special, names, mute, history, media, upload, unkept, bridges, internal, verify, supervise, timing, Account, now_ms}`, `crate::matrix::boards::is_board`, `crate::contacts::chat_suggest::ChatPerson`, `crate::tasks::shared::ROOM_TYPE` |
+| `rave-chat` (`crates/chat`) | Chat, with all of matrix-sdk (feature `matrix`): the clients (`manager`: one per user and account, their sync, the events they hand on, push and webhooks), external accounts, rooms removed without sync saying so, the rooms' kept newest pages, filling the chat search index, rooms and what the chat list shows of them, bridge special messages, contact names for numbers, notification levels and snoozes, personal history removal, media and the media cache, large uploads and files not kept, the bridges' provisioning API and internal mode, device verification, sync supervision, slow-request timing, the chat routes' handlers (`routes`) and rooms for the server's own code (`handle`); without `matrix` only plain types (`ChatPerson`, `ChatDoc`, `ChatMeta`, the board room type and limit, `list_thumbnail`) | `crate::matrix::*` (everything but `host`, `boards`, `board_*`, `chat_search` and the server's `media`, `timing`, `init`), `crate::contacts::chat_suggest::ChatPerson`, `crate::tasks::shared::{ROOM_TYPE, MAX_SHARED_BOARDS}`, `crate::search::chat::{ChatDoc, Removal, list_thumbnail}`, `crate::webhooks::ChatMeta`, `crate::web_push::{ChatPush, ChatSource}`, `crate::unread_badge::ChatBadgeRoom`, `crate::realtime::events::ChatTypingUser`, `crate::users::shutdown::CHAT_OWNER_FILE` |
 
 The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
 so the rest of its code does not know the difference: `src/db/mod.rs` is `pub use rave_db::*` plus
@@ -142,13 +142,20 @@ the calendar's tables (rave-calendar, with the iCalendar code that reads a serie
 the tables whose queries need the server's own code, which stay there (the tag and bulk jobs':
 their undo reads the job plans). Fetching calendars (subscriptions, CalDAV accounts, Google,
 Microsoft), the routes, the CalDAV server's handlers and store, sharing, scheduling, reminders and
-free/busy stay in the server: they need its state, HTTP client or mail. Of the chat, the clients
-themselves (`MatrixManager`, its sync handlers, push and webhooks), external accounts, the chat
-search index, the rooms' newest pages (`pages`, sealed with the server's `SecretBox`) and
-removed rooms (`gone`), shared boards, the routes and the agents' tools stay in the server; it gives
-rave-chat what it needs at start (`history::init`: the user databases and how a room's indexed
-documents are removed, `RoomUpdates` for the event bus), and `media` and `timing` there add the
-parts that need the running clients or axum (`retention_changed`, `slow_requests`). A new migration goes in `crates/db/migrations/` (the server database's in
+free/busy stay in the server: they need its state, HTTP client or mail. The server does not
+depend on matrix-sdk: what chat needs of it goes through `rave_chat::host::ChatHost`, a trait
+object the server installs at start (`src/matrix/host.rs`): events to the bus (`ChatEvent`, the
+`MailEvent`s of the same names), Web Push, webhooks, the Chat badge's count, the chat search
+index (Tantivy, `search::chat`) and its file readers, the shared boards' worker, task removal, the
+signed-in user and configuration of a chat request (`web::ChatUser`, `web::ChatConfig`) and how
+a chat error answers (as the `AppError` of the same shape, `From<ChatError>`); secrets are sealed
+with the server's `SecretBox` (`host::Sealer`) and external homeservers checked against its list
+of private hosts (`host::AddressGuard`), both handed to `rave_chat::init` with the key file. The
+server registers the chat routes (with the session check, CSRF and the demo's rules) and keeps
+their contract docs; serving media, e-mails, avatars and video posters stays in its
+`routes::chat_media`. Shared boards (`matrix::boards`, `board_*`) stay with the tasks and reach
+their rooms through `rave_chat::handle::{RoomHandle, ClientHandle}`, which take IDs as strings and
+events as JSON; chat search stays with the search engine (`matrix::chat_search`). A new migration goes in `crates/db/migrations/` (the server database's in
 `crates/db/migrations_server/`). What the crates need of the server stays in the server (the OCR
 worker's limits and slots, routes, sessions): a crate never depends on the server. A crate has only
 the dependencies and features it uses; the server's features `ocr`, `heic`, `matrix`, `stickers`
