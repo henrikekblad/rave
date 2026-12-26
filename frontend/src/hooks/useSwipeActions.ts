@@ -57,6 +57,12 @@ export function unreadConversationUids(row: MessageHeader, detail: MessageDetail
  */
 export function useSwipeActions(): {
   folders: SwipeFolders;
+  /**
+   * The special folders for mail in `folder`: its own mailbox's (a shared
+   * mailbox has its own Archive, Trash and Junk), whatever folder is open,
+   * for lists over several folders (a search, All Sent).
+   */
+  foldersOf: (folder: string) => SwipeFolders;
   run: (action: SwipeAction, row: MessageHeader) => Promise<void>;
   archiveOpen: (detail: MessageDetail, folder: string) => Promise<void>;
   /** Move the row's conversation (in its folder) to `toFolder`, with Undo. */
@@ -75,15 +81,19 @@ export function useSwipeActions(): {
 
   // The open folder's (a shared mailbox has its own Archive, Trash and Junk).
   const activeFolder = useUiStore((s) => s.activeFolder);
-  const folders = useMemo<SwipeFolders>(() => {
-    const list = foldersData?.folders ?? [];
-    return {
-      archive: findSpecialFolder(list, "archive", activeFolder),
-      trash: findSpecialFolder(list, "trash", activeFolder),
-      spam: findSpecialFolder(list, "spam", activeFolder),
-      snoozed,
-    };
-  }, [foldersData, snoozed, activeFolder]);
+  const foldersOf = useCallback(
+    (from: string): SwipeFolders => {
+      const list = foldersData?.folders ?? [];
+      return {
+        archive: findSpecialFolder(list, "archive", from),
+        trash: findSpecialFolder(list, "trash", from),
+        spam: findSpecialFolder(list, "spam", from),
+        snoozed,
+      };
+    },
+    [foldersData, snoozed],
+  );
+  const folders = useMemo<SwipeFolders>(() => foldersOf(activeFolder), [foldersOf, activeFolder]);
 
   const { mutate: setFlags } = updateFlags;
   const { mutateAsync: move } = moveMessage;
@@ -145,14 +155,15 @@ export function useSwipeActions(): {
    */
   const archiveOpen = useCallback(
     async (detail: MessageDetail, folder: string) => {
-      if (!folders.archive) {
+      const archive = foldersOf(folder).archive;
+      if (!archive) {
         toast.error(translate("mailList")("noArchiveFolder"));
         return;
       }
       const uids = conversationUids({ uid: detail.uid, folder_name: folder } as MessageHeader, detail);
-      await moveUids(folder, uids, folders.archive, translate("mailList")("archived"));
+      await moveUids(folder, uids, archive, translate("mailList")("archived"));
     },
-    [folders.archive, moveUids],
+    [foldersOf, moveUids],
   );
 
   const moveTo = useCallback(
@@ -184,6 +195,9 @@ export function useSwipeActions(): {
   const run = useCallback(
     async (action: SwipeAction, row: MessageHeader) => {
       const folder = row.folder_name;
+      // The row's own mailbox's folders: in a list over several (All Sent)
+      // the open folder may be another mailbox's.
+      const targets = foldersOf(folder);
       switch (action) {
         case "read": {
           if (row.unread_count > 0) {
@@ -201,11 +215,11 @@ export function useSwipeActions(): {
           return;
         }
         case "archive":
-          if (folders.archive) await moveConversation(row, folders.archive, translate("mailList")("archived"));
+          if (targets.archive) await moveConversation(row, targets.archive, translate("mailList")("archived"));
           return;
         case "spam": {
-          if (!folders.spam) return;
-          const spamFolder = folders.spam;
+          if (!targets.spam) return;
+          const spamFolder = targets.spam;
           const uids = conversationUids(row, await loadConversation(row));
           for (const uid of uids) spam({ folder, uid });
           // Undo also tells the server it was not spam after all.
@@ -213,8 +227,8 @@ export function useSwipeActions(): {
           return;
         }
         case "delete": {
-          if (folders.trash && folder !== folders.trash) {
-            await moveConversation(row, folders.trash, translate("mailList")("movedToTrash"));
+          if (targets.trash && folder !== targets.trash) {
+            await moveConversation(row, targets.trash, translate("mailList")("movedToTrash"));
             return;
           }
           // Already in Trash (or no Trash): gone for good, like the phone's delete button.
@@ -227,10 +241,10 @@ export function useSwipeActions(): {
           return;
       }
     },
-    [folders, loadConversation, moveConversation, setFlags, spam, ham, remove],
+    [foldersOf, loadConversation, moveConversation, setFlags, spam, ham, remove],
   );
 
-  return { folders, run, archiveOpen, moveTo, notSpam };
+  return { folders, foldersOf, run, archiveOpen, moveTo, notSpam };
 }
 
 /**
@@ -250,7 +264,7 @@ export function useRowSwipe(
   pickSnooze: (at: Date) => void;
 } {
   const { data: prefs } = useDisplayPreferences();
-  const { folders, run } = useSwipeActions();
+  const { folders, foldersOf, run } = useSwipeActions();
   const snoozeWithUndo = useSnoozeWithUndo();
   const prefersReducedMotion = useReducedMotion();
   const [snoozeTarget, setSnoozeTarget] = useState<MessageHeader | null>(null);
@@ -277,11 +291,12 @@ export function useRowSwipe(
             right: parseSwipeAction(prefs?.swipe_right, DEFAULT_SWIPE_RIGHT),
             left: parseSwipeAction(prefs?.swipe_left, DEFAULT_SWIPE_LEFT),
             folders,
+            foldersOf,
             reducedMotion: !!prefersReducedMotion || animationsOff,
             onAction,
           }
         : undefined,
-    [enabled, prefs?.swipe_right, prefs?.swipe_left, folders, prefersReducedMotion, animationsOff, onAction],
+    [enabled, prefs?.swipe_right, prefs?.swipe_left, folders, foldersOf, prefersReducedMotion, animationsOff, onAction],
   );
 
   const closeSnooze = useCallback(() => setSnoozeTarget(null), []);

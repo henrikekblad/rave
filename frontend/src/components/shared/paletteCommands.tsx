@@ -36,6 +36,7 @@ import {
 import { useDemo } from "@/components/shared/DemoLocked";
 import { formatFolderName } from "@/components/mail/FolderTree";
 import { sharedDisplayName } from "@/components/mail/folderTreeModel";
+import { COMBINED_KINDS, combinedFolders, combinedQuery, openCombinedView } from "@/lib/combinedFolders";
 import { accountLabels } from "@/components/settings/accounts/model";
 import { useMailNavBadge, type NavBadgeState } from "@/components/shared/NavMarkRead";
 import { useChatConnected } from "@/hooks/useChat";
@@ -111,6 +112,7 @@ const GO_TO_FOLDERS = new Set(["inbox", "Sent", "Drafts", "Trash"]);
  */
 function usePaletteFolders(): PaletteCommand[] {
   const t = useTranslations("commandPalette");
+  const tCombined = useTranslations("folderTree.combined");
   const en = EN_MESSAGES.commandPalette;
   const { data } = useFolders();
   const { data: prefs } = useDisplayPreferences();
@@ -143,6 +145,19 @@ function usePaletteFolders(): PaletteCommand[] {
       keywords: [...folderWords, raw],
       icon: <Folder className="size-4" />,
       run: () => goToFolder(f.name),
+    });
+  }
+
+  // All Sent, All Drafts, All Archive, as the folder list has them (more than one folder to gather).
+  for (const kind of COMBINED_KINDS) {
+    if (combinedFolders(folders, kind).length < 2) continue;
+    out.push({
+      id: `combined:${kind}`,
+      group: "folders",
+      label: tCombined(kind),
+      keywords: [...folderWords, combinedQuery(kind)],
+      icon: <Folder className="size-4" />,
+      run: () => openCombinedView(kind),
     });
   }
 

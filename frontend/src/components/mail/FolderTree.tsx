@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { createContext, Fragment, useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { SELECTED_BG_INTERACTIVE } from "@/lib/selectionTint";
 import {
   Inbox,
@@ -39,6 +39,7 @@ import { UnreadBadge } from "@/components/mail/UnreadBadge";
 import { FolderPinIcon } from "@/components/mail/FolderPinIcon";
 import { ArchiveAsTagsDialog } from "@/components/mail/ArchiveAsTagsDialog";
 import { SavedSearchSection } from "@/components/mail/SavedSearchSection";
+import { CombinedFolderEntries } from "@/components/mail/CombinedFolderEntries";
 import { OutboxFolderRow } from "@/components/shared/OutboxFolderRow";
 import type { Folder as FolderType } from "@/types/folder";
 import { buildFolderTree, filterFolderTree, isDraftsFolder, splitShared, type SharedGroup, type TreeNode } from "@/components/mail/folderTreeModel";
@@ -1053,21 +1054,26 @@ export function FolderTree() {
             {filtered && !visible.length && <p className="px-2 text-sm text-muted-foreground">{t("noMatches")}</p>}
             <SidebarContext.Provider value={sidebar}>
               {visible.map((node) => (
-                <FolderTreeNodeItem
-                  key={node.folder.name}
-                  node={node}
-                  renamingFolder={renamingFolder}
-                  setRenamingFolder={setRenamingFolder}
-                  collapsed={collapsed}
-                  onToggle={toggleCollapsed}
-                  yearsFolder={yearsFolder}
-                  yearsOpen={yearsOpen}
-                  onToggleYears={toggleYearsOpen}
-                  sourcesFolder={sourcesFolder}
-                  sourcesOpen={sourcesOpen}
-                  onToggleSources={toggleSourcesOpen}
-                  emptyKinds={emptyKinds}
-                />
+                <Fragment key={node.folder.name}>
+                  <FolderTreeNodeItem
+                    node={node}
+                    renamingFolder={renamingFolder}
+                    setRenamingFolder={setRenamingFolder}
+                    collapsed={collapsed}
+                    onToggle={toggleCollapsed}
+                    yearsFolder={yearsFolder}
+                    yearsOpen={yearsOpen}
+                    onToggleYears={toggleYearsOpen}
+                    sourcesFolder={sourcesFolder}
+                    sourcesOpen={sourcesOpen}
+                    onToggleSources={toggleSourcesOpen}
+                    emptyKinds={emptyKinds}
+                  />
+                  {/* All Sent, All Drafts, All Archive: next to the inbox (and its accounts). */}
+                  {node.folder.name === inboxName && (
+                    <CombinedFolderEntries folders={data.folders} filtered={filtered} indentPx={folderIndentPx(0)} formatName={formatFolderName} />
+                  )}
+                </Fragment>
               ))}
               {visibleShared.map((g: SharedGroup) => (
                 <div key={g.mailboxId} role="group" aria-label={t("sharedMailbox", { name: g.name })} data-testid="shared-mailbox-tree" className="mt-2 flex flex-col gap-0.5">

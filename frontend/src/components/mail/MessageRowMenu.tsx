@@ -133,7 +133,9 @@ export function MessageRowMenu({
   const folder = message.folder_name;
   const [panel, setPanel] = useState<Panel>("main");
 
-  const { folders, run, moveTo, notSpam } = useSwipeActions();
+  const { foldersOf, run, moveTo, notSpam } = useSwipeActions();
+  // The row's own mailbox's Archive, Trash and Junk (in a list over several folders the open one may be another's).
+  const folders = foldersOf(folder);
   const { data: foldersData } = useFolders();
   const allFolders = useMemo(() => foldersData?.folders ?? [], [foldersData]);
   const sharedFolder = allFolders.find((f) => f.name === folder)?.shared;

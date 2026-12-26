@@ -13,6 +13,47 @@ The open folder stays visible until you leave it. Nested folders appear with the
 Choose **All folders** to restore your full tree. Search, move and copy always use the full folder list.
 The view and pins follow your mailbox across browsers and the Android app.
 
+### All Sent, All Drafts and All Archive
+
+Rave keeps your mail in one mailbox: what your other accounts fetch arrives in its Inbox (or
+their *Deliver to folder*), and what you send from any of your addresses is saved in its one
+Sent folder. So your own Sent already holds the mail of every account. What it does not hold is
+the mail of the [shared mailboxes](shared-mailboxes.md) you are in (each keeps its own Sent,
+Drafts and Archive) and the folders under your own (`Sent/2019`, `Archive/2023`, as an import or
+another mail program leaves them). Right under the Inbox (and its accounts), the folder list has
+an entry that gathers them, newest first:
+
+| Entry | What it lists |
+|---|---|
+| **All Sent** | Your Sent folder (found by its special use, else a common name such as *Sent Items*), each shared mailbox's Sent, and every folder under one of them |
+| **All Drafts** | Your Drafts folder, each shared mailbox's Drafts, and the folders under them |
+| **All Archive** | Your archive (the folder *Archive* moves to), each shared mailbox's Archive, and the folders under them |
+
+- An entry is there only when it gathers more than one folder; with no shared mailbox and no
+  folders under your own, Sent is all there is and none shows. In the *Unread & pinned* view an
+  entry shows only while it has something to count, or while it is open.
+- Each counts as its folders do: unread mail for All Sent and All Archive, the drafts waiting
+  for All Drafts. Its tooltip lists the folders it takes.
+- The list has the message list's rows, as Starred does: each row's chip says whose mail it is,
+  the shared mailbox's name, or in your own Sent and Drafts the connected account whose address
+  it was sent from (your mailbox's address for the rest), in your own archive the account the
+  mail came to. A folder under the one of its kind adds its path (*Work · 2019*).
+- Everything acts on the message where it is: opening it opens it in its own folder, a draft
+  opens in the composer (one waiting in the outbox with *Send later* shows the outbox instead),
+  a reply goes out from the identity the message calls for as anywhere, and archive, delete and
+  spam (from the row's menu, a swipe, the toolbar or the selection, also *Select all N
+  matching*) move each message to its own mailbox's Archive, Trash or Junk, never from a shared
+  mailbox into yours or the other way round. A mailbox without such a folder keeps its
+  messages, and Rave says how many it skipped. `j`/`k`, `x`, `e`, `#` and the other list keys
+  work as in a folder.
+- They are searches made for the purpose, `in:all-sent`, `in:all-drafts` and `in:all-archive`,
+  so they combine with the rest of the [search syntax](search.md) (`in:all-sent
+  to:bob@example.com`), can be saved as a search, and load page by page however much mail they
+  hold.
+- A connected account's own folders at its provider (its Sent at Gmail, say) are not in them:
+  Rave fetches an account's inbox and spam, not its Sent, and an import puts the account's sent
+  mail into your Sent here.
+
 ## Reading and writing
 
 - Mail is listed, sorted and dated in the list by when it arrived (the server's arrival time,

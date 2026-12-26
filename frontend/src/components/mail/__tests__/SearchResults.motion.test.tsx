@@ -109,6 +109,14 @@ function mockSearchResult(results: unknown[], totalCount = results.length) {
 
 import { SearchResults } from "../SearchResults";
 
+// The views' drafts, row menus and swipes (not what these tests are about).
+vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: undefined }) }));
+vi.mock("@/hooks/useOpenDraft", () => ({ useOpenDraft: () => () => {} }));
+vi.mock("@/hooks/useCompose", () => ({ useOutboxList: () => ({ data: undefined }) }));
+vi.mock("@/hooks/useSwipeActions", () => ({
+  useRowSwipe: () => ({ swipe: undefined, snoozeTarget: null, closeSnooze: () => {}, pickSnooze: () => {} }),
+}));
+
 describe("SearchResults motion transitions", () => {
   it("keeps the list mounted for exit when results become empty", () => {
     mockUiState.effectiveAnimationMode = "medium";

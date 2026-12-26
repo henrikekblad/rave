@@ -5148,7 +5148,16 @@
     "emptied": "{count, plural, =0 {Intet at slette} one {# besked slettet permanent} other {# beskeder slettet permanent}}",
     "emptyFailed": "Mappen kunne ikke tømmes",
     "sharedMailbox": "Delt postkasse {name}",
-    "readOnly": "kun læsning"
+    "readOnly": "kun læsning",
+    "combined": {
+      "group": "På tværs af postkasser",
+      "sent": "Alle sendte",
+      "drafts": "Alle kladder",
+      "archive": "Alle arkiverede",
+      "title": "Fra {folders}",
+      "unread": "{count} ulæste",
+      "draftsWaiting": "{count, plural, one {# kladde} other {# kladder}}"
+    }
   },
   "accounts": {
     "addAccount": "Tilføj konto",

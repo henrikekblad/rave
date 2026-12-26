@@ -325,3 +325,39 @@ describe("Acting on conversation rows", () => {
     expect(useUiStore.getState().selectedMessageUids).toEqual([21]);
   });
 });
+
+describe("A selection over several mailboxes (All Sent, #267)", () => {
+  it("archive and delete take each message to its own mailbox's folder; one without an archive keeps its mail", async () => {
+    const shared = (name: string, kind: string, mailbox_id: number) => ({
+      name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0,
+      shared: { mailbox_id, mailbox_name: `Box ${mailbox_id}`, kind, rights: "send" },
+    });
+    const extra = [
+      { name: "Sent", id: "id-Sent", attributes: ["\\Sent"], unread_count: 0, total_count: 0 },
+      shared("shared/team@example.com/Sent", "sent", 7),
+      shared("shared/team@example.com/Archive", "archive", 7),
+      shared("shared/team@example.com/Trash", "trash", 7),
+      shared("shared/desk@example.com/Sent", "sent", 8),
+    ];
+    FOLDERS.push(...(extra as typeof FOLDERS));
+    try {
+      useUiStore.setState({
+        activeFolder: "INBOX",
+        searchActive: true,
+        searchQuery: "in:all-sent",
+        selectedMessageUids: ["1:Sent", "2:shared/team@example.com/Sent", "3:shared/desk@example.com/Sent"],
+      });
+      render(<BulkActionBar />, { wrapper: wrapper() });
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+      await waitFor(() => expect(bodies("/messages/move/bulk")).toHaveLength(2));
+      expect(bodies("/messages/move/bulk")).toEqual([
+        { from_folder: "id-Sent", to_folder: "id-Archive", uids: [1] },
+        { from_folder: "id-shared/team@example.com/Sent", to_folder: "id-shared/team@example.com/Archive", uids: [2] },
+      ]);
+      // The desk has no archive: its message stays, and the toast says one was skipped.
+      await waitFor(() => expect(toasts.warning).toHaveBeenCalled());
+    } finally {
+      FOLDERS.splice(FOLDERS.length - extra.length, extra.length);
+    }
+  });
+});

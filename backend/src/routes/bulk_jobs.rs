@@ -153,6 +153,64 @@ impl BulkActionKind {
     fn moves(self) -> bool {
         matches!(self, BulkActionKind::Archive | BulkActionKind::Move | BulkActionKind::Trash | BulkActionKind::Spam)
     }
+
+    /// The folder kind archive, trash and spam move to, which each mailbox
+    /// has its own of (a shared mailbox's mail never goes to the user's).
+    fn mailbox_kind(self) -> Option<crate::shared_mailbox::Kind> {
+        match self {
+            BulkActionKind::Archive => Some(crate::shared_mailbox::Kind::Archive),
+            BulkActionKind::Trash => Some(crate::shared_mailbox::Kind::Trash),
+            BulkActionKind::Spam => Some(crate::shared_mailbox::Kind::Junk),
+            _ => None,
+        }
+    }
+}
+
+/// The user's own folder of `kind` (archive, trash, spam), as the web app
+/// picks it, when there is one.
+fn own_special(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], kind: crate::shared_mailbox::Kind) -> Result<Option<String>, String> {
+    use crate::shared_mailbox::Kind;
+    let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
+    let name = match kind {
+        Kind::Archive => return Ok(tag_jobs::find_archive(&own)),
+        Kind::Trash => db::folders::special_folder(conn, db::folders::SpecialFolder::Trash)?,
+        Kind::Junk => db::folders::special_folder(conn, db::folders::SpecialFolder::Spam)?,
+        _ => return Ok(None),
+    };
+    Ok(own.iter().any(|f| f.name == name).then_some(name))
+}
+
+/// Archive, trash and spam keep each message in its own mailbox: a step in
+/// another mailbox than `to` (a search or a combined view such as All Sent
+/// over the user's and shared mailboxes' folders) goes to that mailbox's own
+/// folder of the kind instead, `own` for the user's mailbox. Steps already
+/// in their folder are dropped. Err: the mailbox has no such folder.
+fn per_mailbox_targets(
+    steps: &mut Vec<bulk_jobs::BulkStep>,
+    to: &str,
+    kind: crate::shared_mailbox::Kind,
+    own: Option<&str>,
+    folders: &[db::folders::CachedFolder],
+) -> Result<(), AppError> {
+    let mailbox = |folder: &str| crate::shared_mailbox::root_of(folder).map(|r| r.owner);
+    let target = mailbox(to);
+    for step in steps.iter_mut() {
+        let here = crate::shared_mailbox::root_of(&step.folder);
+        if here.as_ref().map(|r| &r.owner) == target.as_ref() {
+            continue;
+        }
+        let dest = match &here {
+            Some(root) => Some(root.special(kind)).filter(|d| folders.iter().any(|f| &f.name == d && !f.flags.contains("\\Noselect"))),
+            None => own.map(str::to_string),
+        };
+        let Some(dest) = dest else {
+            let mailbox = here.map_or_else(|| "your mailbox".to_string(), |r| r.name);
+            return Err(AppError::BadRequest(format!("{mailbox} has no {} folder", kind.as_str())));
+        };
+        step.to = Some(dest);
+    }
+    steps.retain(|s| s.to.as_deref() != Some(s.folder.as_str()));
+    Ok(())
 }
 
 /// `POST /api/bulk-jobs`
@@ -598,6 +656,17 @@ pub async fn start_handler(
     }
     let messages = resolve(&services, &session, &set, MAX_MESSAGES, true).await?;
     let mut steps = bulk_jobs::plan_steps(&messages, to.as_deref());
+    if let (Some(kind), Some(to)) = (body.action.mailbox_kind(), &to) {
+        let own = if steps.iter().any(|s| !crate::shared_mailbox::is_shared(&s.folder)) && crate::shared_mailbox::is_shared(to) {
+            let list = folders.clone();
+            db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| own_special(conn, &list, kind))
+                .await
+                .map_err(db_err)?
+        } else {
+            None
+        };
+        per_mailbox_targets(&mut steps, to, kind, own.as_deref(), &folders)?;
+    }
     if let Some(FilterPlan { flags, tags, to: Some(dest) }) = &filter {
         // Messages in the destination already stay there (and only need
         // the flags and tags, if any).
@@ -789,4 +858,45 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/bulk-jobs/count", post(count_handler))
         .demo(Method::POST, Demo::Search)
         .authed()
+}
+
+#[cfg(test)]
+mod mailbox_target_tests {
+    use super::*;
+    use crate::shared_mailbox::Kind;
+
+    fn folder(name: &str) -> db::folders::CachedFolder {
+        db::folders::CachedFolder { name: name.into(), delimiter: Some("/".into()), parent: None, flags: String::new(), is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 }
+    }
+
+    fn step(folder: &str, to: &str) -> bulk_jobs::BulkStep {
+        bulk_jobs::BulkStep { folder: folder.into(), uids: "1".into(), done: 0, to: Some(to.into()), uid_validity: 0 }
+    }
+
+    #[test]
+    fn archive_and_trash_stay_in_each_mailbox() {
+        crate::shared_mailbox::names::note_owner("targets-team@example.com", 9201, "Team");
+        crate::shared_mailbox::names::note_owner("targets-desk@example.com", 9202, "Desk");
+        let folders: Vec<_> = ["Sent", "Archive", "Trash", "shared/targets-team@example.com/Sent", "shared/targets-team@example.com/Archive", "shared/targets-desk@example.com/Sent"]
+            .into_iter()
+            .map(folder)
+            .collect();
+        // All Sent, archived with the user's own archive as the destination.
+        let mut steps = vec![step("Sent", "Archive"), step("shared/targets-team@example.com/Sent", "Archive"), step("Archive", "Archive")];
+        per_mailbox_targets(&mut steps, "Archive", Kind::Archive, None, &folders).unwrap();
+        let to: Vec<_> = steps.iter().map(|s| (s.folder.as_str(), s.to.as_deref())).collect();
+        assert_eq!(to, [("Sent", Some("Archive")), ("shared/targets-team@example.com/Sent", Some("shared/targets-team@example.com/Archive"))], "mail already there is left out");
+
+        // The destination in the team's mailbox: the user's own mail goes to theirs.
+        let mut steps = vec![step("Sent", "shared/targets-team@example.com/Archive")];
+        per_mailbox_targets(&mut steps, "shared/targets-team@example.com/Archive", Kind::Archive, Some("Archive"), &folders).unwrap();
+        assert_eq!(steps[0].to.as_deref(), Some("Archive"));
+
+        // A mailbox without one: refused, nothing goes to the wrong one.
+        let mut steps = vec![step("shared/targets-desk@example.com/Sent", "Trash")];
+        let e = per_mailbox_targets(&mut steps, "Trash", Kind::Trash, None, &folders).unwrap_err();
+        assert!(e.to_string().contains("Desk has no trash folder"), "{e}");
+        let mut steps = vec![step("Sent", "shared/targets-team@example.com/Trash")];
+        assert!(per_mailbox_targets(&mut steps, "shared/targets-team@example.com/Trash", Kind::Trash, None, &folders).is_err());
+    }
 }

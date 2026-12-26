@@ -3,21 +3,20 @@
 import { isPhoneLayout } from "@/lib/layout";
 import { showListAvatars } from "@/lib/senderImages";
 import { setSenderImageLookupsPaused } from "@/hooks/useSenderImage";
-import { recallDraft } from "@/lib/recentDrafts";
 import { useRef, useCallback, useEffect, useMemo, useState, useLayoutEffect, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence } from "framer-motion";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { PenLine, PanelBottom, PanelRight, Inbox, Tag, RefreshCw } from "lucide-react";
-import { useMessages, useMessage, useMessageByMessageId, useRefreshFolder } from "@/hooks/useMessages";
+import { useMessages, useMessage, useRefreshFolder } from "@/hooks/useMessages";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useSnoozedFolder, useSnoozeTimes } from "@/hooks/useSnooze";
 import { mutedKey, useMutedMessages } from "@/hooks/useMute";
 import { useFollowUps } from "@/hooks/useFollowUps";
 import { useTags, useTagMessages } from "@/hooks/useTags";
-import { useGetDraftAttachments, useOutboxList } from "@/hooks/useCompose";
-import { extractHeader, buildReplyQuoteHtml, buildReplyQuoteText } from "@/lib/email-utils";
+import { useOutboxList } from "@/hooks/useCompose";
+import { useOpenDraft } from "@/hooks/useOpenDraft";
 import { createFadeSlideVariants, type MotionVariants } from "@/lib/motion/variants";
 import type { AnimationMode } from "@/lib/motion/config";
 import { ANIMATION_MODES } from "@/lib/motion/config";
@@ -26,7 +25,6 @@ import { useUiStore } from "@/stores/useUiStore";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useLayoutPrefs } from "@/hooks/useLayoutPrefs";
 import { useComposeStore } from "@/stores/useComposeStore";
-import { parseDraftPgp } from "@/lib/pgp/draftPgp";
 import { MessageListItem, messageRowHeight } from "./MessageListItem";
 import { ConversationSubRow, newestFirst } from "./ConversationSubRow";
 import type { MessageHeader, ThreadMessage } from "@/types/message";
@@ -108,12 +106,6 @@ function SkeletonRows({ count, height, compact }: { count: number; height: numbe
   );
 }
 
-
-/** Parse the draft UUID from a Message-ID header value like `<uuid@draft>`. */
-function parseDraftUuid(rawHeaders: string): string | null {
-  const match = rawHeaders.match(/Message-ID:\s*<([^@\s>]+)@draft>/i);
-  return match ? match[1] : null;
-}
 
 /** Turns the reading pane off, or back on where it was (Settings → Reading). */
 function ToggleReadingPaneButton() {
@@ -303,111 +295,8 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   // Resolve tag name for header display.
   const activeTagName = tagsData?.tags.find((t) => t.id === activeTagId)?.name;
 
-  // ----- Draft open state machine -----
-  // Step 1: click draft → fetch message detail → extract UUID + In-Reply-To → trigger step 2.
-  // Step 2: wait for attachments + original message (if reply) → build quote → open compose.
-  const openDraft = useComposeStore((s) => s.openDraft);
-  const [pendingDraft, setPendingDraft] = useState<{ folder: string; uid: number } | null>(null);
-  const [pendingDraftUuid, setPendingDraftUuid] = useState<string | null>(null);
-  // Message-ID of the original message being replied to, set in step 1, cleared in step 2.
-  const [pendingInReplyToId, setPendingInReplyToId] = useState<string | null>(null);
-  // Holds the fetched detail between step 1 and step 2.
-  const pendingDetailRef = useRef<import("@/types/message").MessageDetail | null>(null);
-
-  const messageDetail = useMessage(pendingDraft?.folder ?? "", pendingDraft?.uid ?? 0);
-  const draftAttachments = useGetDraftAttachments(pendingDraftUuid);
-  // Fetch the original message being replied to so we can reconstruct the quote on reopen.
-  const originalMessage = useMessageByMessageId(pendingInReplyToId);
-
-  // Step 1: message detail arrives - save to ref, extract UUID + reply context.
-  // The eslint-disable-line comments below are NOT stale - the lint step's
-  // "unused eslint-disable directive" report for react-hooks/set-state-in-effect
-  // on this block is a false positive. Removing them makes the linter fail
-  // for real. Do not delete them based on that report.
-  useEffect(() => {
-    if (!pendingDraft || !messageDetail.data) return;
-    const detail = messageDetail.data;
-    pendingDetailRef.current = detail;
-    setPendingDraft(null); // eslint-disable-line react-hooks/set-state-in-effect
-    const uuid = parseDraftUuid(detail.raw_headers);
-    if (uuid) {
-      const inReplyTo = extractHeader(detail.raw_headers, "In-Reply-To");
-      setPendingInReplyToId(inReplyTo || null); // eslint-disable-line react-hooks/set-state-in-effect
-      setPendingDraftUuid(uuid); // eslint-disable-line react-hooks/set-state-in-effect -- triggers step 2
-    } else {
-      // No UUID (not saved via our API) - open with what we have, no quote.
-      pendingDetailRef.current = null;
-      openDraft({
-        id: detail.uid.toString(),
-        to: detail.to_addresses.map((a) => a.address).join(", "),
-        cc: detail.cc_addresses.map((a) => a.address).join(", "),
-        bcc: extractHeader(detail.raw_headers, "Bcc") ?? "",
-        subject: detail.subject,
-        body: detail.html ?? detail.text ?? "",
-        inReplyTo: null,
-        references: null,
-        attachments: [],
-        isHtml: !!detail.html,
-        pgp: parseDraftPgp(extractHeader(detail.raw_headers, "X-Rave-Pgp")),
-      });
-    }
-  }, [pendingDraft, messageDetail.data, openDraft]);
-
-  // Step 2: wait for attachments + original message (if reply), then open compose.
-  // Same false-positive "unused eslint-disable directive" note as step 1 above
-  // applies to the eslint-disable-line comments in this block.
-  useEffect(() => {
-    if (!pendingDraftUuid || draftAttachments.isPending) return;
-    // If waiting on the original message for quote reconstruction, hold off.
-    if (pendingInReplyToId && originalMessage.isPending) return;
-
-    const uuid = pendingDraftUuid;
-    const detail = pendingDetailRef.current;
-    if (!detail) return;
-    pendingDetailRef.current = null;
-    setPendingDraftUuid(null); // eslint-disable-line react-hooks/set-state-in-effect
-    setPendingInReplyToId(null); // eslint-disable-line react-hooks/set-state-in-effect
-
-    const orig = originalMessage.data ?? null;
-    const hasOrigHtml = !!(orig?.html && orig.html.trim());
-    // Saved in this tab moments ago: newer than what the server returned.
-    const local = recallDraft(uuid);
-
-    openDraft({
-      id: uuid,
-      to: local?.to ?? detail.to_addresses.map((a) => a.address).join(", "),
-      cc: local?.cc ?? detail.cc_addresses.map((a) => a.address).join(", "),
-      bcc: local?.bcc ?? extractHeader(detail.raw_headers, "Bcc") ?? "",
-      subject: local?.subject ?? detail.subject,
-      body: local?.body ?? detail.html ?? detail.text ?? "",
-      inReplyTo: extractHeader(detail.raw_headers, "In-Reply-To") || null,
-      references: extractHeader(detail.raw_headers, "References") || null,
-      attachments: (draftAttachments.data?.attachments ?? []).map((a) => ({
-        id: a.id,
-        filename: a.filename,
-        contentType: a.content_type,
-        size: a.size,
-        // Shown in the draft's text: an inline image, not a listed attachment.
-        inline: (local?.body ?? detail.html ?? "").includes(`/attachments/${a.id}/content`),
-      })),
-      isHtml: local?.isHtml ?? !!detail.html,
-      source: { folder: detail.folder_name, uid: detail.uid },
-      fromAddress: detail.from_address,
-      pgp: parseDraftPgp(local ? local.pgp : extractHeader(detail.raw_headers, "X-Rave-Pgp")),
-      quotedHtml: orig && hasOrigHtml
-        ? buildReplyQuoteHtml(orig.html!, orig.from_address, orig.date)
-        : null,
-      quotedText: orig ? buildReplyQuoteText(orig.text, orig.from_address, orig.date) : null,
-    });
-  }, [
-    pendingDraftUuid,
-    draftAttachments.isPending,
-    draftAttachments.data,
-    pendingInReplyToId,
-    originalMessage.isPending,
-    originalMessage.data,
-    openDraft,
-  ]);
+  // A draft opens in the composer (hooks/useOpenDraft.ts).
+  const openDraftRow = useOpenDraft();
 
   const parentRef = useRef<HTMLDivElement>(null);
   const refreshFolder = useRefreshFolder();
@@ -872,7 +761,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
       if (isMobile) useUiStore.getState().setMobilePanelView("sidebar");
       useUiStore.getState().setOutboxOpen(true);
     } else if (isDraftMessage) {
-      setPendingDraft({ folder: message.folder_name, uid: message.uid });
+      openDraftRow(message.folder_name, message.uid);
     } else {
       handleClick(message, e);
     }

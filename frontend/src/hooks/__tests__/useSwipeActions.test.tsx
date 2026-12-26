@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
   spam: vi.fn(),
   ham: vi.fn(),
   ensureMessage: vi.fn(),
-  folders: [] as { name: string; attributes: string[] }[],
+  folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; kind?: string } }[],
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
 }));
 
@@ -29,6 +29,7 @@ vi.mock("@/hooks/useSpamReport", () => ({
 vi.mock("@/hooks/useSnooze", () => ({ useSnoozedFolder: () => "Snoozed" }));
 
 import { conversationUids, unreadConversationUids, useSwipeActions } from "../useSwipeActions";
+import { useUiStore } from "@/stores/useUiStore";
 
 function row(over: Partial<MessageHeader> = {}): MessageHeader {
   return {
@@ -145,6 +146,26 @@ describe("useSwipeActions", () => {
     m.toast.mock.calls[0][1].action.onClick();
     expect(m.ham).toHaveBeenCalledWith({ folder: "Spam", uid: 110 });
     expect(m.move).toHaveBeenLastCalledWith({ fromFolder: "Spam", toFolder: "INBOX", uid: 110 });
+  });
+
+  it("a row of another mailbox than the open folder's uses that mailbox's own folders (All Sent, a search)", async () => {
+    const shared = (name: string, kind?: string) => ({ name, attributes: [], shared: { mailbox_id: 7, kind } });
+    m.folders = [...folderList("INBOX", "Archive", "Trash", "Spam"), shared("shared/team@example.com/Sent", "sent"), shared("shared/team@example.com/Trash", "trash")];
+    useUiStore.setState({ activeFolder: "INBOX" });
+    const team = row({ folder_name: "shared/team@example.com/Sent", uid: 5 });
+    await run("delete", team);
+    expect(m.move).toHaveBeenCalledWith({ fromFolder: "shared/team@example.com/Sent", toFolder: "shared/team@example.com/Trash", uid: 5 });
+    // The team has no archive: nothing goes to the user's own.
+    m.move.mockClear();
+    await run("archive", team);
+    expect(m.move).not.toHaveBeenCalled();
+    // And the other way round: the user's own row while the team's folder is open.
+    useUiStore.setState({ activeFolder: "shared/team@example.com/Sent" });
+    await run("archive", row({ folder_name: "Sent", uid: 6 }));
+    expect(m.move).toHaveBeenCalledWith({ fromFolder: "Sent", toFolder: "Archive", uid: 6 });
+    const { result } = renderHook(() => useSwipeActions());
+    expect(result.current.foldersOf("shared/team@example.com/Sent").trash).toBe("shared/team@example.com/Trash");
+    useUiStore.setState({ activeFolder: "INBOX" });
   });
 
   it("a failed move says so", async () => {

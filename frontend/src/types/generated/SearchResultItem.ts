@@ -28,4 +28,9 @@ attachment_match: AttachmentMatch | null,
  * Where the search terms are in `subject`, `from_name`, `from_address`
  * and `snippet`.
  */
-highlights: SearchHighlights, };
+highlights: SearchHighlights, 
+/**
+ * The connected account the message belongs to, as the message list
+ * has it (`MessageSummary::fetched_from`); absent when none is known.
+ */
+fetched_from?: string, };
