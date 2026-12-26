@@ -155,7 +155,7 @@ class BridgeLoginTest {
             JSONObject(
                 """{"id":"r5","network":"slack","url":"https://app.slack.com/","fields":[
                 {"id":"idp","sources":[{"type":"cookie","name":"SID","cookie_domain":"google.com"}]},
-                {"id":"hdr","sources":[{"type":"request_header","name":"Cookie","request_url_regex":"^https://accounts\.google\.com/.*"}]}]}""",
+                {"id":"hdr","sources":[{"type":"request_header","name":"Cookie","request_url_regex":"^https://accounts\\.google\\.com/.*"}]}]}""",
             ),
         )!!
         val seen = BridgeLogin.Seen(
