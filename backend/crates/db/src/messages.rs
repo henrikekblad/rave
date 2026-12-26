@@ -1646,6 +1646,10 @@ pub struct SearchFilters<'a> {
     /// Filters every search stage applies, also as a post-filter on the
     /// full-text index and IMAP server hits.
     pub post: PostFilters,
+    /// Rows to skip (a view's next page, see [`count_messages_sqlite`]).
+    pub offset: usize,
+    /// Oldest first (else newest first).
+    pub oldest_first: bool,
 }
 
 /// Filters on cached message state that every search stage applies: the
@@ -1675,6 +1679,9 @@ pub struct PostFilters {
     pub not_subject: Vec<String>,
     /// `-in:` - folders (case-insensitive) to leave out.
     pub not_folders: Vec<String>,
+    /// Only these folders (exact names), when set: a combined view such as
+    /// `in:all-sent` (every Sent folder). An empty list matches nothing.
+    pub in_folders: Option<Vec<String>>,
 }
 
 /// `%text%` for LIKE ... ESCAPE '\', with the user's `%`, `_` and `\` literal.
@@ -1697,6 +1704,7 @@ impl PostFilters {
             && self.not_cc.is_empty()
             && self.not_subject.is_empty()
             && self.not_folders.is_empty()
+            && self.in_folders.is_none()
     }
 
     /// SQL conditions on table `messages`; parameters are appended to
@@ -1756,6 +1764,14 @@ impl PostFilters {
             let i = push(params, Box::new(f.to_lowercase()));
             conditions.push(format!("lower(folder) <> ?{i}"));
         }
+        match &self.in_folders {
+            Some(list) if list.is_empty() => conditions.push("0".to_string()),
+            Some(list) => {
+                let at: Vec<String> = list.iter().map(|f| format!("?{}", push(params, Box::new(f.clone())))).collect();
+                conditions.push(format!("folder IN ({})", at.join(", ")));
+            }
+            None => {}
+        }
         conditions
     }
 }
@@ -1776,16 +1792,10 @@ pub fn message_matches(conn: &Connection, folder: &str, uid: u32, filters: &Post
         .map_err(|e| format!("Failed to check search filters: {e}"))
 }
 
-/// Search the SQLite message cache using LIKE for text matches across
-/// subject, from_name, from_address, and to_addresses.
-/// This provides comprehensive results independent of the tantivy index state.
-pub fn search_messages_sqlite(
-    conn: &Connection,
-    text: &str,
-    filters: SearchFilters,
-    limit: usize,
-) -> Result<Vec<CachedMessage>, String> {
-    let SearchFilters { folder, from, to, subject, date_from, date_to, post } = filters;
+/// The WHERE clause (with its parameters) of [`search_messages_sqlite`] and
+/// [`count_messages_sqlite`].
+fn search_where(conn: &Connection, text: &str, filters: SearchFilters) -> (String, Vec<Box<dyn rusqlite::types::ToSql>>) {
+    let SearchFilters { folder, from, to, subject, date_from, date_to, post, offset: _, oldest_first: _ } = filters;
     let mut conditions = Vec::new();
     let mut param_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
     let mut idx = 1u32;
@@ -1855,16 +1865,31 @@ pub fn search_messages_sqlite(
     } else {
         format!("WHERE {}", conditions.join(" AND "))
     };
+    (where_clause, param_values)
+}
+
+/// Search the SQLite message cache using LIKE for text matches across
+/// subject, from_name, from_address, and to_addresses.
+/// This provides comprehensive results independent of the tantivy index state.
+pub fn search_messages_sqlite(
+    conn: &Connection,
+    text: &str,
+    filters: SearchFilters,
+    limit: usize,
+) -> Result<Vec<CachedMessage>, String> {
+    let (offset, order) = (filters.offset, if filters.oldest_first { "ASC" } else { "DESC" });
+    let (where_clause, mut param_values) = search_where(conn, text, filters);
 
     let sql = format!(
         "SELECT {MSG_SELECT_COLS}
          FROM messages
          {where_clause}
-         ORDER BY date_epoch DESC
-         LIMIT ?{}", param_values.len() + 1
+         ORDER BY date_epoch {order}
+         LIMIT ?{} OFFSET ?{}", param_values.len() + 1, param_values.len() + 2
     );
 
     param_values.push(Box::new(limit as i64));
+    param_values.push(Box::new(offset as i64));
 
     let params_refs: Vec<&dyn rusqlite::types::ToSql> = param_values.iter().map(|b| b.as_ref()).collect();
 
@@ -1883,6 +1908,17 @@ pub fn search_messages_sqlite(
         results.push(row.map_err(|e| format!("Failed to read search row: {e}"))?);
     }
     Ok(results)
+}
+
+/// How many cached messages [`search_messages_sqlite`] would find without a
+/// limit: a view's whole count (a search made only of `in:`, `is:`, `tag:`,
+/// which the cache answers alone), so its list can load page by page.
+pub fn count_messages_sqlite(conn: &Connection, text: &str, filters: SearchFilters) -> Result<usize, String> {
+    let (where_clause, param_values) = search_where(conn, text, filters);
+    let sql = format!("SELECT COUNT(*) FROM messages {where_clause}");
+    conn.query_row(&sql, rusqlite::params_from_iter(param_values.iter().map(|p| p.as_ref())), |row| row.get::<_, i64>(0))
+        .map(|n| n as usize)
+        .map_err(|e| format!("Failed to count search results: {e}"))
 }
 
 /// A cached message as the search index needs it (see `crate::search::rebuild`).
@@ -2440,6 +2476,34 @@ mod tests {
         assert_eq!(search_uids(&conn, PostFilters { is_read: Some(false), ..Default::default() }), [2, 3]);
         assert_eq!(search_uids(&conn, PostFilters { is_flagged: Some(false), ..Default::default() }), [1, 2, 4]);
         assert_eq!(search_uids(&conn, PostFilters { has_invite: Some(false), ..Default::default() }), [1, 2, 3, 4]);
+        // A combined view's folders (exact names); none at all matches nothing.
+        assert_eq!(search_uids(&conn, PostFilters { in_folders: Some(vec!["Archive".into()]), ..Default::default() }), [3]);
+        assert_eq!(search_uids(&conn, PostFilters { in_folders: Some(vec!["INBOX".into(), "Archive".into()]), ..Default::default() }), [1, 2, 3, 4]);
+        assert_eq!(search_uids(&conn, PostFilters { in_folders: Some(vec!["archive".into()]), ..Default::default() }), Vec::<u32>::new());
+        assert_eq!(search_uids(&conn, PostFilters { in_folders: Some(Vec::new()), ..Default::default() }), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_view_pages_with_offset_and_counts_all() {
+        let conn = open_test_db();
+        for uid in 1..=5 {
+            insert_search_sample(&conn, if uid % 2 == 0 { "Sent" } else { "shared/team@example.com/Sent" }, uid, "alice@example.com", "Hi", "\\Seen");
+        }
+        insert_search_sample(&conn, "INBOX", 9, "bob@example.com", "Hi", "");
+        let filters = |offset| SearchFilters {
+            post: PostFilters { in_folders: Some(vec!["Sent".into(), "shared/team@example.com/Sent".into()]), ..Default::default() },
+            offset,
+            ..Default::default()
+        };
+        let page = |offset| -> Vec<u32> { search_messages_sqlite(&conn, "", filters(offset), 2).unwrap().into_iter().map(|m| m.uid).collect() };
+        // Newest first (the samples' date is their UID), two at a time.
+        assert_eq!(page(0), [5, 4]);
+        assert_eq!(page(2), [3, 2]);
+        assert_eq!(page(4), [1]);
+        let oldest = search_messages_sqlite(&conn, "", SearchFilters { oldest_first: true, ..filters(2) }, 2).unwrap();
+        assert_eq!(oldest.iter().map(|m| m.uid).collect::<Vec<_>>(), [3, 4]);
+        assert_eq!(count_messages_sqlite(&conn, "", filters(0)).unwrap(), 5);
+        assert_eq!(count_messages_sqlite(&conn, "", SearchFilters::default()).unwrap(), 6);
     }
 
     #[test]

@@ -53,6 +53,77 @@ struct ParsedQuery {
     /// its role (`label:unread`, `in:sent`), settled with the user's tags and
     /// folders by [`resolve_roles`].
     roles: Vec<RoleWord>,
+    /// `in:all-sent`, `in:all-drafts`, `in:all-archive` (negated or not):
+    /// settled to the folders they gather by [`resolve_roles`].
+    combined: Vec<(Combined, bool)>,
+    /// Only these folders (a combined view's), when set.
+    in_folders: Option<Vec<String>>,
+}
+
+/// A combined view: one kind of folder gathered from the user's own mailbox
+/// and every shared mailbox they are in, with the folders under each
+/// (`Sent/2019`), newest first. `in:all-sent`, `in:all-drafts` and
+/// `in:all-archive`; the web app lists them next to the inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Combined {
+    Sent,
+    Drafts,
+    Archive,
+}
+
+impl Combined {
+    /// The kind an `in:` value names (`all-sent`, any case), if any.
+    fn from_word(lower: &str) -> Option<Self> {
+        match lower {
+            "all-sent" => Some(Self::Sent),
+            "all-drafts" => Some(Self::Drafts),
+            "all-archive" => Some(Self::Archive),
+            _ => None,
+        }
+    }
+
+    /// The same kind of folder in a shared mailbox.
+    fn shared_kind(self) -> crate::shared_mailbox::Kind {
+        match self {
+            Self::Sent => crate::shared_mailbox::Kind::Sent,
+            Self::Drafts => crate::shared_mailbox::Kind::Drafts,
+            Self::Archive => crate::shared_mailbox::Kind::Archive,
+        }
+    }
+}
+
+/// The folders a combined view gathers, by name: the user's own folder of
+/// that kind (Sent and Drafts by their special use or a common name, as
+/// `in:sent`; the archive as Archive does it), each shared mailbox's (in the
+/// user's folder list, so only those they are a member of), and every folder
+/// under one of those. Only folders that exist and can hold mail.
+pub(crate) fn combined_folders(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], kind: Combined) -> Result<Vec<String>, String> {
+    let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
+    let own_base = match kind {
+        Combined::Sent => Some(db::folders::special_folder(conn, db::folders::SpecialFolder::Sent)?),
+        Combined::Drafts => Some(db::folders::special_folder(conn, db::folders::SpecialFolder::Drafts)?),
+        Combined::Archive => crate::tag_jobs::find_archive(&own),
+    };
+    let shared_kind = kind.shared_kind();
+    let bases: Vec<&db::folders::CachedFolder> = folders
+        .iter()
+        .filter(|f| {
+            if Some(&f.name) == own_base.as_ref() {
+                return !crate::shared_mailbox::is_shared(&f.name);
+            }
+            crate::shared_mailbox::root_of(&f.name).is_some_and(|root| root.kind_of(&f.name) == Some(shared_kind))
+        })
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    for base in bases {
+        let under = format!("{}{}", base.name, base.delimiter.as_deref().unwrap_or("/"));
+        for f in folders.iter().filter(|f| f.name == base.name || f.name.starts_with(&under)) {
+            if !f.flags.contains("\\Noselect") && !out.contains(&f.name) {
+                out.push(f.name.clone());
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// A `label:` or `in:` value that may stand for a system label (see
@@ -112,6 +183,11 @@ fn parse_search_query(input: &str) -> ParsedQuery {
             // `in:all`: every folder (but the trash and spam, as any search),
             // Gmail's All Mail. A folder named All is still `folder:All`.
             ("in", false) if lower == "all" => true,
+            // `in:all-sent`: every Sent folder (own and shared mailboxes').
+            ("in", n) if Combined::from_word(&lower).is_some() => {
+                p.combined.extend(Combined::from_word(&lower).map(|kind| (kind, n)));
+                true
+            }
             // `in:sent`: the Sent folder, whatever its name (unless a folder
             // is called exactly that): settled by `resolve_roles`.
             ("in", n) if db::folders::SpecialFolder::from_name(&lower).is_some() => {
@@ -177,6 +253,22 @@ fn parse_search_query(input: &str) -> ParsedQuery {
 /// (`in:inbox`); `in:x` is the folder named exactly x when there is one, else
 /// the folder with that role. Reads the tags and folders only when needed.
 fn resolve_roles(conn: &rusqlite::Connection, p: &mut ParsedQuery) -> Result<(), String> {
+    let combined = std::mem::take(&mut p.combined);
+    if !combined.is_empty() {
+        let folders = db::folders::get_all_folders(conn)?;
+        for (kind, negated) in combined {
+            let names = combined_folders(conn, &folders, kind)?;
+            if negated {
+                p.not_folders.extend(names);
+            } else {
+                // Two of them: the folders in both.
+                p.in_folders = Some(match p.in_folders.take() {
+                    Some(before) => before.into_iter().filter(|f| names.contains(f)).collect(),
+                    None => names,
+                });
+            }
+        }
+    }
     let words = std::mem::take(&mut p.roles);
     if words.is_empty() {
         return Ok(());
@@ -219,7 +311,7 @@ fn resolve_roles(conn: &rusqlite::Connection, p: &mut ParsedQuery) -> Result<(),
 /// ([`resolve_roles`]): the database is read only when the query has some.
 async fn parse_for_user(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str, query_text: &str) -> Result<ParsedQuery, AppError> {
     let mut parsed = parse_search_query(query_text);
-    if parsed.roles.is_empty() {
+    if parsed.roles.is_empty() && parsed.combined.is_empty() {
         return Ok(parsed);
     }
     db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
@@ -560,6 +652,11 @@ pub struct SearchResultItem {
     /// Where the search terms are in `subject`, `from_name`, `from_address`
     /// and `snippet`.
     pub highlights: SearchHighlights,
+    /// The connected account the message belongs to, as the message list
+    /// has it (`MessageSummary::fetched_from`); absent when none is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub fetched_from: Option<String>,
 }
 
 /// Matched search terms in a result's plain-text fields, each a list of
@@ -664,6 +761,11 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
     let mut results: Vec<SearchResultItem> = Vec::new();
     let filename = parsed.filename.clone();
     let server_search = server_search_wanted(config, db_pool_manager, &session.user_hash).await;
+    let in_folders = parsed.in_folders.clone();
+    // A view (only `in:`, `is:`, `tag:`, ...; no words): the cache alone
+    // answers it, so it is counted whole and read page by page, in order.
+    let view = parsed.text.is_empty() && filename.is_none();
+    let mut view_total = None;
     if !params.server {
         // Quotes only mean something to the index.
         let text_clone = parsed.text.replace('"', "");
@@ -674,27 +776,29 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
         let post_clone = post.clone();
         // `filename:` only Rave's index knows: the header search would ignore it.
         let header_search = filename.is_none();
-        let sqlite_results = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
+        let (offset, oldest_first) = if view { (params.offset, sort_order == "date_asc") } else { (0, false) };
+        let (sqlite_results, total) = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
             if !header_search {
-                return Ok(Vec::new());
+                return Ok((Vec::new(), None));
             }
-            db::messages::search_messages_sqlite(
-                conn,
-                &text_clone,
-                db::messages::SearchFilters {
-                    folder: folder_clone.as_deref(),
-                    from: from_clone.as_deref(),
-                    to: to_clone.as_deref(),
-                    subject: subject_clone.as_deref(),
-                    date_from,
-                    date_to,
-                    post: post_clone,
-                },
-                limit,
-            )
+            let filters = || db::messages::SearchFilters {
+                folder: folder_clone.as_deref(),
+                from: from_clone.as_deref(),
+                to: to_clone.as_deref(),
+                subject: subject_clone.as_deref(),
+                date_from,
+                date_to,
+                post: post_clone.clone(),
+                offset,
+                oldest_first,
+            };
+            let rows = db::messages::search_messages_sqlite(conn, &text_clone, filters(), limit)?;
+            let total = if view { Some(db::messages::count_messages_sqlite(conn, &text_clone, filters())?) } else { None };
+            Ok((rows, total))
         })
         .await
         .map_err(|e| AppError::InternalError(format!("Search error: {e}")))?;
+        view_total = total;
 
         // Collect SQLite results as SearchResultItems.
         results.extend(sqlite_results.into_iter().map(|msg| {
@@ -716,6 +820,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
                 tags: Vec::new(),
                 attachment_match: None,
                 highlights: SearchHighlights::default(),
+                fetched_from: msg.fetched_from,
             }
         }));
 
@@ -799,6 +904,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
                     tags: Vec::new(),
                     attachment_match: attachment,
                     highlights: SearchHighlights::default(),
+                    fetched_from: msg.fetched_from,
                 });
             }
         }
@@ -819,9 +925,10 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
         // login with an empty one.
         && !session.password.is_empty()
     {
-        let folders: Vec<String> = match server_folder {
-            Some(f) => vec![f],
-            None => db::pool::with_user_db(db_pool_manager, &session.user_hash, |conn| {
+        let folders: Vec<String> = match (server_folder, in_folders) {
+            (Some(f), _) => vec![f],
+            (None, Some(list)) => list,
+            (None, None) => db::pool::with_user_db(db_pool_manager, &session.user_hash, |conn| {
                 db::folders::get_all_folders(conn)
             })
             .await
@@ -898,6 +1005,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
                 tags: Vec::new(),
                 attachment_match: None,
                 highlights: SearchHighlights::default(),
+                fetched_from: msg.fetched_from,
             });
         }
     }
@@ -939,7 +1047,8 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
     }
 
     Ok(SearchResponse {
-        total_count: results.len(),
+        // A view's whole count (its next page follows at `offset`).
+        total_count: view_total.unwrap_or(results.len()),
         results,
         query: query_text,
         server_search: server_search && filename.is_none(),
@@ -982,6 +1091,7 @@ async fn post_filters(
         not_cc: parsed.not_cc.clone(),
         not_subject: parsed.not_subject.clone(),
         not_folders: parsed.not_folders.clone(),
+        in_folders: parsed.in_folders.clone(),
     })
 }
 
@@ -1031,6 +1141,7 @@ pub(crate) async fn matching_messages(
                     date_from,
                     date_to,
                     post,
+                    ..Default::default()
                 },
                 limit,
             )
@@ -1335,6 +1446,44 @@ mod tests {
         assert_eq!((p.tags.as_slice(), p.not_tags.as_slice()), (&["social".to_string(), "work".to_string()][..], &["promotions".to_string()][..]));
         // folder: is always the name as typed.
         assert_eq!(resolved(&conn, "folder:sent").folder.as_deref(), Some("sent"));
+    }
+
+    #[test]
+    fn combined_views_gather_own_and_shared_folders() {
+        let conn = crate::db::pool::open_test_db();
+        crate::shared_mailbox::names::note_owner("combined-team@example.com", 9101, "Team");
+        for (name, flags) in [
+            ("INBOX", ""),
+            ("Skickat", "\\Sent"),
+            ("Skickat/2019", ""),
+            ("Drafts", "\\Drafts"),
+            ("Archive", "\\Archive"),
+            ("Archive/2023", ""),
+            ("Sentimental", ""),
+            ("shared/combined-team@example.com", ""),
+            ("shared/combined-team@example.com/Sent", ""),
+            ("shared/combined-team@example.com/Sent/Old", ""),
+            ("shared/combined-team@example.com/Drafts", ""),
+            ("shared/combined-team@example.com/Projects", ""),
+            // Another server's shared folder, not a mailbox Rave knows.
+            ("shared/stranger@example.com/Sent", ""),
+        ] {
+            crate::db::folders::insert_folder_if_new(&conn, name, Some("/"), flags).unwrap();
+        }
+        let set = |q: &str| resolved(&conn, q).in_folders.unwrap_or_default();
+        assert_eq!(set("in:all-sent"), ["Skickat", "Skickat/2019", "shared/combined-team@example.com/Sent", "shared/combined-team@example.com/Sent/Old"]);
+        assert_eq!(set("IN:All-Drafts"), ["Drafts", "shared/combined-team@example.com/Drafts"]);
+        // The team has no archive: only the user's own (and the years under it).
+        assert_eq!(set("in:all-archive"), ["Archive", "Archive/2023"]);
+        let p = resolved(&conn, "in:all-sent is:unread");
+        assert_eq!((p.folder, p.is_read), (None, Some(false)));
+        // Negated: those folders left out.
+        let p = resolved(&conn, "-in:all-drafts");
+        assert_eq!((p.in_folders, p.not_folders.as_slice()), (None, &["Drafts".to_string(), "shared/combined-team@example.com/Drafts".to_string()][..]));
+        // Two views: what they share (nothing here).
+        assert_eq!(resolved(&conn, "in:all-sent in:all-drafts").in_folders, Some(Vec::new()));
+        // A plain word is not a view.
+        assert_eq!(parse_search_query("in:all-mail").folder.as_deref(), Some("all-mail"));
     }
 
     #[test]
