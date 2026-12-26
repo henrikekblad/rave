@@ -64,8 +64,10 @@ the rest:
 
 - **`Result<_, String>` in database code:** rave-db, rave-calendar's queries and rave-contacts'
   address books return `rave_db::DbError` (see "Errors in database code" in
-  docs/development.md). rave-files, rave-tasks, `src/db/` (the tag and bulk jobs) and the
-  contacts' book merge still return `String`: when you change one of those functions,
+  docs/development.md), and so do `src/db/` (the tag and bulk jobs) and the database
+  functions of the contacts' book merge. rave-files, rave-tasks and the server's own database
+  code (the calendar's scheduling and CalDAV store, MFA, sender trust, the body cache, bookings)
+  still return `String`: when you change one of those functions,
   return `DbError` instead (with `.context("...")`) rather than adding more strings.
 - **Frontend:** a component you change that's over ~800 lines (ComposeDialog, NoteEditor,
   MessageList) gets split along the part you touch; new queries use a query-key factory;
