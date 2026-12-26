@@ -62,13 +62,14 @@ Some code is being moved to a new shape a piece at a time. When a change touches
 these places, move what you touch (in its own commit, before the change itself) and leave
 the rest:
 
-- **`Result<_, String>` in database code:** rave-db, rave-calendar's queries, rave-contacts'
-  address books, rave-files (with the server's Files sharing and imports), rave-tasks, `src/db/`
-  (the tag and bulk jobs) and the database functions of the contacts' book merge return
-  `rave_db::DbError` (see "Errors in database code" in docs/development.md). The server's own
-  database code (the calendar's scheduling and CalDAV store, MFA, sender trust, the body cache,
-  bookings) still returns `String`: when you change one of those functions,
-  return `DbError` instead (with `.context("...")`) rather than adding more strings.
+- **`Result<_, String>` in database code:** rave-db, rave-calendar, rave-contacts, rave-files,
+  rave-tasks and the server's database code return `rave_db::DbError` (see "Errors in database
+  code" in docs/development.md). Still on `String`: the notebook (Trilium import, search index,
+  `NotebookError`), the Files searchable job, the booking mails and the Matrix host's
+  `remove_task` (trait method), where the database part sits inside a job or a mail with errors
+  of its own. When you change one of those functions, return `DbError` instead (with
+  `.context("...")`) rather than adding more strings, and match a limit by its kind
+  (`DbError::Conflict(m) if m == code`), never by text.
 - **Frontend:** a component you change that's over ~800 lines (ComposeDialog, NoteEditor,
   MessageList) gets split along the part you touch; new queries use a query-key factory;
   new menus and selects use the shared ones in `components/shared/`.

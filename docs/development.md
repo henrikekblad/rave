@@ -192,18 +192,25 @@ bad JSON) and `Sql` is any other SQLite error, with `is_unique()`, `is_no_rows()
 `AppError::from` answers a refusal with 404, 409 or 400 and its message, anything else as an
 internal error (500, logged, never shown). `with_user_db` and `with_server_db` take a closure
 whose error is anything `From<DbError>`; one still working in `String` says so
-(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries. An A
-error enum of its own keeps the `DbError` in its database variant, not its text: rave-files'
-`FilesError::Db` and `DocError::Db` (both `From<DbError>`, so `?` works) and `IngestError::Internal`.
-rave-tasks' queries return `DbError` too, and its operations' `TaskError` takes one with
-`From<DbError>`: not found and invalid keep their meaning, `store::check_limits`' conflict
-(`store::is_limit`) is `TaskError::Limit`, anything else `TaskError::Internal`.
+(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries. A
 closure that only calls converted queries is `Ok::<_, DbError>(...)` (or `.map_err(|e: DbError| …)`
-after it); it says `String` only when it also calls code still on strings (rave-files,
-rave-tasks, the server's own database code such as the calendar's scheduling). A route that
+after it); it says `String` only when it also calls code still on strings (the notebook's
+Trilium import and search index, the Files searchable job, the booking mails, the Matrix host;
+see AGENTS.md). A limit that a caller answers in its own way (`codes::TOO_MANY_EVENTS`,
+`codes::TOO_LARGE`, `api_codes::LIMIT`) is a `DbError::Conflict` carrying the code, matched with
+`DbError::Conflict(m) if m == codes::TOO_LARGE`, never by the error's text. A route that
 answered every database error with a 500 keeps doing so (`AppError::InternalError(e.to_string())`,
-the tag routes' `db_err`), so turning a closure's error into `DbError` does not turn a refusal
-inside it into a 404 or 409. Code that runs a job or talks to another server (the tag and bulk
+the tag and booking routes' `db_err`), and one that answered with a 400 keeps that too (the
+templates' and saved searches' limits are `DbError::Conflict`, still answered
+`AppError::BadRequest(e.to_string())`), so turning a closure's error into `DbError` does not turn
+a refusal inside it into a 404 or 409. An error enum of its own keeps the `DbError` in its
+database variant, not its text: rave-files' `FilesError::Db` and `DocError::Db` (both
+`From<DbError>`, so `?` works) and `IngestError::Internal`. rave-tasks' queries return `DbError`
+too, and its operations' `TaskError` takes one with `From<DbError>`: not found and invalid keep
+their meaning, `store::check_limits`' conflict (`store::is_limit`) is `TaskError::Limit`,
+anything else `TaskError::Internal`. The scheduling's `Refusal` and the booking flow's `FlowError`
+(both `Clone`, which `DbError` is not) and the calendar sharing's `ShareError` (its CalDAV callers still hand it
+strings) take a `DbError` as its text. Code that runs a job or talks to another server (the tag and bulk
 jobs, a mail import, the contacts' book merge writing to Google or CardDAV) keeps a `String` for
 the job's own error and takes `DbError` from the database part (`tag_jobs::db_call`). Validation
 that is not database code may keep `String` too: the token scope lists (`token_scopes`) and the
