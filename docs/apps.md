@@ -119,7 +119,10 @@ push services see only ciphertext and timing. Details for the app: [privacy of a
     when the notification arrives. The address is sealed: a proxy's access log shows neither the
     user nor the sender or room. Avatars are about 96 px, chat picture thumbnails about 320 px
     (the sender's thumbnail or the homeserver's, never the original). A message that could not be
-    decrypted gets no picture. Slow or missing pictures leave the text alone.
+    decrypted gets no picture. Slow or missing pictures leave the text alone. Mail from one of
+    your contacts gets their contact photo (your own data, never fetched from elsewhere); in the
+    Android app such mail can show as a conversation with them (see
+    [Android app](android.md#conversations)).
 
 [^actions]: Which buttons mail notifications have is chosen in Settings → Mobile →
     *Notification buttons* (*Reply*, *Mark as read* and *Archive* unless changed). The browser's

@@ -320,7 +320,21 @@ intercepted) and `push-disable` delete the FCM token and turn push off for the d
 implementation, `core/WebPushCrypto.kt`, tested against the RFC 8291 appendix A vector, padding and
 multi-record messages) → Rave's Web Push payload (`title, body, tag, hash, kind, start, location, unread`)
 → a notification on channel Mail or Calendar (`kind: "reminder"`; body worded like the service
-worker's). A tap opens `MainActivity` directly with `PendingIntent.getActivity` (no trampoline) at
+worker's).
+
+Conversations (Android 11+, `push/ConversationShortcuts.kt`, `core/Conversations.kt`): each chat
+notification names a long-lived dynamic shortcut for its room (`chat-<room key>`,
+`pushDynamicShortcut` with the person, a `LocusId` and the conversation category; the icon the
+sender's photo in a one-to-one chat, else the room's letter on the web app's colour for it), set
+with `setShortcutId` and `setLocusId`, so the system shows it as a conversation. A mail push with
+`conversation` (a contact with a photo, the user's setting on) about one mail is a
+`MessagingStyle` conversation with the sender (`mail-<sender key>`). At most eight conversation
+shortcuts, fewer beside the scan folders' (static and dynamic ones share
+`getMaxShortcutCountPerActivity`), the least recently changed removed first; the scan folders no
+longer use `setDynamicShortcuts`, which would drop them. A room opened from its notification, its
+shortcut or in the page (the URL's `#/chat/<room>`) is reported used. Signing out and *Change
+server* remove them, cached ones included. No share target: sharing to a chat still goes through
+the compose share. A tap opens `MainActivity` directly with `PendingIntent.getActivity` (no trampoline) at
 the payload's hash. Mail notifications are left to the page while the activity is resumed
 (reminders and tests always show). Nothing in a message is trusted or shown before `d` decrypts
 (the AES-GCM tags authenticate it); a message that does not decrypt is dropped, and `t` is unused.

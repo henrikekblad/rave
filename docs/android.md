@@ -117,6 +117,29 @@ that account is not signed in in the app), a quiet notification offers to open R
 message to sign in; other failures say so in a toast and leave the notification. A notification
 adding up pushes from an older server without `uids` has no mail buttons.
 
+### Conversations
+
+On Android 11 and later the app's chat notifications are *conversations*, as Messenger's and
+WhatsApp's are: the person's picture (in a group, the room's letter on its colour, as the web app
+draws it) with Rave's icon in its corner, in the shade's conversation section, where Android's
+own settings let you mark one as priority or give it its own sound. A room's notification names
+a long-lived shortcut the app publishes for it, so the room can also show in the menu of a long
+press on the app's icon; tapping it opens the room.
+
+Mail from one of your contacts with a photo can show the same way, as a conversation with them:
+their photo, their name and the subject (*Mail from contacts as conversations* under Settings →
+Notifications → Mail, shown where the app gets notifications; on by default). The photo is the
+contact's own, from your address books; the server looks it up when it sends the push and never
+fetches a picture from anywhere for it (other senders keep the picture from the sender images
+settings, as a plain notification). Only a notification about one mail is a conversation;
+several new ones are listed as before. It needs *Show pictures in notifications*.
+
+What the pushes carry for it: a chat push names its room (`room_key`); a mail push from a contact
+with a photo carries `sender`, `sender_key` (a short key of the address, never the address) and
+`conversation: true` when the setting is on. The shortcuts are keyed by those keys only. The app
+keeps at most eight, fewer when the scan folders' shortcuts take the launcher's room, and removes
+the least recently used first; signing out and *Change server* remove them all.
+
 ### Privacy
 
 - **Google and the relay see only ciphertext and timing.** No sender, subject, folder or server
