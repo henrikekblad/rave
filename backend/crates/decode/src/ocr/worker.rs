@@ -26,6 +26,11 @@
 //! or PDF on stdin (`super::qr`), a JSON array of strings on stdout (none
 //! found: `[]`). Exit status `EXIT_UNREADABLE` when it cannot be read.
 //!
+//! `--kind barcodes --input image|pdf`: the two-dimensional codes (PDF417,
+//! Aztec, QR, Data Matrix) in the picture or PDF on stdin (`super::barcode`),
+//! a JSON array of `{"format", "data"}` (data in base64) on stdout. Exit
+//! status `EXIT_UNREADABLE` when it cannot be read.
+//!
 //! `--kind searchable --input image|pdf` (and the OCR arguments): the image,
 //! or the PDF of scanned pages, on stdin as a searchable PDF on stdout
 //! (`make_searchable`, `super::searchable`). Exit status `EXIT_SKIP` with
@@ -508,8 +513,8 @@ pub fn run(args: &[String]) -> i32 {
         let quality = arg("--quality").and_then(|v| v.parse().ok()).unwrap_or(super::render::PREVIEW_QUALITY);
         return run_jpeg(kind == "pdf-jpeg", max_side, quality);
     }
-    if arg("--kind") == Some("qr") {
-        return run_qr(arg("--input") == Some("pdf"));
+    if let Some(kind @ ("qr" | "barcodes")) = arg("--kind") {
+        return run_codes(kind == "barcodes", arg("--input") == Some("pdf"));
     }
     if let Some(kind) = arg("--kind").and_then(crate::search::builtin::WorkerKind::from_arg) {
         let limit = arg("--limit").and_then(|v| v.parse().ok()).unwrap_or(1 << 20);
@@ -593,16 +598,22 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
-/// `--kind qr`: a picture or PDF on stdin, its QR codes' texts on stdout (JSON).
-fn run_qr(pdf: bool) -> i32 {
+/// `--kind qr`: a picture or PDF on stdin, its QR codes' texts on stdout
+/// (JSON); `--kind barcodes` (`all`): all its two-dimensional codes.
+fn run_codes(all: bool, pdf: bool) -> i32 {
     let mut data = Vec::new();
     if let Err(e) = std::io::stdin().lock().read_to_end(&mut data) {
         eprintln!("reading the input: {e}");
         return 1;
     }
-    match super::qr::codes(&data, pdf) {
-        Ok(codes) => {
-            let json = serde_json::to_vec(&codes).unwrap_or_else(|_| b"[]".to_vec());
+    let found = if all {
+        super::barcode::codes(&data, pdf).map(|c| serde_json::to_vec(&c))
+    } else {
+        super::qr::codes(&data, pdf).map(|c| serde_json::to_vec(&c))
+    };
+    match found {
+        Ok(json) => {
+            let json = json.unwrap_or_else(|_| b"[]".to_vec());
             match std::io::stdout().lock().write_all(&json) {
                 Ok(()) => 0,
                 Err(e) => {

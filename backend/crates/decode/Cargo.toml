@@ -46,6 +46,12 @@ lopdf = { workspace = true }
 # pictures and rendered PDF pages. Pure Rust (a port of quirc), MIT/Apache and
 # ISC, no image dependency (default features off: Rave hands it grey pixels).
 rqrr = { version = "0.11", default-features = false }
+# Boarding passes and rail tickets in mail (src/ocr/barcode.rs, for
+# rave-itinerary): PDF417, Aztec, QR and Data Matrix in pictures and rendered
+# PDF pages, in the OCR worker process. rxing, a pure-Rust port of ZXing,
+# Apache-2.0, no unsafe code; without its default features (no image or
+# imageproc, no client-side parsers, no 1D codes): Rave hands it grey pixels.
+rxing = { version = "0.9", default-features = false, features = ["decoders", "multi_barcode_readers", "aztec", "pdf417", "qrcode", "datamatrix", "encoding_rs"] }
 hayro-ccitt = "0.6"
 hayro-jbig2 = { version = "0.5", default-features = false, features = ["std"] }
 # JPEG 2000 (JPXDecode in scanned PDFs, JP2/J2K files): hayro-jpeg2000, the
@@ -109,3 +115,5 @@ test-support = []
 fax = "0.2"
 # QR code encoder for the payment details' QR tests (the decoder is rqrr).
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
+# PDF417 and Aztec encoders for the barcode tests (the decoder is rxing).
+rxing = { version = "0.9", default-features = false, features = ["encoders", "aztec", "pdf417", "qrcode", "datamatrix", "encoding_rs"] }
