@@ -4369,6 +4369,22 @@
       "openFull": "Abrir pré-visualização completa",
       "previewOf": "Pré-visualização de {name}"
     },
+    "attachmentRisk": {
+      "program": "Um programa ({ext}): ao abri-lo, é executado no seu computador",
+      "script": "Um script ({ext}): ao abri-lo, é executado no seu computador",
+      "diskImage": "Uma imagem de disco ({ext}): aberta, torna-se uma unidade cujos programas escapam às verificações habituais dos ficheiros transferidos",
+      "officeMacros": "Um ficheiro do Office com macros ({ext}): executam código se as ativar",
+      "doubleExtension": "Um nome enganador: {decoy} antes da verdadeira extensão {real}",
+      "hiddenCharacters": "O nome contém caracteres que invertem o sentido de leitura; o nome verdadeiro é {name}",
+      "disguisedProgram": "O ficheiro é um programa, diga o nome ou o tipo o que disser",
+      "typeMismatch": "Não é o que diz ser: o ficheiro é {type}",
+      "archiveContains": "Um arquivo com um ficheiro de risco lá dentro: {name}",
+      "archiveEncrypted": "Um arquivo protegido por palavra-passe: o Rave não consegue verificar os ficheiros que contém",
+      "archiveUnchecked": "Um arquivo em que o Rave não consegue ver: os seus ficheiros não foram verificados",
+      "confirmTitle": "Este anexo pode ser perigoso",
+      "confirmAdvice": "Abra-o apenas se o esperava e confia no remetente. O Rave não procura vírus nos ficheiros.",
+      "confirmGoOn": "Continuar mesmo assim"
+    },
     "remote": {
       "blocked": "Para proteger sua privacidade, os recursos remotos foram bloqueados.",
       "allow": "Mostrar imagens",
@@ -4550,6 +4566,13 @@
       "actualSize": "Tamanho real",
       "fitToWidth": "Ajustar à largura",
       "zoomLevel": "{percent}%"
+    },
+    "links": {
+      "mismatch": "A ligação mostra {shown} mas leva a {host}",
+      "lookalike": "{host} está escrito para parecer {like}",
+      "mixedScript": "{host} mistura letras de alfabetos diferentes",
+      "confirmTitle": "Abrir esta ligação?",
+      "confirmGoOn": "Abrir mesmo assim"
     },
     "quote": {
       "wrote": "Em {date}, {from} escreveu:",

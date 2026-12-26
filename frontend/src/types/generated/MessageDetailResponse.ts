@@ -3,6 +3,7 @@ import type { AddressEntry } from "./AddressEntry";
 import type { AttachmentMeta } from "./AttachmentMeta";
 import type { EmailTheme } from "./EmailTheme";
 import type { FolderId } from "./FolderId";
+import type { LinkHost } from "./LinkHost";
 import type { PgpMessageStatus } from "./PgpMessageStatus";
 import type { RemoteImages } from "./RemoteImages";
 import type { SenderTrust } from "./SenderTrust";
@@ -62,4 +63,9 @@ smime_status?: SmimeStatus,
  * the mail (`crate::bookings`; `GET .../bookings` lists them); `None`
  * for none.
  */
-bookings?: number, };
+bookings?: number, 
+/**
+ * The hosts of the message's links that are international or look like
+ * a brand (`super::link_hosts`); left out when there are none.
+ */
+link_hosts?: Array<LinkHost>, };

@@ -4369,6 +4369,22 @@
       "openFull": "Abrir vista previa completa",
       "previewOf": "Vista previa de {name}"
     },
+    "attachmentRisk": {
+      "program": "Un programa ({ext}): al abrirlo se ejecuta en tu ordenador",
+      "script": "Un script ({ext}): al abrirlo se ejecuta en tu ordenador",
+      "diskImage": "Una imagen de disco ({ext}): al abrirla se convierte en una unidad cuyos programas se saltan las comprobaciones habituales de los archivos descargados",
+      "officeMacros": "Un archivo de Office con macros ({ext}): ejecutan código si las activas",
+      "doubleExtension": "Un nombre engañoso: {decoy} delante de la extensión real {real}",
+      "hiddenCharacters": "El nombre contiene caracteres que invierten el sentido de lectura; su nombre real es {name}",
+      "disguisedProgram": "El archivo es un programa, digan lo que digan su nombre o su tipo",
+      "typeMismatch": "No es lo que dice ser: el archivo es {type}",
+      "archiveContains": "Un archivo comprimido con un archivo de riesgo dentro: {name}",
+      "archiveEncrypted": "Un archivo comprimido protegido con contraseña: Rave no puede comprobar los archivos que contiene",
+      "archiveUnchecked": "Un archivo comprimido en el que Rave no puede mirar: sus archivos no están comprobados",
+      "confirmTitle": "Este adjunto puede ser peligroso",
+      "confirmAdvice": "Ábrelo solo si lo esperabas y confías en el remitente. Rave no analiza los archivos en busca de virus.",
+      "confirmGoOn": "Continuar de todos modos"
+    },
     "remote": {
       "blocked": "Para proteger tu privacidad, se han bloqueado los recursos remotos.",
       "allow": "Mostrar imágenes",
@@ -4550,6 +4566,13 @@
       "actualSize": "Tamaño real",
       "fitToWidth": "Ajustar al ancho",
       "zoomLevel": "{percent} %"
+    },
+    "links": {
+      "mismatch": "El enlace muestra {shown} pero lleva a {host}",
+      "lookalike": "{host} está escrito para parecerse a {like}",
+      "mixedScript": "{host} mezcla letras de distintos alfabetos",
+      "confirmTitle": "¿Abrir este enlace?",
+      "confirmGoOn": "Abrir de todos modos"
     },
     "quote": {
       "wrote": "El {date}, {from} escribió:",

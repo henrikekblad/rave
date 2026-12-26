@@ -11,7 +11,6 @@ import { BookingCard } from "./BookingCard";
 import { ConversationNotes } from "./ConversationNotes";
 import { SharedConversationBar } from "./SharedConversation";
 import { cn } from "@/lib/utils";
-import { dragOutHandler } from "@/lib/dragOut";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode } from "react";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { AnimatePresence } from "framer-motion";
@@ -25,20 +24,11 @@ import {
   Moon,
   Monitor,
   Mail,
-  FileText,
-  FileImage,
-  FileSpreadsheet,
-  Presentation,
-  FileVideo,
-  FileAudio,
-  FileArchive,
-  File,
   Lock,
   ShieldCheck,
   ShieldOff,
   Loader2,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUiStore } from "@/stores/useUiStore";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -56,7 +46,6 @@ import { ThreadView } from "./ThreadView";
 import { Button } from "@/components/ui/button";
 import type { MessageDetail } from "@/types/message";
 import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
-import { officeKind } from "@/lib/officeTypes";
 import { useTranslations } from "@/lib/i18n";
 import { LocalFiles } from "./ReadingPane/LocalFiles";
 import { FolderInput } from "lucide-react";
@@ -75,38 +64,17 @@ import {
   AttachmentPreviewer,
   HeaderSkeleton,
   BodySkeleton,
-  formatFileSize,
   humanizeDate,
   UnsubscribeButton,
 } from "./ReadingPane/index";
 import { SenderTrustBanner, SenderTrustMark } from "./ReadingPane/SenderTrust";
+import { AttachmentBar } from "./ReadingPane/AttachmentBar";
+import { useAttachmentGate } from "./ReadingPane/useAttachmentGate";
 import { SmimeBanner } from "./ReadingPane/SmimeStatus";
 import { SmimeEncryptedView } from "./ReadingPane/SmimeDecrypt";
-import { isSmimePart } from "@/lib/smime";
 import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./ReadingPane/InlinePgp";
 
 type HeaderMode = "summary" | "details";
-
-function attachmentIcon(contentType: string, filename?: string | null): LucideIcon {
-  const office = officeKind(contentType, filename);
-  if (office === "spreadsheet") return FileSpreadsheet;
-  if (office === "presentation") return Presentation;
-  if (office === "document") return FileText;
-  if (contentType.startsWith("image/")) return FileImage;
-  if (contentType.startsWith("video/")) return FileVideo;
-  if (contentType.startsWith("audio/")) return FileAudio;
-  if (contentType === "application/pdf") return FileText;
-  if (contentType.startsWith("text/")) return FileText;
-  if (
-    contentType === "application/zip" ||
-    contentType === "application/x-zip-compressed" ||
-    contentType === "application/x-tar" ||
-    contentType === "application/x-gzip" ||
-    contentType === "application/x-7z-compressed" ||
-    contentType === "application/x-rar-compressed"
-  ) return FileArchive;
-  return File;
-}
 
 type PgpBodyViewProps = {
   message: MessageDetail;
@@ -234,6 +202,7 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
       emailTheme={message.email_theme}
       lightEmailsDark={lightEmailsDark}
       imageMessage={{ folder: message.folder_id, uid: message.uid }}
+      linkHosts={message.link_hosts}
     />
   );
 
@@ -422,6 +391,9 @@ export function ReadingPane() {
     activeFolder,
     selectedMessageUid ?? 0
   );
+
+  // A risky attachment asks before it is opened, downloaded or saved (once per attachment).
+  const attachmentGate = useAttachmentGate(`${activeFolder}\n${data?.uid ?? ""}`);
 
   // Once this message is shown, fetch the next one in the list in the background.
   const loadedUid = data?.uid;
@@ -751,6 +723,7 @@ export function ReadingPane() {
           accountId={activeAccountId}
           initialIndex={previewIndex}
           onClose={() => setPreviewIndex(null)}
+          beforeDownload={attachmentGate.ask}
           officePreview={officePreview}
           heicPreview={heicPreview}
           videoTranscode={videoTranscode}
@@ -776,15 +749,17 @@ export function ReadingPane() {
                   {att.filename && editorOf(att.filename) && (
                     <EditButton
                       name={att.filename}
-                      onEdit={() => {
-                        setPreviewIndex(null);
-                        void edit({ kind: "attachment", folderId: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? "", contentType: att.content_type ?? "" });
-                      }}
+                      onEdit={() =>
+                        attachmentGate.run(att, () => {
+                          setPreviewIndex(null);
+                          void edit({ kind: "attachment", folderId: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? "", contentType: att.content_type ?? "" });
+                        })
+                      }
                     />
                   )}
                   <button
                     type="button"
-                    onClick={() => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") })}
+                    onClick={() => attachmentGate.run(att, () => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: att.filename ?? t("attachments.attachment") }))}
                     className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                     title={t("attachments.saveToFiles")}
                     aria-label={t("attachments.saveToFiles")}
@@ -826,60 +801,7 @@ export function ReadingPane() {
       })()}
 
       {/* Attachment bar: under the conversation, right above this message's body */}
-      {data.attachments.some((a) => !a.inline && !isSmimePart(a, data.smime_status)) && (
-        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-border px-4 py-2">
-          {data.attachments.map((att, i) => {
-            // Images shown in the body are not listed again (as in Gmail).
-            if (att.inline) return null;
-            // Nor an S/MIME signature or encrypted blob: the notice above the body stands for it.
-            if (isSmimePart(att, data.smime_status)) return null;
-            // A nameless part with the same size as a named one is the same
-            // content twice (calendar invitations carry the invite both as a
-            // text/calendar body part and as invite.ics).
-            if (!att.filename && data.attachments.some((o) => o !== att && o.filename && o.size === att.size)) return null;
-            const Icon = attachmentIcon(att.content_type ?? "", att.filename);
-            const name = att.filename ?? t("attachments.attachment");
-            const chip = (
-              <button
-                key={att.id}
-                type="button"
-                onClick={() => setPreviewIndex(i)}
-                // Dragged out of the browser, the attachment is saved there (#123).
-                draggable
-                onDragStart={dragOutHandler({ mime: att.content_type, name, path: `/messages/${encodeURIComponent(data.folder_id)}/${data.uid}/attachments/${encodeURIComponent(att.id)}` })}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-accent active:bg-accent/70",
-                  filesOn && "rounded-r-none",
-                )}
-              >
-                <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="max-w-[200px] truncate">
-                  {name}
-                </span>
-                <span className="text-muted-foreground">
-                  ({formatFileSize(att.size)})
-                </span>
-              </button>
-            );
-            if (!filesOn) return chip;
-            return (
-              <span key={att.id} className="inline-flex shrink-0">
-                {chip}
-                <button
-                  type="button"
-                  onClick={() => setSavingToFiles({ folder: data.folder_id, uid: data.uid, attachmentId: att.id, filename: name })}
-                  className="inline-flex items-center rounded-r-md border border-l-0 border-border bg-muted/50 px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  aria-label={t("attachments.saveToFilesName", { name })}
-                  title={t("attachments.saveToFiles")}
-                  data-testid="save-to-files"
-                >
-                  <FolderInput className="size-3.5" />
-                </button>
-              </span>
-            );
-          })}
-        </div>
-      )}
+      <AttachmentBar message={data} filesOn={filesOn} onOpen={setPreviewIndex} onSaveToFiles={setSavingToFiles} gate={attachmentGate} />
 
       {/* Meeting invitation: answer it here */}
       {data.attachments.some(

@@ -4369,6 +4369,22 @@
       "openFull": "Avaa koko esikatselu",
       "previewOf": "Esikatselu: {name}"
     },
+    "attachmentRisk": {
+      "program": "Ohjelma ({ext}): avattuna se käynnistyy tietokoneellasi",
+      "script": "Skripti ({ext}): avattuna se käynnistyy tietokoneellasi",
+      "diskImage": "Levykuva ({ext}): avattuna siitä tulee asema, jonka ohjelmat ohittavat ladattujen tiedostojen tavalliset tarkistukset",
+      "officeMacros": "Makroja sisältävä Office-tiedosto ({ext}): ne suorittavat koodia, jos otat ne käyttöön",
+      "doubleExtension": "Harhaanjohtava nimi: {decoy} todellisen päätteen {real} edessä",
+      "hiddenCharacters": "Nimessä on merkkejä, jotka kääntävät lukusuunnan; oikea nimi on {name}",
+      "disguisedProgram": "Tiedosto on ohjelma, sanoipa nimi tai tyyppi mitä tahansa",
+      "typeMismatch": "Ei sitä, miltä näyttää: tiedosto on {type}",
+      "archiveContains": "Arkisto, jonka sisällä on riskialtis tiedosto: {name}",
+      "archiveEncrypted": "Salasanalla suojattu arkisto: Rave ei voi tarkistaa sen tiedostoja",
+      "archiveUnchecked": "Arkisto, jonka sisään Rave ei näe: sen tiedostoja ei ole tarkistettu",
+      "confirmTitle": "Tämä liite voi olla vaarallinen",
+      "confirmAdvice": "Avaa se vain, jos odotit sitä ja luotat lähettäjään. Rave ei tarkista tiedostoja virusten varalta.",
+      "confirmGoOn": "Jatka silti"
+    },
     "remote": {
       "blocked": "Yksityisyytesi suojaamiseksi etäsisältö on estetty.",
       "allow": "Näytä kuvat",
@@ -4550,6 +4566,13 @@
       "actualSize": "Todellinen koko",
       "fitToWidth": "Sovita leveyteen",
       "zoomLevel": "{percent} %"
+    },
+    "links": {
+      "mismatch": "Linkki näyttää osoitteen {shown}, mutta vie osoitteeseen {host}",
+      "lookalike": "{host} on kirjoitettu näyttämään osoitteelta {like}",
+      "mixedScript": "{host} sekoittaa eri aakkostojen kirjaimia",
+      "confirmTitle": "Avataanko linkki?",
+      "confirmGoOn": "Avaa silti"
     },
     "quote": {
       "wrote": "{from} kirjoitti {date}:",

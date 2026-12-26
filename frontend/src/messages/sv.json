@@ -4369,6 +4369,22 @@
       "openFull": "Öppna stor förhandsgranskning",
       "previewOf": "Förhandsgranskning av {name}"
     },
+    "attachmentRisk": {
+      "program": "Ett program ({ext}): öppnar du det körs det på din dator",
+      "script": "Ett skript ({ext}): öppnar du det körs det på din dator",
+      "diskImage": "En diskavbild ({ext}): öppnad blir den en enhet vars program slipper de vanliga kontrollerna av nedladdade filer",
+      "officeMacros": "En Office-fil med makron ({ext}): de kör kod om du aktiverar dem",
+      "doubleExtension": "Ett vilseledande namn: {decoy} framför det riktiga {real}",
+      "hiddenCharacters": "Namnet innehåller tecken som vänder läsriktningen; det riktiga namnet är {name}",
+      "disguisedProgram": "Filen är ett program, vad namnet eller typen än säger",
+      "typeMismatch": "Inte vad den utger sig för: filen är {type}",
+      "archiveContains": "Ett arkiv med en riskabel fil i: {name}",
+      "archiveEncrypted": "Ett lösenordsskyddat arkiv: Rave kan inte kontrollera filerna i det",
+      "archiveUnchecked": "Ett arkiv som Rave inte kan titta i: filerna i det är inte kontrollerade",
+      "confirmTitle": "Den här bilagan kan vara farlig",
+      "confirmAdvice": "Öppna den bara om du väntade dig den och litar på avsändaren. Rave söker inte igenom filer efter virus.",
+      "confirmGoOn": "Fortsätt ändå"
+    },
     "remote": {
       "blocked": "Fjärrinnehåll har blockerats för att skydda din integritet.",
       "allow": "Visa bilder",
@@ -4550,6 +4566,13 @@
       "actualSize": "Verklig storlek",
       "fitToWidth": "Anpassa till bredd",
       "zoomLevel": "{percent} %"
+    },
+    "links": {
+      "mismatch": "Länken visar {shown} men går till {host}",
+      "lookalike": "{host} är skrivet för att likna {like}",
+      "mixedScript": "{host} blandar bokstäver från olika alfabet",
+      "confirmTitle": "Öppna länken?",
+      "confirmGoOn": "Öppna ändå"
     },
     "quote": {
       "wrote": "Den {date} skrev {from}:",

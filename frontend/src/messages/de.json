@@ -4369,6 +4369,22 @@
       "openFull": "Große Vorschau öffnen",
       "previewOf": "Vorschau von {name}"
     },
+    "attachmentRisk": {
+      "program": "Ein Programm ({ext}): Beim Öffnen läuft es auf deinem Computer",
+      "script": "Ein Skript ({ext}): Beim Öffnen läuft es auf deinem Computer",
+      "diskImage": "Ein Datenträgerabbild ({ext}): Geöffnet wird es ein Laufwerk, dessen Programme die üblichen Prüfungen heruntergeladener Dateien umgehen",
+      "officeMacros": "Eine Office-Datei mit Makros ({ext}): Sie führen Code aus, wenn du sie aktivierst",
+      "doubleExtension": "Ein irreführender Name: {decoy} vor der eigentlichen Endung {real}",
+      "hiddenCharacters": "Der Name enthält Zeichen, die die Leserichtung umkehren; der echte Name ist {name}",
+      "disguisedProgram": "Die Datei ist ein Programm, was auch immer Name oder Typ sagen",
+      "typeMismatch": "Nicht, was sie vorgibt: Die Datei ist {type}",
+      "archiveContains": "Ein Archiv mit einer riskanten Datei darin: {name}",
+      "archiveEncrypted": "Ein passwortgeschütztes Archiv: Rave kann die Dateien darin nicht prüfen",
+      "archiveUnchecked": "Ein Archiv, in das Rave nicht hineinsehen kann: Die Dateien darin sind nicht geprüft",
+      "confirmTitle": "Dieser Anhang kann gefährlich sein",
+      "confirmAdvice": "Öffne ihn nur, wenn du ihn erwartet hast und dem Absender vertraust. Rave prüft Dateien nicht auf Viren.",
+      "confirmGoOn": "Trotzdem fortfahren"
+    },
     "remote": {
       "blocked": "Zum Schutz deiner Privatsphäre wurden externe Inhalte blockiert.",
       "allow": "Bilder anzeigen",
@@ -4550,6 +4566,13 @@
       "actualSize": "Originalgröße",
       "fitToWidth": "An Breite anpassen",
       "zoomLevel": "{percent} %"
+    },
+    "links": {
+      "mismatch": "Der Link zeigt {shown}, führt aber zu {host}",
+      "lookalike": "{host} ist so geschrieben, dass es wie {like} aussieht",
+      "mixedScript": "{host} mischt Buchstaben verschiedener Alphabete",
+      "confirmTitle": "Diesen Link öffnen?",
+      "confirmGoOn": "Trotzdem öffnen"
     },
     "quote": {
       "wrote": "Am {date} schrieb {from}:",

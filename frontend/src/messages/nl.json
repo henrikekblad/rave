@@ -4369,6 +4369,22 @@
       "openFull": "Groot voorbeeld openen",
       "previewOf": "Voorbeeld van {name}"
     },
+    "attachmentRisk": {
+      "program": "Een programma ({ext}): openen start het op je computer",
+      "script": "Een script ({ext}): openen start het op je computer",
+      "diskImage": "Een schijfkopie ({ext}): geopend wordt het een station waarvan de programma’s de gewone controles van gedownloade bestanden overslaan",
+      "officeMacros": "Een Office-bestand met macro’s ({ext}): die voeren code uit als je ze inschakelt",
+      "doubleExtension": "Een misleidende naam: {decoy} voor de echte extensie {real}",
+      "hiddenCharacters": "De naam bevat tekens die de leesrichting omdraaien; de echte naam is {name}",
+      "disguisedProgram": "Het bestand is een programma, wat de naam of het type ook zegt",
+      "typeMismatch": "Niet wat het zegt te zijn: het bestand is {type}",
+      "archiveContains": "Een archief met een riskant bestand erin: {name}",
+      "archiveEncrypted": "Een met een wachtwoord beveiligd archief: Rave kan de bestanden erin niet controleren",
+      "archiveUnchecked": "Een archief waar Rave niet in kan kijken: de bestanden erin zijn niet gecontroleerd",
+      "confirmTitle": "Deze bijlage kan gevaarlijk zijn",
+      "confirmAdvice": "Open hem alleen als je hem verwachtte en de afzender vertrouwt. Rave scant bestanden niet op virussen.",
+      "confirmGoOn": "Toch doorgaan"
+    },
     "remote": {
       "blocked": "Externe inhoud is geblokkeerd om je privacy te beschermen.",
       "allow": "Afbeeldingen tonen",
@@ -4550,6 +4566,13 @@
       "actualSize": "Werkelijke grootte",
       "fitToWidth": "Aanpassen aan breedte",
       "zoomLevel": "{percent}%"
+    },
+    "links": {
+      "mismatch": "De link toont {shown} maar gaat naar {host}",
+      "lookalike": "{host} is zo geschreven dat het op {like} lijkt",
+      "mixedScript": "{host} mengt letters uit verschillende alfabetten",
+      "confirmTitle": "Deze link openen?",
+      "confirmGoOn": "Toch openen"
     },
     "quote": {
       "wrote": "Op {date} schreef {from}:",

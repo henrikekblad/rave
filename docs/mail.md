@@ -88,6 +88,10 @@ The view and pins follow your mailbox across browsers and the Android app.
   `OFFICE_CLI_URL`; a spreadsheet shows every sheet as it prints); otherwise they download. Old
   Excel files (`.xls`) and OpenDocument presentations need an older-formats converter
   (`OFFICE_CONVERTER_URL`, [configuration](configuration.md)).
+- Risky attachments (programs, scripts, disk images, macro Office files, disguised names, archives
+  with such a file inside) have a warning and ask before they are opened, downloaded or saved;
+  links show where they really go on hover or a long press, and one that shows another domain
+  than it goes to asks first. See [Risky attachments and links](privacy-security.md#risky-attachments-and-links).
 - Sign a PDF attachment: *Sign* in its preview puts your signature, initials and the date on its
   pages (a visual signature, not a digital one), then *Reply with signed copy* answers with the
   signed PDF attached, *Forward* sends the message on with it in place of the original, and

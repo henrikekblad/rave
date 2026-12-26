@@ -298,7 +298,7 @@ mod tests {
     use super::*;
 
     fn att(id: &str, cid: &str, name: Option<&str>, ct: &str, size: usize) -> AttachmentMeta {
-        AttachmentMeta { id: id.into(), filename: name.map(Into::into), content_type: ct.into(), size, content_id: Some(cid.into()), inline: true }
+        AttachmentMeta { id: id.into(), filename: name.map(Into::into), content_type: ct.into(), size, content_id: Some(cid.into()), inline: true, risk: None }
     }
 
     fn part(n: u32, data: &[u8]) -> InlinePart {

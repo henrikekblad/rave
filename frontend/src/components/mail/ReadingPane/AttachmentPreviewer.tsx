@@ -338,6 +338,12 @@ interface AttachmentPreviewerProps {
    * `urlOf` it is the attachment's `/thumb` where the server makes video thumbnails.
    */
   posterUrlOf?: (att: Attachment) => string | null;
+  /**
+   * Asked before a file is downloaded (a risky mail attachment,
+   * lib/attachmentRisk): true lets the download go at once; a promise of
+   * yes downloads it after the question.
+   */
+  beforeDownload?: (att: Attachment) => true | Promise<boolean>;
   /** More buttons in the header for the file shown (Save to Files). */
   actions?: (att: Attachment) => React.ReactNode;
   /** Quick edits of a picture (#107): where Save goes, or null for none. */
@@ -380,6 +386,7 @@ export function AttachmentPreviewer({
   videoThumbs = false,
   posterUrlOf,
   actions,
+  beforeDownload,
   imageEdit,
   onShow,
   downloadUrlOf,
@@ -435,6 +442,18 @@ export function AttachmentPreviewer({
     : urlOf || !videoThumbs ? null
     : buildUrl(att.id, "/thumb");
 
+  // A download link of the file shown (the header's, a fallback's) asks
+  // first when `beforeDownload` wants to, then is clicked again.
+  const guardDownload = (e: React.MouseEvent) => {
+    const link = (e.target as Element | null)?.closest?.("a[download]") as HTMLAnchorElement | null;
+    if (!link || !beforeDownload) return;
+    const go = beforeDownload(att);
+    if (go === true) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void go.then((ok) => ok && link.click());
+  };
+
   const goPrev = useCallback(() => {
     if (!editing) setIndex((i) => Math.max(0, i - 1));
   }, [editing, setIndex]);
@@ -486,7 +505,7 @@ export function AttachmentPreviewer({
     <PreviewFrame
       embedded={embedded}
       embeddedHeader={
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2" onClickCapture={guardDownload}>
           <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
             <span className="truncate" title={att.filename ?? undefined}>
               {att.filename ?? t("attachment")}
@@ -526,7 +545,7 @@ export function AttachmentPreviewer({
       bodyClassName="flex flex-col overflow-hidden p-0"
       testId="reading-pane-attachment-content-transition"
       header={
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3" onClickCapture={guardDownload}>
           <DialogTitle className="flex min-w-0 items-center gap-2 text-sm font-semibold">
             <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="max-w-[400px] truncate">
@@ -594,6 +613,7 @@ export function AttachmentPreviewer({
         role={embedded ? "group" : undefined}
         aria-label={embedded ? t("previewOf", { name: att.filename ?? t("attachment") }) : undefined}
         className="flex min-h-0 flex-1 flex-col"
+        onClickCapture={guardDownload}
       >
         {/* Thumbnail strip */}
         {attachments.length > 1 && !embedded && (

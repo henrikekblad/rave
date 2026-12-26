@@ -601,7 +601,10 @@ async fn get_message_gives_text_headers_and_attachments_capped() {
         uid: 1,
         text_plain: None,
         text_html: Some(format!("<p>{long}</p>")),
-        attachments: vec![ImapAttachment { filename: Some("budget.pdf".into()), content_type: "application/pdf".into(), size: 3, data: b"pdf".to_vec(), content_id: None }],
+        attachments: vec![
+            ImapAttachment { filename: Some("budget.pdf".into()), content_type: "application/pdf".into(), size: 3, data: b"pdf".to_vec(), content_id: None },
+            ImapAttachment { filename: Some("invoice.pdf.exe".into()), content_type: "application/pdf".into(), size: 3, data: b"MZ!".to_vec(), content_id: None },
+        ],
         raw_headers: "Message-ID: <budget@example.com>\r\nSubject: Budget 2027\r\n".into(),
         pgp_status: None,
     }]);
@@ -613,6 +616,10 @@ async fn get_message_gives_text_headers_and_attachments_capped() {
     assert_eq!(d["from"]["address"], "bob@example.com");
     assert_eq!(d["message_id"], "<budget@example.com>");
     assert_eq!(d["attachments"][0]["filename"], "budget.pdf");
+    // Why a file may be dangerous, as the reading pane warns; nothing for a harmless one.
+    assert!(d["attachments"][0].get("risks").is_none(), "{}", d["attachments"][0]);
+    let kinds: Vec<&str> = d["attachments"][1]["risks"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["program", "double_extension"]);
     assert!(d["body"].as_str().unwrap().starts_with("Hello Alice"), "HTML turned into text: {}", d["body"]);
     assert_eq!(d["body"].as_str().unwrap().chars().count(), 100);
     assert_eq!(d["body_truncated"], true);
