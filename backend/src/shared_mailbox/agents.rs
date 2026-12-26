@@ -24,38 +24,11 @@
 use crate::auth::app_tokens::{self, VerifiedToken};
 use crate::db;
 use crate::db::DbError;
-use crate::db::shared_mailboxes::{self as store, Reached};
+use crate::db::shared_mailboxes as store;
 use crate::error::{AppError, codes};
 
-/// What an agent's session carries (`AccountSession::agent`): the token and
-/// the shared mailboxes it reaches now.
-#[derive(Debug, Clone, Default)]
-pub struct AgentAccess {
-    pub token_id: String,
-    pub token_name: String,
-    /// The token has `mail.send`.
-    pub may_send: bool,
-    /// The mailboxes it reaches, with the member's role in each.
-    pub shared: Vec<Reached>,
-}
-
-impl AgentAccess {
-    /// The reached mailbox `folder` is in (only Rave's own spelling of it).
-    pub fn folder(&self, folder: &str) -> Option<&Reached> {
-        let owner = super::names::owner_segment(folder)?;
-        self.shared.iter().find(|r| r.owner == owner)
-    }
-
-    pub fn mailbox(&self, mailbox_id: i64) -> Option<&Reached> {
-        self.shared.iter().find(|r| r.mailbox_id == mailbox_id)
-    }
-
-    /// Whether the agent may write (draft) as mailbox `mailbox_id`: it
-    /// reaches it and the member may send as it.
-    pub fn writes_as(&self, mailbox_id: i64) -> bool {
-        self.mailbox(mailbox_id).is_some_and(|r| r.role.may_send())
-    }
-}
+/// What an agent's session carries (rave-core, with the session).
+pub use rave_core::session::AgentAccess;
 
 /// The token's reach now, for a tool call: none when the server database
 /// cannot be read (the agent then sees only the user's own mail).

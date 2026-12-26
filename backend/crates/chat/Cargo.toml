@@ -46,6 +46,9 @@ base64 = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
 # The status of an error for the server's routes (`ChatError`).
 http = { version = "1", optional = true }
+# The server's API error, which `ChatError` converts to and from one to one
+# (crates/core).
+rave-core = { workspace = true, optional = true }
 # The chat routes' handlers (`routes`, `web`), and the mock bridge
 # (`bridge_mock`) for the server's tests.
 axum = { workspace = true, optional = true }
@@ -66,7 +69,7 @@ matrix = [
     "dep:tokio", "dep:tracing", "dep:futures", "dep:rave-db", "dep:rusqlite",
     "dep:matrix-sdk", "dep:matrix-sdk-crypto", "dep:mime", "dep:bytes", "dep:reqwest", "dep:url",
     "dep:uuid", "dep:chrono", "dep:regex", "dep:matrix-sdk-ui", "dep:hkdf", "dep:sha2_10", "dep:sha2",
-    "dep:base64", "dep:rand", "dep:http", "dep:rave-text", "dep:axum",
+    "dep:base64", "dep:rand", "dep:http", "dep:rave-text", "dep:axum", "dep:rave-core",
 ]
 # For the server's tests: the mock bridge (`bridge_mock`) and
 # `InternalConfig::for_tests`.

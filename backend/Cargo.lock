@@ -5222,6 +5222,7 @@ dependencies = [
  "rave-calendar",
  "rave-chat",
  "rave-contacts",
+ "rave-core",
  "rave-db",
  "rave-decode",
  "rave-doc-fields",
@@ -5295,6 +5296,7 @@ dependencies = [
  "matrix-sdk-ui",
  "mime",
  "rand 0.9.4",
+ "rave-core",
  "rave-db",
  "rave-text",
  "regex",
@@ -5330,6 +5332,24 @@ dependencies = [
  "tempfile",
  "tracing",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "rave-core"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "futures",
+ "http-body-util",
+ "rave-db",
+ "rave-mail",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
  "uuid",
 ]
 

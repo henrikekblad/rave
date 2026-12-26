@@ -1,0 +1,38 @@
+[package]
+name = "rave-core"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's web core: the API's errors, the signed-in session, CSRF and route registration with the demo's rules"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The database errors' answers, the shared mailboxes an agent reaches,
+# external users' hashes (crates/db).
+rave-db = { workspace = true }
+# The IMAP errors' codes, connection failures, the fetch errors, IMAP logins
+# (crates/mail).
+rave-mail = { workspace = true }
+axum = { workspace = true }
+tower = "0.5"
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+http-body-util = "0.1"
+# A SQLite error to convert (`From<DbError>`).
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+
+[features]
+# For the server's tests: the route-table probes (`probe`), which let a
+# probe request through every route middleware and note its name.
+test-support = []

@@ -3,7 +3,6 @@
 //! servers with `smtp::identity`.
 use crate::auth::session::ServerEndpoint;
 use crate::config::AppConfig;
-use crate::imap::client::ImapCredentials;
 use crate::smtp::client::SmtpCredentials;
 
 pub use rave_mail::mail_transport::{MailTransport, TransportSettings};
@@ -16,17 +15,7 @@ pub fn is_configured_imap(config: &AppConfig, imap: &ServerEndpoint) -> bool {
         && imap.tls == config.tls_enabled
 }
 
-impl ServerEndpoint {
-    /// An IMAP login to this server.
-    pub fn imap_login(&self, email: &str, password: &str) -> ImapCredentials {
-        ImapCredentials { host: self.host.clone(), port: self.port, tls: self.tls, email: email.to_string(), password: password.to_string() }
-    }
-
-    /// The server of an IMAP login.
-    pub fn of_imap(creds: &ImapCredentials) -> Self {
-        ServerEndpoint { host: creds.host.clone(), port: creds.port, tls: creds.tls }
-    }
-}
+// `ServerEndpoint::{imap_login, of_imap}` are rave-core's, with the session.
 
 /// What the server adds to [`MailTransport`].
 #[allow(async_fn_in_trait)]

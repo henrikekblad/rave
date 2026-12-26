@@ -40,6 +40,7 @@ rave-contacts = { path = "crates/contacts" }
 rave-mail = { path = "crates/mail" }
 rave-tasks = { path = "crates/tasks" }
 rave-itinerary = { path = "crates/itinerary" }
+rave-core = { path = "crates/core" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -125,6 +126,9 @@ rave-tasks = { workspace = true }
 # Bookings from mail without schema.org data: boarding pass and rail ticket
 # barcodes, Wallet passes, per-sender rules (crate::bookings::itinerary).
 rave-itinerary = { workspace = true }
+# What the routes have in common: the API's errors, the signed-in session,
+# CSRF, route registration with the demo's rules (crates/core).
+rave-core = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -255,6 +259,8 @@ rave-files = { workspace = true, features = ["test-support"] }
 rave-mail = { workspace = true, features = ["test-support"] }
 # The tests' shorthands for cards, labels and comments.
 rave-tasks = { workspace = true, features = ["test-support"] }
+# The route-table probes.
+rave-core = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the PST import's tests (craft-pst's test writer;
 # never in a build that ships).
 craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }

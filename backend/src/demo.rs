@@ -80,64 +80,9 @@ pub const DEMO_MODE: &str = "DEMO_MODE";
 /// A demo rate limit or size cap.
 pub const DEMO_LIMIT: &str = "DEMO_LIMIT";
 
-/// What a change counts against.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Class {
-    /// Any other change.
-    Write,
-    /// A message leaves (into the sink): send, send later, invitation answers.
-    Send,
-    /// A draft saved (only new drafts count; the body is capped).
-    Draft,
-    Search,
-    /// A chat message: sent, edited or forwarded.
-    #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
-    Chat,
-}
-
-/// The most rows of a table visitors can make, all together: (table, cap).
-type RowCap = (&'static str, i64);
-
-/// What the demo makes of one route, declared with the route (see
-/// `routes::registry`): the changes it allows, what each counts against and
-/// how many rows it may make, and whether reads are refused too.
-#[derive(Debug, Clone)]
-pub(crate) struct RouteRule {
-    /// The route's path as registered (`/api/tags/{id}`).
-    path: String,
-    changes: Vec<(Method, Class, Option<RowCap>)>,
-    pub(crate) hidden: bool,
-}
-
-impl RouteRule {
-    pub(crate) fn new(path: &str) -> Self {
-        RouteRule { path: path.to_string(), changes: Vec::new(), hidden: false }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn path(&self) -> &str {
-        &self.path
-    }
-
-    /// The demo allows `method`, counted against `class`, with the most
-    /// rows of a table visitors can make with it (all together).
-    pub(crate) fn allow(&mut self, method: Method, class: Class, cap: Option<RowCap>) {
-        self.changes.push((method, class, cap));
-    }
-
-    /// Nothing of the route in the demo (a group reused somewhere the demo
-    /// has no business, e.g. under administration).
-    pub(crate) fn hide(&mut self) {
-        self.changes.clear();
-        self.hidden = true;
-    }
-
-    /// The same rule for the route nested below `prefix`.
-    pub(crate) fn prefixed(mut self, prefix: &str) -> Self {
-        self.path = format!("{prefix}{}", self.path);
-        self
-    }
-}
+/// What a change counts against, and the demo's rule of one route,
+/// declared with the route (rave-core's `routes`).
+pub(crate) use rave_core::routes::{Demo as Class, RouteRule, RowCap};
 
 /// One segment of a route's path.
 #[derive(Debug, Clone, PartialEq, Eq)]

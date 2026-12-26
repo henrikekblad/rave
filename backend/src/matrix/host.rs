@@ -124,35 +124,7 @@ impl From<ChatEvent> for MailEvent {
     }
 }
 
-/// A server error (the board routes' for chat's join) as the same chat error.
-impl From<AppError> for ChatError {
-    fn from(e: AppError) -> Self {
-        match e {
-            AppError::InternalError(m) => ChatError::InternalError(m),
-            AppError::NotFound(m) => ChatError::NotFound(m),
-            AppError::Unauthorized(m) => ChatError::Unauthorized(m),
-            AppError::BadRequest(m) => ChatError::BadRequest(m),
-            AppError::ServiceUnavailable(m) => ChatError::ServiceUnavailable(m),
-            AppError::Status { status, code, message } => ChatError::Status { status, code, message },
-            AppError::Coded { code, detail, inner } => ChatError::Coded { code, detail, inner: Box::new(ChatError::from(*inner)) },
-        }
-    }
-}
-
-/// A chat error answers as the same `AppError`.
-impl From<ChatError> for AppError {
-    fn from(e: ChatError) -> Self {
-        match e {
-            ChatError::InternalError(m) => AppError::InternalError(m),
-            ChatError::NotFound(m) => AppError::NotFound(m),
-            ChatError::Unauthorized(m) => AppError::Unauthorized(m),
-            ChatError::BadRequest(m) => AppError::BadRequest(m),
-            ChatError::ServiceUnavailable(m) => AppError::ServiceUnavailable(m),
-            ChatError::Status { status, code, message } => AppError::Status { status, code, message },
-            ChatError::Coded { code, detail, inner } => AppError::Coded { code, detail, inner: Box::new(AppError::from(*inner)) },
-        }
-    }
-}
+// `AppError` and `ChatError` convert one to one (rave-chat's `error`).
 
 impl ChatHost for ServerHost {
     fn publish<'a>(&'a self, user: &'a str, event: ChatEvent) -> BoxFuture<'a, ()> {

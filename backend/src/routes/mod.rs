@@ -161,6 +161,8 @@ pub use crate::app::AppServices;
 /// `/api` and the pages around it (the fallback, the web app's files, and
 /// the outer layers are `create_router`'s).
 fn app_routes(config: &AppConfig) -> Routes {
+    // `Routes::authed` (rave-core) checks the session with the server's guard.
+    rave_core::routes::install_auth_guard(|req, next| Box::pin(crate::auth::middleware::auth_guard(req, next)));
     let limits = RateLimits::new(RealIpKeyExtractor { rule: ClientIpRule::from_config(config) });
 
     let api_router = Routes::new()
