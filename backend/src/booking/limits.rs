@@ -92,6 +92,22 @@ pub fn client_of_user(user_hash: &str) -> String {
 #[derive(Default)]
 struct Windows {
     seen: HashMap<String, VecDeque<Instant>>,
+    /// The last sweep of a full map ([`due_sweep`]).
+    swept: Option<Instant>,
+}
+
+/// Keys kept before the windows and holds are swept of those that ran out.
+const SWEEP_ABOVE: usize = 50_000;
+
+/// Whether a map of `len` keys is swept now: when it is past
+/// [`SWEEP_ABOVE`] and was not swept in the last second (a map kept full by
+/// a flood is not swept on every request).
+fn due_sweep(len: usize, swept: &mut Option<Instant>, now: Instant) -> bool {
+    if len <= SWEEP_ABOVE || swept.is_some_and(|t| now.duration_since(t) < Duration::from_secs(1)) {
+        return false;
+    }
+    *swept = Some(now);
+    true
 }
 
 fn windows() -> &'static Mutex<Windows> {
@@ -119,7 +135,7 @@ fn take_key(w: &mut Windows, key: String, max: usize, now: Instant) -> bool {
 pub fn take(page: &str, client: &str, kind: Kind) -> bool {
     let now = Instant::now();
     let mut w = windows().lock().unwrap_or_else(|e| e.into_inner());
-    if w.seen.len() > 50_000 {
+    if due_sweep(w.seen.len(), &mut w.swept, now) {
         w.seen.retain(|_, q| q.back().is_some_and(|t| now.duration_since(*t) < WINDOW));
     }
     if !take_key(&mut w, format!("{page}\n{client}\n{}", kind.name()), kind.per_client(), now) {
@@ -141,6 +157,7 @@ pub struct Held {
 #[derive(Default)]
 struct Holds {
     held: HashMap<String, Vec<(u64, Instant)>>,
+    swept: Option<Instant>,
 }
 
 fn holds() -> &'static Mutex<Holds> {
@@ -154,7 +171,7 @@ pub fn hold(key: &str, max: usize, ttl: Duration) -> Option<Held> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let now = Instant::now();
     let mut h = holds().lock().unwrap_or_else(|e| e.into_inner());
-    if h.held.len() > 50_000 {
+    if due_sweep(h.held.len(), &mut h.swept, now) {
         h.held.retain(|_, v| v.iter().any(|(_, until)| *until > now));
     }
     let v = h.held.entry(key.to_string()).or_default();
@@ -187,7 +204,7 @@ fn tied() -> &'static Mutex<HashMap<String, (Held, Instant)>> {
 pub fn tie(id: &str, held: Held, ttl: Duration) {
     let now = Instant::now();
     let mut t = tied().lock().unwrap_or_else(|e| e.into_inner());
-    if t.len() > 50_000 {
+    if t.len() > SWEEP_ABOVE {
         t.retain(|_, (_, until)| *until > now);
     }
     t.insert(id.to_string(), (held, now + ttl));
@@ -251,6 +268,16 @@ mod tests {
         let again = hold(key, 1, ttl);
         assert!(again.is_some(), "given back on confirming");
         release_tied("booking-1");
+    }
+
+    #[test]
+    fn full_maps_are_swept_once_a_second() {
+        let now = Instant::now();
+        let mut swept = None;
+        assert!(!due_sweep(SWEEP_ABOVE, &mut swept, now));
+        assert!(due_sweep(SWEEP_ABOVE + 1, &mut swept, now));
+        assert!(!due_sweep(SWEEP_ABOVE + 1, &mut swept, now + Duration::from_millis(500)));
+        assert!(due_sweep(SWEEP_ABOVE + 1, &mut swept, now + Duration::from_secs(1)));
     }
 
     #[test]
