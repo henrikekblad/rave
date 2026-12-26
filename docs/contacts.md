@@ -211,7 +211,10 @@ the phone is in Rave at once, and the other way round at the phone's next sync.
   addresses with their kinds, company, notes, birthday and photo sync both ways. Other things an
   app keeps on a contact (a nickname, a website, categories, another app's own fields) are kept
   as the app wrote them and given back with the contact, also after you change it in Rave: what
-  Rave shows is always as Rave has it, the rest as the app left it. The star, the counts and the
+  Rave shows is always as Rave has it, the rest as the app left it. The card comes back as the
+  app wrote it, with only what you changed in Rave written anew, so the parts of a name (a title,
+  middle names), departments of a company, *show as company*, address labels and a photo given by
+  its address are not lost on the way. The star, the counts and the
   chat links stay as they are in Rave.
 - **Groups** are group cards in that address book, as iPhone, Mac and DAVx⁵ write them: a group
   made, renamed, filled or deleted in the app is the same in Rave, and the other way round. Only
@@ -219,7 +222,9 @@ the phone is in Rave at once, and the other way round at the phone's next sync.
 - **The address books of your other accounts** (CardDAV and Google) are there too, named
   *Team (alice@example.com)*, as Rave has them, with everything their server keeps. A change on
   the phone goes through Rave to that server, as if you had made it in Rave, and what the server
-  has but Rave does not show (a nickname, say) is kept. An address book Rave cannot write to, or
+  has but Rave does not show (a nickname, say) is kept. What a merge kept on a contact in Rave
+  only (*In Rave only*) is on the phone's card too, so a change on the phone keeps it, taking one
+  out on the phone takes it out in Rave, and none of it goes to the account's server. An address book Rave cannot write to, or
   whose account needs you to sign in again, is read-only on the phone. Groups cannot be made
   there.
 - A change Rave refuses in Rave is refused on the phone too: an email address another contact
