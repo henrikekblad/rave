@@ -701,6 +701,46 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   /api/bookings/{key}/dismiss` (`dismissed`, default true). The web app: `BookingCard` in the
   reading pane, `HappeningSoon` in the calendar toolbar and drawer, `lib/bookings`.
 
+- **Bookings without schema.org data** ([calendar.md](calendar.md#boarding-passes-wallet-passes-and-senders-without-schemaorg),
+  board card #272): a new crate, `rave-itinerary` (`crates/itinerary`), written from the public
+  specifications only (no code or extractor rules from other itinerary readers, which are
+  LGPL): `bcbp` parses IATA BCBP "M" texts (mandatory items of each leg, the first leg's unique
+  conditional items for the date of issue, the repeated ones for the marketing carrier; the
+  security part is not checked) into one all-day flight booking per leg, the day of the year
+  given its year from the date of issue (first such day on or after it) or else the mail's date
+  (`when::day_of_year_near`: first such day on or after the mail's date less 7 days, within a
+  year); `pkpass` reads `pass.json` from a `.pkpass` zip (8 MB, 500 entries, 1 MB inflated) and
+  takes a BCBP barcode first (its time from the semantic tags or `relevantDate` on the same
+  day), then the semantic tags (flights, trains, buses, events), then a boarding pass's two
+  primary fields; voided passes, coupons, store cards and boats give nothing; `uic` reads the UIC
+  918.3 container (`#UT` v1/v2, zlib records at most 64 kB inflated, `U_HEAD`, `U_TLAY` as a text
+  grid) but no booking until FCB (`U_FLEX`, ASN.1 UPER) is decoded; `rules` are TOML files
+  (`from` domains, `subject` and `markers`, `source` body/pdf/ticket, fixed values, `each` to
+  split the text, a regex per field with named groups for dates and times, a year from the mail
+  when missing, a time alone for the end on the start's day or the next), checked when loaded,
+  matching nothing unless every marker and the fields a booking needs are found; `merge` makes
+  one booking of the same kind, day and number (and reference when both have one). Rave ships no
+  sender rules yet (`rules/*.toml`); `rules/examples/` has five for made-up senders with their
+  mails in `fixtures/`. Dependencies: `serde`, `serde_json`, `chrono`, `regex`, `flate2`, `zip`
+  (all already in the tree) and `toml` 1 (MIT/Apache, already in the lock file). Barcodes in
+  pixels: `rave-decode`'s `ocr::barcode` with [rxing](https://github.com/rxing-core/rxing) 0.9
+  (Apache-2.0, a pure-Rust ZXing port, no unsafe code; without default features, so no image,
+  imageproc or 1D codes), PDF417, Aztec, QR and Data Matrix, the first two PDF pages rendered at
+  3000 px; Aztec and Data Matrix detectors start at the picture's centre, so when the whole
+  picture gives nothing the dense patches (cells a quarter to three quarters dark) are cut out
+  and tried, at most 12; contents as bytes (ISO 8859-1 back to bytes), base64 in JSON from
+  `ocr-worker --kind barcodes --input image|pdf` (`ocr::render::barcodes_in`, the worker's
+  limits and the user's slot). The server: `bookings::VERSION` 3; `bookings::scan` now also runs
+  the rules over the HTML made plain (or the plain text) with the message's From, subject and
+  date (`store::facts_of`), and returns `Scanned` (found, read now, date); when a message was
+  read now, is at most 60 days old and has a Wallet pass, a PDF or a picture sent as a file
+  (`itinerary::input_of`: 10 MB, pictures from 2 kB, at most three files),
+  `bookings::read_attachments` reads them (`itinerary::from_attachments`) and merges what they
+  hold into the message's bookings (`store::add`, which also records the scan): on opening in
+  the background (a cached body's attachments fetched with `fetch_attachments`), in the deep
+  indexer inline. `itinerary::{from_itinerary, to_itinerary}` map the crate's `Booking` to the
+  server's field by field. No migration, no API change.
+
 *In the app*
 
 - **Signing PDFs** ([files.md](files.md#signing-a-pdf), board #265): *Sign* in the attachment
