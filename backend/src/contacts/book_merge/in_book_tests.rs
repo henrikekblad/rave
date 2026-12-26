@@ -1,14 +1,19 @@
 //! Merging contacts of one address book there, against the in-process fakes
 //! of Google's People API and a CardDAV server (the fixture of
-//! [`super::super::tests`]): the write and the delete, refusals that change
+//! [`super`]): the write and the delete, refusals that change
 //! nothing, a delete refused after the write and finished later, chat
 //! people, groups and stars following the contact that stays, and undo.
 
-use serde_json::json;
+use rusqlite::OptionalExtension;
+use serde_json::{json, Value};
 
-use super::super::tests::{alice_at_google, card, dav_with, now, values, Fx, USER};
-use super::*;
-use crate::contacts::merge::recent;
+use super::{alice_at_google, card, dav_with, now, values, Fx, USER};
+use crate::contacts::book_merge::in_book::*;
+use crate::contacts::book_merge::{self as parent, Report, UndoFail, WriteKind};
+use crate::contacts::duplicates::{self, MergeFields};
+use crate::contacts::merge::{self, recent, MergeError, MergeInput, Merged, UndoError, UndoMode, Undone};
+use crate::db;
+use crate::db::contacts::{Contact, Entry};
 
 const STARRED: &str = "contactGroups/starred";
 
@@ -75,7 +80,7 @@ impl Fx {
     }
 }
 
-fn part<'a>(r: &'a Report, id: &str) -> &'a super::super::PartView {
+fn part<'a>(r: &'a Report, id: &str) -> &'a parent::PartView {
     r.parts.iter().find(|p| p.id == id).unwrap()
 }
 
@@ -209,7 +214,7 @@ async fn a_delete_refused_after_the_write_is_partial_finish_goes_on_and_undo_tak
 
     f.google.lock().unwrap().refuse_delete = false;
     let patches = f.google.lock().unwrap().calls_of("PATCH").len();
-    let fin = super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
+    let fin = parent::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
     assert_eq!(fin.state, "done", "{fin:?}");
     assert!(!f.google.lock().unwrap().people.contains_key("g2"));
     assert_eq!(f.google.lock().unwrap().calls_of("PATCH").len(), patches, "the one that stays not written twice");
@@ -236,7 +241,7 @@ async fn a_card_changed_at_google_before_finish_is_not_deleted() {
         p["phoneNumbers"] = json!([{ "value": "+46 8 222 22 22", "type": "work" }, { "value": "+46 31 333 33 33" }]);
         m.put("g2", p);
     }
-    let fin = super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
+    let fin = parent::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
     assert_eq!(fin.state, "partial", "{fin:?}");
     assert_eq!(part(&fin, &w.id).error, "changed");
     assert!(f.google.lock().unwrap().people.contains_key("g2"), "not deleted");
@@ -261,7 +266,7 @@ async fn a_google_delete_made_whose_answer_was_lost_is_put_back_by_undo() {
         assert!(!f.google.lock().unwrap().people.contains_key("g2"), "deleted at Google all the same");
         f.google.lock().unwrap().fail_after_delete = false;
         if finish_first {
-            let fin = super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
+            let fin = parent::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
             assert_eq!((fin.state.as_str(), part(&fin, &w.id).state.as_str()), ("done", "deleted"), "{fin:?}");
         }
         let undone = f.undo_in_book(done.id, UndoMode::Ask).await.unwrap();
@@ -290,7 +295,7 @@ async fn a_write_google_merged_with_its_own_change_is_not_written_again_and_undo
 
     // Finishing does not write the merged card over Google's change.
     let patches = f.google.lock().unwrap().calls_of("PATCH").len();
-    let fin = super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
+    let fin = parent::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
     assert_eq!(part(&fin, &a.id).error, "changed", "{fin:?}");
     assert_eq!(f.google.lock().unwrap().calls_of("PATCH").len(), patches);
     // Undo asks first: the card is not only this merge's write.
@@ -316,8 +321,8 @@ async fn an_undo_that_stopped_half_way_can_be_finished_after_the_undo_window() {
     assert_eq!(values(&f.person("g1"), "emailAddresses"), ["alice@example.com"]);
     assert_eq!(f.google.lock().unwrap().people.len(), 1);
     // Finishing the merge is refused while its undo is half-way.
-    let fin = super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await;
-    assert!(matches!(fin, Err(super::super::WriteError::Invalid(_))), "{fin:?}");
+    let fin = parent::finish(&f.books(), &f.pool, USER, done.id, now()).await;
+    assert!(matches!(fin, Err(parent::WriteError::Invalid(_))), "{fin:?}");
     assert_eq!(f.google.lock().unwrap().people.len(), 1);
 
     let later = now() + 31 * 86_400;
@@ -476,7 +481,7 @@ async fn a_carry_that_stops_half_way_is_finished_without_doubles_and_undone_in_f
     assert_eq!(values(&f.person("g1"), "urls"), ["https://alice.example"]);
 
     f.google.lock().unwrap().refuse_labels = false;
-    let fin = super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
+    let fin = parent::finish(&f.books(), &f.pool, USER, done.id, now()).await.unwrap();
     assert_eq!(fin.state, "done", "{fin:?}");
     let p = f.person("g1");
     assert_eq!(values(&p, "urls"), ["https://alice.example"], "not twice");
@@ -496,11 +501,11 @@ async fn an_undo_that_cannot_finish_can_be_given_up() {
     let w = f.by_email("alice@work.example").await.unwrap();
     let (done, _) = f.merge_in_book(&[&a.id, &w.id], &a.id, Some(both("Alice Example"))).await.unwrap();
     // Not to be given up while no undo is under way.
-    assert!(matches!(super::super::abandon(&f.pool, USER, done.id).await, Err(super::super::WriteError::NotFound | super::super::WriteError::Invalid(_))));
+    assert!(matches!(parent::abandon(&f.pool, USER, done.id).await, Err(parent::WriteError::NotFound | parent::WriteError::Invalid(_))));
 
     f.google.lock().unwrap().refuse_create = true;
     assert!(matches!(f.undo_in_book(done.id, UndoMode::Ask).await, Err(UndoFail::Partial(_))));
-    super::super::abandon(&f.pool, USER, done.id).await.unwrap();
+    parent::abandon(&f.pool, USER, done.id).await.unwrap();
     let row = f.merges().await.into_iter().find(|m| m.id == done.id).unwrap();
     assert_eq!((row.state.as_str(), row.can_undo), ("abandoned", false));
     assert!(!row.write.as_ref().unwrap().undoing);
@@ -509,7 +514,7 @@ async fn an_undo_that_cannot_finish_can_be_given_up() {
     assert!(!after.contains("BEGIN:VCARD") && !after.contains("\"person\""), "the kept cards are forgotten: {after}");
     f.google.lock().unwrap().refuse_create = false;
     assert!(matches!(f.undo_in_book(done.id, UndoMode::Ask).await, Err(UndoFail::Undo(UndoError::Gone))));
-    assert!(super::super::finish(&f.books(), &f.pool, USER, done.id, now()).await.is_err());
+    assert!(parent::finish(&f.books(), &f.pool, USER, done.id, now()).await.is_err());
 }
 
 #[tokio::test]

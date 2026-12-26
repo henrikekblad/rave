@@ -438,7 +438,7 @@ fn google_book(conn: &Connection, book: i64) -> Result<bool, String> {
 /// Log rows older than the undo window and beyond the last few hundred go;
 /// the cards a move deleted are kept for the undo window only. A row whose
 /// undo was started and did not finish stays, with its cards.
-pub(crate) fn prune_log(conn: &Connection, now: i64) -> Result<(), String> {
+pub fn prune_log(conn: &Connection, now: i64) -> Result<(), String> {
     super::book_merge::forget_old_cards(conn, now - KEEP_SECS)?;
     conn.execute(
         &format!(
@@ -685,7 +685,7 @@ pub(super) fn put_back_removed(tx: &Connection, id: i64, survivor: &str, m: &Mem
 /// own undo puts people back). Undoing `id` before it would put people back
 /// as they were before it, leaving the later row "done" with nothing of it
 /// left (or a contact merged away in a person).
-pub(crate) fn later_change(conn: &Connection, id: i64, contacts: &[String], any_merge: bool) -> Result<Option<i64>, String> {
+pub fn later_change(conn: &Connection, id: i64, contacts: &[String], any_merge: bool) -> Result<Option<i64>, String> {
     let ids = Value::from(contacts.to_vec()).to_string();
     conn.query_row(
         "SELECT id FROM contact_merges WHERE id > ?1 AND state IN ('done', 'partial') AND (

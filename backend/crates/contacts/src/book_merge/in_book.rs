@@ -41,18 +41,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{absent, bring_back, carry_over, drop_carried, mark_undoing, book_name, code, delete_as_read, stored_card, hand_over, kept, load, missing, record_of, report, running, save, store, without, Added, KeptCard, Part, Record, Report, TargetSnap, UndoFail, WriteKind};
-use crate::contacts::address_books::{self, BookOwner};
-use crate::contacts::books::{card_place, Books};
-use crate::contacts::duplicates::{self, MergeFields};
-use crate::contacts::merge::{self, MergeError, MergeInput, Merged, Snapshot, UndoError, UndoMode, Undone};
-use crate::contacts::people;
-use crate::contacts::vcard::{self, Fields};
+use crate::address_books::{self, BookOwner};
+use crate::books::{card_place, Books};
+use crate::duplicates::{self, MergeFields};
+use crate::merge::{self, MergeError, MergeInput, Merged, Snapshot, UndoError, UndoMode, Undone};
+use crate::people;
+use crate::vcard::{self, Fields};
 use crate::db;
 use crate::db::contacts::{Contact, Entry, LocalExtra};
 
 /// A merge inside one book on its log row (`after.write.in_book`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct Written {
+pub struct Written {
     /// The merged card as the user chose it.
     fields: MergeFields,
     /// The card that stays as read back after the write (an undo compares
@@ -634,7 +634,3 @@ pub async fn undo(books: &Books<'_>, pool: &db::pool::DbPoolManager, user: &str,
     tracing::info!(merge = id, restored = restored.len(), "Merge inside an address book undone");
     Ok(Undone { survivor, restored })
 }
-
-#[cfg(test)]
-#[path = "in_book_tests.rs"]
-mod tests;

@@ -5137,7 +5137,6 @@ dependencies = [
  "craft-mime",
  "craft-pst",
  "craft-rtf",
- "csv",
  "dashmap",
  "encoding_rs",
  "figment",
@@ -5169,6 +5168,7 @@ dependencies = [
  "rand 0.9.4",
  "rave-calendar",
  "rave-chat",
+ "rave-contacts",
  "rave-db",
  "rave-decode",
  "rave-doc-fields",
@@ -5250,6 +5250,28 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "rave-contacts"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "csv",
+ "encoding_rs",
+ "futures",
+ "rave-calendar",
+ "rave-chat",
+ "rave-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
  "tracing",
  "url",
  "uuid",

@@ -29,7 +29,7 @@ pub const LIKELY: i32 = 80;
 /// A group larger than this is a shared value the guards missed: shown as its pairs.
 const MAX_GROUP: usize = 6;
 /// A blocking key held by more contacts is not used to make pairs.
-pub(crate) const MAX_BUCKET: usize = 20;
+pub const MAX_BUCKET: usize = 20;
 /// Digits two numbers must share at their end when one has no country code.
 const MIN_PHONE_SUFFIX: usize = 8;
 
@@ -43,7 +43,7 @@ const ROLE_LOCALS: &[&str] =
 
 /// An email address as compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Address {
+pub struct Address {
     /// Lower case, the domain in ASCII (IDNA) without a trailing dot.
     pub exact: String,
     /// Gmail's own form (dots and a `+tag` of the local part dropped, `googlemail.com` as `gmail.com`).
@@ -54,7 +54,7 @@ pub(crate) struct Address {
     pub role: bool,
 }
 
-pub(crate) fn address(raw: &str) -> Option<Address> {
+pub fn address(raw: &str) -> Option<Address> {
     let s = raw.trim().to_lowercase();
     let (local, domain) = s.rsplit_once('@')?;
     let domain = domain.trim_end_matches('.');
@@ -73,7 +73,7 @@ pub(crate) fn address(raw: &str) -> Option<Address> {
 /// A phone number as compared: its digits, and whether they start with a
 /// country calling code.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Phone {
+pub struct Phone {
     pub digits: String,
     pub intl: bool,
 }
@@ -82,7 +82,7 @@ pub(crate) struct Phone {
 /// `070-000 00 01`, `+46 (0)70…`); a national one with a trunk `0` gets the
 /// default country calling code `country` when there is one. `None`: not a
 /// number (letters, too few digits).
-pub(crate) fn phone(raw: &str, country: Option<&str>) -> Option<Phone> {
+pub fn phone(raw: &str, country: Option<&str>) -> Option<Phone> {
     let s = raw.trim();
     let s = s.strip_prefix("tel:").unwrap_or(s).replace("(0)", "");
     if !s.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || matches!(c, '+' | '-' | '.' | '/' | '(' | ')')) {
@@ -104,7 +104,7 @@ pub(crate) fn phone(raw: &str, country: Option<&str>) -> Option<Phone> {
 /// Whether two numbers are the same: equal when both have a country code,
 /// else the shorter (trunk `0` dropped) ends the longer, with at least
 /// [`MIN_PHONE_SUFFIX`] digits.
-pub(crate) fn same_phone(a: &Phone, b: &Phone) -> bool {
+pub fn same_phone(a: &Phone, b: &Phone) -> bool {
     if a.intl && b.intl {
         return a.digits == b.digits;
     }
@@ -113,7 +113,7 @@ pub(crate) fn same_phone(a: &Phone, b: &Phone) -> bool {
     short.len() >= MIN_PHONE_SUFFIX && long.ends_with(short)
 }
 
-pub(crate) fn phone_key(p: &Phone) -> String {
+pub fn phone_key(p: &Phone) -> String {
     p.digits[p.digits.len().saturating_sub(MIN_PHONE_SUFFIX)..].to_string()
 }
 
@@ -125,7 +125,7 @@ const TWO_DIGIT_CODES: &[&str] = &[
 ];
 
 /// The country calling code an international number starts with.
-pub(crate) fn calling_code(digits: &str) -> Option<&str> {
+pub fn calling_code(digits: &str) -> Option<&str> {
     if digits.len() < 8 || !digits.is_ascii() {
         return None;
     }
@@ -172,7 +172,7 @@ fn fold_char(c: char, out: &mut String) {
 /// Danish spellings without the letter (`ae`, `oe`, `ue`) as the letter's
 /// base, so "Jönsson", "Jonsson" and "Joensson" meet, and "Müller" and
 /// "Mueller". Only letters and digits are kept.
-pub(crate) fn fold(word: &str) -> String {
+pub fn fold(word: &str) -> String {
     let mut out = String::new();
     for c in word.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()) {
         fold_char(c, &mut out);
@@ -187,7 +187,7 @@ const TITLES: &[&str] = &["dr", "mr", "mrs", "ms", "prof", "jr", "sr"];
 /// "Last, First" name turned around. Empty for a name that is only an
 /// address or a phone number (what other apps put in a nameless card).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Name {
+pub struct Name {
     pub tokens: Vec<String>,
 }
 
@@ -226,7 +226,7 @@ fn without_brackets(s: &str) -> String {
         .collect()
 }
 
-pub(crate) fn name(raw: &str) -> Name {
+pub fn name(raw: &str) -> Name {
     let s = without_brackets(raw.trim());
     let s = s.trim();
     if s.is_empty() || s.contains('@') || phone(s, None).is_some() {
@@ -253,7 +253,7 @@ pub(crate) fn name(raw: &str) -> Name {
 }
 
 /// Jaro-Winkler similarity of two strings (1.0: the same).
-pub(crate) fn jaro_winkler(a: &str, b: &str) -> f64 {
+pub fn jaro_winkler(a: &str, b: &str) -> f64 {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     if a.is_empty() || b.is_empty() {
         return if a == b { 1.0 } else { 0.0 };
@@ -312,7 +312,7 @@ pub enum Reason {
 }
 
 /// A contact as compared.
-pub(crate) struct Prepared {
+pub struct Prepared {
     addresses: Vec<Address>,
     phones: Vec<Phone>,
     photo: String,
@@ -323,7 +323,7 @@ pub(crate) struct Prepared {
     company_card: bool,
 }
 
-pub(crate) fn prepare(c: &Contact, country: Option<&str>) -> Prepared {
+pub fn prepare(c: &Contact, country: Option<&str>) -> Prepared {
     let name = name(&c.name);
     let company = fold(&c.company);
     let mut addresses: Vec<Address> = Vec::new();
@@ -344,28 +344,28 @@ pub(crate) fn prepare(c: &Contact, country: Option<&str>) -> Prepared {
 
 /// A person in a chat as compared with contacts: their name there and the
 /// phone numbers they are known by.
-pub(crate) fn prepare_person(shown: &str, phones: Vec<Phone>) -> Prepared {
+pub fn prepare_person(shown: &str, phones: Vec<Phone>) -> Prepared {
     Prepared { addresses: Vec::new(), phones, photo: String::new(), name: name(shown), company: String::new(), birthday: String::new(), company_card: false }
 }
 
 impl Prepared {
-    pub(crate) fn phones(&self) -> &[Phone] {
+    pub fn phones(&self) -> &[Phone] {
         &self.phones
     }
 
     /// Their given names differ (see [`given_names_differ`]).
-    pub(crate) fn given_names_differ(&self, other: &Prepared) -> bool {
+    pub fn given_names_differ(&self, other: &Prepared) -> bool {
         given_names_differ(&self.name, &other.name)
     }
 
     /// How their names agree, if they do.
-    pub(crate) fn name_reason(&self, other: &Prepared) -> Option<Reason> {
+    pub fn name_reason(&self, other: &Prepared) -> Option<Reason> {
         name_points(&self.name, &other.name).1
     }
 }
 
 /// The blocking keys of a contact: pairs are made only of contacts that share one.
-pub(crate) fn keys(p: &Prepared) -> Vec<String> {
+pub fn keys(p: &Prepared) -> Vec<String> {
     let mut k = Vec::new();
     for a in &p.addresses {
         k.push(format!("e:{}", a.exact));
@@ -392,7 +392,7 @@ pub(crate) fn keys(p: &Prepared) -> Vec<String> {
 /// more contacts whose names do not all agree: a switchboard, `info@`, a
 /// family's address. They are no evidence. One person saved three times
 /// (all named alike) is not held back by it.
-pub(crate) fn shared_values(prepared: &[Prepared], buckets: &HashMap<String, Vec<usize>>) -> HashSet<String> {
+pub fn shared_values(prepared: &[Prepared], buckets: &HashMap<String, Vec<usize>>) -> HashSet<String> {
     buckets
         .iter()
         .filter(|(k, v)| v.len() >= 3 && !k.starts_with("n:") && !k.starts_with("s:"))
@@ -448,7 +448,7 @@ fn given_names_differ(a: &Name, b: &Name) -> bool {
 }
 
 /// The score of a pair and why (see the module docs and the design's table).
-pub(crate) fn score(a: &Prepared, b: &Prepared, shared: &HashSet<String>) -> (i32, BTreeSet<Reason>) {
+pub fn score(a: &Prepared, b: &Prepared, shared: &HashSet<String>) -> (i32, BTreeSet<Reason>) {
     let mut reasons = BTreeSet::new();
     let mut email = 0;
     for x in &a.addresses {
@@ -553,7 +553,7 @@ pub struct Group {
 
 /// Pairs of contacts (indexes into `contacts`) and their scores, from
 /// [`POSSIBLE`] up, but not those in `dismissed`.
-pub(crate) fn scored_pairs(contacts: &[Contact], country: Option<&str>, dismissed: &HashSet<(String, String)>) -> Vec<(usize, usize, i32, BTreeSet<Reason>)> {
+pub fn scored_pairs(contacts: &[Contact], country: Option<&str>, dismissed: &HashSet<(String, String)>) -> Vec<(usize, usize, i32, BTreeSet<Reason>)> {
     let prepared: Vec<Prepared> = contacts.iter().map(|c| prepare(c, country)).collect();
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, p) in prepared.iter().enumerate() {
@@ -584,7 +584,7 @@ pub(crate) fn scored_pairs(contacts: &[Contact], country: Option<&str>, dismisse
 
 /// The pairs joined into groups (union-find); a group larger than
 /// [`MAX_GROUP`] is shown as its pairs.
-pub(crate) fn groups(contacts: &[Contact], country: Option<&str>, dismissed: &HashSet<(String, String)>) -> Vec<Group> {
+pub fn groups(contacts: &[Contact], country: Option<&str>, dismissed: &HashSet<(String, String)>) -> Vec<Group> {
     let pairs = scored_pairs(contacts, country, dismissed);
     let mut parent: Vec<usize> = (0..contacts.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
@@ -901,7 +901,7 @@ impl PhoneCountry {
 }
 
 /// The most common calling code among `phones` written internationally.
-pub(crate) fn guess_country<'a>(phones: impl Iterator<Item = &'a str>) -> Option<String> {
+pub fn guess_country<'a>(phones: impl Iterator<Item = &'a str>) -> Option<String> {
     let mut counts: HashMap<String, usize> = HashMap::new();
     for p in phones.filter_map(|p| phone(p, None)).filter(|p| p.intl) {
         if let Some(code) = calling_code(&p.digits) {
@@ -1007,7 +1007,7 @@ pub fn preview(conn: &Connection, survivor: &str, other: &str) -> Result<Option<
 
 /// Contacts of one address book (`same_book`): merged there when Rave can
 /// write to the book (`in_book`), else `read_only`.
-pub(crate) fn settle(conn: &Connection, g: &mut Group) -> Result<(), String> {
+pub fn settle(conn: &Connection, g: &mut Group) -> Result<(), String> {
     if g.blocked != Some("same_book") {
         return Ok(());
     }

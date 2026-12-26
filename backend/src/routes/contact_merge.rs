@@ -94,7 +94,6 @@ use serde_json::json;
 
 use crate::auth::session::SessionState;
 use crate::contacts::book_merge::{self, in_book, UndoFail, WriteError, WriteKind};
-use crate::contacts::books::Books;
 use crate::contacts::chat_suggest::{self, ChatPerson, LinkError, UndoLinkError};
 use crate::contacts::duplicates;
 use crate::contacts::merge::{self, MergeError, MergeInput, UndoError, UndoMode};
@@ -226,7 +225,7 @@ pub async fn merge_handler(
     .await
     .map_err(internal)?;
     if in_book {
-        let books = Books::global(&pool);
+        let books = crate::contacts::books::global(&pool);
         let (done, report) = in_book::merge(&books, &pool, &session.user_hash, body, now()).await.map_err(merge_refusal)?;
         pool.stats().bump(&session.user_hash, crate::internal_stats::Key::ContactsMerged);
         forget_chat_names(&session.user_hash).await;
@@ -299,7 +298,7 @@ pub async fn link_handler(
         forget_chat_names(&session.user_hash).await;
         return Ok(Json(done).into_response());
     };
-    let books = Books::global(&pool);
+    let books = crate::contacts::books::global(&pool);
     let (linked, report) = book_merge::link_and_write(&books, &pool, &session.user_hash, input, kind, now()).await.map_err(write_refusal)?;
     forget_chat_names(&session.user_hash).await;
     let mut answer = serde_json::to_value(&linked).map_err(|e| internal(e.to_string()))?;
@@ -313,7 +312,7 @@ pub async fn finish_handler(
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
-    let books = Books::global(&pool);
+    let books = crate::contacts::books::global(&pool);
     let report = book_merge::finish(&books, &pool, &session.user_hash, id, now()).await.map_err(write_refusal)?;
     forget_chat_names(&session.user_hash).await;
     Ok(Json(report).into_response())
@@ -512,7 +511,7 @@ pub async fn undo_handler(
     };
     // A link that wrote to the address books, or a merge inside one: changed back there first.
     if db::pool::with_user_db(&pool, &session.user_hash, move |c| book_merge::needs_books(c, id)).await.map_err(internal)? {
-        let books = Books::global(&pool);
+        let books = crate::contacts::books::global(&pool);
         let done = if db::pool::with_user_db(&pool, &session.user_hash, move |c| in_book::is_in_book(c, id)).await.map_err(internal)? {
             in_book::undo(&books, &pool, &session.user_hash, id, mode, now()).await.map(|u| (u, Vec::new()))
         } else {

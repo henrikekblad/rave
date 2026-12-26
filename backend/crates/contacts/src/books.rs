@@ -1,28 +1,73 @@
 //! Writes to the address book a contact is kept in, whichever kind it is: a
-//! Google account's (People API, [`super::google`]) or a CardDAV account's
-//! ([`super::address_books`]). One dispatch for the contact form, deleting a
-//! contact and the writes of linking across books ([`super::book_merge`]).
+//! Google account's (People API, [`GoogleBooks`]) or a CardDAV account's
+//! ([`DavBooks`]). One dispatch for the contact form, deleting a
+//! contact and the writes of linking across books ([`crate::book_merge`]).
 //!
 //! A kind of book whose service is not there (Google not set up on this
 //! server, CalDAV accounts off in demo mode) cannot be written to:
 //! [`EditError::ReadOnly`].
+//!
+//! The writes themselves (People API, CardDAV) are the server's: it hands
+//! them in as [`GoogleBooks`] and [`DavBooks`] (`crate::books::global`
+//! there, with the services that are set up).
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::address_books::{self, BookOwner};
-use super::google::GoogleContacts;
-use super::vcard::{self, Fields};
-use crate::calendar::caldav_accounts::edit::EditError;
-use crate::calendar::caldav_accounts::CalDavAccounts;
+use futures::future::BoxFuture;
+use rave_calendar::fail::EditError;
+
+use crate::address_books::{self, BookOwner};
 use crate::db;
 use crate::db::contacts::Contact;
+use crate::db::pool::DbPoolManager;
+use crate::vcard::{self, Fields};
+
+/// What a write to a book answers.
+pub type Write<'a, T> = BoxFuture<'a, Result<T, EditError>>;
+
+/// A Google account's address books: the server's People API client
+/// (`contacts::google::GoogleContacts`). Each takes the contact by its id in
+/// Rave and stores what Google answers as a sync would.
+pub trait GoogleBooks: Send + Sync {
+    fn create_contact<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, book: i64, fields: &'a Fields) -> Write<'a, Contact>;
+    fn update_contact<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, contact: &'a str, fields: &'a Fields) -> Write<'a, Contact>;
+    fn delete_contact<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, contact: &'a str) -> Write<'a, ()>;
+    fn delete_contact_exact<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, contact: &'a str, etag: &'a str) -> Write<'a, ()>;
+    /// `false`: gone at Google.
+    fn reread_contact<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, contact: &'a str) -> Write<'a, bool>;
+    /// A new person from the person kept whole (or `fields`), marked; its href.
+    fn make_again<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, book: i64, fields: &'a Fields, kept: (Option<&'a Value>, &'a str), any_address: bool) -> Write<'a, String>;
+    fn find_made<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, book: i64, marker: &'a str) -> Write<'a, Option<String>>;
+    /// The person `from` whole, and what of its entries and labels `into` lacks.
+    fn plan_extras<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, from: &'a str, into: Option<&'a str>) -> Write<'a, (Value, Map<String, Value>, Vec<String>)>;
+    fn apply_extras<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, into: &'a str, fields: &'a Map<String, Value>, labels: &'a [String]) -> Write<'a, ()>;
+    fn drop_extras<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, into: &'a str, fields: &'a Map<String, Value>, labels: &'a [String]) -> Write<'a, ()>;
+    fn set_starred<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, contact: &'a str, on: bool) -> Write<'a, ()>;
+}
+
+/// The CalDAV accounts' address books: the server's CardDAV client
+/// (`calendar::caldav_accounts::CalDavAccounts`).
+pub trait DavBooks: Send + Sync {
+    fn create_contact<'a>(&'a self, user: &'a str, book: i64, fields: &'a Fields) -> Write<'a, Contact>;
+    fn update_contact<'a>(&'a self, user: &'a str, contact: &'a str, fields: &'a Fields) -> Write<'a, Contact>;
+    fn delete_contact<'a>(&'a self, user: &'a str, contact: &'a str) -> Write<'a, ()>;
+    fn delete_contact_exact<'a>(&'a self, user: &'a str, contact: &'a str, etag: Option<&'a str>, raw: &'a str) -> Write<'a, ()>;
+    /// `false`: gone at its server.
+    fn reread_contact<'a>(&'a self, user: &'a str, contact: &'a str) -> Write<'a, bool>;
+    /// The card put back at `path` as it was; its href.
+    fn restore_card<'a>(&'a self, user: &'a str, book: i64, path: &'a str, raw: &'a str) -> Write<'a, String>;
+    /// What of `from`'s card Rave does not read and `into`'s lacks.
+    fn plan_lines<'a>(&'a self, user: &'a str, from: &'a str, into: &'a str) -> Write<'a, Vec<Vec<String>>>;
+    fn add_lines<'a>(&'a self, user: &'a str, into: &'a str, items: &'a [Vec<String>]) -> Write<'a, ()>;
+    fn drop_lines<'a>(&'a self, user: &'a str, into: &'a str, items: &'a [Vec<String>]) -> Write<'a, ()>;
+}
 
 pub struct Books<'a> {
     pool: &'a db::pool::DbPoolManager,
-    google: Option<GoogleContacts<'a>>,
-    dav: Option<&'a CalDavAccounts>,
+    google: Option<Box<dyn GoogleBooks + 'a>>,
+    dav: Option<&'a dyn DavBooks>,
 }
 
 /// What a move or a merge carried from a contact it deleted to the contact
@@ -96,15 +141,9 @@ pub fn card_place(conn: &Connection, id: &str) -> Result<Option<CardPlace>, Stri
 }
 
 impl<'a> Books<'a> {
-    pub fn new(pool: &'a db::pool::DbPoolManager, google: Option<GoogleContacts<'a>>, dav: Option<&'a CalDavAccounts>) -> Self {
+    /// With the services that are set up (`None`: that kind is read-only).
+    pub fn new(pool: &'a db::pool::DbPoolManager, google: Option<Box<dyn GoogleBooks + 'a>>, dav: Option<&'a dyn DavBooks>) -> Self {
         Books { pool, google, dav }
-    }
-
-    /// With the server's services (those that are set up).
-    pub fn global(pool: &'a db::pool::DbPoolManager) -> Books<'a> {
-        let google = crate::calendar::google::global().map(|g| GoogleContacts::new(g));
-        let dav = crate::calendar::caldav_accounts::global().map(|s| &**s);
-        Self::new(pool, google, dav)
     }
 
     async fn owner(&self, user: &str, book: i64) -> Result<BookOwner, EditError> {
@@ -124,11 +163,11 @@ impl<'a> Books<'a> {
         self.owner(user, book).await
     }
 
-    fn google(&self) -> Result<&GoogleContacts<'a>, EditError> {
-        self.google.as_ref().ok_or(EditError::ReadOnly)
+    fn google(&self) -> Result<&(dyn GoogleBooks + 'a), EditError> {
+        self.google.as_deref().ok_or(EditError::ReadOnly)
     }
 
-    fn dav(&self) -> Result<&'a CalDavAccounts, EditError> {
+    fn dav(&self) -> Result<&'a dyn DavBooks, EditError> {
         self.dav.ok_or(EditError::ReadOnly)
     }
 

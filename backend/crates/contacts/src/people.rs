@@ -73,7 +73,7 @@ pub struct Linked {
 }
 
 /// A membership as stored: (member, person, is_primary).
-pub(crate) type Row = (String, String, bool);
+pub type Row = (String, String, bool);
 
 /// What a link log row's `before` holds: the memberships of every contact
 /// the link touched, as they were.
@@ -228,7 +228,7 @@ fn undoable(conn: &Connection, id: i64, before: &str, (state, after): (&str, &st
 
 /// Whether link (or move) `id` can be undone now, checked before an undo
 /// changes the address books ([`super::book_merge::undo`]); nothing changes.
-pub(crate) fn check_undo(conn: &Connection, id: i64, now: i64) -> Result<(), UndoError> {
+pub fn check_undo(conn: &Connection, id: i64, now: i64) -> Result<(), UndoError> {
     let (before, state, created_at, after): (String, String, i64, String) = conn
         .query_row("SELECT before, state, created_at, after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move')", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
@@ -243,7 +243,7 @@ pub(crate) fn check_undo(conn: &Connection, id: i64, now: i64) -> Result<(), Und
 /// by [`super::book_merge::undo`] for one with writes, after them):
 /// the contacts it touched back in the people they were in (or none). The
 /// address books were never written to, so nothing else changes.
-pub(crate) fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, UndoError> {
+pub fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, UndoError> {
     let tx = crate::db::write_tx(conn).map_err(sql)?;
     let (primary, before, state, created_at, after): (String, String, String, i64, String) = tx
         .query_row("SELECT survivor, before, state, created_at, after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move')", [id], |r| {
@@ -381,7 +381,7 @@ pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, Strin
 }
 
 /// The person rows of `ids` as they are (for a merge's snapshot).
-pub(crate) fn memberships(conn: &Connection, ids: &[String]) -> Result<Vec<Row>, String> {
+pub fn memberships(conn: &Connection, ids: &[String]) -> Result<Vec<Row>, String> {
     let mut out = Vec::new();
     for m in ids {
         if let Some((p, primary)) = membership(conn, m)? {
@@ -393,7 +393,7 @@ pub(crate) fn memberships(conn: &Connection, ids: &[String]) -> Result<Vec<Row>,
 
 /// A merge removed `removed` and kept `survivor`: a removed contact's place in
 /// a person goes to the survivor when that is in none (else it just goes).
-pub(crate) fn merged(conn: &Connection, survivor: &str, removed: &[String]) -> Result<(), String> {
+pub fn merged(conn: &Connection, survivor: &str, removed: &[String]) -> Result<(), String> {
     for r in removed {
         let Some((person, primary)) = membership(conn, r)? else { continue };
         conn.execute("DELETE FROM contact_person_members WHERE member = ?1", [r]).map_err(sql)?;
@@ -405,12 +405,12 @@ pub(crate) fn merged(conn: &Connection, survivor: &str, removed: &[String]) -> R
 }
 
 /// An undone merge: the memberships of its members as they were.
-pub(crate) fn unmerged(conn: &Connection, members: &[String], rows: &[Row], now: i64) -> Result<(), String> {
+pub fn unmerged(conn: &Connection, members: &[String], rows: &[Row], now: i64) -> Result<(), String> {
     restore(conn, members, rows, now)
 }
 
 /// The members of a link log row (`after`), for Recent merges.
-pub(crate) fn logged_members(after: &str) -> Vec<String> {
+pub fn logged_members(after: &str) -> Vec<String> {
     serde_json::from_str::<Value>(after)
         .ok()
         .and_then(|v| v.get("members").and_then(Value::as_array).map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_string)).collect()))

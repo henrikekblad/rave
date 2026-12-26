@@ -217,7 +217,7 @@ pub const MAX_ADDRESS_PART_CHARS: usize = 200;
 /// A value of a card clipped to `max` characters, trimmed before and after
 /// (so clipping it again changes nothing).
 fn clip(v: &str, max: usize) -> String {
-    crate::calendar::ics::clip_chars(v.trim(), max).trim_end().to_string()
+    rave_calendar::ics::clip_chars(v.trim(), max).trim_end().to_string()
 }
 
 /// A phone number of a card as Rave reads it.
@@ -565,7 +565,7 @@ pub fn looks_like_vcard(raw: &str) -> bool {
 }
 
 /// A content line folded at 75 octets (continuations start with a space).
-pub(crate) fn fold(line: &str) -> String {
+pub fn fold(line: &str) -> String {
     if line.len() <= 75 {
         return line.to_string();
     }
