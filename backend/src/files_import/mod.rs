@@ -30,7 +30,8 @@
 //!   the reason [`DUPLICATE`], as every intake does
 //!   (`crate::files::db::live_with_content`).
 
-pub mod db;
+// The job tables are in the rave-files crate (`rave_files::import::db`).
+pub use rave_files::import::db;
 pub mod drive;
 pub mod paperless;
 pub mod paperless_api;

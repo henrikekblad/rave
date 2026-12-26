@@ -53,5 +53,5 @@ tempfile = { workspace = true }
 [features]
 # TypeScript bindings of the wire types, as the server's `ts-export`.
 ts-export = ["dep:ts-rs", "rave-db/ts-export"]
-# For the server's tests: `marker::copy_marker`.
+# For the server's tests: `marker::copy_marker`, `import::db::get_item`.
 test-support = []

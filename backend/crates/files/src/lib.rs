@@ -19,11 +19,12 @@
 //! - [`searchable`]: *Make scans searchable*, its rows.
 //! - [`docs`]: document fields (date, correspondent, type, ASN, custom
 //!   fields, notes), the rules that set them, payment details kept.
+//! - [`import`]: the import jobs (Drive, Takeout, Paperless) and their ledger.
 //! - [`webdav`]: WebDAV's paths, XML, locks, ownCloud properties and
 //!   clients' scratch files.
 //!
 //! The server re-exports these at their old paths (`crate::files::db`,
-//! `crate::webdav::xml`, …); the routes, the
+//! `crate::webdav::xml`, `crate::files_import::db`, …); the routes, the
 //! WebDAV handlers, the placement checks, sharing, thumbnails, the text
 //! for search, the OCR jobs and the importers' runs stay there.
 
@@ -31,6 +32,7 @@ pub mod blank;
 pub mod db;
 pub mod docs;
 pub mod external;
+pub mod import;
 pub mod ingest;
 pub mod kinds;
 pub mod marker;
