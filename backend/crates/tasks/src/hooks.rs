@@ -20,7 +20,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::board::{Board, Held};
-use super::store::{read_assignees, sql};
+use super::store::read_assignees;
+use crate::db::DbError;
 
 /// Tells the server's webhooks that the user of `conn` changed tasks (the
 /// dispatcher looks at the notes once they are quiet).
@@ -110,7 +111,7 @@ pub struct Snap {
 const SNAP_SQL: &str =
     "SELECT list_id, title, notes, due, due_all_day, priority, completed, status, column_id, order_key, archived, assignees, labels, milestone, links FROM tasks WHERE id = ?1";
 
-pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, String> {
+pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, DbError> {
     conn.query_row(SNAP_SQL, [task_id], |r| {
         Ok(Snap {
             list_id: r.get(0)?,
@@ -131,7 +132,7 @@ pub fn snap(conn: &Connection, task_id: &str) -> Result<Option<Snap>, String> {
         })
     })
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// Whether one of the user's enabled hooks takes a task event (false when
@@ -145,14 +146,14 @@ pub fn wanted(conn: &Connection) -> bool {
 /// Note a task before it is written or removed (`list_id`: its list when
 /// it is new). Call it inside the write's transaction, before the write.
 /// A note that cannot be written is logged: it never fails the write.
-pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), String> {
+pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
     if let Err(e) = note(conn, task_id, list_id) {
         tracing::warn!(error = %e, "Task change not noted for webhooks");
     }
     Ok(())
 }
 
-fn note(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), String> {
+fn note(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
     let who = actor();
     if who == Actor::Quiet || !wanted(conn) {
         return Ok(());
@@ -164,7 +165,7 @@ fn note(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), St
         Actor::Sync => "sync".to_string(),
         Actor::Board => String::new(),
         Actor::Member(m) => {
-            let me: Option<String> = conn.query_row("SELECT user_id FROM board_rooms WHERE list_id = ?1", [list], |r| r.get(0)).optional().map_err(sql)?;
+            let me: Option<String> = conn.query_row("SELECT user_id FROM board_rooms WHERE list_id = ?1", [list], |r| r.get(0)).optional()?;
             if me.as_deref() == Some(m.as_str()) { "me".to_string() } else { m }
         }
         Actor::Quiet => unreachable!(),
@@ -175,14 +176,13 @@ fn note(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), St
         "INSERT INTO task_hook_changes (task_id, list_id, before, by, first_at, last_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
          ON CONFLICT (task_id) DO UPDATE SET by = excluded.by, last_at = excluded.last_at",
         params![task_id, list, before, by, now],
-    )
-    .map_err(sql)?;
+    )?;
     touched(conn);
     Ok(())
 }
 
 /// [`touch`] for a synced task known by its href.
-pub fn touch_href(conn: &Connection, list_id: i64, href: &str) -> Result<(), String> {
+pub fn touch_href(conn: &Connection, list_id: i64, href: &str) -> Result<(), DbError> {
     if actor() == Actor::Quiet || !wanted(conn) {
         return Ok(());
     }
@@ -195,14 +195,14 @@ pub fn touch_href(conn: &Connection, list_id: i64, href: &str) -> Result<(), Str
 
 /// Whether a synced list is being loaded for the first time (nothing of it
 /// stored yet): its tasks give no events.
-pub fn first_sync(conn: &Connection, list_id: i64) -> Result<bool, String> {
+pub fn first_sync(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT sync_token IS NULL AND ctag IS NULL AND NOT EXISTS (SELECT 1 FROM tasks WHERE list_id = ?1) FROM task_lists WHERE id = ?1",
         [list_id],
         |r| r.get::<_, i64>(0),
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
     .map(|v| v.unwrap_or(0) != 0)
 }
 
@@ -286,7 +286,7 @@ struct ListInfo {
     me: Option<String>,
 }
 
-fn list_info(conn: &Connection, list_id: i64) -> Result<Option<ListInfo>, String> {
+fn list_info(conn: &Connection, list_id: i64) -> Result<Option<ListInfo>, DbError> {
     conn.query_row(
         "SELECT l.name, l.kind, l.board, r.room_id, r.user_id FROM task_lists l LEFT JOIN board_rooms r ON r.list_id = l.id WHERE l.id = ?1",
         [list_id],
@@ -301,22 +301,22 @@ fn list_info(conn: &Connection, list_id: i64) -> Result<Option<ListInfo>, String
         },
     )
     .optional()
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// A task's labels and milestone by the names its list gives them now (ids
 /// the list no longer has are left out), so a renamed label is no change;
 /// its links by the other card's number (ones naming no task of the list
 /// by UID left out).
-fn named(conn: &Connection, info: &ListInfo, s: &mut Snap) -> Result<(), String> {
+fn named(conn: &Connection, info: &ListInfo, s: &mut Snap) -> Result<(), DbError> {
     let marks = super::marks::Marks::of(&info.board);
     s.labels = s.labels.iter().filter_map(|id| marks.label(id).map(|l| l.name.clone())).collect();
     s.milestone = s.milestone.as_deref().and_then(|id| marks.milestone(id).map(|m| m.name.clone()));
-    let mut st = conn.prepare_cached("SELECT number FROM tasks WHERE list_id = ?1 AND uid = ?2 AND number IS NOT NULL LIMIT 1").map_err(sql)?;
+    let mut st = conn.prepare_cached("SELECT number FROM tasks WHERE list_id = ?1 AND uid = ?2 AND number IS NOT NULL LIMIT 1")?;
     let mut links = Vec::with_capacity(s.links.len());
     for l in &s.links {
         let card = match (&l.uid, l.card) {
-            (Some(u), _) => st.query_row(params![info.list.id, u], |r| r.get::<_, i64>(0)).optional().map_err(sql)?,
+            (Some(u), _) => st.query_row(params![info.list.id, u], |r| r.get::<_, i64>(0)).optional()?,
             (None, c) => c,
         };
         if let Some(card) = card {
@@ -384,19 +384,19 @@ pub fn changed_fields(a: &Snap, b: &Snap, col_a: Option<&ColumnRef>, col_b: Opti
 /// [`TaskChange`] per task that really changed. Inside the caller's
 /// transaction when one is open (the changes go only when what is made of
 /// them is stored too), else in one of its own.
-pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, String> {
+pub fn take(conn: &Connection) -> Result<Vec<TaskChange>, DbError> {
     if !has_changes(conn) {
         return Ok(Vec::new());
     }
     crate::db::write_atomic(conn, take_in)
 }
 
-fn take_in(tx: &Connection) -> Result<Vec<TaskChange>, String> {
+fn take_in(tx: &Connection) -> Result<Vec<TaskChange>, DbError> {
     let rows: Vec<(String, i64, Option<String>, String, i64)> = {
-        let mut st = tx.prepare("SELECT task_id, list_id, before, by, last_at FROM task_hook_changes ORDER BY first_at, task_id").map_err(sql)?;
-        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = tx.prepare("SELECT task_id, list_id, before, by, last_at FROM task_hook_changes ORDER BY first_at, task_id")?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<Result<_, _>>()?
     };
-    tx.execute("DELETE FROM task_hook_changes", []).map_err(sql)?;
+    tx.execute("DELETE FROM task_hook_changes", [])?;
     let mut lists: HashMap<i64, Option<ListInfo>> = HashMap::new();
     let mut out = Vec::new();
     for (task_id, list_id, before, by, at) in rows {
@@ -421,8 +421,7 @@ fn take_in(tx: &Connection) -> Result<Vec<TaskChange>, String> {
             // A whole board read again: the card's last writer.
             let who: Option<String> = tx
                 .query_row("SELECT updated_by FROM board_cards WHERE task_id = ?1", [&task_id], |r| r.get(0))
-                .optional()
-                .map_err(sql)?
+                .optional()?
                 .flatten();
             who.filter(|w| !w.is_empty()).map(|w| if info.me.as_deref() == Some(w.as_str()) { "me".to_string() } else { w })
         } else {

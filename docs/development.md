@@ -195,6 +195,9 @@ whose error is anything `From<DbError>`; one still working in `String` says so
 (`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries. An
 error enum of its own keeps the `DbError` in its database variant, not its text: rave-files'
 `FilesError::Db` and `DocError::Db` (both `From<DbError>`, so `?` works) and `IngestError::Internal`.
+rave-tasks' queries return `DbError` too, and its operations' `TaskError` takes one with
+`From<DbError>`: not found and invalid keep their meaning, `store::check_limits`' conflict
+(`store::is_limit`) is `TaskError::Limit`, anything else `TaskError::Internal`.
 
 ## Writing a backend test
 

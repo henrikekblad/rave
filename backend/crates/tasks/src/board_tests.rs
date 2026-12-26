@@ -203,6 +203,6 @@ async fn cards_move_between_and_within_columns_of_a_local_list() {
 
     // Refused: an unknown column, a read-only list.
     assert!(matches!(move_card(&b, &pool, USER, &ids[0], "nowhere", Spot::default()).await, Err(TaskError::Invalid(_))));
-    db::pool::with_user_db(&pool, USER, move |c| c.execute("UPDATE task_lists SET can_write = 0 WHERE id = ?1", [list]).map_err(store::sql)).await.unwrap();
+    db::pool::with_user_db(&pool, USER, move |c| c.execute("UPDATE task_lists SET can_write = 0 WHERE id = ?1", [list]).map_err(DbError::from)).await.unwrap();
     assert_eq!(move_card(&b, &pool, USER, &ids[0], "doing", Spot::default()).await.unwrap_err(), TaskError::ReadOnly);
 }

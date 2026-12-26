@@ -36,9 +36,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::board::{self, Board, BoardView, LayoutError};
-use super::store::{self, sql, TaskView};
+use super::store::{self, TaskView};
+use crate::db::DbError;
 use super::vtodo::{self, is_column_id};
-use super::{Backends, TaskError};
+use super::{internal, Backends, TaskError};
 use crate::db;
 
 /// The colours a label can have.
@@ -361,7 +362,7 @@ pub fn renamed(before: &Marks, after: &Marks) -> Vec<(String, String)> {
 // ---------------------------------------------------------------------------
 
 /// A list's labels and milestones.
-pub fn of_list(conn: &Connection, list_id: i64) -> Result<Marks, String> {
+pub fn of_list(conn: &Connection, list_id: i64) -> Result<Marks, DbError> {
     Ok(Marks::of_stored(board::stored_layout(conn, list_id)?.flatten().as_deref()))
 }
 
@@ -373,19 +374,17 @@ pub fn uses_categories(kind: &str) -> bool {
 /// After a task of a list was stored: a number when it has none (lists that
 /// are not shared), and its labels from its categories for lists that keep
 /// them so (others keep theirs as they are).
-pub fn after_put(conn: &Connection, task_id: &str, list_id: i64, categories: &[String]) -> Result<(), String> {
+pub fn after_put(conn: &Connection, task_id: &str, list_id: i64, categories: &[String]) -> Result<(), DbError> {
     let row: Option<(String, Option<String>)> = conn
-        .prepare_cached("SELECT kind, board FROM task_lists WHERE id = ?1")
-        .map_err(sql)?
+        .prepare_cached("SELECT kind, board FROM task_lists WHERE id = ?1")?
         .query_row([list_id], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((kind, layout)) = row else { return Ok(()) };
     if kind != "matrix" {
-        let has: Option<Option<i64>> = conn.prepare_cached("SELECT number FROM tasks WHERE id = ?1").map_err(sql)?.query_row([task_id], |r| r.get(0)).optional().map_err(sql)?;
+        let has: Option<Option<i64>> = conn.prepare_cached("SELECT number FROM tasks WHERE id = ?1")?.query_row([task_id], |r| r.get(0)).optional()?;
         if has == Some(None) {
             let n = next_number(conn, list_id)?;
-            conn.prepare_cached("UPDATE tasks SET number = ?2 WHERE id = ?1").map_err(sql)?.execute(params![task_id, n]).map_err(sql)?;
+            conn.prepare_cached("UPDATE tasks SET number = ?2 WHERE id = ?1")?.execute(params![task_id, n])?;
             note_number(conn, list_id, n)?;
         }
     }
@@ -397,35 +396,35 @@ pub fn after_put(conn: &Connection, task_id: &str, list_id: i64, categories: &[S
     } else {
         Marks::of_stored(layout.as_deref()).labels_of_categories(categories)
     };
-    conn.prepare_cached("UPDATE tasks SET labels = ?2 WHERE id = ?1").map_err(sql)?.execute(params![task_id, json!(ids).to_string()]).map_err(sql)?;
+    conn.prepare_cached("UPDATE tasks SET labels = ?2 WHERE id = ?1")?.execute(params![task_id, json!(ids).to_string()])?;
     Ok(())
 }
 
 /// A list's labels drawn again from its tasks' categories (after its label
 /// definitions changed).
-pub fn redraw_labels(conn: &Connection, list_id: i64) -> Result<(), String> {
+pub fn redraw_labels(conn: &Connection, list_id: i64) -> Result<(), DbError> {
     if !store::list_kind(conn, list_id)?.as_deref().is_some_and(uses_categories) {
         return Ok(());
     }
     let marks = of_list(conn, list_id)?;
     let rows: Vec<(String, String)> = {
-        let mut st = conn.prepare("SELECT id, raw FROM tasks WHERE list_id = ?1").map_err(sql)?;
-        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = conn.prepare("SELECT id, raw FROM tasks WHERE list_id = ?1")?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
     };
-    let mut st = conn.prepare_cached("UPDATE tasks SET labels = ?2 WHERE id = ?1").map_err(sql)?;
+    let mut st = conn.prepare_cached("UPDATE tasks SET labels = ?2 WHERE id = ?1")?;
     for (id, raw) in rows {
         let cats = vtodo::parse(&raw, chrono_tz::UTC).map(|t| t.categories).unwrap_or_default();
-        st.execute(params![id, json!(marks.labels_of_categories(&cats)).to_string()]).map_err(sql)?;
+        st.execute(params![id, json!(marks.labels_of_categories(&cats)).to_string()])?;
     }
     Ok(())
 }
 
 /// Tasks of a list that carry a category named `name` (any case), with all
 /// their categories.
-pub fn tasks_with_category(conn: &Connection, list_id: i64, name: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+pub fn tasks_with_category(conn: &Connection, list_id: i64, name: &str) -> Result<Vec<(String, Vec<String>)>, DbError> {
     let rows: Vec<(String, String)> = {
-        let mut st = conn.prepare("SELECT id, raw FROM tasks WHERE list_id = ?1").map_err(sql)?;
-        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = conn.prepare("SELECT id, raw FROM tasks WHERE list_id = ?1")?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
     };
     Ok(rows
         .into_iter()
@@ -457,12 +456,12 @@ pub const NUMBER_GAP: i64 = 1_000;
 /// The top of a list's numbers: the highest it gave or showed
 /// (`top_number`), raised by its tasks' numbers that follow on from it in
 /// steps of at most [`NUMBER_GAP`].
-fn sane_top(conn: &Connection, list_id: i64) -> Result<i64, String> {
-    let stored: i64 = conn.prepare_cached("SELECT COALESCE((SELECT top_number FROM task_lists WHERE id = ?1), 0)").map_err(sql)?.query_row([list_id], |r| r.get(0)).map_err(sql)?;
-    let mut st = conn.prepare_cached("SELECT DISTINCT number FROM tasks WHERE list_id = ?1 AND number > ?2 ORDER BY number").map_err(sql)?;
+fn sane_top(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
+    let stored: i64 = conn.prepare_cached("SELECT COALESCE((SELECT top_number FROM task_lists WHERE id = ?1), 0)")?.query_row([list_id], |r| r.get(0))?;
+    let mut st = conn.prepare_cached("SELECT DISTINCT number FROM tasks WHERE list_id = ?1 AND number > ?2 ORDER BY number")?;
     let mut top = stored;
-    for n in st.query_map(params![list_id, stored], |r| r.get::<_, i64>(0)).map_err(sql)? {
-        let n = n.map_err(sql)?;
+    for n in st.query_map(params![list_id, stored], |r| r.get::<_, i64>(0))? {
+        let n = n?;
         if n - top > NUMBER_GAP {
             break;
         }
@@ -472,22 +471,21 @@ fn sane_top(conn: &Connection, list_id: i64) -> Result<i64, String> {
 }
 
 /// The lowest number no task of the list has.
-fn lowest_free(conn: &Connection, list_id: i64) -> Result<i64, String> {
+fn lowest_free(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
     let n: Option<i64> = conn
         .query_row(
             "SELECT MIN(n) FROM (SELECT 1 AS n UNION ALL SELECT number + 1 FROM tasks WHERE list_id = ?1 AND number IS NOT NULL)
              WHERE n <= ?2 AND n NOT IN (SELECT number FROM tasks WHERE list_id = ?1 AND number IS NOT NULL)",
             params![list_id, MAX_NUMBER],
             |r| r.get(0),
-        )
-        .map_err(sql)?;
+        )?;
     Ok(n.unwrap_or(MAX_NUMBER))
 }
 
 /// The number a new card of a list gets: above every number it has given
 /// or shown (no task has it: one would have raised the top), or, once that
 /// reaches [`MAX_NUMBER`], the lowest number no card has.
-pub fn next_number(conn: &Connection, list_id: i64) -> Result<i64, String> {
+pub fn next_number(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
     let top = sane_top(conn, list_id)?;
     if top < MAX_NUMBER {
         return Ok(top + 1);
@@ -497,27 +495,27 @@ pub fn next_number(conn: &Connection, list_id: i64) -> Result<i64, String> {
 
 /// A card of a shared board drawn with its number: the list's top goes up
 /// when the number follows on from it (not when it is far above).
-pub fn note_shown(conn: &Connection, list_id: i64) -> Result<(), String> {
+pub fn note_shown(conn: &Connection, list_id: i64) -> Result<(), DbError> {
     let top = sane_top(conn, list_id)?;
     note_number(conn, list_id, top)
 }
 
 /// A number a list gave or showed: not given again.
-pub fn note_number(conn: &Connection, list_id: i64, n: i64) -> Result<(), String> {
-    conn.prepare_cached("UPDATE task_lists SET top_number = MAX(top_number, ?2) WHERE id = ?1").map_err(sql)?.execute(params![list_id, n]).map_err(sql)?;
+pub fn note_number(conn: &Connection, list_id: i64, n: i64) -> Result<(), DbError> {
+    conn.prepare_cached("UPDATE task_lists SET top_number = MAX(top_number, ?2) WHERE id = ?1")?.execute(params![list_id, n])?;
     Ok(())
 }
 
 /// Number the tasks of a list that is not shared that have none (in the
 /// order they were made), as a list kept from a shared board needs.
-pub fn fill_numbers(conn: &Connection, list_id: i64) -> Result<(), String> {
+pub fn fill_numbers(conn: &Connection, list_id: i64) -> Result<(), DbError> {
     let ids: Vec<String> = {
-        let mut st = conn.prepare("SELECT id FROM tasks WHERE list_id = ?1 AND number IS NULL ORDER BY created_at, id").map_err(sql)?;
-        st.query_map([list_id], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = conn.prepare("SELECT id FROM tasks WHERE list_id = ?1 AND number IS NULL ORDER BY created_at, id")?;
+        st.query_map([list_id], |r| r.get(0))?.collect::<Result<_, _>>()?
     };
     for id in ids {
         let n = next_number(conn, list_id)?;
-        conn.execute("UPDATE tasks SET number = ?2 WHERE id = ?1", params![id, n]).map_err(sql)?;
+        conn.execute("UPDATE tasks SET number = ?2 WHERE id = ?1", params![id, n])?;
         note_number(conn, list_id, n)?;
     }
     Ok(())
@@ -527,12 +525,12 @@ pub fn fill_numbers(conn: &Connection, list_id: i64) -> Result<(), String> {
 /// categories (a list of Rave's own keeps labels so), their links to other
 /// cards RELATED-TO lines naming those tasks' UIDs (`super::links`), and
 /// cards without a number get one.
-pub fn keep_from_board(conn: &Connection, list_id: i64) -> Result<(), String> {
+pub fn keep_from_board(conn: &Connection, list_id: i64) -> Result<(), DbError> {
     let marks = of_list(conn, list_id)?;
     let graph = super::links::Graph::load(conn, list_id)?;
     let rows: Vec<(String, String, String)> = {
-        let mut st = conn.prepare("SELECT id, labels, links FROM tasks WHERE list_id = ?1 AND (labels != '[]' OR links != '[]')").map_err(sql)?;
-        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+        let mut st = conn.prepare("SELECT id, labels, links FROM tasks WHERE list_id = ?1 AND (labels != '[]' OR links != '[]')")?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?
     };
     let zone = vtodo::zone_or_utc(crate::db::calendar::saved_time_zone(conn).as_deref());
     for (id, labels, links) in rows {
@@ -549,9 +547,9 @@ pub fn keep_from_board(conn: &Connection, list_id: i64) -> Result<(), String> {
         let patch = vtodo::Patch { categories: Some(want), links: Some(want_links), ..vtodo::Patch::default() };
         let Ok(raw) = vtodo::apply(&s.raw, &patch, chrono::Utc::now()) else { continue };
         let Some(todo) = vtodo::parse(&raw, zone) else { continue };
-        let (key, archived): (String, i64) = conn.query_row("SELECT order_key, archived FROM tasks WHERE id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
+        let (key, archived): (String, i64) = conn.query_row("SELECT order_key, archived FROM tasks WHERE id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         store::put_task(conn, &id, list_id, &store::RemoteRef::default(), &raw, &todo, "")?;
-        conn.execute("UPDATE tasks SET order_key = ?2, archived = ?3 WHERE id = ?1", params![id, key, archived]).map_err(sql)?;
+        conn.execute("UPDATE tasks SET order_key = ?2, archived = ?3 WHERE id = ?1", params![id, key, archived])?;
     }
     fill_numbers(conn, list_id)
 }
@@ -569,14 +567,13 @@ struct Numbered {
 }
 
 /// Whether another live card of the board has the number card `card` has.
-pub fn duplicated(conn: &Connection, list_id: i64, card: &str) -> Result<bool, String> {
+pub fn duplicated(conn: &Connection, list_id: i64, card: &str) -> Result<bool, DbError> {
     let n: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM tasks WHERE list_id = ?1 AND number = (SELECT t.number FROM tasks t JOIN board_cards c ON c.task_id = t.id WHERE c.list_id = ?1 AND c.card_id = ?2)",
             params![list_id, card],
             |r| r.get(0),
-        )
-        .map_err(sql)?;
+        )?;
     Ok(n > 1)
 }
 
@@ -586,7 +583,7 @@ pub fn duplicated(conn: &Connection, list_id: i64, card: &str) -> Result<bool, S
 /// without a number made by other apps (in the order made). Each gets a
 /// number no card has ([`next_number`]), so a renumbered card never clashes
 /// again. Returns whether anything was queued.
-pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<bool, String> {
+pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<bool, DbError> {
     let Some(r) = super::shared::room(conn, list_id)? else { return Ok(false) };
     if r.user_id.is_empty() || r.levels.me < r.levels.card {
         return Ok(false);
@@ -597,8 +594,7 @@ pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<
             .prepare(
                 "SELECT c.card_id, t.number, json_extract(c.content_json, '$.created_by'), json_extract(c.content_json, '$.created_ts'), COALESCE(c.content_ts, c.updated_ts)
                  FROM board_cards c JOIN tasks t ON t.id = c.task_id WHERE c.list_id = ?1",
-            )
-            .map_err(sql)?;
+            )?;
         st.query_map([list_id], |x| {
             Ok(Numbered {
                 card: x.get(0)?,
@@ -607,10 +603,8 @@ pub fn fix_numbers(conn: &Connection, list_id: i64, unnumbered: bool) -> Result<
                 created_ts: x.get::<_, Option<i64>>(3).ok().flatten().unwrap_or(i64::MAX),
                 content_ts: x.get::<_, Option<i64>>(4).ok().flatten().unwrap_or(i64::MAX),
             })
-        })
-        .map_err(sql)?
-        .collect::<Result<_, _>>()
-        .map_err(sql)?
+        })?
+        .collect::<Result<_, _>>()?
     };
     let mine = |c: &Numbered| c.created_by.as_deref() == Some(r.user_id.as_str());
     cards.sort_by(|a, b| a.content_ts.cmp(&b.content_ts).then_with(|| a.card.cmp(&b.card)));
@@ -735,10 +729,6 @@ fn unquote(v: &str) -> String {
 // Writing (the routes and the MCP tools)
 // ---------------------------------------------------------------------------
 
-fn internal(e: String) -> TaskError {
-    TaskError::Internal(e)
-}
-
 /// A task's labels as the user (or an agent) sets them: all of them, or
 /// some added and some taken away (by id or name), so labels someone else
 /// set meanwhile stay.
@@ -775,13 +765,13 @@ impl LabelIds {
 
 /// Set a shared card's labels and milestone (ids, checked by the caller),
 /// in one change of its content. No notice: an edit.
-fn set_card(conn: &Connection, task_id: &str, labels: Option<&[String]>, milestone: Option<Option<&str>>) -> Result<Result<(), TaskError>, String> {
+fn set_card(conn: &Connection, task_id: &str, labels: Option<&[String]>, milestone: Option<Option<&str>>) -> Result<Result<(), TaskError>, DbError> {
     set_card_ids(conn, task_id, labels.map(|l| LabelIds::All(l.to_vec())).as_ref(), milestone)
 }
 
 /// [`set_card`] with the labels as a change of the card's labels as they
 /// are in this transaction.
-fn set_card_ids(conn: &Connection, task_id: &str, labels: Option<&LabelIds>, milestone: Option<Option<&str>>) -> Result<Result<(), TaskError>, String> {
+fn set_card_ids(conn: &Connection, task_id: &str, labels: Option<&LabelIds>, milestone: Option<Option<&str>>) -> Result<Result<(), TaskError>, DbError> {
     let Some(t) = super::shared::target(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
     if !t.can_write {
         return Ok(Err(TaskError::ReadOnly));
@@ -803,7 +793,7 @@ fn set_card_ids(conn: &Connection, task_id: &str, labels: Option<&LabelIds>, mil
     if !p.is_empty() {
         super::shared::queue_card_fields(&tx, t.list_id, &t.card, p)?;
     }
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Ok(()))
 }
 
@@ -859,7 +849,7 @@ pub async fn check(pool: &db::pool::DbPoolManager, user: &str, list_id: i64, tas
     let (marks, current) = db::pool::with_user_db(pool, user, move |c| {
         let marks = of_list(c, list_id)?;
         let current: Option<String> = match &tid {
-            Some(t) => c.query_row("SELECT labels FROM tasks WHERE id = ?1", [t], |r| r.get(0)).optional().map_err(sql)?,
+            Some(t) => c.query_row("SELECT labels FROM tasks WHERE id = ?1", [t], |r| r.get(0)).optional()?,
             None => None,
         };
         Ok((marks, current))
@@ -886,7 +876,7 @@ pub async fn set_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &s
     let found = db::pool::with_user_db(pool, user, move |c| {
         let Some(s) = store::stored(c, &tid)? else { return Ok(None) };
         let marks = of_list(c, s.list_id)?;
-        let current: String = c.query_row("SELECT labels FROM tasks WHERE id = ?1", [&tid], |r| r.get(0)).map_err(sql)?;
+        let current: String = c.query_row("SELECT labels FROM tasks WHERE id = ?1", [&tid], |r| r.get(0))?;
         Ok(Some((s, marks, current)))
     })
     .await
@@ -919,8 +909,8 @@ pub async fn set_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &s
             db::pool::with_user_db(pool, user, move |c| {
                 let tx = store::write_tx(c)?;
                 super::hooks::touch(&tx, &tid, None)?;
-                tx.execute("UPDATE tasks SET labels = ?2 WHERE id = ?1", params![tid, v]).map_err(sql)?;
-                tx.commit().map_err(sql)
+                tx.execute("UPDATE tasks SET labels = ?2 WHERE id = ?1", params![tid, v])?;
+                tx.commit().map_err(DbError::from)
             })
             .await
             .map_err(internal)?;
@@ -931,8 +921,8 @@ pub async fn set_with(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &s
         db::pool::with_user_db(pool, user, move |c| {
             let tx = store::write_tx(c)?;
             super::hooks::touch(&tx, &tid, None)?;
-            tx.execute("UPDATE tasks SET milestone = ?2 WHERE id = ?1", params![tid, m]).map_err(sql)?;
-            tx.commit().map_err(sql)
+            tx.execute("UPDATE tasks SET milestone = ?2 WHERE id = ?1", params![tid, m])?;
+            tx.commit().map_err(DbError::from)
         })
         .await
         .map_err(internal)?;
@@ -957,7 +947,7 @@ impl From<TaskError> for DefError {
 /// Save a list's new layout (labels or milestones changed): a shared
 /// board's to its room (managers only), else in Rave, its tasks' labels
 /// drawn again from their categories.
-fn save(conn: &Connection, user: &str, list_id: i64, layout: &Board, key: &str) -> Result<Result<(), TaskError>, String> {
+fn save(conn: &Connection, user: &str, list_id: i64, layout: &Board, key: &str) -> Result<Result<(), TaskError>, DbError> {
     if store::list_kind(conn, list_id)?.as_deref() == Some("matrix") {
         let mut p = Map::new();
         p.insert(key.into(), layout.extra.get(key).cloned().unwrap_or(json!([])));
@@ -1092,9 +1082,9 @@ pub async fn release(pool: &db::pool::DbPoolManager, user: &str, list_id: i64, w
             let tx = store::write_tx(c)?;
             for t in &cards {
                 super::hooks::touch(&tx, t, None)?;
-                tx.execute("UPDATE tasks SET milestone = ?2, archived = 1 WHERE id = ?1", params![t, id]).map_err(sql)?;
+                tx.execute("UPDATE tasks SET milestone = ?2, archived = 1 WHERE id = ?1", params![t, id])?;
             }
-            tx.commit().map_err(sql)?;
+            tx.commit()?;
         }
         Ok(Ok((id, cards, shared)))
     })

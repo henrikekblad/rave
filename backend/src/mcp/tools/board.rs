@@ -157,7 +157,7 @@ pub(super) async fn boards(ctx: &ToolCtx, lists: Vec<(i64, String)>) -> Result<H
 /// `list_tasks` does.
 pub(super) async fn mark_row(ctx: &ToolCtx, row: &mut Value) -> Result<(), ToolError> {
     let Some(list) = row["list_id"].as_i64() else { return Ok(()) };
-    let view = user_db(ctx, move |c| store::list(c, list)).await?.map(|l| l.view).unwrap_or_default();
+    let view = user_db(ctx, move |c| Ok(store::list(c, list)?)).await?.map(|l| l.view).unwrap_or_default();
     if let Some(p) = boards(ctx, vec![(list, view)]).await?.get(&list) {
         p.mark(row);
     }
@@ -176,7 +176,7 @@ async fn board_of(ctx: &ToolCtx, list_id: i64) -> Result<Places, ToolError> {
 /// The list a task is in.
 pub(super) async fn list_of(ctx: &ToolCtx, task_id: &str) -> Result<i64, ToolError> {
     let id = task_id.to_string();
-    user_db(ctx, move |c| store::stored(c, &id)).await?.map(|s| s.list_id).ok_or_else(|| ToolError::from("No such task"))
+    user_db(ctx, move |c| Ok(store::stored(c, &id)?)).await?.map(|s| s.list_id).ok_or_else(|| ToolError::from("No such task"))
 }
 
 /// Where on the board a card is to go: `column` (an id or a name; none: the

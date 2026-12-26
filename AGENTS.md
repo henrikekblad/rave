@@ -63,9 +63,9 @@ these places, move what you touch (in its own commit, before the change itself) 
 the rest:
 
 - **`Result<_, String>` in database code:** rave-db, rave-calendar's queries, rave-contacts'
-  address books and rave-files (with the server's Files sharing and imports) return
-  `rave_db::DbError` (see "Errors in database code" in docs/development.md). rave-tasks,
-  `src/db/` (the tag and bulk jobs) and the contacts' book merge still return `String`: when you change one of those functions,
+  address books, rave-files (with the server's Files sharing and imports) and rave-tasks return
+  `rave_db::DbError` (see "Errors in database code" in docs/development.md). `src/db/` (the tag
+  and bulk jobs) and the contacts' book merge still return `String`: when you change one of those functions,
   return `DbError` instead (with `.context("...")`) rather than adding more strings.
 - **Frontend:** a component you change that's over ~800 lines (ComposeDialog, NoteEditor,
   MessageList) gets split along the part you touch; new queries use a query-key factory;

@@ -26,8 +26,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use super::store::{self, sql, TaskView};
-use super::{vtodo, Backends, TaskError};
+use super::store::{self, TaskView};
+use crate::db::DbError;
+use super::{internal, vtodo, Backends, TaskError};
 use crate::db;
 
 pub const BLOCKS: &str = "blocks";
@@ -104,12 +105,12 @@ pub fn card_json(links: &[Stored]) -> Value {
 
 /// After a task was stored: on Rave's own and CalDAV lists its links as its
 /// RELATED-TO lines name them (other lists keep theirs as they are).
-pub fn after_put(conn: &Connection, task_id: &str, list_id: i64, t: &vtodo::Todo) -> Result<(), String> {
-    let kind: Option<String> = conn.prepare_cached("SELECT kind FROM task_lists WHERE id = ?1").map_err(sql)?.query_row([list_id], |r| r.get(0)).optional().map_err(sql)?;
+pub fn after_put(conn: &Connection, task_id: &str, list_id: i64, t: &vtodo::Todo) -> Result<(), DbError> {
+    let kind: Option<String> = conn.prepare_cached("SELECT kind FROM task_lists WHERE id = ?1")?.query_row([list_id], |r| r.get(0)).optional()?;
     if !kind.as_deref().is_some_and(super::marks::uses_categories) {
         return Ok(());
     }
-    conn.prepare_cached("UPDATE tasks SET links = ?2 WHERE id = ?1").map_err(sql)?.execute(params![task_id, stored_json(&of_todo(t))]).map_err(sql)?;
+    conn.prepare_cached("UPDATE tasks SET links = ?2 WHERE id = ?1")?.execute(params![task_id, stored_json(&of_todo(t))])?;
     Ok(())
 }
 
@@ -160,19 +161,18 @@ pub struct Graph {
 }
 
 impl Graph {
-    pub fn load(conn: &Connection, list_id: i64) -> Result<Graph, String> {
-        let mut st = conn.prepare_cached("SELECT id, uid, number, title, completed, links FROM tasks WHERE list_id = ?1 ORDER BY created_at, id").map_err(sql)?;
+    pub fn load(conn: &Connection, list_id: i64) -> Result<Graph, DbError> {
+        let mut st = conn.prepare_cached("SELECT id, uid, number, title, completed, links FROM tasks WHERE list_id = ?1 ORDER BY created_at, id")?;
         let rows = st
             .query_map([list_id], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     Node { uid: r.get(1)?, number: r.get(2)?, title: r.get(3)?, done: r.get::<_, i64>(4)? != 0, stored: read_stored(&r.get::<_, String>(5)?) },
                 ))
-            })
-            .map_err(sql)?;
+            })?;
         let mut g = Graph { nodes: HashMap::new(), by_number: HashMap::new(), by_uid: HashMap::new() };
         for row in rows {
-            let (id, n) = row.map_err(sql)?;
+            let (id, n) = row?;
             if let Some(num) = n.number {
                 g.by_number.entry(num).or_insert_with(|| id.clone());
             }
@@ -229,11 +229,11 @@ impl Graph {
 }
 
 /// Fill in the links of tasks read (both sides) and whether each is blocked.
-pub fn attach(conn: &Connection, tasks: &mut [TaskView]) -> Result<(), String> {
+pub fn attach(conn: &Connection, tasks: &mut [TaskView]) -> Result<(), DbError> {
     let lists: HashSet<i64> = tasks.iter().map(|t| t.list_id).collect();
-    let mut st = conn.prepare_cached("SELECT EXISTS (SELECT 1 FROM tasks WHERE list_id = ?1 AND links != '[]')").map_err(sql)?;
+    let mut st = conn.prepare_cached("SELECT EXISTS (SELECT 1 FROM tasks WHERE list_id = ?1 AND links != '[]')")?;
     for list in lists {
-        if st.query_row([list], |r| r.get::<_, i64>(0)).map_err(sql)? == 0 {
+        if st.query_row([list], |r| r.get::<_, i64>(0))? == 0 {
             continue;
         }
         let g = Graph::load(conn, list)?;
@@ -313,10 +313,6 @@ fn plan(g: &Graph, me: &str, want: &[(&'static str, String)], by_uid: bool) -> H
     out
 }
 
-fn internal(e: String) -> TaskError {
-    TaskError::Internal(e)
-}
-
 /// Set a task's links (all of them, to cards of its own list by number):
 /// written to whichever tasks store them, on a shared board as card changes
 /// (no notice: an edit), on Rave's own and CalDAV lists as RELATED-TO (on
@@ -355,9 +351,9 @@ pub async fn set(b: &Backends<'_>, pool: &db::pool::DbPoolManager, user: &str, i
                 let tx = store::write_tx(c)?;
                 for (tid, links) in &changes {
                     super::hooks::touch(&tx, tid, None)?;
-                    tx.execute("UPDATE tasks SET links = ?2 WHERE id = ?1", params![tid, stored_json(links)]).map_err(sql)?;
+                    tx.execute("UPDATE tasks SET links = ?2 WHERE id = ?1", params![tid, stored_json(links)])?;
                 }
-                tx.commit().map_err(sql)
+                tx.commit().map_err(DbError::from)
             })
             .await
             .map_err(internal)?;
@@ -437,12 +433,12 @@ fn changes_for(g: &Graph, me: &str, kind: &str, want: &LinksWant) -> Result<Hash
 
 /// Set a shared card's links (all of them, as [`set`] does), in the user's database.
 #[cfg(test)]
-pub fn set_on_board(conn: &Connection, task_id: &str, want: &[LinkInput]) -> Result<Result<(), TaskError>, String> {
+pub fn set_on_board(conn: &Connection, task_id: &str, want: &[LinkInput]) -> Result<Result<(), TaskError>, DbError> {
     change_on_board(conn, task_id, &LinksWant::All(want.to_vec()))
 }
 
 /// Set or change a shared card's links on the board as the user's database has it now.
-pub fn change_on_board(conn: &Connection, task_id: &str, want: &LinksWant) -> Result<Result<(), TaskError>, String> {
+pub fn change_on_board(conn: &Connection, task_id: &str, want: &LinksWant) -> Result<Result<(), TaskError>, DbError> {
     let Some(s) = store::stored(conn, task_id)? else { return Ok(Err(TaskError::NotFound)) };
     let g = Graph::load(conn, s.list_id)?;
     match changes_for(&g, &s.id, &s.kind, want) {
@@ -452,7 +448,7 @@ pub fn change_on_board(conn: &Connection, task_id: &str, want: &LinksWant) -> Re
 }
 
 /// Shared cards' new links, in one transaction (each card one change).
-fn set_cards(conn: &Connection, changes: &HashMap<String, Vec<Stored>>) -> Result<Result<(), TaskError>, String> {
+fn set_cards(conn: &Connection, changes: &HashMap<String, Vec<Stored>>) -> Result<Result<(), TaskError>, DbError> {
     let tx = store::write_tx(conn)?;
     for (tid, links) in changes {
         let Some(t) = super::shared::target(&tx, tid)? else { return Ok(Err(TaskError::NotFound)) };
@@ -471,7 +467,7 @@ fn set_cards(conn: &Connection, changes: &HashMap<String, Vec<Stored>>) -> Resul
         }
         super::shared::queue_card_fields(&tx, t.list_id, &t.card, p)?;
     }
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Ok(()))
 }
 
