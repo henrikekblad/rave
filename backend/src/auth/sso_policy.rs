@@ -18,5 +18,5 @@ pub(crate) async fn active(config: &AppConfig, server_db: &db::server::ServerDb)
 /// override. Lockout guards use this so the stored policy is still safe when
 /// the override is later removed.
 pub(crate) async fn stored(server_db: &db::server::ServerDb) -> Result<bool, String> {
-    db::server::with_server_db(server_db, db::server::sso_only).await
+    db::server::with_server_db(server_db, db::server::sso_only).await.map_err(String::from)
 }

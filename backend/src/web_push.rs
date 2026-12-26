@@ -341,7 +341,7 @@ impl PushStore {
         if !self.has(user_hash) {
             return Devices::default();
         }
-        let read = |c: &rusqlite::Connection| Ok((db::push::list_subscriptions(c)?, db::push::list_native(c)?));
+        let read = |c: &rusqlite::Connection| Ok::<_, db::DbError>((db::push::list_subscriptions(c)?, db::push::list_native(c)?));
         match db::pool::with_user_db(&self.db, user_hash, read).await {
             Ok((web, native)) => Devices { web: web.into_iter().map(Subscription::from_row).collect(), native },
             Err(e) => {
@@ -851,7 +851,7 @@ impl WebPush {
             Ok((prefs, db::calendar::saved_time_zone(conn)))
         })
         .await;
-        let (prefs, tz) = read.inspect_err(|e| tracing::debug!(error = %e, "Push: could not read the notification settings")).unwrap_or_default();
+        let (prefs, tz) = read.inspect_err(|e: &String| tracing::debug!(error = %e, "Push: could not read the notification settings")).unwrap_or_default();
         let ok = allowed(&prefs, kind, through_dnd, tz.as_deref(), chrono::Utc::now());
         if !ok {
             tracing::debug!(kind = ?kind, "Push: not sent (its switch is off, or Do not disturb)");
@@ -1041,7 +1041,7 @@ impl WebPush {
         // Always sent (it is asked for), also during Do not disturb.
         let (sound, tz) = db::pool::with_user_db(&self.db_pool_manager, user_hash, |c| {
             let sound = db::notification_preferences::get_preferences(c).map(|p| p.sound).map_err(String::from)?;
-            Ok((sound, db::calendar::saved_time_zone(c)))
+            Ok::<_, String>((sound, db::calendar::saved_time_zone(c)))
         })
         .await
         .unwrap_or((true, None));
@@ -2590,7 +2590,7 @@ mod tests {
                 let p = db::messages::UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "S", from_address: "a@example.com", from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: flags, size: 1, has_attachments: false, snippet: "", reaction: None };
                 db::messages::upsert_message(c, "INBOX", uid, p)?;
             }
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();

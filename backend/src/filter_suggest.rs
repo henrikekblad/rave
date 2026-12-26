@@ -481,7 +481,7 @@ pub(crate) async fn senders_of(
         Ok(out)
     })
     .await
-    .unwrap_or_else(|e| {
+    .unwrap_or_else(|e: String| {
         tracing::warn!("filter suggestions: could not read the senders: {e}");
         Vec::new()
     })
@@ -519,7 +519,7 @@ pub(crate) async fn after_user_action(
         Ok(found)
     })
     .await
-    .map_err(|e| tracing::warn!("filter suggestions: could not count the filing: {e}"))
+    .map_err(|e: String| tracing::warn!("filter suggestions: could not count the filing: {e}"))
     .ok()?;
     if candidates.is_empty() {
         return None;

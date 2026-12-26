@@ -118,7 +118,7 @@ struct ImportTask {
 /// Find the users with accounts and start the supervisor.
 pub async fn start(svc: Arc<FetchService>, data_dir: &str) {
     for user in db::pool::users_with_db(data_dir) {
-        if db::pool::with_user_db(&svc.db, &user, |c| Ok(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false) {
+        if db::pool::with_user_db(&svc.db, &user, |c| Ok::<_, String>(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false) {
             svc.workers.users.lock().unwrap().insert(user);
         }
     }
@@ -326,7 +326,7 @@ impl FetchService {
             })
         })
         .await
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?;
         if !started {
             return Err(FetchError::new(codes::IMPORT_BUSY, "Another account is being imported; one at a time"));
         }
@@ -347,7 +347,7 @@ impl FetchService {
             _ => Ok(()),
         })
         .await
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+        .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
         if let Some(t) = self.workers.imports.lock().unwrap().get(&(user_hash.to_string(), id)) {
             t.stop.store(true, Ordering::Relaxed);
             t.wake.notify_one();

@@ -7912,7 +7912,7 @@ exit 0
                         };
                         sh::create_share(c, &share)?;
                     }
-                    Ok(())
+                    Ok::<_, String>(())
                 })
                 .await
                 .unwrap();
@@ -7923,7 +7923,7 @@ exit 0
                 let h = user_hash.to_string();
                 crate::db::server::with_server_db(&self.server_db, move |c| {
                     let one = |q: &str| c.query_row(q, [&h], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string());
-                    Ok((
+                    Ok::<_, String>((
                         one("SELECT COUNT(*) FROM file_links WHERE owner_hash = ?1")?,
                         one("SELECT COUNT(*) FROM file_shares WHERE owner_hash = ?1 OR recipient_hash = ?1")?,
                     ))
@@ -8113,7 +8113,7 @@ exit 0
                 assert_eq!(sign_in_with(&env, "/api/auth/demo", serde_json::json!({})).await.0, StatusCode::CREATED);
             }
             let (accounts, identities) = crate::db::pool::with_user_db(&env.pool, &hash, |c| {
-                Ok((crate::db::fetch_accounts::list_accounts(c)?, crate::db::identities::list_identities(c)?))
+                Ok::<_, String>((crate::db::fetch_accounts::list_accounts(c)?, crate::db::identities::list_identities(c)?))
             })
             .await
             .unwrap();
@@ -9317,7 +9317,7 @@ exit 0
                 for i in 0..20 {
                     c.execute("INSERT INTO filter_rules (id, name, action_type) VALUES (?1, 'r', 'mark_read')", [format!("f{i}")]).map_err(|e| e.to_string())?;
                 }
-                Ok(())
+                Ok::<_, String>(())
             })
             .await
             .unwrap();

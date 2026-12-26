@@ -249,7 +249,7 @@ impl Webhooks {
             return;
         }
         let (login, folder) = (login.to_string(), folder.to_string());
-        let res = db::pool::with_user_db(&self.pool, user, move |c| {
+        let res: Result<_, String> = db::pool::with_user_db(&self.pool, user, move |c| {
             let flags = db::folders::get_folder(c, &folder)?.map(|f| f.flags).unwrap_or_default();
             let at = now();
             let ids: Vec<String> = messages.iter().map(|_| new_event_id()).collect();

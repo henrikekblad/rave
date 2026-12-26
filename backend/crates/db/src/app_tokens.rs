@@ -3,6 +3,7 @@
 //! SHA-256 of a token's secret is kept.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::DbError;
 use serde::Serialize;
 
 /// A token as its owner sees it in Settings (never the secret or its hash).
@@ -57,33 +58,28 @@ pub struct NewToken<'a> {
     pub expires_at: Option<i64>,
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
 
 /// Store a new token unless the user has `max` already (one statement, so
 /// two requests at once cannot both pass the count). False when at the limit.
-pub fn create(conn: &Connection, t: &NewToken, max: u32) -> Result<bool, String> {
+pub fn create(conn: &Connection, t: &NewToken, max: u32) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "INSERT INTO app_tokens (id, user_hash, login, name, scope, secret_sha256, created_at, expires_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9
              WHERE (SELECT COUNT(*) FROM app_tokens WHERE user_hash = ?2) < ?8",
             params![t.id, t.user_hash, t.login, t.name, t.scope, t.secret_sha256, t.created_at, max, t.expires_at],
-        )
-        .map_err(sql)?;
+        )?;
     Ok(n == 1)
 }
 
 /// The user's tokens, newest first.
-pub fn list(conn: &Connection, user_hash: &str) -> Result<Vec<AppToken>, String> {
+pub fn list(conn: &Connection, user_hash: &str) -> Result<Vec<AppToken>, DbError> {
     let now = chrono::Utc::now().timestamp();
     let mut stmt = conn
         .prepare(
             "SELECT id, name, scope, created_at, last_used_at, oauth_client_id IS NOT NULL, expires_at FROM app_tokens
              WHERE user_hash = ?1 ORDER BY created_at DESC, id",
-        )
-        .map_err(sql)?;
+        )?;
     let rows = stmt
         .query_map([user_hash], |r| {
             let (scope, created_at, last_used_at): (String, i64, Option<i64>) = (r.get(2)?, r.get(3)?, r.get(4)?);
@@ -92,12 +88,11 @@ pub fn list(conn: &Connection, user_hash: &str) -> Result<Vec<AppToken>, String>
                 || crate::token_scopes::idle_expired(&scope, created_at, last_used_at, now);
             let kind = crate::token_scopes::kind(&scope, oauth);
             Ok(AppToken { id: r.get(0)?, name: r.get(1)?, scope, kind, created_at, last_used_at, expires_at, expired, oauth })
-        })
-        .map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        })?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
-pub fn find(conn: &Connection, id: &str) -> Result<Option<StoredToken>, String> {
+pub fn find(conn: &Connection, id: &str) -> Result<Option<StoredToken>, DbError> {
     conn.query_row(
         "SELECT id, name, user_hash, login, scope, secret_sha256, created_at, last_used_at, oauth_client_id, expires_at FROM app_tokens WHERE id = ?1",
         [id],
@@ -116,26 +111,26 @@ pub fn find(conn: &Connection, id: &str) -> Result<Option<StoredToken>, String> 
             })
         },
     )
-    .optional()
-    .map_err(sql)
+    .optional().map_err(DbError::from)
+    
 }
 
 /// Whether the token still exists and its end date has not come (an open
 /// badge stream checks now and then).
-pub fn usable(conn: &Connection, id: &str, now: i64) -> Result<bool, String> {
+pub fn usable(conn: &Connection, id: &str, now: i64) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM app_tokens WHERE id = ?1 AND (expires_at IS NULL OR expires_at > ?2))",
         params![id, now],
         |r| r.get(0),
-    )
-    .map_err(sql)
+    ).map_err(DbError::from)
+    
 }
 
 /// Revoke one of the user's tokens. False if they have none with this id.
-pub fn revoke(conn: &Connection, user_hash: &str, id: &str) -> Result<bool, String> {
+pub fn revoke(conn: &Connection, user_hash: &str, id: &str) -> Result<bool, DbError> {
     conn.execute("DELETE FROM app_tokens WHERE id = ?1 AND user_hash = ?2", params![id, user_hash])
-        .map(|n| n == 1)
-        .map_err(sql)
+        .map(|n| n == 1).map_err(DbError::from)
+        
 }
 
 /// A change to one of the user's tokens (`PATCH /api/tokens/{id}`): each
@@ -153,7 +148,7 @@ pub struct Change<'a> {
 /// Apply [`Change`]. A new end date clears the note that the user was
 /// warned of the old one. False if no such token of theirs, or it changed
 /// meanwhile.
-pub fn update(conn: &Connection, user_hash: &str, id: &str, c: &Change) -> Result<bool, String> {
+pub fn update(conn: &Connection, user_hash: &str, id: &str, c: &Change) -> Result<bool, DbError> {
     let expires = c.expires_at.unwrap_or(c.old_expires_at);
     conn.execute(
         "UPDATE app_tokens SET scope = COALESCE(?5, scope), name = COALESCE(?6, name), expires_at = ?7,
@@ -161,8 +156,8 @@ pub fn update(conn: &Connection, user_hash: &str, id: &str, c: &Change) -> Resul
          WHERE id = ?1 AND user_hash = ?2 AND scope = ?3 AND expires_at IS ?4",
         params![id, user_hash, c.old_scope, c.old_expires_at, c.scope, c.name, expires],
     )
-    .map(|n| n == 1)
-    .map_err(sql)
+    .map(|n| n == 1).map_err(DbError::from)
+    
 }
 
 /// A token whose end date is near ([`take_expiring`]).
@@ -179,40 +174,38 @@ pub struct Expiring {
 /// Tokens whose end date comes within `within` seconds of `now` and whose
 /// owner was not told yet, noted as told (each is returned once). A token
 /// made with an end date that close is left out: its owner just chose it.
-pub fn take_expiring(conn: &Connection, now: i64, within: i64) -> Result<Vec<Expiring>, String> {
-    let tx = super::write_tx(conn).map_err(sql)?;
+pub fn take_expiring(conn: &Connection, now: i64, within: i64) -> Result<Vec<Expiring>, DbError> {
+    let tx = super::write_tx(conn)?;
     let found: Vec<Expiring> = {
         let mut stmt = tx
             .prepare(
                 "SELECT id, user_hash, name, scope, oauth_client_id IS NOT NULL, expires_at FROM app_tokens
                  WHERE expires_at IS NOT NULL AND expires_at > ?1 AND expires_at <= ?1 + ?2
                    AND expiry_warned_at IS NULL AND expires_at - created_at > ?2",
-            )
-            .map_err(sql)?;
+            )?;
         let rows = stmt
             .query_map(params![now, within], |r| {
                 Ok(Expiring { id: r.get(0)?, user_hash: r.get(1)?, name: r.get(2)?, scope: r.get(3)?, oauth: r.get(4)?, expires_at: r.get(5)? })
-            })
-            .map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)?
+            })?;
+        rows.collect::<Result<_, _>>()?
     };
     for t in &found {
-        tx.execute("UPDATE app_tokens SET expiry_warned_at = ?2 WHERE id = ?1", params![t.id, now]).map_err(sql)?;
+        tx.execute("UPDATE app_tokens SET expiry_warned_at = ?2 WHERE id = ?1", params![t.id, now])?;
     }
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(found)
 }
 
 /// Delete the tokens whose end date was before `before` (listed as expired
 /// until then). Returns their ids.
-pub fn delete_expired(conn: &Connection, before: i64) -> Result<Vec<String>, String> {
+pub fn delete_expired(conn: &Connection, before: i64) -> Result<Vec<String>, DbError> {
     let ids: Vec<String> = {
-        let mut stmt = conn.prepare("SELECT id FROM app_tokens WHERE expires_at IS NOT NULL AND expires_at < ?1").map_err(sql)?;
-        let rows = stmt.query_map([before], |r| r.get(0)).map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)?
+        let mut stmt = conn.prepare("SELECT id FROM app_tokens WHERE expires_at IS NOT NULL AND expires_at < ?1")?;
+        let rows = stmt.query_map([before], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
     };
     for id in &ids {
-        conn.execute("DELETE FROM app_tokens WHERE id = ?1", [id]).map_err(sql)?;
+        conn.execute("DELETE FROM app_tokens WHERE id = ?1", [id])?;
     }
     Ok(ids)
 }
@@ -220,26 +213,26 @@ pub fn delete_expired(conn: &Connection, before: i64) -> Result<Vec<String>, Str
 /// Revoke every token reading this data directory (the user was shut down
 /// or deleted), and the OAuth codes not yet exchanged for a connection.
 /// Returns how many tokens.
-pub fn revoke_user(conn: &Connection, user_hash: &str) -> Result<usize, String> {
-    conn.execute("DELETE FROM oauth_codes WHERE user_hash = ?1", [user_hash]).map_err(sql)?;
-    conn.execute("DELETE FROM app_tokens WHERE user_hash = ?1", [user_hash]).map_err(sql)
+pub fn revoke_user(conn: &Connection, user_hash: &str) -> Result<usize, DbError> {
+    conn.execute("DELETE FROM oauth_codes WHERE user_hash = ?1", [user_hash])?;
+    conn.execute("DELETE FROM app_tokens WHERE user_hash = ?1", [user_hash]).map_err(DbError::from)
 }
 
 /// Revoke the user's MCP tokens (they read mail) and WebDAV app passwords
 /// (they read and change files), keeping badge tokens: after the user
 /// changes their password in Rave. Their OAuth codes go too,
 /// so a code the user allowed before the change makes no connection after it.
-pub fn revoke_user_mcp(conn: &Connection, user_hash: &str) -> Result<Vec<String>, String> {
-    conn.execute("DELETE FROM oauth_codes WHERE user_hash = ?1", [user_hash]).map_err(sql)?;
+pub fn revoke_user_mcp(conn: &Connection, user_hash: &str) -> Result<Vec<String>, DbError> {
+    conn.execute("DELETE FROM oauth_codes WHERE user_hash = ?1", [user_hash])?;
     let ids: Vec<(String, String)> = {
-        let mut stmt = conn.prepare("SELECT id, scope FROM app_tokens WHERE user_hash = ?1").map_err(sql)?;
-        let rows = stmt.query_map([user_hash], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)?
+        let mut stmt = conn.prepare("SELECT id, scope FROM app_tokens WHERE user_hash = ?1")?;
+        let rows = stmt.query_map([user_hash], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
     };
     let mut revoked = Vec::new();
     for (id, scope) in ids {
         if crate::token_scopes::revoked_by_password_change(&scope) {
-            conn.execute("DELETE FROM app_tokens WHERE id = ?1", [&id]).map_err(sql)?;
+            conn.execute("DELETE FROM app_tokens WHERE id = ?1", [&id])?;
             revoked.push(id);
         }
     }
@@ -248,13 +241,13 @@ pub fn revoke_user_mcp(conn: &Connection, user_hash: &str) -> Result<Vec<String>
 
 /// Note a use, coarsely: only when the last noted one is `every` seconds old,
 /// so an open stream does not write on every tick.
-pub fn touch(conn: &Connection, id: &str, now: i64, every: i64) -> Result<(), String> {
+pub fn touch(conn: &Connection, id: &str, now: i64, every: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE app_tokens SET last_used_at = ?2 WHERE id = ?1 AND (last_used_at IS NULL OR last_used_at <= ?2 - ?3)",
         params![id, now, every],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 #[cfg(test)]
@@ -308,7 +301,7 @@ mod tests {
             assert_eq!(revoke_user(c, "aa11")?, 1);
             assert!(list(c, "aa11")?.is_empty());
             assert!(usable(c, "t4", 0)?);
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -337,17 +330,17 @@ mod tests {
             crate::oauth::create_code(c, "code-b", &code("bb22"), 10)?;
             assert_eq!(revoke_user_mcp(c, "aa11")?, ["agent", "laptop"]);
             let codes: Vec<String> = {
-                let mut st = c.prepare("SELECT user_hash FROM oauth_codes").map_err(sql)?;
-                st.query_map([], |r| r.get(0)).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+                let mut st = c.prepare("SELECT user_hash FROM oauth_codes")?;
+                st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
             };
             assert_eq!(codes, ["bb22"], "the user's codes not yet exchanged go too");
             assert!(usable(c, "badge", 0)? && usable(c, "other", 0)?);
             assert!(!usable(c, "agent", 0)?);
             assert_eq!(find(c, "badge")?.unwrap().name, "Laptop");
             revoke_user(c, "bb22")?;
-            let left: i64 = c.query_row("SELECT COUNT(*) FROM oauth_codes", [], |r| r.get(0)).map_err(sql)?;
+            let left: i64 = c.query_row("SELECT COUNT(*) FROM oauth_codes", [], |r| r.get(0))?;
             assert_eq!(left, 0, "and with every token of a user shut down");
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -400,7 +393,7 @@ mod tests {
             // Gone 30 days after the end date, not before.
             assert!(delete_expired(c, now - 30 * day)?.is_empty());
             assert_eq!(delete_expired(c, now)?, ["past"]);
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -421,7 +414,7 @@ mod tests {
             assert!(expired("stale"));
             assert!(!expired("used"), "used recently");
             assert!(!expired("badge"), "badge tokens do not expire");
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();

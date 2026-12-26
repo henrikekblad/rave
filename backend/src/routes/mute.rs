@@ -217,7 +217,7 @@ pub async fn unmute_conversations(
                 db::folders::invalidate_folder_freshness(conn, &d)
             })
             .await
-            .map_err(db_err)?;
+            .map_err(|e| db_err(e.to_string()))?;
             event_bus.publish(&session.user_hash, MailEvent::FolderUpdated { folder: Some(archive) }).await;
             event_bus.publish(&session.user_hash, MailEvent::FolderUpdated { folder: Some(dest) }).await;
         }

@@ -834,7 +834,7 @@ pub async fn audit_log(
         crate::db::mcp_audit::recent(conn, limit)
     })
     .await
-    .map_err(crate::error::AppError::InternalError)?;
+    .map_err(|e| crate::error::AppError::InternalError(e.to_string()))?;
     Ok(axum::Json(json!({ "entries": entries })).into_response())
 }
 

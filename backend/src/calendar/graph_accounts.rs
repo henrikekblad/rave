@@ -566,7 +566,7 @@ impl GraphAccounts {
 
     async fn start(self: &Arc<Self>, data_dir: &str) {
         for user in db::pool::users_with_db(data_dir) {
-            if db::pool::with_user_db(&self.pool, &user, |c| Ok(has_sources(c))).await.unwrap_or(false) {
+            if db::pool::with_user_db(&self.pool, &user, |c| Ok::<_, String>(has_sources(c))).await.unwrap_or(false) {
                 self.users.lock().unwrap().insert(user);
             }
         }

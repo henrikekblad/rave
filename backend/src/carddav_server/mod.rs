@@ -732,7 +732,7 @@ impl Ctx {
         use crate::contacts::write::{self, Replacing};
         let pool = &self.services.db_pool_manager;
         let i = id.to_string();
-        let had = if existing.is_some() { self.db(move |c| crate::db::contacts::get_contact(c, &i)).await? } else { None };
+        let had = if existing.is_some() { self.db(move |c| crate::db::contacts::get_contact(c, &i).map_err(String::from)).await? } else { None };
         let book = match coll.source {
             Source::Own => None,
             Source::Book { id, .. } => Some(id),
@@ -784,7 +784,7 @@ impl Ctx {
         check_preconditions(Some(&item.etag), if_match(headers).as_deref(), false)?;
         if item.group {
             let id = item.id.clone();
-            self.db(move |c| crate::db::contact_groups::delete_group(c, &id)).await?;
+            self.db(move |c| crate::db::contact_groups::delete_group(c, &id).map_err(String::from)).await?;
         } else {
             crate::contacts::write::delete_contact(&self.services.db_pool_manager, &self.user_hash, &item.id).await.map_err(write_fail)?;
         }

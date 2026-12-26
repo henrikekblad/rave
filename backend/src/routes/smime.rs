@@ -183,7 +183,7 @@ pub async fn list_identities(
 ) -> Result<Json<Vec<SmimeIdentity>>, AppError> {
     let list = db::pool::with_user_db(&db_pool_manager, &session.user_hash, db::smime::list_identities)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(Json(list.into_iter().map(Into::into).collect()))
 }
 
@@ -240,7 +240,7 @@ pub async fn get_identity(
 ) -> Result<Json<SmimeIdentityRecord>, AppError> {
     let found = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::smime::get_identity(conn, &id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     found.map(|r| Json(record_json(r))).ok_or_else(|| AppError::NotFound("S/MIME certificate not found".into()))
 }
 
@@ -252,7 +252,7 @@ pub async fn delete_identity(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let deleted = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::smime::delete_identity(conn, &id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     if deleted {
         Ok(Json(serde_json::json!({ "status": "deleted" })))
     } else {
@@ -327,7 +327,7 @@ pub async fn inner_signature(
     }
     let cached = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| db::messages::get_single_message(conn, &folder, uid))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(AppError::from)?
         .ok_or_else(|| AppError::NotFound(format!("Message UID {uid} not found")))?;
     let keep = crate::smime::Keep { db: &db_pool_manager, user_hash: &session.user_hash };
     let sig = crate::smime::InnerSignature { p7, algorithm: req.digest_algorithm, digest, opaque: req.opaque };

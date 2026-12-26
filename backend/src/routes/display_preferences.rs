@@ -14,7 +14,7 @@ fn map_update_error(err: PrefsError) -> AppError {
         PrefsError::Invalid { field, message } => {
             AppError::BadRequest(message).with_code(crate::error::codes::INVALID_SETTING).with_detail(field.to_string())
         }
-        PrefsError::Db(message) => AppError::InternalError(message),
+        PrefsError::Db(message) => AppError::InternalError(message.to_string()),
     }
 }
 
@@ -29,7 +29,7 @@ pub async fn get_display_preferences(
         db::display_preferences::get_preferences(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     // On "auto" the interface follows the browser: its language counts for
     // the built-in OCR's languages (ocr::langs).
@@ -52,7 +52,7 @@ pub async fn update_display_preferences(
     let media_retention = data.chat_media_retention.is_some();
     let split_inbox_on = data.split_inbox == Some(true);
     let prefs = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        Ok(db::write_atomic_typed(conn, |conn| db::display_preferences::update_preferences(conn, &data)))
+        Ok(db::write_atomic(conn, |conn| db::display_preferences::update_preferences(conn, &data)))
     })
     .await
     .map_err(AppError::InternalError)?

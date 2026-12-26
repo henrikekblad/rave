@@ -111,7 +111,7 @@ pub(crate) fn resolve(set: &str, advanced: bool, own: Option<&BTreeMap<String, V
 }
 
 async fn list_shortcuts(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
-    let prefs = user_db(ctx, db::display_preferences::get_preferences).await?;
+    let prefs = user_db(ctx, |c| db::display_preferences::get_preferences(c).map_err(String::from)).await?;
     let t = &*TABLE;
     let set = if t.sets.contains(&prefs.keyboard_shortcuts) { prefs.keyboard_shortcuts.clone() } else { t.default_set.clone() };
     let own = prefs.keyboard_shortcut_overrides.get(&set);

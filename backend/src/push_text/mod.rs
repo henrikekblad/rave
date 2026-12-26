@@ -201,7 +201,7 @@ pub async fn lang_for(pool: &db::pool::DbPoolManager, server_db: Option<&db::ser
     if let Some(l) = CACHE.get(user_hash) {
         return *l;
     }
-    let chosen = db::pool::with_user_db(pool, user_hash, |c| Ok(db::display_preferences::get_preferences(c)?.language)).await;
+    let chosen: Result<_, String> = db::pool::with_user_db(pool, user_hash, |c| Ok(db::display_preferences::get_preferences(c)?.language)).await;
     let Ok(chosen) = chosen else { return "en" };
     let lang = match supported(&chosen) {
         Some(l) => l,

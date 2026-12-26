@@ -174,7 +174,7 @@ where
 {
     crate::db::pool::with_user_db(&ctx.services.db_pool_manager, &ctx.session.user_hash, move |c| Ok(f(c)))
         .await
-        .map_err(|e| {
+        .map_err(|e: String| {
             tracing::warn!(error = %e, "MCP files tool: database error");
             ToolError::from("Rave could not read its database")
         })?
@@ -452,7 +452,7 @@ pub(super) async fn get_file(ctx: &ToolCtx, a: FileArgs) -> Result<ToolOutput, T
     if let Some((folder, uid, part)) = mail_source(&f.source) {
         data["from_mail"] = if app_tokens::has_scope(&ctx.token.scope, SCOPE_MAIL_READ) {
             let (fo, u) = (folder.clone(), uid);
-            let msg = super::user_db(ctx, move |c| crate::db::messages::get_single_message(c, &fo, u)).await.ok().flatten();
+            let msg = super::user_db(ctx, move |c| crate::db::messages::get_single_message(c, &fo, u).map_err(String::from)).await.ok().flatten();
             let mut m = json!({ "folder": folder, "uid": uid, "attachment": part });
             if let Some(msg) = msg {
                 m["subject"] = json!(msg.subject);

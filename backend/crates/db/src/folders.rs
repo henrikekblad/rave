@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 /// A cached IMAP folder, mirroring the `folders` table schema.
@@ -29,7 +30,7 @@ pub struct UpsertFolderParams<'a> {
 }
 
 /// Insert or replace a folder row in the `folders` table.
-pub fn upsert_folder(conn: &Connection, p: UpsertFolderParams) -> Result<(), String> {
+pub fn upsert_folder(conn: &Connection, p: UpsertFolderParams) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR REPLACE INTO folders
             (name, delimiter, parent, flags, is_subscribed,
@@ -47,7 +48,7 @@ pub fn upsert_folder(conn: &Connection, p: UpsertFolderParams) -> Result<(), Str
             p.highest_modseq as i64,
         ],
     )
-    .map_err(|e| format!("Failed to upsert folder: {e}"))?;
+    .context("Failed to upsert folder")?;
     Ok(())
 }
 
@@ -61,19 +62,19 @@ pub fn insert_folder_if_new(
     folder_name: &str,
     delimiter: Option<&str>,
     flags_csv: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO folders
             (name, delimiter, flags, is_subscribed, updated_at)
          VALUES (?1, ?2, ?3, 1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
         params![folder_name, delimiter, flags_csv],
     )
-    .map_err(|e| format!("Failed to insert folder: {e}"))?;
+    .context("Failed to insert folder")?;
     Ok(())
 }
 
 /// Return all cached folders, sorted alphabetically by name.
-pub fn get_all_folders(conn: &Connection) -> Result<Vec<CachedFolder>, String> {
+pub fn get_all_folders(conn: &Connection) -> Result<Vec<CachedFolder>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT name, delimiter, parent, flags, is_subscribed,
@@ -81,7 +82,7 @@ pub fn get_all_folders(conn: &Connection) -> Result<Vec<CachedFolder>, String> {
              FROM folders
              ORDER BY name",
         )
-        .map_err(|e| format!("Failed to prepare get_all_folders: {e}"))?;
+        .context("Failed to prepare get_all_folders")?;
 
     let rows = stmt
         .query_map([], |row| {
@@ -99,11 +100,11 @@ pub fn get_all_folders(conn: &Connection) -> Result<Vec<CachedFolder>, String> {
                 highest_modseq: highest_modseq_int as u64,
             })
         })
-        .map_err(|e| format!("Failed to query folders: {e}"))?;
+        .context("Failed to query folders")?;
 
     let mut folders = Vec::new();
     for row in rows {
-        folders.push(row.map_err(|e| format!("Failed to read folder row: {e}"))?);
+        folders.push(row.context("Failed to read folder row")?);
     }
     Ok(folders)
 }
@@ -113,12 +114,12 @@ pub fn get_all_folders(conn: &Connection) -> Result<Vec<CachedFolder>, String> {
 pub fn remove_stale_folders(
     conn: &Connection,
     current_names: &[String],
-) -> Result<usize, String> {
+) -> Result<usize, DbError> {
     if current_names.is_empty() {
         // Delete all folders when the current list is empty.
         let deleted = conn
             .execute("DELETE FROM folders", [])
-            .map_err(|e| format!("Failed to delete all folders: {e}"))?;
+            .context("Failed to delete all folders")?;
         return Ok(deleted);
     }
 
@@ -138,18 +139,18 @@ pub fn remove_stale_folders(
 
     let deleted = conn
         .execute(&sql, params.as_slice())
-        .map_err(|e| format!("Failed to remove stale folders: {e}"))?;
+        .context("Failed to remove stale folders")?;
 
     Ok(deleted)
 }
 
 /// Touch `updated_at` on all folders so the folder-list cache TTL resets.
-pub fn touch_all_folders(conn: &Connection) -> Result<(), String> {
+pub fn touch_all_folders(conn: &Connection) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
         [],
     )
-    .map_err(|e| format!("Failed to touch folders: {e}"))?;
+    .context("Failed to touch folders")?;
     Ok(())
 }
 
@@ -160,13 +161,13 @@ pub fn update_folder_status(
     name: &str,
     uid_validity: u32,
     total_count: u32,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET uid_validity = ?1, total_count = ?2, messages_updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE name = ?3",
         params![uid_validity, total_count, name],
     )
-    .map_err(|e| format!("Failed to update folder status: {e}"))?;
+    .context("Failed to update folder status")?;
     Ok(())
 }
 
@@ -178,14 +179,14 @@ pub fn update_folder_sync_status(
     uid_validity: u32,
     total_count: u32,
     highest_modseq: u64,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET uid_validity = ?1, total_count = ?2, highest_modseq = ?3,
                 messages_updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE name = ?4",
         params![uid_validity, total_count, highest_modseq as i64, name],
     )
-    .map_err(|e| format!("Failed to update folder sync status: {e}"))?;
+    .context("Failed to update folder sync status")?;
     Ok(())
 }
 
@@ -200,30 +201,30 @@ pub fn update_folder_server_counts(
     name: &str,
     uid_validity: u32,
     total_count: u32,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET uid_validity = ?1, total_count = ?2 WHERE name = ?3",
         params![uid_validity, total_count, name],
     )
-    .map_err(|e| format!("Failed to update folder server counts: {e}"))?;
+    .context("Failed to update folder server counts")?;
     Ok(())
 }
 
 /// Recompute and store the unread count for a folder from the messages table.
-pub fn refresh_unread_count(conn: &Connection, folder_name: &str) -> Result<(), String> {
+pub fn refresh_unread_count(conn: &Connection, folder_name: &str) -> Result<(), DbError> {
     let unread: u32 = conn
         .query_row(
             "SELECT COUNT(*) FROM messages WHERE folder = ?1 AND flags NOT LIKE '%\\Seen%'",
             params![folder_name],
             |row| row.get(0),
         )
-        .map_err(|e| format!("Failed to count unread messages: {e}"))?;
+        .context("Failed to count unread messages")?;
 
     conn.execute(
         "UPDATE folders SET unread_count = ?1 WHERE name = ?2",
         params![unread, folder_name],
     )
-    .map_err(|e| format!("Failed to update unread_count: {e}"))?;
+    .context("Failed to update unread_count")?;
 
     Ok(())
 }
@@ -233,7 +234,7 @@ pub fn refresh_unread_count(conn: &Connection, folder_name: &str) -> Result<(), 
 /// cache was invalidated (`messages_updated_at IS NULL`), whose count was
 /// adjusted by hand (`adjust_unread_count`) and is kept until the folder's
 /// messages are synced from IMAP again.
-pub fn refresh_unread_counts(conn: &Connection) -> Result<(), String> {
+pub fn refresh_unread_counts(conn: &Connection) -> Result<(), DbError> {
     for f in get_all_folders(conn)? {
         if !is_folder_messages_invalidated(conn, &f.name)? {
             refresh_unread_count(conn, &f.name)?;
@@ -244,29 +245,29 @@ pub fn refresh_unread_counts(conn: &Connection) -> Result<(), String> {
 
 /// Overwrite a folder's total_count directly.
 /// Used for Drafts where total_count should reflect thread count, not raw IMAP EXISTS.
-pub fn set_folder_total_count(conn: &Connection, folder_name: &str, count: u32) -> Result<(), String> {
+pub fn set_folder_total_count(conn: &Connection, folder_name: &str, count: u32) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET total_count = ?1 WHERE name = ?2",
         params![count, folder_name],
     )
-    .map_err(|e| format!("Failed to set total_count: {e}"))?;
+    .context("Failed to set total_count")?;
     Ok(())
 }
 
 /// Adjust a folder's unread count by a signed delta (positive to increase, negative to decrease).
 /// Clamps to zero to avoid negative counts.
-pub fn adjust_unread_count(conn: &Connection, folder_name: &str, delta: i32) -> Result<(), String> {
+pub fn adjust_unread_count(conn: &Connection, folder_name: &str, delta: i32) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET unread_count = MAX(0, CAST(unread_count AS INTEGER) + ?1) WHERE name = ?2",
         params![delta, folder_name],
     )
-    .map_err(|e| format!("Failed to adjust unread_count: {e}"))?;
+    .context("Failed to adjust unread_count")?;
     Ok(())
 }
 
 /// Check whether any folder was updated within the last `max_age_secs` seconds.
 /// Returns `true` if the cache is still fresh, `false` if stale or empty.
-pub fn is_folder_cache_fresh(conn: &Connection, max_age_secs: u32) -> Result<bool, String> {
+pub fn is_folder_cache_fresh(conn: &Connection, max_age_secs: u32) -> Result<bool, DbError> {
     let fresh: bool = conn
         .query_row(
             "SELECT EXISTS(
@@ -276,14 +277,14 @@ pub fn is_folder_cache_fresh(conn: &Connection, max_age_secs: u32) -> Result<boo
             params![format!("-{max_age_secs} seconds")],
             |row| row.get(0),
         )
-        .map_err(|e| format!("Failed to check folder cache freshness: {e}"))?;
+        .context("Failed to check folder cache freshness")?;
     Ok(fresh)
 }
 
 /// Check whether a specific folder's messages were synced within the last `max_age_secs` seconds.
 /// Uses `messages_updated_at` which is set by `update_folder_status` (message sync),
 /// independent of `updated_at` which tracks folder-list sync.
-pub fn is_folder_fresh(conn: &Connection, folder_name: &str, max_age_secs: u32) -> Result<bool, String> {
+pub fn is_folder_fresh(conn: &Connection, folder_name: &str, max_age_secs: u32) -> Result<bool, DbError> {
     let fresh: bool = conn
         .query_row(
             "SELECT EXISTS(
@@ -293,14 +294,14 @@ pub fn is_folder_fresh(conn: &Connection, folder_name: &str, max_age_secs: u32) 
             params![folder_name, format!("-{max_age_secs} seconds")],
             |row| row.get(0),
         )
-        .map_err(|e| format!("Failed to check folder freshness: {e}"))?;
+        .context("Failed to check folder freshness")?;
     Ok(fresh)
 }
 
 /// Check whether a folder's messages cache has been invalidated
 /// (i.e., `messages_updated_at IS NULL`), meaning its unread count was
 /// manually adjusted and should not be recomputed from the messages table.
-pub fn is_folder_messages_invalidated(conn: &Connection, folder_name: &str) -> Result<bool, String> {
+pub fn is_folder_messages_invalidated(conn: &Connection, folder_name: &str) -> Result<bool, DbError> {
     let invalidated: bool = conn
         .query_row(
             "SELECT messages_updated_at IS NULL FROM folders WHERE name = ?1",
@@ -313,17 +314,17 @@ pub fn is_folder_messages_invalidated(conn: &Connection, folder_name: &str) -> R
 
 /// Clear a folder's `messages_updated_at` so the next `is_folder_fresh` check
 /// returns `false` and forces an IMAP resync.
-pub fn invalidate_folder_freshness(conn: &Connection, folder_name: &str) -> Result<(), String> {
+pub fn invalidate_folder_freshness(conn: &Connection, folder_name: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE folders SET messages_updated_at = NULL WHERE name = ?1",
         params![folder_name],
     )
-    .map_err(|e| format!("Failed to invalidate folder freshness: {e}"))?;
+    .context("Failed to invalidate folder freshness")?;
     Ok(())
 }
 
 /// Return a single folder by name, or `None` if not found.
-pub fn get_folder(conn: &Connection, name: &str) -> Result<Option<CachedFolder>, String> {
+pub fn get_folder(conn: &Connection, name: &str) -> Result<Option<CachedFolder>, DbError> {
     let result = conn.query_row(
         "SELECT name, delimiter, parent, flags, is_subscribed,
                 total_count, unread_count, uid_validity, highest_modseq
@@ -350,29 +351,29 @@ pub fn get_folder(conn: &Connection, name: &str) -> Result<Option<CachedFolder>,
     match result {
         Ok(folder) => Ok(Some(folder)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get folder: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get folder")),
     }
 }
 
 /// Delete a folder and all its cached messages.
-pub fn delete_folder_and_messages(conn: &Connection, folder_name: &str) -> Result<(), String> {
+pub fn delete_folder_and_messages(conn: &Connection, folder_name: &str) -> Result<(), DbError> {
     super::write_atomic(conn, |conn| {
         conn.execute("DELETE FROM messages WHERE folder = ?1", params![folder_name])
-            .map_err(|e| format!("Failed to delete folder messages: {e}"))?;
+            .context("Failed to delete folder messages")?;
         conn.execute("DELETE FROM folders WHERE name = ?1", params![folder_name])
-            .map_err(|e| format!("Failed to delete folder: {e}"))?;
+            .context("Failed to delete folder")?;
         super::display_preferences::delete_folder_pin(conn, folder_name)
     })
 }
 
 /// Rename a folder in the cache, updating both folders and messages tables.
-pub fn rename_folder_in_cache(conn: &Connection, old_name: &str, new_name: &str) -> Result<(), String> {
+pub fn rename_folder_in_cache(conn: &Connection, old_name: &str, new_name: &str) -> Result<(), DbError> {
     super::write_atomic(conn, |conn| {
         let delimiter = get_folder(conn, old_name)?.and_then(|f| f.delimiter).filter(|d| !d.is_empty());
         let prefix = delimiter.as_ref().map(|d| format!("{old_name}{d}"));
         // Folder names are foreign keys of messages, and message keys of tags.
         // Check those relationships after all three tables have their new names.
-        conn.execute_batch("PRAGMA defer_foreign_keys = ON").map_err(|e| e.to_string())?;
+        conn.execute_batch("PRAGMA defer_foreign_keys = ON")?;
         for folder in get_all_folders(conn)? {
             if folder.name != old_name && !prefix.as_ref().is_some_and(|p| folder.name.starts_with(p)) {
                 continue;
@@ -380,11 +381,11 @@ pub fn rename_folder_in_cache(conn: &Connection, old_name: &str, new_name: &str)
             let path = format!("{new_name}{}", &folder.name[old_name.len()..]);
             let parent = delimiter.as_deref().and_then(|d| path.rsplit_once(d)).map(|(p, _)| p);
             conn.execute("UPDATE folders SET name = ?1, parent = ?3 WHERE name = ?2",
-                params![path, folder.name, parent]).map_err(|e| format!("Failed to rename folder: {e}"))?;
+                params![path, folder.name, parent]).context("Failed to rename folder")?;
             conn.execute("UPDATE messages SET folder = ?1 WHERE folder = ?2",
-                params![path, folder.name]).map_err(|e| format!("Failed to rename messages folder: {e}"))?;
+                params![path, folder.name]).context("Failed to rename messages folder")?;
             conn.execute("UPDATE message_tags SET message_folder = ?1 WHERE message_folder = ?2",
-                params![path, folder.name]).map_err(|e| format!("Failed to rename tagged folder: {e}"))?;
+                params![path, folder.name]).context("Failed to rename tagged folder")?;
         }
         super::display_preferences::rename_folder_pins(conn, old_name, new_name, delimiter.as_deref())
     })
@@ -392,14 +393,14 @@ pub fn rename_folder_in_cache(conn: &Connection, old_name: &str, new_name: &str)
 
 /// Find a folder whose `flags` column contains the given attribute (e.g. `\Drafts`, `\Sent`).
 /// Returns the folder name if found.
-pub fn find_folder_by_attribute(conn: &Connection, attribute: &str) -> Result<Option<String>, String> {
+pub fn find_folder_by_attribute(conn: &Connection, attribute: &str) -> Result<Option<String>, DbError> {
     conn.query_row(
         "SELECT name FROM folders WHERE flags LIKE '%' || ?1 || '%' LIMIT 1",
         [attribute],
         |row| row.get(0),
     )
-    .optional()
-    .map_err(|e| e.to_string())
+    .optional().map_err(DbError::from)
+    
 }
 
 /// A folder with a role, as Gmail-style searches name it (`label:sent`,
@@ -455,7 +456,7 @@ impl SpecialFolder {
 /// folder carrying its special-use flag (so it is found in any language),
 /// else one with a common name, else the plain English name (which then
 /// holds nothing). A shared mailbox's folders are never it.
-pub fn special_folder(conn: &Connection, kind: SpecialFolder) -> Result<String, String> {
+pub fn special_folder(conn: &Connection, kind: SpecialFolder) -> Result<String, DbError> {
     let (names, plain) = kind.names();
     let folders: Vec<(String, String)> = get_all_folders(conn)?
         .into_iter()

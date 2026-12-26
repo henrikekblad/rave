@@ -253,7 +253,7 @@ pub async fn resolve(services: &crate::app::AppServices, token: &str) -> Option<
     }
     let t = token.to_string();
     let found = db::pool::with_user_db(&services.db_pool_manager, &owner_hash, move |c| {
-        let Some(link) = store::link_by_token(c, &t)? else { return Ok(None) };
+        let Some(link) = store::link_by_token(c, &t)? else { return Ok::<_, String>(None) };
         let name = store::calendar_name(c, link.calendar_id)?.unwrap_or_default();
         let zone = freebusy::owner_zone(c).name().to_string();
         let _ = store::touch_link(c, link.id, Utc::now().timestamp());

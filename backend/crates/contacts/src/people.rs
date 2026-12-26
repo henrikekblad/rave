@@ -30,6 +30,7 @@ use super::duplicates;
 use super::merge::{self, UndoError, Undone, KEEP_SECS};
 use crate::db;
 use crate::db::contacts::{Contact, PersonRef};
+use crate::db::DbError;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LinkError {
@@ -38,7 +39,14 @@ pub enum LinkError {
     /// Not contacts of two or more places (those are merged, not linked).
     NotLinkable,
     Invalid(String),
+    /// What failed, as text (the address-book writes still say it so).
     Db(String),
+}
+
+impl From<DbError> for LinkError {
+    fn from(e: DbError) -> Self {
+        LinkError::Db(e.to_string())
+    }
 }
 
 impl From<String> for LinkError {
@@ -47,9 +55,18 @@ impl From<String> for LinkError {
     }
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
+impl From<rusqlite::Error> for LinkError {
+    fn from(e: rusqlite::Error) -> Self {
+        DbError::from(e).into()
+    }
 }
+
+impl From<serde_json::Error> for LinkError {
+    fn from(e: serde_json::Error) -> Self {
+        DbError::from(e).into()
+    }
+}
+
 
 /// What to link: the members (contact ids), the one the person is shown as
 /// (empty: the suggested one), and the token of the preview the user saw.
@@ -83,47 +100,44 @@ struct Before {
     rows: Vec<Row>,
 }
 
-fn membership(conn: &Connection, member: &str) -> Result<Option<(String, bool)>, String> {
+fn membership(conn: &Connection, member: &str) -> Result<Option<(String, bool)>, DbError> {
     conn.query_row("SELECT person_id, is_primary FROM contact_person_members WHERE member = ?1", [member], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
-        .map_err(sql)
+        .map_err(DbError::from)
 }
 
-fn members_of(conn: &Connection, person: &str) -> Result<Vec<Row>, String> {
-    let mut st = conn.prepare("SELECT member, person_id, is_primary FROM contact_person_members WHERE person_id = ?1 ORDER BY is_primary DESC, member").map_err(sql)?;
-    st.query_map([person], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+fn members_of(conn: &Connection, person: &str) -> Result<Vec<Row>, DbError> {
+    let mut st = conn.prepare("SELECT member, person_id, is_primary FROM contact_person_members WHERE person_id = ?1 ORDER BY is_primary DESC, member")?;
+    st.query_map([person], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// People without members go; a person whose primary went gets another.
-fn tidy(conn: &Connection) -> Result<(), String> {
-    conn.execute("DELETE FROM contact_people WHERE id NOT IN (SELECT person_id FROM contact_person_members)", []).map_err(sql)?;
+fn tidy(conn: &Connection) -> Result<(), DbError> {
+    conn.execute("DELETE FROM contact_people WHERE id NOT IN (SELECT person_id FROM contact_person_members)", [])?;
     conn.execute(
         "UPDATE contact_person_members SET is_primary = 1 WHERE member IN (
            SELECT MIN(m.member) FROM contact_person_members m GROUP BY m.person_id
            HAVING SUM(m.is_primary) = 0)",
         [],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// Write memberships back as `rows` has them for the contacts `involved`
 /// (those of `involved` not in `rows`: in no person).
-fn restore(conn: &Connection, involved: &[String], rows: &[Row], now: i64) -> Result<(), String> {
+fn restore(conn: &Connection, involved: &[String], rows: &[Row], now: i64) -> Result<(), DbError> {
     for m in involved {
-        conn.execute("DELETE FROM contact_person_members WHERE member = ?1", [m]).map_err(sql)?;
+        conn.execute("DELETE FROM contact_person_members WHERE member = ?1", [m])?;
     }
     for (member, person, primary) in rows {
-        conn.execute("INSERT OR IGNORE INTO contact_people (id, created_at) VALUES (?1, ?2)", params![person, now]).map_err(sql)?;
+        conn.execute("INSERT OR IGNORE INTO contact_people (id, created_at) VALUES (?1, ?2)", params![person, now])?;
         // Another member made primary since: this one is not.
         let taken: bool = conn
-            .query_row("SELECT EXISTS(SELECT 1 FROM contact_person_members WHERE person_id = ?1 AND is_primary = 1)", [person], |r| r.get(0))
-            .map_err(sql)?;
+            .query_row("SELECT EXISTS(SELECT 1 FROM contact_person_members WHERE person_id = ?1 AND is_primary = 1)", [person], |r| r.get(0))?;
         conn.execute(
             "INSERT OR REPLACE INTO contact_person_members (member, person_id, is_primary) VALUES (?1, ?2, ?3)",
             params![member, person, *primary && !taken],
-        )
-        .map_err(sql)?;
+        )?;
     }
     tidy(conn)
 }
@@ -147,7 +161,7 @@ pub fn link(conn: &Connection, input: &LinkInput, batch: Option<&str>, now: i64)
     if ids.len() < 2 || ids.len() > merge::MAX_MEMBERS || (!input.primary.is_empty() && !ids.contains(&input.primary)) {
         return Err(LinkError::Invalid(format!("Link 2 to {} contacts, one of them the one shown", merge::MAX_MEMBERS)));
     }
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = crate::db::write_tx(conn)?;
     let mut members = Vec::new();
     for id in &ids {
         members.push(db::contacts::get_contact(&tx, id)?.ok_or(LinkError::Stale)?);
@@ -191,19 +205,18 @@ pub fn link(conn: &Connection, input: &LinkInput, batch: Option<&str>, now: i64)
     let rows: Vec<Row> = involved.iter().map(|m| (m.clone(), person.clone(), *m == primary)).collect();
     restore(&tx, &involved, &rows, now)?;
     for p in people.iter().skip(1) {
-        tx.execute("DELETE FROM contact_people WHERE id = ?1", [p]).map_err(sql)?;
+        tx.execute("DELETE FROM contact_people WHERE id = ?1", [p])?;
     }
 
     let after = json!({ "person": person, "members": involved, "primary": primary });
     tx.execute(
         "INSERT INTO contact_merges (batch, created_at, survivor, before, after, kind) VALUES (?1, ?2, ?3, ?4, ?5, 'link')",
-        params![batch, now, primary, serde_json::to_string(&before).map_err(|e| e.to_string())?, after.to_string()],
-    )
-    .map_err(sql)?;
+        params![batch, now, primary, serde_json::to_string(&before)?, after.to_string()],
+    )?;
     let id = tx.last_insert_rowid();
     merge::prune_log(&tx, now)?;
     let shown = db::contacts::get_contact(&tx, &primary)?.ok_or(LinkError::Stale)?;
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     tracing::info!(link = id, members = involved.len(), "Contacts linked as one person");
     Ok(Linked { id, person, primary: shown, members: involved })
 }
@@ -217,7 +230,7 @@ fn undoable(conn: &Connection, id: i64, before: &str, (state, after): (&str, &st
     if !matches!(state, "done" | "partial") || (created_at < now - KEEP_SECS && !super::book_merge::undoing(after)) {
         return Err(UndoError::Gone);
     }
-    let before: Before = serde_json::from_str(before).map_err(|e| UndoError::Db(e.to_string()))?;
+    let before: Before = serde_json::from_str(before)?;
     // A later link or merge of these contacts is undone first (this undo
     // puts their memberships back as they were before this link).
     if let Some(later) = merge::later_change(conn, id, &before.involved, true)? {
@@ -233,8 +246,7 @@ pub fn check_undo(conn: &Connection, id: i64, now: i64) -> Result<(), UndoError>
         .query_row("SELECT before, state, created_at, after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move')", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })
-        .optional()
-        .map_err(sql)?
+        .optional()?
         .ok_or(UndoError::NotFound)?;
     undoable(conn, id, &before, (&state, &after), created_at, now).map(|_| ())
 }
@@ -244,19 +256,18 @@ pub fn check_undo(conn: &Connection, id: i64, now: i64) -> Result<(), UndoError>
 /// the contacts it touched back in the people they were in (or none). The
 /// address books were never written to, so nothing else changes.
 pub fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, UndoError> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+    let tx = crate::db::write_tx(conn)?;
     let (primary, before, state, created_at, after): (String, String, String, i64, String) = tx
         .query_row("SELECT survivor, before, state, created_at, after FROM contact_merges WHERE id = ?1 AND kind IN ('link', 'move')", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })
-        .optional()
-        .map_err(sql)?
+        .optional()?
         .ok_or(UndoError::NotFound)?;
     let before = undoable(&tx, id, &before, (&state, &after), created_at, now)?;
     restore(&tx, &before.involved, &before.rows, now)?;
-    tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id]).map_err(sql)?;
+    tx.execute("UPDATE contact_merges SET state = 'undone' WHERE id = ?1", [id])?;
     let survivor = db::contacts::get_contact(&tx, &primary)?;
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     tracing::info!(link = id, "Contact link undone");
     Ok(Undone { survivor, restored: before.involved.into_iter().filter(|m| *m != primary).collect() })
 }
@@ -264,16 +275,15 @@ pub fn undo_link(conn: &Connection, id: i64, now: i64) -> Result<Undone, UndoErr
 /// Unlink a person: its contacts are shown on their own again. Its links in
 /// the log are marked undone (there is nothing left of them to undo).
 /// `false`: no such person.
-pub fn unlink(conn: &Connection, person: &str) -> Result<bool, String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
-    let gone = tx.execute("DELETE FROM contact_person_members WHERE person_id = ?1", [person]).map_err(sql)?;
-    tx.execute("DELETE FROM contact_people WHERE id = ?1", [person]).map_err(sql)?;
+pub fn unlink(conn: &Connection, person: &str) -> Result<bool, DbError> {
+    let tx = crate::db::write_tx(conn)?;
+    let gone = tx.execute("DELETE FROM contact_person_members WHERE person_id = ?1", [person])?;
+    tx.execute("DELETE FROM contact_people WHERE id = ?1", [person])?;
     tx.execute(
         "UPDATE contact_merges SET state = 'undone' WHERE kind = 'link' AND state = 'done' AND json_extract(after, '$.person') = ?1",
         [person],
-    )
-    .map_err(sql)?;
-    tx.commit().map_err(sql)?;
+    )?;
+    tx.commit()?;
     if gone > 0 {
         tracing::info!("Contacts unlinked");
     }
@@ -281,31 +291,29 @@ pub fn unlink(conn: &Connection, person: &str) -> Result<bool, String> {
 }
 
 /// Show the person as `member` (its name and photo). `false`: not a member.
-pub fn set_primary(conn: &Connection, person: &str, member: &str) -> Result<bool, String> {
-    let tx = crate::db::write_tx(conn).map_err(sql)?;
+pub fn set_primary(conn: &Connection, person: &str, member: &str) -> Result<bool, DbError> {
+    let tx = crate::db::write_tx(conn)?;
     let is: bool = tx
-        .query_row("SELECT EXISTS(SELECT 1 FROM contact_person_members WHERE person_id = ?1 AND member = ?2)", params![person, member], |r| r.get(0))
-        .map_err(sql)?;
+        .query_row("SELECT EXISTS(SELECT 1 FROM contact_person_members WHERE person_id = ?1 AND member = ?2)", params![person, member], |r| r.get(0))?;
     if !is || db::contacts::get_contact(&tx, member)?.is_none() {
         return Ok(false);
     }
-    tx.execute("UPDATE contact_person_members SET is_primary = (member = ?2) WHERE person_id = ?1", params![person, member]).map_err(sql)?;
-    tx.commit().map_err(sql)?;
+    tx.execute("UPDATE contact_person_members SET is_primary = (member = ?2) WHERE person_id = ?1", params![person, member])?;
+    tx.commit()?;
     Ok(true)
 }
 
 /// Every contact in a person (with at least two of its members there), with
 /// its person. The primary is the one marked, else (its contact not there
 /// meanwhile) the first member that is.
-pub fn people(conn: &Connection) -> Result<HashMap<String, PersonRef>, String> {
+pub fn people(conn: &Connection) -> Result<HashMap<String, PersonRef>, DbError> {
     let rows: Vec<Row> = {
         let mut st = conn
             .prepare(
                 "SELECT m.member, m.person_id, m.is_primary FROM contact_person_members m JOIN contacts c ON c.id = m.member
                  ORDER BY m.person_id, m.is_primary DESC, m.member",
-            )
-            .map_err(sql)?;
-        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(sql)?.collect::<Result<_, _>>().map_err(sql)?
+            )?;
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?
     };
     let mut by_person: HashMap<&str, Vec<&str>> = HashMap::new();
     for (m, p, _) in &rows {
@@ -322,7 +330,7 @@ pub fn people(conn: &Connection) -> Result<HashMap<String, PersonRef>, String> {
 }
 
 /// Set the person of each contact (what the list and the card show).
-pub fn annotate(conn: &Connection, contacts: &mut [Contact]) -> Result<(), String> {
+pub fn annotate(conn: &Connection, contacts: &mut [Contact]) -> Result<(), DbError> {
     let people = people(conn)?;
     if people.is_empty() {
         return Ok(());
@@ -334,7 +342,7 @@ pub fn annotate(conn: &Connection, contacts: &mut [Contact]) -> Result<(), Strin
 }
 
 /// Pairs of contacts in one person (`a < b`): not suggested as duplicates.
-pub fn linked_pairs(conn: &Connection) -> Result<HashSet<(String, String)>, String> {
+pub fn linked_pairs(conn: &Connection) -> Result<HashSet<(String, String)>, DbError> {
     let people = people(conn)?;
     let mut by_person: HashMap<&str, Vec<&str>> = HashMap::new();
     for (m, p) in &people {
@@ -354,7 +362,7 @@ pub fn linked_pairs(conn: &Connection) -> Result<HashSet<(String, String)>, Stri
 /// A person's photo for every address of its members: the primary's, else
 /// the first member's with one. (address lower-case, contact id, version),
 /// listed before the contacts' own (senders' photos).
-pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, String)>, DbError> {
     let people = people(conn)?;
     if people.is_empty() {
         return Ok(Vec::new());
@@ -381,7 +389,7 @@ pub fn photos_by_address(conn: &Connection) -> Result<Vec<(String, String, Strin
 }
 
 /// The person rows of `ids` as they are (for a merge's snapshot).
-pub fn memberships(conn: &Connection, ids: &[String]) -> Result<Vec<Row>, String> {
+pub fn memberships(conn: &Connection, ids: &[String]) -> Result<Vec<Row>, DbError> {
     let mut out = Vec::new();
     for m in ids {
         if let Some((p, primary)) = membership(conn, m)? {
@@ -393,19 +401,19 @@ pub fn memberships(conn: &Connection, ids: &[String]) -> Result<Vec<Row>, String
 
 /// A merge removed `removed` and kept `survivor`: a removed contact's place in
 /// a person goes to the survivor when that is in none (else it just goes).
-pub fn merged(conn: &Connection, survivor: &str, removed: &[String]) -> Result<(), String> {
+pub fn merged(conn: &Connection, survivor: &str, removed: &[String]) -> Result<(), DbError> {
     for r in removed {
         let Some((person, primary)) = membership(conn, r)? else { continue };
-        conn.execute("DELETE FROM contact_person_members WHERE member = ?1", [r]).map_err(sql)?;
+        conn.execute("DELETE FROM contact_person_members WHERE member = ?1", [r])?;
         if membership(conn, survivor)?.is_none() {
-            conn.execute("INSERT INTO contact_person_members (member, person_id, is_primary) VALUES (?1, ?2, ?3)", params![survivor, person, primary]).map_err(sql)?;
+            conn.execute("INSERT INTO contact_person_members (member, person_id, is_primary) VALUES (?1, ?2, ?3)", params![survivor, person, primary])?;
         }
     }
     tidy(conn)
 }
 
 /// An undone merge: the memberships of its members as they were.
-pub fn unmerged(conn: &Connection, members: &[String], rows: &[Row], now: i64) -> Result<(), String> {
+pub fn unmerged(conn: &Connection, members: &[String], rows: &[Row], now: i64) -> Result<(), DbError> {
     restore(conn, members, rows, now)
 }
 

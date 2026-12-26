@@ -34,7 +34,7 @@ pub async fn get_identity_handler(
         db::identities::get_identity(conn, id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     match identity {
         Some(i) => Ok(Json(i).into_response()),
@@ -125,7 +125,7 @@ fn email_exists() -> AppError {
 /// caller then restarts the backfill).
 fn reclassify_for(conn: &rusqlite::Connection, identity_id: i64) -> Result<bool, String> {
     match crate::fetch::source::identity_account(conn, identity_id)? {
-        Some(account) => crate::fetch::source::reclassify(conn, &[&account]).map(|_| true),
+        Some(account) => crate::fetch::source::reclassify(conn, &[&account]).map(|_| true).map_err(String::from),
         None => Ok(false),
     }
 }

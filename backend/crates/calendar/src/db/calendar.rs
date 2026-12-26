@@ -1,4 +1,5 @@
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime};
+use crate::db::{DbContext, DbError};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -290,7 +291,7 @@ pub fn list_events(
     conn: &Connection,
     start: &str,
     end: &str,
-) -> Result<Vec<CalendarEvent>, String> {
+) -> Result<Vec<CalendarEvent>, DbError> {
     list_events_in(conn, start, end, None)
 }
 
@@ -307,7 +308,7 @@ fn in_calendars(calendars: Option<&[i64]>) -> String {
 
 /// [`list_events`] of some of the user's calendars only (a calendar shared
 /// with another user is read this way: never the owner's other calendars).
-pub fn list_events_in(conn: &Connection, start: &str, end: &str, calendars: Option<&[i64]>) -> Result<Vec<CalendarEvent>, String> {
+pub fn list_events_in(conn: &Connection, start: &str, end: &str, calendars: Option<&[i64]>) -> Result<Vec<CalendarEvent>, DbError> {
     let sql = format!(
         "SELECT {EVENT_SELECT_COLS} FROM calendar_events
          WHERE (end_time >= ?1 OR recurrence_rule IS NOT NULL OR raw_timing = 1) AND start_time <= ?2{}
@@ -316,14 +317,14 @@ pub fn list_events_in(conn: &Connection, start: &str, end: &str, calendars: Opti
     );
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare list_events: {e}"))?;
+        .context("Failed to prepare list_events")?;
     let rows = stmt
         .query_map(params![start, end], row_to_event)
-        .map_err(|e| format!("Failed to query events: {e}"))?;
+        .context("Failed to query events")?;
 
     let mut events = Vec::new();
     for row in rows {
-        events.push(row.map_err(|e| format!("Failed to read event row: {e}"))?);
+        events.push(row.context("Failed to read event row")?);
     }
     let skip = series_exceptions(conn)?;
     let rdates = series_rdates(conn, calendars)?;
@@ -342,7 +343,7 @@ pub fn list_events_in(conn: &Connection, start: &str, end: &str, calendars: Opti
             e.recurrence_rule = Some(rule.clone());
         }
     }
-    super::calendars::fill_colors(conn, &mut events).map_err(|e| e.to_string())?;
+    super::calendars::fill_colors(conn, &mut events)?;
     Ok(events)
 }
 
@@ -354,7 +355,7 @@ fn series_rule(conn: &Connection, id: &str) -> Option<String> {
 /// Occurrences of each series that are not expanded: removed ones (the
 /// master's `exdates`) and changed ones (override rows, shown as themselves).
 /// Keyed by the master's id; the times are the original starts.
-pub fn series_exceptions(conn: &Connection) -> Result<SeriesExceptions, String> {
+pub fn series_exceptions(conn: &Connection) -> Result<SeriesExceptions, DbError> {
     let mut out: SeriesExceptions = std::collections::HashMap::new();
     let mut st = conn
         .prepare(
@@ -362,12 +363,12 @@ pub fn series_exceptions(conn: &Connection) -> Result<SeriesExceptions, String> 
              UNION ALL
              SELECT id, NULL, exdates FROM calendar_events WHERE exdates IS NOT NULL AND exdates != '[]'",
         )
-        .map_err(|e| format!("Failed to prepare series_exceptions: {e}"))?;
+        .context("Failed to prepare series_exceptions")?;
     let rows = st
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?)))
-        .map_err(|e| format!("Failed to query series exceptions: {e}"))?;
+        .context("Failed to query series exceptions")?;
     for row in rows {
-        let (series, rid, exdates) = row.map_err(|e| format!("Failed to read series exception: {e}"))?;
+        let (series, rid, exdates) = row.context("Failed to read series exception")?;
         let times = rid.into_iter().chain(exdates.as_deref().map(parse_exdates).unwrap_or_default());
         let set = out.entry(series).or_default();
         set.extend(times.filter_map(|t| parse_stored_time(&t).map(|(t, _)| t)));
@@ -381,21 +382,21 @@ pub type SeriesExceptions = std::collections::HashMap<String, std::collections::
 /// The occurrences RDATEs add to series (masters whose object keeps timing
 /// the rows cannot hold, `raw_timing`: see `caldav_server::ical_map::rdates`),
 /// keyed by the master's id; only `calendars` when given.
-pub fn series_rdates(conn: &Connection, calendars: Option<&[i64]>) -> Result<SeriesRdates, String> {
+pub fn series_rdates(conn: &Connection, calendars: Option<&[i64]>) -> Result<SeriesRdates, DbError> {
     let sql = format!(
         "SELECT id, raw_ical, recurrence_rule, all_day, start_time FROM calendar_events
          WHERE raw_timing = 1 AND raw_ical IS NOT NULL AND series_id IS NULL AND instr(upper(raw_ical), 'RDATE') > 0{}",
         in_calendars(calendars)
     );
-    let mut st = conn.prepare(&sql).map_err(|e| format!("Failed to prepare series_rdates: {e}"))?;
+    let mut st = conn.prepare(&sql).context("Failed to prepare series_rdates")?;
     let rows = st
         .query_map([], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)? != 0, r.get::<_, String>(4)?))
         })
-        .map_err(|e| format!("Failed to query series RDATEs: {e}"))?;
+        .context("Failed to query series RDATEs")?;
     let mut out = SeriesRdates::new();
     for row in rows {
-        let (id, raw, rule, all_day, start) = row.map_err(|e| format!("Failed to read series RDATEs: {e}"))?;
+        let (id, raw, rule, all_day, start) = row.context("Failed to read series RDATEs")?;
         let Some((_, form)) = parse_stored_time(&start) else { continue };
         let list = crate::ical_map::rdates(&raw, rule.as_deref(), all_day, form);
         if !list.is_empty() {
@@ -721,12 +722,12 @@ pub use crate::db::notification_preferences::valid_time_zone;
 
 /// Remember the zone the user's browser is in (sent with each saved event),
 /// for events saved before events kept their own zone.
-pub fn remember_time_zone(conn: &Connection, tz: Option<&str>) -> Result<(), String> {
+pub fn remember_time_zone(conn: &Connection, tz: Option<&str>) -> Result<(), DbError> {
     let Some(tz) = valid_time_zone(tz) else { return Ok(()) };
     conn.execute("INSERT OR IGNORE INTO calendar_settings (id, week_starts_on) VALUES (1, -1)", [])
         .and_then(|_| conn.execute("UPDATE calendar_settings SET time_zone = ?1 WHERE id = 1 AND time_zone IS NOT ?1", params![tz]))
         .map(|_| ())
-        .map_err(|e| format!("Failed to remember the time zone: {e}"))
+        .context("Failed to remember the time zone")
 }
 
 pub use crate::db::notification_preferences::saved_time_zone;
@@ -737,7 +738,7 @@ pub use crate::db::notification_preferences::saved_time_zone;
 /// Only `calendars` when given; `every`: also the timed events without a
 /// reminder of their own (a member of a shared calendar who wants reminders
 /// for all of them).
-pub fn events_with_reminders_in(conn: &Connection, from: i64, to: i64, calendars: Option<&[i64]>, every: bool) -> Result<Vec<CalendarEvent>, String> {
+pub fn events_with_reminders_in(conn: &Connection, from: i64, to: i64, calendars: Option<&[i64]>, every: bool) -> Result<Vec<CalendarEvent>, DbError> {
     let day = |t: i64| DateTime::from_timestamp(t, 0).unwrap_or_default().format("%Y-%m-%d").to_string();
     // A day of slack on each side for floating times in any zone.
     let (lo, hi) = (day(from - 24 * 3600), day(to + 30 * 24 * 3600));
@@ -748,9 +749,9 @@ pub fn events_with_reminders_in(conn: &Connection, from: i64, to: i64, calendars
            AND (recurrence_rule IS NOT NULL OR raw_timing = 1 OR (start_time >= ?1 AND start_time <= ?2)){}",
         in_calendars(calendars)
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare events_with_reminders: {e}"))?;
-    let rows = stmt.query_map(params![lo, hi], row_to_event).map_err(|e| format!("Failed to query reminders: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read event row: {e}"))
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare events_with_reminders")?;
+    let rows = stmt.query_map(params![lo, hi], row_to_event).context("Failed to query reminders")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read event row")
 }
 
 /// The `WHERE` of a text search over events: each of `words` (at most 8) in
@@ -777,12 +778,12 @@ pub fn search_patterns(q: &str) -> Vec<String> {
 /// Events of Rave's own calendar (series as their master, changed
 /// occurrences as themselves) with every word of `q` in the title, location
 /// or description; the latest `limit` by start.
-pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<CalendarEvent>, String> {
+pub fn search_events(conn: &Connection, q: &str, limit: usize) -> Result<Vec<CalendarEvent>, DbError> {
     search_events_in(conn, q, limit, None)
 }
 
 /// [`search_events`] in some calendars only.
-pub fn search_events_in(conn: &Connection, q: &str, limit: usize, calendars: Option<&[i64]>) -> Result<Vec<CalendarEvent>, String> {
+pub fn search_events_in(conn: &Connection, q: &str, limit: usize, calendars: Option<&[i64]>) -> Result<Vec<CalendarEvent>, DbError> {
     let patterns = search_patterns(q);
     if patterns.is_empty() {
         return Ok(Vec::new());
@@ -793,26 +794,26 @@ pub fn search_events_in(conn: &Connection, q: &str, limit: usize, calendars: Opt
         in_calendars(calendars),
         limit.min(500)
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare search_events: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare search_events")?;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(patterns.iter()), row_to_event)
-        .map_err(|e| format!("Failed to search events: {e}"))?;
-    let mut events = rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read event row: {e}"))?;
-    super::calendars::fill_colors(conn, &mut events).map_err(|e| e.to_string())?;
+        .context("Failed to search events")?;
+    let mut events = rows.collect::<Result<Vec<_>, _>>().context("Failed to read event row")?;
+    super::calendars::fill_colors(conn, &mut events)?;
     Ok(events)
 }
 
 /// Get a single event by ID: a stored row (an event, a series' master or a
 /// changed occurrence), or an occurrence of a series by its occurrence id.
 /// Without a colour of its own it has its calendar's.
-pub fn get_event(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, String> {
+pub fn get_event(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, DbError> {
     let found = stored_or_occurrence(conn, id)?;
     let mut events: Vec<CalendarEvent> = found.into_iter().collect();
-    super::calendars::fill_colors(conn, &mut events).map_err(|e| e.to_string())?;
+    super::calendars::fill_colors(conn, &mut events)?;
     Ok(events.pop())
 }
 
-fn stored_or_occurrence(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, String> {
+fn stored_or_occurrence(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, DbError> {
     if let Some(mut row) = get_row(conn, id)? {
         if row.recurrence_rule.is_none()
             && let Some(sid) = &row.series_id
@@ -849,32 +850,32 @@ pub fn is_series_master(conn: &Connection, row: &CalendarEvent) -> bool {
 }
 
 /// A stored row by its id.
-pub fn get_row(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, String> {
+pub fn get_row(conn: &Connection, id: &str) -> Result<Option<CalendarEvent>, DbError> {
     let sql = format!("SELECT {EVENT_SELECT_COLS} FROM calendar_events WHERE id = ?1");
     let result = conn.query_row(&sql, params![id], row_to_event);
 
     match result {
         Ok(e) => Ok(Some(e)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get event: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get event")),
     }
 }
 
 /// Create a new calendar event in the default calendar. Generates a UUID for the ID.
 #[cfg(any(test, feature = "test-support"))]
-pub fn create_event(conn: &Connection, data: &CreateEvent) -> Result<CalendarEvent, String> {
+pub fn create_event(conn: &Connection, data: &CreateEvent) -> Result<CalendarEvent, DbError> {
     create_event_in(conn, data, None)
 }
 
 /// Create a new calendar event in one of the user's calendars (`None`: the
 /// default). An unknown calendar is refused.
-pub fn create_event_in(conn: &Connection, data: &CreateEvent, calendar: Option<i64>) -> Result<CalendarEvent, String> {
-    let calendar = super::calendars::resolve(conn, calendar).map_err(|e| e.to_string())?;
+pub fn create_event_in(conn: &Connection, data: &CreateEvent, calendar: Option<i64>) -> Result<CalendarEvent, DbError> {
+    let calendar = super::calendars::resolve(conn, calendar)?;
     let id = Uuid::new_v4().to_string();
     let uid = data.source_uid.clone().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| format!("{id}@rave"));
     let now: String = conn
         .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
-        .map_err(|e| format!("Failed to get current time: {e}"))?;
+        .context("Failed to get current time")?;
 
     conn.execute(
         "INSERT INTO calendar_events
@@ -909,33 +910,33 @@ pub fn create_event_in(conn: &Connection, data: &CreateEvent, calendar: Option<i
             uid,
         ],
     )
-    .map_err(|e| format!("Failed to create event: {e}"))?;
+    .context("Failed to create event")?;
 
-    get_event(conn, &id)?.ok_or_else(|| "Event not found after insert".to_string())
+    get_event(conn, &id)?.ok_or_else(|| DbError::no_row("Event not found after insert"))
 }
 
 /// Notes who made a row just inserted through Rave (and so last changed it):
 /// a shared calendar's "Changed by" and its events' organizer. Only ever on
 /// insert: who made an event is never taken over by a later change (an event
 /// from before V155 keeps no author, so its calendar's owner organizes it).
-pub fn mark_created(conn: &Connection, id: &str, login: &str) -> Result<(), String> {
+pub fn mark_created(conn: &Connection, id: &str, login: &str) -> Result<(), DbError> {
     conn.execute("UPDATE calendar_events SET created_by = ?2, updated_by = ?2 WHERE id = ?1", params![id, login])
         .map(|_| ())
-        .map_err(|e| format!("Failed to note who made the event: {e}"))
+        .context("Failed to note who made the event")
 }
 
 /// Notes who last changed an event through Rave (a shared calendar's
 /// "Changed by"). `id`: as a change returns it; an occurrence marks its
 /// own row (when it has one) and its series' master (a series changed as a
 /// whole returns an occurrence that may have no row of its own).
-pub fn mark_updated(conn: &Connection, id: &str, login: &str) -> Result<(), String> {
+pub fn mark_updated(conn: &Connection, id: &str, login: &str) -> Result<(), DbError> {
     let (row, master) = match get_row(conn, id)? {
         Some(r) => (Some(r.id), r.series_id),
         None => (None, split_occurrence_id(id).map(|(m, _)| m.to_string())),
     };
     for id in row.iter().chain(master.iter()) {
         conn.execute("UPDATE calendar_events SET updated_by = ?2 WHERE id = ?1", params![id, login])
-            .map_err(|e| format!("Failed to note who changed the event: {e}"))?;
+            .context("Failed to note who changed the event")?;
     }
     Ok(())
 }
@@ -945,7 +946,7 @@ pub fn update_event(
     conn: &Connection,
     id: &str,
     data: &UpdateEvent,
-) -> Result<Option<CalendarEvent>, String> {
+) -> Result<Option<CalendarEvent>, DbError> {
     // Build SET clauses dynamically for non-None fields.
     let mut sets = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
@@ -1021,7 +1022,7 @@ pub fn update_event(
     let params_refs: Vec<&dyn rusqlite::types::ToSql> = values.iter().map(|b| b.as_ref()).collect();
     let updated = conn
         .execute(&sql, params_refs.as_slice())
-        .map_err(|e| format!("Failed to update event: {e}"))?;
+        .context("Failed to update event")?;
 
     if updated == 0 {
         return Ok(None);
@@ -1031,10 +1032,10 @@ pub fn update_event(
 }
 
 /// Delete an event by ID. Returns true if a row was deleted.
-pub fn delete_event(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_event(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM calendar_events WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete event: {e}"))?;
+        .context("Failed to delete event")?;
     Ok(deleted > 0)
 }
 
@@ -1042,7 +1043,7 @@ pub fn delete_event(conn: &Connection, id: &str) -> Result<bool, String> {
 pub fn find_event_by_source_uid(
     conn: &Connection,
     source_uid: &str,
-) -> Result<Option<CalendarEvent>, String> {
+) -> Result<Option<CalendarEvent>, DbError> {
     let sql = format!(
         "SELECT {EVENT_SELECT_COLS} FROM calendar_events WHERE source_uid = ?1"
     );
@@ -1051,7 +1052,7 @@ pub fn find_event_by_source_uid(
     match result {
         Ok(e) => Ok(Some(e)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to find event by source_uid: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to find event by source_uid")),
     }
 }
 
@@ -1064,34 +1065,34 @@ const SETTINGS_SELECT_COLS: &str = "default_view, week_starts_on, working_hours_
     caldav_username, caldav_enabled, updated_at, show_week_numbers";
 
 /// Get calendar settings, inserting a default row if none exists.
-pub fn get_calendar_settings(conn: &Connection) -> Result<CalendarSettings, String> {
+pub fn get_calendar_settings(conn: &Connection) -> Result<CalendarSettings, DbError> {
     // Ensure the singleton row exists.
     conn.execute(
         // -1 = the week starts as the language does (V064); SQLite can't change the column default.
         "INSERT OR IGNORE INTO calendar_settings (id, week_starts_on) VALUES (1, -1)",
         [],
     )
-    .map_err(|e| format!("Failed to ensure calendar_settings row: {e}"))?;
+    .context("Failed to ensure calendar_settings row")?;
 
     let sql = format!(
         "SELECT {SETTINGS_SELECT_COLS} FROM calendar_settings WHERE id = 1"
     );
     conn.query_row(&sql, [], row_to_settings)
-        .map_err(|e| format!("Failed to get calendar settings: {e}"))
+        .context("Failed to get calendar settings")
 }
 
 /// Update calendar settings. Returns the updated settings.
 pub fn update_calendar_settings(
     conn: &Connection,
     data: &UpdateCalendarSettings,
-) -> Result<CalendarSettings, String> {
+) -> Result<CalendarSettings, DbError> {
     // Ensure the singleton row exists.
     conn.execute(
         // -1 = the week starts as the language does (V064); SQLite can't change the column default.
         "INSERT OR IGNORE INTO calendar_settings (id, week_starts_on) VALUES (1, -1)",
         [],
     )
-    .map_err(|e| format!("Failed to ensure calendar_settings row: {e}"))?;
+    .context("Failed to ensure calendar_settings row")?;
 
     let mut sets = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
@@ -1120,7 +1121,7 @@ pub fn update_calendar_settings(
 
     if let Some(v) = data.week_starts_on {
         if !(-1..=6).contains(&v) {
-            return Err(format!("Invalid week_starts_on: {v}"));
+            return Err(DbError::invalid(format!("Invalid week_starts_on: {v}")));
         }
         sets.push(format!("week_starts_on = ?{idx}"));
         values.push(Box::new(v));
@@ -1151,7 +1152,7 @@ pub fn update_calendar_settings(
         let params_refs: Vec<&dyn rusqlite::types::ToSql> =
             values.iter().map(|b| b.as_ref()).collect();
         conn.execute(&sql, params_refs.as_slice())
-            .map_err(|e| format!("Failed to update calendar settings: {e}"))?;
+            .context("Failed to update calendar settings")?;
     }
 
     get_calendar_settings(conn)
@@ -1162,20 +1163,20 @@ pub fn update_calendar_settings(
 // ---------------------------------------------------------------------------
 
 /// List all meeting templates.
-pub fn list_meeting_templates(conn: &Connection) -> Result<Vec<MeetingTemplate>, String> {
+pub fn list_meeting_templates(conn: &Connection) -> Result<Vec<MeetingTemplate>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT id, name, url_template, icon, is_default, created_at
              FROM meeting_templates ORDER BY is_default DESC, name ASC",
         )
-        .map_err(|e| format!("Failed to prepare list_meeting_templates: {e}"))?;
+        .context("Failed to prepare list_meeting_templates")?;
     let rows = stmt
         .query_map([], row_to_template)
-        .map_err(|e| format!("Failed to query meeting templates: {e}"))?;
+        .context("Failed to query meeting templates")?;
 
     let mut templates = Vec::new();
     for row in rows {
-        templates.push(row.map_err(|e| format!("Failed to read template row: {e}"))?);
+        templates.push(row.context("Failed to read template row")?);
     }
     Ok(templates)
 }
@@ -1186,25 +1187,25 @@ pub fn create_meeting_template(
     name: &str,
     url_template: &str,
     icon: &str,
-) -> Result<MeetingTemplate, String> {
+) -> Result<MeetingTemplate, DbError> {
     conn.execute(
         "INSERT INTO meeting_templates (name, url_template, icon) VALUES (?1, ?2, ?3)",
         params![name, url_template, icon],
     )
-    .map_err(|e| format!("Failed to create meeting template: {e}"))?;
+    .context("Failed to create meeting template")?;
 
     let id = conn.last_insert_rowid();
     let sql = "SELECT id, name, url_template, icon, is_default, created_at
                FROM meeting_templates WHERE id = ?1";
     conn.query_row(sql, params![id], row_to_template)
-        .map_err(|e| format!("Failed to read created template: {e}"))
+        .context("Failed to read created template")
 }
 
 /// Delete a meeting template by ID. Returns true if a row was deleted.
-pub fn delete_meeting_template(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn delete_meeting_template(conn: &Connection, id: i64) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM meeting_templates WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete meeting template: {e}"))?;
+        .context("Failed to delete meeting template")?;
     Ok(deleted > 0)
 }
 
@@ -1226,7 +1227,7 @@ mod tests {
             assert_eq!(s.week_starts_on, v);
         }
         let err = update_calendar_settings(&conn, &UpdateCalendarSettings { week_starts_on: Some(7), ..Default::default() }).unwrap_err();
-        assert!(err.starts_with("Invalid week_starts_on"), "{err}");
+        assert!(matches!(&err, DbError::Invalid(m) if m.starts_with("Invalid week_starts_on")), "{err}");
         // V064: a row still on the old default (Sunday) becomes Automatic.
         conn.execute("UPDATE calendar_settings SET week_starts_on = 0", []).unwrap();
         conn.execute_batch(include_str!("../../../db/migrations/V064__week_start_auto.sql")).unwrap();

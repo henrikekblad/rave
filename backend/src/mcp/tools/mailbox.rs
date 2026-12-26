@@ -103,7 +103,7 @@ the mailbox, the user may only read it, or is no longer a member). The user can 
 /// An identity an agent may write as ([`writes_as`]).
 pub(super) async fn writable_identity(ctx: &ToolCtx, id: Option<i64>) -> Result<(), ToolError> {
     let Some(id) = id else { return Ok(()) };
-    match user_db(ctx, move |c| db::identities::get_identity(c, id)).await? {
+    match user_db(ctx, move |c| db::identities::get_identity(c, id).map_err(String::from)).await? {
         Some(i) if writes_as(ctx, &i) => Ok(()),
         Some(_) => Err("That address is a shared mailbox's this agent may not write as (the token does not reach the mailbox, \
 or the user may only read it). list_accounts gives the addresses the agent may use."
@@ -115,14 +115,14 @@ or the user may only read it). list_accounts gives the addresses the agent may u
 /// The folders an agent sees ([`sees_folder`]): the user's own, and those
 /// of the shared mailboxes its token reaches.
 pub(super) async fn folders(ctx: &ToolCtx) -> Result<Vec<db::folders::CachedFolder>, ToolError> {
-    let mut all = user_db(ctx, db::folders::get_all_folders).await?;
+    let mut all = user_db(ctx, |c| db::folders::get_all_folders(c).map_err(String::from)).await?;
     all.retain(|f| sees_folder(ctx, &f.name));
     Ok(all)
 }
 
 /// The user's own folders only (their archive, their filters' targets).
 pub(super) async fn personal_folders(ctx: &ToolCtx) -> Result<Vec<db::folders::CachedFolder>, ToolError> {
-    let mut all = user_db(ctx, db::folders::get_all_folders).await?;
+    let mut all = user_db(ctx, |c| db::folders::get_all_folders(c).map_err(String::from)).await?;
     all.retain(|f| !crate::shared_mailbox::is_shared(&f.name));
     Ok(all)
 }

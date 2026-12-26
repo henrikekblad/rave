@@ -143,12 +143,12 @@ impl Fx {
 
     pub(super) async fn by_email(&self, email: &str) -> Option<Contact> {
         let email = email.to_string();
-        self.db(move |c| db::contacts::get_contact_by_email(c, &email)).await
+        self.db(move |c| db::contacts::get_contact_by_email(c, &email).map_err(String::from)).await
     }
 
     pub(super) async fn by_id(&self, id: &str) -> Option<Contact> {
         let id = id.to_string();
-        self.db(move |c| db::contacts::get_contact(c, &id)).await
+        self.db(move |c| db::contacts::get_contact(c, &id).map_err(String::from)).await
     }
 
     async fn link(&self, members: &[&str], primary: &str, kind: WriteKind) -> Result<(Linked, Report), WriteError> {
@@ -281,7 +281,7 @@ async fn fill_in_both_adds_each_books_missing_values_and_undo_takes_out_exactly_
     assert!(c.contains("alice@example.com") && c.contains("+46 70 111 11 11") && c.contains("NOTE:Met at the fair"), "{c}");
     assert_eq!(values(&f.person("g1"), "emailAddresses"), ["alice@work.example"]);
     // Unlinked, and the log row undone.
-    let people = f.db(people::people).await;
+    let people = f.db(|c| people::people(c).map_err(String::from)).await;
     assert!(people.is_empty());
     assert_eq!(f.undo(rep.id).await.err().map(|e| format!("{e:?}")), Some("Undo(Gone)".into()));
 }
@@ -352,7 +352,7 @@ async fn move_into_google_deletes_the_carddav_card_only_after_reading_back_and_u
         .await;
     assert_eq!((link.as_str(), groups, count), (g.id.as_str(), 1, 9));
     // Recent merges names the deleted contact as it was.
-    let recent = f.db(|c| merge::recent(c, now())).await;
+    let recent = f.db(|c| merge::recent(c, now()).map_err(String::from)).await;
     assert_eq!((recent[0].kind.as_str(), recent[0].removed[0].name.as_str()), ("move", "Alice Example"));
     // The sync-only undo refuses: the books must be changed back.
     let rid = rep.id;
@@ -375,7 +375,7 @@ async fn move_into_google_deletes_the_carddav_card_only_after_reading_back_and_u
         })
         .await;
     assert_eq!((link.as_str(), mine, theirs), (a.id.as_str(), 1, 0));
-    assert!(f.db(people::people).await.is_empty());
+    assert!(f.db(|c| people::people(c).map_err(String::from)).await.is_empty());
 }
 
 #[tokio::test]
@@ -424,7 +424,7 @@ async fn a_delete_that_fails_is_reported_and_finishing_adds_nothing_twice() {
     assert_eq!(values(&f.person("g1"), "emailAddresses"), ["alice@work.example", "alice@example.com"]);
     let patches = f.google.lock().unwrap().calls_of("PATCH").len();
     // Still linked meanwhile.
-    assert_eq!(f.db(people::people).await.len(), 2);
+    assert_eq!(f.db(|c| people::people(c).map_err(String::from)).await.len(), 2);
 
     dav.lock().unwrap().writable = true;
     let done = finish(&f.books(), &f.pool, USER, rep.id, now()).await.unwrap();
@@ -517,10 +517,10 @@ async fn undo_of_a_refused_delete_gives_the_chat_people_back_and_a_deleted_part_
         (part["state"], part["book"]) = (json!("deleted"), serde_json::Value::Null);
         record_of(&v.to_string()).unwrap()
     };
-    f.db(move |c| store(c, rid, &broken)).await;
+    f.db(move |c| store(c, rid, &broken).map_err(String::from)).await;
     assert!(matches!(f.undo(rep.id).await, Err(UndoFail::Partial(_))));
     let back = record_of(&saved).unwrap();
-    f.db(move |c| store(c, rid, &back)).await;
+    f.db(move |c| store(c, rid, &back).map_err(String::from)).await;
 
     f.undo(rep.id).await.unwrap();
     assert_eq!(link().await, a.id, "the chat person is the card's again");
@@ -548,8 +548,8 @@ async fn an_undo_that_stopped_half_way_keeps_its_row_and_cards_past_the_undo_win
 
     // 31 days later, after the log was pruned: the row and its card are still there.
     let later = now() + 31 * 86_400;
-    f.db(move |c| merge::prune_log(c, later)).await;
-    let listed = f.db(move |c| merge::recent(c, later)).await;
+    f.db(move |c| merge::prune_log(c, later).map_err(String::from)).await;
+    let listed = f.db(move |c| merge::recent(c, later).map_err(String::from)).await;
     let row = listed.iter().find(|m| m.id == rep.id).expect("listed while its undo is unfinished");
     assert!(row.write.as_ref().is_some_and(|w| w.undoing));
     dav.lock().unwrap().writable = true;
@@ -573,7 +573,7 @@ async fn read_only_books_are_never_moved_out_of_or_into_and_carddav_to_carddav_m
 
     // Into a read-only book: refused before anything is written or linked.
     assert!(matches!(f.link(&[&a.id, &r.id], &r.id, WriteKind::Move).await, Err(WriteError::Invalid(_))));
-    assert!(f.db(people::people).await.is_empty());
+    assert!(f.db(|c| people::people(c).map_err(String::from)).await.is_empty());
 
     let (_, rep) = f.link(&[&a.id, &w.id, &r.id], &a.id, WriteKind::Move).await.unwrap();
     assert_eq!(rep.state, "done", "{rep:?}");

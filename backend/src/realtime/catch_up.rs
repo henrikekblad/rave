@@ -220,7 +220,7 @@ impl SyncWorkerManager {
                     known.push(name);
                 }
             }
-            Ok(known)
+            Ok::<_, String>(known)
         })
         .await
         .unwrap_or_default()
@@ -318,7 +318,7 @@ impl SyncWorkerManager {
                 let max_uid = db::messages::max_uid(conn, &name).unwrap_or(0);
                 out.push((name, Cached { uid_validity: f.uid_validity, highest_modseq: f.highest_modseq, count, max_uid }));
             }
-            Ok(out)
+            Ok::<_, String>(out)
         })
         .await
         .unwrap_or_default();

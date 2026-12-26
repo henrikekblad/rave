@@ -641,7 +641,7 @@ pub(super) async fn run(
         }
     };
     let (me_c, after_ids, sender_c) = (me, after, sender.clone());
-    let prepared = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| {
+    let prepared: Result<_, String> = db::pool::with_user_db(&services.db_pool_manager, events_of, move |conn| {
         let mut out = Vec::new();
         let mut before = before;
         let ids: Vec<Option<String>> = if after_ids.is_empty() { vec![None] } else { after_ids.into_iter().map(Some).collect() };
@@ -754,7 +754,7 @@ async fn defer(
     let login = session.email.clone();
     let now = Utc::now().timestamp();
     let (messages, target, baseline) = (p.messages.clone(), p.target.clone(), p.baseline.clone());
-    let result = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
         let sender = match from {
             deliver::SendAs::Calendar(id) => deliver::organizer_for(conn, id, &login),
             deliver::SendAs::Address(a) => deliver::sender_for_address(conn, &a, &login),

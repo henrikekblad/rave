@@ -258,7 +258,7 @@ pub async fn save_contact(
         Ok(contact)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(contact)
 }
@@ -286,7 +286,7 @@ pub(crate) async fn save_local(pool: &db::pool::DbPoolManager, user: &str, conta
         Ok(contact)
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
     Ok(contact)
 }
 

@@ -240,7 +240,7 @@ async fn a_list_kept_from_a_board_keeps_labels_as_categories() {
         c.execute("UPDATE tasks SET labels = ?2, number = NULL WHERE id = ?1", params![a_id, json!([bug]).to_string()]).map_err(sql)?;
         keep_from_board(c, list)?;
         let t = store::task(c, &a_id)?.unwrap();
-        Ok((t.labels, t.number))
+        Ok::<_, String>((t.labels, t.number))
     })
     .await
     .unwrap();

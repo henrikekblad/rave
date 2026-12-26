@@ -373,9 +373,9 @@ impl FilterSaver {
                     }
                     let parent = parent_for(c, target, now)?;
                     let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, now)?;
-                    let mut tags = crate::db::tags::get_message_tags(c, uid, &msg_folder).map_err(FilesError::Db)?.into_iter().map(|t| t.id).collect::<Vec<_>>();
+                    let mut tags = crate::db::tags::get_message_tags(c, uid, &msg_folder).map_err(|e| FilesError::Db(e.to_string()))?.into_iter().map(|t| t.id).collect::<Vec<_>>();
                     if let Some(t) = tag.filter(|t| !tags.contains(t))
-                        && crate::db::tags::get_tag(c, &t).map_err(FilesError::Db)?.is_some()
+                        && crate::db::tags::get_tag(c, &t).map_err(|e| FilesError::Db(e.to_string()))?.is_some()
                     {
                         tags.push(t);
                     }
@@ -524,7 +524,7 @@ impl FilterSaver {
         };
         let arrived: std::collections::HashMap<u32, i64> = headers.iter().map(|h| (h.uid, h.arrived.unwrap_or(h.date_epoch))).collect();
         let f = folder.to_string();
-        let found = db::pool::with_user_db(&self.pools, user, move |c| {
+        let found: Result<_, String> = db::pool::with_user_db(&self.pools, user, move |c| {
             let rules = match script_rules {
                 Some(r) => r,
                 None => server_rules(db::filters::list_filters(c)?),

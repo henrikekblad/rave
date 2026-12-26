@@ -256,7 +256,7 @@ pub(crate) async fn refuse_shared_for_agent(session: &SessionState, db_pool_mana
     let Some(id) = identity_id.filter(|_| session.is_agent()) else { return Ok(()) };
     let identity = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| db::identities::get_identity(conn, id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     let Some(mailbox_id) = identity.and_then(|i| i.shared_mailbox_id) else { return Ok(()) };
     let agent = session.agent.as_deref();
     match agent.and_then(|a| a.mailbox(mailbox_id)) {
@@ -317,7 +317,7 @@ pub(crate) async fn send_and_keep(
         Some(identity_id) => Some(
             db::pool::with_user_db(db_pool_manager, &creds.user_hash, move |conn| db::identities::get_identity(conn, identity_id))
                 .await
-                .map_err(AppError::InternalError)?
+                .map_err(AppError::from)?
                 .ok_or_else(|| AppError::NotFound("Identity not found".to_string()))?,
         ),
         None => None,
@@ -443,7 +443,7 @@ pub(crate) async fn send_and_keep(
                 let sent_folder = match shared_sent {
                     Some(folder) => folder,
                     None => db::pool::with_user_db(db_pool_manager, &creds.user_hash, |conn| {
-                        Ok(db::folders::find_folder_by_attribute(conn, "\\Sent").ok().flatten())
+                        Ok::<_, String>(db::folders::find_folder_by_attribute(conn, "\\Sent").ok().flatten())
                     })
                     .await
                     .ok()
@@ -697,7 +697,7 @@ async fn load_draft_attachments(
         move |conn| db::drafts::get_draft_attachments(conn, &draft_id)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
 
     let mut attachments = Vec::new();
     for att in db_attachments {
@@ -741,7 +741,7 @@ async fn cleanup_draft(
     };
     let draft_id = draft_uuid.to_string();
     let user_hash = creds.user_hash.as_str();
-    let pre = db::pool::with_user_db(db_pool_manager, user_hash, {
+    let pre: Result<_, String> = db::pool::with_user_db(db_pool_manager, user_hash, {
         let draft_id = draft_id.clone();
         move |conn| {
             let imap_uid = db::drafts::get_staging(conn, &draft_id)

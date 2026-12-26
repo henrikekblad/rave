@@ -21,10 +21,11 @@ use super::AppServices;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
-use crate::sharing::{self, SharingDbError};
+use crate::db::DbError;
+use crate::sharing;
 
-fn db_err(e: SharingDbError) -> AppError {
-    AppError::InternalError(e.to_string())
+fn db_err(e: DbError) -> AppError {
+    AppError::InternalError(format!("sharing: {e}"))
 }
 
 /// Agents see their user's own data only, not who they share with.
@@ -50,7 +51,7 @@ pub async fn people(Extension(session): Extension<SessionState>, services: AppSe
         return Ok(Json(serde_json::json!({ "people": [] })).into_response());
     }
     let (me, login, limit) = (session.user_hash.clone(), session.email.clone(), query.limit.unwrap_or(20));
-    let people = db::server::with_server_db_as(&services.server_db, move |c| sharing::people::people(c, &me, &login, &query.q, limit)).await.map_err(db_err)?;
+    let people = db::server::with_server_db(&services.server_db, move |c| sharing::people::people(c, &me, &login, &query.q, limit)).await.map_err(db_err)?;
     Ok(Json(serde_json::json!({ "people": people })).into_response())
 }
 

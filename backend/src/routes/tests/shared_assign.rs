@@ -68,7 +68,7 @@ async fn env(owner: &str, id: i64) -> Env {
         for (login, role) in [(ALICE, Role::Send), (BOB, Role::Send), (CAROL, Role::Read)] {
             store::set_member(c, id, login, role, 2, "admin@example.com").map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();

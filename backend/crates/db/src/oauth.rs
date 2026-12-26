@@ -7,10 +7,8 @@
 //! the grant id here, and its tokens go when it does (`ON DELETE CASCADE`).
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::DbError;
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
 
 /// A registered client.
 #[derive(Debug, Clone)]
@@ -45,14 +43,14 @@ const NEVER_USED: &str = "last_used_at IS NULL AND client_id NOT IN (SELECT oaut
 
 /// Drop registrations no connection uses: never used after
 /// [`UNUSED_CLIENT_SECS`], or unused for [`IDLE_CLIENT_SECS`]. Run before a registration.
-pub fn prune_clients(conn: &Connection, now: i64) -> Result<usize, String> {
+pub fn prune_clients(conn: &Connection, now: i64) -> Result<usize, DbError> {
     conn.execute(
         "DELETE FROM oauth_clients
          WHERE client_id NOT IN (SELECT oauth_client_id FROM app_tokens WHERE oauth_client_id IS NOT NULL)
            AND ((last_used_at IS NULL AND created_at < ?1) OR COALESCE(last_used_at, created_at) < ?2)",
         params![now - UNUSED_CLIENT_SECS, now - IDLE_CLIENT_SECS],
-    )
-    .map_err(sql)
+    ).map_err(DbError::from)
+    
 }
 
 /// What [`register_client`] did.
@@ -69,17 +67,16 @@ pub enum Registered {
 /// `crate::client_ip::rate_limit_key`), after pruning: unless `from` has
 /// `max_from` never-used registrations already; at `max` registrations the
 /// oldest never-used one makes room. One write transaction.
-pub fn register_client(conn: &Connection, c: &Client, from: &str, max: u32, max_from: u32) -> Result<Registered, String> {
-    let uris = serde_json::to_string(&c.redirect_uris).map_err(|e| e.to_string())?;
+pub fn register_client(conn: &Connection, c: &Client, from: &str, max: u32, max_from: u32) -> Result<Registered, DbError> {
+    let uris = serde_json::to_string(&c.redirect_uris)?;
     super::write_atomic(conn, |tx| {
         prune_clients(tx, c.created_at)?;
         let mine: i64 = tx
-            .query_row(&format!("SELECT COUNT(*) FROM oauth_clients WHERE registered_from = ?1 AND {NEVER_USED}"), [from], |r| r.get(0))
-            .map_err(sql)?;
+            .query_row(&format!("SELECT COUNT(*) FROM oauth_clients WHERE registered_from = ?1 AND {NEVER_USED}"), [from], |r| r.get(0))?;
         if mine >= i64::from(max_from) {
             return Ok(Registered::AddressFull);
         }
-        let all: i64 = tx.query_row("SELECT COUNT(*) FROM oauth_clients", [], |r| r.get(0)).map_err(sql)?;
+        let all: i64 = tx.query_row("SELECT COUNT(*) FROM oauth_clients", [], |r| r.get(0))?;
         if all >= i64::from(max) {
             let evicted = tx
                 .execute(
@@ -88,8 +85,7 @@ pub fn register_client(conn: &Connection, c: &Client, from: &str, max: u32, max_
                          (SELECT client_id FROM oauth_clients WHERE {NEVER_USED} ORDER BY created_at, rowid LIMIT ?1)"
                     ),
                     [all - i64::from(max) + 1],
-                )
-                .map_err(sql)?;
+                )?;
             if evicted == 0 {
                 return Ok(Registered::Full);
             }
@@ -98,13 +94,12 @@ pub fn register_client(conn: &Connection, c: &Client, from: &str, max: u32, max_
             "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, auth_method, secret_sha256, created_at, registered_from)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![c.client_id, c.client_name, uris, c.auth_method, c.secret_sha256, c.created_at, from],
-        )
-        .map_err(sql)?;
+        )?;
         Ok(Registered::Stored)
     })
 }
 
-pub fn find_client(conn: &Connection, client_id: &str) -> Result<Option<Client>, String> {
+pub fn find_client(conn: &Connection, client_id: &str) -> Result<Option<Client>, DbError> {
     let row = conn
         .query_row(
             "SELECT client_id, client_name, redirect_uris, auth_method, secret_sha256, created_at FROM oauth_clients WHERE client_id = ?1",
@@ -120,8 +115,7 @@ pub fn find_client(conn: &Connection, client_id: &str) -> Result<Option<Client>,
                 ))
             },
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     Ok(row.map(|(client_id, client_name, uris, auth_method, secret_sha256, created_at)| Client {
         client_id,
         client_name,
@@ -132,31 +126,31 @@ pub fn find_client(conn: &Connection, client_id: &str) -> Result<Option<Client>,
     }))
 }
 
-pub fn touch_client(conn: &Connection, client_id: &str, now: i64) -> Result<(), String> {
-    conn.execute("UPDATE oauth_clients SET last_used_at = ?2 WHERE client_id = ?1", params![client_id, now]).map(|_| ()).map_err(sql)
+pub fn touch_client(conn: &Connection, client_id: &str, now: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE oauth_clients SET last_used_at = ?2 WHERE client_id = ?1", params![client_id, now]).map(|_| ()).map_err(DbError::from)
 }
 
 /// The scopes of the user's connection with this client, if they have one
 /// (a reconnect replaces it).
-pub fn grant_scope(conn: &Connection, user_hash: &str, client_id: &str) -> Result<Option<String>, String> {
+pub fn grant_scope(conn: &Connection, user_hash: &str, client_id: &str) -> Result<Option<String>, DbError> {
     conn.query_row(
         "SELECT scope FROM app_tokens WHERE user_hash = ?1 AND oauth_client_id = ?2 ORDER BY created_at DESC LIMIT 1",
         params![user_hash, client_id],
         |r| r.get(0),
     )
-    .optional()
-    .map_err(sql)
+    .optional().map_err(DbError::from)
+    
 }
 
 /// The user's app tokens and connections, leaving out their connection with
 /// this client (which a new one replaces).
-pub fn tokens_without(conn: &Connection, user_hash: &str, client_id: &str) -> Result<i64, String> {
+pub fn tokens_without(conn: &Connection, user_hash: &str, client_id: &str) -> Result<i64, DbError> {
     conn.query_row(
         "SELECT COUNT(*) FROM app_tokens WHERE user_hash = ?1 AND (oauth_client_id IS NULL OR oauth_client_id <> ?2)",
         params![user_hash, client_id],
         |r| r.get(0),
-    )
-    .map_err(sql)
+    ).map_err(DbError::from)
+    
 }
 
 /// An authorization code as stored.
@@ -174,15 +168,15 @@ pub struct Code {
     pub grant_expires_at: Option<i64>,
 }
 
-pub fn create_code(conn: &Connection, code_sha256: &str, c: &Code, now: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM oauth_codes WHERE expires_at < ?1", [now - USED_CODE_KEEP_SECS]).map_err(sql)?;
+pub fn create_code(conn: &Connection, code_sha256: &str, c: &Code, now: i64) -> Result<(), DbError> {
+    conn.execute("DELETE FROM oauth_codes WHERE expires_at < ?1", [now - USED_CODE_KEEP_SECS])?;
     conn.execute(
         "INSERT INTO oauth_codes (code_sha256, client_id, user_hash, login, scope, redirect_uri, code_challenge, resource, created_at, expires_at, grant_expires_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![code_sha256, c.client_id, c.user_hash, c.login, c.scope, c.redirect_uri, c.code_challenge, c.resource, now, c.expires_at, c.grant_expires_at],
     )
-    .map(|_| ())
-    .map_err(sql)
+    .map(|_| ()).map_err(DbError::from)
+    
 }
 
 /// The tokens and names of the connection a code exchange makes.
@@ -222,8 +216,8 @@ pub fn exchange_code<E>(
     check: impl FnOnce(&Code) -> Result<(), E>,
     g: &NewGrant,
     max_tokens: u32,
-) -> Result<Exchanged<E>, String> {
-    let tx = super::write_tx(conn).map_err(sql)?;
+) -> Result<Exchanged<E>, DbError> {
+    let tx = super::write_tx(conn)?;
     let row = tx
         .query_row(
             "SELECT client_id, user_hash, login, scope, redirect_uri, code_challenge, resource, expires_at, used_at, grant_id, grant_expires_at
@@ -247,33 +241,32 @@ pub fn exchange_code<E>(
                 ))
             },
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((code, used_at, grant_id)) = row else { return Ok(Exchanged::Unknown) };
     if used_at.is_some() {
         if let Some(grant) = &grant_id {
             revoke_grant(&tx, grant)?;
         }
-        tx.commit().map_err(sql)?;
+        tx.commit()?;
         return Ok(Exchanged::Replayed(grant_id));
     }
-    tx.execute("UPDATE oauth_codes SET used_at = ?2 WHERE code_sha256 = ?1", params![code_sha256, g.now]).map_err(sql)?;
+    tx.execute("UPDATE oauth_codes SET used_at = ?2 WHERE code_sha256 = ?1", params![code_sha256, g.now])?;
     if let Err(e) = check(&code) {
-        tx.commit().map_err(sql)?;
+        tx.commit()?;
         return Ok(Exchanged::Refused(e));
     }
     // A connection takes a token's place; the one it replaces frees one.
     if tokens_without(&tx, &code.user_hash, g.client_id)? >= i64::from(max_tokens) {
-        tx.commit().map_err(sql)?;
+        tx.commit()?;
         return Ok(Exchanged::AtLimit);
     }
     let replaced: Vec<String> = {
-        let mut stmt = tx.prepare("SELECT id FROM app_tokens WHERE user_hash = ?1 AND oauth_client_id = ?2").map_err(sql)?;
-        let rows = stmt.query_map(params![code.user_hash, g.client_id], |r| r.get(0)).map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)?
+        let mut stmt = tx.prepare("SELECT id FROM app_tokens WHERE user_hash = ?1 AND oauth_client_id = ?2")?;
+        let rows = stmt.query_map(params![code.user_hash, g.client_id], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
     };
     for id in &replaced {
-        tx.execute("DELETE FROM app_tokens WHERE id = ?1", [id]).map_err(sql)?;
+        tx.execute("DELETE FROM app_tokens WHERE id = ?1", [id])?;
     }
     let row = super::app_tokens::NewToken {
         id: g.grant_id,
@@ -287,15 +280,15 @@ pub fn exchange_code<E>(
         expires_at: code.grant_expires_at,
     };
     if !super::app_tokens::create(&tx, &row, max_tokens)? {
-        return Err("The token limit changed during the exchange".into());
+        return Err(DbError::conflict("The token limit changed during the exchange"));
     }
-    tx.execute("UPDATE app_tokens SET oauth_client_id = ?2 WHERE id = ?1", params![g.grant_id, g.client_id]).map_err(sql)?;
-    tx.execute("UPDATE oauth_codes SET grant_id = ?2 WHERE code_sha256 = ?1", params![code_sha256, g.grant_id]).map_err(sql)?;
+    tx.execute("UPDATE app_tokens SET oauth_client_id = ?2 WHERE id = ?1", params![g.grant_id, g.client_id])?;
+    tx.execute("UPDATE oauth_codes SET grant_id = ?2 WHERE code_sha256 = ?1", params![code_sha256, g.grant_id])?;
     // Neither token outlives the connection.
     let cap = |at: i64| code.grant_expires_at.map_or(at, |end| at.min(end));
     insert_pair(&tx, g.grant_id, g.client_id, &code.resource, (g.access_sha256, cap(g.access_expires_at), None), (g.refresh_sha256, cap(g.refresh_expires_at)), g.now)?;
     touch_client(&tx, g.client_id, g.now)?;
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Exchanged::Created { code, replaced })
 }
 
@@ -309,13 +302,12 @@ fn insert_pair(
     access: (&str, i64, Option<&str>),
     refresh: (&str, i64),
     now: i64,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     for (kind, hash, expires, scope) in [("access", access.0, access.1, access.2), ("refresh", refresh.0, refresh.1, None)] {
         conn.execute(
             "INSERT INTO oauth_tokens (token_sha256, kind, grant_id, client_id, resource, created_at, expires_at, scope) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![hash, kind, grant_id, client_id, resource, now, expires, scope],
-        )
-        .map_err(sql)?;
+        )?;
     }
     Ok(())
 }
@@ -331,15 +323,14 @@ pub struct Access {
     pub scope: Option<String>,
 }
 
-pub fn find_access(conn: &Connection, token_sha256: &str) -> Result<Option<Access>, String> {
+pub fn find_access(conn: &Connection, token_sha256: &str) -> Result<Option<Access>, DbError> {
     let row = conn
         .query_row(
             "SELECT t.grant_id, t.resource, t.expires_at, t.scope FROM oauth_tokens t WHERE t.token_sha256 = ?1 AND t.kind = 'access'",
             [token_sha256],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, Option<String>>(3)?)),
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((grant_id, resource, expires_at, scope)) = row else { return Ok(None) };
     let Some(grant) = super::app_tokens::find(conn, &grant_id)?.filter(|g| g.oauth_client_id.is_some()) else { return Ok(None) };
     Ok(Some(Access { grant, resource, expires_at, scope }))
@@ -361,7 +352,7 @@ pub enum TakenRefresh {
 }
 
 /// Look up a refresh token of `client_id` (reading only: [`rotate`] uses it up).
-pub fn find_refresh(conn: &Connection, token_sha256: &str, client_id: &str, now: i64) -> Result<TakenRefresh, String> {
+pub fn find_refresh(conn: &Connection, token_sha256: &str, client_id: &str, now: i64) -> Result<TakenRefresh, DbError> {
     let row = conn
         .query_row(
             "SELECT grant_id, client_id, resource, expires_at, used_at, replaced_by FROM oauth_tokens WHERE token_sha256 = ?1 AND kind = 'refresh'",
@@ -377,8 +368,7 @@ pub fn find_refresh(conn: &Connection, token_sha256: &str, client_id: &str, now:
                 ))
             },
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     let Some((grant_id, owner, resource, expires_at, used_at, replaced_by)) = row else { return Ok(TakenRefresh::Invalid) };
     if owner != client_id {
         return Ok(TakenRefresh::Invalid);
@@ -390,8 +380,7 @@ pub fn find_refresh(conn: &Connection, token_sha256: &str, client_id: &str, now:
                     "SELECT EXISTS(SELECT 1 FROM oauth_tokens WHERE token_sha256 = ?1 AND kind = 'refresh' AND used_at IS NULL AND expires_at > ?2)",
                     params![next, now],
                     |r| r.get::<_, bool>(0),
-                )
-                .map_err(sql)?,
+                )?,
             _ => false,
         };
         return Ok(if successor_unused { TakenRefresh::JustReplaced } else { TakenRefresh::Reused(grant_id) });
@@ -426,8 +415,8 @@ pub fn rotate(
     access: (&str, i64, Option<&str>),
     refresh: (&str, i64),
     now: i64,
-) -> Result<Rotated, String> {
-    let tx = super::write_tx(conn).map_err(sql)?;
+) -> Result<Rotated, DbError> {
+    let tx = super::write_tx(conn)?;
     let (grant_id, resource) = match find_refresh(&tx, token_sha256, client_id, now)? {
         TakenRefresh::Fresh { grant, resource } => (grant.id, resource),
         other => return Ok(Rotated::NotFresh(Box::new(other))),
@@ -435,17 +424,15 @@ pub fn rotate(
     tx.execute(
         "UPDATE oauth_tokens SET used_at = ?2, replaced_by = ?3 WHERE token_sha256 = ?1",
         params![token_sha256, now, refresh.0],
-    )
-    .map_err(sql)?;
+    )?;
     insert_pair(&tx, &grant_id, client_id, &resource, access, refresh, now)?;
     tx.execute(
         "DELETE FROM oauth_tokens WHERE grant_id = ?1 AND (expires_at <= ?2 OR (kind = 'refresh' AND used_at IS NOT NULL AND token_sha256 NOT IN
            (SELECT token_sha256 FROM oauth_tokens WHERE grant_id = ?1 AND kind = 'refresh' AND used_at IS NOT NULL ORDER BY used_at DESC, rowid DESC LIMIT ?3)))",
         params![grant_id, now, USED_REFRESH_KEEP],
-    )
-    .map_err(sql)?;
+    )?;
     touch_client(&tx, client_id, now)?;
-    tx.commit().map_err(sql)?;
+    tx.commit()?;
     Ok(Rotated::Done)
 }
 
@@ -468,8 +455,8 @@ pub fn extend_refresh(conn: &Connection, grant_id: &str, end: Option<i64>, ttl: 
 }
 
 /// Revoke a connection (its tokens go with it). False when it was gone.
-pub fn revoke_grant(conn: &Connection, grant_id: &str) -> Result<bool, String> {
-    conn.execute("DELETE FROM app_tokens WHERE id = ?1 AND oauth_client_id IS NOT NULL", [grant_id]).map(|n| n == 1).map_err(sql)
+pub fn revoke_grant(conn: &Connection, grant_id: &str) -> Result<bool, DbError> {
+    conn.execute("DELETE FROM app_tokens WHERE id = ?1 AND oauth_client_id IS NOT NULL", [grant_id]).map(|n| n == 1).map_err(DbError::from)
 }
 
 /// What a revocation request (RFC 7009) found.
@@ -483,22 +470,21 @@ pub enum Revoked {
     Nothing,
 }
 
-pub fn revoke_token(conn: &Connection, token_sha256: &str, client_id: &str) -> Result<Revoked, String> {
+pub fn revoke_token(conn: &Connection, token_sha256: &str, client_id: &str) -> Result<Revoked, DbError> {
     let row = conn
         .query_row(
             "SELECT kind, grant_id FROM oauth_tokens WHERE token_sha256 = ?1 AND client_id = ?2",
             params![token_sha256, client_id],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         )
-        .optional()
-        .map_err(sql)?;
+        .optional()?;
     match row {
         Some((kind, grant)) if kind == "refresh" => {
             revoke_grant(conn, &grant)?;
             Ok(Revoked::Grant(grant))
         }
         Some(_) => {
-            conn.execute("DELETE FROM oauth_tokens WHERE token_sha256 = ?1", [token_sha256]).map_err(sql)?;
+            conn.execute("DELETE FROM oauth_tokens WHERE token_sha256 = ?1", [token_sha256])?;
             Ok(Revoked::Access)
         }
         None => Ok(Revoked::Nothing),
@@ -553,13 +539,13 @@ mod tests {
     }
 
     /// A code for `client_id` and its exchange: the connection `id`.
-    fn connect(c: &Connection, id: &str, client_id: &str, access: &str, refresh: &str, now: i64, max: u32) -> Result<Exchanged<()>, String> {
+    fn connect(c: &Connection, id: &str, client_id: &str, access: &str, refresh: &str, now: i64, max: u32) -> Result<Exchanged<()>, DbError> {
         let hash = format!("code-{id}");
         create_code(c, &hash, &code(client_id, now), now)?;
         exchange_code(c, &hash, ok, &grant(id, client_id, access, refresh, now), max)
     }
 
-    fn reg(c: &Connection, id: &str, at: i64, from: &str, max: u32) -> Result<Registered, String> {
+    fn reg(c: &Connection, id: &str, at: i64, from: &str, max: u32) -> Result<Registered, DbError> {
         register_client(c, &client(id, at), from, max, 20)
     }
 
@@ -572,14 +558,14 @@ mod tests {
             assert!(matches!(exchange_code(c, "h1", ok, &grant("g1", "c1", "a1", "r1", 101), 10)?, Exchanged::Created { .. }));
             assert_eq!(crate::app_tokens::find(c, "g1")?.unwrap().expires_at, Some(1000), "the connection ends then");
             assert_eq!(find_access(c, "a1")?.unwrap().expires_at, 1000, "the access token with it, not an hour later");
-            let refresh: i64 = c.query_row("SELECT expires_at FROM oauth_tokens WHERE token_sha256 = 'r1'", [], |r| r.get(0)).map_err(sql)?;
+            let refresh: i64 = c.query_row("SELECT expires_at FROM oauth_tokens WHERE token_sha256 = 'r1'", [], |r| r.get(0))?;
             assert_eq!(refresh, 1000);
             // Without one: as before.
             create_code(c, "h2", &code("c1", 100), 100)?;
             exchange_code(c, "h2", ok, &grant("g2", "c1", "a2", "r2", 101), 10)?;
             assert_eq!(crate::app_tokens::find(c, "g2")?.unwrap().expires_at, None);
             assert_eq!(find_access(c, "a2")?.unwrap().expires_at, 101 + 3600);
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -599,7 +585,7 @@ mod tests {
             assert!(find_access(c, "a1")?.is_none(), "the replay revoked what the code made");
             assert!(crate::app_tokens::find(c, "g2")?.is_none(), "and made nothing");
             assert!(matches!(exchange_code(c, "nope", ok, &grant("g3", "c1", "a3", "r3", 103), 10)?, Exchanged::Unknown));
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -615,7 +601,7 @@ mod tests {
             assert!(matches!(refused, Exchanged::Refused("wrong verifier")));
             assert!(crate::app_tokens::find(c, "g1")?.is_none());
             assert!(matches!(exchange_code(c, "h1", ok, &grant("g1", "c1", "a1", "r1", 102), 10)?, Exchanged::Replayed(None)));
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -646,7 +632,7 @@ mod tests {
             assert!(revoke_grant(c, "g1")?);
             assert!(find_access(c, "a4")?.is_none(), "the tokens went with the connection");
             assert!(matches!(find_refresh(c, "r4", "c1", 107)?, TakenRefresh::Invalid));
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -663,12 +649,11 @@ mod tests {
                 assert!(matches!(rotate(c, &prev, "c1", (&access, 100 + i + 3600, None), (&next, 100 + i + 86400), 100 + i)?, Rotated::Done));
             }
             let used: i64 = c
-                .query_row("SELECT COUNT(*) FROM oauth_tokens WHERE kind = 'refresh' AND used_at IS NOT NULL", [], |r| r.get(0))
-                .map_err(|e| e.to_string())?;
+                .query_row("SELECT COUNT(*) FROM oauth_tokens WHERE kind = 'refresh' AND used_at IS NOT NULL", [], |r| r.get(0))?;
             assert_eq!(used, USED_REFRESH_KEEP);
             assert!(matches!(find_refresh(c, "r19", "c1", 500)?, TakenRefresh::Reused(_)), "a recent one is still recognised");
             assert!(matches!(find_refresh(c, "r20", "c1", 500)?, TakenRefresh::Fresh { .. }));
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -699,7 +684,7 @@ mod tests {
             assert!(matches!(connect(c, "g3", "c2", "a3", "r3", 102, 2)?, Exchanged::AtLimit));
             assert!(crate::app_tokens::find(c, "g3")?.is_none(), "nothing kept");
             assert!(crate::app_tokens::find(c, "g2")?.is_some(), "nothing lost");
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -721,7 +706,7 @@ mod tests {
             assert_eq!(prune_clients(c, UNUSED_CLIENT_SECS - 10)?, 0, "not yet");
             assert_eq!(prune_clients(c, UNUSED_CLIENT_SECS + 10)?, 1, "the unused one only");
             assert!(find_client(c, "c1")?.is_some() && find_client(c, "unused")?.is_none());
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -749,7 +734,7 @@ mod tests {
                 touch_client(c, id, 50)?;
             }
             assert_eq!(register_client(c, &client("y", 60), "198.51.100.1", 5, 3)?, Registered::Full, "nothing to evict");
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();

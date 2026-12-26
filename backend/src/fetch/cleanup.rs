@@ -267,7 +267,7 @@ pub async fn plan(
                 let keys = keys.clone();
                 db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_accounts::ledger_rows(c, id, &keys))
                     .await
-                    .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+                    .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?
             };
             // Delivered mail the user deleted here on purpose needs no look-up;
             // every other message with a Message-ID is looked for here.
@@ -279,13 +279,13 @@ pub async fn plan(
                 .collect();
             let tombs = db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_accounts::tombstones(c, &delivered))
                 .await
-                .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
             // Mail an import brought (or found here) is never trashed by a copy here.
             let imported = {
                 let ids: Vec<String> = metas.iter().zip(&keys).filter(|(m, _)| m.message_id.is_some()).map(|(_, k)| k.clone()).collect();
                 db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_import::imported_ids(c, &ids))
                     .await
-                    .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+                    .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?
             };
             let no_one = std::collections::HashSet::new();
             // A deletion record of this very message (sender, date, size).

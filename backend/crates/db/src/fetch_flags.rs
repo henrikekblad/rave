@@ -32,6 +32,7 @@
 //! [`candidates`] clears those with nothing to send.
 
 use rusqlite::{params, Connection};
+use crate::{DbContext, DbError};
 
 /// Read (`\Seen`).
 pub const SEEN: i64 = 1;
@@ -49,10 +50,6 @@ pub fn mask<'a>(flags: impl IntoIterator<Item = &'a str>) -> i64 {
         .into_iter()
         .map(|f| FLAGS.iter().find(|(_, name)| f.trim().eq_ignore_ascii_case(name)).map_or(0, |(bit, _)| *bit))
         .fold(0, |a, b| a | b)
-}
-
-fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
-    move |e| format!("{what}: {e}")
 }
 
 /// Ledger rows whose state may be sent: the account's ongoing fetch
@@ -79,7 +76,7 @@ fn state_sql(first: usize, n: usize) -> String {
 }
 
 /// The Sent folders here (at least one name, maybe empty, for the marks).
-fn sent_folders(conn: &Connection) -> Result<Vec<String>, String> {
+fn sent_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
     let names: Vec<String> = crate::folders::get_all_folders(conn)?
         .into_iter()
         .filter(|f| crate::fetch_accounts::is_sent_folder(&f.name, &f.flags))
@@ -89,24 +86,24 @@ fn sent_folders(conn: &Connection) -> Result<Vec<String>, String> {
 }
 
 /// Note the state at the source of a message being fetched (see the module docs).
-pub fn note_fetched(conn: &Connection, account_id: i64, message_key: &str, fetched: i64) -> Result<(), String> {
+pub fn note_fetched(conn: &Connection, account_id: i64, message_key: &str, fetched: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_ledger SET flags_fetched = ?3 WHERE account_id = ?1 AND message_key = ?2",
         params![account_id, message_key, fetched],
     )
     .map(|_| ())
-    .map_err(err("note fetched flags"))
+    .context("note fetched flags")
 }
 
 /// The option was turned on: the state here of every message of the
 /// account becomes its starting point (none for one without a copy here:
 /// it starts when it is first seen). Returns the rows set.
-pub fn start(conn: &Connection, account_id: i64) -> Result<usize, String> {
+pub fn start(conn: &Connection, account_id: i64) -> Result<usize, DbError> {
     let sent = sent_folders(conn)?;
     let sql = format!("UPDATE fetch_ledger AS l SET flags_sent = {}, flags_dirty = 0 WHERE l.account_id = ?1", state_sql(2, sent.len()));
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
     args.extend(sent.iter().map(|s| s as &dyn rusqlite::ToSql));
-    conn.execute(&sql, args.as_slice()).map_err(err("start sending flags"))
+    conn.execute(&sql, args.as_slice()).context("start sending flags")
 }
 
 /// A fetched message whose state here differs from what was last sent (or
@@ -143,7 +140,7 @@ impl Candidate {
 /// at; those with nothing to send (the same as sent, no copy here, not
 /// sendable) are cleared first, in one statement, so a change made
 /// meanwhile marks its row again.
-pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Candidate>, String> {
+pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Candidate>, DbError> {
     let sent = sent_folders(conn)?;
     {
         let clear = format!(
@@ -155,7 +152,7 @@ pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Ve
         );
         let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
         args.extend(sent.iter().map(|s| s as &dyn rusqlite::ToSql));
-        conn.execute(&clear, args.as_slice()).map_err(err("flags looked at"))?;
+        conn.execute(&clear, args.as_slice()).context("flags looked at")?;
     }
     let sql = format!(
         "SELECT id, message_key, remote_folder, remote_uid, uid_validity, size, fetched_at, here, flags_sent, flags_fetched FROM (
@@ -167,7 +164,7 @@ pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Ve
     let limit = limit as i64;
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id, &limit];
     args.extend(sent.iter().map(|s| s as &dyn rusqlite::ToSql));
-    let mut stmt = conn.prepare(&sql).map_err(err("flags to send"))?;
+    let mut stmt = conn.prepare(&sql).context("flags to send")?;
     let rows = stmt
         .query_map(args.as_slice(), |r| {
             Ok(Candidate {
@@ -183,19 +180,19 @@ pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Ve
                 fetched: r.get(9)?,
             })
         })
-        .map_err(err("flags to send"))?;
-    rows.collect::<Result<_, _>>().map_err(err("flags to send"))
+        .context("flags to send")?;
+    rows.collect::<Result<_, _>>().context("flags to send")
 }
 
 /// Note what was sent (or taken as the starting point): (ledger id, state).
-pub fn set_sent(conn: &Connection, rows: &[(i64, i64)]) -> Result<(), String> {
+pub fn set_sent(conn: &Connection, rows: &[(i64, i64)]) -> Result<(), DbError> {
     if rows.is_empty() {
         return Ok(());
     }
     crate::write_atomic(conn, |tx| {
-        let mut st = tx.prepare_cached("UPDATE fetch_ledger SET flags_sent = ?2 WHERE id = ?1").map_err(err("flags sent"))?;
+        let mut st = tx.prepare_cached("UPDATE fetch_ledger SET flags_sent = ?2 WHERE id = ?1").context("flags sent")?;
         for (id, state) in rows {
-            st.execute(params![id, state]).map_err(err("flags sent"))?;
+            st.execute(params![id, state]).context("flags sent")?;
         }
         Ok(())
     })

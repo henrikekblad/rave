@@ -1,4 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::{DbContext, DbError};
 use serde::{Deserialize, Serialize};
 
 /// A sender identity record, mirroring the `identities` table.
@@ -69,46 +70,46 @@ const IDENTITY_SELECT_COLS: &str =
 // ---------------------------------------------------------------------------
 
 /// List all identities, ordered by is_default DESC, then email ASC.
-pub fn list_identities(conn: &Connection) -> Result<Vec<Identity>, String> {
+pub fn list_identities(conn: &Connection) -> Result<Vec<Identity>, DbError> {
     let sql = format!(
         "SELECT {IDENTITY_SELECT_COLS} FROM identities ORDER BY is_default DESC, email ASC"
     );
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare list_identities: {e}"))?;
+        .context("Failed to prepare list_identities")?;
     let rows = stmt
         .query_map([], row_to_identity)
-        .map_err(|e| format!("Failed to query identities: {e}"))?;
+        .context("Failed to query identities")?;
 
     let mut identities = Vec::new();
     for row in rows {
-        identities.push(row.map_err(|e| format!("Failed to read identity row: {e}"))?);
+        identities.push(row.context("Failed to read identity row")?);
     }
     Ok(identities)
 }
 
 /// Get a single identity by ID.
-pub fn get_identity(conn: &Connection, id: i64) -> Result<Option<Identity>, String> {
+pub fn get_identity(conn: &Connection, id: i64) -> Result<Option<Identity>, DbError> {
     let sql = format!(
         "SELECT {IDENTITY_SELECT_COLS} FROM identities WHERE id = ?1"
     );
     match conn.query_row(&sql, params![id], row_to_identity) {
         Ok(identity) => Ok(Some(identity)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get identity: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get identity")),
     }
 }
 
 /// Get the default identity. Returns the first one if multiple defaults exist.
 #[allow(dead_code)]
-pub fn get_default_identity(conn: &Connection) -> Result<Option<Identity>, String> {
+pub fn get_default_identity(conn: &Connection) -> Result<Option<Identity>, DbError> {
     let sql = format!(
         "SELECT {IDENTITY_SELECT_COLS} FROM identities WHERE is_default = 1 LIMIT 1"
     );
     match conn.query_row(&sql, [], row_to_identity) {
         Ok(identity) => Ok(Some(identity)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get default identity: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get default identity")),
     }
 }
 
@@ -117,7 +118,7 @@ pub fn get_default_identity(conn: &Connection) -> Result<Option<Identity>, Strin
 pub fn create_identity(
     conn: &Connection,
     data: &CreateIdentity,
-) -> Result<Identity, String> {
+) -> Result<Identity, DbError> {
     create_identity_with(conn, data, None, "")
 }
 
@@ -127,7 +128,7 @@ pub fn create_identity_with(
     data: &CreateIdentity,
     account_id: Option<i64>,
     reply_to: &str,
-) -> Result<Identity, String> {
+) -> Result<Identity, DbError> {
     if data.is_default {
         clear_default(conn)?;
     }
@@ -144,11 +145,11 @@ pub fn create_identity_with(
             reply_to.trim(),
         ],
     )
-    .map_err(|e| format!("Failed to create identity: {e}"))?;
+    .context("Failed to create identity")?;
 
     let id = conn.last_insert_rowid();
     get_identity(conn, id)?
-        .ok_or_else(|| "Failed to read back created identity".to_string())
+        .ok_or_else(|| DbError::no_row("Failed to read back created identity"))
 }
 
 /// Update an existing identity. Only provided fields are changed.
@@ -157,7 +158,7 @@ pub fn update_identity(
     conn: &Connection,
     id: i64,
     data: &UpdateIdentity,
-) -> Result<Option<Identity>, String> {
+) -> Result<Option<Identity>, DbError> {
     // Check it exists.
     if get_identity(conn, id)?.is_none() {
         return Ok(None);
@@ -209,18 +210,18 @@ pub fn update_identity(
     let params_refs: Vec<&dyn rusqlite::types::ToSql> = values.iter().map(|v| v.as_ref()).collect();
 
     conn.execute(&sql, params_refs.as_slice())
-        .map_err(|e| format!("Failed to update identity: {e}"))?;
+        .context("Failed to update identity")?;
 
     get_identity(conn, id)
 }
 
 /// Where an identity's mail arrives: a connected account, or `None` for the mailbox.
-pub fn set_account(conn: &Connection, id: i64, account_id: Option<i64>) -> Result<(), String> {
+pub fn set_account(conn: &Connection, id: i64, account_id: Option<i64>) -> Result<(), DbError> {
     conn.execute(
         "UPDATE identities SET account_id = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
         params![id, account_id],
     )
-    .map_err(|e| format!("Failed to move identity: {e}"))?;
+    .context("Failed to move identity")?;
     Ok(())
 }
 
@@ -279,29 +280,29 @@ pub fn remove_shared_identities(conn: &Connection, mailbox_id: i64, keep: &[Stri
 }
 
 /// Delete an identity by ID. Returns true if a row was deleted.
-pub fn delete_identity(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn delete_identity(conn: &Connection, id: i64) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM identities WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete identity: {e}"))?;
+        .context("Failed to delete identity")?;
     Ok(deleted > 0)
 }
 
 /// Whether this identity is a connected account's own address (the account's
 /// login, linked to it): it goes with the account, never on its own.
-pub fn is_account_own_address(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn is_account_own_address(conn: &Connection, id: i64) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM identities i JOIN fetch_accounts f ON f.id = i.account_id
                        WHERE i.id = ?1 AND lower(f.username) = lower(i.email))",
         params![id],
         |r| r.get(0),
     )
-    .map_err(|e| format!("Failed to check identity: {e}"))
+    .context("Failed to check identity")
 }
 
 /// The identity of a connected account's address: an identity with that
 /// address that belongs to no other account is linked to it, else one is
 /// created (named `name`). Returns its id.
-pub fn ensure_account_identity(conn: &Connection, account_id: i64, email: &str, name: &str) -> Result<i64, String> {
+pub fn ensure_account_identity(conn: &Connection, account_id: i64, email: &str, name: &str) -> Result<i64, DbError> {
     let existing: Option<i64> = conn
         .query_row(
             "SELECT id FROM identities WHERE lower(email) = lower(?1) AND (account_id IS NULL OR account_id = ?2)
@@ -310,10 +311,10 @@ pub fn ensure_account_identity(conn: &Connection, account_id: i64, email: &str, 
             |r| r.get(0),
         )
         .optional()
-        .map_err(|e| format!("Failed to find identity: {e}"))?;
+        .context("Failed to find identity")?;
     if let Some(id) = existing {
         conn.execute("UPDATE identities SET account_id = ?2 WHERE id = ?1", params![id, account_id])
-            .map_err(|e| format!("Failed to link identity: {e}"))?;
+            .context("Failed to link identity")?;
         return Ok(id);
     }
     let data = CreateIdentity { display_name: name.trim().to_string(), email: email.to_string(), signature_html: String::new(), is_default: false };
@@ -326,8 +327,8 @@ pub fn ensure_account_identity(conn: &Connection, account_id: i64, email: &str, 
 pub type Route = Option<(String, Option<i64>, String)>;
 
 /// The identities that belong to a connected account, with their address and route.
-pub fn account_identity_routes(conn: &Connection, account_id: i64) -> Result<Vec<(i64, String, Route)>, String> {
-    let fail = |e: rusqlite::Error| format!("Failed to list account identities: {e}");
+pub fn account_identity_routes(conn: &Connection, account_id: i64) -> Result<Vec<(i64, String, Route)>, DbError> {
+    let fail = |e: rusqlite::Error| DbError::from(e).context("Failed to list account identities");
     let mut stmt = conn
         .prepare(
             "SELECT i.id, i.email, s.mode, s.account_id, s.host FROM identities i
@@ -357,8 +358,8 @@ pub struct Routed {
 
 /// The identities that send through a connected account (its own and any
 /// other address routed through it).
-pub fn routed_through(conn: &Connection, account_id: i64) -> Result<Vec<Routed>, String> {
-    let fail = |e: rusqlite::Error| format!("Failed to list routed identities: {e}");
+pub fn routed_through(conn: &Connection, account_id: i64) -> Result<Vec<Routed>, DbError> {
+    let fail = |e: rusqlite::Error| DbError::from(e).context("Failed to list routed identities");
     let mut stmt = conn
         .prepare(
             "SELECT i.id, i.email, i.account_id, i.is_default FROM identities i
@@ -373,30 +374,30 @@ pub fn routed_through(conn: &Connection, account_id: i64) -> Result<Vec<Routed>,
 }
 
 /// Another identity with this address (case-insensitive), other than `except`.
-pub fn email_taken(conn: &Connection, email: &str, except: Option<i64>) -> Result<bool, String> {
+pub fn email_taken(conn: &Connection, email: &str, except: Option<i64>) -> Result<bool, DbError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM identities WHERE lower(email) = lower(?1) AND id != ?2)",
         params![email.trim(), except.unwrap_or(-1)],
         |r| r.get(0),
     )
-    .map_err(|e| format!("Failed to check identity: {e}"))
+    .context("Failed to check identity")
 }
 
 /// Check if any identities exist.
-pub fn has_identities(conn: &Connection) -> Result<bool, String> {
+pub fn has_identities(conn: &Connection) -> Result<bool, DbError> {
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM identities", [], |row| row.get(0))
-        .map_err(|e| format!("Failed to count identities: {e}"))?;
+        .context("Failed to count identities")?;
     Ok(count > 0)
 }
 
 /// Clear the is_default flag on all identities.
-fn clear_default(conn: &Connection) -> Result<(), String> {
+fn clear_default(conn: &Connection) -> Result<(), DbError> {
     conn.execute(
         "UPDATE identities SET is_default = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE is_default = 1",
         [],
     )
-    .map_err(|e| format!("Failed to clear default identity: {e}"))?;
+    .context("Failed to clear default identity")?;
     Ok(())
 }
 

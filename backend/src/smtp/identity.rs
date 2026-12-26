@@ -649,7 +649,7 @@ mod tests {
                 [],
             )
             .unwrap();
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -700,7 +700,7 @@ mod tests {
                 [stored],
             )
             .unwrap();
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -725,7 +725,7 @@ mod tests {
                 [stored],
             )
             .unwrap();
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();

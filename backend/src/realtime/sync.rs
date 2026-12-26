@@ -74,7 +74,7 @@ pub(crate) async fn run_sync_then(
             .collect::<Vec<_>>())
     })
     .await
-    .map_err(|e| format!("DB error: {e}"))?;
+    .map_err(|e: String| format!("DB error: {e}"))?;
     // A shared mailbox the user is no member of (any more) is not synced,
     // even while its copy is still cached or the mail server still lets
     // them in: no new mail of it, nor news of it for push or webhooks.
@@ -131,7 +131,7 @@ pub(crate) async fn run_sync_then(
                 move |conn| Ok(db::messages::count_messages(conn, &folder_name).unwrap_or(0))
             })
             .await
-            .map_err(|e| format!("DB error: {e}"))?;
+            .map_err(|e: String| format!("DB error: {e}"))?;
             if status.exists == cached_count {
                 tracing::debug!(
                     folder = %folder_name,
@@ -166,7 +166,7 @@ pub(crate) async fn run_sync_then(
             move |conn| Ok(db::messages::count_messages(conn, &folder_name).unwrap_or(0))
         })
         .await
-        .map_err(|e| format!("DB error: {e}"))?;
+        .map_err(|e: String| format!("DB error: {e}"))?;
         if status.exists > cached_count {
             gaps.push(folder_name);
         }
@@ -272,7 +272,7 @@ async fn push_pending_tag_keywords(ctx: SyncCtx<'_>) -> bool {
             tracing::info!(folder = %folder, "Server refuses new keywords; tags there stay in Rav only");
             continue;
         }
-        let result = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+        let result: Result<_, String> = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
             db::tags::set_keyword_in_cache(conn, &folder, &uids, &keyword, true)?;
             for uid in &uids {
                 db::tags::remove_tag_from_message(conn, &tag_id, *uid, &folder)?;
@@ -338,7 +338,7 @@ async fn flush_index(
         return;
     }
     let now = now_epoch();
-    let result = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+    let result: Result<_, String> = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
         db::messages::mark_indexed(conn, &indexed)?;
         for u in &updates {
             match u.outcome {
@@ -376,7 +376,7 @@ async fn index_message_bodies(
         Ok(db::display_preferences::get_preferences(conn)?.deep_index)
     })
     .await
-    .map_err(|e| format!("DB error: {e}"))?;
+    .map_err(|e: String| format!("DB error: {e}"))?;
     // A search index rebuild first indexes what the cache has; the bodies it
     // leaves to fetch are done here once it is through.
     if !enabled || crate::search::rebuild::progress(user_hash).is_some() {
@@ -974,7 +974,7 @@ async fn index_one_body(
                 Ok((applied, bookings))
             })
             .await
-            .map_err(|e| format!("DB error: {e}"))?;
+            .map_err(|e: String| format!("DB error: {e}"))?;
             if let Some(a) = applied {
                 finish_itip(db_pool_manager, user_hash, &creds.email, a).await;
             }
@@ -1392,7 +1392,7 @@ async fn fetch_and_store_new(
         return NewMessages::default();
     }
 
-    let upsert_result = db::pool::with_user_db(db_pool_manager, user_hash, {
+    let upsert_result: Result<_, String> = db::pool::with_user_db(db_pool_manager, user_hash, {
         let folder_name = folder_name.to_string();
         let headers = headers.clone();
         let login = creds.email.clone();
@@ -1718,7 +1718,7 @@ async fn backfill_missing(ctx: SyncCtx<'_>, folder_name: &str) -> Result<bool, S
             fetch_headers_resilient(imap_client, creds, folder_name, &chunk, &mut consecutive_failures).await;
 
         if !headers.is_empty() {
-            let upsert_result = db::pool::with_user_db(db_pool_manager, user_hash, {
+            let upsert_result: Result<_, String> = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let folder_name = folder_name.to_string();
                 let headers = headers.clone();
                 move |conn| {
@@ -1884,7 +1884,7 @@ async fn sync_condstore(
         }
     })
     .await
-    .map_err(|e| format!("DB error: {e}"))?;
+    .map_err(|e: String| format!("DB error: {e}"))?;
     if !changed.is_empty() {
         folder_changed = true;
     }
@@ -1895,7 +1895,7 @@ async fn sync_condstore(
         move |conn| Ok(db::messages::count_messages(conn, &folder_name).unwrap_or(0))
     })
     .await
-    .map_err(|e| format!("DB error: {e}"))?;
+    .map_err(|e: String| format!("DB error: {e}"))?;
 
     if status.exists < cached_count {
         // Need to fetch all UIDs to find which ones were deleted.
@@ -1929,7 +1929,7 @@ async fn sync_condstore(
                 })
             })
             .await
-            .map_err(|e| format!("DB error: {e}"))
+            .map_err(|e: String| format!("DB error: {e}"))
             .map(|any_deleted| {
                 if any_deleted {
                     folder_changed = true;
@@ -1944,7 +1944,7 @@ async fn sync_condstore(
         move |conn| Ok(db::messages::max_uid(conn, &folder_name).unwrap_or(0))
     })
     .await
-    .map_err(|e| format!("DB error: {e}"))?;
+    .map_err(|e: String| format!("DB error: {e}"))?;
 
     if status.uid_next > max_cached_uid + 1 {
         let new = fetch_and_store_new(
@@ -2094,7 +2094,7 @@ async fn sync_full(
         })
     })
     .await
-    .map_err(|e| format!("DB error: {e}"))?;
+    .map_err(|e: String| format!("DB error: {e}"))?;
 
     // Detect new messages (present on server, absent from cache).
     let has_new = imap_map.keys().any(|uid| *uid > max_cached_uid);
@@ -2193,7 +2193,7 @@ mod tests {
         db::pool::with_user_db(&db_pool_manager, &user_hash, move |conn| {
             db::folders::upsert_folder(conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq })?;
             db::messages::upsert_message(conn, "INBOX", 1, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Existing", from_address: "carol@example.com", from_name: "Carol", to_json: "[]", cc_json: "[]", date: "2024-01-01T00:00:00Z", date_epoch: 1, flags_csv: "", size: 512, has_attachments: false, snippet: "", reaction: None })?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2228,7 +2228,7 @@ mod tests {
         assert_eq!((new.count, new.loud, new.latest_uid), (1, 1, Some(3)), "only the other mail is new");
         assert_eq!(*mock.moves.lock().unwrap(), [("INBOX".to_string(), vec![2], "Archive".to_string())]);
         let inbox: Vec<u32> = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
-            Ok(db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect())
+            Ok::<_, String>(db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect())
         })
         .await
         .unwrap();
@@ -2258,7 +2258,7 @@ mod tests {
             db::webhooks::insert(conn, &hook, 5)?;
             // The user moves INBOX 2 to Receipts in Rave.
             crate::mute::note_move(conn, &user, "INBOX", &[2], "Receipts");
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2324,7 +2324,7 @@ mod tests {
         // Read only after the move, in the archive, under its new UID.
         assert_eq!(*mock.flag_changes.lock().unwrap(), [("Archive".to_string(), vec![2], vec!["\\Seen".to_string()], true)]);
         let inbox: Vec<u32> = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
-            Ok(db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect())
+            Ok::<_, String>(db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect())
         })
         .await
         .unwrap();
@@ -2369,7 +2369,7 @@ mod tests {
             db::tags::add_tag_to_message(conn, "t1", 1, "INBOX")?;
             db::tags::add_tag_to_message(conn, "t1", 7, "Archive")?;
             conn.execute("INSERT INTO user_meta (key, value) VALUES ('tags_to_push', '1')", []).map_err(|e| e.to_string())?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2393,7 +2393,7 @@ mod tests {
                 .prepare("SELECT message_folder, message_uid FROM message_tags").unwrap()
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
                 .collect::<Result<_, _>>().unwrap();
-            Ok((flags, local))
+            Ok::<_, String>((flags, local))
         })
         .await
         .unwrap();
@@ -2422,7 +2422,7 @@ mod tests {
             // Opened before: its headers are cached (below Dovecot's own).
             conn.execute("UPDATE messages SET raw_headers = 'Return-Path: <a@example.com>\r\nX-Rave-Fetched-From: Gmail\r\nFrom: a@example.com\r\n' WHERE uid = 5", [])
                 .map_err(|e| e.to_string())?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2467,7 +2467,7 @@ mod tests {
             }
             conn.execute("UPDATE messages SET raw_headers = 'From: news@shop.example\r\nPrecedence: bulk\r\n' WHERE uid = 3", [])
                 .map_err(|e| e.to_string())?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2520,7 +2520,7 @@ mod tests {
                 for uid in uids {
                     db::messages::upsert_message(conn, "INBOX", uid, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Old", from_address: "news@shop.example", from_name: "Shop", to_json: "[]", cc_json: "[]", date: "", date_epoch: i64::from(uid), flags_csv: "", size: 1, has_attachments: false, snippet: "", reaction: None })?;
                 }
-                Ok(())
+                Ok::<_, String>(())
             })
         };
         db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
@@ -2585,7 +2585,7 @@ mod tests {
             conn.execute("UPDATE messages SET raw_headers = 'Delivered-To: me@example.com\r\nDelivered-To: Work@Example.com\r\nTo: list@example.org\r\n' WHERE uid = 1", [])
                 .map_err(|e| e.to_string())?;
             db::fetch_accounts::insert_account(conn, &test_account("Gmail", None), b"x", 1)?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2669,7 +2669,7 @@ mod tests {
             msg("Company", 2330, "From: news@example.org\r\nTo: list@example.org\r\n")?;
             // Direct inbox mail stays direct.
             msg("INBOX", 1, "From: news@example.org\r\nTo: me@here.example\r\n")?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2739,7 +2739,7 @@ mod tests {
             msg("INBOX", 1, "me@company.example", "X-Rave-Fetched-From: Company\r\nDelivered-To: me@company.example\r\nTo: me@company.example\r\n")?;
             // Direct mail.
             msg("INBOX", 2, "me@here.example", "To: me@here.example\r\n")?;
-            Ok(company)
+            Ok::<_, String>(company)
         })
         .await
         .unwrap();
@@ -2825,7 +2825,7 @@ mod tests {
             let order: Vec<u32> = db::messages::get_messages(conn, "INBOX", 0, 10)?.into_iter().map(|m| m.uid).collect();
             let spam = db::messages::get_single_message(conn, "INBOX", 2)?.unwrap();
             let pending: i64 = conn.query_row("SELECT COUNT(*) FROM date_recheck", [], |r| r.get(0)).map_err(|e| e.to_string())?;
-            Ok((order, spam, pending))
+            Ok::<_, String>((order, spam, pending))
         })
         .await
         .unwrap();
@@ -2852,7 +2852,7 @@ mod tests {
         db::pool::with_user_db(&db_pool_manager, &user_hash, move |conn| {
             db::folders::upsert_folder(conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq })?;
             db::messages::upsert_message(conn, "INBOX", newest, UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Newest", from_address: "carol@example.com", from_name: "Carol", to_json: "[]", cc_json: "[]", date: "2024-01-01T00:00:00Z", date_epoch: newest as i64, flags_csv: "", size: 512, has_attachments: false, snippet: "", reaction: None })?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -2893,7 +2893,7 @@ mod tests {
             .expect("sync should succeed");
 
         let (count, bad) = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
-            Ok((db::messages::count_messages(conn, "INBOX")?, db::messages::get_single_message(conn, "INBOX", 437)?))
+            Ok::<_, String>((db::messages::count_messages(conn, "INBOX")?, db::messages::get_single_message(conn, "INBOX", 437)?))
         })
         .await
         .unwrap();
@@ -2952,7 +2952,7 @@ mod tests {
         let cached = || async {
             db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
                 let uids: Vec<u32> = db::messages::get_all_uids_and_flags(conn, "INBOX")?.into_iter().map(|(uid, _)| uid).collect();
-                Ok((uids.len() as u32, uids.iter().copied().min().unwrap_or(0)))
+                Ok::<_, String>((uids.len() as u32, uids.iter().copied().min().unwrap_or(0)))
             })
             .await
             .unwrap()
@@ -3036,7 +3036,7 @@ mod tests {
         let search_engine = Arc::new(crate::search::engine::SearchEngine::new(data_dir.path().to_path_buf()));
         let (creds, event_bus) = (test_creds(), EventBus::new());
         let sync = || run_sync(SyncCtx { user_hash: &user_hash, creds: &creds, imap_client: &mock, event_bus: &event_bus, search_engine: &search_engine, db_pool_manager: &db_pool_manager });
-        let count = |folder: &'static str| db::pool::with_user_db(&db_pool_manager, &user_hash, move |c| Ok(db::messages::count_messages(c, folder).unwrap_or(0)));
+        let count = |folder: &'static str| db::pool::with_user_db(&db_pool_manager, &user_hash, move |c| Ok::<_, String>(db::messages::count_messages(c, folder).unwrap_or(0)));
 
         sync().await.unwrap();
         assert_eq!(count("INBOX").await.unwrap(), 2, "the user's own mail syncs");
@@ -3200,7 +3200,7 @@ mod tests {
         assert!(!changed);
 
         let (fresh, invalidated, folder) = db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
-            Ok((
+            Ok::<_, String>((
                 db::folders::is_folder_fresh(conn, "Archive", 30)?,
                 db::folders::is_folder_messages_invalidated(conn, "Archive")?,
                 db::folders::get_folder(conn, "Archive")?.unwrap(),
@@ -3249,7 +3249,7 @@ mod tests {
                     db::messages::mark_indexed(conn, &[("INBOX".to_string(), uid)])?;
                 }
             }
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -3451,7 +3451,7 @@ mod tests {
         assert_eq!(n, 2, "only the rest");
         assert_eq!(search(&engine, &user, "kept").len(), 1, "not cleared again");
         assert_eq!(search(&engine, &user, "attached").len(), 2);
-        let left = db::pool::with_user_db(&db, &user, |c| Ok(crate::search::rebuild::pending(c))).await.unwrap();
+        let left = db::pool::with_user_db(&db, &user, |c| Ok::<_, String>(crate::search::rebuild::pending(c))).await.unwrap();
         assert!(!left);
     }
 

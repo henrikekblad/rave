@@ -52,6 +52,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 
+use crate::db::{DbContext, DbError};
 use crate::imap::types::{EmailAddress, ImapMessageHeader};
 
 /// The inbox: with the folders accounts deliver into (`source_folders`), the
@@ -63,7 +64,7 @@ pub const BACKFILL_FOLDER: &str = "INBOX";
 /// account delivers into ("deliver to folder", that account's inbox). The
 /// sync worker's backfill classifies their unknown rows, and an account
 /// change resets them (`reclassify`).
-pub fn source_folders(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn source_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
     let mut folders = vec![BACKFILL_FOLDER.to_string()];
     for a in crate::db::fetch_accounts::list_accounts(conn)? {
         if let Some(f) = a.deliver_folder.filter(|f| !f.is_empty() && !f.eq_ignore_ascii_case(BACKFILL_FOLDER))
@@ -130,18 +131,18 @@ pub struct SourceMatcher {
 impl SourceMatcher {
     /// The accounts that deliver into `folder`, with their logins and the
     /// addresses of their identities.
-    pub fn load(conn: &Connection, folder: &str) -> Result<Self, String> {
+    pub fn load(conn: &Connection, folder: &str) -> Result<Self, DbError> {
         let accounts = crate::db::fetch_accounts::list_accounts(conn)?;
         let mut identities: HashMap<i64, Vec<String>> = HashMap::new();
         {
             let mut stmt = conn
                 .prepare_cached("SELECT account_id, email FROM identities WHERE account_id IS NOT NULL ORDER BY id")
-                .map_err(|e| format!("Failed to prepare account addresses: {e}"))?;
+                .context("Failed to prepare account addresses")?;
             let rows = stmt
                 .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
-                .map_err(|e| format!("Failed to query account addresses: {e}"))?;
+                .context("Failed to query account addresses")?;
             for row in rows {
-                let (account, email) = row.map_err(|e| format!("Failed to read account address: {e}"))?;
+                let (account, email) = row.context("Failed to read account address")?;
                 identities.entry(account).or_default().push(email);
             }
         }
@@ -225,19 +226,19 @@ impl SourceMatcher {
 /// A folder no account delivers into any more keeps its rows, which are no
 /// longer shown (`SHOWN_SOURCE_SQL`). `_account_names` is kept for the
 /// callers' record. Returns how many rows were reset.
-pub fn reclassify(conn: &Connection, _account_names: &[&str]) -> Result<usize, String> {
+pub fn reclassify(conn: &Connection, _account_names: &[&str]) -> Result<usize, DbError> {
     let mut reset = 0;
     for folder in source_folders(conn)? {
         reset += conn
             .execute("UPDATE messages SET fetched_from = NULL WHERE folder = ?1 AND fetched_from IS NOT NULL", [&folder])
-            .map_err(|e| format!("Failed to reset message sources: {e}"))?;
+            .context("Failed to reset message sources")?;
     }
     Ok(reset)
 }
 
 /// The name of the connected account an identity belongs to, if any (an
 /// identity's address is one of its account's addresses).
-pub fn identity_account(conn: &Connection, identity_id: i64) -> Result<Option<String>, String> {
+pub fn identity_account(conn: &Connection, identity_id: i64) -> Result<Option<String>, DbError> {
     let Some(identity) = crate::db::identities::get_identity(conn, identity_id)? else {
         return Ok(None);
     };

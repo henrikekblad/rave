@@ -3,11 +3,8 @@
 //! checks, expiry and the retention setting.
 
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
+use crate::{DbContext, DbError};
 use serde::Serialize;
-
-fn err(what: &'static str) -> impl Fn(rusqlite::Error) -> String {
-    move |e| format!("Activity log: {what}: {e}")
-}
 
 /// Retention in days (Settings → Server → Activity), in `user_meta`.
 const META_RETENTION: &str = "activity.retention_days";
@@ -116,7 +113,7 @@ pub struct Page {
     pub next: Option<String>,
 }
 
-pub fn insert(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, String> {
+pub fn insert(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, DbError> {
     conn.execute(
         "INSERT INTO activity_log (at, last_at, source, source_id, source_name, kind, trigger, outcome, folder, summary,
                                    changes, checks, error_code, error, retry_at, details)
@@ -139,7 +136,7 @@ pub fn insert(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, String> {
             e.details.to_string()
         ],
     )
-    .map_err(err("insert"))?;
+    .context("Activity log: insert")?;
     Ok(conn.last_insert_rowid())
 }
 
@@ -155,7 +152,7 @@ pub struct Finish {
     pub details: Option<serde_json::Value>,
 }
 
-pub fn finish(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<(), String> {
+pub fn finish(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE activity_log SET outcome = ?2, error_code = ?3, error = ?4, retry_at = ?5, last_at = ?6,
                 details = CASE WHEN ?7 IS NULL THEN details ELSE json_patch(details, ?7) END
@@ -163,7 +160,7 @@ pub fn finish(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<(), Str
         params![id, f.outcome, f.error_code, f.error, f.retry_at, at, f.details.as_ref().map(|d| d.to_string())],
     )
     .map(|_| ())
-    .map_err(err("finish"))
+    .context("Activity log: finish")
 }
 
 /// Message statuses that are a change at the source (the entry's
@@ -171,7 +168,7 @@ pub fn finish(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<(), Str
 pub const CHANGE_STATUSES: [&str; 6] = ["moved", "read", "unread", "starred", "unstarred", "answered"];
 
 /// List messages under an entry; those of `CHANGE_STATUSES` count as changes at the source.
-pub fn add_messages(conn: &Connection, entry_id: i64, rows: &[MessageRow], at: i64) -> Result<(), String> {
+pub fn add_messages(conn: &Connection, entry_id: i64, rows: &[MessageRow], at: i64) -> Result<(), DbError> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -183,7 +180,7 @@ pub fn add_messages(conn: &Connection, entry_id: i64, rows: &[MessageRow], at: i
             |r| r.get(0),
         )
         .optional()
-        .map_err(err("count messages"))?;
+        .context("Activity log: count messages")?;
     let Some(have) = have else { return Ok(()) };
     let room = (MAX_MESSAGES_PER_ENTRY - have).max(0) as usize;
     let moved = rows.iter().filter(|m| CHANGE_STATUSES.contains(&m.status.as_str())).count() as i64;
@@ -193,20 +190,20 @@ pub fn add_messages(conn: &Connection, entry_id: i64, rows: &[MessageRow], at: i
                 "INSERT INTO activity_log_messages (entry_id, status, from_folder, to_folder, subject, sender, date, message_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )
-            .map_err(err("add messages"))?;
+            .context("Activity log: add messages")?;
         for m in rows.iter().take(room) {
             st.execute(params![entry_id, m.status, m.from_folder, m.to_folder, m.subject, m.sender, m.date, m.message_id])
-                .map_err(err("add messages"))?;
+                .context("Activity log: add messages")?;
         }
         tx.execute("UPDATE activity_log SET changes = changes + ?2, last_at = ?3 WHERE id = ?1", params![entry_id, moved, at])
-            .map_err(err("add messages"))?;
+            .context("Activity log: add messages")?;
         Ok(())
     })
 }
 
 /// An uneventful automatic check of a source's folder: one row per hour,
 /// counting the checks and keeping the first and last time.
-pub fn note_quiet(conn: &Connection, source: &str, source_id: &str, source_name: &str, folder: &str, details: &serde_json::Value, at: i64) -> Result<(), String> {
+pub fn note_quiet(conn: &Connection, source: &str, source_id: &str, source_name: &str, folder: &str, details: &serde_json::Value, at: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO activity_log (at, last_at, source, source_id, source_name, kind, trigger, outcome, folder, checks, bucket, details)
          VALUES (?1, ?1, ?2, ?3, ?4, 'quiet', 'auto', 'ok', ?5, 1, ?6, ?7)
@@ -215,7 +212,7 @@ pub fn note_quiet(conn: &Connection, source: &str, source_id: &str, source_name:
         params![at, source, source_id, source_name, folder, at.div_euclid(3600), details.to_string()],
     )
     .map(|_| ())
-    .map_err(err("note quiet check"))
+    .context("Activity log: note quiet check")
 }
 
 /// The latest entries of a source's folder and job, newest first: what a
@@ -240,8 +237,8 @@ const LATEST: &str = "SELECT id, at, kind, trigger, outcome, error_code, changes
      FROM activity_log
      WHERE source = ?1 AND source_id = ?2 AND folder = ?3 AND kind IN (?4, 'quiet') AND id <> ?5";
 
-fn latest(conn: &Connection, e: &NewEntry, not: i64, limit: u32) -> Result<Vec<Latest>, String> {
-    let mut st = conn.prepare_cached(&format!("{LATEST} ORDER BY at DESC, id DESC LIMIT {limit}")).map_err(err("latest"))?;
+fn latest(conn: &Connection, e: &NewEntry, not: i64, limit: u32) -> Result<Vec<Latest>, DbError> {
+    let mut st = conn.prepare_cached(&format!("{LATEST} ORDER BY at DESC, id DESC LIMIT {limit}")).context("Activity log: latest")?;
     let rows = st
         .query_map(params![e.source, e.source_id, e.folder_key(), e.kind, not], |r| {
             let unchanged: bool = r.get(6)?;
@@ -256,8 +253,8 @@ fn latest(conn: &Connection, e: &NewEntry, not: i64, limit: u32) -> Result<Vec<L
                 bare: unchanged && r.get::<_, bool>(7)?,
             })
         })
-        .map_err(err("latest"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err("latest"))
+        .context("Activity log: latest")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Activity log: latest")
 }
 
 impl Latest {
@@ -287,7 +284,7 @@ impl Latest {
 /// A quiet check or anything else in between means it worked meanwhile: a
 /// new row.
 /// Returns the entry's id.
-pub fn note_repeat(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, String> {
+pub fn note_repeat(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, DbError> {
     let rows = if e.bare() { latest(conn, e, 0, 2)? } else { Vec::new() };
     let into = match rows.as_slice() {
         [last, ..] if last.bare && last.same(e, at) => Some(last.id),
@@ -301,7 +298,7 @@ pub fn note_repeat(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, Stri
          WHERE id = ?1",
         params![id, at, e.retry_at, e.error, e.source_name, e.details.to_string()],
     )
-    .map_err(err("note repeat"))?;
+    .context("Activity log: note repeat")?;
     Ok(id)
 }
 
@@ -310,7 +307,7 @@ pub fn note_repeat(conn: &Connection, e: &NewEntry, at: i64) -> Result<i64, Stri
 /// (`note_repeat`'s rules, folded only into the latest), that entry takes
 /// it (its listed messages included, once) and this one goes. A move the
 /// other server refuses every minute is one row. Returns the entry's id.
-pub fn finish_folded(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<i64, String> {
+pub fn finish_folded(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<i64, DbError> {
     finish(conn, id, f, at)?;
     crate::write_atomic(conn, |tx| {
         let this = tx
@@ -339,7 +336,7 @@ pub fn finish_folded(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<
                 },
             )
             .optional()
-            .map_err(err("fold"))?;
+            .context("Activity log: fold")?;
         let Some((e, started)) = this else { return Ok(id) };
         if e.changes > 0 || e.outcome != "failed" {
             return Ok(id);
@@ -355,13 +352,13 @@ pub fn finish_folded(conn: &Connection, id: i64, f: &Finish, at: i64) -> Result<
              ORDER BY m.id LIMIT MAX(0, ?3 - (SELECT COUNT(*) FROM activity_log_messages WHERE entry_id = ?1))",
             params![prev.id, id, MAX_MESSAGES_PER_ENTRY],
         )
-        .map_err(err("fold"))?;
+        .context("Activity log: fold")?;
         tx.execute(
             "UPDATE activity_log SET checks = checks + 1, last_at = MAX(last_at, ?2), retry_at = ?3, error = ?4, source_name = ?5 WHERE id = ?1",
             params![prev.id, at, e.retry_at, e.error, e.source_name],
         )
-        .map_err(err("fold"))?;
-        tx.execute("DELETE FROM activity_log WHERE id = ?1", [id]).map_err(err("fold"))?;
+        .context("Activity log: fold")?;
+        tx.execute("DELETE FROM activity_log WHERE id = ?1", [id]).context("Activity log: fold")?;
         Ok(prev.id)
     })
 }
@@ -401,7 +398,7 @@ fn like_pattern(text: &str) -> String {
 }
 
 /// A page of the log, newest first.
-pub fn list(conn: &Connection, f: &Filter) -> Result<Page, String> {
+pub fn list(conn: &Connection, f: &Filter) -> Result<Page, DbError> {
     let mut sql = format!("SELECT {COLUMNS} FROM activity_log l WHERE 1 = 1");
     let mut args: Vec<rusqlite::types::Value> = Vec::new();
     fn arg(v: rusqlite::types::Value, args: &mut Vec<rusqlite::types::Value>) -> String {
@@ -454,8 +451,8 @@ pub fn list(conn: &Connection, f: &Filter) -> Result<Page, String> {
     }
     let limit = f.limit.clamp(1, 200);
     sql.push_str(&format!(" ORDER BY l.at DESC, l.id DESC LIMIT {}", limit + 1));
-    let mut st = conn.prepare(&sql).map_err(err("list"))?;
-    let mut entries = st.query_map(params_from_iter(args), entry).map_err(err("list"))?.collect::<Result<Vec<_>, _>>().map_err(err("list"))?;
+    let mut st = conn.prepare(&sql).context("Activity log: list")?;
+    let mut entries = st.query_map(params_from_iter(args), entry).context("Activity log: list")?.collect::<Result<Vec<_>, _>>().context("Activity log: list")?;
     let next = if entries.len() > limit as usize {
         entries.truncate(limit as usize);
         entries.last().map(|e| format!("{}:{}", e.at, e.id))
@@ -472,10 +469,10 @@ pub fn parse_cursor(s: &str) -> Option<(i64, i64)> {
 }
 
 /// The messages listed under an entry, optionally only those matching `text`.
-pub fn messages(conn: &Connection, entry_id: i64, text: Option<&str>) -> Result<Option<Vec<MessageRow>>, String> {
+pub fn messages(conn: &Connection, entry_id: i64, text: Option<&str>) -> Result<Option<Vec<MessageRow>>, DbError> {
     let exists: bool = conn
         .query_row("SELECT EXISTS(SELECT 1 FROM activity_log WHERE id = ?1)", [entry_id], |r| r.get(0))
-        .map_err(err("messages"))?;
+        .context("Activity log: messages")?;
     if !exists {
         return Ok(None);
     }
@@ -486,7 +483,7 @@ pub fn messages(conn: &Connection, entry_id: i64, text: Option<&str>) -> Result<
              WHERE entry_id = ?1 AND (?2 IS NULL OR subject LIKE ?2 ESCAPE '\\' OR sender LIKE ?2 ESCAPE '\\' OR message_id LIKE ?2 ESCAPE '\\')
              ORDER BY id",
         )
-        .map_err(err("messages"))?;
+        .context("Activity log: messages")?;
     let rows = st
         .query_map(params![entry_id, pattern], |r| {
             Ok(MessageRow {
@@ -499,67 +496,67 @@ pub fn messages(conn: &Connection, entry_id: i64, text: Option<&str>) -> Result<
                 message_id: r.get(6)?,
             })
         })
-        .map_err(err("messages"))?;
-    rows.collect::<Result<Vec<_>, _>>().map(Some).map_err(err("messages"))
+        .context("Activity log: messages")?;
+    rows.collect::<Result<Vec<_>, _>>().map(Some).context("Activity log: messages")
 }
 
 /// The sources in the log, for its filter: (source, id, latest name).
-pub fn sources(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+pub fn sources(conn: &Connection) -> Result<Vec<(String, String, String)>, DbError> {
     let mut st = conn
         .prepare(
             "SELECT source, source_id, (SELECT source_name FROM activity_log l2 WHERE l2.source = l.source AND l2.source_id = l.source_id
                                          ORDER BY at DESC, id DESC LIMIT 1)
              FROM activity_log l GROUP BY source, source_id ORDER BY source, source_id",
         )
-        .map_err(err("sources"))?;
-    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(err("sources"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err("sources"))
+        .context("Activity log: sources")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).context("Activity log: sources")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Activity log: sources")
 }
 
 /// Drop entries (and their messages) last updated before `cutoff`.
-pub fn expire(conn: &Connection, cutoff: i64) -> Result<usize, String> {
-    conn.execute("DELETE FROM activity_log WHERE last_at < ?1", [cutoff]).map_err(err("expire"))
+pub fn expire(conn: &Connection, cutoff: i64) -> Result<usize, DbError> {
+    conn.execute("DELETE FROM activity_log WHERE last_at < ?1", [cutoff]).context("Activity log: expire")
 }
 
 /// Drop everything a source logged (a removed account).
-pub fn clear_source(conn: &Connection, source: &str, source_id: &str) -> Result<usize, String> {
-    conn.execute("DELETE FROM activity_log WHERE source = ?1 AND source_id = ?2", params![source, source_id]).map_err(err("clear source"))
+pub fn clear_source(conn: &Connection, source: &str, source_id: &str) -> Result<usize, DbError> {
+    conn.execute("DELETE FROM activity_log WHERE source = ?1 AND source_id = ?2", params![source, source_id]).context("Activity log: clear source")
 }
 
 /// Entries still running that were last updated before `before` were cut
 /// off: after a restart (all of them), or left behind by a job that ended
 /// without finishing its entry. A job that is still going on finishes its
 /// entry as usual (`finish` sets the outcome).
-pub fn mark_interrupted(conn: &Connection, before: i64, at: i64) -> Result<usize, String> {
+pub fn mark_interrupted(conn: &Connection, before: i64, at: i64) -> Result<usize, DbError> {
     conn.execute(
         "UPDATE activity_log SET outcome = 'interrupted', last_at = MAX(last_at, ?2) WHERE outcome = 'running' AND last_at < ?1",
         params![before, at],
     )
-    .map_err(err("mark interrupted"))
+    .context("Activity log: mark interrupted")
 }
 
 /// One entry, if it is still running: cut off (its job was dropped).
-pub fn interrupt(conn: &Connection, id: i64, at: i64) -> Result<(), String> {
+pub fn interrupt(conn: &Connection, id: i64, at: i64) -> Result<(), DbError> {
     conn.execute("UPDATE activity_log SET outcome = 'interrupted', last_at = MAX(last_at, ?2) WHERE id = ?1 AND outcome = 'running'", params![id, at])
         .map(|_| ())
-        .map_err(err("interrupt"))
+        .context("Activity log: interrupt")
 }
 
-pub fn retention_days(conn: &Connection) -> Result<u32, String> {
+pub fn retention_days(conn: &Connection) -> Result<u32, DbError> {
     let v: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", [META_RETENTION], |r| r.get(0))
         .optional()
-        .map_err(err("retention"))?;
+        .context("Activity log: retention")?;
     Ok(v.and_then(|v| v.parse::<u32>().ok()).filter(|d| (1..=MAX_RETENTION_DAYS).contains(d)).unwrap_or(DEFAULT_RETENTION_DAYS))
 }
 
-pub fn set_retention_days(conn: &Connection, days: u32) -> Result<(), String> {
+pub fn set_retention_days(conn: &Connection, days: u32) -> Result<(), DbError> {
     if !(1..=MAX_RETENTION_DAYS).contains(&days) {
-        return Err(format!("Invalid retention_days: {days}"));
+        return Err(DbError::invalid(format!("Invalid retention_days: {days}")));
     }
     conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", params![META_RETENTION, days.to_string()])
         .map(|_| ())
-        .map_err(err("set retention"))
+        .context("Activity log: set retention")
 }
 
 pub mod source {

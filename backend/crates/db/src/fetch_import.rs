@@ -9,9 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
-    move |e| format!("{what}: {e}")
-}
+use crate::{DbContext, DbError};
 
 /// Job states.
 pub mod state {
@@ -77,52 +75,52 @@ fn row_to_job(r: &rusqlite::Row<'_>) -> rusqlite::Result<ImportJob> {
     })
 }
 
-pub fn get_job(conn: &Connection, account_id: i64) -> Result<Option<ImportJob>, String> {
+pub fn get_job(conn: &Connection, account_id: i64) -> Result<Option<ImportJob>, DbError> {
     conn.query_row(&format!("SELECT {JOB_COLUMNS} FROM import_jobs WHERE account_id = ?1"), [account_id], row_to_job)
         .optional()
-        .map_err(err("import job"))
+        .context("import job")
 }
 
 /// Every job of the user.
-pub fn list_jobs(conn: &Connection) -> Result<Vec<ImportJob>, String> {
-    let mut stmt = conn.prepare(&format!("SELECT {JOB_COLUMNS} FROM import_jobs ORDER BY account_id")).map_err(err("import jobs"))?;
-    let rows = stmt.query_map([], row_to_job).map_err(err("import jobs"))?;
-    rows.collect::<Result<_, _>>().map_err(err("import jobs"))
+pub fn list_jobs(conn: &Connection) -> Result<Vec<ImportJob>, DbError> {
+    let mut stmt = conn.prepare(&format!("SELECT {JOB_COLUMNS} FROM import_jobs ORDER BY account_id")).context("import jobs")?;
+    let rows = stmt.query_map([], row_to_job).context("import jobs")?;
+    rows.collect::<Result<_, _>>().context("import jobs")
 }
 
 /// Note that the user wants the whole account (state `offered`), unless a job is there.
-pub fn offer(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+pub fn offer(conn: &Connection, account_id: i64, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO import_jobs (account_id, state, created_at, updated_at) VALUES (?1, ?3, ?2, ?2)",
         params![account_id, now, state::OFFERED],
     )
     .map(|_| ())
-    .map_err(err("offer import"))
+    .context("offer import")
 }
 
 /// Keep the estimate shown before starting.
-pub fn set_estimate(conn: &Connection, account_id: i64, total: u32, bytes: u64, now: i64) -> Result<(), String> {
+pub fn set_estimate(conn: &Connection, account_id: i64, total: u32, bytes: u64, now: i64) -> Result<(), DbError> {
     offer(conn, account_id, now)?;
     conn.execute(
         "UPDATE import_jobs SET total_estimate = ?2, bytes_estimate = ?3, updated_at = ?4 WHERE account_id = ?1",
         params![account_id, total, bytes as i64, now],
     )
     .map(|_| ())
-    .map_err(err("import estimate"))
+    .context("import estimate")
 }
 
 /// Start (or resume) the account's import. A finished one starts over from
 /// the top (the ledger skips what is here already).
-pub fn start(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+pub fn start(conn: &Connection, account_id: i64, now: i64) -> Result<(), DbError> {
     crate::write_atomic(conn, |conn| start_in(conn, account_id, now))
 }
 
-fn start_in(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> {
+fn start_in(conn: &Connection, account_id: i64, now: i64) -> Result<(), DbError> {
     offer(conn, account_id, now)?;
     let was_done = get_job(conn, account_id)?.is_some_and(|j| j.state == state::DONE);
     if was_done {
-        conn.execute("DELETE FROM import_folders WHERE account_id = ?1", [account_id]).map_err(err("restart import"))?;
-        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).map_err(err("restart import"))?;
+        conn.execute("DELETE FROM import_folders WHERE account_id = ?1", [account_id]).context("restart import")?;
+        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).context("restart import")?;
     }
     conn.execute(
         "UPDATE import_jobs SET state = 'running', started_at = CASE WHEN ?3 OR started_at IS NULL THEN ?2 ELSE started_at END,
@@ -131,17 +129,17 @@ fn start_in(conn: &Connection, account_id: i64, now: i64) -> Result<(), String> 
         params![account_id, now, was_done],
     )
     .map(|_| ())
-    .map_err(err("start import"))
+    .context("start import")
 }
 
 /// The account of the user's running import, if any.
-pub fn running(conn: &Connection) -> Result<Option<i64>, String> {
+pub fn running(conn: &Connection) -> Result<Option<i64>, DbError> {
     conn.query_row("SELECT account_id FROM import_jobs WHERE state = 'running' ORDER BY account_id LIMIT 1", [], |r| r.get(0))
         .optional()
-        .map_err(err("running import"))
+        .context("running import")
 }
 
-pub fn set_state(conn: &Connection, account_id: i64, state: &str, now: i64) -> Result<(), String> {
+pub fn set_state(conn: &Connection, account_id: i64, state: &str, now: i64) -> Result<(), DbError> {
     let done = state == self::state::DONE;
     conn.execute(
         "UPDATE import_jobs SET state = ?2, updated_at = ?3, wait_until = NULL, wait_reason = NULL,
@@ -152,27 +150,27 @@ pub fn set_state(conn: &Connection, account_id: i64, state: &str, now: i64) -> R
         params![account_id, state, now, done],
     )
     .map(|_| ())
-    .map_err(err("import state"))
+    .context("import state")
 }
 
 /// Why the import waits, and until when (`None`: it does not).
-pub fn set_wait(conn: &Connection, account_id: i64, until: Option<i64>, reason: Option<&str>, now: i64) -> Result<(), String> {
+pub fn set_wait(conn: &Connection, account_id: i64, until: Option<i64>, reason: Option<&str>, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE import_jobs SET wait_until = ?2, wait_reason = ?3, updated_at = ?4 WHERE account_id = ?1",
         params![account_id, until, reason, now],
     )
     .map(|_| ())
-    .map_err(err("import wait"))
+    .context("import wait")
 }
 
 /// The latest problem (`None` clears it).
-pub fn set_error(conn: &Connection, account_id: i64, error: Option<(&str, &str)>, now: i64) -> Result<(), String> {
+pub fn set_error(conn: &Connection, account_id: i64, error: Option<(&str, &str)>, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE import_jobs SET last_error_code = ?2, last_error = ?3, updated_at = ?4 WHERE account_id = ?1",
         params![account_id, error.map(|e| e.0), error.map(|e| e.1), now],
     )
     .map(|_| ())
-    .map_err(err("import error"))
+    .context("import error")
 }
 
 /// What the user chose for a folders import: the source folders and whether
@@ -185,18 +183,18 @@ pub struct FolderChoices {
 
 /// Make the account's import a folders import with these choices, or
 /// Gmail's (`None`). Kept until the next start that says.
-pub fn set_kind(conn: &Connection, account_id: i64, choices: Option<&FolderChoices>, now: i64) -> Result<(), String> {
+pub fn set_kind(conn: &Connection, account_id: i64, choices: Option<&FolderChoices>, now: i64) -> Result<(), DbError> {
     crate::write_atomic(conn, |conn| {
         offer(conn, account_id, now)?;
-        conn.execute("DELETE FROM import_sources WHERE account_id = ?1", [account_id]).map_err(err("import folders"))?;
-        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).map_err(err("import folders"))?;
+        conn.execute("DELETE FROM import_sources WHERE account_id = ?1", [account_id]).context("import folders")?;
+        conn.execute("DELETE FROM import_left_out WHERE account_id = ?1", [account_id]).context("import folders")?;
         let (kind, prefix) = match choices {
             Some(FolderChoices { folders: list, prefix }) => {
                 let mut stmt = conn
                     .prepare_cached("INSERT OR REPLACE INTO import_sources (account_id, folder, chosen) VALUES (?1, ?2, ?3)")
-                    .map_err(err("import folders"))?;
+                    .context("import folders")?;
                 for (folder, chosen) in list {
-                    stmt.execute(params![account_id, folder, chosen]).map_err(err("import folders"))?;
+                    stmt.execute(params![account_id, folder, chosen]).context("import folders")?;
                 }
                 (Some(kind::FOLDERS), prefix.as_deref().map(str::trim).filter(|p| !p.is_empty()))
             }
@@ -204,32 +202,32 @@ pub fn set_kind(conn: &Connection, account_id: i64, choices: Option<&FolderChoic
         };
         conn.execute("UPDATE import_jobs SET kind = ?2, prefix = ?3, updated_at = ?4 WHERE account_id = ?1", params![account_id, kind, prefix, now])
             .map(|_| ())
-            .map_err(err("import kind"))
+            .context("import kind")
     })
 }
 
 /// The source folders the user chose or left out (folder → chosen).
-pub fn choices(conn: &Connection, account_id: i64) -> Result<HashMap<String, bool>, String> {
-    let mut stmt = conn.prepare_cached("SELECT folder, chosen FROM import_sources WHERE account_id = ?1").map_err(err("import folders"))?;
-    let rows = stmt.query_map([account_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))).map_err(err("import folders"))?;
-    rows.collect::<Result<_, _>>().map_err(err("import folders"))
+pub fn choices(conn: &Connection, account_id: i64) -> Result<HashMap<String, bool>, DbError> {
+    let mut stmt = conn.prepare_cached("SELECT folder, chosen FROM import_sources WHERE account_id = ?1").context("import folders")?;
+    let rows = stmt.query_map([account_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))).context("import folders")?;
+    rows.collect::<Result<_, _>>().context("import folders")
 }
 
 /// What the folders import found at its start: the messages in the chosen
 /// folders (replacing the estimate) and whether the folders here take tags.
-pub fn set_total(conn: &Connection, account_id: i64, total: u32, tags_ok: bool) -> Result<(), String> {
+pub fn set_total(conn: &Connection, account_id: i64, total: u32, tags_ok: bool) -> Result<(), DbError> {
     conn.execute("UPDATE import_jobs SET total_estimate = ?2, tags_ok = ?3 WHERE account_id = ?1", params![account_id, total, tags_ok])
         .map(|_| ())
-        .map_err(err("import found"))
+        .context("import found")
 }
 
-pub fn set_found(conn: &Connection, account_id: i64, total: u32, tags_ok: bool) -> Result<(), String> {
+pub fn set_found(conn: &Connection, account_id: i64, total: u32, tags_ok: bool) -> Result<(), DbError> {
     conn.execute(
         "UPDATE import_jobs SET total_estimate = COALESCE(total_estimate, ?2), tags_ok = ?3 WHERE account_id = ?1",
         params![account_id, total, tags_ok],
     )
     .map(|_| ())
-    .map_err(err("import found"))
+    .context("import found")
 }
 
 // ---------------------------------------------------------------------------
@@ -257,25 +255,25 @@ pub struct LeftOut {
     pub detail: Option<String>,
 }
 
-pub fn set_left_out(conn: &Connection, account_id: i64, f: &LeftOut, now: i64) -> Result<(), String> {
+pub fn set_left_out(conn: &Connection, account_id: i64, f: &LeftOut, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO import_left_out (account_id, folder, display, reason, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (account_id, folder) DO UPDATE SET display = ?3, reason = ?4, detail = ?5, at = ?6",
         params![account_id, f.folder, f.display, f.reason, f.detail, now],
     )
     .map(|_| ())
-    .map_err(err("import left out"))
+    .context("import left out")
 }
 
 /// A folder imported after all (or opened now).
-pub fn clear_left_out(conn: &Connection, account_id: i64, folder: &str) -> Result<(), String> {
+pub fn clear_left_out(conn: &Connection, account_id: i64, folder: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM import_left_out WHERE account_id = ?1 AND folder = ?2", params![account_id, folder])
         .map(|_| ())
-        .map_err(err("import left out"))
+        .context("import left out")
 }
 
 /// Keep only the rows of these folders (the ones still planned).
-pub fn keep_left_out(conn: &Connection, account_id: i64, folders: &[String]) -> Result<(), String> {
+pub fn keep_left_out(conn: &Connection, account_id: i64, folders: &[String]) -> Result<(), DbError> {
     let keep: HashSet<&str> = folders.iter().map(String::as_str).collect();
     for f in left_out_list(conn, account_id)? {
         if !keep.contains(f.folder.as_str()) {
@@ -286,14 +284,14 @@ pub fn keep_left_out(conn: &Connection, account_id: i64, folders: &[String]) -> 
 }
 
 /// The folders left out, by name.
-pub fn left_out_list(conn: &Connection, account_id: i64) -> Result<Vec<LeftOut>, String> {
+pub fn left_out_list(conn: &Connection, account_id: i64) -> Result<Vec<LeftOut>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT folder, display, reason, detail FROM import_left_out WHERE account_id = ?1 ORDER BY display")
-        .map_err(err("import left out"))?;
+        .context("import left out")?;
     let rows = stmt
         .query_map([account_id], |r| Ok(LeftOut { folder: r.get(0)?, display: r.get(1)?, reason: r.get(2)?, detail: r.get(3)? }))
-        .map_err(err("import left out"))?;
-    rows.collect::<Result<_, _>>().map_err(err("import left out"))
+        .context("import left out")?;
+    rows.collect::<Result<_, _>>().context("import left out")
 }
 
 // ---------------------------------------------------------------------------
@@ -310,49 +308,49 @@ pub struct FolderPos {
     pub asc_after: u32,
 }
 
-pub fn folder_pos(conn: &Connection, account_id: i64, folder: &str) -> Result<Option<FolderPos>, String> {
+pub fn folder_pos(conn: &Connection, account_id: i64, folder: &str) -> Result<Option<FolderPos>, DbError> {
     conn.query_row(
         "SELECT uid_validity, top_uid, cursor, asc_after FROM import_folders WHERE account_id = ?1 AND folder = ?2",
         params![account_id, folder],
         |r| Ok(FolderPos { uid_validity: r.get(0)?, top_uid: r.get(1)?, cursor: r.get(2)?, asc_after: r.get(3)? }),
     )
     .optional()
-    .map_err(err("import folder"))
+    .context("import folder")
 }
 
-pub fn set_folder_pos(conn: &Connection, account_id: i64, folder: &str, p: &FolderPos) -> Result<(), String> {
+pub fn set_folder_pos(conn: &Connection, account_id: i64, folder: &str, p: &FolderPos) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO import_folders (account_id, folder, uid_validity, top_uid, cursor, asc_after) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(account_id, folder) DO UPDATE SET uid_validity = ?3, top_uid = ?4, cursor = ?5, asc_after = ?6",
         params![account_id, folder, p.uid_validity, p.top_uid, p.cursor, p.asc_after],
     )
     .map(|_| ())
-    .map_err(err("import folder"))
+    .context("import folder")
 }
 
 // ---------------------------------------------------------------------------
 // Bytes downloaded (rolling 24 hours)
 // ---------------------------------------------------------------------------
 
-pub fn log_bytes(conn: &Connection, account_id: i64, at: i64, bytes: u64) -> Result<(), String> {
+pub fn log_bytes(conn: &Connection, account_id: i64, at: i64, bytes: u64) -> Result<(), DbError> {
     conn.execute("INSERT INTO import_bytes (account_id, at, bytes) VALUES (?1, ?2, ?3)", params![account_id, at, bytes as i64])
         .map(|_| ())
-        .map_err(err("byte log"))
+        .context("byte log")
 }
 
 /// The account's downloads since `since`, oldest first: (time, bytes).
-pub fn bytes_log(conn: &Connection, account_id: i64, since: i64) -> Result<Vec<(i64, u64)>, String> {
+pub fn bytes_log(conn: &Connection, account_id: i64, since: i64) -> Result<Vec<(i64, u64)>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT at, bytes FROM import_bytes WHERE account_id = ?1 AND at > ?2 ORDER BY at")
-        .map_err(err("byte log"))?;
+        .context("byte log")?;
     let rows = stmt
         .query_map(params![account_id, since], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
-        .map_err(err("byte log"))?;
-    rows.collect::<Result<_, _>>().map_err(err("byte log"))
+        .context("byte log")?;
+    rows.collect::<Result<_, _>>().context("byte log")
 }
 
-pub fn prune_bytes(conn: &Connection, before: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM import_bytes WHERE at <= ?1", [before]).map(|_| ()).map_err(err("byte log"))
+pub fn prune_bytes(conn: &Connection, before: i64) -> Result<(), DbError> {
+    conn.execute("DELETE FROM import_bytes WHERE at <= ?1", [before]).map(|_| ()).context("byte log")
 }
 
 // ---------------------------------------------------------------------------
@@ -391,13 +389,13 @@ pub mod result {
 }
 
 /// The import rows of these keys for the account: key → (result, local folder).
-pub fn rows(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashMap<String, (String, Option<String>)>, String> {
+pub fn rows(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashMap<String, (String, Option<String>)>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT result, local_folder FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2")
-        .map_err(err("import ledger"))?;
+        .context("import ledger")?;
     let mut out = HashMap::new();
     for k in keys {
-        if let Some(row) = stmt.query_row(params![account_id, k], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(err("import ledger"))? {
+        if let Some(row) = stmt.query_row(params![account_id, k], |r| Ok((r.get(0)?, r.get(1)?))).optional().context("import ledger")? {
             out.insert(k.clone(), row);
         }
     }
@@ -406,17 +404,17 @@ pub fn rows(conn: &Connection, account_id: i64, keys: &[String]) -> Result<HashM
 
 /// Which of these UIDs of the source folder (at this UIDVALIDITY) the
 /// account's import has settled: their headers need not be read again.
-pub fn settled_uids(conn: &Connection, account_id: i64, folder: &str, uid_validity: u32, uids: &[u32]) -> Result<HashSet<u32>, String> {
+pub fn settled_uids(conn: &Connection, account_id: i64, folder: &str, uid_validity: u32, uids: &[u32]) -> Result<HashSet<u32>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND remote_folder = ?2 AND uid_validity = ?3 AND remote_uid = ?4
                  AND result NOT IN ('pending', 'skipped: deleted at the source')
                  AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')",
         )
-        .map_err(err("import ledger"))?;
+        .context("import ledger")?;
     let mut out = HashSet::new();
     for &uid in uids {
-        if stmt.exists(params![account_id, folder, uid_validity, uid]).map_err(err("import ledger"))? {
+        if stmt.exists(params![account_id, folder, uid_validity, uid]).context("import ledger")? {
             out.insert(uid);
         }
     }
@@ -425,7 +423,7 @@ pub fn settled_uids(conn: &Connection, account_id: i64, folder: &str, uid_validi
 
 /// Claim a message before downloading it (`pending`). False when the ledger
 /// already has it (another run, or the user's other fetch got there first).
-pub fn begin(conn: &Connection, e: &ImportEntry) -> Result<bool, String> {
+pub fn begin(conn: &Connection, e: &ImportEntry) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "INSERT OR IGNORE INTO fetch_ledger
@@ -433,12 +431,12 @@ pub fn begin(conn: &Connection, e: &ImportEntry) -> Result<bool, String> {
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?9, ?10)",
             params![e.account_id, e.remote_folder, e.remote_uid, e.uid_validity, e.key, e.size, e.at, e.gm_msgid, e.message_id, e.local_folder],
         )
-        .map_err(err("import ledger"))?;
+        .context("import ledger")?;
     Ok(n > 0)
 }
 
 /// Record a message's result: a new row, or the result of its `pending` one.
-pub fn record(conn: &Connection, e: &ImportEntry) -> Result<(), String> {
+pub fn record(conn: &Connection, e: &ImportEntry) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO fetch_ledger
              (account_id, remote_folder, remote_uid, uid_validity, message_key, size, fetched_at, result, gm_msgid, message_id, local_folder, local_uid)
@@ -454,25 +452,25 @@ pub fn record(conn: &Connection, e: &ImportEntry) -> Result<(), String> {
         ],
     )
     .map(|_| ())
-    .map_err(err("import ledger"))
+    .context("import ledger")
 }
 
 /// Drop the row of a message skipped as deleted at the source that is no
 /// longer marked so (undeleted there): it is looked at anew.
-pub fn forget_deleted_at_source(conn: &Connection, account_id: i64, key: &str) -> Result<(), String> {
+pub fn forget_deleted_at_source(conn: &Connection, account_id: i64, key: &str) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2 AND result = ?3",
         params![account_id, key, result::DELETED_AT_SOURCE],
     )
     .map(|_| ())
-    .map_err(err("import ledger"))
+    .context("import ledger")
 }
 
 /// Drop the `pending` row of a message that certainly did not arrive.
-pub fn forget_pending(conn: &Connection, account_id: i64, key: &str) -> Result<(), String> {
+pub fn forget_pending(conn: &Connection, account_id: i64, key: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM fetch_ledger WHERE account_id = ?1 AND message_key = ?2 AND result = 'pending'", params![account_id, key])
         .map(|_| ())
-        .map_err(err("import ledger"))
+        .context("import ledger")
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +478,7 @@ pub fn forget_pending(conn: &Connection, account_id: i64, key: &str) -> Result<(
 // ---------------------------------------------------------------------------
 
 /// `begin` for the folders import: the claim and its fingerprint at once.
-pub fn begin_fp(conn: &Connection, e: &ImportEntry, fingerprint: &str) -> Result<bool, String> {
+pub fn begin_fp(conn: &Connection, e: &ImportEntry, fingerprint: &str) -> Result<bool, DbError> {
     crate::write_atomic(conn, |conn| {
         let new = begin(conn, e)?;
         set_fingerprint(conn, e.account_id, &e.key, fingerprint)?;
@@ -489,20 +487,20 @@ pub fn begin_fp(conn: &Connection, e: &ImportEntry, fingerprint: &str) -> Result
 }
 
 /// `record` for the folders import, with the message's fingerprint.
-pub fn record_fp(conn: &Connection, e: &ImportEntry, fingerprint: &str) -> Result<(), String> {
+pub fn record_fp(conn: &Connection, e: &ImportEntry, fingerprint: &str) -> Result<(), DbError> {
     crate::write_atomic(conn, |conn| {
         record(conn, e)?;
         set_fingerprint(conn, e.account_id, &e.key, fingerprint)
     })
 }
 
-fn set_fingerprint(conn: &Connection, account_id: i64, key: &str, fingerprint: &str) -> Result<(), String> {
+fn set_fingerprint(conn: &Connection, account_id: i64, key: &str, fingerprint: &str) -> Result<(), DbError> {
     conn.execute(
         "UPDATE fetch_ledger SET fingerprint = ?3 WHERE account_id = ?1 AND message_key = ?2 AND fingerprint IS NULL",
         params![account_id, key, fingerprint],
     )
     .map(|_| ())
-    .map_err(err("import ledger"))
+    .context("import ledger")
 }
 
 /// A row of the folders import found by its fingerprint.
@@ -517,13 +515,13 @@ pub struct FingerprintRow {
 /// The account's rows of the source folder with these fingerprints (any
 /// UIDVALIDITY): fingerprint → its row. A folder renumbered at the source
 /// finds what it imported before by them.
-pub fn by_fingerprint(conn: &Connection, account_id: i64, folder: &str, fingerprints: &[String]) -> Result<HashMap<String, FingerprintRow>, String> {
+pub fn by_fingerprint(conn: &Connection, account_id: i64, folder: &str, fingerprints: &[String]) -> Result<HashMap<String, FingerprintRow>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT message_key, result, local_folder, uid_validity FROM fetch_ledger
              WHERE account_id = ?1 AND remote_folder = ?2 AND fingerprint = ?3 ORDER BY id LIMIT 1",
         )
-        .map_err(err("import ledger"))?;
+        .context("import ledger")?;
     let mut out = HashMap::new();
     for fp in fingerprints {
         let row = stmt
@@ -531,7 +529,7 @@ pub fn by_fingerprint(conn: &Connection, account_id: i64, folder: &str, fingerpr
                 Ok(FingerprintRow { key: r.get(0)?, result: r.get(1)?, local_folder: r.get(2)?, uid_validity: r.get(3)? })
             })
             .optional()
-            .map_err(err("import ledger"))?;
+            .context("import ledger")?;
         if let Some(row) = row {
             out.insert(fp.clone(), row);
         }
@@ -542,30 +540,30 @@ pub fn by_fingerprint(conn: &Connection, account_id: i64, folder: &str, fingerpr
 /// Move a row of the folders import to the message's new key and UID (its
 /// folder was renumbered at the source): counted once, and settled by UID
 /// from then on. False when the new key has a row already.
-pub fn rekey(conn: &Connection, account_id: i64, old_key: &str, new_key: &str, uid_validity: u32, uid: u32) -> Result<bool, String> {
+pub fn rekey(conn: &Connection, account_id: i64, old_key: &str, new_key: &str, uid_validity: u32, uid: u32) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "UPDATE OR IGNORE fetch_ledger SET message_key = ?3, uid_validity = ?4, remote_uid = ?5 WHERE account_id = ?1 AND message_key = ?2",
             params![account_id, old_key, new_key, uid_validity, uid],
         )
-        .map_err(err("import ledger"))?;
+        .context("import ledger")?;
     Ok(n > 0)
 }
 
 /// Which of these UIDs of the source folder (at this UIDVALIDITY) the
 /// ongoing fetch of the account delivered here (by the INBOX fetch, its
 /// backfill or the spam fetch): mail without a Message-ID is known by them.
-pub fn fetched_uids(conn: &Connection, account_id: i64, folder: &str, uid_validity: u32, uids: &[u32]) -> Result<HashSet<u32>, String> {
+pub fn fetched_uids(conn: &Connection, account_id: i64, folder: &str, uid_validity: u32, uids: &[u32]) -> Result<HashSet<u32>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger WHERE account_id = ?1 AND remote_folder = ?2 AND uid_validity = ?3 AND remote_uid = ?4
                  AND result IN ('lmtp', 'append', 'local') AND gm_msgid IS NULL
                  AND message_key NOT LIKE 'gmuid:%' AND message_key NOT LIKE 'imp:%'",
         )
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashSet::new();
     for &uid in uids {
-        if stmt.exists(params![account_id, folder, uid_validity, uid]).map_err(err("ledger lookup"))? {
+        if stmt.exists(params![account_id, folder, uid_validity, uid]).context("ledger lookup")? {
             out.insert(uid);
         }
     }
@@ -575,18 +573,18 @@ pub fn fetched_uids(conn: &Connection, account_id: i64, folder: &str, uid_validi
 /// The folders here this account's folders import put a message with this
 /// Message-ID in, from source folders other than `folder` (Message-ID →
 /// folders here): such a copy is the import's own, not mail that was here.
-pub fn imported_from_elsewhere(conn: &Connection, account_id: i64, folder: &str, message_ids: &[String]) -> Result<HashMap<String, HashSet<String>>, String> {
+pub fn imported_from_elsewhere(conn: &Connection, account_id: i64, folder: &str, message_ids: &[String]) -> Result<HashMap<String, HashSet<String>>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT local_folder FROM fetch_ledger WHERE account_id = ?1 AND message_id = ?2 AND remote_folder != ?3
                  AND message_key LIKE 'imp:%' AND result = 'import' AND local_folder IS NOT NULL",
         )
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out: HashMap<String, HashSet<String>> = HashMap::new();
     for id in message_ids {
-        let rows = stmt.query_map(params![account_id, id, folder], |r| r.get::<_, String>(0)).map_err(err("ledger lookup"))?;
+        let rows = stmt.query_map(params![account_id, id, folder], |r| r.get::<_, String>(0)).context("ledger lookup")?;
         for f in rows {
-            out.entry(id.clone()).or_default().insert(f.map_err(err("ledger lookup"))?);
+            out.entry(id.clone()).or_default().insert(f.context("ledger lookup")?);
         }
     }
     Ok(out)
@@ -599,19 +597,19 @@ pub fn imported_from_elsewhere(conn: &Connection, account_id: i64, folder: &str,
 /// when it is the same message (its fingerprint, else its size): two
 /// different mails with one Message-ID in a folder (scripts, some devices)
 /// both come in.
-pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, message_id: &str, size: u32, fingerprint: &str) -> Result<bool, String> {
+pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, message_id: &str, size: u32, fingerprint: &str) -> Result<bool, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT message_key, size, fingerprint FROM fetch_ledger WHERE account_id = ?1 AND result != 'pending'
                  AND (message_key = ?2
                       OR (message_id = ?2 AND result IN ('import', 'local') AND NOT (message_key LIKE 'imp:%' AND remote_folder != ?3)))",
         )
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let rows = stmt
         .query_map(params![account_id, message_id, folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)))
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     for row in rows {
-        let (key, row_size, row_fp) = row.map_err(err("ledger lookup"))?;
+        let (key, row_size, row_fp) = row.context("ledger lookup")?;
         let same = if !key.starts_with("imp:") {
             // The ongoing fetch's row of this Message-ID.
             true
@@ -632,17 +630,17 @@ pub fn known_for_folder(conn: &Connection, account_id: i64, folder: &str, messag
 /// delivered row of the ongoing fetch (any account), or an imported row of
 /// another import (any account; `account_id`'s own rows are keyed by Gmail
 /// id and checked by key).
-pub fn delivered_ids(conn: &Connection, account_id: i64, message_ids: &[String]) -> Result<HashSet<String>, String> {
+pub fn delivered_ids(conn: &Connection, account_id: i64, message_ids: &[String]) -> Result<HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT 1 FROM fetch_ledger WHERE
                  (message_key = ?1 AND result IN ('lmtp', 'append', 'local'))
               OR (message_id = ?1 AND result = 'import' AND account_id != ?2)",
         )
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashSet::new();
     for id in message_ids {
-        if stmt.exists(params![id, account_id]).map_err(err("ledger lookup"))? {
+        if stmt.exists(params![id, account_id]).context("ledger lookup")? {
             out.insert(id.clone());
         }
     }
@@ -651,13 +649,13 @@ pub fn delivered_ids(conn: &Connection, account_id: i64, message_ids: &[String])
 
 /// Which of these Message-IDs an import has a row of (any account, any
 /// result): cleanup at the source never trashes them by a copy here.
-pub fn imported_ids(conn: &Connection, message_ids: &[String]) -> Result<HashSet<String>, String> {
+pub fn imported_ids(conn: &Connection, message_ids: &[String]) -> Result<HashSet<String>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT 1 FROM fetch_ledger WHERE message_id = ?1 AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')")
-        .map_err(err("ledger lookup"))?;
+        .context("ledger lookup")?;
     let mut out = HashSet::new();
     for id in message_ids {
-        if stmt.exists([id]).map_err(err("ledger lookup"))? {
+        if stmt.exists([id]).context("ledger lookup")? {
             out.insert(id.clone());
         }
     }
@@ -687,16 +685,16 @@ fn is_import_row() -> &'static str {
     "account_id = ?1 AND (gm_msgid IS NOT NULL OR message_key LIKE 'gmuid:%' OR message_key LIKE 'imp:%')"
 }
 
-pub fn counts(conn: &Connection, account_id: i64) -> Result<Counts, String> {
+pub fn counts(conn: &Connection, account_id: i64) -> Result<Counts, DbError> {
     let mut stmt = conn
         .prepare_cached(&format!("SELECT result, COUNT(*), COALESCE(SUM(size), 0) FROM fetch_ledger WHERE {} GROUP BY result", is_import_row()))
-        .map_err(err("import counts"))?;
+        .context("import counts")?;
     let rows = stmt
         .query_map([account_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?, r.get::<_, i64>(2)?)))
-        .map_err(err("import counts"))?;
+        .context("import counts")?;
     let mut c = Counts::default();
     for row in rows {
-        let (result, n, size) = row.map_err(err("import counts"))?;
+        let (result, n, size) = row.context("import counts")?;
         if result == result::PENDING {
             continue;
         }
@@ -718,15 +716,15 @@ pub fn counts(conn: &Connection, account_id: i64) -> Result<Counts, String> {
 }
 
 /// The latest reasons messages failed (for the summary).
-pub fn failures(conn: &Connection, account_id: i64, limit: u32) -> Result<Vec<String>, String> {
+pub fn failures(conn: &Connection, account_id: i64, limit: u32) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare(&format!(
             "SELECT result FROM fetch_ledger WHERE {} AND result LIKE 'failed:%' ORDER BY fetched_at DESC, id DESC LIMIT ?2",
             is_import_row()
         ))
-        .map_err(err("import failures"))?;
-    let rows = stmt.query_map(params![account_id, limit], |r| r.get(0)).map_err(err("import failures"))?;
-    rows.collect::<Result<_, _>>().map_err(err("import failures"))
+        .context("import failures")?;
+    let rows = stmt.query_map(params![account_id, limit], |r| r.get(0)).context("import failures")?;
+    rows.collect::<Result<_, _>>().context("import failures")
 }
 
 // ---------------------------------------------------------------------------
@@ -734,17 +732,17 @@ pub fn failures(conn: &Connection, account_id: i64, limit: u32) -> Result<Vec<St
 // ---------------------------------------------------------------------------
 
 /// Before the APPEND: a message with this Message-ID arriving in `folder` is imported.
-pub fn quiet_by_id(conn: &Connection, folder: &str, message_id: &str, now: i64) -> Result<(), String> {
+pub fn quiet_by_id(conn: &Connection, folder: &str, message_id: &str, now: i64) -> Result<(), DbError> {
     conn.execute("INSERT INTO import_quiet (folder, message_id, created_at) VALUES (?1, ?2, ?3)", params![folder, message_id, now])
         .map(|_| ())
-        .map_err(err("quiet mark"))
+        .context("quiet mark")
 }
 
 /// After the APPEND: the UID it got (APPENDUID).
-pub fn quiet_by_uid(conn: &Connection, folder: &str, uid: u32, now: i64) -> Result<(), String> {
+pub fn quiet_by_uid(conn: &Connection, folder: &str, uid: u32, now: i64) -> Result<(), DbError> {
     conn.execute("INSERT INTO import_quiet (folder, uid, created_at) VALUES (?1, ?2, ?3)", params![folder, uid, now])
         .map(|_| ())
-        .map_err(err("quiet mark"))
+        .context("quiet mark")
 }
 
 /// Whether the message `uid` (with this Message-ID) of `folder` was imported.
@@ -756,8 +754,8 @@ pub fn is_quiet(conn: &Connection, folder: &str, uid: u32, message_id: Option<&s
     .unwrap_or(false)
 }
 
-pub fn prune_quiet(conn: &Connection, before: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM import_quiet WHERE created_at < ?1", [before]).map(|_| ()).map_err(err("quiet marks"))
+pub fn prune_quiet(conn: &Connection, before: i64) -> Result<(), DbError> {
+    conn.execute("DELETE FROM import_quiet WHERE created_at < ?1", [before]).map(|_| ()).context("quiet marks")
 }
 
 /// Messages here waiting for the deep indexer (bodies not read yet).

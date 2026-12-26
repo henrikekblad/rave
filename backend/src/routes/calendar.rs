@@ -275,7 +275,7 @@ pub async fn import_ics(
         Ok(Ok((created_events, skipped, calendar)))
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     .map_err(calendars_error)?;
     let (created_events, skipped, calendar) = found;
     if !created_events.is_empty() {
@@ -304,7 +304,7 @@ pub async fn list_calendars(
 ) -> Result<Response, AppError> {
     let own = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |conn| Ok(db::calendars::list(conn)))
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
         .map_err(calendars_error)?;
     let env = sharing::Env::of(&services);
     let counts = sharing::member_counts(&env, &session.user_hash).await.map_err(share_error)?;
@@ -425,7 +425,7 @@ pub async fn create_calendar(
         Ok(db::calendars::create(conn, &body.name, &body.color))
     })
     .await
-    .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
     .map_err(calendars_error)?;
     notify(&services, &session.user_hash, Some(created.id), None).await;
     Ok((axum::http::StatusCode::CREATED, Json(created)).into_response())
@@ -440,7 +440,7 @@ pub async fn update_calendar(
 ) -> Result<Response, AppError> {
     let updated = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| Ok(db::calendars::update(conn, id, &body)))
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
         .map_err(calendars_error)?;
     notify(&services, &session.user_hash, Some(updated.id), None).await;
     Ok(Json(updated).into_response())
@@ -456,7 +456,7 @@ pub async fn delete_calendar(
 ) -> Result<Response, AppError> {
     let check = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| Ok(db::calendars::get(conn, id)))
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
         .map_err(calendars_error)?;
     match check {
         None => return Err(calendars_error(CalendarsError::NotFound)),
@@ -467,7 +467,7 @@ pub async fn delete_calendar(
     sharing::calendar_deleted(&env, &services.event_bus, &session.user_hash, &session.email, id).await.map_err(share_error)?;
     let events = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| Ok(db::calendars::delete(conn, id)))
         .await
-        .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
         .map_err(calendars_error)?;
     sharing::changed(&env, &services.event_bus, &session.user_hash, &[], &[id]).await;
     Ok(Json(serde_json::json!({ "status": "deleted", "events": events })).into_response())
@@ -614,12 +614,9 @@ pub async fn update_calendar_settings(
         db::calendar::update_calendar_settings(conn, &body)
     })
     .await
-    .map_err(|e| {
-        if e.starts_with("Invalid ") {
-            AppError::BadRequest(e).with_code(crate::error::codes::INVALID_SETTING).with_detail("week_starts_on")
-        } else {
-            AppError::InternalError(format!("Database error: {e}"))
-        }
+    .map_err(|e| match e {
+        db::DbError::Invalid(m) => AppError::BadRequest(m.into_owned()).with_code(crate::error::codes::INVALID_SETTING).with_detail("week_starts_on"),
+        e => AppError::InternalError(format!("Database error: {e}")),
     })?;
 
     Ok(Json(settings).into_response())

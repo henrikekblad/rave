@@ -2272,7 +2272,7 @@ async fn an_invitation_is_pinned_to_its_provider() {
     crate::db::server::with_server_db(&e.server_db, move |c| {
         c.execute("UPDATE sso_invitations SET provider_id = 'example' WHERE id = ?1", [third_id])
             .map_err(|e| e.to_string())?;
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -2358,7 +2358,7 @@ async fn an_expired_invitation_cannot_be_accepted_at_the_callback() {
     crate::db::server::with_server_db(&e.server_db, move |c| {
         c.execute("UPDATE sso_invitations SET expires_at = 1 WHERE id = ?1", [id])
             .map_err(|e| e.to_string())?;
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();

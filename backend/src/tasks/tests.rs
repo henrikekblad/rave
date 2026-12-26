@@ -55,7 +55,7 @@ async fn local_tasks_are_created_changed_completed_and_deleted() {
         c.execute("INSERT INTO cal_sources (kind, name, url_enc, host, tasks) VALUES ('caldav', 'Server', x'', 'dav.example.com', 1)", []).map_err(store::sql)?;
         let s = c.last_insert_rowid();
         c.execute("INSERT INTO task_lists (kind, source_id, remote_id, name) VALUES ('caldav', ?1, 'https://dav.example.com/t/', 'Remote')", [s]).map_err(store::sql)?;
-        Ok(c.last_insert_rowid())
+        Ok::<_, String>(c.last_insert_rowid())
     })
     .await
     .unwrap();
@@ -199,7 +199,7 @@ async fn the_mail_is_found_where_it_is_now() {
                     uid_validity: 0,
                     highest_modseq: 0,
                 };
-                crate::db::folders::upsert_folder(c, f).map_err(|e| e.to_string())?;
+                crate::db::folders::upsert_folder(c, f)?;
                 crate::db::messages::upsert_message(c, folder, uid, p).map(|_| ())
             })
             .await

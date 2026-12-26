@@ -74,7 +74,7 @@ pub async fn mail(
                 None => {
                     let folders = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::folders::get_all_folders)
                         .await
-                        .map_err(AppError::InternalError)?;
+                        .map_err(AppError::from)?;
                     crate::tag_jobs::find_archive(&folders).ok_or_else(|| AppError::NotFound("There is no archive folder".to_string()))?
                 }
             };
@@ -109,7 +109,7 @@ async fn special_folder(session: &SessionState, services: &AppServices, folder: 
     let wanted = root.special(kind);
     let folders = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::folders::get_all_folders)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     if !folders.iter().any(|f| f.name == wanted) {
         return Err(AppError::NotFound(format!("The shared mailbox has no {} folder", kind.folder()))
             .with_code(crate::error::codes::SHARED_MAILBOX_NO_FOLDER)

@@ -152,7 +152,7 @@ pub async fn run_on_session(
         let id = account.id;
         db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_accounts::clear_backfill(c, id))
             .await
-            .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+            .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
     }
     Ok((report, by_folder))
 }
@@ -176,7 +176,7 @@ pub async fn fetch_folder(
         let role = role.as_str();
         db::pool::with_user_db(dbm, user_hash, move |c| db::fetch_accounts::get_folder_state(c, id, role))
             .await
-            .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+            .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?
     };
 
     let backfill: Vec<u32> = match account.backfill_days {
@@ -220,7 +220,7 @@ pub async fn fetch_folder(
         async move {
             db::pool::with_user_db(dbm, user_hash, move |c| db::fetch_accounts::set_folder_state(c, id, role, &st))
                 .await
-                .map_err(|e| FetchError::new(codes::PROTOCOL, &e))
+                .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))
         }
     };
     save_state(last_uid).await?;
@@ -249,7 +249,7 @@ pub async fn fetch_folder(
                 Ok((db::fetch_accounts::ledger_known(c, id, &keys)?, db::fetch_accounts::ledger_pending(c, id, &keys)?))
             })
             .await
-            .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+            .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?
         };
         // Delivery begun but not confirmed (a crash in between): did it arrive?
         let unconfirmed: Vec<String> = metas
@@ -318,7 +318,7 @@ pub async fn fetch_folder(
                     Ok(token)
                 })
                 .await
-                .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+                .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?;
                 match svc.deliver(&target, role, meta, raw, Some(&token)).await {
                     Ok(d) => {
                         if matches!(d, Delivered::Rejected(_)) {
@@ -410,7 +410,7 @@ async fn arrived_here(
 ) -> Result<HashMap<String, Vec<db::fetch_accounts::LocalCopy>>, FetchError> {
     let mut found = local_copies(svc, user_hash, creds, keys, searches).await?;
     let Some(creds) = creds else { return Ok(found) };
-    let junk = db::pool::with_user_db(&svc.db, user_hash, |c| Ok(db::fetch_accounts::local_junk_folder(c))).await.unwrap_or_else(|_| "Junk".into());
+    let junk = db::pool::with_user_db(&svc.db, user_hash, |c| Ok(db::fetch_accounts::local_junk_folder(c))).await.unwrap_or_else(|_: String| "Junk".into());
     let folders: Vec<String> = match role {
         Role::Spam => vec![junk],
         Role::Inbox => ["INBOX".to_string()].into_iter().chain(target.deliver_folder.map(String::from)).chain([junk]).collect(),
@@ -447,7 +447,7 @@ async fn record(svc: &FetchService, user_hash: &str, entry: LedgerEntry) -> Resu
     db::pool::with_user_db(&svc.db, user_hash, move |c| db::fetch_accounts::ledger_record(c, &entry))
         .await
         .map(|_| ())
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))
+        .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))
 }
 
 /// The ledger result of a message over the size limit.

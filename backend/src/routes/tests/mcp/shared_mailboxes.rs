@@ -31,7 +31,7 @@ async fn mailbox(e: &Env, owner: &str, id: i64, role: Role, allowed: bool, ticke
             ids.push(id);
             store::set_token_mailboxes(c, &token_id, &ids).map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -424,7 +424,7 @@ async fn members_tick_only_mailboxes_that_allow_agents_and_adding_one_asks_for_t
     let (t, app, headers) = token_app(|_| {});
     let (server_db, admin, account_id) = (t.services.server_db.clone(), t.services.admin.clone(), t.auth.1.clone());
     let ids = crate::db::server::with_server_db(&server_db, |c| {
-        let s = |e: store::SharedDbError| e.to_string();
+        let s = |e: crate::db::DbError| e.to_string();
         let open = store::create(c, "agents-api-open@example.com", "h1", "Open", b"x", 1, "a").map_err(s)?;
         let closed = store::create(c, "agents-api-closed@example.com", "h2", "Closed", b"x", 1, "a").map_err(s)?;
         let others = store::create(c, "agents-api-others@example.com", "h3", "Others", b"x", 1, "a").map_err(s)?;
@@ -433,7 +433,7 @@ async fn members_tick_only_mailboxes_that_allow_agents_and_adding_one_asks_for_t
         store::set_member(c, others, "bob@example.com", Role::Send, 2, "a").map_err(s)?;
         store::set_agents_allowed(c, open, true).map_err(s)?;
         store::set_agents_allowed(c, others, true).map_err(s)?;
-        Ok((open, closed, others))
+        Ok::<_, String>((open, closed, others))
     })
     .await
     .unwrap();

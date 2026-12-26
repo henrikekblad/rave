@@ -23,7 +23,8 @@
 
 use crate::auth::app_tokens::{self, VerifiedToken};
 use crate::db;
-use crate::db::shared_mailboxes::{self as store, Reached, SharedDbError};
+use crate::db::DbError;
+use crate::db::shared_mailboxes::{self as store, Reached};
 use crate::error::{AppError, codes};
 
 /// What an agent's session carries (`AccountSession::agent`): the token and
@@ -60,10 +61,10 @@ impl AgentAccess {
 /// cannot be read (the agent then sees only the user's own mail).
 pub async fn load(server: &db::server::ServerDb, token: &VerifiedToken) -> AgentAccess {
     let (id, login) = (token.id.clone(), token.login.clone());
-    let shared = match db::server::with_server_db_as(server, move |c| store::agent_reach(c, &id, &login)).await {
+    let shared = match db::server::with_server_db(server, move |c| store::agent_reach(c, &id, &login)).await {
         Ok(rows) => rows,
         Err(e) => {
-            let e: SharedDbError = e;
+            let e: DbError = e;
             tracing::warn!(error = %e, "Shared mailboxes: an agent's reach could not be read; none for this call");
             Vec::new()
         }
@@ -88,10 +89,10 @@ pub fn refused(message: &str) -> AppError {
 /// member's own right to send is checked apart (`send_credentials`).
 pub async fn may_send_now(server: &db::server::ServerDb, token_id: &str, member: &str, mailbox_id: i64) -> Result<(), AppError> {
     let (id, login) = (token_id.to_string(), member.trim().to_lowercase());
-    let found = db::server::with_server_db_as(server, move |c| {
-        let token = db::app_tokens::find(c, &id).map_err(SharedDbError::Unavailable)?;
+    let found = db::server::with_server_db(server, move |c| {
+        let token = db::app_tokens::find(c, &id).map_err(|e| DbError::Unavailable(e.to_string()))?;
         let reach = store::agent_reach(c, &id, &login)?;
-        Ok::<_, SharedDbError>((token, reach))
+        Ok::<_, DbError>((token, reach))
     })
     .await
     .map_err(|e| AppError::InternalError(e.to_string()))?;
@@ -123,5 +124,5 @@ pub async fn may_send_now_global(token_id: &str, member: &str, mailbox_id: i64) 
 /// member of, with the role and whether agents are allowed there.
 pub async fn offered(server: &db::server::ServerDb, login: &str) -> Result<Vec<(store::SharedMailbox, store::Role)>, String> {
     let l = login.trim().to_lowercase();
-    db::server::with_server_db_as(server, move |c| store::memberships(c, &l)).await.map_err(|e: SharedDbError| e.to_string())
+    db::server::with_server_db(server, move |c| store::memberships(c, &l)).await.map_err(|e: DbError| format!("shared mailboxes: {e}"))
 }

@@ -2,6 +2,7 @@
 //! delivery log. The logic is in `crate::webhooks`; this is storage only.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::DbError;
 use serde::Serialize;
 
 /// Delivery log rows are kept this long (seconds)…
@@ -14,10 +15,6 @@ pub const QUEUE_MAX_PER_HOOK: i64 = 1000;
 pub const DONE_KEEP_SECS: i64 = 7 * 24 * 3600;
 /// Events not delivered within this time are given up.
 pub const EVENT_MAX_AGE_SECS: i64 = 24 * 3600;
-
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
 
 /// A hook as stored.
 #[derive(Debug, Clone, PartialEq)]
@@ -78,14 +75,14 @@ fn hook_row(r: &rusqlite::Row) -> rusqlite::Result<Hook> {
     })
 }
 
-pub fn list(conn: &Connection) -> Result<Vec<Hook>, String> {
-    let mut st = conn.prepare(&format!("SELECT {HOOK_COLS} FROM webhooks ORDER BY created_at, id")).map_err(sql)?;
-    let rows = st.query_map([], hook_row).map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+pub fn list(conn: &Connection) -> Result<Vec<Hook>, DbError> {
+    let mut st = conn.prepare(&format!("SELECT {HOOK_COLS} FROM webhooks ORDER BY created_at, id"))?;
+    let rows = st.query_map([], hook_row)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
-pub fn get(conn: &Connection, id: &str) -> Result<Option<Hook>, String> {
-    conn.query_row(&format!("SELECT {HOOK_COLS} FROM webhooks WHERE id = ?1"), [id], hook_row).optional().map_err(sql)
+pub fn get(conn: &Connection, id: &str) -> Result<Option<Hook>, DbError> {
+    conn.query_row(&format!("SELECT {HOOK_COLS} FROM webhooks WHERE id = ?1"), [id], hook_row).optional().map_err(DbError::from)
 }
 
 /// Whether the user has an enabled hook for `event` (cheap; also when the
@@ -95,53 +92,52 @@ pub fn has_enabled_for(conn: &Connection, event: &str) -> bool {
 }
 
 /// Enabled hooks that take `event`.
-pub fn enabled_for(conn: &Connection, event: &str) -> Result<Vec<Hook>, String> {
+pub fn enabled_for(conn: &Connection, event: &str) -> Result<Vec<Hook>, DbError> {
     Ok(list(conn)?.into_iter().filter(|h| h.enabled && h.has_event(event)).collect())
 }
 
 /// The INBOX's UIDVALIDITY and highest cached UID now: a hook's mail baseline.
-pub fn inbox_baseline(conn: &Connection) -> Result<(u32, u32), String> {
+pub fn inbox_baseline(conn: &Connection) -> Result<(u32, u32), DbError> {
     let validity = crate::folders::get_folder(conn, "INBOX")?.map_or(0, |f| f.uid_validity);
     let uid = crate::messages::max_uid(conn, "INBOX")?;
     Ok((validity, uid))
 }
 
 /// A hook's mail baseline (UIDVALIDITY, UID): only newer inbox mail gives events.
-pub fn mail_baseline(conn: &Connection, hook_id: &str) -> Result<(u32, u32), String> {
+pub fn mail_baseline(conn: &Connection, hook_id: &str) -> Result<(u32, u32), DbError> {
     conn.query_row("SELECT mail_uid_validity, mail_after_uid FROM webhooks WHERE id = ?1", params![hook_id], |r| {
         Ok((r.get::<_, i64>(0)? as u32, r.get::<_, i64>(1)? as u32))
     })
     .optional()
-    .map_err(sql)
-    .map(Option::unwrap_or_default)
+    
+    .map(Option::unwrap_or_default).map_err(DbError::from)
 }
 
-pub fn set_mail_baseline(conn: &Connection, hook_id: &str, baseline: (u32, u32)) -> Result<(), String> {
+pub fn set_mail_baseline(conn: &Connection, hook_id: &str, baseline: (u32, u32)) -> Result<(), DbError> {
     conn.execute(
         "UPDATE webhooks SET mail_uid_validity = ?2, mail_after_uid = ?3 WHERE id = ?1",
         params![hook_id, i64::from(baseline.0), i64::from(baseline.1)],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// When a hook began to cover folders beyond the inbox (V139; Unix seconds,
 /// 0: not known): mail that arrived there before gives no event.
-pub fn mail_since(conn: &Connection, hook_id: &str) -> Result<i64, String> {
+pub fn mail_since(conn: &Connection, hook_id: &str) -> Result<i64, DbError> {
     conn.query_row("SELECT mail_since FROM webhooks WHERE id = ?1", params![hook_id], |r| r.get::<_, i64>(0))
         .optional()
-        .map_err(sql)
-        .map(Option::unwrap_or_default)
+        
+        .map(Option::unwrap_or_default).map_err(DbError::from)
 }
 
-pub fn set_mail_since(conn: &Connection, hook_id: &str, at: i64) -> Result<(), String> {
-    conn.execute("UPDATE webhooks SET mail_since = ?2 WHERE id = ?1", params![hook_id, at]).map_err(sql)?;
+pub fn set_mail_since(conn: &Connection, hook_id: &str, at: i64) -> Result<(), DbError> {
+    conn.execute("UPDATE webhooks SET mail_since = ?2 WHERE id = ?1", params![hook_id, at])?;
     Ok(())
 }
 
 /// Insert a new hook, unless the user has `max` already. Returns whether it was added.
-pub fn insert(conn: &Connection, h: &Hook, max: i64) -> Result<bool, String> {
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM webhooks", [], |r| r.get(0)).map_err(sql)?;
+pub fn insert(conn: &Connection, h: &Hook, max: i64) -> Result<bool, DbError> {
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM webhooks", [], |r| r.get(0))?;
     if n >= max {
         return Ok(false);
     }
@@ -169,13 +165,12 @@ pub fn insert(conn: &Connection, h: &Hook, max: i64) -> Result<bool, String> {
             h.created_at,
             h.updated_at
         ],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(true)
 }
 
 /// Store every field a user or the dispatcher can change.
-pub fn save(conn: &Connection, h: &Hook) -> Result<bool, String> {
+pub fn save(conn: &Connection, h: &Hook) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "UPDATE webhooks SET name = ?2, url_sealed = ?3, url_display = ?4, secret_sealed = ?5, prev_secret_sealed = ?6,
@@ -204,30 +199,28 @@ pub fn save(conn: &Connection, h: &Hook) -> Result<bool, String> {
                 h.last_attempt_at,
                 h.updated_at
             ],
-        )
-        .map_err(sql)?;
+        )?;
     Ok(n > 0)
 }
 
 /// Delete a hook with its queue and log.
-pub fn delete(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete(conn: &Connection, id: &str) -> Result<bool, DbError> {
     crate::write_atomic(conn, |conn| delete_in(conn, id))
 }
 
-fn delete_in(conn: &Connection, id: &str) -> Result<bool, String> {
-    let n = conn.execute("DELETE FROM webhooks WHERE id = ?1", [id]).map_err(sql)?;
-    conn.execute("DELETE FROM webhook_events WHERE hook_id = ?1", [id]).map_err(sql)?;
-    conn.execute("DELETE FROM webhook_attempts WHERE hook_id = ?1", [id]).map_err(sql)?;
+fn delete_in(conn: &Connection, id: &str) -> Result<bool, DbError> {
+    let n = conn.execute("DELETE FROM webhooks WHERE id = ?1", [id])?;
+    conn.execute("DELETE FROM webhook_events WHERE hook_id = ?1", [id])?;
+    conn.execute("DELETE FROM webhook_attempts WHERE hook_id = ?1", [id])?;
     Ok(n > 0)
 }
 
 /// Turn every enabled hook off with `reason` and drop their queued events
 /// (password change, account reset). Returns how many were turned off.
-pub fn pause_all(conn: &Connection, reason: &str, now: i64) -> Result<usize, String> {
+pub fn pause_all(conn: &Connection, reason: &str, now: i64) -> Result<usize, DbError> {
     let n = conn
-        .execute("UPDATE webhooks SET enabled = 0, disabled_reason = ?1, updated_at = ?2 WHERE enabled = 1", params![reason, now])
-        .map_err(sql)?;
-    conn.execute("UPDATE webhook_events SET state = 'dropped', finished_at = ?1 WHERE state = 'queued'", [now]).map_err(sql)?;
+        .execute("UPDATE webhooks SET enabled = 0, disabled_reason = ?1, updated_at = ?2 WHERE enabled = 1", params![reason, now])?;
+    conn.execute("UPDATE webhook_events SET state = 'dropped', finished_at = ?1 WHERE state = 'queued'", [now])?;
     Ok(n)
 }
 
@@ -259,14 +252,13 @@ pub struct NewEvent<'a> {
 /// Queue an event for a hook. Returns false when the same `dedupe_key` was
 /// queued for this hook before (kept [`DONE_KEEP_SECS`]). Past
 /// [`QUEUE_MAX_PER_HOOK`] the oldest queued events are dropped.
-pub fn enqueue(conn: &Connection, e: &NewEvent) -> Result<bool, String> {
+pub fn enqueue(conn: &Connection, e: &NewEvent) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "INSERT OR IGNORE INTO webhook_events (hook_id, event_id, delivery_id, event_type, dedupe_key, body, state, attempts, next_attempt_at, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', 0, ?7, ?7)",
             params![e.hook_id, e.event_id, e.delivery_id, e.event_type, e.dedupe_key, e.body, e.now],
-        )
-        .map_err(sql)?;
+        )?;
     if n == 0 {
         return Ok(false);
     }
@@ -276,8 +268,7 @@ pub fn enqueue(conn: &Connection, e: &NewEvent) -> Result<bool, String> {
              WHERE hook_id = ?1 AND state = 'queued' AND id NOT IN
                (SELECT id FROM webhook_events WHERE hook_id = ?1 AND state = 'queued' ORDER BY id DESC LIMIT ?3)",
             params![e.hook_id, e.now, QUEUE_MAX_PER_HOOK],
-        )
-        .map_err(sql)?;
+        )?;
     if dropped > 0 {
         tracing::warn!(hook = %e.hook_id, dropped, "Webhook queue full: oldest events dropped");
     }
@@ -301,12 +292,11 @@ fn event_row(r: &rusqlite::Row) -> rusqlite::Result<QueuedEvent> {
 
 /// The oldest queued event of each enabled hook (one request in flight per
 /// hook, in queue order). Events past [`EVENT_MAX_AGE_SECS`] are given up first.
-pub fn heads(conn: &Connection, now: i64) -> Result<Vec<QueuedEvent>, String> {
+pub fn heads(conn: &Connection, now: i64) -> Result<Vec<QueuedEvent>, DbError> {
     conn.execute(
         "UPDATE webhook_events SET state = 'failed', finished_at = ?1 WHERE state = 'queued' AND created_at < ?2",
         params![now, now - EVENT_MAX_AGE_SECS],
-    )
-    .map_err(sql)?;
+    )?;
     let mut st = conn
         .prepare(
             "SELECT e.id, e.hook_id, e.event_id, e.delivery_id, e.event_type, e.body, e.attempts, e.client_errors, e.next_attempt_at, e.created_at
@@ -314,10 +304,9 @@ pub fn heads(conn: &Connection, now: i64) -> Result<Vec<QueuedEvent>, String> {
              WHERE w.enabled = 1 AND e.state = 'queued'
                AND e.id = (SELECT MIN(id) FROM webhook_events WHERE hook_id = e.hook_id AND state = 'queued')
              ORDER BY e.next_attempt_at",
-        )
-        .map_err(sql)?;
-    let rows = st.query_map([], event_row).map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+        )?;
+    let rows = st.query_map([], event_row)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
 /// Whether any enabled hook has queued events.
@@ -332,55 +321,50 @@ pub fn has_queued(conn: &Connection) -> bool {
 }
 
 /// The event went out (2xx).
-pub fn mark_delivered(conn: &Connection, id: i64, attempts: i64, now: i64) -> Result<(), String> {
+pub fn mark_delivered(conn: &Connection, id: i64, attempts: i64, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE webhook_events SET state = 'delivered', attempts = ?2, finished_at = ?3, next_attempt_at = NULL WHERE id = ?1",
         params![id, attempts, now],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// The event is given up.
-pub fn mark_failed(conn: &Connection, id: i64, attempts: i64, now: i64) -> Result<(), String> {
+pub fn mark_failed(conn: &Connection, id: i64, attempts: i64, now: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE webhook_events SET state = 'failed', attempts = ?2, finished_at = ?3, next_attempt_at = NULL WHERE id = ?1",
         params![id, attempts, now],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// Try again at `next_at`.
-pub fn retry_at(conn: &Connection, id: i64, attempts: i64, client_errors: i64, next_at: i64) -> Result<(), String> {
+pub fn retry_at(conn: &Connection, id: i64, attempts: i64, client_errors: i64, next_at: i64) -> Result<(), DbError> {
     conn.execute(
         "UPDATE webhook_events SET attempts = ?2, client_errors = ?3, next_attempt_at = ?4 WHERE id = ?1",
         params![id, attempts, client_errors, next_at],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// Queue an event again (same body and `id`, attempts from 1). Returns
 /// false when it is not there any more.
-pub fn redeliver(conn: &Connection, hook_id: &str, event_id: &str, now: i64) -> Result<bool, String> {
+pub fn redeliver(conn: &Connection, hook_id: &str, event_id: &str, now: i64) -> Result<bool, DbError> {
     let n = conn
         .execute(
             "UPDATE webhook_events SET state = 'queued', attempts = 0, client_errors = 0, next_attempt_at = ?3, created_at = ?3, finished_at = NULL
              WHERE hook_id = ?1 AND event_id = ?2",
             params![hook_id, event_id, now],
-        )
-        .map_err(sql)?;
+        )?;
     Ok(n > 0)
 }
 
 /// Drop finished events past [`DONE_KEEP_SECS`].
-pub fn prune_events(conn: &Connection, now: i64) -> Result<(), String> {
+pub fn prune_events(conn: &Connection, now: i64) -> Result<(), DbError> {
     conn.execute(
         "DELETE FROM webhook_events WHERE state IN ('delivered', 'failed', 'dropped') AND COALESCE(finished_at, created_at) < ?1",
         [now - DONE_KEEP_SECS],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
@@ -397,29 +381,26 @@ pub struct Attempt {
 }
 
 /// Log an attempt, and prune the hook's log.
-pub fn record_attempt(conn: &Connection, hook_id: &str, a: &Attempt) -> Result<(), String> {
+pub fn record_attempt(conn: &Connection, hook_id: &str, a: &Attempt) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO webhook_attempts (hook_id, event_id, event_type, at, attempt, status, error, duration_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![hook_id, a.event_id, a.event_type, a.at, a.attempt, a.status, a.error, a.duration_ms],
-    )
-    .map_err(sql)?;
+    )?;
     conn.execute(
         "DELETE FROM webhook_attempts WHERE hook_id = ?1 AND (at < ?2 OR id NOT IN
            (SELECT id FROM webhook_attempts WHERE hook_id = ?1 ORDER BY id DESC LIMIT ?3))",
         params![hook_id, a.at - LOG_KEEP_SECS, LOG_MAX_PER_HOOK],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// The newest attempts of a hook.
-pub fn attempts(conn: &Connection, hook_id: &str, limit: i64) -> Result<Vec<Attempt>, String> {
+pub fn attempts(conn: &Connection, hook_id: &str, limit: i64) -> Result<Vec<Attempt>, DbError> {
     let mut st = conn
         .prepare(
             "SELECT event_id, event_type, at, attempt, status, error, duration_ms FROM webhook_attempts
              WHERE hook_id = ?1 ORDER BY id DESC LIMIT ?2",
-        )
-        .map_err(sql)?;
+        )?;
     let rows = st
         .query_map(params![hook_id, limit], |r| {
             Ok(Attempt {
@@ -431,9 +412,8 @@ pub fn attempts(conn: &Connection, hook_id: &str, limit: i64) -> Result<Vec<Atte
                 error: r.get(5)?,
                 duration_ms: r.get(6)?,
             })
-        })
-        .map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+        })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
 /// An event in the queue, as the log shows it (never its body).
@@ -447,13 +427,12 @@ pub struct EventState {
     pub next_attempt_at: Option<i64>,
 }
 
-pub fn recent_events(conn: &Connection, hook_id: &str, limit: i64) -> Result<Vec<EventState>, String> {
+pub fn recent_events(conn: &Connection, hook_id: &str, limit: i64) -> Result<Vec<EventState>, DbError> {
     let mut st = conn
         .prepare(
             "SELECT event_id, event_type, state, attempts, created_at, next_attempt_at FROM webhook_events
              WHERE hook_id = ?1 ORDER BY id DESC LIMIT ?2",
-        )
-        .map_err(sql)?;
+        )?;
     let rows = st
         .query_map(params![hook_id, limit], |r| {
             Ok(EventState {
@@ -464,14 +443,13 @@ pub fn recent_events(conn: &Connection, hook_id: &str, limit: i64) -> Result<Vec
                 created_at: r.get(4)?,
                 next_attempt_at: r.get(5)?,
             })
-        })
-        .map_err(sql)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(sql)
+        })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
 }
 
-pub fn queued_count(conn: &Connection, hook_id: &str) -> Result<i64, String> {
-    conn.query_row("SELECT COUNT(*) FROM webhook_events WHERE hook_id = ?1 AND state = 'queued'", [hook_id], |r| r.get(0))
-        .map_err(sql)
+pub fn queued_count(conn: &Connection, hook_id: &str) -> Result<i64, DbError> {
+    conn.query_row("SELECT COUNT(*) FROM webhook_events WHERE hook_id = ?1 AND state = 'queued'", [hook_id], |r| r.get(0)).map_err(DbError::from)
+        
 }
 
 #[cfg(test)]

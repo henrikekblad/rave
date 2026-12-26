@@ -103,7 +103,7 @@ pub async fn list(
     let f = filter(&q)?;
     let page = db::pool::with_user_db(&dbm, &session.user_hash, move |c| db::activity_log::list(c, &f))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(Json(page).into_response())
 }
 
@@ -123,7 +123,7 @@ pub async fn messages(
     let text: Option<String> = q.q.map(|t| t.chars().take(200).collect());
     let rows = db::pool::with_user_db(&dbm, &session.user_hash, move |c| db::activity_log::messages(c, id, text.as_deref()))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(AppError::from)?
         .ok_or_else(|| AppError::NotFound("No such entry".into()))?;
     Ok(Json(serde_json::json!({ "messages": rows })).into_response())
 }
@@ -135,7 +135,7 @@ pub async fn sources(
 ) -> Result<Response, AppError> {
     let rows = db::pool::with_user_db(&dbm, &session.user_hash, db::activity_log::sources)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     let list: Vec<_> = rows.into_iter().map(|(source, id, name)| serde_json::json!({ "source": source, "id": id, "name": name })).collect();
     Ok(Json(serde_json::json!({ "sources": list })).into_response())
 }
@@ -147,7 +147,7 @@ pub async fn get_settings(
 ) -> Result<Response, AppError> {
     let days = db::pool::with_user_db(&dbm, &session.user_hash, db::activity_log::retention_days)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(Json(serde_json::json!({ "retention_days": days, "max_retention_days": MAX_RETENTION_DAYS })).into_response())
 }
 
@@ -168,7 +168,7 @@ pub async fn update_settings(
     }
     db::pool::with_user_db(&dbm, &session.user_hash, move |c| db::activity_log::set_retention_days(c, days))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     // A shorter period takes effect now, not at the next maintenance pass.
     crate::activity_log::expire(&dbm, &session.user_hash).await;
     Ok(Json(serde_json::json!({ "retention_days": days, "max_retention_days": MAX_RETENTION_DAYS })).into_response())

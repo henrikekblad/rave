@@ -2,6 +2,7 @@
 //! `crate::inline_parts`).
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 
 /// One inline part. `part` is the attachment index (`AttachmentMeta::id`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,7 +15,7 @@ pub struct InlinePart {
 }
 
 /// Store the parts under `key` (idempotent: the key is a hash of the parts).
-pub fn store(conn: &Connection, key: &str, parts: &[InlinePart]) -> Result<(), String> {
+pub fn store(conn: &Connection, key: &str, parts: &[InlinePart]) -> Result<(), DbError> {
     if key.is_empty() {
         return Ok(());
     }
@@ -23,16 +24,16 @@ pub fn store(conn: &Connection, key: &str, parts: &[InlinePart]) -> Result<(), S
             "INSERT OR REPLACE INTO inline_parts (inline_key, part, content_id, content_type, filename, data)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         )
-        .map_err(|e| format!("Failed to prepare inline part insert: {e}"))?;
+        .context("Failed to prepare inline part insert")?;
     for p in parts {
         stmt.execute(params![key, p.part, p.content_id, p.content_type, p.filename, p.data])
-            .map_err(|e| format!("Failed to store inline part: {e}"))?;
+            .context("Failed to store inline part")?;
     }
     Ok(())
 }
 
 /// One part, or `None`.
-pub fn get(conn: &Connection, key: &str, part: u32) -> Result<Option<InlinePart>, String> {
+pub fn get(conn: &Connection, key: &str, part: u32) -> Result<Option<InlinePart>, DbError> {
     conn.query_row(
         "SELECT part, content_id, content_type, filename, data FROM inline_parts WHERE inline_key = ?1 AND part = ?2",
         params![key, part],
@@ -47,7 +48,7 @@ pub fn get(conn: &Connection, key: &str, part: u32) -> Result<Option<InlinePart>
         },
     )
     .optional()
-    .map_err(|e| format!("Failed to read inline part: {e}"))
+    .context("Failed to read inline part")
 }
 
 /// Replace a pre-V056 cached body (data: images in the HTML) with its
@@ -60,15 +61,15 @@ pub fn convert_legacy_body(
     html: Option<&str>,
     key: &str,
     parts: &[InlinePart],
-) -> Result<(), String> {
-    let tx = crate::write_tx(conn).map_err(|e| format!("Failed to begin: {e}"))?;
+) -> Result<(), DbError> {
+    let tx = crate::write_tx(conn).context("Failed to begin")?;
     store(&tx, key, parts)?;
     tx.execute(
         "UPDATE messages SET body_html = COALESCE(?1, body_html), inline_key = ?2 WHERE folder = ?3 AND uid = ?4",
         params![html, key, folder, uid],
     )
-    .map_err(|e| format!("Failed to update converted body: {e}"))?;
-    tx.commit().map_err(|e| format!("Failed to commit: {e}"))
+    .context("Failed to update converted body")?;
+    tx.commit().context("Failed to commit")
 }
 
 #[cfg(test)]

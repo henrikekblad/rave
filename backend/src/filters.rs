@@ -51,7 +51,7 @@ pub(crate) async fn push_sieve_async(
     let ticket = crate::sieve::push_ticket(&session.email);
     let trash = db::pool::with_user_db(db_pool_manager, &session.user_hash, |conn| Ok(trash_folder(conn)))
         .await
-        .unwrap_or_else(|_| "Trash".to_string());
+        .unwrap_or_else(|_: String| "Trash".to_string());
     let config = Arc::clone(config);
     let email = session.email.clone();
     let password = session.password.clone();
@@ -158,7 +158,7 @@ pub(crate) async fn sieve_rules_with_tag_ids(
         db::tags::tag_ids_for_keywords(conn, keywords.iter().map(String::as_str))
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     for a in rules.iter_mut().flat_map(|r| r.actions.iter_mut()).filter(|a| a.action_type == "tag") {
         if let Some(id) = a.action_value.as_ref().and_then(|kw| ids.get(&kw.to_ascii_lowercase())) {
             a.action_value = Some(id.clone());
@@ -175,7 +175,7 @@ fn checked_save_files(actions: Vec<FilterAction>) -> Result<Vec<FilterAction>, A
         .into_iter()
         .map(|mut a| {
             if a.action_type == crate::files::filter_save::ACTION {
-                let options = crate::files::filter_save::SaveFilesOptions::parse(a.action_value.as_deref()).map_err(invalid_filter)?;
+                let options = crate::files::filter_save::SaveFilesOptions::parse(a.action_value.as_deref()).map_err(|e| invalid_filter(e.to_string()))?;
                 a.action_value = Some(serde_json::to_string(&options).map_err(|e| AppError::InternalError(e.to_string()))?);
             }
             Ok(a)
@@ -240,7 +240,7 @@ pub(crate) async fn current_rules(
     }
     db::pool::with_user_db(db_pool_manager, &session.user_hash, db::filters::list_filters)
         .await
-        .map_err(AppError::InternalError)
+        .map_err(AppError::from)
 }
 
 /// Who writes a filter: the user (the web), or an AI agent (MCP

@@ -1,4 +1,5 @@
 use regex::Regex;
+use crate::{DbContext, DbError};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -112,38 +113,38 @@ fn parse_rule(row: &rusqlite::Row<'_>) -> rusqlite::Result<FilterRule> {
     })
 }
 
-pub fn list_filters(conn: &Connection) -> Result<Vec<FilterRule>, String> {
+pub fn list_filters(conn: &Connection) -> Result<Vec<FilterRule>, DbError> {
     let sql = format!(
         "SELECT {SELECT_COLS} FROM filter_rules ORDER BY priority ASC, created_at ASC"
     );
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare list_filters: {e}"))?;
+        .context("Failed to prepare list_filters")?;
 
     let rows = stmt
         .query_map([], parse_rule)
-        .map_err(|e| format!("Failed to query filters: {e}"))?;
+        .context("Failed to query filters")?;
 
     let mut rules = Vec::new();
     for row in rows {
-        rules.push(row.map_err(|e| format!("Failed to read filter row: {e}"))?);
+        rules.push(row.context("Failed to read filter row")?);
     }
     Ok(rules)
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub fn create_filter(conn: &Connection, data: &CreateFilterRule) -> Result<FilterRule, String> {
+pub fn create_filter(conn: &Connection, data: &CreateFilterRule) -> Result<FilterRule, DbError> {
     create_filter_by(conn, data, false)
 }
 
 /// Create a rule, marked as an agent's when `agent` (see [`FilterRule::agent`]).
-pub fn create_filter_by(conn: &Connection, data: &CreateFilterRule, agent: bool) -> Result<FilterRule, String> {
+pub fn create_filter_by(conn: &Connection, data: &CreateFilterRule, agent: bool) -> Result<FilterRule, DbError> {
     validate_actions(&data.actions)?;
     let id = Uuid::new_v4().to_string();
     let conditions_json =
-        serde_json::to_string(&data.conditions).map_err(|e| format!("JSON error: {e}"))?;
+        serde_json::to_string(&data.conditions).context("JSON error")?;
     let actions_json =
-        serde_json::to_string(&data.actions).map_err(|e| format!("JSON error: {e}"))?;
+        serde_json::to_string(&data.actions).context("JSON error")?;
     let (legacy_type, legacy_value) = legacy_action(&data.actions);
 
     conn.execute(
@@ -166,16 +167,16 @@ pub fn create_filter_by(conn: &Connection, data: &CreateFilterRule, agent: bool)
             agent as i32,
         ],
     )
-    .map_err(|e| format!("Failed to insert filter: {e}"))?;
+    .context("Failed to insert filter")?;
 
-    get_filter(conn, &id)?.ok_or_else(|| "Failed to retrieve created filter".to_string())
+    get_filter(conn, &id)?.ok_or_else(|| DbError::no_row("Failed to retrieve created filter"))
 }
 
 pub fn update_filter(
     conn: &Connection,
     id: &str,
     data: &UpdateFilterRule,
-) -> Result<Option<FilterRule>, String> {
+) -> Result<Option<FilterRule>, DbError> {
     let mut sets: Vec<String> = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
     let mut idx = 1usize;
@@ -198,7 +199,7 @@ pub fn update_filter(
         push!("priority", priority);
     }
     if let Some(ref conds) = data.conditions {
-        let json = serde_json::to_string(conds).map_err(|e| format!("JSON error: {e}"))?;
+        let json = serde_json::to_string(conds).context("JSON error")?;
         push!("conditions", json);
     }
     if let Some(ref mode) = data.match_mode {
@@ -206,7 +207,7 @@ pub fn update_filter(
     }
     if let Some(ref actions) = data.actions {
         validate_actions(actions)?;
-        let json = serde_json::to_string(actions).map_err(|e| format!("JSON error: {e}"))?;
+        let json = serde_json::to_string(actions).context("JSON error")?;
         push!("actions", json);
         let (lt, lv) = legacy_action(actions);
         push!("action_type", lt);
@@ -228,42 +229,42 @@ pub fn update_filter(
     values.push(Box::new(id.to_string()));
     let refs: Vec<&dyn rusqlite::types::ToSql> = values.iter().map(|v| v.as_ref()).collect();
     conn.execute(&sql, refs.as_slice())
-        .map_err(|e| format!("Failed to update filter: {e}"))?;
+        .context("Failed to update filter")?;
 
     get_filter(conn, id)
 }
 
-pub fn delete_filter(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_filter(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let n = conn
         .execute("DELETE FROM filter_rules WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete filter: {e}"))?;
+        .context("Failed to delete filter")?;
     Ok(n > 0)
 }
 
-pub fn get_filter(conn: &Connection, id: &str) -> Result<Option<FilterRule>, String> {
+pub fn get_filter(conn: &Connection, id: &str) -> Result<Option<FilterRule>, DbError> {
     let sql = format!("SELECT {SELECT_COLS} FROM filter_rules WHERE id = ?1");
     let result = conn.query_row(&sql, params![id], parse_rule);
     match result {
         Ok(r) => Ok(Some(r)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get filter: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get filter")),
     }
 }
 
 /// Reorder rules by updating their priority to match the given id order.
-pub fn reorder_filters(conn: &Connection, ordered_ids: &[String]) -> Result<(), String> {
+pub fn reorder_filters(conn: &Connection, ordered_ids: &[String]) -> Result<(), DbError> {
     for (i, id) in ordered_ids.iter().enumerate() {
         conn.execute(
             "UPDATE filter_rules SET priority = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
             params![i as i64, id],
         )
-        .map_err(|e| format!("Failed to reorder filters: {e}"))?;
+        .context("Failed to reorder filters")?;
     }
     Ok(())
 }
 
 /// Evaluate all enabled filter rules against a message. Returns matching rules in priority order.
-pub fn matching_rules(conn: &Connection, ctx: &MessageContext<'_>) -> Result<Vec<FilterRule>, String> {
+pub fn matching_rules(conn: &Connection, ctx: &MessageContext<'_>) -> Result<Vec<FilterRule>, DbError> {
     Ok(matching_rules_in(list_filters(conn)?, ctx))
 }
 
@@ -350,10 +351,10 @@ impl FilterScope {
 
 /// The messages of `found` within the scope (keeping their order): the
 /// search's own results taken as a filter's.
-pub fn within_scope(conn: &Connection, found: Vec<(String, u32)>, scope: &FilterScope) -> Result<Vec<(String, u32)>, String> {
+pub fn within_scope(conn: &Connection, found: Vec<(String, u32)>, scope: &FilterScope) -> Result<Vec<(String, u32)>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT from_address FROM messages WHERE folder = ?1 AND uid = ?2")
-        .map_err(|e| format!("Failed to prepare within_scope: {e}"))?;
+        .context("Failed to prepare within_scope")?;
     let mut out = Vec::new();
     for (folder, uid) in found {
         if !scope.has_folder(&folder) {
@@ -362,7 +363,7 @@ pub fn within_scope(conn: &Connection, found: Vec<(String, u32)>, scope: &Filter
         let from: Option<String> = match stmt.query_row(params![folder, uid], |r| r.get(0)) {
             Ok(f) => Some(f),
             Err(rusqlite::Error::QueryReturnedNoRows) => None,
-            Err(e) => return Err(format!("Failed to read message: {e}")),
+            Err(e) => return Err(DbError::from(e).context("Failed to read message")),
         };
         if from.is_some_and(|f| !scope.is_own(&f)) {
             out.push((folder, uid));
@@ -383,7 +384,7 @@ pub fn cached_matches(
     scope: &FilterScope,
     only: Option<&std::collections::HashSet<(String, u32)>>,
     limit: usize,
-) -> Result<Vec<(String, u32)>, String> {
+) -> Result<Vec<(String, u32)>, DbError> {
     let placeholders = (1..=scope.folders.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let sql = format!(
         "SELECT folder, uid, from_address, to_addresses, cc_addresses, subject, snippet, size, has_attachments, in_reply_to, from_name
@@ -391,12 +392,12 @@ pub fn cached_matches(
          ORDER BY date_epoch DESC, uid DESC",
         crate::folder_kind::sql_not_excluded(conn, "folder")
     );
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare cached_matches: {e}"))?;
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare cached_matches")?;
     let mut rows = stmt
         .query(rusqlite::params_from_iter(scope.folders.iter()))
-        .map_err(|e| format!("Failed to query messages: {e}"))?;
+        .context("Failed to query messages")?;
     let mut out = Vec::new();
-    while let Some(row) = rows.next().map_err(|e| format!("Failed to read message row: {e}"))? {
+    while let Some(row) = rows.next().context("Failed to read message row")? {
         let read = || -> rusqlite::Result<_> {
             Ok((
                 row.get::<_, String>(0)?,
@@ -413,7 +414,7 @@ pub fn cached_matches(
             ))
         };
         let (folder, uid, from, to, cc, subject, snippet, size, has_attachments, in_reply_to, from_name) =
-            read().map_err(|e| format!("Failed to read message row: {e}"))?;
+            read().context("Failed to read message row")?;
         if !scope.admits(&folder, &from) || only.is_some_and(|set| !set.contains(&(folder.clone(), uid))) {
             continue;
         }
@@ -536,9 +537,9 @@ fn address_domains(h: &str) -> impl Iterator<Item = &str> {
         .filter(|d| !d.is_empty())
 }
 
-fn validate_actions(actions: &[FilterAction]) -> Result<(), String> {
+fn validate_actions(actions: &[FilterAction]) -> Result<(), DbError> {
     if actions.is_empty() {
-        return Err("At least one action is required".to_string());
+        return Err(DbError::invalid("At least one action is required"));
     }
     for action in actions {
         validate_action(action)?;
@@ -546,29 +547,29 @@ fn validate_actions(actions: &[FilterAction]) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_action(action: &FilterAction) -> Result<(), String> {
+fn validate_action(action: &FilterAction) -> Result<(), DbError> {
     match action.action_type.as_str() {
         "move" => {
             if action.action_value.as_deref().unwrap_or("").is_empty() {
-                return Err("move action requires action_value (target folder)".to_string());
+                return Err(DbError::invalid("move action requires action_value (target folder)"));
             }
         }
         "tag" => {
             if action.action_value.as_deref().unwrap_or("").is_empty() {
-                return Err("tag action requires action_value (tag id)".to_string());
+                return Err(DbError::invalid("tag action requires action_value (tag id)"));
             }
         }
         "forward" => {
             let addr = action.action_value.as_deref().unwrap_or("");
             if addr.is_empty() || !addr.contains('@') {
-                return Err("forward action requires a valid email address".to_string());
+                return Err(DbError::invalid("forward action requires a valid email address"));
             }
         }
         rave_sieve::rules::SAVE_FILES_ACTION => {
             SaveFilesOptions::parse(action.action_value.as_deref())?;
         }
         "mark_read" | "mark_starred" | "delete" => {}
-        other => return Err(format!("Invalid action_type: {other}")),
+        other => return Err(DbError::invalid(format!("Invalid action_type: {other}"))),
     }
     Ok(())
 }
@@ -611,13 +612,13 @@ pub struct SaveFilesOptions {
 
 impl SaveFilesOptions {
     /// The options of an action's value (absent or empty: the defaults).
-    pub fn parse(value: Option<&str>) -> Result<Self, String> {
+    pub fn parse(value: Option<&str>) -> Result<Self, DbError> {
         match value.map(str::trim).filter(|v| !v.is_empty()) {
             None => Ok(Self::default()),
             Some(v) => {
-                let o: Self = serde_json::from_str(v).map_err(|e| format!("save_files: the options are not valid: {e}"))?;
+                let o: Self = serde_json::from_str(v).map_err(|e| DbError::invalid(format!("save_files: the options are not valid: {e}")))?;
                 if o.folder_id.is_some_and(|f| f < 0) {
-                    return Err("save_files: not a folder".into());
+                    return Err(DbError::invalid("save_files: not a folder"));
                 }
                 Ok(o)
             }

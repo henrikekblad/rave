@@ -312,7 +312,7 @@ pub async fn process(pools: &Arc<DbPoolManager>, engine: &Arc<SearchEngine>, use
     };
     let now = chrono::Utc::now();
     let ix2 = ix.clone();
-    let done = crate::db::pool::with_user_db(pools, user, move |c| {
+    let done: Result<_, String> = crate::db::pool::with_user_db(pools, user, move |c| {
         let (today, at) = (now.date_naive(), now.timestamp());
         let mut p = process_ready_in(c, &|id| ix2.get(id), has_reader, today, at, lang).map_err(|e| format!("{e:?}"))?;
         let sha = match &came {

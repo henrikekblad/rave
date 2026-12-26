@@ -333,7 +333,7 @@ enum Told {
 /// a `TaskNotify` for the open Rave, and a push.
 async fn notify(l: &Live<'_>, event: &str, task: &str, title: &str, reason: Reason, by: &str, preview: Option<String>) -> Told {
     let (list, ev) = (l.list, event.to_string());
-    let ok = db::pool::with_user_db(l.pool, l.user, move |conn| Ok(comments::notify_enabled(conn, list)? && comments::first_notice(conn, &ev, now_ms())?)).await;
+    let ok: Result<_, String> = db::pool::with_user_db(l.pool, l.user, move |conn| Ok(comments::notify_enabled(conn, list)? && comments::first_notice(conn, &ev, now_ms())?)).await;
     if !matches!(ok, Ok(true)) {
         return Told::No;
     }
@@ -397,7 +397,7 @@ pub async fn held(l: &Live<'_>, v: &Value, own: bool) -> Option<Held> {
         use rusqlite::OptionalExtension;
         let level = comments::notify_level(conn, list)?;
         if level == comments::Level::Off || (own && level != comments::Level::All) {
-            return Ok(None);
+            return Ok::<_, String>(None);
         }
         let me = shared::room(conn, list)?.map(|r| r.user_id).unwrap_or_default();
         let row: Option<(String, String)> = conn
@@ -433,7 +433,7 @@ pub async fn on_card_event(l: &Live<'_>, v: &Value, held: Held) {
         && comments::newly_assigned(&held.me, sender, &held.assignees, &after.assignees)
     {
         let (list, card) = (l.list, card.to_string());
-        if let Ok(Some(task)) = db::pool::with_user_db(l.pool, l.user, move |conn| Ok(comments::card_people(conn, list, &card)?.map(|h| h.task_id))).await {
+        if let Ok(Some(task)) = db::pool::with_user_db(l.pool, l.user, move |conn| Ok::<_, String>(comments::card_people(conn, list, &card)?.map(|h| h.task_id))).await {
             told = Some(notify(l, event, &task, &after.title, Reason::Assigned, sender, None).await);
         }
     }
@@ -477,7 +477,7 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
     let Some(root) = comments::thread_of(content) else { return };
     index_live(l, v).await;
     let (list, root2) = (l.list, root.clone());
-    let found = db::pool::with_user_db(l.pool, l.user, move |conn| {
+    let found: Result<_, String> = db::pool::with_user_db(l.pool, l.user, move |conn| {
         let Some(card) = comments::card_of_root(conn, list, &root2)? else { return Ok(None) };
         let me = shared::room(conn, list)?.map(|r| r.user_id).unwrap_or_default();
         Ok(comments::card_people(conn, list, &card)?.map(|p| (me, card.clone(), p)))

@@ -3,6 +3,7 @@
 //! shows the contact's name for them (`crate::matrix::names`).
 
 use rusqlite::{params, Connection};
+use crate::{DbContext, DbError};
 
 /// Longest Matrix ID accepted (the spec's limit).
 const MAX_USER_ID: usize = 255;
@@ -31,10 +32,10 @@ pub fn is_user_id(id: &str) -> bool {
 
 /// Link `user_id` to `contact_id` (replacing an earlier link of that
 /// person). `false` when there is no such contact.
-pub fn set(conn: &Connection, user_id: &str, contact_id: &str, now: i64) -> Result<bool, String> {
+pub fn set(conn: &Connection, user_id: &str, contact_id: &str, now: i64) -> Result<bool, DbError> {
     let exists: bool = conn
         .query_row("SELECT EXISTS (SELECT 1 FROM contacts WHERE id = ?1)", [contact_id], |r| r.get(0))
-        .map_err(|e| format!("Failed to look up the contact: {e}"))?;
+        .context("Failed to look up the contact")?;
     if !exists {
         return Ok(false);
     }
@@ -43,42 +44,42 @@ pub fn set(conn: &Connection, user_id: &str, contact_id: &str, now: i64) -> Resu
          ON CONFLICT (user_id) DO UPDATE SET contact_id = excluded.contact_id, created_at = excluded.created_at",
         params![user_id, contact_id, now],
     )
-    .map_err(|e| format!("Failed to link the contact: {e}"))?;
+    .context("Failed to link the contact")?;
     Ok(true)
 }
 
 /// Remove a person's link. `true` when there was one.
-pub fn remove(conn: &Connection, user_id: &str) -> Result<bool, String> {
+pub fn remove(conn: &Connection, user_id: &str) -> Result<bool, DbError> {
     conn.execute("DELETE FROM chat_contact_links WHERE user_id = ?1", [user_id])
         .map(|n| n > 0)
-        .map_err(|e| format!("Failed to unlink the contact: {e}"))
+        .context("Failed to unlink the contact")
 }
 
 /// Remove every link to a contact (it was deleted).
-pub fn remove_contact(conn: &Connection, contact_id: &str) -> Result<(), String> {
+pub fn remove_contact(conn: &Connection, contact_id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM chat_contact_links WHERE contact_id = ?1", [contact_id])
         .map(|_| ())
-        .map_err(|e| format!("Failed to unlink the contact: {e}"))
+        .context("Failed to unlink the contact")
 }
 
 /// Every link whose contact still exists, with the name to show. A contact
 /// with neither name, address nor phone gives no link.
-pub fn list(conn: &Connection) -> Result<Vec<Link>, String> {
+pub fn list(conn: &Connection) -> Result<Vec<Link>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT l.user_id, l.contact_id, c.name, c.email, c.phones
              FROM chat_contact_links l JOIN contacts c ON c.id = l.contact_id
              ORDER BY l.user_id",
         )
-        .map_err(|e| format!("Failed to prepare the contact links: {e}"))?;
+        .context("Failed to prepare the contact links")?;
     let rows = stmt
         .query_map([], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?))
         })
-        .map_err(|e| format!("Failed to read the contact links: {e}"))?;
+        .context("Failed to read the contact links")?;
     let mut out = Vec::new();
     for row in rows {
-        let (user_id, contact_id, name, email, phones) = row.map_err(|e| format!("Failed to read a contact link: {e}"))?;
+        let (user_id, contact_id, name, email, phones) = row.context("Failed to read a contact link")?;
         let phone = phones
             .and_then(|p| serde_json::from_str::<Vec<crate::contacts::Entry>>(&p).ok())
             .and_then(|p| p.into_iter().map(|e| e.value).find(|v| !v.trim().is_empty()));

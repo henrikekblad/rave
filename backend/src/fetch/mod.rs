@@ -572,7 +572,7 @@ impl FetchService {
     pub async fn load(&self, user_hash: &str, id: i64) -> Result<FetchAccount, FetchError> {
         db::pool::with_user_db(&self.db, user_hash, move |c| db::fetch_accounts::get_account(c, id))
             .await
-            .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+            .map_err(|e| FetchError::new(codes::PROTOCOL, &e.to_string()))?
             .ok_or_else(|| FetchError::new(codes::INVALID, "No such account"))
     }
 
@@ -602,7 +602,7 @@ pub async fn user_fetches(db: &db::pool::DbPoolManager, user_hash: &str) -> bool
     if global().is_none() {
         return false;
     }
-    db::pool::with_user_db(db, user_hash, |c| Ok(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false)
+    db::pool::with_user_db(db, user_hash, |c| Ok::<_, String>(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false)
 }
 
 /// Fetched mail was delivered for the user: have their sync worker take it
@@ -642,7 +642,7 @@ mod tests {
                 [old2],
             )
             .map_err(|e| e.to_string())?;
-            Ok(c.last_insert_rowid())
+            Ok::<_, String>(c.last_insert_rowid())
         })
         .await
         .unwrap();
@@ -684,7 +684,7 @@ mod tests {
                 [],
             )
             .map_err(|e| e.to_string())?;
-            Ok(c.last_insert_rowid() - 1)
+            Ok::<_, String>(c.last_insert_rowid() - 1)
         })
         .await
         .unwrap();

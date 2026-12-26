@@ -1,6 +1,7 @@
 //! Muted conversations (table `muted_threads`, V129). See `crate::mute`.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use crate::{DbContext, DbError};
 
 /// The most ids of a message's References looked at (a long thread's chain
 /// is the same conversation all the way down).
@@ -16,22 +17,22 @@ pub struct MutedThread {
 }
 
 /// Mute a conversation (muting it again keeps the first time).
-pub fn mute(conn: &Connection, thread_id: &str, subject: &str, now: i64) -> Result<(), String> {
+pub fn mute(conn: &Connection, thread_id: &str, subject: &str, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR IGNORE INTO muted_threads (thread_id, subject, created_at) VALUES (?1, ?2, ?3)",
         params![thread_id, subject, now],
     )
-    .map_err(|e| format!("Failed to mute: {e}"))?;
+    .context("Failed to mute")?;
     Ok(())
 }
 
 /// Unmute conversations. Returns how many were muted.
-pub fn unmute(conn: &Connection, thread_ids: &[String]) -> Result<usize, String> {
+pub fn unmute(conn: &Connection, thread_ids: &[String]) -> Result<usize, DbError> {
     let mut n = 0;
     for id in thread_ids {
         n += conn
             .execute("DELETE FROM muted_threads WHERE thread_id = ?1", params![id])
-            .map_err(|e| format!("Failed to unmute: {e}"))?;
+            .context("Failed to unmute")?;
     }
     Ok(n)
 }
@@ -43,36 +44,36 @@ pub fn has_any(conn: &Connection) -> bool {
 }
 
 /// Every muted conversation, newest first.
-pub fn list(conn: &Connection) -> Result<Vec<MutedThread>, String> {
+pub fn list(conn: &Connection) -> Result<Vec<MutedThread>, DbError> {
     let mut stmt = conn
         .prepare("SELECT thread_id, subject, created_at FROM muted_threads ORDER BY created_at DESC, thread_id")
-        .map_err(|e| format!("Failed to prepare muted list: {e}"))?;
+        .context("Failed to prepare muted list")?;
     let rows = stmt
         .query_map([], |r| Ok(MutedThread { thread_id: r.get(0)?, subject: r.get(1)?, created_at: r.get(2)? }))
-        .map_err(|e| format!("Failed to query muted: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read muted: {e}"))
+        .context("Failed to query muted")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read muted")
 }
 
 /// The cached messages of muted conversations, as (thread_id, folder, uid),
 /// at most `limit` (for the list's "Muted" labels and the menus).
-pub fn muted_messages(conn: &Connection, limit: u32) -> Result<Vec<(String, String, u32)>, String> {
+pub fn muted_messages(conn: &Connection, limit: u32) -> Result<Vec<(String, String, u32)>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT m.thread_id, m.folder, m.uid FROM messages m
              JOIN muted_threads t ON t.thread_id = m.thread_id
              ORDER BY m.date_epoch DESC LIMIT ?1",
         )
-        .map_err(|e| format!("Failed to prepare muted messages: {e}"))?;
+        .context("Failed to prepare muted messages")?;
     let rows = stmt
         .query_map(params![limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(|e| format!("Failed to query muted messages: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read muted messages: {e}"))
+        .context("Failed to query muted messages")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read muted messages")
 }
 
 /// The conversation of a cached message: its thread key and subject. None
 /// when the message is not cached or has no ids at all (it cannot be told
 /// apart from other mail, so it cannot be muted).
-pub fn thread_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<(String, String)>, String> {
+pub fn thread_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<(String, String)>, DbError> {
     conn.query_row(
         "SELECT thread_id, subject FROM messages WHERE folder = ?1 AND uid = ?2",
         params![folder, uid],
@@ -80,7 +81,7 @@ pub fn thread_of(conn: &Connection, folder: &str, uid: u32) -> Result<Option<(St
     )
     .optional()
     .map(|row| row.and_then(|(t, s)| t.filter(|t| !t.trim().is_empty()).map(|t| (t, s))))
-    .map_err(|e| format!("Failed to look up the conversation: {e}"))
+    .context("Failed to look up the conversation")
 }
 
 /// The ids a new message names its conversation by: its thread key (as

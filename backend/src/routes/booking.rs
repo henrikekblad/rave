@@ -471,7 +471,7 @@ async fn my_name(services: &AppServices, session: &SessionState) -> String {
         Ok(db::identities::get_default_identity(c)?.map(|i| i.display_name).filter(|n| !n.trim().is_empty()).unwrap_or(login))
     })
     .await
-    .unwrap_or_else(|_| session.email.clone())
+    .unwrap_or_else(|_: String| session.email.clone())
 }
 
 /// `POST /api/my-bookings/pages/{slug}`: book as the signed-in user (no mail step).

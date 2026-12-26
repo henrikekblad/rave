@@ -157,7 +157,7 @@ pub(crate) async fn quota(services: &AppServices, session: &SessionState) -> Res
     let hash = session.user_hash.clone();
     let mb = crate::db::server::with_server_db(&services.server_db, move |c| crate::db::server::files_quota_for_hash(c, &hash))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     Ok(crate::files::quota_bytes(&services.config, mb))
 }
 
@@ -641,7 +641,7 @@ pub(crate) async fn save_staged(
             let (f, _) = fdb::add_file(c, parent, &name, &content, OnExisting::Rename, quota, now)?;
             // The message's tags become the file's own.
             if let Some((uid, folder)) = &tags_of {
-                let tags = crate::db::tags::get_message_tags(c, *uid, folder).map_err(FilesError::Db)?;
+                let tags = crate::db::tags::get_message_tags(c, *uid, folder).map_err(|e| FilesError::Db(e.to_string()))?;
                 for t in tags {
                     fdb::set_tag(c, f.id, &t.id, true)?;
                 }

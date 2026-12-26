@@ -218,7 +218,7 @@ pub async fn estimate(svc: &FetchService, user: &str, id: i64, account: &FetchAc
     let daily = svc.import_daily_bytes.max(1);
     let local_free = local_free(svc, user).await;
     let now = super::now();
-    dbq(svc, user, move |c| fi::set_estimate(c, id, messages, bytes, now)).await?;
+    dbq(svc, user, move |c| fi::set_estimate(c, id, messages, bytes, now).map_err(String::from)).await?;
     Ok(Estimate {
         kind: "folders",
         folder: String::new(),
@@ -408,7 +408,7 @@ impl<'a> Run<'a> {
 
     async fn save_pos(&mut self) -> Result<(), FetchError> {
         let (id, folder, pos) = (self.id, self.folder.clone(), self.pos);
-        self.db(move |c| fi::set_folder_pos(c, id, &folder, &pos)).await
+        self.db(move |c| fi::set_folder_pos(c, id, &folder, &pos).map_err(String::from)).await
     }
 
     /// The folders here the plan needs (made when missing), and whether each
@@ -475,7 +475,7 @@ impl<'a> Run<'a> {
             let now = self.clock.now();
             self.db(move |c| {
                 fi::keep_left_out(c, id, &planned)?;
-                rows.iter().try_for_each(|r| fi::set_left_out(c, id, r, now))
+                rows.iter().try_for_each(|r| fi::set_left_out(c, id, r, now)).map_err(String::from)
             })
             .await?;
         }
@@ -494,7 +494,7 @@ impl<'a> Run<'a> {
             fi::set_wait(c, id, None, None, now)?;
             fi::set_error(c, id, None, now)?;
             fi::prune_quiet(c, now - QUIET_KEEP)?;
-            fi::prune_bytes(c, now - DAY)
+            fi::prune_bytes(c, now - DAY).map_err(String::from)
         })
         .await?;
         self.own = own_addresses(self.svc, self.user, &self.account).await;
@@ -519,7 +519,7 @@ impl<'a> Run<'a> {
         }
 
         let now = self.clock.now();
-        self.db(move |c| fi::set_state(c, id, state::DONE, now)).await?;
+        self.db(move |c| fi::set_state(c, id, state::DONE, now).map_err(String::from)).await?;
         let (counts, left_out) = self.db(move |c| Ok((fi::counts(c, id)?, fi::left_out_list(c, id)?.len()))).await?;
         tracing::info!(account = id, imported = counts.imported, already_here = counts.already_here, failed = counts.failed, left_out, "Import: done");
         Ok(Outcome::Done)
@@ -540,9 +540,9 @@ impl<'a> Run<'a> {
         let (id, folder) = (self.id, self.folder.clone());
         {
             let folder = folder.clone();
-            self.db(move |c| fi::clear_left_out(c, id, &folder)).await?;
+            self.db(move |c| fi::clear_left_out(c, id, &folder).map_err(String::from)).await?;
         }
-        self.pos = match self.db(move |c| fi::folder_pos(c, id, &folder)).await? {
+        self.pos = match self.db(move |c| fi::folder_pos(c, id, &folder).map_err(String::from)).await? {
             Some(p) if p.uid_validity == sel.uid_validity => p,
             old => {
                 if old.is_some() {
@@ -631,7 +631,7 @@ impl<'a> Run<'a> {
             tracing::info!(account = self.id, "Import: a folder was removed at the source while it ran; passed");
             rs.refusals.remove(&f.name);
             let (id, folder) = (self.id, f.name.clone());
-            return self.db(move |c| fi::clear_left_out(c, id, &folder)).await.map(|()| None);
+            return self.db(move |c| fi::clear_left_out(c, id, &folder).map_err(String::from)).await.map(|()| None);
         }
         if kind == Refusal::Unknown {
             let n = rs.refusals.entry(f.name.clone()).or_default();
@@ -644,14 +644,14 @@ impl<'a> Run<'a> {
         tracing::warn!(account = self.id, error = %e, "Import: the source refuses to open a folder; left out");
         let row = fi::LeftOut { folder: f.name.clone(), display: f.display.clone(), reason: fi::left_out::SOURCE.into(), detail: Some(short(&e.to_string())) };
         let (id, now) = (self.id, self.clock.now());
-        self.db(move |c| fi::set_left_out(c, id, &row, now)).await?;
+        self.db(move |c| fi::set_left_out(c, id, &row, now).map_err(String::from)).await?;
         Ok(None)
     }
 
     /// Between batches: stop, budget, the indexer, and a fresh OAuth session.
     async fn pause_point(&mut self, rs: &mut RunState) -> Result<Option<Outcome>, FetchError> {
         let id = self.id;
-        if self.stop.load(Ordering::Relaxed) || self.db(move |c| fi::get_job(c, id)).await?.is_none_or(|j| j.state != state::RUNNING) {
+        if self.stop.load(Ordering::Relaxed) || self.db(move |c| fi::get_job(c, id).map_err(String::from)).await?.is_none_or(|j| j.state != state::RUNNING) {
             return Ok(Some(Outcome::Stopped));
         }
         let now = self.clock.now();
@@ -744,7 +744,7 @@ impl<'a> Run<'a> {
     async fn batch(&mut self, chunk: &[u32], dir: Dir) -> Result<Option<Outcome>, FetchError> {
         // Looked at before (a run again, a resumed one): not even read again.
         let (id, folder, validity, all) = (self.id, self.folder.clone(), self.pos.uid_validity, chunk.to_vec());
-        let settled = self.db(move |c| fi::settled_uids(c, id, &folder, validity, &all)).await?;
+        let settled = self.db(move |c| fi::settled_uids(c, id, &folder, validity, &all).map_err(String::from)).await?;
         let todo: Vec<u32> = chunk.iter().copied().filter(|u| !settled.contains(u)).collect();
         let mut metas = if todo.is_empty() { Vec::new() } else { self.metas(&todo, false).await? };
         let uid_of = |m: &MetaResult| match m {
@@ -811,7 +811,7 @@ impl<'a> Run<'a> {
                     if !found.rows.contains_key(&key) {
                         let reason = m.err().map(|(_, r)| r).unwrap_or_default();
                         let e = ImportEntry { result: format!("failed: could not be read ({})", short(&reason_of(&reason))), ..self.entry(uid, key, None) };
-                        self.db(move |c| fi::record(c, &e)).await?;
+                        self.db(move |c| fi::record(c, &e).map_err(String::from)).await?;
                     }
                 }
             }
@@ -848,7 +848,7 @@ impl<'a> Run<'a> {
 
     async fn record(&mut self, e: ImportEntry, fp: &str) -> Result<(), FetchError> {
         let fp = fp.to_string();
-        self.db(move |c| fi::record_fp(c, &e, &fp)).await
+        self.db(move |c| fi::record_fp(c, &e, &fp).map_err(String::from)).await
     }
 
     /// Whether a message whose APPEND may have happened is in `folder` here
@@ -882,7 +882,7 @@ impl<'a> Run<'a> {
             // Skipped as deleted at the source, and undeleted there since: anew.
             Some((r, _)) if r == result::DELETED_AT_SOURCE && !deleted_at_source => {
                 let (id, key) = (self.id, m.key.clone());
-                self.db(move |c| fi::forget_deleted_at_source(c, id, &key)).await?;
+                self.db(move |c| fi::forget_deleted_at_source(c, id, &key).map_err(String::from)).await?;
             }
             Some((r, _)) if r != result::PENDING => return Ok(None),
             Some((_, folder)) => {
@@ -897,7 +897,7 @@ impl<'a> Run<'a> {
                 if let Some(row) = found.by_fp.get(&m.fp).filter(|r| r.key != m.key && r.uid_validity != self.pos.uid_validity) {
                     let (id, old, new, validity) = (self.id, row.key.clone(), m.key.clone(), self.pos.uid_validity);
                     let moved = new.clone();
-                    if self.db(move |c| fi::rekey(c, id, &old, &moved, validity, uid)).await? {
+                    if self.db(move |c| fi::rekey(c, id, &old, &moved, validity, uid).map_err(String::from)).await? {
                         if row.result != result::PENDING {
                             return Ok(None);
                         }
@@ -992,7 +992,7 @@ impl<'a> Run<'a> {
             }
         }
         let (claim, fp) = (settle(result::PENDING), m.fp.clone());
-        self.db(move |c| fi::begin_fp(c, &claim, &fp).map(|_| ())).await?;
+        self.db(move |c| fi::begin_fp(c, &claim, &fp).map(|_| ()).map_err(String::from)).await?;
         // Quiet before it arrives: the sync may see it before the APPEND returns.
         self.quiet(&target, None, mid.as_deref()).await?;
 
@@ -1005,7 +1005,7 @@ impl<'a> Run<'a> {
             }
             Download::Gone => {
                 let k = m.key.clone();
-                self.db(move |c| fi::forget_pending(c, id, &k)).await?;
+                self.db(move |c| fi::forget_pending(c, id, &k).map_err(String::from)).await?;
                 return Ok(None);
             }
             Download::Failed(why) => {
@@ -1014,7 +1014,7 @@ impl<'a> Run<'a> {
             }
         };
         let (bytes, at) = (raw.len() as u64, self.clock.now());
-        self.db(move |c| fi::log_bytes(c, id, at, bytes)).await?;
+        self.db(move |c| fi::log_bytes(c, id, at, bytes).map_err(String::from)).await?;
 
         let mut message = super::deliver::fetched_from_header(&self.account.name);
         message.extend(format!("{IMPORT_ID_HEADER}: {}\r\n", self.svc.import_id(self.user, self.id, &m.key)).into_bytes());
@@ -1034,7 +1034,7 @@ impl<'a> Run<'a> {
             }
             Err(fail) => {
                 let k = m.key.clone();
-                self.db(move |c| fi::forget_pending(c, id, &k)).await?;
+                self.db(move |c| fi::forget_pending(c, id, &k).map_err(String::from)).await?;
                 Err(fail.into_error())
             }
         }

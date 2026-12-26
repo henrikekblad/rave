@@ -175,7 +175,7 @@ pub async fn check_link_account_active(config: &AppConfig, server_db: &ServerDb,
     let login = link.login.clone();
     let user = crate::db::server::with_server_db(server_db, move |c| crate::db::server::get_user_ci(c, &login))
         .await
-        .map_err(LinkAccountError::Unavailable)?;
+        .map_err(|e| LinkAccountError::Unavailable(e.to_string()))?;
     if let Some(user) = user
         && (user.disabled_at.is_some() || user.deletion_pending_at.is_some())
     {
@@ -427,7 +427,7 @@ pub(super) async fn resolve_mail_oauth_with(
         move |c| crate::db::server::find_oidc_link_by_subject(c, &provider_id, &issuer, &subject)
     })
     .await
-    .map_err(MailOAuthError::Unavailable)?
+    .map_err(|e| MailOAuthError::Unavailable(e.to_string()))?
     .ok_or_else(|| MailOAuthError::AuthRefused("the SSO account is not linked".to_string()))?;
     if link.provider_id != identity.provider || link.issuer != identity.issuer || link.subject != identity.subject {
         return Err(MailOAuthError::AuthRefused("the SSO link does not match this session".to_string()));
@@ -483,7 +483,7 @@ pub(super) async fn resolve_mail_oauth_with(
                 move |c| crate::db::server::update_oidc_link_refresh_if_current(c, &provider_id, &issuer, &subject, &old, &sealed)
             })
             .await
-            .map_err(MailOAuthError::Unavailable)?;
+            .map_err(|e| MailOAuthError::Unavailable(e.to_string()))?;
             if !updated {
                 return Err(MailOAuthError::Unavailable("the SSO link changed while refreshing the token".to_string()));
             }

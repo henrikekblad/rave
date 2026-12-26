@@ -136,14 +136,14 @@ async fn the_language_is_the_chosen_one_else_the_browsers_else_english() {
     assert_eq!(lang_for(&pool, Some(&server_db), user).await, "sv");
     // A chosen language wins; changing it forgets the cached one.
     let change = db::display_preferences::UpdateDisplayPreferences { language: Some("de".into()), ..Default::default() };
-    db::pool::with_user_db(&pool, user, move |c| Ok(db::display_preferences::update_preferences(c, &change)?)).await.unwrap();
+    db::pool::with_user_db(&pool, user, move |c| Ok::<_, String>(db::display_preferences::update_preferences(c, &change)?)).await.unwrap();
     assert_eq!(lang_for(&pool, Some(&server_db), user).await, "sv", "cached until told");
     forget(user);
     assert_eq!(lang_for(&pool, Some(&server_db), user).await, "de");
     // Without the server database (tests), "auto" is English.
     forget(user);
     let auto = db::display_preferences::UpdateDisplayPreferences { language: Some("auto".into()), ..Default::default() };
-    db::pool::with_user_db(&pool, user, move |c| Ok(db::display_preferences::update_preferences(c, &auto)?)).await.unwrap();
+    db::pool::with_user_db(&pool, user, move |c| Ok::<_, String>(db::display_preferences::update_preferences(c, &auto)?)).await.unwrap();
     assert_eq!(lang_for(&pool, None, user).await, "en");
     forget(user);
 }

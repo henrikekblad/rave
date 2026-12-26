@@ -24,7 +24,7 @@ fn now_ms() -> i64 {
 /// as it was).
 pub async fn note(l: &Live<'_>, event: &str, by: &str, agent: bool, change: Change, card: &str, label: String) {
     let (list, ev, card2) = (l.list, format!("digest:{event}"), card.to_string());
-    let found = db::pool::with_user_db(l.pool, l.user, move |conn| {
+    let found: Result<_, String> = db::pool::with_user_db(l.pool, l.user, move |conn| {
         if comments::notify_level(conn, list)? != Level::All || !comments::first_notice(conn, &ev, now_ms())? {
             return Ok(None);
         }

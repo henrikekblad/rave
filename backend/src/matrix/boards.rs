@@ -451,7 +451,7 @@ impl Worker {
                     // A deleted comment leaves its card's count.
                     let uncounted = db::pool::with_user_db(&self.db, &self.user, move |c| {
                         let news = crate::tasks::seen::forget_event(c, list, &t2)?;
-                        Ok(comments::unindex_comment(c, list, &t2)? || news)
+                        Ok::<_, String>(comments::unindex_comment(c, list, &t2)? || news)
                     })
                     .await
                     .unwrap_or(false);

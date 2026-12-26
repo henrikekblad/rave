@@ -492,7 +492,7 @@ async fn create_task(ctx: &ToolCtx, a: CreateTaskArgs) -> Result<ToolOutput, Too
     if title.is_empty()
         && let (Some(f), Some(uid)) = (a.folder.clone(), a.uid)
     {
-        let msg = user_db(ctx, move |c| db::messages::get_single_message(c, &f, uid)).await?;
+        let msg = user_db(ctx, move |c| db::messages::get_single_message(c, &f, uid).map_err(String::from)).await?;
         title = msg.map(|m| m.subject).unwrap_or_default().trim().to_string();
     }
     if title.is_empty() {

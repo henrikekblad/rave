@@ -318,7 +318,7 @@ fn organizer_change(
                 if done.is_some() {
                     stamp(c, &ev.master.id)?;
                 }
-                Ok(done)
+                Ok::<_, String>(done)
             })?;
             Ok(if done.is_some() { "applied" } else { "no_event" })
         }

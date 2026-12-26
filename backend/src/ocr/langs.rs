@@ -126,7 +126,7 @@ pub async fn note_browser_language(server_db: &db::server::ServerDb, user_hash: 
         return;
     }
     let key = meta_key(user_hash);
-    let stored = db::server::with_server_db(server_db, move |c| {
+    let stored: Result<_, String> = db::server::with_server_db(server_db, move |c| {
         if db::server::meta(c, &key)?.as_deref() != Some(ui) {
             db::server::set_meta(c, &key, ui)?;
         }
@@ -154,7 +154,7 @@ pub async fn count_users(server_db: &db::server::ServerDb, pool: &db::pool::DbPo
             let browser = db::server::meta(c, &meta_key(&u.user_hash))?;
             out.push((u.user_hash, browser));
         }
-        Ok(out)
+        Ok::<_, String>(out)
     })
     .await
     .unwrap_or_default();
@@ -163,7 +163,7 @@ pub async fn count_users(server_db: &db::server::ServerDb, pool: &db::pool::DbPo
         if !std::path::Path::new(data_dir).join(&hash).join("db.sqlite").is_file() {
             continue;
         }
-        let chosen = db::pool::with_user_db(pool, &hash, |c| Ok(db::display_preferences::get_preferences(c)?.language)).await.unwrap_or_default();
+        let chosen = db::pool::with_user_db(pool, &hash, |c| Ok::<_, String>(db::display_preferences::get_preferences(c)?.language)).await.unwrap_or_default();
         let ui = if chosen == "auto" || chosen.is_empty() { browser.unwrap_or_default() } else { chosen };
         if let Some(code) = tesseract_code(&ui) {
             *counts.entry(code.to_string()).or_default() += 1;
@@ -280,7 +280,7 @@ mod tests {
             let pool = &pool;
             async move {
                 db::pool::with_user_db(pool, hash, move |c| {
-                    Ok(db::display_preferences::update_preferences(c, &serde_json::from_value(serde_json::json!({ "language": lang })).unwrap()).map(|_| ())?)
+                    Ok::<_, String>(db::display_preferences::update_preferences(c, &serde_json::from_value(serde_json::json!({ "language": lang })).unwrap()).map(|_| ())?)
                 })
                 .await
                 .unwrap()

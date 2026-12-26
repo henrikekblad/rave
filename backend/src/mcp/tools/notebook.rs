@@ -183,7 +183,7 @@ where
         Ok(ndb::hidden_ids(c).and_then(|hidden| f(c, &hidden)))
     })
     .await
-    .map_err(|e| {
+    .map_err(|e: String| {
         tracing::warn!(error = %e, "MCP notes tool: database error");
         ToolError::from("Rave could not read its database")
     })?
@@ -393,7 +393,7 @@ async fn tag_ids(ctx: &ToolCtx, names: Vec<String>) -> Result<Vec<String>, ToolE
     if names.is_empty() {
         return Ok(Vec::new());
     }
-    let all = super::user_db(ctx, crate::db::tags::all_tags).await?;
+    let all = super::user_db(ctx, |c| crate::db::tags::all_tags(c).map_err(String::from)).await?;
     let mut out = Vec::new();
     for n in &names {
         match all.iter().find(|t| t.id == *n || t.name.eq_ignore_ascii_case(n.trim())) {

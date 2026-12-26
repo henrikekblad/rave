@@ -195,7 +195,7 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft, target: Target) -> Result<(Strin
     let before: Vec<String> = match &drop_files {
         Some(_) if !d.files.is_empty() => {
             let id = uuid.clone();
-            user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &id)).await?.into_iter().map(|f| f.id).collect()
+            user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &id).map_err(String::from)).await?.into_iter().map(|f| f.id).collect()
         }
         _ => Vec::new(),
     };
@@ -252,7 +252,7 @@ changed. Read it again with get_message and give your change once more."
         // Only drafts an agent made can be sent by an agent (send_draft).
         None => {
             let (draft, token_id) = (uuid.clone(), ctx.token.id.clone());
-            user_db(ctx, move |c| db::drafts::set_mcp_token(c, &draft, &token_id)).await?;
+            user_db(ctx, move |c| db::drafts::set_mcp_token(c, &draft, &token_id).map_err(String::from)).await?;
         }
         // The files the new version no longer has.
         Some(files) => remove_files(ctx, files).await,
@@ -270,7 +270,7 @@ changed. Read it again with get_message and give your change once more."
 /// so its file rows, and the files).
 async fn discard_files(ctx: &ToolCtx, draft_uuid: uuid::Uuid) {
     let id = draft_uuid.to_string();
-    let _ = user_db(ctx, move |c| db::drafts::delete_staging(c, &id)).await;
+    let _ = user_db(ctx, move |c| db::drafts::delete_staging(c, &id).map_err(String::from)).await;
     if let Ok(dir) = crate::drafts::paths::attachment_dir(&ctx.services.config.data_dir, &ctx.session.user_hash, draft_uuid)
         && let Err(e) = tokio::fs::remove_dir_all(&dir).await
         && e.kind() != std::io::ErrorKind::NotFound
@@ -287,7 +287,7 @@ async fn undo_files(ctx: &ToolCtx, draft_uuid: uuid::Uuid, new_draft: bool, befo
         return discard_files(ctx, draft_uuid).await;
     }
     let id = draft_uuid.to_string();
-    if let Ok(files) = user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &id)).await {
+    if let Ok(files) = user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &id).map_err(String::from)).await {
         remove_files(ctx, files.into_iter().filter(|f| !before.contains(&f.id)).collect()).await;
     }
 }
@@ -299,7 +299,7 @@ async fn remove_files(ctx: &ToolCtx, files: Vec<db::drafts::DraftAttachment>) {
         return;
     }
     let ids: Vec<String> = files.iter().map(|f| f.id.clone()).collect();
-    let removed = user_db(ctx, move |c| ids.iter().try_for_each(|id| db::drafts::delete_draft_attachment(c, id).map(|_| ()))).await;
+    let removed = user_db(ctx, move |c| ids.iter().try_for_each(|id| db::drafts::delete_draft_attachment(c, id).map(|_| ())).map_err(String::from)).await;
     if removed.is_err() {
         tracing::warn!("MCP: could not take files off a draft");
         return;
@@ -591,12 +591,12 @@ is from ({} refused). Leave those out, or ask the user to change them in Rave.",
     writable_identity(ctx, a.from_identity_id).await?;
     let identity = match a.from_identity_id {
         Some(id) => Some(id),
-        None => draft_identity(ctx, &user_db(ctx, db::identities::list_identities).await?, &detail.from_address).await?,
+        None => draft_identity(ctx, &user_db(ctx, |c| db::identities::list_identities(c).map_err(String::from)).await?, &detail.from_address).await?,
     };
 
     // The files: those given replace the draft's, or with keep_attachments join them.
     let lookup = id.clone();
-    let current = user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &lookup)).await?;
+    let current = user_db(ctx, move |c| db::drafts::get_draft_attachments(c, &lookup).map_err(String::from)).await?;
     let (files, drop_files) = match a.attachments {
         None => (Vec::new(), Vec::new()),
         Some(list) => {
@@ -652,7 +652,7 @@ async fn delete_draft(ctx: &ToolCtx, a: DeleteDraftArgs) -> Result<ToolOutput, T
     let subject = match uid {
         Some(uid) => {
             let drafts = drafts_folder(ctx).await?;
-            user_db(ctx, move |c| db::messages::get_single_message(c, &drafts, uid)).await?.map(|m| m.subject).unwrap_or_default()
+            user_db(ctx, move |c| db::messages::get_single_message(c, &drafts, uid).map_err(String::from)).await?.map(|m| m.subject).unwrap_or_default()
         }
         None => String::new(),
     };
@@ -701,7 +701,7 @@ async fn trash_user_draft(ctx: &ToolCtx, id: &str, uid: Option<u32>, subject: St
             }
             bulk_move(ctx, &drafts, &trash, uids).await?;
             let staged = id.to_string();
-            user_db(ctx, move |c| db::drafts::upsert_staging(c, &staged, None, None)).await
+            user_db(ctx, move |c| db::drafts::upsert_staging(c, &staged, None, None).map_err(String::from)).await
         })
         .await?;
     Ok(ToolOutput {

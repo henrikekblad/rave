@@ -163,7 +163,7 @@ async fn check_events(user: &str, events: &[String]) -> Result<(String, String),
 /// past its end date nor idle-expired) and covering the hook's scopes.
 async fn check_token(server_db: &Arc<ServerDb>, user: &str, token_id: &str, scopes: &str) -> Result<(), AppError> {
     let id = token_id.to_string();
-    let stored = with_server_db(server_db, move |c| db::app_tokens::find(c, &id)).await.map_err(db_error)?;
+    let stored = with_server_db(server_db, move |c| db::app_tokens::find(c, &id)).await.map_err(|e| db_error(e.to_string()))?;
     let Some(t) = stored.filter(|t| t.user_hash == user && crate::auth::app_tokens::is_mcp(&t.scope)) else {
         return Err(AppError::BadRequest("No such agent token".into()));
     };
@@ -309,7 +309,7 @@ async fn load(pool: &db::pool::DbPoolManager, user: &str, id: &str) -> Result<db
     let id = id.to_string();
     db::pool::with_user_db(pool, user, move |c| db::webhooks::get(c, &id))
         .await
-        .map_err(db_error)?
+        .map_err(|e| db_error(e.to_string()))?
         .ok_or_else(|| AppError::NotFound("No such webhook".into()))
 }
 
@@ -355,7 +355,7 @@ pub async fn update(
         }
         if options.mail_folders != before.mail_folders || options.mail_folder_list != before.mail_folder_list {
             // Which of the picked folders "All folders" leaves out, by their flags.
-            let folders = db::pool::with_user_db(&pool, &user, db::folders::get_all_folders).await.map_err(db_error)?;
+            let folders = db::pool::with_user_db(&pool, &user, db::folders::get_all_folders).await.map_err(|e| db_error(e.to_string()))?;
             let excluded = |name: &str| {
                 let flags = folders.iter().find(|f| f.name == name).map_or("", |f| f.flags.as_str());
                 hooks::folders::excluded_from_all(name, flags)
@@ -457,7 +457,7 @@ pub async fn rotate_secret(
     h.secret_sealed = svc.seal_secret(&user, &h.id, &secret);
     h.updated_at = at;
     let row = h.clone();
-    db::pool::with_user_db(&pool, &user, move |c| db::webhooks::save(c, &row)).await.map_err(db_error)?;
+    db::pool::with_user_db(&pool, &user, move |c| db::webhooks::save(c, &row)).await.map_err(|e| db_error(e.to_string()))?;
     tracing::info!(hook = %h.id, grace, "Webhook secret rotated");
     audit(&pool, &user, &h.id, &h.name, json!({ "action": "secret_rotated", "grace": grace })).await;
     let hid = h.id.clone();
@@ -518,7 +518,7 @@ pub async fn redeliver(
     load(&pool, &user, &id).await?;
     let queued = db::pool::with_user_db(&pool, &user, move |c| db::webhooks::redeliver(c, &id, &event_id, now()))
         .await
-        .map_err(db_error)?;
+        .map_err(|e| db_error(e.to_string()))?;
     if !queued {
         return Err(AppError::NotFound("That event is not kept any more".into()));
     }
@@ -535,7 +535,7 @@ pub async fn remove(
     let user = session.user_hash.clone();
     let h = load(&pool, &user, &id).await?;
     let hid = id.clone();
-    db::pool::with_user_db(&pool, &user, move |c| db::webhooks::delete(c, &hid)).await.map_err(db_error)?;
+    db::pool::with_user_db(&pool, &user, move |c| db::webhooks::delete(c, &hid)).await.map_err(|e| db_error(e.to_string()))?;
     svc.changed(&user);
     tracing::info!(hook = %id, "Webhook deleted");
     audit(&pool, &user, &id, &h.name, json!({ "action": "deleted" })).await;

@@ -12,6 +12,7 @@
 //! there, with the services that are set up).
 
 use rusqlite::{Connection, OptionalExtension};
+use crate::db::DbError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -125,7 +126,7 @@ impl CardPlace {
 }
 
 /// The card of contact `id` (`None`: Rave's own, or gone).
-pub fn card_place(conn: &Connection, id: &str) -> Result<Option<CardPlace>, String> {
+pub fn card_place(conn: &Connection, id: &str) -> Result<Option<CardPlace>, DbError> {
     let found: Option<(i64, String, String, bool, String)> = conn
         .query_row(
             "SELECT b.id, o.href, o.url_path, b.can_write, o.raw FROM contacts c JOIN card_books b ON b.id = c.book_id
@@ -133,8 +134,7 @@ pub fn card_place(conn: &Connection, id: &str) -> Result<Option<CardPlace>, Stri
             [id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0, r.get(4)?)),
         )
-        .optional()
-        .map_err(|e| e.to_string())?;
+        .optional()?;
     let Some((book, href, path, can_write, raw)) = found else { return Ok(None) };
     let Some(owner) = address_books::book_owner(conn, book)? else { return Ok(None) };
     Ok(Some(CardPlace { book, owner, href, path, can_write, raw }))
@@ -149,7 +149,7 @@ impl<'a> Books<'a> {
     async fn owner(&self, user: &str, book: i64) -> Result<BookOwner, EditError> {
         db::pool::with_user_db(self.pool, user, move |c| address_books::book_owner(c, book))
             .await
-            .map_err(EditError::Internal)?
+            .map_err(|e| EditError::Internal(e.to_string()))?
             .ok_or(EditError::NotFound)
     }
 
@@ -157,7 +157,7 @@ impl<'a> Books<'a> {
         let id = contact.to_string();
         let book = db::pool::with_user_db(self.pool, user, move |c| db::contacts::get_contact(c, &id))
             .await
-            .map_err(EditError::Internal)?
+            .map_err(|e| EditError::Internal(e.to_string()))?
             .and_then(|c| c.book_id)
             .ok_or(EditError::NotFound)?;
         self.owner(user, book).await
@@ -217,7 +217,7 @@ impl<'a> Books<'a> {
             return Ok(None);
         }
         let id = contact.to_string();
-        db::pool::with_user_db(self.pool, user, move |c| card_place(c, &id)).await.map_err(EditError::Internal)
+        db::pool::with_user_db(self.pool, user, move |c| card_place(c, &id)).await.map_err(|e| EditError::Internal(e.to_string()))
     }
 
     /// Put a deleted card back in `book` (CardDAV: at its old path, as it

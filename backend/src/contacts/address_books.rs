@@ -278,7 +278,7 @@ impl CalDavAccounts {
             if !row.calendars && !row.tasks {
                 return Err(EnableError::LastService);
             }
-            let found = db::pool::with_user_db(&self.pool, user, move |c| disable(c, id)).await.map_err(EnableError::Internal)?;
+            let found = db::pool::with_user_db(&self.pool, user, move |c| disable(c, id)).await.map_err(|e| EnableError::Internal(e.to_string()))?;
             return if found { Ok(()) } else { Err(EnableError::NotFound) };
         }
         let (password, account_url) = self.credentials(user, id, &row).await?;
@@ -410,7 +410,7 @@ impl CalDavAccounts {
 
     async fn forget_card(&self, user: &str, t: &CardTarget) -> Result<(), EditError> {
         let (book, href) = (t.book, t.href.clone());
-        db::pool::with_user_db(&self.pool, user, move |c| remove_card(c, book, &href)).await.map_err(internal)
+        db::pool::with_user_db(&self.pool, user, move |c| remove_card(c, book, &href)).await.map_err(|e| internal(e.to_string()))
     }
 
     /// The server's copy of a card, stored. `None`: it is gone (forgotten here too).
@@ -440,7 +440,7 @@ impl CalDavAccounts {
         let (book, href) = (t.book, t.href.clone());
         db::pool::with_user_db(&self.pool, user, move |c| contact_of_card(c, book, &href))
             .await
-            .map_err(internal)?
+            .map_err(|e| internal(e.to_string()))?
             .ok_or_else(|| EditError::Invalid("Another contact already has this address".into()))
     }
 
@@ -473,7 +473,7 @@ impl CalDavAccounts {
         // Refused before anything is written: a card left on the server
         // would come back as a second one when the user tries again.
         let check = fields.clone();
-        if !db::pool::with_user_db(&self.pool, user, move |c| would_get_contact(c, book, &check)).await.map_err(internal)? {
+        if !db::pool::with_user_db(&self.pool, user, move |c| would_get_contact(c, book, &check)).await.map_err(|e| internal(e.to_string()))? {
             return Err(EditError::Invalid("Another contact already has this address".into()));
         }
         let (row, password) = self.edit_session(user, source).await?;
@@ -539,7 +539,7 @@ impl CalDavAccounts {
         r?;
         if let Some(had) = had {
             let (id, wanted) = (contact_id.to_string(), fields.clone());
-            db::pool::with_user_db(&self.pool, user, move |c| keep_edit(c, &id, &had, &wanted)).await.map_err(internal)?;
+            db::pool::with_user_db(&self.pool, user, move |c| keep_edit(c, &id, &had, &wanted)).await.map_err(|e| internal(e.to_string()))?;
         }
         self.contact_after(user, &t).await
     }
@@ -566,7 +566,7 @@ impl CalDavAccounts {
                         let id = contact_id.to_string();
                         db::pool::with_user_db(&self.pool, user, move |c| crate::db::contacts::delete_contact(c, &id).map(|_| ()))
                             .await
-                            .map_err(internal)?;
+                            .map_err(|e| internal(e.to_string()))?;
                         return Ok(());
                     }
                     Written::Conflict if attempt == 0 => current = None,
@@ -645,7 +645,7 @@ impl CalDavAccounts {
                     let id = contact_id.to_string();
                     db::pool::with_user_db(&self.pool, user, move |c| crate::db::contacts::delete_contact(c, &id).map(|_| ()))
                         .await
-                        .map_err(internal)
+                        .map_err(|e| internal(e.to_string()))
                 }
                 Written::Conflict => Err(EditError::Conflict),
             }

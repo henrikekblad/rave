@@ -3,6 +3,7 @@
 //! describes it, keyed by an opaque hash of the token. See V061.
 
 use rusqlite::{Connection, params};
+use crate::{DbContext, DbError};
 #[cfg(any(test, feature = "test-support"))]
 use rusqlite::OptionalExtension;
 
@@ -31,20 +32,20 @@ fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
 }
 
 /// A new sign-in: record it (replacing a row with the same id).
-pub fn insert(conn: &Connection, row: &SessionRow) -> Result<(), String> {
+pub fn insert(conn: &Connection, row: &SessionRow) -> Result<(), DbError> {
     conn.execute(
         "INSERT OR REPLACE INTO sessions (id, file, user_agent, ip, created_at, last_active)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![row.id, row.file, row.user_agent, row.ip, row.created_at, row.last_active],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to record session: {e}"))
+    .context("Failed to record session")
 }
 
 /// The browser of a session opened the app: note its user agent, address and
 /// the time. A session without a row (signed in before rows were kept) gets
 /// one, without a sign-in time.
-pub fn seen(conn: &Connection, id: &str, file: Option<&str>, user_agent: &str, ip: &str, now: i64) -> Result<(), String> {
+pub fn seen(conn: &Connection, id: &str, file: Option<&str>, user_agent: &str, ip: &str, now: i64) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO sessions (id, file, user_agent, ip, created_at, last_active)
          VALUES (?1, ?2, ?3, ?4, NULL, ?5)
@@ -53,33 +54,33 @@ pub fn seen(conn: &Connection, id: &str, file: Option<&str>, user_agent: &str, i
         params![id, file, user_agent, ip, now],
     )
     .map(|_| ())
-    .map_err(|e| format!("Failed to record session: {e}"))
+    .context("Failed to record session")
 }
 
-pub fn list(conn: &Connection) -> Result<Vec<SessionRow>, String> {
+pub fn list(conn: &Connection) -> Result<Vec<SessionRow>, DbError> {
     let mut stmt = conn
         .prepare("SELECT id, file, user_agent, ip, created_at, last_active FROM sessions ORDER BY last_active DESC")
-        .map_err(|e| format!("Failed to read sessions: {e}"))?;
+        .context("Failed to read sessions")?;
     stmt.query_map([], from_row)
         .and_then(|rows| rows.collect())
-        .map_err(|e| format!("Failed to read sessions: {e}"))
+        .context("Failed to read sessions")
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub fn get(conn: &Connection, id: &str) -> Result<Option<SessionRow>, String> {
+pub fn get(conn: &Connection, id: &str) -> Result<Option<SessionRow>, DbError> {
     conn.query_row(
         "SELECT id, file, user_agent, ip, created_at, last_active FROM sessions WHERE id = ?1",
         params![id],
         from_row,
     )
     .optional()
-    .map_err(|e| format!("Failed to read session: {e}"))
+    .context("Failed to read session")
 }
 
-pub fn delete(conn: &Connection, ids: &[String]) -> Result<(), String> {
+pub fn delete(conn: &Connection, ids: &[String]) -> Result<(), DbError> {
     for id in ids {
         conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
-            .map_err(|e| format!("Failed to delete session: {e}"))?;
+            .context("Failed to delete session")?;
     }
     Ok(())
 }

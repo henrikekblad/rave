@@ -152,7 +152,7 @@ pub async fn resume_pending(ctx: JobCtx) {
     if RUNNING.contains_key(&ctx.user_hash) {
         return;
     }
-    match db::pool::with_user_db(&ctx.db, &ctx.user_hash, |c| Ok(store::running_job(c)?)).await {
+    match db::pool::with_user_db(&ctx.db, &ctx.user_hash, |c| Ok::<_, String>(store::running_job(c)?)).await {
         Ok(Some(id)) => {
             tracing::info!(job = %id, "Resuming a tag job");
             spawn(ctx, id);
@@ -256,7 +256,7 @@ pub(crate) async fn folders_changed(ctx: &JobCtx) {
 
 async fn load_tag(ctx: &JobCtx, id: &str) -> Result<Option<MessageTag>, String> {
     let id = id.to_string();
-    db_call(ctx, move |c| db::tags::get_tag(c, &id)).await
+    db_call(ctx, move |c| db::tags::get_tag(c, &id).map_err(String::from)).await
 }
 
 /// Selectable folders on the server.
@@ -382,7 +382,7 @@ async fn tag_folder(
             };
             if !stored.is_empty() {
                 let (f, k) = (folder.to_string(), kw.clone());
-                db_call(ctx, move |c| db::tags::set_keyword_in_cache(c, &f, &stored, &k, true)).await?;
+                db_call(ctx, move |c| db::tags::set_keyword_in_cache(c, &f, &stored, &k, true).map_err(String::from)).await?;
             }
         }
     }
@@ -485,7 +485,7 @@ async fn delete_emptied(ctx: &JobCtx, job_id: &str, steps: &[ArchiveStep]) -> Re
             Ok(()) => {
                 names.remove(folder);
                 let f = folder.clone();
-                db_call(ctx, move |c| db::folders::delete_folder_and_messages(c, &f)).await?;
+                db_call(ctx, move |c| db::folders::delete_folder_and_messages(c, &f).map_err(String::from)).await?;
             }
             Err(e) if stops_job(&e) => return Err(format!("Deleting {folder} failed: {e}")),
             Err(e) => {
@@ -587,7 +587,7 @@ async fn restore(ctx: &JobCtx, job_id: &str, tag_id: &str, archive: &str, folder
     if !names.contains(folder) {
         timed(ctx.imap.create_folder(&ctx.creds, folder)).await.map_err(|e| format!("Creating {folder} failed: {e}"))?;
         let f = folder.to_string();
-        db_call(ctx, move |c| db::folders::insert_folder_if_new(c, &f, None, "")).await?;
+        db_call(ctx, move |c| db::folders::insert_folder_if_new(c, &f, None, "").map_err(String::from)).await?;
         folders_changed(ctx).await;
     }
     let uids = timed(ctx.imap.search_keyword(&ctx.creds, archive, &tag.keyword))

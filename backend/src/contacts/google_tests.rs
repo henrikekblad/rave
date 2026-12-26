@@ -311,12 +311,12 @@ impl Fixture {
     }
 
     async fn contacts(&self) -> Vec<Contact> {
-        self.db(|c| db::contacts::list_contacts(c, None, 5000, 0)).await
+        self.db(|c| db::contacts::list_contacts(c, None, 5000, 0).map_err(String::from)).await
     }
 
     async fn contact(&self, email: &str) -> Option<Contact> {
         let email = email.to_string();
-        self.db(move |c| db::contacts::get_contact_by_email(c, &email)).await
+        self.db(move |c| db::contacts::get_contact_by_email(c, &email).map_err(String::from)).await
     }
 
     async fn view(&self) -> GoogleContactsView {
@@ -339,7 +339,7 @@ impl Fixture {
             phones: phones.iter().map(|p| Entry::from(*p)).collect(),
             ..Contact::default()
         };
-        self.db(move |conn| db::contacts::upsert_contact(conn, &c)).await;
+        self.db(move |conn| db::contacts::upsert_contact(conn, &c).map_err(String::from)).await;
     }
 }
 
@@ -384,7 +384,7 @@ async fn fixture(mock: Mock, scopes: Option<&str>) -> (Fixture, Shared) {
             [scopes],
         )
         .map_err(sql)?;
-        Ok(())
+        Ok::<_, String>(())
     })
     .await
     .unwrap();
@@ -413,12 +413,12 @@ async fn without_the_contacts_scope_the_switch_waits_for_approval() {
     assert_eq!((v.enabled, v.status.as_deref()), (true, Some("needs_scope")));
     f.sync().await.unwrap();
     assert!(f.contacts().await.is_empty() && mock.lock().unwrap().calls.is_empty(), "nothing asked of Google");
-    assert!(f.db(address_books::contact_books).await.is_empty(), "not offered for new contacts yet");
+    assert!(f.db(|c| address_books::contact_books(c).map_err(String::from)).await.is_empty(), "not offered for new contacts yet");
     // Approved at Google: the next sync reads them.
     f.db(|c| c.execute("UPDATE google_accounts SET scopes = ?1", [ALL_SCOPES]).map(|_| ()).map_err(sql)).await;
     f.sync().await.unwrap();
     assert_eq!(f.contacts().await.len(), 3);
-    let books = f.db(address_books::contact_books).await;
+    let books = f.db(|c| address_books::contact_books(c).map_err(String::from)).await;
     assert_eq!((books[0].name.as_str(), books[0].account.as_str(), books[0].kind, books[0].can_write), ("My Contacts", "me@example.com", "google", true));
     // Google says the grant lacks it after all: needs_scope again, nothing removed.
     mock.lock().unwrap().no_scope = true;
@@ -469,7 +469,7 @@ async fn a_full_sync_reads_what_google_carries_page_by_page() {
     // The photo: fetched from Google's URL, kept in the vCard, served as any.
     assert!(!a.photo.is_empty());
     let id = a.id.clone();
-    let photo = f.db(move |c| address_books::contact_photo(c, &id)).await.unwrap();
+    let photo = f.db(move |c| address_books::contact_photo(c, &id).map_err(String::from)).await.unwrap();
     assert_eq!((photo.mime, photo.data.as_slice()), ("image/png", PNG));
     // Google's placeholder is not a photo; a person without an address is no contact.
     assert!(f.contact("bo@example.com").await.unwrap().photo.is_empty());
@@ -645,22 +645,22 @@ async fn contacts_of_raves_own_are_taken_over_by_any_of_the_persons_addresses() 
     f.on().await;
     // Anna's earliest address in Google's order (her primary is work, which
     // Rave has not; then home) takes that contact over; the club one stays Rave's own.
-    let home = f.db(|c| db::contacts::get_contact(c, "own-home")).await.unwrap();
+    let home = f.db(|c| db::contacts::get_contact(c, "own-home").map_err(String::from)).await.unwrap();
     assert_eq!((home.book_id.is_some(), home.name.as_str()), (true, "Anna Andersson"));
     assert_eq!(home.email, "Anna@Home.example", "it keeps its own address first");
     assert!(home.emails.iter().any(|e| e.value == "anna@work.example") && home.is_favorite && home.contact_count == 7);
-    let club = f.db(|c| db::contacts::get_contact(c, "own-club")).await.unwrap();
+    let club = f.db(|c| db::contacts::get_contact(c, "own-club").map_err(String::from)).await.unwrap();
     assert_eq!((club.book_id, club.name.as_str(), club.notes.as_str()), (None, "Anna (club)", "Anna (club)'s own note"), "untouched");
     assert!(f.contact("anna@work.example").await.is_none(), "no second contact for Anna");
-    let bo = f.db(|c| db::contacts::get_contact(c, "own-bo")).await.unwrap();
+    let bo = f.db(|c| db::contacts::get_contact(c, "own-bo").map_err(String::from)).await.unwrap();
     assert_eq!((bo.book_id.is_some(), bo.email.as_str()), (true, "BO@example.com"), "in any case");
     assert_eq!(f.view().await.summary, Some(Summary { linked: 2, added: 1 }));
     // Synced again: the same.
     f.sync().await.unwrap();
     f.db(|c| c.execute("UPDATE card_books SET synced_at = 1", []).map(|_| ()).map_err(sql)).await;
     f.sync().await.unwrap();
-    assert!(f.db(|c| db::contacts::get_contact(c, "own-home")).await.unwrap().book_id.is_some());
-    assert_eq!(f.db(|c| db::contacts::get_contact(c, "own-club")).await.unwrap().book_id, None);
+    assert!(f.db(|c| db::contacts::get_contact(c, "own-home").map_err(String::from)).await.unwrap().book_id.is_some());
+    assert_eq!(f.db(|c| db::contacts::get_contact(c, "own-club").map_err(String::from)).await.unwrap().book_id, None);
 
     // A change made in Rave while linked is kept when it lets go.
     let mut want = fields(&home);
@@ -674,7 +674,7 @@ async fn contacts_of_raves_own_are_taken_over_by_any_of_the_persons_addresses() 
         m.put("c1", p);
     }
     f.sync().await.unwrap();
-    let home = f.db(|c| db::contacts::get_contact(c, "own-home")).await.unwrap();
+    let home = f.db(|c| db::contacts::get_contact(c, "own-home").map_err(String::from)).await.unwrap();
     assert_eq!((home.book_id, home.email.as_str(), home.name.as_str()), (None, "Anna@Home.example", "Anna (home)"));
     assert_eq!((home.notes.as_str(), home.company.as_str(), home.photo.as_str()), ("Anna (home)'s own note", "Anna's firm", ""));
     assert!(home.emails.is_empty() && home.phones == [Entry::from("+46 1")]);
@@ -693,7 +693,7 @@ async fn switching_off_keeps_the_contacts_as_raves_own_or_removes_them_from_rave
     let a = f.contact("anna@work.example").await.unwrap();
     assert_eq!((a.book_id, a.source.as_str(), a.name.as_str()), (None, "google", "Anna Andersson"));
     let id = anna_id.clone();
-    assert_eq!(f.db(move |c| address_books::contact_photo(c, &id)).await.unwrap().data, PNG, "the photo stays");
+    assert_eq!(f.db(move |c| address_books::contact_photo(c, &id).map_err(String::from)).await.unwrap().data, PNG, "the photo stays");
     let bo = f.contact("bo@example.com").await.unwrap();
     assert_eq!((bo.book_id, bo.source.as_str(), bo.name.as_str()), (None, "imported", "Bo Berg"), "a taken-over contact stays as it is now");
     let v = f.view().await;
@@ -702,7 +702,7 @@ async fn switching_off_keeps_the_contacts_as_raves_own_or_removes_them_from_rave
     let photo = a.photo.clone();
     let mut kept = a.clone();
     kept.notes = "edited".into();
-    f.db(move |c| db::contacts::upsert_contact(c, &kept)).await;
+    f.db(move |c| db::contacts::upsert_contact(c, &kept).map_err(String::from)).await;
     assert_eq!(f.contact("anna@work.example").await.unwrap().photo, photo);
 
     // On again: the kept ones are taken over (same address), not doubled.
@@ -823,7 +823,7 @@ async fn a_name_only_edit_of_a_taken_over_contact_sends_only_the_name() {
     // the contact's own address first.
     f.own("own-home", "Anna@Home.example", "Anna (home)", &[]).await;
     f.on().await;
-    let home = f.db(|c| db::contacts::get_contact(c, "own-home")).await.unwrap();
+    let home = f.db(|c| db::contacts::get_contact(c, "own-home").map_err(String::from)).await.unwrap();
     assert_eq!(home.email, "Anna@Home.example");
     let mut want = fields(&home);
     want.name = "Anna A.".into();
@@ -840,7 +840,7 @@ async fn a_conflict_keeps_the_users_own_fields_not_googles() {
     let (f, mock) = fixture(standard(), Some(ALL_SCOPES)).await;
     f.own("own-bo", "bo@example.com", "Bo", &[]).await;
     f.on().await;
-    let bo = f.db(|c| db::contacts::get_contact(c, "own-bo")).await.unwrap();
+    let bo = f.db(|c| db::contacts::get_contact(c, "own-bo").map_err(String::from)).await.unwrap();
     {
         let mut m = mock.lock().unwrap();
         let mut p = m.person("c2");
@@ -854,7 +854,7 @@ async fn a_conflict_keeps_the_users_own_fields_not_googles() {
     // Removed from Rave: Bo is Rave's own again with its own note (not
     // Google's) and the change that went through.
     f.people().set_enabled(&f.pool, USER, 1, false, false).await.unwrap();
-    let back = f.db(|c| db::contacts::get_contact(c, "own-bo")).await.unwrap();
+    let back = f.db(|c| db::contacts::get_contact(c, "own-bo").map_err(String::from)).await.unwrap();
     assert_eq!((back.notes.as_str(), back.company.as_str()), ("Bo's own note", "Berg AB"));
 }
 
@@ -948,7 +948,7 @@ async fn persons_without_an_address_are_synced_created_changed_and_deleted() {
     let book = f.book().await;
     let synced = f.contacts().await.into_iter().find(|c| c.book_id == Some(book) && c.name == "No Address").expect("synced");
     assert_eq!((synced.email.as_str(), synced.phones.as_slice()), ("", &[Entry::from("123")][..]));
-    let own = f.db(|c| db::contacts::get_contact(c, "own-no-address")).await.unwrap();
+    let own = f.db(|c| db::contacts::get_contact(c, "own-no-address").map_err(String::from)).await.unwrap();
     assert_eq!((own.book_id, own.is_favorite), (None, true));
     assert_eq!(f.view().await.summary, Some(Summary { linked: 0, added: 3 }));
     let href = f.db(move |c| c.query_row("SELECT card_href FROM contacts WHERE book_id = ?1 AND email = ''", [book], |r| r.get::<_, String>(0)).map_err(sql)).await;
@@ -988,17 +988,17 @@ async fn persons_without_an_address_are_synced_created_changed_and_deleted() {
     // Deleted: at Google too; the other contacts without an address stay.
     f.people().delete_contact(&f.pool, USER, &made.id).await.unwrap();
     let id = made.id.clone();
-    assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_none());
+    assert!(f.db(move |c| db::contacts::get_contact(c, &id).map_err(String::from)).await.is_none());
     let id = made2.id.clone();
-    assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_some());
-    assert!(f.db(|c| db::contacts::get_contact(c, "own-no-address")).await.is_some());
+    assert!(f.db(move |c| db::contacts::get_contact(c, &id).map_err(String::from)).await.is_some());
+    assert!(f.db(|c| db::contacts::get_contact(c, "own-no-address").map_err(String::from)).await.is_some());
     assert_eq!(mock.lock().unwrap().calls_of("DELETE").len(), 1);
 
     // Deleted at Google: gone at the next sync.
     mock.lock().unwrap().remove("c3");
     f.sync().await.unwrap();
     let id = synced.id.clone();
-    assert!(f.db(move |c| db::contacts::get_contact(c, &id)).await.is_none());
+    assert!(f.db(move |c| db::contacts::get_contact(c, &id).map_err(String::from)).await.is_none());
 }
 
 /// Google's writes the mock saw (anything but listings and reads).

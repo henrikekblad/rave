@@ -175,7 +175,7 @@ pub fn budget_free_at(log: &[(i64, u64)], budget: u64, need: u64, now: i64) -> O
 
 /// The account's downloads of the last 24 hours, and when `need` more fit.
 pub(super) async fn budget_wait(svc: &FetchService, user: &str, id: i64, now: i64, need: u64) -> Result<Option<i64>, FetchError> {
-    let log = dbq(svc, user, move |c| fi::bytes_log(c, id, now - DAY)).await?;
+    let log = dbq(svc, user, move |c| fi::bytes_log(c, id, now - DAY).map_err(String::from)).await?;
     Ok(budget_free_at(&log, svc.import_daily_bytes, need, now))
 }
 
@@ -316,7 +316,7 @@ pub async fn estimate(svc: &FetchService, user: &str, id: i64) -> Result<Estimat
         None => None,
     };
     let (messages, now) = (sel.exists, super::now());
-    dbq(svc, user, move |c| fi::set_estimate(c, id, messages, bytes, now)).await?;
+    dbq(svc, user, move |c| fi::set_estimate(c, id, messages, bytes, now).map_err(String::from)).await?;
     Ok(Estimate {
         kind: "gmail",
         folder,
@@ -352,10 +352,10 @@ pub async fn run_once(svc: &FetchService, user: &str, id: i64, clock: &dyn Clock
 pub(super) async fn after_error(svc: &FetchService, user: &str, id: i64, clock: &dyn Clock, rs: &mut RunState, e: FetchError) -> Outcome {
     let now = clock.now();
     let (code, text) = (e.code, e.to_string());
-    let _ = dbq(svc, user, move |c| fi::set_error(c, id, Some((code, &text)), now)).await;
+    let _ = dbq(svc, user, move |c| fi::set_error(c, id, Some((code, &text)), now).map_err(String::from)).await;
     if is_fatal(&e) {
         tracing::warn!(account = id, error = %e, "Import: stopped");
-        let _ = dbq(svc, user, move |c| fi::set_state(c, id, state::ERROR, now)).await;
+        let _ = dbq(svc, user, move |c| fi::set_state(c, id, state::ERROR, now).map_err(String::from)).await;
         return Outcome::Failed(e);
     }
     let (wait, reason) = if rs.folders && (is_lockout(&e) || is_throttled(&e)) {
@@ -377,7 +377,7 @@ pub(super) async fn after_error(svc: &FetchService, user: &str, id: i64, clock: 
 }
 
 async fn run(svc: &FetchService, user: &str, id: i64, clock: &dyn Clock, rs: &mut RunState, stop: &AtomicBool) -> Result<Outcome, FetchError> {
-    let job = dbq(svc, user, move |c| fi::get_job(c, id)).await?;
+    let job = dbq(svc, user, move |c| fi::get_job(c, id).map_err(String::from)).await?;
     if job.as_ref().is_none_or(|j| j.state != state::RUNNING) || stop.load(Ordering::Relaxed) {
         return Ok(Outcome::Stopped);
     }
@@ -490,12 +490,12 @@ impl<'a> Ctx<'a> {
 
     async fn save_pos(&mut self) -> Result<(), FetchError> {
         let (id, folder, pos) = (self.id, self.folder.clone(), self.pos);
-        self.db(move |c| fi::set_folder_pos(c, id, &folder, &pos)).await
+        self.db(move |c| fi::set_folder_pos(c, id, &folder, &pos).map_err(String::from)).await
     }
 
     async fn go(&mut self, sel: Selected, rs: &mut RunState) -> Result<Outcome, FetchError> {
         let (id, folder) = (self.id, self.folder.clone());
-        self.pos = match self.db(move |c| fi::folder_pos(c, id, &folder)).await? {
+        self.pos = match self.db(move |c| fi::folder_pos(c, id, &folder).map_err(String::from)).await? {
             Some(p) if p.uid_validity == sel.uid_validity => p,
             old => {
                 if old.is_some() {
@@ -516,7 +516,7 @@ impl<'a> Ctx<'a> {
             fi::set_wait(c, id, None, None, now)?;
             fi::set_error(c, id, None, now)?;
             fi::prune_quiet(c, now - QUIET_KEEP)?;
-            fi::prune_bytes(c, now - DAY)
+            fi::prune_bytes(c, now - DAY).map_err(String::from)
         })
         .await?;
         self.own = own_addresses(self.svc, self.user, &self.account).await;
@@ -575,8 +575,8 @@ impl<'a> Ctx<'a> {
         }
 
         let now = self.clock.now();
-        self.db(move |c| fi::set_state(c, id, state::DONE, now)).await?;
-        let counts = self.db(move |c| fi::counts(c, id)).await?;
+        self.db(move |c| fi::set_state(c, id, state::DONE, now).map_err(String::from)).await?;
+        let counts = self.db(move |c| fi::counts(c, id).map_err(String::from)).await?;
         tracing::info!(account = id, imported = counts.imported, already_here = counts.already_here, failed = counts.failed, "Import: done");
         Ok(Outcome::Done)
     }
@@ -584,7 +584,7 @@ impl<'a> Ctx<'a> {
     /// Between batches: stop, budget, the indexer, and a fresh OAuth session.
     async fn pause_point(&mut self, rs: &mut RunState) -> Result<Option<Outcome>, FetchError> {
         let id = self.id;
-        if self.stop.load(Ordering::Relaxed) || self.db(move |c| fi::get_job(c, id)).await?.is_none_or(|j| j.state != state::RUNNING) {
+        if self.stop.load(Ordering::Relaxed) || self.db(move |c| fi::get_job(c, id).map_err(String::from)).await?.is_none_or(|j| j.state != state::RUNNING) {
             return Ok(Some(Outcome::Stopped));
         }
         let now = self.clock.now();
@@ -691,7 +691,7 @@ impl<'a> Ctx<'a> {
     async fn batch(&mut self, chunk: &[u32], dir: Dir) -> Result<Option<Outcome>, FetchError> {
         // Looked at before (a run again, a resumed one): not even read again.
         let (id, folder, validity, all) = (self.id, self.folder.clone(), self.pos.uid_validity, chunk.to_vec());
-        let settled = self.db(move |c| fi::settled_uids(c, id, &folder, validity, &all)).await?;
+        let settled = self.db(move |c| fi::settled_uids(c, id, &folder, validity, &all).map_err(String::from)).await?;
         let todo: Vec<u32> = chunk.iter().copied().filter(|u| !settled.contains(u)).collect();
         let mut metas = if todo.is_empty() { Vec::new() } else { self.metas(&todo).await? };
         let uid_of = |m: &MetaResult| match m {
@@ -713,7 +713,7 @@ impl<'a> Ctx<'a> {
             .collect();
         let rows = {
             let keys = keys.clone();
-            self.db(move |c| fi::rows(c, id, &keys)).await?
+            self.db(move |c| Ok(fi::rows(c, id, &keys)?)).await?
         };
         let mids: Vec<String> = metas
             .iter()
@@ -783,7 +783,7 @@ impl<'a> Ctx<'a> {
     }
 
     async fn record(&mut self, e: ImportEntry) -> Result<(), FetchError> {
-        self.db(move |c| fi::record(c, &e)).await
+        self.db(move |c| fi::record(c, &e).map_err(String::from)).await
     }
 
     /// How a message whose APPEND may have happened is found here: by its
@@ -880,14 +880,14 @@ impl<'a> Ctx<'a> {
         let base = ImportEntry { local_folder: Some(target.clone()), ..self.entry(uid, key.clone(), Some(g)) };
         let settle = |result: &str| ImportEntry { result: result.to_string(), at: base.at, ..base.clone() };
         if let Some(m) = mid.clone() {
-            let known = self.db(move |c| db::fetch_accounts::ledger_known(c, id, std::slice::from_ref(&m))).await?;
+            let known = self.db(move |c| db::fetch_accounts::ledger_known(c, id, std::slice::from_ref(&m)).map_err(String::from)).await?;
             if !known.is_empty() {
                 self.record(settle(result::LOCAL)).await?;
                 return Ok(None);
             }
         }
         let claim = settle(result::PENDING);
-        self.db(move |c| fi::begin(c, &claim).map(|_| ())).await?;
+        self.db(move |c| fi::begin(c, &claim).map(|_| ()).map_err(String::from)).await?;
         // Quiet before it arrives: the sync may see it before the APPEND returns.
         self.quiet(&target, None, mid.as_deref()).await?;
 
@@ -900,7 +900,7 @@ impl<'a> Ctx<'a> {
             }
             Download::Gone => {
                 let k = key.clone();
-                self.db(move |c| fi::forget_pending(c, id, &k)).await?;
+                self.db(move |c| fi::forget_pending(c, id, &k).map_err(String::from)).await?;
                 return Ok(None);
             }
             Download::Failed(why) => {
@@ -909,7 +909,7 @@ impl<'a> Ctx<'a> {
             }
         };
         let (bytes, at) = (raw.len() as u64, self.clock.now());
-        self.db(move |c| fi::log_bytes(c, id, at, bytes)).await?;
+        self.db(move |c| fi::log_bytes(c, id, at, bytes).map_err(String::from)).await?;
 
         let mut message = gmail::import_headers(&self.account.name, &map.labels, g.msgid, g.thrid);
         // The split inbox's Gmail category header is Rave's to write, never the sender's.
@@ -934,7 +934,7 @@ impl<'a> Ctx<'a> {
             }
             Err(fail) => {
                 let k = key.clone();
-                self.db(move |c| fi::forget_pending(c, id, &k)).await?;
+                self.db(move |c| fi::forget_pending(c, id, &k).map_err(String::from)).await?;
                 Err(fail.into_error())
             }
         }

@@ -971,7 +971,7 @@ async fn list_documents(env: &Env, user: &str, job: &db::Job, src: &Source<'_>, 
                 if !r.is_empty() {
                     update_report(c, id, |rep| rep.renamed += r.len() as u64)?;
                 }
-                Ok(r)
+                Ok::<_, String>(r)
             })?;
             db::set_listing(c, id, n2.as_deref(), None, now)?;
             Ok(renamed)
@@ -1003,11 +1003,11 @@ pub fn setup(c: &Connection, lists: &Lists, _options: &PaperlessOptions, made: &
         push_capped(&mut report.nested_tags, t.name.clone());
     }
     for t in lists.tags.values() {
-        if crate::db::tags::tag_named(c, &t.name, None).map_err(DocError::Db)?.is_some() {
+        if crate::db::tags::tag_named(c, &t.name, None).map_err(|e| DocError::Db(e.to_string()))?.is_some() {
             continue;
         }
         if !dry {
-            crate::db::tags::ensure_tag_named(c, &t.name, t.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR)).map_err(DocError::Db)?;
+            crate::db::tags::ensure_tag_named(c, &t.name, t.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR)).map_err(|e| DocError::Db(e.to_string()))?;
         }
         push_capped(&mut report.tags.new, t.name.clone());
     }
@@ -1113,7 +1113,7 @@ pub fn setup(c: &Connection, lists: &Lists, _options: &PaperlessOptions, made: &
         }
         let note = (!m.insensitive).then(|| "case_insensitive_here".to_string());
         let action = match what {
-            "tag" => crate::db::tags::tag_named(c, &n.name, None).map_err(DocError::Db)?.map(|t| DocRuleAction { kind: "tag".into(), id: None, tag_id: Some(t.id), value: None }),
+            "tag" => crate::db::tags::tag_named(c, &n.name, None).map_err(|e| DocError::Db(e.to_string()))?.map(|t| DocRuleAction { kind: "tag".into(), id: None, tag_id: Some(t.id), value: None }),
             "correspondent" => ds::find_named(c, List::Correspondents, &n.name)?.map(|id| DocRuleAction { kind: "correspondent".into(), id: Some(id), tag_id: None, value: None }),
             _ => ds::find_named(c, List::Types, &n.name)?.map(|id| DocRuleAction { kind: "type".into(), id: Some(id), tag_id: None, value: None }),
         };
@@ -1560,7 +1560,7 @@ fn apply_doc(c: &Connection, fid: i64, doc: &Value, notes: &[Value], lists: &Lis
     // Tags (made when missing, as at the start).
     for t in doc["tags"].as_array().into_iter().flatten() {
         let Some(tag) = id_of(t).and_then(|i| lists.tags.get(&i)) else { continue };
-        let made = crate::db::tags::ensure_tag_named(c, &tag.name, tag.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR)).map_err(FilesError::Db)?;
+        let made = crate::db::tags::ensure_tag_named(c, &tag.name, tag.color.as_deref().unwrap_or(crate::tag_keywords::DEFAULT_TAG_COLOR)).map_err(|e| FilesError::Db(e.to_string()))?;
         fdb::set_tag(c, fid, &made.0.id, true)?;
     }
     // Notes: who wrote them and when, in the text (Paperless' users are not Rave's).

@@ -19,6 +19,7 @@ use chrono::{Duration, NaiveDateTime, TimeZone};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::db;
+use crate::db::DbError;
 use crate::db::calendars::CalendarsError;
 use crate::db::calendar::{format_stored_time, occurrence_starts, parse_stored_time, CreateEvent, TimeForm};
 
@@ -52,17 +53,16 @@ pub struct Released {
 /// Refused as a whole, with [`CalendarsError::Limit`], when keeping needs a
 /// calendar and the user has as many as allowed.
 pub fn release(conn: &Connection, account_id: i64, keep: bool) -> Result<Released, CalendarsError> {
-    db::write_atomic_typed(conn, |conn| {
+    db::write_atomic(conn, |conn| {
         let email: Option<String> = conn
             .query_row("SELECT email FROM google_accounts WHERE id = ?1", [account_id], |r| r.get(0))
-            .optional()
-            .map_err(|e| e.to_string())?;
+            .optional()?;
         let Some(email) = email else { return Err(CalendarsError::NotFound) };
         let kept = if keep { keep_events(conn, account_id, &email)? } else { None };
-        conn.execute("DELETE FROM google_events WHERE account_id = ?1", [account_id]).map_err(|e| e.to_string())?;
-        conn.execute("DELETE FROM google_series WHERE account_id = ?1", [account_id]).map_err(|e| e.to_string())?;
-        conn.execute("DELETE FROM google_calendars WHERE account_id = ?1", [account_id]).map_err(|e| e.to_string())?;
-        conn.execute("UPDATE google_accounts SET calendar = 0 WHERE id = ?1", [account_id]).map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM google_events WHERE account_id = ?1", [account_id])?;
+        conn.execute("DELETE FROM google_series WHERE account_id = ?1", [account_id])?;
+        conn.execute("DELETE FROM google_calendars WHERE account_id = ?1", [account_id])?;
+        conn.execute("UPDATE google_accounts SET calendar = 0 WHERE id = ?1", [account_id])?;
         Ok(match kept {
             Some((calendar, events)) => Released { calendar_id: Some(calendar), events },
             None => Released { calendar_id: None, events: 0 },
@@ -71,10 +71,10 @@ pub fn release(conn: &Connection, account_id: i64, keep: bool) -> Result<Release
 }
 
 /// The calendar is on again (synced from the next sync on).
-pub fn turn_on(conn: &Connection, account_id: i64) -> Result<bool, String> {
+pub fn turn_on(conn: &Connection, account_id: i64) -> Result<bool, DbError> {
     conn.execute("UPDATE google_accounts SET calendar = 1 WHERE id = ?1", [account_id])
         .map(|n| n > 0)
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
 /// Whether the account's calendar is on (V157; an unknown account: no).
@@ -87,7 +87,7 @@ pub(crate) fn is_on(conn: &Connection, account_id: i64) -> Result<bool, String> 
         .map_err(|e| e.to_string())
 }
 
-fn load(conn: &Connection, account_id: i64) -> Result<Vec<Synced>, String> {
+fn load(conn: &Connection, account_id: i64) -> Result<Vec<Synced>, DbError> {
     conn.prepare(
         "SELECT e.calendar_id, e.summary, e.description, e.location, e.start_time, e.end_time, e.all_day, e.organizer,
                 e.attendees, e.meeting_url, COALESCE(e.reminders, c.default_reminders), e.recurring_event_id, e.original_start
@@ -115,7 +115,7 @@ fn load(conn: &Connection, account_id: i64) -> Result<Vec<Synced>, String> {
         })?
         .collect()
     })
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
 /// The new calendar's name: the account's, marked as from Google.
@@ -136,8 +136,7 @@ fn keep_events(conn: &Connection, account_id: i64, email: &str) -> Result<Option
             [account_id],
             |r| r.get(0),
         )
-        .optional()
-        .map_err(|e| e.to_string())?
+        .optional()?
         .flatten();
     let color = color.as_deref().map_or("blue", crate::calendar::store::nearest_color);
     let calendar = db::calendars::create(conn, &calendar_name(email), color)?;
@@ -159,8 +158,7 @@ fn keep_events(conn: &Connection, account_id: i64, email: &str) -> Result<Option
     for ((_, series_id), instances) in series {
         let rule: Option<String> = conn
             .query_row("SELECT rule FROM google_series WHERE account_id = ?1 AND event_id = ?2", params![account_id, series_id], |r| r.get(0))
-            .optional()
-            .map_err(|e| e.to_string())?
+            .optional()?
             .flatten();
         copied += match rule {
             Some(rule) => keep_series(conn, calendar.id, &rule, &instances, zone.as_deref())?,
@@ -175,8 +173,8 @@ fn keep_events(conn: &Connection, account_id: i64, email: &str) -> Result<Option
     Ok(Some((calendar.id, copied)))
 }
 
-fn add(conn: &Connection, calendar: i64, mut data: CreateEvent) -> Result<String, String> {
-    db::calendar_series::prepare_new_rule(&mut data)?;
+fn add(conn: &Connection, calendar: i64, mut data: CreateEvent) -> Result<String, DbError> {
+    db::calendar_series::prepare_new_rule(&mut data).map_err(DbError::invalid)?;
     Ok(db::calendar::create_event_in(conn, &data, Some(calendar))?.id)
 }
 
@@ -251,7 +249,7 @@ fn master_time(s: &str, all_day: bool, zone: Option<chrono_tz::Tz>) -> Option<(N
 /// A Google series as one of Rave's: the rule from its first occurrence;
 /// occurrences Google no longer lists (removed) left out, and those that
 /// were changed left out of the rule and kept as events of their own.
-fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced], zone: Option<&str>) -> Result<usize, String> {
+fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced], zone: Option<&str>) -> Result<usize, DbError> {
     let tz: Option<chrono_tz::Tz> = zone.and_then(|z| z.parse().ok());
     let first = &instances[0];
     let all_day = first.all_day;
@@ -277,15 +275,14 @@ fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced
     master.time_zone = if form == TimeForm::Floating && !all_day { zone.map(str::to_string) } else { None };
     let id = add(conn, calendar, master)?;
     let stored_rule: Option<String> = conn
-        .query_row("SELECT recurrence_rule FROM calendar_events WHERE id = ?1", [&id], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT recurrence_rule FROM calendar_events WHERE id = ?1", [&id], |r| r.get(0))?;
     let Some(stored_rule) = stored_rule else { return Ok(1) };
 
     // Every occurrence the rule gives up to the last one Google listed.
     let last = instances.iter().filter_map(|e| original(e).map(|(s, _)| s)).max().unwrap_or(start);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let expected: BTreeSet<NaiveDateTime> =
-        occurrence_starts(&id, &stored_rule, start, form, start, last, deadline).map_err(|e| format!("{e:?}"))?.into_iter().collect();
+        occurrence_starts(&id, &stored_rule, start, form, start, last, deadline).map_err(|e| DbError::corrupt(format!("{e:?}")))?.into_iter().collect();
 
     let mut present = BTreeSet::new();
     let mut copied = 1;
@@ -303,8 +300,8 @@ fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced
     }
     let exdates: Vec<String> = expected.difference(&present).map(|s| format_stored_time(*s, form)).collect();
     if !exdates.is_empty() {
-        let json = serde_json::to_string(&exdates).map_err(|e| e.to_string())?;
-        conn.execute("UPDATE calendar_events SET exdates = ?2 WHERE id = ?1", params![id, json]).map_err(|e| e.to_string())?;
+        let json = serde_json::to_string(&exdates)?;
+        conn.execute("UPDATE calendar_events SET exdates = ?2 WHERE id = ?1", params![id, json])?;
     }
     Ok(copied)
 }

@@ -214,7 +214,7 @@ pub fn settings(conn: &Connection) -> Result<(bool, Vec<Category>), String> {
 /// The folders tabs are shown in: the inbox and the folders accounts
 /// deliver into.
 pub fn tab_folders(conn: &Connection) -> Result<Vec<String>, String> {
-    crate::fetch::source::source_folders(conn)
+    crate::fetch::source::source_folders(conn).map_err(String::from)
 }
 
 /// The category filter of a list: `tab` of `folder` while the split inbox is
@@ -392,6 +392,12 @@ impl From<String> for MoveError {
     }
 }
 
+impl From<crate::db::DbError> for MoveError {
+    fn from(e: crate::db::DbError) -> Self {
+        MoveError::Db(e.to_string())
+    }
+}
+
 /// `?, ?, …` for `n` values.
 fn placeholders(n: usize) -> String {
     vec!["?"; n].join(", ")
@@ -404,7 +410,7 @@ fn placeholders(n: usize) -> String {
 /// each folder for all the senders. Returns what to give [`undo`]. Messages
 /// not in the cache are left out.
 pub fn move_to(conn: &Connection, folders: &[String], messages: &[(String, u32)], category: Category, only_message: bool, now: i64) -> Result<MoveUndo, MoveError> {
-    crate::db::write_atomic_typed(conn, |conn| {
+    crate::db::write_atomic(conn, |conn| {
         let mut out = MoveUndo::default();
         let mut senders: Vec<String> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();

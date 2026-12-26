@@ -114,13 +114,13 @@ impl Env {
             let raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:bob-uid\r\nFN:Bob Example\r\nEMAIL:bob@example.com\r\nNICKNAME:Bobby\r\nEND:VCARD\r\n";
             c.execute("INSERT INTO card_objects (book_id, href, url_path, etag, raw) VALUES (7, '/books/team/bob.vcf', '/books/team/bob.vcf', '\"e1\"', ?1)", [raw])
                 .map_err(|e| e.to_string())?;
-            crate::contacts::address_books::apply_card(c, 7, "/books/team/bob.vcf", crate::contacts::vcard::parse(raw).as_ref())
+            crate::contacts::address_books::apply_card(c, 7, "/books/team/bob.vcf", crate::contacts::vcard::parse(raw).as_ref()).map_err(String::from)
         })
         .await;
     }
 
     async fn contact_id(&self, email: &'static str) -> Option<String> {
-        self.db(move |c| crate::db::contacts::get_contact_by_email(c, email)).await.map(|c| c.id)
+        self.db(move |c| crate::db::contacts::get_contact_by_email(c, email).map_err(String::from)).await.map(|c| c.id)
     }
 }
 
@@ -314,19 +314,19 @@ async fn group_cards_are_rave_groups() {
     }
     let group = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:g-friends\r\nFN:Friends\r\nN:Friends;;;;\r\nX-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:c-alice\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:c-nobody\r\nEND:VCARD\r\n";
     assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}g-friends.vcf"), &[("if-none-match", "*")], group).await.0, StatusCode::CREATED);
-    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-friends")).await;
+    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-friends").map_err(String::from)).await;
     assert_eq!(members.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["c-alice"]);
     let (_, v) = e.call("GET", "/api/contact-groups", None).await;
     assert!(v.to_string().contains("Friends"), "{v}");
 
     // Served back as a group card; a member added in Rave shows.
-    e.db(|c| crate::db::contact_groups::add_member(c, "g-friends", "c-bob")).await;
+    e.db(|c| crate::db::contact_groups::add_member(c, "g-friends", "c-bob").map_err(String::from)).await;
     let (_, h, got) = e.dav(Some(&a), "GET", &format!("{OWN}g-friends.vcf"), &[], "").await;
     assert!(got.contains("X-ADDRESSBOOKSERVER-KIND:group") && got.contains("MEMBER:urn:uuid:c-alice") && got.contains("MEMBER:urn:uuid:c-bob"), "{got}");
     // vCard 4.0's form: renamed, Bob only.
     let v4 = "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:g-friends\r\nKIND:group\r\nFN:Close friends\r\nMEMBER:urn:uuid:c-bob\r\nEND:VCARD\r\n";
     assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}g-friends.vcf"), &[("if-match", &etag(&h).unwrap())], v4).await.0, StatusCode::NO_CONTENT);
-    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-friends")).await;
+    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-friends").map_err(String::from)).await;
     assert_eq!(members.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["c-bob"]);
     let name: String = e.db(|c| c.query_row("SELECT name FROM contact_groups WHERE id = 'g-friends'", [], |r| r.get(0)).map_err(|e| e.to_string())).await;
     assert_eq!(name, "Close friends");
@@ -336,7 +336,7 @@ async fn group_cards_are_rave_groups() {
     assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}g-twin.vcf"), &[], &twin).await.0, StatusCode::CONFLICT);
     // Deleted: the group goes, its members stay.
     assert_eq!(e.dav(Some(&a), "DELETE", &format!("{OWN}g-friends.vcf"), &[], "").await.0, StatusCode::NO_CONTENT);
-    assert!(e.db(crate::db::contact_groups::list_groups).await.is_empty());
+    assert!(e.db(|c| crate::db::contact_groups::list_groups(c).map_err(String::from)).await.is_empty());
     assert!(e.contact_id("bob.g@example.com").await.is_some());
 }
 
@@ -368,7 +368,7 @@ async fn sync_collection_gives_changes_and_removals_since_a_token() {
     assert!(pf.contains(&format!("<D:sync-token>{t1}</D:sync-token>")), "{pf}");
 
     // Changed in Rave, added on another phone, removed: all three show.
-    let s1 = e.db(|c| crate::db::contacts::get_contact(c, "s1")).await.unwrap();
+    let s1 = e.db(|c| crate::db::contacts::get_contact(c, "s1").map_err(String::from)).await.unwrap();
     let mut changed = serde_json::to_value(&s1).unwrap();
     changed["name"] = "One again".into();
     assert!(e.call("POST", "/api/contacts", Some(changed)).await.0.is_success());
@@ -470,7 +470,7 @@ CATEGORIES:Friends\r\nEND:VCARD\r\n";
     // A group naming the member by its UID; the group card names it so too.
     let group = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:g-kept\r\nFN:Kept\r\nX-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:client-uid-1\r\nEND:VCARD\r\n";
     assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}g-kept.vcf"), &[], group).await.0, StatusCode::CREATED);
-    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-kept")).await;
+    let members = e.db(|c| crate::db::contact_groups::list_group_members(c, "g-kept").map_err(String::from)).await;
     assert_eq!(members.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec![id]);
     let (_, _, g) = e.dav(Some(&a), "GET", &format!("{OWN}g-kept.vcf"), &[], "").await;
     assert!(g.contains("X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:client-uid-1\r\n"), "{g}");
@@ -597,7 +597,7 @@ async fn what_merges_brought_to_a_book_contact_is_served_and_kept_through_a_phon
     let bob = e.contact_id("bob@example.com").await.expect("the card's contact");
     let extra = crate::db::contacts::LocalExtra { emails: vec!["bob@work.example.org".into()], phones: vec!["+1 555 0199".into()], addresses: vec![] };
     let b = bob.clone();
-    e.db(move |c| crate::contacts::address_books::set_local_extra(c, &b, Some(&extra))).await;
+    e.db(move |c| crate::contacts::address_books::set_local_extra(c, &b, Some(&extra)).map_err(String::from)).await;
     let res = format!("{HOME}book-7/{bob}.vcf");
     let (status, _, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
     assert_eq!(status, StatusCode::OK);
@@ -612,11 +612,11 @@ async fn what_merges_brought_to_a_book_contact_is_served_and_kept_through_a_phon
         async move {
             let card = crate::contacts::vcard::parse(&sent).unwrap();
             let id = bob.clone();
-            let had = e.db(move |c| crate::db::contacts::get_contact(c, &id)).await;
+            let had = e.db(move |c| crate::db::contacts::get_contact(c, &id).map_err(String::from)).await;
             let input = crate::carddav_server::contact_input(&card, had.as_ref(), &bob, Some(7));
             save_contact(&e.alice.1, &e.services.db_pool_manager, input, Replacing::Never).await.unwrap();
             let id = bob.clone();
-            e.db(move |c| crate::db::contacts::get_contact(c, &id)).await.unwrap()
+            e.db(move |c| crate::db::contacts::get_contact(c, &id).map_err(String::from)).await.unwrap()
         }
     };
     // Sent back as served: the entries stay Rave's.

@@ -128,7 +128,7 @@ pub async fn local_copies(
             Ok((db::fetch_accounts::local_copies(c, &ids)?, incomplete))
         })
         .await
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?
     };
     let Some(creds) = creds else { return Ok(found) };
     for id in message_ids.iter().filter(|id| !found.contains_key(*id)).cloned().collect::<Vec<_>>() {
@@ -204,7 +204,7 @@ pub async fn uncached_copies(
             Ok((incomplete, cached))
         })
         .await
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?
+        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?
     };
     // Not known to be gone: a copy may be in `folder`.
     let unknown = |folder: &str, sent: bool| vec![LocalCopy { folder: folder.to_string(), from: String::new(), date_epoch: 0, size: 0, sent }];

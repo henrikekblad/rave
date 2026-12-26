@@ -108,7 +108,7 @@ fn now() -> Result<i64, String> {
 /// Returns `true` if the account is currently locked out (five wrong
 /// second factors after a correct password, from anywhere).
 pub fn is_locked_out(conn: &Connection) -> Result<bool, String> {
-    db::check_lockout(conn, now()?)
+    db::check_lockout(conn, now()?).map_err(String::from)
 }
 
 /// What failures are counted by: an IPv4 address, or the /64 of an IPv6
@@ -136,13 +136,13 @@ pub fn is_locked_out_from(conn: &Connection, source: &str) -> Result<bool, Strin
 /// challenge made for this account, or a wrong code): counted for that
 /// source only, so a stranger cannot lock the account's owner out.
 pub fn record_source_failure(conn: &Connection, source: &str) -> Result<(), String> {
-    db::increment_source_lockout(conn, source, MAX_FAILURES, LOCKOUT_SECONDS)
+    db::increment_source_lockout(conn, source, MAX_FAILURES, LOCKOUT_SECONDS).map_err(String::from)
 }
 
 /// Every step passed from `source`: its count and the account's start over.
 pub fn record_success(conn: &Connection, source: &str) -> Result<(), String> {
     db::reset_source_lockout(conn, source)?;
-    db::reset_lockout(conn)
+    db::reset_lockout(conn).map_err(String::from)
 }
 
 /// The outcome of [`check_code`].

@@ -8,8 +8,12 @@ use r2d2::{CustomizeConnection, Pool};
 use r2d2_sqlite::SqliteConnectionManager;
 use rusqlite::Connection;
 
+use crate::DbError;
 use crate::user_flags::UserFlags;
 use crate::user_gate::UserGate;
+
+/// A user's data is being removed ([`DbError::Unavailable`] from the pool).
+pub const REMOVED: &str = "This user's data is being removed";
 
 /// Why a pool could not open a connection.
 ///
@@ -174,12 +178,12 @@ impl DbPoolManager {
     }
 
     /// The pool for `user_hash` when one is held (a map lookup).
-    fn held_pool(&self, user_hash: &str) -> Result<Option<Pool<SqliteConnectionManager>>, String> {
+    fn held_pool(&self, user_hash: &str) -> Result<Option<Pool<SqliteConnectionManager>>, DbError> {
         // Checked under the map lock, so a deletion that takes the pool after
         // closing the gate cannot miss one created meanwhile.
         let mut pools = self.pools.lock().expect("db pool map poisoned");
         if self.gate.is_deleted(user_hash) {
-            return Err("This user's data is being removed".to_string());
+            return Err(DbError::Unavailable(REMOVED.to_string()));
         }
         Ok(pools.get_mut(user_hash).map(|entry| {
             entry.last_accessed = Instant::now();
@@ -206,7 +210,7 @@ impl DbPoolManager {
     /// Opening (file, migrations, `PRAGMA optimize`) runs on a blocking
     /// thread and outside the map lock: other users' requests do not wait
     /// for it, nor does the async executor.
-    async fn get_pool(&self, user_hash: &str) -> Result<Pool<SqliteConnectionManager>, String> {
+    async fn get_pool(&self, user_hash: &str) -> Result<Pool<SqliteConnectionManager>, DbError> {
         if let Some(pool) = self.held_pool(user_hash)? {
             return Ok(pool);
         }
@@ -214,7 +218,7 @@ impl DbPoolManager {
         let user_hash = user_hash.to_string();
         tokio::task::spawn_blocking(move || opener.open(&user_hash))
             .await
-            .map_err(|e| format!("Opening the user database panicked: {e}"))?
+            .map_err(|e| DbError::Unavailable(format!("Opening the user database panicked: {e}")))?
     }
 
     /// Drops any pool unused for longer than `idle_timeout`.
@@ -283,11 +287,11 @@ impl Opener {
     }
 
     /// Blocking: opens (and migrates) the user's database and keeps the pool.
-    fn open(&self, user_hash: &str) -> Result<Pool<SqliteConnectionManager>, String> {
+    fn open(&self, user_hash: &str) -> Result<Pool<SqliteConnectionManager>, DbError> {
         // A person outside Rave (`files::external`) has no database, and
         // nothing may make one for them.
         if is_external_hash(user_hash) {
-            return Err("People outside Rave have no user database".to_string());
+            return Err(DbError::Unavailable("People outside Rave have no user database".to_string()));
         }
         let lock = self.user_lock(user_hash);
         let _opening = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -295,7 +299,7 @@ impl Opener {
         {
             let mut pools = self.pools.lock().expect("db pool map poisoned");
             if self.gate.is_deleted(user_hash) {
-                return Err("This user's data is being removed".to_string());
+                return Err(DbError::Unavailable(REMOVED.to_string()));
             }
             if let Some(entry) = pools.get_mut(user_hash) {
                 entry.last_accessed = Instant::now();
@@ -304,7 +308,7 @@ impl Opener {
         }
 
         let dir = Path::new(&self.data_dir).join(user_hash);
-        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create db dir: {e}"))?;
+        fs::create_dir_all(&dir).map_err(|e| DbError::Unavailable(format!("Failed to create db dir: {e}")))?;
         let db_path = dir.join("db.sqlite");
         let existed = db_path.exists();
 
@@ -320,7 +324,7 @@ impl Opener {
             .connection_customizer(Box::new(PragmaCustomizer))
             .error_handler(Box::new(errors.clone()))
             .build(manager)
-            .map_err(|e| format!("Failed to build connection pool: {}", errors.explain(e)))?;
+            .map_err(|e| DbError::Unavailable(format!("Failed to build connection pool: {}", errors.explain(e))))?;
 
         // An existing database may predate migrations added since the user's
         // last login; new ones are provisioned (and migrated) at login. One
@@ -330,11 +334,11 @@ impl Opener {
         if existed {
             let mut conn = pool.get().map_err(|e| {
                 tracing::error!(error = %e, "Could not open user database for migrations; not using it");
-                format!("Could not open the user database: {e}")
+                DbError::Unavailable(format!("Could not open the user database: {e}"))
             })?;
             crate::user_data::run_user_migrations(&mut conn).map_err(|e| {
                 tracing::error!(error = %e, "Migrating user database failed; not using it until a migration succeeds");
-                format!("The user database could not be upgraded: {e}")
+                DbError::Unavailable(format!("The user database could not be upgraded: {e}"))
             })?;
             // Query planner statistics: nothing else ever runs ANALYZE. The
             // 0x10002 form (SQLite's advice for opening a database) analyzes
@@ -346,7 +350,7 @@ impl Opener {
 
         let mut pools = self.pools.lock().expect("db pool map poisoned");
         if self.gate.is_deleted(user_hash) {
-            return Err("This user's data is being removed".to_string());
+            return Err(DbError::Unavailable(REMOVED.to_string()));
         }
         if pools.len() >= self.max_users
             && let Some(lru_key) = pools
@@ -414,22 +418,25 @@ impl Drop for AgentHere {
 /// Runs `f` against a pooled connection for `user_hash`, off the async
 /// executor thread. This is the only supported way to touch a user's SQLite
 /// database from request or worker code.
-pub async fn with_user_db<F, T>(manager: &DbPoolManager, user_hash: &str, f: F) -> Result<T, String>
+///
+/// The error is `f`'s: a [`DbError`], or any type a [`DbError`] converts
+/// into (the pool's own failures are [`DbError::Unavailable`]), such as the
+/// `String` of code not converted yet.
+pub async fn with_user_db<F, T, E>(manager: &DbPoolManager, user_hash: &str, f: F) -> Result<T, E>
 where
-    F: FnOnce(&Connection) -> Result<T, String> + Send + 'static,
+    F: FnOnce(&Connection) -> Result<T, E> + Send + 'static,
     T: Send + 'static,
+    E: From<DbError> + Send + 'static,
 {
     let pool = manager.get_pool(user_hash).await?;
     let agent = AGENT.try_with(|a| *a).unwrap_or(false);
     tokio::task::spawn_blocking(move || {
-        let conn = pool
-            .get()
-            .map_err(|e| format!("Failed to get pooled connection: {e}"))?;
+        let conn = pool.get().map_err(DbError::from)?;
         let _agent = AgentHere::set(agent);
         f(&conn)
     })
     .await
-    .map_err(|e| format!("Blocking task panicked: {e}"))?
+    .map_err(|e| DbError::Unavailable(format!("Blocking task panicked: {e}")))?
 }
 
 /// User directories are hex hashes; anything else is not ours to read.
@@ -1072,7 +1079,7 @@ mod tests {
             // Durable commits: 2 = FULL (NORMAL, 1, could lose the last ones).
             let synchronous: i32 = conn.query_row("PRAGMA synchronous", [], |row| row.get(0)).unwrap();
             assert_eq!(synchronous, 2);
-            Ok(())
+            Ok::<_, DbError>(())
         })
         .await
         .unwrap();
@@ -1093,7 +1100,7 @@ mod tests {
         drop(conn);
         let manager = DbPoolManager::new(data_dir, 4, Duration::from_secs(600), 500);
         let e = with_user_db(&manager, user, |_| Ok(())).await.unwrap_err();
-        assert!(e.contains("could not be upgraded"), "{e}");
+        assert!(matches!(e, DbError::Unavailable(ref m) if m.contains("could not be upgraded")), "{e}");
         assert!(!manager.has_pool(user), "tried again at the next request");
     }
 
@@ -1105,11 +1112,11 @@ mod tests {
         // Cap at 2 users so a 3rd access forces an eviction.
         let manager = DbPoolManager::new(data_dir, 4, Duration::from_secs(600), 2);
 
-        with_user_db(&manager, "user_a", |_| Ok(())).await.unwrap();
-        with_user_db(&manager, "user_b", |_| Ok(())).await.unwrap();
+        with_user_db(&manager, "user_a", |_| Ok::<_, DbError>(())).await.unwrap();
+        with_user_db(&manager, "user_b", |_| Ok::<_, DbError>(())).await.unwrap();
         assert_eq!(manager.pools.lock().unwrap().len(), 2);
 
-        with_user_db(&manager, "user_c", |_| Ok(())).await.unwrap();
+        with_user_db(&manager, "user_c", |_| Ok::<_, DbError>(())).await.unwrap();
 
         let pools = manager.pools.lock().unwrap();
         assert_eq!(pools.len(), 2);
@@ -1127,7 +1134,7 @@ mod tests {
         // Zero-second timeout: any pool is immediately eligible for eviction.
         let manager = DbPoolManager::new(data_dir, 4, Duration::from_secs(0), 500);
 
-        with_user_db(&manager, "abc123", |_| Ok(())).await.unwrap();
+        with_user_db(&manager, "abc123", |_| Ok::<_, DbError>(())).await.unwrap();
         assert_eq!(manager.pools.lock().unwrap().len(), 1);
 
         manager.evict_idle();

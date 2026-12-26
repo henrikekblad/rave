@@ -319,7 +319,7 @@ pub async fn revoke_token(
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
     let (user_hash, token_id) = (session.user_hash.clone(), id.clone());
-    let revoked = with_server_db(&server_db, move |c| store::revoke(c, &user_hash, &token_id)).await.map_err(db_error)?;
+    let revoked = with_server_db(&server_db, move |c| store::revoke(c, &user_hash, &token_id)).await.map_err(|e| db_error(e.to_string()))?;
     if !revoked {
         return Err(AppError::NotFound("No such token".into()));
     }
@@ -367,7 +367,7 @@ pub async fn update_token(
     let now = chrono::Utc::now().timestamp();
     check_expiry(req.expires_at.flatten(), now)?;
     let token_id = id.clone();
-    let stored = with_server_db(&server_db, move |c| store::find(c, &token_id)).await.map_err(db_error)?;
+    let stored = with_server_db(&server_db, move |c| store::find(c, &token_id)).await.map_err(|e| db_error(e.to_string()))?;
     let Some(stored) = stored.filter(|t| t.user_hash == session.user_hash) else {
         return Err(AppError::NotFound("No such token".into()));
     };
@@ -441,7 +441,7 @@ pub async fn update_token(
             expires_at: expiry_set,
         };
         // Undone as a whole when the connection cannot be brought back.
-        let done = crate::db::write_atomic_typed(c, |c| {
+        let done = crate::db::write_atomic(c, |c| {
             if !store::update(c, &user_hash, &token_id, &change)? {
                 return Ok(false);
             }
@@ -498,6 +498,12 @@ enum NotUpdated {
 impl From<String> for NotUpdated {
     fn from(e: String) -> Self {
         NotUpdated::Db(e)
+    }
+}
+
+impl From<crate::db::DbError> for NotUpdated {
+    fn from(e: crate::db::DbError) -> Self {
+        NotUpdated::Db(e.to_string())
     }
 }
 

@@ -57,7 +57,7 @@ pub async fn fire_due(ctx: Ctx<'_>) -> usize {
     let _one_at_a_time = lock.lock().await;
     let now = crate::snooze::now();
     let login = ctx.creds.email.clone();
-    let due = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
+    let due: Result<_, String> = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
         db::follow_up::drop_orphans(conn)?;
         db::follow_up::purge_old_returned(conn, now)?;
         if !db::follow_up::has_due(conn, now) {
@@ -116,7 +116,7 @@ pub async fn fire_due(ctx: Ctx<'_>) -> usize {
                     Ok(None) => {
                         let sent = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, |conn| Ok(db::follow_up::sent_folder(conn)))
                             .await
-                            .unwrap_or_else(|_| "Sent".to_string());
+                            .unwrap_or_else(|_: String| "Sent".to_string());
                         if validity == 0 && folder == sent { Plan::Drop } else { Plan::SearchSent(sent) }
                     }
                     Err(e) => {
@@ -318,7 +318,7 @@ mod tests {
             cache(c, "Sent", 4, "<offer@example.com>", None, "alice@example.com", now - 4 * db::follow_up::DAY);
             db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<offer@example.com>", thread_id: Some("<offer@example.com>"), subject: "Offer", days: 3, sent_at: now - 4 * db::follow_up::DAY, remind_at: now - 60, copy: None }, now)?;
             db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<later@example.com>", thread_id: None, subject: "Later", days: 3, sent_at: now, remind_at: now + 3 * db::follow_up::DAY, copy: None }, now)?;
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();
@@ -439,7 +439,7 @@ mod tests {
             cache(c, "Sent", 4, "<offer@example.com>", None, "alice@example.com", now - 4 * db::follow_up::DAY);
             db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<offer@example.com>", thread_id: Some("<offer@example.com>"), subject: "Offer", days: 3, sent_at: now - 4 * db::follow_up::DAY, remind_at: now - 60, copy: None }, now)?;
             cache(c, "INBOX", 9, "<re@example.org>", Some("<offer@example.com>"), "bob@example.org", now - db::follow_up::DAY);
-            Ok(())
+            Ok::<_, String>(())
         })
         .await
         .unwrap();

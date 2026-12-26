@@ -1,4 +1,5 @@
 use rusqlite::{params, Connection};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 /// A stored PGP key record, mirroring the `pgp_keys` table.
@@ -54,29 +55,29 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<PgpKeyRecord> {
 }
 
 /// List all stored keys ordered by creation time descending.
-pub fn list_keys(conn: &Connection) -> Result<Vec<PgpKeySummary>, String> {
+pub fn list_keys(conn: &Connection) -> Result<Vec<PgpKeySummary>, DbError> {
     let sql = format!("SELECT {SUMMARY_COLS} FROM pgp_keys ORDER BY created_at DESC");
     let mut stmt = conn
         .prepare(&sql)
-        .map_err(|e| format!("Failed to prepare list_keys: {e}"))?;
+        .context("Failed to prepare list_keys")?;
     let rows = stmt
         .query_map([], row_to_summary)
-        .map_err(|e| format!("Failed to query pgp_keys: {e}"))?;
+        .context("Failed to query pgp_keys")?;
 
     let mut keys = Vec::new();
     for row in rows {
-        keys.push(row.map_err(|e| format!("Failed to read pgp_key row: {e}"))?);
+        keys.push(row.context("Failed to read pgp_key row")?);
     }
     Ok(keys)
 }
 
 /// Get a single key by ID, including the encrypted private key.
-pub fn get_key(conn: &Connection, id: &str) -> Result<Option<PgpKeyRecord>, String> {
+pub fn get_key(conn: &Connection, id: &str) -> Result<Option<PgpKeyRecord>, DbError> {
     let sql = format!("SELECT {FULL_COLS} FROM pgp_keys WHERE id = ?1");
     match conn.query_row(&sql, params![id], row_to_record) {
         Ok(record) => Ok(Some(record)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get pgp_key: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get pgp_key")),
     }
 }
 
@@ -89,7 +90,7 @@ pub fn upsert_key(
     fingerprint: &str,
     public_key: &str,
     private_key_enc: &str,
-) -> Result<(), String> {
+) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO pgp_keys (id, identity_id, fingerprint, public_key, private_key_enc)
          VALUES (?1, ?2, ?3, ?4, ?5)
@@ -100,15 +101,15 @@ pub fn upsert_key(
            private_key_enc = excluded.private_key_enc",
         params![id, identity_id, fingerprint, public_key, private_key_enc],
     )
-    .map_err(|e| format!("Failed to upsert pgp_key: {e}"))?;
+    .context("Failed to upsert pgp_key")?;
     Ok(())
 }
 
 /// Delete a PGP key by ID. Returns true if a row was deleted.
-pub fn delete_key(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_key(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute("DELETE FROM pgp_keys WHERE id = ?1", params![id])
-        .map_err(|e| format!("Failed to delete pgp_key: {e}"))?;
+        .context("Failed to delete pgp_key")?;
     Ok(deleted > 0)
 }
 
@@ -117,13 +118,13 @@ pub fn assign_identity(
     conn: &Connection,
     id: &str,
     identity_id: Option<i64>,
-) -> Result<bool, String> {
+) -> Result<bool, DbError> {
     let updated = conn
         .execute(
             "UPDATE pgp_keys SET identity_id = ?1 WHERE id = ?2",
             params![identity_id, id],
         )
-        .map_err(|e| format!("Failed to assign identity: {e}"))?;
+        .context("Failed to assign identity")?;
     Ok(updated > 0)
 }
 

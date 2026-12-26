@@ -587,6 +587,22 @@ impl IntoResponse for AppError {
     }
 }
 
+/// A database error's answer (`rave_db::DbError`): a refusal the query
+/// function gave on purpose answers with its message (404, 409, 400); any
+/// failure (SQLite, the pool, stored data that does not read) is a 500 whose
+/// text goes to the log only, as `AppError::InternalError` does.
+impl From<crate::db::DbError> for AppError {
+    fn from(e: crate::db::DbError) -> Self {
+        use crate::db::DbError;
+        match e {
+            DbError::NotFound(m) => AppError::NotFound(m.into_owned()),
+            DbError::Conflict(m) => AppError::Status { status: StatusCode::CONFLICT, code: "CONFLICT", message: m.into_owned() },
+            DbError::Invalid(m) => AppError::BadRequest(m.into_owned()),
+            failure => AppError::InternalError(format!("Database error: {failure}")),
+        }
+    }
+}
+
 impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "[{}] {}", self.error_code(), self.message())
@@ -640,6 +656,25 @@ mod tests {
         let message = json["error"]["message"].as_str().unwrap();
         assert!(!message.contains("secret_things") && !message.contains("Database"), "{message}");
         assert!(message.starts_with("Something went wrong on the server (reference "), "{message}");
+    }
+
+    #[tokio::test]
+    async fn database_errors_answer_as_before() {
+        use crate::db::DbError;
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let sql: DbError = c.execute("DELETE FROM secret_things", []).unwrap_err().into();
+        let (status, json) = error_to_json(AppError::from(sql.context("Failed to delete"))).await;
+        assert_eq!((status, json["error"]["code"].as_str()), (StatusCode::INTERNAL_SERVER_ERROR, Some("INTERNAL_ERROR")));
+        let message = json["error"]["message"].as_str().unwrap();
+        assert!(!message.contains("secret_things") && message.starts_with("Something went wrong"), "{message}");
+        let unavailable = AppError::from(DbError::unavailable("This user's data is being removed"));
+        assert_eq!(unavailable.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(unavailable.message(), "Database error: This user's data is being removed");
+        let (status, json) = error_to_json(AppError::from(DbError::not_found("No such webhook"))).await;
+        assert_eq!((status, json["error"]["message"].as_str()), (StatusCode::NOT_FOUND, Some("No such webhook")));
+        assert_eq!(AppError::from(DbError::conflict("Taken")).status_code(), StatusCode::CONFLICT);
+        let invalid = AppError::from(DbError::invalid("Name too long"));
+        assert_eq!((invalid.status_code(), invalid.error_code(), invalid.message()), (StatusCode::BAD_REQUEST, "BAD_REQUEST", "Name too long"));
     }
 
     #[tokio::test]

@@ -182,7 +182,7 @@ fn internal(e: String) -> TaskError {
 }
 
 async fn zone(pool: &db::pool::DbPoolManager, user: &str) -> chrono_tz::Tz {
-    db::pool::with_user_db(pool, user, |c| Ok(vtodo::zone_or_utc(db::calendar::saved_time_zone(c).as_deref()))).await.unwrap_or(chrono_tz::UTC)
+    db::pool::with_user_db(pool, user, |c| Ok::<_, String>(vtodo::zone_or_utc(db::calendar::saved_time_zone(c).as_deref()))).await.unwrap_or(chrono_tz::UTC)
 }
 
 /// A CalDAV account's task lists, as the server writes them (its
@@ -618,7 +618,7 @@ pub fn find_mail(conn: &rusqlite::Connection, task: &TaskView, readable: impl Fn
         }
     }
     match &m.message_id {
-        Some(id) if !id.is_empty() => db::messages::find_by_message_id_in(conn, id, readable),
+        Some(id) if !id.is_empty() => db::messages::find_by_message_id_in(conn, id, readable).map_err(String::from),
         _ => Ok(None),
     }
 }

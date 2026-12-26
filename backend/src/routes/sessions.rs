@@ -163,7 +163,7 @@ async fn alive_sessions(
 ) -> Result<Vec<(Alive, Option<SessionRow>)>, AppError> {
     let rows = db::pool::with_user_db(db_pool_manager, user_hash, db::sessions::list)
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     let live = store.user_sessions(user_hash);
 
     let mut out: Vec<(Alive, Option<SessionRow>)> = Vec::new();
@@ -363,7 +363,7 @@ pub async fn remove_push_device(
             None => {
                 db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |c| db::push::delete_native(c, &d.device_id))
                     .await
-                    .map_err(AppError::InternalError)?;
+                    .map_err(AppError::from)?;
             }
         }
         return Ok(Json(serde_json::json!({ "status": "removed" })).into_response());
@@ -377,7 +377,7 @@ pub async fn remove_push_device(
         None => {
             db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |c| db::push::delete_subscription(c, &endpoint))
                 .await
-                .map_err(AppError::InternalError)?;
+                .map_err(AppError::from)?;
         }
     }
     Ok(Json(serde_json::json!({ "status": "removed" })).into_response())

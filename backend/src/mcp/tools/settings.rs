@@ -57,7 +57,7 @@ it with create_tag). Agents with mail.organize can make tags (create_tag).",
 
 pub(super) async fn get_vacation(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
     let read = db::pool::with_user_db(&ctx.services.db_pool_manager, &ctx.session.user_hash, db::vacation::get_vacation).await;
-    let v = serde_json::to_value(outcome(read.map_err(AppError::InternalError)).await?).unwrap_or(Value::Null);
+    let v = serde_json::to_value(outcome(read.map_err(AppError::from)).await?).unwrap_or(Value::Null);
     let zone = user_zone(ctx, None).await?;
     let today = chrono::Utc::now().with_timezone(&zone).format("%Y-%m-%d").to_string();
     let date = |k: &str| v[k].as_str().filter(|d| !d.is_empty()).map(str::to_string);
@@ -114,7 +114,7 @@ pub(super) async fn list_filters(ctx: &ToolCtx) -> Result<ToolOutput, ToolError>
         return Err(super::super::NO_LOGIN.into());
     }
     let mut rules = outcome(crate::filters::current_rules(&s.config, &ctx.session, &s.db_pool_manager).await).await?;
-    let tags: HashMap<String, String> = user_db(ctx, db::tags::list_tags).await?.into_iter().map(|t| (t.id, t.name)).collect();
+    let tags: HashMap<String, String> = user_db(ctx, |c| db::tags::list_tags(c).map_err(String::from)).await?.into_iter().map(|t| (t.id, t.name)).collect();
     rules.sort_by_key(|r| r.priority);
     let rows: Vec<Value> = rules
         .iter()

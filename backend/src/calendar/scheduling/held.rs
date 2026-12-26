@@ -119,7 +119,7 @@ fn refresh(tx: &Connection, current: &Message) -> Result<(), Refusal> {
 /// held for this change.
 pub fn hold(conn: &Connection, sender: &Sender, messages: &[Message], target: &str, now: i64, current: Option<&Message>) -> Result<usize, Refusal> {
     deliver::plain_recipients(messages)?;
-    db::write_atomic_typed(conn, |tx| {
+    db::write_atomic(conn, |tx| {
         let due = stamp(now);
         let mut held = 0;
         for m in messages {
@@ -250,7 +250,7 @@ struct Waiting {
 /// the outbox while the limits allow (the first that does not fit stops the
 /// rest). A shared calendar's meeting not in `access` waits.
 pub fn release(conn: &Connection, now: i64, s: &Settings, send: bool, access: &HashMap<i64, Access>) -> Result<Round, Refusal> {
-    db::write_atomic_typed(conn, |tx| {
+    db::write_atomic(conn, |tx| {
         let rows: Vec<Waiting> = {
             let mut st = tx.prepare(
                 "SELECT l.id, l.at, l.message_id, l.method, l.recipients, l.target, o.state, o.calendar

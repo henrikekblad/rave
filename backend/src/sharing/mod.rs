@@ -14,35 +14,6 @@ pub mod lookup_misses;
 pub mod overview;
 pub mod people;
 
-/// A database error of the sharing reads.
-#[derive(Debug)]
-pub enum SharingDbError {
-    Sql(rusqlite::Error),
-    /// The server database could not be reached.
-    Unavailable(String),
-}
-
-impl std::fmt::Display for SharingDbError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SharingDbError::Sql(e) => write!(f, "sharing: {e}"),
-            SharingDbError::Unavailable(e) => write!(f, "sharing: {e}"),
-        }
-    }
-}
-
-impl From<rusqlite::Error> for SharingDbError {
-    fn from(e: rusqlite::Error) -> Self {
-        SharingDbError::Sql(e)
-    }
-}
-
-impl From<crate::db::server::ServerDbUnavailable> for SharingDbError {
-    fn from(e: crate::db::server::ServerDbUnavailable) -> Self {
-        SharingDbError::Unavailable(e.0)
-    }
-}
-
 /// The kinds of sharing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

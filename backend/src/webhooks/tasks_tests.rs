@@ -189,7 +189,7 @@ async fn bodies(svc: &Webhooks, hook: &str) -> Vec<Value> {
     db::pool::with_user_db(&svc.pool, USER, move |c| {
         let mut st = c.prepare("SELECT body FROM webhook_events WHERE hook_id = ?1 ORDER BY id").unwrap();
         let rows = st.query_map([hook], |r| r.get::<_, Vec<u8>>(0)).unwrap();
-        Ok(rows.map(|b| serde_json::from_slice(&b.unwrap()).unwrap()).collect())
+        Ok::<_, String>(rows.map(|b| serde_json::from_slice(&b.unwrap()).unwrap()).collect())
     })
     .await
     .unwrap()
@@ -250,7 +250,7 @@ async fn task_changes_stay_when_their_events_cannot_be_queued() {
     svc.task_touched_by(USER);
     svc.drain_tasks(true).await;
     assert!(bodies(&svc, &hook).await.is_empty());
-    let noted = db::pool::with_user_db(&svc.pool, USER, |c| Ok(crate::tasks::hooks::has_changes(c))).await.unwrap();
+    let noted = db::pool::with_user_db(&svc.pool, USER, |c| Ok::<_, String>(crate::tasks::hooks::has_changes(c))).await.unwrap();
     assert!(noted, "the change is still there to take");
     assert!(svc.task_windows.lock().unwrap().is_empty(), "the hook's window did not move on");
     // Once the queue takes events again, the change goes out.

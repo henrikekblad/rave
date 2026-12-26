@@ -4,6 +4,7 @@
 //! `crate::mcp`.
 
 use rusqlite::{Connection, params};
+use crate::DbError;
 use serde::Serialize;
 
 /// Rows are kept this long (seconds).
@@ -46,12 +47,8 @@ pub struct NewEntry<'a> {
     pub detail: Option<&'a str>,
 }
 
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
-
 /// Record a call, and drop rows past [`KEEP_SECS`] or [`MAX_ROWS`].
-pub fn record(conn: &Connection, e: &NewEntry) -> Result<(), String> {
+pub fn record(conn: &Connection, e: &NewEntry) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO mcp_audit (at, token_id, token_name, tool, args_summary, outcome, result_count, error, duration_ms, detail)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -67,25 +64,22 @@ pub fn record(conn: &Connection, e: &NewEntry) -> Result<(), String> {
             e.duration_ms,
             e.detail
         ],
-    )
-    .map_err(sql)?;
-    conn.execute("DELETE FROM mcp_audit WHERE at < ?1", [e.at - KEEP_SECS]).map_err(sql)?;
+    )?;
+    conn.execute("DELETE FROM mcp_audit WHERE at < ?1", [e.at - KEEP_SECS])?;
     conn.execute(
         "DELETE FROM mcp_audit WHERE id <= (SELECT id FROM mcp_audit ORDER BY id DESC LIMIT 1 OFFSET ?1)",
         [MAX_ROWS],
-    )
-    .map_err(sql)?;
+    )?;
     Ok(())
 }
 
 /// The newest `limit` calls, newest first.
-pub fn recent(conn: &Connection, limit: u32) -> Result<Vec<AuditEntry>, String> {
+pub fn recent(conn: &Connection, limit: u32) -> Result<Vec<AuditEntry>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT id, at, token_id, token_name, tool, args_summary, outcome, result_count, error, duration_ms, detail
              FROM mcp_audit ORDER BY id DESC LIMIT ?1",
-        )
-        .map_err(sql)?;
+        )?;
     let rows = stmt
         .query_map([limit], |r| {
             Ok(AuditEntry {
@@ -101,26 +95,25 @@ pub fn recent(conn: &Connection, limit: u32) -> Result<Vec<AuditEntry>, String> 
                 duration_ms: r.get(9)?,
                 detail: r.get(10)?,
             })
-        })
-        .map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        })?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Agents are suspended for the user from `now` (the mail server rejected
 /// the kept login), until [`clear_suspension`].
-pub fn suspend(conn: &Connection, now: i64) -> Result<(), String> {
-    conn.execute("INSERT OR IGNORE INTO mcp_suspension (id, since) VALUES (1, ?1)", [now]).map(|_| ()).map_err(sql)
+pub fn suspend(conn: &Connection, now: i64) -> Result<(), DbError> {
+    conn.execute("INSERT OR IGNORE INTO mcp_suspension (id, since) VALUES (1, ?1)", [now]).map(|_| ()).map_err(DbError::from)
 }
 
 /// The user signed in to Rave again: agents work again.
-pub fn clear_suspension(conn: &Connection) -> Result<(), String> {
-    conn.execute("DELETE FROM mcp_suspension", []).map(|_| ()).map_err(sql)
+pub fn clear_suspension(conn: &Connection) -> Result<(), DbError> {
+    conn.execute("DELETE FROM mcp_suspension", []).map(|_| ()).map_err(DbError::from)
 }
 
 /// Since when agents are suspended, if they are.
-pub fn suspended_since(conn: &Connection) -> Result<Option<i64>, String> {
+pub fn suspended_since(conn: &Connection) -> Result<Option<i64>, DbError> {
     use rusqlite::OptionalExtension;
-    conn.query_row("SELECT since FROM mcp_suspension WHERE id = 1", [], |r| r.get(0)).optional().map_err(sql)
+    conn.query_row("SELECT since FROM mcp_suspension WHERE id = 1", [], |r| r.get(0)).optional().map_err(DbError::from)
 }
 
 #[cfg(test)]

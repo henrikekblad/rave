@@ -87,7 +87,7 @@ async fn start(env: &Env, creds: &ImapCredentials, name: &str, bytes: &[u8]) -> 
 
 async fn counts(env: &Env, id: &str) -> Counts {
     let id = id.to_string();
-    db::pool::with_user_db(&env.svc.db, USER, move |c| Ok(view(&jobs::get_job(c, &id)?.unwrap()).unwrap().counts)).await.unwrap()
+    db::pool::with_user_db(&env.svc.db, USER, move |c| Ok::<_, String>(view(&jobs::get_job(c, &id)?.unwrap()).unwrap().counts)).await.unwrap()
 }
 
 #[tokio::test]

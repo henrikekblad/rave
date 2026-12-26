@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use crate::{DbContext, DbError};
+
 /// `user_meta` key: `1` keeps messages others delete (off unless set).
 const META_KEEP: &str = "chat.keep_deleted";
 /// A file message's noted content is dropped after this long if nobody
@@ -22,35 +24,31 @@ pub const MAX_MEDIA_JSON: usize = 16 * 1024;
 pub const KIND_DELETED: &str = "deleted";
 pub const KIND_DISAPPEARED: &str = "disappeared";
 
-fn err(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
-    move |e| format!("{what}: {e}")
-}
-
 /// Whether the user keeps messages others delete.
-pub fn enabled(conn: &Connection) -> Result<bool, String> {
+pub fn enabled(conn: &Connection) -> Result<bool, DbError> {
     let v: Option<String> = conn
         .query_row("SELECT value FROM user_meta WHERE key = ?1", [META_KEEP], |r| r.get(0))
         .optional()
-        .map_err(err("Failed to read the keep setting"))?;
+        .context("Failed to read the keep setting")?;
     Ok(v.as_deref() == Some("1"))
 }
 
 /// Turn keeping on or off. Off also drops the file contents noted for it
 /// (messages already kept stay until [`purge`]).
-pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), String> {
+pub fn set_enabled(conn: &Connection, on: bool) -> Result<(), DbError> {
     if on {
         conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, '1')", [META_KEEP])
-            .map_err(err("Failed to save the keep setting"))?;
+            .context("Failed to save the keep setting")?;
     } else {
-        conn.execute("DELETE FROM user_meta WHERE key = ?1", [META_KEEP]).map_err(err("Failed to save the keep setting"))?;
-        conn.execute("DELETE FROM chat_kept WHERE kind IS NULL", []).map_err(err("Failed to drop noted files"))?;
+        conn.execute("DELETE FROM user_meta WHERE key = ?1", [META_KEEP]).context("Failed to save the keep setting")?;
+        conn.execute("DELETE FROM chat_kept WHERE kind IS NULL", []).context("Failed to drop noted files")?;
     }
     Ok(())
 }
 
 /// Note a file message's content when it arrives, so that its file can
 /// still be shown if it is deleted.
-pub fn note_media(conn: &Connection, account: &str, room: &str, event_id: &str, ts: i64, media: &str, now: i64) -> Result<(), String> {
+pub fn note_media(conn: &Connection, account: &str, room: &str, event_id: &str, ts: i64, media: &str, now: i64) -> Result<(), DbError> {
     if media.len() > MAX_MEDIA_JSON {
         return Ok(());
     }
@@ -59,7 +57,7 @@ pub fn note_media(conn: &Connection, account: &str, room: &str, event_id: &str, 
          ON CONFLICT (account, event_id) DO UPDATE SET media = COALESCE(chat_kept.media, excluded.media)",
         params![account, event_id, room, ts, media, now],
     )
-    .map_err(err("Failed to note a chat file"))?;
+    .context("Failed to note a chat file")?;
     Ok(())
 }
 
@@ -86,7 +84,7 @@ pub struct Kept {
 }
 
 /// Keep a deleted message (a noted file's content stays with it).
-pub fn keep(conn: &Connection, k: &Kept) -> Result<(), String> {
+pub fn keep(conn: &Connection, k: &Kept) -> Result<(), DbError> {
     conn.execute(
         "INSERT INTO chat_kept (account, event_id, room_id, room_name, network, sender, sender_name, ts, msgtype, body, filename,
                                 kind, deleted_by, deleted_at, noted_at)
@@ -113,7 +111,7 @@ pub fn keep(conn: &Connection, k: &Kept) -> Result<(), String> {
             k.deleted_at
         ],
     )
-    .map_err(err("Failed to keep a chat message"))?;
+    .context("Failed to keep a chat message")?;
     Ok(())
 }
 
@@ -141,16 +139,16 @@ const COLUMNS: &str =
     "account, event_id, room_id, room_name, network, sender, sender_name, ts, msgtype, body, filename, media, kind, deleted_by, deleted_at";
 
 /// The kept (deleted) messages among `event_ids` of one account, by ID.
-pub fn for_events(conn: &Connection, account: &str, event_ids: &[String]) -> Result<HashMap<String, Kept>, String> {
+pub fn for_events(conn: &Connection, account: &str, event_ids: &[String]) -> Result<HashMap<String, Kept>, DbError> {
     let mut out = HashMap::new();
     if event_ids.is_empty() {
         return Ok(out);
     }
     let mut stmt = conn
         .prepare(&format!("SELECT {COLUMNS} FROM chat_kept WHERE account = ?1 AND event_id = ?2 AND kind IS NOT NULL"))
-        .map_err(err("Failed to read kept chat messages"))?;
+        .context("Failed to read kept chat messages")?;
     for id in event_ids {
-        if let Some(k) = stmt.query_row(params![account, id], row).optional().map_err(err("Failed to read kept chat messages"))? {
+        if let Some(k) = stmt.query_row(params![account, id], row).optional().context("Failed to read kept chat messages")? {
             out.insert(id.clone(), k);
         }
     }
@@ -158,20 +156,20 @@ pub fn for_events(conn: &Connection, account: &str, event_ids: &[String]) -> Res
 }
 
 /// A file message's noted content (deleted or not).
-pub fn media(conn: &Connection, account: &str, event_id: &str) -> Result<Option<String>, String> {
+pub fn media(conn: &Connection, account: &str, event_id: &str) -> Result<Option<String>, DbError> {
     conn.query_row("SELECT media FROM chat_kept WHERE account = ?1 AND event_id = ?2", params![account, event_id], |r| r.get(0))
         .optional()
         .map(Option::flatten)
-        .map_err(err("Failed to read a kept chat file"))
+        .context("Failed to read a kept chat file")
 }
 
 /// Every kept message of an account (to put back into a new index).
-pub fn all(conn: &Connection, account: &str) -> Result<Vec<Kept>, String> {
+pub fn all(conn: &Connection, account: &str) -> Result<Vec<Kept>, DbError> {
     let mut stmt = conn
         .prepare(&format!("SELECT {COLUMNS} FROM chat_kept WHERE account = ?1 AND kind IS NOT NULL"))
-        .map_err(err("Failed to read kept chat messages"))?;
-    let rows = stmt.query_map([account], row).map_err(err("Failed to read kept chat messages"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(err("Failed to read kept chat messages"))
+        .context("Failed to read kept chat messages")?;
+    let rows = stmt.query_map([account], row).context("Failed to read kept chat messages")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read kept chat messages")
 }
 
 /// How many messages are kept.
@@ -180,40 +178,40 @@ pub struct Counts {
     pub kept: i64,
 }
 
-pub fn counts(conn: &Connection) -> Result<Counts, String> {
+pub fn counts(conn: &Connection) -> Result<Counts, DbError> {
     let kept = conn
         .query_row("SELECT COUNT(*) FROM chat_kept WHERE kind IS NOT NULL", [], |r| r.get(0))
-        .map_err(err("Failed to count kept chat messages"))?;
+        .context("Failed to count kept chat messages")?;
     Ok(Counts { kept })
 }
 
 /// Delete every kept message and noted file; returns the kept ones'
 /// `(account, room, event_id)` so they can leave the search index too.
-pub fn purge(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+pub fn purge(conn: &Connection) -> Result<Vec<(String, String, String)>, DbError> {
     let mut stmt = conn
         .prepare("SELECT account, room_id, event_id FROM chat_kept WHERE kind IS NOT NULL")
-        .map_err(err("Failed to read kept chat messages"))?;
+        .context("Failed to read kept chat messages")?;
     let gone = stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(err("Failed to read kept chat messages"))?
+        .context("Failed to read kept chat messages")?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(err("Failed to read kept chat messages"))?;
-    conn.execute("DELETE FROM chat_kept", []).map_err(err("Failed to delete kept chat messages"))?;
+        .context("Failed to read kept chat messages")?;
+    conn.execute("DELETE FROM chat_kept", []).context("Failed to delete kept chat messages")?;
     Ok(gone)
 }
 
 /// Forget noted file contents older than [`PENDING_DAYS`] that nobody
 /// deleted.
-pub fn prune_pending(conn: &Connection, now: i64) -> Result<usize, String> {
+pub fn prune_pending(conn: &Connection, now: i64) -> Result<usize, DbError> {
     conn.execute("DELETE FROM chat_kept WHERE kind IS NULL AND noted_at < ?1", [now - PENDING_DAYS * 86_400])
-        .map_err(err("Failed to prune noted chat files"))
+        .context("Failed to prune noted chat files")
 }
 
 /// A deleted message whose own record is gone (the user deleted their own
 /// copy, or the message was deleted twice): forget a noted file.
-pub fn forget(conn: &Connection, account: &str, event_id: &str) -> Result<(), String> {
+pub fn forget(conn: &Connection, account: &str, event_id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM chat_kept WHERE account = ?1 AND event_id = ?2 AND kind IS NULL", params![account, event_id])
-        .map_err(err("Failed to forget a noted chat file"))?;
+        .context("Failed to forget a noted chat file")?;
     Ok(())
 }
 

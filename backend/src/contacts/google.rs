@@ -1431,14 +1431,14 @@ impl<'a> GoogleContacts<'a> {
 
     async fn forget(&self, pool: &db::pool::DbPoolManager, user: &str, book: i64, href: &str) -> Result<(), EditError> {
         let href = href.to_string();
-        db::pool::with_user_db(pool, user, move |c| address_books::remove_card(c, book, &href)).await.map_err(EditError::Internal)
+        db::pool::with_user_db(pool, user, move |c| address_books::remove_card(c, book, &href)).await.map_err(|e| EditError::Internal(e.to_string()))
     }
 
     async fn contact_after(pool: &db::pool::DbPoolManager, user: &str, book: i64, href: &str) -> Result<Contact, EditError> {
         let href = href.to_string();
         db::pool::with_user_db(pool, user, move |c| address_books::contact_of_card(c, book, &href))
             .await
-            .map_err(EditError::Internal)?
+            .map_err(|e| EditError::Internal(e.to_string()))?
             .ok_or_else(|| EditError::Invalid("Another contact already has this address".into()))
     }
 
@@ -1557,7 +1557,7 @@ impl<'a> GoogleContacts<'a> {
         // Refused before anything is written: a person left at Google would
         // come back as a second one when the user tries again.
         let check = fields.clone();
-        if check_address && !db::pool::with_user_db(pool, user, move |c| address_books::would_get_contact(c, book, &check)).await.map_err(EditError::Internal)? {
+        if check_address && !db::pool::with_user_db(pool, user, move |c| address_books::would_get_contact(c, book, &check)).await.map_err(|e| EditError::Internal(e.to_string()))? {
             return Err(EditError::Invalid("Another contact already has this address".into()));
         }
         let token = self.token(pool, user, account).await?;
@@ -1663,7 +1663,7 @@ impl<'a> GoogleContacts<'a> {
         // What a contact of Rave's own taken over keeps of the edit: only the
         // user's changes that went to Google, never Google's side of a conflict.
         let (id, kept) = (contact_id.to_string(), users_part(&had, &wanted, &target));
-        db::pool::with_user_db(pool, user, move |c| address_books::keep_edit(c, &id, &had, &kept)).await.map_err(EditError::Internal)?;
+        db::pool::with_user_db(pool, user, move |c| address_books::keep_edit(c, &id, &had, &kept)).await.map_err(|e| EditError::Internal(e.to_string()))?;
         if conflict {
             tracing::warn!(account = loc.account, "Google contact: a field changed both in Rave and at Google; Google's kept");
             return Err(EditError::Conflict);
@@ -1860,7 +1860,7 @@ impl<'a> GoogleContacts<'a> {
         self.forget(pool, user, loc.book, &loc.href).await?;
         // A contact that was Rave's own before goes too: the user deleted it.
         let id = contact_id.to_string();
-        db::pool::with_user_db(pool, user, move |c| db::contacts::delete_contact(c, &id).map(|_| ())).await.map_err(EditError::Internal)
+        db::pool::with_user_db(pool, user, move |c| db::contacts::delete_contact(c, &id).map(|_| ())).await.map_err(|e| EditError::Internal(e.to_string()))
     }
 }
 

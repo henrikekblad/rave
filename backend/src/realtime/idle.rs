@@ -477,7 +477,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
     }
 
     let owner = user_hash.to_string();
-    let initial = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+    let initial: Result<_, String> = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
         // Fetch new messages from the DB cache.
         let mut new_messages = db::messages::get_messages_after_uid(conn, "INBOX", max_uid_before)?;
         let max_uid = new_messages.iter().map(|m| m.uid).max();
@@ -575,7 +575,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
     // Delete files into the account's trash folder (not a literal "Trash").
     let trash = db::pool::with_user_db(db_pool_manager, user_hash, |conn| Ok(crate::filters::trash_folder(conn)))
         .await
-        .unwrap_or_else(|_| "Trash".to_string());
+        .unwrap_or_else(|_: String| "Trash".to_string());
 
     // The server's Sieve filters only mail of the configured server, and only
     // with the rules Rave pushed there: when the last push failed (or none was
@@ -875,7 +875,7 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
         && hooks.wants_mail(user_hash).await
     {
         let uid_validity = db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
-            Ok(db::folders::get_folder(conn, "INBOX")?.map(|f| f.uid_validity).unwrap_or(0))
+            Ok::<_, String>(db::folders::get_folder(conn, "INBOX")?.map(|f| f.uid_validity).unwrap_or(0))
         })
         .await
         .unwrap_or(0);
@@ -1136,7 +1136,7 @@ mod tests {
         process_new_messages(ctx, 0, None).await;
         assert_eq!(*mock.header_searches.lock().unwrap(), 1, "one search for the batch");
         let left: Vec<u32> = db::pool::with_user_db(&dbm, "u1", |c| {
-            Ok((1..=3).filter(|u| db::messages::get_single_message(c, "INBOX", *u).unwrap().is_some()).collect())
+            Ok::<_, String>((1..=3).filter(|u| db::messages::get_single_message(c, "INBOX", *u).unwrap().is_some()).collect())
         })
         .await
         .unwrap();

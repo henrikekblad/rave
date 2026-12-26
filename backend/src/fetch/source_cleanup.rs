@@ -151,7 +151,7 @@ pub async fn run_once_as(svc: &FetchService, user: &str, id: i64, stop: &AtomicB
     if e.is_auth() || e.code == codes::OWN_MAILBOX || e.code == codes::INVALID {
         tracing::warn!(account = id, error = %e, "Other accounts: removing imported mail at the source stopped");
         let text = e.to_string();
-        let _ = dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await;
+        let _ = dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at).map_err(String::from)).await;
         log_error(svc, user, id, trigger, &log, finish(if log.moved > 0 { out::INTERRUPTED } else { out::FAILED }, Some(&e), None)).await;
         log.finished();
         return Outcome::Failed(e);
@@ -164,7 +164,7 @@ pub async fn run_once_as(svc: &FetchService, user: &str, id: i64, stop: &AtomicB
     };
     tracing::warn!(account = id, error = %e, wait_secs = wait, "Other accounts: removing imported mail at the source waits");
     let text = e.to_string();
-    let _ = dbq(svc, user, move |c| ic::set_wait(c, id, Some(at + wait), Some(&text), at)).await;
+    let _ = dbq(svc, user, move |c| ic::set_wait(c, id, Some(at + wait), Some(&text), at).map_err(String::from)).await;
     // Cut off partway: what was moved stays listed; it goes on later.
     let outcome = if log.moved > 0 { out::INTERRUPTED } else { out::FAILED };
     log_error(svc, user, id, trigger, &log, finish(outcome, Some(&e), Some(at + wait))).await;
@@ -188,7 +188,7 @@ async fn log_error(svc: &FetchService, user: &str, id: i64, trigger: &'static st
 }
 
 async fn run(svc: &FetchService, user: &str, id: i64, stop: &AtomicBool, trigger: &'static str, log: &mut RunLog) -> Result<Outcome, FetchError> {
-    let batch = dbq(svc, user, move |c| ic::get(c, id)).await?;
+    let batch = dbq(svc, user, move |c| ic::get(c, id).map_err(String::from)).await?;
     let Some(batch) = batch.filter(|b| b.state == state::RUNNING && !stop.load(Ordering::Relaxed)) else {
         return Ok(Outcome::Stopped);
     };
@@ -222,14 +222,14 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
                 FetchError::new(codes::NO_TRASH, "The account has no trash folder; imported mail is not deleted outright")
             };
             let (text, at) = (e.to_string(), now());
-            dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await?;
+            dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at).map_err(String::from)).await?;
             return Ok(Outcome::Failed(e));
         }
     };
     if !can_move(session).await? {
         let e = move_unsupported();
         let (text, at) = (e.to_string(), now());
-        dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at)).await?;
+        dbq(svc, user, move |c| ic::finish(c, id, state::ERROR, Some(&text), at).map_err(String::from)).await?;
         return Ok(Outcome::Failed(e));
     }
     // The copies here are looked up on the mailbox here before each move.
@@ -238,7 +238,7 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
         .ok_or_else(|| FetchError::new(codes::PROTOCOL, "Not signed in to the mailbox here: the copies cannot be checked yet"))?;
     {
         let t = trash.clone();
-        dbq(svc, user, move |c| ic::set_trash(c, id, &t)).await?;
+        dbq(svc, user, move |c| ic::set_trash(c, id, &t).map_err(String::from)).await?;
     }
     let listed: HashSet<String> = folders.iter().filter(|f| !f.has("\\Noselect")).map(|f| f.name.clone()).collect();
     let gmail = session.capabilities().await?.iter().any(|c| c == "X-GM-EXT-1");
@@ -247,11 +247,11 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
         if stopped(svc, user, id, stop).await? {
             return Ok(Outcome::Stopped);
         }
-        let mut rows = dbq(svc, user, move |c| ic::next(c, id, CHUNK)).await?;
+        let mut rows = dbq(svc, user, move |c| ic::next(c, id, CHUNK).map_err(String::from)).await?;
         if rows.is_empty() {
             let at = now();
             // Only a batch still running is done (a Stop may have just ended it).
-            dbq(svc, user, move |c| ic::complete(c, id, at)).await?;
+            dbq(svc, user, move |c| ic::complete(c, id, at).map_err(String::from)).await?;
             return Ok(Outcome::Done);
         }
         // One source folder at a time.
@@ -275,7 +275,7 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
                 metas.into_iter().map(|m| (m.uid, GmailMeta { meta: m, msgid: None, thrid: None, labels: None })).collect()
             };
             let ids: Vec<String> = same_numbers.iter().filter_map(|r| r.message_id.clone()).collect();
-            let copies = dbq(svc, user, move |c| ic::copies_outside_trash(c, &ids)).await?;
+            let copies = dbq(svc, user, move |c| Ok(ic::copies_outside_trash(c, &ids)?)).await?;
             let checks: Vec<(i64, String)> = same_numbers.iter().filter_map(|r| r.message_id.clone().map(|m| (r.ledger_id, m))).collect();
             let shared: HashSet<i64> = dbq(svc, user, move |c| {
                 let mut out = HashSet::new();
@@ -358,7 +358,7 @@ async fn go(svc: &FetchService, user: &str, account: &FetchAccount, session: &mu
         log.skipped += results.iter().filter(|(_, o)| *o != outcome::GONE && *o != outcome::MOVED).count() as u32;
         let at = now();
         // Moved and gone are recorded even when the batch was stopped meanwhile.
-        dbq(svc, user, move |c| ic::record(c, id, &results, at)).await?;
+        dbq(svc, user, move |c| ic::record(c, id, &results, at).map_err(String::from)).await?;
         if stopped_here {
             return Ok(Outcome::Stopped);
         }
@@ -371,7 +371,7 @@ async fn stopped(svc: &FetchService, user: &str, id: i64, stop: &AtomicBool) -> 
     if stop.load(Ordering::Relaxed) {
         return Ok(true);
     }
-    let batch = dbq(svc, user, move |c| ic::get(c, id)).await?;
+    let batch = dbq(svc, user, move |c| ic::get(c, id).map_err(String::from)).await?;
     Ok(batch.is_none_or(|b| b.state != state::RUNNING))
 }
 
@@ -438,7 +438,7 @@ impl FetchService {
     pub async fn source_cleanup_start(self: &Arc<Self>, user: &str, id: i64, folders: Vec<String>, token: String) -> Result<u32, FetchError> {
         self.load_fetchable(user, id).await?;
         let at = now();
-        let started = dbq(self, user, move |c| ic::start(c, id, &folders, &token, at)).await?;
+        let started = dbq(self, user, move |c| ic::start(c, id, &folders, &token, at).map_err(String::from)).await?;
         let n = match started {
             Ok(n) => n,
             Err(Refused::Busy) => return Err(FetchError::new(codes::SOURCE_CLEANUP_BUSY, "Imported mail of this account is being removed at the source already")),
@@ -459,7 +459,7 @@ impl FetchService {
     pub async fn source_cleanup_stop(&self, user: &str, id: i64) -> Result<(), FetchError> {
         let at = now();
         dbq(self, user, move |c| match ic::get(c, id)? {
-            Some(b) if b.state == state::RUNNING => ic::finish(c, id, state::STOPPED, None, at),
+            Some(b) if b.state == state::RUNNING => ic::finish(c, id, state::STOPPED, None, at).map_err(String::from),
             _ => Ok(()),
         })
         .await?;

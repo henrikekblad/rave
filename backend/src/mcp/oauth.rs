@@ -402,7 +402,7 @@ pub async fn register(ClientIp(ip): ClientIp, services: AppServices, body: Bytes
             tracing::warn!("OAuth: client registration refused, {MAX_CLIENTS} clients registered and all in use");
             return oauth_error(StatusCode::SERVICE_UNAVAILABLE, "temporarily_unavailable", "Too many registered clients; try again later");
         }
-        Err(e) => return db_failed(e),
+        Err(e) => return db_failed(e.to_string()),
     }
     tracing::info!(client = %client.client_id, "OAuth client registered");
     let mut out = json!({
@@ -609,7 +609,7 @@ pub async fn consent_info(
     let (user_hash, client_id) = (session.user_hash.clone(), req.client.client_id.clone());
     let earlier = with_server_db(&services.server_db, move |c| store::grant_scope(c, &user_hash, &client_id))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     // An app the user never connected: nothing ticked, they pick. One they
     // did: what it had (sending never by itself).
     let checked = |s: &str| earlier.as_deref().is_some_and(|e| app_tokens::has_scope(e, s)) && !SEND_SCOPES.contains(&s);
@@ -778,7 +778,7 @@ async fn authenticate(services: &AppServices, headers: &HeaderMap, p: &std::coll
         return Err(invalid_client(is_basic));
     }
     let id = client_id.clone();
-    let client = with_server_db(&services.server_db, move |c| store::find_client(c, &id)).await.map_err(db_failed)?;
+    let client = with_server_db(&services.server_db, move |c| store::find_client(c, &id)).await.map_err(|e| db_failed(e.to_string()))?;
     let Some(client) = client else { return Err(invalid_client(is_basic)) };
     let method = match (is_basic, secret.as_deref().is_some_and(|s| !s.is_empty())) {
         (true, _) => "client_secret_basic",
@@ -964,7 +964,7 @@ async fn exchange_code(
             invalid_grant("The code was used already")
         }
         Ok(store::Exchanged::Unknown) => invalid_grant("Unknown code"),
-        Err(e) => db_failed(e),
+        Err(e) => db_failed(e.to_string()),
     }
 }
 
@@ -999,7 +999,7 @@ async fn refresh(
     };
     let found = match found {
         Ok(t) => t,
-        Err(e) => return db_failed(e),
+        Err(e) => return db_failed(e.to_string()),
     };
     let (grant, resource) = match found {
         store::TakenRefresh::Fresh { grant, resource } => (*grant, resource),
@@ -1032,7 +1032,7 @@ async fn refresh(
     match rotated {
         Ok(store::Rotated::Done) => token_answer(&access, &next, narrower.as_deref().unwrap_or(&grant.scope), access_until - now),
         Ok(store::Rotated::NotFresh(now_is)) => refresh_refused(services, state, *now_is).await,
-        Err(e) => db_failed(e),
+        Err(e) => db_failed(e.to_string()),
     }
 }
 
@@ -1081,7 +1081,7 @@ pub async fn revoke(
             tracing::info!(token = %grant, "OAuth: the app disconnected");
         }
         Ok(_) => {}
-        Err(e) => return db_failed(e),
+        Err(e) => return db_failed(e.to_string()),
     }
     no_store(StatusCode::OK.into_response())
 }

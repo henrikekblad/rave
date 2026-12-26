@@ -214,7 +214,7 @@ pub async fn forget_unused(pools: &DbPoolManager, user: &str, store: &Store, sha
                 unused.push(sha);
             }
         }
-        Ok(unused)
+        Ok::<_, String>(unused)
     })
     .await
     .unwrap_or_default();

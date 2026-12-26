@@ -422,7 +422,7 @@ mod tests {
             vec!["Projects/Kvitton/&AMU-rsvis".to_string(), "INBOX.Work".to_string()]
         );
         let cached = db::pool::with_user_db(&pool, &session.user_hash, |conn| {
-            Ok((
+            Ok::<_, String>((
                 db::folders::get_folder(conn, "Projects/Kvitton/&AMU-rsvis")?.is_some(),
                 db::folders::get_folder(conn, "INBOX.Work")?.is_some(),
             ))

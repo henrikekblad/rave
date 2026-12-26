@@ -4,13 +4,15 @@ use std::fmt;
 use rusqlite::Connection;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::{DbContext, DbError};
+
 /// Why a change of the display preferences was refused or failed.
 #[derive(Debug)]
 pub enum PrefsError {
     /// A value that is not allowed: the field (for the translated message) and what was wrong.
     Invalid { field: &'static str, message: String },
     /// Reading or writing the database failed.
-    Db(String),
+    Db(DbError),
 }
 
 impl PrefsError {
@@ -23,17 +25,16 @@ impl fmt::Display for PrefsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PrefsError::Invalid { message, .. } => f.write_str(message),
-            PrefsError::Db(message) => f.write_str(message),
+            PrefsError::Db(e) => write!(f, "{e}"),
         }
     }
 }
 
 impl std::error::Error for PrefsError {}
 
-/// The shared database helpers still say what failed as text.
-impl From<String> for PrefsError {
-    fn from(message: String) -> Self {
-        PrefsError::Db(message)
+impl From<DbError> for PrefsError {
+    fn from(e: DbError) -> Self {
+        PrefsError::Db(e)
     }
 }
 
@@ -207,7 +208,7 @@ pub fn valid_calendar_quick_key(key: &str) -> bool {
 
 /// The calendars hidden in the quick list, in stored order, without repeats
 /// or junk.
-pub fn calendar_quick_hidden(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn calendar_quick_hidden(conn: &Connection) -> Result<Vec<String>, DbError> {
     let stored: Vec<String> = meta_get(conn, META_CALENDAR_QUICK_HIDDEN)?
         .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
         .unwrap_or_default();
@@ -221,7 +222,7 @@ pub fn calendar_quick_hidden(conn: &Connection) -> Result<Vec<String>, String> {
 }
 
 fn store_calendar_quick_hidden(conn: &Connection, keys: &[String]) -> Result<(), PrefsError> {
-    let value = serde_json::to_string(keys).map_err(|e| PrefsError::from(e.to_string()))?;
+    let value = serde_json::to_string(keys).map_err(|e| PrefsError::Db(e.into()))?;
     Ok(meta_set(conn, META_CALENDAR_QUICK_HIDDEN, &value)?)
 }
 
@@ -275,7 +276,7 @@ fn parse_task_list_ids(value: &str) -> Vec<i64> {
 }
 
 /// The task lists whose tasks are left out of the calendar.
-pub fn calendar_hidden_task_lists(conn: &Connection) -> Result<Vec<i64>, String> {
+pub fn calendar_hidden_task_lists(conn: &Connection) -> Result<Vec<i64>, DbError> {
     Ok(meta_get(conn, META_CALENDAR_HIDDEN_TASK_LISTS)?.map(|v| parse_task_list_ids(&v)).unwrap_or_default())
 }
 
@@ -331,7 +332,7 @@ fn normalize_notification_actions(value: &str) -> Result<String, PrefsError> {
 }
 
 /// The buttons a mail notification shows, in order (see NOTIFICATION_ACTIONS).
-pub fn notification_actions(conn: &Connection) -> Result<Vec<String>, String> {
+pub fn notification_actions(conn: &Connection) -> Result<Vec<String>, DbError> {
     let value = meta_get(conn, META_NOTIFICATION_ACTIONS)?
         .and_then(|v| normalize_notification_actions(&v).ok())
         .unwrap_or_else(|| DEFAULT_NOTIFICATION_ACTIONS.to_string());
@@ -359,7 +360,7 @@ fn valid_shortcut_key(key: &str) -> bool {
 }
 
 /// The changed keys of every set that has any.
-fn shortcut_overrides(conn: &Connection) -> Result<BTreeMap<String, ShortcutOverrides>, String> {
+fn shortcut_overrides(conn: &Connection) -> Result<BTreeMap<String, ShortcutOverrides>, DbError> {
     let mut all = BTreeMap::new();
     for preset in KEYBOARD_SHORTCUT_SETS.iter().copied().filter(|p| customizable_set(p)) {
         // A value that does not read (written by hand) counts as no changes.
@@ -421,25 +422,25 @@ fn change_shortcut_overrides(conn: &Connection, change: &ShortcutOverridesChange
     }
     if stored.is_empty() {
         conn.execute("DELETE FROM user_meta WHERE key = ?1", [&meta_key])
-            .map_err(|e| PrefsError::Db(format!("Failed to update display preferences: {e}")))?;
+            .map_err(|e| PrefsError::Db(DbError::from(e).context("Failed to update display preferences")))?;
         return Ok(());
     }
-    let json = serde_json::to_string(&stored).map_err(|e| PrefsError::Db(format!("Failed to update display preferences: {e}")))?;
+    let json = serde_json::to_string(&stored).map_err(|e| PrefsError::Db(DbError::from(e).context("Failed to update display preferences")))?;
     Ok(meta_set(conn, &meta_key, &json)?)
 }
 
-fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+fn meta_get(conn: &Connection, key: &str) -> Result<Option<String>, DbError> {
     match conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [key], |r| r.get::<_, String>(0)) {
         Ok(v) => Ok(Some(v)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to get display preferences: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get display preferences")),
     }
 }
 
-fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
+fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<(), DbError> {
     conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", [key, value])
         .map(|_| ())
-        .map_err(|e| format!("Failed to update display preferences: {e}"))
+        .context("Failed to update display preferences")
 }
 
 /// Each pin has its own key so independent updates from two devices merge.
@@ -447,31 +448,31 @@ fn meta_set(conn: &Connection, key: &str, value: &str) -> Result<(), String> {
 /// deleted in another mail client leaves its pin behind, and that pin must
 /// not come back on a later folder of the same name. The stale row stays
 /// (a folder list missing a folder for a moment never wipes a pin).
-fn folder_pins(conn: &Connection) -> Result<Vec<String>, String> {
+fn folder_pins(conn: &Connection) -> Result<Vec<String>, DbError> {
     let mut stmt = conn.prepare("SELECT substr(m.key, length(?1) + 1) FROM user_meta m
         WHERE substr(m.key, 1, length(?1)) = ?1
           AND EXISTS (SELECT 1 FROM folders f WHERE f.name = substr(m.key, length(?1) + 1))
-        ORDER BY m.key").map_err(|e| e.to_string())?;
-    stmt.query_map([PIN_PREFIX], |r| r.get(0)).map_err(|e| e.to_string())?
-        .collect::<Result<_, _>>().map_err(|e| e.to_string())
+        ORDER BY m.key")?;
+    stmt.query_map([PIN_PREFIX], |r| r.get(0))?
+        .collect::<Result<_, _>>().map_err(DbError::from)
 }
 
-pub fn delete_folder_pin(conn: &Connection, name: &str) -> Result<(), String> {
+pub fn delete_folder_pin(conn: &Connection, name: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM user_meta WHERE key = ?1", [format!("{PIN_PREFIX}{name}")])
-        .map(|_| ()).map_err(|e| e.to_string())
+        .map(|_| ()).map_err(DbError::from)
 }
 
-pub fn rename_folder_pins(conn: &Connection, old: &str, new: &str, delimiter: Option<&str>) -> Result<(), String> {
+pub fn rename_folder_pins(conn: &Connection, old: &str, new: &str, delimiter: Option<&str>) -> Result<(), DbError> {
     let old_key = format!("{PIN_PREFIX}{old}");
     let new_key = format!("{PIN_PREFIX}{new}");
     conn.execute("UPDATE OR REPLACE user_meta SET key = ?2 || substr(key, length(?1) + 1)
         WHERE key = ?1 OR substr(key, 1, length(?1 || ?3)) = ?1 || ?3",
         rusqlite::params![old_key, new_key, delimiter.filter(|d| !d.is_empty())])
-        .map(|_| ()).map_err(|e| e.to_string())
+        .map(|_| ()).map_err(DbError::from)
 }
 
 /// The sender image settings kept in `user_meta`, with their defaults.
-fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<DisplayPreferences, String> {
+fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<DisplayPreferences, DbError> {
     prefs.sender_images = meta_get(conn, META_SENDER_IMAGES)?
         .and_then(|v| normalize_sender_images(&v).ok())
         .unwrap_or_else(|| DEFAULT_SENDER_IMAGES.to_string());
@@ -516,12 +517,12 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
 }
 
 /// Whether the split inbox is on (default off).
-pub fn split_inbox(conn: &Connection) -> Result<bool, String> {
+pub fn split_inbox(conn: &Connection) -> Result<bool, DbError> {
     Ok(meta_get(conn, META_SPLIT_INBOX)?.is_some_and(|v| v == "1"))
 }
 
 /// The categories with an inbox tab of their own, in tab order.
-pub fn inbox_tabs(conn: &Connection) -> Result<Vec<Category>, String> {
+pub fn inbox_tabs(conn: &Connection) -> Result<Vec<Category>, DbError> {
     let value = meta_get(conn, META_INBOX_TABS)?.and_then(|v| normalize_inbox_tabs(&v).ok()).unwrap_or_else(|| DEFAULT_INBOX_TABS.to_string());
     Ok(value.split(',').filter_map(Category::parse).collect())
 }
@@ -541,25 +542,25 @@ fn normalize_inbox_tabs(value: &str) -> Result<String, PrefsError> {
 }
 
 /// How long chat media are kept in the cache (see CHAT_MEDIA_RETENTION_CHOICES).
-pub fn chat_media_retention(conn: &Connection) -> Result<String, String> {
+pub fn chat_media_retention(conn: &Connection) -> Result<String, DbError> {
     Ok(meta_get(conn, META_CHAT_MEDIA_RETENTION)?
         .filter(|v| CHAT_MEDIA_RETENTION_CHOICES.contains(&v.as_str()))
         .unwrap_or_else(|| DEFAULT_CHAT_MEDIA_RETENTION.to_string()))
 }
 
 /// Whether the user's typing is shown to the people in a chat (default on).
-pub fn chat_send_typing(conn: &Connection) -> Result<bool, String> {
+pub fn chat_send_typing(conn: &Connection) -> Result<bool, DbError> {
     Ok(meta_get(conn, META_CHAT_SEND_TYPING)?.is_none_or(|v| v != "0"))
 }
 
 /// Whether status update rooms (WhatsApp's status broadcast) are shown
 /// (default off).
-pub fn chat_status_updates(conn: &Connection) -> Result<bool, String> {
+pub fn chat_status_updates(conn: &Connection) -> Result<bool, DbError> {
     Ok(meta_get(conn, META_CHAT_STATUS_UPDATES)?.is_some_and(|v| v == "1"))
 }
 
 /// The sender image sources chosen (see SENDER_IMAGE_SOURCES).
-pub fn sender_images(conn: &Connection) -> Result<String, String> {
+pub fn sender_images(conn: &Connection) -> Result<String, DbError> {
     Ok(meta_get(conn, META_SENDER_IMAGES)?
         .and_then(|v| normalize_sender_images(&v).ok())
         .unwrap_or_else(|| DEFAULT_SENDER_IMAGES.to_string()))
@@ -858,7 +859,7 @@ fn light_emails_dark_code(name: &str) -> Option<i64> {
 
 /// Retrieve the singleton display preferences row.
 /// Returns sensible defaults if the row does not yet exist.
-pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> {
+pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError> {
     let result = conn.query_row(
         "SELECT density, theme, language, compose_format, deep_index, animation_mode, updated_at,
                 mobile_nav_style, mobile_nav_tabs, mobile_compose, undo_send_delay, date_format,
@@ -994,7 +995,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, String> 
             calendar_quick_hidden: Vec::new(),
             keyboard_shortcut_overrides: BTreeMap::new(),
         }),
-        Err(e) => Err(format!("Failed to get display preferences: {e}")),
+        Err(e) => Err(DbError::from(e).context("Failed to get display preferences")),
     }?;
     with_meta(conn, prefs)
 }
@@ -1022,7 +1023,7 @@ pub fn update_preferences(
         "INSERT OR IGNORE INTO display_preferences (id, reader_swipe_right, reader_swipe_left, language, deep_index) VALUES (1, ?1, ?2, ?3, 1)",
         rusqlite::params![DEFAULT_READER_SWIPE_RIGHT, DEFAULT_READER_SWIPE_LEFT, DEFAULT_LANGUAGE],
     )
-    .map_err(|e| PrefsError::Db(format!("Failed to ensure preferences row: {e}")))?;
+    .map_err(|e| PrefsError::Db(DbError::from(e).context("Failed to ensure preferences row")))?;
 
     let mut sets = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
@@ -1255,7 +1256,7 @@ pub fn update_preferences(
     if let Some(v) = data.files_review_tag.as_deref() {
         if v.is_empty() {
             conn.execute("DELETE FROM user_meta WHERE key = ?1", [META_FILES_REVIEW_TAG])
-                .map_err(|e| PrefsError::Db(format!("Failed to update display preferences: {e}")))?;
+                .map_err(|e| PrefsError::Db(DbError::from(e).context("Failed to update display preferences")))?;
         } else if crate::tags::get_tag(conn, v)?.is_none() {
             return Err(PrefsError::invalid("files_review_tag", "no such tag"));
         } else {
@@ -1303,7 +1304,7 @@ pub fn update_preferences(
             // A device with an old folder list may still show a deleted or renamed path.
             let saved = conn.execute("INSERT OR REPLACE INTO user_meta (key, value)
                 SELECT ?1 || name, '1' FROM folders WHERE name = ?2",
-                rusqlite::params![PIN_PREFIX, pin.name]).map_err(|e| PrefsError::Db(format!("Failed to pin folder: {e}")))?;
+                rusqlite::params![PIN_PREFIX, pin.name]).map_err(|e| PrefsError::Db(DbError::from(e).context("Failed to pin folder")))?;
             if saved == 0 {
                 return Err(PrefsError::invalid("folder_pin", "folder no longer exists"));
             }
@@ -1324,7 +1325,7 @@ pub fn update_preferences(
     let params_refs: Vec<&dyn rusqlite::types::ToSql> = values.iter().map(|v| v.as_ref()).collect();
 
     conn.execute(&sql, params_refs.as_slice())
-        .map_err(|e| PrefsError::Db(format!("Failed to update display preferences: {e}")))?;
+        .map_err(|e| PrefsError::Db(DbError::from(e).context("Failed to update display preferences")))?;
 
     Ok(get_preferences(conn)?)
 }

@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use super::{Kind, SharingDbError};
+use super::Kind;
+use crate::db::DbError;
 
 /// Most people in one answer.
 pub const MAX_LIMIT: usize = 50;
@@ -31,7 +32,7 @@ pub struct Person {
 /// The people `me` shares with (in any direction) whose login starts with
 /// `q` (any case; empty: everyone), by login, at most `limit`. `me_login`
 /// keeps the user out of the answer.
-pub fn people(conn: &Connection, me_hash: &str, me_login: &str, q: &str, limit: usize) -> Result<Vec<Person>, SharingDbError> {
+pub fn people(conn: &Connection, me_hash: &str, me_login: &str, q: &str, limit: usize) -> Result<Vec<Person>, DbError> {
     let q = q.trim().to_lowercase();
     let me_login = me_login.trim().to_lowercase();
     let mut st = conn.prepare(

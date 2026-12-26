@@ -62,8 +62,11 @@ Some code is being moved to a new shape a piece at a time. When a change touches
 these places, move what you touch (in its own commit, before the change itself) and leave
 the rest:
 
-- **`Result<_, String>` in database code:** when you change a function, return a typed
-  error instead (`DbError`, `From` impls) rather than adding more strings.
+- **`Result<_, String>` in database code:** rave-db, rave-calendar's queries and rave-contacts'
+  address books return `rave_db::DbError` (see "Errors in database code" in
+  docs/development.md). rave-files, rave-tasks, `src/db/` (the tag and bulk jobs) and the
+  contacts' book merge still return `String`: when you change one of those functions,
+  return `DbError` instead (with `.context("...")`) rather than adding more strings.
 - **Frontend:** a component you change that's over ~800 lines (ComposeDialog, NoteEditor,
   MessageList) gets split along the part you touch; new queries use a query-key factory;
   new menus and selects use the shared ones in `components/shared/`.

@@ -1,6 +1,7 @@
 //! Snoozed messages (table `snoozed_messages`, V048). See `crate::snooze`.
 
 use rusqlite::{Connection, params};
+use crate::{DbContext, DbError};
 
 /// One snoozed message.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,8 +37,8 @@ fn row_to_snooze(r: &rusqlite::Row<'_>) -> rusqlite::Result<Snooze> {
 const COLS: &str = "message_id, snoozed_folder, original_folder, wake_at, subject, group_id";
 
 /// Record snoozes (a message snoozed again gets the new time).
-pub fn add(conn: &Connection, snoozes: &[Snooze], now: i64) -> Result<(), String> {
-    let tx = crate::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
+pub fn add(conn: &Connection, snoozes: &[Snooze], now: i64) -> Result<(), DbError> {
+    let tx = crate::write_tx(conn).context("Transaction error")?;
     for s in snoozes {
         tx.execute(
             "INSERT OR REPLACE INTO snoozed_messages
@@ -45,20 +46,20 @@ pub fn add(conn: &Connection, snoozes: &[Snooze], now: i64) -> Result<(), String
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![s.message_id, s.snoozed_folder, s.original_folder, s.wake_at, s.subject, s.group_id, now],
         )
-        .map_err(|e| format!("Failed to save snooze: {e}"))?;
+        .context("Failed to save snooze")?;
     }
-    tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
+    tx.commit().context("Transaction commit error")
 }
 
 /// Snoozes whose time has come (`wake_at <= now`), oldest first.
-pub fn due(conn: &Connection, now: i64) -> Result<Vec<Snooze>, String> {
+pub fn due(conn: &Connection, now: i64) -> Result<Vec<Snooze>, DbError> {
     let mut stmt = conn
         .prepare(&format!("SELECT {COLS} FROM snoozed_messages WHERE wake_at <= ?1 ORDER BY wake_at, group_id"))
-        .map_err(|e| format!("Failed to prepare due snoozes: {e}"))?;
+        .context("Failed to prepare due snoozes")?;
     let rows = stmt
         .query_map(params![now], row_to_snooze)
-        .map_err(|e| format!("Failed to query due snoozes: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read snooze: {e}"))
+        .context("Failed to query due snoozes")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read snooze")
 }
 
 /// Whether anything is snoozed (due or not).
@@ -79,7 +80,7 @@ pub fn has_due(conn: &Connection, now: i64) -> bool {
 
 /// All snoozes, with each message's UID in the Snoozed folder when the cache
 /// has it (for the list's "until …" labels).
-pub fn list(conn: &Connection) -> Result<Vec<(Snooze, Option<u32>)>, String> {
+pub fn list(conn: &Connection) -> Result<Vec<(Snooze, Option<u32>)>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT s.message_id, s.snoozed_folder, s.original_folder, s.wake_at, s.subject, s.group_id,
@@ -89,15 +90,15 @@ pub fn list(conn: &Connection) -> Result<Vec<(Snooze, Option<u32>)>, String> {
              FROM snoozed_messages s
              ORDER BY s.wake_at",
         )
-        .map_err(|e| format!("Failed to prepare snooze list: {e}"))?;
+        .context("Failed to prepare snooze list")?;
     let rows = stmt
         .query_map([], |r| Ok((row_to_snooze(r)?, r.get::<_, Option<u32>>(6)?)))
-        .map_err(|e| format!("Failed to query snoozes: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read snooze: {e}"))
+        .context("Failed to query snoozes")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read snooze")
 }
 
 /// Forget these snoozes (woken, or the messages are gone).
-pub fn remove(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -> Result<usize, String> {
+pub fn remove(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -> Result<usize, DbError> {
     let mut n = 0;
     for mid in message_ids {
         n += conn
@@ -105,21 +106,21 @@ pub fn remove(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -
                 "DELETE FROM snoozed_messages WHERE snoozed_folder = ?1 AND message_id = ?2",
                 params![snoozed_folder, mid],
             )
-            .map_err(|e| format!("Failed to remove snooze: {e}"))?;
+            .context("Failed to remove snooze")?;
     }
     Ok(n)
 }
 
 /// Message-IDs of these cached messages in `folder`.
-fn message_ids_of(conn: &Connection, folder: &str, uids: &[u32]) -> Result<Vec<String>, String> {
+fn message_ids_of(conn: &Connection, folder: &str, uids: &[u32]) -> Result<Vec<String>, DbError> {
     let mut stmt = conn
         .prepare_cached("SELECT message_id FROM messages WHERE folder = ?1 AND uid = ?2 AND message_id IS NOT NULL")
-        .map_err(|e| format!("Failed to prepare message id lookup: {e}"))?;
+        .context("Failed to prepare message id lookup")?;
     let mut out = Vec::new();
     for uid in uids {
-        let mut rows = stmt.query(params![folder, uid]).map_err(|e| format!("Failed to look up message id: {e}"))?;
-        while let Some(row) = rows.next().map_err(|e| format!("Failed to read message id: {e}"))? {
-            out.push(row.get::<_, String>(0).map_err(|e| format!("Failed to read message id: {e}"))?);
+        let mut rows = stmt.query(params![folder, uid]).context("Failed to look up message id")?;
+        while let Some(row) = rows.next().context("Failed to read message id")? {
+            out.push(row.get::<_, String>(0).context("Failed to read message id")?);
         }
     }
     Ok(out)
@@ -127,14 +128,14 @@ fn message_ids_of(conn: &Connection, folder: &str, uids: &[u32]) -> Result<Vec<S
 
 /// Messages moved (or deleted) out of `folder` by hand: if it is a Snoozed
 /// folder, their snoozes are cancelled. Call before the cache rows go.
-pub fn cancel_for_uids(conn: &Connection, folder: &str, uids: &[u32]) -> Result<usize, String> {
+pub fn cancel_for_uids(conn: &Connection, folder: &str, uids: &[u32]) -> Result<usize, DbError> {
     let any: bool = conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM snoozed_messages WHERE snoozed_folder = ?1)",
             params![folder],
             |r| r.get(0),
         )
-        .map_err(|e| format!("Failed to check snoozes: {e}"))?;
+        .context("Failed to check snoozes")?;
     if !any {
         return Ok(0);
     }
@@ -143,7 +144,7 @@ pub fn cancel_for_uids(conn: &Connection, folder: &str, uids: &[u32]) -> Result<
 }
 
 /// Make these snoozes due now (Unsnooze). Returns the Message-IDs found.
-pub fn wake_now(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -> Result<Vec<String>, String> {
+pub fn wake_now(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -> Result<Vec<String>, DbError> {
     let mut found = Vec::new();
     for mid in message_ids {
         let n = conn
@@ -151,7 +152,7 @@ pub fn wake_now(conn: &Connection, snoozed_folder: &str, message_ids: &[String])
                 "UPDATE snoozed_messages SET wake_at = 0 WHERE snoozed_folder = ?1 AND message_id = ?2",
                 params![snoozed_folder, mid],
             )
-            .map_err(|e| format!("Failed to update snooze: {e}"))?;
+            .context("Failed to update snooze")?;
         if n > 0 {
             found.push(mid.clone());
         }
@@ -160,19 +161,19 @@ pub fn wake_now(conn: &Connection, snoozed_folder: &str, message_ids: &[String])
 }
 
 /// Existing snoozes of these messages (by Message-ID) in a Snoozed folder.
-pub fn get_many(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -> Result<Vec<Snooze>, String> {
+pub fn get_many(conn: &Connection, snoozed_folder: &str, message_ids: &[String]) -> Result<Vec<Snooze>, DbError> {
     let mut stmt = conn
         .prepare_cached(&format!(
             "SELECT {COLS} FROM snoozed_messages WHERE snoozed_folder = ?1 AND message_id = ?2"
         ))
-        .map_err(|e| format!("Failed to prepare snooze lookup: {e}"))?;
+        .context("Failed to prepare snooze lookup")?;
     let mut out = Vec::new();
     for mid in message_ids {
         let mut rows = stmt
             .query_map(params![snoozed_folder, mid], row_to_snooze)
-            .map_err(|e| format!("Failed to look up snooze: {e}"))?;
+            .context("Failed to look up snooze")?;
         if let Some(row) = rows.next() {
-            out.push(row.map_err(|e| format!("Failed to read snooze: {e}"))?);
+            out.push(row.context("Failed to read snooze")?);
         }
     }
     Ok(out)
@@ -180,7 +181,7 @@ pub fn get_many(conn: &Connection, snoozed_folder: &str, message_ids: &[String])
 
 /// Every message of the conversation `uid` belongs to, in `folder` (the list
 /// shows one row per conversation), newest first.
-pub fn conversation(conn: &Connection, folder: &str, uid: u32) -> Result<Vec<Member>, String> {
+pub fn conversation(conn: &Connection, folder: &str, uid: u32) -> Result<Vec<Member>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT uid, message_id, subject FROM messages
@@ -188,13 +189,13 @@ pub fn conversation(conn: &Connection, folder: &str, uid: u32) -> Result<Vec<Mem
                    (SELECT COALESCE(thread_id, CAST(uid AS TEXT)) FROM messages WHERE folder = ?1 AND uid = ?2)
              ORDER BY date_epoch DESC, uid DESC",
         )
-        .map_err(|e| format!("Failed to prepare conversation lookup: {e}"))?;
+        .context("Failed to prepare conversation lookup")?;
     let rows = stmt
         .query_map(params![folder, uid], |r| {
             Ok(Member { uid: r.get(0)?, message_id: r.get(1)?, subject: r.get(2)? })
         })
-        .map_err(|e| format!("Failed to query conversation: {e}"))?;
-    let members = rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read conversation: {e}"))?;
+        .context("Failed to query conversation")?;
+    let members = rows.collect::<Result<Vec<_>, _>>().context("Failed to read conversation")?;
     Ok(members.into_iter().map(|mut m| {
         m.message_id = m.message_id.filter(|id| !id.trim().is_empty());
         m

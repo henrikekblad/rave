@@ -130,7 +130,7 @@ pub async fn reorder_filters_handler(
         db::filters::list_filters(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     push_sieve_async(&config, &session, &db_pool_manager, rules.clone()).await;
     Ok(rules_response(rules, &config, &session))
 }
@@ -157,7 +157,7 @@ pub async fn junk_sender_handler(
             .with_code(crate::error::codes::SIEVE_NOT_CONFIGURED));
     }
     let junk_folder = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        Ok(db::folders::find_folder_by_attribute(conn, "\\Junk").ok().flatten())
+        Ok::<_, String>(db::folders::find_folder_by_attribute(conn, "\\Junk").ok().flatten())
     })
     .await
     .ok()
@@ -361,7 +361,7 @@ pub async fn apply_filters_handler(
                             let result = match tag {
                                 Ok(Some(tag)) => crate::tags::set_tag_on_messages(ctx, &tag, "INBOX", vec![msg.uid], true).await.map(|_| ()),
                                 Ok(None) => Ok(()),
-                                Err(e) => Err(e),
+                                Err(e) => Err(String::from(e)),
                             };
                             if let Err(e) = result {
                                 errors.push(format!("uid {} tag: {e}", msg.uid));

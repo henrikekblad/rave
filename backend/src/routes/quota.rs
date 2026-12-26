@@ -58,7 +58,7 @@ pub async fn get_quota(
                 )
             })
             .await
-            .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?;
+            .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
 
             // Fetch sizes with a 90s overall timeout.
             let total = tokio::time::timeout(Duration::from_secs(90), async {

@@ -60,7 +60,7 @@ pub async fn status(
     }
     let progress = db::pool::with_user_db(&db_pool_manager, &user, move |c| db::chat_index::progress(c, &accounts))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(AppError::from)?;
     let messages = if engine.has_chat_index(&user) {
         let u = user.clone();
         tokio::task::spawn_blocking(move || engine.open_chat_index(&u).map(|ix| ix.num_docs()).unwrap_or(0)).await.unwrap_or(0)

@@ -3,6 +3,7 @@
 //! private keys (`smime_identities`).
 
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 /// A certificate as `rave-smime` read it, to keep.
@@ -39,7 +40,7 @@ pub struct SeenCert {
 /// Keeps a sender's certificate seen in a message opened at `seen_at`: a row
 /// per address, its last_seen moved on (never back, mail is opened in any
 /// order), its SMIMECapabilities replaced when this signature has them.
-pub fn record_seen(conn: &Connection, cert: &CertFacts, capabilities: Option<&[u8]>, seen_at: i64) -> Result<(), String> {
+pub fn record_seen(conn: &Connection, cert: &CertFacts, capabilities: Option<&[u8]>, seen_at: i64) -> Result<(), DbError> {
     let mut stmt = conn
         .prepare_cached(
             "INSERT INTO smime_certs (fingerprint, email, cert_der, subject, issuer, serial, not_before, not_after, capabilities, first_seen, last_seen)
@@ -49,7 +50,7 @@ pub fn record_seen(conn: &Connection, cert: &CertFacts, capabilities: Option<&[u
                last_seen    = max(last_seen, excluded.last_seen),
                capabilities = COALESCE(excluded.capabilities, capabilities)",
         )
-        .map_err(|e| format!("Failed to prepare record_seen: {e}"))?;
+        .context("Failed to prepare record_seen")?;
     for email in &cert.emails {
         let email = email.trim().to_ascii_lowercase();
         if email.is_empty() {
@@ -67,21 +68,21 @@ pub fn record_seen(conn: &Connection, cert: &CertFacts, capabilities: Option<&[u
             capabilities,
             seen_at
         ])
-        .map_err(|e| format!("Failed to keep the S/MIME certificate: {e}"))?;
+        .context("Failed to keep the S/MIME certificate")?;
     }
     Ok(())
 }
 
 /// The certificates kept for `email` that are valid at `now`, the one that
 /// stays valid longest first (what encrypting to the address uses).
-pub fn certs_for(conn: &Connection, email: &str, now: i64) -> Result<Vec<SeenCert>, String> {
+pub fn certs_for(conn: &Connection, email: &str, now: i64) -> Result<Vec<SeenCert>, DbError> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT fingerprint, email, cert_der, subject, issuer, not_before, not_after, capabilities, trust, first_seen, last_seen
              FROM smime_certs WHERE email = ?1 AND not_after > ?2 AND not_before <= ?2
              ORDER BY not_after DESC, last_seen DESC",
         )
-        .map_err(|e| format!("Failed to prepare certs_for: {e}"))?;
+        .context("Failed to prepare certs_for")?;
     let rows = stmt
         .query_map(params![email.trim().to_ascii_lowercase(), now], |r| {
             Ok(SeenCert {
@@ -98,8 +99,8 @@ pub fn certs_for(conn: &Connection, email: &str, now: i64) -> Result<Vec<SeenCer
                 last_seen: r.get(10)?,
             })
         })
-        .map_err(|e| format!("Failed to read smime_certs: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read smime_certs: {e}"))
+        .context("Failed to read smime_certs")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read smime_certs")
 }
 
 /// One of the user's own certificates, without its private key.
@@ -146,21 +147,21 @@ fn summary_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<IdentitySummary> {
 }
 
 /// The user's own certificates, the one valid longest first.
-pub fn list_identities(conn: &Connection) -> Result<Vec<IdentitySummary>, String> {
+pub fn list_identities(conn: &Connection) -> Result<Vec<IdentitySummary>, DbError> {
     let sql = format!("SELECT {SUMMARY_COLS} FROM smime_identities ORDER BY not_after DESC, created_at DESC");
-    let mut stmt = conn.prepare(&sql).map_err(|e| format!("Failed to prepare list_identities: {e}"))?;
-    let rows = stmt.query_map([], summary_of).map_err(|e| format!("Failed to read smime_identities: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read smime_identities: {e}"))
+    let mut stmt = conn.prepare(&sql).context("Failed to prepare list_identities")?;
+    let rows = stmt.query_map([], summary_of).context("Failed to read smime_identities")?;
+    rows.collect::<Result<Vec<_>, _>>().context("Failed to read smime_identities")
 }
 
 /// One own certificate with its sealed key.
-pub fn get_identity(conn: &Connection, id: &str) -> Result<Option<IdentityRecord>, String> {
+pub fn get_identity(conn: &Connection, id: &str) -> Result<Option<IdentityRecord>, DbError> {
     let sql = format!("SELECT {SUMMARY_COLS}, cert_der, chain_der, private_key_enc FROM smime_identities WHERE id = ?1");
     conn.query_row(&sql, [id], |r| {
         Ok(IdentityRecord { summary: summary_of(r)?, cert_der: r.get(10)?, chain_der: r.get(11)?, private_key_enc: r.get(12)? })
     })
     .optional()
-    .map_err(|e| format!("Failed to get smime_identity: {e}"))
+    .context("Failed to get smime_identity")
 }
 
 /// Stores an own certificate. A certificate imported again (same
@@ -172,11 +173,11 @@ pub fn store_identity(
     cert: &CertFacts,
     chain_der: Option<&[u8]>,
     private_key_enc: &str,
-) -> Result<(), String> {
-    let emails = serde_json::to_string(&cert.emails).map_err(|e| e.to_string())?;
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+) -> Result<(), DbError> {
+    let emails = serde_json::to_string(&cert.emails)?;
+    let tx = conn.unchecked_transaction()?;
     tx.execute("DELETE FROM smime_identities WHERE fingerprint = ?1 AND id != ?2", params![cert.fingerprint, id])
-        .map_err(|e| format!("Failed to replace smime_identity: {e}"))?;
+        .context("Failed to replace smime_identity")?;
     tx.execute(
         "INSERT INTO smime_identities (id, identity_id, fingerprint, emails, cert_der, chain_der, subject, issuer, serial, not_before, not_after, private_key_enc)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
@@ -200,15 +201,15 @@ pub fn store_identity(
             private_key_enc
         ],
     )
-    .map_err(|e| format!("Failed to store smime_identity: {e}"))?;
-    tx.commit().map_err(|e| e.to_string())
+    .context("Failed to store smime_identity")?;
+    tx.commit().map_err(DbError::from)
 }
 
 /// Deletes an own certificate and its key. True when there was one.
-pub fn delete_identity(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_identity(conn: &Connection, id: &str) -> Result<bool, DbError> {
     conn.execute("DELETE FROM smime_identities WHERE id = ?1", [id])
         .map(|n| n > 0)
-        .map_err(|e| format!("Failed to delete smime_identity: {e}"))
+        .context("Failed to delete smime_identity")
 }
 
 #[cfg(test)]

@@ -131,7 +131,7 @@ pub async fn retry_handler(
         }
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     if !requeued {
         return Err(AppError::NotFound("No failed outbox entry with that id".to_string()));
     }
@@ -165,7 +165,7 @@ pub async fn send_now_handler(
         move |conn| db::outbox::send_now(conn, &id, &iso(Utc::now()))
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(AppError::from)?;
     if !moved {
         return Err(AppError::NotFound("No scheduled outbox entry with that id".to_string()));
     }

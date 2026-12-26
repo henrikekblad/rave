@@ -59,7 +59,7 @@ pub(crate) async fn set_tag_on_messages(
                 db::tags::add_tag_to_message(conn, &tag_id, *uid, &folder_name)?;
             }
         }
-        Ok(())
+        Ok::<_, String>(())
     })
     .await?;
     if !stored {

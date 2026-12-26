@@ -3,13 +3,15 @@ use std::fmt;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::DbError;
+
 /// Why reading or changing the notification settings failed.
 #[derive(Debug)]
 pub enum NotifyPrefsError {
     /// A value that is not allowed: the field (for the translated message) and what was wrong.
     Invalid { field: &'static str, message: String },
     /// Reading or writing the database failed.
-    Db(String),
+    Db(DbError),
 }
 
 impl NotifyPrefsError {
@@ -21,7 +23,8 @@ impl NotifyPrefsError {
 impl fmt::Display for NotifyPrefsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            NotifyPrefsError::Invalid { message, .. } | NotifyPrefsError::Db(message) => f.write_str(message),
+            NotifyPrefsError::Invalid { message, .. } => f.write_str(message),
+            NotifyPrefsError::Db(e) => write!(f, "{e}"),
         }
     }
 }
@@ -30,7 +33,13 @@ impl std::error::Error for NotifyPrefsError {}
 
 impl From<rusqlite::Error> for NotifyPrefsError {
     fn from(e: rusqlite::Error) -> Self {
-        NotifyPrefsError::Db(format!("Notification settings: {e}"))
+        NotifyPrefsError::Db(DbError::from(e).context("Notification settings"))
+    }
+}
+
+impl From<DbError> for NotifyPrefsError {
+    fn from(e: DbError) -> Self {
+        NotifyPrefsError::Db(e)
     }
 }
 
@@ -375,7 +384,7 @@ pub fn get_preferences(conn: &Connection) -> Result<NotificationPreferences, Not
     let mut prefs = match result {
         Ok((enabled_int, sound_int, folders_json, updated_at)) => {
             let folders: Vec<String> = serde_json::from_str(&folders_json)
-                .map_err(|e| NotifyPrefsError::Db(format!("Failed to parse folders JSON: {e}")))?;
+                .map_err(|e| NotifyPrefsError::Db(DbError::from(e).context("Failed to parse folders JSON")))?;
             NotificationPreferences { enabled: enabled_int != 0, sound: sound_int != 0, folders, updated_at, ..Default::default() }
         }
         Err(rusqlite::Error::QueryReturnedNoRows) => NotificationPreferences::default(),
@@ -417,7 +426,7 @@ pub fn update_preferences(
         meta_set(conn, key, if on { "1" } else { "0" })?;
     }
     if let Some(dnd) = dnd {
-        let json = serde_json::to_string(&dnd).map_err(|e| NotifyPrefsError::Db(e.to_string()))?;
+        let json = serde_json::to_string(&dnd).map_err(|e| NotifyPrefsError::Db(e.into()))?;
         meta_set(conn, META_DND, &json)?;
     }
     if let Some(on) = data.chat_enabled {
@@ -427,11 +436,11 @@ pub fn update_preferences(
         meta_set(conn, META_PICTURES, if on { "1" } else { "0" })?;
     }
     if let Some(muted) = muted {
-        let json = serde_json::to_string(&muted).map_err(|e| NotifyPrefsError::Db(e.to_string()))?;
+        let json = serde_json::to_string(&muted).map_err(|e| NotifyPrefsError::Db(e.into()))?;
         meta_set(conn, META_CHAT_MUTED_NETWORKS, &json)?;
     }
     if let Some(logins) = muted_logins {
-        let json = serde_json::to_string(&logins).map_err(|e| NotifyPrefsError::Db(e.to_string()))?;
+        let json = serde_json::to_string(&logins).map_err(|e| NotifyPrefsError::Db(e.into()))?;
         meta_set(conn, META_CHAT_MUTED_LOGINS, &json)?;
     }
 
@@ -457,7 +466,7 @@ pub fn update_preferences(
     }
     if let Some(ref folders) = data.folders {
         let folders_json =
-            serde_json::to_string(folders).map_err(|e| NotifyPrefsError::Db(format!("Failed to serialize folders: {e}")))?;
+            serde_json::to_string(folders).map_err(|e| NotifyPrefsError::Db(DbError::from(e).context("Failed to serialize folders")))?;
         sets.push(format!("folders = ?{idx}"));
         values.push(Box::new(folders_json));
         idx += 1;

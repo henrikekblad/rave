@@ -50,7 +50,7 @@ fn sha(data: &[u8]) -> String {
 
 impl Fx {
     async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> fdb::R<T> + Send + 'static) -> T {
-        db::pool::with_user_db(&self.maker.pools, USER, move |c| Ok(f(c))).await.unwrap().unwrap()
+        db::pool::with_user_db(&self.maker.pools, USER, move |c| Ok::<_, String>(f(c))).await.unwrap().unwrap()
     }
 
     async fn switch(&self, on: bool) {

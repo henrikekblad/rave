@@ -30,7 +30,7 @@ pub struct LinkBody {
 }
 
 async fn links_json(pool: &Arc<db::pool::DbPoolManager>, user: &str) -> Result<Response, AppError> {
-    let links = db::pool::with_user_db(pool, user, db::chat_links::list).await.map_err(AppError::InternalError)?;
+    let links = db::pool::with_user_db(pool, user, db::chat_links::list).await.map_err(AppError::from)?;
     Ok(Json(json!({ "links": links })).into_response())
 }
 
@@ -56,14 +56,14 @@ pub async fn set(
             let uid = user_id.clone();
             let found = db::pool::with_user_db(&pool, &user, move |c| db::chat_links::set(c, &uid, &contact, now))
                 .await
-                .map_err(AppError::InternalError)?;
+                .map_err(AppError::from)?;
             if !found {
                 return Err(AppError::NotFound("No such contact".to_string()));
             }
         }
         None => {
             let uid = user_id.clone();
-            db::pool::with_user_db(&pool, &user, move |c| db::chat_links::remove(c, &uid)).await.map_err(AppError::InternalError)?;
+            db::pool::with_user_db(&pool, &user, move |c| db::chat_links::remove(c, &uid)).await.map_err(AppError::from)?;
         }
     }
     if let Some(m) = crate::matrix::global() {

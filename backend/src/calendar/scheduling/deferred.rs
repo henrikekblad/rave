@@ -121,7 +121,7 @@ fn same_as(baseline: &str, after: &str) -> bool {
 /// the limits.
 pub fn defer(conn: &Connection, sender: &Sender, messages: &[Message], target: &str, now: i64, s: &Settings, baseline: &Baseline) -> Result<Deferred, Refusal> {
     deliver::plain_recipients(messages)?;
-    db::write_atomic_typed(conn, |tx| {
+    db::write_atomic(conn, |tx| {
         let due = now + DEFER_SECS;
         let mut out = Deferred { due, ..Default::default() };
         let mut queue: Vec<(&Message, Vec<String>, String)> = Vec::new();
@@ -192,7 +192,7 @@ pub fn defer(conn: &Connection, sender: &Sender, messages: &[Message], target: &
 /// Withdraw every update held back for the event `uid` (module docs).
 /// Returns the outbox entries removed.
 pub(super) fn drop_pending(conn: &Connection, uid: &str, now: i64) -> Result<Vec<String>, Refusal> {
-    db::write_atomic_typed(conn, |tx| {
+    db::write_atomic(conn, |tx| {
         let mut ids = Vec::new();
         for p in pending(tx, uid, now)? {
             supersede(tx, &p)?;

@@ -159,7 +159,7 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
                 let folder = snoozed_folder.to_string();
                 let folder_gone = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
                     if db::folders::get_folder(conn, &folder)?.is_some() {
-                        return Ok(false);
+                        return Ok::<_, String>(false);
                     }
                     conn.execute("DELETE FROM snoozed_messages WHERE snoozed_folder = ?1", [&folder])
                         .map_err(|e| e.to_string())?;
@@ -243,7 +243,7 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
         let dest = dest.clone();
         let message_ids = message_ids.clone();
         let uids = uids.clone();
-        let result = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
+        let result: Result<_, String> = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
             db::snooze::remove(conn, &snoozed_folder, &message_ids)?;
             for uid in &uids {
                 db::messages::delete_message(conn, &snoozed_folder, *uid)?;
@@ -284,7 +284,7 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
 /// The sync worker's check after each cycle: wake what is due.
 pub async fn wake_due(ctx: Ctx<'_>) -> usize {
     let user_hash = ctx.user_hash.to_string();
-    let due = db::pool::with_user_db(ctx.db_pool_manager, &user_hash, |conn| Ok(db::snooze::has_due(conn, now())))
+    let due = db::pool::with_user_db(ctx.db_pool_manager, &user_hash, |conn| Ok::<_, String>(db::snooze::has_due(conn, now())))
         .await
         .unwrap_or(false);
     if !due {
@@ -453,7 +453,7 @@ pub(crate) async fn snooze_messages(
             }
         })
         .await
-        .map_err(db_err)?;
+        .map_err(|e| db_err(e.to_string()))?;
         return Ok(Snoozed { folder, message_ids, until: rfc3339(until) });
     }
 
@@ -476,7 +476,7 @@ pub(crate) async fn snooze_messages(
                 move |conn| db::folders::insert_folder_if_new(conn, &name, delimiter.as_deref(), "")
             })
             .await
-            .map_err(db_err)?;
+            .map_err(|e| db_err(e.to_string()))?;
             name
         }
     };

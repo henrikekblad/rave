@@ -5,6 +5,7 @@
 //! of writing an event updates them.
 
 use rusqlite::{params, Connection, OptionalExtension};
+use crate::db::DbError;
 use serde::{Deserialize, Serialize};
 
 use super::calendar::CalendarEvent;
@@ -52,7 +53,7 @@ pub enum CalendarsError {
     Exists,
     /// The organizer identity is not one of the user's own addresses.
     InvalidOrganizer,
-    Db(String),
+    Db(DbError),
 }
 
 impl std::fmt::Display for CalendarsError {
@@ -72,12 +73,25 @@ impl std::fmt::Display for CalendarsError {
 
 impl From<rusqlite::Error> for CalendarsError {
     fn from(e: rusqlite::Error) -> Self {
-        CalendarsError::Db(e.to_string())
+        CalendarsError::Db(e.into())
     }
 }
 
-impl From<String> for CalendarsError {
-    fn from(e: String) -> Self {
+/// For the event queries, whose error is a [`DbError`]: the refusals
+/// keep their message, as the text they used to pass on.
+impl From<CalendarsError> for DbError {
+    fn from(e: CalendarsError) -> Self {
+        match e {
+            CalendarsError::Db(e) => e.context("calendars"),
+            CalendarsError::NotFound => DbError::not_found(e.to_string()),
+            CalendarsError::IsDefault | CalendarsError::Limit | CalendarsError::Exists => DbError::conflict(e.to_string()),
+            CalendarsError::InvalidName | CalendarsError::InvalidColor | CalendarsError::InvalidOrganizer => DbError::invalid(e.to_string()),
+        }
+    }
+}
+
+impl From<DbError> for CalendarsError {
+    fn from(e: DbError) -> Self {
         CalendarsError::Db(e)
     }
 }
@@ -154,7 +168,7 @@ pub fn create(conn: &Connection, name: &str, color: &str) -> Result<Calendar, Ca
 /// [`CalendarsError::Exists`] when the user has a calendar of that uid.
 pub fn create_as(conn: &Connection, uid: Option<&str>, name: &str, color: &str) -> Result<Calendar, CalendarsError> {
     let (name, color) = (checked_name(name)?, checked_color(color)?);
-    super::write_atomic_typed(conn, |c| {
+    super::write_atomic(conn, |c| {
         let count: i64 = c.query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get(0))?;
         if count >= MAX_CALENDARS {
             return Err(CalendarsError::Limit);
@@ -189,7 +203,7 @@ pub struct CalendarChange {
 pub fn update(conn: &Connection, id: i64, change: &CalendarChange) -> Result<Calendar, CalendarsError> {
     let name = change.name.as_deref().map(checked_name).transpose()?;
     let color = change.color.as_deref().map(checked_color).transpose()?;
-    super::write_atomic_typed(conn, |c| {
+    super::write_atomic(conn, |c| {
         if get(c, id)?.is_none() {
             return Err(CalendarsError::NotFound);
         }
@@ -230,7 +244,7 @@ pub fn update(conn: &Connection, id: i64, change: &CalendarChange) -> Result<Cal
 /// Deletes a calendar that is not the default, with its events, and its
 /// change log. Returns how many events (series counted once) went.
 pub fn delete(conn: &Connection, id: i64) -> Result<i64, CalendarsError> {
-    super::write_atomic_typed(conn, |c| {
+    super::write_atomic(conn, |c| {
         let cal = get(c, id)?.ok_or(CalendarsError::NotFound)?;
         if cal.is_default {
             return Err(CalendarsError::IsDefault);
@@ -267,7 +281,7 @@ pub fn calendar_of(conn: &Connection, event_id: &str) -> Result<Option<i64>, Cal
 /// (its changed occurrences with it). Returns the calendar it was in, or
 /// `None` when there is no such event.
 pub fn move_event(conn: &Connection, event_id: &str, to: i64) -> Result<Option<i64>, CalendarsError> {
-    super::write_atomic_typed(conn, |c| {
+    super::write_atomic(conn, |c| {
         resolve(c, Some(to))?;
         let Some(master) = master_id(c, event_id)? else { return Ok(None) };
         let from: i64 = c.query_row("SELECT calendar_id FROM calendar_events WHERE id = ?1", [&master], |r| r.get(0))?;

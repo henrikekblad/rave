@@ -202,7 +202,7 @@ impl Indexer {
         let (live, blobs) = crate::db::pool::with_user_db(&self.pools, user, |c| {
             let live = super::db::live_contents(c).map_err(|e| format!("{e:?}"))?;
             let blobs = super::db::blob_shas(c).map_err(|e| format!("{e:?}"))?;
-            Ok((live, blobs))
+            Ok::<_, String>((live, blobs))
         })
         .await?;
         let (engine, u) = (self.engine.clone(), user.to_string());

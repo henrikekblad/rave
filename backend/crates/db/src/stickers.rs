@@ -1,4 +1,5 @@
 use rusqlite::{Connection, params};
+use crate::{DbContext, DbError};
 use serde::Serialize;
 
 /// A sticker assigned to a specific calendar date.
@@ -23,17 +24,17 @@ pub fn list_stickers(
     conn: &Connection,
     from: &str,
     to: &str,
-) -> Result<Vec<CalendarSticker>, String> {
+) -> Result<Vec<CalendarSticker>, DbError> {
     let mut stmt = conn
         .prepare(
             "SELECT date, sticker_id, updated_at FROM calendar_stickers
              WHERE date >= ?1 AND date <= ?2 ORDER BY date ASC",
         )
-        .map_err(|e| format!("Failed to prepare list_stickers: {e}"))?;
+        .context("Failed to prepare list_stickers")?;
     let rows = stmt
         .query_map(params![from, to], row_to_sticker)
-        .map_err(|e| format!("Failed to query stickers: {e}"))?;
-    rows.map(|r| r.map_err(|e| format!("Failed to read sticker row: {e}")))
+        .context("Failed to query stickers")?;
+    rows.map(|r| r.context("Failed to read sticker row"))
         .collect()
 }
 
@@ -42,7 +43,7 @@ pub fn put_sticker(
     conn: &Connection,
     date: &str,
     sticker_id: &str,
-) -> Result<CalendarSticker, String> {
+) -> Result<CalendarSticker, DbError> {
     conn.execute(
         "INSERT INTO calendar_stickers (date, sticker_id, updated_at)
          VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
@@ -50,24 +51,24 @@ pub fn put_sticker(
                                          updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
         params![date, sticker_id],
     )
-    .map_err(|e| format!("Failed to upsert sticker: {e}"))?;
+    .context("Failed to upsert sticker")?;
 
     conn.query_row(
         "SELECT date, sticker_id, updated_at FROM calendar_stickers WHERE date = ?1",
         params![date],
         row_to_sticker,
     )
-    .map_err(|e| format!("Failed to read sticker after upsert: {e}"))
+    .context("Failed to read sticker after upsert")
 }
 
 /// Remove a sticker assignment. Returns true if a row was deleted.
-pub fn delete_sticker(conn: &Connection, date: &str) -> Result<bool, String> {
+pub fn delete_sticker(conn: &Connection, date: &str) -> Result<bool, DbError> {
     let deleted = conn
         .execute(
             "DELETE FROM calendar_stickers WHERE date = ?1",
             params![date],
         )
-        .map_err(|e| format!("Failed to delete sticker: {e}"))?;
+        .context("Failed to delete sticker")?;
     Ok(deleted > 0)
 }
 

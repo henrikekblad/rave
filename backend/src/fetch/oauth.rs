@@ -594,7 +594,7 @@ impl FetchService {
             Ok(Some(a.id))
         })
         .await
-        .map_err(|e| FetchError::new(codes::PROTOCOL, &e))?;
+        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?;
         let Some(id) = id else { return Ok(false) };
         self.cache_token(user, id, &grant.access, grant.expires_in);
         self.accounts_changed(user).await;

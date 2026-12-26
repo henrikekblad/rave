@@ -270,7 +270,7 @@ async fn a_mailbox_address_never_is_an_external_account() {
     // A guest whose address later signs in as a mailbox: the mailbox wins.
     let id = e.invite(file).await;
     let guest = e.onboard(&id).await;
-    e.server(|c| crate::db::server::record_login(c, GUEST, &crate::auth::user_data::hash_email(GUEST), 5)).await;
+    e.server(|c| crate::db::server::record_login(c, GUEST, &crate::auth::user_data::hash_email(GUEST), 5).map_err(String::from)).await;
     let (s, v, _) = e.login(PASSWORD, "10.2.0.1").await;
     assert_eq!((s, code(&v)), (StatusCode::UNAUTHORIZED, codes::INVALID_CREDENTIALS));
     let (s, v) = e.json(Some(&guest), "GET", "/api/files/shared-with-me", None).await;

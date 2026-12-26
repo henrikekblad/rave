@@ -79,7 +79,7 @@ pub async fn schedule_member(
 ) -> Option<Outcome> {
     let login = session.email.clone();
     let sender = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
-        Ok(deliver::sender_for_address(c, &login, &login).ok())
+        Ok::<_, String>(deliver::sender_for_address(c, &login, &login).ok())
     })
     .await
     .ok()
