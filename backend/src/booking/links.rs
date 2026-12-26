@@ -24,6 +24,7 @@ use super::store::{self, CalendarLink};
 use crate::calendar::freebusy;
 use crate::calendar::ical_edit as ie;
 use crate::db;
+use crate::db::{DbError, DbResult};
 
 /// The levels a link can have.
 pub const LEVELS: [&str; 3] = ["busy", "titles", "full"];
@@ -60,7 +61,7 @@ fn utc(t: DateTime<Utc>) -> String {
 }
 
 /// What `link` shows of its calendar in `[from, to)`, in the owner's database.
-pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Shown>, String> {
+pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Shown>> {
     let (from, to) = freebusy::clamp_range(from, to).unwrap_or((from, from));
     if link.level == "busy" {
         return Ok(freebusy::busy_in(conn, &[link.calendar_id], from, to)?
@@ -137,21 +138,19 @@ type BookedBy = (Option<String>, Option<String>);
 
 /// The booker's address and the page's title of the booking each of the
 /// events is, in one query (an event whose booking is gone is not in it).
-fn booked_by<'a>(conn: &Connection, events: impl Iterator<Item = &'a str>) -> Result<std::collections::HashMap<String, BookedBy>, String> {
+fn booked_by<'a>(conn: &Connection, events: impl Iterator<Item = &'a str>) -> DbResult<std::collections::HashMap<String, BookedBy>> {
     let mut ids: Vec<&str> = events.collect();
     ids.sort_unstable();
     ids.dedup();
     if ids.is_empty() {
         return Ok(Default::default());
     }
-    let ids = serde_json::to_string(&ids).map_err(|e| e.to_string())?;
+    let ids = serde_json::to_string(&ids)?;
     let mut st = conn
-        .prepare("SELECT b.event_id, b.email, p.title FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id IN (SELECT value FROM json_each(?1))")
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT b.event_id, b.email, p.title FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id IN (SELECT value FROM json_each(?1))")?;
     let rows = st
-        .query_map([ids], |r| Ok((r.get::<_, String>(0)?, (Some(r.get::<_, String>(1)?), r.get::<_, Option<String>>(2)?))))
-        .map_err(|e| e.to_string())?;
-    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+        .query_map([ids], |r| Ok((r.get::<_, String>(0)?, (Some(r.get::<_, String>(1)?), r.get::<_, Option<String>>(2)?))))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// A booking's notes without the booker's address: `email` wherever it is,

@@ -101,14 +101,14 @@ pub struct Visit {
     pub page: Page,
 }
 
-async fn server<T: Send + 'static>(services: &AppServices, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> R<T> {
-    db::server::with_server_db(&services.server_db, f).await.map_err(FlowError::Db)
+async fn server<T: Send + 'static>(services: &AppServices, f: impl FnOnce(&Connection) -> db::DbResult<T> + Send + 'static) -> R<T> {
+    db::server::with_server_db(&services.server_db, f).await.map_err(FlowError::from)
 }
 
 async fn owner_db<T: Send + 'static>(services: &AppServices, owner: &str, f: impl FnOnce(&Connection) -> R<T> + Send + 'static) -> R<T> {
-    match db::pool::with_user_db(&services.db_pool_manager, owner, move |c| Ok(f(c))).await {
+    match db::pool::with_user_db(&services.db_pool_manager, owner, move |c| Ok::<_, db::DbError>(f(c))).await {
         Ok(r) => r,
-        Err(e) => Err(FlowError::Db(e)),
+        Err(e) => Err(FlowError::from(e)),
     }
 }
 
@@ -165,7 +165,7 @@ impl Booker {
     pub async fn signed_in(services: &AppServices, session: &SessionState) -> R<Option<Booker>> {
         let booker = Booker::of(session)?;
         let hash = session.user_hash.clone();
-        if server(services, move |c| Ok(crate::files::sharing::on_custom_server(c, &hash)?)).await? {
+        if server(services, move |c| crate::files::sharing::on_custom_server(c, &hash)).await? {
             return Ok(None);
         }
         Ok(Some(booker))

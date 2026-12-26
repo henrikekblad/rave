@@ -57,7 +57,7 @@ fn flow_error(e: FlowError) -> AppError {
     }
 }
 
-fn db_err(e: String) -> AppError {
+fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
 
@@ -106,7 +106,7 @@ pub async fn list_pages(Extension(session): Extension<SessionState>, services: A
     if off(&services) {
         return Err(not_found());
     }
-    let (pages, links) = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |c| Ok((store::pages(c)?, store::links(c)?)))
+    let (pages, links) = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |c| Ok::<_, db::DbError>((store::pages(c)?, store::links(c)?)))
         .await
         .map_err(db_err)?;
     Ok(Json(json!({
@@ -198,7 +198,7 @@ pub async fn create_page(Extension(session): Extension<SessionState>, services: 
         let zone = crate::calendar::freebusy::owner_zone(c).name().to_string();
         let f = match fields_of(body, &zone) {
             Ok(f) => f,
-            Err(e) => return Ok(Err(e)),
+            Err(e) => return Ok::<_, db::DbError>(Err(e)),
         };
         if !store::own_calendar(c, f.calendar_id)? {
             return Ok(Err(FlowError::Invalid("calendar_id")));
@@ -234,7 +234,7 @@ pub async fn update_page(Extension(session): Extension<SessionState>, services: 
         let zone = crate::calendar::freebusy::owner_zone(c).name().to_string();
         let f = match fields_of(body, &zone) {
             Ok(f) => f,
-            Err(e) => return Ok(Err(e)),
+            Err(e) => return Ok::<_, db::DbError>(Err(e)),
         };
         if !store::own_calendar(c, f.calendar_id)? {
             return Ok(Err(FlowError::Invalid("calendar_id")));
@@ -313,7 +313,7 @@ pub async fn create_link(Extension(session): Extension<SessionState>, services: 
     let t = token.clone();
     let link = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
         if !store::own_calendar(c, calendar)? {
-            return Ok(Err(not_found()));
+            return Ok::<_, db::DbError>(Err(not_found()));
         }
         if store::count_links(c, calendar)? >= bk::MAX_LINKS_PER_CALENDAR {
             return Ok(Err(status(StatusCode::CONFLICT, codes::TOO_MANY, "Too many links to this calendar")));

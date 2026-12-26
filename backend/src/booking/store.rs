@@ -7,10 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use super::{Audience, Mode, Rules};
-
-fn sql(e: rusqlite::Error) -> String {
-    e.to_string()
-}
+use crate::db::{DbError, DbResult};
 
 // ---------------------------------------------------------------------------
 // Pages
@@ -70,25 +67,25 @@ pub struct PageFields {
     pub rules: Rules,
 }
 
-pub fn pages(conn: &Connection) -> Result<Vec<Page>, String> {
-    let mut st = conn.prepare(&format!("SELECT {PAGE_COLS} FROM booking_pages ORDER BY calendar_id, id")).map_err(sql)?;
-    let rows = st.query_map([], page_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn pages(conn: &Connection) -> DbResult<Vec<Page>> {
+    let mut st = conn.prepare(&format!("SELECT {PAGE_COLS} FROM booking_pages ORDER BY calendar_id, id"))?;
+    let rows = st.query_map([], page_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
-pub fn page(conn: &Connection, id: i64) -> Result<Option<Page>, String> {
-    conn.query_row(&format!("SELECT {PAGE_COLS} FROM booking_pages WHERE id = ?1"), [id], page_row).optional().map_err(sql)
+pub fn page(conn: &Connection, id: i64) -> DbResult<Option<Page>> {
+    conn.query_row(&format!("SELECT {PAGE_COLS} FROM booking_pages WHERE id = ?1"), [id], page_row).optional().map_err(DbError::from)
 }
 
-pub fn page_by_slug(conn: &Connection, slug: &str) -> Result<Option<Page>, String> {
-    conn.query_row(&format!("SELECT {PAGE_COLS} FROM booking_pages WHERE slug = ?1"), [slug], page_row).optional().map_err(sql)
+pub fn page_by_slug(conn: &Connection, slug: &str) -> DbResult<Option<Page>> {
+    conn.query_row(&format!("SELECT {PAGE_COLS} FROM booking_pages WHERE slug = ?1"), [slug], page_row).optional().map_err(DbError::from)
 }
 
-pub fn count_pages(conn: &Connection) -> Result<i64, String> {
-    conn.query_row("SELECT COUNT(*) FROM booking_pages", [], |r| r.get(0)).map_err(sql)
+pub fn count_pages(conn: &Connection) -> DbResult<i64> {
+    conn.query_row("SELECT COUNT(*) FROM booking_pages", [], |r| r.get(0)).map_err(DbError::from)
 }
 
-pub fn insert_page(conn: &Connection, slug: &str, f: &PageFields, now: i64) -> Result<Page, String> {
+pub fn insert_page(conn: &Connection, slug: &str, f: &PageFields, now: i64) -> DbResult<Page> {
     conn.execute(
         "INSERT INTO booking_pages (slug, calendar_id, mode, title, description, enabled, audience, allowed, rules, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
@@ -101,15 +98,14 @@ pub fn insert_page(conn: &Connection, slug: &str, f: &PageFields, now: i64) -> R
             f.enabled as i64,
             f.audience.as_str(),
             serde_json::to_string(&f.allowed).unwrap_or_else(|_| "[]".into()),
-            serde_json::to_string(&f.rules).map_err(|e| e.to_string())?,
+            serde_json::to_string(&f.rules)?,
             now
         ],
-    )
-    .map_err(sql)?;
-    page(conn, conn.last_insert_rowid())?.ok_or_else(|| "page not found after insert".to_string())
+    )?;
+    page(conn, conn.last_insert_rowid())?.ok_or_else(|| DbError::no_row("page not found after insert"))
 }
 
-pub fn update_page(conn: &Connection, id: i64, f: &PageFields, now: i64) -> Result<Option<Page>, String> {
+pub fn update_page(conn: &Connection, id: i64, f: &PageFields, now: i64) -> DbResult<Option<Page>> {
     let n = conn
         .execute(
             "UPDATE booking_pages SET calendar_id = ?2, mode = ?3, title = ?4, description = ?5, enabled = ?6, audience = ?7,
@@ -123,31 +119,30 @@ pub fn update_page(conn: &Connection, id: i64, f: &PageFields, now: i64) -> Resu
                 f.enabled as i64,
                 f.audience.as_str(),
                 serde_json::to_string(&f.allowed).unwrap_or_else(|_| "[]".into()),
-                serde_json::to_string(&f.rules).map_err(|e| e.to_string())?,
+                serde_json::to_string(&f.rules)?,
                 now
             ],
-        )
-        .map_err(sql)?;
+        )?;
     if n == 0 {
         return Ok(None);
     }
     page(conn, id)
 }
 
-pub fn delete_page(conn: &Connection, id: i64) -> Result<Option<String>, String> {
-    let slug: Option<String> = conn.query_row("SELECT slug FROM booking_pages WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(sql)?;
-    conn.execute("DELETE FROM booking_pages WHERE id = ?1", [id]).map_err(sql)?;
+pub fn delete_page(conn: &Connection, id: i64) -> DbResult<Option<String>> {
+    let slug: Option<String> = conn.query_row("SELECT slug FROM booking_pages WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+    conn.execute("DELETE FROM booking_pages WHERE id = ?1", [id])?;
     Ok(slug)
 }
 
 /// Whether `id` is one of the user's own calendars.
-pub fn own_calendar(conn: &Connection, id: i64) -> Result<bool, String> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM calendars WHERE id = ?1)", [id], |r| r.get(0)).map_err(sql)
+pub fn own_calendar(conn: &Connection, id: i64) -> DbResult<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM calendars WHERE id = ?1)", [id], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// The name of one of the user's calendars ('' for the unnamed default).
-pub fn calendar_name(conn: &Connection, id: i64) -> Result<Option<String>, String> {
-    conn.query_row("SELECT name FROM calendars WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(sql)
+pub fn calendar_name(conn: &Connection, id: i64) -> DbResult<Option<String>> {
+    conn.query_row("SELECT name FROM calendars WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(DbError::from)
 }
 
 // ---------------------------------------------------------------------------
@@ -229,33 +224,30 @@ fn booking_row(r: &rusqlite::Row) -> rusqlite::Result<Booking> {
     })
 }
 
-pub fn booking(conn: &Connection, id: &str) -> Result<Option<Booking>, String> {
-    conn.query_row(&format!("SELECT {BOOKING_COLS} FROM bookings WHERE id = ?1"), [id], booking_row).optional().map_err(sql)
+pub fn booking(conn: &Connection, id: &str) -> DbResult<Option<Booking>> {
+    conn.query_row(&format!("SELECT {BOOKING_COLS} FROM bookings WHERE id = ?1"), [id], booking_row).optional().map_err(DbError::from)
 }
 
 /// A page's bookings starting from `since`, earliest first (at most `limit`).
-pub fn bookings_of_page(conn: &Connection, page: i64, since: i64, limit: usize) -> Result<Vec<Booking>, String> {
+pub fn bookings_of_page(conn: &Connection, page: i64, since: i64, limit: usize) -> DbResult<Vec<Booking>> {
     let mut st = conn
-        .prepare(&format!("SELECT {BOOKING_COLS} FROM bookings WHERE page_id = ?1 AND end_at >= ?2 ORDER BY start_at LIMIT ?3"))
-        .map_err(sql)?;
-    let rows = st.query_map(params![page, since, limit as i64], booking_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .prepare(&format!("SELECT {BOOKING_COLS} FROM bookings WHERE page_id = ?1 AND end_at >= ?2 ORDER BY start_at LIMIT ?3"))?;
+    let rows = st.query_map(params![page, since, limit as i64], booking_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// Places held on a page overlapping `[from, to)` at `now`.
-pub fn held(conn: &Connection, page: i64, from: i64, to: i64, now: i64) -> Result<Vec<Span>, String> {
+pub fn held(conn: &Connection, page: i64, from: i64, to: i64, now: i64) -> DbResult<Vec<Span>> {
     let mut st = conn
         .prepare(&format!(
             "SELECT start_at, end_at FROM bookings WHERE page_id = ?1 AND start_at < ?3 AND end_at > ?2
                AND status IN {HOLDING} AND (status != 'unverified' OR hold_until > ?4)"
-        ))
-        .map_err(sql)?;
+        ))?;
     let rows = st
-        .query_map(params![page, from, to, now], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
-        .map_err(sql)?;
+        .query_map(params![page, from, to, now], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
     let mut out = Vec::new();
     for row in rows {
-        let (s, e) = row.map_err(sql)?;
+        let (s, e) = row?;
         if let (Some(s), Some(e)) = (DateTime::from_timestamp(s, 0), DateTime::from_timestamp(e, 0)) {
             out.push((s, e));
         }
@@ -272,7 +264,7 @@ pub enum Who {
 }
 
 /// The booker's bookings on a page that hold a place at `now`.
-pub fn mine(conn: &Connection, page: i64, who: &Who, now: i64) -> Result<Vec<Span>, String> {
+pub fn mine(conn: &Connection, page: i64, who: &Who, now: i64) -> DbResult<Vec<Span>> {
     let (cond, key) = match who {
         Who::User(h) => ("booker_hash = ?2", h.as_str()),
         Who::Email(e) => ("booker_hash IS NULL AND email = ?2", e.as_str()),
@@ -281,12 +273,11 @@ pub fn mine(conn: &Connection, page: i64, who: &Who, now: i64) -> Result<Vec<Spa
         .prepare(&format!(
             "SELECT start_at, end_at FROM bookings WHERE page_id = ?1 AND {cond}
                AND status IN {HOLDING} AND (status != 'unverified' OR hold_until > ?3)"
-        ))
-        .map_err(sql)?;
-    let rows = st.query_map(params![page, key, now], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(sql)?;
+        ))?;
+    let rows = st.query_map(params![page, key, now], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
     let mut out = Vec::new();
     for row in rows {
-        let (s, e) = row.map_err(sql)?;
+        let (s, e) = row?;
         out.push((DateTime::from_timestamp(s, 0).unwrap_or_default(), DateTime::from_timestamp(e, 0).unwrap_or_default()));
     }
     Ok(out)
@@ -294,27 +285,27 @@ pub fn mine(conn: &Connection, page: i64, who: &Who, now: i64) -> Result<Vec<Spa
 
 /// The addresses of the page's unconfirmed bookings that still hold a place
 /// (at most [`super::MAX_UNVERIFIED_PER_PAGE`] are let in, so few).
-pub fn unverified_addresses(conn: &Connection, page: i64, now: i64) -> Result<Vec<String>, String> {
-    let mut st = conn.prepare("SELECT email FROM bookings WHERE page_id = ?1 AND status = 'unverified' AND hold_until > ?2").map_err(sql)?;
-    let rows = st.query_map(params![page, now], |r| r.get(0)).map_err(sql)?;
-    rows.collect::<Result<Vec<String>, _>>().map_err(sql)
+pub fn unverified_addresses(conn: &Connection, page: i64, now: i64) -> DbResult<Vec<String>> {
+    let mut st = conn.prepare("SELECT email FROM bookings WHERE page_id = ?1 AND status = 'unverified' AND hold_until > ?2")?;
+    let rows = st.query_map(params![page, now], |r| r.get(0))?;
+    rows.collect::<Result<Vec<String>, _>>().map_err(DbError::from)
 }
 
 /// Bookings made on the page since `since` that counted: not those still
 /// waiting for their address to be confirmed, nor those whose hold ran out
 /// (they are limited apart, and must not use up the page's hour).
-pub fn made_since(conn: &Connection, page: i64, since: i64) -> Result<i64, String> {
+pub fn made_since(conn: &Connection, page: i64, since: i64) -> DbResult<i64> {
     conn.query_row(
         "SELECT COUNT(*) FROM bookings WHERE page_id = ?1 AND created_at >= ?2 AND status NOT IN ('unverified', 'expired')",
         params![page, since],
         |r| r.get(0),
     )
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// Unconfirmed bookings whose hold ran out are 'expired'.
-pub fn expire(conn: &Connection, now: i64) -> Result<usize, String> {
-    conn.execute("UPDATE bookings SET status = 'expired', updated_at = ?1 WHERE status = 'unverified' AND hold_until <= ?1", [now]).map_err(sql)
+pub fn expire(conn: &Connection, now: i64) -> DbResult<usize> {
+    conn.execute("UPDATE bookings SET status = 'expired', updated_at = ?1 WHERE status = 'unverified' AND hold_until <= ?1", [now]).map_err(DbError::from)
 }
 
 pub struct NewBooking<'a> {
@@ -333,7 +324,7 @@ pub struct NewBooking<'a> {
     pub hold_until: Option<i64>,
 }
 
-pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> Result<(), String> {
+pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT INTO bookings (id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note,
                                secret_hash, verify_hash, hold_until, created_at, updated_at)
@@ -357,46 +348,46 @@ pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> Result<(),
         ],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
-pub fn set_status(conn: &Connection, id: &str, status: &str, cancelled_by: Option<&str>, now: i64) -> Result<(), String> {
+pub fn set_status(conn: &Connection, id: &str, status: &str, cancelled_by: Option<&str>, now: i64) -> DbResult<()> {
     conn.execute(
         "UPDATE bookings SET status = ?2, cancelled_by = COALESCE(?3, cancelled_by), verify_hash = NULL, hold_until = NULL, updated_at = ?4 WHERE id = ?1",
         params![id, status, cancelled_by, now],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
-pub fn set_event(conn: &Connection, id: &str, event: Option<&str>) -> Result<(), String> {
-    conn.execute("UPDATE bookings SET event_id = ?2 WHERE id = ?1", params![id, event]).map(|_| ()).map_err(sql)
+pub fn set_event(conn: &Connection, id: &str, event: Option<&str>) -> DbResult<()> {
+    conn.execute("UPDATE bookings SET event_id = ?2 WHERE id = ?1", params![id, event]).map(|_| ()).map_err(DbError::from)
 }
 
-pub fn set_times(conn: &Connection, id: &str, start: DateTime<Utc>, end: DateTime<Utc>, now: i64) -> Result<(), String> {
+pub fn set_times(conn: &Connection, id: &str, start: DateTime<Utc>, end: DateTime<Utc>, now: i64) -> DbResult<()> {
     conn.execute(
         "UPDATE bookings SET start_at = ?2, end_at = ?3, updated_at = ?4 WHERE id = ?1",
         params![id, start.timestamp(), end.timestamp(), now],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// Whether the event a booking made is still in the calendar.
-pub fn event_exists(conn: &Connection, event: &str) -> Result<bool, String> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM calendar_events WHERE id = ?1)", [event], |r| r.get(0)).map_err(sql)
+pub fn event_exists(conn: &Connection, event: &str) -> DbResult<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM calendar_events WHERE id = ?1)", [event], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// Bookings whose event the owner deleted in the calendar are cancelled
 /// by the owner (the calendar already told the booker).
-pub fn settle_deleted_events(conn: &Connection, page: i64, now: i64) -> Result<usize, String> {
+pub fn settle_deleted_events(conn: &Connection, page: i64, now: i64) -> DbResult<usize> {
     conn.execute(
         "UPDATE bookings SET status = 'cancelled', cancelled_by = 'owner', updated_at = ?2
          WHERE page_id = ?1 AND status IN ('pending', 'confirmed') AND event_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM calendar_events e WHERE e.id = bookings.event_id)",
         params![page, now],
     )
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 // ---------------------------------------------------------------------------
@@ -419,38 +410,37 @@ fn link_row(r: &rusqlite::Row) -> rusqlite::Result<CalendarLink> {
 
 const LINK_COLS: &str = "id, token, calendar_id, level, created_at, last_used_at";
 
-pub fn links(conn: &Connection) -> Result<Vec<CalendarLink>, String> {
-    let mut st = conn.prepare(&format!("SELECT {LINK_COLS} FROM calendar_links ORDER BY calendar_id, id")).map_err(sql)?;
-    let rows = st.query_map([], link_row).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+pub fn links(conn: &Connection) -> DbResult<Vec<CalendarLink>> {
+    let mut st = conn.prepare(&format!("SELECT {LINK_COLS} FROM calendar_links ORDER BY calendar_id, id"))?;
+    let rows = st.query_map([], link_row)?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
-pub fn link_by_token(conn: &Connection, token: &str) -> Result<Option<CalendarLink>, String> {
-    conn.query_row(&format!("SELECT {LINK_COLS} FROM calendar_links WHERE token = ?1"), [token], link_row).optional().map_err(sql)
+pub fn link_by_token(conn: &Connection, token: &str) -> DbResult<Option<CalendarLink>> {
+    conn.query_row(&format!("SELECT {LINK_COLS} FROM calendar_links WHERE token = ?1"), [token], link_row).optional().map_err(DbError::from)
 }
 
-pub fn count_links(conn: &Connection, calendar: i64) -> Result<i64, String> {
-    conn.query_row("SELECT COUNT(*) FROM calendar_links WHERE calendar_id = ?1", [calendar], |r| r.get(0)).map_err(sql)
+pub fn count_links(conn: &Connection, calendar: i64) -> DbResult<i64> {
+    conn.query_row("SELECT COUNT(*) FROM calendar_links WHERE calendar_id = ?1", [calendar], |r| r.get(0)).map_err(DbError::from)
 }
 
-pub fn insert_link(conn: &Connection, token: &str, calendar: i64, level: &str, now: i64) -> Result<CalendarLink, String> {
-    conn.execute("INSERT INTO calendar_links (token, calendar_id, level, created_at) VALUES (?1, ?2, ?3, ?4)", params![token, calendar, level, now])
-        .map_err(sql)?;
+pub fn insert_link(conn: &Connection, token: &str, calendar: i64, level: &str, now: i64) -> DbResult<CalendarLink> {
+    conn.execute("INSERT INTO calendar_links (token, calendar_id, level, created_at) VALUES (?1, ?2, ?3, ?4)", params![token, calendar, level, now])?;
     let id = conn.last_insert_rowid();
-    conn.query_row(&format!("SELECT {LINK_COLS} FROM calendar_links WHERE id = ?1"), [id], link_row).map_err(sql)
+    conn.query_row(&format!("SELECT {LINK_COLS} FROM calendar_links WHERE id = ?1"), [id], link_row).map_err(DbError::from)
 }
 
-pub fn delete_link(conn: &Connection, id: i64) -> Result<Option<String>, String> {
-    let token: Option<String> = conn.query_row("SELECT token FROM calendar_links WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(sql)?;
-    conn.execute("DELETE FROM calendar_links WHERE id = ?1", [id]).map_err(sql)?;
+pub fn delete_link(conn: &Connection, id: i64) -> DbResult<Option<String>> {
+    let token: Option<String> = conn.query_row("SELECT token FROM calendar_links WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+    conn.execute("DELETE FROM calendar_links WHERE id = ?1", [id])?;
     Ok(token)
 }
 
 /// Notes a link's use, at most hourly.
-pub fn touch_link(conn: &Connection, id: i64, now: i64) -> Result<(), String> {
+pub fn touch_link(conn: &Connection, id: i64, now: i64) -> DbResult<()> {
     conn.execute("UPDATE calendar_links SET last_used_at = ?2 WHERE id = ?1 AND (last_used_at IS NULL OR last_used_at < ?2 - 3600)", params![id, now])
         .map(|_| ())
-        .map_err(sql)
+        .map_err(DbError::from)
 }
 
 // ---------------------------------------------------------------------------
@@ -458,66 +448,65 @@ pub fn touch_link(conn: &Connection, id: i64, now: i64) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 /// The owner of a public address of `kind` ('page' or 'calendar'): (hash, login).
-pub fn owner_of(conn: &Connection, token: &str, kind: &str) -> Result<Option<(String, String)>, String> {
+pub fn owner_of(conn: &Connection, token: &str, kind: &str) -> DbResult<Option<(String, String)>> {
     conn.query_row("SELECT owner_hash, owner_login FROM booking_links WHERE token = ?1 AND kind = ?2", params![token, kind], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
-        .map_err(sql)
+        .map_err(DbError::from)
 }
 
-pub fn add_address(conn: &Connection, token: &str, kind: &str, owner_hash: &str, owner_login: &str, now: i64) -> Result<(), String> {
+pub fn add_address(conn: &Connection, token: &str, kind: &str, owner_hash: &str, owner_login: &str, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT INTO booking_links (token, kind, owner_hash, owner_login, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![token, kind, owner_hash, owner_login, now],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
-pub fn remove_address(conn: &Connection, token: &str, owner_hash: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM booking_links WHERE token = ?1 AND owner_hash = ?2", params![token, owner_hash]).map(|_| ()).map_err(sql)
+pub fn remove_address(conn: &Connection, token: &str, owner_hash: &str) -> DbResult<()> {
+    conn.execute("DELETE FROM booking_links WHERE token = ?1 AND owner_hash = ?2", params![token, owner_hash]).map(|_| ()).map_err(DbError::from)
 }
 
-pub fn index_booking(conn: &Connection, owner_hash: &str, booking: &str, booker_hash: &str, now: i64) -> Result<(), String> {
+pub fn index_booking(conn: &Connection, owner_hash: &str, booking: &str, booker_hash: &str, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT OR IGNORE INTO booking_index (owner_hash, booking_id, booker_hash, created_at) VALUES (?1, ?2, ?3, ?4)",
         params![owner_hash, booking, booker_hash, now],
     )
     .map(|_| ())
-    .map_err(sql)
+    .map_err(DbError::from)
 }
 
 /// A signed-in booker's bookings: (owner, booking), newest first.
-pub fn indexed(conn: &Connection, booker_hash: &str, limit: usize) -> Result<Vec<(String, String)>, String> {
+pub fn indexed(conn: &Connection, booker_hash: &str, limit: usize) -> DbResult<Vec<(String, String)>> {
     let mut st = conn
-        .prepare("SELECT owner_hash, booking_id FROM booking_index WHERE booker_hash = ?1 ORDER BY created_at DESC LIMIT ?2")
-        .map_err(sql)?;
-    let rows = st.query_map(params![booker_hash, limit as i64], |r| Ok((r.get(0)?, r.get(1)?))).map_err(sql)?;
-    rows.collect::<Result<_, _>>().map_err(sql)
+        .prepare("SELECT owner_hash, booking_id FROM booking_index WHERE booker_hash = ?1 ORDER BY created_at DESC LIMIT ?2")?;
+    let rows = st.query_map(params![booker_hash, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
 /// The owner of a signed-in booker's booking.
-pub fn indexed_owner(conn: &Connection, booker_hash: &str, booking: &str) -> Result<Option<String>, String> {
+pub fn indexed_owner(conn: &Connection, booker_hash: &str, booking: &str) -> DbResult<Option<String>> {
     conn.query_row("SELECT owner_hash FROM booking_index WHERE booker_hash = ?1 AND booking_id = ?2", params![booker_hash, booking], |r| r.get(0))
         .optional()
-        .map_err(sql)
+        .map_err(DbError::from)
 }
 
 /// The user's data was deleted: their public addresses go, and the index
 /// of bookings on their pages and of their own bookings elsewhere.
-pub fn forget_user(conn: &Connection, user_hash: &str) -> Result<(), String> {
-    conn.execute("DELETE FROM booking_links WHERE owner_hash = ?1", [user_hash]).map_err(sql)?;
-    conn.execute("DELETE FROM booking_index WHERE owner_hash = ?1 OR booker_hash = ?1", [user_hash]).map_err(sql)?;
+pub fn forget_user(conn: &Connection, user_hash: &str) -> DbResult<()> {
+    conn.execute("DELETE FROM booking_links WHERE owner_hash = ?1", [user_hash])?;
+    conn.execute("DELETE FROM booking_index WHERE owner_hash = ?1 OR booker_hash = ?1", [user_hash])?;
     Ok(())
 }
 
 /// The data directory `from` became `to` (LOGIN_CASE): the rows follow.
-pub fn move_user(conn: &Connection, from: &str, to: &str) -> Result<(), String> {
+pub fn move_user(conn: &Connection, from: &str, to: &str) -> DbResult<()> {
     for q in [
         "UPDATE booking_links SET owner_hash = ?2 WHERE owner_hash = ?1",
         "UPDATE booking_index SET owner_hash = ?2 WHERE owner_hash = ?1",
         "UPDATE booking_index SET booker_hash = ?2 WHERE booker_hash = ?1",
     ] {
-        conn.execute(q, params![from, to]).map_err(sql)?;
+        conn.execute(q, params![from, to])?;
     }
     Ok(())
 }
