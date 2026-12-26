@@ -1,0 +1,17 @@
+# A made-up coach company's ticket, read from the text of its PDF
+# attachment (fixtures/coach-ticket.txt).
+id = "example-coach"
+kind = "bus"
+from = ["coach.example.com"]
+markers = ["e-ticket"]
+source = "pdf"
+name = "Example Coach"
+
+[fields]
+reference = '^Ticket no\. (\S+)$'
+number = '^Line (\S+)$'
+from = '^From (.+)$'
+to = '^To (.+)$'
+start = '^Date (?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2}) Departure (?P<hour>\d{2}):(?P<minute>\d{2})'
+end = ' Arrival (?P<hour>\d{2}):(?P<minute>\d{2})$'
+people = '^Passenger (.+)$'

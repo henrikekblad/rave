@@ -1,0 +1,522 @@
+//! Per-sender extractors: small declarative rules in TOML for senders that
+//! put no schema.org data in their confirmations. A rule names the sender
+//! (the From address's domain, or one under it), markers the subject and
+//! the text must have, and a pattern per field over the mail's text (its
+//! HTML made plain), the text of a PDF attachment, or a rail ticket's
+//! printed layout. A rule matches only when the sender and every marker
+//! match and the fields a booking needs are found; else it yields nothing
+//! (a sender that changes its mail gives no booking rather than a wrong one).
+//!
+//! ```toml
+//! id = "example-rail"            # unique, for logs and tests
+//! kind = "train"                 # flight, train, bus, lodging, restaurant, event, rental_car
+//! from = ["rail.example.com"]    # the sender's domain (or one under it)
+//! subject = ["Booking confirmation", "Bokningsbekräftelse"]  # one of these, any case (optional)
+//! markers = ["Your journey"]     # every one of these in the text, any case (optional)
+//! source = "body"                # body (default), pdf or ticket
+//! name = "Example Rail"          # a fixed value for a field (name, number, gate, seat)
+//! cancelled = ["has been cancelled"]  # one of these: the booking is cancelled
+//! each = '^(Outbound|Return)\b'  # one booking per part starting at a match (optional)
+//!
+//! [fields]                       # a regex per field, its first group the value
+//! reference = 'Booking reference:\s*([A-Z0-9]{6})'
+//! number = '^Train\s+(\d{1,5})'
+//! from = '^From:\s*(.+)$'
+//! to = '^To:\s*(.+)$'
+//! # Dates and times by named groups: day, month (number or name), year
+//! # (optional: from the mail's date), hour, minute, ampm (optional); or iso.
+//! start = '^Departs:\s*(?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4}) (?P<hour>\d{1,2}):(?P<minute>\d{2})'
+//! end = '^Arrives:\s*(?P<hour>\d{1,2}):(?P<minute>\d{2})'   # a time alone: the start's day (or the next)
+//! people = '^Passenger:\s*(.+)$' # every match
+//! ```
+//!
+//! Fields: `reference`, `number`, `name`, `from`, `to`, `from_code`,
+//! `to_code`, `place`, `address`, `start`, `end`, `seat`, `gate`,
+//! `party_size`, `people`, `url`. A booking needs `start`; travel also
+//! `from` and `to` (or their codes), the others a `name` or `place`.
+//! Patterns are multi-line (`^` and `$` are lines) and case-sensitive
+//! unless they say `(?i)`; the text has its spaces made single and its
+//! lines trimmed first. The `regex` crate runs in linear time, so no
+//! pattern can take long on any text.
+//!
+//! The rules Rave ships are `rules/*.toml` ([`builtin`]); `rules/examples`
+//! has rules for made-up senders, with their sample mails in `fixtures/`,
+//! to show the format and test it ([`examples`]).
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use chrono::{NaiveDate, NaiveDateTime};
+use regex::{Captures, Regex, RegexBuilder};
+use serde::Deserialize;
+
+use crate::when::{self, When};
+use crate::{Booking, Kind, MAX_BOOKINGS, Mail, Place, Status, clip, web_link};
+
+/// The most text a rule reads (bytes; a confirmation is a few kB).
+pub const MAX_TEXT: usize = 256 << 10;
+/// Compiled size a pattern may have.
+const MAX_REGEX: usize = 1 << 20;
+
+/// The rule files Rave ships (`rules/*.toml`). None yet: senders are added
+/// with sample mails as fixtures, made-up data only.
+const BUILTIN: &[(&str, &str)] = &[];
+
+/// The example rules (`rules/examples/*.toml`), for the format's tests.
+const EXAMPLES: &[(&str, &str)] = &[
+    ("example-rail", include_str!("../rules/examples/example-rail.toml")),
+    ("example-air", include_str!("../rules/examples/example-air.toml")),
+    ("example-cars", include_str!("../rules/examples/example-cars.toml")),
+    ("example-salon", include_str!("../rules/examples/example-salon.toml")),
+    ("example-coach", include_str!("../rules/examples/example-coach.toml")),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    #[default]
+    Body,
+    Pdf,
+    Ticket,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleFile {
+    id: String,
+    kind: String,
+    from: Vec<String>,
+    #[serde(default)]
+    subject: Vec<String>,
+    #[serde(default)]
+    markers: Vec<String>,
+    #[serde(default)]
+    source: Source,
+    #[serde(default)]
+    cancelled: Vec<String>,
+    each: Option<String>,
+    name: Option<String>,
+    number: Option<String>,
+    gate: Option<String>,
+    seat: Option<String>,
+    fields: BTreeMap<String, String>,
+}
+
+const FIELDS: [&str; 16] = ["reference", "number", "name", "from", "to", "from_code", "to_code", "place", "address", "start", "end", "seat", "gate", "party_size", "people", "url"];
+
+/// A rule, checked and compiled.
+#[derive(Debug)]
+pub struct Rule {
+    pub id: String,
+    pub kind: Kind,
+    pub source: Source,
+    from: Vec<String>,
+    subject: Vec<String>,
+    markers: Vec<String>,
+    cancelled: Vec<String>,
+    each: Option<Regex>,
+    fixed: BTreeMap<&'static str, String>,
+    fields: BTreeMap<&'static str, Regex>,
+}
+
+fn compile(pattern: &str) -> Result<Regex, String> {
+    RegexBuilder::new(pattern).multi_line(true).size_limit(MAX_REGEX).build().map_err(|e| e.to_string())
+}
+
+impl Rule {
+    /// Parses and checks a rule file.
+    pub fn parse(toml_text: &str) -> Result<Rule, String> {
+        let f: RuleFile = toml::from_str(toml_text).map_err(|e| e.to_string())?;
+        let id = f.id.clone();
+        let err = |e: String| format!("rule {id}: {e}");
+        let kind = Kind::parse(&f.kind).ok_or_else(|| err(format!("unknown kind {}", f.kind)))?;
+        if f.from.is_empty() || f.from.iter().any(|d| !d.contains('.') || d.contains('@') || d.trim() != d) {
+            return Err(err("`from` must list the sender's domains".into()));
+        }
+        let mut fields = BTreeMap::new();
+        for (k, v) in &f.fields {
+            let key = FIELDS.iter().copied().find(|f| f == k).ok_or_else(|| err(format!("unknown field {k}")))?;
+            let re = compile(v).map_err(|e| err(format!("field {k}: {e}")))?;
+            let named = |n: &str| re.capture_names().flatten().any(|c| c == n);
+            if matches!(key, "start" | "end") {
+                let date = named("iso") || (named("day") && named("month"));
+                let time = named("hour") && named("minute");
+                if !(date || (key == "end" && time)) {
+                    return Err(err(format!("field {k}: needs the groups day and month (or iso)")));
+                }
+            } else if re.captures_len() < 2 {
+                return Err(err(format!("field {k}: needs a group for the value")));
+            }
+            fields.insert(key, re);
+        }
+        if !fields.contains_key("start") {
+            return Err(err("a rule needs a `start` field".into()));
+        }
+        let mut fixed = BTreeMap::new();
+        for (k, v) in [("name", f.name), ("number", f.number), ("gate", f.gate), ("seat", f.seat)] {
+            if let Some(v) = v.as_deref().and_then(clip) {
+                fixed.insert(k, v);
+            }
+        }
+        let lower = |l: Vec<String>| l.into_iter().map(|s| s.to_lowercase()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
+        Ok(Rule {
+            id: f.id,
+            kind,
+            source: f.source,
+            from: lower(f.from),
+            subject: lower(f.subject),
+            markers: lower(f.markers),
+            cancelled: lower(f.cancelled),
+            each: f.each.as_deref().map(compile).transpose().map_err(|e| err(format!("each: {e}")))?,
+            fixed,
+            fields,
+        })
+    }
+
+    /// Whether the rule is for this sender (`From`, with or without a name).
+    pub fn is_for(&self, from: &str) -> bool {
+        let Some(domain) = domain_of(from) else { return false };
+        self.from.iter().any(|d| domain == *d || domain.ends_with(&format!(".{d}")))
+    }
+
+    fn markers_in(&self, subject: &str, text_lower: &str) -> bool {
+        let subject = subject.to_lowercase();
+        (self.subject.is_empty() || self.subject.iter().any(|s| subject.contains(s.as_str()))) && self.markers.iter().all(|m| text_lower.contains(m.as_str()))
+    }
+
+    /// The bookings this rule reads in `text` (made plain by [`plain`]).
+    fn read(&self, mail: &Mail, text: &str) -> Vec<Booking> {
+        let lower = text.to_lowercase();
+        if !self.markers_in(mail.subject, &lower) {
+            return Vec::new();
+        }
+        let cancelled = self.cancelled.iter().any(|c| lower.contains(c.as_str()) || mail.subject.to_lowercase().contains(c.as_str()));
+        let parts: Vec<&str> = match &self.each {
+            Some(re) => {
+                let starts: Vec<usize> = re.find_iter(text).map(|m| m.start()).collect();
+                starts.iter().enumerate().map(|(i, &s)| &text[s..starts.get(i + 1).copied().unwrap_or(text.len())]).collect()
+            }
+            None => vec![text],
+        };
+        let mut out = Vec::new();
+        for part in parts {
+            // A reference or people given once for the whole mail count for each part.
+            if let Some(mut b) = self.booking(mail.date, part, text) {
+                if cancelled {
+                    b.status = Status::Cancelled;
+                }
+                crate::merge::add_all(&mut out, vec![b]);
+            }
+            if out.len() >= MAX_BOOKINGS {
+                break;
+            }
+        }
+        out
+    }
+
+    fn value(&self, field: &str, part: &str, whole: &str) -> Option<String> {
+        let re = self.fields.get(field)?;
+        let caps = re.captures(part).or_else(|| if matches!(field, "reference" | "name") { re.captures(whole) } else { None })?;
+        let m = caps.name("v").or_else(|| caps.iter().skip(1).flatten().next())?;
+        clip(m.as_str())
+    }
+
+    fn booking(&self, mail_date: NaiveDate, part: &str, whole: &str) -> Option<Booking> {
+        let start = self.fields.get("start").and_then(|re| re.captures(part)).and_then(|c| when_of(&c, mail_date, None))?;
+        let mut b = Booking::new(self.kind, start.wall());
+        b.start_offset = start.offset_minutes();
+        if let Some(end) = self.fields.get("end").and_then(|re| re.captures(part)).and_then(|c| when_of(&c, mail_date, Some(start)))
+            && (end.epoch() >= start.epoch() || end.date_only)
+        {
+            b.end = Some(end.wall());
+            b.end_offset = end.offset_minutes();
+        }
+        let get = |f: &str| self.value(f, part, whole).or_else(|| self.fixed.get(f).cloned());
+        b.reference = get("reference");
+        b.number = get("number");
+        b.name = get("name");
+        b.seat = get("seat");
+        b.gate = get("gate");
+        b.url = get("url").and_then(|u| web_link(&u));
+        b.party_size = get("party_size").and_then(|p| p.parse().ok()).filter(|n| (1..1000).contains(n));
+        let place = |name: Option<String>, code: Option<String>| {
+            let p = Place { name, code: code.filter(|c| c.len() <= 4).map(|c| c.to_uppercase()), address: None };
+            (!p.is_empty()).then_some(p)
+        };
+        b.from = place(get("from"), get("from_code"));
+        b.to = place(get("to"), get("to_code"));
+        b.place = get("place").map(|n| Place { name: Some(n), code: None, address: get("address") });
+        if let Some(re) = self.fields.get("people") {
+            let mut source = part;
+            if re.captures(part).is_none() {
+                source = whole;
+            }
+            for c in re.captures_iter(source).take(crate::MAX_PEOPLE * 2) {
+                if let Some(m) = c.name("v").or_else(|| c.iter().skip(1).flatten().next()) {
+                    b.add_person(m.as_str());
+                }
+            }
+        }
+        let complete = if self.kind.is_travel() { b.from.is_some() && b.to.is_some() } else { b.name.is_some() || b.place.is_some() };
+        complete.then_some(b)
+    }
+}
+
+/// A date and time from a pattern's named groups (`iso`, or `day`,
+/// `month`, `year`, `hour`, `minute`, `ampm`). A time alone is on the day
+/// of `after` (an end), or the next day when earlier than it.
+fn when_of(c: &Captures, mail_date: NaiveDate, after: Option<When>) -> Option<When> {
+    if let Some(iso) = c.name("iso") {
+        return when::parse_iso(iso.as_str());
+    }
+    let time = match (c.name("hour"), c.name("minute")) {
+        (Some(h), Some(m)) => Some(when::time_of(h.as_str(), m.as_str(), c.name("ampm").map(|m| m.as_str()))?),
+        _ => None,
+    };
+    let date = match (c.name("day"), c.name("month")) {
+        (Some(d), Some(m)) => when::date_of(d.as_str(), m.as_str(), c.name("year").map(|y| y.as_str()), mail_date)?,
+        _ => {
+            let a = after?;
+            let t = time?;
+            let d = a.local.date();
+            return Some(if a.date_only || t >= a.local.time() {
+                When { local: NaiveDateTime::new(d, t), offset: a.offset, date_only: false }
+            } else {
+                When { local: NaiveDateTime::new(d.succ_opt()?, t), offset: a.offset, date_only: false }
+            });
+        }
+    };
+    Some(match time {
+        Some(t) => When { local: NaiveDateTime::new(date, t), offset: None, date_only: false },
+        None => When::date(date),
+    })
+}
+
+/// The domain of a From address (`Example Rail <no-reply@mail.rail.example.com>`).
+pub fn domain_of(from: &str) -> Option<String> {
+    let addr = match (from.rfind('<'), from.rfind('>')) {
+        (Some(a), Some(b)) if a < b => &from[a + 1..b],
+        _ => from,
+    };
+    let domain = addr.trim().rsplit_once('@')?.1.trim().trim_end_matches('.').to_lowercase();
+    (domain.contains('.') && !domain.contains(char::is_whitespace)).then_some(domain)
+}
+
+/// Text as the rules read it: no-break and other spaces made single
+/// spaces, lines trimmed, runs of blank lines made one, at most [`MAX_TEXT`].
+pub fn plain(text: &str) -> String {
+    let mut text = text;
+    if text.len() > MAX_TEXT {
+        let mut end = MAX_TEXT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text = &text[..end];
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut blank = false;
+    for line in text.lines() {
+        let line = line.split(|c: char| c.is_whitespace() || c == '\u{a0}').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+        if line.is_empty() {
+            if !blank && !out.is_empty() {
+                out.push('\n');
+            }
+            blank = true;
+            continue;
+        }
+        blank = false;
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
+
+/// A set of rules.
+#[derive(Debug, Default)]
+pub struct Rules(pub Vec<Rule>);
+
+/// The texts of a mail the rules read.
+#[derive(Debug, Clone, Default)]
+pub struct Texts<'a> {
+    /// The mail's text: its HTML made plain, else its plain text part.
+    pub body: &'a str,
+    /// The text layers of its PDF attachments.
+    pub pdfs: &'a [String],
+    /// The printed layouts of the rail tickets in its barcodes.
+    pub tickets: &'a [String],
+}
+
+impl Rules {
+    pub fn parse(files: &[(&str, &str)]) -> Result<Rules, String> {
+        let mut rules = Vec::new();
+        for (name, text) in files {
+            let rule = Rule::parse(text).map_err(|e| format!("{name}: {e}"))?;
+            if rules.iter().any(|r: &Rule| r.id == rule.id) {
+                return Err(format!("{name}: rule id {} twice", rule.id));
+            }
+            rules.push(rule);
+        }
+        Ok(Rules(rules))
+    }
+
+    /// Whether any rule is for this sender (a quick look before reading).
+    pub fn any_for(&self, from: &str) -> bool {
+        self.0.iter().any(|r| r.is_for(from))
+    }
+
+    /// The bookings the rules for this sender read in the mail's texts.
+    pub fn bookings(&self, mail: &Mail, texts: &Texts) -> Vec<Booking> {
+        let mut out = Vec::new();
+        for rule in self.0.iter().filter(|r| r.is_for(mail.from)) {
+            let sources: Vec<&str> = match rule.source {
+                Source::Body => vec![texts.body],
+                Source::Pdf => texts.pdfs.iter().map(String::as_str).collect(),
+                Source::Ticket => texts.tickets.iter().map(String::as_str).collect(),
+            };
+            for s in sources {
+                crate::merge::add_all(&mut out, rule.read(mail, &plain(s)));
+            }
+        }
+        out
+    }
+}
+
+/// The rules Rave ships.
+pub fn builtin() -> &'static Rules {
+    static RULES: OnceLock<Rules> = OnceLock::new();
+    RULES.get_or_init(|| Rules::parse(BUILTIN).expect("the built-in rules are checked by the tests"))
+}
+
+/// The example rules for made-up senders (tests and the format's documentation).
+pub fn examples() -> &'static Rules {
+    static RULES: OnceLock<Rules> = OnceLock::new();
+    RULES.get_or_init(|| Rules::parse(EXAMPLES).expect("the example rules are checked by the tests"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> String {
+        std::fs::read_to_string(format!("{}/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    }
+
+    fn mail<'a>(from: &'a str, subject: &'a str) -> Mail<'a> {
+        Mail { from, subject, date: NaiveDate::from_ymd_opt(2027, 2, 20).unwrap() }
+    }
+
+    fn body(rules: &Rules, m: &Mail, text: &str) -> Vec<Booking> {
+        rules.bookings(m, &Texts { body: text, ..Default::default() })
+    }
+
+    #[test]
+    fn the_rule_files_are_valid() {
+        assert_eq!(builtin().0.len(), BUILTIN.len());
+        assert_eq!(examples().0.len(), EXAMPLES.len());
+    }
+
+    #[test]
+    fn a_rail_confirmation_with_two_journeys() {
+        let m = mail("Example Rail <no-reply@mail.rail.example.com>", "Booking confirmation ER-4821");
+        let got = body(examples(), &m, &fixture("rail-confirmation.txt"));
+        assert_eq!(got.len(), 2, "{got:#?}");
+        let (out, back) = (&got[0], &got[1]);
+        assert_eq!(out.kind, Kind::Train);
+        assert_eq!((out.start.as_str(), out.end.as_deref()), ("2027-03-12T07:42", Some("2027-03-12T10:58")));
+        assert_eq!(out.from.as_ref().unwrap().name.as_deref(), Some("Example Central"));
+        assert_eq!(out.to.as_ref().unwrap().name.as_deref(), Some("Sampleton"));
+        assert_eq!((out.number.as_deref(), out.seat.as_deref(), out.gate.as_deref()), (Some("421"), Some("Coach 3, seat 45"), None));
+        assert_eq!((out.reference.as_deref(), out.name.as_deref()), (Some("ER4821"), Some("Example Rail")));
+        assert_eq!(out.people, ["Alice Example", "Bob Example"]);
+        // The way back runs past midnight: it arrives the next day.
+        assert_eq!((back.start.as_str(), back.end.as_deref()), ("2027-03-15T22:10", Some("2027-03-16T01:05")));
+        assert_eq!(back.reference.as_deref(), Some("ER4821"));
+        assert_eq!(back.people, ["Alice Example", "Bob Example"]);
+    }
+
+    #[test]
+    fn a_flight_a_car_and_a_haircut() {
+        let air = body(examples(), &mail("bookings@air.example.com", "Your flight is booked"), &fixture("air-confirmation.txt"));
+        assert_eq!(air.len(), 1);
+        let f = &air[0];
+        assert_eq!((f.kind, f.start.as_str(), f.number.as_deref()), (Kind::Flight, "2027-04-02T18:25", Some("XY 1234")));
+        assert_eq!((f.from.as_ref().unwrap().code.as_deref(), f.to.as_ref().unwrap().code.as_deref()), (Some("GOT"), Some("AMS")));
+        assert_eq!(f.end.as_deref(), Some("2027-04-02T20:10"));
+
+        let cars = body(examples(), &mail("Example Cars <rentals@cars.example.com>", "Reservation 77-1203"), &fixture("car-rental.txt"));
+        let c = &cars[0];
+        assert_eq!((c.kind, c.start.as_str(), c.end.as_deref()), (Kind::RentalCar, "2027-05-20T09:00", Some("2027-05-24T17:30")));
+        assert_eq!(c.from.as_ref().unwrap().name.as_deref(), Some("Sampleton Airport, desk 4"));
+        assert_eq!(c.name.as_deref(), Some("Example Cars"));
+
+        // A salon in Swedish, the year left out: from the mail's date.
+        let salon = body(examples(), &mail("salon@salon.example.com", "Bokningsbekräftelse"), &fixture("salon-booking.txt"));
+        let s = &salon[0];
+        assert_eq!((s.kind, s.start.as_str(), s.end.as_deref()), (Kind::Event, "2027-03-04T14:30", Some("2027-03-04T15:15")));
+        assert_eq!((s.name.as_deref(), s.place.as_ref().unwrap().name.as_deref()), (Some("Klippning"), Some("Example Salong")));
+        assert_eq!(s.place.as_ref().unwrap().address.as_deref(), Some("Exempelgatan 1, 123 45 Exempelstad"));
+    }
+
+    #[test]
+    fn a_ticket_in_a_pdf() {
+        let pdf = vec![fixture("coach-ticket.txt")];
+        let m = mail("tickets@coach.example.com", "Your e-ticket");
+        let got = examples().bookings(&m, &Texts { body: "See the attached ticket.", pdfs: &pdf, ..Default::default() });
+        assert_eq!(got.len(), 1);
+        let b = &got[0];
+        assert_eq!((b.kind, b.start.as_str(), b.number.as_deref()), (Kind::Bus, "2027-06-01T08:00", Some("X12")));
+        assert_eq!(b.people, ["Carol Example"]);
+        // The same text in the body: the rule reads PDFs only.
+        assert!(body(examples(), &m, &pdf[0]).is_empty());
+    }
+
+    #[test]
+    fn a_rule_that_does_not_match_yields_nothing() {
+        let rail = fixture("rail-confirmation.txt");
+        // Another sender, a look-alike domain, a missing marker, a changed layout.
+        for (from, subject, text) in [
+            ("no-reply@rail.example.org", "Booking confirmation", rail.clone()),
+            ("no-reply@notrail.example.com", "Booking confirmation", rail.clone()),
+            ("no-reply@rail.example.com", "Newsletter", rail.clone()),
+            ("no-reply@rail.example.com", "Booking confirmation", rail.replace("Your journey", "Your trip")),
+            ("no-reply@rail.example.com", "Booking confirmation", rail.replace("Departs", "Leaves")),
+            ("no-reply@rail.example.com", "Booking confirmation", rail.replace("From:", "Origin:")),
+        ] {
+            assert!(body(examples(), &mail(from, subject), &text).is_empty(), "{from} {subject}");
+        }
+        // Cancelled.
+        let got = body(examples(), &mail("no-reply@rail.example.com", "Booking confirmation"), &format!("{rail}\nThis booking has been cancelled."));
+        assert!(got.iter().all(|b| b.status == Status::Cancelled) && !got.is_empty());
+    }
+
+    #[test]
+    fn bad_rules_are_refused() {
+        let base = "id = \"x\"\nkind = \"train\"\nfrom = [\"x.example.com\"]\n";
+        let start = "[fields]\nstart = '(?P<day>\\d+) (?P<month>\\w+)'\n";
+        assert!(Rule::parse(&format!("{base}{start}")).is_ok());
+        for bad in [
+            format!("{base}[fields]\nfrom = '(.+)'\n"),
+            format!("{base}[fields]\nstart = '(\\d+)'\n"),
+            format!("{base}{start}from = 'no group'\n"),
+            format!("{base}{start}color = '(.+)'\n"),
+            format!("{base}{start}from = '(unclosed'\n"),
+            format!("{base}{start}from = '(a{{1000}}){{1000}}'\n"),
+            format!("{}{start}", base.replace("train", "boat")),
+            format!("{}{start}", base.replace("x.example.com", "someone@example.com")),
+            format!("{base}surprise = 1\n{start}"),
+        ] {
+            assert!(Rule::parse(&bad).is_err(), "{bad}");
+        }
+        assert!(Rules::parse(&[("a", &format!("{base}{start}")), ("b", &format!("{base}{start}"))]).is_err(), "one id twice");
+    }
+
+    #[test]
+    fn senders_and_text() {
+        assert_eq!(domain_of("Example <a@Mail.Example.COM>").as_deref(), Some("mail.example.com"));
+        assert_eq!(domain_of("a@example.com").as_deref(), Some("example.com"));
+        assert_eq!(domain_of("nobody"), None);
+        assert_eq!(plain("  a \u{a0} b \n\n\n\t c  \n"), "a b\n\nc\n");
+        assert!(plain(&"é".repeat(MAX_TEXT)).len() <= MAX_TEXT + 1);
+        assert!(examples().any_for("x@rail.example.com") && !examples().any_for("x@example.net"));
+    }
+}
