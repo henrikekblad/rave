@@ -64,4 +64,34 @@ describe("linkCheck", () => {
     // A text in Unicode that names the same host is no mismatch.
     expect(checkLink("https://xn--bcher-kva.example/", "bücher.example", hosts)!.textHost).toBeUndefined();
   });
+
+  it("asks before an international host the server did not judge", () => {
+    const hosts: LinkHost[] = [{ host: "xn--bcher-kva.example", unicode: "bücher.example" }];
+    // Not in the server's list (read otherwise there, or mail decrypted here).
+    const v = checkLink("https://xn--pypal-4ve.com/", "Pay", hosts)!;
+    expect([v.unchecked, v.shownHost, isSuspicious(v)]).toEqual([true, "xn--pypal-4ve.com", true]);
+    expect(checkLink("https://bücher.example/", "x")!.unchecked).toBe(true);
+    // Judged plain, or a plain ASCII host: no question.
+    expect(isSuspicious(checkLink("https://bücher.example/", "x", hosts)!)).toBe(false);
+    expect(checkLink("https://example.com/", "x", hosts)!.unchecked).toBeUndefined();
+  });
+
+  it("reads a domain hidden behind format characters", () => {
+    expect(textHost("pay\u200Bpal.com")).toBe("paypal.com");
+    expect(textHost("\u2066example.com\u2069")).toBe("example.com");
+    const v = checkLink("https://example.net/", "www.exa\u200Dmple.com")!;
+    expect([v.textHost, isSuspicious(v)]).toEqual(["www.example.com", true]);
+  });
+
+  it("tells customers of one host apart by the server's sites", () => {
+    const hosts: LinkHost[] = [{ host: "mallory.github.io", unicode: "mallory.github.io", site: "mallory.github.io" }];
+    expect(sameSite("alice.github.io", "mallory.github.io", hosts)).toBe(false);
+    expect(sameSite("github.io", "mallory.github.io", hosts)).toBe(false);
+    expect(sameSite("www.mallory.github.io", "mallory.github.io", hosts)).toBe(true);
+    expect(sameSite("blog.mallory.github.io", "mallory.github.io", hosts)).toBe(true);
+    const v = checkLink("https://mallory.github.io/login", "alice.github.io", hosts)!;
+    expect(isSuspicious(v)).toBe(true);
+    // Without the server's word, the last two labels (as before).
+    expect(sameSite("alice.github.io", "mallory.github.io")).toBe(true);
+  });
 });

@@ -4582,6 +4582,7 @@
       "mismatch": "De link toont {shown} maar gaat naar {host}",
       "lookalike": "{host} is zo geschreven dat het op {like} lijkt",
       "mixedScript": "{host} mengt letters uit verschillende alfabetten",
+      "unchecked": "{host} is een internationale naam die Rave niet kon controleren",
       "confirmTitle": "Deze link openen?",
       "confirmGoOn": "Toch openen"
     },

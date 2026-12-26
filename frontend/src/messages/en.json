@@ -4582,6 +4582,7 @@
       "mismatch": "The link shows {shown} but goes to {host}",
       "lookalike": "{host} is written to look like {like}",
       "mixedScript": "{host} mixes letters of different alphabets",
+      "unchecked": "{host} is an international name Rave could not check",
       "confirmTitle": "Open this link?",
       "confirmGoOn": "Open anyway"
     },

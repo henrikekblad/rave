@@ -6,8 +6,12 @@
  * - its host as the server judged it (`LinkHost`, the sender check's
  *   look-alike rules in backend/src/messages/link_hosts.rs): an
  *   international name decoded when it is plain, in punycode when it mixes
- *   alphabets or copies a brand; one the server did not judge (mail
- *   decrypted here) stays in punycode;
+ *   alphabets or copies a brand; an international one the server did not
+ *   judge (mail decrypted here, or a link the server read otherwise) stays
+ *   in punycode and asks before it opens;
+ * - its site by the public suffix list where the server sent one
+ *   (`LinkHost.site`: `alice.github.io`, `example.co.uk`), else its last two
+ *   labels;
  * - a link whose text is itself an address or a domain that is not where it
  *   goes ("shows example.com, goes to example.net").
  */
@@ -29,11 +33,18 @@ export interface LinkVerdict {
   /** The host mixes alphabets or copies `like`. */
   warning?: LookalikeReason;
   like?: string;
+  /** An international host the server did not judge: shown in punycode, asked about. */
+  unchecked?: boolean;
 }
 
 /** A link the question comes before. */
 export function isSuspicious(v: LinkVerdict): boolean {
-  return v.textHost !== undefined || v.warning !== undefined;
+  return v.textHost !== undefined || v.warning !== undefined || v.unchecked === true;
+}
+
+/** Whether a host (ASCII, as `URL.hostname` has it) is an international name. */
+function isInternational(host: string): boolean {
+  return host.split(".").some((l) => l.startsWith("xn--"));
 }
 
 /** base64url (no padding) to text, null when it is not that. */
@@ -76,7 +87,9 @@ const ADDRESS_TEXT = /^(?:https?:\/\/)?((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p
 
 /** The host a link's text shows when it is an address or a domain (punycode, lower case); null otherwise. */
 export function textHost(text: string): string | null {
-  const m = text.trim().replace(/[.,;:!?)\]>»"']+$/u, "").match(ADDRESS_TEXT);
+  // Without format characters (zero-width spaces and joiners, bidirectional
+  // marks), which a text can hide in an address so that it does not look like one.
+  const m = text.replace(/\p{Cf}/gu, "").trim().replace(/[.,;:!?)\]>»"']+$/u, "").match(ADDRESS_TEXT);
   if (!m) return null;
   try {
     return new URL(`http://${m[1]}`).hostname;
@@ -88,18 +101,35 @@ export function textHost(text: string): string | null {
 /** Second-level names under which a site's own name comes one label further left (`example.co.uk`). */
 const SECOND_LEVEL = new Set(["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "nic"]);
 
-/** The site of a host: its last two labels, three under `co.uk`-style endings; without `www.`. */
-function siteOf(host: string): string {
-  const labels = host.toLowerCase().replace(/\.$/, "").split(".");
+/**
+ * The site of a host: the server's judgement by the public suffix list when
+ * it sent one, else its last two labels, three under `co.uk`-style endings.
+ */
+function siteOf(host: string, hosts?: readonly LinkHost[]): string {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  const known = hosts?.find((x) => x.host === h || x.host === `www.${h}`)?.site;
+  if (known) return known;
+  const labels = h.split(".");
   const n = labels.length >= 3 && labels[labels.length - 1].length === 2 && SECOND_LEVEL.has(labels[labels.length - 2]) ? 3 : 2;
   return labels.slice(-n).join(".");
 }
 
-/** Whether a link that shows `shown` and goes to `host` stays on the same site. */
-export function sameSite(shown: string, host: string): boolean {
+/**
+ * Whether a link that shows `shown` and goes to `host` stays on the same
+ * site. `hosts`: the server's judgement, whose sites tell shared hosting
+ * apart (`alice.github.io` and `mallory.github.io` are two sites).
+ */
+export function sameSite(shown: string, host: string, hosts?: readonly LinkHost[]): boolean {
   const a = shown.toLowerCase().replace(/^www\./, "");
   const b = host.toLowerCase().replace(/^www\./, "");
-  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`) || siteOf(a) === siteOf(b);
+  if (a === b) return true;
+  const sb = siteOf(b, hosts);
+  const within = (x: string) => x === sb || x.endsWith(`.${sb}`);
+  // One is a subdomain of the other: the same site while the shorter one is
+  // within the target's site (`github.io` is no site of `mallory.github.io`).
+  if (b.endsWith(`.${a}`)) return within(a);
+  if (a.endsWith(`.${b}`)) return within(b);
+  return siteOf(a, hosts) === sb;
 }
 
 /** A host as shown: decoded only when the server found the international name plain. */
@@ -125,8 +155,11 @@ export function checkLink(href: string, text: string, hosts?: readonly LinkHost[
   if (info?.warning) {
     verdict.warning = info.warning;
     if (info.like) verdict.like = info.like;
+  } else if (!info && isInternational(host)) {
+    // The server did not judge it: not shown decoded, and asked about.
+    verdict.unchecked = true;
   }
   const fromText = textHost(text);
-  if (fromText && !sameSite(fromText, host)) verdict.textHost = displayHost(fromText, hosts).shown;
+  if (fromText && !sameSite(fromText, host, hosts)) verdict.textHost = displayHost(fromText, hosts).shown;
   return verdict;
 }

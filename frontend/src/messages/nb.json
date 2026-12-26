@@ -4582,6 +4582,7 @@
       "mismatch": "Lenken viser {shown}, men går til {host}",
       "lookalike": "{host} er skrevet for å ligne {like}",
       "mixedScript": "{host} blander bokstaver fra ulike alfabeter",
+      "unchecked": "{host} er et internasjonalt navn som Rave ikke kunne kontrollere",
       "confirmTitle": "Åpne denne lenken?",
       "confirmGoOn": "Åpne likevel"
     },

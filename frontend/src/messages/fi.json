@@ -4582,6 +4582,7 @@
       "mismatch": "Linkki näyttää osoitteen {shown}, mutta vie osoitteeseen {host}",
       "lookalike": "{host} on kirjoitettu näyttämään osoitteelta {like}",
       "mixedScript": "{host} sekoittaa eri aakkostojen kirjaimia",
+      "unchecked": "{host} on kansainvälinen nimi, jota Rave ei voinut tarkistaa",
       "confirmTitle": "Avataanko linkki?",
       "confirmGoOn": "Avaa silti"
     },

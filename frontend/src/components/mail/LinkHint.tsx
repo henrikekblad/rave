@@ -18,6 +18,7 @@ export function linkWarnings(t: Translate, v: LinkVerdict): string[] {
   if (v.textHost) out.push(t("mismatch", { shown: v.textHost, host: v.shownHost }));
   if (v.warning && v.like) out.push(t("lookalike", { host: v.shownHost, like: v.like }));
   else if (v.warning) out.push(t("mixedScript", { host: v.shownHost }));
+  if (v.unchecked) out.push(t("unchecked", { host: v.shownHost }));
   return out;
 }
 
