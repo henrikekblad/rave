@@ -334,8 +334,10 @@ pub mod tests {
         let bookings = p.bookings(d(2027, 4, 20));
         assert_eq!(bookings.iter().map(|b| b.start.as_str()).collect::<Vec<_>>(), ["2027-04-30", "2027-05-01"]);
         assert_eq!(bookings[0].people, ["Carol Ann Example"]);
-        // A security part after the legs is fine.
-        assert!(parse(&format!("{text}^164GIWVC5EH7JNT684FVNJ91W2QA4DVN5J8K4F0L0GEQ3DF5TGBN8709HKT5D3DW3GBHFCVHMY7J5T6HFR41W2QA4DVN5J8K4F0L0GE")).is_ok());
+        // A security part after the legs is fine (type 1, 0x64 = 100
+        // characters of a made-up signature).
+        let signature = "EXAMPLESIGNATURE0123456789".repeat(4);
+        assert!(parse(&format!("{text}^164{}", &signature[..100])).is_ok());
     }
 
     #[test]
