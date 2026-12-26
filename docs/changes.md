@@ -606,7 +606,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   are not read; malformed input is an invalid signature (truncation and noise tests).
   `fetch_body` takes the content out of opaque signed-data (no verification there), so the
   reading pane, the cache, search and agents get its text and attachments; the outer header
-  stays. `messages::read` checks the signature each time (`smime::status`, one
+  stays. For `multipart/signed` it reads only the signed part (`rave_smime::signed_part`, child
+  0) and lists the signature part (child 1, `signature_part`) after its files, so a part added
+  after the signature is never the body or an attachment; `verify` makes a multipart/signed with
+  more than two children `invalid` ("the message has parts outside the signature", the
+  signer's details kept, its certificate not), and so does the browser for a decrypted message
+  whose delimiter after the signature is not the closing one (`InnerSignature.outside`; it
+  shows only the signed part). The paperclip leaves out a signature part only as child 1 of a
+  multipart/signed (`imap::parse::has_attachments`), and an opened signed message clears it only
+  when what it lists is its signature and nothing else (an empty list keeps it). `messages::read` checks the signature each time (`smime::status`, one
   `fetch_raw_bytes`, on a blocking thread; never cached) and returns it as `smime_status`
   (`kind`, `verdict`, `signer`: subject, issuer, addresses, validity, SHA-256 fingerprint,
   serial; `opaque`, `reason`, `signed_at`, `expired_on`); encrypted mail needs no fetch. A body
@@ -1152,9 +1160,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   conflict rules (409 duplicate address, 412 remote change) and the write-back to the book's server
   apply; lines of a book card Rave does not model are carried with `Books::apply_carry`. For
   Rave's own contacts the card a client wrote is kept in `own_cards` (V164: contact id → the card
-  without its photo, and its `UID` when not the id; cascades with the contact) and its unmodelled
-  lines (`vcard::unread_lines`) are appended to the card rendered from the contact's fields, so
-  an edit in Rave wins for what Rave models; group cards name members by that `UID`. ETags are
+  without an inline photo, a `PHOTO` by URL kept, and its `UID` when not the id; cascades with
+  the contact) and served as `vcard::edit_without_rev(kept, fields)`: only a property whose value
+  Rave has differently is written anew (without `REV`), so a round trip keeps the phone's lines
+  (structured `N`, `ORG` units, `X-ABShowAs`, `LABEL`, unmodelled ones) and an edit in Rave wins
+  for what Rave models; a contact no phone wrote is rendered from its fields. Group cards name
+  members by that `UID`. A book contact's `local_extra` (entries merges keep in Rave only) is
+  added to its served card (`store::book_card`), so a PUT sends them back and `save_contact`
+  keeps those still there (`LocalExtra::kept_in`) and drops those the phone took out, never
+  writing them to the book's server; serving the card raw made every phone edit drop them. ETags are
   hashes of the served card. Sync tokens (`<coll>/<epoch>-<seq>`) are numbers in a change log
   per collection (V164 `carddav_sync`, `carddav_changes`: one row per card with its last ETag or
   a removal, and its change number), brought up to the served state whenever a client asks for

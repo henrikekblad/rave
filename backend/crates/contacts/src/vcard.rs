@@ -741,6 +741,17 @@ fn replace_all(body: &mut Vec<Line>, name: &str, new: Vec<String>) {
 /// `raw` with the first vCard changed to `want` (only what differs from what
 /// it holds); `None` when nothing changes.
 pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    edit_with(raw, want, Some(now))
+}
+
+/// [`edit`] for a card Rave serves rather than writes: its `REV` goes when
+/// something changes (a card that changes only when what it shows does), the
+/// lines whose value Rave still has stay as written.
+pub fn edit_without_rev(raw: &str, want: &Fields) -> Option<String> {
+    edit_with(raw, want, None)
+}
+
+fn edit_with(raw: &str, want: &Fields, now: Option<chrono::DateTime<chrono::Utc>>) -> Option<String> {
     let want = want.clone().cleaned();
     let lines: Vec<Line> = unfold(raw).iter().map(|l| read_line(l)).collect();
     let (start, end) = first_card(&lines)?;
@@ -780,7 +791,7 @@ pub fn edit(raw: &str, want: &Fields, now: chrono::DateTime<chrono::Utc>) -> Opt
     if have.birthday != want.birthday {
         replace_all(&mut body, "BDAY", birthday_line(&want.birthday, v4).into_iter().collect());
     }
-    replace_all(&mut body, "REV", vec![rev(now)]);
+    replace_all(&mut body, "REV", now.map(rev).into_iter().collect());
 
     let mut out: Vec<String> = lines[..=start].iter().map(|l| l.text.clone()).collect();
     out.extend(body.into_iter().map(|l| l.text));
@@ -954,6 +965,20 @@ pub fn with_lines(raw: &str, items: &[Vec<String>]) -> Option<String> {
     out.extend(added);
     out.extend(lines[end..].iter().map(|l| l.text.clone()));
     Some(join(&out))
+}
+
+/// Whether a `PHOTO` line holds its image (base64, or a `data:` URI)
+/// rather than pointing to one.
+fn inline_photo(l: &Line) -> bool {
+    let v = l.value.trim_start();
+    v.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")) || l.params.iter().any(|p| p == "ENCODING=B" || p == "ENCODING=BASE64" || p == "BASE64")
+}
+
+/// `raw` without its inline `PHOTO` lines, refolded: a photo given by its
+/// URL stays.
+pub fn without_inline_photos(raw: &str) -> String {
+    let kept: Vec<String> = unfold(raw).iter().map(|l| read_line(l)).filter(|l| !(l.name == "PHOTO" && inline_photo(l))).map(|l| l.text).collect();
+    join(&kept)
 }
 
 /// `raw` without its `name` lines (upper case, any group), refolded.

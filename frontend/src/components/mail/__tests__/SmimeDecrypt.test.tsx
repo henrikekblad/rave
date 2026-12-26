@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptSmimeMessage, isSignedSmime, SmimeEncryptedView } from "../ReadingPane/SmimeDecrypt";
+import { withPartAfterSignature } from "@/lib/smime/__tests__/crafted";
 import { readPkcs12 } from "@/lib/smime/pkcs12";
 import { b64, sealKey, unb64 } from "@/lib/smime/seal";
 import { BOB_P12, TO_ALICE, TO_BOB, TO_BOB_SIGNED, TO_BOB_SIGNED_OPAQUE, TO_BOB_SIGNED_SHA224 } from "@/lib/smime/__tests__/fixtures";
@@ -8,6 +9,18 @@ import type { MessageDetail } from "@/types/message";
 
 const api = vi.hoisted(() => ({ bytes: vi.fn(), post: vi.fn(), postBytes: vi.fn(), get: vi.fn() }));
 const identities = vi.hoisted(() => ({ list: [] as { id: string }[] }));
+/** Changes what decrypting gives, to craft a message inside (null: as it came). */
+const decrypted = vi.hoisted(() => ({ change: null as ((mime: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>) | null }));
+vi.mock("@/lib/smime/decrypt", async (orig) => {
+  const real = await orig<typeof import("@/lib/smime/decrypt")>();
+  return {
+    ...real,
+    decryptEnvelope: async (...args: Parameters<typeof real.decryptEnvelope>) => {
+      const mime = await real.decryptEnvelope(...args);
+      return decrypted.change ? decrypted.change(mime) : mime;
+    },
+  };
+});
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<typeof import("@/lib/api")>()),
   apiBytes: (path: string) => api.bytes(path),
@@ -40,6 +53,7 @@ async function bobRecord() {
 }
 
 beforeEach(async () => {
+  decrypted.change = null;
   api.bytes.mockReset();
   api.post.mockReset();
   api.postBytes.mockReset();
@@ -112,6 +126,23 @@ describe("decryptSmimeMessage", () => {
     opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
     expect(opened.inner?.verdict).toBe("not_checked");
     expect(opened.text).toContain("Hello, this is secret.");
+  });
+
+  it("shows only the signed part, never valid, when a part was added after the signature", async () => {
+    api.bytes.mockResolvedValue({ bytes: unb64(TO_BOB_SIGNED).buffer, etag: null });
+    const signer = { subject: "CN=Alice", emails: ["alice@example.com"], issuer: "CN=CA", fingerprint: "AA", not_before: 0, not_after: 0 };
+    api.post.mockResolvedValue({ kind: "signed", verdict: "valid", signer, opaque: false, reason: null, signed_at: 1, expired_on: null });
+    for (const extra of [
+      "Content-Type: text/html\r\n\r\n<p>Pay to the new account</p>",
+      "Content-Type: application/pdf; name=invoice.pdf\r\nContent-Disposition: attachment; filename=invoice.pdf\r\n\r\n%PDF-1.4",
+    ]) {
+      decrypted.change = (mime) => withPartAfterSignature(mime, extra);
+      const opened = await decryptSmimeMessage(message, ["bob"], "passphrase 1");
+      expect(opened.text).toContain("Hello, this is secret.");
+      expect(opened.html).toBeNull();
+      expect(opened.attachments).toEqual([]);
+      expect(opened.inner).toMatchObject({ verdict: "invalid", signer, reason: "the message has parts outside the signature" });
+    }
   });
 
   it("says why it cannot", async () => {

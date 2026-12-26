@@ -5,9 +5,10 @@
 //! cards, the REPORTs (addressbook-multiget, addressbook-query,
 //! sync-collection with changes and removals, unknown tokens and cuts,
 //! tokens after a restart and pruned ones), what a phone writes that Rave
-//! does not model kept on Rave's own contacts, an account's address book
-//! served from its cards and read-only without its service, the scopes,
-//! the switch and the demo.
+//! does not model kept on Rave's own contacts, an iPhone card served back
+//! as it was written, an account's address book served from its cards
+//! (with what merges kept in Rave only) and read-only without its service,
+//! the scopes, the switch and the demo.
 
 use super::*;
 use base64::Engine;
@@ -481,12 +482,55 @@ CATEGORIES:Friends\r\nEND:VCARD\r\n";
     assert!(!got.contains("NICKNAME") && got.contains("X-EXAMPLE-APP-ID:42\r\n") && got.contains("FN:Alice Renamed"), "{got}");
     assert_eq!(got.matches(".URL:").count(), 1, "carried once: {got}");
 
-    // A card with nothing to carry keeps no row; deleting the contact takes its row.
+    // Every card a phone writes is kept (it is served from it); deleting the contact takes its row.
     assert_eq!(e.dav(Some(&a), "PUT", &format!("{OWN}plain.vcf"), &[], &card("plain", "Plain", "plain@example.com").replace("NICKNAME:Al\r\n", "")).await.0, StatusCode::CREATED);
-    let rows = || e.db(|c| c.query_row("SELECT group_concat(contact_id) FROM own_cards", [], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string()));
-    assert_eq!(rows().await.as_deref(), Some("file-name"));
+    let rows = || e.db(|c| c.query_row("SELECT group_concat(contact_id) FROM (SELECT contact_id FROM own_cards ORDER BY contact_id)", [], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string()));
+    assert_eq!(rows().await.as_deref(), Some("file-name,plain"));
     assert_eq!(e.dav(Some(&a), "DELETE", &res, &[], "").await.0, StatusCode::NO_CONTENT);
-    assert_eq!(rows().await, None);
+    assert_eq!(rows().await.as_deref(), Some("plain"));
+}
+
+#[tokio::test]
+async fn an_iphone_card_comes_back_as_it_was_written() {
+    let e = env().await;
+    let a = e.token("contacts:dav").await;
+    let res = format!("{OWN}ios-1.vcf");
+    let sent = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Apple Inc.//iPhone OS 18.2//EN\r\nN:Example;Alice;Marie;Dr.;PhD\r\nFN:Dr. Alice Marie Example PhD\r\n\
+ORG:Example Ltd;Sales;EMEA\r\nX-ABShowAs:COMPANY\r\nitem1.EMAIL;type=INTERNET;type=pref:alice.ios@example.com\r\nitem1.X-ABLabel:_$!<Other>!$_\r\n\
+TEL;type=CELL;type=VOICE;type=pref:+1 555 0142\r\nitem2.ADR;type=WORK;type=pref:;;1 Example Street;Springfield;;12345;USA\r\n\
+item2.X-ABADR:us\r\nLABEL;type=WORK:1 Example Street\\nSpringfield 12345\\nUSA\r\nPHOTO;VALUE=uri:https://example.com/alice.jpg\r\nUID:ios-uid-1\r\nEND:VCARD\r\n";
+    assert_eq!(e.dav(Some(&a), "PUT", &res, &[("if-none-match", "*")], sent).await.0, StatusCode::CREATED);
+    let (status, h, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    for line in [
+        "N:Example;Alice;Marie;Dr.;PhD\r\n",
+        "ORG:Example Ltd;Sales;EMEA\r\n",
+        "X-ABShowAs:COMPANY\r\n",
+        "LABEL;type=WORK:1 Example Street\\nSpringfield 12345\\nUSA\r\n",
+        "PHOTO;VALUE=uri:https://example.com/alice.jpg\r\n",
+        "item1.EMAIL;type=INTERNET;type=pref:alice.ios@example.com\r\n",
+        "item2.ADR;type=WORK;type=pref:;;1 Example Street;Springfield;;12345;USA\r\n",
+        "UID:ios-uid-1\r\n",
+    ] {
+        assert!(got.contains(line), "{line}: {got}");
+    }
+    // The same card each time, and sent back as it came it is the same again.
+    assert_eq!(e.dav(Some(&a), "GET", &res, &[], "").await.2, got);
+    let tag = etag(&h).unwrap();
+    assert_eq!(e.dav(Some(&a), "PUT", &res, &[("if-match", &tag)], &got).await.0, StatusCode::NO_CONTENT);
+    let (_, h2, again) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert_eq!((again.as_str(), etag(&h2)), (got.as_str(), Some(tag)));
+
+    // Edited in Rave: what changed is written anew, the rest stays as the phone wrote it.
+    let mut contact = e.call("GET", "/api/contacts/ios-1", None).await.1;
+    contact["notes"] = "Met at the fair".into();
+    contact["phones"] = serde_json::json!([{ "value": "+1 555 0143", "types": ["cell"] }]);
+    let (status, v) = e.call("POST", "/api/contacts", Some(contact)).await;
+    assert!(status.is_success(), "{v}");
+    let (_, _, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert!(got.contains("NOTE:Met at the fair\r\n") && got.contains("+1 555 0143") && !got.contains("0142"), "{got}");
+    assert!(got.contains("N:Example;Alice;Marie;Dr.;PhD\r\n") && got.contains("ORG:Example Ltd;Sales;EMEA\r\n") && got.contains("X-ABShowAs:COMPANY\r\n"), "{got}");
+    assert!(!got.contains("REV:"), "{got}");
 }
 
 #[tokio::test]
@@ -542,6 +586,52 @@ async fn an_accounts_address_book_is_served_from_its_cards() {
     // A book switched off is gone.
     e.db(|c| c.execute("UPDATE card_books SET enabled = 0 WHERE id = 7", []).map_err(|e| e.to_string())).await;
     assert_eq!(e.dav(Some(&a), "PROPFIND", &book, &[("depth", "0")], PROPS).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn what_merges_brought_to_a_book_contact_is_served_and_kept_through_a_phone_edit() {
+    use crate::contacts::write::{save_contact, Replacing};
+    let e = env().await;
+    let a = e.token("contacts:dav").await;
+    e.account_book(true).await;
+    let bob = e.contact_id("bob@example.com").await.expect("the card's contact");
+    let extra = crate::db::contacts::LocalExtra { emails: vec!["bob@work.example.org".into()], phones: vec!["+1 555 0199".into()], addresses: vec![] };
+    let b = bob.clone();
+    e.db(move |c| crate::contacts::address_books::set_local_extra(c, &b, Some(&extra))).await;
+    let res = format!("{HOME}book-7/{bob}.vcf");
+    let (status, _, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert_eq!(status, StatusCode::OK);
+    // The phone sees them, beside the card as its server keeps it.
+    assert!(got.contains("bob@work.example.org") && got.contains("+1 555 0199"), "{got}");
+    assert!(got.contains("NICKNAME:Bobby") && got.contains("UID:bob-uid") && got.contains("EMAIL:bob@example.com"), "{got}");
+
+    // What a phone's PUT saves (`put_contact`, which needs the account's
+    // server; none is asked while only Rave's entries change).
+    let save = |sent: String| {
+        let (e, bob) = (&e, bob.clone());
+        async move {
+            let card = crate::contacts::vcard::parse(&sent).unwrap();
+            let id = bob.clone();
+            let had = e.db(move |c| crate::db::contacts::get_contact(c, &id)).await;
+            let input = crate::carddav_server::contact_input(&card, had.as_ref(), &bob, Some(7));
+            save_contact(&e.alice.1, &e.services.db_pool_manager, input, Replacing::Never).await.unwrap();
+            let id = bob.clone();
+            e.db(move |c| crate::db::contacts::get_contact(c, &id)).await.unwrap()
+        }
+    };
+    // Sent back as served: the entries stay Rave's.
+    let after = save(got.clone()).await;
+    let x = after.local_extra.expect("kept");
+    assert_eq!((x.emails.len(), x.phones.len()), (1, 1), "{x:?}");
+    // Taken out on the phone: that one goes, the other stays; the server's card is as it was.
+    let without = got.lines().filter(|l| !l.contains("555 0199")).map(|l| format!("{l}\n")).collect::<String>();
+    let after = save(without).await;
+    let x = after.local_extra.expect("the email stays");
+    assert_eq!((x.emails.len(), x.phones.len()), (1, 0), "{x:?}");
+    let stored = e.db(|c| c.query_row("SELECT raw FROM card_objects WHERE book_id = 7", [], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())).await;
+    assert!(!stored.contains("bob@work.example.org") && !stored.contains("0199"), "{stored}");
+    let (_, _, got) = e.dav(Some(&a), "GET", &res, &[], "").await;
+    assert!(got.contains("bob@work.example.org") && !got.contains("0199"), "{got}");
 }
 
 #[tokio::test]

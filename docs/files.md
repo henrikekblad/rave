@@ -495,7 +495,8 @@ PDF: an attachment of a message, or a PDF in My files.
   (PNG) in your own database and never shown to anyone else.
 - **From a message** (the attachment's preview): *Reply with signed copy* opens a reply to the
   message with the signed PDF attached, *Forward* forwards the message with the signed PDF in
-  place of the original (the other attachments come along), *Save to Files* keeps the signed
+  place of the original (the other attachments come along; a signed copy over the 25 MB a
+  message takes is named as not attached), *Save to Files* keeps the signed
   copy in Files (*Saved from mail* first), and *Download* saves it on the device. The file is
   named *Contract (signed).pdf*.
 - **From Files** (the file's preview): *Save as new version* makes the signed PDF the file's

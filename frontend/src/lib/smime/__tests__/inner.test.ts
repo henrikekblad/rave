@@ -17,6 +17,7 @@ import {
   TO_BOB_SIGNED_OPAQUE_BER,
   TO_BOB_SIGNED_SHA224,
 } from "./fixtures";
+import { withPartAfterSignature } from "./crafted";
 
 const SHA256 = "2.16.840.1.101.3.4.2.1";
 /** What Alice signed (make-fixtures.sh). */
@@ -60,8 +61,25 @@ describe("innerSignature", () => {
     expect(latin1(unb64(check.signature))).not.toContain("this is secret");
     expect(JSON.stringify(check)).not.toContain(btoa("Hello, this is secret"));
     expect(await verifies(check.signature, enc(BODY))).toBe(true);
-    // The message shows as it came (its first part).
-    expect(s.mime).toBe(mime);
+    // What shows is the signed part alone.
+    expect(text(s.mime)).toBe(BODY);
+    expect(s.kind === "check" && s.outside).toBe(false);
+  });
+
+  it("shows only the signed part when parts follow the signature, and says so", async () => {
+    const signed = await decrypted(TO_BOB_SIGNED);
+    for (const extra of [
+      "Content-Type: text/html\r\n\r\n<p>Pay to the new account</p>",
+      "Content-Type: application/pdf; name=invoice.pdf\r\nContent-Disposition: attachment; filename=invoice.pdf\r\n\r\n%PDF-1.4",
+    ]) {
+      const s = await innerSignature(withPartAfterSignature(signed, extra));
+      if (s.kind !== "check") throw new Error(`not readied: ${s.kind}`);
+      expect(s.outside).toBe(true);
+      // The signature still covers its part; the added one is not shown.
+      expect(unb64(s.check.digest)).toEqual(await sha256(enc(BODY)));
+      expect(text(s.mime)).toBe(BODY);
+      expect(text(s.mime)).not.toMatch(/new account|invoice/);
+    }
   });
 
   it("takes the content out of an opaque signature, DER or BER, keeping the signature byte for byte", async () => {

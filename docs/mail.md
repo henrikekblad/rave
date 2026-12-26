@@ -363,8 +363,9 @@ the Android app and AI agents see the same result. A line above the message says
   certificate is made out to the sender's address, and it leads to an authority the server
   trusts. The [sender check](privacy-security.md#sender-check) shield then shows the sender as
   verified too.
-- *Invalid S/MIME signature* (red): the message was changed after it was signed, or the
-  signature cannot be read. Often nobody tampered with it: a mailing list or a forwarding service
+- *Invalid S/MIME signature* (red): the message was changed after it was signed, the
+  signature cannot be read, or the message has parts after its signature, which the signature
+  does not cover. Often nobody tampered with it: a mailing list or a forwarding service
   that adds a footer or tags the subject changes the message on the way, and the line says so.
 - Amber when the signature matches but the certificate does not hold up: it is not from an
   authority the server trusts (self-signed, or a company's own authority), it has expired (or is
@@ -383,7 +384,10 @@ it; a signing time outside the certificate's validity is *expired*.
 Click the line for the certificate: who it is issued to and by, its addresses, when it is valid,
 when the message was signed, its SHA-256 fingerprint and serial number, and why a check failed. Revocation (OCSP and CRL) is
 not checked, and the details say so; nothing is looked up elsewhere (the certificate comes with
-the signature). The signature part (`smime.p7s`) is not listed as an attachment. A message
+the signature). Only the signed part of the message is shown, its text and its attachments: a
+part put after the signature (a text or a file added beside a genuine signed message, inside an
+encrypted message too) is not shown, and the line is red. The signature part (`smime.p7s`) is
+not listed as an attachment. A message
 signed as one opaque part (`smime.p7m` with *signed-data*) is shown as its content, text and
 attachments, with the same line above it; search finds its text too.
 
