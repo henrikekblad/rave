@@ -23,7 +23,7 @@ mod follow_up;
 mod filter_suggest;
 mod filters;
 mod email_theme;
-mod folder_cipher;
+use rave_core::folder_cipher;
 use rave_db::folder_kind;
 mod auto_empty;
 mod booking;

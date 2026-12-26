@@ -240,7 +240,7 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "rave-chat/matrix"]

@@ -26,6 +26,14 @@ figment = { workspace = true }
 # DEMO_ACCOUNTS' addresses.
 lettre = { workspace = true }
 url = { workspace = true }
+# The folder ids the web sees (AES-GCM, URL-safe base64).
+aes-gcm = "0.10"
+base64 = { workspace = true }
+rand = { workspace = true }
+# `FolderCipher::from_session_token` (test-support): the session's derivation.
+hmac = { version = "0.13.0", optional = true }
+sha2 = { workspace = true, optional = true }
+ts-rs = { workspace = true, optional = true }
 axum = { workspace = true }
 tower = "0.5"
 futures = { workspace = true }
@@ -40,9 +48,13 @@ http-body-util = "0.1"
 rusqlite = { workspace = true }
 tokio = { workspace = true }
 tempfile = { workspace = true }
+hmac = "0.13.0"
+sha2 = { workspace = true }
 
 [features]
 # For the server's tests: the route-table probes (`probe`), which let a
 # probe request through every route middleware and note its name, and
-# `AppConfig::test_defaults`.
-test-support = []
+# `AppConfig::test_defaults`, `FolderCipher::from_session_token`.
+test-support = ["dep:hmac", "dep:sha2"]
+# TypeScript bindings of the wire types (`FolderId`), as the server's `ts-export`.
+ts-export = ["dep:ts-rs"]

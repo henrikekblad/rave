@@ -46,7 +46,7 @@ impl std::fmt::Display for FolderId {
 // extraction). Never used implicitly, so it doesn't undermine the "you can't
 // accidentally pass a folder name where an id is expected" guarantee - it
 // just names the one place a bare string legitimately becomes an id.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl From<&str> for FolderId {
     fn from(s: &str) -> Self {
         FolderId(s.to_string())
@@ -69,7 +69,7 @@ impl FolderCipher {
 
     /// Derive a cipher directly from a session token. Same derivation as in
     /// `auth::session`. Useful in tests where only the token is available.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn from_session_token(token: &str) -> Self {
         use hmac::{KeyInit, Mac, SimpleHmac};
         use sha2::Sha256;
