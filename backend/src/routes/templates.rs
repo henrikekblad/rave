@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::session::SessionState;
 use crate::db;
+use crate::db::{DbError, DbResult};
 use crate::error::AppError;
 
 const MAX_NAME: usize = 100;
@@ -66,49 +67,44 @@ fn clean(body: TemplateBody) -> Result<Cleaned, AppError> {
     Ok(Cleaned { name, subject, body_html: body.body_html })
 }
 
-fn list(conn: &Connection) -> Result<Vec<Template>, String> {
+fn list(conn: &Connection) -> DbResult<Vec<Template>> {
     let mut stmt = conn
-        .prepare("SELECT id, name, subject, body_html FROM templates ORDER BY position, id")
-        .map_err(|e| e.to_string())?;
+        .prepare("SELECT id, name, subject, body_html FROM templates ORDER BY position, id")?;
     stmt.query_map([], |r| {
         Ok(Template { id: r.get(0)?, name: r.get(1)?, subject: r.get(2)?, body_html: r.get(3)? })
-    })
-    .map_err(|e| e.to_string())?
+    })?
     .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())
+    .map_err(DbError::from)
 }
 
-fn insert(conn: &Connection, name: &str, subject: &str, body_html: &str) -> Result<(), String> {
+fn insert(conn: &Connection, name: &str, subject: &str, body_html: &str) -> DbResult<()> {
     let count: i64 = conn
-        .query_row("SELECT count(*) FROM templates", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+        .query_row("SELECT count(*) FROM templates", [], |r| r.get(0))?;
     if count >= MAX_TEMPLATES {
-        return Err(format!("At most {MAX_TEMPLATES} templates"));
+        return Err(DbError::conflict(format!("At most {MAX_TEMPLATES} templates")));
     }
     conn.execute(
         "INSERT INTO templates (name, subject, body_html, position)
          VALUES (?1, ?2, ?3, COALESCE((SELECT MAX(position) FROM templates), 0) + 1)",
         params![name, subject, body_html],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(())
 }
 
 /// Changes the given fields; false when there is no such template.
-fn update(conn: &Connection, id: i64, c: &Cleaned) -> Result<bool, String> {
+fn update(conn: &Connection, id: i64, c: &Cleaned) -> DbResult<bool> {
     let n = conn
         .execute(
             "UPDATE templates SET name = COALESCE(?1, name), subject = COALESCE(?2, subject),
                     body_html = COALESCE(?3, body_html)
              WHERE id = ?4",
             params![c.name, c.subject, c.body_html, id],
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
     Ok(n > 0)
 }
 
-fn remove(conn: &Connection, id: i64) -> Result<(), String> {
-    conn.execute("DELETE FROM templates WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
+fn remove(conn: &Connection, id: i64) -> DbResult<()> {
+    conn.execute("DELETE FROM templates WHERE id = ?1", params![id])?;
     Ok(())
 }
 
@@ -117,7 +113,7 @@ pub async fn get_templates(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    let v = db::pool::with_user_db(&pool, &session.user_hash, list).await.map_err(AppError::InternalError)?;
+    let v = db::pool::with_user_db(&pool, &session.user_hash, list).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -136,7 +132,7 @@ pub async fn create_template(
         list(conn)
     })
     .await
-    .map_err(AppError::BadRequest)?;
+    .map_err(|e| AppError::BadRequest(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -152,7 +148,7 @@ pub async fn update_template(
         if update(conn, id, &c)? { list(conn).map(Some) } else { Ok(None) }
     })
     .await
-    .map_err(AppError::InternalError)?
+    .map_err(|e| AppError::InternalError(e.to_string()))?
     .ok_or_else(|| AppError::NotFound("No such template".into()))?;
     Ok(Json(v).into_response())
 }
@@ -168,7 +164,7 @@ pub async fn delete_template(
         list(conn)
     })
     .await
-    .map_err(AppError::InternalError)?;
+    .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 

@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::auth::session::SessionState;
 use crate::db;
+use crate::db::{DbError, DbResult};
 use crate::error::AppError;
 
 /// How many searches are kept.
@@ -26,17 +27,15 @@ pub struct RemoveBody {
     query: Option<String>,
 }
 
-fn list(conn: &Connection) -> Result<Vec<String>, String> {
+fn list(conn: &Connection) -> DbResult<Vec<String>> {
     let mut stmt = conn
-        .prepare("SELECT query FROM recent_searches ORDER BY used_at DESC LIMIT ?1")
-        .map_err(|e| e.to_string())?;
-    stmt.query_map(params![KEEP as i64], |r| r.get(0))
-        .map_err(|e| e.to_string())?
+        .prepare("SELECT query FROM recent_searches ORDER BY used_at DESC LIMIT ?1")?;
+    stmt.query_map(params![KEEP as i64], |r| r.get(0))?
         .collect::<Result<Vec<String>, _>>()
-        .map_err(|e| e.to_string())
+        .map_err(DbError::from)
 }
 
-fn add(conn: &Connection, query: &str) -> Result<Vec<String>, String> {
+fn add(conn: &Connection, query: &str) -> DbResult<Vec<String>> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -47,23 +46,20 @@ fn add(conn: &Connection, query: &str) -> Result<Vec<String>, String> {
          VALUES (?1, MAX(?2, COALESCE((SELECT MAX(used_at) FROM recent_searches), 0) + 1))
          ON CONFLICT(query) DO UPDATE SET used_at = excluded.used_at",
         params![query, now],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     conn.execute(
         "DELETE FROM recent_searches WHERE query NOT IN
            (SELECT query FROM recent_searches ORDER BY used_at DESC LIMIT ?1)",
         params![KEEP as i64],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     list(conn)
 }
 
-fn remove(conn: &Connection, query: Option<&str>) -> Result<Vec<String>, String> {
+fn remove(conn: &Connection, query: Option<&str>) -> DbResult<Vec<String>> {
     match query {
         Some(q) => conn.execute("DELETE FROM recent_searches WHERE query = ?1", params![q]),
         None => conn.execute("DELETE FROM recent_searches", []),
-    }
-    .map_err(|e| e.to_string())?;
+    }?;
     list(conn)
 }
 
@@ -72,7 +68,7 @@ pub async fn get_recent(
     Extension(session): Extension<SessionState>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
 ) -> Result<Response, AppError> {
-    let v = db::pool::with_user_db(&pool, &session.user_hash, list).await.map_err(AppError::InternalError)?;
+    let v = db::pool::with_user_db(&pool, &session.user_hash, list).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -88,7 +84,7 @@ pub async fn add_recent(
     }
     let v = db::pool::with_user_db(&pool, &session.user_hash, move |c| add(c, &query))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
@@ -101,7 +97,7 @@ pub async fn remove_recent(
     let query = body.query;
     let v = db::pool::with_user_db(&pool, &session.user_hash, move |c| remove(c, query.as_deref()))
         .await
-        .map_err(AppError::InternalError)?;
+        .map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(Json(v).into_response())
 }
 
