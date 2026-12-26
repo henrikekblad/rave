@@ -13,7 +13,9 @@ doctest = false
 
 # Everything here is written from the public specifications (IATA BCBP,
 # Resolution 792; UIC 918.3; Apple's PassKit pass.json): no code or rules
-# taken from other itinerary extractors. Dependencies: permissive licences only.
+# taken from other itinerary extractors. Some test fixtures are adapted from
+# KDE Itinerary's CC0 sample mails (fixtures/README.md), never its LGPL
+# extractor scripts. Dependencies: permissive licences only.
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -29,3 +31,5 @@ toml = { version = "1", default-features = false, features = ["parse", "serde", 
 [dev-dependencies]
 # Passes for the tests are written with the zip crate itself.
 zip = { workspace = true }
+# HTML fixtures are made plain as the server does before the rules read them.
+rave-text = { workspace = true }

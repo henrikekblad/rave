@@ -1,0 +1,25 @@
+# FCM Travel / Travellink: the booking confirmation in English ("Thank you
+# for booking with Travellink Corporate") or Swedish ("Tack för att du
+# bokat din resa hos Travellink!"), fixtures/fcmtravel-*.txt, one booking
+# per flight. Each flight starts with its "Flight:" ("Flyg:") line, then
+# the date ("Date:", "Datum:") and the departure ("Departure:", "Avgång:"),
+# and the arrival ("Arrival:", "Ankomst:"), which the English mail gives a
+# date of its own. The reference and the travellers are given once.
+# Hotels and trains in the same mail are not read.
+id = "fcmtravel"
+kind = "flight"
+from = ["fcmtravel.se", "fcmtravel.com", "travellink.se"]
+markers = ["Travellink"]
+each = '^(?:Flight|Flyg): [A-Z0-9]{2}\d{1,4},'
+
+[fields]
+reference = '(?i)^(?:travellink )?(?:booking reference|din bokningsreferens): ([A-Z0-9]{5,8})$'
+number = '^(?:Flight|Flyg): ([A-Z0-9]{2}\d{1,4}),'
+name = '^(?:Flight|Flyg): [A-Z0-9]{2}\d{1,4}, (.+)$'
+start = '^(?:Date|Datum): \p{L}+ (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4})\n(?:Departure|Avgång): (?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+end = '(?:^(?:Date|Datum): \p{L}+ (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4})\n)?^(?:Arrival|Ankomst): (?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+from = '^(?:Departure|Avgång): \d{1,2}:\d{2} [^(\n]*\([A-Z]{3}\), ([^,\n]+)'
+from_code = '^(?:Departure|Avgång): \d{1,2}:\d{2} [^(\n]*\(([A-Z]{3})\)'
+to = '^(?:Arrival|Ankomst): \d{1,2}:\d{2} [^(\n]*\([A-Z]{3}\), ([^,\n]+)'
+to_code = '^(?:Arrival|Ankomst): \d{1,2}:\d{2} [^(\n]*\(([A-Z]{3})\)'
+people = '^(?:Traveller|Resenär): (.+)$'

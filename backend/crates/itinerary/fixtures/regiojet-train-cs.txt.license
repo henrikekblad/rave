@@ -1,0 +1,6 @@
+SPDX-FileCopyrightText: KDE Itinerary contributors
+SPDX-License-Identifier: CC0-1.0
+
+Adapted from https://invent.kde.org/pim/kitinerary, autotests/extractordata/regiojet/regiojet_train_cs-one-leg-single.txt
+(CC0-1.0 per that project's REUSE.toml): names, addresses, contact details,
+booking references, ticket numbers and payment details replaced with made-up ones.

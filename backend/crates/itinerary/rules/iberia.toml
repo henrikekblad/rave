@@ -1,0 +1,25 @@
+# Iberia: the e-ticket and itinerary in German and English ("Ihr E-Ticket
+# und Reiseroute / Your electronic ticket and itinerary",
+# fixtures/iberia-ticket.txt), one booking per flight. Each flight is a row
+# of the flight table starting "Von /From <flight>" with the departure and
+# arrival days ("20-Jul", no year: from the mail's date); the next line has
+# the departure airport with its code and the two times, and the line after
+# "Nach /To" the arrival airport. The traveller is written "SURNAME, GIVEN
+# NAME" and is kept that way.
+id = "iberia"
+kind = "flight"
+from = ["iberia.com"]
+markers = ["Your electronic ticket and itinerary", "Booking code"]
+name = "Iberia"
+each = '^Von /From [A-Z0-9]{2}\d{1,4} '
+
+[fields]
+reference = '^.*Buchungsnummer /Booking code\n([A-Z0-9]{6})$'
+number = '^Von /From ([A-Z0-9]{2}\d{1,4}) '
+start = '^Von /From [A-Z0-9]{2}\d{1,4} (?P<day>\d{1,2})-(?P<month>\p{L}+) .*\n.+? \([A-Z]{3}\) (?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+end = '^Von /From [A-Z0-9]{2}\d{1,4} \d{1,2}-\p{L}+ (?P<day>\d{1,2})-(?P<month>\p{L}+) .*\n.+? \([A-Z]{3}\) \d{1,2}:\d{2} (?P<hour>\d{1,2}):(?P<minute>\d{2})\b'
+from = '^Von /From .*\n(.+?) \([A-Z]{3}\) \d'
+from_code = '^Von /From .*\n.+? \(([A-Z]{3})\) \d'
+to = '^Nach /To.*\n(.+?) \([A-Z]{3}\)'
+to_code = '^Nach /To.*\n.+? \(([A-Z]{3})\)'
+people = '^Name \(Nicht übertragbar\) /Name \(not transferable\)\n(.+)$'

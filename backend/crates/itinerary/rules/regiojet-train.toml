@@ -1,0 +1,20 @@
+# RegioJet: the electronic ticket for a train, in Czech or English, as for
+# its buses (regiojet-bus.toml, fixtures/regiojet-train-cs.txt): one booking
+# per way, a train told by the train number in the connection's brackets
+# ("Návsí (Jablunkov) → Praha (RJ, RJ 1010)").
+id = "regiojet-train"
+kind = "train"
+from = ["regiojet.cz", "studentagency.cz"]
+markers = ["OnlineTicket"]
+name = "RegioJet"
+each = '^(?:Route|Cesta)\b.*$'
+
+[fields]
+reference = '^(?:Electronic ticket|Elektronická jízdenka č\.) (\d{6,12})$'
+number = '→ .+ \(\p{Lu}+, (\p{Lu}{1,3} \d{1,5})\)'
+start = '^\p{L}{2,3} (?P<day>\d{1,2})[./](?P<month>\d{1,2})[./](?P<year>\d{2}) .+? (?P<hour>\d{1,2}):(?P<minute>\d{2}) .*→ .+ \(\p{Lu}+, \p{Lu}{1,3} \d{1,5}\)'
+end = '^\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} .+? \d{1,2}:\d{2} .+\n(?:\p{L}{2,3} (?P<day>\d{1,2})[./](?P<month>\d{1,2})[./](?P<year>\d{2}) )?.+? (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+from = '^\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} (.+?) \d{1,2}:\d{2} '
+to = '^\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} .+? \d{1,2}:\d{2} .+\n(?:\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} )?(.+?) \d{1,2}:\d{2}$'
+people = '^Passengers: (.+)$'
+url = '(https://jizdenky\.(?:regiojet|studentagency)\.(?:cz|eu)/OnlineTicket\?\S+)'

@@ -750,10 +750,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   when missing, a time alone for the end on the start's day or the next), checked when loaded,
   matching nothing unless every marker and the fields a booking needs are found; `merge` makes
   one booking of the same kind, day and number (and reference when both have one). `rave_itinerary::bookings(&Sources, &Rules)` is the one entry point (the mail's text, the schema.org reader's bookings, Wallet passes, barcode contents, PDF texts in; every booking out, merged); the server's schema.org reader still runs in the server and hands its bookings in, and is meant to move into the crate. Rave ships
-  one sender rule (`rules/sj.toml`: SJ's Swedish booking confirmation, `each` journey from its
-  date line, the train line's `tåg <n>`, the travellers by the line before their fare category;
-  tested on a made-up mail in its text and HTML forms, the HTML through the server's
-  `html_to_text`); `rules/examples/` has five for made-up senders with their mails in
+  sender rules (`rules/*.toml`): `sj.toml` (SJ's Swedish booking confirmation, `each` journey
+  from its date line, the train line's `tåg <n>`, the travellers by the line before their fare
+  category; tested on a made-up mail in its text and HTML forms, the HTML through the server's
+  `html_to_text`), and `eurowings`, `swiss`, `brusselsairlines`, `iberia`, `amadeus`,
+  `fcmtravel`, `regiojet-bus`, `regiojet-train` and `aohostels`, tested in `rules/senders.rs` on
+  KDE Itinerary's CC0 sample mails (`autotests/extractordata/`, CC0 per its `REUSE.toml`; only
+  the samples, never its LGPL extractor scripts) with the personal data replaced and a REUSE
+  `.license` file beside each (`fixtures/README.md`), the HTML one through `html_to_text`
+  (`rave-text` as a dev-dependency). SWISS's mail is HTML whose cells may come out on one line or
+  several, so its patterns take `\s+` between cells and the test reads both forms. A rule has one
+  kind, so RegioJet's buses and trains are two rules told apart by the connection (`(SA)` against
+  `(RJ, RJ 1010)`). `merge::same` without a number no longer joins two bookings with the same
+  reference and different times (both ways of a bus ticket on one day); `rules/examples/` has five for made-up senders with their mails in
   `fixtures/`. `BOOKING_RULES_DIR` adds an administrator's rule files
   (`Rules::builtin_with_dir`: `*.toml` by name, at most 200 of 64 kB; each skipped one, and each
   that replaces a built-in rule by its id, comes back as `rules::Loaded` for the log), loaded

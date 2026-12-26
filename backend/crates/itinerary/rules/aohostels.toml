@@ -1,0 +1,19 @@
+# a&o Hostels and Hotels: the booking confirmation in English ("Booking
+# confirmation", fixtures/aohostels-confirmation.txt), one stay from the
+# arrival to the departure day. The house is the line after "Your booked
+# house", with its street and town on the two lines below. The guest's
+# first and last name are in two separate fields, which a rule cannot put
+# together, so no guest is read.
+id = "aohostels"
+kind = "lodging"
+from = ["aohostels.com"]
+markers = ["Your travel details", "Your booked house"]
+
+[fields]
+reference = 'Booking no\.\s+([A-Z]{2,4}-[A-Z0-9-]{4,20})\b'
+start = '\bArrival\s+(?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year>\d{4})\b'
+end = '\bDeparture\s+(?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year>\d{4})\b'
+place = '^Your booked house (.+)$'
+name = '^Your booked house (.+)$'
+address = '^Your booked house .+\n(.+\n.+)$'
+party_size = '^Persons (\d{1,3}) (?:adult|person)'
