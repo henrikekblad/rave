@@ -193,6 +193,9 @@ bad JSON) and `Sql` is any other SQLite error, with `is_unique()`, `is_no_rows()
 internal error (500, logged, never shown). `with_user_db` and `with_server_db` take a closure
 whose error is anything `From<DbError>`; one still working in `String` says so
 (`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries.
+rave-tasks' queries return `DbError` too, and its operations' `TaskError` takes one with
+`From<DbError>`: not found and invalid keep their meaning, `store::check_limits`' conflict
+(`store::is_limit`) is `TaskError::Limit`, anything else `TaskError::Internal`.
 
 ## Writing a backend test
 
