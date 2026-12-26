@@ -1,0 +1,19 @@
+# Nextcloud AIO 15.3.2 (mastercontainer tag 20261218_164617). AIO refuses a
+# digest in the mastercontainer's image line, and it starts the other
+# containers itself with the mastercontainer's tag: their digests are pinned
+# here. run.sh pulls and checks every line before a run; setup.sh checks
+# that each running nextcloud-aio-* container uses one of these.
+# The containers AIO starts at its defaults (office suite Euro-Office,
+# Imaginary, Talk, Whiteboard on; ClamAV, Fulltextsearch, Talk recording,
+# Docker socket proxy, HaRP off), plus the domain check it runs once.
+ghcr.io/nextcloud-releases/all-in-one:20261218_164617 sha256:99075bdc948d72c0f910e98aa0abf443ff83377824134224507fa3d089c1c9a0
+ghcr.io/nextcloud-releases/aio-apache:20261218_164617 sha256:c606edeccd3e5b653be3894c473161499d621f0f3f4ca4dc2d3a3c4de89d3b22
+ghcr.io/nextcloud-releases/aio-nextcloud:20261218_164617 sha256:43a5fb59cd75ac8441af8fd603c6133fddbf8710d60de8adb334ab0dcd84e8bf
+ghcr.io/nextcloud-releases/aio-postgresql:20261218_164617 sha256:1430f249b54590bea6381fe7303271e13fe4bef3757fc31ed64c7b5a44c2a363
+ghcr.io/nextcloud-releases/aio-redis:20261218_164617 sha256:eb66f0b7bcb56473c9a2dd73e1208f1a2d01b9c9cc7baba4d4e0e4ee117adfe3
+ghcr.io/nextcloud-releases/aio-notify-push:20261218_164617 sha256:8041ba530354af968fd80793f041ff623c3bcc2815cee0f02f2a1a4ecc9068b0
+ghcr.io/nextcloud-releases/aio-eurooffice:20261218_164617 sha256:9c951142d34e91119b2fe2a5f446793ba523b3b6b70a7e60bef3f9c37e083887
+ghcr.io/nextcloud-releases/aio-imaginary:20261218_164617 sha256:cb11f1b8308fd1e17c013733d534bbab8e09735e80b5e2f0138b046474a1ae18
+ghcr.io/nextcloud-releases/aio-talk:20261218_164617 sha256:80e1d03c7a3eaca78de17fef419928978ad3eb77c5980373712a01a6495f1712
+ghcr.io/nextcloud-releases/aio-whiteboard:20261218_164617 sha256:ee48b83b4de953848813eee3cc32996945877a3ea223bf56b0fd2c2923e2b43d
+ghcr.io/nextcloud-releases/aio-domaincheck:20261218_164617 sha256:39c7dd6d505393def589c394515468228423e4ff1641f2a3563c080203c37a35
