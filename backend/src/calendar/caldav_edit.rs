@@ -43,28 +43,8 @@ use super::*;
 use crate::db::calendar::{parse_stored_time, TimeForm};
 use crate::db::calendar_series::{count_before, localize_until, rule_part, rule_with, split_rules, Scope};
 
-/// Why a change was not made.
-#[derive(Debug, Clone, PartialEq)]
-pub enum EditError {
-    NotFound,
-    /// A subscription, a calendar the server does not let the user write to.
-    ReadOnly,
-    /// A meeting someone else organizes.
-    NotOrganizer,
-    /// Changed on the server meanwhile (the fresh copy is stored).
-    Conflict,
-    /// Not something Rave can write (a series without a rule, no UID).
-    Invalid(String),
-    /// The server failed or refused.
-    Server(FetchFail),
-    Internal(String),
-}
-
-impl From<FetchFail> for EditError {
-    fn from(f: FetchFail) -> Self {
-        EditError::Server(f)
-    }
-}
+/// Why a change was not made (`rave-calendar`).
+pub use rave_calendar::fail::EditError;
 
 pub(crate) fn internal(e: String) -> EditError {
     EditError::Internal(e)

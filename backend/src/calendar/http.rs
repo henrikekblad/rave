@@ -175,55 +175,11 @@ impl Resolve for PolicyResolver {
     }
 }
 
-/// Why a fetch failed: a code the page puts in words, and a detail (an HTTP
-/// status, a limit). Never the URL.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FetchFail {
-    pub code: &'static str,
-    pub detail: Option<String>,
-    /// Seconds the server asked to wait (429/503 `Retry-After`).
-    pub retry_after: Option<u64>,
-}
+/// Why a fetch failed (`rave-calendar`).
+pub use rave_calendar::fail::FetchFail;
 
 /// The error codes of fetches and of reading what they return (`rave-calendar`).
 pub use rave_calendar::codes;
-
-impl FetchFail {
-    pub fn new(code: &'static str) -> Self {
-        FetchFail { code, detail: None, retry_after: None }
-    }
-
-    pub fn detail(mut self, d: impl Into<String>) -> Self {
-        self.detail = Some(d.into());
-        self
-    }
-
-    /// Errors that the same URL will give again (no point retrying soon).
-    pub fn is_permanent(&self) -> bool {
-        matches!(
-            self.code,
-            codes::BAD_URL
-                | codes::REFUSED
-                | codes::HTTP_NOT_ALLOWED
-                | codes::NOT_FOUND
-                | codes::DENIED
-                | codes::NOT_CALENDAR
-                | codes::AUTH
-                | codes::NO_CALDAV
-                | codes::NO_CARDDAV
-                | codes::CROSS_ORIGIN
-        )
-    }
-}
-
-impl std::fmt::Display for FetchFail {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.detail {
-            Some(d) => write!(f, "{} ({d})", self.code),
-            None => write!(f, "{}", self.code),
-        }
-    }
-}
 
 /// `webcal://` and `webcals://` as https (calendar apps' scheme for "subscribe").
 pub fn normalize_url(raw: &str) -> String {
