@@ -43,9 +43,13 @@ object PushPictures {
     private const val DIR = "notif"
     private const val KEEP_MS = 24L * 60 * 60 * 1000
 
-    class Fetched(val avatar: Bitmap?, val image: Uri?)
+    /**
+     * [avatar] made round (a person's icon), [photo] the same picture square (for a conversation's
+     * shortcut, whose icon the system masks itself), [image] saved for the system.
+     */
+    class Fetched(val avatar: Bitmap?, val image: Uri?, val photo: Bitmap? = null)
 
-    /** Fetch [avatar] (made round) and [image] (saved for the system); either may be null. */
+    /** Fetch [avatar] and [image]; either may be null. */
     fun fetch(context: Context, avatar: String?, image: String?): Fetched {
         val origin = Prefs(context).origin
         val avatarUrl = PushPicture.url(origin, avatar)
@@ -53,7 +57,7 @@ object PushPictures {
         if (avatarUrl == null && imageUrl == null) return Fetched(null, null)
         val pool = Executors.newFixedThreadPool(2)
         try {
-            val a = avatarUrl?.let { url -> pool.submit(Callable { download(url)?.let(::decode)?.let(::round) }) }
+            val a = avatarUrl?.let { url -> pool.submit(Callable { download(url)?.let(::decode)?.let(::square) }) }
             val i = imageUrl?.let { url -> pool.submit(Callable { download(url)?.let { save(context, it) } }) }
             val deadline = System.currentTimeMillis() + BUDGET_MS
             fun <T> wait(f: java.util.concurrent.Future<T>?): T? = try {
@@ -63,7 +67,8 @@ object PushPictures {
                 f?.cancel(true)
                 null
             }
-            return Fetched(wait(a), wait(i))
+            val photo = wait(a)
+            return Fetched(photo?.let(::round), wait(i), photo)
         } finally {
             pool.shutdownNow()
         }
@@ -100,6 +105,13 @@ object PushPictures {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 1024 || bounds.outHeight > 1024) return null
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    /** The middle square of [src]. */
+    private fun square(src: Bitmap): Bitmap {
+        val side = minOf(src.width, src.height)
+        if (src.width == src.height) return src
+        return Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
     }
 
     /** A round crop of [src], as conversation avatars are shown. */

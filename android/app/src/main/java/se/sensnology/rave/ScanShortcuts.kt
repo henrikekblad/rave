@@ -7,11 +7,13 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import se.sensnology.rave.core.ScanPresets
+import se.sensnology.rave.push.ConversationShortcuts
 
 /**
  * The scan folders as launcher shortcuts ("Scan to Private"), next to the static *Scan* and
  * *Change server* (res/xml/shortcuts.xml). Dynamic shortcuts: as many as the launcher takes, in
- * the user's order; each can be pinned to the home screen like any other. A preset the user
+ * the user's order, before the chats' conversation shortcuts ([ConversationShortcuts]), which
+ * make room for them; each can be pinned to the home screen like any other. A preset the user
  * removes has its pinned copy turned off; signing out and *Change server* remove them all.
  */
 object ScanShortcuts {
@@ -29,7 +31,14 @@ object ScanShortcuts {
             if (all.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, all)
             val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
             val shown = ScanPresets.forLauncher(presets, max).map { p -> all.first { it.id == ScanPresets.shortcutId(p) } }
-            ShortcutManagerCompat.setDynamicShortcuts(context, shown)
+            // Not setDynamicShortcuts: that would drop the chats' conversation shortcuts too. The
+            // scan folders no longer shown go, and conversations make room (least recent first).
+            val stale = ShortcutManagerCompat.getDynamicShortcuts(context)
+                .map { it.id }
+                .filter { id -> id.startsWith(ScanPresets.SHORTCUT_PREFIX) && shown.none { it.id == id } }
+            val crowded = ConversationShortcuts.overflow(context, max - ScanPresets.STATIC_SHORTCUTS - shown.size)
+            if (stale.isNotEmpty() || crowded.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, stale + crowded)
+            if (shown.isNotEmpty()) ShortcutManagerCompat.addDynamicShortcuts(context, shown)
             // Pinned copies of those past the limit get the new name too.
             val rest = all.filter { a -> shown.none { it.id == a.id } }
             if (rest.isNotEmpty()) ShortcutManagerCompat.updateShortcuts(context, rest)
