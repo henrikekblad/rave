@@ -117,7 +117,7 @@ admin_password=$(secret admin_password)
 # double_puppet.secrets). Not exclusive: users still register normally. Only
 # the bridges get the token (bridge.env).
 #
-# Only the local parts Rave gives its users (backend/src/matrix/internal.rs:
+# Only the local parts Rave gives its users (backend/crates/chat/src/internal.rs:
 # they start with a-z or 0-9), and not the homeserver's own: neither the
 # admin account (_rave_admin, starting with _) nor the server's user
 # (@conduit), which runs the admin room. The regex crate has no lookahead,

@@ -134,6 +134,7 @@ rest, and no single `rustc` holds all the code at once:
 | `rave-text` (`crates/text`) | The plain text of mail bodies: message snippets, HTML made plain (used by `rave-decode` and `rave-db`) | `crate::snippet` |
 | `rave-smime` (`crates/smime`) | S/MIME in received mail: which messages are S/MIME, signatures checked (OpenSSL) against the system's roots and Mozilla's email roots (`roots/mozilla-email.pem`, made by `roots/generate.py` from a pinned NSS `certdata.txt`, MPL 2.0), the content of opaque signed mail, an encrypted message's envelope as DER for the browser | `crate::smime` and `routes::smime` use it |
 | `rave-calendar` (`crates/calendar`) | The calendar without the server around it: iCalendar read and edited, time zones, `.ics` files and subscribed feeds, CalDAV objects to and from Rave's events, the calendar tables with recurrence and RDATE expansion, the fetch error codes, the event colours, and what a guest or a shared calendar's member sees of an event | `crate::calendar::{ical_edit, tz, ics, feed, safe_link}`, `crate::caldav_server::ical_map`, `crate::db::{calendar, calendar_series, calendars}`, `crate::calendar::http::codes`, `crate::calendar::store::{PALETTE, nearest_color}`, `crate::calendar::sharing::{Role, SharedInfo}`, `crate::calendar::scheduling::own::GuestView` |
+| `rave-chat` (`crates/chat`) | Chat without the server around it (feature `matrix`, with matrix-sdk): rooms and what the chat list shows of them, bridge special messages, contact names for numbers, notification levels and snoozes, personal history removal, media and the media cache, large uploads and files not kept, the bridges' provisioning API and internal mode, device verification, sync supervision and slow-request timing; without `matrix` only `ChatPerson` and the board room type | `crate::matrix::{rooms, special, names, mute, history, media, upload, unkept, bridges, internal, verify, supervise, timing, Account, now_ms}`, `crate::matrix::boards::is_board`, `crate::contacts::chat_suggest::ChatPerson`, `crate::tasks::shared::ROOM_TYPE` |
 
 The server re-exports each module at its old path (`pub use rave_decode::ocr::pdf` and the like),
 so the rest of its code does not know the difference: `src/db/mod.rs` is `pub use rave_db::*` plus
@@ -141,7 +142,13 @@ the calendar's tables (rave-calendar, with the iCalendar code that reads a serie
 the tables whose queries need the server's own code, which stay there (the tag and bulk jobs':
 their undo reads the job plans). Fetching calendars (subscriptions, CalDAV accounts, Google,
 Microsoft), the routes, the CalDAV server's handlers and store, sharing, scheduling, reminders and
-free/busy stay in the server: they need its state, HTTP client or mail. A new migration goes in `crates/db/migrations/` (the server database's in
+free/busy stay in the server: they need its state, HTTP client or mail. Of the chat, the clients
+themselves (`MatrixManager`, its sync handlers, push and webhooks), external accounts, the chat
+search index, the rooms' newest pages (`pages`, sealed with the server's `SecretBox`) and
+removed rooms (`gone`), shared boards, the routes and the agents' tools stay in the server; it gives
+rave-chat what it needs at start (`history::init`: the user databases and how a room's indexed
+documents are removed, `RoomUpdates` for the event bus), and `media` and `timing` there add the
+parts that need the running clients or axum (`retention_changed`, `slow_requests`). A new migration goes in `crates/db/migrations/` (the server database's in
 `crates/db/migrations_server/`). What the crates need of the server stays in the server (the OCR
 worker's limits and slots, routes, sessions): a crate never depends on the server. A crate has only
 the dependencies and features it uses; the server's features `ocr`, `heic`, `matrix`, `stickers`
@@ -150,7 +157,7 @@ and `ts-export` turn on the crates' own. Dependencies used by more than one memb
 crates have the fixed version `0.0.0` (never published; a release bumps only the server).
 
 `cargo build`, `cargo test` and `cargo clippy` in `backend/` take every member;
-`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`, `-p rave-smime`, `-p rave-calendar`) runs one
+`cargo test -p rave-decode` (or `-p rave-sieve`, `-p rave-doc-fields`, `-p rave-db`, `-p rave-text`, `-p rave-smime`, `-p rave-calendar`, `-p rave-chat --features matrix`) runs one
 crate's tests without building the server. `cargo test --bins` runs only the server's: add `--lib`
 for the crates'. A crate's test fixtures the server's tests use are behind its `test-support`
 feature (the server's dev-dependency turns it on): rave-db's makes a new user database in tests a
