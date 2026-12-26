@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Ei tarkistettu: myöntäjän listaa ei voitu käyttää",
       "revocationNoList": "Ei tarkistettu: varmenne ei nimeä listaa",
       "revocationReasons": {
-        "key_compromise": "avain on vaarantunut",
-        "ca_compromise": "myöntäjä on vaarantunut",
-        "affiliation_changed": "organisaatio on muuttunut",
+        "keyCompromise": "avain on vaarantunut",
+        "caCompromise": "myöntäjä on vaarantunut",
+        "affiliationChanged": "organisaatio on muuttunut",
         "superseded": "korvattu uudella varmenteella",
-        "cessation_of_operation": "ei enää käytössä",
-        "certificate_hold": "tilapäisesti jäädytetty",
-        "privilege_withdrawn": "oikeus on peruttu"
+        "cessationOfOperation": "ei enää käytössä",
+        "certificateHold": "tilapäisesti jäädytetty",
+        "privilegeWithdrawn": "oikeus on peruttu"
       }
     },
     "recipients": {

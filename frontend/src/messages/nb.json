@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Ikke kontrollert: utstederens liste kunne ikke brukes",
       "revocationNoList": "Ikke kontrollert: sertifikatet oppgir ingen liste",
       "revocationReasons": {
-        "key_compromise": "nøkkelen er kompromittert",
-        "ca_compromise": "utstederen er kompromittert",
-        "affiliation_changed": "tilhørigheten er endret",
+        "keyCompromise": "nøkkelen er kompromittert",
+        "caCompromise": "utstederen er kompromittert",
+        "affiliationChanged": "tilhørigheten er endret",
         "superseded": "erstattet av et nytt sertifikat",
-        "cessation_of_operation": "brukes ikke lenger",
-        "certificate_hold": "midlertidig sperret",
-        "privilege_withdrawn": "rettigheten er trukket tilbake"
+        "cessationOfOperation": "brukes ikke lenger",
+        "certificateHold": "midlertidig sperret",
+        "privilegeWithdrawn": "rettigheten er trukket tilbake"
       }
     },
     "recipients": {

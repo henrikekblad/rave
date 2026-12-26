@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Niet gecontroleerd: de lijst van de instantie was niet bruikbaar",
       "revocationNoList": "Niet gecontroleerd: het certificaat noemt geen lijst",
       "revocationReasons": {
-        "key_compromise": "sleutel gecompromitteerd",
-        "ca_compromise": "instantie gecompromitteerd",
-        "affiliation_changed": "aansluiting gewijzigd",
+        "keyCompromise": "sleutel gecompromitteerd",
+        "caCompromise": "instantie gecompromitteerd",
+        "affiliationChanged": "aansluiting gewijzigd",
         "superseded": "vervangen door een nieuw certificaat",
-        "cessation_of_operation": "niet meer in gebruik",
-        "certificate_hold": "tijdelijk geblokkeerd",
-        "privilege_withdrawn": "bevoegdheid ingetrokken"
+        "cessationOfOperation": "niet meer in gebruik",
+        "certificateHold": "tijdelijk geblokkeerd",
+        "privilegeWithdrawn": "bevoegdheid ingetrokken"
       }
     },
     "recipients": {

@@ -57,15 +57,16 @@ function Row({ label, children, mono }: { label: string; children: React.ReactNo
 
 type Translate = ReturnType<typeof useTranslations<"reader.smime">>;
 
-const REASONS = [
-  "key_compromise",
-  "ca_compromise",
-  "affiliation_changed",
-  "superseded",
-  "cessation_of_operation",
-  "certificate_hold",
-  "privilege_withdrawn",
-] as const;
+/** The server's revocation reasons and their message keys. */
+const REASONS = {
+  key_compromise: "keyCompromise",
+  ca_compromise: "caCompromise",
+  affiliation_changed: "affiliationChanged",
+  superseded: "superseded",
+  cessation_of_operation: "cessationOfOperation",
+  certificate_hold: "certificateHold",
+  privilege_withdrawn: "privilegeWithdrawn",
+} as const;
 
 /** The Revocation row: revoked (when, why), not revoked (the list's date), or why it was not checked. */
 export function revocationText(t: Translate, r: SmimeRevocation | null): string {
@@ -78,7 +79,7 @@ export function revocationText(t: Translate, r: SmimeRevocation | null): string 
         r.revoked_at != null
           ? t(r.issuer_revoked ? "revocationIssuerRevoked" : "revocationRevoked", { date: formatDate(r.revoked_at) })
           : t(r.issuer_revoked ? "revocationIssuerRevokedNoDate" : "revocationRevokedNoDate");
-      const reason = REASONS.find((k) => k === r.revoked_reason);
+      const reason = r.revoked_reason && Object.hasOwn(REASONS, r.revoked_reason) ? REASONS[r.revoked_reason as keyof typeof REASONS] : undefined;
       return reason ? `${when}: ${t(`revocationReasons.${reason}`)}` : when;
     }
     default:

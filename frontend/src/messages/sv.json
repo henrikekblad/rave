@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Inte kontrollerat: utfärdarens lista gick inte att använda",
       "revocationNoList": "Inte kontrollerat: certifikatet anger ingen lista",
       "revocationReasons": {
-        "key_compromise": "nyckeln har röjts",
-        "ca_compromise": "utfärdaren har röjts",
-        "affiliation_changed": "tillhörigheten har ändrats",
+        "keyCompromise": "nyckeln har röjts",
+        "caCompromise": "utfärdaren har röjts",
+        "affiliationChanged": "tillhörigheten har ändrats",
         "superseded": "ersatt av ett nytt certifikat",
-        "cessation_of_operation": "används inte längre",
-        "certificate_hold": "spärrat tillfälligt",
-        "privilege_withdrawn": "behörigheten har dragits in"
+        "cessationOfOperation": "används inte längre",
+        "certificateHold": "spärrat tillfälligt",
+        "privilegeWithdrawn": "behörigheten har dragits in"
       }
     },
     "recipients": {

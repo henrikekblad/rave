@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Nicht geprüft: Die Liste der Stelle war nicht verwendbar",
       "revocationNoList": "Nicht geprüft: Das Zertifikat nennt keine Liste",
       "revocationReasons": {
-        "key_compromise": "Schlüssel kompromittiert",
-        "ca_compromise": "Zertifizierungsstelle kompromittiert",
-        "affiliation_changed": "Zugehörigkeit geändert",
+        "keyCompromise": "Schlüssel kompromittiert",
+        "caCompromise": "Zertifizierungsstelle kompromittiert",
+        "affiliationChanged": "Zugehörigkeit geändert",
         "superseded": "durch ein neues Zertifikat ersetzt",
-        "cessation_of_operation": "nicht mehr in Gebrauch",
-        "certificate_hold": "vorläufig gesperrt",
-        "privilege_withdrawn": "Berechtigung entzogen"
+        "cessationOfOperation": "nicht mehr in Gebrauch",
+        "certificateHold": "vorläufig gesperrt",
+        "privilegeWithdrawn": "Berechtigung entzogen"
       }
     },
     "recipients": {

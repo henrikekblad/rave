@@ -4481,13 +4481,13 @@
       "revocationUnusable": "No comprobado: no se pudo usar la lista de la autoridad",
       "revocationNoList": "No comprobado: el certificado no indica ninguna lista",
       "revocationReasons": {
-        "key_compromise": "clave comprometida",
-        "ca_compromise": "autoridad comprometida",
-        "affiliation_changed": "afiliación cambiada",
+        "keyCompromise": "clave comprometida",
+        "caCompromise": "autoridad comprometida",
+        "affiliationChanged": "afiliación cambiada",
         "superseded": "sustituido por un nuevo certificado",
-        "cessation_of_operation": "ya no se usa",
-        "certificate_hold": "suspendido",
-        "privilege_withdrawn": "privilegio retirado"
+        "cessationOfOperation": "ya no se usa",
+        "certificateHold": "suspendido",
+        "privilegeWithdrawn": "privilegio retirado"
       }
     },
     "recipients": {

@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Not checked: the authority's list could not be used",
       "revocationNoList": "Not checked: the certificate names no list",
       "revocationReasons": {
-        "key_compromise": "the key was compromised",
-        "ca_compromise": "the authority was compromised",
-        "affiliation_changed": "affiliation changed",
+        "keyCompromise": "the key was compromised",
+        "caCompromise": "the authority was compromised",
+        "affiliationChanged": "affiliation changed",
         "superseded": "replaced by a new certificate",
-        "cessation_of_operation": "no longer in use",
-        "certificate_hold": "on hold",
-        "privilege_withdrawn": "privilege withdrawn"
+        "cessationOfOperation": "no longer in use",
+        "certificateHold": "on hold",
+        "privilegeWithdrawn": "privilege withdrawn"
       }
     },
     "recipients": {

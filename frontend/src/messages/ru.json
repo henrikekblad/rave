@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Не проверено: список центра не удалось использовать",
       "revocationNoList": "Не проверено: в сертификате не указан список",
       "revocationReasons": {
-        "key_compromise": "ключ скомпрометирован",
-        "ca_compromise": "центр скомпрометирован",
-        "affiliation_changed": "изменилась принадлежность",
+        "keyCompromise": "ключ скомпрометирован",
+        "caCompromise": "центр скомпрометирован",
+        "affiliationChanged": "изменилась принадлежность",
         "superseded": "заменён новым сертификатом",
-        "cessation_of_operation": "больше не используется",
-        "certificate_hold": "временно приостановлен",
-        "privilege_withdrawn": "полномочия отозваны"
+        "cessationOfOperation": "больше не используется",
+        "certificateHold": "временно приостановлен",
+        "privilegeWithdrawn": "полномочия отозваны"
       }
     },
     "recipients": {

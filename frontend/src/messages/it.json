@@ -4481,13 +4481,13 @@
       "revocationUnusable": "Non verificato: l'elenco dell'autorità non è utilizzabile",
       "revocationNoList": "Non verificato: il certificato non indica alcun elenco",
       "revocationReasons": {
-        "key_compromise": "chiave compromessa",
-        "ca_compromise": "autorità compromessa",
-        "affiliation_changed": "affiliazione cambiata",
+        "keyCompromise": "chiave compromessa",
+        "caCompromise": "autorità compromessa",
+        "affiliationChanged": "affiliazione cambiata",
         "superseded": "sostituito da un nuovo certificato",
-        "cessation_of_operation": "non più in uso",
-        "certificate_hold": "sospeso",
-        "privilege_withdrawn": "privilegio revocato"
+        "cessationOfOperation": "non più in uso",
+        "certificateHold": "sospeso",
+        "privilegeWithdrawn": "privilegio revocato"
       }
     },
     "recipients": {
