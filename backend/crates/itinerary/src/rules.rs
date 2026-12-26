@@ -148,6 +148,20 @@ pub struct Rule {
     fields: BTreeMap<&'static str, Regex>,
 }
 
+/// Where a rule file fails to parse, by line and column only: the parser's
+/// message quotes the file's text, which is not for the log.
+fn toml_error(e: &toml::de::Error, text: &str) -> String {
+    match e.span() {
+        Some(span) => {
+            let before = &text[..span.start.min(text.len())];
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+            format!("not a valid rule file (line {line}, column {column})")
+        }
+        None => "not a valid rule file".into(),
+    }
+}
+
 fn compile(pattern: &str) -> Result<Regex, String> {
     RegexBuilder::new(pattern).multi_line(true).size_limit(MAX_REGEX).build().map_err(|e| e.to_string())
 }
@@ -155,7 +169,7 @@ fn compile(pattern: &str) -> Result<Regex, String> {
 impl Rule {
     /// Parses and checks a rule file.
     pub fn parse(toml_text: &str) -> Result<Rule, String> {
-        let f: RuleFile = toml::from_str(toml_text).map_err(|e| e.to_string())?;
+        let f: RuleFile = toml::from_str(toml_text).map_err(|e| toml_error(&e, toml_text))?;
         let id = f.id.clone();
         let err = |e: String| format!("rule {id}: {e}");
         let kind = Kind::parse(&f.kind).ok_or_else(|| err(format!("unknown kind {}", f.kind)))?;
@@ -421,7 +435,11 @@ pub enum Loaded {
 type RuleFiles = Vec<(String, Result<String, String>)>;
 
 /// The `*.toml` files of `dir` by name, each with its text or why it is
-/// not read (too large, not UTF-8, not a file, one too many).
+/// not read (too large, not UTF-8, not a file, one too many). A symbolic
+/// link is followed only to a regular file (as a container's mounted
+/// configuration has them): a link to a directory, a device or a pipe is
+/// skipped, and nothing is read past [`MAX_RULE_FILE`] bytes however the
+/// file grows.
 fn read_dir(dir: &Path) -> Result<RuleFiles, String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut names: Vec<(String, std::path::PathBuf)> = entries
@@ -438,16 +456,32 @@ fn read_dir(dir: &Path) -> Result<RuleFiles, String> {
         let text = if i >= MAX_RULE_FILES {
             Err(format!("more than {MAX_RULE_FILES} rule files"))
         } else {
-            match std::fs::metadata(&path) {
-                Err(e) => Err(e.to_string()),
-                Ok(m) if !m.is_file() => Err("not a file".into()),
-                Ok(m) if m.len() > MAX_RULE_FILE as u64 => Err(format!("larger than {} kB", MAX_RULE_FILE >> 10)),
-                Ok(_) => std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| String::from_utf8(b).map_err(|_| "not UTF-8 text".into())),
-            }
+            read_rule_file(&path)
         };
         out.push((name, text));
     }
     Ok(out)
+}
+
+/// One rule file's text ([`read_dir`]).
+fn read_rule_file(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let link = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    // A link: what it points to (it must be a regular file, as any other).
+    let meta = if link.file_type().is_symlink() { std::fs::metadata(path).map_err(|e| e.to_string())? } else { link };
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    let too_large = || format!("larger than {} kB", MAX_RULE_FILE >> 10);
+    if meta.len() > MAX_RULE_FILE as u64 {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(MAX_RULE_FILE as u64 + 1).read_to_end(&mut bytes)).map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_RULE_FILE {
+        return Err(too_large());
+    }
+    String::from_utf8(bytes).map_err(|_| "not UTF-8 text".into())
 }
 
 /// The texts of a mail the rules read.
@@ -791,20 +825,38 @@ mod tests {
         std::fs::write(dir.join("40-binary.toml"), [0xff, 0xfe, 0x00]).unwrap();
         std::fs::write(dir.join("50-again.toml"), rail).unwrap();
         std::fs::create_dir(dir.join("60-dir.toml")).unwrap();
+        // A link to a directory is skipped; one to a rule file is read.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("60-dir.toml"), dir.join("65-link-dir.toml")).unwrap();
+            let elsewhere = scratch_dir("rules-target");
+            std::fs::write(elsewhere.join("air.toml"), include_str!("../rules/examples/example-air.toml")).unwrap();
+            std::os::unix::fs::symlink(elsewhere.join("air.toml"), dir.join("80-air.toml")).unwrap();
+        }
+        // A syntax error: where, not what the file says.
+        std::fs::write(dir.join("90-syntax.toml"), "id = \"secret-looking value\nkind = 1\n").unwrap();
         // A fix for a built-in rule: the same id.
         let fix = include_str!("../rules/sj.toml").replace(r#"markers = ["Bokningsnummer", "Tack för att du reser med oss"]"#, r#"markers = ["Bokningsnummer"]"#);
         std::fs::write(dir.join("70-sj.toml"), &fix).unwrap();
 
         let (rules, log) = Rules::builtin_with_dir(&dir).unwrap();
         let skipped: Vec<&str> = log.iter().filter_map(|l| if let Loaded::Skipped { file, .. } = l { Some(file.as_str()) } else { None }).collect();
-        assert_eq!(skipped, ["20-broken.toml", "30-large.toml", "40-binary.toml", "50-again.toml", "60-dir.toml"], "{log:#?}");
+        let mut expected = vec!["20-broken.toml", "30-large.toml", "40-binary.toml", "50-again.toml", "60-dir.toml"];
+        if cfg!(unix) {
+            expected.push("65-link-dir.toml");
+        }
+        expected.push("90-syntax.toml");
+        assert_eq!(skipped, expected, "{log:#?}");
+        let syntax = log.iter().find_map(|l| if let Loaded::Skipped { file, reason } = l { (file == "90-syntax.toml").then_some(reason) } else { None }).unwrap();
+        assert!(syntax.starts_with("not a valid rule file (line 1, column ") && !syntax.contains("secret"), "{syntax}");
         assert!(log.contains(&Loaded::Added { file: "10-rail.toml".into(), id: "example-rail".into() }));
         assert!(log.contains(&Loaded::Replaced { file: "70-sj.toml".into(), id: "sj".into() }));
         assert!(matches!(&log[1], Loaded::Skipped { reason, .. } if reason.contains("unknown kind boat")), "{log:#?}");
         assert!(matches!(&log[4], Loaded::Skipped { reason, .. } if reason.contains("10-rail.toml")), "{log:#?}");
         // The built-in rule once, the administrator's in its place.
         let ids: Vec<&str> = rules.0.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!((ids.len(), ids[0], ids[ids.len() - 1]), (BUILTIN.len() + 1, "sj", "example-rail"), "{ids:?}");
+        let theirs = if cfg!(unix) { ["example-rail", "example-air"].as_slice() } else { ["example-rail"].as_slice() };
+        assert_eq!((ids.len(), ids[0], &ids[BUILTIN.len()..]), (BUILTIN.len() + theirs.len(), "sj", theirs), "{ids:?}");
         assert_eq!(rules.0[0].markers, ["bokningsnummer"]);
         // Both read mail.
         let m = mail("no-reply@rail.example.com", "Booking confirmation");
