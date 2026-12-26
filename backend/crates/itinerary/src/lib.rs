@@ -10,6 +10,9 @@
 //! - [`uic`]: rail tickets in the UIC 918.3 container (the records, the
 //!   ticket's issuer, key and issue time, the RCT2 or plain layout). Signed
 //!   formats that cannot be read without the issuer's keys are skipped.
+//! - [`fcb`]: the ticket's data in the UIC's Flexible Content Barcode (ASN.1
+//!   unaligned PER, read with the UIC's own modules): its reservations and
+//!   one-day tickets as bookings.
 //! - [`pkpass`]: Apple Wallet passes, a zip with a `pass.json`; its barcode
 //!   (often a BCBP) and its semantic tags.
 //! - [`rules`]: per-sender extractors in TOML (`rules/*.toml`), matched on
@@ -34,6 +37,7 @@
 
 pub mod bcbp;
 pub mod codes;
+pub mod fcb;
 pub mod merge;
 pub mod pkpass;
 pub mod rules;
