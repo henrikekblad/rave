@@ -1,6 +1,6 @@
 //! Linking with writes to the address books against the in-process fakes of
-//! a CardDAV server ([`address_books::tests`]) and Google's People API
-//! ([`super::super::google::tests`]): fill in both, move into one book,
+//! a CardDAV server ([`crate::contacts::address_books::tests`]) and Google's People API
+//! ([`super::google::tests`]): fill in both, move into one book,
 //! read-only books, a partial run finished, and undo of each.
 
 use std::collections::HashMap;
@@ -9,9 +9,17 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::*;
+use rusqlite::Connection;
+
 use crate::calendar::caldav_accounts::{AddInput, CalDavAccounts};
-use crate::contacts::merge;
+use crate::contacts::book_merge::*;
+use crate::contacts::books::Books;
+use crate::contacts::merge::{self, UndoError, Undone};
+use crate::contacts::people::{self, LinkInput, Linked};
+use crate::contacts::vcard::{Fields, MAX_ENTRIES};
+use crate::contacts::duplicates;
+use crate::db;
+use crate::db::contacts::{Contact, Entry};
 use crate::calendar::google::GoogleCalendar;
 use crate::calendar::http::{CalendarHttp, PrivateHosts};
 use crate::contacts::address_books::tests as dav_fake;
@@ -97,7 +105,7 @@ impl Fx {
     }
 
     pub(super) fn books(&self) -> Books<'_> {
-        Books::new(&self.pool, Some(self.people()), Some(&self.svc))
+        Books::new(&self.pool, Some(Box::new(self.people())), Some(&*self.svc))
     }
 
     pub(super) async fn google_on(&self) {
@@ -504,10 +512,10 @@ async fn undo_of_a_refused_delete_gives_the_chat_people_back_and_a_deleted_part_
     let rid = rep.id;
     let saved = f.db(move |c| c.query_row("SELECT after FROM contact_merges WHERE id = ?1", [rid], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())).await;
     let broken = {
-        let mut rec = record_of(&saved).unwrap();
-        let n = rec.parts.iter().position(|p| p.role == "move").unwrap();
-        (rec.parts[n].state, rec.parts[n].book) = ("deleted".into(), None);
-        rec
+        let mut v: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        let part = v["write"]["parts"].as_array_mut().unwrap().iter_mut().find(|p| p["role"] == "move").unwrap();
+        (part["state"], part["book"]) = (json!("deleted"), serde_json::Value::Null);
+        record_of(&v.to_string()).unwrap()
     };
     f.db(move |c| store(c, rid, &broken)).await;
     assert!(matches!(f.undo(rep.id).await, Err(UndoFail::Partial(_))));
@@ -594,3 +602,6 @@ fn kinds_of_added_entries_are_kept() {
     other.phones = vec![Entry { value: "+46 8 1234 5678".into(), kind: Kind::of(&["work"]) }];
     assert_eq!(missing(&card, &[other], None, true).phones[0].kind, Kind::of(&["work"]));
 }
+
+#[path = "book_merge/in_book_tests.rs"]
+mod in_book;

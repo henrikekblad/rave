@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::contacts::vcard::{normalize_birthday, Fields, MAX_ADDRESS_PART_CHARS, MAX_EMAIL_CHARS, MAX_ENTRIES, MAX_NOTE_CHARS, MAX_PHONE_CHARS, MAX_TEXT_CHARS};
+use crate::vcard::{normalize_birthday, Fields, MAX_ADDRESS_PART_CHARS, MAX_EMAIL_CHARS, MAX_ENTRIES, MAX_NOTE_CHARS, MAX_PHONE_CHARS, MAX_TEXT_CHARS};
 use crate::db::contacts::{Contact, Entry, Kind, PostalAddress};
 
 /// Rows the mapping step shows of a file it does not know.

@@ -18,17 +18,24 @@
 //! - [`lookup`]: the Contacts list and address autocomplete, for the web and AI agents.
 //!
 //! Contacts themselves are stored by `db::contacts`.
+//!
+//! `vcard`, `csv`, `duplicates`, `merge`, `people`, `book_merge`,
+//! `chat_suggest`, what `address_books` keeps and the dispatch of `books`
+//! are `rave-contacts` (crates/contacts), re-exported here; the protocols
+//! (CardDAV, Google's People API), the sync, and the writes of the contact
+//! form and of AI agents stay in the server.
 
 pub mod address_books;
-pub mod book_merge;
 pub mod books;
 pub mod carddav;
-pub mod chat_suggest;
-pub mod csv;
-pub mod duplicates;
 pub mod google;
 pub mod lookup;
-pub mod merge;
-pub mod people;
-pub mod vcard;
 pub mod write;
+
+pub use rave_contacts::{book_merge, chat_suggest, csv, duplicates, merge, people, vcard};
+
+/// Linking with writes to the books, against the fakes of a CardDAV server
+/// and of Google's People API (the server's clients).
+#[cfg(test)]
+#[path = "book_merge_tests.rs"]
+mod book_merge_tests;

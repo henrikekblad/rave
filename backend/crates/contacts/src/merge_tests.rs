@@ -4,7 +4,7 @@
 //! addresses are refused; each merge of a bulk run is undone on its own.
 
 use super::*;
-use crate::contacts::duplicates::{default_fields, token};
+use crate::duplicates::{default_fields, token};
 
 const NOW: i64 = 1_800_000_000;
 
@@ -257,7 +257,7 @@ fn a_merge_merged_again_is_undone_after_the_later_one() {
 // Contacts of Rave's own folded into an address-book contact
 // ---------------------------------------------------------------------------
 
-use crate::contacts::address_books::{apply_card, contact_of_card, forget_cards};
+use crate::address_books::{apply_card, contact_of_card, forget_cards};
 
 /// A writable CardDAV book with Anna's card (one address, one phone).
 fn card_book(conn: &Connection) -> i64 {

@@ -521,7 +521,7 @@ impl Ctx {
         match source {
             Source::Own => true,
             Source::Book { id: _, google } => {
-                let books = crate::contacts::books::Books::global(&self.services.db_pool_manager);
+                let books = crate::contacts::books::global(&self.services.db_pool_manager);
                 // The account's id does not matter for whether its kind is served.
                 books.serves(if google { BookOwner::Google(0) } else { BookOwner::CalDav(0) })
             }
@@ -789,7 +789,7 @@ impl Ctx {
                     let before = existing.map(|e| e.card.clone()).unwrap_or_default();
                     let added = vcard::lacking_lines(&before, &vcard::unread_lines(sent));
                     let removed = if before.is_empty() { Vec::new() } else { vcard::lacking_lines(sent, &vcard::unread_lines(&before)) };
-                    let books = crate::contacts::books::Books::global(pool);
+                    let books = crate::contacts::books::global(pool);
                     let carry = |items| crate::contacts::books::Carried { items, ..Default::default() };
                     let target = id.to_string();
                     if !added.is_empty() {

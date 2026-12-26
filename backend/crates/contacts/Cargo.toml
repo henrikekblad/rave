@@ -1,0 +1,40 @@
+[package]
+name = "rave-contacts"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's contacts: vCards, CSV, the address books' cards and contacts, duplicates, merges, linked people, chat suggestions"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The pool and the write transactions, the contacts' tables (crates/db).
+rave-db = { workspace = true }
+# Text clipped as the calendar does, and why a write to a book failed (crates/calendar).
+rave-calendar = { workspace = true }
+# `ChatPerson` (the plain types only, without matrix-sdk).
+rave-chat = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+sha2 = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+base64 = { workspace = true }
+encoding_rs = { workspace = true }
+futures = { workspace = true }
+# Contacts CSV import/export (Gmail, Outlook and spreadsheet layouts): quoted
+# fields with commas and line breaks, and Windows-1252 / UTF-16 files
+# (encoding_rs is already in the tree via axum's multipart).
+csv = "1"
+
+[dev-dependencies]
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }

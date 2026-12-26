@@ -36,6 +36,7 @@ rave-smime = { path = "crates/smime" }
 rave-calendar = { path = "crates/calendar" }
 rave-chat = { path = "crates/chat" }
 rave-files = { path = "crates/files" }
+rave-contacts = { path = "crates/contacts" }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
 rusqlite = { version = "0.41", features = ["bundled", "functions", "fallible_uint"] }
@@ -99,6 +100,10 @@ rave-files = { workspace = true }
 # their sync, rooms, notification levels, history removal, media and uploads,
 # bridges, verification, the chat routes' handlers; the server is its host.
 rave-chat = { workspace = true }
+# Contacts without the server around them: vCards, CSV, the address books'
+# cards and contacts, duplicates, merges, linked people, chat suggestions
+# (crates/contacts).
+rave-contacts = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { version = "0.6", features = ["all"] }
@@ -123,10 +128,6 @@ sha2 = { workspace = true }
 rusqlite = { workspace = true }
 async-trait = "0.1.89"
 mail-parser = { workspace = true }
-# Contacts CSV import/export (Gmail, Outlook and spreadsheet layouts): quoted
-# fields with commas and line breaks, and Windows-1252 / UTF-16 files
-# (encoding_rs is already in the tree via axum's multipart).
-csv = "1"
 encoding_rs = { workspace = true }
 futures = { workspace = true }
 # Files uploads: the multipart parser axum uses, on a metered body, so text

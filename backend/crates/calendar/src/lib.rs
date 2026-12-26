@@ -1,7 +1,8 @@
 //! Rave's calendar without the server around it: iCalendar read and edited
 //! (`ical_edit`), time zones (`tz`), `.ics` files (`ics`) and subscribed
 //! feeds (`feed`), CalDAV objects to and from Rave's events (`ical_map`), and
-//! the calendar tables with their recurrence and RDATE expansion (`db`).
+//! the calendar tables with their recurrence and RDATE expansion (`db`), and
+//! why a fetch or a change failed (`fail`).
 //!
 //! The server re-exports these at their old paths (`crate::calendar::tz`,
 //! `crate::caldav_server::ical_map`, `crate::db::calendar`, …); fetching,
@@ -9,6 +10,7 @@
 
 pub mod codes;
 pub mod db;
+pub mod fail;
 pub mod feed;
 pub mod ical_edit;
 pub mod ical_map;

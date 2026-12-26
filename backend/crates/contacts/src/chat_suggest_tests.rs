@@ -191,13 +191,13 @@ fn a_link_followed_into_a_merge_is_still_undone() {
     let wa = "@whatsapp_46700000001:chat.example.com";
     let id = link(&conn, wa, "anna2", "Mamma", None, NOW).unwrap();
     let members: Vec<Contact> = ["anna", "anna2"].iter().map(|m| db::contacts::get_contact(&conn, m).unwrap().unwrap()).collect();
-    let input = crate::contacts::merge::MergeInput {
+    let input = crate::merge::MergeInput {
         members: vec!["anna".into(), "anna2".into()],
         survivor: "anna".into(),
         token: duplicates::token(&members),
         fields: None,
     };
-    crate::contacts::merge::merge(&conn, &input, None, NOW, false).unwrap();
+    crate::merge::merge(&conn, &input, None, NOW, false).unwrap();
     assert_eq!(link_of(&conn, wa).as_deref(), Some("anna"));
     assert_eq!(recent(&conn, NOW).unwrap()[0].contact.as_ref().unwrap().id, "anna");
     undo(&conn, id, NOW).unwrap();
@@ -231,7 +231,7 @@ fn a_chat_link_made_while_another_connection_writes() {
     let p = crate::db::write_tx_tests::pair();
     let c = crate::db::contacts::Contact { id: "c1".into(), email: "anna@example.com".into(), name: "Anna".into(), ..Default::default() };
     crate::db::contacts::upsert_contact(&p.a, &c).unwrap();
-    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, |b| crate::contacts::chat_suggest::link(b, "@anna:example.org", "c1", "Anna", None, 10));
+    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, |b| crate::chat_suggest::link(b, "@anna:example.org", "c1", "Anna", None, 10));
     r.unwrap();
     let linked: String =
         b.query_row("SELECT contact_id FROM chat_contact_links WHERE user_id = '@anna:example.org'", [], |r| r.get(0)).unwrap();
@@ -243,8 +243,8 @@ fn a_chat_link_undone_while_another_connection_writes() {
     let p = crate::db::write_tx_tests::pair();
     let c = crate::db::contacts::Contact { id: "c1".into(), email: "anna@example.com".into(), name: "Anna".into(), ..Default::default() };
     crate::db::contacts::upsert_contact(&p.a, &c).unwrap();
-    let id = crate::contacts::chat_suggest::link(&p.a, "@anna:example.org", "c1", "Anna", None, 10).unwrap();
-    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, move |b| crate::contacts::chat_suggest::undo(b, id, 20));
+    let id = crate::chat_suggest::link(&p.a, "@anna:example.org", "c1", "Anna", None, 10).unwrap();
+    let (r, b) = crate::db::write_tx_tests::while_writing(&p.a, p.b, move |b| crate::chat_suggest::undo(b, id, 20));
     r.unwrap();
     let n: i64 = b.query_row("SELECT COUNT(*) FROM chat_contact_links", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);

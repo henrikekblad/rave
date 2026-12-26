@@ -5,10 +5,10 @@
 //! person keep one person.
 
 use super::*;
-use crate::contacts::address_books::{apply_card, contact_of_card, forget_cards};
-use crate::contacts::duplicates::token;
-use crate::contacts::merge::{MergeInput, UndoMode};
-use crate::contacts::vcard;
+use crate::address_books::{apply_card, contact_of_card, forget_cards};
+use crate::duplicates::token;
+use crate::merge::{MergeInput, UndoMode};
+use crate::vcard;
 
 const NOW: i64 = 1_800_000_000;
 

@@ -18,7 +18,7 @@
 //! - **The name**: worth a look at most (*possible*), as for two contacts.
 //!
 //! Left out: people already linked; people chat already names after a
-//! contact by their number ([`crate::matrix::names`]: a ghost named after the
+//! contact by their number (`rave_chat::names`: a ghost named after the
 //! number it carries); pairs the user said are not the same
 //! (`chat_link_dismissals`, V116). Bridges give no email for their people
 //! (mautrix-slack publishes only its own ids, and only to Beeper's
@@ -127,7 +127,7 @@ pub fn suggest(
                 .map(|v| v.iter().copied().filter(|&i| prepared[i].phones().iter().any(|p| duplicates::same_phone(p, n))).collect())
                 .unwrap_or_default()
         };
-        // Chat already shows the contact's name for them (crate::matrix::names).
+        // Chat already shows the contact's name for them (rave_chat::names).
         if let (Some(c), Some(n)) = (&carried, &claimed)
             && duplicates::same_phone(c, n)
             && !holders(c).is_empty()

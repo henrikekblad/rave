@@ -44,7 +44,7 @@ use super::duplicates;
 use super::merge::{UndoError, Undone};
 use super::people::{self, LinkError, LinkInput, Linked};
 use super::vcard::{Fields, MAX_ENTRIES};
-use crate::calendar::caldav_accounts::edit::EditError;
+use rave_calendar::fail::EditError;
 use crate::db;
 use crate::db::contacts::{Contact, Entry, LocalExtra, PostalAddress};
 
@@ -170,7 +170,7 @@ fn same_text(a: &str, b: &str) -> bool {
 /// postal addresses it does not have (each once), and their name, company
 /// and birthday where it has none. `capped`: no more entries than a card
 /// takes ([`MAX_ENTRIES`]); uncapped it says what is still missing.
-pub(crate) fn missing(card: &Fields, others: &[Fields], country: Option<&str>, capped: bool) -> Added {
+pub fn missing(card: &Fields, others: &[Fields], country: Option<&str>, capped: bool) -> Added {
     let room = |have: usize| !capped || have < MAX_ENTRIES;
     let mut a = Added::default();
     for o in others {
@@ -201,7 +201,7 @@ pub(crate) fn missing(card: &Fields, others: &[Fields], country: Option<&str>, c
 }
 
 /// `card` with `a` added (after its own entries).
-pub(crate) fn with_added(card: &Fields, a: &Added) -> Fields {
+pub fn with_added(card: &Fields, a: &Added) -> Fields {
     let mut f = card.clone();
     f.emails.extend(a.emails.iter().cloned());
     f.phones.extend(a.phones.iter().cloned());
@@ -215,7 +215,7 @@ pub(crate) fn with_added(card: &Fields, a: &Added) -> Fields {
 }
 
 /// The part of `a` that `card` has (read back from its server).
-pub(crate) fn kept(card: &Fields, a: &Added, country: Option<&str>) -> Added {
+pub fn kept(card: &Fields, a: &Added, country: Option<&str>) -> Added {
     Added {
         emails: a.emails.iter().filter(|e| card.emails.iter().any(|x| email_key(&x.value) == email_key(&e.value))).cloned().collect(),
         phones: a.phones.iter().filter(|p| card.phones.iter().any(|x| same_number(&x.value, &p.value, country))).cloned().collect(),
@@ -228,7 +228,7 @@ pub(crate) fn kept(card: &Fields, a: &Added, country: Option<&str>) -> Added {
 
 /// `card` without what `a` added: its entries taken out, and a name,
 /// company or birthday cleared if it is still the one added.
-pub(crate) fn without(card: &Fields, a: &Added, country: Option<&str>) -> Fields {
+pub fn without(card: &Fields, a: &Added, country: Option<&str>) -> Fields {
     let mut f = card.clone();
     f.emails.retain(|x| !a.emails.iter().any(|e| email_key(&e.value) == email_key(&x.value)));
     f.phones.retain(|x| !a.phones.iter().any(|p| same_number(&x.value, &p.value, country)));
@@ -265,7 +265,7 @@ fn shown_fields(c: &Contact) -> Fields {
 
 /// What a link with writes did, on its log row (`after.write`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Record {
+pub struct Record {
     kind: WriteKind,
     parts: Vec<Part>,
     /// What a move changed of the contact moved into, in Rave.
@@ -283,10 +283,10 @@ pub(crate) struct Record {
 
 /// SQL: whether a log row's writes have an undo that did not finish
 /// ([`Record::undoing`]).
-pub(crate) const UNDOING_SQL: &str = "COALESCE(CASE WHEN json_valid(after) THEN json_extract(after, '$.write.undoing') END, 0) = 1";
+pub const UNDOING_SQL: &str = "COALESCE(CASE WHEN json_valid(after) THEN json_extract(after, '$.write.undoing') END, 0) = 1";
 
 /// Whether a log row's `after` has an undo that did not finish.
-pub(crate) fn undoing(after: &str) -> bool {
+pub fn undoing(after: &str) -> bool {
     record_of(after).is_some_and(|r| r.undoing)
 }
 
@@ -445,7 +445,8 @@ fn report(id: i64, r: &Record) -> Report {
     Report { id, kind: r.kind, state: if r.failed() { "partial" } else { "done" }.into(), parts: part_views(r) }
 }
 
-fn record_of(after: &str) -> Option<Record> {
+/// The record of the writes kept in a link's log row (its `after`).
+pub fn record_of(after: &str) -> Option<Record> {
     let v: Value = serde_json::from_str(after).ok()?;
     serde_json::from_value(v.get("write")?.clone()).ok()
 }
@@ -456,7 +457,7 @@ pub fn view(after: &str) -> Option<WriteView> {
 }
 
 /// Whether log row `id` wrote to the address books (undone with [`undo`]).
-pub(crate) fn needs_books(conn: &Connection, id: i64) -> Result<bool, String> {
+pub fn needs_books(conn: &Connection, id: i64) -> Result<bool, String> {
     let row: Option<(String, String)> =
         conn.query_row("SELECT kind, after FROM contact_merges WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(|e| e.to_string())?;
     Ok(match row {
@@ -468,7 +469,7 @@ pub(crate) fn needs_books(conn: &Connection, id: i64) -> Result<bool, String> {
 
 /// The cards moves deleted before `before` (older than the undo window)
 /// are forgotten, except those of a row whose undo did not finish.
-pub(crate) fn forget_old_cards(conn: &Connection, before: i64) -> Result<(), String> {
+pub fn forget_old_cards(conn: &Connection, before: i64) -> Result<(), String> {
     let rows: Vec<(i64, String)> = {
         let mut st = conn
             .prepare("SELECT id, after FROM contact_merges WHERE kind IN ('move', 'merge') AND created_at < ?1 AND after LIKE '%\"raw\":\"_%'")
@@ -489,7 +490,7 @@ pub(crate) fn forget_old_cards(conn: &Connection, before: i64) -> Result<(), Str
 }
 
 /// Write the record (and the row's state from it).
-fn store(conn: &Connection, id: i64, r: &Record) -> Result<(), String> {
+pub fn store(conn: &Connection, id: i64, r: &Record) -> Result<(), String> {
     let state = if r.failed() { "partial" } else { "done" };
     conn.execute(
         "UPDATE contact_merges SET after = json_set(after, '$.write', json(?2)), state = CASE WHEN state IN ('undone', 'abandoned') THEN state ELSE ?3 END WHERE id = ?1",
@@ -1263,7 +1264,3 @@ fn put_back(conn: &Connection, book: i64, href: &str, old: &str, into: &str, car
 }
 
 pub mod in_book;
-
-#[cfg(test)]
-#[path = "book_merge_tests.rs"]
-mod tests;

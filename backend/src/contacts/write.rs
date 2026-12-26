@@ -9,7 +9,6 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::contacts::address_books::BookOwner;
-use crate::contacts::books::Books;
 use crate::contacts::vcard::Fields;
 use crate::db;
 use crate::db::contacts::{Contact, Entry, Kind};
@@ -182,7 +181,7 @@ pub async fn save_contact(
         let mut contact = if had == wanted {
             have.clone()
         } else {
-            Books::global(&db_pool_manager).update(user, &have.id, &wanted).await.map_err(contact_refusal)?
+            crate::contacts::books::global(&db_pool_manager).update(user, &have.id, &wanted).await.map_err(contact_refusal)?
         };
         if let Some(kept) = kept {
             let id = contact.id.clone();
@@ -203,7 +202,7 @@ pub async fn save_contact(
         return save_local(&db_pool_manager, user, contact).await;
     }
     if let (None, Some(book)) = (&existing, body.book_id) {
-        let mut contact = Books::global(&db_pool_manager).create(user, book, &wanted).await.map_err(contact_refusal)?;
+        let mut contact = crate::contacts::books::global(&db_pool_manager).create(user, book, &wanted).await.map_err(contact_refusal)?;
         if is_favorite && matches!(owner_of(&db_pool_manager, user, Some(book)).await?, Some(BookOwner::Google(_))) {
             google_contacts()?.set_starred(&db_pool_manager, user, &contact.id, true).await.map_err(contact_refusal)?;
         }
@@ -316,7 +315,7 @@ pub async fn delete_contact(db_pool_manager: &db::pool::DbPoolManager, user: &st
     .map_err(|e| AppError::InternalError(format!("Database error: {e}")))?
     .and_then(|c| c.book_id);
     if linked.is_some() {
-        Books::global(db_pool_manager).delete(user, id).await.map_err(contact_refusal)?;
+        crate::contacts::books::global(db_pool_manager).delete(user, id).await.map_err(contact_refusal)?;
         return Ok(());
     }
     let deleted = db::pool::with_user_db(db_pool_manager, user, {
