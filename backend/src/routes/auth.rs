@@ -1533,7 +1533,7 @@ pub async fn change_password(
     // Passkey-only accounts would be locked out: their passkeys wrap the old
     // password and are removed below, and password login is disabled.
     let passkey_only = match db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        Ok::<_, String>(db::mfa::get_mfa_settings(conn)?.passkey_only)
+        Ok::<_, db::DbError>(db::mfa::get_mfa_settings(conn)?.passkey_only)
     })
     .await
     {

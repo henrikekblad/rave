@@ -157,7 +157,7 @@ pub async fn junk_sender_handler(
             .with_code(crate::error::codes::SIEVE_NOT_CONFIGURED));
     }
     let junk_folder = db::pool::with_user_db(&db_pool_manager, &session.user_hash, |conn| {
-        Ok::<_, String>(db::folders::find_folder_by_attribute(conn, "\\Junk").ok().flatten())
+        Ok::<_, db::DbError>(db::folders::find_folder_by_attribute(conn, "\\Junk").ok().flatten())
     })
     .await
     .ok()

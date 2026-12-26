@@ -65,7 +65,7 @@ async fn env_with(change: impl FnOnce(&mut AppConfig)) -> Env {
         for (login, hash) in &logins {
             crate::db::server::record_login(c, login, hash, 1)?;
         }
-        Ok::<_, String>(())
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();
@@ -582,7 +582,7 @@ BEGIN:VEVENT\r\nUID:col@x\r\nDTSTAMP:20261201T100000Z\r\nRECURRENCE-ID:20270118T
         async move {
             crate::db::pool::with_user_db(&services.db_pool_manager, &hash, |c| {
                 let mut st = c.prepare("SELECT recurrence_id, color FROM calendar_events WHERE series_id IS NOT NULL AND uid = 'col@x' ORDER BY recurrence_id").unwrap();
-                Ok::<_, String>(st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))).unwrap().map(Result::unwrap).collect::<Vec<_>>())
+                Ok::<_, crate::db::DbError>(st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))).unwrap().map(Result::unwrap).collect::<Vec<_>>())
             })
             .await
             .unwrap()

@@ -45,10 +45,10 @@ pub async fn unsubscribe(
             let excluded = crate::folder_kind::is_excluded(&user_hash, &folder);
             let raw = db::messages::get_cached_body(conn, &folder, uid)?.and_then(|b| b.raw_headers);
             let default_identity = db::identities::list_identities(conn)?.into_iter().find(|i| i.is_default).map(|i| i.id);
-            Ok::<_, String>((raw, excluded, default_identity))
+            Ok::<_, db::DbError>((raw, excluded, default_identity))
         })
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
     };
     // Unsubscribing confirms the address to the sender: never from spam or deleted mail.
     if excluded {

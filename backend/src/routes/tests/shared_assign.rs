@@ -63,12 +63,12 @@ async fn env(owner: &str, id: i64) -> Env {
     let dave = t.add_user(DAVE);
     let o = owner.to_string();
     crate::db::server::with_server_db(&t.services.server_db, move |c| {
-        let made = store::create(c, &o, &crate::auth::user_data::hash_email(&o), "Support", b"sealed", 1, "admin@example.com").map_err(|e| e.to_string())?;
-        c.execute("UPDATE shared_mailboxes SET id = ?2 WHERE id = ?1", rusqlite::params![made, id]).map_err(|e| e.to_string())?;
+        let made = store::create(c, &o, &crate::auth::user_data::hash_email(&o), "Support", b"sealed", 1, "admin@example.com")?;
+        c.execute("UPDATE shared_mailboxes SET id = ?2 WHERE id = ?1", rusqlite::params![made, id])?;
         for (login, role) in [(ALICE, Role::Send), (BOB, Role::Send), (CAROL, Role::Read)] {
-            store::set_member(c, id, login, role, 2, "admin@example.com").map_err(|e| e.to_string())?;
+            store::set_member(c, id, login, role, 2, "admin@example.com")?;
         }
-        Ok::<_, String>(())
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();

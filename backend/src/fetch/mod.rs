@@ -602,7 +602,7 @@ pub async fn user_fetches(db: &db::pool::DbPoolManager, user_hash: &str) -> bool
     if global().is_none() {
         return false;
     }
-    db::pool::with_user_db(db, user_hash, |c| Ok::<_, String>(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false)
+    db::pool::with_user_db(db, user_hash, |c| Ok::<_, crate::db::DbError>(db::fetch_accounts::has_enabled(c))).await.unwrap_or(false)
 }
 
 /// Fetched mail was delivered for the user: have their sync worker take it
@@ -640,9 +640,8 @@ mod tests {
             c.execute(
                 "INSERT INTO fetch_accounts (name, host, username, password_enc, created_at, updated_at) VALUES ('g', 'h', 'u', ?1, 1, 1)",
                 [old2],
-            )
-            .map_err(|e| e.to_string())?;
-            Ok::<_, String>(c.last_insert_rowid())
+            )?;
+            Ok::<_, crate::db::DbError>(c.last_insert_rowid())
         })
         .await
         .unwrap();
@@ -677,14 +676,12 @@ mod tests {
             c.execute(
                 "INSERT INTO fetch_accounts (name, host, username, password_enc, created_at, updated_at) VALUES ('g', 'h', 'u', ?1, 1, 1)",
                 [stored],
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
             c.execute(
                 "INSERT INTO fetch_accounts (name, host, username, password_enc, created_at, updated_at) VALUES ('x', 'h', 'u', x'0011', 1, 1)",
                 [],
-            )
-            .map_err(|e| e.to_string())?;
-            Ok::<_, String>(c.last_insert_rowid() - 1)
+            )?;
+            Ok::<_, crate::db::DbError>(c.last_insert_rowid() - 1)
         })
         .await
         .unwrap();

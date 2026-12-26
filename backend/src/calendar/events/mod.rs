@@ -242,7 +242,7 @@ pub async fn list(
         Ok(events)
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     // Fetch changes from Google in the background (at most once a minute).
     if let Some(g) = crate::calendar::google::global() {
@@ -410,7 +410,7 @@ async fn form_zone(pool: &db::pool::DbPoolManager, user_hash: &str, given: Optio
         let _ = db::pool::with_user_db(pool, user_hash, move |c| db::calendar::remember_time_zone(c, remember.as_deref())).await;
         return z;
     }
-    db::pool::with_user_db(pool, user_hash, |c| Ok::<_, String>(db::calendar::saved_time_zone(c)))
+    db::pool::with_user_db(pool, user_hash, |c| Ok::<_, db::DbError>(db::calendar::saved_time_zone(c)))
         .await
         .ok()
         .flatten()

@@ -192,12 +192,22 @@ bad JSON) and `Sql` is any other SQLite error, with `is_unique()`, `is_no_rows()
 `AppError::from` answers a refusal with 404, 409 or 400 and its message, anything else as an
 internal error (500, logged, never shown). `with_user_db` and `with_server_db` take a closure
 whose error is anything `From<DbError>`; one still working in `String` says so
-(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries. An
+(`Ok::<_, String>(...)`), and `String: From<DbError>` lets those call converted queries. An A
 error enum of its own keeps the `DbError` in its database variant, not its text: rave-files'
 `FilesError::Db` and `DocError::Db` (both `From<DbError>`, so `?` works) and `IngestError::Internal`.
 rave-tasks' queries return `DbError` too, and its operations' `TaskError` takes one with
 `From<DbError>`: not found and invalid keep their meaning, `store::check_limits`' conflict
 (`store::is_limit`) is `TaskError::Limit`, anything else `TaskError::Internal`.
+closure that only calls converted queries is `Ok::<_, DbError>(...)` (or `.map_err(|e: DbError| …)`
+after it); it says `String` only when it also calls code still on strings (rave-files,
+rave-tasks, the server's own database code such as the calendar's scheduling). A route that
+answered every database error with a 500 keeps doing so (`AppError::InternalError(e.to_string())`,
+the tag routes' `db_err`), so turning a closure's error into `DbError` does not turn a refusal
+inside it into a 404 or 409. Code that runs a job or talks to another server (the tag and bulk
+jobs, a mail import, the contacts' book merge writing to Google or CardDAV) keeps a `String` for
+the job's own error and takes `DbError` from the database part (`tag_jobs::db_call`). Validation
+that is not database code may keep `String` too: the token scope lists (`token_scopes`) and the
+calendar's repeat rule (`calendar_series::validate_rule`).
 
 ## Writing a backend test
 

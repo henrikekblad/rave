@@ -105,7 +105,7 @@ async fn conversations(
             Ok(out)
         })
         .await
-        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+        .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
         threads.extend(rows.iter().map(|r| r.thread.clone()));
     }
     threads.sort();

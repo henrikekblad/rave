@@ -474,7 +474,7 @@ pub async fn backfill_logins(data_dir: &str, server_db: &ServerDb) -> Result<(us
                 n += 1;
             }
         }
-        Ok::<_, String>(n)
+        Ok::<_, crate::db::DbError>(n)
     })
     .await?;
     Ok((recorded, unknown))
@@ -542,7 +542,7 @@ mod tests {
 
     async fn read_mark(ctx: &UserServices, user_hash: &str) -> Option<String> {
         db::pool::with_user_db(&ctx.db_pool_manager, user_hash, |c| {
-            Ok::<_, String>(c.query_row("SELECT value FROM user_meta WHERE key = 'test_mark'", [], |r| r.get(0)).ok())
+            Ok::<_, crate::db::DbError>(c.query_row("SELECT value FROM user_meta WHERE key = 'test_mark'", [], |r| r.get(0)).ok())
         })
         .await
         .unwrap()

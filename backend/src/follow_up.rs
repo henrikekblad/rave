@@ -318,7 +318,7 @@ mod tests {
             cache(c, "Sent", 4, "<offer@example.com>", None, "alice@example.com", now - 4 * db::follow_up::DAY);
             db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<offer@example.com>", thread_id: Some("<offer@example.com>"), subject: "Offer", days: 3, sent_at: now - 4 * db::follow_up::DAY, remind_at: now - 60, copy: None }, now)?;
             db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<later@example.com>", thread_id: None, subject: "Later", days: 3, sent_at: now, remind_at: now + 3 * db::follow_up::DAY, copy: None }, now)?;
-            Ok::<_, String>(())
+            Ok::<_, crate::db::DbError>(())
         })
         .await
         .unwrap();
@@ -439,7 +439,7 @@ mod tests {
             cache(c, "Sent", 4, "<offer@example.com>", None, "alice@example.com", now - 4 * db::follow_up::DAY);
             db::follow_up::add_sent(c, &db::follow_up::SentFollowUp { message_id: "<offer@example.com>", thread_id: Some("<offer@example.com>"), subject: "Offer", days: 3, sent_at: now - 4 * db::follow_up::DAY, remind_at: now - 60, copy: None }, now)?;
             cache(c, "INBOX", 9, "<re@example.org>", Some("<offer@example.com>"), "bob@example.org", now - db::follow_up::DAY);
-            Ok::<_, String>(())
+            Ok::<_, crate::db::DbError>(())
         })
         .await
         .unwrap();

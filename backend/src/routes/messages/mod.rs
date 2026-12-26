@@ -120,7 +120,7 @@ pub async fn list_messages(
             })
         })
         .await
-        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?
     };
 
     // A folder with cached mail is served from the cache at once; the sync
@@ -198,7 +198,7 @@ pub async fn list_messages(
                 Ok(SyncOutcome::StalePoke)
             })
             .await
-            .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
+            .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?
         };
 
         match outcome {
@@ -303,7 +303,7 @@ pub async fn list_messages(
             Ok(Some(PageResult { threaded, total_count, tags_map, folder_unread }))
         })
         .await
-        .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?
+        .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?
         // An account that is not (or no longer) connected.
         .ok_or_else(|| AppError::NotFound("No such account".to_string()))?
     };
@@ -386,7 +386,7 @@ pub async fn list_folder_years(
         Ok(FolderYearsResponse { years, cached_count, total_count, complete })
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     if !response.complete {
         let creds = build_creds(&session);
@@ -424,7 +424,7 @@ pub async fn list_folder_sources(
         Ok(FolderSourcesResponse { accounts, direct_unread: unread.get("").copied().unwrap_or(0), unknown })
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
     Ok(Json(response).into_response())
 }
 /// Request body for `POST /api/messages/by-message-id`.
@@ -516,7 +516,7 @@ pub async fn conversation_uids(
     let login = session.email.clone();
     let (uids, missing) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         match crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query)? {
-            Some(filter) => db::messages::conversation_uids_in(conn, &folder, filter, &body.uids).map_err(String::from),
+            Some(filter) => db::messages::conversation_uids_in(conn, &folder, filter, &body.uids),
             // A connected account no longer there: just the rows themselves.
             None => {
                 let found = db::messages::filter_existing_uids(conn, &folder, &body.uids)?;
@@ -529,7 +529,7 @@ pub async fn conversation_uids(
         }
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
     Ok(Json(ConversationUidsResponse { uids, missing }))
 }
 
@@ -614,7 +614,7 @@ pub async fn update_flags(
         Ok(())
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
@@ -660,7 +660,7 @@ pub async fn move_message_handler(
     let message_id = db::pool::with_user_db(&db_pool_manager, &session.user_hash, {
         let from_folder = from_folder.clone();
         let uid = body.uid;
-        move |conn| Ok::<_, String>(db::messages::get_single_message(conn, &from_folder, uid)?.and_then(|m| m.message_id))
+        move |conn| Ok::<_, db::DbError>(db::messages::get_single_message(conn, &from_folder, uid)?.and_then(|m| m.message_id))
     })
     .await
     .ok()
@@ -718,7 +718,7 @@ pub async fn move_message_handler(
         Ok(())
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     let suggestion = crate::filter_suggest::after_user_action(
         &session,
@@ -821,7 +821,7 @@ pub async fn delete_message_handler(
         Ok(())
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
@@ -1009,7 +1009,7 @@ pub async fn mark_all_folders_read(
             .collect())
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     let (mut done, mut marked, mut failed) = (0u32, 0u32, 0u32);
     for (folder, unread) in folders {

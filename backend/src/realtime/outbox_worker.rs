@@ -555,7 +555,7 @@ mod identity_transport_tests {
 
         let (s, w) = (stuck.id.clone(), waiting.id.clone());
         let (s, w) = db::pool::with_user_db(&e.deps.db_pool_manager, user, move |c| {
-            Ok::<_, String>((db::outbox::get(c, &s)?.unwrap(), db::outbox::get(c, &w)?.unwrap()))
+            Ok::<_, crate::db::DbError>((db::outbox::get(c, &s)?.unwrap(), db::outbox::get(c, &w)?.unwrap()))
         })
         .await
         .unwrap();

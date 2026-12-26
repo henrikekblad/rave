@@ -629,7 +629,7 @@ async fn worker_loop(user_hash: String, shared_creds: Arc<RwLock<ImapCredentials
 
 async fn inbox_max_uid(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str) -> u32 {
     db::pool::with_user_db(db_pool_manager, user_hash, |conn| {
-        Ok::<_, String>(db::messages::max_uid(conn, "INBOX").unwrap_or(0))
+        Ok::<_, crate::db::DbError>(db::messages::max_uid(conn, "INBOX").unwrap_or(0))
     })
     .await
     .unwrap_or(0)

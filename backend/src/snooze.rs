@@ -159,10 +159,9 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
                 let folder = snoozed_folder.to_string();
                 let folder_gone = db::pool::with_user_db(ctx.db_pool_manager, ctx.user_hash, move |conn| {
                     if db::folders::get_folder(conn, &folder)?.is_some() {
-                        return Ok::<_, String>(false);
+                        return Ok::<_, db::DbError>(false);
                     }
-                    conn.execute("DELETE FROM snoozed_messages WHERE snoozed_folder = ?1", [&folder])
-                        .map_err(|e| e.to_string())?;
+                    conn.execute("DELETE FROM snoozed_messages WHERE snoozed_folder = ?1", [&folder])?;
                     Ok(true)
                 })
                 .await
@@ -284,7 +283,7 @@ async fn wake_group(ctx: &Ctx<'_>, snoozed_folder: &str, original_folder: &str, 
 /// The sync worker's check after each cycle: wake what is due.
 pub async fn wake_due(ctx: Ctx<'_>) -> usize {
     let user_hash = ctx.user_hash.to_string();
-    let due = db::pool::with_user_db(ctx.db_pool_manager, &user_hash, |conn| Ok::<_, String>(db::snooze::has_due(conn, now())))
+    let due = db::pool::with_user_db(ctx.db_pool_manager, &user_hash, |conn| Ok::<_, db::DbError>(db::snooze::has_due(conn, now())))
         .await
         .unwrap_or(false);
     if !due {

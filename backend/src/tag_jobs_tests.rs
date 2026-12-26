@@ -29,7 +29,7 @@ impl Env {
         }
     }
 
-    async fn sql<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
+    async fn sql<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> db::DbResult<T> + Send + 'static) -> T {
         db::pool::with_user_db(&self.db, USER, f).await.unwrap()
     }
 
@@ -37,7 +37,7 @@ impl Env {
     async fn tag(&self, name: &str) -> (String, String) {
         let (id, name) = (format!("tag-{name}"), name.to_string());
         let id2 = id.clone();
-        let kw = self.sql(move |c| db::tags::create_tag(c, &id2, &name, "#3b82f6").map_err(String::from)).await;
+        let kw = self.sql(move |c| db::tags::create_tag(c, &id2, &name, "#3b82f6")).await;
         (id, kw)
     }
 
@@ -215,7 +215,7 @@ async fn merge_moves_every_message_to_the_target_and_deletes_the_source() {
     assert_eq!(tagged("Archive", &work_kw), [2]);
     assert!(tagged("INBOX", &job_kw).is_empty() && tagged("Archive", &job_kw).is_empty());
     assert_eq!((tagged(SHARED, &job_kw), tagged(SHARED, &work_kw)), (vec![1], vec![]), "the shared mailbox is left alone");
-    let left = env.sql(|c| db::tags::all_tags(c).map_err(String::from)).await;
+    let left = env.sql(db::tags::all_tags).await;
     assert_eq!(left.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Work"]);
 }
 

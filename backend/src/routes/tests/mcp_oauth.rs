@@ -931,10 +931,9 @@ async fn fill_registrations(e: &Env, from: &'static str, n: usize, at: i64) {
             c.execute(
                 "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, auth_method, created_at, registered_from) VALUES (?1, 'x', '[]', 'none', ?2, ?3)",
                 rusqlite::params![format!("rvc_fill_{from}_{i}"), at, from],
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
         }
-        Ok::<_, String>(())
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();

@@ -220,7 +220,7 @@ pub async fn update_tag_handler(
         }
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     match result {
         Ok(Some(renamed)) => Ok(Json(serde_json::json!({ "id": id, "name": name, "color": body.color, "renamed": renamed })).into_response()),
@@ -435,7 +435,7 @@ pub async fn list_tag_messages_handler(
         Ok(TagMessagesPage { messages, total_count, tags_map })
     })
     .await
-    .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+    .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
     // Mail in a shared mailbox the user is no longer in is not theirs to list.
     let before = messages.len();

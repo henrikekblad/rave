@@ -168,7 +168,7 @@ impl BulkActionKind {
 
 /// The user's own folder of `kind` (archive, trash, spam), as the web app
 /// picks it, when there is one.
-fn own_special(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], kind: crate::shared_mailbox::Kind) -> Result<Option<String>, String> {
+fn own_special(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder], kind: crate::shared_mailbox::Kind) -> db::DbResult<Option<String>> {
     use crate::shared_mailbox::Kind;
     let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
     let name = match kind {
@@ -271,10 +271,13 @@ fn bulk_busy() -> AppError {
 /// resolved to the cached `fetched_from` (None: an account no longer there),
 /// the inbox tab to the categories it shows in `folder`, and a shared
 /// mailbox's *Assigned to me* / *Unassigned* to the conversations `login` sees so.
-pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, login: &str, query: &ListMessagesQuery) -> Result<Option<db::messages::ListFilter>, String> {
-    let range = query.date_range().map_err(|e| e.to_string())?;
-    let category = crate::inbox_tabs::list_filter(conn, folder, query.list_tab().map_err(|e| e.to_string())?)?;
-    let source = match query.list_source().map_err(|e| e.to_string())? {
+/// The query's values were checked when it was read (`parse_list`, the
+/// list route's extractor): one that does not read here is `Invalid`.
+pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, login: &str, query: &ListMessagesQuery) -> db::DbResult<Option<db::messages::ListFilter>> {
+    let invalid = |e: AppError| db::DbError::invalid(e.to_string());
+    let range = query.date_range().map_err(invalid)?;
+    let category = crate::inbox_tabs::list_filter(conn, folder, query.list_tab().map_err(invalid)?)?;
+    let source = match query.list_source().map_err(invalid)? {
         None => None,
         Some(ListSource::Direct) => Some(String::new()),
         Some(ListSource::Account(id)) => match db::fetch_accounts::get_account(conn, id)? {
@@ -291,7 +294,7 @@ pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, login: &str
         has_attachments: query.has_attachment,
         threads: query
             .list_assigned()
-            .map_err(|e| e.to_string())?
+            .map_err(invalid)?
             .and_then(|which| crate::shared_mailbox::assign::list_threads(folder, login, which)),
     }))
 }
@@ -364,7 +367,7 @@ async fn resolve_any(
         let found = crate::search::mail::matching_messages(search_engine, db_pool_manager, &session.user_hash, q, MAX_MESSAGES + 1).await?;
         let mut kept = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| db::filters::within_scope(conn, found, &scope))
             .await
-            .map_err(|e| db_err(e.to_string()))?;
+            .map_err(db_err)?;
         kept.truncate(limit);
         return Ok(kept);
     }
@@ -407,7 +410,7 @@ async fn resolve_any(
                         db::messages::uids_in(conn, &f, db::messages::ListFilter::default(), limit)
                     })
                     .await
-                    .map_err(|e| db_err(e.to_string()))?
+                    .map_err(db_err)?
                 }
             };
             Ok(uids.into_iter().map(|uid| (folder.clone(), uid)).collect())
@@ -468,7 +471,7 @@ async fn rule_matches(
         db::filters::cached_matches(conn, &rule.conditions, &rule.match_mode, &scope, only.as_ref(), limit)
     })
     .await
-    .map_err(|e| db_err(e.to_string()))
+    .map_err(db_err)
 }
 
 /// What a filter does to mail already there, checked against the account:
@@ -494,7 +497,7 @@ fn filter_plan(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder
                 }
             }
             "tag" => {
-                if db::tags::get_tag(conn, value).map_err(|e| db_err(e.to_string()))?.is_none() {
+                if db::tags::get_tag(conn, value).map_err(db_err)?.is_none() {
                     return Err(AppError::NotFound(format!("Tag '{value}' not found")));
                 }
                 if !plan.tags.iter().any(|t| t == value) {
@@ -505,7 +508,7 @@ fn filter_plan(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder
                 let to = if action.action_type == "move" {
                     value.to_string()
                 } else {
-                    db::folders::find_folder_by_attribute(conn, "\\Trash").map_err(|e| db_err(e.to_string()))?.unwrap_or_else(|| "Trash".to_string())
+                    db::folders::find_folder_by_attribute(conn, "\\Trash").map_err(db_err)?.unwrap_or_else(|| "Trash".to_string())
                 };
                 if !folders.iter().any(|f| f.name == to && !f.flags.contains("\\Noselect")) {
                     return Err(AppError::NotFound(format!("Folder '{to}' not found")));
@@ -622,7 +625,7 @@ pub async fn start_handler(
     }
     let folders = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::folders::get_all_folders)
         .await
-        .map_err(|e| db_err(e.to_string()))?;
+        .map_err(db_err)?;
 
     // The destination of a move, and the tag of tag/untag.
     let to = if body.action.moves() {
@@ -644,7 +647,7 @@ pub async fn start_handler(
                 move |conn| db::tags::get_tag(conn, &id)
             })
             .await
-            .map_err(|e| db_err(e.to_string()))?;
+            .map_err(db_err)?;
             Some(tag.ok_or_else(|| AppError::NotFound(format!("Tag '{id}' not found")))?)
         }
         _ => None,
@@ -821,7 +824,7 @@ pub async fn undo_handler(
             let Ok(JobPlan::Bulk(mut plan)) = serde_json::from_str::<JobPlan>(&row.plan) else { return Ok(None) };
             let back = plan.undo_plan();
             plan.undone = true;
-            let json = serde_json::to_string(&JobPlan::Bulk(plan)).map_err(|e| e.to_string())?;
+            let json = serde_json::to_string(&JobPlan::Bulk(plan))?;
             store::save_plan(conn, &id, &json)?;
             Ok(Some((back, row.job.title)))
         }
@@ -838,11 +841,11 @@ pub async fn undo_handler(
         Ok(id) => id,
         Err(e) => {
             // Not started: the undo stays on offer.
-            let _: Result<_, String> = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
+            let _: db::DbResult<_> = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
                 let Some(row) = store::get_job(conn, &id)? else { return Ok(()) };
                 if let Ok(JobPlan::Bulk(mut plan)) = serde_json::from_str::<JobPlan>(&row.plan) {
                     plan.undone = false;
-                    let json = serde_json::to_string(&JobPlan::Bulk(plan)).map_err(|e| e.to_string())?;
+                    let json = serde_json::to_string(&JobPlan::Bulk(plan))?;
                     store::save_plan(conn, &id, &json)?;
                 }
                 Ok(())

@@ -37,7 +37,7 @@ async fn sign_in_syncs_mail_that_came_while_signed_out_right_away() {
     crate::db::pool::with_user_db(&env.services.db_pool_manager, &user_hash, |conn| {
         crate::db::folders::upsert_folder(conn, UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
         crate::db::messages::upsert_message(conn, "INBOX", 1, crate::db::messages::UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "Before", from_address: "carol@example.com", from_name: "Carol", to_json: "[]", cc_json: "[]", date: "2024-01-01T00:00:00Z", date_epoch: 1, flags_csv: "\\Seen", size: 512, has_attachments: false, snippet: "", reaction: None })?;
-        Ok::<_, String>(())
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();

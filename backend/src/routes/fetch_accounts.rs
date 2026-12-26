@@ -399,7 +399,7 @@ pub fn deliver_folder(given: Option<&str>) -> Option<Option<String>> {
 async fn check_limit(svc: &FetchService, user_hash: &str) -> Result<(), FetchError> {
     let count = db::pool::with_user_db(&svc.db, user_hash, |c| Ok(db::fetch_accounts::list_accounts(c)?.len()))
         .await
-        .map_err(|e: String| FetchError::new(codes::PROTOCOL, &e))?;
+        .map_err(|e: crate::db::DbError| FetchError::new(codes::PROTOCOL, &e.to_string()))?;
     if count as u32 >= svc.max_accounts {
         return Err(FetchError::new(codes::TOO_MANY, "You have as many other accounts as this server allows")
             .with_detail(svc.max_accounts.to_string()));
@@ -903,7 +903,7 @@ pub async fn update(
     let account = svc.load(&session.user_hash, id).await?;
     let daily = daily_bytes();
     let (today, nd, import, source_cleanup) = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
-        Ok::<_, String>((
+        Ok::<_, db::DbError>((
             db::fetch_accounts::fetched_since(c, id, start_of_today(c, zone.time_zone.as_deref(), chrono::Utc::now())),
             db::fetch_accounts::not_delivered(c, id),
             crate::fetch::import::view(c, id, daily, now).unwrap_or(None),

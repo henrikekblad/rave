@@ -785,7 +785,7 @@ pub async fn run(env: &Env, user: &str, job_id: &str) {
                     if new_state == state::CANCELLED && !j.job.cancel_requested {
                         return Ok(());
                     }
-                    jobs::set_state(c, &id, new_state, error.as_deref())
+                    jobs::set_state(c, &id, new_state, error.as_deref()).map_err(String::from)
                 }
                 _ => Ok(()),
             }
@@ -825,7 +825,7 @@ async fn run_plan(env: &Env, user: &str, job_id: &str) -> Result<bool, String> {
     let store = Store::of(&env.maker.config, user).ok_or("No files for this user")?;
     loop {
         let id = job_id.to_string();
-        let row = db_call(env, user, move |c| jobs::get_job(c, &id)).await?.ok_or("The job is gone")?;
+        let row = db_call(env, user, move |c| jobs::get_job(c, &id).map_err(String::from)).await?.ok_or("The job is gone")?;
         if row.job.cancel_requested || row.job.state != state::RUNNING {
             return Ok(false);
         }

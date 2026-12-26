@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::db;
+use crate::db::DbContext;
 use crate::db::tag_jobs::JobFailure;
 use crate::imap::client::ImapError;
 use crate::tag_jobs::{cancelled, db_call, folders_changed, moved_in_cache, progress, save_plan, stops_job, timed, Ended, JobCtx, JobPlan};
@@ -264,7 +265,7 @@ pub(crate) async fn run(ctx: &JobCtx, job_id: &str, mut plan: BulkPlan) -> Resul
     };
     let mut tags = Vec::new();
     for id in tag_ids {
-        tags.push(db_call(ctx, move |c| db::tags::get_tag(c, &id).map_err(String::from)).await?.ok_or("The tag was deleted")?);
+        tags.push(db_call(ctx, move |c| db::tags::get_tag(c, &id)).await?.ok_or("The tag was deleted")?);
     }
     // Each destination's UIDVALIDITY, for the undo (the COPYUID UIDs are in it).
     let mut dest_validity: HashMap<String, u32> = HashMap::new();
@@ -377,7 +378,7 @@ async fn apply(
             }
             let (f, uids) = (folder.to_string(), batch.to_vec());
             db_call(ctx, move |conn| {
-                let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
+                let tx = crate::db::write_tx(conn).context("Transaction error")?;
                 db::snooze::cancel_for_uids(&tx, &f, &uids)?;
                 let cached = db::messages::filter_existing_uids(&tx, &f, &uids)?;
                 let deleted: Vec<u32> = uids.iter().copied().filter(|u| cached.contains(u)).collect();
@@ -386,7 +387,7 @@ async fn apply(
                     db::messages::delete_message(&tx, &f, *uid)?;
                 }
                 db::folders::refresh_unread_count(&tx, &f)?;
-                tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
+                tx.commit().context("Transaction commit error")
             })
             .await?;
             Ok(BatchResult { done: batch.len() as u32, failures: Vec::new(), moved_to: Vec::new(), moved: Vec::new() })
@@ -470,8 +471,8 @@ fn all_failed(folder: &str, batch: &[u32], e: &ImapError) -> BatchResult {
 }
 
 /// Set or clear `flag` on the cached messages, and recount the folder's unread.
-fn flags_in_cache(conn: &rusqlite::Connection, folder: &str, uids: &[u32], flag: &str, add: bool) -> Result<(), String> {
-    let tx = crate::db::write_tx(conn).map_err(|e| format!("Transaction error: {e}"))?;
+fn flags_in_cache(conn: &rusqlite::Connection, folder: &str, uids: &[u32], flag: &str, add: bool) -> db::DbResult<()> {
+    let tx = crate::db::write_tx(conn).context("Transaction error")?;
     let found = db::messages::filter_existing_uids(&tx, folder, uids)?;
     let mut current: HashMap<u32, String> = HashMap::new();
     for uid in uids.iter().filter(|u| found.contains(u)) {
@@ -493,7 +494,7 @@ fn flags_in_cache(conn: &rusqlite::Connection, folder: &str, uids: &[u32], flag:
         db::messages::update_message_flags(&tx, folder, uid, &flags.join(","))?;
     }
     db::folders::refresh_unread_count(&tx, folder)?;
-    tx.commit().map_err(|e| format!("Transaction commit error: {e}"))
+    tx.commit().context("Transaction commit error")
 }
 
 #[cfg(test)]

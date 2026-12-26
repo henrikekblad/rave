@@ -868,7 +868,7 @@ async fn drop_mailbox_data(ctx: &Ctx, user_hash: &str, owner: &str, mailbox_id: 
                 let uids = db::messages::get_all_uids(c, &f.name)?;
                 out.push((f.name, uids));
             }
-            Ok::<_, String>(out)
+            Ok::<_, db::DbError>(out)
         }
     })
     .await?;

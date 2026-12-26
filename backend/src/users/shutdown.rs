@@ -614,7 +614,7 @@ pub(crate) mod tests {
         .unwrap();
         fetch.accounts_changed(&user_hash).await;
         ctx.search_engine.open_user_index(&user_hash).unwrap();
-        db::pool::with_user_db(&ctx.db_pool_manager, &user_hash, |_| Ok::<_, String>(())).await.unwrap();
+        db::pool::with_user_db(&ctx.db_pool_manager, &user_hash, |_| Ok::<_, crate::db::DbError>(())).await.unwrap();
     }
 
     fn running(ctx: &UserServices, user_hash: &str) -> [bool; 6] {
@@ -709,7 +709,7 @@ pub(crate) mod tests {
         assert!(std::fs::read_dir(&ctx.data_dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(".deleting")));
 
         // Nothing makes the directory again before she signs in.
-        assert!(db::pool::with_user_db(&ctx.db_pool_manager, &anna, |_| Ok::<_, String>(())).await.is_err());
+        assert!(db::pool::with_user_db(&ctx.db_pool_manager, &anna, |_| Ok::<_, crate::db::DbError>(())).await.is_err());
         assert!(ctx.search_engine.open_user_index(&anna).is_err());
         assert!(!dir.exists());
         // The server database keeps her row (the administrator's view).
@@ -720,7 +720,7 @@ pub(crate) mod tests {
         // Signing in again starts afresh.
         assert!(ctx.db_pool_manager.gate().reopen(&anna));
         provision_user_data(&ctx.data_dir, &anna).unwrap();
-        db::pool::with_user_db(&ctx.db_pool_manager, &anna, |_| Ok::<_, String>(())).await.unwrap();
+        db::pool::with_user_db(&ctx.db_pool_manager, &anna, |_| Ok::<_, crate::db::DbError>(())).await.unwrap();
     }
 
     #[tokio::test]

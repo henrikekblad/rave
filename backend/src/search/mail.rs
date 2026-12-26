@@ -876,7 +876,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
                 Ok(items)
             })
             .await
-            .map_err(|e: String| AppError::InternalError(format!("Database error: {e}")))?;
+            .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
 
             for (score, attachment, msg) in tantivy_enriched {
                 if seen.contains(&(msg.folder.clone(), msg.uid)) {
@@ -959,7 +959,7 @@ pub(crate) async fn search(session: &SessionState, services: &AppServices, param
         }
         let hits: Vec<(String, u32)> = hits.into_iter().filter(|k| !seen.contains(k)).collect();
         let found = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-            Ok::<_, String>(hits
+            Ok::<_, db::DbError>(hits
                 .iter()
                 .filter(|(f, u)| db::messages::message_matches(conn, f, *u, &post).unwrap_or(false))
                 .filter_map(|(f, u)| db::messages::get_single_message(conn, f, *u).ok().flatten())
@@ -1241,7 +1241,7 @@ async fn highlight_results(
                     out.push((i, f));
                 }
             }
-            Ok::<_, String>(out)
+            Ok::<_, db::DbError>(out)
         })
         .await
         .unwrap_or_default();

@@ -2590,7 +2590,7 @@ mod tests {
                 let p = db::messages::UpsertMessageParams { message_id: None, in_reply_to: None, references_header: None, subject: "S", from_address: "a@example.com", from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: flags, size: 1, has_attachments: false, snippet: "", reaction: None };
                 db::messages::upsert_message(c, "INBOX", uid, p)?;
             }
-            Ok::<_, String>(())
+            Ok::<_, crate::db::DbError>(())
         })
         .await
         .unwrap();

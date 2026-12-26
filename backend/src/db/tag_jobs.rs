@@ -4,6 +4,7 @@
 //! and the client can poll it.
 
 use rusqlite::{params, Connection, OptionalExtension};
+use rave_db::{DbContext, DbResult};
 use serde::{Deserialize, Serialize};
 
 /// Messages listed as left in place, at most (the count goes on).
@@ -97,48 +98,19 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRow> {
     })
 }
 
-pub fn insert_job(conn: &Connection, id: &str, kind: &str, title: &str, plan: &str, total: u32) -> Result<(), String> {
+pub fn insert_job(conn: &Connection, id: &str, kind: &str, title: &str, plan: &str, total: u32) -> DbResult<()> {
     conn.execute(
         "INSERT INTO tag_jobs (id, kind, title, plan, total) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![id, kind, title, plan, total],
     )
-    .map_err(|e| format!("Failed to create tag job: {e}"))?;
+    .context("Failed to create tag job")?;
     Ok(())
 }
 
-pub fn get_job(conn: &Connection, id: &str) -> Result<Option<JobRow>, String> {
+pub fn get_job(conn: &Connection, id: &str) -> DbResult<Option<JobRow>> {
     conn.query_row(&format!("SELECT {COLUMNS} FROM tag_jobs WHERE id = ?1"), params![id], read_row)
         .optional()
-        .map_err(|e| format!("Failed to read tag job: {e}"))
-}
-
-/// Why reading the jobs failed (the functions moved off `String` errors so far).
-#[derive(Debug)]
-pub enum TagJobsError {
-    Sql(rusqlite::Error),
-}
-
-impl std::fmt::Display for TagJobsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TagJobsError::Sql(e) => write!(f, "tag jobs: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for TagJobsError {}
-
-impl From<rusqlite::Error> for TagJobsError {
-    fn from(e: rusqlite::Error) -> Self {
-        TagJobsError::Sql(e)
-    }
-}
-
-/// For callers still on `String` errors (`db::pool::with_user_db`).
-impl From<TagJobsError> for String {
-    fn from(e: TagJobsError) -> Self {
-        e.to_string()
-    }
+        .context("Failed to read tag job")
 }
 
 /// Kinds of job kept here that run on their own, apart from the tag and bulk
@@ -148,14 +120,14 @@ impl From<TagJobsError> for String {
 pub const SEPARATE_KINDS: &[&str] = &["mail_import", crate::files::searchable_job::KIND];
 
 /// The tag or bulk job still running (or cut short by a restart), if any.
-pub fn running_job(conn: &Connection) -> Result<Option<String>, TagJobsError> {
-    Ok(conn
-        .query_row(
-            "SELECT id FROM tag_jobs WHERE state = 'running' AND kind NOT IN (SELECT value FROM json_each(?1)) ORDER BY created_at LIMIT 1",
-            [separate_kinds()],
-            |row| row.get(0),
-        )
-        .optional()?)
+pub fn running_job(conn: &Connection) -> DbResult<Option<String>> {
+    conn.query_row(
+        "SELECT id FROM tag_jobs WHERE state = 'running' AND kind NOT IN (SELECT value FROM json_each(?1)) ORDER BY created_at LIMIT 1",
+        [separate_kinds()],
+        |row| row.get(0),
+    )
+    .optional()
+    .context("Failed to read tag jobs")
 }
 
 fn separate_kinds() -> String {
@@ -163,24 +135,26 @@ fn separate_kinds() -> String {
 }
 
 /// The job of `kind` still running (or cut short by a restart), if any.
-pub fn running_of_kind(conn: &Connection, kind: &str) -> Result<Option<String>, TagJobsError> {
-    Ok(conn.query_row("SELECT id FROM tag_jobs WHERE state = 'running' AND kind = ?1 ORDER BY created_at LIMIT 1", [kind], |row| row.get(0)).optional()?)
+pub fn running_of_kind(conn: &Connection, kind: &str) -> DbResult<Option<String>> {
+    conn.query_row("SELECT id FROM tag_jobs WHERE state = 'running' AND kind = ?1 ORDER BY created_at LIMIT 1", [kind], |row| row.get(0))
+        .optional()
+        .context("Failed to read tag jobs")
 }
 
 /// Every job of `kind` with its plan, newest first.
-pub fn rows_of_kind(conn: &Connection, kind: &str) -> Result<Vec<JobRow>, TagJobsError> {
+pub fn rows_of_kind(conn: &Connection, kind: &str) -> DbResult<Vec<JobRow>> {
     let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM tag_jobs WHERE kind = ?1 ORDER BY created_at DESC, rowid DESC"))?;
     let rows = stmt.query_map([kind], read_row)?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    rows.collect::<Result<_, _>>().context("Failed to read tag jobs")
 }
 
 /// The jobs of `kind` (as [`rows_of_kind`], at most 50).
-pub fn list_of_kind(conn: &Connection, kind: &str) -> Result<Vec<JobRow>, TagJobsError> {
+pub fn list_of_kind(conn: &Connection, kind: &str) -> DbResult<Vec<JobRow>> {
     Ok(rows_of_kind(conn, kind)?.into_iter().take(50).collect())
 }
 
 /// Running jobs and those that ended in the last week, newest first.
-pub fn list_jobs(conn: &Connection) -> Result<Vec<TagJob>, TagJobsError> {
+pub fn list_jobs(conn: &Connection) -> DbResult<Vec<TagJob>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM tag_jobs
              WHERE (state = 'running' OR finished_at IS NULL OR finished_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'))
@@ -188,15 +162,15 @@ pub fn list_jobs(conn: &Connection) -> Result<Vec<TagJob>, TagJobsError> {
              ORDER BY created_at DESC LIMIT 20"
     ))?;
     let rows = stmt.query_map([separate_kinds()], read_row)?;
-    Ok(rows.map(|r| r.map(|r| r.job)).collect::<Result<_, _>>()?)
+    rows.map(|r| r.map(|r| r.job)).collect::<Result<_, _>>().context("Failed to read tag jobs")
 }
 
-pub fn save_plan(conn: &Connection, id: &str, plan: &str) -> Result<(), String> {
+pub fn save_plan(conn: &Connection, id: &str, plan: &str) -> DbResult<()> {
     conn.execute(
         "UPDATE tag_jobs SET plan = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
         params![plan, id],
     )
-    .map_err(|e| format!("Failed to save tag job: {e}"))?;
+    .context("Failed to save tag job")?;
     Ok(())
 }
 
@@ -209,32 +183,32 @@ pub fn add_progress(
     total_delta: i64,
     current: Option<&str>,
     failures: &[JobFailure],
-) -> Result<(), String> {
+) -> DbResult<()> {
     let listed: String = conn
         .query_row("SELECT failures FROM tag_jobs WHERE id = ?1", params![id], |r| r.get(0))
         .optional()
-        .map_err(|e| format!("Failed to read tag job: {e}"))?
+        .context("Failed to read tag job")?
         .unwrap_or_else(|| "[]".into());
     let mut list: Vec<JobFailure> = serde_json::from_str(&listed).unwrap_or_default();
     let room = MAX_LISTED_FAILURES.saturating_sub(list.len());
     list.extend(failures.iter().take(room).cloned());
-    let list = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+    let list = serde_json::to_string(&list)?;
     conn.execute(
         "UPDATE tag_jobs SET done = done + ?1, failed = failed + ?2, total = MAX(0, total + ?3),
              current = COALESCE(?4, current), failures = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE id = ?6",
         params![done, failures.len() as u32, total_delta, current, list, id],
     )
-    .map_err(|e| format!("Failed to save tag job progress: {e}"))?;
+    .context("Failed to save tag job progress")?;
     // The total is an estimate: never below what was counted.
     conn.execute("UPDATE tag_jobs SET total = done + failed WHERE id = ?1 AND total < done + failed", params![id])
-        .map_err(|e| format!("Failed to save tag job progress: {e}"))?;
+        .context("Failed to save tag job progress")?;
     Ok(())
 }
 
 /// End a job (`done`, `failed` with the reason, `cancelled`), or put a failed
 /// one back to `running` (resume).
-pub fn set_state(conn: &Connection, id: &str, new_state: &str, error: Option<&str>) -> Result<(), String> {
+pub fn set_state(conn: &Connection, id: &str, new_state: &str, error: Option<&str>) -> DbResult<()> {
     let finished = new_state != state::RUNNING;
     conn.execute(
         "UPDATE tag_jobs SET state = ?1, error = ?2, cancel_requested = CASE WHEN ?1 = 'running' THEN 0 ELSE cancel_requested END,
@@ -244,16 +218,16 @@ pub fn set_state(conn: &Connection, id: &str, new_state: &str, error: Option<&st
          WHERE id = ?4",
         params![new_state, error, finished, id],
     )
-    .map_err(|e| format!("Failed to update tag job: {e}"))?;
+    .context("Failed to update tag job")?;
     Ok(())
 }
 
 /// Ask a running job to stop after the batch it is on. A failed job is
 /// cancelled at once. False when there is no such job still going.
-pub fn request_cancel(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn request_cancel(conn: &Connection, id: &str) -> DbResult<bool> {
     let n = conn
         .execute("UPDATE tag_jobs SET cancel_requested = 1 WHERE id = ?1 AND state = 'running'", params![id])
-        .map_err(|e| format!("Failed to cancel tag job: {e}"))?;
+        .context("Failed to cancel tag job")?;
     if n > 0 {
         return Ok(true);
     }
@@ -262,22 +236,22 @@ pub fn request_cancel(conn: &Connection, id: &str) -> Result<bool, String> {
             "UPDATE tag_jobs SET state = 'cancelled', finished_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1 AND state = 'failed'",
             params![id],
         )
-        .map_err(|e| format!("Failed to cancel tag job: {e}"))?;
+        .context("Failed to cancel tag job")?;
     Ok(n > 0)
 }
 
-pub fn cancel_requested(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn cancel_requested(conn: &Connection, id: &str) -> DbResult<bool> {
     conn.query_row("SELECT cancel_requested FROM tag_jobs WHERE id = ?1", params![id], |r| r.get::<_, i64>(0))
         .optional()
         .map(|v| v.unwrap_or(1) != 0)
-        .map_err(|e| format!("Failed to read tag job: {e}"))
+        .context("Failed to read tag job")
 }
 
 /// Forget a job that has ended. False when it is still running or unknown.
-pub fn delete_job(conn: &Connection, id: &str) -> Result<bool, String> {
+pub fn delete_job(conn: &Connection, id: &str) -> DbResult<bool> {
     let n = conn
         .execute("DELETE FROM tag_jobs WHERE id = ?1 AND state <> 'running'", params![id])
-        .map_err(|e| format!("Failed to delete tag job: {e}"))?;
+        .context("Failed to delete tag job")?;
     Ok(n > 0)
 }
 

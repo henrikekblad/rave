@@ -22,16 +22,16 @@ async fn mailbox(e: &Env, owner: &str, id: i64, role: Role, allowed: bool, ticke
     let (o, token_id) = (owner.to_string(), token_id(&e.token));
     let owner_hash = crate::auth::user_data::hash_email(owner);
     crate::db::server::with_server_db(&e.server_db, move |c| {
-        let made = store::create(c, &o, &owner_hash, "Team", b"sealed", 1, "admin@example.com").map_err(|e| e.to_string())?;
-        c.execute("UPDATE shared_mailboxes SET id = ?2 WHERE id = ?1", rusqlite::params![made, id]).map_err(|e| e.to_string())?;
-        store::set_member(c, id, LOGIN, role, 2, "admin@example.com").map_err(|e| e.to_string())?;
-        store::set_agents_allowed(c, id, allowed).map_err(|e| e.to_string())?;
+        let made = store::create(c, &o, &owner_hash, "Team", b"sealed", 1, "admin@example.com")?;
+        c.execute("UPDATE shared_mailboxes SET id = ?2 WHERE id = ?1", rusqlite::params![made, id])?;
+        store::set_member(c, id, LOGIN, role, 2, "admin@example.com")?;
+        store::set_agents_allowed(c, id, allowed)?;
         if ticked {
-            let mut ids = store::token_mailboxes(c, &token_id).map_err(|e| e.to_string())?;
+            let mut ids = store::token_mailboxes(c, &token_id)?;
             ids.push(id);
-            store::set_token_mailboxes(c, &token_id, &ids).map_err(|e| e.to_string())?;
+            store::set_token_mailboxes(c, &token_id, &ids)?;
         }
-        Ok::<_, String>(())
+        Ok::<_, crate::db::DbError>(())
     })
     .await
     .unwrap();

@@ -66,6 +66,7 @@ use super::matching::{local_copies, same_message};
 use super::remote::{RemoteFolder, RemoteMeta};
 use super::{FetchError, FetchService};
 use crate::db;
+use crate::db::DbContext;
 use crate::db::tag_jobs::{self as jobs, JobFailure};
 use crate::imap::client::ImapCredentials;
 
@@ -393,7 +394,7 @@ pub async fn resume_pending(user: &str) {
     if RUNNING.contains_key(user) {
         return;
     }
-    match db::pool::with_user_db(&env.svc.db, user, |c| Ok::<_, String>(jobs::running_of_kind(c, KIND)?)).await {
+    match db::pool::with_user_db(&env.svc.db, user, |c| jobs::running_of_kind(c, KIND)).await {
         Ok(Some(id)) => {
             tracing::info!(job = %id, "Resuming a mail import");
             spawn(env.clone(), user, &id);
@@ -403,7 +404,7 @@ pub async fn resume_pending(user: &str) {
     }
 }
 
-async fn dbq<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+async fn dbq<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&rusqlite::Connection) -> db::DbResult<T> + Send + 'static) -> db::DbResult<T> {
     db::pool::with_user_db(&env.svc.db, user, f).await
 }
 
@@ -468,7 +469,7 @@ async fn run(env: &Env, user: &str, job_id: &str, stop: &AtomicBool) -> Outcome 
     let row = match dbq(env, user, move |c| jobs::get_job(c, &id)).await {
         Ok(Some(r)) => r,
         Ok(None) => return Outcome::Stopped,
-        Err(e) => return Outcome::Failed(e),
+        Err(e) => return Outcome::Failed(e.to_string()),
     };
     if row.job.state != jobs::state::RUNNING || row.job.cancel_requested {
         return Outcome::Stopped;
@@ -551,8 +552,8 @@ enum Route {
 }
 
 impl<'a> Run<'a> {
-    async fn save(&self) -> Result<(), String> {
-        let (id, json) = (self.job_id.clone(), serde_json::to_string(&self.plan).map_err(|e| e.to_string())?);
+    async fn save(&self) -> db::DbResult<()> {
+        let (id, json) = (self.job_id.clone(), serde_json::to_string(&self.plan)?);
         dbq(self.env, self.user, move |c| jobs::save_plan(c, &id, &json)).await
     }
 
@@ -575,13 +576,13 @@ impl<'a> Run<'a> {
         }
         if let Some(creds) = &self.creds {
             let mut own: HashSet<String> = [creds.email.to_lowercase()].into_iter().collect();
-            if let Ok(ids) = dbq(self.env, self.user, |c| db::identities::list_identities(c).map_err(String::from)).await {
+            if let Ok(ids) = dbq(self.env, self.user, db::identities::list_identities).await {
                 own.extend(ids.into_iter().map(|i| i.email.to_lowercase()));
             }
             own.retain(|a| a.contains('@'));
             self.own = own;
             let now = super::now();
-            let _ = dbq(self.env, self.user, move |c| db::fetch_import::prune_quiet(c, now - super::import::QUIET_KEEP).map_err(String::from)).await;
+            let _ = dbq(self.env, self.user, move |c| db::fetch_import::prune_quiet(c, now - super::import::QUIET_KEEP)).await;
         }
         let wanted: Vec<bool> = self.plan.folders.iter().map(|f| f.chosen).collect();
         // The reader takes its messages' bytes from `budget` before handing
@@ -961,19 +962,19 @@ pub fn view(row: &jobs::JobRow) -> Option<JobView> {
 }
 
 /// The user's mail imports, newest first.
-pub fn views(conn: &rusqlite::Connection) -> Result<Vec<JobView>, String> {
+pub fn views(conn: &rusqlite::Connection) -> db::DbResult<Vec<JobView>> {
     Ok(jobs::list_of_kind(conn, KIND)?.iter().filter_map(view).collect())
 }
 
 /// A new job row for `plan` (state running). `total`: messages, where known.
-pub fn create(conn: &rusqlite::Connection, plan: &Plan) -> Result<String, String> {
+pub fn create(conn: &rusqlite::Connection, plan: &Plan) -> db::DbResult<String> {
     let id = uuid::Uuid::new_v4().to_string();
     let total: u32 = plan.folders.iter().filter(|f| f.chosen).filter_map(|f| f.messages).sum();
     let mut plan = plan.clone();
     if plan.format != Format::Pst {
         plan.bytes_total = plan.folders.iter().filter(|f| f.chosen).map(|f| f.bytes).sum();
     }
-    let json = serde_json::to_string(&plan).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string(&plan)?;
     jobs::insert_job(conn, &id, KIND, &plan.name, &json, total)?;
     Ok(id)
 }
@@ -981,19 +982,19 @@ pub fn create(conn: &rusqlite::Connection, plan: &Plan) -> Result<String, String
 /// The uploads the user's imports still use: a running import's, and one
 /// whose import is not done (failed, stopped) or was a dry run, while that
 /// import was active in the last [`uploads::KEEP_PINNED`].
-pub fn uploads_in_use(conn: &rusqlite::Connection) -> Result<HashSet<String>, String> {
+pub fn uploads_in_use(conn: &rusqlite::Connection) -> db::DbResult<HashSet<String>> {
     let mut stmt = conn
         .prepare(
             "SELECT plan, state, state = 'running' OR updated_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?2) FROM tag_jobs WHERE kind = ?1",
         )
-        .map_err(|e| e.to_string())?;
+        .context("Failed to read mail imports")?;
     let since = format!("-{} seconds", uploads::KEEP_PINNED);
     let rows = stmt
         .query_map(rusqlite::params![KIND, since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?)))
-        .map_err(|e| e.to_string())?;
+        .context("Failed to read mail imports")?;
     let mut out = HashSet::new();
     for row in rows {
-        let (plan, state, recent) = row.map_err(|e| e.to_string())?;
+        let (plan, state, recent) = row.context("Failed to read mail imports")?;
         if let Ok(plan) = serde_json::from_str::<Plan>(&plan)
             && let SourceRef::Upload { id } = plan.source
             && recent
