@@ -1,0 +1,23 @@
+# RegioJet / Student Agency: the electronic ticket for a bus, in Czech
+# ("Elektronická jízdenka č. …") or English ("Electronic ticket …"),
+# fixtures/regiojet-bus-*.txt, one booking per way ("Cesta", "Cesta tam",
+# "Cesta zpět", "Route"). Each way is a table: the departure row with the
+# date, the stop, the time and the connection ("Praha → Vídeň (SA)": a bus
+# is the operator's code alone in brackets), then the arrival row with the
+# stop and time (and a date when it is the next day). A rule has one kind,
+# so the trains on the same tickets are in regiojet-train.toml.
+id = "regiojet-bus"
+kind = "bus"
+from = ["regiojet.cz", "studentagency.cz"]
+markers = ["OnlineTicket"]
+name = "RegioJet"
+each = '^(?:Route|Cesta)\b.*$'
+
+[fields]
+reference = '^(?:Electronic ticket|Elektronická jízdenka č\.) (\d{6,12})$'
+start = '^\p{L}{2,3} (?P<day>\d{1,2})[./](?P<month>\d{1,2})[./](?P<year>\d{2}) .+? (?P<hour>\d{1,2}):(?P<minute>\d{2}) .*→ .+ \(\p{Lu}+\)'
+end = '^\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} .+? \d{1,2}:\d{2} .+\n(?:\p{L}{2,3} (?P<day>\d{1,2})[./](?P<month>\d{1,2})[./](?P<year>\d{2}) )?.+? (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+from = '^\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} (.+?) \d{1,2}:\d{2} '
+to = '^\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} .+? \d{1,2}:\d{2} .+\n(?:\p{L}{2,3} \d{1,2}[./]\d{1,2}[./]\d{2} )?(.+?) \d{1,2}:\d{2}$'
+people = '^Passengers: (.+)$'
+url = '(https://jizdenky\.(?:regiojet|studentagency)\.(?:cz|eu)/OnlineTicket\?\S+)'

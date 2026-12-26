@@ -1,0 +1,23 @@
+# Amadeus: the travel document travel agencies send from Amadeus
+# (fixtures/amadeus-itinerary.txt, upper case, in English), one booking per
+# flight. A flight starts with its "FLIGHT <number> - <airline> <date>"
+# line; the "DEPARTURE:" and "ARRIVAL:" lines below it end with the day,
+# month and time (the year from the flight line). The agency's booking
+# reference and the traveller ("SURNAME/GIVEN NAME", kept that way, a few
+# lines below the document's date) are in the header. Hotels, cars and
+# trains in the same document are not read.
+id = "amadeus"
+kind = "flight"
+from = ["amadeus.com"]
+markers = ["BOOKING REF:", "DEPARTURE:", "ARRIVAL:"]
+each = '^FLIGHT [A-Z0-9]{2} \d{1,4} - '
+
+[fields]
+reference = '\bBOOKING REF: ([A-Z0-9]{6})$'
+number = '^FLIGHT ([A-Z0-9]{2} \d{1,4}) - '
+name = '^FLIGHT [A-Z0-9]{2} \d{1,4} - (.+?) \p{L}{3} \d{1,2} \p{L}+ \d{4}$'
+start = '^FLIGHT .+ \p{L}{3} \d{1,2} \p{L}+ (?P<year>\d{4})\n(?:.*\n){1,2}?DEPARTURE: .+ (?P<day>\d{1,2}) (?P<month>\p{L}{3}) (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+end = '^FLIGHT .+ \p{L}{3} \d{1,2} \p{L}+ (?P<year>\d{4})\n(?:.*\n){1,4}?ARRIVAL: .+ (?P<day>\d{1,2}) (?P<month>\p{L}{3}) (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+from = '^DEPARTURE: (.+?)(?:, TERMINAL .*)? \d{1,2} \p{L}{3} \d{1,2}:\d{2}$'
+to = '^ARRIVAL: (.+?)(?:, TERMINAL .*)? \d{1,2} \p{L}{3} \d{1,2}:\d{2}$'
+people = '\bDATE: \d{1,2} \p{L}+ \d{4}\n(?:.*\n){0,2}?.* ([A-Z][A-Z -]*/[A-Z][A-Z -]*?)(?: (?:MR|MRS|MS|MISS|MSTR|DR))?$'

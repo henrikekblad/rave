@@ -5447,6 +5447,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "flate2",
+ "rave-text",
  "regex",
  "serde",
  "serde_json",

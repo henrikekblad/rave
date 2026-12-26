@@ -1,0 +1,26 @@
+# SWISS (Swiss International Air Lines): the booking confirmation in German
+# ("Vielen Dank, Ihre Buchung ist bestätigt", fixtures/swiss-confirmation.txt),
+# one booking per flight. The flights are under "Fluginformationen", each
+# from its "Hinflug" or "Rückflug" heading: the route with the airport codes,
+# the date, departure and arrival times with the codes, the flight number
+# and fare. The mail is HTML whose table cells may come out on one line or
+# on several, so the patterns allow any space, a line break included,
+# between the cells. Only the German confirmation is known; the first
+# traveller listed under the prices is read.
+id = "swiss"
+kind = "flight"
+from = ["swiss.com"]
+markers = ["Buchungsreferenz", "Fluginformationen"]
+name = "SWISS"
+each = '(?:Hinflug|Rückflug)\s+\p{L}'
+
+[fields]
+reference = 'Buchungsreferenz:\s+([A-Z0-9]{6})\b'
+from = '(?:Hinflug|Rückflug)\s+(.+?) \([A-Z]{3}\) - '
+from_code = '(?:Hinflug|Rückflug)\s+.+? \(([A-Z]{3})\) - '
+to = '\([A-Z]{3}\) - (.+?) \([A-Z]{3}\)'
+to_code = '\([A-Z]{3}\) - .+? \(([A-Z]{3})\)'
+start = '\p{L}{2} (?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year>\d{4})\s+(?P<hour>\d{1,2}):(?P<minute>\d{2})\s+[A-Z]{3}\s'
+end = '\d{1,2}:\d{2}\s+[A-Z]{3}\s+(?P<hour>\d{1,2}):(?P<minute>\d{2})\s+[A-Z]{3}\s+Reisedauer'
+number = '\b([A-Z0-9]{2} \d{1,4})\s+\p{L}+ - [A-Z]\b'
+people = 'Name\s+E-Ticket\s+Services\s+Preis in [A-Z]{3}\s+(\p{L}[\p{L} .\x27’-]*?)\s+\d{13}\b'

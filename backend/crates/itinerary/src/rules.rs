@@ -69,8 +69,20 @@ pub const MAX_RULE_FILE: usize = 64 << 10;
 pub const MAX_RULE_FILES: usize = 200;
 
 /// The rule files Rave ships (`rules/*.toml`), each with a sample mail in
-/// `fixtures/` (made-up data only, in the sender's layout).
-const BUILTIN: &[(&str, &str)] = &[("sj", include_str!("../rules/sj.toml"))];
+/// `fixtures/`: made up in the sender's layout, or one of KDE Itinerary's
+/// CC0 test samples with its personal data replaced (`fixtures/README.md`).
+const BUILTIN: &[(&str, &str)] = &[
+    ("sj", include_str!("../rules/sj.toml")),
+    ("amadeus", include_str!("../rules/amadeus.toml")),
+    ("aohostels", include_str!("../rules/aohostels.toml")),
+    ("brusselsairlines", include_str!("../rules/brusselsairlines.toml")),
+    ("eurowings", include_str!("../rules/eurowings.toml")),
+    ("fcmtravel", include_str!("../rules/fcmtravel.toml")),
+    ("iberia", include_str!("../rules/iberia.toml")),
+    ("regiojet-bus", include_str!("../rules/regiojet-bus.toml")),
+    ("regiojet-train", include_str!("../rules/regiojet-train.toml")),
+    ("swiss", include_str!("../rules/swiss.toml")),
+];
 
 /// The example rules (`rules/examples/*.toml`), for the format's tests.
 const EXAMPLES: &[(&str, &str)] = &[
@@ -711,7 +723,8 @@ mod tests {
         assert!(matches!(&log[1], Loaded::Skipped { reason, .. } if reason.contains("unknown kind boat")), "{log:#?}");
         assert!(matches!(&log[4], Loaded::Skipped { reason, .. } if reason.contains("10-rail.toml")), "{log:#?}");
         // The built-in rule once, the administrator's in its place.
-        assert_eq!(rules.0.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["sj", "example-rail"]);
+        let ids: Vec<&str> = rules.0.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!((ids.len(), ids[0], ids[ids.len() - 1]), (BUILTIN.len() + 1, "sj", "example-rail"), "{ids:?}");
         assert_eq!(rules.0[0].markers, ["bokningsnummer"]);
         // Both read mail.
         let m = mail("no-reply@rail.example.com", "Booking confirmation");
@@ -725,3 +738,6 @@ mod tests {
         assert!(Rules::builtin_with_dir(&dir).is_err());
     }
 }
+
+#[cfg(test)]
+mod senders;

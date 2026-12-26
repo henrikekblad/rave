@@ -1,0 +1,22 @@
+# Brussels Airlines: the booking confirmation in English ("Booking
+# confirmation", fixtures/brusselsairlines-confirmation.html, read as the
+# HTML made plain), one booking per flight. Under "Flight details" each
+# flight starts with a "Departure" or "Return" line: the departure airport
+# and its date and time, the arrival airport and its date and time, then
+# the flight number. The reference is given once, the passengers each on
+# the line before their "Flight" row.
+id = "brusselsairlines"
+kind = "flight"
+from = ["brusselsairlines.com"]
+markers = ["Booking reference", "Flight details"]
+name = "Brussels Airlines"
+each = '^(?:Departure|Return)$'
+
+[fields]
+reference = '^Booking reference:\n\n?([A-Z0-9]{6})$'
+number = '^([A-Z0-9]{2} \d{1,4})$'
+start = '^\p{L}{3}, (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4}), (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+end = '^\p{L}{3}, \d{1,2} \p{L}+ \d{4}, \d{1,2}:\d{2}\n\n?.+\n\p{L}{3}, (?P<day>\d{1,2}) (?P<month>\p{L}+) (?P<year>\d{4}), (?P<hour>\d{1,2}):(?P<minute>\d{2})$'
+from = '^(?:Departure|Return)\n\n?(.+)\n\p{L}{3}, \d'
+to = '^\p{L}{3}, \d{1,2} \p{L}+ \d{4}, \d{1,2}:\d{2}\n\n?(.+)\n\p{L}{3}, \d'
+people = '^(?:(?:Mr|Mrs|Ms|Miss|Mstr|Dr)\.? )?(\p{L}.*)\nFlight\n'

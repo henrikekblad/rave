@@ -1,0 +1,20 @@
+# Eurowings: the passenger receipt ("PASSENGER RECEIPT / Confirmation of
+# Booking", fixtures/eurowings-confirmation.txt, in English), one booking per
+# flight. A flight is its "Flight: <date> | <number> (<class>)" line with the
+# "Departure:" and "Arrival:" lines below it, local times; the reservation
+# code and the passengers are given once. Only the English receipt is known.
+id = "eurowings"
+kind = "flight"
+from = ["eurowings.com"]
+markers = ["Individual reservation code", "FLIGHT DATA"]
+name = "Eurowings"
+each = '^Flight: \d{2}\.\d{2}\.\d{4} \|'
+
+[fields]
+reference = '^Individual reservation code: \*\* ([A-Z0-9]{6}) \*\*$'
+number = '^Flight: \S+ \| ([A-Z0-9]{2} \d{1,4})\b'
+start = '^Flight: (?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year>\d{4}) \|.*(?:\n.*){0,4}?\nDeparture: (?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+end = '^Arrival: (?P<hour>\d{1,2}):(?P<minute>\d{2}) '
+from = '^Departure: \d{1,2}:\d{2} (.+)$'
+to = '^Arrival: \d{1,2}:\d{2} (.+)$'
+people = '^\d{1,2}\. Passenger: (?:(?:MR|MRS|MS|MISS|MSTR|DR) )?(.+)$'
