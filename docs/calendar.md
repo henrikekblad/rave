@@ -463,7 +463,10 @@ After a move, a message says where it went, with **Undo** to put it back (the un
   once, with the final time. The message says so and has **Send now**. If the meeting is back at
   the time the guests have before the minute is up (with Undo, or dragged back), nothing is sent
   and their answers stand. The waiting update is in the server's outbox, so it goes even when you
-  close Rave. A change saved in the event form meanwhile replaces it at once. This holding back is
+  close Rave. A change saved in the event form meanwhile replaces it at once; deleting the
+  meeting, or changing it with *Email the guests* unticked, takes it back, so the guests never get
+  an update for a meeting that is gone. Until the update goes, an answer a guest sends to what
+  they have counts (also after an Undo), and they are asked again once it is sent. This holding back is
   for Rave's own calendars, where Rave mails the guests; Google, Outlook and CalDAV servers that
   send their own invitations get the change at once and tell the guests themselves, and CalDAV
   calendars Rave schedules for send it at once. Changes made in the event form are sent at once,

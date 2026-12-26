@@ -49,9 +49,9 @@ fn moved(from: &Object, to: &Object) -> Vec<Message> {
     plan(Some(from), Some(to), &[ME.to_string()], Utc::now())
 }
 
-/// The guests have the meeting at `hour` (Bob accepted).
+/// The guests have the meeting at `hour`.
 fn baseline(hour: u32) -> Baseline {
-    Baseline { ics: ics(hour, 0, &GUESTS), statuses: Some(r#"{"bob@example.com":{"partstat":"ACCEPTED"}}"#.into()) }
+    Baseline { ics: ics(hour, 0, &GUESTS) }
 }
 
 /// (outcome, baseline set) of the outgoing log rows.
@@ -91,7 +91,7 @@ fn each_change_replaces_the_waiting_update_and_restarts_the_minute() {
     let conn = db();
     let (nine, ten, eleven) = (at(9, 0, &GUESTS), at(10, 1, &GUESTS), at(11, 2, &GUESTS));
     let d = defer(&conn, &sender(), &moved(&nine, &ten), "ev1", t0(), &settings(), &baseline(9)).unwrap();
-    assert_eq!((d.ids.len(), d.guests, d.due, d.withdrawn.clone()), (1, 2, t0() + DEFER_SECS, None));
+    assert_eq!((d.ids.len(), d.guests, d.due, d.withdrawn), (1, 2, t0() + DEFER_SECS, false));
     let d = defer(&conn, &sender(), &moved(&ten, &eleven), "ev1", t0() + 20, &settings(), &baseline(10)).unwrap();
     assert_eq!(d.due, t0() + 20 + DEFER_SECS, "the minute starts again");
     assert_eq!(log(&conn), [("superseded".to_string(), true), ("queued".to_string(), true)]);
@@ -101,7 +101,7 @@ fn each_change_replaces_the_waiting_update_and_restarts_the_minute() {
     // The first change's baseline is carried: back to nine sends nothing.
     let d = defer(&conn, &sender(), &moved(&eleven, &at(9, 3, &GUESTS)), "ev1", t0() + 30, &settings(), &baseline(11)).unwrap();
     assert!(d.ids.is_empty());
-    assert_eq!(d.withdrawn, Some(Some(r#"{"bob@example.com":{"partstat":"ACCEPTED"}}"#.into())));
+    assert!(d.withdrawn);
     assert!(outbox(&conn).is_empty());
 }
 
@@ -124,7 +124,7 @@ fn without_a_known_baseline_the_update_still_goes() {
     let unknown = Baseline::default();
     defer(&conn, &sender(), &moved(&nine, &ten), "ev1", t0(), &settings(), &unknown).unwrap();
     let d = defer(&conn, &sender(), &moved(&ten, &at(9, 2, &GUESTS)), "ev1", t0() + 5, &settings(), &baseline(10)).unwrap();
-    assert_eq!((d.ids.len(), d.withdrawn), (1, None), "nothing tells what the guests have");
+    assert_eq!((d.ids.len(), d.withdrawn), (1, false), "nothing tells what the guests have");
 }
 
 #[test]
@@ -163,4 +163,20 @@ fn what_a_change_sent_at_once_does_not_cover_goes_now() {
     let o = outbox(&conn);
     assert_eq!(o, [(GUESTS.map(String::from).to_vec(), stamp(t0() + 10))]);
     assert_eq!(log(&conn), [("queued".to_string(), false)]);
+}
+
+#[test]
+fn a_change_the_guests_are_not_told_of_withdraws_the_waiting_update() {
+    let conn = db();
+    let (nine, ten) = (at(9, 0, &GUESTS), at(10, 1, &GUESTS));
+    defer(&conn, &sender(), &moved(&nine, &ten), "ev1", t0(), &settings(), &baseline(9)).unwrap();
+    // Another meeting's update is not touched.
+    let other: Vec<Message> = moved(&nine, &ten).into_iter().map(|m| Message { uid: "other@example.com".into(), ..m }).collect();
+    defer(&conn, &sender(), &other, "ev2", t0(), &settings(), &baseline(9)).unwrap();
+    let dropped = drop_pending(&conn, "m@example.com", t0() + 10).unwrap();
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(log(&conn), [("superseded".to_string(), true), ("queued".to_string(), true)]);
+    assert_eq!(outbox(&conn).len(), 1, "only the other meeting's update waits");
+    // An update already due is the worker's.
+    assert!(drop_pending(&conn, "other@example.com", t0() + DEFER_SECS + 1).unwrap().is_empty());
 }

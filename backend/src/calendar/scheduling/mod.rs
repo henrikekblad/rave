@@ -641,7 +641,7 @@ fn mail_text(o: &Object, method: Method, summary: &str) -> (String, String) {
 // ---------------------------------------------------------------------------
 
 pub use deliver::organizer_for;
-pub use own::{schedule_own, schedule_own_deferred};
+pub use own::{note_delivered, schedule_own, schedule_own_deferred};
 
 /// For an event written to a CalDAV server that does not schedule (Radicale,
 /// Baïkal), or (P2) an object a CalDAV client put into one of Rave's own
