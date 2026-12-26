@@ -783,8 +783,9 @@ pub fn new_trust_token() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// Record a message's result: a new row, or the result of a `pending` one.
-/// A settled row is left as it is (false).
+/// Record a message's result: a new row, or the result of a `pending` one
+/// (marked `flags_dirty` again: a run passed it over while pending, and its
+/// copy here may be cached already). A settled row is left as it is (false).
 pub fn ledger_record(conn: &Connection, e: &LedgerEntry) -> Result<bool, DbError> {
     if !e.message_key.starts_with("hash:") && !safe_message_id(&e.message_key) {
         return Err(DbError::invalid("ledger: Message-ID with unsafe characters"));
@@ -797,7 +798,8 @@ pub fn ledger_record(conn: &Connection, e: &LedgerEntry) -> Result<bool, DbError
              ON CONFLICT (account_id, message_key) DO UPDATE SET
                  remote_folder = excluded.remote_folder, remote_uid = excluded.remote_uid,
                  uid_validity = excluded.uid_validity, size = excluded.size,
-                 fetched_at = excluded.fetched_at, result = excluded.result
+                 fetched_at = excluded.fetched_at, result = excluded.result,
+                 flags_dirty = 1
              WHERE fetch_ledger.result = 'pending'",
             params![e.account_id, e.remote_folder, e.remote_uid, e.uid_validity, e.message_key, e.size, e.fetched_at, e.result],
         )

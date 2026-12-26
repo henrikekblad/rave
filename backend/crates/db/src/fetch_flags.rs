@@ -365,6 +365,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pending_row_settled_after_its_copy_was_cached_is_looked_at() {
+        let conn = open_test_db();
+        folder(&conn, "INBOX", "");
+        let on = AccountFields { flags_to_source: Some(true), ..fields() };
+        let id = fa::insert_account(&conn, &on, b"x", 10).unwrap();
+        row(&conn, id, "<p@x>", fa::PENDING, 20);
+        message(&conn, "INBOX", 1, "<p@x>", "\\Seen");
+        // A run while it is pending passes it over and clears the mark.
+        assert!(candidates(&conn, id, 10).unwrap().is_empty());
+        assert_eq!(dirty(&conn), vec![("<p@x>".into(), false)]);
+        let e = LedgerEntry { account_id: id, remote_folder: "INBOX".into(), remote_uid: 1, uid_validity: 1, message_key: "<p@x>".into(), size: 10, fetched_at: 30, result: "lmtp".into() };
+        assert!(fa::ledger_record(&conn, &e).unwrap());
+        assert_eq!(dirty(&conn), vec![("<p@x>".into(), true)]);
+        assert_eq!(candidates(&conn, id, 10).unwrap()[0].here, SEEN);
+    }
+
+    #[test]
     fn mail_first_seen_is_a_candidate_and_the_old_server_is_not() {
         let conn = open_test_db();
         folder(&conn, "INBOX", "");
