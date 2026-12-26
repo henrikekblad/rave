@@ -120,6 +120,19 @@ describe("innerSignature", () => {
     }
   });
 
+  it("a signature part that cannot be read shows only the first part, as the server does", async () => {
+    const mime = (body: string) =>
+      enc(`Content-Type: multipart/signed; protocol="application/pkcs7-signature"; boundary="b1"\r\n\r\n${body}`);
+    const two = await innerSignature(
+      mime(`--b1\r\nContent-Type: text/plain\r\n\r\nSigned\r\n--b1\r\nContent-Type: text/plain\r\n\r\nAdded\r\n--b1--\r\n`),
+    );
+    expect(two.kind).toBe("unchecked");
+    expect(latin1(two.mime)).toBe("Content-Type: text/plain\r\n\r\nSigned");
+    // Without a second part: shown as it came.
+    const one = mime(`--b1\r\nContent-Type: text/plain\r\n\r\nOnly\r\n--b1--\r\n`);
+    expect((await innerSignature(one)).mime).toEqual(one);
+  });
+
   it("an unsigned message is shown as it is", async () => {
     const mime = await decrypted(TO_BOB);
     expect(await innerSignature(mime)).toEqual({ kind: "none", mime });

@@ -541,10 +541,13 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
             if anonymous {
                 let waiting = store::unverified_addresses(c, p.id, now)?;
                 let (mailbox, domain) = super::address_key(&email);
+                let site = super::domain_key(&domain);
                 let keys: Vec<(String, String)> = waiting.iter().map(|e| super::address_key(e)).collect();
                 if waiting.len() >= super::MAX_UNVERIFIED_PER_PAGE
                     || keys.iter().filter(|(m, _)| *m == mailbox).count() >= super::MAX_UNVERIFIED_PER_EMAIL
-                    || keys.iter().filter(|(_, d)| *d == domain).count() >= super::MAX_UNVERIFIED_PER_DOMAIN
+                    || site.as_ref().is_some_and(|site| {
+                        keys.iter().filter(|(_, d)| super::domain_key(d).as_ref() == Some(site)).count() >= super::MAX_UNVERIFIED_PER_DOMAIN
+                    })
                 {
                     return Err(FlowError::Busy);
                 }
@@ -615,6 +618,13 @@ pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: R
             return Err(e);
         }
     };
+    // The client's place among a page's unconfirmed bookings comes back
+    // when this one is confirmed (`verify`), not only when its hold ends.
+    if booking.status == "unverified"
+        && let Some(on_page) = held.into_iter().next()
+    {
+        limits::tie(&booking.id, on_page, std::time::Duration::from_secs(hold.unsigned_abs()));
+    }
     after_write(services, visit, &sending, &booking, booker, &mails).await;
     if let Some(event) = event
         && booking.status == "confirmed"
@@ -774,6 +784,7 @@ pub async fn verify(services: &AppServices, visit: &Visit, id: &str, token: &str
     })
     .await?;
     if changed {
+        limits::release_tied(&b.id);
         after_write(services, visit, &sending, &b, &Booker::Anonymous, &mails).await;
         if let Some(event) = event
             && b.status == "confirmed"

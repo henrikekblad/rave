@@ -163,6 +163,20 @@ function detachedParts(s: string, header: string, bodyStart: number): DetachedPa
   return { signed, p7: decodeBody(sigHeader, sigPart.slice(sigBody)), outside: !third.close };
 }
 
+/**
+ * The first part of a multipart/signed whose signature part cannot be read,
+ * as the server shows it (`rave_smime::signed_part`): with a second part
+ * there, only the first; null without one (shown as it came).
+ */
+function firstPart(s: string, header: string, bodyStart: number): Uint8Array<ArrayBuffer> | null {
+  const boundary = param(field(header, "content-type"), "boundary");
+  if (!boundary) return null;
+  const first = delimiter(s, boundary, bodyStart);
+  const second = first && !first.close ? delimiter(s, boundary, first.next) : null;
+  if (!first || !second || second.close) return null;
+  return fromLatin1(s.slice(first.next, partEnd(s, second)));
+}
+
 /** The digest algorithm every signer of a signature (ContentInfo DER) uses. */
 function digestAlgorithm(p7: Uint8Array<ArrayBuffer>): string {
   const info = pkijs.ContentInfo.fromBER(p7);
@@ -200,7 +214,8 @@ export async function innerSignature(mime: Uint8Array<ArrayBuffer>): Promise<Inn
     try {
       parts = detachedParts(s, header, bodyStart);
     } catch (e) {
-      return { kind: "unchecked", mime, opaque: false, reason: e instanceof Error ? e.message : "unreadable", outside: false };
+      const shown = firstPart(s, header, bodyStart) ?? mime;
+      return { kind: "unchecked", mime: shown, opaque: false, reason: e instanceof Error ? e.message : "unreadable", outside: false };
     }
     const { signed, outside } = parts;
     const check = await readied(parts.p7, canonical(signed), false);

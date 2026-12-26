@@ -688,10 +688,16 @@ pub(super) async fn run(
         // Updates held back for the event give way to a change the guests
         // are not told of, and to its deletion whatever became of the
         // cancellation (`deferred::drop_pending`); one sent at once has
-        // settled them already (`deferred::settle_pending`).
+        // settled them already (`deferred::settle_pending`). A change held
+        // until sign-in (a phone adding a guest within the minute) only
+        // takes the recipients it reaches out of them: the others' update
+        // of the earlier move still goes.
         let told = !quiet && matches!(mode, deliver::Mode::Now | deliver::Mode::Defer);
-        if !told || p.master.is_none() {
-            withdraw_pending(services, session, &p.uid).await;
+        let held = !quiet && matches!(mode, deliver::Mode::Hold { .. });
+        if p.master.is_none() || (!told && !held) {
+            withdraw_pending(services, session, Withdraw::All(&p.uid)).await;
+        } else if held {
+            withdraw_pending(services, session, Withdraw::Covered(&p.messages)).await;
         }
         if matches!(outcome.status, "queued" | "held" | "deferred") && outcome.guests > 0 {
             let status = outcome.status;
@@ -724,10 +730,27 @@ pub(super) async fn run(
 
 /// Withdraw the updates held back for the event `uid` in the session user's
 /// outbox, where [`defer`] puts them ([`super::deferred::drop_pending`]).
-async fn withdraw_pending(services: &crate::app::AppServices, session: &crate::auth::session::SessionState, uid: &str) {
-    let (uid, now) = (uid.to_string(), Utc::now().timestamp());
+/// Which updates held back [`withdraw_pending`] withdraws.
+enum Withdraw<'a> {
+    /// All of the event's (`deferred::drop_pending`).
+    All(&'a str),
+    /// Those to the recipients of the messages, taken out of them
+    /// (`deferred::withdraw_covered`).
+    Covered(&'a [super::Message]),
+}
+
+async fn withdraw_pending(services: &crate::app::AppServices, session: &crate::auth::session::SessionState, which: Withdraw<'_>) {
+    let now = Utc::now().timestamp();
+    let which = match which {
+        Withdraw::All(uid) => Ok(uid.to_string()),
+        Withdraw::Covered(messages) => Err(messages.to_vec()),
+    };
     let dropped = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
-        super::deferred::drop_pending(conn, &uid, now).map_err(|r| format!("{r:?}"))
+        match &which {
+            Ok(uid) => super::deferred::drop_pending(conn, uid, now),
+            Err(messages) => super::deferred::withdraw_covered(conn, messages, now),
+        }
+        .map_err(|r| format!("{r:?}"))
     })
     .await;
     match dropped {

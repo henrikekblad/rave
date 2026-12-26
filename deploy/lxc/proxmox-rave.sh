@@ -404,7 +404,9 @@ run pct push "$CTID" "$envfile" /root/rave-lxc/install.env --perms 0600
 
 msg_info "Installing Rave (packages, $([[ $RAVE_MAIL_SERVER == external ]] || echo "Dovecot, ")Rave): a few minutes"
 STEP="running the installer inside the container (its output is above)"
-run pct exec "$CTID" -- bash -c 'export LC_ALL=C.UTF-8; set -a; . /root/rave-lxc/install.env; set +a; rm -f /root/rave-lxc/install.env; bash /root/rave-lxc/install.sh'
+# Without the terminal, as ctexec (#175): the installer asks nothing
+# (RAVE_NONINTERACTIVE). Not tried again on a hang-up: it may have run.
+run pct exec "$CTID" -- bash -c 'export LC_ALL=C.UTF-8; set -a; . /root/rave-lxc/install.env; set +a; rm -f /root/rave-lxc/install.env; bash /root/rave-lxc/install.sh' </dev/null
 # `pct exec` has no /usr/local on its PATH; installers from 0.6.0 did not link rave-admin there.
 STEP="linking rave-admin into /usr/sbin"
 run ctexec ln -sf /usr/local/sbin/rave-admin /usr/sbin/rave-admin

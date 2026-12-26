@@ -2085,7 +2085,10 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
             if a.inline || a.content_type.eq_ignore_ascii_case("application/pgp-signature") {
                 continue;
             }
-            let risk = a.risk.unwrap_or_else(|| crate::messages::attachment_risk::assess(a.filename.as_deref(), &a.content_type, None));
+            let risk = match a.risk {
+                None => crate::messages::attachment_risk::assess(a.filename.as_deref(), &a.content_type, None),
+                Some(stored) => crate::messages::attachment_risk::with_name_risks(a.filename.as_deref(), stored),
+            };
             let filename = a.filename.unwrap_or_else(|| format!("attachment_{}", a.id));
             if kinds::is_mail_part(&filename, &a.content_type) {
                 continue;

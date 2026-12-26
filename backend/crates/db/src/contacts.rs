@@ -133,6 +133,16 @@ impl LocalExtra {
         c.emails = emails.into_iter().skip(1).collect();
     }
 
+    /// These entries without those the card (`emails`, `phones`,
+    /// `addresses`) has itself: what only Rave keeps.
+    pub fn beyond(&self, emails: &[Entry], phones: &[Entry], addresses: &[PostalAddress]) -> LocalExtra {
+        LocalExtra {
+            emails: self.emails.iter().filter(|e| !emails.iter().any(|x| x.value.eq_ignore_ascii_case(&e.value))).cloned().collect(),
+            phones: self.phones.iter().filter(|p| !phones.iter().any(|x| same_number(&x.value, &p.value))).cloned().collect(),
+            addresses: self.addresses.iter().filter(|a| !addresses.contains(a)).cloned().collect(),
+        }
+    }
+
     /// `emails`, `phones` and `addresses` without these entries.
     pub fn strip(&self, emails: &mut Vec<Entry>, phones: &mut Vec<Entry>, addresses: &mut Vec<PostalAddress>) {
         emails.retain(|e| !self.has_email(&e.value));

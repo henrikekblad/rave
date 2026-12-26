@@ -55,6 +55,7 @@ pub struct LinkHost {
 pub fn scan(html: Option<&str>, text: Option<&str>) -> Vec<LinkHost> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
+    let text = text.map(|t| cut(t, MAX_HTML));
     for host in html.into_iter().flat_map(html_hosts).chain(text.into_iter().flat_map(text_hosts)) {
         if seen.len() >= MAX_HOSTS {
             break;
@@ -109,6 +110,25 @@ fn host_of(href: &str) -> Option<String> {
     }
 }
 
+/// Longest address read (bytes): past any real link, and what keeps a run
+/// of `http://ahttp://a…` without a space from being parsed whole from
+/// every start in it.
+const MAX_URL: usize = 2048;
+
+/// Addresses read from inside one run of text without a space (after its
+/// first): `https://a.example/?u=https://b.example` has two, a hostile
+/// `http://ahttp://a…` has as many as it likes.
+const MAX_NESTED: usize = 8;
+
+/// `s` cut to at most `max` bytes, on a character boundary.
+fn cut(s: &str, max: usize) -> &str {
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// The host of each `http://` and `https://` address written out in `s`
 /// (plain text: what the reading pane turns into links).
 fn text_hosts(s: &str) -> impl Iterator<Item = String> + '_ {
@@ -117,10 +137,25 @@ fn text_hosts(s: &str) -> impl Iterator<Item = String> + '_ {
         .match_indices("://")
         .filter_map(|(i, _)| ["https", "http"].iter().find(|p| lower[..i].ends_with(*p)).map(|p| i - p.len()))
         .collect();
+    // The end of the run the last start was in, and how many starts were
+    // read inside it: each run is searched for its end once, and each
+    // address parsed is at most `MAX_URL` long, so a body costs time in
+    // step with its length.
+    let mut run_end = 0;
+    let mut nested = 0;
     starts.into_iter().filter_map(move |start| {
-        let rest = &s[start..];
-        let end = rest.find(|c: char| matches!(c, '"' | '\'' | '<' | '>') || c.is_whitespace()).unwrap_or(rest.len());
-        host_of(rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']']))
+        if start < run_end {
+            nested += 1;
+            if nested > MAX_NESTED {
+                return None;
+            }
+        } else {
+            let rest = &s[start..];
+            run_end = start + rest.find(|c: char| matches!(c, '"' | '\'' | '<' | '>') || c.is_whitespace()).unwrap_or(rest.len());
+            nested = 0;
+        }
+        let href = cut(&s[start..run_end], MAX_URL);
+        host_of(href.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']']))
     })
 }
 
@@ -190,13 +225,9 @@ fn html_hosts(html: &str) -> Vec<String> {
         }
     }
 
-    let mut end = html.len().min(MAX_HTML);
-    while !html.is_char_boundary(end) {
-        end -= 1;
-    }
     let tokenizer = Tokenizer::new(Sink(RefCell::new(Found::default())), TokenizerOpts::default());
     let queue = BufferQueue::default();
-    queue.push_back(html[..end].into());
+    queue.push_back(cut(html, MAX_HTML).into());
     let _ = tokenizer.feed(&queue);
     tokenizer.end();
     let mut found = tokenizer.sink.0.into_inner();
@@ -282,5 +313,21 @@ mod tests {
         assert_eq!(hosts, ["xn--pypal-4ve.com", "example.com", "example.net"]);
         let many = "https://xn--bcher-kva.example ".repeat(5);
         assert_eq!(scan(Some(&many), Some(&many)).len(), 1);
+    }
+
+    #[test]
+    fn a_hostile_run_without_spaces_is_read_fast() {
+        // One run of `http://a` a megabyte long: every start in it is an
+        // address. Parsed whole from each, this took minutes.
+        let body = "http://a".repeat(128 * 1024);
+        let started = std::time::Instant::now();
+        let _ = scan(Some(&body), Some(&body));
+        let html = format!("<p>{body}</p><a href=\"https://xn--pypal-4ve.com/\">x</a>");
+        let hosts = scan(Some(&html), None);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
+        assert!(hosts.iter().any(|h| h.host == "xn--pypal-4ve.com"));
+        // A link inside another's address is still read.
+        let hosts: Vec<String> = text_hosts("https://a.example/?u=https://b.example/x").collect();
+        assert_eq!(hosts, ["a.example", "b.example"]);
     }
 }

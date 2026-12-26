@@ -662,6 +662,19 @@ pub async fn start_handler(
         None
     };
 
+    // "Also apply" only where the cached mail can tell what the rule
+    // matches, as the filter editor offers it: not with a condition it
+    // cannot check, nor with words in the text (only a preview is cached)
+    // when the rule deletes or moves to the trash.
+    if let (Some(rule), Some(plan)) = (&body.set.rule, &filter) {
+        let (uncountable, at_least) = db::filters::countability(&rule.conditions);
+        let list: Vec<(String, String)> = folders.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
+        let to_trash = plan.to.as_deref().is_some_and(|to| crate::folder_kind::emptiable(to, &list) == Some(crate::folder_kind::Emptiable::Trash));
+        if !uncountable.is_empty() || (at_least && to_trash) {
+            return Err(AppError::BadRequest("The cached mail cannot tell which messages this rule matches: it is not applied to them".into()));
+        }
+    }
+
     // A filter's actions only ever reach what the filter would have seen.
     let mut set = body.set.clone();
     if body.action == BulkActionKind::Filter {

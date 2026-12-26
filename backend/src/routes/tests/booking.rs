@@ -551,6 +551,12 @@ async fn unconfirmed_holds_cannot_lock_a_page() {
     // Others are not held up by it.
     let (st, v) = book_from(&e, random_ip(), &slug, at(10, 12), "Ben", "ben@example.org").await;
     assert_eq!(st, StatusCode::CREATED, "{v}");
+    // Confirming one gives the address its place back.
+    let (_, _, text) = e.outbox().into_iter().find(|(to, _, _)| to.contains("ann0@example.org")).unwrap();
+    let (st, v) = e.call_from(me, None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": reference(&text, "v") }))).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("confirmed")), "{v}");
+    let (st, v) = book_from(&e, me, &slug, at(10, 13), "Ann", "ann9@example.org").await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
 
     // Bookings never confirmed do not use up the page's hour: sixty that ran out, and it still books.
     let id = page;
@@ -593,6 +599,14 @@ async fn confirmation_mails_are_limited_per_mailbox_and_domain_and_carry_no_name
     assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "BOOKING_BUSY"), "{v}");
     let (st, _) = book_from(&e, random_ip(), &slug, at(10, 15), "Y", "y@example.net").await;
     assert_eq!(st, StatusCode::CREATED);
+    // The domain counts as its site: another host under it waits too.
+    let (st, v) = book_from(&e, random_ip(), &slug, at(10, 16), "Z", "z@mail.example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "BOOKING_BUSY"), "{v}");
+    // Big free-mail providers are not limited per domain.
+    for i in 0..6 {
+        let (st, v) = book_from(&e, random_ip(), &slug, at(11, 9 + i), "G", &format!("g{i}@gmail.com")).await;
+        assert_eq!(st, StatusCode::CREATED, "{v}");
+    }
 }
 
 #[tokio::test]
