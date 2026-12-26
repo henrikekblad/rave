@@ -1255,6 +1255,23 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   route 50 → 40 s, an incremental release build 26 → 25 s, clippy 26 → 24 s, a test build after a
   change to a chat file 49 → 44 s; the first full builds: tests 411 → 335 s, release 834 → 689 s,
   clippy 225 → 147 s, one run each).
+  The mail protocols followed (`rave-mail`): the IMAP client for the user's mailbox with its
+  sessions, connection (TLS, SSO login) and FETCH parsing, the SMTP client and message types,
+  the ManageSieve client, `MailTransport`, `net_guard`, `extra_ca`, the split inbox's header
+  facts, `ConnectError`, and the protocol side of fetching other accounts (`fetch::remote`,
+  `guard`, `gmail`, `lmtp`, `import_plan`, `autoconfig`, `FetchError` and its codes), re-exported
+  at their old paths. The server hands an SSO mailbox's XOAUTH2 token to the clients through
+  `rave_mail::oauth::MailOAuth` (installed by `auth::oidc::init`), builds the transport from
+  `TransportSettings` (`MailTransportExt::from_config`, which keeps `smtp_login` and its
+  custom-server checks) and the fetch policy with `fetch::net_policy`; the fetch runs, workers,
+  ledger, delivery, cleanup, mirror, flags, imports and OAuth, the activity log, the usage
+  counters, the identities' outgoing servers, IDLE and the routes stay in the server. The mocks,
+  the LMTP fake server and the TLS test certificate are behind rave-mail's `test-support`.
+  `cargo test -p rave-mail` runs its 161 tests in about 5 s without building the server. The
+  server crate is about 4 % smaller (303k → 290k lines; rave-mail 13.6k), and its builds change
+  little (medians of three with 6 build jobs, before and after alternating on a shared build host,
+  1-minute load 3.5–9; before → after: a test build after a change to a route 42 → 39 s, after a
+  change to an IMAP file 40 → 40 s, an incremental release build 23 → 21 s, clippy 22 → 22 s).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
