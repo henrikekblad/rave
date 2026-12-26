@@ -1,0 +1,65 @@
+# Roundcube, against the benchmark's shared Dovecot (bench/dovecot, network
+# rave-bench-mail). The official image (roundcube/roundcubemail, Apache
+# variant, the `latest` tag's flavour) with MySQL, which the image's README
+# calls "the recommended way to run Roundcube" (its default without one is
+# SQLite); the MySQL settings follow the README's docker-compose-mysql
+# example. Everything else is the image's and Roundcube's defaults:
+# no IMAP or message cache (config/defaults.inc.php: imap_cache null,
+# messages_cache false), sessions in the database, the archive and
+# zipdownload plugins, the Elastic skin. See NOTES.md.
+#
+# Pinned by version AND digest; run.sh checks them before every run.
+name: rave-bench-roundcube
+
+services:
+  roundcube:
+    image: roundcube/roundcubemail:1.7.7-apache@sha256:3419ba24025fb25005f9721d43d055e4d8eaa4b5fd56fa8afb9c0c4869e9f1b4
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # The shared Dovecot: plain IMAP on the bench network.
+      ROUNDCUBEMAIL_DEFAULT_HOST: dovecot
+      ROUNDCUBEMAIL_DEFAULT_PORT: "143"
+      # No sending in the benchmark; the README's variable is set to the
+      # same host so Roundcube's settings are complete.
+      ROUNDCUBEMAIL_SMTP_SERVER: dovecot
+      ROUNDCUBEMAIL_DB_TYPE: mysql
+      ROUNDCUBEMAIL_DB_HOST: db
+      ROUNDCUBEMAIL_DB_PASSWORD: roundcube-bench
+      ROUNDCUBEMAIL_SKIN: elastic
+    ports:
+      - "${BENCH_RAVE_BIND:-127.0.0.1}:${BENCH_RC_PORT:-3002}:80"
+    networks:
+      - mail
+      - default
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 10s
+
+  db:
+    # The README example's database (mysql), at its LTS release.
+    image: mysql:9.7.4.1@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
+    environment:
+      MYSQL_ROOT_PASSWORD: roundcube-bench
+      MYSQL_DATABASE: roundcubemail
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proundcube-bench"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 20s
+
+volumes:
+  # Removed with `down -v` between fresh starts.
+  db:
+
+networks:
+  mail:
+    name: rave-bench-mail
+    external: true
