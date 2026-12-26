@@ -277,22 +277,20 @@ export const adapter: Adapter = {
   blankRows: { probe: "blankRows" },
 
   async resetView(page: Page, folder: string, ctx: RunContext) {
+    const box = boxes(ctx.user.user)[folder];
     const input = page.locator(".search-messages--input").first();
     if ((await input.count()) && (await input.inputValue())) {
-      await input.fill("");
-      await input.press("Enter");
-    }
-    const box = boxes(ctx.user.user)[folder];
-    if (!(await page.evaluate((b) => location.pathname.replace(/\/$/, "").endsWith(`/box/${b}`), box))) {
+      // After a search, clearing the field or switching folders leaves the
+      // list empty: open the folder again with a reload (untimed).
+      await page.goto(`${ctx.base}/apps/mail/box/${box}`, { waitUntil: "commit" });
+    } else if (!(await page.evaluate((b) => location.pathname.replace(/\/$/, "").endsWith(`/box/${b}`), box))) {
       await showAllFolders(page);
       await page.locator(`.app-navigation-entry a[title="${folderTitle(folder)}"]`).first().click();
     }
     try {
       await page.waitForFunction(rowsShown, { min: 1, box }, { timeout: ctx.timeoutMs });
     } catch {
-      // A search left the list empty: open the folder again.
-      await page.goto(`${ctx.base}/apps/mail/box/${box}`, { waitUntil: "commit" });
-      await page.waitForFunction(rowsShown, { min: 1, box }, { timeout: ctx.timeoutMs });
+      throw new Error(`reset to ${folder}: timeout`);
     }
   },
 
