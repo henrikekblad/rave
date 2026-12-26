@@ -29,7 +29,7 @@ one: Mail, Talk, Deck and Files, in the install Nextcloud recommends,
   the domain to 127.0.0.1 and accepts the local certificate.
   **The proxy is not counted in Nextcloud's memory** (its own compose
   project), as there is no front proxy in Rave's sum either; it is Caddy
-  2.11.9, a few tens of MB.
+  2.11.9.
 - **The AIO interface** is driven by `aio-interface.mjs` as an admin does it
   by hand: the generated passphrase, the domain, the optional containers
   left at their defaults, "Download and start containers". AIO 15.3.2's
@@ -80,6 +80,9 @@ one: Mail, Talk, Deck and Files, in the install Nextcloud recommends,
   are: Mail's search field has no operators for dates, attachments or file
   names (the "advanced search" dialog has some; not used). Mail shows no
   result count: `web.search_count` is "did not finish" with that reason.
+  Before each search the client opens Mail again (a reload, untimed):
+  clearing the field or switching folders after a search leaves the list
+  empty.
 - **Scroll**: Mail's list loads more rows as it is scrolled, so the scroll
   metrics apply.
 - **Open a message**: a click opens the thread view; the time ends when the

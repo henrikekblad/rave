@@ -9,8 +9,9 @@ Phase 0: corpus builder, Dovecot loader, sampler, Playwright runner, result
 schema and summary, Rave setup A. Phase 1a: the Enron corpus end to end,
 Rave setups B-D, memory with 1/10/50 users, image sizes, the Proxmox guard,
 and the site page's renderer (rave-site `deploy/build-performance.py`).
-Other products and Android follow (see "Not built yet"). The method as the
-site shows it: `docs/performance.md`.
+Phase 1b: the other products of the comparison, Roundcube, SnappyMail and
+Nextcloud (AIO with Mail, Talk, Deck and Files), against the same Dovecot
+and mailbox. The method as the site shows it: `docs/performance.md`.
 
 ## What runs
 
@@ -28,6 +29,11 @@ server/sampler.py      cgroup v2 memory/CPU per container + host load -> CSV
 client/                Playwright as a library: run.ts, metrics.ts, adapter.ts
 products/rave/         compose.yml (setup A) and compose.B/C/D.yml (pinned by version and digest),
                        prestart.sh + setup.sh (setup D's own Dovecot), adapter.ts, NOTES.md, setups.md
+products/roundcube/    compose.yml (Roundcube 1.7 + MySQL), adapter.ts, NOTES.md
+products/snappymail/   compose.yml, setup.sh (the mail domain), adapter.ts, NOTES.md
+products/nextcloud/    compose.yml (AIO mastercontainer), pins.txt (AIO's digests), proxy.yml +
+                       Caddyfile (reverse proxy), aio-interface.mjs, prestart/setup/teardown.sh,
+                       adapter.ts, NOTES.md
 report/                schema.json, summarize.py (median/p10/p90/min/max, --compare)
 results/               committed summaries (results/<date>-<rave version>/<host>/)
 ```
@@ -63,6 +69,30 @@ client waits at most 6 hours for a sync or the index
 `run.sh` must run from a full checkout of the repository: setup B mounts the
 stack's own `deploy/stack/chat/*.sh`.
 
+The other products run the same way, one product per run set, against the
+same snapshot, back to back (fairness rule 3):
+
+```bash
+for p in roundcube snappymail nextcloud; do
+  bench/run.sh --host n150 --snapshot /srv/bench/snap --product $p --suite server,web,users --publishable \
+    --pve-ssh root@nas2.internal --pve-node proxmox2 --pve-self-vmid 920
+done
+```
+
+What each product runs and why is in its `products/<name>/NOTES.md`. In
+short: Roundcube and SnappyMail keep no copy of the mail, so they have no
+first sync (`server.first_sync` is not written) and their users suite only
+signs the users in; their lists are paged, so the scroll metrics are "did
+not finish: paged list"; SnappyMail and Nextcloud show no result count for
+a search. Nextcloud Mail syncs a folder into its database when it is first
+opened, so its first sync opens every folder of the mailbox once. Nextcloud
+AIO's images take several GB on disk (Euro-Office and Whiteboard are most
+of it; keep room for them) and its first start pulls them; a fresh start of its install alone
+takes a few minutes. Each product listens on its own port on 127.0.0.1:
+Rave 3001, Roundcube 3002, SnappyMail 3003, Nextcloud on 443 through its
+reverse proxy (`nextcloud.bench.test`, mapped to 127.0.0.1 in the browser;
+the AIO interface on 8080).
+
 For developing the harness, a small synthetic corpus and short windows:
 
 ```bash
@@ -93,7 +123,10 @@ results/<...>.json`: it lists metrics that are more than 10 % (memory) or 15 %
 For each of `--runs` fresh starts:
 
 1. Restore the Dovecot volume from the snapshot, so every product sees the
-   same bytes and UIDs. Start Dovecot, then the product with no data.
+   same bytes and UIDs. Start Dovecot, then the product with no data
+   (`prestart.sh` before it, `setup.sh` once it is up; `teardown.sh` at the
+   end removes what the product created by itself, as Nextcloud AIO's
+   containers and volumes).
 2. Sign in as `user01` through the web UI ("keep me signed in"), and wait
    until the server has synced the whole mailbox (Rave: every message in its
    cache and a document for each in its index, from `/api/status`). The time
@@ -145,7 +178,11 @@ its reason, never dropped.
 1-minute load average is above 0.2 (`--max-load`; `--wait-load N` waits up
 to N s for it to drop), or when a pulled image's digest is not the one pinned
 in the compose files. Every image in `dovecot/compose.yml` and the setup's
-`products/<name>/compose*.yml` must be pinned as `name:tag@sha256:...`.
+`products/<name>/compose*.yml` must be pinned as `name:tag@sha256:...`, or,
+for a product that refuses a digest in its image line (Nextcloud AIO), as
+`name:tag` with the digest in `products/<name>/pins.txt`. `pins.txt` also
+lists the images such a product starts by itself: they are pulled and
+checked before the run and recorded in the result like the others.
 
 With `--pve-ssh root@NODE --pve-node NAME --pve-self-vmid ID` (the reference
 VM) it also asks Proxmox (`pvesh get /nodes/NAME/qemu` and `/lxc`, over ssh)
@@ -210,7 +247,28 @@ TODO for later phases:
 - **Notes** (Trilium comparison): 5 000 notes generated from a pinned Simple
   English Wikipedia dump (CC BY-SA, to be attributed here).
 
-## Not built yet (phase 1b and later)
+## How long a run set takes
+
+Estimated from the development runs (shortened windows), for the published
+settings (3 fresh starts, 30-minute settles, 10-minute idle windows, 10
+iterations, users 1/10/50; every settle and idle window is paid again after
+10 and after 50 users):
+
+| Product | One fresh start | Run set |
+|---|---|---|
+| Rave A (full index) | about 6 h | about 18 h |
+| Rave B (users 1/10/50) | about 3 h | about 9 h |
+| Rave C, D (server suite) | about 1 h | about 3 h each |
+| Roundcube | about 2.5 h (the three settle and idle windows) | about 7 h |
+| SnappyMail | about 2.5 h | about 7 h |
+| Nextcloud AIO | about 4 h (install and first start a few minutes; Mail's first sync opens every folder, for 50 users too) | about 12 h |
+
+Together that is well over two days on the reference VM, so phase 1c
+spreads it over several nights: Rave A alone, the other Rave setups
+together, and the three other products on further nights. A shorter set for
+the competitors (two fresh starts) is the fallback if nights run short.
+
+## Not built yet
 
 - The OCR batch (setup C with the OCR document set) and its metrics
   (`ocr.batch_time`, `ocr.memory_peak`, `ocr.memory_after`, which the site
@@ -218,6 +276,7 @@ TODO for later phases:
   is not part of a default run set).
 - Image sizes on disk for arm64 (the download sizes of both architectures
   are measured; disk only for the host's).
-- Other products (Roundcube, SnappyMail, Nextcloud AIO, ...): phase 1b.
-- Android (`client/android.ts`), VM 920 set up and the first published
-  figures: phase 1c.
+- Nextcloud Mail's advanced search dialog (dates, attachments): the fixed
+  queries are typed in its quick search field only.
+- VM 920 set up and the first published figures: phase 1c. Android was
+  dropped (2026-12-26).
