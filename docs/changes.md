@@ -24,7 +24,9 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`db::messages::count_messages_sqlite`). `SearchResultItem.fetched_from` (optional) for the
   rows' account. Bulk jobs: archive, trash and spam move each step to its own mailbox's folder
   of the kind (`routes::bulk_jobs::per_mailbox_targets`), refusing a set with a mailbox that has
-  none; steps already there are dropped. No migration. The web app mirrors the folder set in
+  none; steps already there are dropped, for the archive also those in a folder under their
+  destination (`Archive/2023`; the web's `useBulkActions` does the same for a selection). No
+  migration. The web app mirrors the folder set in
   `lib/combinedFolders.ts` for the entries (`CombinedFolderEntries`) and the rows' chips;
   `useSwipeActions().foldersOf` and the bulk bar pick each row's own mailbox's folders, and
   drafts open through `hooks/useOpenDraft`.
