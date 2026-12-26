@@ -696,6 +696,34 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   decrypted PGP mail is. Test data: `src/lib/smime/__tests__`
   (`make-fixtures.sh`), the crate's tests (BER envelope, capabilities).
 
+- **S/MIME revocation** ([mail.md](mail.md#smime), board card #258): `rave-smime`'s
+  `revocation` module checks the verified chain (`chain_result` now returns it, the signer
+  first) of a `valid` or `address_mismatch` signature at `now`, whatever the signing time, from
+  the CRLs the signature carries (PKCS#7 `crls`, `CMS_get1_crls` for the digest check, at most
+  16) and those of the `TrustStore`'s `CrlSource` (`with_crls`), which hears every http(s)
+  cRLDistributionPoints URI of every certificate but the anchor (`wanted`, at most 4 a
+  certificate). A list counts when its issuer name is the certificate's issuer, it verifies with
+  the issuer's key (`X509_CRL_verify`), it is not a delta CRL, it has an
+  issuingDistributionPoint only when it came from the certificate's own point, its thisUpdate is
+  not ahead (the clock skew), and for "not revoked" when it is current (nextUpdate, or 7 days
+  without one); a revocation in an out-of-date list still counts, a certificateHold there does
+  not. Any revoked certificate in the chain makes the verdict `invalid` ("certificate revoked" /
+  "issuer certificate revoked"), drops `expired_on` and the certificate to keep; the status gets
+  `revocation` (`state` good/revoked/unknown, `source` fetched/signature, `list_issued`,
+  `revoked_at`, `revoked_reason` in RFC 5280's names, `issuer_revoked`, `unknown`:
+  no_list/pending/unusable/stale), `None` when there is nothing to check with. The server
+  (`src/smime_crl.rs`, `SMIME_CRL_FETCH`, off by default; never in the demo) keeps the lists in
+  `DATA_DIR/smime-crls` (a file per URL's SHA-256, `index.json`, at most 500): a newly wanted
+  URL is due after a random 5–60 minutes, a fetched list at its nextUpdate clamped to 1–24
+  hours, a failure after an hour doubling to a day, conditional requests with ETag and
+  Last-Modified, and a list no certificate wanted for 90 days is dropped; a task looks every
+  10 minutes, at most 20 lists a round. Fetches use `CalendarHttp::for_signed_files` (the
+  calendar client's resolver policy, redirect checks and timeouts, plain http to public hosts
+  allowed, `SMIME_CRL_ALLOWED_PRIVATE_HOSTS`, `MAX_CRL_BYTES` = 32 MiB). OCSP is not asked
+  (neither online nor stapled responses in `otherRevocationInfo`). Test data: the crate's tests
+  make lists with `X509CrlBuilder` (reason codes, stale, forged, the issuer revoked, lists inside
+  the signature); `backend/testdata/smime/test.crl` (`make-crl.sh`) for the store's tests.
+
 - **Bookings found in mail** ([calendar.md](calendar.md#bookings-found-in-mail), board card
   #264): `bookings::extract` reads a mail's HTML with html5ever's tokenizer (the version ammonia
   already brings) into a small element tree: `<script type="application/ld+json">` blocks (also in

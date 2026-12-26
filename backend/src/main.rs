@@ -53,6 +53,7 @@ mod office_preview;
 mod outbox;
 mod sieve;
 mod smime;
+mod smime_crl;
 mod smtp;
 mod auth;
 mod body_cache;
@@ -427,6 +428,10 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // search index and on the IMAP server), and the disk space given back.
     body_cache::init(&config);
     body_cache::spawn_maintenance(Arc::clone(&db_pool_manager), config.data_dir.clone());
+
+    // S/MIME revocation lists from the certificates' distribution points
+    // (SMIME_CRL_FETCH), fetched in the background; before any message opens.
+    smime_crl::init(&config)?;
 
     // Sign in with Google / Microsoft: say so when it is only half set up.
     fetch::oauth::warn_incomplete(&config);

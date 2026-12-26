@@ -17,8 +17,9 @@ use crate::db;
 use crate::imap::client::{ImapClient, ImapCredentials};
 use rave_smime::{Shape, SmimeStatus, SmimeVerdict, TrustStore};
 
-/// The system's roots, loaded once. `None` when OpenSSL could not load
-/// them (signatures then show as not checked).
+/// The system's roots, loaded once, with the revocation lists when the
+/// server fetches them. `None` when OpenSSL could not load them (signatures
+/// then show as not checked).
 fn roots() -> Option<&'static TrustStore> {
     static ROOTS: OnceLock<Option<TrustStore>> = OnceLock::new();
     ROOTS
@@ -26,6 +27,11 @@ fn roots() -> Option<&'static TrustStore> {
             TrustStore::system()
                 .inspect_err(|e| tracing::warn!(error = %e, "Could not load the roots for S/MIME signatures"))
                 .ok()
+                // Revocation from the lists fetched in the background (SMIME_CRL_FETCH).
+                .map(|roots| match crate::smime_crl::store() {
+                    Some(crls) => roots.with_crls(crls),
+                    None => roots,
+                })
         })
         .as_ref()
 }
