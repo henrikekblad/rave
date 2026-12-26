@@ -1071,6 +1071,21 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Calendars*
 
+- **Booking pages and share links** ([calendar.md](calendar.md#booking-pages-and-share-links),
+  board #263, `crate::booking`): `booking_pages`, `bookings` and `calendar_links` in the owner's
+  database (V168, cascading with `calendars`), `booking_links` (public slug or token → owner) and
+  `booking_index` (signed-in booker → owner, for My bookings) in the server database (V028). A
+  booking is checked (busy times from `calendar::freebusy` and the remote calendars' events, places
+  held, per-booker limits, page limits) and written in one `BEGIN IMMEDIATE` transaction of the
+  owner's database with its event (`source = 'booking'`), so concurrent bookers of the last place
+  get one booking. Anonymous bookings are `unverified` with a hold until the mailed confirmation
+  link (`#v=<id>.<token>` in the fragment; only SHA-256 hashes of the tokens are stored); mails go
+  through the owner's outbox from the calendar's organizer identity, the booking itself as an iTIP
+  REQUEST (`scheduling::current_request`), cancellations and moves as `scheduling::plan`'s CANCEL
+  and updated REQUEST, held for the next sign-in without a session or kept login. Public routes
+  `/api/public/booking/{slug}` and `/api/public/calendar/{token}` (no session, `public_layer`,
+  per-address governor, per-page in-memory windows, CSRF header on POSTs), pages `/b/{slug}` and
+  `/c/{token}` (`book.html`, `cal.html`); `CALENDAR_PUBLIC_PAGES`; never in `DEMO_MODE`.
 - **Meeting invitations**: an invitation (`text/calendar`, iMIP) shows as a card above the message with
   *Accept / Maybe / Decline*; the answer goes to the organizer as a `METHOD:REPLY` from the invited
   identity, so Google Calendar, Outlook and Apple Calendar record it.

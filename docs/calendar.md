@@ -184,6 +184,82 @@ Shared with **Busy times only**, a calendar shows its members when its owner is 
 - Raising a member to **Can view** shows them every event at once; lowering a member to **Busy
   times only** hides the details at once, on their open devices and on their phone at its next request.
 
+## Booking pages and share links
+
+A **booking page** lets others book time in one of your own calendars, and a **share link** shows a
+calendar read-only to anyone who has it. Both are under ⋯ at the calendar in **Calendars** →
+**Booking pages and links…**. A calendar for a shared resource (*Sauna*, *Laundry room*) is a
+calendar of your own like any other: make one with *New calendar* and give it a page.
+
+### Booking pages
+
+**New page for free times** (for a person) or **New page with fixed slots** (for a resource):
+
+- **Free times**: your hours per weekday, the lengths offered (say 30 and 60 minutes), how often a
+  time may start, time kept free before and after each booking and each busy time, the minimum
+  notice and how many days ahead people may book. Your busy times block slots: always those of the
+  page's calendar, and those of the calendars you tick under *Busy times from* (your other calendars,
+  Google, Outlook, CalDAV and subscribed ones). One booking per time.
+- **Fixed slots**: a grid of slots per weekday, made from the days, a stretch and a length (07–10,
+  10–13, 13–16; or hourly from 16:00 to 22:00). Each slot takes as many bookings as *Bookings per
+  slot* (one by default). Limits per person: bookings a week (Monday to Sunday), a month, and open
+  bookings (not yet over). Other events in the calendar close a slot (the sauna closed for
+  cleaning), as do busy times of the calendars you tick.
+- **I approve each booking**: a booking waits for you; it shows in the calendar as a tentative event
+  until you **Approve** or **Decline** it under *Bookings*, and the booker hears by mail.
+- **Who may book**: anyone with the link, users of this Rave, both, or only the users you list (by
+  login). Someone with the link gives their name and address and gets a mail with a link to
+  confirm the booking; until they open it (30 minutes) the time is held for them, after that it is
+  free again. This keeps anyone from filling your calendar with addresses that are not theirs.
+  Users signed in to this Rave book at once, without the mail. A page for users of this Rave shows
+  others no times at all.
+- The page's times are on its time zone (yours unless you choose another); visitors see them in
+  their own zone.
+
+*Copy link* gives the page's address (`/b/<slug>`, a random one nobody can guess); *Bookable* off
+makes it answer as if it did not exist, and deleting it ends the link for good (events already
+booked stay in your calendar).
+
+**Bookings** are events in the page's calendar, titled with the page and the booker's name, with
+their address and message in the notes and the booker as a guest, so Rave mails them the booking as
+an invitation (from the calendar's *Send invitations as* address, through your outbox, like any
+invitation: see [Invitations](#invitations)); their calendar adds it. *Bookings* at the page lists
+them; *Cancel* there (or deleting the event in the calendar) sends the booker a cancellation.
+Someone who booked with the link gets a link in their mail to cancel or move the booking; users of
+this Rave find theirs under Settings → Calendars → **My bookings**, with *Cancel* and *Move* (which
+opens the page to choose another time). A move is checked against the page again and mailed as an
+updated invitation.
+
+Two people taking the last place of a slot at the same moment: one gets it, the other is told the
+time is no longer free. Mails go out from your account: while Rave keeps no mail login of yours (you
+have not used Rave for a while), they wait for your next sign-in, and a booking waiting for its
+confirmation mail is held for 24 hours instead of 30 minutes.
+
+### Share links
+
+**Make link** gives a read-only link to the calendar with what it shows:
+
+- **Busy times only**: when the calendar is busy, nothing else (as [Free/busy](#freebusy) shares do);
+- **Times and titles**;
+- **All details**: also the place, notes and meeting link. Guests are never shown.
+
+The link opens a page (`/c/<token>`) that lists the events two weeks at a time in the viewer's zone,
+and has the address of the same calendar as a feed for calendar apps (Google, Outlook, Apple
+Calendar: "subscribe" or "add calendar from URL"), covering 30 days back and a year ahead. *Revoke*
+ends a link at once, in the browser and in calendar apps.
+
+### Limits and the server
+
+- Not in the public demo. An administrator turns off booking without an account and share links with
+  `CALENDAR_PUBLIC_PAGES=false` (booking pages then work only for users of this Rave); booking
+  without an account also needs `WEBAUTHN_RP_ORIGIN`, the address the mailed links point to (see
+  [Configuration](configuration.md)). A reverse proxy must let the public pages through
+  ([Reverse proxy](reverse-proxy.md#booking-pages-and-share-links)).
+- Per page: 60 bookings an hour, 20 unconfirmed ones at once and 2 per address; requests are limited
+  per address and per page too. Up to 50 pages per user and 10 share links per calendar.
+- The mails to bookers are in English; their calendar shows the event in their own language.
+- An account that signs in to another mail server cannot have booking pages or share links.
+
 ## Invitations
 
 When an event in one of Rave's own calendars has guests, Rave emails them the invitation, then its

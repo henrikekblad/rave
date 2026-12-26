@@ -26,6 +26,7 @@ mod email_theme;
 mod folder_cipher;
 use rave_db::folder_kind;
 mod auto_empty;
+mod booking;
 mod healthcheck;
 mod image_proxy;
 mod immich;

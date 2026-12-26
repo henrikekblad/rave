@@ -38,6 +38,7 @@ pub mod avatars;
 #[cfg(feature = "matrix")]
 pub mod boards;
 pub mod mfa;
+pub mod booking;
 pub mod calendar;
 pub mod calendar_caldav;
 pub mod calendar_graph;
@@ -167,6 +168,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(health::routes())
         .merge(setup::routes(&limits))
         .merge(files_share::public_routes(&limits))
+        .merge(booking::public_routes(&limits))
         .merge(files_external::public_routes(&limits))
         .merge(files_external_digest::public_routes(&limits))
         .merge(image_proxy::routes())
@@ -234,6 +236,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(calendar::routes())
         .merge(google_calendar::routes())
         .merge(calendar_subscriptions::routes())
+        .merge(booking::routes(&limits))
         .merge(calendar_caldav::routes())
         .merge(tasks::routes())
         .merge(task_marks::routes())
@@ -310,6 +313,15 @@ fn app_routes(config: &AppConfig) -> Routes {
     let share_routes = Routes::new()
         .route_service("/s/{token}", ServeFile::new(&share_page))
         .layer(middleware::from_fn(files_share::public_layer));
+    // A booking page (#263) and a calendar's share link: the web app's pages,
+    // which read the slug or token from the address. no-store, no-referrer,
+    // noindex.
+    let book_page = Path::new(&config.static_dir).join("book.html");
+    let cal_page = Path::new(&config.static_dir).join("cal.html");
+    let booking_routes = Routes::new()
+        .route_service("/b/{slug}", ServeFile::new(&book_page))
+        .route_service("/c/{token}", ServeFile::new(&cal_page))
+        .layer(middleware::from_fn(files_share::public_layer));
     Routes::new()
         .nest("/api", api_router)
         .route_service("/mail", ServeFile::new(&mail_page))
@@ -317,6 +329,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(onboarding_routes)
         .merge(guest_routes)
         .merge(share_routes)
+        .merge(booking_routes)
         // Android share sheet; normally answered by the service worker (sw.js).
         .route("/share-target", get(share_target::share_get).post(share_target::share_post))
         // OAuth discovery for MCP clients (crate::mcp::oauth; 404 when off).

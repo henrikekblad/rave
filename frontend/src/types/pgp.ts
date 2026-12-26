@@ -29,6 +29,8 @@ export type ServerCapability =
   | 'immich'
   | 'files_public_links'
   | 'files_sharing'
+  | 'calendar_booking'
+  | 'calendar_public_pages'
   | 'files_external'
   | 'files_external_signin'
   | 'notebook';

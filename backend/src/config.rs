@@ -671,6 +671,16 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub carddav_server_enabled: bool,
 
+    /// `CALENDAR_PUBLIC_PAGES`: the public side of booking pages and calendar
+    /// share links (#263, `crate::booking`): people with a page's link may
+    /// book without an account (after confirming their address by mail), and
+    /// a calendar's share links answer at `/c/<token>` and as a feed. On by
+    /// default; `false` turns that off server-wide (booking pages keep
+    /// working for signed-in users of this server, links stop answering and
+    /// none can be made). Never in the demo.
+    #[serde(default = "default_true")]
+    pub calendar_public_pages: bool,
+
     /// `ITIP_MAX_PER_HOUR`: the most guests Rave mails calendar invitations,
     /// updates and cancellations to per user and hour
     /// (`calendar::scheduling`); over it the event is saved and the guests are
@@ -986,6 +996,8 @@ impl AppConfig {
         // No public links or shares out of the shared demo account.
         self.files_public_links = false;
         self.files_sharing = false;
+        // No booking pages or share links out of the shared demo account.
+        self.calendar_public_pages = false;
         self.image_proxy_enabled = false;
         self.avatars_enabled = false;
         self.link_proxy_enabled = false;
@@ -1562,6 +1574,12 @@ impl AppConfig {
     /// Whether `/dav/calendars/` answers (`CALDAV_SERVER_ENABLED`, never in the demo).
     pub fn caldav_server_on(&self) -> bool {
         self.caldav_server_enabled && !self.demo.mode
+    }
+
+    /// The public side of booking pages and calendar share links
+    /// (`CALENDAR_PUBLIC_PAGES`, never in the demo).
+    pub fn calendar_public_pages_on(&self) -> bool {
+        self.calendar_public_pages && !self.demo.mode
     }
 
     /// Whether `/dav/addressbooks/` answers (`CARDDAV_SERVER_ENABLED`, never in the demo).

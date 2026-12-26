@@ -263,6 +263,18 @@ export const SERVER_ERROR_KEYS = {
   DOC_ASN_TAKEN: "docAsnTaken",
   DOC_REGEX_INVALID: "docRegexInvalid",
   DOC_REGEX_GROUP: "docRegexGroup",
+  BOOKING_NOT_FOUND: "bookingNotFound",
+  BOOKING_SLOT_TAKEN: "bookingSlotTaken",
+  BOOKING_LIMIT: "bookingLimit",
+  BOOKING_BUSY: "bookingBusy",
+  BOOKING_SIGN_IN: "bookingSignIn",
+  BOOKING_NOT_ALLOWED: "bookingNotAllowed",
+  BOOKING_BAD_TOKEN: "bookingBadToken",
+  BOOKING_INVALID: "bookingInvalid",
+  BOOKING_TOO_MANY: "bookingTooMany",
+  BOOKING_CLOSED: "bookingClosed",
+  BOOKING_CUSTOM_SERVER: "bookingCustomServer",
+  BOOKING_PUBLIC_OFF: "bookingPublicOff",
 } as const;
 
 type ServerErrorCode = keyof typeof SERVER_ERROR_KEYS;

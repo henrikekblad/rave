@@ -17,6 +17,7 @@ import { DayView } from "./DayView";
 import { EventForm } from "./EventForm";
 import { OwnCalendarEditorHost } from "./OwnCalendarDialog";
 import { CalendarShareHost } from "./CalendarShareDialog";
+import { BookingPagesHost } from "@/components/booking/BookingPagesDialog";
 import { EventDetail } from "./EventDetail";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
 import { getMotionTokens } from "@/lib/motion/config";
@@ -367,6 +368,7 @@ export function CalendarPanel() {
       <EventForm />
       <OwnCalendarEditorHost />
       <CalendarShareHost />
+      <BookingPagesHost />
       <EventDetail timeFormat={timeFormat} />
     </AnimatedDiv>
   );

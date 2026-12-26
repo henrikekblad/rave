@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { useDeleteOwnCalendar, useOwnCalendarEditor } from "./OwnCalendarDialog";
 import { useCalendarShareEditor } from "./CalendarShareDialog";
+import { useBookingEditor } from "@/components/booking/BookingPagesDialog";
+import { useServerCapability } from "@/hooks/usePgp";
 import { useUiStore } from "@/stores/useUiStore";
 
 const ITEM_CLASS = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent";
@@ -154,6 +156,9 @@ function QuickRow({
   const to = useTranslations("calendar.ownCalendars");
   const ts = useTranslations("calendar.sharing");
   const share = useCalendarShareEditor((s) => s.open);
+  const booking = useBookingEditor((s) => s.open);
+  const bookingOn = useServerCapability("calendar_booking", false);
+  const tb = useTranslations("booking.owner");
   const own = calendar.own;
   const shared = calendar.shared;
   const owner = shared ? shared.owner_name || shared.owner_login : null;
@@ -217,6 +222,11 @@ function QuickRow({
                 <DropdownMenu.Item onSelect={() => share(own)} className={ITEM_CLASS} data-testid="share-own-calendar">
                   {ts("shareItem")}
                 </DropdownMenu.Item>
+                {bookingOn && (
+                  <DropdownMenu.Item onSelect={() => booking(own)} className={ITEM_CLASS} data-testid="booking-pages-item">
+                    {tb("menuItem")}
+                  </DropdownMenu.Item>
+                )}
                 {!own.default && (
                   <DropdownMenu.Item
                     onSelect={() =>

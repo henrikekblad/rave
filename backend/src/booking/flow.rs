@@ -1,0 +1,1018 @@
+//! What visitors, bookers and owners do with a page: see its free slots,
+//! book, confirm their address, cancel or move a booking; the owner
+//! approves, declines or cancels.
+//!
+//! Every booking is checked and written in one write transaction of the
+//! owner's database ([`book`], [`move_booking`]): the slot is computed again
+//! there (busy times, places held, the booker's limits), so of two people
+//! taking the last place at once one gets it and the other hears it is taken.
+//! A booking made by someone with the link holds its place, unconfirmed,
+//! until they open the link mailed to them ([`verify`]); a booking by a
+//! signed-in user of this server counts at once. Pending (approval) and
+//! confirmed bookings have an event in the page's calendar, titled with the
+//! page and the booker's name; a confirmed one has the booker as its guest,
+//! so the calendar's own invitation mail tells them (`booking::mail`).
+
+use chrono::{DateTime, Duration, Utc};
+use rusqlite::Connection;
+use serde::Serialize;
+
+use super::mail::{self, Sending, Words};
+use super::slots::{self, Ask, Slot};
+use super::store::{self, Booking, Page, Who};
+use super::{Mode, busy, codes};
+use crate::app::AppServices;
+use crate::auth::session::SessionState;
+use crate::db;
+
+/// Why something was refused.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FlowError {
+    NotFound,
+    SlotTaken,
+    Limit,
+    Busy,
+    SignIn,
+    NotAllowed,
+    BadToken,
+    Closed,
+    PublicOff,
+    Invalid(&'static str),
+    Db(String),
+}
+
+impl From<String> for FlowError {
+    fn from(e: String) -> Self {
+        FlowError::Db(e)
+    }
+}
+
+impl FlowError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            FlowError::NotFound => codes::NOT_FOUND,
+            FlowError::SlotTaken => codes::SLOT_TAKEN,
+            FlowError::Limit => codes::LIMIT,
+            FlowError::Busy => codes::BUSY,
+            FlowError::SignIn => codes::SIGN_IN,
+            FlowError::NotAllowed => codes::NOT_ALLOWED,
+            FlowError::BadToken => codes::BAD_TOKEN,
+            FlowError::Closed => codes::CLOSED,
+            FlowError::PublicOff => codes::PUBLIC_OFF,
+            FlowError::Invalid(_) => codes::INVALID,
+            FlowError::Db(_) => "INTERNAL_ERROR",
+        }
+    }
+}
+
+type R<T> = Result<T, FlowError>;
+
+fn now() -> i64 {
+    Utc::now().timestamp()
+}
+
+/// Whether anyone may book without signing in on this server: public
+/// pages on (`CALENDAR_PUBLIC_PAGES`, never in the demo) and a public
+/// address for the links in mails (`WEBAUTHN_RP_ORIGIN`).
+pub fn public_on(services: &AppServices) -> bool {
+    services.config.calendar_public_pages_on() && public_url(services).is_some()
+}
+
+/// The address the links in mails point to (never the request's Host).
+pub fn public_url(services: &AppServices) -> Option<String> {
+    crate::routes::oidc::public_url(&services.config)
+}
+
+// ---------------------------------------------------------------------------
+// Reaching a page
+// ---------------------------------------------------------------------------
+
+/// A page reached from its slug: its owner and the page as it is now.
+#[derive(Debug, Clone)]
+pub struct Visit {
+    pub owner_hash: String,
+    pub owner_login: String,
+    pub page: Page,
+}
+
+async fn server<T: Send + 'static>(services: &AppServices, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> R<T> {
+    db::server::with_server_db(&services.server_db, f).await.map_err(FlowError::Db)
+}
+
+async fn owner_db<T: Send + 'static>(services: &AppServices, owner: &str, f: impl FnOnce(&Connection) -> R<T> + Send + 'static) -> R<T> {
+    match db::pool::with_user_db(&services.db_pool_manager, owner, move |c| Ok(f(c))).await {
+        Ok(r) => r,
+        Err(e) => Err(FlowError::Db(e)),
+    }
+}
+
+/// The page with this slug, while it can be booked: booking pages on
+/// (never in the demo), the slug of the right shape and known, its owner
+/// active, the page enabled. Anything else is [`FlowError::NotFound`].
+pub async fn resolve(services: &AppServices, slug: &str) -> R<Visit> {
+    if services.config.demo.mode || !super::token_shape_ok(slug, super::SLUG_LEN) {
+        return Err(FlowError::NotFound);
+    }
+    let s = slug.to_string();
+    let Some((owner_hash, owner_login)) = server(services, move |c| store::owner_of(c, &s, "page")).await? else { return Err(FlowError::NotFound) };
+    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner_hash).await {
+        return Err(FlowError::NotFound);
+    }
+    let s = slug.to_string();
+    let page = owner_db(services, &owner_hash, move |c| Ok(store::page_by_slug(c, &s)?)).await?;
+    match page {
+        Some(page) if page.enabled => Ok(Visit { owner_hash, owner_login, page }),
+        Some(_) => Err(FlowError::NotFound),
+        None => {
+            // Its calendar was deleted: the address goes too.
+            let (s, o) = (slug.to_string(), owner_hash.clone());
+            let _ = server(services, move |c| store::remove_address(c, &s, &o)).await;
+            Err(FlowError::NotFound)
+        }
+    }
+}
+
+/// Who is booking.
+#[derive(Debug, Clone)]
+pub enum Booker {
+    /// Someone with the link (name and address from the form).
+    Anonymous,
+    /// A user signed in to this server.
+    User { hash: String, login: String },
+}
+
+impl Booker {
+    /// The booker of a signed-in session: never an agent or an outside
+    /// person's session (Files guests).
+    pub fn of(session: &SessionState) -> R<Booker> {
+        if session.is_agent() || session.is_external() {
+            return Err(FlowError::SignIn);
+        }
+        Ok(Booker::User { hash: session.user_hash.clone(), login: session.email.to_lowercase() })
+    }
+
+    fn who(&self, email: &str) -> Who {
+        match self {
+            Booker::User { hash, .. } => Who::User(hash.clone()),
+            Booker::Anonymous => Who::Email(email.to_string()),
+        }
+    }
+}
+
+/// Whether `booker` may book on the page.
+fn admitted(services: &AppServices, page: &Page, booker: &Booker) -> R<()> {
+    match booker {
+        Booker::Anonymous if page.audience.anonymous() => {
+            if public_on(services) {
+                Ok(())
+            } else {
+                Err(FlowError::PublicOff)
+            }
+        }
+        Booker::Anonymous => Err(FlowError::SignIn),
+        // On a page only for people with the link, a signed-in user books as
+        // anyone does (`Booker::Anonymous`).
+        Booker::User { login, .. } if page.audience.admits(login, &page.allowed) => Ok(()),
+        Booker::User { .. } => Err(FlowError::NotAllowed),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Slots
+// ---------------------------------------------------------------------------
+
+/// The busy times and held places that count for the page around
+/// `[from, to)`, in the owner's database.
+fn busy_and_taken(conn: &Connection, page: &Page, from: DateTime<Utc>, to: DateTime<Utc>, now: i64) -> R<(Vec<busy::Interval>, Vec<busy::Interval>)> {
+    let pad = Duration::minutes(i64::from(page.rules.buffer_before.max(page.rules.buffer_after)) + 1);
+    let (f, t) = (from - pad, to + pad);
+    let mut b = busy::for_page(conn, page.mode, page.calendar_id, &page.rules.busy_calendars, f, t)?;
+    let held = store::held(conn, page.id, f.timestamp(), t.timestamp(), now)?;
+    Ok(match page.mode {
+        // Free times: a held place is busy like any other time.
+        Mode::Free => {
+            b.extend(held);
+            (b, Vec::new())
+        }
+        Mode::Slots => (b, held),
+    })
+}
+
+/// The duration asked for (free times): one the page offers, else its first.
+pub fn duration_of(page: &Page, asked: Option<u32>) -> u32 {
+    match (page.mode, asked) {
+        (Mode::Slots, _) => 0,
+        (Mode::Free, Some(d)) if page.rules.durations.contains(&d) => d,
+        (Mode::Free, _) => page.rules.durations.first().copied().unwrap_or(30),
+    }
+}
+
+fn slots_in(conn: &Connection, page: &Page, duration: u32, from: DateTime<Utc>, to: DateTime<Utc>, now: DateTime<Utc>) -> R<Vec<Slot>> {
+    let (b, taken) = busy_and_taken(conn, page, from, to, now.timestamp())?;
+    let ask = Ask { rules: &page.rules, mode: page.mode, duration, from, to, now, busy: &b, taken: &taken };
+    Ok(slots::offered(&ask))
+}
+
+fn slot_at(conn: &Connection, page: &Page, duration: u32, start: DateTime<Utc>, now: DateTime<Utc>) -> R<Option<Slot>> {
+    let (from, to) = (start - Duration::days(1), start + Duration::days(1));
+    let (b, taken) = busy_and_taken(conn, page, from, to, now.timestamp())?;
+    let ask = Ask { rules: &page.rules, mode: page.mode, duration, from, to, now, busy: &b, taken: &taken };
+    Ok(slots::slot_at(&ask, start))
+}
+
+/// A page as a visitor sees it.
+#[derive(Debug, Clone, Serialize)]
+pub struct PageView {
+    pub title: String,
+    pub description: String,
+    pub mode: Mode,
+    /// The organizer's name (their identity's), '' when none is set.
+    pub owner_name: String,
+    /// The zone the page's times are on.
+    pub time_zone: String,
+    pub durations: Vec<u32>,
+    pub duration: u32,
+    pub approval: bool,
+    /// Someone with the link may book here, now.
+    pub anonymous: bool,
+    /// The visitor must sign in to this Rave to book.
+    pub sign_in_required: bool,
+    /// The signed-in visitor may book.
+    pub may_book: bool,
+    pub signed_in: bool,
+    #[serde(serialize_with = "super::ser_utc")]
+    pub from: DateTime<Utc>,
+    #[serde(serialize_with = "super::ser_utc")]
+    pub to: DateTime<Utc>,
+    /// The last instant slots are offered at.
+    #[serde(serialize_with = "super::ser_utc")]
+    pub until: DateTime<Utc>,
+    pub slots: Vec<Slot>,
+    /// The signed-in visitor's bookings on the page that still hold a place.
+    pub mine: Vec<BookingView>,
+}
+
+/// A booking as the booker sees it.
+#[derive(Debug, Clone, Serialize)]
+pub struct BookingView {
+    pub id: String,
+    #[serde(serialize_with = "super::ser_utc")]
+    pub start: DateTime<Utc>,
+    #[serde(serialize_with = "super::ser_utc")]
+    pub end: DateTime<Utc>,
+    pub status: String,
+    pub name: String,
+    pub email: String,
+    pub note: String,
+    pub cancelled_by: Option<String>,
+    /// The page's title and slug (for "My bookings").
+    pub page_title: String,
+    pub page_slug: String,
+    pub mode: Mode,
+    pub durations: Vec<u32>,
+    /// Can still be cancelled or moved (holds a place, not over).
+    pub open: bool,
+}
+
+fn view_of(b: &Booking, page: &Page, now: i64) -> BookingView {
+    BookingView {
+        id: b.id.clone(),
+        start: b.start(),
+        end: b.end(),
+        status: b.status.clone(),
+        name: b.name.clone(),
+        email: b.email.clone(),
+        note: b.note.clone(),
+        cancelled_by: b.cancelled_by.clone(),
+        page_title: page.title.clone(),
+        page_slug: page.slug.clone(),
+        mode: page.mode,
+        durations: page.rules.durations.clone(),
+        open: b.holds(now) && b.end_at > now,
+    }
+}
+
+/// The page's view for `[from, to)` (cut to [`super::MAX_RANGE_DAYS`]);
+/// `viewer`: the signed-in visitor, if any.
+pub async fn view(services: &AppServices, visit: &Visit, viewer: Option<&Booker>, duration: Option<u32>, from: DateTime<Utc>, to: DateTime<Utc>) -> R<PageView> {
+    let page = visit.page.clone();
+    let to = to.min(from + Duration::days(super::MAX_RANGE_DAYS));
+    let anonymous = page.audience.anonymous() && public_on(services);
+    let (signed_in, may_book) = match viewer {
+        Some(b) => (true, admitted(services, &page, b).is_ok()),
+        None => (false, anonymous),
+    };
+    let sign_in_required = viewer.is_none() && !anonymous;
+    let duration = duration_of(&page, duration);
+    let now = Utc::now();
+    let until = now + Duration::days(i64::from(page.rules.horizon_days));
+    let owner_login = visit.owner_login.clone();
+    let mine_of = match viewer {
+        Some(Booker::User { hash, .. }) => Some(hash.clone()),
+        _ => None,
+    };
+    // Visitors who may not book see no times (a page for listed users does
+    // not tell others when the resource is free).
+    let show = may_book || anonymous;
+    let p = page.clone();
+    let (slots, owner_name, mine) = owner_db(services, &visit.owner_hash, move |c| {
+        let slots = if show { slots_in(c, &p, duration, from, to, now)? } else { Vec::new() };
+        let name = crate::calendar::scheduling::deliver::organizer_for(c, p.calendar_id, &owner_login).map(|s| s.name).unwrap_or_default();
+        let mine = match mine_of {
+            Some(h) => {
+                let mut st = c
+                    .prepare(&format!(
+                        "SELECT id FROM bookings WHERE page_id = ?1 AND booker_hash = ?2 AND status IN {} AND end_at > ?3 ORDER BY start_at",
+                        store::HOLDING
+                    ))
+                    .map_err(|e| e.to_string())?;
+                let ids: Vec<String> = st
+                    .query_map(rusqlite::params![p.id, h, now.timestamp()], |r| r.get(0))
+                    .and_then(|rows| rows.collect())
+                    .map_err(|e| e.to_string())?;
+                let mut out = Vec::new();
+                for id in ids {
+                    if let Some(b) = store::booking(c, &id)? {
+                        out.push(view_of(&b, &p, now.timestamp()));
+                    }
+                }
+                out
+            }
+            None => Vec::new(),
+        };
+        Ok((slots, name, mine))
+    })
+    .await?;
+    Ok(PageView {
+        title: page.title.clone(),
+        description: page.description.clone(),
+        mode: page.mode,
+        owner_name,
+        time_zone: page.rules.time_zone.clone(),
+        durations: if page.mode == Mode::Free { page.rules.durations.clone() } else { Vec::new() },
+        duration,
+        approval: page.rules.approval,
+        anonymous,
+        sign_in_required,
+        may_book,
+        signed_in,
+        from,
+        to,
+        until,
+        slots,
+        mine,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Booking
+// ---------------------------------------------------------------------------
+
+/// A booking asked for.
+#[derive(Debug, Clone)]
+pub struct Request {
+    pub start: DateTime<Utc>,
+    pub duration: Option<u32>,
+    /// Someone with the link: their name and address. A signed-in user:
+    /// their name (else their login) and their login as the address.
+    pub name: String,
+    pub email: String,
+    pub note: String,
+    /// The booker's zone (IANA), for the mails.
+    pub time_zone: Option<String>,
+}
+
+/// What became of a booking.
+#[derive(Debug, Clone, Serialize)]
+pub struct Booked {
+    /// `unverified` (check your mail), `pending` (the owner approves) or `confirmed`.
+    pub status: String,
+    pub booking: BookingView,
+}
+
+const MAX_NAME: usize = 100;
+const MAX_NOTE: usize = 1000;
+
+fn clean(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect::<String>().trim().to_string()
+}
+
+/// The event a pending or confirmed booking is in the page's calendar.
+fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, confirmed: bool) -> R<String> {
+    let zone = page.rules.zone();
+    let fmt = |t: DateTime<Utc>| t.with_timezone(&zone).naive_local().format("%Y-%m-%dT%H:%M:%S").to_string();
+    let sender = crate::calendar::scheduling::deliver::organizer_for(conn, page.calendar_id, owner_login).map_err(|e| FlowError::Db(format!("{e:?}")))?;
+    let mut description = format!("Booked by {} <{}> on the booking page \"{}\".", b.name, b.email, page.title);
+    if !b.note.is_empty() {
+        description.push_str("\n\n");
+        description.push_str(&b.note);
+    }
+    let attendees = if confirmed { serde_json::to_string(&[&b.email]).unwrap_or_else(|_| "[]".into()) } else { "[]".to_string() };
+    let mut ev = db::calendar::CreateEvent {
+        title: format!("{}: {}", page.title, b.name),
+        description,
+        location: String::new(),
+        start_time: fmt(b.start()),
+        end_time: fmt(b.end()),
+        all_day: false,
+        recurrence_rule: None,
+        attendees,
+        organizer: sender.email,
+        status: if confirmed { "confirmed" } else { "tentative" }.to_string(),
+        source: busy::EVENT_SOURCE.to_string(),
+        source_uid: None,
+        source_message_uid: None,
+        source_message_folder: None,
+        meeting_url: None,
+        color: None,
+        reminder_minutes: None,
+        time_zone: None,
+    };
+    ev.time_zone = Some(page.rules.time_zone.clone());
+    let made = db::calendar::create_event_in(conn, &ev, Some(page.calendar_id))?;
+    db::calendar::mark_created(conn, &made.id, owner_login)?;
+    store::set_event(conn, &b.id, Some(&made.id))?;
+    Ok(made.id)
+}
+
+/// Book `req` on the page as `booker`. In one write transaction of the
+/// owner's database: unconfirmed holds that ran out are released, the
+/// page's hourly and unconfirmed limits checked, the slot computed again,
+/// the booker's limits checked, and the booking (and, unless it waits for
+/// the address to be confirmed, its event) written.
+pub async fn book(services: &AppServices, visit: &Visit, booker: &Booker, req: Request) -> R<Booked> {
+    admitted(services, &visit.page, booker)?;
+    let page = visit.page.clone();
+    let name = clean(&req.name, MAX_NAME);
+    let email = req.email.trim().to_lowercase();
+    if name.is_empty() {
+        return Err(FlowError::Invalid("name"));
+    }
+    if !crate::calendar::scheduling::plain_address(&email) {
+        return Err(FlowError::Invalid("email"));
+    }
+    let note = clean(&req.note, MAX_NOTE);
+    let time_zone = req.time_zone.filter(|z| z.parse::<chrono_tz::Tz>().is_ok());
+    let duration = duration_of(&page, req.duration);
+    let anonymous = matches!(booker, Booker::Anonymous);
+    let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
+    let hold = if sending.now { super::HOLD_SECS } else { super::HOLD_WAITING_SECS };
+    let who = booker.who(&email);
+    let booker_ids = match booker {
+        Booker::User { hash, login } => Some((hash.clone(), login.clone())),
+        Booker::Anonymous => None,
+    };
+    let owner_login = visit.owner_login.clone();
+    let verify_token = super::token(32);
+    let manage_token = super::token(32);
+    let id = super::new_booking_id();
+    let links = Links::new(services, &page.slug);
+    let mail_links = Links::new(services, &page.slug);
+    let (start, vt, mt, bid) = (req.start, verify_token.clone(), manage_token.clone(), id.clone());
+    let p = page.clone();
+    let (booking, event, mails) = owner_db(services, &visit.owner_hash, move |conn| {
+        db::write_atomic_typed(conn, |c| {
+            let now_t = Utc::now();
+            let now = now_t.timestamp();
+            store::expire(c, now)?;
+            if store::made_since(c, p.id, now - 3600)? >= super::MAX_BOOKINGS_PER_HOUR {
+                return Err(FlowError::Busy);
+            }
+            if anonymous {
+                let (on_page, for_email) = store::unverified_counts(c, p.id, &email, now)?;
+                if on_page >= super::MAX_UNVERIFIED_PER_PAGE || for_email >= super::MAX_UNVERIFIED_PER_EMAIL {
+                    return Err(FlowError::Busy);
+                }
+            }
+            let Some(slot) = slot_at(c, &p, duration, start, now_t)? else { return Err(FlowError::SlotTaken) };
+            if !slots::within_limits(&p.rules, slot.start, now_t, &store::mine(c, p.id, &who, now)?) {
+                return Err(FlowError::Limit);
+            }
+            let status = if anonymous {
+                "unverified"
+            } else if p.rules.approval {
+                "pending"
+            } else {
+                "confirmed"
+            };
+            let verify_hash = anonymous.then(|| super::token_hash(&vt));
+            store::insert_booking(
+                c,
+                &store::NewBooking {
+                    id: &bid,
+                    page_id: p.id,
+                    start: slot.start,
+                    end: slot.end,
+                    status,
+                    name: &name,
+                    email: &email,
+                    booker: booker_ids.as_ref().map(|(h, l)| (h.as_str(), l.as_str())),
+                    time_zone: time_zone.as_deref(),
+                    note: &note,
+                    secret_hash: &super::token_hash(&mt),
+                    verify_hash: verify_hash.as_deref(),
+                    hold_until: anonymous.then_some(now + hold),
+                },
+                now,
+            )?;
+            let b = store::booking(c, &bid)?.ok_or_else(|| FlowError::Db("booking not found after insert".into()))?;
+            let mut mails = Vec::new();
+            let event = match status {
+                "unverified" => {
+                    let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
+                    let text = format!(
+                        "Hello {},\r\n\r\nPlease confirm your booking of \"{}\" on {} by opening this link:\r\n\r\n{}\r\n\r\nThe time is held for you until then{}. If you did not ask for this booking, ignore this mail.\r\n",
+                        b.name,
+                        p.title,
+                        mail::when(b.start(), b.end(), zone),
+                        mail_links.verify(&b.id, &vt),
+                        if hold <= super::HOLD_SECS { " (30 minutes)" } else { "" },
+                    );
+                    mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Confirm your booking: {}", p.title), &text)?);
+                    None
+                }
+                s => Some(make_event(c, &p, &b, &owner_login, s == "confirmed")?),
+            };
+            if status == "pending" {
+                let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
+                mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, None))?);
+            }
+            Ok((b, event, mails))
+        })
+    })
+    .await?;
+    after_write(services, visit, &sending, &booking, booker, &mails).await;
+    if let Some(event) = event
+        && booking.status == "confirmed"
+    {
+        invite(services, visit, &sending, &booking, &event, booker_link(&links, booker, &booking.id, &manage_token)).await;
+    }
+    Ok(Booked { status: booking.status.clone(), booking: view_of(&booking, &page, now()) })
+}
+
+fn pending_text(p: &Page, b: &Booking, zone: chrono_tz::Tz, manage: Option<&str>) -> String {
+    let mut t = format!(
+        "Hello {},\r\n\r\nYour request to book \"{}\" on {} was received. You will get another mail once it is confirmed.\r\n",
+        b.name,
+        p.title,
+        mail::when(b.start(), b.end(), zone)
+    );
+    if let Some(m) = manage {
+        t.push_str(&format!("\r\nTo cancel it: {m}\r\n"));
+    }
+    t
+}
+
+/// The links in a booking's mails.
+pub struct Links {
+    base: String,
+    slug: String,
+}
+
+impl Links {
+    pub fn new(services: &AppServices, slug: &str) -> Links {
+        Links { base: public_url(services).unwrap_or_default(), slug: slug.to_string() }
+    }
+
+    /// Opens the page and confirms the booking (the token in the fragment:
+    /// never sent to a server in a request line or a referrer).
+    pub fn verify(&self, id: &str, token: &str) -> String {
+        format!("{}/b/{}#v={id}.{token}", self.base, self.slug)
+    }
+
+    pub fn manage(&self, id: &str, token: &str) -> String {
+        format!("{}/b/{}#m={id}.{token}", self.base, self.slug)
+    }
+}
+
+/// The manage link a booker with the link gets (signed-in users use My bookings).
+fn booker_link(links: &Links, booker: &Booker, id: &str, token: &str) -> Option<String> {
+    matches!(booker, Booker::Anonymous).then(|| links.manage(id, token))
+}
+
+/// After a write: the plain mails go, a signed-in booker's index row is
+/// written, and the owner's open calendars load again.
+async fn after_write(services: &AppServices, visit: &Visit, sending: &Sending, b: &Booking, booker: &Booker, mails: &[String]) {
+    mail::kick(services, sending, mails).await;
+    if let Booker::User { hash, .. } = booker {
+        let (owner, id, hash) = (visit.owner_hash.clone(), b.id.clone(), hash.clone());
+        let now = now();
+        if let Err(e) = server(services, move |c| store::index_booking(c, &owner, &id, &hash, now)).await {
+            tracing::warn!(error = ?e, "Booking: indexing a booking for its booker failed");
+        }
+    }
+    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+}
+
+/// The words of a booking's mails.
+fn words(kind: &str, page: &Page, b: &Booking, manage: Option<&str>) -> Words {
+    let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(page.rules.zone());
+    let when = mail::when(b.start(), b.end(), zone);
+    let (subject, first) = match kind {
+        "cancel" => (format!("Booking cancelled: {}", page.title), format!("Your booking of \"{}\" on {when} is cancelled.", page.title)),
+        "move" => (format!("Booking moved: {}", page.title), format!("Your booking of \"{}\" is now on {when}.", page.title)),
+        _ => (format!("Booking confirmed: {}", page.title), format!("Your booking of \"{}\" on {when} is confirmed.", page.title)),
+    };
+    let mut text = format!("Hello {},\r\n\r\n{first}\r\n", b.name);
+    match (kind, manage) {
+        ("cancel", _) => {}
+        (_, Some(m)) => text.push_str(&format!("\r\nTo cancel or change it: {m}\r\n")),
+        (_, None) => text.push_str("\r\nYou can cancel or move it under My bookings in Rave (Settings → Calendars).\r\n"),
+    }
+    Words { subject, text }
+}
+
+/// Mail the confirmed booking to its booker: the event as an invitation.
+async fn invite(services: &AppServices, visit: &Visit, sending: &Sending, b: &Booking, event: &str, manage: Option<String>) {
+    let (ev, login) = (event.to_string(), visit.owner_login.clone());
+    let obj = owner_db(services, &visit.owner_hash, move |c| Ok(mail::object_of(c, &ev, &login, None)?)).await;
+    let Ok(Some((obj, me, calendar))) = obj else {
+        tracing::warn!("Booking: the confirmed booking's event could not be read");
+        return;
+    };
+    let Some(msg) = mail::request_now(&obj, &me) else { return };
+    let w = words("confirm", &visit.page, b, manage.as_deref());
+    let out = mail::send_itip(services, sending, calendar, vec![msg.clone()], Some(msg), event, w).await;
+    if out.status != "queued" && out.status != "held" {
+        tracing::warn!(status = out.status, code = ?out.code, "Booking: the confirmation was not sent");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The booker's address, the manage link, My bookings
+// ---------------------------------------------------------------------------
+
+/// `booking.token` from a link's fragment.
+pub fn split_ref(r: &str) -> Option<(&str, &str)> {
+    let (id, token) = r.split_once('.')?;
+    (super::booking_id_ok(id) && token.len() == 43).then_some((id, token))
+}
+
+/// The address was confirmed: the booking counts (or waits for the owner's
+/// approval) and gets its event. Opening the link again shows the booking
+/// as it is.
+pub async fn verify(services: &AppServices, visit: &Visit, id: &str, token: &str) -> R<Booked> {
+    let page = visit.page.clone();
+    let owner_login = visit.owner_login.clone();
+    let (id, token) = (id.to_string(), token.to_string());
+    let manage_token = super::token(32);
+    let mt = manage_token.clone();
+    let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
+    let links = Links::new(services, &page.slug);
+    let p = page.clone();
+    let (b, event, mails, changed) = owner_db(services, &visit.owner_hash, move |conn| {
+        db::write_atomic_typed(conn, |c| {
+            let now = now();
+            let Some(b) = store::booking(c, &id)?.filter(|b| b.page_id == p.id) else { return Err(FlowError::BadToken) };
+            if !b.verify_hash.as_deref().is_some_and(|h| super::token_matches(&token, h)) {
+                return Err(FlowError::BadToken);
+            }
+            if b.status != "unverified" {
+                return Ok((b, None, Vec::new(), false));
+            }
+            if !b.holds(now) {
+                return Err(FlowError::BadToken);
+            }
+            let status = if p.rules.approval { "pending" } else { "confirmed" };
+            c.execute(
+                "UPDATE bookings SET status = ?2, hold_until = NULL, secret_hash = ?3, updated_at = ?4 WHERE id = ?1",
+                rusqlite::params![b.id, status, super::token_hash(&mt), now],
+            )
+            .map_err(|e| e.to_string())?;
+            let b = store::booking(c, &b.id)?.ok_or(FlowError::BadToken)?;
+            let event = make_event(c, &p, &b, &owner_login, status == "confirmed")?;
+            let mut mails = Vec::new();
+            if status == "pending" {
+                let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
+                mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, Some(&links.manage(&b.id, &mt))))?);
+            }
+            Ok((b, Some(event), mails, true))
+        })
+    })
+    .await?;
+    if changed {
+        after_write(services, visit, &sending, &b, &Booker::Anonymous, &mails).await;
+        if let Some(event) = event
+            && b.status == "confirmed"
+        {
+            let links = Links::new(services, &page.slug);
+            invite(services, visit, &sending, &b, &event, Some(links.manage(&b.id, &manage_token))).await;
+        }
+    }
+    Ok(Booked { status: b.status.clone(), booking: view_of(&b, &page, now()) })
+}
+
+/// The booking a manage link is for (its token checked).
+pub async fn managed(services: &AppServices, visit: &Visit, id: &str, token: &str) -> R<BookingView> {
+    let b = by_token(services, visit, id, token).await?;
+    Ok(view_of(&b, &visit.page, now()))
+}
+
+async fn by_token(services: &AppServices, visit: &Visit, id: &str, token: &str) -> R<Booking> {
+    let (page, id, token) = (visit.page.id, id.to_string(), token.to_string());
+    owner_db(services, &visit.owner_hash, move |c| {
+        let b = store::booking(c, &id)?.filter(|b| b.page_id == page).ok_or(FlowError::BadToken)?;
+        if !super::token_matches(&token, &b.secret_hash) {
+            return Err(FlowError::BadToken);
+        }
+        Ok(b)
+    })
+    .await
+}
+
+/// Whose booking a change is for: someone with its manage token, a
+/// signed-in booker (through their index), or the page's owner.
+pub enum Actor {
+    Token(String),
+    Booker(String),
+    Owner,
+}
+
+/// Reach a booking for a change by `actor`: the visit (page and owner) and the booking.
+async fn reach(services: &AppServices, visit: &Visit, id: &str, actor: &Actor) -> R<Booking> {
+    match actor {
+        Actor::Token(t) => by_token(services, visit, id, t).await,
+        Actor::Booker(hash) => {
+            let (page, id, hash) = (visit.page.id, id.to_string(), hash.clone());
+            owner_db(services, &visit.owner_hash, move |c| store::booking(c, &id)?.filter(|b| b.page_id == page && b.booker_hash.as_deref() == Some(hash.as_str())).ok_or(FlowError::NotFound)).await
+        }
+        Actor::Owner => {
+            let (page, id) = (visit.page.id, id.to_string());
+            owner_db(services, &visit.owner_hash, move |c| store::booking(c, &id)?.filter(|b| b.page_id == page).ok_or(FlowError::NotFound)).await
+        }
+    }
+}
+
+/// Cancel a booking (the booker's, or the owner's cancel): its event goes
+/// and, when the booker was invited, they get the cancellation.
+pub async fn cancel(services: &AppServices, visit: &Visit, id: &str, actor: Actor, sending: Option<Sending>) -> R<BookingView> {
+    let b = reach(services, visit, id, &actor).await?;
+    let now_t = now();
+    if !b.holds(now_t) || b.end_at <= now_t {
+        return Err(FlowError::Closed);
+    }
+    let by = if matches!(actor, Actor::Owner) { "owner" } else { "booker" };
+    let sending = sending.unwrap_or_else(|| mail::sending_for(services, &visit.owner_hash, &visit.owner_login));
+    let (bid, login) = (b.id.clone(), visit.owner_login.clone());
+    let before = owner_db(services, &visit.owner_hash, move |conn| {
+        db::write_atomic_typed(conn, |c| {
+            let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            let mut before = None;
+            if let Some(ev) = b.event_id.as_deref().filter(|e| store::event_exists(c, e).unwrap_or(false)) {
+                before = mail::object_of(c, ev, &login, None)?;
+                db::calendar::delete_event(c, ev)?;
+            }
+            store::set_status(c, &bid, "cancelled", Some(by), now())?;
+            store::set_event(c, &bid, None)?;
+            Ok(before)
+        })
+    })
+    .await?;
+    if let Some((obj, me, calendar)) = before
+        && b.status == "confirmed"
+    {
+        let messages = mail::planned(Some(&obj), None, &me);
+        if !messages.is_empty() {
+            let w = words("cancel", &visit.page, &b, None);
+            mail::send_itip(services, &sending, calendar, messages, None, b.event_id.as_deref().unwrap_or_default(), w).await;
+        }
+    }
+    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    let mut b = b;
+    b.status = "cancelled".into();
+    b.cancelled_by = Some(by.into());
+    Ok(view_of(&b, &visit.page, now()))
+}
+
+/// Move a booking to another slot (and, for free times, another length).
+/// The new slot is computed without the booking itself, in the write
+/// transaction that moves it; the booker gets the updated invitation.
+pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor: Actor, start: DateTime<Utc>, duration: Option<u32>) -> R<BookingView> {
+    let b = reach(services, visit, id, &actor).await?;
+    let now_t = now();
+    if !b.holds(now_t) || b.end_at <= now_t || b.status == "unverified" {
+        return Err(FlowError::Closed);
+    }
+    let page = visit.page.clone();
+    let duration = duration_of(&page, duration.or(Some(((b.end_at - b.start_at) / 60) as u32)));
+    let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
+    let (bid, login, p) = (b.id.clone(), visit.owner_login.clone(), page.clone());
+    let who = match &b.booker_hash {
+        Some(h) => Who::User(h.clone()),
+        None => Who::Email(b.email.clone()),
+    };
+    let (moved, objs) = owner_db(services, &visit.owner_hash, move |conn| {
+        db::write_atomic_typed(conn, |c| {
+            let now_dt = Utc::now();
+            let now = now_dt.timestamp();
+            let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            let event = b.event_id.clone().filter(|e| store::event_exists(c, e).unwrap_or(false));
+            // Out of the way while the new slot is computed (rolled back if refused).
+            c.execute("UPDATE bookings SET status = 'expired' WHERE id = ?1", [&bid]).map_err(|e| e.to_string())?;
+            if let Some(ev) = &event {
+                c.execute("UPDATE calendar_events SET status = 'cancelled' WHERE id = ?1", [ev]).map_err(|e| e.to_string())?;
+            }
+            let Some(slot) = slot_at(c, &p, duration, start, now_dt)? else { return Err(FlowError::SlotTaken) };
+            if !slots::within_limits(&p.rules, slot.start, now_dt, &store::mine(c, p.id, &who, now)?) {
+                return Err(FlowError::Limit);
+            }
+            c.execute("UPDATE bookings SET status = ?2 WHERE id = ?1", rusqlite::params![bid, b.status]).map_err(|e| e.to_string())?;
+            store::set_times(c, &bid, slot.start, slot.end, now)?;
+            let mut objs = None;
+            if let Some(ev) = &event {
+                c.execute(
+                    "UPDATE calendar_events SET status = ?2 WHERE id = ?1",
+                    rusqlite::params![ev, if b.status == "confirmed" { "confirmed" } else { "tentative" }],
+                )
+                .map_err(|e| e.to_string())?;
+                let before = mail::object_of(c, ev, &login, None)?;
+                let zone = p.rules.zone();
+                let fmt = |t: DateTime<Utc>| t.with_timezone(&zone).naive_local().format("%Y-%m-%dT%H:%M:%S").to_string();
+                let change = db::calendar::UpdateEvent {
+                    start_time: Some(fmt(slot.start)),
+                    end_time: Some(fmt(slot.end)),
+                    time_zone: Some(p.rules.time_zone.clone()),
+                    ..Default::default()
+                };
+                db::calendar::update_event(c, ev, &change)?;
+                // A new time asks the guest again: the next SEQUENCE.
+                let seq = before.as_ref().map(|(o, _, _)| o.sequence() + 1).unwrap_or(1);
+                c.execute("UPDATE calendar_events SET sequence = ?2 WHERE id = ?1", rusqlite::params![ev, seq]).map_err(|e| e.to_string())?;
+                let after = mail::object_of(c, ev, &login, Some(seq))?;
+                objs = Some((before, after, ev.clone()));
+            }
+            let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            Ok((b, objs))
+        })
+    })
+    .await?;
+    if let Some((Some((before, me, calendar)), Some((after, _, _)), ev)) = objs
+        && moved.status == "confirmed"
+    {
+        let messages = mail::planned(Some(&before), Some(&after), &me);
+        if !messages.is_empty() {
+            let current = mail::request_now(&after, &me);
+            let w = words("move", &page, &moved, None);
+            mail::send_itip(services, &sending, calendar, messages, current, &ev, w).await;
+        }
+    }
+    crate::calendar::notify(services, &visit.owner_hash, Some(page.calendar_id), None).await;
+    Ok(view_of(&moved, &page, now()))
+}
+
+// ---------------------------------------------------------------------------
+// The owner
+// ---------------------------------------------------------------------------
+
+/// The owner approves a pending booking: it is confirmed and the booker invited.
+pub async fn approve(services: &AppServices, session: &SessionState, visit: &Visit, id: &str) -> R<BookingView> {
+    let b = reach(services, visit, id, &Actor::Owner).await?;
+    if b.status != "pending" {
+        return Err(FlowError::Closed);
+    }
+    let manage_token = super::token(32);
+    let mt = manage_token.clone();
+    let bid = b.id.clone();
+    let (p, login) = (visit.page.clone(), visit.owner_login.clone());
+    let (b, event) = owner_db(services, &visit.owner_hash, move |conn| {
+        db::write_atomic_typed(conn, |c| {
+            let now = now();
+            c.execute(
+                "UPDATE bookings SET status = 'confirmed', secret_hash = ?2, updated_at = ?3 WHERE id = ?1",
+                rusqlite::params![bid, super::token_hash(&mt), now],
+            )
+            .map_err(|e| e.to_string())?;
+            let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            let event = match b.event_id.clone().filter(|e| store::event_exists(c, e).unwrap_or(false)) {
+                Some(ev) => {
+                    let change = db::calendar::UpdateEvent {
+                        status: Some("confirmed".into()),
+                        attendees: Some(serde_json::to_string(&[&b.email]).unwrap_or_else(|_| "[]".into())),
+                        ..Default::default()
+                    };
+                    db::calendar::update_event(c, &ev, &change)?;
+                    ev
+                }
+                None => make_event(c, &p, &b, &login, true)?,
+            };
+            Ok((b, event))
+        })
+    })
+    .await?;
+    let sending = Sending { session: session.clone(), now: true };
+    let links = Links::new(services, &visit.page.slug);
+    let manage = b.booker_hash.is_none().then(|| links.manage(&b.id, &manage_token));
+    invite(services, visit, &sending, &b, &event, manage).await;
+    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    Ok(view_of(&b, &visit.page, now()))
+}
+
+/// The owner declines a pending booking: its tentative event goes and the
+/// booker is told by mail.
+pub async fn decline(services: &AppServices, session: &SessionState, visit: &Visit, id: &str) -> R<BookingView> {
+    let b = reach(services, visit, id, &Actor::Owner).await?;
+    if b.status != "pending" {
+        return Err(FlowError::Closed);
+    }
+    let (bid, p, login) = (b.id.clone(), visit.page.clone(), visit.owner_login.clone());
+    let mails = owner_db(services, &visit.owner_hash, move |conn| {
+        db::write_atomic_typed(conn, |c| {
+            let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
+            if let Some(ev) = b.event_id.as_deref() {
+                db::calendar::delete_event(c, ev)?;
+            }
+            store::set_status(c, &bid, "declined", Some("owner"), now())?;
+            store::set_event(c, &bid, None)?;
+            let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
+            let text = format!(
+                "Hello {},\r\n\r\nYour request to book \"{}\" on {} was declined.\r\n",
+                b.name,
+                p.title,
+                mail::when(b.start(), b.end(), zone)
+            );
+            Ok(vec![mail::plain(c, p.calendar_id, &login, &b.email, &format!("Booking declined: {}", p.title), &text)?])
+        })
+    })
+    .await?;
+    mail::kick(services, &Sending { session: session.clone(), now: true }, &mails).await;
+    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    let mut b = b;
+    b.status = "declined".into();
+    b.cancelled_by = Some("owner".into());
+    Ok(view_of(&b, &visit.page, now()))
+}
+
+/// A booking as its page's owner sees it.
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnerBooking {
+    #[serde(flatten)]
+    pub booking: BookingView,
+    /// Made by a signed-in user of this server (their login).
+    pub booker_login: Option<String>,
+    pub event_id: Option<String>,
+}
+
+/// The page's bookings from a day ago on (bookings whose event the owner
+/// deleted in the calendar count as cancelled by the owner).
+pub async fn owner_bookings(services: &AppServices, owner_hash: &str, page_id: i64) -> R<Vec<OwnerBooking>> {
+    owner_db(services, owner_hash, move |conn| {
+        let Some(page) = store::page(conn, page_id)? else { return Err(FlowError::NotFound) };
+        let now = now();
+        db::write_atomic(conn, |c| {
+            store::expire(c, now)?;
+            store::settle_deleted_events(c, page_id, now).map(|_| ())
+        })?;
+        Ok(store::bookings_of_page(conn, page_id, now - 86_400, 500)?
+            .into_iter()
+            .map(|b| OwnerBooking { booking: view_of(&b, &page, now), booker_login: b.booker_login.clone(), event_id: b.event_id.clone() })
+            .collect())
+    })
+    .await
+}
+
+/// A signed-in user's bookings on pages of this server ("My bookings"),
+/// newest first.
+pub async fn my_bookings(services: &AppServices, booker_hash: &str) -> R<Vec<BookingView>> {
+    let me = booker_hash.to_string();
+    let rows = server(services, move |c| store::indexed(c, &me, 200)).await?;
+    let mut out = Vec::new();
+    for (owner, id) in rows {
+        if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner).await {
+            continue;
+        }
+        let me = booker_hash.to_string();
+        let found = owner_db(services, &owner, move |c| {
+            let now = now();
+            let Some(b) = store::booking(c, &id)?.filter(|b| b.booker_hash.as_deref() == Some(me.as_str())) else { return Ok(None) };
+            let Some(page) = store::page(c, b.page_id)? else { return Ok(None) };
+            let _ = store::settle_deleted_events(c, page.id, now);
+            let b = store::booking(c, &b.id)?.unwrap_or(b);
+            Ok(Some(view_of(&b, &page, now)))
+        })
+        .await;
+        if let Ok(Some(v)) = found {
+            out.push(v);
+        }
+    }
+    out.sort_by_key(|b| std::cmp::Reverse(b.start));
+    Ok(out)
+}
+
+/// A signed-in booker's booking: the visit of its page (`None`: not theirs).
+pub async fn visit_of_mine(services: &AppServices, booker_hash: &str, id: &str) -> R<Visit> {
+    if !super::booking_id_ok(id) {
+        return Err(FlowError::NotFound);
+    }
+    let (me, bid) = (booker_hash.to_string(), id.to_string());
+    let Some(owner) = server(services, move |c| store::indexed_owner(c, &me, &bid)).await? else { return Err(FlowError::NotFound) };
+    let bid = id.to_string();
+    let slug = owner_db(services, &owner, move |c| {
+        let Some(b) = store::booking(c, &bid)? else { return Ok(None) };
+        Ok(store::page(c, b.page_id)?.map(|p| p.slug))
+    })
+    .await?;
+    match slug {
+        Some(s) => resolve(services, &s).await,
+        None => Err(FlowError::NotFound),
+    }
+}
