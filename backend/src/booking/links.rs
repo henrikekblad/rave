@@ -80,7 +80,9 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
     let fmt = |t: DateTime<Utc>| t.format("%Y-%m-%dT%H:%M:%S").to_string();
     let (lo, hi) = (fmt(from - Duration::days(2)), fmt(to + Duration::days(2)));
     let mut out = Vec::new();
-    for e in db::calendar::list_events_in(conn, &lo, &hi, Some(&[link.calendar_id]))? {
+    let events = db::calendar::list_events_in(conn, &lo, &hi, Some(&[link.calendar_id]))?;
+    let booked = booked_by(conn, events.iter().filter(|e| e.source == super::busy::EVENT_SOURCE).map(|e| e.id.as_str()))?;
+    for e in events {
         if e.status.eq_ignore_ascii_case("cancelled") {
             continue;
         }
@@ -102,7 +104,7 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
         let key = hash_key(&link.token, &format!("{}|{}", e.id, e.recurrence_id.as_deref().unwrap_or(&start)));
         let (mut title, mut description) = (e.title.clone(), e.description.clone());
         if e.source == super::busy::EVENT_SOURCE {
-            let (email, page) = booked_by(conn, &e.id)?;
+            let (email, page) = booked.get(&e.id).cloned().unwrap_or_default();
             let named = without_addresses(&title, email.as_deref());
             let named = named.trim().trim_end_matches(':').trim();
             title = match (&page, full) {
@@ -130,19 +132,26 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
     Ok(out)
 }
 
-/// The booker's address and the page's title of the booking an event is
-/// (both `None` when the booking is gone).
-fn booked_by(conn: &Connection, event: &str) -> Result<(Option<String>, Option<String>), String> {
-    use rusqlite::OptionalExtension;
-    let found = conn
-        .query_row(
-            "SELECT b.email, p.title FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id = ?1",
-            [event],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
-        )
-        .optional()
+/// A booking's booker address and its page's title (`None` when gone).
+type BookedBy = (Option<String>, Option<String>);
+
+/// The booker's address and the page's title of the booking each of the
+/// events is, in one query (an event whose booking is gone is not in it).
+fn booked_by<'a>(conn: &Connection, events: impl Iterator<Item = &'a str>) -> Result<std::collections::HashMap<String, BookedBy>, String> {
+    let mut ids: Vec<&str> = events.collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let ids = serde_json::to_string(&ids).map_err(|e| e.to_string())?;
+    let mut st = conn
+        .prepare("SELECT b.event_id, b.email, p.title FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id IN (SELECT value FROM json_each(?1))")
         .map_err(|e| e.to_string())?;
-    Ok(found.map_or((None, None), |(email, title)| (Some(email), title)))
+    let rows = st
+        .query_map([ids], |r| Ok((r.get::<_, String>(0)?, (Some(r.get::<_, String>(1)?), r.get::<_, Option<String>>(2)?))))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
 }
 
 /// A booking's notes without the booker's address: `email` wherever it is,
