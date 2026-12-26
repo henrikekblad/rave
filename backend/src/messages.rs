@@ -498,7 +498,14 @@ pub(crate) async fn read(
 
     // The link hosts the reading pane shows with care (international,
     // look-alike), from the links as the mail has them.
-    let link_hosts = Some(link_hosts::scan(body_html.as_deref(), body_text.as_deref())).filter(|h| !h.is_empty());
+    // Off the async threads: a large body takes a while to tokenize.
+    let link_hosts = {
+        let (html, text) = (body_html.clone(), body_text.clone());
+        tokio::task::spawn_blocking(move || link_hosts::scan(html.as_deref(), text.as_deref()))
+            .await
+            .ok()
+            .filter(|h| !h.is_empty())
+    };
 
     // cid: images point at the inline image route (named after the attachment).
     let body_html = body_html.map(|h| {
