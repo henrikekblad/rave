@@ -6150,6 +6150,20 @@
       "newEventOn": "Ny hendelse {date}",
       "addSticker": "Legg til klistremerke"
     },
+    "move": {
+      "menuMove": "Flytt…",
+      "moved": "Flyttet til {when}",
+      "resized": "Endret til {when}",
+      "guestsLater": "{count, plural, one {Gjesten får} other {De # gjestene får}} endringen om et minutt.",
+      "sendNow": "Send nå",
+      "guestsSent": "Endringen til {count, plural, one {# gjest} other {# gjester}} ligger i utboksen.",
+      "sendNowFailed": "Kunne ikke sende nå: {error}",
+      "undone": "Flyttet tilbake",
+      "undoFailed": "Kunne ikke flytte tilbake: {error}",
+      "keyboardHelpGrid": "Flytter {title}. Pil opp og ned flytter 15 minutter (5 med Alt), med Shift endres når den slutter; venstre og høyre flytter en dag. Enter lagrer, Escape avbryter.",
+      "keyboardHelpDays": "Flytter {title}. Venstre- og høyrepil flytter en dag, opp og ned en uke. Enter lagrer, Escape avbryter.",
+      "cancelled": "Ikke flyttet"
+    },
     "stickers": {
       "title": "Klistremerke for {date}",
       "remove": "Fjern klistremerke"

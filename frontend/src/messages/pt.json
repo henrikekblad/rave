@@ -6150,6 +6150,20 @@
       "newEventOn": "Novo evento em {date}",
       "addSticker": "Adicionar adesivo"
     },
+    "move": {
+      "menuMove": "Mover…",
+      "moved": "Movido para {when}",
+      "resized": "Alterado para {when}",
+      "guestsLater": "{count, plural, one {O convidado recebe} other {Os # convidados recebem}} a alteração daqui a um minuto.",
+      "sendNow": "Enviar agora",
+      "guestsSent": "A alteração para {count, plural, one {# convidado} other {# convidados}} está na caixa de saída.",
+      "sendNowFailed": "Não foi possível enviar agora: {error}",
+      "undone": "Reposto",
+      "undoFailed": "Não foi possível repor: {error}",
+      "keyboardHelpGrid": "A mover {title}. As setas para cima e para baixo movem 15 minutos (5 com Alt), com Shift alteram o fim; esquerda e direita movem um dia. Enter guarda, Escape cancela.",
+      "keyboardHelpDays": "A mover {title}. As setas esquerda e direita movem um dia, para cima e para baixo uma semana. Enter guarda, Escape cancela.",
+      "cancelled": "Não movido"
+    },
     "stickers": {
       "title": "Adesivo para {date}",
       "remove": "Remover adesivo"

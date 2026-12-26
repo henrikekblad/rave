@@ -6150,6 +6150,20 @@
       "newEventOn": "Evento nuevo el {date}",
       "addSticker": "Añadir pegatina"
     },
+    "move": {
+      "menuMove": "Mover…",
+      "moved": "Movido a {when}",
+      "resized": "Cambiado a {when}",
+      "guestsLater": "{count, plural, one {El invitado recibirá} other {Los # invitados recibirán}} el cambio en un minuto.",
+      "sendNow": "Enviar ahora",
+      "guestsSent": "El cambio para {count, plural, one {# invitado} other {# invitados}} está en la bandeja de salida.",
+      "sendNowFailed": "No se pudo enviar ahora: {error}",
+      "undone": "Devuelto a su sitio",
+      "undoFailed": "No se pudo devolver a su sitio: {error}",
+      "keyboardHelpGrid": "Moviendo {title}. Las flechas arriba y abajo mueven 15 minutos (5 con Alt), con Mayús cambian el final; izquierda y derecha mueven un día. Intro guarda, Escape cancela.",
+      "keyboardHelpDays": "Moviendo {title}. Las flechas izquierda y derecha mueven un día, arriba y abajo una semana. Intro guarda, Escape cancela.",
+      "cancelled": "No movido"
+    },
     "stickers": {
       "title": "Pegatina para el {date}",
       "remove": "Quitar pegatina"

@@ -186,6 +186,8 @@ pub fn queue(conn: &Connection, sender: &Sender, messages: &[Message], target: &
     }
     plain_recipients(messages)?;
     db::write_atomic_typed(conn, |tx| {
+        // Updates held back for these events give way (`super::deferred`).
+        super::deferred::settle_pending(tx, messages, &sender.email, now)?;
         check_limits(tx, now, recipients, s)?;
         let due = chrono::DateTime::from_timestamp(now, 0).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         let mut ids = Vec::new();
@@ -230,10 +232,13 @@ pub fn queue(conn: &Connection, sender: &Sender, messages: &[Message], target: &
 /// What became of a change's invitations: in the API answer of the change
 /// (`invitations`), so the app can say "Invitations to 3 guests are in the
 /// outbox" or why none went.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Outcome {
     /// `queued` (in the outbox), `held` (waiting for the user's next
-    /// sign-in, [`Mode::Hold`]), `refused` (`code` says why), `failed`.
+    /// sign-in, [`Mode::Hold`]), `deferred` (held back a minute for more
+    /// changes, [`super::deferred`]), `withdrawn` (the event is back as its
+    /// guests have it: the update held back is not sent), `refused` (`code`
+    /// says why), `failed`.
     pub status: &'static str,
     /// Guests mailed (recipients of all messages).
     pub guests: usize,
@@ -242,12 +247,18 @@ pub struct Outcome {
     /// The organizer address the mail goes out from.
     pub from: Option<String>,
     pub code: Option<&'static str>,
+    /// `deferred`: the outbox entries waiting (for *Send now*).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outbox: Vec<String>,
+    /// `deferred`: when they go (unix seconds).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<i64>,
 }
 
 impl Outcome {
     fn refused(r: &Refusal, from: Option<String>) -> Outcome {
         let status = if matches!(r, Refusal::Db(_)) { "failed" } else { "refused" };
-        Outcome { status, guests: 0, method: None, from, code: r.code() }
+        Outcome { status, guests: 0, method: None, from, code: r.code(), ..Default::default() }
     }
 }
 
@@ -265,6 +276,10 @@ pub enum Mode {
     /// Not at all: the user chose not to tell the guests this time (the
     /// `quiet` of a change); the event's scheduling state is still kept.
     Skip,
+    /// Held back a minute for more changes (a meeting being dragged,
+    /// [`super::deferred`]): only whole-event updates of Rave's own
+    /// calendars (`own::run`); anything else goes as [`Mode::Now`].
+    Defer,
 }
 
 impl Mode {
@@ -306,12 +321,12 @@ pub async fn send(
         return Outcome::refused(&Refusal::Demo, None);
     }
     if messages.is_empty() {
-        return Outcome { status: "none", guests: 0, method: None, from: None, code: None };
+        return Outcome { status: "none", guests: 0, method: None, from: None, code: None, ..Default::default() };
     }
     match mode {
         Mode::Hold { share } => return hold(services, session, from, messages, target, share.as_deref(), current).await,
-        Mode::Skip => return Outcome { status: "skipped", guests: 0, method: None, from: None, code: None },
-        Mode::Now => {}
+        Mode::Skip => return Outcome { status: "skipped", guests: 0, method: None, from: None, code: None, ..Default::default() },
+        Mode::Now | Mode::Defer => {}
     }
     let settings = super::settings();
     let login = session.email.clone();
@@ -352,7 +367,7 @@ pub async fn send(
         }
     };
     if messages.is_empty() {
-        return Outcome { status: "none", guests: 0, method: None, from: None, code: None };
+        return Outcome { status: "none", guests: 0, method: None, from: None, code: None, ..Default::default() };
     }
     if !ids.is_empty() {
         services.outbox_worker_manager.ensure_worker(crate::send::SendCredentials::for_session(session)).notify_one();
@@ -373,6 +388,7 @@ pub async fn send(
         method: messages.first().map(|m| m.method.as_str()),
         from: Some(sender.email),
         code: None,
+        ..Default::default()
     }
 }
 
@@ -414,7 +430,7 @@ async fn hold(
             if guests > 0 {
                 super::held::record(services, &session.user_hash, &messages, super::held::Logged::Held).await;
             }
-            Outcome { status: "held", guests, method: messages.first().map(|m| m.method.as_str()), from: Some(sender.email), code: None }
+            Outcome { status: "held", guests, method: messages.first().map(|m| m.method.as_str()), from: Some(sender.email), code: None, ..Default::default() }
         }
         Ok(Err((r, from))) => {
             if let Refusal::Db(e) = &r {

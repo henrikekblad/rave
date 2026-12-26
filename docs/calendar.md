@@ -60,6 +60,8 @@ holds everything.
   Rave's own calendars: Settings → Import & export → *Calendar file (.ics)*. Very large or hostile files are capped (2 MB, 5,000 events) so an import cannot
   overload the server.
 - **Meeting templates** for events you create often.
+- **Drag events to move them**, and their top or bottom edge to change when they start or end.
+  See [Moving and resizing events](#moving-and-resizing-events).
 - A dot on the Calendar icon (the left rail, the phone's bottom bar) while a meeting is in
   progress (filled) or starts within 15 minutes (a ring); its tooltip names the meeting. All-day,
   cancelled and declined events don't count. Right-click or long-press the icon to open the
@@ -350,6 +352,46 @@ round at the phone's next sync.
 An administrator turns this off with `CALDAV_SERVER_ENABLED=false`. It is never on in the public
 demo. Behind a reverse proxy, `/.well-known/caldav` and the DAV methods must reach Rave: see
 [Reverse proxy](reverse-proxy.md#caldav-and-carddav-calendars-and-contacts-on-your-phone).
+
+## Moving and resizing events
+
+**With the mouse.** In the day and week views, drag an event to another time or day; drag its top
+or bottom edge to change when it starts or ends. It snaps to 15 minutes; hold **Alt** (**Option**
+on a Mac) for 5. While you drag, an outline shows where it goes with its new times, and
+**Escape** puts it back. Dragging near the top or bottom of the hours scrolls them. In the month
+view, and in the week view's all-day row, drag an event to another day: it keeps its time of
+day, and an event over several days moves whole (its days are outlined), whichever of them you
+take it by.
+
+**With a finger.** Press and hold the event for a moment, then drag. A finger that moves at once
+scrolls the hours or swipes to the next week or month as before; holding and letting go without
+dragging opens the event's menu, as a long press always did.
+
+**With the keyboard.** Open the event's menu (right-click, the menu key or Shift+F10 on it) and
+choose **Move…**. The arrow keys move it (up and down by 15 minutes, 5 with Alt; left and right
+by a day; in the month view up and down by a week), Shift with up and down changes when it ends,
+**Enter** saves and **Escape** cancels. Screen readers hear the new time at each step.
+
+After a move, a message says where it went, with **Undo** to put it back (the undo shortcut works too).
+
+- A **repeating event** asks the same as changing its time in the form: *This event*, *This and
+  following events* or *All events* (see [Repeating events](#repeating-events)). Undo after *This
+  and following* moves the new series back; the series stays split.
+- **Not movable**: events of read-only calendars (subscriptions, read-only Google, CalDAV and
+  Outlook calendars, free/busy blocks), meetings someone else organizes, meetings in a shared
+  calendar whose times are their organizer's, and cancelled events. They open as before when
+  clicked.
+- **Meetings with guests**: the guests get the change as from the event form, but not at once.
+  So that fine-tuning a time by dragging it about does not send a mail for every step, the update
+  waits a minute after the last move (each further move starts the minute again) and then goes
+  once, with the final time. The message says so and has **Send now**. If the meeting is back at
+  the time the guests have before the minute is up (with Undo, or dragged back), nothing is sent
+  and their answers stand. The waiting update is in the server's outbox, so it goes even when you
+  close Rave. A change saved in the event form meanwhile replaces it at once. This holding back is
+  for Rave's own calendars, where Rave mails the guests; Google, Outlook and CalDAV servers that
+  send their own invitations get the change at once and tell the guests themselves, and CalDAV
+  calendars Rave schedules for send it at once. Changes made in the event form are sent at once,
+  as before.
 
 ## Repeating events
 

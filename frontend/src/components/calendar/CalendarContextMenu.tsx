@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
-import { NotebookPen, Pencil, Trash2, Plus, Smile } from "lucide-react";
+import { Move, NotebookPen, Pencil, Trash2, Plus, Smile } from "lucide-react";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { createScaleFadeVariants } from "@/lib/motion/variants";
 import { useUiStore } from "@/stores/useUiStore";
@@ -22,7 +22,7 @@ import { formatCalendarDate } from "@/lib/i18n/format";
  * - "day": right-click on an all-day/month cell
  */
 export type CalendarContextMenuState =
-  | { x: number; y: number; type: "event"; eventId: string; eventTitle: string; recurring?: boolean; guestCopy?: boolean; timesLocked?: boolean }
+  | { x: number; y: number; type: "event"; eventId: string; eventTitle: string; recurring?: boolean; guestCopy?: boolean; timesLocked?: boolean; movable?: boolean }
   | { x: number; y: number; type: "slot"; date: Date; hour: number }
   | { x: number; y: number; type: "day"; date: Date };
 
@@ -35,18 +35,21 @@ type CalendarContextMenuProps = {
   onAddSticker?: (date: Date) => void;
   /** When provided (Notes is on), shows "Open day note" on days and time slots. */
   onOpenDayNote?: (date: Date) => void;
+  /** When provided, "Move…" on an event that can move: the arrow keys move it (useEventDrag). */
+  onMoveEvent?: (eventId: string) => void;
 };
 
 const MENU_WIDTH = 188;
 const MENU_MAX_HEIGHT = 160;
 const MARGIN = 8;
 
-export function CalendarContextMenu({ state, onClose, timeFormat, onAddSticker, onOpenDayNote }: CalendarContextMenuProps) {
+export function CalendarContextMenu({ state, onClose, timeFormat, onAddSticker, onOpenDayNote, onMoveEvent }: CalendarContextMenuProps) {
   const t = useTranslations("calendar.contextMenu");
   const td = useTranslations("calendar.detail");
   const tf = useTranslations("calendar.form");
   const tc = useTranslations("common");
   const tn = useTranslations("notes");
+  const tm = useTranslations("calendar.move");
   const openEventForm = useCalendarStore((s) => s.openEventForm);
   const setDate = useCalendarStore((s) => s.setDate);
   const selectEvent = useCalendarStore((s) => s.selectEvent);
@@ -115,6 +118,14 @@ export function CalendarContextMenu({ state, onClose, timeFormat, onAddSticker, 
               >
                 <Pencil className="size-3.5 shrink-0 text-muted-foreground" />
                 {tc("edit")}
+              </button>}
+              {state.movable && onMoveEvent && <button
+                type="button"
+                onClick={() => { const id = state.eventId; handleClose(); onMoveEvent(id); }}
+                className="flex w-full items-center gap-2.5 px-3 py-1.5 text-sm text-foreground hover:bg-accent"
+              >
+                <Move className="size-3.5 shrink-0 text-muted-foreground" />
+                {tm("menuMove")}
               </button>}
               {!state.timesLocked && <button
                 type="button"

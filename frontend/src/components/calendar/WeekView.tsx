@@ -27,6 +27,10 @@ import { EventListPopover, type EventListPopoverState } from "./EventListPopover
 import { EventChip } from "./EventChip";
 import { CalendarContextMenu, type CalendarContextMenuState } from "./CalendarContextMenu";
 import { DayNoteMark, useCalendarDayNotes } from "./dayNotes";
+import { useEventDrag } from "./useEventDrag";
+import { describeTimes, useMoveEvent } from "./useMoveEvent";
+import { canMoveEvent } from "./eventMove";
+import { DAY_TARGET_CLASS, DragLive, GridGhost, dayIsTarget } from "./DragGhost";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { capitalizeFirst, formatWeekday } from "@/lib/i18n/format";
@@ -123,10 +127,29 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
   const [overflowPopover, setOverflowPopover] = useState<EventListPopoverState | null>(null);
   const [contextMenu, setContextMenu] = useState<CalendarContextMenuState | null>(null);
 
+  // Dragging events to another time or day, and their edges (#270).
+  const columnsRef = useRef<(HTMLElement | null)[]>([]);
+  const allDayCellsRef = useRef<(HTMLElement | null)[]>([]);
+  const moveEvent = useMoveEvent(timeFormat);
+  const describe = (times: Parameters<typeof describeTimes>[0], allDay: boolean) => describeTimes(times, allDay, timeFormat);
+  const gridDrag = useEventDrag({ layout: "grid", days, cells: columnsRef, scroll: scrollRef, enabled: !background, onDrop: moveEvent, describe });
+  const allDayDrag = useEventDrag({ layout: "days", days, cells: allDayCellsRef, enabled: !background, onDrop: moveEvent, describe });
+  const startKeyboardMove = (eventId: string) => {
+    const ev = events.find((e) => e.id === eventId);
+    if (!ev) return;
+    const start = new Date(ev.start_time);
+    if (ev.all_day) {
+      const at = days.findIndex((d) => dayIsTarget({ event: ev, times: { start, end: new Date(ev.end_time) }, mode: "move", keyboard: true }, d));
+      allDayDrag.startKeyboard(ev, Math.max(at, 0));
+    } else {
+      gridDrag.startKeyboard(ev, Math.max(days.findIndex((d) => isSameDay(start, d)), 0));
+    }
+  };
+
   const handleEventContextMenu = (x: number, y: number, ev: CalendarEvent) => {
     // Nothing to change or delete in a read-only calendar.
     if (isReadOnlyEvent(ev)) return;
-    setContextMenu({ x, y, type: "event", eventId: ev.id, eventTitle: ev.title, recurring: isRecurringEvent(ev), guestCopy: !!ev.guest_copy, timesLocked: !!ev.shared?.times_locked });
+    setContextMenu({ x, y, type: "event", eventId: ev.id, eventTitle: ev.title, recurring: isRecurringEvent(ev), guestCopy: !!ev.guest_copy, timesLocked: !!ev.shared?.times_locked, movable: !background && canMoveEvent(ev) });
   };
 
   const handleTimeSlotClick = (day: Date, hour: number) => {
@@ -222,18 +245,27 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
               return dayStart >= start && dayStart <= end;
             });
             return (
-              <div key={i} className="min-w-0 space-y-0.5 border-r border-border p-0.5">
+              <div
+                key={i}
+                ref={(el) => {
+                  allDayCellsRef.current[i] = el;
+                }}
+                data-testid="week-allday-cell"
+                className={cn("min-w-0 space-y-0.5 border-r border-border p-0.5", dayIsTarget(allDayDrag.preview, day) && DAY_TARGET_CLASS)}
+              >
                 {(tasksByDay.get(formatDateISO(day)) ?? []).map((task) => (
                   <TaskChip key={task.id} task={task} timeFormat={timeFormat} />
                 ))}
                 {dayAllDay.map((ev) => {
                   const colors = getEventColorClasses(ev.color);
                   return (
-                    <button
+                    <EventChip
                       key={ev.id}
-                      type="button"
+                      event={ev}
                       onClick={(e) => handleEventClick(e, ev.id)}
                       onDoubleClick={(e) => handleEventDoubleClick(e, ev)}
+                      onContextMenu={handleEventContextMenu}
+                      drag={allDayDrag.chipDrag(ev, i)}
                       className={cn(
                         "block w-full truncate rounded px-1 py-0.5 text-left text-[10px]",
                         colors.bg,
@@ -241,7 +273,7 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
                       )}
                     >
                       {ev.title}
-                    </button>
+                    </EventChip>
                   );
                 })}
               </div>
@@ -272,7 +304,14 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
 
           {/* Day columns */}
           {days.map((day, dayIdx) => (
-            <div key={dayIdx} className="relative border-r border-border">
+            <div
+              key={dayIdx}
+              ref={(el) => {
+                columnsRef.current[dayIdx] = el;
+              }}
+              data-testid="week-day-column"
+              className="relative border-r border-border"
+            >
               {/* Hour slots */}
               {hours.map((hour) => (
                 <div
@@ -310,6 +349,7 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
                           onClick={(e) => handleEventClick(e, event.id)}
                       onDoubleClick={(e) => handleEventDoubleClick(e, event)}
                           onContextMenu={handleEventContextMenu}
+                          drag={gridDrag.chipDrag(event, dayIdx)}
                           className={cn(
                             "absolute overflow-hidden rounded px-1 py-0.5 text-left text-[10px] leading-tight",
                             colors.bg,
@@ -349,6 +389,7 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
                   </>
                 );
               })()}
+              <GridGhost preview={gridDrag.preview} day={day} timeFormat={timeFormat} compact />
             </div>
           ))}
         </div>
@@ -365,7 +406,9 @@ export function WeekView({ weekStartsOn, showWeekNumbers = false, timeFormat, da
         onClose={() => setContextMenu(null)}
         timeFormat={timeFormat}
         onOpenDayNote={dayNotes.open}
+        onMoveEvent={startKeyboardMove}
       />
+      <DragLive text={gridDrag.liveText || allDayDrag.liveText} />
     </div>
   );
 }

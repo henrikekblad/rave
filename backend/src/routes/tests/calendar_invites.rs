@@ -228,3 +228,143 @@ async fn a_calendar_sends_as_its_organizer_identity() {
     let (status, v) = e.call("PUT", "/api/calendar/calendars/1", Some(json!({ "organizer_identity_id": 999 }))).await;
     assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("CALENDAR_ORGANIZER_INVALID")));
 }
+
+// ---------------------------------------------------------------------------
+// Updates held back while a meeting is dragged (#270, `scheduling::deferred`)
+// ---------------------------------------------------------------------------
+
+impl Env {
+    /// The outgoing iTIP log's outcomes, in order.
+    fn outcomes(&self) -> Vec<String> {
+        let conn = test_open_db(&self.t.data, &self.t.hash);
+        conn.prepare("SELECT outcome FROM itip_log WHERE direction = 'out' ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    /// Outbox entries not yet due: (id, calendar part).
+    fn waiting(&self) -> Vec<(String, String)> {
+        let conn = test_open_db(&self.t.data, &self.t.hash);
+        let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        conn.prepare("SELECT id, calendar FROM outbox WHERE state = 'scheduled' AND send_after > ?1 ORDER BY rowid")
+            .unwrap()
+            .query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    fn guest_status(&self, id: &str) -> Option<String> {
+        let conn = test_open_db(&self.t.data, &self.t.hash);
+        conn.query_row("SELECT guest_status FROM calendar_events WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+    }
+
+    /// Dragged to `start`–`end` (local times of 2027-03-01).
+    async fn drag(&self, id: &str, start: &str, end: &str) -> Value {
+        let body = json!({ "start_time": format!("2027-03-01T{start}:00"), "end_time": format!("2027-03-01T{end}:00") });
+        let (status, v) = self.call("PUT", &format!("/api/calendar/events/{id}?defer=true"), Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        v
+    }
+}
+
+async fn invited_meeting(e: &Env) -> String {
+    let (_, v) = e.meeting(&["bob@example.com", "carol@example.com"], json!({})).await;
+    assert_eq!(v["invitations"]["status"], "queued", "{v}");
+    v["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn dragging_a_meeting_again_and_again_sends_its_guests_one_update_with_the_last_time() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    let before = chrono::Utc::now().timestamp();
+
+    let v = e.drag(&id, "10:00", "11:00").await;
+    assert_eq!(v["invitations"]["status"], "deferred", "{v}");
+    assert_eq!(v["invitations"]["guests"], 2);
+    let first = v["invitations"]["outbox"][0].as_str().unwrap().to_string();
+    let due = v["invitations"]["due"].as_i64().unwrap();
+    assert!(due >= before + crate::calendar::scheduling::deferred::DEFER_SECS, "a minute from now: {due}");
+
+    let v = e.drag(&id, "10:15", "11:15").await;
+    assert_eq!(v["invitations"]["status"], "deferred", "{v}");
+    let v = e.drag(&id, "10:30", "11:45").await;
+    let last = v["invitations"]["outbox"][0].as_str().unwrap().to_string();
+    assert_ne!(first, last);
+
+    // One update waits, with the final time; the earlier ones were replaced.
+    let waiting = e.waiting();
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert_eq!(waiting[0].0, last);
+    assert!(waiting[0].1.contains("METHOD:REQUEST") && waiting[0].1.contains("T103000"), "{}", waiting[0].1);
+    assert_eq!(e.outcomes(), ["queued", "superseded", "superseded", "queued"]);
+}
+
+#[tokio::test]
+async fn dragging_a_meeting_back_before_its_update_went_sends_nothing_and_keeps_the_answers() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    // Bob has accepted.
+    let answered = r#"{"bob@example.com":{"partstat":"ACCEPTED","sent":0},"carol@example.com":{"partstat":"NEEDS-ACTION","sent":0}}"#;
+    test_open_db(&e.t.data, &e.t.hash).execute("UPDATE calendar_events SET guest_status = ?2 WHERE id = ?1", rusqlite::params![id, answered]).unwrap();
+
+    let v = e.drag(&id, "10:00", "11:00").await;
+    assert_eq!(v["invitations"]["status"], "deferred", "{v}");
+    let v = e.drag(&id, "11:00", "12:00").await;
+    assert_eq!(v["invitations"]["status"], "deferred", "{v}");
+    // Back where the guests have it (an Undo): nothing waits, nothing goes.
+    let v = e.drag(&id, "09:00", "10:00").await;
+    assert_eq!(v["invitations"]["status"], "withdrawn", "{v}");
+    assert!(e.waiting().is_empty());
+    assert_eq!(e.outcomes(), ["queued", "superseded", "superseded"]);
+    // Nobody was asked again: Bob's answer stands.
+    let stored: Value = serde_json::from_str(&e.guest_status(&id).unwrap()).unwrap();
+    assert_eq!(stored["bob@example.com"]["partstat"], "ACCEPTED", "{stored}");
+
+    // Moved again later: a new update waits.
+    let v = e.drag(&id, "13:00", "14:00").await;
+    assert_eq!(v["invitations"]["status"], "deferred", "{v}");
+    assert_eq!(e.waiting().len(), 1);
+}
+
+#[tokio::test]
+async fn send_now_sends_a_held_back_update_at_once() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    let v = e.drag(&id, "10:00", "11:00").await;
+    let held = v["invitations"]["outbox"][0].as_str().unwrap().to_string();
+    let (status, v) = e.call("POST", &format!("/api/outbox/{held}/send-now"), Some(json!({}))).await;
+    assert!(status.is_success(), "{v}");
+    assert!(e.waiting().is_empty(), "due now");
+
+    // A later drag no longer replaces it (it has gone): a new one waits.
+    let v = e.drag(&id, "10:30", "11:30").await;
+    assert_eq!(v["invitations"]["status"], "deferred", "{v}");
+    assert_eq!(e.outcomes(), ["queued", "queued", "queued"]);
+    assert_eq!(e.waiting().len(), 1);
+}
+
+#[tokio::test]
+async fn a_change_saved_in_the_form_replaces_the_update_held_back() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    e.drag(&id, "10:00", "11:00").await;
+    let (_, v) = e.call("PUT", &format!("/api/calendar/events/{id}"), Some(json!({ "title": "Planning, moved" }))).await;
+    assert_eq!(v["invitations"]["status"], "queued", "{v}");
+    assert!(e.waiting().is_empty());
+    assert_eq!(e.outcomes(), ["queued", "superseded", "queued"]);
+}
+
+#[tokio::test]
+async fn dragging_without_telling_the_guests_holds_nothing_back() {
+    let e = env();
+    let id = invited_meeting(&e).await;
+    let body = json!({ "start_time": "2027-03-01T10:00:00", "end_time": "2027-03-01T11:00:00" });
+    let (_, v) = e.call("PUT", &format!("/api/calendar/events/{id}?defer=true&quiet=true"), Some(body)).await;
+    assert_eq!(v["invitations"]["status"], "skipped", "{v}");
+    assert!(e.waiting().is_empty());
+}

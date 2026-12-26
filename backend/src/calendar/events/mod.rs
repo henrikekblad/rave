@@ -123,6 +123,9 @@ pub struct Change {
     pub calendar_id: Option<i64>,
     pub scope: Scope,
     pub quiet: bool,
+    /// Made by dragging: the guests' update is held back a minute for more
+    /// changes (Rave's own calendars; elsewhere it goes as usual).
+    pub defer: bool,
 }
 
 /// Create an event in `target`.

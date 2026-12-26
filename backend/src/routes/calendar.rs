@@ -170,6 +170,12 @@ pub struct ScopeQuery {
     /// Outlook and CalDAV servers that schedule themselves decide on their own.
     #[serde(default)]
     pub quiet: bool,
+    /// The change was made by dragging the event in the calendar: its
+    /// guests' update is held back a minute for more changes and sent once
+    /// (Rave's own calendars, `calendar::scheduling::deferred`). Ignored by
+    /// a deletion.
+    #[serde(default)]
+    pub defer: bool,
 }
 
 pub async fn create_event(
@@ -202,10 +208,10 @@ pub async fn update_event(
     Extension(session): Extension<SessionState>,
     services: AppServices,
     Path(id): Path<String>,
-    Query(ScopeQuery { scope, quiet }): Query<ScopeQuery>,
+    Query(ScopeQuery { scope, quiet, defer }): Query<ScopeQuery>,
     Json(UpdateEventBody { event, time_zone, calendar_id }): Json<UpdateEventBody>,
 ) -> Result<Response, AppError> {
-    let change = events::Change { event, time_zone, calendar_id, scope, quiet };
+    let change = events::Change { event, time_zone, calendar_id, scope, quiet, defer };
     Ok(Json(events::update(&services, &session, id, change).await?).into_response())
 }
 
@@ -216,7 +222,7 @@ pub async fn delete_event(
     Extension(session): Extension<SessionState>,
     services: AppServices,
     Path(id): Path<String>,
-    Query(ScopeQuery { scope, quiet }): Query<ScopeQuery>,
+    Query(ScopeQuery { scope, quiet, .. }): Query<ScopeQuery>,
 ) -> Result<Response, AppError> {
     Ok(Json(events::delete(&services, &session, &id, scope, quiet).await?).into_response())
 }

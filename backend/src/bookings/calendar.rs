@@ -155,7 +155,7 @@ pub async fn add(services: &AppServices, session: &SessionState, folder_id: &Fol
                 all_day: Some(t.all_day),
                 ..Default::default()
             };
-            let change = Change { event: change, time_zone, calendar_id: body.calendar, scope: Default::default(), quiet: true };
+            let change = Change { event: change, time_zone, calendar_id: body.calendar, scope: Default::default(), quiet: true, defer: false };
             (events::update(services, session, id, change).await?, true)
         }
         None => {
