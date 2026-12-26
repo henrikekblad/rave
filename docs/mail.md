@@ -380,10 +380,14 @@ the Android app and AI agents see the same result. A line above the message says
   the details say why.
 
 The certificate is judged as it was when the message was signed, as Thunderbird and Outlook do:
-at the signature's own signing time (which the signature covers), else at the message's Date
-when the certificate was valid then, else now. A message signed while the certificate was
-valid stays green after it expires, with *Certificate expired on … (valid when signed)* under
-it; a signing time outside the certificate's validity is *expired*.
+at the signature's own signing time (which the signature covers), or, for a signature without
+one, at the message's Date, when that time falls within the certificate's validity and is not
+in the future (an hour's leeway for a fast clock); otherwise now. A message signed while the
+certificate was valid stays green after it expires, with *Certificate expired on … (valid when
+signed)* under it. A signing time from before the certificate was issued, after it expired or
+in the future is not believed: the certificate is judged now, so one that has expired is
+*expired*, and the Date header (which anyone on the way can change) does not stand in for it.
+The signature inside an encrypted message is judged the same way.
 
 Click the line for the certificate: who it is issued to and by, its addresses, when it is valid,
 when the message was signed, its SHA-256 fingerprint and serial number, and why a check failed. Revocation (OCSP and CRL) is

@@ -614,8 +614,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   signature carries as intermediates) against the OS roots (`X509_STORE_set_default_paths`),
   then From against the certificate's rfc822Name and emailAddress. Dates are judged at the
   signing time, as Thunderbird and Outlook do: the first signer's signingTime attribute
-  (`PKCS7_get_signed_attribute` through openssl-sys; signed), else the Date header when it falls
-  within the signer certificate's validity, else now; a store is made per check with that time
+  (`PKCS7_get_signed_attribute` through openssl-sys; signed), or without one the Date header,
+  when that time falls within the signer certificate's validity and is no more than
+  `CLOCK_SKEW_SECS` (an hour) in the future (`judged_at`); otherwise now. An implausible
+  signingTime is not replaced by the Date (unsigned); a store is made per check with that time
   (`X509_VERIFY_PARAM_set_time`). A chain valid then but expired now stays `valid` with
   `expired_on` (the first expiry in the chain) and `signed_at` in the status. Verdicts, worst
   first: `invalid`, `unknown_issuer`, `expired` (also not yet valid, anywhere in the chain),

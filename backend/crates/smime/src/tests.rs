@@ -546,15 +546,79 @@ fn signed_while_valid_then_expired_is_valid_with_a_note() {
 }
 
 #[test]
-fn a_signing_time_before_the_certificate_is_valid_is_expired() {
+fn a_signing_time_before_the_certificate_is_valid_is_not_taken() {
     let p = pki();
     let early = issue(Spec { from_days: 30, until_days: 300, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
     let raw = detached("alice@example.com", &early, &[&p.intermediate.cert]);
-    // Even read once the certificate is valid: it was not when it signed.
+    // Signed before the certificate was valid: a wrong clock, judged now.
+    let status = check_at(&raw, "alice@example.com", &roots(&p), now());
+    assert_eq!((status.verdict, status.signed_at), (Some(SmimeVerdict::Expired), None), "{status:?}");
+    // Read once the certificate is valid: valid now.
     let status = check_at(&raw, "alice@example.com", &roots(&p), now() + 60 * DAY);
-    assert_eq!(status.verdict, Some(SmimeVerdict::Expired), "{status:?}");
-    assert!(status.signed_at.is_some());
-    assert_eq!(status.expired_on, None);
+    assert_eq!((status.verdict, status.signed_at, status.expired_on), (Some(SmimeVerdict::Valid), None, None), "{status:?}");
+}
+
+/// A signature by `signer` that matched, judged with these times.
+fn judged(p: &Pki, signer: &Id, signing_time: Option<i64>, date: Option<i64>, now: i64) -> SmimeStatus {
+    let m = Matched { signer: signer.cert.clone(), chain: vec![p.intermediate.cert.clone()], signing_time, capabilities: None };
+    judge(m, "alice@example.com", &roots(p), false, date, now)
+}
+
+#[test]
+fn a_signing_time_is_taken_only_within_the_validity_and_not_in_the_future() {
+    let p = pki();
+    let t = now();
+    // Alice: valid from yesterday for a year.
+    let v = |s: &SmimeStatus| (s.verdict, s.signed_at, s.expired_on);
+    // Within the validity: judged then, also once it has expired.
+    let s = judged(&p, &p.alice, Some(t), None, t + 540 * DAY);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t), unix(p.alice.cert.not_after())));
+    // In the future beyond the skew: not taken, judged now.
+    let s = judged(&p, &p.alice, Some(t + 2 * DAY), None, t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), None, None), "{s:?}");
+    // A little ahead (a fast clock): taken.
+    let s = judged(&p, &p.alice, Some(t + CLOCK_SKEW_SECS / 2), None, t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t + CLOCK_SKEW_SECS / 2), None));
+
+    // Expired 30 days ago.
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    // Signed after it expired: expired, and a Date from when it was valid
+    // does not stand in for the signing time.
+    let s = judged(&p, &old, Some(t - 10 * DAY), Some(t - 100 * DAY), t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Expired), None, None), "{s:?}");
+    // Signed while it was valid: valid, expired since.
+    let s = judged(&p, &old, Some(t - 100 * DAY), None, t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t - 100 * DAY), unix(old.cert.not_after())));
+    // Without a signing time: a Date within the validity counts, a Date in
+    // the future does not.
+    let s = judged(&p, &old, None, Some(t - 100 * DAY), t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), Some(t - 100 * DAY), unix(old.cert.not_after())));
+    let s = judged(&p, &p.alice, None, Some(t + 2 * DAY), t);
+    assert_eq!(v(&s), (Some(SmimeVerdict::Valid), None, None));
+}
+
+#[test]
+fn the_whole_message_and_its_digest_are_judged_alike() {
+    // The server's check of an outer signature and of one inside a message
+    // the browser decrypted come to the same verdict, at the same times.
+    let p = pki();
+    let digest = sha256(BODY_PART.as_bytes());
+    let old = issue(Spec { from_days: -400, until_days: -30, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    let early = issue(Spec { from_days: 30, until_days: 300, ..Spec::person("Alice Example", "alice@example.com") }, Some(&p.intermediate));
+    for (signer, at) in [(&p.alice, now()), (&p.alice, now() + 540 * DAY), (&old, now()), (&early, now()), (&early, now() + 60 * DAY)] {
+        let raw = detached("alice@example.com", signer, &[&p.intermediate.cert]);
+        let whole = check_at(&raw, "alice@example.com", &roots(&p), at);
+        let sig = signature_part_der(&raw);
+        let inner = digest::verify_digest_at(&sig, SHA256, &digest, "alice@example.com", &roots(&p), false, None, at).unwrap();
+        let v = |s: &SmimeStatus| (s.verdict, s.signed_at, s.expired_on);
+        assert_eq!(v(&whole), v(&inner), "{whole:?} / {inner:?}");
+    }
+}
+
+/// The signature (DER) of a detached-signed message made here.
+fn signature_part_der(raw: &[u8]) -> Vec<u8> {
+    let Some(Ok(Found::Signed(s))) = find(raw) else { panic!("not signed") };
+    s.p7
 }
 
 #[test]

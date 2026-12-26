@@ -114,8 +114,9 @@ pub struct SmimeStatus {
     /// Why a check failed, as OpenSSL says it (English), for the details.
     pub reason: Option<String>,
     /// When it was signed (Unix seconds), the time the certificates were
-    /// judged at: the signature's own signingTime, else the Date header when
-    /// that falls within the certificate's validity. `None`: judged now.
+    /// judged at: the signature's own signingTime, or without one the Date
+    /// header, when that falls within the certificate's validity and is not
+    /// in the future. `None`: judged now.
     pub signed_at: Option<i64>,
     /// When a certificate of the chain expired (Unix seconds), for a
     /// signature made while it was still valid: the verdict holds, and the
@@ -479,14 +480,10 @@ fn check(s: &Signed<'_>, from: &str, roots: &TrustStore, opaque: bool, date: Opt
 /// chained to the roots at the time it was signed, and made out to `from`.
 fn judge(m: Matched, from: &str, roots: &TrustStore, opaque: bool, date: Option<i64>, now: i64) -> SmimeStatus {
     let Matched { signer, chain, signing_time, capabilities } = m;
-    // The certificates are judged when the message was signed, as other
-    // mail programs do: the signature's signingTime (signed itself), else
-    // the Date header when the certificate was valid then, else now.
-    let signed_at = signing_time.or_else(|| {
-        let (from, until) = (unix(signer.not_before())?, unix(signer.not_after())?);
-        date.filter(|d| (from..=until).contains(d))
-    });
-    let store = match roots.store_at(signed_at) {
+    let signed_at = judged_at(&signer, signing_time, date, now);
+    // Judged at `now` when not at the signing time: the same clock as the
+    // expiry note's below.
+    let store = match roots.store_at(Some(signed_at.unwrap_or(now))) {
         Ok(store) => store,
         Err(e) => return invalid_status(first_reason(&e), Some(&*signer), opaque),
     };
@@ -506,6 +503,30 @@ fn judge(m: Matched, from: &str, roots: &TrustStore, opaque: bool, date: Option<
         expired_on: expires.filter(|&t| t < now),
         signer_der: signer.to_der().ok(),
         capabilities,
+    }
+}
+
+/// How far ahead of the server's clock a signing time or Date may be: the
+/// sender's clock may run a little fast.
+pub const CLOCK_SKEW_SECS: i64 = 3600;
+
+/// When the certificates of a signature are judged, as other mail programs
+/// do (`None`: now). A time is plausible when it falls within the signing
+/// certificate's validity and is not later than now (give or take
+/// [`CLOCK_SKEW_SECS`]).
+///
+/// - With a signingTime (covered by the signature): that time when it is
+///   plausible, else now. A signing time before the certificate was issued,
+///   after it expired or in the future is a wrong clock, or an expired
+///   certificate passed off as valid; the Date header (which anyone on the
+///   way can change) does not stand in for it.
+/// - Without one: the message's Date when it is plausible, else now.
+fn judged_at(signer: &X509Ref, signing_time: Option<i64>, date: Option<i64>, now: i64) -> Option<i64> {
+    let (Some(from), Some(until)) = (unix(signer.not_before()), unix(signer.not_after())) else { return None };
+    let plausible = |t: &i64| (from..=until).contains(t) && *t <= now.saturating_add(CLOCK_SKEW_SECS);
+    match signing_time {
+        Some(t) => Some(t).filter(plausible),
+        None => date.filter(plausible),
     }
 }
 
