@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Allegati decifrati (la firma di ogni file è verificata a parte)",
       "filesSigned": "{signed} file su {total} hanno una firma valida",
       "fileSigned": "Firmato",
-      "fileNoKey": "Nessuna chiave"
+      "fileNoKey": "Nessuna chiave",
+      "partsOutside": "Parti di questo messaggio sono fuori dalla firma e non vengono mostrate"
     },
     "smime": {
       "valid": "Firmato con S/MIME da {address}",

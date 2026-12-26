@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Ontsleutelde bijlagen (de handtekening van elk bestand wordt apart gecontroleerd)",
       "filesSigned": "{signed} van {total} bestanden hebben een geldige handtekening",
       "fileSigned": "Ondertekend",
-      "fileNoKey": "Geen sleutel"
+      "fileNoKey": "Geen sleutel",
+      "partsOutside": "Delen van dit bericht vallen buiten de handtekening en worden niet getoond"
     },
     "smime": {
       "valid": "Ondertekend met S/MIME door {address}",

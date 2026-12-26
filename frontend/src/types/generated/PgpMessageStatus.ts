@@ -22,4 +22,10 @@ micalg: string | null,
  * RFC 3156 signatures are computed over the complete first body part
  * including its MIME headers; `message.text` alone is not sufficient.
  */
-signed_content: string | null, };
+signed_content: string | null, 
+/**
+ * A multipart/signed with more than its signed part and its signature:
+ * what lies beside is not covered by the signature and is not shown,
+ * and the signature is not to be shown as valid.
+ */
+outside: boolean, };

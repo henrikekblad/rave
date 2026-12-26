@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Anexos descriptografados (a assinatura de cada arquivo é verificada separadamente)",
       "filesSigned": "{signed} de {total} arquivos têm uma assinatura válida",
       "fileSigned": "Assinado",
-      "fileNoKey": "Sem chave"
+      "fileNoKey": "Sem chave",
+      "partsOutside": "Partes desta mensagem estão fora da assinatura e não são mostradas"
     },
     "smime": {
       "valid": "Assinado com S/MIME por {address}",

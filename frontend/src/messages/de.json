@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Entschlüsselte Anhänge (die Signatur jeder Datei wird einzeln geprüft)",
       "filesSigned": "{signed} von {total} Dateien haben eine gültige Signatur",
       "fileSigned": "Signiert",
-      "fileNoKey": "Kein Schlüssel"
+      "fileNoKey": "Kein Schlüssel",
+      "partsOutside": "Teile dieser Nachricht liegen außerhalb der Signatur und werden nicht angezeigt"
     },
     "smime": {
       "valid": "Mit S/MIME signiert von {address}",

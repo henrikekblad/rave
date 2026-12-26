@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Dekrypterade bilagor (varje fils signatur kontrolleras för sig)",
       "filesSigned": "{signed} av {total} filer har en giltig signatur",
       "fileSigned": "Signerad",
-      "fileNoKey": "Ingen nyckel"
+      "fileNoKey": "Ingen nyckel",
+      "partsOutside": "Delar av meddelandet ligger utanför signaturen och visas inte"
     },
     "smime": {
       "valid": "Signerat med S/MIME av {address}",

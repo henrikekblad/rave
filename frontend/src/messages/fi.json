@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Puretut liitteet (jokaisen tiedoston allekirjoitus tarkistetaan erikseen)",
       "filesSigned": "{signed}/{total} tiedostolla on kelvollinen allekirjoitus",
       "fileSigned": "Allekirjoitettu",
-      "fileNoKey": "Ei avainta"
+      "fileNoKey": "Ei avainta",
+      "partsOutside": "Osa viestistä on allekirjoituksen ulkopuolella eikä sitä näytetä"
     },
     "smime": {
       "valid": "S/MIME-allekirjoittaja: {address}",

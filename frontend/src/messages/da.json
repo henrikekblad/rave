@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Dekrypterede vedhæftede filer (hver fils signatur kontrolleres for sig)",
       "filesSigned": "{signed} af {total} filer har en gyldig signatur",
       "fileSigned": "Signeret",
-      "fileNoKey": "Ingen nøgle"
+      "fileNoKey": "Ingen nøgle",
+      "partsOutside": "Dele af denne besked ligger uden for signaturen og vises ikke"
     },
     "smime": {
       "valid": "Signeret med S/MIME af {address}",

@@ -105,7 +105,10 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
   const [pgpDecrypted, setPgpDecrypted] = useState<import("@/types/pgp").DecryptResult | null>(null);
   const [pgpDecryptPassphrase, setPgpDecryptPassphrase] = useState("");
   const [pgpDecrypting, setPgpDecrypting] = useState(false);
-  const [pgpVerifyStatus, setPgpVerifyStatus] = useState<"idle" | "valid" | "invalid" | "no_key">("idle");
+  const [verifyResult, setVerifyResult] = useState<"idle" | "valid" | "invalid" | "no_key">("idle");
+  // Parts beside the signed one (not shown): never a valid signature.
+  const pgpOutside = message.pgp_status?.kind === "signed" && message.pgp_status.outside;
+  const pgpVerifyStatus = pgpOutside ? "invalid" : verifyResult;
   // Where the sender's key came from (WKD or a key server), shown with a valid signature.
   const [pgpKeySource, setPgpKeySource] = useState<KeySource | null>(null);
   const { data: pgpKeys } = usePgpKeys();
@@ -124,8 +127,8 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
 
   useEffect(() => {
     if (!message.pgp_status || message.pgp_status.kind !== "signed") return;
-    const { signature, signed_content } = message.pgp_status;
-    if (!signature || !signed_content) return;
+    const { signature, signed_content, outside } = message.pgp_status;
+    if (outside || !signature || !signed_content) return;
 
     // Look up the sender's public key via WKD using the From address.
     // We verify against the sender's key, not the recipient's.
@@ -133,13 +136,13 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
 
     void (async () => {
       if (!senderEmail) {
-        setPgpVerifyStatus("no_key");
+        setVerifyResult("no_key");
         return;
       }
       try {
         const found = await lookupPublicKey(senderEmail);
         if (!found) {
-          setPgpVerifyStatus("no_key");
+          setVerifyResult("no_key");
           return;
         }
         const { verified } = await verifySignature({
@@ -148,9 +151,9 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
           signature,
         });
         setPgpKeySource(found.source);
-        setPgpVerifyStatus(verified);
+        setVerifyResult(verified);
       } catch {
-        setPgpVerifyStatus("no_key");
+        setVerifyResult("no_key");
       }
     })();
   }, [message.pgp_status, message.from_address]);
@@ -281,7 +284,14 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
                   <PgpKeySourceNote source={pgpKeySource} />
                 </>
               : pgpVerifyStatus === "invalid"
-              ? t("invalidSignature")
+              ? <>
+                  {t("invalidSignature")}
+                  {message.pgp_status.outside && (
+                    <span className="block font-normal text-muted-foreground" data-testid="pgp-parts-outside">
+                      {t("partsOutside")}
+                    </span>
+                  )}
+                </>
               : pgpVerifyStatus === "no_key"
               ? t("noKey")
               : t("verifying")}

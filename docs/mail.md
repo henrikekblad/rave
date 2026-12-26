@@ -314,7 +314,10 @@ may show such a signature as not from the sender.
 
 - *PGP/MIME* (the whole message signed or encrypted as one part, as Thunderbird, Mailvelope,
   Proton and Rave send it): a line above the message says whether the signature is good, and an
-  encrypted message asks for your key's passphrase.
+  encrypted message asks for your key's passphrase. Only the signed part of a signed message is
+  shown, and search reads only that: a part someone put after the signature (a text or a file
+  beside a genuine signed message) is not shown, and the line says *Invalid signature*, as for
+  S/MIME.
 - *Inline PGP* (armored blocks in the text, as older mail programs and `gpg --clearsign` make
   them): a `-----BEGIN PGP SIGNED MESSAGE-----` block is checked against the sender's key, a
   `-----BEGIN PGP MESSAGE-----` block is decrypted with your passphrase (one passphrase opens

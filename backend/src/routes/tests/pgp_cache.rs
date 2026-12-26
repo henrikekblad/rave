@@ -21,6 +21,7 @@ fn encrypted() -> MockImapClient {
             signature: None,
             micalg: None,
             signed_content: None,
+            outside: false,
         }),
     }])
 }

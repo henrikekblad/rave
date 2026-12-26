@@ -4430,7 +4430,8 @@
       "decryptedFiles": "Pièces jointes déchiffrées (la signature de chaque fichier est vérifiée séparément)",
       "filesSigned": "{signed} fichiers sur {total} ont une signature valide",
       "fileSigned": "Signé",
-      "fileNoKey": "Pas de clé"
+      "fileNoKey": "Pas de clé",
+      "partsOutside": "Des parties de ce message sont hors de la signature et ne sont pas affichées"
     },
     "smime": {
       "valid": "Signé avec S/MIME par {address}",
