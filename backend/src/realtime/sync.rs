@@ -3046,7 +3046,7 @@ mod tests {
     /// mail), so the rows shown later ask no one.
     #[tokio::test]
     async fn new_mail_senders_get_their_images_looked_up() {
-        use crate::avatars::tests::{service_with, FakeNet, LOGO};
+        use crate::avatars::test_support::{service_with, FakeNet, LOGO};
         let data_dir = TempDir::new().unwrap();
         let user_hash = seed_user_with_one_message(data_dir.path(), 0).await;
         let db_pool_manager = test_db_pool_manager(data_dir.path());

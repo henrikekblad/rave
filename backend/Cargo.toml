@@ -46,6 +46,7 @@ rave-pgp = { path = "crates/pgp" }
 rave-identities = { path = "crates/identities" }
 rave-boards = { path = "crates/boards" }
 rave-fetch = { path = "crates/fetch" }
+rave-images = { path = "crates/images" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -151,6 +152,9 @@ rave-boards = { workspace = true }
 # the imports from accounts and files, OAuth sign-in, the Activity log
 # (crates/fetch).
 rave-fetch = { workspace = true }
+# The image proxy, sender images and the remote-images choice
+# (crates/images).
+rave-images = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -238,7 +242,7 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix"]
@@ -274,6 +278,8 @@ rave-tasks = { workspace = true, features = ["test-support"] }
 rave-core = { workspace = true, features = ["test-support"] }
 # The in-memory remote server for other accounts (`fetch::fake`).
 rave-fetch = { workspace = true, features = ["test-support"] }
+# A proxy or sender images' service per test thread, the fake network.
+rave-images = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).
