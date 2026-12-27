@@ -42,6 +42,8 @@ import { useMailNavBadge, type NavBadgeState } from "@/components/shared/NavMark
 import { useChatConnected } from "@/hooks/useChat";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useFolders } from "@/hooks/useFolders";
+import { goToFolderName } from "@/lib/folders";
+import type { Folder as MailFolder } from "@/types/folder";
 import { useFolderSources } from "@/hooks/useFolderSources";
 import { useEditFile } from "@/hooks/useEditor";
 import { useFilesEnabled } from "@/hooks/useFiles";
@@ -101,8 +103,13 @@ const NEW_FILE: Record<NewFileType, { key: CommandKey; action: "files.newDocumen
 /** Show a mail folder, as a click on it in the folder list does (a search ends; lib/showFolder). */
 const goToFolder = showFolder;
 
-/** The folders the Go to commands open already (Inbox, Sent, Drafts, Trash): not listed again. */
-const GO_TO_FOLDERS = new Set(["inbox", "Sent", "Drafts", "Trash"]);
+/**
+ * The folders the Go to commands open already (Inbox, Sent, Drafts, Trash),
+ * whatever the server calls them (`[Gmail]/Trash`): not listed again.
+ */
+function goToFolders(folders: readonly MailFolder[]): Set<string> {
+  return new Set(["inbox", ...(["sent", "drafts", "trash"] as const).map((kind) => goToFolderName(folders, kind))]);
+}
 
 /**
  * Each mail folder by name, nested ones with their path ("Projects / Alpha"),
@@ -123,9 +130,10 @@ function usePaletteFolders(): PaletteCommand[] {
 
   const out: PaletteCommand[] = [];
   const folderWords = [...splitKeywords(t("keywords.folder")), ...splitKeywords(en.keywords.folder)];
+  const goTo = goToFolders(folders);
   for (const f of folders) {
     if (f.attributes.some((a) => a.toLowerCase() === "\\noselect")) continue;
-    if (!f.shared && (GO_TO_FOLDERS.has(f.name) || f.name.toLowerCase() === "inbox")) continue;
+    if (!f.shared && (goTo.has(f.name) || f.name.toLowerCase() === "inbox")) continue;
     const raw = decodeImapUtf7(f.name);
     const parts = f.name.split(f.delimiter || "/").map(decodeImapUtf7);
     let label: string;
@@ -200,6 +208,7 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
   const has = useSettingsRequirements();
   const mailBadge = useMailNavBadge();
   const folders = usePaletteFolders();
+  const { data: foldersData } = useFolders();
   const en = EN_MESSAGES.commandPalette;
 
   const commands: PaletteCommand[] = [];
@@ -251,9 +260,9 @@ export function usePaletteCommands({ toggleTheme, dark }: { toggleTheme: () => v
   // Navigate
   add("goToMail", "navigate", <Mail className="size-4" />, () => goToView("mail"));
   add("goToInbox", "navigate", <Inbox className="size-4" />, () => goToFolder("INBOX"));
-  add("goToSent", "navigate", <Send className="size-4" />, () => goToFolder("Sent"));
-  add("goToDrafts", "navigate", <FileText className="size-4" />, () => goToFolder("Drafts"));
-  add("goToTrash", "navigate", <Trash2 className="size-4" />, () => goToFolder("Trash"));
+  add("goToSent", "navigate", <Send className="size-4" />, () => goToFolder(goToFolderName(foldersData?.folders, "sent")));
+  add("goToDrafts", "navigate", <FileText className="size-4" />, () => goToFolder(goToFolderName(foldersData?.folders, "drafts")));
+  add("goToTrash", "navigate", <Trash2 className="size-4" />, () => goToFolder(goToFolderName(foldersData?.folders, "trash")));
   if (chat) add("goToChat", "navigate", <MessageCircle className="size-4" />, () => goToView("chat"));
   if (files) add("goToFiles", "navigate", <FolderClosed className="size-4" />, () => goToView("files"));
   if (notes) {

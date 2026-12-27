@@ -407,6 +407,27 @@ describe("CommandPalette", () => {
     expect(shown()[0]).toBe("account:7");
   });
 
+  it("Go to Trash, Sent and Drafts open Gmail's own folders, which are not listed again (issue #55)", () => {
+    const folder = (name: string, attributes: string[] = []): TestFolder => ({ name, delimiter: "/", attributes });
+    env.folders = [
+      folder("INBOX"),
+      folder("[Gmail]/All Mail", ["\\All"]),
+      folder("[Gmail]/Drafts", ["\\Drafts"]),
+      folder("[Gmail]/Sent Mail", ["\\Sent"]),
+      folder("[Gmail]/Trash", ["\\Trash"]),
+    ];
+    render(<CommandPalette />);
+    type("trash");
+    expect(shown()).toContain("goToTrash");
+    expect(shown()).not.toContain("folder:[Gmail]/Trash");
+    fireEvent.click(screen.getByTestId("command-goToTrash"));
+    expect(useUiStore.getState().activeFolder).toBe("[Gmail]/Trash");
+    reopen();
+    type("sent");
+    fireEvent.click(screen.getByTestId("command-goToSent"));
+    expect(useUiStore.getState().activeFolder).toBe("[Gmail]/Sent Mail");
+  });
+
   it("lists no account inboxes while the inbox is not shown by account", () => {
     env.folders = [{ name: "INBOX", delimiter: "/", attributes: [] }];
     env.accounts = [{ id: 7, name: "Work", username: "alex@example.com" }];
