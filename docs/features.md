@@ -165,19 +165,13 @@ HX PRO 370 with mail and index on ZFS (spinning disks, data in RAM cache). The f
 a large mailbox fetches every message over IMAP and takes a while; progress is shown under
 Settings → Server → Status.
 
-## Compared with Roundcube
+## Compared with other webmail
 
-As of Roundcube 1.6 (December 2026); plugins can add more.
-
-| | Rave | Roundcube |
-|---|---|---|
-| Search | as you type, Rave's own index | on Enter, the IMAP server's search |
-| Words inside attachments | yes | if the mail server's full-text search indexes them |
-| Fetch mail from other accounts | yes | not in core |
-| Send through other providers' SMTP | yes, per address | not in core (third-party plugins) |
-| Push notifications with no window open | yes | not in core |
-| Installable app | yes | not in core |
-| Contacts from CardDAV and Google, both ways | yes | not in core (third-party plugins) |
-| Tasks (own, CalDAV, Google Tasks) | yes | not in core (third-party plugins) |
+The [comparison page](https://rave.sensnology.se/compare) sets Rave next to Roundcube,
+SnappyMail, plMail, MailFlow, SOGo and Nextcloud, with Gmail and Fastmail as hosted references:
+mail, apps and notifications, calendar and contacts, chat, tasks and boards, files, notes, AI
+and automation, and install and administration.
+Every cell links to where its answer comes from, and which plugin or app it needs when it is not
+built in.
 
 More: [what Rave adds to Rav](changes.md) · [roadmap](https://rave.sensnology.se/roadmap) · [changelog](../CHANGELOG.md)
