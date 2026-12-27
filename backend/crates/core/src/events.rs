@@ -1,4 +1,10 @@
+//! The real-time event bus (per-user broadcast channels) and the events it
+//! carries to the open Rave over the WebSocket. The server creates one bus
+//! at start (with Web Push as its observer, [`EventBus::with_observer`]),
+//! and its domains publish what changed.
+
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde::Serialize;
 use tokio::sync::{broadcast, RwLock};
@@ -53,8 +59,8 @@ pub enum MailEvent {
     /// A background job over many messages (a tag job, or a bulk action of
     /// "Select all N matching") moved on or ended: the job as
     /// `GET /api/tag-jobs` lists it.
-    JobProgress { job: crate::db::tag_jobs::TagJob },
-    /// A shared task board changed (crate::matrix::boards): `kind` `changed`
+    JobProgress { job: rave_db::tag_jobs::TagJob },
+    /// A shared task board changed (the server's `matrix::boards`): `kind` `changed`
     /// (cards or settings; `cards` the card ids when known), `conflict`
     /// (the user's change to `cards` lost to someone else's at the same
     /// time), `move_lost` (the user's move of the card in `cards` lost to
@@ -64,7 +70,7 @@ pub enum MailEvent {
     /// in `title`), `gone` (the user left or was removed;
     /// `cards` holds the id of the list its cards were kept in, if any) or
     /// `invite` (`list_id` 0: a new board invite), or `seen` (the user saw
-    /// a card's or the board's changes, `crate::tasks::seen`, maybe on
+    /// a card's or the board's changes, the server's `tasks::seen`, maybe on
     /// another device). Lists and boards load again; nothing is notified.
     BoardUpdate {
         list_id: i64,
@@ -82,13 +88,13 @@ pub enum MailEvent {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         joined: bool,
     },
-    /// Something on a shared board concerns the user (`crate::tasks::comments`):
+    /// Something on a shared board concerns the user (the server's `tasks::comments`):
     /// `reason` `assigned` (a card was assigned to them), `comment` (on a
     /// card assigned to them or made by them) or `mention`; `by` who (their
     /// name in the room), `title` the card's, `preview` the comment's text
     /// (short) or none. The open Rave shows a notice; the push goes apart.
     /// `board`: a bundle of everyone else's changes on a board at level
-    /// `all` (`crate::tasks::digest`): `title` the board's name, `task_id`
+    /// `all` (the server's `tasks::digest`): `title` the board's name, `task_id`
     /// the one card it is about or empty, `preview` the bundle in English,
     /// `summary` its parts (`[{name, agent, changes: [{change, count,
     /// card?}]}]`) for the open Rave to word.
@@ -103,23 +109,23 @@ pub enum MailEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         summary: Option<serde_json::Value>,
     },
-    /// The user's Files changed (`crate::routes::files`), here or on another
+    /// The user's Files changed (the server's `routes::files`), here or on another
     /// device: `folders` whose lists changed (0 is the top of My files; the
     /// trash is -1), `ids` the files and folders added, changed or removed.
     /// Lists load again; nothing is notified.
     FilesChanged { folders: Vec<i64>, ids: Vec<i64> },
-    /// The user's notebook changed (`crate::routes::notebook`), here, on
+    /// The user's notebook changed (the server's `routes::notebook`), here, on
     /// another device, by an agent or an import: `ids` the notes added,
     /// changed, moved or removed (empty: many; load the tree again).
     NotebookChanged { ids: Vec<String> },
-    /// Rave's own calendars changed (`crate::routes::calendar`), here, on
+    /// Rave's own calendars changed (the server's `routes::calendar`), here, on
     /// another device, by an agent or an invitation: `calendars` whose
     /// events or settings changed and `removed` the calendars that are gone
     /// (`rave:<id>`, as the calendar's quick list names them). The calendar
     /// loads again; nothing is notified.
     CalendarChanged { calendars: Vec<String>, removed: Vec<String> },
     /// Reading message `uid` in `folder` for bookings in its attachments
-    /// (Wallet passes, barcodes; `crate::bookings::read_attachments`, after
+    /// (Wallet passes, barcodes; the server's `bookings::read_attachments`, after
     /// the message was opened or by the deep indexing) changed what it has:
     /// `count` the bookings it has now. The reading pane's card and
     /// "Happening soon" load again; nothing is notified. For a shared
@@ -127,7 +133,7 @@ pub enum MailEvent {
     /// are in their own data).
     BookingsFound { folder: String, uid: u32, count: u32 },
     /// A shared mailbox's conversations changed for its members
-    /// (`crate::shared_mailbox::assign`): assigned, unassigned or answered
+    /// (the server's `shared_mailbox::assign`): assigned, unassigned or answered
     /// (`threads` their keys). `assigned` only in the copy to the member they
     /// were just assigned to by someone else, for the open Rave's notice
     /// (the push goes apart). Lists and the reading pane load the
@@ -139,11 +145,11 @@ pub enum MailEvent {
         assigned: Option<SharedAssigned>,
     },
     /// Who has a conversation of a shared mailbox open or is writing a reply
-    /// there now (`crate::shared_mailbox::presence`): everyone present in the
+    /// there now (the server's `shared_mailbox::presence`): everyone present in the
     /// mailbox, the member themselves too. Never stored or notified.
     SharedPresence {
         mailbox_id: i64,
-        people: Vec<crate::shared_mailbox::presence::Present>,
+        people: Vec<Present>,
     },
     /// A new Matrix message in one of the user's rooms (feature `matrix`).
     #[cfg(feature = "matrix")]
@@ -244,9 +250,34 @@ pub struct SharedAssigned {
     pub count: u32,
 }
 
-/// Someone typing in a chat ([`MailEvent::ChatTyping`]): rave-chat's.
-#[cfg(feature = "matrix")]
-pub use rave_chat::ChatTypingUser;
+/// Someone typing in a chat ([`MailEvent::ChatTyping`]; rave-chat's at
+/// `rave_chat::ChatTypingUser`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ChatTypingUser {
+    pub user_id: String,
+    /// The display name in the room, else the Matrix ID.
+    pub name: String,
+}
+
+/// What a member of a shared mailbox is doing with a conversation (the
+/// server's `shared_mailbox::presence::State`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PresenceState {
+    /// It is open (the reading pane or the full view).
+    Viewing,
+    /// A reply or forward to it is being written.
+    Replying,
+}
+
+/// Someone present, as the members see it: one per member and
+/// conversation (writing beats reading when they have several windows).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Present {
+    pub login: String,
+    pub thread: String,
+    pub state: PresenceState,
+}
 
 /// Fan-out event bus: per-user broadcast channels.
 ///
@@ -255,13 +286,31 @@ pub use rave_chat::ChatTypingUser;
 /// dropped the channel is cleaned up.
 pub struct EventBus {
     channels: RwLock<HashMap<String, broadcast::Sender<MailEvent>>>,
+    /// Sees every event as it is published, before the sockets do.
+    observer: Option<Observer>,
 }
+
+/// What sees every event published on a bus, listening or not (the
+/// server's Web Push, set where `main` creates the bus).
+pub type Observer = Arc<dyn Fn(&str, &MailEvent) + Send + Sync>;
 
 impl EventBus {
     pub fn new() -> Self {
         Self {
             channels: RwLock::new(HashMap::new()),
+            observer: None,
         }
+    }
+
+    /// The bus with `observer` seeing every event published on it.
+    pub fn with_observer(mut self, observer: Observer) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+
+    /// Whether something observes the bus (for the log at start).
+    pub fn observed(&self) -> bool {
+        self.observer.is_some()
     }
 
     /// Subscribe to events for a user. Creates the channel if it doesn't exist.
@@ -289,8 +338,8 @@ impl EventBus {
     /// Publish an event to all connected clients for a user.
     /// No-op if no one is listening.
     pub async fn publish(&self, user_hash: &str, event: MailEvent) {
-        if let Some(push) = crate::web_push::global() {
-            push.on_event(user_hash, &event);
+        if let Some(observer) = &self.observer {
+            observer(user_hash, &event);
         }
         let channels = self.channels.read().await;
         if let Some(tx) = channels.get(user_hash) {
@@ -300,7 +349,7 @@ impl EventBus {
     }
 
     /// Remove a user's channel even while sockets listen: they see it closed
-    /// and end (see `crate::users::shutdown`).
+    /// and end (see the server's `users::shutdown`).
     pub async fn drop_user(&self, user_hash: &str) {
         self.channels.write().await.remove(user_hash);
     }

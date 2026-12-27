@@ -22,6 +22,8 @@
 //! - [`http`]: the guarded HTTP client for URLs users type (calendar
 //!   sources, revocation lists); [`version`]: the server's version for
 //!   what is sent under Rave's name.
+//! - [`events`]: the real-time event bus and its events (the WebSocket's),
+//!   with an observer for Web Push.
 //! - [`lang`]: the language of a user's pushes, cached per user.
 //! - [`folder_cipher`]: the folder ids the web sees (a folder name sealed
 //!   with the session's folder key).
@@ -32,7 +34,7 @@
 //!
 //! The server re-exports these at their old paths (`crate::error`,
 //! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
-//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::calendar::http`, `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`, `crate::auth::session`,
+//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::calendar::http`, `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`, `crate::realtime::events`, `crate::auth::session`,
 //! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
 //! store, the sign-in, the session check itself (the server installs it
 //! with [`routes::install_auth_guard`]) and the services (`AppServices`)
@@ -46,6 +48,7 @@ pub mod csrf;
 pub mod demo;
 pub mod disk;
 pub mod error;
+pub mod events;
 pub mod folder_cipher;
 pub mod http;
 pub mod key_file;
@@ -59,3 +62,8 @@ pub mod routes;
 pub mod secret_box;
 pub mod session;
 pub mod version;
+
+/// The cargo features this crate has code behind, and whether this build
+/// has them: the server's test `crate_features_match` checks they follow
+/// its own (a feature not forwarded compiles that code out silently).
+pub const FEATURES: &[(&str, bool)] = &[("matrix", cfg!(feature = "matrix"))];

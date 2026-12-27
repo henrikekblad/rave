@@ -9,8 +9,6 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
-
 use crate::realtime::events::{EventBus, MailEvent};
 
 /// How often a window says it is still there (the web app's interval).
@@ -23,24 +21,10 @@ const MAX_PER_MAILBOX: usize = 200;
 const MAX_CLIENT: usize = 64;
 const MAX_THREAD: usize = 998;
 
-/// What a member is doing with the conversation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum State {
-    /// It is open (the reading pane or the full view).
-    Viewing,
-    /// A reply or forward to it is being written.
-    Replying,
-}
-
-/// Someone present, as the members see it: one per member and
-/// conversation (writing beats reading when they have several windows).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Present {
-    pub login: String,
-    pub thread: String,
-    pub state: State,
-}
+/// What a member is doing with the conversation, and someone present as
+/// the members see it (rave-core's, with [`MailEvent::SharedPresence`]), at
+/// their old paths.
+pub use rave_core::events::{PresenceState as State, Present};
 
 #[derive(Debug, Clone)]
 struct Entry {

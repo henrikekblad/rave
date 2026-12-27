@@ -82,44 +82,44 @@ impl AddressGuard for Guard {
     }
 }
 
-impl From<ChatEvent> for MailEvent {
-    fn from(e: ChatEvent) -> Self {
-        match e {
-            ChatEvent::Message(m) => {
-                let m = *m;
-                MailEvent::ChatMessage {
-                    room: m.room,
-                    room_name: m.room_name,
-                    sender: m.sender,
-                    sender_name: m.sender_name,
-                    own: m.own,
-                    network: m.network,
-                    body: m.body,
-                    formatted: m.formatted,
-                    msgtype: m.msgtype,
-                    kind: m.kind,
-                    filename: m.filename,
-                    event_id: m.event_id,
-                    ts: m.ts,
-                    bridge_room: m.bridge_room,
-                }
+/// A chat event as the bus's event of the same name (both crates' types,
+/// so a function here rather than a `From`).
+fn mail_event(e: ChatEvent) -> MailEvent {
+    match e {
+        ChatEvent::Message(m) => {
+            let m = *m;
+            MailEvent::ChatMessage {
+                room: m.room,
+                room_name: m.room_name,
+                sender: m.sender,
+                sender_name: m.sender_name,
+                own: m.own,
+                network: m.network,
+                body: m.body,
+                formatted: m.formatted,
+                msgtype: m.msgtype,
+                kind: m.kind,
+                filename: m.filename,
+                event_id: m.event_id,
+                ts: m.ts,
+                bridge_room: m.bridge_room,
             }
-            ChatEvent::RoomUpdate { room } => MailEvent::ChatRoomUpdate { room },
-            ChatEvent::TimelineChange { room, kind } => MailEvent::ChatTimelineChange { room, kind },
-            ChatEvent::TimelineFresh { room, back, base, messages, utd, prev_available } => {
-                MailEvent::ChatTimelineFresh { room, back, base, messages, utd, prev_available }
-            }
-            ChatEvent::Typing { room, users } => MailEvent::ChatTyping { room, users },
-            ChatEvent::RoomGone { room } => MailEvent::ChatRoomGone { room },
-            ChatEvent::BridgeLogin { bridge, login_id, step } => MailEvent::ChatBridgeLogin { bridge, login_id, step },
-            ChatEvent::BoardUpdate(b) => {
-                let b = *b;
-                MailEvent::BoardUpdate { list_id: b.list_id, kind: b.kind, cards: b.cards, by: b.by, column: b.column, title: b.title, joined: b.joined }
-            }
-            ChatEvent::TaskNotify(t) => {
-                let t = *t;
-                MailEvent::TaskNotify { list_id: t.list_id, task_id: t.task_id, reason: t.reason, by: t.by, title: t.title, preview: t.preview, summary: t.summary }
-            }
+        }
+        ChatEvent::RoomUpdate { room } => MailEvent::ChatRoomUpdate { room },
+        ChatEvent::TimelineChange { room, kind } => MailEvent::ChatTimelineChange { room, kind },
+        ChatEvent::TimelineFresh { room, back, base, messages, utd, prev_available } => {
+            MailEvent::ChatTimelineFresh { room, back, base, messages, utd, prev_available }
+        }
+        ChatEvent::Typing { room, users } => MailEvent::ChatTyping { room, users },
+        ChatEvent::RoomGone { room } => MailEvent::ChatRoomGone { room },
+        ChatEvent::BridgeLogin { bridge, login_id, step } => MailEvent::ChatBridgeLogin { bridge, login_id, step },
+        ChatEvent::BoardUpdate(b) => {
+            let b = *b;
+            MailEvent::BoardUpdate { list_id: b.list_id, kind: b.kind, cards: b.cards, by: b.by, column: b.column, title: b.title, joined: b.joined }
+        }
+        ChatEvent::TaskNotify(t) => {
+            let t = *t;
+            MailEvent::TaskNotify { list_id: t.list_id, task_id: t.task_id, reason: t.reason, by: t.by, title: t.title, preview: t.preview, summary: t.summary }
         }
     }
 }
@@ -128,7 +128,7 @@ impl From<ChatEvent> for MailEvent {
 
 impl ChatHost for ServerHost {
     fn publish<'a>(&'a self, user: &'a str, event: ChatEvent) -> BoxFuture<'a, ()> {
-        Box::pin(self.bus.publish(user, event.into()))
+        Box::pin(self.bus.publish(user, mail_event(event)))
     }
 
     fn push_available(&self) -> bool {
@@ -341,12 +341,12 @@ mod tests {
     #[test]
     fn chat_events_are_the_mail_events_of_their_names() {
         let fresh = ChatEvent::TimelineFresh { room: "!r:example.com".into(), back: 50, base: 7, messages: vec![serde_json::json!("$b")], utd: 1, prev_available: true };
-        let v = serde_json::to_value(MailEvent::from(fresh)).unwrap();
+        let v = serde_json::to_value(mail_event(fresh)).unwrap();
         assert_eq!(v["type"], "ChatTimelineFresh");
         assert_eq!(v["data"]["base"], 7);
         assert_eq!(v["data"]["back"], 50);
         assert_eq!(v["data"]["messages"][0], "$b");
-        let v = serde_json::to_value(MailEvent::from(ChatEvent::RoomGone { room: "!r:example.com".into() })).unwrap();
+        let v = serde_json::to_value(mail_event(ChatEvent::RoomGone { room: "!r:example.com".into() })).unwrap();
         assert_eq!(v, serde_json::json!({ "type": "ChatRoomGone", "data": { "room": "!r:example.com" } }));
     }
 

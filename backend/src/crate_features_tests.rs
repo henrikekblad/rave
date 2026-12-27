@@ -11,6 +11,7 @@ const FORWARDED: &[&str] = &["matrix", "ocr", "heic", "stickers"];
 const CRATES: &[(&str, &[(&str, bool)])] = &[
     ("rave-boards", rave_boards::FEATURES),
     ("rave-chat", rave_chat::FEATURES),
+    ("rave-core", rave_core::FEATURES),
     ("rave-db", rave_db::FEATURES),
     ("rave-decode", rave_decode::FEATURES),
     ("rave-prefs", rave_prefs::FEATURES),

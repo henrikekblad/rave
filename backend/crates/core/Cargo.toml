@@ -70,6 +70,8 @@ tokio = { workspace = true }
 tempfile = { workspace = true }
 
 [features]
+# Matrix chat, as the server's `matrix`: the chat's events on the bus (`events`).
+matrix = []
 # For the server's tests: the route-table probes (`probe`), which let a
 # probe request through every route middleware and note its name, and
 # `AppConfig::test_defaults`, `FolderCipher::from_session_token`.

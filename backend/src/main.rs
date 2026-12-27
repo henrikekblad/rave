@@ -124,6 +124,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     server_main()
 }
 
+/// What Web Push makes of each event on the bus (`EventBus::with_observer`):
+/// nothing until push is set up (`web_push::init`), as without VAPID keys.
+fn push_observer() -> realtime::events::Observer {
+    Arc::new(|user_hash, event| {
+        if let Some(push) = web_push::global() {
+            push.on_event(user_hash, event);
+        }
+    })
+}
+
 #[tokio::main]
 async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // `rav-email-server user-dir <login>` prints the user's data directory
@@ -502,8 +512,12 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!(error = %e, "Webhooks disabled");
     }
 
-    // Create the real-time event bus and IDLE manager.
-    let event_bus = Arc::new(realtime::events::EventBus::new());
+    // Create the real-time event bus and IDLE manager. Web Push sees every
+    // event published on the bus (once it is set up; `web_push::init` above).
+    let event_bus = Arc::new(realtime::events::EventBus::new().with_observer(push_observer()));
+    if event_bus.observed() {
+        tracing::info!("Web Push observes the event bus");
+    }
     let idle_manager = Arc::new(realtime::idle::IdleManager::new());
     let sync_worker_manager = Arc::new(realtime::worker::SyncWorkerManager::new(
         config.clone(),
