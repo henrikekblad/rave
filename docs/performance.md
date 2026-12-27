@@ -28,13 +28,19 @@ and the page says so.
 
 Each time is measured in the browser (Chromium, pinned with Playwright) with
 `performance.now()`: from the navigation start, or from the click's `pointerdown` or the Enter
-`keydown`, to the first animation frame after the screen is ready.
+`keydown`, to the first animation frame after the screen is ready. The "ready" condition is
+checked on every frame by a wait that runs in the page from before the click (or from the new
+document's start, for page loads), so the time does not depend on when the test driver hears
+back from the browser. The browser asks for reduced motion (`prefers-reduced-motion: reduce`, as
+an operating system set to reduce motion does), so products that honour it show their lists
+without animations, and the times are the work, not the animation; Rave's default animations
+are measured once more beside it and named on the page.
 
 | Metric | Ends when |
 |---|---|
 | Cold start to inbox | 25 rows of the inbox are shown, in a new browser context with the session cookie but an empty cache, no service worker and no IndexedDB. |
 | Warm start | The same, on the second load in the same context. |
-| Open the large folder | The first 25 rows of the 50 000-message folder are shown after a click on it. The first open after a fresh start is reported separately. |
+| Open the large folder | The first 25 rows of the 50 000-message folder are shown after a click on it (or fewer that fill the list). The first open after a fresh start is reported separately. Broken down into the list request (sent to answered, as the browser sees it), the time after its answer until the rows are shown, and the time until the rows in view are fully shown (no fade or move still running). |
 | Scroll | 2 000 rows wheeled at a fixed rate: the 95th percentile frame time, tasks over 50 ms, and rows still blank when the scrolling ends. Products with a paged list (Roundcube, SnappyMail) cannot be scrolled through: "did not finish: paged list". |
 | Search | 10 fixed queries (a common word, a rare word, a phrase, a sender with a word, a date range, a subject, a two-word query, attachments, a file name), typed in the search field with the inbox open: to the first result, and to the result count. Each product searches in its own default scope, which the page names; where its search field has its own syntax for an operator, the query is typed in that syntax (for example `since:` for `after:`), and where it has none, as text. A query that finds nothing in that scope, or a count the product does not show, is "did not finish" with that reason. |
 | Open a message | 5 messages carrying the attachment pack: until the body text and every attachment chip are shown. |
