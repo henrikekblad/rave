@@ -44,6 +44,7 @@ fn fields(flags_to_source: Option<bool>) -> AccountFields {
         deliver_folder: None,
         mirror_deletes: None,
         flags_to_source,
+        flags_from_source: None,
     }
 }
 

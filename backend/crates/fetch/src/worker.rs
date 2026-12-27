@@ -762,6 +762,7 @@ mod poll_tests {
             deliver_folder: None,
             mirror_deletes: None,
             flags_to_source: None,
+            flags_from_source: None,
         };
         let seal = svc.sealer(USER);
         let created = crate::fetch::now() - 3600;

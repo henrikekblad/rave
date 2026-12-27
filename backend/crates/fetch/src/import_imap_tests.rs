@@ -57,6 +57,7 @@ fn fields() -> AccountFields {
         deliver_folder: None,
         mirror_deletes: None,
         flags_to_source: None,
+        flags_from_source: None,
     }
 }
 

@@ -57,14 +57,14 @@ pub fn mask<'a>(flags: impl IntoIterator<Item = &'a str>) -> i64 {
 /// / `gmuid:` / `imp:` keys), with a Message-ID to look the message up by,
 /// and neither deleted at the source by "delete at the source too" nor
 /// fetched from the account's old server or login.
-const SENDABLE: &str = "l.account_id = ?1 AND l.result IN ('lmtp', 'append', 'local')
+pub(crate) const SENDABLE: &str = "l.account_id = ?1 AND l.result IN ('lmtp', 'append', 'local')
      AND l.gm_msgid IS NULL AND l.message_key NOT LIKE 'gmuid:%' AND l.message_key NOT LIKE 'imp:%' AND l.message_key NOT LIKE 'hash:%'
      AND (l.mirror_result IS NULL OR l.mirror_result NOT IN ('moved', 'gone', 'stale'))";
 
 /// The SQL of the state here of the ledger row `l`'s message, from its
 /// copies outside the folders `?first..` (`n` of them, at least one mark);
 /// NULL without a copy.
-fn state_sql(first: usize, n: usize) -> String {
+pub(crate) fn state_sql(first: usize, n: usize) -> String {
     let marks = (first..first + n.max(1)).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let bit = |name: &str, bit: i64| format!("MAX(CASE WHEN instr(lower(m.flags), '{}') > 0 THEN {bit} ELSE 0 END)", name.to_lowercase());
     format!(
@@ -76,7 +76,7 @@ fn state_sql(first: usize, n: usize) -> String {
 }
 
 /// The Sent folders here (at least one name, maybe empty, for the marks).
-fn sent_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
+pub(crate) fn sent_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
     let names: Vec<String> = crate::folders::get_all_folders(conn)?
         .into_iter()
         .filter(|f| crate::fetch_accounts::is_sent_folder(&f.name, &f.flags))
@@ -223,6 +223,7 @@ mod tests {
             deliver_folder: None,
             mirror_deletes: None,
             flags_to_source: None,
+            flags_from_source: None,
         }
     }
 

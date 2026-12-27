@@ -606,6 +606,7 @@ pub(crate) mod tests {
             deliver_folder: None,
             mirror_deletes: None,
             flags_to_source: None,
+            flags_from_source: None,
         };
         db::pool::with_user_db(&ctx.db_pool_manager, &user_hash, move |c| {
             crate::db::fetch_accounts::insert_account_sealed(c, &fields, |id| seal(id, b"secret"), 0)
