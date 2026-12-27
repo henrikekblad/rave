@@ -244,13 +244,30 @@ export function ChatMembersPanel({ room, onClose, onOpenProfile }: { room: ChatR
           )}
         </div>
       </aside>
-      {inviting && source && <InviteDialog room={room} source={source} network={network} onClose={() => setInviting(false)} />}
+      {inviting && source && (
+        <InviteDialog room={room} source={source} network={network} known={[...joined, ...invited].map((p) => p.user_id)} onClose={() => setInviting(false)} />
+      )}
     </>
   );
 }
 
-/** Find people and invite them: on Matrix by name, contact or Matrix ID; on a network its people. */
-export function InviteDialog({ room, source, network, onClose }: { room: ChatRoom; source: InviteSource; network: string | null; onClose: () => void }) {
+/**
+ * Find people and invite them: on Matrix by name, contact or Matrix ID; on a network its people.
+ * Those the panel already lists (`known`: joined or invited) are left out.
+ */
+export function InviteDialog({
+  room,
+  source,
+  network,
+  known,
+  onClose,
+}: {
+  room: ChatRoom;
+  source: InviteSource;
+  network: string | null;
+  known: string[];
+  onClose: () => void;
+}) {
   const t = useTranslations("chat.members");
   const tc = useTranslations("common");
   const [query, setQuery] = useState("");
@@ -287,7 +304,7 @@ export function InviteDialog({ room, source, network, onClose }: { room: ChatRoo
     });
   };
 
-  const results = people.data ?? [];
+  const results = (people.data ?? []).filter((p) => !known.includes(p.mxid ?? p.id));
   return (
     <Dialog
       title={t("inviteTitle", { room: roomTitle(room) })}

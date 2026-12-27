@@ -143,6 +143,8 @@ describe("ChatMembersPanel", () => {
             people: [
               { id: "u1", mxid: "@signal_u1:example.org", name: "Erin Example", avatar: null, identifiers: ["tel:+46700000001"] },
               { id: "u2", mxid: null, name: "Frank Example", avatar: null, identifiers: [] },
+              // In the room already (Bob, as the panel lists him).
+              { id: "u3", mxid: "@bob:example.org", name: "Bob Example (Signal)", avatar: null, identifiers: [] },
             ],
             source: "contacts",
           }),
@@ -153,6 +155,7 @@ describe("ChatMembersPanel", () => {
     const dialog = await screen.findByTestId("chat-invite-dialog");
     await within(dialog).findByText("Erin Example");
     expect(within(dialog).queryByText("Frank Example")).toBeNull();
+    expect(within(dialog).queryByText("Bob Example (Signal)")).toBeNull();
     expect(JSON.parse(String((callsTo(fetchMock, "POST", "/chat/bridges/signal/people")[0][1] as RequestInit).body))).toEqual({ query: "", login_id: "login-1" });
   });
 
