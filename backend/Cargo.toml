@@ -47,6 +47,7 @@ rave-identities = { path = "crates/identities" }
 rave-boards = { path = "crates/boards" }
 rave-fetch = { path = "crates/fetch" }
 rave-images = { path = "crates/images" }
+rave-search = { path = "crates/search" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -155,6 +156,9 @@ rave-fetch = { workspace = true }
 # The image proxy, sender images and the remote-images choice
 # (crates/images).
 rave-images = { workspace = true }
+# Search and its readers (crates/search): the indexes of mail, chat, Files and
+# notes, attachment text and OCR, renders, video transcodes, Office previews.
+rave-search = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -245,16 +249,16 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix"]
+matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
-ocr = ["rave-decode/ocr"]
+ocr = ["rave-decode/ocr", "rave-search/ocr"]
 # HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
 # build; the Dockerfile, and so the published image and release tarballs,
 # build with it. HEVC may be covered by patents in some countries: whoever
 # distributes a build with it decides whether that matters to them.
-heic = ["rave-decode/heic"]
+heic = ["rave-decode/heic", "rave-search/heic"]
 
 [dev-dependencies]
 http-body-util = "0.1"
@@ -280,6 +284,8 @@ rave-core = { workspace = true, features = ["test-support"] }
 rave-fetch = { workspace = true, features = ["test-support"] }
 # A proxy or sender images' service per test thread, the fake network.
 rave-images = { workspace = true, features = ["test-support"] }
+# The fake readers, the PDF worker, test clips and previews (`search::extract::tests`, ...).
+rave-search = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).

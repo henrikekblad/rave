@@ -191,8 +191,11 @@ fn first_line(diag: &str) -> &str {
     &line[..line.floor_char_boundary(200)]
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Also built with the feature `test-support`: the server's tests use the
+// test clips here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
     #[test]
@@ -207,7 +210,7 @@ pub(crate) mod tests {
 
     /// A short test clip made by the ffmpeg on this machine (`None`
     /// without one): `seconds` long, 320x240, in a temporary directory.
-    pub(crate) fn clip(ext: &str, seconds: u32) -> Option<(tempfile::TempDir, PathBuf)> {
+    pub fn clip(ext: &str, seconds: u32) -> Option<(tempfile::TempDir, PathBuf)> {
         let ffmpeg = on_path("ffmpeg")?;
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().join(format!("clip.{ext}"));

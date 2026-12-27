@@ -7,7 +7,6 @@ pub mod directory;
 pub mod doveadm;
 pub mod export;
 pub use rave_db::user_flags as flags;
-pub use rave_db::user_gate as gate;
 pub mod listing;
 pub mod login_case;
 pub mod mail_reset;

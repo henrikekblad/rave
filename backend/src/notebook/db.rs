@@ -1621,15 +1621,8 @@ pub fn maintain(conn: &Connection, now: i64) -> R<Maintained> {
     Ok(Maintained { revisions: drop.len(), purged: old.len(), blobs, colours })
 }
 
-/// What the search index holds of a note.
-#[derive(Debug, Clone, PartialEq)]
-pub struct IndexDoc {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    pub tags: Vec<String>,
-    pub modified_at: i64,
-}
+/// What the search index holds of a note (rave-search's).
+pub use rave_search::notebook_index::IndexDoc;
 
 /// Live, unprotected notes and their signature (etag and tag ids): what
 /// the index should hold.

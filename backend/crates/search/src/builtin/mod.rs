@@ -241,5 +241,8 @@ pub enum BuiltinError {
     Failed(String),
 }
 
-#[cfg(test)]
-pub(crate) mod tests;
+// Also built with the feature `test-support`: the server's tests use the
+// corpus helpers and the PDF worker here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests;

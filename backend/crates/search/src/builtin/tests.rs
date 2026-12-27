@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::*;
 
 fn fixture(name: &str) -> Vec<u8> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/extract").join(name);
+    let path = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("testdata/extract").join(name);
     let data = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     if name.ends_with(".gz") {
         let mut out = Vec::new();
@@ -35,7 +35,7 @@ fn words(text: &str) -> String {
 }
 
 /// A zip of these entries (deflated).
-pub(crate) fn make_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+pub fn make_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     use std::io::Write;
     let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -47,7 +47,7 @@ pub(crate) fn make_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// A docx whose body is `body` (the inside of `<w:body>`).
-pub(crate) fn docx_with(body: &str) -> Vec<u8> {
+pub fn docx_with(body: &str) -> Vec<u8> {
     let doc = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#
     );
@@ -395,7 +395,7 @@ fn kinds() {
 
 /// Where the tests take the PDF worker from, when not from the build:
 /// the path of a `rav-email-server` binary.
-pub(crate) const SERVER_BIN_ENV: &str = "RAVE_TEST_SERVER_BIN";
+pub const SERVER_BIN_ENV: &str = "RAVE_TEST_SERVER_BIN";
 
 /// The server binary, which is the PDF worker (`ocr-worker --kind
 /// pdf-text`) as in production, where the server runs `/proc/self/exe`.
@@ -410,7 +410,7 @@ pub(crate) const SERVER_BIN_ENV: &str = "RAVE_TEST_SERVER_BIN";
 /// quietly gets no PDF text: `Err` says why there is no worker (none
 /// built); a binary that is there but does not read the PDF (a stale build
 /// from before the worker, a broken one) is a failure, not a skip.
-pub(crate) fn server_bin() -> Result<std::path::PathBuf, String> {
+pub fn server_bin() -> Result<std::path::PathBuf, String> {
     static BIN: std::sync::OnceLock<Result<std::path::PathBuf, String>> = std::sync::OnceLock::new();
     BIN.get_or_init(find_server_bin).clone()
 }
@@ -465,13 +465,13 @@ fn find_server_bin() -> Result<std::path::PathBuf, String> {
 
 /// The real PDF worker with `memory_bytes` of address space; `None`
 /// without the server binary (see [`server_bin`]).
-pub(crate) fn pdf_worker(memory_bytes: u64) -> Option<Worker> {
+pub fn pdf_worker(memory_bytes: u64) -> Option<Worker> {
     server_bin().ok().map(|bin| Worker::new(bin, Vec::new(), memory_bytes))
 }
 
 /// The real PDF worker, for tests that need PDF text: they fail, saying
 /// why, without the server binary.
-pub(crate) fn require_pdf_worker(memory_bytes: u64) -> Worker {
+pub fn require_pdf_worker(memory_bytes: u64) -> Worker {
     Worker::new(server_bin().unwrap_or_else(|why| panic!("this test reads PDF text in the worker, the server binary: {why}")), Vec::new(), memory_bytes)
 }
 
@@ -484,7 +484,7 @@ fn peak_rss() -> u64 {
 
 /// A one-page PDF whose page content is `content` (already encoded with
 /// `filters`), with `resources` and the `extra` objects.
-pub(crate) fn pdf_page(content: Vec<u8>, filters: &[&str], resources: Option<lopdf::Dictionary>, extra: Vec<(lopdf::ObjectId, lopdf::Object)>) -> Vec<u8> {
+pub fn pdf_page(content: Vec<u8>, filters: &[&str], resources: Option<lopdf::Dictionary>, extra: Vec<(lopdf::ObjectId, lopdf::Object)>) -> Vec<u8> {
     use lopdf::{Document, Object, Stream, dictionary};
     let mut doc = Document::with_version("1.5");
     for (id, o) in extra {
@@ -531,7 +531,7 @@ fn deflated_spaces(mib: usize) -> Vec<u8> {
 
 /// A PDF whose page content is `mib` MiB of spaces, deflated twice: a few
 /// KB of file that inflates to `mib` MiB.
-pub(crate) fn flate_bomb(mib: usize) -> Vec<u8> {
+pub fn flate_bomb(mib: usize) -> Vec<u8> {
     use std::io::Write;
     let mut e = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
     e.write_all(&deflated_spaces(mib)).unwrap();
@@ -541,7 +541,7 @@ pub(crate) fn flate_bomb(mib: usize) -> Vec<u8> {
 /// A PDF of nested Form XObjects, `levels` deep, each drawing the one below
 /// ten times, a rectangle at the bottom: 10^levels operators to run from a
 /// file of a few KB, and no glyph among them.
-pub(crate) fn nested_forms(levels: u32) -> Vec<u8> {
+pub fn nested_forms(levels: u32) -> Vec<u8> {
     use lopdf::{Object, Stream, dictionary};
     let id = |n: u32| (1000 + n, 0u16);
     let bbox = || vec![0.into(), 0.into(), 10.into(), 10.into()];
@@ -592,7 +592,7 @@ async fn pdfs_are_read_in_the_worker_and_give_the_same_text() {
         }
     }
     // Encrypted, damaged, not a PDF: unreadable, as in this process.
-    let locked = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/pdf/locked.pdf")).unwrap();
+    let locked = std::fs::read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("testdata/pdf/locked.pdf")).unwrap();
     for data in [&locked[..], b"%PDF-1.7 broken", b"GIF89a"] {
         assert!(matches!(b.extract(data, PDF, 100, None).await, Err(BuiltinError::Unreadable(_))));
     }

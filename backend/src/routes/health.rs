@@ -292,6 +292,16 @@ mod tests {
         let config = crate::config::AppConfig::test_defaults();
         assert!(!super::capabilities(&config, false, false).contains(&"office_preview"));
         assert!(super::capabilities(&config, false, true).contains(&"office_preview"));
+        // DEMO_MODE drops the converter URL; cache-only previews still serve
+        // and are told (rave-search's office_preview tests the previews).
+        let mut demo = crate::config::AppConfig::test_defaults();
+        demo.office_converter_url = Some("http://gotenberg:3000".into());
+        demo.office_preview_cache_only = true;
+        demo.demo.mode = true;
+        demo.apply_demo_mode();
+        assert!(demo.office_converter_url.is_none() && demo.office_preview_cache_only);
+        let office = crate::office_preview::OfficePreview::from_config(&demo).is_some();
+        assert!(super::capabilities(&demo, false, office).contains(&"office_preview"));
     }
 
     use crate::routes::{AppServices, create_router};

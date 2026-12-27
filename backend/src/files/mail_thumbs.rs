@@ -25,9 +25,7 @@
 //! [`MAX_ENTRIES`], the oldest made going first; it is derived data, left
 //! out of exports, and goes with the user's directory.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
@@ -42,50 +40,11 @@ pub const MAX_ENTRIES: usize = 20_000;
 /// Attachments one user may have fetched and made into thumbnails at once.
 pub const PER_USER_FETCHES: usize = 2;
 
-/// A number of slots per user for work that should not run all at once
-/// (a grid of a hundred pictures is not a hundred fetches). A user's entry
-/// goes when nobody holds or waits for one of their slots.
-pub struct UserGate {
-    per_user: usize,
-    users: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>>,
-}
-
-impl UserGate {
-    pub const fn new(per_user: usize) -> Self {
-        Self { per_user, users: LazyLock::new(Default::default) }
-    }
-
-    /// Wait for one of `user`'s slots.
-    pub async fn slot(&'static self, user: &str) -> FetchSlot {
-        let gate = {
-            let mut map = self.users.lock().unwrap_or_else(|e| e.into_inner());
-            map.entry(user.to_string()).or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(self.per_user))).clone()
-        };
-        // The semaphore is never closed.
-        let permit = gate.acquire_owned().await.ok();
-        FetchSlot { gate: self, user: user.to_string(), permit }
-    }
-}
+/// Per-user slots (rave-search's, which the video transcodes' probes use too).
+pub use rave_search::user_slots::{FetchSlot, UserGate};
 
 /// The mail attachments' thumbnails: [`PER_USER_FETCHES`] per user.
 static FETCHES: UserGate = UserGate::new(PER_USER_FETCHES);
-
-/// One slot of a [`UserGate`], given back when dropped.
-pub struct FetchSlot {
-    gate: &'static UserGate,
-    user: String,
-    permit: Option<tokio::sync::OwnedSemaphorePermit>,
-}
-
-impl Drop for FetchSlot {
-    fn drop(&mut self) {
-        drop(self.permit.take());
-        let mut map = self.gate.users.lock().unwrap_or_else(|e| e.into_inner());
-        if map.get(&self.user).is_some_and(|s| Arc::strong_count(s) == 1) {
-            map.remove(&self.user);
-        }
-    }
-}
 
 /// Wait for one of `user`'s mail thumbnail slots.
 pub async fn fetch_slot(user: &str) -> FetchSlot {
@@ -186,7 +145,7 @@ mod tests {
         let _again = GATE.slot("u1").await;
         drop(_again);
         drop(_other);
-        assert!(GATE.users.lock().unwrap().is_empty());
+        assert!(GATE.is_idle());
     }
 
     #[test]
@@ -240,7 +199,7 @@ mod tests {
         drop(a);
         assert!(tokio::time::timeout(std::time::Duration::from_millis(50), fetch_slot("aa01")).await.is_ok());
         drop(b);
-        assert!(!FETCHES.users.lock().unwrap().contains_key("bb02"));
+        assert!(!FETCHES.has_user("bb02"));
     }
 
     #[test]

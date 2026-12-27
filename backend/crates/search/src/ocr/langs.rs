@@ -141,7 +141,7 @@ pub async fn note_browser_language(server_db: &db::server::ServerDb, user_hash: 
         Ok(()) => {
             NOTED.insert(user_hash.to_string(), ui);
             // Pushes follow the browser's language on "auto".
-            crate::push_text::forget(user_hash);
+            rave_core::lang::forget(user_hash);
         }
         Err(e) => tracing::debug!(error = %e, "Recording the browser language failed"),
     }
@@ -279,7 +279,7 @@ mod tests {
         let pool = db::pool::DbPoolManager::new(data_dir.clone(), 2, Duration::from_secs(60), 10);
         for (login, hash) in [("alice@example.com", "aa"), ("bob@example.com", "bb"), ("carol@example.com", "cc"), ("dave@example.com", "dd")] {
             db::server::with_server_db(&server_db, move |c| db::server::record_login(c, login, hash, 1)).await.unwrap();
-            crate::auth::user_data::provision_user_data(&data_dir, hash).unwrap();
+            rave_db::user_data::provision_user_data(&data_dir, hash).unwrap();
         }
         // alice chose Swedish; bob is on "auto" with a German browser; carol
         // on "auto" never seen; dave chose Swedish but is disabled.

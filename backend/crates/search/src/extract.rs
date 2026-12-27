@@ -253,24 +253,27 @@ fn combine(layer: Result<String, ExtractError>, scanned: Result<String, ExtractE
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+// Also built with the feature `test-support`: the server's tests use the
+// fakes and readers here.
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub mod tests {
     use super::*;
 
     /// A built-in OCR whose worker echoes "ocr: <input>".
-    pub(crate) fn fake_ocr() -> Arc<Ocr> {
+    pub fn fake_ocr() -> Arc<Ocr> {
         script_ocr("printf 'ocr: '; cat", 1)
     }
 
     /// A built-in OCR whose worker is the shell script `script` (the file on
     /// stdin), reading images of at least `min_image_bytes`.
-    pub(crate) fn script_ocr(script: &str, min_image_bytes: u64) -> Arc<Ocr> {
+    pub fn script_ocr(script: &str, min_image_bytes: u64) -> Arc<Ocr> {
         let config: AppConfig = figment::Figment::new().merge(("ocr_min_image_bytes", min_image_bytes)).merge(("ocr_timeout_secs", 5)).extract().unwrap();
         Arc::new(Ocr::new("/bin/sh".into(), vec!["-c".into(), script.into(), "sh".into()], "/x".into(), "swe".into(), &config))
     }
 
     /// How a [`FakeReader`]'s worker answers.
-    pub(crate) enum Fake {
+    pub enum Fake {
         /// "ocr: <input>".
         Echo,
         /// Fails (exit 1): worth another try.
@@ -282,14 +285,14 @@ pub(crate) mod tests {
     /// An extractor that reads PDFs and images through a fake OCR worker
     /// (and nothing else), counting the files it was given: for the tests of
     /// what is read when, as the fake Tika server was before.
-    pub(crate) struct FakeReader {
+    pub struct FakeReader {
         pub x: Extractor,
         dir: tempfile::TempDir,
     }
 
     impl FakeReader {
         /// Images of at least `min_image_bytes` are read.
-        pub(crate) fn new(fake: Fake, min_image_bytes: u64) -> Self {
+        pub fn new(fake: Fake, min_image_bytes: u64) -> Self {
             let dir = tempfile::TempDir::new().unwrap();
             // The worker may write no file (RLIMIT_FSIZE 0), but it may
             // make a directory: one per file read.
@@ -305,7 +308,7 @@ pub(crate) mod tests {
         }
 
         /// The files given to the worker so far.
-        pub(crate) fn hits(&self) -> usize {
+        pub fn hits(&self) -> usize {
             std::fs::read_dir(self.dir.path().join("hits")).map_or(0, |d| d.count())
         }
     }
@@ -360,20 +363,20 @@ pub(crate) mod tests {
 
     /// Rave's own readers with the shell script `script` as the worker (it
     /// gets the file on stdin) and a timeout of `secs`.
-    pub(crate) fn sh_builtin(script: &str, secs: u64) -> Builtin {
+    pub fn sh_builtin(script: &str, secs: u64) -> Builtin {
         let worker = crate::search::builtin::Worker::new("/bin/sh".into(), vec!["-c".into(), script.into(), "sh".into()], 256 << 20);
         Builtin::new(1 << 20, Duration::from_secs(secs)).with_worker(Some(worker))
     }
 
     /// Rave's own readers, PDFs read by the real worker (the server binary)
     /// when there is one; for tests that read no PDFs.
-    pub(crate) fn builtin() -> Arc<Builtin> {
+    pub fn builtin() -> Arc<Builtin> {
         Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)).with_worker(crate::search::builtin::tests::pdf_worker(1024 << 20)))
     }
 
     /// Rave's own readers, for tests that need PDF text: without the server
     /// binary as the worker they fail and say why, rather than find no text.
-    pub(crate) fn builtin_reading_pdfs() -> Arc<Builtin> {
+    pub fn builtin_reading_pdfs() -> Arc<Builtin> {
         Arc::new(Builtin::new(1 << 20, Duration::from_secs(5)).with_worker(Some(crate::search::builtin::tests::require_pdf_worker(1024 << 20))))
     }
 
@@ -394,7 +397,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn pdfs_text_layer_and_scans() {
-        let pdf = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/extract/standard-font.pdf")).unwrap();
+        let pdf = std::fs::read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("testdata/extract/standard-font.pdf")).unwrap();
         // The built-in OCR: Rave reads the text layer, the OCR the scans.
         let x = Extractor::new(Some(builtin_reading_pdfs()), Some(fake_ocr()));
         let text = x.extract(&pdf, "application/pdf", 10_000).await.unwrap();

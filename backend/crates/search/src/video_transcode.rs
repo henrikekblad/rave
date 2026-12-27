@@ -80,7 +80,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{oneshot, watch};
 
 use crate::config::AppConfig;
-use crate::files::mail_thumbs::UserGate;
+use crate::user_slots::UserGate;
 use crate::ocr::{self, OcrError, video};
 
 /// The cache directory's name under the user's data directory.
@@ -1015,7 +1015,7 @@ impl Transcoder {
             Err(e) => return Err(TranscodeError::Failed(e.to_string())),
         };
         let source_len = tokio::fs::metadata(&source.path).await.map(|m| m.len()).unwrap_or(0);
-        let limit = room(self.cache_bytes, crate::body_cache::free_bytes(&dir));
+        let limit = room(self.cache_bytes, rave_core::disk::free_bytes(&dir));
         if estimate(&plan, source_len).is_some_and(|e| e > limit) {
             return refused(TranscodeError::TooLarge);
         }

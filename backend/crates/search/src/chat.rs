@@ -384,7 +384,7 @@ impl ChatIndex {
 
     /// Add or update messages and apply redactions, in one commit.
     /// Redactions apply after the upserts of the same batch.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn apply(&self, upserts: Vec<ChatDoc>, removals: &[Removal]) -> Result<(), String> {
         self.apply_if(upserts, removals, &|| true).map(|_| ())
     }
@@ -483,7 +483,7 @@ impl ChatIndex {
 
     /// Set the text of a message's file (it is kept when the message is
     /// indexed again without one).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_file_text(&self, account: &str, event_id: &str, text: String) -> Result<bool, String> {
         self.set_file_text_if(account, event_id, text, &|| true)
     }
@@ -706,7 +706,7 @@ pub struct FileScan {
 /// and never indexed).
 pub const FILE_MSGTYPES: [&str; 4] = ["m.file", "m.image", "m.video", "m.audio"];
 
-pub(crate) use rave_chat::list_thumbnail;
+pub use rave_chat::list_thumbnail;
 
 /// The longest start of `s` of at most `max` bytes, at a character boundary.
 fn head(s: &str, max: usize) -> &str {
