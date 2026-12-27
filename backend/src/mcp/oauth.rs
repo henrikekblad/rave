@@ -65,8 +65,9 @@ use crate::routes::admin::AdminState;
 use crate::app::AppServices;
 use crate::client_ip::ClientIp;
 
-/// Access tokens: `rvat_` and 32 random bytes.
-pub const ACCESS_PREFIX: &str = "rvat_";
+/// Access tokens: `rvat_` and 32 random bytes (rave-core's, which
+/// checks them), at their old path.
+pub use rave_core::app_tokens::ACCESS_PREFIX;
 const REFRESH_PREFIX: &str = "rvrt_";
 const CODE_PREFIX: &str = "rvac_";
 const CLIENT_PREFIX: &str = "rvc_";

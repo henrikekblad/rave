@@ -50,6 +50,8 @@ ipnet = "2"
 # The guarded HTTP client for URLs users type (`http`).
 reqwest = { workspace = true }
 tokio = { workspace = true }
+# App tokens' ends (`app_tokens`).
+chrono = { workspace = true }
 tower_governor = "0.8"
 governor = "0.10"
 futures = { workspace = true }

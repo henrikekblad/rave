@@ -16,9 +16,13 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 use tokio::sync::broadcast;
 
+/// OAuth access tokens (the server's `mcp::oauth` issues them): `rvat_` and
+/// 32 random bytes.
+pub const ACCESS_PREFIX: &str = "rvat_";
+
 // The scopes and kinds of tokens, which the database's queries need too, are
 // in rave-db (`db::token_scopes`); here at their old paths.
-pub use crate::db::token_scopes::*;
+pub use rave_db::token_scopes::*;
 
 /// The user is told this long before a token's end date (seconds; 3 days).
 pub const EXPIRY_WARNING_SECS: i64 = 3 * 24 * 3600;
@@ -158,7 +162,7 @@ pub struct VerifiedToken {
     pub user_hash: String,
     pub login: String,
     pub scope: String,
-    /// An OAuth access token (`crate::mcp::oauth`): the MCP URL it was
+    /// An OAuth access token (the server's `mcp::oauth`): the MCP URL it was
     /// issued for (RFC 8707). `None` for a `rave_` token.
     pub resource: Option<String>,
 }
@@ -193,8 +197,8 @@ pub async fn verify_bearer(
     headers: &axum::http::HeaderMap,
     ip: IpAddr,
     state: &AppTokenState,
-    server_db: &std::sync::Arc<crate::db::server::ServerDb>,
-    pool: &crate::db::pool::DbPoolManager,
+    server_db: &std::sync::Arc<rave_db::server::ServerDb>,
+    pool: &rave_db::pool::DbPoolManager,
 ) -> Result<VerifiedToken, BearerRefusal> {
     if !headers.contains_key(axum::http::header::AUTHORIZATION) {
         return Err(BearerRefusal::Invalid);
@@ -213,8 +217,8 @@ pub async fn verify_token(
     bearer: Option<&str>,
     ip: IpAddr,
     state: &AppTokenState,
-    server_db: &std::sync::Arc<crate::db::server::ServerDb>,
-    pool: &crate::db::pool::DbPoolManager,
+    server_db: &std::sync::Arc<rave_db::server::ServerDb>,
+    pool: &rave_db::pool::DbPoolManager,
 ) -> Result<VerifiedToken, BearerRefusal> {
     let refuse = || {
         if state.limiter.blocked(ip) {
@@ -225,9 +229,9 @@ pub async fn verify_token(
     };
     // An OAuth access token: found by its hash, with its connection.
     let mut resource = None;
-    let stored = if let Some(token) = bearer.filter(|t| t.starts_with(crate::mcp::oauth::ACCESS_PREFIX) && t.len() <= 256) {
+    let stored = if let Some(token) = bearer.filter(|t| t.starts_with(ACCESS_PREFIX) && t.len() <= 256) {
         let hash = hash_secret(token);
-        let found = crate::db::server::with_server_db(server_db, move |c| crate::db::oauth::find_access(c, &hash)).await.ok().flatten();
+        let found = rave_db::server::with_server_db(server_db, move |c| rave_db::oauth::find_access(c, &hash)).await.ok().flatten();
         let Some(access) = found else {
             tracing::debug!(%ip, "OAuth access token refused");
             return Err(refuse());
@@ -250,7 +254,7 @@ pub async fn verify_token(
         let Some((id, hash)) = bearer.and_then(parse).map(|(id, secret)| (id.to_string(), hash_secret(secret))) else {
             return Err(refuse());
         };
-        let stored = crate::db::server::with_server_db(server_db, move |c| crate::db::app_tokens::find(c, &id)).await.ok().flatten();
+        let stored = rave_db::server::with_server_db(server_db, move |c| rave_db::app_tokens::find(c, &id)).await.ok().flatten();
         // An OAuth connection is no rave_ token (its stored hash is empty anyway).
         let Some(stored) = stored.filter(|t| t.oauth_client_id.is_none() && same_hash(&t.secret_sha256, &hash)) else {
             tracing::debug!(%ip, "App token refused");
@@ -278,11 +282,11 @@ pub async fn verify_token(
 const TOUCH_EVERY: i64 = 300;
 
 /// Note a token's use (`last_used_at`, at most every [`TOUCH_EVERY`]): by
-/// the unread badge, AI agents (`crate::mcp`) and WebDAV. Only logged when
+/// the unread badge, AI agents (the server's MCP) and WebDAV. Only logged when
 /// it fails.
-pub(crate) async fn touch(server_db: &std::sync::Arc<crate::db::server::ServerDb>, id: &str) {
+pub async fn touch(server_db: &std::sync::Arc<rave_db::server::ServerDb>, id: &str) {
     let (id, now) = (id.to_string(), chrono::Utc::now().timestamp());
-    if let Err(e) = crate::db::server::with_server_db(server_db, move |c| crate::db::app_tokens::touch(c, &id, now, TOUCH_EVERY)).await {
+    if let Err(e) = rave_db::server::with_server_db(server_db, move |c| rave_db::app_tokens::touch(c, &id, now, TOUCH_EVERY)).await {
         tracing::debug!(error = %e, "Could not note the app token's use");
     }
 }

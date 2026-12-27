@@ -10,6 +10,8 @@
 //!   ([`routes::Routes`], [`routes::Demo`]) and the session check and CSRF in
 //!   front of a group ([`routes::Routes::authed`]).
 //! - [`csrf`]: the CSRF header check.
+//! - [`app_tokens`]: app tokens and OAuth access tokens, minted, hashed and
+//!   checked; [`agents`]: an AI agent's reach into shared mailboxes.
 //! - [`client_ip`]: who a request comes from behind the proxies in
 //!   `TRUSTED_PROXIES`, and whether its cookies are Secure; [`rate_limits`]:
 //!   the per-address rate limits keyed by it.
@@ -29,12 +31,14 @@
 //!
 //! The server re-exports these at their old paths (`crate::error`,
 //! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
-//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::calendar::http`, `crate::auth::session`,
+//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::calendar::http`, `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`, `crate::auth::session`,
 //! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
 //! store, the sign-in, the session check itself (the server installs it
 //! with [`routes::install_auth_guard`]) and the services (`AppServices`)
 //! stay in the server.
 
+pub mod agents;
+pub mod app_tokens;
 pub mod client_ip;
 pub mod config;
 pub mod csrf;
