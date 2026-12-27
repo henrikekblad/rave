@@ -158,12 +158,10 @@ pub use crate::app::AppServices;
 /// `/api` and the pages around it (the fallback, the web app's files, and
 /// the outer layers are `create_router`'s).
 fn app_routes(config: &AppConfig) -> Routes {
-    // `Routes::authed` (rave-core) checks the session with the server's guard.
-    rave_core::routes::install_auth_guard(|req, next| Box::pin(crate::auth::middleware::auth_guard(req, next)));
-    // The identities' routes (rave-identities) reach the outgoing servers and the inbox's classification here.
-    rave_identities::host::install(Arc::new(identity_smtp::IdentitiesHost));
-    // The tasks' and boards' code (rave-boards) reaches mail folders, Google and the event bus here.
-    rave_boards::host::install(Arc::new(crate::tasks::BoardsHost));
+    // The crates' hosts (`Routes::authed`'s session check among them), as
+    // `main` installs them: route tests never run `main`, and both
+    // listeners are built here (a second call changes nothing).
+    crate::hosts::install_all();
     let limits = RateLimits::new(RealIpKeyExtractor { rule: ClientIpRule::from_config(config) });
 
     let api_router = Routes::new()
@@ -370,11 +368,6 @@ pub fn create_external_router(svc: AppServices) -> Router {
 }
 
 fn build_router(svc: AppServices, external: bool) -> Router {
-    // The chat routes' handlers (rave-chat) read the session and answer
-    // errors as the routes here do; both listeners need it, and the
-    // external one is built first.
-    #[cfg(feature = "matrix")]
-    crate::matrix::host::install_web();
     let AppServices {
         config,
         transport,

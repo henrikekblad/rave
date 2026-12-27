@@ -1,6 +1,6 @@
 //! Route registration: [`Routes`] and [`Demo`] are rave-core's
 //! (`rave_core::routes`, with the demo's declarations and `authed`, whose
-//! session check `app_routes` installs); the per-address rate limits are
+//! session check `hosts::install_all` installs); the per-address rate limits are
 //! the server's, keyed by its client address rule.
 
 use std::time::Duration;

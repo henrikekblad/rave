@@ -183,7 +183,7 @@ pub fn with_smtp(identities: Vec<db::identities::Identity>, smtp: &std::collecti
 }
 
 /// The identities' routes' side of the server (rave-identities, installed
-/// by `routes::app_routes`): the outgoing servers here, the inbox's
+/// by `hosts::install_all`): the outgoing servers here, the inbox's
 /// classification by account (`fetch::source`) and its backfill.
 pub(crate) struct IdentitiesHost;
 

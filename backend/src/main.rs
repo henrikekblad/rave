@@ -28,6 +28,7 @@ use rave_db::folder_kind;
 mod auto_empty;
 mod booking;
 mod healthcheck;
+mod hosts;
 mod image_proxy;
 mod immich;
 mod avatars;
@@ -209,6 +210,16 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         .with(filter)
         .with(fmt::layer().json())
         .init();
+
+    // The crates' hosts (hosts.rs), before anything starts that may call one.
+    // One missing is a build mistake: refuse to start rather than run with a
+    // host that silently does nothing.
+    hosts::install_all();
+    let missing = hosts::missing();
+    if !missing.is_empty() {
+        tracing::error!(hosts = ?missing, "Hosts not installed: refusing to start");
+        return Err(format!("hosts not installed: {}", missing.join(", ")).into());
+    }
 
     // SIGTERM / SIGINT from here on start a graceful shutdown (see shutdown.rs)
     // instead of killing the process; in a container the binary is PID 1,
@@ -558,7 +569,6 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Other accounts: fetch mail from the users' other IMAP accounts (with
     // the server's side of it: the background watch, waking the sync).
-    fetch::install_host();
     let fetch_service = match fetch::init(&config, Arc::clone(&db_pool_manager), imap_client.clone()).await {
         Ok(svc) => svc,
         Err(e) => {

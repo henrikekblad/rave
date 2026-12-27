@@ -206,7 +206,7 @@ impl ChatHost for ServerHost {
 /// as the server's own routes have them.
 struct ServerWeb;
 
-/// Install the chat routes' HTTP side (with the router: also in tests).
+/// Install the chat routes' HTTP side (`hosts::install_all`: at start and with the router, so also in tests).
 pub fn install_web() {
     rave_chat::web::install(Arc::new(ServerWeb));
 }

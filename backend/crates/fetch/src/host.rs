@@ -23,6 +23,12 @@ pub fn install(h: Arc<dyn FetchHost>) {
     let _ = HOST.set(h);
 }
 
+/// Whether the server's side was installed (the server refuses to start
+/// without it, `hosts::missing`).
+pub fn installed() -> bool {
+    HOST.get().is_some()
+}
+
 pub(crate) fn host() -> &'static dyn FetchHost {
     match HOST.get() {
         Some(h) => h.as_ref(),
