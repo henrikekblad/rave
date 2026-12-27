@@ -115,7 +115,10 @@ server side is described in [android.md](android.md). Translations: [translating
 - **Docker image**: on a pull request for amd64 only, and only when it changes what goes into
   the image (the Dockerfile and what it copies: `backend/`, `frontend/`, `deploy/office/`,
   `deploy/ffmpeg/`, the Tesseract scripts) or ci.yml itself. A push to develop builds both
-  architectures and pushes a candidate ([below](#release-artifacts)).
+  architectures and pushes a candidate ([below](#release-artifacts)). The backend's dependencies
+  are compiled in a layer of their own, kept in GitHub's build cache: it is built from the
+  workspace's manifests and `Cargo.lock` with the server's version set to 0.0.0, so a change to a
+  dependency or a manifest rebuilds it but a release bump does not.
 - **Workflows**: actionlint, when a pull request changes one.
 
 ## Backend layout
