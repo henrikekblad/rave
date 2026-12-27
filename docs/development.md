@@ -112,12 +112,13 @@ server side is described in [android.md](android.md). Translations: [translating
   bridges, Rspamd and its Redis, Gotenberg, Tika). A version bump goes to `deploy/pins.env` and
   to each file it lists; run `scripts/pins.sh` before committing. ArtCraft's pins live in
   `deploy/office/Dockerfile` and `deploy/lxc/test.sh` checks rave-admin's against them.
-  `scripts/dockerfile-crates.sh` checks that the Dockerfile copies every backend crate's
-  manifest (and build script) before its dependency build.
 - **Docker image**: on a pull request for amd64 only, and only when it changes what goes into
   the image (the Dockerfile and what it copies: `backend/`, `frontend/`, `deploy/office/`,
   `deploy/ffmpeg/`, the Tesseract scripts) or ci.yml itself. A push to develop builds both
-  architectures and pushes a candidate ([below](#release-artifacts)).
+  architectures and pushes a candidate ([below](#release-artifacts)). The backend's dependencies
+  are compiled in a layer of their own, kept in GitHub's build cache: it is built from the
+  workspace's manifests and `Cargo.lock` with the server's version set to 0.0.0, so a change to a
+  dependency or a manifest rebuilds it but a release bump does not.
 - **Workflows**: actionlint, when a pull request changes one.
 
 ## Backend layout
@@ -183,9 +184,9 @@ for the crates'. A crate's test fixtures the server's tests use are behind its `
 feature (the server's dev-dependency turns it on): rave-db's makes a new user database in tests a
 copy of one migrated once per process, and has `pool::open_test_db` and the like. To split out
 another crate, move leaf modules (few `use crate::` edges into the rest of the server), make what
-the server uses `pub`, and re-export it at the old path; add the crate's manifest to the dependency
-layer of the `Dockerfile`. A host trait the crate needs goes in `src/hosts.rs` (AGENTS.md, "Host
-traits"). Before and after the move, compare `scripts/dev/spawn-inventory.py --by-fn` (where
+the server uses `pub`, and re-export it at the old path (the `Dockerfile` finds the new crate's
+manifest for its dependency layer by itself). A host trait the crate needs goes in `src/hosts.rs`
+(AGENTS.md, "Host traits"). Before and after the move, compare `scripts/dev/spawn-inventory.py --by-fn` (where
 background work is spawned) and `scripts/dev/startup-log.sh <release binary>` (the lines the
 server logs at start): both must come out the same.
 
