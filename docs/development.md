@@ -112,6 +112,8 @@ server side is described in [android.md](android.md). Translations: [translating
   bridges, Rspamd and its Redis, Gotenberg, Tika). A version bump goes to `deploy/pins.env` and
   to each file it lists; run `scripts/pins.sh` before committing. ArtCraft's pins live in
   `deploy/office/Dockerfile` and `deploy/lxc/test.sh` checks rave-admin's against them.
+  `scripts/dockerfile-crates.sh` checks that the Dockerfile copies every backend crate's
+  manifest (and build script) before its dependency build.
 - **Docker image**: on a pull request for amd64 only, and only when it changes what goes into
   the image (the Dockerfile and what it copies: `backend/`, `frontend/`, `deploy/office/`,
   `deploy/ffmpeg/`, the Tesseract scripts) or ci.yml itself. A push to develop builds both
