@@ -10,6 +10,11 @@ version may change configuration or behaviour. Details of each change are in
 
 - **Boards keep up to 200 milestones**. Released milestones count too, and they pile up with every release, so a board that made releases often reached the old cap of 50 and could not add the next one. A board now has up to 200 milestones, of them 50 open. On a shared board, members on Rave 0.28.0 or older see only the first 50 milestones, and cannot save the board's milestones while it has more, until they update. See [Tasks](docs/tasks.md).
 
+### Fixed
+
+- **A change a connected account's server refuses is no longer counted as sent back**. When *Send read, starred and answered back* met a folder whose server refuses the change (a read-only or shared folder, missing permission, a full mailbox), Rave took the change as made and did not try it again. Now it stays unsent and is tried again after the usual wait, while the other folders still go; the Activity log lists each refused message as *Refused by the server*. After three refusals in a row Rave stops sending changes to that folder, and the account's card under Settings → Accounts names the folder; turn the option off and on again to try once more. See [Other accounts](docs/other-accounts.md#send-read-starred-and-answered-back). (Board card #274)
+- **Refused changes in your own mailbox and at connected accounts are errors again**. Marking mail read or starred, tagging it or *Mark all as read* in a folder where your mail server refuses the change (read-only, no permission, a full mailbox) now counts as failed instead of done; and deletions or cleanup passed on to a connected account whose server has no MOVE and refuses to mark the original deleted now count as not moved, instead of moved while the message stayed. (Board card #274)
+
 ## [0.28.0] – 2026-12-27
 
 ### Added
