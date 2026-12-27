@@ -1515,6 +1515,12 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Fixes*
 
+- Accounts on a server with sparse UIDs (a few hundred messages numbered up to 1.7 billion) were
+  never checked to the end, and their import did not get past the first folder: searches went over
+  fixed UID windows (50 000, the import 5 000), tens of thousands of them, nearly all empty.
+  `fetch::remote::search_span` now covers all UIDs with one search when the folder has at most
+  50 000 messages (EXISTS), as the answer cannot be longer than one window's; bigger folders still
+  go by windows.
 - Mail fetched from a connected account while no Rave window was open reached the mailbox but not
   the cache: AI agents' `search_mail` and `list_folders` (and the folder counts, push and webhooks)
   missed it until a window opened (#172). The cache is written only by the per-user sync worker,
