@@ -50,7 +50,9 @@
 //!   avatar (the room's picture, else in a chat with one person theirs: a
 //!   path under `/api`, `/chat/avatar?account=…&mxc=…`, to which the web app
 //!   adds `&size=48|96`; or null),
-//!   features (the bridge's `com.beeper.room_features` content or null)}`;
+//!   features (the bridge's `com.beeper.room_features` content or null),
+//!   members (`{joined, invited}`: people in the room besides the bridge
+//!   bots, and invited, as the client's store counts them)}`;
 //!   `last` = `{sender, sender_name, own, kind, body, formatted, msgtype,
 //!   filename, type}` for the newest event with something to show (kinds as
 //!   in the timeline: `message`, `media`, `sticker`, `poll`, `call`, `utd`;
@@ -120,6 +122,9 @@
 //!   (for mentions; `avatar` as in `Room`).
 //! - `GET /rooms/{id}/members/{user}` → one person's profile (name, picture,
 //!   network, bridge identifiers); see [`super::chat_profile`].
+//! - `GET /rooms/{id}/roster`, `POST /rooms/{id}/invites`, `DELETE
+//!   /rooms/{id}/invites/{user}`: the members panel (who is in the room and
+//!   invited, inviting and taking invites back); see [`super::chat_members`].
 //! - `GET /avatar?account=main|external&mxc=mxc://…&size=48|96` → a square
 //!   thumbnail (PNG/JPEG/WebP/GIF only) of an avatar, fetched by that
 //!   account's client; see [`super::chat_media::avatar`].

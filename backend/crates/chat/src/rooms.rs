@@ -162,6 +162,12 @@ pub fn is_group(room_type: Option<&str>, direct: bool, named: bool, joined: u64,
     !direct && (named || joined.saturating_sub(bots_joined) > 2)
 }
 
+/// [`is_group`] for a room with its bridge state.
+fn group_of(room: &Room, bridge: &RoomBridge, direct: bool, bots_joined: u64) -> bool {
+    let room_type = bridge.info.as_ref().and_then(|i| i.room_type.as_deref());
+    is_group(room_type, direct, room.name().is_some_and(|n| !n.is_empty()), room.joined_members_count(), bots_joined)
+}
+
 /// `s` cut to at most `max` bytes on a character boundary.
 pub fn cap(s: &str, max: usize) -> String {
     if s.len() <= max {
@@ -588,6 +594,14 @@ impl RoomMeta {
     /// The name of the contact `who` is linked to, if any.
     pub async fn linked_name(&self, who: &str) -> Option<String> {
         self.names.as_ref()?.linked(who).await
+    }
+
+    /// Everyone the user linked to a contact: (Matrix ID, contact name).
+    pub async fn linked_people(&self) -> Vec<(String, String)> {
+        match &self.names {
+            Some(n) => n.links().await,
+            None => Vec::new(),
+        }
     }
 
     /// The name a message shows for its sender: the contact they are linked
@@ -1138,6 +1152,19 @@ impl RoomMeta {
         self.bridge(room).await.info.is_some()
     }
 
+    /// Whether the room has bridge state (`m.bridge`) from anyone, trusted
+    /// or not: on an external account a portal of someone else's bridge
+    /// looks like a plain Matrix room otherwise, and a Matrix invite there
+    /// may or may not reach the network (#285).
+    pub async fn bridge_marked(&self, room: &Room) -> bool {
+        for t in BRIDGE_STATE_TYPES {
+            if !room.get_state_events(StateEventType::from(t)).await.unwrap_or_default().is_empty() {
+                return true;
+            }
+        }
+        false
+    }
+
     /// The bridge's room type (`dm`, `group_dm`, ...), if it gives one.
     pub async fn room_type(&self, room: &Room) -> Option<String> {
         self.bridge(room).await.info.and_then(|i| i.room_type)
@@ -1510,10 +1537,13 @@ impl RoomMeta {
     pub async fn room_is_group(&self, room: &Room) -> bool {
         let bridge = self.bridge(room).await;
         let direct = room.is_direct().await.unwrap_or(false);
-        self.group_of(room, &bridge, direct).await
+        let bots_joined = self.bridge_bots_joined(room, &bridge).await;
+        group_of(room, &bridge, direct, bots_joined)
     }
 
-    async fn group_of(&self, room: &Room, bridge: &RoomBridge, direct: bool) -> bool {
+    /// How many bridge bots (the configured ones and the room's own
+    /// bridge's) are joined, as far as the store knows.
+    async fn bridge_bots_joined(&self, room: &Room, bridge: &RoomBridge) -> u64 {
         let mut bots: Vec<&str> = self.bots.iter().map(String::as_str).collect();
         if let Some(b) = bridge.info.as_ref().and_then(|i| i.bot.as_deref())
             && !bots.contains(&b)
@@ -1536,15 +1566,15 @@ impl RoomMeta {
         if !bot_known && bridge.info.is_some() {
             bots_joined = 1;
         }
-        let room_type = bridge.info.as_ref().and_then(|i| i.room_type.as_deref());
-        is_group(room_type, direct, room.name().is_some_and(|n| !n.is_empty()), room.joined_members_count(), bots_joined)
+        bots_joined
     }
 
     /// The room as `/api/chat/rooms` and `ChatRoomUpdate` give it.
     pub async fn summary(&self, user: &str, room: &Room, history: Option<&crate::history::Visibility>) -> Value {
         let bridge = self.bridge(room).await;
         let direct = room.is_direct().await.unwrap_or(false);
-        let group = self.group_of(room, &bridge, direct).await;
+        let bots_joined = self.bridge_bots_joined(room, &bridge).await;
+        let group = group_of(room, &bridge, direct, bots_joined);
         let (last, ts) = self.last(user, room, history).await.unzip();
         let (notify, notify_custom) = self.mute.level(room).await;
         // Without the bridges' notices of calls not missed (`unread_counts`).
@@ -1597,6 +1627,13 @@ impl RoomMeta {
             // picture, or null.
             "avatar": self.room_avatar(room, group).await,
             "features": bridge.features,
+            // How many people are in the room (without the bridge bots) and
+            // invited, as the store has it: the room header's count, and a
+            // change has an open members panel load again (#285).
+            "members": {
+                "joined": room.joined_members_count().saturating_sub(bots_joined),
+                "invited": room.invited_members_count(),
+            },
             // A bridge's management room (its bridge id), else null: kept
             // apart from the chats (`bridge_rooms` in `/rooms`).
             "bridge_room": self.bridge_room(room).await,

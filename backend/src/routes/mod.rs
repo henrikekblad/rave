@@ -28,6 +28,7 @@ pub mod chat_notify;
 #[cfg(feature = "matrix")]
 pub mod chat_profile;
 #[cfg(feature = "matrix")]
+pub mod chat_members;
 #[cfg(feature = "matrix")]
 pub mod chat_typing;
 #[cfg(feature = "matrix")]
@@ -272,6 +273,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(chat_typing::routes())
         .merge(chat_compose::routes())
         .merge(chat_profile::routes())
+        .merge(chat_members::routes())
         .merge(chat_media::routes())
         .merge(chat_actions::routes())
         .merge(chat_source::routes())

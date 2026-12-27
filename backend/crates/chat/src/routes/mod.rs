@@ -8,6 +8,7 @@ pub mod attachments;
 pub mod chat;
 pub mod compose;
 pub mod history;
+pub mod members;
 pub mod new;
 pub mod profile;
 pub mod source;
