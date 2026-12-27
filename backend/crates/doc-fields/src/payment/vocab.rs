@@ -347,6 +347,7 @@ const FIELD_NAMES: &[(&str, [&str; 5])] = &[
     ("nl", ["Vervaldatum", "Te betalen bedrag", "Betaalrekening", "Betalingskenmerk", "Begunstigde"]),
     ("pt", ["Data de vencimento", "Valor a pagar", "Conta de pagamento", "Referência de pagamento", "Beneficiário"]),
     ("ru", ["Срок оплаты", "Сумма к оплате", "Счёт для оплаты", "Платёжная ссылка", "Получатель платежа"]),
+    ("zh-Hans", ["付款截止日期", "应付金额", "收款账户", "付款参考号", "收款人"]),
 ];
 
 /// Whether a document type of this name is a receipt.
@@ -367,7 +368,7 @@ mod tests {
 
     #[test]
     fn names_in_every_language() {
-        assert_eq!(FIELD_NAMES.len(), 12);
+        assert_eq!(FIELD_NAMES.len(), 13);
         for (lang, names) in FIELD_NAMES {
             assert!(names.iter().all(|n| !n.is_empty() && n.chars().count() <= 128), "{lang}");
         }

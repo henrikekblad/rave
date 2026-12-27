@@ -8,8 +8,9 @@ documents into Files.
 - Package `se.sensnology.rave`, app name "Rave" (was "Rave Mail" up to 0.17), minSdk 26, target/compile SDK 36.
 - Kotlin, plain Views (no Compose, no AppCompat): the only native screens are the setup screen,
   an error screen and a thin top bar shown on foreign sign-in pages.
-- Strings in English (`values/`) and ten more languages (`values-sv/`, `values-de/`, …; all listed
-  in `localeFilters`).
+- Strings in English (`values/`) and eleven more languages (`values-sv/`, `values-de/`, …; all listed
+  in `localeFilters`). Phones set to Traditional Chinese get the Simplified strings, copied to
+  `values-b+zh+Hant/` by the build.
 
 ## Build
 

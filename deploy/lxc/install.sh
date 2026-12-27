@@ -30,7 +30,7 @@
 #   RAVE_PORT            Rave's port (3001)
 #   RAVE_TRUSTED_PROXIES addresses whose X-Forwarded-For Rave believes (proxy mode;
 #                        default the private ranges)
-#   RAVE_OCR             1: Debian's Tesseract language packages (Rave's 12
+#   RAVE_OCR             1: Debian's Tesseract language packages (Rave's 13
 #                        interface languages and RAVE_OCR_LANGS) for Rave's
 #                        OCR (default 0; Rave reads scans in its interface
 #                        languages either way, with its own data)
@@ -522,7 +522,7 @@ if [[ $RAVE_OCR == 1 ]]; then
   packages+=(tesseract-ocr)
   # Rave's interface languages (what its OCR picks from), then RAVE_OCR_LANGS.
   declare -A seen=()
-  for code in eng swe dan deu spa fin fra ita nor nld por rus ${RAVE_OCR_LANGS//+/ }; do
+  for code in eng swe dan deu spa fin fra ita nor nld por rus chi_sim ${RAVE_OCR_LANGS//+/ }; do
     [[ -n ${seen[$code]:-} ]] && continue
     seen[$code]=1
     [[ $code == osd ]] && continue

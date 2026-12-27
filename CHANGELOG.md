@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Simplified Chinese**. Rave's interface, its push notifications and the Android app are now in Simplified Chinese (简体中文) too; choose it under Settings → Appearance, or let *Automatic* follow a browser set to Chinese. The built-in OCR ships the language data for it, so scanned pages and images in Simplified Chinese are read as well.
+
 ### Changed
 
 - **Boards keep up to 200 milestones**. Released milestones count too, and they pile up with every release, so a board that made releases often reached the old cap of 50 and could not add the next one. A board now has up to 200 milestones, of them 50 open. On a shared board, members on Rave 0.28.0 or older see only the first 50 milestones, and cannot save the board's milestones while it has more, until they update. See [Tasks](docs/tasks.md).

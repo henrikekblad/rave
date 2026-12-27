@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(whatlang_of("chi_sim"), Some(Lang::Cmn));
         assert_eq!(whatlang_of("fas"), Some(Lang::Pes));
         // Every language the image ships is known.
-        for code in ["eng", "swe", "dan", "deu", "spa", "fin", "fra", "ita", "nor", "nld", "por", "rus"] {
+        for code in ["eng", "swe", "dan", "deu", "spa", "fin", "fra", "ita", "nor", "nld", "por", "rus", "chi_sim"] {
             assert!(whatlang_of(code).is_some(), "{code}");
         }
         assert_eq!(whatlang_of("osd"), None);

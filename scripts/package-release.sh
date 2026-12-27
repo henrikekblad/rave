@@ -107,7 +107,7 @@ Contents
                          tools (not included; deploy/lxc's rave-admin office sets
                          it all up)
   share/rave/web/        the web app (static files; point STATIC_DIR here)
-  share/rave/tessdata/   OCR language data (Rave's 12 interface languages; found by itself)
+  share/rave/tessdata/   OCR language data (Rave's 13 interface languages; found by itself)
   share/rave/office/     the document editors' bridge page and nginx configuration
                          (ArtCraft's web apps not included; deploy/lxc's
                          rave-admin editors sets them up)
