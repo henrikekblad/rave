@@ -126,9 +126,11 @@ const SPECIAL_NAMES: Record<SpecialKind, string[]> = {
  * then a common name, as the server picks them (`folders::special_folder`),
  * so a leftover plain "Trash" beside the flagged trash is not it; the
  * archive by the plain name "Archive" first, then the attribute, then a
- * common name, as the server's `find_archive`. Null when the account has
- * none. With `from`, a folder of a shared mailbox: that mailbox's own
- * (`shared.kind`).
+ * common name, and on a mailbox with none of those the folder flagged `\All`
+ * (Gmail's `[Gmail]/All Mail`, in any language: archiving there only drops
+ * the Inbox label, as Gmail's own Archive does), as the server's
+ * `find_archive` (issue #287). Null when the account has none. With `from`,
+ * a folder of a shared mailbox: that mailbox's own (`shared.kind`).
  */
 export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind, from?: string | null): string | null {
   // Mail in a shared mailbox goes to that mailbox's own folder, never across.
@@ -142,7 +144,10 @@ export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind,
   const byFlag = folders.find((f) => f.attributes?.some((a) => a.toLowerCase() === SPECIAL_USE[kind]));
   if (byFlag) return byFlag.name;
   const byName = folders.find((f) => SPECIAL_NAMES[kind].includes(f.name.toLowerCase()));
-  return byName?.name ?? null;
+  if (byName) return byName.name;
+  if (kind !== "archive") return null;
+  const has = (f: FolderLike, flag: string) => f.attributes?.some((a) => a.toLowerCase() === flag);
+  return folders.find((f) => has(f, "\\all") && !has(f, "\\noselect"))?.name ?? null;
 }
 
 /**

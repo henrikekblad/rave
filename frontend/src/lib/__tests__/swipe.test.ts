@@ -168,8 +168,8 @@ describe("findSpecialFolder", () => {
     ];
     expect(findSpecialFolder(gmail, "trash")).toBe("[Gmail]/Trash");
     expect(findSpecialFolder(gmail, "spam")).toBe("[Gmail]/Spam");
-    // Gmail has no archive folder ([Gmail]/All Mail is not one).
-    expect(findSpecialFolder(gmail, "archive")).toBeNull();
+    // Gmail has no archive folder: All Mail (\\All) is it (issue #287).
+    expect(findSpecialFolder(gmail, "archive")).toBe("[Gmail]/All Mail");
     expect(findSpecialFolder([{ name: "INBOX" }, { name: "Deleted Items" }], "trash")).toBe("Deleted Items");
   });
 });
