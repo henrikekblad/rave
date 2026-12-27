@@ -184,7 +184,10 @@ feature (the server's dev-dependency turns it on): rave-db's makes a new user da
 copy of one migrated once per process, and has `pool::open_test_db` and the like. To split out
 another crate, move leaf modules (few `use crate::` edges into the rest of the server), make what
 the server uses `pub`, and re-export it at the old path; add the crate's manifest to the dependency
-layer of the `Dockerfile`.
+layer of the `Dockerfile`. A host trait the crate needs goes in `src/hosts.rs` (AGENTS.md, "Host
+traits"). Before and after the move, compare `scripts/dev/spawn-inventory.py --by-fn` (where
+background work is spawned) and `scripts/dev/startup-log.sh <release binary>` (the lines the
+server logs at start): both must come out the same.
 
 ## Errors in database code
 
