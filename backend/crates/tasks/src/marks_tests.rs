@@ -95,6 +95,37 @@ fn the_editors_input_is_checked_and_keeps_the_rest() {
 }
 
 #[test]
+fn milestones_pile_up_with_releases() {
+    let ms = |name: String, state: &str| MilestoneInput { id: None, name, date: Some("2026-12-27".into()), state: Some(state.into()) };
+    let full = |n: usize| (0..n).map(|i| ms(format!("HA 3.3.{i} · app 3.{i}.0 · web 0.21.{i}"), RELEASED)).collect::<Vec<_>>();
+
+    // A board that made many releases: every milestone at its longest name, with the most labels too.
+    let labels: Vec<LabelInput> = (0..MAX_LABELS).map(|i| LabelInput { id: None, name: format!("{i:0>60}"), color: Some("teal".into()) }).collect();
+    let stored = serde_json::to_string(&with_labels(None, &labels).unwrap()).unwrap();
+    let mut long = full(MAX_MILESTONES - 1);
+    for (i, m) in long.iter_mut().enumerate() {
+        m.name = format!("{i:0>60}");
+    }
+    long.push(ms("Next".into(), OPEN));
+    let b = with_milestones(Some(&stored), &long).expect("fits a layout");
+    assert_eq!(Marks::of(&b).milestones.len(), MAX_MILESTONES);
+    assert_eq!(with_milestones(None, &full(MAX_MILESTONES + 1)), Err("milestones"));
+
+    let mut open = full(MAX_MILESTONES - MAX_OPEN_MILESTONES - 1);
+    open.extend((0..=MAX_OPEN_MILESTONES).map(|i| ms(format!("open {i}"), OPEN)));
+    assert_eq!(with_milestones(None, &open), Err("milestones"), "at most {MAX_OPEN_MILESTONES} open");
+    open.pop();
+    assert!(with_milestones(None, &open).is_ok());
+
+    // From another member: open ones past the cap and anything past the total are left out.
+    let mut items: Vec<Value> = (0..60).map(|i| json!({"id": format!("o{i}"), "name": format!("Open {i}")})).collect();
+    items.extend((0..300).map(|i| json!({"id": format!("r{i}"), "name": format!("Released {i}"), "state": "released"})));
+    let m = Marks::of(&layout(json!({"columns": [{"id": "todo", "name": "", "role": "todo"}], "milestones": items})));
+    assert_eq!(m.milestones.len(), MAX_MILESTONES);
+    assert_eq!(m.milestones.iter().filter(|x| x.state == OPEN).count(), MAX_OPEN_MILESTONES);
+}
+
+#[test]
 fn categories_and_labels() {
     let b = layout(json!({"columns": [], "labels": [{"id": "bug", "name": "Bug", "color": "red"}, {"id": "docs", "name": "Docs", "color": "blue"}]}));
     let m = Marks::of(&b);
