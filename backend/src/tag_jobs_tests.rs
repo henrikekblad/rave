@@ -251,6 +251,57 @@ fn special_folders_cannot_be_archived() {
     }
 }
 
+fn cached(name: &str, flags: &str) -> db::folders::CachedFolder {
+    db::folders::CachedFolder {
+        name: name.into(),
+        delimiter: Some("/".into()),
+        parent: None,
+        flags: flags.into(),
+        is_subscribed: true,
+        total_count: 0,
+        unread_count: 0,
+        uid_validity: 1,
+        highest_modseq: 0,
+    }
+}
+
+/// Gmail as the mail server: INBOX, the [Gmail] folders by special use, a label.
+fn gmail(all_mail: &str, trash: &str) -> Vec<db::folders::CachedFolder> {
+    vec![
+        cached("INBOX", "\\HasNoChildren"),
+        cached("[Gmail]", "\\HasChildren,\\Noselect"),
+        cached(all_mail, "\\All,\\HasNoChildren"),
+        cached("[Gmail]/Drafts", "\\Drafts,\\HasNoChildren"),
+        cached("[Gmail]/Sent Mail", "\\HasNoChildren,\\Sent"),
+        cached("[Gmail]/Spam", "\\HasNoChildren,\\Junk"),
+        cached("[Gmail]/Starred", "\\Flagged,\\HasNoChildren"),
+        cached(trash, "\\HasNoChildren,\\Trash"),
+        cached("Receipts", "\\HasNoChildren"),
+    ]
+}
+
+/// Issue #287: Gmail has no archive folder; its All Mail (`\All`, any
+/// language) is the archive, but only where there is no real one.
+#[test]
+fn gmail_archives_into_all_mail_when_there_is_no_archive() {
+    assert_eq!(find_archive(&gmail("[Gmail]/All Mail", "[Gmail]/Trash")).as_deref(), Some("[Gmail]/All Mail"));
+    assert_eq!(find_archive(&gmail("[Gmail]/Alla mail", "[Gmail]/Papperskorgen")).as_deref(), Some("[Gmail]/Alla mail"));
+
+    // A real archive wins: the \Archive flag, the plain name, a common name.
+    let mut both = gmail("[Gmail]/All Mail", "[Gmail]/Trash");
+    both.push(cached("Saved", "\\Archive"));
+    assert_eq!(find_archive(&both).as_deref(), Some("Saved"));
+    let mut named = gmail("[Gmail]/All Mail", "[Gmail]/Trash");
+    named.push(cached("Archives", ""));
+    assert_eq!(find_archive(&named).as_deref(), Some("Archives"));
+    let dovecot = vec![cached("INBOX", ""), cached("Archive", "\\Archive"), cached("Virtual/All", "\\All")];
+    assert_eq!(find_archive(&dovecot).as_deref(), Some("Archive"));
+
+    // Neither: none (a \All that cannot hold mail is not it).
+    assert_eq!(find_archive(&[cached("INBOX", ""), cached("Sent", "\\Sent")]), None);
+    assert_eq!(find_archive(&[cached("INBOX", ""), cached("All", "\\All,\\Noselect")]), None);
+}
+
 #[test]
 fn paths_relative_to_the_archived_folder() {
     assert_eq!(relative_path("Car", "Car", "/"), ["Car"]);

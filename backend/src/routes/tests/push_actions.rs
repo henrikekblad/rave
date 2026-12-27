@@ -54,6 +54,26 @@ async fn archive_moves_to_the_archive_folder_and_leaves_archived_mail() {
     assert_eq!(json["done"], 0, "in the archive already");
 }
 
+/// Gmail (issue #287): no archive folder, so Archive files the mail in All
+/// Mail (`\All`), which on Gmail only drops the Inbox label.
+#[tokio::test]
+async fn on_gmail_archive_moves_to_all_mail() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _, b, a, t, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    folder(&conn, "[Gmail]/All Mail", "\\All,\\HasNoChildren");
+    folder(&conn, "[Gmail]/Trash", "\\HasNoChildren,\\Trash");
+    let (status, json) = post_json(app.clone(), "/api/push/actions/mail", r#"{"action":"archive","folder":"INBOX","uids":[1]}"#.into(), auth).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["failed_uids"], serde_json::json!([]));
+    assert_eq!(count(&data_dir, &user_hash, "SELECT COUNT(*) FROM messages WHERE folder = 'INBOX'"), 1, "uid 2 stays");
+
+    let (status, json) = post_json(app, "/api/push/actions/mail", r#"{"action":"archive","folder":"[Gmail]/All Mail","uids":[5]}"#.into(), auth).await;
+    assert_eq!(status, StatusCode::OK, "{json}");
+    assert_eq!(json["done"], 0, "in the archive already");
+}
+
 #[tokio::test]
 async fn delete_moves_to_the_trash_and_never_deletes_for_good() {
     let data_dir = TempDir::new().unwrap();

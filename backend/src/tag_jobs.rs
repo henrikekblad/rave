@@ -616,15 +616,22 @@ async fn restore(ctx: &JobCtx, job_id: &str, tag_id: &str, archive: &str, folder
 // ---------------------------------------------------------------------------
 
 /// The archive folder: the plain `Archive` first (as the client does), then
-/// the special-use `\Archive`, then other common names.
+/// the special-use `\Archive`, then other common names; on a mailbox with
+/// none of those, the folder flagged `\All` (Gmail's `[Gmail]/All Mail`, in
+/// any language), where a move only drops the Inbox label, as Gmail's own
+/// Archive does (issue #287).
 pub fn find_archive(folders: &[db::folders::CachedFolder]) -> Option<String> {
+    let has = |f: &db::folders::CachedFolder, flag: &str| f.flags.split([',', ' ']).any(|a| a.eq_ignore_ascii_case(flag));
     if let Some(f) = folders.iter().find(|f| f.name == "Archive") {
         return Some(f.name.clone());
     }
-    if let Some(f) = folders.iter().find(|f| f.flags.split([',', ' ']).any(|a| a.eq_ignore_ascii_case("\\Archive"))) {
+    if let Some(f) = folders.iter().find(|f| has(f, "\\Archive")) {
         return Some(f.name.clone());
     }
-    folders.iter().find(|f| matches!(f.name.to_lowercase().as_str(), "archive" | "archives")).map(|f| f.name.clone())
+    if let Some(f) = folders.iter().find(|f| matches!(f.name.to_lowercase().as_str(), "archive" | "archives")) {
+        return Some(f.name.clone());
+    }
+    folders.iter().find(|f| has(f, "\\All") && !has(f, "\\Noselect")).map(|f| f.name.clone())
 }
 
 /// Folder names that are never archived as tags (case-insensitive).
