@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "Mail, die beim Einschalten schon hier im Papierkorb liegt, bleibt an der Quelle.",
       "flagsToSource": "Gelesen, Stern und Beantwortet an {account} zurücksenden",
       "flagsToSourceHint": "Nach jedem Abruf wird, was du hier als gelesen oder ungelesen markierst, mit einem Stern versiehst oder davon befreist oder beantwortest, auch an der Nachricht an der Quelle gesetzt. Änderungen dort werden nicht hierher übernommen. Importierte Mails werden nie angefasst.",
+      "flagsRefused": "Der Server des Kontos hat diese Änderungen in {folders} mehrmals hintereinander abgelehnt (ein schreibgeschützter Ordner, fehlende Berechtigung oder ein volles Postfach), daher sendet Rave sie nicht mehr dorthin. Schalten Sie die Option aus und wieder ein, um es noch einmal zu versuchen.",
       "mirrorPreview": "Löschen an der Quelle voransehen",
       "mirrorToTrash": "{count, plural, =0 {Nichts hier Gelöschtes wartet darauf, an der Quelle entfernt zu werden.} one {# hier gelöschte Nachricht kommt beim nächsten Lauf nach {trash}.} other {# hier gelöschte Nachrichten kommen beim nächsten Lauf nach {trash}.}}",
       "mirrorBlockedNoTrash": "Löschungen werden noch nicht weitergegeben: Das Konto hat keinen als Papierkorb markierten Ordner, und Mail wird dort nie direkt gelöscht. Sie warten, bis es einen hat.",
@@ -4006,7 +4007,8 @@
         "unread": "Als ungelesen markiert",
         "starred": "Mit Stern",
         "unstarred": "Stern entfernt",
-        "answered": "Als beantwortet markiert"
+        "answered": "Als beantwortet markiert",
+        "refused": "Vom Server abgelehnt"
       },
       "columns": {
         "status": "Ergebnis",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "hier endgültig gelöscht",
         "flagsUpdated": "{count, plural, one {# Nachricht an der Quelle geändert} other {# Nachrichten an der Quelle geändert}}",
         "flagsUnchanged": "{count} dort bereits so",
+        "flagsRefused": "{count} vom Server abgelehnt",
+        "flagsStopped": "nicht mehr an {folders} gesendet",
         "imported": "{count, plural, one {# Nachricht importiert} other {# Nachrichten importiert}}",
         "alreadyHere": "{count} bereits hier",
         "importFailed": "{count} fehlgeschlagen",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Unverschlüsselte Verbindungen sind nicht erlaubt; wähle SSL/TLS oder STARTTLS",
       "fetchStarttlsFailed": "Der Server hat keine verschlüsselte Verbindung (STARTTLS) gestartet",
       "fetchProtocol": "Der Server des anderen Kontos hat unerwartet geantwortet: {detail}",
+      "fetchRefused": "Der Server des anderen Kontos hat die Änderung abgelehnt (ein schreibgeschützter Ordner, fehlende Berechtigung oder ein volles Postfach)",
       "fetchFolderMissing": "Im anderen Konto fehlt ein Ordner: {detail}",
       "fetchDeliveryFailed": "Abgerufene E-Mails konnten hier nicht gespeichert werden: {detail}",
       "fetchNeedsLogin": "Wartet darauf, dass du dich bei Rave anmeldest: Ohne LMTP werden abgerufene E-Mails mit deiner Anmeldung gespeichert",

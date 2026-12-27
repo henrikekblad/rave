@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "E-post som redan ligger i Papperskorgen här när detta slås på blir kvar hos källan.",
       "flagsToSource": "Skicka läst, stjärnmärkt och besvarat tillbaka till {account}",
       "flagsToSourceHint": "Efter varje hämtning sätts det du markerar som läst eller oläst, stjärnmärker eller tar bort stjärnan från, eller svarar på här även på meddelandet hos källan. Ändringar som görs där hämtas inte tillbaka hit. Importerad e-post rörs aldrig.",
+      "flagsRefused": "Kontots server vägrade de här ändringarna i {folders} flera gånger i rad (en skrivskyddad mapp, saknad behörighet eller en full brevlåda), så Rave skickar dem inte dit längre. Stäng av och slå på det igen för att försöka en gång till.",
       "mirrorPreview": "Förhandsgranska radering hos källan",
       "mirrorToTrash": "{count, plural, =0 {Inget raderat här väntar på att tas bort hos källan.} one {# meddelande raderat här flyttas till {trash} vid nästa körning.} other {# meddelanden raderade här flyttas till {trash} vid nästa körning.}}",
       "mirrorBlockedNoTrash": "Raderingar förs inte vidare än: kontot har ingen mapp markerad som papperskorg, och e-post där raderas aldrig direkt. De väntar tills det har en.",
@@ -4006,7 +4007,8 @@
         "unread": "Markerat oläst",
         "starred": "Stjärnmärkt",
         "unstarred": "Stjärna borttagen",
-        "answered": "Markerat besvarat"
+        "answered": "Markerat besvarat",
+        "refused": "Vägrat av servern"
       },
       "columns": {
         "status": "Resultat",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "borttaget för gott här",
         "flagsUpdated": "{count, plural, one {# meddelande ändrat hos källan} other {# meddelanden ändrade hos källan}}",
         "flagsUnchanged": "{count} redan så där",
+        "flagsRefused": "{count} vägrade av servern",
+        "flagsStopped": "skickas inte längre till {folders}",
         "imported": "{count, plural, one {# meddelande importerat} other {# meddelanden importerade}}",
         "alreadyHere": "{count} redan här",
         "importFailed": "{count} misslyckades",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Okrypterade anslutningar är inte tillåtna. Välj SSL/TLS eller STARTTLS",
       "fetchStarttlsFailed": "Servern startade inte någon krypterad anslutning (STARTTLS)",
       "fetchProtocol": "Det andra kontots server svarade oväntat: {detail}",
+      "fetchRefused": "Det andra kontots server vägrade ändringen (en skrivskyddad mapp, saknad behörighet eller en full brevlåda)",
       "fetchFolderMissing": "En mapp saknas i det andra kontot: {detail}",
       "fetchDeliveryFailed": "Det gick inte att lägga in hämtad e-post här: {detail}",
       "fetchNeedsLogin": "Väntar på att du loggar in i Rave: utan LMTP sparas hämtad e-post med din inloggning",

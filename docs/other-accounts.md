@@ -299,7 +299,7 @@ entered for: change the server, port, security or username and it must be typed 
 - The other server is not trusted. The IMAP library (async-imap, vendored with a small patch, see
   `backend/vendor/async-imap/RAVE-PATCH.md`) refuses an answer that would need more buffer than
   the command allows (4 MiB, or the message limit for a message body) before reserving it, every
-  byte is also counted against the command's budget before the library reads it, metadata commands time out after 30 seconds, searches run over UID windows of 50 000 (a server answers a search on one line, which for a folder with hundreds of thousands of matches would be over the limit), and a command that fails or
+  byte is also counted against the command's budget before the library reads it, metadata commands time out after 30 seconds, searches in folders with more than 50 000 messages run over UID windows of 50 000 (a server answers a search on one line, which for a folder with hundreds of thousands of matches would be over the limit), and a command that fails or
   is cut short drops the connection (fetching reconnects). At most `FETCH_MAX_PARALLEL_DOWNLOADS`
   message bodies are in memory at once on the whole server.
 - Messages over `FETCH_MAX_MESSAGE_MB` (50) are not downloaded. They stay at the source, are
@@ -698,9 +698,17 @@ same state on every device, point your other mail apps at Rave instead (see
   at mail whose copy here was added, changed, moved or removed since it was last looked at. Sending again is
   harmless, so a run cut off is simply done again. When the other server fails, Rave tries again
   after 5 minutes, then waits longer each time up to 6 hours; fetching goes on meanwhile.
+- **Refused changes**: when the other server refuses the change in a folder (a read-only or shared
+  folder, missing permission, a full mailbox), the change stays unsent and is tried again after
+  the same wait, while the other folders still go. A server that only limits Rave for now
+  (throttling, Gmail's limits) is waited out the same way and never counts as a refusal. After
+  three refusals in a row Rave stops sending changes to that folder: the account's card names it
+  (*The account's server refused these changes in …*), and changes to mail there are listed as
+  refused without asking the server again. Turn the option off and on again to try that folder
+  once more; changing the account's server or user name starts over too.
 - **Activity log**: each run that had something to send is an entry (*Read and starred at source*)
   with each change listed per message: *Marked read*, *Marked unread*, *Starred*, *Unstarred*,
-  *Marked answered*.
+  *Marked answered*, or *Refused by the server*, and the folders given up in that run.
 
 ### Importing a whole Gmail account
 

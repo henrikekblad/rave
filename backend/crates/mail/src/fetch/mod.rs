@@ -29,6 +29,10 @@ pub mod codes {
     pub const STARTTLS_FAILED: &str = "FETCH_STARTTLS_FAILED";
     /// The other server answered something unexpected; `detail` has it.
     pub const PROTOCOL: &str = "FETCH_PROTOCOL";
+    /// The other server refused a change (`UID STORE` or `UID EXPUNGE`
+    /// answered `NO` or `BAD`: a read-only folder, an ACL, a full quota);
+    /// `detail` has its answer. The connection is still usable.
+    pub const REFUSED: &str = "FETCH_REFUSED";
     /// The remote folder is missing.
     pub const FOLDER_MISSING: &str = "FETCH_FOLDER_MISSING";
     /// Delivering here failed (LMTP or APPEND); `detail` has why.

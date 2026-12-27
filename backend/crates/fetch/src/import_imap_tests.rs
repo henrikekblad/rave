@@ -344,6 +344,33 @@ async fn a_renumbered_folder_imports_nothing_twice() {
     assert_eq!(e.appended().len(), 7);
 }
 
+/// A server that numbers a few messages with UIDs far apart, up to 1.7
+/// billion: imported with a search or two per folder, also what came later.
+#[tokio::test]
+async fn sparse_uids_take_few_searches() {
+    let r = FakeRemote::new();
+    r.folder("Work", &[]);
+    let skip_to = |uid: u32| r.state.lock().unwrap().folders.get_mut("Work").unwrap().next_uid = uid;
+    r.add("Work", Some("<first@x.example>"), "First", 3, &[]);
+    skip_to(1_600_000_000);
+    r.add("Work", Some("<second@x.example>"), "Second", 2, &[]);
+    skip_to(1_700_000_000);
+    let e = env(r.clone()).await;
+    e.start().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("First").as_deref(), Some("Work"));
+    assert_eq!(e.folder_of("Second").as_deref(), Some("Work"));
+
+    skip_to(1_755_226_107);
+    r.add("Work", Some("<later@x.example>"), "Later", 1, &[]);
+    e.resume().await;
+    assert_eq!(e.run(&mut RunState::default()).await, Outcome::Done);
+    assert_eq!(e.folder_of("Later").as_deref(), Some("Work"));
+    assert_eq!(e.appended().len(), 3);
+    let searches = r.state.lock().unwrap().searches;
+    assert!(searches <= 4, "{searches} searches");
+}
+
 /// A renumbering in the middle of a run: the run stops, the next one starts
 /// that folder over without importing anything twice.
 #[tokio::test]

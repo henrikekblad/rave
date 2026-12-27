@@ -158,6 +158,14 @@ describe("ActivitySettings", () => {
     expect(screen.getByText("2 messages updated at the source · 1 already so there · 1 already gone")).toBeDefined();
   });
 
+  it("shows changes the source refused and the folders given up (#274)", () => {
+    h.entries = [
+      entry({ id: 6, kind: "flags", trigger: "retry", changes: 1, messages: 3, details: { counts: { updated: 1, unchanged: 0, refused: 2 }, policy: { since: now - 3600 }, stopped: ["Shared/Team"] } }),
+    ];
+    renderIt();
+    expect(screen.getByText("1 message updated at the source · 2 refused by the server · no longer sent to Shared/Team")).toBeDefined();
+  });
+
   it("shows failures with their error and retry time, and quiet summaries", () => {
     h.entries = [
       entry({ id: 2, kind: "mirror", trigger: "auto", outcome: "failed", changes: 0, messages: 1, error_code: "FETCH_NO_TRASH", retry_at: now + 300, checks: 3, details: { policy: { level: "deleted" } } }),

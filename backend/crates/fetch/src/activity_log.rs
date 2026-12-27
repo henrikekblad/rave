@@ -173,6 +173,9 @@ pub mod status {
     pub const STARRED: &str = "starred";
     pub const UNSTARRED: &str = "unstarred";
     pub const ANSWERED: &str = "answered";
+    /// Not changed at the source: its server refused the change there (or
+    /// the folder was given up after refusing it, see `flags::GIVE_UP`).
+    pub const REFUSED: &str = "refused";
 }
 
 /// The status of messages whose move ended in `e`: unconfirmed only when

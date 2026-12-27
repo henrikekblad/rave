@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "Posti, joka on jo täällä roskakorissa, kun tämä otetaan käyttöön, jää lähteeseen.",
       "flagsToSource": "Lähetä luettu, tähdellä merkitty ja vastattu takaisin tilille {account}",
       "flagsToSourceHint": "Jokaisen haun jälkeen se, minkä merkitset täällä luetuksi tai lukemattomaksi, merkitset tähdellä tai josta poistat tähden tai johon vastaat, asetetaan myös lähteen viestiin. Siellä tehtyjä muutoksia ei tuoda takaisin tänne. Tuotuun postiin ei kosketa koskaan.",
+      "flagsRefused": "Tilin palvelin hylkäsi nämä muutokset kansiossa {folders} useita kertoja peräkkäin (vain luku -kansio, puuttuva käyttöoikeus tai täysi postilaatikko), joten Rave ei enää lähetä niitä sinne. Kytke tämä pois ja takaisin päälle yrittääksesi uudelleen.",
       "mirrorPreview": "Esikatsele poistot lähteessä",
       "mirrorToTrash": "{count, plural, =0 {Mikään täällä poistettu ei odota poistoa lähteestä.} one {# täällä poistettu viesti siirtyy kansioon {trash} seuraavalla kierroksella.} other {# täällä poistettua viestiä siirtyy kansioon {trash} seuraavalla kierroksella.}}",
       "mirrorBlockedNoTrash": "Poistoja ei vielä välitetä: tilillä ei ole roskakoriksi merkittyä kansiota, eikä postia siellä koskaan poisteta suoraan. Ne odottavat, kunnes sellainen on.",
@@ -4006,7 +4007,8 @@
         "unread": "Merkitty lukemattomaksi",
         "starred": "Tähdellä merkitty",
         "unstarred": "Tähti poistettu",
-        "answered": "Merkitty vastatuksi"
+        "answered": "Merkitty vastatuksi",
+        "refused": "Palvelin hylkäsi"
       },
       "columns": {
         "status": "Tulos",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "poistettu pysyvästi täällä",
         "flagsUpdated": "{count, plural, one {# viesti muutettu lähteessä} other {# viestiä muutettu lähteessä}}",
         "flagsUnchanged": "{count} jo valmiiksi niin",
+        "flagsRefused": "{count} palvelimen hylkäämää",
+        "flagsStopped": "ei enää lähetetä kansioon {folders}",
         "imported": "{count, plural, one {# viesti tuotu} other {# viestiä tuotu}}",
         "alreadyHere": "{count} jo täällä",
         "importFailed": "{count} epäonnistui",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Salaamattomat yhteydet eivät ole sallittuja; valitse SSL/TLS tai STARTTLS",
       "fetchStarttlsFailed": "Palvelin ei aloittanut salattua yhteyttä (STARTTLS)",
       "fetchProtocol": "Toisen tilin palvelin vastasi odottamattomasti: {detail}",
+      "fetchRefused": "Toisen tilin palvelin hylkäsi muutoksen (vain luku -kansio, puuttuva käyttöoikeus tai täysi postilaatikko)",
       "fetchFolderMissing": "Toisesta tilistä puuttuu kansio: {detail}",
       "fetchDeliveryFailed": "Noudetun postin tallentaminen tänne epäonnistui: {detail}",
       "fetchNeedsLogin": "Odotetaan, että kirjaudut Raveen: ilman LMTP:tä noudettu posti tallennetaan kirjautumistiedoillasi",

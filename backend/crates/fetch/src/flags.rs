@@ -27,6 +27,14 @@
 //!   It is idempotent: a run cut off is simply sent again. A failure waits
 //!   5 minutes, doubling to 6 hours, like mirrored deletions; the fetch
 //!   itself goes on.
+//! - A folder whose server refuses the STORE (`codes::REFUSED`: a tagged NO
+//!   or BAD, for a read-only folder, an ACL or a full quota; not a server
+//!   that limits us for now) keeps its messages' changes unsent; the other
+//!   folders still go, then the run waits as for a failure. Refused
+//!   `GIVE_UP` times in a row, the folder is given up: its changes are
+//!   settled as refused without asking the server again, and the account's
+//!   card says so (`FetchAccount::flags_refused`), until the option is
+//!   turned off and on again.
 //! - The Activity log has one entry per run that had something to send
 //!   (kind `flags`), each change a row of its own.
 
@@ -45,6 +53,8 @@ use crate::db::fetch_flags::{mask, Candidate, ANSWERED, FLAGGED, FLAGS, SEEN};
 pub const MAX_PER_RUN: usize = 500;
 /// UIDs per FETCH or STORE.
 const CHUNK: usize = 100;
+/// Refusals in a row after which a folder is no longer sent to.
+pub const GIVE_UP: u32 = 3;
 /// Waits after a failed run: doubling from the first to the last.
 const RETRY_FIRST: i64 = 5 * 60;
 const RETRY_MAX: i64 = 6 * 3600;
@@ -69,6 +79,11 @@ pub struct FlagsRun {
     pub started: u32,
     /// More than `MAX_PER_RUN` to look at; the rest wait for the next run.
     pub capped: bool,
+    /// Refused by the server (or in a folder given up): not changed there.
+    pub refused: u32,
+    /// Folders given up in this run (refused `GIVE_UP` times in a row).
+    #[serde(skip)]
+    pub stopped: Vec<String>,
 }
 
 /// The Activity log's entry of a run: what started it, and the entry once
@@ -78,12 +93,15 @@ pub struct LogCtx {
     pub entry: Option<i64>,
     /// Messages changed so far.
     pub updated: u32,
+    /// The entry's details when the run ended in a refusal to wait out
+    /// (the counts so far); else `log_failure` notes only `updated`.
+    details: Option<serde_json::Value>,
     watch: Option<crate::activity_log::Watch>,
 }
 
 impl LogCtx {
     pub fn new(trigger: &'static str) -> Self {
-        LogCtx { trigger, entry: None, updated: 0, watch: None }
+        LogCtx { trigger, entry: None, updated: 0, details: None, watch: None }
     }
 
     fn finished(&mut self) {
@@ -119,6 +137,27 @@ fn counts(r: &FlagsRun) -> serde_json::Value {
     serde_json::to_value(r).unwrap_or_default()
 }
 
+/// The account's folders at the source given up for refusing the changes
+/// (`GIVE_UP` refusals in a row), by name.
+pub fn given_up(account: &FetchAccount) -> Vec<String> {
+    account.flags_refused.iter().filter(|(_, n)| **n >= GIVE_UP).map(|(f, _)| f.clone()).collect()
+}
+
+/// The entry's details: counts, policy, and the folders given up in the run.
+fn details(r: &FlagsRun, account: &FetchAccount) -> serde_json::Value {
+    let mut d = serde_json::json!({ "counts": counts(r), "policy": policy(account) });
+    if !r.stopped.is_empty() {
+        d["stopped"] = serde_json::json!(r.stopped);
+    }
+    d
+}
+
+/// A refusal of the STORE by the server, as opposed to one that limits us
+/// for now (throttling, Gmail's limits), which is waited out like any failure.
+fn is_refusal(e: &FetchError) -> bool {
+    e.code == codes::REFUSED && !rave_mail::fetch::is_throttled(e) && !rave_mail::fetch::is_lockout(e)
+}
+
 /// The statuses of a change, as the Activity log lists them.
 fn statuses(add: i64, remove: i64) -> Vec<&'static str> {
     let mut out = Vec::new();
@@ -137,7 +176,13 @@ fn statuses(add: i64, remove: i64) -> Vec<&'static str> {
 struct Progress<'a> {
     svc: &'a FetchService,
     user_hash: &'a str,
+    account_id: i64,
     r: FlagsRun,
+    /// Refusals in a row by folder (the account's `flags_refused`).
+    refused: BTreeMap<String, u32>,
+    /// A refusal in this run, not given up yet: the run ends with it, to be
+    /// tried again after the usual wait.
+    retry: Option<FetchError>,
 }
 
 impl Progress<'_> {
@@ -156,27 +201,67 @@ impl Progress<'_> {
                 (f.add & !there, f.remove & there)
             })
             .collect();
-        for (bit, flag) in FLAGS {
-            for add in [true, false] {
-                let uids: Vec<u32> = found
-                    .iter()
-                    .zip(&needed)
-                    .filter(|(_, (a, r))| (if add { *a } else { *r }) & bit != 0)
-                    .map(|(f, _)| f.uid)
-                    .collect();
-                for chunk in uids.chunks(CHUNK) {
-                    session.store_flags(chunk, add, &[flag]).await?;
+        // A folder given up is not asked again.
+        let given_up = self.refused.get(folder).is_some_and(|n| *n >= GIVE_UP);
+        let mut refusal = None;
+        if !given_up {
+            'send: for (bit, flag) in FLAGS {
+                for add in [true, false] {
+                    let uids: Vec<u32> = found
+                        .iter()
+                        .zip(&needed)
+                        .filter(|(_, (a, r))| (if add { *a } else { *r }) & bit != 0)
+                        .map(|(f, _)| f.uid)
+                        .collect();
+                    for chunk in uids.chunks(CHUNK) {
+                        match session.store_flags(chunk, add, &[flag]).await {
+                            Ok(()) => {}
+                            Err(e) if is_refusal(&e) => {
+                                refusal = Some(e);
+                                break 'send;
+                            }
+                            Err(e) => return Err(e),
+                        }
+                    }
                 }
             }
         }
+        let refused = given_up || refusal.is_some();
+        if let Some(e) = refusal {
+            let n = self.refused.entry(folder.to_string()).or_default();
+            *n += 1;
+            let n = *n;
+            self.save_refused().await?;
+            if n >= GIVE_UP {
+                tracing::warn!(account = self.account_id, folder = %folder, error = %e, "Other accounts: the source refuses read, starred and answered in a folder; no longer sent there");
+                self.r.stopped.push(folder.to_string());
+            } else {
+                tracing::warn!(account = self.account_id, folder = %folder, error = %e, refusals = n, "Other accounts: the source refused read, starred and answered in a folder");
+                self.retry = Some(e);
+            }
+        } else if !refused && self.refused.remove(folder).is_some() {
+            self.save_refused().await?;
+        }
+        // Given up (before or now): settled as refused. Refused for now: left
+        // unsent, to be tried again.
+        let settle = self.refused.get(folder).is_some_and(|n| *n >= GIVE_UP);
         let mut rows = Vec::new();
         let mut sent = Vec::new();
         for (f, (add, remove)) in found.iter().zip(&needed) {
-            sent.push((f.c.ledger_id, f.c.here));
             if *add == 0 && *remove == 0 {
+                sent.push((f.c.ledger_id, f.c.here));
                 self.r.unchanged += 1;
                 continue;
             }
+            if refused {
+                if settle {
+                    sent.push((f.c.ledger_id, f.c.here));
+                }
+                self.r.refused += 1;
+                rows.push(alog::message(log_status::REFUSED, Some(folder), None, &f.meta.subject, &f.meta.from, &f.meta.date, Some(&f.c.message_key)));
+                continue;
+            }
+            sent.push((f.c.ledger_id, f.c.here));
             self.r.updated += 1;
             log.updated += 1;
             for status in statuses(*add, *remove) {
@@ -192,6 +277,12 @@ impl Progress<'_> {
         }
         alog::add_messages(&self.svc.db, self.user_hash, log.entry, rows).await;
         user_db(self.svc, self.user_hash, move |c| db::fetch_flags::set_sent(c, &sent).map_err(String::from)).await
+    }
+
+    /// Note the folders' refusals on the account.
+    async fn save_refused(&self) -> Result<(), FetchError> {
+        let (id, refused) = (self.account_id, self.refused.clone());
+        user_db(self.svc, self.user_hash, move |c| db::fetch_accounts::set_flags_refused(c, id, &refused).map_err(String::from)).await
     }
 
     /// Nothing is sent for these (not found, or not one message): their
@@ -223,7 +314,7 @@ impl Progress<'_> {
 /// selected folder changes.
 pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, session: &mut dyn RemoteSession, log: &mut LogCtx) -> Result<FlagsRun, FetchError> {
     use crate::activity_log::{self as alog, kind, outcome};
-    let mut p = Progress { svc, user_hash, r: FlagsRun::default() };
+    let mut p = Progress { svc, user_hash, account_id: account.id, r: FlagsRun::default(), refused: BTreeMap::new(), retry: None };
     if !account.flags_to_source {
         return Ok(p.r);
     }
@@ -247,10 +338,12 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
     if to_send.is_empty() {
         return Ok(p.r);
     }
+    // As saved now: `account` may have been loaded before the last run.
+    p.refused = user_db(svc, user_hash, move |c| Ok(db::fetch_accounts::get_account(c, id).map_err(String::from)?.map(|a| a.flags_refused).unwrap_or_default())).await?;
 
     {
         let mut entry = alog::account_entry(account, kind::FLAGS, log.trigger, outcome::RUNNING);
-        entry.details = serde_json::json!({ "counts": counts(&p.r), "policy": policy(account) });
+        entry.details = details(&p.r, account);
         log.entry = alog::record(&svc.db, user_hash, entry).await;
         log.watch = Some(alog::Watch::new(&svc.db, user_hash, log.entry));
     }
@@ -320,8 +413,12 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
     }
     p.settle(missed, log).await?;
 
-    let details = serde_json::json!({ "counts": counts(&p.r), "policy": policy(account) });
-    alog::finish(&svc.db, user_hash, log.entry, alog::finish_from(Ok(()), log.updated > 0, details)).await;
+    if let Some(e) = p.retry.take() {
+        // The changes refused stay unsent; the caller logs the wait.
+        log.details = Some(details(&p.r, account));
+        return Err(e);
+    }
+    alog::finish(&svc.db, user_hash, log.entry, alog::finish_from(Ok(()), log.updated > 0, details(&p.r, account))).await;
     log.finished();
     tracing::info!(
         account = account.id,
@@ -329,6 +426,7 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
         unchanged = p.r.unchanged,
         gone = p.r.gone,
         ambiguous = p.r.ambiguous,
+        refused = p.r.refused,
         "Other accounts: read, starred and answered sent to the source"
     );
     Ok(p.r)
@@ -340,7 +438,8 @@ pub async fn run(svc: &FetchService, user_hash: &str, account: &FetchAccount, se
 pub async fn log_failure(svc: &FetchService, user_hash: &str, account: &FetchAccount, log: &mut LogCtx, e: &FetchError, retry_at: Option<i64>) {
     use crate::activity_log::{self as alog, kind};
     if log.entry.is_some() {
-        let mut f = alog::finish_from(Err(e), log.updated > 0, serde_json::json!({ "counts": { "updated": log.updated } }));
+        let details = log.details.take().unwrap_or_else(|| serde_json::json!({ "counts": { "updated": log.updated } }));
+        let mut f = alog::finish_from(Err(e), log.updated > 0, details);
         f.retry_at = retry_at;
         alog::finish(&svc.db, user_hash, log.entry, f).await;
         log.finished();

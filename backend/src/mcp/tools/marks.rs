@@ -57,7 +57,7 @@ managers can change them.",
     schema: || {
         json!({ "type": "object", "properties": {
             "list_id": { "type": "integer" },
-            "milestones": { "type": "array", "maxItems": 50, "items": { "type": "object", "properties": {
+            "milestones": { "type": "array", "maxItems": 200, "items": { "type": "object", "properties": {
                 "id": { "type": "string", "description": "An existing milestone's id; omit for a new one" },
                 "name": { "type": "string" },
                 "date": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
@@ -208,9 +208,10 @@ pub(super) async fn set_milestones(ctx: &ToolCtx, list_id: i64, milestones: Vec<
         .map(|view| serde_json::to_value(view).unwrap_or(Value::Null))
         .map_err(|e| ToolError {
             message: format!(
-                "{} (at most {} milestones, names up to {} characters and different from each other, dates YYYY-MM-DD)",
+                "{} (at most {} milestones, {} of them open, names up to {} characters and different from each other, dates YYYY-MM-DD)",
                 e.message,
                 marks::MAX_MILESTONES,
+                marks::MAX_OPEN_MILESTONES,
                 marks::MAX_NAME_CHARS
             ),
             ..e

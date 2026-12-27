@@ -15,7 +15,7 @@ type Kind = (typeof ACTIVITY_KINDS)[number];
 type Outcome = (typeof ACTIVITY_OUTCOMES)[number];
 const TRIGGERS = ["auto", "manual", "schedule", "retry", "resume", "local_move", "settings", "admin"] as const;
 type Trigger = (typeof TRIGGERS)[number];
-const STATUSES = ["moved", "unconfirmed", "failed", "gone", "different", "ambiguous", "unchanged", "read", "unread", "starred", "unstarred", "answered"] as const;
+const STATUSES = ["moved", "unconfirmed", "failed", "gone", "different", "ambiguous", "unchanged", "read", "unread", "starred", "unstarred", "answered", "refused"] as const;
 type Status = (typeof STATUSES)[number];
 
 const isKind = (k: string): k is Kind => (ACTIVITY_KINDS as readonly string[]).includes(k);
@@ -77,6 +77,8 @@ export function useEntryResult() {
         if (num(c.unchanged)) parts.push(t("flagsUnchanged", { count: num(c.unchanged) }));
         if (num(c.gone)) parts.push(t("gone", { count: num(c.gone) }));
         if (num(c.ambiguous)) parts.push(t("leftThere", { count: num(c.ambiguous) }));
+        if (num(c.refused)) parts.push(t("flagsRefused", { count: num(c.refused) }));
+        if (e.details?.stopped?.length) parts.push(t("flagsStopped", { folders: e.details.stopped.join(", ") }));
         break;
       case "import_cleanup":
         parts.push(t("movedPlain", { count: e.changes }));
@@ -266,7 +268,7 @@ function MessageTable({ rows }: { rows: ActivityMessage[] }) {
                 className={cn(
                   "py-1 pr-2",
                   m.status === "unconfirmed" && "text-amber-700 dark:text-amber-400",
-                  m.status === "failed" && "text-destructive",
+                  (m.status === "failed" || m.status === "refused") && "text-destructive",
                 )}
               >
                 {isStatus(m.status) ? t(`statuses.${m.status}`) : m.status}

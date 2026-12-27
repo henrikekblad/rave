@@ -1049,6 +1049,20 @@ describe("Accounts", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ flags_to_source: false })));
   });
 
+  it("says which folders the account's server refused read, starred and answered in (#274)", async () => {
+    accounts = [gmail, { ...work, flags_to_source: true, flags_refused: ["Shared/Team"] }];
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).getByTestId("flags-refused").textContent).toMatch(/^The account's server refused these changes in Shared\/Team .+ Turn this off and on again/);
+  });
+
+  it("says nothing of refused folders while sending back is off", async () => {
+    accounts = [gmail, { ...work, flags_to_source: false, flags_refused: ["Shared/Team"] }];
+    renderIt();
+    const d = await card("Work");
+    expect(within(d).queryByTestId("flags-refused")).toBeNull();
+  });
+
   it("offers the Trash level and previews the deletions that go at the source", async () => {
     accounts = [gmail, { ...work, mirror_deletes: "deleted" }];
     api.put.mockResolvedValue({});

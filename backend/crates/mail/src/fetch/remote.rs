@@ -206,14 +206,17 @@ pub trait RemoteSession: Send {
     async fn uid_move(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
     /// UID COPY.
     async fn uid_copy(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
-    /// UID STORE +FLAGS.SILENT (\Deleted).
+    /// UID STORE +FLAGS.SILENT (\Deleted). Refused by the server:
+    /// [`codes::REFUSED`](super::codes::REFUSED).
     async fn mark_deleted(&mut self, uids: &[u32]) -> Result<(), FetchError>;
     /// UID STORE +FLAGS.SILENT (`add`) or -FLAGS.SILENT of these system
     /// flags (`\Seen`, `\Flagged`, `\Answered`) on messages of the
     /// selected folder; a UID gone meanwhile is skipped by the server.
+    /// Refused by the server (a read-only folder, an ACL, a full quota):
+    /// [`codes::REFUSED`](super::codes::REFUSED), nothing taken as changed.
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError>;
     /// UID EXPUNGE (RFC 4315, UIDPLUS): removes only these UIDs. There is
-    /// deliberately no plain EXPUNGE here.
+    /// deliberately no plain EXPUNGE here. Refused: [`codes::REFUSED`](super::codes::REFUSED).
     async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError>;
     /// IDLE in the selected folder until the server reports a change (true),
     /// `check` passes or `wake` is notified (false). `None`: no time limit
@@ -522,10 +525,21 @@ const META_TIMEOUT: Duration = Duration::from_secs(30);
 /// What a command other than a body FETCH may answer, in bytes (200 000 UIDs
 /// of SEARCH are about 1.4 MB, the header FETCH of 200 messages far less).
 const META_BUDGET: u64 = 16 << 20;
-/// UIDs one SEARCH covers. A server answers a SEARCH on one `* SEARCH` line;
+/// UIDs one SEARCH covers in a folder with more messages than this (see
+/// `search_span`). A server answers a SEARCH on one `* SEARCH` line;
 /// 50 000 UIDs of up to 10 digits stay well under `META_RESPONSE`, however many
 /// messages the folder has (Gmail's All Mail: millions of UIDs).
 const SEARCH_WINDOW: u32 = 50_000;
+
+/// How many UIDs one SEARCH covers in a folder of `exists` messages: all of
+/// them when it holds no more than `SEARCH_WINDOW`, as no answer can be longer
+/// than that, else `window`. UIDs only have to ascend: some servers number a
+/// few hundred messages up to 1 700 000 000, and going through those window by
+/// window takes tens of thousands of searches.
+pub fn search_span(exists: u32, window: u32) -> u32 {
+    if exists <= SEARCH_WINDOW { u32::MAX } else { window }
+}
+
 /// The largest single response such a command may make async-imap buffer
 /// (a SEARCH line of 200 000 UIDs fits; a header literal is far smaller).
 const META_RESPONSE: usize = 4 << 20;
@@ -561,6 +575,11 @@ async fn timed_for<T>(limit: Duration, f: impl std::future::Future<Output = Resu
 
 async fn timed<T>(f: impl std::future::Future<Output = Result<T, async_imap::error::Error>>) -> Result<T, FetchError> {
     timed_for(META_TIMEOUT, f).await
+}
+
+/// The other server refused a change; `text` is its answer.
+fn refused(text: &str) -> FetchError {
+    FetchError::new(super::codes::REFUSED, "The other server refused the change").with_detail(text)
 }
 
 /// A stream of answers was longer than asked for: the session is out of step.
@@ -671,6 +690,7 @@ impl RealConnector {
             limit,
             max_literal: self.max_literal,
             top_uid: None,
+            exists: 0,
             caps: None,
         })
     }
@@ -711,6 +731,8 @@ struct RealSession {
     max_literal: u64,
     /// The highest UID the selected folder can have (UIDNEXT - 1 from SELECT).
     top_uid: Option<u32>,
+    /// Messages in the selected folder (EXISTS from SELECT).
+    exists: u32,
     /// CAPABILITY after login, once asked.
     caps: Option<Vec<String>>,
 }
@@ -738,6 +760,23 @@ impl RealSession {
         r
     }
 
+    /// A command answered by its tagged status alone (`UID STORE ….SILENT`,
+    /// `UID EXPUNGE`), with that status checked: async-imap's `uid_store`
+    /// and `uid_expunge` streams end quietly on a `NO` or `BAD`, so a refused
+    /// change looked like one made. A refusal (a read-only folder, an ACL, a
+    /// full quota) is [`codes::REFUSED`](super::codes::REFUSED) and keeps
+    /// the session, which is still in step; anything else drops it.
+    /// Untagged answers go to the side channel, as for any other command.
+    async fn tagged(&mut self, command: String) -> Result<(), FetchError> {
+        let s = self.s(META_BUDGET)?;
+        match tokio::time::timeout(COMMAND_TIMEOUT, s.run_command_and_check_ok(command)).await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(async_imap::error::Error::No(text) | async_imap::error::Error::Bad(text))) => Err(refused(&text)),
+            Ok(Err(e)) => self.check(Err(protocol(e))),
+            Err(_) => self.check(Err(connect_failed(ConnectError::Timeout))),
+        }
+    }
+
     /// The highest UID in the selected folder: UIDNEXT - 1, else asked for (`UID *`).
     async fn top(&mut self) -> Result<u32, FetchError> {
         if let Some(top) = self.top_uid {
@@ -748,8 +787,8 @@ impl RealSession {
         Ok(top)
     }
 
-    /// `criteria` searched window by window over UIDs `from..=top` (see
-    /// `SEARCH_WINDOW`), keeping at most `cap` UIDs: the lowest ones, or with
+    /// `criteria` searched over UIDs `from..=top`, window by window in a big
+    /// folder (see `search_span`), keeping at most `cap` UIDs: the lowest ones, or with
     /// `latest` the highest (searching from the top down). Ascending.
     async fn search_windows(&mut self, criteria: &str, from: u32, cap: usize, latest: bool) -> Result<Vec<u32>, FetchError> {
         let top = self.top().await?;
@@ -758,14 +797,15 @@ impl RealSession {
         if top < from {
             return Ok(found);
         }
-        let windows = (top - from) / SEARCH_WINDOW + 1;
+        let span = search_span(self.exists, SEARCH_WINDOW);
+        let windows = (top - from) / span + 1;
         for i in 0..windows {
             let (start, end) = if latest {
-                let end = top - i * SEARCH_WINDOW;
-                (end.saturating_sub(SEARCH_WINDOW - 1).max(from), end)
+                let end = top - i * span;
+                (end.saturating_sub(span - 1).max(from), end)
             } else {
-                let start = from + i * SEARCH_WINDOW;
-                (start, start.saturating_add(SEARCH_WINDOW - 1).min(top))
+                let start = from + i * span;
+                (start, start.saturating_add(span - 1).min(top))
             };
             let mut uids = self.search(format!("UID {start}:{end} {criteria}").trim_end().to_string()).await?;
             uids.retain(|u| (start..=end).contains(u));
@@ -856,6 +896,7 @@ impl RemoteSession for RealSession {
             other => self.check(other)?,
         };
         self.top_uid = mb.uid_next.filter(|&n| n > 0).map(|n| n - 1);
+        self.exists = mb.exists;
         Ok(Selected {
             uid_validity: mb.uid_validity.unwrap_or(0),
             uid_next: mb.uid_next.unwrap_or(0),
@@ -996,15 +1037,7 @@ impl RemoteSession for RealSession {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uid_set(uids);
-        let s = self.s(META_BUDGET)?;
-        let r = timed_for(COMMAND_TIMEOUT, async {
-            let stream = s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?;
-            let _ = stream.collect::<Vec<_>>().await;
-            Ok(())
-        })
-        .await;
-        self.check(r)
+        self.tagged(format!("UID STORE {} +FLAGS.SILENT (\\Deleted)", uid_set(uids))).await
     }
 
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError> {
@@ -1017,29 +1050,14 @@ impl RemoteSession for RealSession {
         }
         let set = uid_set(uids);
         let query = format!("{}FLAGS.SILENT ({})", if add { "+" } else { "-" }, flags.join(" "));
-        let s = self.s(META_BUDGET)?;
-        let r = timed_for(COMMAND_TIMEOUT, async {
-            let stream = s.uid_store(&set, &query).await?;
-            let _ = stream.collect::<Vec<_>>().await;
-            Ok(())
-        })
-        .await;
-        self.check(r)
+        self.tagged(format!("UID STORE {set} {query}")).await
     }
 
     async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError> {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uid_set(uids);
-        let s = self.s(META_BUDGET)?;
-        let r = timed_for(COMMAND_TIMEOUT, async {
-            let stream = s.uid_expunge(&set).await?;
-            let _ = stream.collect::<Vec<_>>().await;
-            Ok(())
-        })
-        .await;
-        self.check(r)
+        self.tagged(format!("UID EXPUNGE {}", uid_set(uids))).await
     }
 
     async fn idle(&mut self, check: Option<Duration>, wake: &Notify) -> Result<bool, FetchError> {
@@ -1124,6 +1142,7 @@ impl RemoteSession for RealSession {
             other => self.check(other)?,
         };
         self.top_uid = mb.uid_next.filter(|&n| n > 0).map(|n| n - 1);
+        self.exists = mb.exists;
         Ok(Selected { uid_validity: mb.uid_validity.unwrap_or(0), uid_next: mb.uid_next.unwrap_or(0), exists: mb.exists })
     }
 
@@ -1468,6 +1487,59 @@ mod tests {
         assert!(s.select("INBOX").await.is_err(), "session dropped");
     }
 
+    /// UID STORE and UID EXPUNGE answered NO or BAD (a read-only folder, an
+    /// ACL, a full quota) are refusals, not changes made (async-imap's
+    /// streams end quietly on them); the session stays in step for the next
+    /// command, and a move that cannot mark the original `\Deleted` stops
+    /// before UID EXPUNGE.
+    #[tokio::test]
+    async fn a_refused_store_or_expunge_is_an_error_and_the_session_stays() {
+        static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let port = hostile(|line, tag| {
+            let command = line.split_once(' ').map(|(_, c)| c).unwrap_or("");
+            SEEN.lock().unwrap().push(command.to_string());
+            if command.starts_with("CAPABILITY") {
+                format!("* CAPABILITY IMAP4rev1 UIDPLUS\r\n{tag} OK done\r\n")
+            } else if command.starts_with("UID STORE 5 ") {
+                format!("{tag} NO [CANNOT] Mailbox is read-only\r\n")
+            } else if command.starts_with("UID STORE 6 ") {
+                format!("{tag} BAD [CLIENTBUG] Not here\r\n")
+            } else if command.starts_with("UID EXPUNGE") {
+                format!("{tag} NO [NOPERM] Permission denied\r\n")
+            } else if command.starts_with("UID STORE") {
+                format!("* 1 FETCH (UID 7 FLAGS (\\Seen))\r\n{tag} OK done\r\n")
+            } else {
+                format!("{tag} OK done\r\n")
+            }
+            .into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        s.select("INBOX").await.unwrap();
+        let e = s.store_flags(&[5], true, &["\\Seen"]).await.unwrap_err();
+        assert_eq!(e.code, super::super::codes::REFUSED);
+        assert!(e.detail.as_deref().is_some_and(|d| d.contains("read-only")), "{e:?}");
+        assert_eq!(s.store_flags(&[6], false, &["\\Flagged"]).await.unwrap_err().code, super::super::codes::REFUSED);
+        s.store_flags(&[7], true, &["\\Seen"]).await.unwrap();
+        assert_eq!(s.move_to(&[5], "Trash").await.unwrap_err().code, super::super::codes::REFUSED);
+        assert_eq!(s.move_to(&[7], "Trash").await.unwrap_err().code, super::super::codes::REFUSED);
+        s.select("INBOX").await.expect("the session is kept");
+        let sent: Vec<String> = SEEN.lock().unwrap().iter().filter(|c| c.starts_with("UID ")).cloned().collect();
+        assert_eq!(
+            sent,
+            [
+                "UID STORE 5 +FLAGS.SILENT (\\Seen)",
+                "UID STORE 6 -FLAGS.SILENT (\\Flagged)",
+                "UID STORE 7 +FLAGS.SILENT (\\Seen)",
+                "UID COPY 5 \"Trash\"",
+                "UID STORE 5 +FLAGS.SILENT (\\Deleted)",
+                "UID COPY 7 \"Trash\"",
+                "UID STORE 7 +FLAGS.SILENT (\\Deleted)",
+                "UID EXPUNGE 7",
+            ]
+        );
+    }
+
     /// The estimate's size FETCH asks for RFC822.SIZE alone, by sequence
     /// number; unasked answers (another client's flag change, a message not
     /// asked for) are not counted.
@@ -1546,6 +1618,38 @@ mod tests {
         assert_eq!(latest, (BIG_LAST - 1999..=BIG_LAST).collect::<Vec<_>>());
         assert!(BIG_SEARCHES.load(std::sync::atomic::Ordering::Relaxed) - searches <= 2);
         assert_eq!(s.select("INBOX").await.unwrap().uid_validity, 7, "still in step");
+    }
+
+    /// Few messages with UIDs far apart, up to 1.75 billion: one search each,
+    /// not one per window of UIDs.
+    #[tokio::test]
+    async fn sparse_uids_take_one_search() {
+        const UIDS: [u32; 3] = [3, 1_600_000_000, 1_755_226_107];
+        static SEARCHES: AtomicUsize = AtomicUsize::new(0);
+        let port = hostile(|line, tag| {
+            if line.contains(" SELECT ") {
+                return format!("*!* 3 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n* OK [UIDNEXT 1755226108] x\r\n{tag} OK [READ-WRITE] done\r\n").into_bytes();
+            }
+            let Some(rest) = line.split("UID SEARCH UID ").nth(1) else {
+                return format!("{tag} OK\r\n").into_bytes();
+            };
+            SEARCHES.fetch_add(1, Ordering::Relaxed);
+            let (a, b) = rest.split(' ').next().unwrap().split_once(':').unwrap();
+            let (a, b): (u32, u32) = (a.parse().unwrap(), b.parse().unwrap());
+            let ids: Vec<String> = UIDS.iter().filter(|u| (a..=b).contains(u)).map(u32::to_string).collect();
+            format!("* SEARCH {}\r\n{tag} OK done\r\n", ids.join(" ")).into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        s.select("INBOX").await.unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        assert_eq!(s.uids_after(0).await.unwrap(), UIDS);
+        assert_eq!(s.uids_after(3).await.unwrap(), UIDS[1..]);
+        assert_eq!(s.uids_after(UIDS[2]).await.unwrap(), Vec::<u32>::new());
+        assert_eq!(s.uids_since(day).await.unwrap(), UIDS);
+        assert_eq!(s.uids_before(day).await.unwrap(), UIDS);
+        assert_eq!(s.uids_latest(2).await.unwrap(), UIDS[1..]);
+        assert_eq!(SEARCHES.load(Ordering::Relaxed), 5, "one each, none above the top");
     }
 
     /// Gmail's FETCH with X-GM-* items: labels (quoted, atoms, modified

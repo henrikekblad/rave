@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "Le courrier déjà dans la corbeille ici quand cette option est activée reste à la source.",
       "flagsToSource": "Renvoyer lu, suivi et répondu vers {account}",
       "flagsToSourceHint": "Après chaque relève, ce que vous marquez ici comme lu ou non lu, suivi ou non suivi, ou auquel vous répondez, est aussi appliqué au message à la source. Les changements faits là-bas ne sont pas ramenés ici. Le courrier importé n'est jamais touché.",
+      "flagsRefused": "Le serveur du compte a refusé ces modifications dans {folders} plusieurs fois de suite (dossier en lecture seule, autorisation manquante ou boîte pleine), Rave ne les y envoie donc plus. Désactivez puis réactivez l'option pour réessayer.",
       "mirrorPreview": "Aperçu des suppressions à la source",
       "mirrorToTrash": "{count, plural, =0 {Rien de supprimé ici n'attend d'être retiré à la source.} one {# message supprimé ici va dans {trash} au prochain passage.} other {# messages supprimés ici vont dans {trash} au prochain passage.}}",
       "mirrorBlockedNoTrash": "Les suppressions ne sont pas encore transmises : le compte n'a aucun dossier marqué comme corbeille, et le courrier n'y est jamais supprimé directement. Elles attendent qu'il en ait un.",
@@ -4006,7 +4007,8 @@
         "unread": "Marqué non lu",
         "starred": "Suivi",
         "unstarred": "Plus suivi",
-        "answered": "Marqué répondu"
+        "answered": "Marqué répondu",
+        "refused": "Refusé par le serveur"
       },
       "columns": {
         "status": "Résultat",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "supprimé définitivement ici",
         "flagsUpdated": "{count, plural, one {# message mis à jour à la source} other {# messages mis à jour à la source}}",
         "flagsUnchanged": "{count} déjà ainsi là-bas",
+        "flagsRefused": "{count} refusé(s) par le serveur",
+        "flagsStopped": "plus envoyé à {folders}",
         "imported": "{count, plural, one {# message importé} other {# messages importés}}",
         "alreadyHere": "{count} déjà ici",
         "importFailed": "{count} en échec",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Les connexions non chiffrées ne sont pas autorisées ; choisissez SSL/TLS ou STARTTLS",
       "fetchStarttlsFailed": "Le serveur n’a pas démarré de connexion chiffrée (STARTTLS)",
       "fetchProtocol": "Le serveur de l’autre compte a répondu de façon inattendue : {detail}",
+      "fetchRefused": "Le serveur de l'autre compte a refusé la modification (dossier en lecture seule, autorisation manquante ou boîte pleine)",
       "fetchFolderMissing": "Un dossier manque dans l’autre compte : {detail}",
       "fetchDeliveryFailed": "Impossible de stocker ici les e-mails récupérés : {detail}",
       "fetchNeedsLogin": "En attente de votre connexion à Rave : sans LMTP, les e-mails récupérés sont stockés avec vos identifiants",

@@ -6,6 +6,17 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Boards keep up to 200 milestones**. Released milestones count too, and they pile up with every release, so a board that made releases often reached the old cap of 50 and could not add the next one. A board now has up to 200 milestones, of them 50 open. On a shared board, members on Rave 0.28.0 or older see only the first 50 milestones, and cannot save the board's milestones while it has more, until they update. See [Tasks](docs/tasks.md).
+
+### Fixed
+
+- **A change a connected account's server refuses is no longer counted as sent back**. When *Send read, starred and answered back* met a folder whose server refuses the change (a read-only or shared folder, missing permission, a full mailbox), Rave took the change as made and did not try it again. Now it stays unsent and is tried again after the usual wait, while the other folders still go; the Activity log lists each refused message as *Refused by the server*. After three refusals in a row Rave stops sending changes to that folder, and the account's card under Settings → Accounts names the folder; turn the option off and on again to try once more. See [Other accounts](docs/other-accounts.md#send-read-starred-and-answered-back). (Board card #274)
+- **Refused changes in your own mailbox and at connected accounts are errors again**. Marking mail read or starred, tagging it or *Mark all as read* in a folder where your mail server refuses the change (read-only, no permission, a full mailbox) now counts as failed instead of done; and deletions or cleanup passed on to a connected account whose server has no MOVE and refuses to mark the original deleted now count as not moved, instead of moved while the message stayed. (Board card #274)
+
+## [0.28.0] – 2026-12-27
+
 ### Added
 
 - **All Sent, All Drafts and All Archive**. Right under the Inbox, the folder list now gathers each kind of folder from your own mailbox and every shared mailbox you are in, with the folders under them (`Sent/2019`, `Archive/2023`), in one list, newest first. Each row says whose mail it is: the shared mailbox's name, or in your own Sent the account whose address you sent it from. Everything works on the message where it is: a draft opens in the composer, and archive, delete and spam take each message to its own mailbox's folder, never from a shared mailbox into yours, and archiving leaves mail in a folder under an archive where it is. An entry shows only when it has more than one folder to gather, with its unread count (for drafts, the drafts waiting). Your other accounts' mail already comes into your one mailbox, so your own Sent holds what you sent from every address. They are the searches `in:all-sent`, `in:all-drafts` and `in:all-archive`, which you can narrow with the rest of the search syntax or save. See [Mail](docs/mail.md#all-sent-all-drafts-and-all-archive). (Board card #267)
@@ -39,6 +50,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **The redirect URI hint in the SSO provider form shows its text again**. Under Settings → Security → *SSO providers*, the hint under *Redirect URI* showed its message key, `settings.security.sso.redirectUriHint`, in every language. It now shows the callback path, with the provider ID filled in once one is typed. ([#179](https://github.com/henrikekblad/rave/issues/179))
 - **The Files preview pane in narrower windows**. With the preview pane and the details both on, a window without room for all three squeezed the preview pane to a sliver: a file's name and buttons from its header were drawn over the title of the details, the "Select a file to see it here." line stood one word a line at the side, and the details' own buttons (*Keep files...*) were cut off at the window's edge. The list and the details now give way (down to their narrowest) before the preview pane does, and with a folder in the details the preview pane no longer says to select a file.
 - **Attachment warnings and signed mail on messages opened before the upgrade**. Mail whose body Rave had stored before attachments were checked now gets the warnings its attachments' names call for (web pages, SVG pictures, OneNote files, `.url` shortcuts...) when opened; what only the file's data can tell, such as macros in an old `.doc`, is checked for mail fetched from now on. A detached-signed S/MIME message stored before is fetched again, so only its signed part shows.
 - **Signed OpenPGP mail shows only its signed part**. As for S/MIME, a part someone put after the signature of a PGP/MIME signed message (a text or a file beside a genuine signed message) is no longer shown, listed as an attachment or read by search, and the signature line says *Invalid signature*, so added content never shows under a good signature. See [Mail](docs/mail.md#pgp).
@@ -53,8 +65,23 @@ version may change configuration or behaviour. Details of each change are in
 - **A signed message no longer shows a paperclip in the list when the signature is its only attachment** (S/MIME or OpenPGP). Messages synced earlier lose the mark the next time they are opened. Only the signature in its place (the second part of the signed message) is left out: a `.p7s` or `.asc` file attached anywhere else still counts.
 - **The Proxmox installer no longer stops after installing curl when run from the Proxmox web shell**. A short step in the container could be hung up (exit 129) when the script ran in an interactive shell, and the error named the step before it. Commands in the container now run without the terminal, a hang-up is tried once more, and each step names itself. ([#175](https://github.com/henrikekblad/rave/issues/175))
 - **Resume on a *Make searchable* job that is just stopping is no longer lost**. Pressing *Resume* as a stopped job finished the files it was on could answer that the job went on, while the job ended stopped anyway with the rest of its files left. Resume and the end of the job are now decided one at a time: either the job goes on, or it has already stopped and Resume starts it again where it stood. A stop or resume arriving as a round of files was being recorded could also, rarely, end the job as failed; it no longer does. See [Files](docs/files.md#working-with-files).
+- **Connected accounts whose server numbers messages with very large, widely spaced UIDs**. On such a server (seen with a university's, where a few hundred messages have numbers up to 1.7 billion) checking for new mail and *Import the whole account* never finished, while Rave kept sending the server searches that found nothing. Rave now asks for all the numbers at once in folders with up to 50 000 messages.
 
 Thanks to @turnipy for asking for touch controls at any screen size (#174).
+
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The WhatsApp bridge posts the same "Incoming call" line whether you answer the call on your phone or miss it, so Rave does not count call lines as unread or push them. The phone's WhatsApp still shows missed calls.
+- **Sending read, starred and answered back to a connected account** counts a change as sent when the server refuses it (a read-only folder, an ACL or a full quota), so it is not tried again.
+- **A connected account's folder with more than 50 000 messages and very widely spaced UIDs** is still checked in many searches; folders up to 50 000 messages take one.
+- **The umbrelOS app has no document editors yet.** It has the Office previews; the Docker stack, the all-in-one image, CasaOS and the Debian/Proxmox install can have the editors.
+- **Turning a Google account's calendar off with *Keep the events* a second time** makes a second copy of the kept calendar.
+- **Repeating events with extra dates (RDATE) from other apps:** changing the repetition of such a series in Rave's web calendar drops the extra dates, and an imported `.ics` file keeps neither extra nor removed dates.
+- **The Debian/Proxmox install with an existing mail server** has no Administration in the web: users and passwords are the mail server's.
+- **WordCraft and GridCraft are temporary builds** from fork releases until the fixes are released upstream.
+- **Chat and mail notifications as conversations on Android** come with app 0.28.0, after Google Play's review.
+
+Thanks to @wanzhao-ysy for the fix for servers with widely spaced UIDs (#178) and the SSO hint report (#179), @turnipy for the touch and flag sync-back requests (#174, #176), @McColdewey for the Proxmox install report (#175), and everyone else who opened issues.
 
 ## [0.27.0] – 2026-12-24
 

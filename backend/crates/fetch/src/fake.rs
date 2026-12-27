@@ -102,6 +102,8 @@ pub struct FakeState {
     pub refuse_sizes: u32,
     /// Messages asked for by each size FETCH.
     pub size_fetches: Vec<usize>,
+    /// How many times UIDs were searched for (`search_uids`).
+    pub searches: usize,
     /// The folder is removed at the source on its n-th SELECT/EXAMINE.
     pub remove_on_select: Option<(String, usize)>,
     /// The `check` of every IDLE (the fake waits for it, or for a wake).
@@ -110,6 +112,9 @@ pub struct FakeState {
     pub stores: Vec<(String, Vec<u32>, String, Vec<String>)>,
     /// The next this many flag STOREs fail and break the session.
     pub fail_stores: u32,
+    /// The next this many flag STOREs in a folder are refused (a tagged NO,
+    /// as for a read-only folder: the session stays usable, nothing changed).
+    pub refuse_stores: std::collections::HashMap<String, u32>,
 }
 
 /// The connection dropping, as the real session reports it.
@@ -513,6 +518,7 @@ impl RemoteSession for FakeSession {
     /// `X-GM-LABELS \X`, as the import asks them.
     async fn search_uids(&mut self, criteria: &str) -> Result<Vec<u32>, FetchError> {
         self.alive()?;
+        self.server.state.lock().unwrap().searches += 1;
         let rest = criteria.strip_prefix("UID ").ok_or_else(|| FetchError::new(codes::PROTOCOL, "BAD search"))?;
         let (set, filter) = rest.split_once(' ').map(|(a, b)| (a, Some(b))).unwrap_or((rest, None));
         let in_set = |uid: u32| {
@@ -657,6 +663,10 @@ impl RemoteSession for FakeSession {
                 drop(s);
                 self.broken = true;
                 return Err(dropped());
+            }
+            if let Some(n) = s.refuse_stores.get_mut(&folder).filter(|n| **n > 0) {
+                *n -= 1;
+                return Err(FetchError::new(codes::REFUSED, "The other server refused the change").with_detail("code: Some(Cannot), info: Some(\"Mailbox is read-only\")"));
             }
             s.stores.push((folder, uids.to_vec(), if add { "+" } else { "-" }.into(), flags.iter().map(|f| f.to_string()).collect()));
         }

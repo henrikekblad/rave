@@ -79,6 +79,7 @@ export const SERVER_ERROR_KEYS = {
   FETCH_PLAIN_NOT_ALLOWED: "fetchPlainNotAllowed",
   FETCH_STARTTLS_FAILED: "fetchStarttlsFailed",
   FETCH_PROTOCOL: "fetchProtocol",
+  FETCH_REFUSED: "fetchRefused",
   FETCH_FOLDER_MISSING: "fetchFolderMissing",
   FETCH_DELIVERY_FAILED: "fetchDeliveryFailed",
   FETCH_NEEDS_LOGIN: "fetchNeedsLogin",

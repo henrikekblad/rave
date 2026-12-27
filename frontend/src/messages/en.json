@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "Mail already in the Trash here when this is turned on stays at the source.",
       "flagsToSource": "Send read, starred and answered back to {account}",
       "flagsToSourceHint": "After each fetch, what you mark read or unread, star or unstar, or answer here is set on the message at the source too. Changes made there are not brought back here. Imported mail is never touched.",
+      "flagsRefused": "The account's server refused these changes in {folders} several times in a row (a read-only folder, missing permission or a full mailbox), so Rave no longer sends them there. Turn this off and on again to try once more.",
       "mirrorPreview": "Preview deletions at the source",
       "mirrorToTrash": "{count, plural, =0 {Nothing deleted here is waiting to go at the source.} one {# message deleted here goes to {trash} on the next run.} other {# messages deleted here go to {trash} on the next run.}}",
       "mirrorBlockedNoTrash": "Deletions are not passed on yet: the account has no folder marked as its trash, and mail there is never deleted outright. They wait until it has one.",
@@ -4006,7 +4007,8 @@
         "unread": "Marked unread",
         "starred": "Starred",
         "unstarred": "Unstarred",
-        "answered": "Marked answered"
+        "answered": "Marked answered",
+        "refused": "Refused by the server"
       },
       "columns": {
         "status": "Result",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "deleted for good here",
         "flagsUpdated": "{count, plural, one {# message updated at the source} other {# messages updated at the source}}",
         "flagsUnchanged": "{count} already so there",
+        "flagsRefused": "{count} refused by the server",
+        "flagsStopped": "no longer sent to {folders}",
         "imported": "{count, plural, one {# message imported} other {# messages imported}}",
         "alreadyHere": "{count} already here",
         "importFailed": "{count} failed",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Unencrypted connections are not allowed; choose SSL/TLS or STARTTLS",
       "fetchStarttlsFailed": "The server did not start an encrypted connection (STARTTLS)",
       "fetchProtocol": "The other account's server answered unexpectedly: {detail}",
+      "fetchRefused": "The other account's server refused the change (a read-only folder, missing permission or a full mailbox)",
       "fetchFolderMissing": "A folder is missing in the other account: {detail}",
       "fetchDeliveryFailed": "Storing fetched mail here failed: {detail}",
       "fetchNeedsLogin": "Waiting for you to sign in to Rave: without LMTP, fetched mail is stored with your login",

@@ -255,6 +255,21 @@ describe("labels, milestones and numbers", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/tasks/lists/1/milestones", { milestones: expect.any(Array) }));
   });
 
+  it("adds milestones past 50 when the older ones are released, up to 50 open", async () => {
+    const released = Array.from({ length: 60 }, (_, i): BoardMilestone => ({ id: `r${i}`, name: `0.${i}`, date: "2026-12-01", state: "released" }));
+    setup(board({ milestones: released }));
+    await screen.findByTestId("task-board");
+    fireEvent.click(screen.getByRole("button", { name: "Board settings" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Labels & milestones" }));
+    const dialog = await screen.findByRole("dialog", { name: "Labels and milestones" });
+    const add = within(dialog).getByRole("button", { name: "Add milestone" });
+    for (let i = 0; i < 50; i++) {
+      expect((add as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(add);
+    }
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("hides the editor and the release from a member of a shared board", async () => {
     const shared = { account: "main" as const, room_id: "!r:example.com", user_id: "@me:example.com", role: "member" as const, members: 2, notices: true, can_manage: false, can_invite: false, can_set_roles: false, newer_format: false, pending: 0, loaded: true };
     api.get.mockClear();

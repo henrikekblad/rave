@@ -5,7 +5,10 @@ import type { Board, BoardCard, BoardLabel, BoardMilestone, LabelColor, Task } f
 export const LABEL_COLORS: LabelColor[] = ["gray", "blue", "red", "green", "yellow", "purple", "pink", "orange", "teal"];
 /** As the server allows (tasks::marks). */
 export const MAX_LABELS = 50;
-export const MAX_MILESTONES = 50;
+/** Milestones on a board, released ones included (as the server's cap). */
+export const MAX_MILESTONES = 200;
+/** Milestones not released yet on a board. */
+export const MAX_OPEN_MILESTONES = 50;
 export const MAX_NAME_CHARS = 60;
 export const MAX_CARD_LABELS = 20;
 
