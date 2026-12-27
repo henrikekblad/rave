@@ -5,15 +5,11 @@
 //!
 //! The language is the one the user picked under Settings → Appearance, else on
 //! "auto" the browser language last seen ([`crate::ocr::langs`]), else
-//! English; it is cached per user and forgotten when either changes. A key a
-//! catalog lacks comes from English.
+//! English; it is cached per user and forgotten when either changes
+//! (`rave_core::lang`). A key a catalog lacks comes from English.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
-
-use dashmap::DashMap;
-
-use crate::db;
 
 /// The catalogs, by interface language code.
 const CATALOGS: [(&str, &str); 12] = [
@@ -44,10 +40,10 @@ static PARSED: LazyLock<HashMap<&'static str, Catalog>> = LazyLock::new(|| {
         .collect()
 });
 
-/// The language code a catalog exists for, if any.
-pub fn supported(lang: &str) -> Option<&'static str> {
-    CATALOGS.iter().map(|(l, _)| *l).find(|l| *l == lang)
-}
+/// The language code a catalog exists for, if any; the user's language,
+/// cached per user, and forgetting it (rave-core's `lang`, whose codes are
+/// these catalogs'), at their old paths.
+pub use rave_core::lang::{forget, lang_for, supported};
 
 /// The CLDR plural category of `n` in `lang` (whole numbers): Russian has
 /// one/few/many, French counts 0 as one, the others only 1.
@@ -190,39 +186,6 @@ fn fill(template: &str, args: &[(&str, &str)]) -> String {
         out = out.replace(&format!("{{{name}}}"), value);
     }
     out
-}
-
-/// What the language was worked out to, per user.
-static CACHE: LazyLock<DashMap<String, &'static str>> = LazyLock::new(DashMap::new);
-
-/// The language of a user's pushes: their chosen interface language, else
-/// (on "auto") the browser language last seen, else English.
-pub async fn lang_for(pool: &db::pool::DbPoolManager, server_db: Option<&db::server::ServerDb>, user_hash: &str) -> &'static str {
-    if let Some(l) = CACHE.get(user_hash) {
-        return *l;
-    }
-    let chosen: Result<_, String> = db::pool::with_user_db(pool, user_hash, |c| Ok(db::display_preferences::get_preferences(c)?.language)).await;
-    let Ok(chosen) = chosen else { return "en" };
-    let lang = match supported(&chosen) {
-        Some(l) => l,
-        None => match server_db {
-            Some(sdb) => {
-                let key = crate::ocr::langs::meta_key(user_hash);
-                match db::server::with_server_db(sdb, move |c| db::server::meta(c, &key)).await {
-                    Ok(seen) => seen.as_deref().and_then(supported).unwrap_or("en"),
-                    Err(_) => return "en",
-                }
-            }
-            None => "en",
-        },
-    };
-    CACHE.insert(user_hash.to_string(), lang);
-    lang
-}
-
-/// The user's language may have changed (the setting, or the browser's).
-pub fn forget(user_hash: &str) {
-    CACHE.remove(user_hash);
 }
 
 /// A notice about the user's account ([`crate::web_push::WebPush::push_notice`]).

@@ -1,5 +1,5 @@
-//! HTTP for calendar sources (ICS subscriptions and CalDAV accounts): a
-//! guarded client for URLs that users type.
+//! HTTP for calendar sources (ICS subscriptions and CalDAV accounts) and
+//! the other URLs that users type: a guarded client.
 //!
 //! - Names resolve through [`PolicyResolver`] inside reqwest's own connect (no
 //!   rebinding gap) and proxies from the environment are ignored
@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
-use crate::net_guard::{is_metadata_ip, is_non_public_ip};
+use rave_mail::net_guard::{is_metadata_ip, is_non_public_ip};
 
 /// Largest calendar body fetched.
 pub const MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
@@ -39,7 +39,7 @@ pub const TOTAL_TIMEOUT: Duration = Duration::from_secs(120);
 /// Longest URL accepted.
 pub const MAX_URL_LEN: usize = 4096;
 /// Marks the resolver's refusals in reqwest's error chain.
-pub(crate) const REFUSED_MARK: &str = "calendar host not allowed";
+pub const REFUSED_MARK: &str = "calendar host not allowed";
 
 /// The private hosts calendar URLs may reach (`CALENDAR_ALLOWED_PRIVATE_HOSTS`).
 #[derive(Debug, Clone, Default)]
@@ -91,7 +91,7 @@ impl PrivateHosts {
     }
 
     /// Whether `host` is listed by name (with any port).
-    pub(crate) fn name_listed(&self, host: &str) -> bool {
+    pub fn name_listed(&self, host: &str) -> bool {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
         self.names.iter().any(|(n, _)| *n == host)
     }
@@ -220,20 +220,20 @@ pub struct CalendarHttp {
 
 impl CalendarHttp {
     pub fn new(policy: PrivateHosts) -> Result<Self, String> {
-        Self::build(policy, concat!("Rave/", env!("CARGO_PKG_VERSION"), " (calendar)"), false, "text/calendar, application/calendar+json;q=0.1, */*;q=0.5", MAX_BODY_BYTES)
+        Self::build(policy, format!("Rave/{} (calendar)", crate::version::server()), false, "text/calendar, application/calendar+json;q=0.1, */*;q=0.5", MAX_BODY_BYTES)
     }
 
     /// The same guarded client for files that are signed in themselves
-    /// (S/MIME revocation lists, `crate::smime_crl`): public hosts over plain
+    /// (S/MIME revocation lists, the server's `smime_crl`): public hosts over plain
     /// http too, as their distribution points mostly are; bodies up to
     /// `max_body`.
     pub fn for_signed_files(policy: PrivateHosts, agent: &'static str, accept: &'static str, max_body: usize) -> Result<Self, String> {
-        Self::build(policy, agent, true, accept, max_body)
+        Self::build(policy, agent.to_string(), true, accept, max_body)
     }
 
-    fn build(policy: PrivateHosts, agent: &'static str, public_http: bool, accept: &'static str, max_body: usize) -> Result<Self, String> {
+    fn build(policy: PrivateHosts, agent: String, public_http: bool, accept: &'static str, max_body: usize) -> Result<Self, String> {
         let policy = Arc::new(policy);
-        let client = crate::net_guard::guarded_client()
+        let client = rave_mail::net_guard::guarded_client()
             .dns_resolver(Arc::new(PolicyResolver { policy: Arc::clone(&policy) }))
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)

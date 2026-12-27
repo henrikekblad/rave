@@ -5,7 +5,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::reminders::DueReminder;
+use crate::reminder::DueReminder;
 use crate::db;
 use crate::db::{DbError, DbResult};
 use crate::db::calendar::TimeForm;
@@ -14,7 +14,7 @@ const COLS: &str = "id, kind, ical_uid, summary, description, location, start_ti
     organizer, attendees, meeting_url, color, writable, is_primary, is_owner, reminders, guests,
     recurrence, series_id, guest_copy, recurrence_id, my_response";
 
-pub use rave_calendar::palette::{nearest_color, PALETTE};
+pub use crate::palette::{nearest_color, PALETTE};
 
 /// Times as Rave's calendar expects them. All-day events are stored with the
 /// day after the last as their end (as Google and iCalendar give it); Rave's
@@ -72,7 +72,7 @@ fn row_to_event(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Option<String>, db::
             source_uid: ical_uid,
             source_message_uid: None,
             source_message_folder: None,
-            meeting_url: r.get::<_, Option<String>>(12)?.and_then(|u| super::safe_link(&u, false)),
+            meeting_url: r.get::<_, Option<String>>(12)?.and_then(|u| crate::safe_link(&u, false)),
             color: r.get::<_, Option<String>>(13)?.map(|c| nearest_color(&c).to_string()),
             reminder_minutes: None,
             time_zone: None,
@@ -272,7 +272,7 @@ pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<DueR
         let Some((t, form)) = db::calendar::parse_stored_time(&start) else { continue };
         let start_at = match form {
             TimeForm::Utc => t.and_utc(),
-            TimeForm::Floating => match super::tz::to_utc(zone, t) {
+            TimeForm::Floating => match crate::tz::to_utc(zone, t) {
                 Some(s) => s,
                 None => continue,
             },
@@ -301,7 +301,7 @@ pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<DueR
                     title: if title.is_empty() { "(No title)".to_string() } else { title.clone() },
                     start: start_utc.clone(),
                     location: location.clone(),
-                    meeting_url: meeting_url.as_deref().and_then(|u| super::safe_link(u, false)),
+                    meeting_url: meeting_url.as_deref().and_then(|u| crate::safe_link(u, false)),
                     minutes_before: m,
                 });
             }

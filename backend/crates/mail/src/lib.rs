@@ -15,6 +15,7 @@
 //!   [`extra_ca`]: `TLS_CA_CERT_PATH`.
 //! - [`signals`]: the header facts of the split inbox; [`headers`]: the
 //!   lines Rave adds to fetched mail.
+//! - [`domain`]: a host's registrable domain (the Public Suffix List).
 //! - [`error`]: how a connection failed; [`oauth`]: SSO mailbox tokens,
 //!   which the server provides ([`oauth::MailOAuth`]).
 //!
@@ -23,6 +24,7 @@
 //! the fetch runs, workers, ledger, activity log, identities' outgoing
 //! servers and routes stay there.
 
+pub mod domain;
 pub mod error;
 pub mod extra_ca;
 pub mod fetch;

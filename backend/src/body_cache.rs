@@ -132,9 +132,8 @@ pub fn policy() -> Policy {
     POLICY.get().copied().unwrap_or_default()
 }
 
-pub fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
-}
+/// Seconds since the Unix epoch (rave-core), at its old path.
+pub use rave_core::disk::now;
 
 /// Note that a message was opened (it is then kept for `open_days`). Written
 /// at most once an hour per message.

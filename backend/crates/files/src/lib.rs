@@ -21,6 +21,8 @@
 //!   fields, notes), the rules that set them, payment details kept.
 //! - [`import`]: the import jobs (Drive, Takeout, Paperless) and their ledger;
 //!   [`archive`]: zip archives' limits against zip bombs.
+//! - [`attachment_risk`]: why a mail attachment or a file may be dangerous
+//!   (its name, its real type, a zip's entries, Office macros).
 //! - [`webdav`]: WebDAV's paths, XML, locks, ownCloud properties and
 //!   clients' scratch files.
 //!
@@ -34,6 +36,7 @@ pub mod db;
 pub mod docs;
 pub mod external;
 pub mod archive;
+pub mod attachment_risk;
 pub mod import;
 pub mod ingest;
 pub mod kinds;

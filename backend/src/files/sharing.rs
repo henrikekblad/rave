@@ -475,21 +475,10 @@ pub fn recipient(conn: &Connection, login: &str) -> Result<Option<(String, Strin
     .context("Files sharing")
 }
 
-/// Whether the owner may still share: a login with that data directory that
-/// is neither disabled nor being deleted.
-pub fn owner_active(conn: &Connection, owner_hash: &str) -> Result<bool, DbError> {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE user_hash = ?1 AND disabled_at IS NULL AND deletion_pending_at IS NULL)",
-        [owner_hash],
-        |r| r.get(0),
-    )
-    .context("Files sharing")
-}
-
-/// Whether the user's data is bound to another mail server.
-pub fn on_custom_server(conn: &Connection, user_hash: &str) -> Result<bool, DbError> {
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM custom_host_dirs WHERE user_hash = ?1)", [user_hash], |r| r.get(0)).context("Files sharing")
-}
+/// Whether the owner may still share, and whether a user's data is bound
+/// to another mail server (rave-db, which calendar sharing asks too), at
+/// their old paths.
+pub use rave_db::sharing::{on_custom_server, owner_active};
 
 /// One entry of the owner's sharing log.
 pub fn log(conn: &Connection, owner_hash: &str, link_id: Option<&str>, share_id: Option<&str>, event: &str, detail: Option<&str>, now: i64) {

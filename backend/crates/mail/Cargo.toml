@@ -37,6 +37,8 @@ mail-parser = { workspace = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
 uuid = { workspace = true }
+# A host's registrable domain (`domain`: the Public Suffix List).
+psl = "2"
 ts-rs = { workspace = true, optional = true }
 
 

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
+use crate::db;
 
 const PLURALS: [&str; 4] = ["one", "few", "many", "other"];
 
@@ -54,6 +55,13 @@ fn every_catalog_has_every_key_of_english_with_the_same_placeholders() {
             }
         }
     }
+}
+
+/// rave-core's `lang` knows the languages by these catalogs' codes.
+#[test]
+fn the_catalogs_are_the_languages_rave_core_knows() {
+    let codes: Vec<&str> = CATALOGS.iter().map(|(l, _)| *l).collect();
+    assert_eq!(codes, rave_core::lang::LANGS);
 }
 
 #[test]

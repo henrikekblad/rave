@@ -1,4 +1,5 @@
-pub mod app_tokens;
+/// App tokens and OAuth access tokens checked (rave-core), at their old path.
+pub use rave_core::app_tokens;
 /// CSRF (rave-core), at its old path.
 pub use rave_core::csrf;
 pub mod external_scope;

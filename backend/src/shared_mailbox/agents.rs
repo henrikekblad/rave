@@ -21,7 +21,7 @@
 //! member removed) counts from the next call. The session carries it
 //! ([`AgentAccess`]); `messages::access` and the MCP tools ask it.
 
-use crate::auth::app_tokens::{self, VerifiedToken};
+use crate::auth::app_tokens;
 use crate::db;
 use crate::db::DbError;
 use crate::db::shared_mailboxes as store;
@@ -30,25 +30,8 @@ use crate::error::{AppError, codes};
 /// What an agent's session carries (rave-core, with the session).
 pub use rave_core::session::AgentAccess;
 
-/// The token's reach now, for a tool call: none when the server database
-/// cannot be read (the agent then sees only the user's own mail).
-pub async fn load(server: &db::server::ServerDb, token: &VerifiedToken) -> AgentAccess {
-    let (id, login) = (token.id.clone(), token.login.clone());
-    let shared = match db::server::with_server_db(server, move |c| store::agent_reach(c, &id, &login)).await {
-        Ok(rows) => rows,
-        Err(e) => {
-            let e: DbError = e;
-            tracing::warn!(error = %e, "Shared mailboxes: an agent's reach could not be read; none for this call");
-            Vec::new()
-        }
-    };
-    AgentAccess {
-        token_id: token.id.clone(),
-        token_name: token.name.clone(),
-        may_send: app_tokens::has_scope(&token.scope, app_tokens::SCOPE_MAIL_SEND),
-        shared,
-    }
-}
+/// The token's reach now, for a tool call (rave-core), at its old path.
+pub use rave_core::agents::load;
 
 /// The refusal of a shared mailbox an agent does not reach or may not send as.
 pub fn refused(message: &str) -> AppError {

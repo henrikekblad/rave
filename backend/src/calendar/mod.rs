@@ -6,12 +6,14 @@ pub mod freebusy;
 pub mod google;
 pub mod graph;
 pub mod graph_accounts;
-pub mod http;
+/// The guarded HTTP client for calendar sources (rave-core), at its old path.
+pub use rave_core::http;
 pub mod invite;
 pub mod reminders;
 pub mod scheduling;
 pub mod sharing;
-pub mod store;
+/// Other calendars' events through the `remote_events` view (rave-calendar), at its old path.
+pub use rave_calendar::store;
 pub mod subscriptions;
 
 // The iCalendar reading and editing, time zones, .ics files and feeds, and

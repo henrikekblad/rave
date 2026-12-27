@@ -10,34 +10,64 @@
 //!   ([`routes::Routes`], [`routes::Demo`]) and the session check and CSRF in
 //!   front of a group ([`routes::Routes::authed`]).
 //! - [`csrf`]: the CSRF header check.
+//! - [`app_tokens`]: app tokens and OAuth access tokens, minted, hashed and
+//!   checked; [`agents`]: an AI agent's reach into shared mailboxes.
+//! - [`client_ip`]: who a request comes from behind the proxies in
+//!   `TRUSTED_PROXIES`, and whether its cookies are Secure; [`rate_limits`]:
+//!   the per-address rate limits keyed by it.
 //! - [`config`]: the configuration ([`config::AppConfig`], read from the
 //!   environment at start), with what it checks settings against:
 //!   [`demo`] (DEMO_MODE's own settings) and [`pgp_keyserver`]
 //!   (`PGP_KEYSERVERS`, and how those servers are asked).
+//! - [`http`]: the guarded HTTP client for URLs users type (calendar
+//!   sources, revocation lists); [`version`]: the server's version for
+//!   what is sent under Rave's name.
+//! - [`events`]: the real-time event bus and its events (the WebSocket's),
+//!   with an observer for Web Push.
+//! - [`lang`]: the language of a user's pushes, cached per user.
 //! - [`folder_cipher`]: the folder ids the web sees (a folder name sealed
 //!   with the session's folder key).
 //! - [`secret_box`]: stored secrets sealed with a key per purpose, bound to
 //!   what they belong to; [`key_file`]: the server's key files they and the
-//!   link proxy derive from; [`disk`]: free space under the data.
+//!   link proxy ([`link_proxy`]: signed links through `/api/link/{user}`)
+//!   derive from; [`disk`]: free space under the data and the clock.
 //!
 //! The server re-exports these at their old paths (`crate::error`,
-//! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
-//! `crate::link_proxy`'s key files, `crate::body_cache::free_bytes`, `crate::auth::session`,
-//! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
-//! store, the sign-in, the session check itself (the server installs it
-//! with [`routes::install_auth_guard`]) and the services (`AppServices`)
-//! stay in the server.
+//! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`,
+//! `crate::secret_box`, `crate::link_proxy` with its key files,
+//! `crate::body_cache::{free_bytes, now}`, `crate::client_ip`,
+//! `crate::routes::{Routes, Demo, RateLimits}`, `crate::calendar::http`,
+//! `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`,
+//! `crate::realtime::events`, `crate::push_text::{lang_for, forget, supported}`,
+//! `crate::auth::session`, `crate::auth::csrf`). The sessions' store, the
+//! sign-in, the session check itself (the server installs it with
+//! [`routes::install_auth_guard`]), Web Push (the event bus's observer) and
+//! the services (`AppServices`) stay in the server.
 
+pub mod agents;
+pub mod app_tokens;
+pub mod client_ip;
 pub mod config;
 pub mod csrf;
 pub mod demo;
 pub mod disk;
 pub mod error;
+pub mod events;
 pub mod folder_cipher;
+pub mod http;
 pub mod key_file;
+pub mod lang;
+pub mod link_proxy;
 pub mod pgp_keyserver;
+pub mod rate_limits;
 #[cfg(any(test, feature = "test-support"))]
 pub mod probe;
 pub mod routes;
 pub mod secret_box;
 pub mod session;
+pub mod version;
+
+/// The cargo features this crate has code behind, and whether this build
+/// has them: the server's test `crate_features_match` checks they follow
+/// its own (a feature not forwarded compiles that code out silently).
+pub const FEATURES: &[(&str, bool)] = &[("matrix", cfg!(feature = "matrix"))];

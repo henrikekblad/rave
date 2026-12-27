@@ -216,13 +216,9 @@ mod with_matrix {
         fn room_update<'a>(&'a self, user: &'a str, room: serde_json::Value) -> futures::future::BoxFuture<'a, ()>;
     }
 
-    /// Someone typing in a chat (`ChatEvent::Typing`).
-    #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
-    pub struct ChatTypingUser {
-        pub user_id: String,
-        /// The display name in the room, else the Matrix ID.
-        pub name: String,
-    }
+    /// Someone typing in a chat (`ChatEvent::Typing`): the event bus's
+    /// (rave-core), as the server's `ChatTyping` event carries it.
+    pub use rave_core::events::ChatTypingUser;
 
     /// A chat message to push (the host's `push_chat`).
     #[derive(Debug, Default)]
