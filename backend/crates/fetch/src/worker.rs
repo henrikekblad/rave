@@ -104,6 +104,8 @@ pub struct Workers {
     pub(super) mirror_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
     /// Sending read, starred and answered back failed: the same (`flags`).
     pub(super) flags_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
+    /// Bringing them here from the source failed: the same (`flags_in`).
+    pub(super) flags_in_retry: Mutex<HashMap<(String, i64), (i64, i64)>>,
     /// Batches removing imported mail at the source (`source_cleanup`).
     pub(super) source_cleanups: Mutex<HashMap<(String, i64), super::source_cleanup::Task>>,
 }
@@ -613,10 +615,12 @@ impl FetchService {
                 account.backfill_days = None;
                 let fetched = cycle::fetch_folder(self, user, &account, session.as_mut(), role, &name).await;
                 // Deletions here, and read, starred and answered, go to the
-                // source on the inbox's runs; the folder is selected again for IDLE.
-                let after = account.mirror_deletes != db::fetch_accounts::mirror::OFF || account.flags_to_source;
+                // source on the inbox's runs (and those changed there come
+                // here); the folder is selected again for IDLE.
+                let after = account.mirror_deletes != db::fetch_accounts::mirror::OFF || account.flags_to_source || account.flags_from_source;
                 let result = if fetched.is_ok() && role == Role::Inbox && after {
                     self.mirror_after_fetch(user, &account, session.as_mut(), crate::activity_log::trigger::AUTO).await;
+                    self.flags_in_after_fetch(user, &account, session.as_mut(), crate::activity_log::trigger::AUTO).await;
                     self.flags_after_fetch(user, &account, session.as_mut(), crate::activity_log::trigger::AUTO).await;
                     session.select(&name).await.and(fetched)
                 } else {

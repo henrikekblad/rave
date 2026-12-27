@@ -434,7 +434,9 @@ pub fn list(conn: &Connection, f: &Filter) -> Result<Page, DbError> {
         sql.push_str(&format!(" AND l.at < {a}"));
     }
     if f.changes {
-        sql.push_str(" AND (l.changes > 0 OR EXISTS (SELECT 1 FROM activity_log_messages m WHERE m.entry_id = l.id AND m.status = 'unconfirmed'))");
+        // Read, starred and answered brought here from the source
+        // (`flags_in`) changed mail here, not there.
+        sql.push_str(" AND l.kind != 'flags_in' AND (l.changes > 0 OR EXISTS (SELECT 1 FROM activity_log_messages m WHERE m.entry_id = l.id AND m.status = 'unconfirmed'))");
     }
     if let Some(text) = f.text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         let p = arg(like_pattern(text).into(), &mut args);
