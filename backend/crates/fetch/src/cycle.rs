@@ -103,7 +103,7 @@ fn day_of(ts: i64) -> NaiveDate {
 }
 
 /// Fetch every folder of an account over one connection.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub async fn run_account(svc: &FetchService, user_hash: &str, account: &FetchAccount) -> Result<Report, FetchError> {
     run_account_as(svc, user_hash, account, crate::activity_log::trigger::AUTO).await.map(|(r, _)| r)
 }

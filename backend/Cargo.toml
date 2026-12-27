@@ -45,6 +45,7 @@ rave-prefs = { path = "crates/prefs" }
 rave-pgp = { path = "crates/pgp" }
 rave-identities = { path = "crates/identities" }
 rave-boards = { path = "crates/boards" }
+rave-fetch = { path = "crates/fetch" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -146,6 +147,10 @@ rave-identities = { workspace = true }
 # The tasks' and boards' operations and routes, the board rooms' side without
 # the worker (crates/boards).
 rave-boards = { workspace = true }
+# Other accounts: fetching, cleanup and deletions at the source, flags, spam,
+# the imports from accounts and files, OAuth sign-in, the Activity log of
+# these runs (crates/fetch).
+rave-fetch = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -226,17 +231,6 @@ md-5 = { workspace = true }
 image = { workspace = true }
 lopdf = { workspace = true }
 cfb = { workspace = true }
-# Mail import from Outlook data files (src/fetch/mail_import/pst.rs):
-# craft-pst reads .pst files over any Read + Seek a page or block at a time
-# (never the whole file in memory), refuses hostile input with caps instead
-# of panics, and has no dependencies. Messages without stored MIME are
-# written as RFC 5322 again with craft-mime's writer (encoded words, safe
-# header values, boundaries), and Outlook's compressed RTF bodies are read
-# with craft-rtf (`outlook`: decompression and encapsulated HTML). Same
-# repository and commit as the readers above; MIT OR Apache-2.0.
-craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
-craft-mime = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
-craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["outlook"] }
 
 [features]
 default = ["stickers"]
@@ -244,7 +238,7 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix"]
@@ -278,9 +272,8 @@ rave-mail = { workspace = true, features = ["test-support"] }
 rave-tasks = { workspace = true, features = ["test-support"] }
 # The route-table probes.
 rave-core = { workspace = true, features = ["test-support"] }
-# Synthetic .pst files for the PST import's tests (craft-pst's test writer;
-# never in a build that ships).
-craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }
+# The in-memory remote server for other accounts (`fetch::fake`).
+rave-fetch = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).

@@ -1,6 +1,6 @@
 #![forbid(clippy::too_many_arguments)]
 
-mod activity_log;
+use rave_fetch::activity_log;
 mod app;
 mod calendar;
 mod caldav_server;
@@ -556,7 +556,9 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!(migrated, unreadable, failed, "Identity SMTP: stored passwords checked");
     }
 
-    // Other accounts: fetch mail from the users' other IMAP accounts.
+    // Other accounts: fetch mail from the users' other IMAP accounts (with
+    // the server's side of it: the background watch, waking the sync).
+    fetch::install_host();
     let fetch_service = match fetch::init(&config, Arc::clone(&db_pool_manager), imap_client.clone()).await {
         Ok(svc) => svc,
         Err(e) => {

@@ -183,7 +183,7 @@ impl FetchService {
     }
 
     /// Whether a fetch task runs for the user.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_tasks(&self, user_hash: &str) -> bool {
         self.workers.tasks.lock().unwrap().keys().any(|(u, _)| u == user_hash)
     }

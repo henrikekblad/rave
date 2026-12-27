@@ -5187,9 +5187,6 @@ dependencies = [
  "cfb",
  "chrono",
  "chrono-tz",
- "craft-mime",
- "craft-pst",
- "craft-rtf",
  "dashmap",
  "encoding_rs",
  "figment",
@@ -5227,6 +5224,7 @@ dependencies = [
  "rave-db",
  "rave-decode",
  "rave-doc-fields",
+ "rave-fetch",
  "rave-files",
  "rave-identities",
  "rave-itinerary",
@@ -5468,6 +5466,43 @@ dependencies = [
  "chrono",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "rave-fetch"
+version = "0.0.0"
+dependencies = [
+ "aes-gcm",
+ "async-native-tls",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "craft-mime",
+ "craft-pst",
+ "craft-rtf",
+ "dashmap",
+ "figment",
+ "futures",
+ "hmac 0.13.0",
+ "mail-parser",
+ "rand 0.9.4",
+ "rave-core",
+ "rave-db",
+ "rave-files",
+ "rave-mail",
+ "rave-sieve",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+ "zip",
 ]
 
 [[package]]
