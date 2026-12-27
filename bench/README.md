@@ -168,9 +168,43 @@ registry's manifests (`image.disk_bytes`, `image.download_bytes.<arch>`).
 
 Times are measured in the page with `performance.now()`: from navigation
 start, or from the click's `pointerdown` / the Enter `keydown`, to the first
-animation frame after the "ready" condition holds (`client/metrics.ts`).
+animation frame after the "ready" condition holds (`client/metrics.ts`). The
+condition is checked on every frame by a wait started in the page before the
+input (`watch`), or by every new document itself for page loads: a
+`page.evaluate` sent after Playwright's `click()` returns starts too late on a
+busy page, because `click()` returns only once the page has handled the
+event (in Rave 0.27.0 600 to 900 ms after the `pointerdown`, while its rows
+were shown after about 100 ms; the first measurement in December 2026 was
+taken that way, see below).
 Anything that does not finish within 60 s is written as "did not finish" with
 its reason, never dropped.
+
+The browser context asks for reduced motion (`--reduced-motion reduce`, the
+default; recorded as `settings.reduced_motion`), so the times are the work and
+not the animation: Rave then runs in its animation mode "off" (its default
+when the system asks for reduced motion and the user has not picked a mode;
+the adapter checks it on the rows and notes "mode off" in each
+`web.open_folder_visible` sample). Roundcube, SnappyMail and Nextcloud Mail
+showed no row animation under it either ("no row animation seen").
+`run.sh --web-also-motion no-preference` runs the web suite a second time in
+the same fresh start with the default animations, into `motion-no-preference/`
+with its own summary; the published results keep it under
+`results/.../variants/`. `--web-suites folder` runs only the folder open (and
+the cold start that loads the app).
+
+The folder open is broken down from the requests the page makes between the
+click and "ready" (Playwright's request timing on the page's clock):
+`web.open_folder_api` is the list request, sent to its response end
+(`adapter.isListRequest`: Rave `GET /api/folders/<id>/messages?page=0`,
+Roundcube `_action=list`, SnappyMail the `MessageList` JSON action, Nextcloud
+`GET /apps/mail/api/messages?mailboxId=`; with no match the longest request,
+noted so), `web.open_folder_api_wait` its wait for the first byte (about the
+server's time), `web.open_folder_before_api` the click to the request,
+`web.open_folder_render` the response end to "ready", and
+`web.open_folder_visible` the click to the rows in view fully shown (opacity
+1, untransformed, no fade or move running on them; a colour transition does
+not count). `run-N/folder-open.jsonl` keeps every open's requests and long
+tasks in ms from the click.
 
 ### Guards
 
@@ -279,6 +313,33 @@ users 1/10 1.4 hours; Nextcloud with users 1/10 2.1 hours; SnappyMail
 (server and web) about 50 minutes. That is about 11 hours for one fresh
 start of each, so a night holds one fresh start per product, and Rave's
 setups B to D (each with its own full-text index) need nights of their own.
+
+The large-folder open was measured again on 27 December 2026 with animations
+off and the in-page wait (`results/2026-12-26-0.27.0/n150/variants/`,
+`<product>-A-folder.json`; the site takes the `web.open_folder*` figures
+from there): Rave on a fresh start of setup A once its first sync was done
+(its full-text index still building, so the deep indexer ran meanwhile;
+both motion settings on that start), the others with `--suite web
+--web-suites folder` (one fresh start each, no settle). Medians, n = 9:
+
+| Product | Open (ready) | List request | of it, wait for first byte | Click to request | Answer to ready | Fully shown |
+|---|---|---|---|---|---|---|
+| Rave, animations off | 221 ms | 25 ms | 23 ms | 64 ms | 132 ms | 221 ms |
+| Rave, default animations (n = 10) | 351 ms | 28 ms | 24 ms | 71 ms | 252 ms | 762 ms |
+| Roundcube | 210 ms | 168 ms | 167 ms | 10 ms | 26 ms | 210 ms |
+| SnappyMail | 129 ms | 78 ms | 77 ms | 15 ms | 35 ms | 129 ms |
+| Nextcloud | 625 ms | 173 ms | 172 ms | 84 ms | 347 ms | 625 ms |
+
+The first measurement's figure for Rave (709 ms) was mostly the old way of
+waiting: on the same server start, with animations on, the old harness
+measured 754 ms for the folder open and 356 ms for opening a message, the new
+one 352 ms and 155 ms (cold and warm start, which wait from the document's
+start, hardly moved: 928 / 771 ms old, 981 / 803 ms new). For the other
+products the new figures are close to the first ones (Roundcube 197 → 210 ms,
+SnappyMail 114 → 129 ms, Nextcloud 583 → 625 ms; no settle this time), so
+there the old wait did not start late. The first measurement's message-open
+and search figures for Rave were taken the old way too and are likely too
+high; they have not been measured again yet.
 
 ## Not built yet
 
