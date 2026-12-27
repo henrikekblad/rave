@@ -127,6 +127,12 @@ Every plural and select needs an `other` case.
 5. When the code is not the browser's plain two-letter one (`zh-Hans`: browsers ask for `zh-CN`,
    `zh-TW`, ...), map that to it in `LOCALE_ALIASES` in `languages.ts` and in `from_accept_language`
    in `backend/src/ocr/langs.rs`.
+6. The Android app's own screens and notifications: copy `android/app/src/main/res/values/strings.xml`
+   to `values-<code>/` and translate it, and add the code to `localeFilters` in
+   `android/app/build.gradle.kts`. A code with a script uses Android's BCP 47 form in both places:
+   `values-b+zh+Hans/` and `b+zh+Hans`. Android does not fall back from one script to another, so
+   the build also packages the Simplified strings as `b+zh+Hant` (`traditionalChineseFallback` in the
+   same file); a Traditional Chinese translation replaces that task.
 
 The language then appears in Settings → Appearance → Language, and "Automatic" picks it for browsers
 that ask for it.

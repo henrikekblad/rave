@@ -88,13 +88,17 @@ export function resolveLocale(pref: string | null | undefined, languages?: reado
 /**
  * The locale dates and numbers are formatted with: the browser's own tag when
  * it is in the shown language (en-GB keeps its day/month order), else the
- * language's default (sv-SE: 24-hour clock, decimal comma).
+ * language's default (sv-SE: 24-hour clock, decimal comma). A tag in another
+ * script keeps its region but takes the shown language's script: zh-TW becomes
+ * zh-Hans-TW, so no Traditional weekday lands in the Simplified interface.
  */
 export function formatTagFor(locale: Locale, languages: readonly string[] = browserLanguages()): string {
   const own = languages.find((tag) => primary(tag) === locale);
   if (own) {
     try {
-      return Intl.getCanonicalLocales(own)[0] ?? LANGUAGES[locale].formatTag;
+      const tag = new Intl.Locale(own);
+      const script = new Intl.Locale(locale).maximize().script;
+      return (tag.maximize().script === script ? tag : new Intl.Locale(tag, { script })).toString();
     } catch {
       // A malformed tag: use the language's default.
     }

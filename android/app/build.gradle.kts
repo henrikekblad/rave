@@ -54,7 +54,8 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "b+zh+Hans")
+        // b+zh+Hant is generated from b+zh+Hans, see TraditionalChineseFallback below.
+        localeFilters += listOf("en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "b+zh+Hans", "b+zh+Hant")
     }
 
     if (hasReleaseSigning) {
@@ -100,6 +101,34 @@ android {
 }
 
 kotlin { jvmToolchain(17) }
+
+// Android never falls back from Traditional to Simplified Chinese, so a phone set to zh-TW or zh-HK
+// would get English where the web interface shows Simplified Chinese. Until there is a Traditional
+// translation, the Simplified strings are packaged for it too.
+abstract class TraditionalChineseFallback : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val simplified: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val target = outputDir.file("values-b+zh+Hant/strings.xml").get().asFile
+        simplified.get().asFile.copyTo(target, overwrite = true)
+    }
+}
+
+val traditionalChineseFallback = tasks.register<TraditionalChineseFallback>("traditionalChineseFallback") {
+    simplified = layout.projectDirectory.file("src/main/res/values-b+zh+Hans/strings.xml")
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.res?.addGeneratedSourceDirectory(traditionalChineseFallback, TraditionalChineseFallback::outputDir)
+    }
+}
 
 if (pushConfigured && !previewPushConfigured) {
     tasks.configureEach { if (name == "processPreviewGoogleServices") enabled = false }

@@ -9,7 +9,8 @@ documents into Files.
 - Kotlin, plain Views (no Compose, no AppCompat): the only native screens are the setup screen,
   an error screen and a thin top bar shown on foreign sign-in pages.
 - Strings in English (`values/`) and eleven more languages (`values-sv/`, `values-de/`, …; all listed
-  in `localeFilters`).
+  in `localeFilters`). Phones set to Traditional Chinese get the Simplified strings, copied to
+  `values-b+zh+Hant/` by the build.
 
 ## Build
 
