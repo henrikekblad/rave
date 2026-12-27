@@ -1,5 +1,5 @@
 //! `find_free_time`: the gaps between the user's events within working hours.
-//! Events come from the calendar listing (`calendar::events::list`),
+//! Events come from the calendar listing (the server's `calendar::events::list`),
 //! whose times are either instants (`…Z`, `+01:00`) or floating local times
 //! (`2027-01-04T18:00:00`, in the event's own zone when it has one, else the
 //! zone asked for); all-day events are dates.

@@ -5517,6 +5517,7 @@ name = "rave-files"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "cfb",
  "chrono",
  "flate2",
  "futures",

@@ -28,7 +28,8 @@
 //!   them in the web app, and the connection is an app token like the
 //!   others. A 401 then names where to sign in (`resource_metadata`).
 
-pub mod free_time;
+/// The free time between events (rave-calendar), at its old path.
+pub use rave_calendar::free_time;
 pub mod reply_identity;
 pub mod oauth;
 mod tools;

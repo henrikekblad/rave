@@ -12,7 +12,8 @@ pub mod invite;
 pub mod reminders;
 pub mod scheduling;
 pub mod sharing;
-pub mod store;
+/// Other calendars' events through the `remote_events` view (rave-calendar), at its old path.
+pub use rave_calendar::store;
 pub mod subscriptions;
 
 // The iCalendar reading and editing, time zones, .ics files and feeds, and

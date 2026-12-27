@@ -23,7 +23,8 @@ use types::{AttachmentMeta, BulkMessageOpResponse, EmailTheme, MessageDetailResp
 
 pub(crate) mod access;
 pub(crate) mod attachment;
-pub(crate) mod attachment_risk;
+/// Why an attachment may be dangerous (rave-files), at its old path.
+pub(crate) use rave_files::attachment_risk;
 pub(crate) mod link_hosts;
 pub(crate) mod cache;
 pub(crate) mod invite;

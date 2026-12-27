@@ -43,6 +43,8 @@ mime_guess = { workspace = true }
 roxmltree = { workspace = true }
 sha1 = { workspace = true }
 md-5 = { workspace = true }
+# Office macros in OLE files (`attachment_risk`).
+cfb = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
