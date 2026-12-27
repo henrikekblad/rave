@@ -6,6 +6,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.28.0] – 2026-12-27
+
 ### Added
 
 - **All Sent, All Drafts and All Archive**. Right under the Inbox, the folder list now gathers each kind of folder from your own mailbox and every shared mailbox you are in, with the folders under them (`Sent/2019`, `Archive/2023`), in one list, newest first. Each row says whose mail it is: the shared mailbox's name, or in your own Sent the account whose address you sent it from. Everything works on the message where it is: a draft opens in the composer, and archive, delete and spam take each message to its own mailbox's folder, never from a shared mailbox into yours, and archiving leaves mail in a folder under an archive where it is. An entry shows only when it has more than one folder to gather, with its unread count (for drafts, the drafts waiting). Your other accounts' mail already comes into your one mailbox, so your own Sent holds what you sent from every address. They are the searches `in:all-sent`, `in:all-drafts` and `in:all-archive`, which you can narrow with the rest of the search syntax or save. See [Mail](docs/mail.md#all-sent-all-drafts-and-all-archive). (Board card #267)
@@ -56,6 +58,20 @@ version may change configuration or behaviour. Details of each change are in
 - **Connected accounts whose server numbers messages with very large, widely spaced UIDs**. On such a server (seen with a university's, where a few hundred messages have numbers up to 1.7 billion) checking for new mail and *Import the whole account* never finished, while Rave kept sending the server searches that found nothing. Rave now asks for all the numbers at once in folders with up to 50 000 messages.
 
 Thanks to @turnipy for asking for touch controls at any screen size (#174).
+
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The WhatsApp bridge posts the same "Incoming call" line whether you answer the call on your phone or miss it, so Rave does not count call lines as unread or push them. The phone's WhatsApp still shows missed calls.
+- **Sending read, starred and answered back to a connected account** counts a change as sent when the server refuses it (a read-only folder, an ACL or a full quota), so it is not tried again.
+- **A connected account's folder with more than 50 000 messages and very widely spaced UIDs** is still checked in many searches; folders up to 50 000 messages take one.
+- **The umbrelOS app has no document editors yet.** It has the Office previews; the Docker stack, the all-in-one image, CasaOS and the Debian/Proxmox install can have the editors.
+- **Turning a Google account's calendar off with *Keep the events* a second time** makes a second copy of the kept calendar.
+- **Repeating events with extra dates (RDATE) from other apps:** changing the repetition of such a series in Rave's web calendar drops the extra dates, and an imported `.ics` file keeps neither extra nor removed dates.
+- **The Debian/Proxmox install with an existing mail server** has no Administration in the web: users and passwords are the mail server's.
+- **WordCraft and GridCraft are temporary builds** from fork releases until the fixes are released upstream.
+- **Chat and mail notifications as conversations on Android** come with app 0.28.0, after Google Play's review.
+
+Thanks to @wanzhao-ysy for the fix for servers with widely spaced UIDs (#178) and the SSO hint report (#179), @turnipy for the touch and flag sync-back requests (#174, #176), @McColdewey for the Proxmox install report (#175), and everyone else who opened issues.
 
 ## [0.27.0] – 2026-12-24
 
