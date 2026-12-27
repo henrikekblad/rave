@@ -11,7 +11,7 @@ use dashmap::DashMap;
 
 /// The interface languages there are push catalogs for (the server's
 /// `push_text` checks its catalogs against this list).
-pub const LANGS: [&str; 12] = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru"];
+pub const LANGS: [&str; 13] = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru", "zh-Hans"];
 
 /// The language code a catalog exists for, if any.
 pub fn supported(lang: &str) -> Option<&'static str> {
