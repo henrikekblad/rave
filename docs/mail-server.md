@@ -153,7 +153,8 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
 
 ## Other servers
 
-- **Stalwart** offers IMAP, IDLE, full-text search and ManageSieve out of the box.
+- **Stalwart** offers IMAP, IDLE, full-text search and ManageSieve out of the box. It also
+  speaks JMAP, so JMAP clients can use the same mailboxes that Rave shows.
 - **Gmail / Google Workspace** and **Outlook.com** work where the account allows IMAP with a
   password (usually an app password). They have no ManageSieve and no NOTIFY, so filters stay
   in Rave and folders other than the open one are checked every 30 seconds.
