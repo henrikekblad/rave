@@ -33,12 +33,16 @@
 //!   derive from; [`disk`]: free space under the data and the clock.
 //!
 //! The server re-exports these at their old paths (`crate::error`,
-//! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
-//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::calendar::http`, `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`, `crate::realtime::events`, `crate::auth::session`,
-//! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
-//! store, the sign-in, the session check itself (the server installs it
-//! with [`routes::install_auth_guard`]) and the services (`AppServices`)
-//! stay in the server.
+//! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`,
+//! `crate::secret_box`, `crate::link_proxy` with its key files,
+//! `crate::body_cache::{free_bytes, now}`, `crate::client_ip`,
+//! `crate::routes::{Routes, Demo, RateLimits}`, `crate::calendar::http`,
+//! `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`,
+//! `crate::realtime::events`, `crate::push_text::{lang_for, forget, supported}`,
+//! `crate::auth::session`, `crate::auth::csrf`). The sessions' store, the
+//! sign-in, the session check itself (the server installs it with
+//! [`routes::install_auth_guard`]), Web Push (the event bus's observer) and
+//! the services (`AppServices`) stay in the server.
 
 pub mod agents;
 pub mod app_tokens;
