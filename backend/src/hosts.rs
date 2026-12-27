@@ -18,6 +18,9 @@
 //! - `rave_mail::oauth::MailOAuth`: `auth::oidc::init` / `init_runtime`
 //!   (the server database and the user flags)
 //!
+//! The server's version (`rave_core::version`) is installed here too, and
+//! checked in [`missing`]: it is a plain value, not a host trait.
+//!
 //! A new host: its install here, its `installed()` in [`missing`], and its
 //! file in `INSTALLED_HERE` or `INSTALLED_AT_START` (the test
 //! `every_host_is_listed` finds them by their `OnceLock`). Its `NoServer`
@@ -28,6 +31,8 @@ use std::sync::Arc;
 /// Install every host that needs nothing made at start. A second call
 /// changes nothing.
 pub fn install_all() {
+    // What the crates send under Rave's name (User-Agent) carries the server's version.
+    rave_core::version::install(env!("CARGO_PKG_VERSION"));
     // `Routes::authed` (rave-core) checks the session with the server's guard.
     rave_core::routes::install_auth_guard(|req, next| Box::pin(crate::auth::middleware::auth_guard(req, next)));
     // The identities' routes (rave-identities) reach the outgoing servers and the inbox's classification here.
@@ -51,6 +56,7 @@ type Check = (&'static str, fn() -> bool);
 pub fn missing() -> Vec<&'static str> {
     let checks: &[Check] = &[
         ("rave-core auth guard", rave_core::routes::auth_guard_installed),
+        ("rave-core server version", rave_core::version::installed),
         ("rave-identities IdentitiesHost", rave_identities::host::installed),
         ("rave-boards BoardsHost", rave_boards::host::installed),
         ("rave-fetch FetchHost", rave_fetch::host::installed),

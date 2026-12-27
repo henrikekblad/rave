@@ -18,6 +18,8 @@ rave-db = { workspace = true }
 # The IMAP errors' codes, connection failures, the fetch errors, IMAP logins
 # (crates/mail).
 rave-mail = { workspace = true }
+# What a calendar fetch's failure is and its codes (`http`; crates/calendar).
+rave-calendar = { workspace = true }
 # Which FILES_DIR belongs to which DATA_DIR, and where the stores are
 # (`marker`, `store::Dirs`; crates/files).
 rave-files = { workspace = true }
@@ -45,6 +47,9 @@ tower = "0.5"
 # Who a request comes from (`client_ip`: TRUSTED_PROXIES) and the
 # per-address rate limits keyed by it (`rate_limits`).
 ipnet = "2"
+# The guarded HTTP client for URLs users type (`http`).
+reqwest = { workspace = true }
+tokio = { workspace = true }
 tower_governor = "0.8"
 governor = "0.10"
 futures = { workspace = true }

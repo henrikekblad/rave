@@ -6,7 +6,8 @@ pub mod freebusy;
 pub mod google;
 pub mod graph;
 pub mod graph_accounts;
-pub mod http;
+/// The guarded HTTP client for calendar sources (rave-core), at its old path.
+pub use rave_core::http;
 pub mod invite;
 pub mod reminders;
 pub mod scheduling;

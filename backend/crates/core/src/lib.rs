@@ -17,6 +17,9 @@
 //!   environment at start), with what it checks settings against:
 //!   [`demo`] (DEMO_MODE's own settings) and [`pgp_keyserver`]
 //!   (`PGP_KEYSERVERS`, and how those servers are asked).
+//! - [`http`]: the guarded HTTP client for URLs users type (calendar
+//!   sources, revocation lists); [`version`]: the server's version for
+//!   what is sent under Rave's name.
 //! - [`folder_cipher`]: the folder ids the web sees (a folder name sealed
 //!   with the session's folder key).
 //! - [`secret_box`]: stored secrets sealed with a key per purpose, bound to
@@ -26,7 +29,7 @@
 //!
 //! The server re-exports these at their old paths (`crate::error`,
 //! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
-//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::auth::session`,
+//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::calendar::http`, `crate::auth::session`,
 //! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
 //! store, the sign-in, the session check itself (the server installs it
 //! with [`routes::install_auth_guard`]) and the services (`AppServices`)
@@ -39,6 +42,7 @@ pub mod demo;
 pub mod disk;
 pub mod error;
 pub mod folder_cipher;
+pub mod http;
 pub mod key_file;
 pub mod link_proxy;
 pub mod pgp_keyserver;
@@ -48,3 +52,4 @@ pub mod probe;
 pub mod routes;
 pub mod secret_box;
 pub mod session;
+pub mod version;
