@@ -55,28 +55,17 @@ COPY scripts/fetch-tessdata.sh /tmp/fetch-tessdata.sh
 RUN /tmp/fetch-tessdata.sh /opt/tessdata $OCR_LANGUAGES
 
 # ---------------------------------------------------------------------------
-# Stage 3 — Backend build
+# What the backend's dependency layer is built from: the workspace's
+# manifests and build scripts and Cargo.lock, with the server's own version
+# set to 0.0.0. A release bump (scripts/release.sh) changes only that version, so
+# the copy below comes out the same and the dependency build stays cached;
+# any other change to a manifest or to Cargo.lock still rebuilds it. The
+# real files are copied before the final build (--locked holds for both).
 # ---------------------------------------------------------------------------
-FROM rust:1-bookworm AS backend-build
+FROM debian:bookworm-slim AS backend-deps-manifests
 
-# libclang: the Tesseract and Leptonica bindings are generated at build time.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libclang-dev \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=ocr-libs /opt/ocr /opt/ocr
-ENV PKG_CONFIG_PATH=/opt/ocr/lib/pkgconfig
-
-WORKDIR /app/backend
-
-# Cargo features: chat (matrix), the built-in OCR (ocr) and HEIC/HEIF
-# photos (heic: OCR, thumbnails and previews) are in the published image and
-# the release tarballs. --build-arg CARGO_FEATURES= builds without them.
-ARG CARGO_FEATURES="matrix ocr heic"
-
-# Copy manifests first for dependency caching
+WORKDIR /m
 COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
-# Patched crates ([patch.crates-io] in Cargo.toml), needed to resolve dependencies.
-COPY backend/vendor/ vendor/
 # The workspace's other crates (backend/crates/*): their manifests and build
 # scripts only, so a change to their code keeps the dependency layer below.
 COPY backend/crates/decode/Cargo.toml backend/crates/decode/build.rs crates/decode/
@@ -98,20 +87,53 @@ COPY backend/crates/pgp/Cargo.toml crates/pgp/
 COPY backend/crates/identities/Cargo.toml crates/identities/
 COPY backend/crates/boards/Cargo.toml crates/boards/
 COPY backend/crates/fetch/Cargo.toml crates/fetch/
+RUN set -e; \
+    sed -i -E '0,/^version = "[^"]*"/s//version = "0.0.0"/' Cargo.toml; \
+    sed -i -E '/^name = "rav-email-server"$/{n;s/^version = "[^"]*"$/version = "0.0.0"/}' Cargo.lock; \
+    if ! sed -n '1,/^version = /p' Cargo.toml | grep -qx 'version = "0.0.0"' \
+        || ! grep -A1 -x 'name = "rav-email-server"' Cargo.lock | grep -qx 'version = "0.0.0"'; then \
+        echo "The server's version is not 0.0.0 in the dependency layer's Cargo.toml or Cargo.lock" >&2; \
+        exit 1; \
+    fi
+
+# ---------------------------------------------------------------------------
+# Stage 3 — Backend build
+# ---------------------------------------------------------------------------
+FROM rust:1-bookworm AS backend-build
+
+# libclang: the Tesseract and Leptonica bindings are generated at build time.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libclang-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=ocr-libs /opt/ocr /opt/ocr
+ENV PKG_CONFIG_PATH=/opt/ocr/lib/pkgconfig
+
+WORKDIR /app/backend
+
+# Cargo features: chat (matrix), the built-in OCR (ocr) and HEIC/HEIF
+# photos (heic: OCR, thumbnails and previews) are in the published image and
+# the release tarballs. --build-arg CARGO_FEATURES= builds without them.
+ARG CARGO_FEATURES="matrix ocr heic"
+
+# The manifests first (normalised, see above) for dependency caching
+COPY --from=backend-deps-manifests /m/ ./
+# Patched crates ([patch.crates-io] in Cargo.toml), needed to resolve dependencies.
+COPY backend/vendor/ vendor/
 
 # Create a dummy main.rs so cargo can resolve and compile all dependencies.
-# This layer is cached as long as Cargo.toml / Cargo.lock don't change. The
-# migrations (crates/db) are not copied yet: only the real crate embeds them
-# (refinery's embed_migrations!), and copying them here would rebuild every
-# dependency whenever a migration is added.
+# This layer is cached as long as the normalised manifests and Cargo.lock
+# don't change. The migrations (crates/db) are not copied yet: only the real
+# crate embeds them (refinery's embed_migrations!), and copying them here
+# would rebuild every dependency whenever a migration is added.
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && for c in crates/*/; do mkdir -p "$c/src" && touch "$c/src/lib.rs"; done \
     && cargo build --release --locked --features "$CARGO_FEATURES" \
     && rm -rf src crates/*/src
 
-# Copy real source and migrations (in crates/db), then rebuild. Cargo detects
-# the source change and recompiles only the workspace's crates, reusing cached
-# dependencies.
+# Copy the real manifests (the server's version), source and migrations (in
+# crates/db), then rebuild. Cargo detects the source change and recompiles
+# only the workspace's crates, reusing cached dependencies.
+COPY backend/Cargo.toml backend/Cargo.lock ./
 COPY backend/src/ src/
 COPY backend/crates/ crates/
 RUN touch src/main.rs crates/*/src/lib.rs && cargo build --release --locked --features "$CARGO_FEATURES"
