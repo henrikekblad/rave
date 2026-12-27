@@ -42,6 +42,7 @@ const UI_TO_TESSERACT: &[(&str, &str)] = &[
     ("nl", "nld"),
     ("pt", "por"),
     ("ru", "rus"),
+    ("zh", "chi_sim"),
 ];
 
 /// The Tesseract code of an interface language (`sv` → `swe`).
@@ -223,7 +224,8 @@ mod tests {
         assert_eq!(from_accept_language("ja,de;q=0.5,fr;q=0.8"), Some("fr"), "by weight, unknown ones skipped");
         assert_eq!(from_accept_language("nn-NO, en;q=0.1"), Some("nb"));
         assert_eq!(from_accept_language("pt-BR"), Some("pt"));
-        assert_eq!(from_accept_language("zh-CN, ja"), None);
+        assert_eq!(from_accept_language("zh-CN,zh;q=0.9,en;q=0.8"), Some("zh"));
+        assert_eq!(from_accept_language("ja, ko"), None);
         assert_eq!(from_accept_language("de;q=0, en"), Some("en"));
         assert_eq!(from_accept_language(""), None);
     }

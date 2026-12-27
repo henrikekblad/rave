@@ -360,9 +360,9 @@ which is still plenty for OCR. Attachments read before the upgrade are not read 
 
 ### Languages
 
-The image and the release tarball ship the tessdata_fast data of Rave's 12 interface languages:
-`eng`, `swe`, `dan`, `deu`, `spa`, `fin`, `fra`, `ita`, `nor` (Norwegian Bokmål), `nld`, `por`
-and `rus` (42 MB), in `/usr/share/rave/tessdata` in the image and `share/rave/tessdata` next to
+The image and the release tarball ship the tessdata_fast data of Rave's 13 interface languages:
+`eng`, `swe`, `dan`, `deu`, `spa`, `fin`, `fra`, `ita`, `nor` (Norwegian Bokmål), `nld`, `por`,
+`rus` and `chi_sim` (Simplified Chinese; 44 MB in all), in `/usr/share/rave/tessdata` in the image and `share/rave/tessdata` next to
 `bin/` in the tarball, where Rave finds them by itself.
 
 **Which ones are read.** Without `OCR_LANGS`, Rave reads English plus the interface languages
@@ -411,7 +411,7 @@ it and list them in `OCR_LANGS`:
 
 ```bash
 mkdir -p /srv/rave/tessdata
-scripts/fetch-tessdata.sh /srv/rave/tessdata                # Rave's 12, SHA-256 checked
+scripts/fetch-tessdata.sh /srv/rave/tessdata                # Rave's 13, SHA-256 checked
 curl -fLo /srv/rave/tessdata/pol.traineddata \
   https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/pol.traineddata
 ```
@@ -427,7 +427,7 @@ curl -fLo /srv/rave/tessdata/pol.traineddata \
 
 Debian's and Ubuntu's `tesseract-ocr-<code>` packages are the same files
 (`/usr/share/tesseract-ocr/5/tessdata`); the [LXC install](../deploy/lxc/README.md) installs them
-for Rave's 12 languages and `RAVE_OCR_LANGS` with `RAVE_OCR=1`. When building the image
+for Rave's 13 languages and `RAVE_OCR_LANGS` with `RAVE_OCR=1`. When building the image
 yourself, `--build-arg OCR_LANGUAGES="eng swe"` ships fewer (a derived list only takes languages
 whose data is there).
 

@@ -488,9 +488,9 @@ describe("helpers", () => {
     expect(offeredScopes(false, true)).toContain("files.read");
   });
 
-  it("has the new texts in all twelve languages", () => {
+  it("has the new texts in all thirteen languages", () => {
     const all = import.meta.glob("@/messages/*.json", { eager: true, import: "default" }) as Record<string, { settings: { access: Record<string, unknown>; tabs: Record<string, string> } }>;
-    expect(Object.keys(all)).toHaveLength(12);
+    expect(Object.keys(all)).toHaveLength(13);
     for (const [file, m] of Object.entries(all)) {
       expect(m.settings.tabs.access, file).toBeTruthy();
       for (const k of ["title", "give", "widenNote", "reauthDescription", "kinds", "expiry"]) expect(m.settings.access[k], `${file} ${k}`).toBeTruthy();

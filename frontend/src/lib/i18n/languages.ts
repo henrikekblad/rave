@@ -9,7 +9,7 @@
  * docs/translating.md.
  */
 
-export const LOCALES = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru"] as const;
+export const LOCALES = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru", "zh"] as const;
 export type Locale = (typeof LOCALES)[number];
 export type LanguagePref = "auto" | Locale;
 
@@ -39,6 +39,9 @@ export const LANGUAGES: Record<Locale, LanguageInfo> = {
   nl: { name: "Nederlands", formatTag: "nl-NL", isoTag: "nl-SE" },
   pt: { name: "Português (Brasil)", formatTag: "pt-BR", isoTag: "pt-SE" },
   ru: { name: "Русский", formatTag: "ru-RU", isoTag: "ru-SE" },
+  // No Chinese locale writes ISO dates with natural month names; zh-CN is
+  // year-first (2026/12/3) with a 24-hour clock.
+  zh: { name: "简体中文", formatTag: "zh-CN", isoTag: "zh-CN" },
 };
 
 /** Browser language codes that mean one of LOCALES (Norwegian "no"/"nn" → Bokmål). */

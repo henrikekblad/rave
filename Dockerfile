@@ -49,8 +49,8 @@ RUN apt-get update \
 COPY scripts/build-tesseract.sh /tmp/build-tesseract.sh
 RUN /tmp/build-tesseract.sh /opt/ocr
 
-# Rave's 12 interface languages (OCR_LANGS picks among them).
-ARG OCR_LANGUAGES="eng swe dan deu spa fin fra ita nor nld por rus"
+# Rave's 13 interface languages (OCR_LANGS picks among them).
+ARG OCR_LANGUAGES="eng swe dan deu spa fin fra ita nor nld por rus chi_sim"
 COPY scripts/fetch-tessdata.sh /tmp/fetch-tessdata.sh
 RUN /tmp/fetch-tessdata.sh /opt/tessdata $OCR_LANGUAGES
 
