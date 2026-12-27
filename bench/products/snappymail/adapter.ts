@@ -110,6 +110,9 @@ export const adapter: Adapter = {
   product: "snappymail",
   defaultBase: `http://127.0.0.1:${process.env.BENCH_SM_PORT || 3003}`,
   probes: { rowsShown, searchHit, searchCount, searchCountText, messageShown, signedIn },
+  rowSelector: ".messageListItem",
+  // The JSON action MessageList (in the URL of a cached GET, or in a POST body).
+  isListRequest: (r) => /MessageList/.test(r.url) || /"Action":"MessageList"/.test(r.postData),
   renewSession: true,
   scrollUnsupported: "paged list (20 rows a page, SnappyMail's default): no continuous scroll",
   mapQuery,

@@ -26,6 +26,8 @@ declare global {
       frames: number[];
       longTasks: number[];
       lastFrame: number;
+      /** Rows seen fading or moving since the last arm() (the __visible probe). */
+      motionSeen: boolean;
     };
     __benchProbes: Record<string, Probe>;
   }
@@ -41,9 +43,9 @@ export async function installProbes(context: BrowserContext, probes: Record<stri
   const content = `(() => {
   if (!globalThis.__name) globalThis.__name = (f) => f;
   if (window.__bench) return;
-  const b = { t0: null, armed: false, recording: false, frames: [], longTasks: [], lastFrame: 0 };
+  const b = { t0: null, armed: false, recording: false, frames: [], longTasks: [], lastFrame: 0, motionSeen: false };
   window.__bench = b;
-  window.__benchProbes = {${probeSrc}};
+  window.__benchProbes = {${probeSrc}, "__visible": (${fullyVisible.toString()})};
   const arm = (e) => { if (b.armed) { b.t0 = e.timeStamp; b.armed = false; } };
   addEventListener("pointerdown", arm, true);
   addEventListener("keydown", (e) => { if (e.key === "Enter") arm(e); }, true);
@@ -63,12 +65,118 @@ export async function installProbes(context: BrowserContext, probes: Record<stri
   await context.addInitScript({ content });
 }
 
+/**
+ * The "fully visible" end point (web.open_folder_visible), run in the page:
+ * the adapter's ready probe holds AND every row of `selector` inside the
+ * list's visible area is shown at full opacity (its own and its ancestors'),
+ * untransformed, with no animation running on it or on an ancestor (and no
+ * finite one inside it). Rows still fading or sliding in (a product's list
+ * animations) set __bench.motionSeen, so a run can say whether the product
+ * animated its rows at all.
+ */
+function fullyVisible(arg: { selector: string; ready: { probe: string; arg?: unknown } }): boolean {
+  const b = window.__bench;
+  const rows = Array.from(document.querySelectorAll<HTMLElement>(arg.selector));
+  if (!rows.length) return false;
+  let sc: HTMLElement | null = rows[0].parentElement;
+  while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+  const view = sc ? sc.getBoundingClientRect() : { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+  const inView = rows.filter((r) => {
+    const x = r.getBoundingClientRect();
+    return x.height > 0 && x.bottom > view.top + 1 && x.top < view.bottom - 1 && x.right > view.left && x.left < view.right;
+  });
+  if (!inView.length) return false;
+  let still = true;
+  for (const r of inView) {
+    for (let e: HTMLElement | null = r; e && e !== document.body; e = e.parentElement) {
+      if (Number(getComputedStyle(e).opacity) < 1) still = false;
+    }
+    const t = getComputedStyle(r).transform;
+    if (t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)") still = false;
+  }
+  for (const a of document.getAnimations()) {
+    if (a.playState !== "running" && !a.pending) continue;
+    const target = (a.effect as KeyframeEffect | null)?.target as Element | null | undefined;
+    if (!target) continue;
+    const finite = a.effect?.getTiming().iterations !== Infinity;
+    if (inView.some((r) => target.contains(r) || (finite && r.contains(target)))) still = false;
+  }
+  if (!still) b.motionSeen = true;
+  let ready: unknown = false;
+  try {
+    ready = window.__benchProbes[arg.ready.probe](arg.ready.arg);
+  } catch {
+    ready = false;
+  }
+  if (typeof ready === "string") return false;
+  return still && !!ready;
+}
+
 /** The next pointerdown or Enter keydown in the page starts the clock. */
 export async function arm(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.__bench.t0 = null;
     window.__bench.armed = true;
+    window.__bench.motionSeen = false;
   });
+}
+
+/** Whether rows were seen fading or moving since the last arm(). */
+export async function motionSeen(page: Page): Promise<boolean> {
+  return page.evaluate(() => window.__bench.motionSeen);
+}
+
+/** A request the page made, as Playwright saw it, on the page's performance.now() clock. */
+export interface NetEntry {
+  method: string;
+  url: string;
+  postData: string;
+  /** Request start, first byte, response end (page clock, ms); end is null until it finished. */
+  start: number;
+  firstByte: number | null;
+  end: number | null;
+  /** Wait from the request being sent to the first byte (≈ the server's time), ms. */
+  wait: number | null;
+  bytes: number | null;
+}
+
+/**
+ * Record every request of `page` from now on, with Playwright's timing
+ * (wall-clock start + offsets) moved onto the page's clock through
+ * performance.timeOrigin. stop() returns them.
+ */
+export async function startNetLog(page: Page): Promise<{ stop(): Promise<NetEntry[]> }> {
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const entries: NetEntry[] = [];
+  const pending = new Set<Promise<void>>();
+  const onFinished = (req: import("playwright").Request) => {
+    const p = (async () => {
+      const t = req.timing();
+      if (!t || t.startTime <= 0) return;
+      const at = (off: number) => (off >= 0 ? t.startTime - origin + off : null);
+      const sizes = await req.sizes().catch(() => null);
+      entries.push({
+        method: req.method(),
+        url: req.url(),
+        postData: req.postData() ?? "",
+        start: t.startTime - origin,
+        firstByte: at(t.responseStart),
+        end: at(t.responseEnd),
+        wait: t.requestStart >= 0 && t.responseStart >= 0 ? t.responseStart - t.requestStart : null,
+        bytes: sizes ? sizes.responseBodySize + sizes.responseHeadersSize : null,
+      });
+    })();
+    pending.add(p);
+    p.finally(() => pending.delete(p));
+  };
+  page.on("requestfinished", onFinished);
+  return {
+    async stop() {
+      page.off("requestfinished", onFinished);
+      await Promise.allSettled([...pending]);
+      return entries;
+    },
+  };
 }
 
 /** Run a probe in the page and return what it returns. */

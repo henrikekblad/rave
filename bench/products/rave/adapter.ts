@@ -102,6 +102,16 @@ function messageShown(arg: { uid: number; names: string[] }): boolean {
   });
 }
 
+/**
+ * The animation mode the list runs in: AnimatedDiv drops the rows'
+ * data-testid "message-list-row-transition" when the mode is "off".
+ */
+function motionMode(): string {
+  const row = document.querySelector("[data-row-uid]");
+  if (!row) return "unknown (no rows)";
+  return row.getAttribute("data-testid") === "message-list-row-transition" ? "animated rows" : "off";
+}
+
 // --- The adapter ----------------------------------------------------------
 
 /** Poll /api/status until `check` returns a note, or BENCH_SYNC_TIMEOUT_S (default 6 h) passes (null). */
@@ -149,7 +159,12 @@ const ROWS_MIN = 25;
 
 export const adapter: Adapter = {
   product: "rave",
-  probes: { rowsShown, scrollInfo, blankRows, searchHit, searchCount, searchCountText, noSearch, noMessageOpen, messageShown },
+  probes: { rowsShown, scrollInfo, blankRows, searchHit, searchCount, searchCountText, noSearch, noMessageOpen, messageShown, motionMode },
+  rowSelector: "[data-row-uid]",
+  motionModeProbe: "motionMode",
+  // GET /api/folders/<id>/messages?page=0&per_page=..., the list's first
+  // page (the per_page=1&refresh=true call next to it only asks for news).
+  isListRequest: (r) => /\/api\/folders\/[^/?]+\/messages\?/.test(r.url) && /[?&]page=0(&|$)/.test(r.url) && !/[?&]refresh=true/.test(r.url),
 
   async signIn(page: Page, ctx: RunContext) {
     await page.goto(ctx.base + "/");

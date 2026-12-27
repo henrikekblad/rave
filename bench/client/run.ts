@@ -30,6 +30,13 @@
 // the choreography. Rave maps "reduce" to its animation mode "off" (unless a
 // mode is stored for the user); no-preference shows its default animations.
 //
+// The folder open is broken down as well: web.open_folder_api (the list
+// request: sent -> response end, adapter.isListRequest),
+// web.open_folder_api_wait (sent -> first byte, about the server's time),
+// web.open_folder_before_api (click -> request sent), web.open_folder_render
+// (response end -> ready), and web.open_folder_visible (click -> the rows in
+// view fully shown: opacity 1, not moving, no animation running on them).
+//
 // Samples go to RUN_DIR/client-samples.csv (metrics.ts, SampleWriter);
 // RUN_DIR/client-meta.json says which browser and client CPU measured them.
 // A metric that times out is written with an empty value and the reason
@@ -42,14 +49,17 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { Adapter, RunContext, Snapshot } from "./adapter.ts";
+import type { NetEntry } from "./metrics.ts";
 import {
   arm,
   inputStart,
   installProbes,
+  motionSeen,
   percentile,
   probe,
   SampleWriter,
   sleep,
+  startNetLog,
   startRecording,
   stopRecording,
   waitPainted,
@@ -247,17 +257,10 @@ async function stepWeb(browser: Browser): Promise<void> {
     let folderOpen = false;
     if (suites.has("folder") || suites.has("scroll")) {
       await sleep(1000);
-      const ready = adapter.folderReady(large, ctx);
       // The first open after this server start is reported on its own
       // ("first-ever open", design §3); later ones are the usual metric.
-      const metric = i === 1 ? "web.open_folder_first" : "web.open_folder";
-      folderOpen = await timed(metric, i, "", async () => {
-        if (adapter.prepareFolder) await adapter.prepareFolder(page, large);
-        await arm(page);
-        await adapter.clickFolder(page, large);
-        const end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
-        return end - (await inputStart(page));
-      });
+      const first = i === 1;
+      folderOpen = await openFolder(page, i, first ? "web.open_folder_first" : "web.open_folder", large);
     }
 
     if (suites.has("scroll") && folderOpen) {
@@ -313,6 +316,71 @@ async function stepWeb(browser: Browser): Promise<void> {
     await context.close();
     await sleep(1000);
   }
+}
+
+/**
+ * Open the large folder: the click to the ready probe + one frame (`metric`),
+ * and its breakdown (see the header): the list request's timing from the
+ * requests made after the click, and the end point "fully visible".
+ */
+async function openFolder(page: Page, i: number, metric: string, large: string): Promise<boolean> {
+  const ready = adapter.folderReady(large, ctx);
+  const visibleArg = { selector: adapter.rowSelector, ready };
+  const suffix = metric.slice("web.open_folder".length); // "" or "_first"
+  const m = (part: string) => `web.open_folder${part}${suffix}`;
+  let net: { stop(): Promise<NetEntry[]> } | null = null;
+  let t0 = 0;
+  let end = 0;
+  try {
+    if (adapter.prepareFolder) await adapter.prepareFolder(page, large);
+    await arm(page);
+    await startRecording(page);
+    net = await startNetLog(page);
+    await adapter.clickFolder(page, large);
+    // Both end points are polled from the click on; "visible" needs "ready".
+    const visibleP = waitPainted(page, "__visible", visibleArg, timeoutMs);
+    visibleP.catch(() => {});
+    end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
+    t0 = await inputStart(page);
+    samples.write(metric, i, "", end - t0, "ms");
+    const vis = await Promise.allSettled([visibleP]);
+    const animated = await motionSeen(page);
+    const mode = adapter.motionModeProbe ? `; mode ${await probe(page, adapter.motionModeProbe)}` : "";
+    const note = `${animated ? "rows animated" : "no row animation seen"}${mode}`;
+    // Both resolve in the same frame when nothing animates; "visible" never ends before "ready".
+    if (vis[0].status === "fulfilled") samples.write(m("_visible"), i, "", Math.max(vis[0].value, end) - t0, "ms", note);
+    else samples.write(m("_visible"), i, "", null, "ms", `${firstLine(vis[0].reason)}; ${note}`);
+  } catch (e) {
+    samples.write(metric, i, "", null, "ms", firstLine(e));
+    if (net) await net.stop();
+    await stopRecording(page).catch(() => null);
+    return false;
+  }
+  const { longTasks } = await stopRecording(page);
+  const all = (await net!.stop()).filter((r) => r.start >= t0 - 1 && r.start <= end);
+  const done = all.filter((r) => r.end !== null);
+  const matching = adapter.isListRequest ? done.filter((r) => adapter.isListRequest!(r, large, ctx)).sort((a, b) => a.start - b.start) : [];
+  let list = matching[0];
+  let how = "list request";
+  if (!list && done.length) {
+    list = done.reduce((a, b) => (b.end! - b.start > a.end! - a.start ? b : a));
+    how = "longest request (no list request matched)";
+  }
+  const path = (u: string) => {
+    const x = new URL(u);
+    return x.pathname + (x.search ? x.search.replace(/[?&]_?(token|xsrf|requesttoken)=[^&]*/gi, "") : "");
+  };
+  const lt = `${longTasks.length} long task(s), ${Math.round(longTasks.reduce((a, b) => a + b, 0))} ms`;
+  if (!list) {
+    for (const part of ["_api", "_api_wait", "_before_api", "_render"]) samples.write(m(part), i, "", null, "ms", `no request finished between the click and ready; ${lt}`);
+    return true;
+  }
+  const what = `${how}: ${list.method} ${path(list.url).slice(0, 100)}; ${all.length} request(s) in the window`;
+  samples.write(m("_api"), i, "", list.end! - list.start, "ms", `${what}${list.bytes !== null ? `; ${list.bytes} bytes` : ""}`);
+  samples.write(m("_api_wait"), i, "", list.wait, "ms", "request sent -> first byte");
+  samples.write(m("_before_api"), i, "", list.start - t0, "ms", "click -> list request sent");
+  samples.write(m("_render"), i, "", end - list.end!, "ms", `list response end -> ready; ${lt} between the click and ready`);
+  return true;
 }
 
 /** Wheel through --scroll-rows rows at a fixed rate; frame times, long tasks, blank rows. */
