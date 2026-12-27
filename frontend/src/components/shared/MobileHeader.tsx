@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { useNoteFromMail } from "@/components/notebook/NoteFromMail";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /** Props for MobileHeader - controls which panel variant is rendered. */
 type MobileHeaderProps = {
@@ -114,8 +115,13 @@ function ReadingHeader() {
   const { data } = useMessage(activeFolder, selectedMessageUid ?? 0);
   const deleteMessage = useDeleteMessage();
   const moveMessage = useMoveMessage();
-  const { folders: specialFolders, archiveOpen } = useSwipeActions();
+  const { folders: specialFolders, archiveOpen, loaded: foldersLoaded } = useSwipeActions();
   const archiveFolder = specialFolders.archive;
+  // The mailbox's own trash, whatever the server calls it (`[Gmail]/Trash`):
+  // Delete files mail there; in it, or in a mailbox without one, null.
+  const isTrash = specialFolders.trash === activeFolder;
+  const trash = isTrash ? null : specialFolders.trash;
+  const tb = useTranslations("bulk");
 
   const [menuOpen, setMenuOpenState] = useState(false);
   // The More menu shows the snooze picker in its place.
@@ -157,20 +163,31 @@ function ReadingHeader() {
   const replyToOpen = useReplyToOpenMessage();
   const handleReply = () => replyToOpen?.();
 
-  // Like the desktop: to Trash at once, with Undo; in Trash itself, delete for good.
+  // Like the desktop: to the trash at once, with Undo; in the trash itself,
+  // delete for good; in a mailbox without one, for good after asking.
   const handleDelete = () => {
-    if (!data) return;
+    // Not before the folder list has loaded: "no trash" would read as an
+    // expunge, which on Gmail only archives (the trash is a move to \Trash).
+    if (!data || foldersLoaded === false) return;
     setMenuOpen(false);
-    if (isTrash) {
-      deleteMessage.mutate({ folder: activeFolder, uid: data.uid });
-      selectMessage(null);
-      return;
-    }
     const folder = activeFolder;
     const uid = data.uid;
+    if (!trash) {
+      const forever = () => {
+        deleteMessage.mutate({ folder, uid });
+        selectMessage(null);
+      };
+      if (isTrash) forever();
+      else
+        void confirmDialog({ message: tb("confirmDeleteForever", { count: 1 }), confirmLabel: tb("delete"), destructive: true }).then(
+          (ok) => ok && forever(),
+        );
+      return;
+    }
+    const toFolder = trash;
     selectMessage(null);
     moveMessage.mutate(
-      { fromFolder: folder, toFolder: "Trash", uid },
+      { fromFolder: folder, toFolder, uid },
       {
         onSuccess: (res) => {
           const newUid = res?.new_uid;
@@ -181,7 +198,7 @@ function ReadingHeader() {
                   label: tc("undo"),
                   onClick: () =>
                     moveMessage.mutate(
-                      { fromFolder: "Trash", toFolder: folder, uid: newUid },
+                      { fromFolder: toFolder, toFolder: folder, uid: newUid },
                       { onError: (e) => toast.error(t("undoFailed", { error: e.message })) },
                     ),
                 }
@@ -218,8 +235,6 @@ function ReadingHeader() {
     setMenuOpen(false);
   };
 
-  const isTrash = activeFolder === "Trash";
-
   return (
     <div className="md:hidden flex shrink-0 items-center gap-1 border-b border-border bg-background px-1 py-1">
       <button
@@ -236,7 +251,7 @@ function ReadingHeader() {
       </span>
       <button
         type="button"
-        aria-label={isTrash ? ta("deletePermanently") : ta("moveToTrash")}
+        aria-label={trash === null ? ta("deletePermanently") : ta("moveToTrash")}
         onClick={handleDelete}
         className={cn(
           "flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent active:bg-accent/70 hover:text-foreground",
@@ -451,7 +466,7 @@ function ReadingHeader() {
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-destructive transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
             >
               <Trash2 className="size-3.5" />
-              {isTrash ? ta("deletePermanently") : ta("moveToTrash")}
+              {trash === null ? ta("deletePermanently") : ta("moveToTrash")}
             </button>
           </div>
         )}

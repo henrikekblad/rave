@@ -64,6 +64,7 @@ import type { ShortcutAction } from "@/lib/shortcuts/presets";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useSharedFolder } from "@/hooks/useSharedConversations";
 import { openAssignPicker } from "./SharedConversation";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
 /**
  * Below this width (of the bar itself, as the reading pane's width varies)
@@ -83,15 +84,21 @@ export function MessageActionBar() {
   const tt = useTranslations("reader.toasts");
   const tc = useTranslations("common");
   const tg = useTranslations("tags");
+  const tb = useTranslations("bulk");
   const activeFolder = useUiStore((s) => s.activeFolder);
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
   const updateFlags = useUpdateFlags();
   const moveMessage = useMoveMessage();
-  const { folders: specialFolders, archiveOpen } = useSwipeActions();
+  const { folders: specialFolders, archiveOpen, loaded: foldersLoaded } = useSwipeActions();
   const archiveFolder = specialFolders.archive;
   const spamFolder = specialFolders.spam;
   const inSpam = spamFolder !== null && activeFolder === spamFolder;
   const deleteMessage = useDeleteMessage();
+  // Delete files mail in the mailbox's own trash, whatever the server calls
+  // it (`[Gmail]/Trash`, issue #55); in the trash, or in a mailbox without
+  // one, it deletes for good.
+  const inTrash = specialFolders.trash === activeFolder;
+  const trashTarget = inTrash ? null : specialFolders.trash;
   const reportSpam = useReportSpam();
   const junkSender = useJunkSender();
   const reportHam = useReportHam();
@@ -143,7 +150,7 @@ export function MessageActionBar() {
   };
   const buttonSize = (text: boolean) => (text ? "sm" : "icon-sm");
 
-  const deleteLabel = activeFolder === "Trash" ? t("deletePermanently") : t("moveToTrash");
+  const deleteLabel = trashTarget === null ? t("deletePermanently") : t("moveToTrash");
   const isSeen = data?.flags.includes("\\Seen") ?? false;
   const isFlagged = data?.flags.includes("\\Flagged") ?? false;
 
@@ -196,15 +203,10 @@ export function MessageActionBar() {
     );
   };
 
-  const handleDelete = () => {
-    if (!data) return;
+  // In the trash (or a mailbox without one) Delete is for good, so it still
+  // waits a moment for Undo.
+  const deleteForever = (uid: number) => {
     setActionFeedback("delete");
-    if (activeFolder !== "Trash") {
-      moveWithUndo("Trash", tt("movedToTrash"), "delete");
-      return;
-    }
-    // Deleting from Trash is permanent, so it still waits a moment for Undo.
-    const uid = data.uid;
     const folder = activeFolder;
     // "Return to message list": back at once; Undo leaves the message in the list.
     if (useUiStore.getState().afterDelete === "list") useUiStore.getState().selectMessage(null);
@@ -222,6 +224,26 @@ export function MessageActionBar() {
         { onSettled: () => setActionFeedback(null) },
       );
     }, 5000);
+  };
+
+  const handleDelete = () => {
+    // Not before the folder list has loaded: "no trash" would read as an
+    // expunge, which on Gmail only archives (the trash is a move to \Trash).
+    if (!data || foldersLoaded === false) return;
+    if (trashTarget) {
+      setActionFeedback("delete");
+      moveWithUndo(trashTarget, tt("movedToTrash"), "delete");
+      return;
+    }
+    if (inTrash) {
+      deleteForever(data.uid);
+      return;
+    }
+    // A mailbox without a trash: the mail could not be got back, so it asks first.
+    const uid = data.uid;
+    void confirmDialog({ message: tb("confirmDeleteForever", { count: 1 }), confirmLabel: tb("delete"), destructive: true }).then(
+      (ok) => ok && deleteForever(uid),
+    );
   };
 
   // The same as the archive swipe: the whole conversation in this folder, into
@@ -379,7 +401,7 @@ export function MessageActionBar() {
           read: { seen: isSeen, run: handleToggleRead },
           moveTo: () => setMoveMenuOpen(true),
           tags: () => setTagMenuOpen(true),
-          snooze: activeFolder === "Trash" ? undefined : () => setSnoozeMenuOpen(true),
+          snooze: inTrash ? undefined : () => setSnoozeMenuOpen(true),
           unsnooze: inSnoozed ? () => unsnoozeNow([data.uid]) : undefined,
           mute: { muted: !!mutedThread, run: handleToggleMute },
           makeTask: handleMakeTask,
@@ -655,7 +677,7 @@ export function MessageActionBar() {
         showLabel={allText}
         snoozeOpen={!!snoozeMenuOpen}
         onSnoozeOpenChange={setSnoozeMenuOpen}
-        snoozeDisabled={activeFolder === "Trash"}
+        snoozeDisabled={inTrash}
         onSnooze={(at) => {
           if (data) snoozeWithUndo(activeFolder, [data.uid], at);
         }}
