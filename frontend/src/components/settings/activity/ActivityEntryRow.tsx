@@ -80,6 +80,12 @@ export function useEntryResult() {
         if (num(c.refused)) parts.push(t("flagsRefused", { count: num(c.refused) }));
         if (e.details?.stopped?.length) parts.push(t("flagsStopped", { folders: e.details.stopped.join(", ") }));
         break;
+      case "flags_in":
+        if (num(c.updated) || e.outcome === "ok") parts.push(t("flagsInUpdated", { count: num(c.updated) }));
+        if (num(c.kept)) parts.push(t("flagsInKept", { count: num(c.kept) }));
+        if (num(c.not_here)) parts.push(t("flagsInNotHere", { count: num(c.not_here) }));
+        if (num(c.skipped)) parts.push(t("flagsInSkipped", { count: num(c.skipped) }));
+        break;
       case "import_cleanup":
         parts.push(t("movedPlain", { count: e.changes }));
         if (num(c.gone)) parts.push(t("gone", { count: num(c.gone) }));

@@ -38,8 +38,10 @@ export interface FetchAccount {
   mirror_blocked?: MoveBlocked | null;
   /** The folder at the source (IMAP name) picked as its trash, for a server that marks none; null: none picked. */
   trash_folder?: string | null;
-  /** Send read, starred and answered back to the source after each fetch run (one way: changes there are not brought here). */
+  /** Send read, starred and answered back to the source after each fetch run. */
   flags_to_source?: boolean;
+  /** Bring read, starred and answered changed at the source here after each fetch run (the other way, a setting of its own). */
+  flags_from_source?: boolean;
   /** Folders at the source no longer sent to: their server refused the changes three times in a row (a read-only folder, an ACL, a full quota). Cleared by turning the option off. */
   flags_refused?: string[];
   /** Its dot's colour on message rows where the inbox mixes accounts (lib/accountColours.ts): "auto", "none" or a colour. */
@@ -205,6 +207,8 @@ export interface FetchAccountInput {
   mirror_deletes?: MirrorLevel;
   /** Send read, starred and answered back to the source; left out, the saved setting stays (off for a new account). */
   flags_to_source?: boolean;
+  /** Bring read, starred and answered changed at the source here; left out, the saved setting stays (off for a new account). */
+  flags_from_source?: boolean;
   /** Scan its fetched inbox mail for spam; left out, the saved setting stays (on for a new account). */
   spam_scan?: boolean;
   /** New accounts: also send through the account as its address. */

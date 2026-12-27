@@ -1033,9 +1033,33 @@ describe("Accounts", () => {
     const d = await card("Work");
     const on = within(d).getByRole("checkbox", { name: /^Send read, starred and answered back to Work/ });
     expect(on.getAttribute("aria-checked")).toBe("false");
-    expect(on.textContent).toContain("Changes made there are not brought back here.");
+    expect(on.textContent).toContain("Changes made there come here only with the option below.");
     fireEvent.click(on);
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ flags_to_source: true })));
+  });
+
+  it("brings read, starred and answered changed at the account here, a switch of its own (#176)", async () => {
+    api.put.mockResolvedValue({});
+    renderIt();
+    const d = await card("Work");
+    const on = within(d).getByRole("checkbox", { name: /^Bring read, starred and answered changed at Work here/ });
+    expect(on.getAttribute("aria-checked")).toBe("false");
+    expect(on.textContent).toContain("Together with the option above it is two-way");
+    fireEvent.click(on);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ flags_from_source: true })));
+    const put = api.put.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(put.flags_to_source).toBeUndefined();
+  });
+
+  it("turns bringing read, starred and answered here off again", async () => {
+    accounts = [gmail, { ...work, flags_to_source: true, flags_from_source: true }];
+    api.put.mockResolvedValue({});
+    renderIt();
+    const d = await card("Work");
+    const on = within(d).getByRole("checkbox", { name: /^Bring read, starred and answered changed at Work here/ });
+    expect(on.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(on);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/fetch-accounts/2", expect.objectContaining({ flags_from_source: false })));
   });
 
   it("turns sending read, starred and answered back off again", async () => {
