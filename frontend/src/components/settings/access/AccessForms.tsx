@@ -17,6 +17,7 @@ import {
 } from "@/hooks/useAppTokens";
 import { useChatAvailable } from "@/hooks/useChat";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { useServerCapability } from "@/hooks/usePgp";
 import { ApiRequestError } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
@@ -176,7 +177,7 @@ function SwitchRow({ label, checked, onChange }: { label: string; checked: boole
 export function AgentForm({ onCreated, onCancel }: FormProps) {
   const t = useTranslations("settings.agents");
   const create = useCreateMcpToken();
-  const offered = offeredScopes(useChatAvailable(), useFilesEnabled());
+  const offered = offeredScopes(useChatAvailable(), useFilesEnabled(), useNotebookEnabled());
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<McpScope[]>(DEFAULT_SCOPES);
   const [expiry, setExpiry] = useState<Expiry>(NEVER);

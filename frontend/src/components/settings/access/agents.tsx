@@ -24,9 +24,11 @@ import { CheckRow, SettingsBlock, SettingsSection } from "../SettingsUi";
  */
 export const DEFAULT_SCOPES: McpScope[] = ["mail.read", "mail.draft", "calendar.read", "tasks.read", "contacts.read", "settings.read"];
 
-/** The scopes offered: the chat ones only when this server has chat, the Files one only with Files. */
-export function offeredScopes(chat: boolean, files = false): McpScope[] {
-  return MCP_SCOPES.filter((s) => (chat || !s.startsWith("chat.")) && (files || !s.startsWith("files.")));
+/** The scopes offered: the chat ones only when this server has chat, the Files ones only with Files, the notes ones only with Notes. */
+export function offeredScopes(chat: boolean, files = false, notes = false): McpScope[] {
+  return MCP_SCOPES.filter(
+    (s) => (chat || !s.startsWith("chat.")) && (files || !s.startsWith("files.")) && (notes || !s.startsWith("notes.")),
+  );
 }
 
 /** A token's scopes, in the canonical order. */

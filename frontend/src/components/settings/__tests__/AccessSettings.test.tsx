@@ -486,6 +486,8 @@ describe("helpers", () => {
     expect(offeredScopes(false).some((x) => x.startsWith("chat."))).toBe(false);
     expect(offeredScopes(true)).toContain("chat.send");
     expect(offeredScopes(false, true)).toContain("files.read");
+    expect(offeredScopes(false).some((x) => x.startsWith("notes."))).toBe(false);
+    expect(offeredScopes(false, false, true)).toEqual(expect.arrayContaining(["notes.read", "notes.write"]));
   });
 
   it("has the new texts in all thirteen languages", () => {

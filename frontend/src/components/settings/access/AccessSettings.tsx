@@ -27,6 +27,7 @@ import {
 } from "@/hooks/useAppTokens";
 import { useChatAvailable } from "@/hooks/useChat";
 import { useFilesEnabled } from "@/hooks/useFiles";
+import { useNotebookEnabled } from "@/hooks/useNotebook";
 import { useServerCapability } from "@/hooks/usePgp";
 import { reauthenticateSecurity, useAccessReauthStore } from "@/hooks/useReauth";
 import { useSettingsRequirements } from "@/hooks/useSettingsRequirements";
@@ -420,7 +421,7 @@ function EditForm({ token, kind, onDone }: { token: AppToken; kind: AccessKind; 
   const tc = useTranslations("common");
   const update = useUpdateAppToken();
   const agent = kind === "agent" || kind === "connection";
-  const offered = offeredScopes(useChatAvailable(), useFilesEnabled());
+  const offered = offeredScopes(useChatAvailable(), useFilesEnabled(), useNotebookEnabled());
   // A scope the token has stays offered (to untick) even where it is no longer offered for new tokens.
   const editOffered = MCP_SCOPES.filter((s) => offered.includes(s) || scopesOf(token.scope).includes(s));
   const [name, setName] = useState(token.name);
