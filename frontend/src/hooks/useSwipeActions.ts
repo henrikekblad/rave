@@ -63,6 +63,11 @@ export function useSwipeActions(): {
    * for lists over several folders (a search, All Sent).
    */
   foldersOf: (folder: string) => SwipeFolders;
+  /**
+   * Whether the folder list has loaded: before, every special folder reads
+   * null, so "no trash" cannot be told from "not known yet".
+   */
+  loaded: boolean;
   run: (action: SwipeAction, row: MessageHeader) => Promise<void>;
   archiveOpen: (detail: MessageDetail, folder: string) => Promise<void>;
   /** Move the row's conversation (in its folder) to `toFolder`, with Undo. */
@@ -244,7 +249,7 @@ export function useSwipeActions(): {
     [foldersOf, loadConversation, moveConversation, setFlags, spam, ham, remove],
   );
 
-  return { folders, foldersOf, run, archiveOpen, moveTo, notSpam };
+  return { folders, foldersOf, loaded: foldersData !== undefined, run, archiveOpen, moveTo, notSpam };
 }
 
 /**

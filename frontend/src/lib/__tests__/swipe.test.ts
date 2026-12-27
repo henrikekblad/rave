@@ -156,6 +156,22 @@ describe("findSpecialFolder", () => {
     expect(findSpecialFolder([{ name: "Junk" }], "spam")).toBe("Junk");
     expect(findSpecialFolder([{ name: "INBOX" }, { name: "Sent" }], "archive")).toBeNull();
   });
+
+  it("takes the flagged trash and spam over a leftover plain name, as the server does (issue #55)", () => {
+    const gmail = [
+      { name: "INBOX" },
+      { name: "Trash" },
+      { name: "Spam" },
+      { name: "[Gmail]/All Mail", attributes: ["\\All"] },
+      { name: "[Gmail]/Spam", attributes: ["\\Junk"] },
+      { name: "[Gmail]/Trash", attributes: ["\\Trash"] },
+    ];
+    expect(findSpecialFolder(gmail, "trash")).toBe("[Gmail]/Trash");
+    expect(findSpecialFolder(gmail, "spam")).toBe("[Gmail]/Spam");
+    // Gmail has no archive folder ([Gmail]/All Mail is not one).
+    expect(findSpecialFolder(gmail, "archive")).toBeNull();
+    expect(findSpecialFolder([{ name: "INBOX" }, { name: "Deleted Items" }], "trash")).toBe("Deleted Items");
+  });
 });
 
 describe("reader swipes", () => {

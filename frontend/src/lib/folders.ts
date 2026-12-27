@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { FolderId } from "@/types/folder";
-import type { FoldersResponse } from "@/types/folder";
+import type { Folder, FoldersResponse } from "@/types/folder";
+import { findSpecialFolder, type FolderLike } from "@/lib/swipe";
+import { ownFolder } from "@/lib/combinedFolders";
 
 /**
  * Resolve a folder name to its current FolderId by reading the warm
@@ -52,4 +54,27 @@ export function applyFolderUnread(queryClient: QueryClient, folder: string, unre
 export function sentFolderName(queryClient: QueryClient): string {
   const folders = queryClient.getQueryData<FoldersResponse>(["folders"])?.folders;
   return folders?.find((f) => f.attributes.some((a) => a.toLowerCase() === "\\sent"))?.name ?? "Sent";
+}
+
+/**
+ * Whether `folder` is its mailbox's trash, whatever the server calls it
+ * (`[Gmail]/Trash`, "Deleted Items"; see `findSpecialFolder`), not only a
+ * folder named "Trash" (issue #55): no snoozing there, and Delete deletes
+ * for good. False while the folder list has not loaded.
+ */
+export function isTrashFolder(folders: readonly FolderLike[] | undefined, folder: string): boolean {
+  return !!folders && findSpecialFolder(folders, "trash", folder) === folder;
+}
+
+const PLAIN = { sent: "Sent", drafts: "Drafts", archive: "Archive", trash: "Trash" } as const;
+
+/**
+ * The folder Go to Sent / Drafts / Archive / Trash opens: the user's own,
+ * whatever the server calls it (`[Gmail]/Sent Mail`, `[Gmail]/Trash`), else
+ * the plain English name.
+ */
+export function goToFolderName(folders: readonly Folder[] | undefined, kind: keyof typeof PLAIN): string {
+  const list = folders ?? [];
+  const found = kind === "trash" ? findSpecialFolder(list, "trash") : ownFolder(list, kind);
+  return found ?? PLAIN[kind];
 }

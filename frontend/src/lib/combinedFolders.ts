@@ -47,7 +47,7 @@ const NAMES: Record<"sent" | "drafts", { flag: string; names: string[] }> = {
 const noSelect = (f: Folder) => f.attributes.some((a) => a.toLowerCase() === "\\noselect");
 
 /** The user's own folder of the kind: special use first, then a common name (the archive as Archive finds it). */
-function ownFolder(folders: readonly Folder[], kind: CombinedKind): string | null {
+export function ownFolder(folders: readonly Folder[], kind: CombinedKind): string | null {
   const own = folders.filter((f) => !f.shared);
   if (kind === "archive") return findSpecialFolder(own, "archive");
   const { flag, names } = NAMES[kind];
