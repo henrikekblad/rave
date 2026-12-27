@@ -40,6 +40,8 @@ export interface FetchAccount {
   trash_folder?: string | null;
   /** Send read, starred and answered back to the source after each fetch run (one way: changes there are not brought here). */
   flags_to_source?: boolean;
+  /** Folders at the source no longer sent to: their server refused the changes three times in a row (a read-only folder, an ACL, a full quota). Cleared by turning the option off. */
+  flags_refused?: string[];
   /** Its dot's colour on message rows where the inbox mixes accounts (lib/accountColours.ts): "auto", "none" or a colour. */
   colour?: string;
   /** Its fetched inbox mail is scanned for spam when the server scans (`FetchAccountsResponse.spam_scan`). */

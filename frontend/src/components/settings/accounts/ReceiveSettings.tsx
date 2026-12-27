@@ -220,6 +220,11 @@ export function ReceiveSettings({ mail, ctx }: { mail: FetchAccount; ctx: Accoun
           {to(mirrorBlockedKey(mail.mirror_blocked))}
         </p>
       )}
+      {flagsBack && !!mail.flags_refused?.length && (
+        <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="flags-refused" role="status">
+          {to("flagsRefused", { folders: mail.flags_refused.join(", ") })}
+        </p>
+      )}
       {showTrashPicker(mail) && <TrashFolderPicker account={mail} />}
       <OlderMail mail={mail} />
       {(mail.cleanup_days != null || mirror !== "off") && <CleanupPanel account={mail} />}

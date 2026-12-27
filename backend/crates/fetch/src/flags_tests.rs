@@ -412,6 +412,7 @@ async fn a_refused_store_is_not_sent_retried_then_given_up() {
     let log = activity(&svc).await;
     assert_eq!((log.len(), log[0].outcome.as_str()), (2, "failed"));
     assert_eq!(refused_folders(&svc, account.id).await, vec![("Shared".into(), 2)]);
+    assert!(flags::given_up(&svc.load(USER, account.id).await.unwrap()).is_empty(), "not given up yet");
 
     // The last refusal gives the folder up: settled, the run is done.
     svc.flags_retry_now(USER, account.id);
@@ -421,6 +422,7 @@ async fn a_refused_store_is_not_sent_retried_then_given_up() {
     assert_eq!(log[0].details["stopped"], serde_json::json!(["Shared"]));
     assert_eq!(log[0].details["counts"]["refused"], 1);
     assert_eq!(refused_folders(&svc, account.id).await, vec![("Shared".into(), flags::GIVE_UP)]);
+    assert_eq!(flags::given_up(&svc.load(USER, account.id).await.unwrap()), vec!["Shared".to_string()]);
     run_account(&svc, USER, &account).await.unwrap();
     assert_eq!(activity(&svc).await.len(), 3, "settled: nothing left to send");
 

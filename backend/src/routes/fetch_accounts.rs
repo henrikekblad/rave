@@ -103,6 +103,10 @@ pub struct AccountView {
     /// Send read, starred and answered back to the source after each fetch
     /// run (see `fetch::flags`); off unless the user turned it on.
     pub flags_to_source: bool,
+    /// Folders at the source no longer sent to: their server refused the
+    /// changes `fetch::flags::GIVE_UP` times in a row (a read-only folder, an
+    /// ACL, a full quota). Empty: none; cleared by turning the option off.
+    pub flags_refused: Vec<String>,
     /// The colour of the account's dot on message rows where the inbox mixes
     /// accounts: "auto" (the browser picks one no other account has),
     /// "none" (no dot) or a name in `db::fetch_accounts::colour::NAMED`.
@@ -170,6 +174,7 @@ fn start_of_today(c: &rusqlite::Connection, zone: Option<&str>, now: chrono::Dat
 
 pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<String>)) -> AccountView {
     let own_mailbox = crate::fetch::global().is_some_and(|s| s.is_own_mailbox(&a.local_login, &a.username));
+    let flags_refused = crate::fetch::flags::given_up(&a);
     AccountView {
         own_mailbox,
         id: a.id,
@@ -196,6 +201,7 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         mirror_blocked: a.mirror_blocked,
         trash_folder: a.trash_folder,
         flags_to_source: a.flags_to_source,
+        flags_refused,
         colour: a.colour.unwrap_or_else(|| db::fetch_accounts::colour::AUTO.to_string()),
         spam_scan: a.spam_scan,
         not_delivered: not_delivered.0,

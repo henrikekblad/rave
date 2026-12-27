@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "El correo que ya está en la papelera aquí cuando se activa esto se queda en el origen.",
       "flagsToSource": "Devolver leído, destacado y respondido a {account}",
       "flagsToSourceHint": "Tras cada recogida, lo que marcas aquí como leído o no leído, destacas o dejas de destacar, o respondes, se aplica también al mensaje en el origen. Los cambios hechos allí no se traen de vuelta aquí. El correo importado nunca se toca.",
+      "flagsRefused": "El servidor de la cuenta rechazó estos cambios en {folders} varias veces seguidas (una carpeta de solo lectura, falta de permisos o un buzón lleno), así que Rave ya no los envía allí. Desactiva y vuelve a activar la opción para intentarlo de nuevo.",
       "mirrorPreview": "Vista previa de las eliminaciones en el origen",
       "mirrorToTrash": "{count, plural, =0 {Nada eliminado aquí espera a irse del origen.} one {# mensaje eliminado aquí va a {trash} en la próxima pasada.} other {# mensajes eliminados aquí van a {trash} en la próxima pasada.}}",
       "mirrorBlockedNoTrash": "Las eliminaciones aún no se transmiten: la cuenta no tiene ninguna carpeta marcada como papelera, y allí el correo nunca se borra directamente. Esperan hasta que tenga una.",
@@ -4006,7 +4007,8 @@
         "unread": "Marcado como no leído",
         "starred": "Destacado",
         "unstarred": "Sin destacar",
-        "answered": "Marcado como respondido"
+        "answered": "Marcado como respondido",
+        "refused": "Rechazado por el servidor"
       },
       "columns": {
         "status": "Resultado",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "eliminado definitivamente aquí",
         "flagsUpdated": "{count, plural, one {# mensaje actualizado en el origen} other {# mensajes actualizados en el origen}}",
         "flagsUnchanged": "{count} ya estaban así allí",
+        "flagsRefused": "{count} rechazados por el servidor",
+        "flagsStopped": "ya no se envía a {folders}",
         "imported": "{count, plural, one {# mensaje importado} other {# mensajes importados}}",
         "alreadyHere": "{count} ya estaban aquí",
         "importFailed": "{count} fallaron",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "No se permiten conexiones sin cifrar; elige SSL/TLS o STARTTLS",
       "fetchStarttlsFailed": "El servidor no inició una conexión cifrada (STARTTLS)",
       "fetchProtocol": "El servidor de la otra cuenta respondió de forma inesperada: {detail}",
+      "fetchRefused": "El servidor de la otra cuenta rechazó el cambio (una carpeta de solo lectura, falta de permisos o un buzón lleno)",
       "fetchFolderMissing": "Falta una carpeta en la otra cuenta: {detail}",
       "fetchDeliveryFailed": "No se pudo guardar aquí el correo recogido: {detail}",
       "fetchNeedsLogin": "Esperando a que inicies sesión en Rave: sin LMTP, el correo recogido se guarda con tu inicio de sesión",

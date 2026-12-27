@@ -137,6 +137,12 @@ fn counts(r: &FlagsRun) -> serde_json::Value {
     serde_json::to_value(r).unwrap_or_default()
 }
 
+/// The account's folders at the source given up for refusing the changes
+/// (`GIVE_UP` refusals in a row), by name.
+pub fn given_up(account: &FetchAccount) -> Vec<String> {
+    account.flags_refused.iter().filter(|(_, n)| **n >= GIVE_UP).map(|(f, _)| f.clone()).collect()
+}
+
 /// The entry's details: counts, policy, and the folders given up in the run.
 fn details(r: &FlagsRun, account: &FetchAccount) -> serde_json::Value {
     let mut d = serde_json::json!({ "counts": counts(r), "policy": policy(account) });
