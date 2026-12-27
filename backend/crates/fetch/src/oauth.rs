@@ -861,6 +861,7 @@ mod tests {
             deliver_folder: None,
             mirror_deletes: None,
             flags_to_source: None,
+            flags_from_source: None,
         };
         let seal = svc.sealer("ab12");
         let id = crate::db::pool::with_user_db(&svc.db, "ab12", move |c| crate::db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, b"old-refresh"), 1))

@@ -60,6 +60,7 @@ fn fields(auth: &str) -> AccountFields {
         deliver_folder: None,
         mirror_deletes: None,
         flags_to_source: None,
+        flags_from_source: None,
     }
 }
 

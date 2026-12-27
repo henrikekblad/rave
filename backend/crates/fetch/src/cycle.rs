@@ -147,6 +147,9 @@ pub async fn run_on_session(
         by_folder.push((name, r));
     }
     svc.mirror_after_fetch(user_hash, account, session, trigger).await;
+    // From the source first: a change here not sent yet wins over one made
+    // there (`flags_in`), and is sent right after.
+    svc.flags_in_after_fetch(user_hash, account, session, trigger).await;
     svc.flags_after_fetch(user_hash, account, session, trigger).await;
     if account.backfill_days.is_some() {
         let id = account.id;

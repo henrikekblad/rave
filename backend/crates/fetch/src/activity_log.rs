@@ -63,6 +63,8 @@ pub mod kind {
     pub const MIRROR: &str = "mirror";
     /// Read, starred and answered sent back to the source.
     pub const FLAGS: &str = "flags";
+    /// Read, starred and answered changed at the source, brought here.
+    pub const FLAGS_IN: &str = "flags_in";
     /// Imported mail removed at the source.
     pub const IMPORT_CLEANUP: &str = "import_cleanup";
     /// Moves into or out of the spam folder at the source.

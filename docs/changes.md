@@ -243,7 +243,16 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   `fetch_accounts.flags_refused`: folder → refusals in a row, cleared when the option is turned
   off or the account repointed), its changes settled as `refused` without a STORE, and
   `AccountView.flags_refused` lists it for the card. The own mailbox's flag and keyword STOREs
-  (`imap::client::store_uids`) check theirs the same way.
+  (`imap::client::store_uids`) check theirs the same way. The other way is a setting of its own
+  (`fetch_accounts.flags_from_source`, per-user V174, board #269): `fetch::flags_in` runs after
+  each fetch, before sending back, and finds changes at the source with CONDSTORE
+  (`RemoteSession::select_condstore` + `changed_since`, `UID FETCH 1:* (UID) (CHANGEDSINCE m)`,
+  mark per folder in `fetch_flags_marks`; All Mail on Gmail) or, without it, a scan of the newest
+  fetched mail by UID every 15 minutes. `db::fetch_flags_in::SourceRow::merge` brings per flag
+  what differs from `fetch_ledger.flags_source` (the state Rave last saw or left at the source,
+  else `flags_fetched`), except a flag changed here and not sent yet (Rave wins); it is set with
+  the user's IMAP login on every copy outside Sent, the cache and `flags_sent` updated in the same
+  step so nothing goes back, and the sync woken.
 - **Send through, per identity**: send through a connected account or any SMTP server (relay),
   chosen by the From identity on every send path including the outbox worker.
 

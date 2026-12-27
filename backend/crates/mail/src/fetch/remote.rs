@@ -255,6 +255,25 @@ pub trait RemoteSession: Send {
     async fn fetch_object_ids(&mut self, _uids: &[u32]) -> Result<std::collections::HashMap<u32, String>, FetchError> {
         Ok(std::collections::HashMap::new())
     }
+    /// Open a folder read-write, with CONDSTORE (RFC 7162) when the server
+    /// offers it (CONDSTORE or QRESYNC): also the folder's HIGHESTMODSEQ.
+    /// `None`: no CONDSTORE, or a folder without mod-sequences (NOMODSEQ).
+    async fn select_condstore(&mut self, folder: &str) -> Result<(Selected, Option<u64>), FetchError> {
+        Ok((self.select(folder).await?, None))
+    }
+    /// The messages of the selected folder whose flags changed after
+    /// `modseq`, as (UID, MODSEQ) in no particular order (`UID FETCH 1:*
+    /// (UID) (CHANGEDSINCE m)`: nothing else is fetched). Only after
+    /// `select_condstore` gave a HIGHESTMODSEQ.
+    async fn changed_since(&mut self, _modseq: u64) -> Result<Vec<(u32, u64)>, FetchError> {
+        Err(FetchError::new(super::codes::PROTOCOL, "Not supported"))
+    }
+}
+
+/// Whether these capabilities (upper case) include CONDSTORE (QRESYNC
+/// implies it).
+pub fn has_condstore(caps: &[String]) -> bool {
+    caps.iter().any(|c| c.eq_ignore_ascii_case("CONDSTORE") || c.eq_ignore_ascii_case("QRESYNC"))
 }
 
 /// How a server can move messages without touching any other message.
@@ -1146,6 +1165,45 @@ impl RemoteSession for RealSession {
         Ok(Selected { uid_validity: mb.uid_validity.unwrap_or(0), uid_next: mb.uid_next.unwrap_or(0), exists: mb.exists })
     }
 
+    async fn select_condstore(&mut self, folder: &str) -> Result<(Selected, Option<u64>), FetchError> {
+        if !has_condstore(&self.capabilities().await?) {
+            return Ok((self.select(folder).await?, None));
+        }
+        self.top_uid = None;
+        let s = self.s(META_BUDGET)?;
+        let r = timed(s.select_condstore(folder)).await;
+        // A missing folder (NO) leaves the session usable.
+        let mb = match r {
+            Err(e) if e.code == super::codes::PROTOCOL && e.message.contains("NO") => return Err(e),
+            other => self.check(other)?,
+        };
+        self.top_uid = mb.uid_next.filter(|&n| n > 0).map(|n| n - 1);
+        self.exists = mb.exists;
+        let selected = Selected { uid_validity: mb.uid_validity.unwrap_or(0), uid_next: mb.uid_next.unwrap_or(0), exists: mb.exists };
+        Ok((selected, mb.highest_modseq.filter(|&m| m > 0)))
+    }
+
+    async fn changed_since(&mut self, modseq: u64) -> Result<Vec<(u32, u64)>, FetchError> {
+        let s = self.s(META_BUDGET)?;
+        let r = timed(async {
+            let stream = s.uid_fetch("1:*", format!("(UID) (CHANGEDSINCE {modseq})")).await?;
+            // At most as many as a search keeps; more leave the session out of step.
+            Ok(stream.take(MAX_SEARCH + 1).collect::<Vec<_>>().await)
+        })
+        .await;
+        let fetches = self.check(r)?;
+        if fetches.len() > MAX_SEARCH {
+            return self.check(Err(too_many()));
+        }
+        let fetches = self.check(fetches.into_iter().collect::<Result<Vec<_>, _>>().map_err(protocol))?;
+        // Answers without a MODSEQ above the mark (another client's news) are no changes.
+        Ok(fetches
+            .iter()
+            .filter_map(|f| Some((f.uid?, f.modseq?)))
+            .filter(|(_, m)| *m > modseq)
+            .collect())
+    }
+
     async fn fetch_gmail_meta(&mut self, uids: &[u32], labels: bool) -> Result<Vec<GmailMeta>, FetchError> {
         if uids.is_empty() {
             return Ok(Vec::new());
@@ -1538,6 +1596,49 @@ mod tests {
                 "UID EXPUNGE 7",
             ]
         );
+    }
+
+    /// With CONDSTORE, SELECT (CONDSTORE) gives HIGHESTMODSEQ and CHANGEDSINCE
+    /// asks for UIDs alone; answers without a MODSEQ above the mark are no
+    /// changes. Without it, a plain SELECT and no HIGHESTMODSEQ.
+    #[tokio::test]
+    async fn condstore_select_and_changes_since_a_mark() {
+        static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let port = hostile(|line, tag| {
+            let command = line.split_once(' ').map(|(_, c)| c).unwrap_or("");
+            SEEN.lock().unwrap().push(command.to_string());
+            if command.starts_with("CAPABILITY") {
+                format!("* CAPABILITY IMAP4rev1 CONDSTORE\r\n{tag} OK done\r\n")
+            } else if command == "SELECT \"INBOX\" (CONDSTORE)" {
+                format!("*!* 3 EXISTS\r\n* OK [UIDVALIDITY 7] x\r\n* OK [UIDNEXT 9] x\r\n* OK [HIGHESTMODSEQ 90] x\r\n{tag} OK [READ-WRITE] done\r\n")
+            } else if command == "SELECT \"Plain\" (CONDSTORE)" {
+                format!("*!* 0 EXISTS\r\n* OK [UIDVALIDITY 3] x\r\n* OK [NOMODSEQ] x\r\n{tag} OK [READ-WRITE] done\r\n")
+            } else if command == "UID FETCH 1:* (UID) (CHANGEDSINCE 40)" {
+                format!(
+                    "* 1 FETCH (UID 4 MODSEQ (41))\r\n* 2 FETCH (UID 6 MODSEQ (88))\r\n* 3 FETCH (UID 8 FLAGS (\\Seen))\r\n* 4 FETCH (UID 9 MODSEQ (12))\r\n{tag} OK done\r\n"
+                )
+            } else {
+                format!("{tag} OK done\r\n")
+            }
+            .into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        let (sel, modseq) = s.select_condstore("INBOX").await.unwrap();
+        assert_eq!((sel.uid_validity, sel.uid_next, modseq), (7, 9, Some(90)));
+        let mut changed = s.changed_since(40).await.unwrap();
+        changed.sort_unstable();
+        assert_eq!(changed, vec![(4, 41), (6, 88)]);
+        assert_eq!(s.select_condstore("Plain").await.unwrap().1, None, "NOMODSEQ");
+        assert!(SEEN.lock().unwrap().iter().any(|c| c == "UID FETCH 1:* (UID) (CHANGEDSINCE 40)"));
+
+        let plain = hostile(|line, tag| {
+            if line.contains("CAPABILITY") { format!("* CAPABILITY IMAP4rev1 IDLE\r\n{tag} OK done\r\n") } else { format!("{tag} OK done\r\n") }.into_bytes()
+        })
+        .await;
+        let mut s = session_to(plain).await;
+        let (sel, modseq) = s.select_condstore("INBOX").await.unwrap();
+        assert_eq!((sel.uid_validity, modseq), (7, None), "a plain SELECT without CONDSTORE");
     }
 
     /// The estimate's size FETCH asks for RFC822.SIZE alone, by sequence

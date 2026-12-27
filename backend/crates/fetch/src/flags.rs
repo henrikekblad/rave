@@ -2,8 +2,10 @@
 //! here on fetched mail goes to the other account after each fetch run (the
 //! account's setting `flags_to_source`, off by default).
 //!
-//! - One way only: Rave fetches into its own mailbox, and changes made at
-//!   the source are not brought here (see #64).
+//! - Rave fetches into its own mailbox; changes made at the source come
+//!   here only with the account's other setting (`flags_in`). The state
+//!   left at the source is noted (`flags_source`), so this STORE coming
+//!   back as a change there is no change to bring here.
 //! - What goes: read/unread (`\Seen`), starred/unstarred (`\Flagged`) and
 //!   answered (`\Answered`, only ever added) of mail this account's ongoing
 //!   fetch delivered here (or found here), changed here since the option was
@@ -247,7 +249,12 @@ impl Progress<'_> {
         let settle = self.refused.get(folder).is_some_and(|n| *n >= GIVE_UP);
         let mut rows = Vec::new();
         let mut sent = Vec::new();
+        // The state left at the source, for bringing changes there here
+        // (`flags_in`): Rave's own STORE is no change made there.
+        let mut at_source = Vec::new();
         for (f, (add, remove)) in found.iter().zip(&needed) {
+            let there = mask(f.meta.flags.iter().map(String::as_str));
+            at_source.push((f.c.ledger_id, if refused { there } else { (there | add) & !remove }));
             if *add == 0 && *remove == 0 {
                 sent.push((f.c.ledger_id, f.c.here));
                 self.r.unchanged += 1;
@@ -276,7 +283,11 @@ impl Progress<'_> {
             }
         }
         alog::add_messages(&self.svc.db, self.user_hash, log.entry, rows).await;
-        user_db(self.svc, self.user_hash, move |c| db::fetch_flags::set_sent(c, &sent).map_err(String::from)).await
+        user_db(self.svc, self.user_hash, move |c| {
+            db::fetch_flags::set_sent(c, &sent).map_err(String::from)?;
+            db::fetch_flags_in::note_source(c, &at_source).map_err(String::from)
+        })
+        .await
     }
 
     /// Note the folders' refusals on the account.

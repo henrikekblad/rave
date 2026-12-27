@@ -167,6 +167,9 @@ pub mod mail_import;
 pub mod matching;
 pub mod mirror;
 pub mod flags;
+pub mod flags_in;
+#[cfg(test)]
+mod flags_in_tests;
 pub mod host;
 pub mod oauth;
 pub use rave_mail::fetch::remote;
