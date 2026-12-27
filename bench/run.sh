@@ -7,13 +7,18 @@
 #                [--out DIR] [--max-load 0.2] [--wait-load 0] [--throttle 1]
 #                [--pve-ssh root@NODE --pve-node NAME --pve-self-vmid ID]
 #                [--max-other-cpu 0.4] [--index-wait full|sync]
-#                [--reduced-motion reduce|no-preference]
+#                [--reduced-motion reduce|no-preference] [--web-also-motion VALUE]
 #                [--compare PREVIOUS.json] [--publishable]
 #
 # --reduced-motion (default reduce): the browser's prefers-reduced-motion
 # in the web suite, recorded in the result's settings. Published figures
 # are taken with `reduce`: list animations off, so the times measure the
 # work and not the animation (Rave maps it to its animation mode "off").
+# --web-also-motion VALUE runs the web suite a second time in the same
+# fresh start with that preference (after the first; the large folder has
+# then been opened before) and writes it to OUT/motion-VALUE/ with its own
+# summary (OUT/motion-VALUE/summary.json): the same server state, so the two
+# differ only in the animations.
 #
 # --index-wait full (default): after the first sync, wait until the
 # product's own full-text index covers user01's mailbox (Rave's deep
@@ -68,7 +73,7 @@ HOST_NAME="" SNAP="" PRODUCT=rave SETUP=A SUITE=server,web RUNS=3 ITER=10
 SETTLE=1800 IDLE=600 INTERVAL=5 OUT="" MAX_LOAD=0.2 WAIT_LOAD=0 THROTTLE=1
 COMPARE="" PUBLISHABLE=false USERS=1,10,50
 PVE_SSH="" PVE_NODE="" PVE_SELF="" MAX_OTHER_CPU=0.4 INDEX_WAIT=full
-REDUCED_MOTION=reduce
+REDUCED_MOTION=reduce ALSO_MOTION=""
 
 die() {
   echo "run.sh: $*" >&2
@@ -101,7 +106,8 @@ while [[ $# -gt 0 ]]; do
     --max-other-cpu) MAX_OTHER_CPU=$2; shift 2 ;;
     --index-wait) INDEX_WAIT=$2; shift 2 ;;
     --reduced-motion) REDUCED_MOTION=$2; shift 2 ;;
-    -h | --help) sed -n '2,62p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --web-also-motion) ALSO_MOTION=$2; shift 2 ;;
+    -h | --help) sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -120,7 +126,10 @@ if [[ $SETUP != A ]]; then
 fi
 [[ $INDEX_WAIT == full || $INDEX_WAIT == sync ]] || die "--index-wait is full or sync"
 [[ $INDEX_WAIT == full || $PUBLISHABLE == false ]] || die "--publishable needs --index-wait full"
-[[ $REDUCED_MOTION == reduce || $REDUCED_MOTION == no-preference ]] || die "--reduced-motion is reduce or no-preference"
+for v in "$REDUCED_MOTION" ${ALSO_MOTION:+"$ALSO_MOTION"}; do
+  [[ $v == reduce || $v == no-preference ]] || die "--reduced-motion / --web-also-motion: reduce or no-preference"
+done
+[[ -z $ALSO_MOTION || ,$SUITE, == *,web,* ]] || die "--web-also-motion needs the web suite"
 if [[ -n $PVE_SSH ]]; then
   [[ -n $PVE_NODE && -n $PVE_SELF ]] || die "--pve-ssh needs --pve-node and --pve-self-vmid"
 fi
@@ -368,6 +377,14 @@ for run in $(seq 1 "$RUNS"); do
   if [[ ,$SUITE, == *,web,* ]]; then
     phase web
     client --step web --reduced-motion "$REDUCED_MOTION" --out "$RUN_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$RUN_DIR/client.log"
+    if [[ -n $ALSO_MOTION ]]; then
+      phase "web-motion-$ALSO_MOTION"
+      ALSO_DIR=$OUT/motion-$ALSO_MOTION/run-$run
+      mkdir -p "$ALSO_DIR"
+      cp "$RUN_DIR"/storage-run*.json "$RUN_DIR"/signin-run*.json "$ALSO_DIR/"
+      client --step web --reduced-motion "$ALSO_MOTION" --first-open-done --out "$ALSO_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$ALSO_DIR/client.log"
+      rm -f "$ALSO_DIR"/storage-run*.json
+    fi
   fi
   if [[ ,$SUITE, == *,users,* ]]; then
     # Cumulative: 10 adds user02..user10, 50 adds user11..user50.
@@ -401,8 +418,19 @@ phase finished
 # --- Summary ---------------------------------------------------------------------
 
 python3 -I "$BENCH_DIR/report/summarize.py" "$OUT" ${COMPARE:+--compare "$COMPARE"}
+if [[ -n $ALSO_MOTION ]]; then
+  # The second web suite: the same meta, its own preference, web samples only.
+  python3 -I - "$OUT/meta.json" "$OUT/motion-$ALSO_MOTION/meta.json" "$ALSO_MOTION" <<'PY'
+import json, sys
+meta = json.load(open(sys.argv[1]))
+meta["settings"]["reduced_motion"] = sys.argv[3]
+meta["settings"]["web_pass"] = "second web suite of the same fresh starts (large folder opened before)"
+json.dump(meta, open(sys.argv[2], "w"), indent=1)
+PY
+  python3 -I "$BENCH_DIR/report/summarize.py" "$OUT/motion-$ALSO_MOTION"
+fi
 # Raw samples and logs, kept with the summary only when small (design §12).
-(cd "$OUT" && tar -cf - meta.json run-*) | zstd -q -19 -o "$OUT/raw.tar.zst" -f
+(cd "$OUT" && tar -cf - meta.json run-* $([[ -z $ALSO_MOTION ]] || echo "motion-$ALSO_MOTION")) | zstd -q -19 -o "$OUT/raw.tar.zst" -f
 RAW_SIZE=$(stat -c %s "$OUT/raw.tar.zst")
 say "raw samples: $OUT/raw.tar.zst ($((RAW_SIZE / 1024)) KiB$( ((RAW_SIZE < 1048576)) && echo ", small enough to commit" || echo ", too big to commit: keep it on this host"))"
 say "summary: $OUT/summary.json$([[ $PUBLISHABLE == true ]] || echo " (not publishable: development host)")"

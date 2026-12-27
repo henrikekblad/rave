@@ -23,12 +23,14 @@
 //     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web|users
 //     [--user user01] [--users 2-10] [--index-wait full|sync] [--iterations 10] [--suites cold,warm,folder,scroll,search,open]
 //     [--queries ../corpus/queries.json] [--throttle 1] [--timeout-ms 60000]
-//     [--scroll-rows 2000] [--reduced-motion reduce|no-preference] [--headed]
+//     [--scroll-rows 2000] [--reduced-motion reduce|no-preference] [--first-open-done] [--headed]
 //
 // --reduced-motion (default reduce): the browser's prefers-reduced-motion,
 // so the products show no list animations and the times are the work, not
 // the choreography. Rave maps "reduce" to its animation mode "off" (unless a
 // mode is stored for the user); no-preference shows its default animations.
+// --first-open-done: the large folder was opened before in this server
+// start (a second web step), so its first open is web.open_folder too.
 //
 // The folder open is broken down as well: web.open_folder_api (the list
 // request: sent -> response end, adapter.isListRequest),
@@ -95,6 +97,7 @@ const { values: opt } = parseArgs({
     "phase-file": { type: "string" },
     "large-folder": { type: "string", default: "Large" },
     "reduced-motion": { type: "string", default: "reduce" },
+    "first-open-done": { type: "boolean", default: false },
     headed: { type: "boolean", default: false },
   },
 });
@@ -259,7 +262,7 @@ async function stepWeb(browser: Browser): Promise<void> {
       await sleep(1000);
       // The first open after this server start is reported on its own
       // ("first-ever open", design §3); later ones are the usual metric.
-      const first = i === 1;
+      const first = i === 1 && !opt["first-open-done"];
       folderOpen = await openFolder(page, i, first ? "web.open_folder_first" : "web.open_folder", large);
     }
 
