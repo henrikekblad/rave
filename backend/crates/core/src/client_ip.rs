@@ -42,13 +42,13 @@ fn parse_trusted_proxies(raw: &str) -> Vec<IpNet> {
 /// `TRUSTED_PROXIES`, and the header named by `CLIENT_IP_HEADER` (lower
 /// case), if any.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ClientIpRule {
+pub struct ClientIpRule {
     trusted: Vec<IpNet>,
     header: Option<String>,
 }
 
 impl ClientIpRule {
-    pub(crate) fn from_config(config: &AppConfig) -> Self {
+    pub fn from_config(config: &AppConfig) -> Self {
         Self::new(&config.trusted_proxies, &config.client_ip_header)
     }
 
@@ -162,7 +162,7 @@ fn warn_real_ip_once() {
 
 /// Extractor for the client's IP address (see `client_ip`), trusting
 /// forwarded headers per the configured `TRUSTED_PROXIES`.
-pub(crate) struct ClientIp(pub IpAddr);
+pub struct ClientIp(pub IpAddr);
 
 impl<S> axum::extract::FromRequestParts<S> for ClientIp
 where
@@ -186,7 +186,7 @@ where
 /// Whether the connection came from a proxy in `TRUSTED_PROXIES`, so that
 /// its forwarded headers (`X-Forwarded-Host`, ...) may be believed; the
 /// same rule as `client_ip`.
-pub(crate) struct FromTrustedProxy(pub bool);
+pub struct FromTrustedProxy(pub bool);
 
 impl<S> axum::extract::FromRequestParts<S> for FromTrustedProxy
 where
@@ -210,7 +210,7 @@ where
 /// Whether the cookies set in answer to this request get `Secure`
 /// (COOKIE_SECURE, see [`secure_cookies`]).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct SecureCookies(pub bool);
+pub struct SecureCookies(pub bool);
 
 impl<S> axum::extract::FromRequestParts<S> for SecureCookies
 where
@@ -227,7 +227,7 @@ where
 }
 
 /// [`SecureCookies`] of a request (also for the chat routes, rave-chat's).
-pub(crate) fn secure_cookies_of(parts: &axum::http::request::Parts) -> bool {
+pub fn secure_cookies_of(parts: &axum::http::request::Parts) -> bool {
     // No config: the safe answer.
     let Some(config) = parts.extensions.get::<Arc<AppConfig>>() else { return true };
     let socket_ip = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|ci| ci.0.ip());
@@ -252,7 +252,7 @@ pub(crate) fn secure_cookies_of(parts: &axum::http::request::Parts) -> bool {
 /// is also why a forwarded https from a peer outside TRUSTED_PROXIES still
 /// counts (a proxy missing from TRUSTED_PROXIES must not cost its users the
 /// flag); it is logged once, as the proxy should be listed.
-pub(crate) fn secure_cookies(config: &AppConfig, from_trusted_proxy: bool, headers: &HeaderMap) -> bool {
+pub fn secure_cookies(config: &AppConfig, from_trusted_proxy: bool, headers: &HeaderMap) -> bool {
     match config.cookie_secure_mode() {
         crate::config::CookieSecure::Always => true,
         crate::config::CookieSecure::Never => false,
@@ -274,7 +274,7 @@ pub(crate) fn secure_cookies(config: &AppConfig, from_trusted_proxy: bool, heade
 /// A proxy's word that the browser's connection was https:
 /// `X-Forwarded-Proto` (any entry, as a chain of proxies lists one each) or
 /// `Forwarded: proto=https` (RFC 7239).
-pub(crate) fn forwarded_https(headers: &HeaderMap) -> bool {
+pub fn forwarded_https(headers: &HeaderMap) -> bool {
     let values = |name: &str| headers.get_all(name).iter().filter_map(|v| v.to_str().ok()).map(str::to_string).collect::<Vec<_>>();
     let xfp = values("x-forwarded-proto")
         .into_iter()
@@ -331,12 +331,12 @@ pub fn log_cookie_mode(config: &AppConfig) {
 /// Per-IP key extractor for rate limiting, keyed by `client_ip`; an IPv6
 /// address by its /64 (one host usually has the whole prefix to pick from).
 #[derive(Debug, Clone)]
-pub(crate) struct RealIpKeyExtractor {
-    pub(crate) rule: ClientIpRule,
+pub struct RealIpKeyExtractor {
+    pub rule: ClientIpRule,
 }
 
 /// The rate-limit key of `ip`: itself for IPv4, its /64 for IPv6.
-pub(crate) fn rate_limit_key(ip: IpAddr) -> IpAddr {
+pub fn rate_limit_key(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => IpAddr::V4(v4),

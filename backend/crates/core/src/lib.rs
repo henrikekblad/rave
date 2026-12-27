@@ -10,6 +10,9 @@
 //!   ([`routes::Routes`], [`routes::Demo`]) and the session check and CSRF in
 //!   front of a group ([`routes::Routes::authed`]).
 //! - [`csrf`]: the CSRF header check.
+//! - [`client_ip`]: who a request comes from behind the proxies in
+//!   `TRUSTED_PROXIES`, and whether its cookies are Secure; [`rate_limits`]:
+//!   the per-address rate limits keyed by it.
 //! - [`config`]: the configuration ([`config::AppConfig`], read from the
 //!   environment at start), with what it checks settings against:
 //!   [`demo`] (DEMO_MODE's own settings) and [`pgp_keyserver`]
@@ -28,6 +31,7 @@
 //! with [`routes::install_auth_guard`]) and the services (`AppServices`)
 //! stay in the server.
 
+pub mod client_ip;
 pub mod config;
 pub mod csrf;
 pub mod demo;
@@ -36,6 +40,7 @@ pub mod error;
 pub mod folder_cipher;
 pub mod key_file;
 pub mod pgp_keyserver;
+pub mod rate_limits;
 #[cfg(any(test, feature = "test-support"))]
 pub mod probe;
 pub mod routes;

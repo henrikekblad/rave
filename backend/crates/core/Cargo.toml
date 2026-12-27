@@ -41,6 +41,11 @@ sha2 = { workspace = true, optional = true }
 ts-rs = { workspace = true, optional = true }
 axum = { workspace = true }
 tower = "0.5"
+# Who a request comes from (`client_ip`: TRUSTED_PROXIES) and the
+# per-address rate limits keyed by it (`rate_limits`).
+ipnet = "2"
+tower_governor = "0.8"
+governor = "0.10"
 futures = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

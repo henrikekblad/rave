@@ -5,7 +5,7 @@ mod app;
 mod calendar;
 mod caldav_server;
 mod carddav_server;
-mod client_ip;
+use rave_core::client_ip;
 use rave_core::config;
 mod contacts;
 mod dav;
