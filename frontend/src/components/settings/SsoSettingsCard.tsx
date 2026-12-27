@@ -452,7 +452,7 @@ export function SsoAdminSettings() {
                   placeholder="https://mail.example.com/api/auth/oidc/google/callback"
                   onChange={(e) => updateForm("redirectUri", e.target.value)}
                 />
-                <p className="text-xs text-muted-foreground">{t("redirectUriHint")}</p>
+                <p className="text-xs text-muted-foreground">{t("redirectUriHint", { provider: form.id.trim() || "{provider}" })}</p>
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="sso-scopes">{t("scopes")}</Label>
